@@ -6,7 +6,7 @@ use chrono::{Datelike, Duration as Days, NaiveDate};
 use egui::{Color32, Pos2, Rect, Sense, Ui, pos2, vec2};
 
 use crate::chrome::{IconKey, ShellIcons};
-use crate::dialogs::{Outcome, question, window};
+use crate::dialogs::{Outcome, window};
 use crate::icons::Icon;
 use crate::model::{self, Item};
 use crate::queue::{Queue, TurnOff};
@@ -168,10 +168,6 @@ pub struct Scheduler {
     /// Each queue's downloads as the app last had them ([`Scheduler::sync_items`]).
     base: std::collections::HashMap<String, Vec<u64>>,
     focus: Focus,
-    /// The "Enter queue name" prompt, while open.
-    naming: Option<String>,
-    /// Delete's question, for this queue, while it is asked.
-    deleting: Option<(usize, crate::dialogs::Confirm)>,
 }
 
 /// On a phone (phone.rs), how far the queue's page moves from its desktop place: left to the
@@ -187,40 +183,6 @@ const WAKE_LABEL: &str = crate::i18n::mark("Wake the computer to run this queue"
 
 // i18n: the Scheduler's page (and checkbox) that caps how much is downloaded in a time
 const LIMITS_LABEL: &str = crate::i18n::mark("Download limits");
-
-/// A queue's icon: its list's here, and its choice's in Download Later's queue list (#2008). A
-/// synchronization queue has the linked folder.
-pub fn queue_icon(sync: bool) -> IconKey {
-    IconKey::Silk(if sync { "folder_link" } else { "folder" })
-}
-
-/// A new queue's proposed name: "Queue # 3".
-fn queue_name(n: usize) -> String {
-    crate::i18n::fmt(
-        // i18n: the name proposed for a new queue; {n} = its number
-        crate::i18n::t("Queue # {n}"),
-        &[("n", &crate::i18n::integer(n as u64))],
-    )
-}
-
-/// Whether `name` is in use: as a queue's stored name or as shown (a built-in queue's in the
-/// interface's language), whatever the case.
-fn name_taken(queues: &[Queue], name: &str) -> bool {
-    let name = name.trim().to_lowercase();
-    queues
-        .iter()
-        .any(|q| q.name.to_lowercase() == name || crate::i18n::t(&q.name).to_lowercase() == name)
-}
-
-/// The name proposed for a new queue: the next number, or the first one after it no queue has
-/// (#1237: with "Queue # 3" deleted and "Queue # 4" kept, the next was "Queue # 4" again, and OK
-/// stayed greyed until the name was changed).
-fn free_queue_name(queues: &[Queue]) -> String {
-    (queues.len() + 1..)
-        .map(queue_name)
-        .find(|n| !name_taken(queues, n))
-        .unwrap_or_default()
-}
 
 impl Scheduler {
     pub fn new(queues: &[Queue], settings: &Settings) -> Self {
@@ -248,8 +210,6 @@ impl Scheduler {
             files_marked: Default::default(),
             files_anchor: None,
             focus: Focus::default(),
-            naming: None,
-            deleting: None,
             base,
         };
         s.applied = s.state();
@@ -260,12 +220,6 @@ impl Scheduler {
     pub fn show_queue(&mut self, q: usize, files: bool) {
         self.selected = q.min(self.queues.len().saturating_sub(1));
         self.tab = if files { Tab::Files } else { Tab::Schedule };
-        self.files_rows.selected = None;
-    }
-
-    /// Ask for a new queue's name (Create new queue in a right-click menu).
-    pub fn new_queue(&mut self) {
-        self.naming = Some(free_queue_name(&self.queues));
         self.files_rows.selected = None;
     }
 
@@ -333,7 +287,6 @@ impl Scheduler {
             .map(|q| q.name.clone())
             .collect();
         let running = running.as_slice();
-        let naming = self.naming.is_some() || self.deleting.is_some();
         // A phone (phone.rs): the queues over the queue's page, not beside it.
         let client = if crate::app::phone::active(ctx) {
             [
@@ -351,28 +304,8 @@ impl Scheduler {
             client,
             false,
             LIGHT_BG(),
-            |ui, o| self.body(ui, o, icons, items, running, wake_error, actions, naming),
+            |ui, o| self.body(ui, o, icons, items, running, wake_error, actions),
         );
-        if self.naming.is_some() {
-            self.name_prompt(ctx);
-        }
-        // Delete asks first: a queue's schedule can't be had back.
-        if let Some((q, ask)) = &mut self.deleting {
-            match ask.show(ctx) {
-                Outcome::Open => {}
-                Outcome::Closed => self.deleting = None,
-                Outcome::Done(()) => {
-                    let q = *q;
-                    self.deleting = None;
-                    if q < self.queues.len() {
-                        self.queues.remove(q);
-                        self.forms.remove(q);
-                        self.selected = q - 1;
-                        self.files_rows.selected = None;
-                    }
-                }
-            }
-        }
         if !matches!(outcome, Outcome::Open) {
             // Closed: the calendar doesn't open again with the next Scheduler.
             close_pickers(ctx, &mut self.focus);
@@ -395,7 +328,6 @@ impl Scheduler {
         running: &[String],
         wake_error: Option<&str>,
         actions: &mut Vec<Action>,
-        modal: bool,
     ) -> Outcome<()> {
         let p = ui.painter().clone();
         let phone = crate::app::phone::active(ui.ctx());
@@ -417,14 +349,14 @@ impl Scheduler {
         } else {
             r(o, 11.0, 44.0, 173.0, 379.0 + DY)
         };
-        let delete_key = self.tree(ui, icons, tree);
+        self.tree(ui, icons, tree);
         // The bottom row (the queue's buttons under the tree, the window's beside it), each as
         // wide as its label in this language (#192): a longer one moves its neighbours along.
         let row = winui::button_row(
             &ui.painter().clone(),
             &[
-                ("&New queue", 21.0, 73.0),
-                ("&Delete", 102.0, 73.0),
+                ("", 21.0, 73.0),
+                ("", 102.0, 73.0),
                 ("&Start now", 216.0, 73.0),
                 ("S&top", 297.0, 73.0),
                 ("&Help", 390.0, 73.0),
@@ -435,33 +367,6 @@ impl Scheduler {
             21.0,
             200.0,
         );
-        let (new_at, delete_at) = if phone {
-            (
-                r(o, 320.0, 44.0, 110.0, 21.0),
-                r(o, 320.0, 72.0, 110.0, 21.0),
-            )
-        } else {
-            (
-                r(o, row[0].0, 432.0 + DY, row[0].1, 21.0),
-                r(o, row[1].0, 432.0 + DY, row[1].1, 21.0),
-            )
-        };
-        let new_queue =
-            winui::button_light(ui, new_at, "&New queue", ButtonKind::Normal, false).clicked();
-        let deletable = self.selected >= 2 && self.selected < self.queues.len();
-        let delete = winui::button_light(
-            ui,
-            delete_at,
-            // i18n: verb: delete the queue
-            "&Delete",
-            if deletable {
-                ButtonKind::Normal
-            } else {
-                ButtonKind::Disabled
-            },
-            false,
-        )
-        .clicked();
         // The line between the panes runs down beside the buttons; it stops above them where a
         // longer label takes a button across it.
         let across = row[1].0 + row[1].1 > 197.0 - 4.0 || row[2].0 < 197.0 + 4.0;
@@ -569,24 +474,6 @@ impl Scheduler {
         // i18n: verb: close the window
         let close = btn(ui, 6, crate::i18n::mark("&Close"), ButtonKind::Normal);
 
-        if modal {
-            return Outcome::Open;
-        }
-        if new_queue {
-            self.new_queue();
-        }
-        if (delete || delete_key) && deletable {
-            let name = crate::i18n::t(&self.queues[self.selected].name).to_owned();
-            let text = crate::i18n::fmt(
-                // i18n: asked before deleting a queue; its downloads stay in the list
-                crate::i18n::t("Delete the queue \"{queue}\"? Its downloads stay in the list."),
-                &[("queue", &crate::i18n::isolate(&name))],
-            );
-            self.deleting = Some((
-                self.selected,
-                crate::dialogs::Confirm::new(crate::i18n::mark("Delete queue"), text),
-            ));
-        }
         if apply {
             self.apply(actions);
         }
@@ -610,8 +497,8 @@ impl Scheduler {
     }
 
     /// The queue list (a tree view in IDM): queues, then Download limits, in the shared row
-    /// list. True when Delete is pressed on it.
-    fn tree(&mut self, ui: &mut Ui, icons: &mut ShellIcons, rc: Rect) -> bool {
+    /// list.
+    fn tree(&mut self, ui: &mut Ui, icons: &mut ShellIcons, rc: Rect) {
         let queues = &self.queues;
         let n = queues.len() + 1;
         self.tree_rows.selected = Some(self.selected);
@@ -626,7 +513,7 @@ impl Scheduler {
             &mut self.tree_rows,
             |ui, clip, i, row, look| {
                 let (label, icon) = match queues.get(i) {
-                    Some(q) => (crate::i18n::t(q.name.as_str()), queue_icon(q.sync)),
+                    Some(q) => (crate::i18n::t(q.name.as_str()), IconKey::Silk("folder")),
                     None => (crate::i18n::t(LIMITS_LABEL), IconKey::Silk("folder_delete")),
                 };
                 look.name = label.to_owned();
@@ -663,16 +550,12 @@ impl Scheduler {
             // Another queue: its own date, not this one's calendar left open over it.
             close_pickers(ui.ctx(), &mut self.focus);
         }
-        ev.delete.is_some()
     }
 
     fn schedule_page(&mut self, ui: &mut Ui, o: Pos2, wake_error: Option<&str>) {
         let p = ui.painter().clone();
-        let sync = self.queues[self.selected].sync;
         let f = &mut self.forms[self.selected];
         let at = |x: f32, y: f32| o + vec2(x, y);
-        winui::radio_light(ui, at(228.0, 51.0), !sync, "One-time downloading", !sync);
-        winui::radio_light(ui, at(429.0, 51.0), sync, "Periodic synchronization", sync);
         winui::etched_h(&p, o.x + 228.0, o.y + 71.0, 399.0);
         winui::checkbox_light(
             ui,
@@ -1429,122 +1312,6 @@ impl Scheduler {
         self.limits_mb.truncate(6);
         self.limits_hours.retain(|c| c.is_ascii_digit());
         self.limits_hours.truncate(3);
-    }
-
-    /// New queue → "Enter queue name" (client 279 × 120).
-    fn name_prompt(&mut self, ctx: &egui::Context) {
-        let Some(mut name) = self.naming.take() else {
-            return;
-        };
-        let queues = &self.queues;
-        // A question, as Delete's: above the Scheduler and taking the focus. A plain window
-        // opened with the Scheduler (Create new queue in a right-click menu) went behind it,
-        // where nobody saw it, and the Scheduler waits for it (#1237); so did one the Scheduler
-        // was clicked over.
-        let outcome = question(
-            ctx,
-            "queue-name",
-            "Enter queue name",
-            [279.0, 120.0],
-            false,
-            LIGHT_BG(),
-            |ui, o| {
-                let p = ui.painter().clone();
-                text(
-                    &p,
-                    o.x + 11.0,
-                    o.y + 20.0,
-                    crate::i18n::t("Enter a name for the new queue that will be"),
-                    LIGHT_TEXT(),
-                );
-                text(
-                    &p,
-                    o.x + 11.0,
-                    o.y + 33.0,
-                    crate::i18n::t("displayed in the list of queues"),
-                    LIGHT_TEXT(),
-                );
-                let edit =
-                    winui::edit_light(ui, r(o, 11.0, 46.0, 258.0, 23.0), &mut name, true, false);
-                if !ui.data(|d| {
-                    d.get_temp::<bool>(egui::Id::unique("queue-name-focused"))
-                        .unwrap_or(false)
-                }) {
-                    edit.request_focus();
-                    ui.data_mut(|d| d.insert_temp(egui::Id::unique("queue-name-focused"), true));
-                }
-                // An empty name or one in use holds OK back, saying which.
-                let typed = name.trim();
-                let why = if typed.is_empty() {
-                    // i18n: why OK is greyed when naming a new queue
-                    Some("Type the queue's name")
-                } else if name_taken(queues, typed) {
-                    // i18n: why OK is greyed when naming a new queue
-                    Some("There is already a queue with this name")
-                } else {
-                    None
-                };
-                let ok = winui::button_light(
-                    ui,
-                    r(o, 55.0, 87.0, 73.0, 21.0),
-                    "OK",
-                    if why.is_some() {
-                        ButtonKind::Disabled
-                    } else {
-                        ButtonKind::Default
-                    },
-                    false,
-                );
-                let ok = winui::why_disabled(ok, why.is_some(), why.unwrap_or("")).clicked()
-                    && why.is_none();
-                if let Some(w) = why.filter(|_| !typed.is_empty()) {
-                    winui::fit(
-                        ui,
-                        &p,
-                        o.x + 11.0,
-                        o.y + 80.0,
-                        crate::i18n::t(w),
-                        winui::ERROR(),
-                        o.x + 269.0,
-                        "queue-name-taken",
-                    );
-                }
-                let cancel = winui::button_light(
-                    ui,
-                    r(o, 148.0, 87.0, 73.0, 21.0),
-                    "Cancel",
-                    ButtonKind::Normal,
-                    false,
-                )
-                .clicked();
-                if cancel || winui::escape_pressed(ui) {
-                    Outcome::Closed
-                } else if ok || (why.is_none() && winui::enter_pressed(ui)) {
-                    Outcome::Done(())
-                } else {
-                    Outcome::Open
-                }
-            },
-        );
-        match outcome {
-            Outcome::Open => self.naming = Some(name),
-            Outcome::Done(()) => {
-                let name = name.trim();
-                if name.is_empty() || name_taken(&self.queues, name) {
-                    self.naming = Some(name.to_owned()); // keep asking
-                } else {
-                    let q = Queue::new(name, false);
-                    self.forms.push(Form::of(&q));
-                    self.queues.push(q);
-                    self.selected = self.queues.len() - 1;
-                    self.tab = Tab::Schedule;
-                    ctx.data_mut(|d| d.remove::<bool>(egui::Id::unique("queue-name-focused")));
-                }
-            }
-            Outcome::Closed => {
-                ctx.data_mut(|d| d.remove::<bool>(egui::Id::unique("queue-name-focused")));
-            }
-        }
     }
 }
 
@@ -2388,47 +2155,21 @@ mod tests {
     }
 
     #[test]
-    fn a_new_queue_is_offered_a_name_no_queue_has() {
-        let mut queues = vec![
-            Queue::new("Main download queue", false),
-            Queue::new("Synchronization queue", true),
-        ];
-        assert_eq!(free_queue_name(&queues), "Queue # 3");
-        // "Queue # 3" deleted, "Queue # 4" kept: not "Queue # 4" again, which OK refuses (#1237).
-        queues.push(Queue::new("Queue # 4", false));
-        assert_eq!(free_queue_name(&queues), "Queue # 5");
-        // Whatever the case.
-        queues.push(Queue::new("queue # 5", false));
-        assert_eq!(free_queue_name(&queues), "Queue # 6");
-    }
-
-    #[test]
-    fn a_name_in_use_is_one_whatever_its_case_and_spaces() {
-        let queues = [
-            Queue::new("Main download queue", false),
-            Queue::new("Night", false),
-        ];
-        assert!(name_taken(&queues, " night "));
-        assert!(name_taken(&queues, "MAIN DOWNLOAD QUEUE"));
-        assert!(!name_taken(&queues, "Nightly"));
-    }
-
-    #[test]
     fn a_form_round_trips_a_queue() {
-        let mut q = Queue::new("Q", false);
+        let mut q = Queue::new("Q");
         q.schedule.start_at = Some((6, 15, 0));
         q.schedule.once = Some((2026, 11, 2));
         q.schedule.turn_off = Some(TurnOff::Hibernate);
         q.schedule.retries = Some(3);
         q.files_at_once = 2;
-        let mut back = Queue::new("Q", false);
+        let mut back = Queue::new("Q");
         Form::of(&q).apply_to(&mut back);
         assert_eq!(back, q);
     }
 
     #[test]
     fn unchecked_options_are_off_but_keep_their_values_in_the_form() {
-        let q = Queue::new("Q", false);
+        let q = Queue::new("Q");
         let mut f = Form::of(&q);
         assert_eq!(f.start_at, (23, 0, 0), "IDM's default time");
         assert_eq!(f.stop_at, (7, 30, 0));
@@ -2439,7 +2180,7 @@ mod tests {
         assert_eq!(out.files_at_once, 4);
         // A once-only date is kept while the start time's box is off: ticking it again gives
         // the same date back, not a daily queue.
-        let mut q = Queue::new("Q", false);
+        let mut q = Queue::new("Q");
         q.schedule.start_at = Some((6, 15, 0));
         q.schedule.once = Some((2026, 12, 1));
         let mut f = Form::of(&q);

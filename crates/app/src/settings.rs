@@ -416,8 +416,6 @@ pub struct Settings {
     pub show_progress_minimized: bool,
     pub only_add_to_queue: bool,
     pub start_immediately: bool,
-    pub queue_panel_later: bool,
-    pub queue_panel_batch: bool,
     pub ignore_mtime: bool,
     /// "If a duplicate download link is added": 0 ask, 1 numbered name, 2 overwrite,
     /// 3 complete → show the complete dialog, else resume.
@@ -756,8 +754,6 @@ impl Default for Settings {
             show_progress_minimized: false,
             only_add_to_queue: false,
             start_immediately: true,
-            queue_panel_later: true,
-            queue_panel_batch: true,
             ignore_mtime: false,
             duplicate_action: 0,
             user_agent: String::new(),

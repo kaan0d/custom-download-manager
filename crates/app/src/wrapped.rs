@@ -230,5 +230,4 @@ mod tests {
             assert_eq!(unwrapped(&wrapped), Wrapped::Unsupported, "{wrapped}");
         }
     }
-
 }

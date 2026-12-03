@@ -1820,20 +1820,6 @@ impl OptionsDialog {
         winui::checkbox_light(
             ui,
             o + vec2(24.0, 251.0),
-            &mut s.queue_panel_later,
-            "Show queue selection panel on pressing \"Download Later\" button",
-            true,
-        );
-        winui::checkbox_light(
-            ui,
-            o + vec2(24.0, 271.0),
-            &mut s.queue_panel_batch,
-            "Show queue selection panel on closing batch download dialogs",
-            true,
-        );
-        winui::checkbox_light(
-            ui,
-            o + vec2(24.0, 291.0),
             &mut s.ignore_mtime,
             "Ignore file modification time changes when resuming a download",
             true,

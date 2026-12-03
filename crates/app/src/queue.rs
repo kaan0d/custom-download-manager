@@ -112,8 +112,6 @@ pub struct Queue {
     pub files_at_once: u32,
     /// Download ids in queue order.
     pub items: Vec<u64>,
-    /// Synchronization queues keep finished files (they are re-checked, not removed).
-    pub sync: bool,
     #[serde(default)]
     pub schedule: Schedule,
     #[serde(skip)]
@@ -121,13 +119,12 @@ pub struct Queue {
 }
 
 impl Queue {
-    pub fn new(name: &str, sync: bool) -> Self {
+    pub fn new(name: &str) -> Self {
         Queue {
             name: name.into(),
             // "Download 4 files at the same time", as the user's IDM shows (D-012).
             files_at_once: 4,
             items: Vec::new(),
-            sync,
             schedule: Schedule::default(),
             running: false,
         }
@@ -221,7 +218,7 @@ mod tests {
         Queue {
             files_at_once: n,
             items: items.to_vec(),
-            ..Queue::new("Main download queue", false)
+            ..Queue::new("Main download queue")
         }
     }
 
