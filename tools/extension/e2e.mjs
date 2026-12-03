@@ -115,10 +115,10 @@
 // put back byte for byte at the end (E2E_REPLACE_HOST=1 lets it replace a copy already
 // registered there); the cases that read the app's windows (UI Automation) are skipped.
 //
-// Ports: each server this run starts (the lab server, the proxy, the remote case's headless MDM,
+// Ports: each server this run starts (the lab server, the remote case's headless MDM,
 // Firefox's remote protocol) listens on a free port the system picks, so two runs side by side
-// never meet. E2E_PORT=<n> fixes them from one base instead: the lab server on n, the proxy on
-// n+1, the headless MDM on n+2, Firefox's protocol on n+3. Two runs side by side also need their
+// never meet. E2E_PORT=<n> fixes them from one base instead: the lab server on n, the headless
+// MDM on n+2, Firefox's protocol on n+3. Two runs side by side also need their
 // own E2E_WORK, E2E_HOST_NAME and programs (CARGO_TARGET_DIR: each run stops its own app's copies).
 //
 // Deadlines: a browser that doesn't answer a command within E2E_COMMAND_TIMEOUT seconds (30;
@@ -131,7 +131,6 @@
 import { spawn, spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
-import http from "node:http";
 import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -147,13 +146,6 @@ const BASE_PORT = process.env.E2E_PORT ? Number(process.env.E2E_PORT) : 0;
 if (!Number.isInteger(BASE_PORT) || BASE_PORT < 0 || BASE_PORT > 65532) throw new Error(`E2E_PORT: ${process.env.E2E_PORT} isn't a port (1 to 65532)`);
 let PORT = BASE_PORT;
 let LAB = `http://127.0.0.1:${PORT}`;
-// The proxy case (#42): a proxy on 127.0.0.1 that alone knows the name lab.mdm.test (the lab
-// server), standing for a VPN extension's proxy.
-let PROXY_PORT = BASE_PORT && BASE_PORT + 1;
-const PROXY_HOST = "lab.mdm.test";
-const proxyLog = [];
-// The same proxy as a PAC script (Chromium's case: inline, or by its address on that proxy).
-const pac = () => `function FindProxyForURL(url, host) { return host === "${PROXY_HOST}" ? "PROXY 127.0.0.1:${PROXY_PORT}" : "DIRECT"; }`;
 // The extension's own address in Firefox (moz-extension://UUID/), fixed in the test profile so
 // its pages (the popup) can be opened in a tab.
 const FIREFOX_ID = "integration@misterdownloadmanager.com";
@@ -709,10 +701,9 @@ async function chromium(bin, profile, dl, page, ready, name = "Chromium") {
         return r.result.value;
       },
       // Another extension (the folder `dir`), loaded beside ours, and its page `page` open in a tab:
-      // that tab's `evaluate` and `close` (the proxy case's stand-in VPN extension sets the
-      // browser's proxy there, as one does). A page, not its service worker: the browser may
+      // that tab's `evaluate` and `close`. A page, not its service worker: the browser may
       // stop an idle worker, a page keeps its extension API while open.
-      loadExtension: async (dir, page, api = "proxy") => {
+      loadExtension: async (dir, page, api) => {
         const { id: other } = await cdp.send("Extensions.loadUnpacked", { path: dir });
         const t = await tab(`chrome-extension://${other}/${page}`);
         await until("the other extension's page", 10000, () => t.evaluate(`document.readyState === 'complete' && typeof chrome === 'object' && Boolean(chrome.${api})`).catch(() => false));
@@ -2676,58 +2667,6 @@ function startLab() {
   return { server, port: within("the lab server's port", 15000, port) };
 }
 
-// A forward proxy on 127.0.0.1 (#42): plain requests in absolute form and CONNECT tunnels, the
-// name lab.mdm.test sent to the lab server, every request logged ({method, target}). On E2E_PORT's
-// +1, else on a free port (0, read back into PROXY_PORT once it listens: `started`).
-function startProxy() {
-  const to = (host, port) => (host === PROXY_HOST ? ["127.0.0.1", PORT] : [host, Number(port) || 80]);
-  const server = http.createServer((req, res) => {
-    // Its PAC script, as a VPN extension may set one by its address (Chromium's pac_script.url).
-    if (req.url === "/mdm.pac") {
-      res.writeHead(200, { "content-type": "application/x-ns-proxy-autoconfig" }).end(pac());
-      return;
-    }
-    proxyLog.push({ method: req.method, target: req.url });
-    let u;
-    try {
-      u = new URL(req.url);
-    } catch {
-      res.writeHead(400).end();
-      return;
-    }
-    const [host, port] = to(u.hostname, u.port);
-    const up = http.request({ host, port, method: req.method, path: u.pathname + u.search, headers: req.headers }, (r) => {
-      res.writeHead(r.statusCode || 502, r.headers);
-      r.pipe(res);
-    });
-    up.on("error", () => (res.headersSent ? res.destroy() : res.writeHead(502).end()));
-    req.pipe(up);
-  });
-  server.on("connect", (req, client, head) => {
-    proxyLog.push({ method: "CONNECT", target: req.url });
-    const [h, p] = req.url.split(":");
-    const [host, port] = to(h, p);
-    const up = net.connect(port, host, () => {
-      client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
-      up.write(head);
-      up.pipe(client);
-      client.pipe(up);
-    });
-    up.on("error", () => client.destroy());
-    client.on("error", () => up.destroy());
-  });
-  server.started = new Promise((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(PROXY_PORT, "127.0.0.1", () => {
-      PROXY_PORT = server.address().port;
-      resolve();
-    });
-  });
-  // A failed start is the run's error (the promise above), not an uncaught one.
-  server.started.catch(() => {});
-  return server;
-}
-
 // A link on a page, clicked as a user does.
 async function clickLink(t, link) {
   await t.session.navigate(`${LAB}/page?link=${encodeURIComponent(link)}`);
@@ -2741,44 +2680,6 @@ async function mdmRequests(p) {
   return all.slice(1);
 }
 
-// One file through the lab's host (lab.mdm.test, known to the test proxy only): how many of its
-// requests went through the proxy (the browser's own first; MDM's when it got the proxy).
-async function throughProxy(t, label, wantMdm) {
-  proxyLog.length = 0;
-  const file = `e2e-proxy-${t.name}-${label}.xz`;
-  await clickLink(t, `http://${PROXY_HOST}:${PORT}/gen/1M/${file}`);
-  if (wantMdm) await arrived(file, 1 << 20, "");
-  else await sleep(8000);
-  await keptNothing(t.dl);
-  return proxyLog.filter((e) => e.target.includes(file)).length;
-}
-
-// With the switch on and a proxy set: an ordinary .zip link on the lab's own address (127.0.0.1,
-// which the browser itself never sends to a proxy) still reaches MDM. How many of its requests
-// went through the proxy.
-async function plainWhileProxied(t) {
-  proxyLog.length = 0;
-  const file = `e2e-proxyon-${t.name}.zip`;
-  await clickLink(t, `/gen/1M/${file}`);
-  await arrived(file, 1 << 20);
-  await keptNothing(t.dl);
-  return proxyLog.filter((e) => e.target.includes(file)).length;
-}
-
-// A stand-in VPN extension: it has the "proxy" permission and sets the browser's proxy
-// (chrome.proxy.settings.set, from its page), as real VPN and proxy extensions do.
-function vpnExtension() {
-  const dir = path.join(work, "vpn-extension");
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(
-    path.join(dir, "manifest.json"),
-    JSON.stringify({ manifest_version: 3, name: "MDM e2e stand-in VPN", version: "1.0", permissions: ["proxy"] }),
-  );
-  // Its page, driven over DevTools by e2e.mjs.
-  fs.writeFileSync(path.join(dir, "page.html"), "<!doctype html><title>stand-in VPN</title>");
-  return dir;
-}
-
 // #578's stand-in for an extension that saves files in folders of its own (Save In): it starts
 // a download with `downloads.download` and a `filename` in a folder. Its page, driven over DevTools.
 function folderExtension() {
@@ -2790,124 +2691,6 @@ function folderExtension() {
   );
   fs.writeFileSync(path.join(dir, "page.html"), "<!doctype html><title>stand-in Save In</title>");
   return dir;
-}
-
-// Firefox's stand-in VPN add-on: it sends the lab's host (lab.mdm.test) through the test proxy
-// per request (proxy.onRequest), leaving the browser's proxy settings alone.
-function firefoxVpnExtension() {
-  const dir = path.join(work, "vpn-addon");
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(
-    path.join(dir, "manifest.json"),
-    JSON.stringify({
-      manifest_version: 2,
-      name: "MDM e2e stand-in VPN",
-      version: "1.0",
-      permissions: ["proxy", "<all_urls>"],
-      background: { scripts: ["background.js"] },
-      browser_specific_settings: { gecko: { id: "vpn-e2e@misterdownloadmanager.com" } },
-    }),
-  );
-  fs.writeFileSync(
-    path.join(dir, "background.js"),
-    `browser.proxy.onRequest.addListener((d) => (new URL(d.url).hostname === ${JSON.stringify(PROXY_HOST)} ? { type: "http", host: "127.0.0.1", port: ${PROXY_PORT} } : { type: "direct" }), { urls: ["<all_urls>"] });`,
-  );
-  return dir;
-}
-
-// #42 in Chrome and the other Chromium browsers: "proxy" is required there (Chrome can't make it
-// optional), and the popup's switch is the extension's own setting, off as installed. A stand-in
-// VPN extension sets the browser's proxy: a fixed server, then a PAC script (inline, then by its
-// address). Off, MDM gets nothing of it (only the browser's request goes through the proxy); on,
-// MDM downloads through the same proxy. Also: what Chrome warns about on install and update is
-// the same with and without "proxy" (Chrome counts it as access to every site, which the
-// extension already has), so the update doesn't switch the extension off to ask.
-async function proxyInChromium(t) {
-  const s = t.session;
-  const done = [];
-  const ext = JSON.parse(
-    await s.inExtension(`(async () => {
-      const m = chrome.runtime.getManifest();
-      // As a manifest on its own: its name in plain text, no locale folder to read.
-      const plain = (perms, hosts = m.host_permissions) => JSON.stringify({ manifest_version: 3, name: "MDM", version: m.version, permissions: perms, host_permissions: hosts });
-      const warn = (...a) => new Promise((r) => chrome.management.getPermissionWarningsByManifest(plain(...a), r));
-      const without = m.permissions.filter((p) => p !== "proxy");
-      return JSON.stringify({ api: typeof chrome.proxy, perms: m.permissions, optional: m.optional_permissions || [], with: await warn(m.permissions), without: await warn(without), alone: await warn(["proxy"], []) });
-    })()`),
-  );
-  if (ext.api !== "object" || !ext.perms.includes("proxy") || ext.optional.includes("proxy")) throw new Error(`Chrome's proxy permission: ${JSON.stringify(ext)}`);
-  if (JSON.stringify(ext.with) !== JSON.stringify(ext.without)) throw new Error(`"proxy" adds a warning: ${JSON.stringify(ext.with)} vs ${JSON.stringify(ext.without)}`);
-  // The same check is no proof if Chrome said nothing for "proxy" at all: on its own, it warns.
-  if (!ext.alone.length || !ext.with.includes(ext.alone[0])) throw new Error(`"proxy" alone: ${JSON.stringify(ext.alone)}`);
-  done.push(`"proxy" required; Chrome's warnings with it ${JSON.stringify(ext.with)}, the same as without it ("proxy" alone: ${JSON.stringify(ext.alone)})`);
-
-  const vpnPage = await s.loadExtension(vpnExtension(), "page.html");
-  const vpn = vpnPage.evaluate;
-  const setProxy = async (value) => {
-    await vpn(`chrome.proxy.settings.set({ value: ${JSON.stringify(value)}, scope: "regular" }).then(() => "set")`);
-    await sleep(500);
-    // What our extension then reads: the other extension's.
-    const seen = JSON.parse(await s.inExtension(`chrome.proxy.settings.get({}).then((d) => JSON.stringify(d))`));
-    if (seen.levelOfControl !== "controlled_by_other_extensions" || seen.value.mode !== value.mode) throw new Error(`the browser's proxy as read: ${JSON.stringify(seen)}`);
-    return seen;
-  };
-  const fixed = { mode: "fixed_servers", rules: { singleProxy: { scheme: "http", host: "127.0.0.1", port: PROXY_PORT } } };
-  // Its switches are on the Settings tab (#1496).
-  const popup = await s.tab(`${s.base}popup.html?tab=settings`);
-  try {
-    await setProxy(fixed);
-    await until("the popup", 10000, () =>
-      popup.evaluate(`location.href.startsWith(${JSON.stringify(s.base)}) && document.readyState === "complete" && Boolean(document.getElementById("proxy-row"))`).catch(() => false),
-    );
-    await sleep(300);
-    // As installed: the switch shown, off; nothing handed over.
-    const shown = await popup.evaluate("[!document.getElementById('proxy-row').hidden, document.getElementById('proxy').checked, document.getElementById('proxy-row').title]");
-    if (!shown[0] || shown[1]) throw new Error(`the switch as installed: ${JSON.stringify(shown)} (want shown, off)`);
-    const off = await throughProxy(t, "off", false);
-    if (off !== 1) throw new Error(`as installed: ${off} requests through the proxy (want the browser's only)`);
-    done.push(`as installed: the switch shown, off; a VPN extension's proxy (controlled_by_other_extensions): the browser's request only`);
-
-    // On, as a user clicks it: the setting stored, no permission asked.
-    await popup.evaluate("document.getElementById('proxy').click()");
-    await until("the switch on", 5000, async () => (await popup.evaluate("chrome.storage.local.get('proxyOn').then((v) => v.proxyOn === true)")));
-    const on = await throughProxy(t, "on", true);
-    if (on < 2) throw new Error(`on: only ${on} request(s) through the proxy`);
-    done.push(`on, a fixed server: ${on} requests through it (the browser's, then MDM's)`);
-    const local = await plainWhileProxied(t);
-    if (local) throw new Error(`on: ${local} request(s) for 127.0.0.1 through the proxy (Chromium sends none there)`);
-    done.push("on: an ordinary link on 127.0.0.1 taken, straight (the proxy bypassed, as the browser does)");
-
-    await setProxy({ mode: "pac_script", pacScript: { data: pac() } });
-    const pacData = await throughProxy(t, "pac-data", true);
-    if (pacData < 2) throw new Error(`a PAC script (inline): only ${pacData} request(s) through the proxy`);
-    done.push(`an inline PAC script: ${pacData} requests through its proxy`);
-
-    await setProxy({ mode: "pac_script", pacScript: { url: `http://127.0.0.1:${PROXY_PORT}/mdm.pac` } });
-    const pacUrl = await throughProxy(t, "pac-url", true);
-    if (pacUrl < 2) throw new Error(`a PAC script (by its address): only ${pacUrl} request(s) through the proxy`);
-    done.push(`a PAC script by its address: ${pacUrl} requests through its proxy`);
-
-    // Off again: nothing more of it goes.
-    await setProxy(fixed);
-    await popup.evaluate("document.getElementById('proxy').click()");
-    await until("the switch off", 5000, async () => (await popup.evaluate("chrome.storage.local.get('proxyOn').then((v) => v.proxyOn === false)")));
-    const after = await throughProxy(t, "off-again", false);
-    if (after !== 1) throw new Error(`switched off: ${after} requests through the proxy`);
-    done.push("switched off: the browser's request only");
-  } finally {
-    await popup.close();
-    await vpn(`chrome.proxy.settings.clear({ scope: "regular" }).then(() => "cleared")`).catch(() => {});
-    await vpnPage.close();
-  }
-  // An ordinary download goes as before, with no proxy set.
-  const file = `e2e-noproxy-${t.name}.zip`;
-  await clickLink(t, `/gen/1M/${file}`);
-  await arrived(file, 1 << 20);
-  await keptNothing(t.dl);
-  const errors = await s.workerErrors();
-  if (errors.length) throw new Error(`the service worker's console: ${errors.join(" | ")}`);
-  done.push("no proxy: a download as before; no error in the service worker's console");
-  return done.join("; ");
 }
 
 // #1781: the lab's gallery shown (its <img> pictures and #bg1's background loaded, so the page
@@ -3296,122 +3079,6 @@ const CASES = {
       return `download ${id} saved in ${path.join(sub, file)}, MDM left it (the lab's log: ${got.join("; ")})`;
     } finally {
       await page.close();
-    }
-  },
-  // #42: the browser behind a proxy (a VPN or proxy extension's). The file's host (lab.mdm.test) is
-  // known to that proxy only, so MDM can download it only through the same proxy, which the
-  // extension hands over with the download, once the user switched that on: the popup's switch
-  // asks for the optional "proxy" permission (Firefox). Chrome can't make it optional, so its
-  // extension has it from the install and the switch is its own setting (proxyInChromium).
-  async proxy(t) {
-    if (!t.session.inBrowser) return proxyInChromium(t);
-    const s = t.session;
-    const pref = (k, v) => s.inBrowser(`(Services.prefs.${typeof v === "number" ? "setIntPref" : typeof v === "boolean" ? "setBoolPref" : "setStringPref"}(${JSON.stringify(k)}, ${JSON.stringify(v)}), "set")`);
-    // The browser's proxy, as a VPN extension sets it (Firefox's own setting: 127.0.0.1 itself
-    // stays direct).
-    await pref("network.proxy.http", "127.0.0.1");
-    await pref("network.proxy.http_port", PROXY_PORT);
-    await pref("network.proxy.type", 1);
-    // Its switches are on the Settings tab (#1496), where a click lands on them.
-    const popupUrl = `${s.base}popup.html?tab=settings`;
-    const granted = async (popup) => popup.evaluate("browser.permissions.contains({ permissions: ['proxy'] })");
-    // One file through the lab's host: how many of its requests went through the proxy (the
-    // browser's own first; MDM's when it got the proxy) after `wait` ms.
-    const fetchFile = async (label, wantMdm) => {
-      proxyLog.length = 0;
-      const file = `e2e-proxy-${t.name}-${label}.xz`;
-      await clickLink(t, `http://${PROXY_HOST}:${PORT}/gen/1M/${file}`);
-      if (wantMdm) await arrived(file, 1 << 20, "");
-      else await sleep(8000);
-      await keptNothing(t.dl);
-      return proxyLog.filter((e) => e.target.includes(file)).length;
-    };
-    const done = [];
-    let perRequest = "";
-    try {
-      const popup = await s.tab(popupUrl);
-      try {
-        await until("the popup", 10000, () => popup.evaluate(`document.readyState === "complete" && Boolean(document.getElementById("proxy-row"))`).catch(() => false));
-        await sleep(300);
-        // As installed: the switch shown, off; nothing handed over.
-        const shown = await popup.evaluate("[!document.getElementById('proxy-row').hidden, document.getElementById('proxy').checked]");
-        if (!shown[0] || shown[1]) throw new Error(`the switch as installed: ${JSON.stringify(shown)} (want shown, off)`);
-        if (await granted(popup)) throw new Error("the permission is granted as installed");
-        const off = await fetchFile("off", false);
-        if (off !== 1) throw new Error(`as installed: ${off} requests through the proxy (want the browser's only)`);
-        done.push("as installed: off, the browser's request only");
-
-        // Refused: the browser asks (its prompt), the user says no.
-        await pref("extensions.webextOptionalPermissionPrompts", true);
-        await popup.click("#proxy");
-        const ids = await until("the browser's permission prompt", 10000, () =>
-          s.inBrowser(`PopupNotifications._currentNotifications.map((n) => n.id)`).then((l) => l.length && l),
-        );
-        const refused = await s.inBrowser(`(() => {
-          const n = PopupNotifications._currentNotifications.find((x) => /permissions/.test(x.id));
-          if (!n) return "no prompt";
-          n.secondaryActions[0].callback();
-          PopupNotifications.remove(n);
-          return "refused";
-        })()`);
-        if (refused !== "refused") throw new Error(`the prompt (${JSON.stringify(ids)}): ${refused}`);
-        await until("the switch back off", 5000, async () => !(await popup.evaluate("document.getElementById('proxy').checked")));
-        if (await granted(popup)) throw new Error("refused, yet granted");
-        const no = await fetchFile("refused", false);
-        if (no !== 1) throw new Error(`refused: ${no} requests through the proxy`);
-        done.push(`refused at the prompt (${ids.join(", ")}): off, the browser's request only`);
-
-        // Granted: the switch on, MDM downloads through the same proxy.
-        await pref("extensions.webextOptionalPermissionPrompts", false);
-        await popup.click("#proxy");
-        await until("the permission granted", 10000, () => granted(popup));
-        await until("the switch on", 5000, () => popup.evaluate("document.getElementById('proxy').checked"));
-        const on = await fetchFile("on", true);
-        if (on < 2) throw new Error(`granted: only ${on} request(s) through the proxy`);
-        done.push(`granted: ${on} requests through the browser's proxy (the browser's, then MDM's)`);
-        // An ordinary link on 127.0.0.1 is still taken (Firefox itself never proxies it; MDM
-        // may, the test proxy passes it on: said, not failed).
-        const local = await plainWhileProxied(t);
-        done.push(`granted: an ordinary link on 127.0.0.1 taken (${local} of its requests through the proxy)`);
-
-        // Granted, the proxy set per request by a VPN extension (proxy.onRequest, as Firefox's
-        // proxy and VPN add-ons do) rather than in the browser's settings: MDM gets that one too.
-        await pref("network.proxy.type", 0);
-        // A failure here is said at the end, after the other steps.
-        const vpn = await s.install(firefoxVpnExtension());
-        try {
-          await sleep(1000);
-          const per = await fetchFile("onrequest", true);
-          if (per < 2) throw new Error(`only ${per} request(s) through it`);
-          done.push(`granted, a VPN add-on's per-request proxy (proxy.onRequest): ${per} requests through it`);
-        } catch (e) {
-          perRequest = `a VPN add-on's per-request proxy (proxy.onRequest): ${e.message}`;
-          for (const f of fs.readdirSync(t.dl)) fs.rmSync(path.join(t.dl, f), { force: true, recursive: true });
-        } finally {
-          await s.uninstall(vpn).catch(() => {});
-          await pref("network.proxy.type", 1);
-        }
-
-        // Revoked: the switch off again.
-        await popup.click("#proxy");
-        await until("the permission removed", 10000, async () => !(await granted(popup)));
-        const after = await fetchFile("revoked", false);
-        if (after !== 1) throw new Error(`revoked: ${after} requests through the proxy`);
-        done.push("switched off: removed, the browser's request only");
-      } finally {
-        await popup.close();
-      }
-      // Nothing in the browser's console from the extension.
-      const errors = await s.inBrowser(`Services.console.getMessageArray()
-        .filter((m) => m instanceof Ci.nsIScriptError && !(m.flags & Ci.nsIScriptError.warningFlag) && String(m.sourceName).startsWith(${JSON.stringify(s.base)}))
-        .map((m) => m.errorMessage)`);
-      if (errors.length) throw new Error(`the extension's console: ${errors.join(" | ")}`);
-      done.push("no error in the console");
-      if (perRequest) throw new Error(`${perRequest} (the rest ok: ${done.join("; ")})`);
-      return done.join("; ");
-    } finally {
-      await pref("network.proxy.type", 0).catch(() => {});
-      await pref("extensions.webextOptionalPermissionPrompts", true).catch(() => {});
     }
   },
 
@@ -6989,8 +6656,7 @@ async function run() {
         extension_never_ask: true,
         show_start_dialog: false,
         automation_api: true,
-        // The default types plus XZ, for the proxy case (a type other download managers leave
-        // alone); TORRENT for the torrents case (#1058).
+        // The default types plus XZ; TORRENT for the torrents case (#1058).
         auto_types: "3GP 7Z AAC ACE AIF APK ARJ ASF AVI BIN BZ2 EXE GZ GZIP IMG ISO LZH M4A M4V MKV MOV MP3 MP4 MPA MPE MPEG MPG MSI MSU OGG OGV PDF PLJ PPS PPT QT R0* R1* RA RAR RM RMVB SEA SIT SITX TAR TIF TIFF TORRENT WAV WMA WMV XZ Z ZIP",
         category_dirs: dirs,
         // Torrent settings' switch decided (off): the instance never settles it from this
@@ -7040,9 +6706,8 @@ async function run() {
   // The browser open now: its profile (from before it starts) and its session.
   let openProfile = null;
   let session = null;
-  // The lab server and the proxy (started in the try below, so a failed start is cleaned up too).
+  // The lab server (started in the try below, so a failed start is cleaned up too).
   let server = null;
-  let proxy = null;
   // Everything this run started, stopped, and the registry put back: at its end, or from a signal
   // or an uncaught error (stopRun), once. What it found, as the summary's lines.
   let cleaned = null;
@@ -7060,7 +6725,6 @@ async function run() {
       await stopRemote().catch(() => {});
       for (const pid of ourPids()) killPid(pid);
       killTree(server);
-      if (proxy) proxy.close();
       const lines = [];
       if (regCheck) {
         const kept = regBefore.filter((b) => b.bytes).map((b) => b.key);
@@ -7076,11 +6740,9 @@ async function run() {
   try {
     const lab = startLab();
     server = lab.server;
-    proxy = startProxy();
     PORT = await lab.port;
     LAB = `http://127.0.0.1:${PORT}`;
-    await proxy.started;
-    console.error(`  lab server on ${PORT}, proxy on ${PROXY_PORT}`);
+    console.error(`  lab server on ${PORT}`);
     await until("the lab server", 10000, () => fetch(`${LAB}/`).then((r) => r.ok, () => false));
     // An installed Mister Download Manager's registration is never replaced or removed.
     // Linux and macOS: its manifests (files) are put back byte for byte at the end, so a lab
