@@ -28,7 +28,6 @@ mod find;
 mod finish;
 mod freshlink;
 mod gallerydlg;
-mod guide;
 mod headless;
 mod helpers;
 mod hold;

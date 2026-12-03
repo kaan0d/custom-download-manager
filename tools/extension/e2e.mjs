@@ -3630,7 +3630,7 @@ const CASES = {
     const log = path.join(data, "logs", "mdm.log");
     const from = fs.existsSync(log) ? fs.statSync(log).size : 0;
     const label = "Download all links with Mister Download Manager";
-    const help = "https://misterdownloadmanager.com/help/browser-help.html";
+    const help = "https://github.com/kaan0d/custom-download-manager#build";
     // The tabs open now (the help page's, when the extension explains a failure).
     const tabs = () =>
       t.kind === "chromium"

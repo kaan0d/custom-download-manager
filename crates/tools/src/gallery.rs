@@ -40,7 +40,7 @@ const RELEASES: &str = "https://codeberg.org/api/v1/repos/mikf/gallery-dl/releas
 pub const USER_AGENT: &str = concat!(
     "MisterDownloadManager/",
     env!("CARGO_PKG_VERSION"),
-    " (+https://misterdownloadmanager.com) gallery-dl"
+    " (+https://github.com/kaan0d/custom-download-manager) gallery-dl"
 );
 
 /// gallery-dl's program for this system and processor in its releases: see [`asset_for`].

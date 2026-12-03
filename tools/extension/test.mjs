@@ -587,7 +587,7 @@ const ok = (what) => {
   load(api, false);
   await listeners.installed({ reason: "install" });
   await settle();
-  assert.ok(calls.some((c) => c[0] === "openTab" && c[1].endsWith("#not-installed")));
+  assert.ok(calls.some((c) => c[0] === "openTab" && c[1] === "https://github.com/kaan0d/custom-download-manager#build"));
   const items = calls.filter((c) => c[0] === "menu-item").map((c) => c[1].id);
   assert.deepEqual(items, ["mdm-link", "mdm-selected", "mdm-all"]);
   ok("installed without the app: the help page, the menus");
@@ -858,7 +858,7 @@ const ok = (what) => {
   load(failing.api, false);
   await failing.listeners.menu({ menuItemId: "mdm-link", linkUrl: "https://x/a.zip", pageUrl: "https://x/" }, {});
   await settle();
-  assert.ok(failing.calls.some((c) => c[0] === "openTab" && c[1].endsWith("#not-running")));
+  assert.ok(failing.calls.some((c) => c[0] === "openTab" && c[1] === "https://github.com/kaan0d/custom-download-manager#build"));
   // #2025: right-click Download with MDM on a magnet link sends it explicitly even with torrents off.
   const magnet = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=Show";
   const offTorrents = fakeApi({ firefox: false, rules: { torrents: false } });
@@ -869,7 +869,7 @@ const ok = (what) => {
   assert.deepEqual([magMsg.url, magMsg.explicit, magMsg.private], [magnet, true, true]);
   await failing.listeners.menu({ menuItemId: "mdm-link", linkUrl: magnet, pageUrl: "https://x/" }, {});
   await settle();
-  assert.equal(failing.calls.filter((c) => c[0] === "openTab" && c[1].endsWith("#not-running")).length, 2);
+  assert.equal(failing.calls.filter((c) => c[0] === "openTab" && c[1] === "https://github.com/kaan0d/custom-download-manager#build").length, 2);
   ok("context menus: explicit links, magnet links, a page's links, failures explained");
 }
 
@@ -969,17 +969,17 @@ const ok = (what) => {
   let answered = 0;
   ({ sent, tabs } = await run(long, () => (++answered === 3 ? { ok: false, why: "not-running" } : { ok: true })));
   assert.equal(sent.length, 3);
-  assert.deepEqual(tabs, ["https://misterdownloadmanager.com/help/browser-help.html#not-running"]);
+  assert.deepEqual(tabs, ["https://github.com/kaan0d/custom-download-manager#build"]);
   // A link longer than a whole message: the others go, and the help page says one was left out.
   const huge = `https://x.test/${"x".repeat(MAX)}`;
   ({ sent, tabs } = await run([...long, huge]));
   assert.deepEqual(sent.flatMap((m) => m.links), long);
-  assert.deepEqual(tabs, ["https://misterdownloadmanager.com/help/browser-help.html#too-large"]);
+  assert.deepEqual(tabs, ["https://github.com/kaan0d/custom-download-manager#build"]);
   // Only such links: nothing goes, too large.
   let store;
   ({ sent, tabs, store } = await run([huge]));
   assert.deepEqual(sent, []);
-  assert.deepEqual(tabs, ["https://misterdownloadmanager.com/help/browser-help.html#too-large"]);
+  assert.deepEqual(tabs, ["https://github.com/kaan0d/custom-download-manager#build"]);
   assert.equal(store.status.why, "too-large");
   ok("Download all links: a list at the limit whole, past it in parts the host takes, failures explained");
 }
@@ -1419,7 +1419,7 @@ const ok = (what) => {
     await ask(listeners, { type: "open-post", url: "https://news.test/p/1" }, from);
     assert.deepEqual(await ask(listeners, { type: "open-post", url: "https://elsewhere.test/p/1" }, from), { ok: false }, "a post on this page's site only");
     assert.deepEqual(opened, [
-      { url: "https://misterdownloadmanager.com/download", openerTabId: 5, index: 3 },
+      { url: "https://github.com/kaan0d/custom-download-manager/releases/latest", openerTabId: 5, index: 3 },
       { url: "https://news.test/p/1", openerTabId: 5, index: 3 },
     ]);
     // A plain file: `direct` with it, and `show` back for "Show".
@@ -3782,13 +3782,13 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
   assert.deepEqual(act({ fallback: true }, true), { act: "window" });
   assert.equal(act({ ok: false, gone: true }, true), null);
   // #852: the app's word on what the look-up lacked, shown with the qualities: its text, and a
-  // link to MDM's own help page only (never another address a page could slip in).
+  // link to Node.js's download page only (never another address a page could slip in).
   const { noticeOf } = make(["noticeOf"], "{ noticeOf }");
-  const help = "https://misterdownloadmanager.com/de/help/video.html#javascript-runtime";
+  const help = "https://nodejs.org/en/download";
   const notice = { text: "YouTube needs a JavaScript runtime", link: "How to install one", url: help };
   assert.deepEqual(noticeOf({ ...ready, notice }), notice);
   assert.deepEqual(noticeOf({ state: "failed", reason: "no-choices", notice }), notice);
-  for (const url of ["javascript:alert(1)", "https://misterdownloadmanager.com.evil.test/", "http://misterdownloadmanager.com/help/", 7]) {
+  for (const url of ["javascript:alert(1)", "https://nodejs.org.evil.test/", "http://nodejs.org/en/download", 7]) {
     assert.deepEqual(noticeOf({ ...ready, notice: { ...notice, url } }), { text: notice.text, link: "", url: "" }, String(url));
   }
   for (const n of [undefined, null, "words", { text: "" }, { text: 7 }, { link: "x", url: help }]) {
@@ -6707,7 +6707,7 @@ const until = async (what, ms, check) => {
   await settle();
   const failed = await popupAsk(f.listeners, { type: "images-send", tab: 9, links: [`${page}p1.jpg`] });
   assert.deepEqual([failed.ok, failed.why], [false, "not-running"]);
-  assert.ok(f.calls.some((c) => c[0] === "openTab" && c[1].endsWith("#not-running")));
+  assert.ok(f.calls.some((c) => c[0] === "openTab" && c[1] === "https://github.com/kaan0d/custom-download-manager#build"));
   // The popup's look-up: in every frame, the whole page.
   f = run({ pageImages: frames });
   await settle();

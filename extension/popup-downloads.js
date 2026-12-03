@@ -124,7 +124,7 @@ const Downloads = (() => {
     else if (s.appState === "off") look = { ico: "download", title: "popup_list_off", text: "popup_list_off_text", act: "popup_list_start", run: startApp };
     else if (s.appState === "old") look = { ico: "alert", title: "popup_list_old", text: "popup_list_old_text" };
     else if (s.appState === "busy") look = { ico: "download", title: "popup_list_busy", text: "" };
-    else if (!list) look = { ico: "alert", title: "popup_list_unreached", text: s.why ? `status_${String(s.why).replace(/-/g, "_")}` : "", act: "popup_fix", run: () => openHelp(s.why) };
+    else if (!list) look = { ico: "alert", title: "popup_list_unreached", text: s.why ? `status_${String(s.why).replace(/-/g, "_")}` : "", act: "popup_fix", run: () => openHelp() };
     else if (!downloads.length && (s.search || s.filter !== "all")) look = { ico: "search", title: "popup_dl_no_match", text: s.search ? "popup_dl_no_match_text" : "", sub: [s.search], act: "popup_dl_show_all", run: showAll };
     else if (!downloads.length) look = { ico: "download", title: "popup_dl_none", text: "popup_dl_none_text" };
     box.hidden = !look;
@@ -430,8 +430,8 @@ const Downloads = (() => {
     $("dl-empty-act").disabled = false;
   }
 
-  function openHelp(why) {
-    popupExt.tabs.create({ url: `https://misterdownloadmanager.com/help/browser-help.html#${why || "not-installed"}` });
+  function openHelp() {
+    popupExt.tabs.create({ url: "https://github.com/kaan0d/custom-download-manager#build" });
   }
 
   function showAll() {

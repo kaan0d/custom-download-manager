@@ -165,10 +165,6 @@
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 	&Close	&Close
 #. text in the Scheduler window
-#. noun: button that opens the help
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-	&Help	&Help
-#. text in the Scheduler window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 	&Start now	&Start now
 #. text in a dialog box
@@ -1717,9 +1713,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Heard Island and McDonald Islands	Heard Island and McDonald Islands
-#. button in the Options window
-#. noun: button that opens the help
-	Help	Help
 #. window title in helpers.rs
 #. window title: where MDM takes its helper programs (yt-dlp, ffmpeg, gallery-dl) from
 	Helpers	Helpers
@@ -1760,12 +1753,6 @@
 #. the "How to Add" button's name for a screen reader; {name} = the browser (Apple Safari)
 #. {name} = a file name (keep the braces as they are)
 	How to Add the extension to {name}	How to Add the extension to {name}
-#. text in the Scheduler window
-#. link after why the computer can't be woken (Linux, macOS): opens the guide's page that shows how an administrator can allow it
-	How to allow it	How to allow it
-#. button in the Options window
-#. button in Test browser integration: open the help page's section for the problem
-	How to fix it	How to fix it
 #. text in the Download video window; text in videolookup.rs
 #. link after the note that YouTube needs a JavaScript runtime: opens the help page that says how to install Node.js or Deno
 #. link in the browser's video menu, after the note that YouTube needs a JavaScript runtime: opens the help page that says how to install Node.js or Deno
@@ -5574,12 +5561,6 @@ extension	Mister Download Manager isn't running.	Mister Download Manager isn't r
 #. in the menu under the download button over a video: the app needs the yt-dlp tool (a program's name, keep it as it is) to find this video's qualities, and it isn't installed; keep the name Mister Download Manager as it is
 extension	Mister Download Manager needs yt-dlp for this video	Mister Download Manager needs yt-dlp for this video
 #. text in the browser extension
-#. tooltip of the switch Send downloads through this browser's proxy or VPN extension; keep the name Mister Download Manager as it is
-extension	Mister Download Manager then downloads through the same proxy as this browser. The browser asks you once to allow it; turning this off takes that back.	Mister Download Manager then downloads through the same proxy as this browser. The browser asks you once to allow it; turning this off takes that back.
-#. text in the browser extension
-#. tooltip of the switch Send downloads through this browser's proxy or VPN extension in Chrome, Edge and the other Chromium browsers (they ask for no permission at the switch); keep the name Mister Download Manager as it is
-extension	Mister Download Manager then downloads through the same proxy as this browser. While this is off, the extension doesn't read the browser's proxy.	Mister Download Manager then downloads through the same proxy as this browser. While this is off, the extension doesn't read the browser's proxy.
-#. text in the browser extension
 #. tooltip of the ⋯ button of a download in the Downloads tab of the toolbar button's popup (the list of Mister Download Manager's newest downloads): opens its menu
 extension	More actions	More actions
 #. text in the browser extension
@@ -5724,9 +5705,6 @@ extension	Running	Running
 #. text in the browser extension
 #. placeholder of the search box in the Downloads tab of the toolbar button's popup (the list of Mister Download Manager's newest downloads); it finds downloads by their name or address
 extension	Search downloads	Search downloads
-#. text in the browser extension
-#. switch in the toolbar button's popup: on, the app downloads through the same proxy the browser uses (one a VPN or proxy extension sets); the browser then asks once to allow reading it
-extension	Send downloads through this browser's proxy or VPN extension	Send downloads through this browser's proxy or VPN extension
 #. text in the browser extension
 #. heading in the toolbar button's popup, above the choice of where downloads go
 extension	Send downloads to	Send downloads to

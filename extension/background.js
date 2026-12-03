@@ -13,7 +13,7 @@
 const ext = globalThis.browser ?? globalThis.chrome;
 const HOST = "com.misterdownloadmanager.host";
 const VERSION = ext.runtime.getManifest().version;
-const HELP = "https://misterdownloadmanager.com/help/browser-help.html";
+const HELP = "https://github.com/kaan0d/custom-download-manager#build";
 const action = ext.action ?? ext.browserAction;
 // Safari has no downloads API at all (nor proxy): it can't take a download from the browser, so
 // the links clicked in a page are handed over instead (`link`, below; page.js).
@@ -3422,7 +3422,7 @@ async function sendImages(tabId, links) {
   const incognito = Boolean(tab.incognito);
   const page = tab.url || "";
   const reply = await sendLinks({ links: urls, referrer: page, cookies: await cookieHeader(page, { incognito, storeId: tab.cookieStoreId }), private: incognito });
-  if (!reply.ok || reply.left) explain(reply.ok ? "too-large" : reply.why);
+  if (!reply.ok || reply.left) explain();
   return { ok: Boolean(reply.ok), why: reply.why };
 }
 
@@ -3514,12 +3514,9 @@ async function sendLinks(message) {
   return { ok: true, parts: parts.length, left: left.length };
 }
 
-// When the user asked and it couldn't be done: the help page's section opens beside (a link
-// MDM refused has none of its own: the connection's).
-const SECTIONS = ["not-installed", "forbidden", "not-running", "host-failed", "too-large", "update-app", "options"];
-function explain(why) {
-  const at = SECTIONS.includes(why) ? why : "host-failed";
-  ext.tabs.create({ url: `${HELP}#${at}` }).catch(() => {});
+// When the user asked and it couldn't be done: the setup steps open beside.
+function explain() {
+  ext.tabs.create({ url: HELP }).catch(() => {});
 }
 
 // The right-click menu's items, clicked (named: tools/extension/e2e.mjs calls it in Chromium,
@@ -3538,7 +3535,7 @@ async function menuClicked(info, tab) {
     if (url && MANIFEST.test(url)) {
       await mediaBack;
       const reply = await download("video", { video: true, explicit: true, url: info.pageUrl, src: url, title, ...(await streamContext(tab && tab.id, url, { incognito, storeId })), private: incognito });
-      if (!reply.ok && reply.why !== "options") explain(reply.why);
+      if (!reply.ok && reply.why !== "options") explain();
       return;
     }
     // A player playing from a blob: has no address yt-dlp can read: the stream its frame loaded,
@@ -3560,18 +3557,18 @@ async function menuClicked(info, tab) {
         ...(await streamContext(tab && tab.id, src || page, { incognito, storeId })),
         private: incognito,
       });
-      if (!reply.ok && reply.why !== "options") explain(reply.why);
+      if (!reply.ok && reply.why !== "options") explain();
       return;
     }
     if (url && /^magnet:\?/i.test(url)) {
       const reply = await download("file", { url, explicit: true, ...(incognito ? { private: true } : {}) });
-      if (!reply.ok) explain(reply.why);
+      if (!reply.ok) explain();
       return;
     }
     // ftp links too: browsers no longer download them, MDM does.
     if (!url || !/^(https?|ftps?|ftpes):/i.test(url)) return;
     const reply = await handOff({ url, referrer: info.pageUrl, page: info.pageUrl, incognito, storeId, explicit: true });
-    if (!reply.ok) explain(reply.why);
+    if (!reply.ok) explain();
     return;
   }
   if ((info.menuItemId === "mdm-selected" || info.menuItemId === "mdm-all") && tab) {
@@ -3607,7 +3604,7 @@ async function menuClicked(info, tab) {
     const cookies = (await remoteTarget()) ? "" : await cookieHeader(info.pageUrl, { incognito, storeId });
     const reply = await download("links", { links: [...links, ...images], ...(images.length ? { pageImages: images } : {}), referrer: info.pageUrl, cookies, private: incognito });
     // Sent, but a link longer than a whole message was left out: the help page says so.
-    if (!reply.notice && (!reply.ok || reply.left)) explain(reply.ok ? "too-large" : reply.why);
+    if (!reply.notice && (!reply.ok || reply.left)) explain();
   }
 }
 ext.contextMenus.onClicked.addListener(menuClicked);
@@ -3620,7 +3617,7 @@ ext.runtime.onInstalled.addListener(async (details) => {
   const r = await refreshRules();
   if (details.reason === "install" && !r) {
     const { why } = await readStatus();
-    explain(why || "not-installed");
+    explain();
   }
   injectOpenTabs();
 });
@@ -3940,7 +3937,7 @@ async function videoPick(m, sender) {
 
 const isWeb = (u) => typeof u === "string" && /^https?:\/\//i.test(u);
 // Where the button's "Get MDM" goes.
-const GET_MDM = "https://misterdownloadmanager.com/download";
+const GET_MDM = "https://github.com/kaan0d/custom-download-manager/releases/latest";
 // A new tab next to `tab`, opened from it.
 const beside = (tab) => ({
   ...(Number.isInteger(tab.id) ? { openerTabId: tab.id } : {}),
