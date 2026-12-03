@@ -24,7 +24,6 @@ pub(crate) enum Section {
     Browser,
     Notifications,
     Appearance,
-    About,
     /// Archives (extracting, testing, passwords).
     Archives,
     /// Connection's pages: Proxy / Socks, Sites Logins.
@@ -42,7 +41,7 @@ pub(crate) enum Section {
 
 impl Section {
     /// The categories Settings lists.
-    const ALL: [Section; 10] = [
+    const ALL: [Section; 9] = [
         Section::General,
         Section::Downloads,
         Section::Connection,
@@ -52,11 +51,10 @@ impl Section {
         Section::Browser,
         Section::Notifications,
         Section::Appearance,
-        Section::About,
     ];
 
     /// Every page, those a category opens too (for `/show phone-settings:<name>`).
-    const PAGES: [Section; 17] = [
+    const PAGES: [Section; 16] = [
         Section::General,
         Section::Downloads,
         Section::Connection,
@@ -66,7 +64,6 @@ impl Section {
         Section::Browser,
         Section::Notifications,
         Section::Appearance,
-        Section::About,
         Section::Proxy,
         Section::Logins,
         Section::Accounts,
@@ -89,7 +86,6 @@ impl Section {
             Section::Notifications => t("Notifications"),
             Section::Appearance => t("Look"),
             // i18n: the phone's Settings: the page of the app's version, its policy and its links
-            Section::About => t("About"),
             Section::Archives => t("Archives"),
             Section::Proxy => t("Proxy / Socks"),
             Section::Logins => t("Site logins"),
@@ -112,7 +108,6 @@ impl Section {
             Section::Browser => Ico::Globe,
             Section::Notifications => Ico::Bell,
             Section::Appearance => Ico::Palette,
-            Section::About => Ico::Info,
             Section::Archives => Ico::File,
             Section::Proxy => Ico::Link,
             Section::Logins | Section::Accounts | Section::AccountAdd => Ico::Shield,
@@ -279,10 +274,6 @@ const SEARCHED: &[(Option<Section>, &str)] = &[
     ),
     (Some(Section::Appearance), "Look"),
     (Some(Section::Appearance), "Dark"),
-    (Some(Section::About), "Check for updates"),
-    (Some(Section::About), "Privacy policy"),
-    (Some(Section::About), "Report a problem"),
-    (Some(Section::About), "Licenses and credits"),
     (None, "Language"),
 ];
 
@@ -342,16 +333,11 @@ impl App {
             crate::i18n::t("Light")
         };
         let general = cat_dir_text(self, Category::General);
-        let version = crate::i18n::fmt(
-            crate::i18n::t("Version {version}"),
-            &[("version", &crate::i18n::ltr(crate::help::shown_version()))],
-        );
         let summary = |sec: Section| -> String {
             match sec {
                 Section::Downloads => general.clone(),
                 Section::Connection => conns.clone(),
                 Section::Appearance => look.to_owned(),
-                Section::About => version.clone(),
                 _ => String::new(),
             }
         };
@@ -1136,8 +1122,6 @@ impl App {
             Section::Appearance => {
                 tap = theme_cards(ui, &s).map_or(Tap::None, Tap::Theme);
             }
-            // MDM itself: the desktop's About window and Help menu's links, as one page.
-            Section::About => self.about_rows(ui),
             Section::Archives
             | Section::Proxy
             | Section::Logins

@@ -1982,7 +1982,8 @@ impl Keeper {
         if (cfg!(test) || crate::offscreen()) && !asked {
             return;
         }
-        let first_at = crate::help::CHECK_AFTER_START;
+        // The first check waits a few seconds after the start (the window and the list first).
+        let first_at = std::time::Duration::from_secs(5);
         let wait = match self.last {
             None => first_at.saturating_sub(started.elapsed()),
             Some(at) => Self::EVERY.saturating_sub(at.elapsed()),

@@ -487,7 +487,7 @@ impl Extension {
             } else if add.clicked() {
                 // No store page: the tutorial on the website, in the interface language.
                 let url = page.clone().unwrap_or_else(|| {
-                    crate::help::page_url(mdm_ipc::extension::GUIDE_DOC, crate::i18n::code())
+                    crate::guide::page_url(mdm_ipc::extension::GUIDE_DOC, crate::i18n::code())
                 });
                 let url = url.as_str();
                 match program {
@@ -610,7 +610,7 @@ fn by_hand(ui: &Ui, p: &egui::Painter, x: f32, baseline: f32) {
             "by-hand",
         )
     {
-        crate::help::open_page(mdm_ipc::extension::GUIDE_DOC);
+        crate::guide::open_page(mdm_ipc::extension::GUIDE_DOC);
     }
 }
 

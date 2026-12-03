@@ -482,15 +482,6 @@ fn menu_answer(step: DupStep, start_now: bool) -> &'static str {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Cmd {
     AddUrl,
-    /// Help → a page of the website (`""` = home).
-    HelpPage(&'static str),
-    Shortcuts,
-    ReportProblem,
-    CheckUpdates,
-    About,
-    TellFriend,
-    /// Help → Support MDM: the creator's GitHub Sponsors page in the browser.
-    Support,
     Exit,
     Stop,
     Remove,
@@ -1508,11 +1499,6 @@ pub struct App {
     cert_asks: std::collections::VecDeque<(u64, mdm_engine::CertInfo, String)>,
     /// The refused-certificate prompt currently open (#1964).
     cert_ask: Option<(u64, mdm_engine::CertInfo, String)>,
-    /// Help menu windows.
-    about: Option<crate::help::About>,
-    updates: Option<crate::help::Updates>,
-    shortcuts: Option<crate::help::Shortcuts>,
-    tell_friend: Option<crate::help::TellFriend>,
     /// The language picker (View → Language...).
     lang_picker: Option<crate::langpick::Picker>,
     /// The first start's setup (#1839): the language, the video helpers and the browser
@@ -1539,17 +1525,11 @@ pub struct App {
     soft_gl_lookup: Option<crate::softgl::Lookup>,
     #[cfg(windows)]
     soft_gl_weighed: bool,
-    /// The weekly update check, while it runs.
-    auto_update: Option<crate::help::Slot>,
-    /// The automatic check found a new version: its window comes to the front once shown.
-    raise_updates: bool,
     /// Options was asked for from outside (the extension's Button settings..., `/show`): it comes
     /// to the front once shown, or it would open behind the browser (#77).
     raise_options: bool,
-    /// When MDM started (the update check waits a few seconds after it).
+    /// When MDM started.
     started: Instant,
-    /// When this run last checked for updates by itself (seconds since the epoch).
-    update_checked_this_run: Option<i64>,
     progress: Vec<Progress>,
     complete: Vec<Complete>,
     /// Downloads just finished whose progress window shows them whole for a moment
@@ -1574,9 +1554,6 @@ pub struct App {
     /// Download File Info) in turn once the user is back.
     copied_waiting: std::collections::VecDeque<(u64, String)>,
     copied_serial: u64,
-    /// The Updates window open is the automatic check's (it waits during a full-screen app,
-    /// #1773), not one asked for from the Help menu.
-    updates_auto: bool,
     settings: Settings,
     speed_settings: Option<dialogs::SpeedSettings>,
     scheduler: Option<crate::scheduler::Scheduler>,
@@ -2505,10 +2482,6 @@ impl App {
             move_many_for: Vec::new(),
             list_view: view,
             add_url: None,
-            about: None,
-            updates: None,
-            shortcuts: None,
-            tell_friend: None,
             lang_picker: None,
             setup: None,
             setup_weighed: false,
@@ -2523,11 +2496,8 @@ impl App {
             soft_gl_lookup: None,
             #[cfg(windows)]
             soft_gl_weighed: false,
-            auto_update: None,
-            raise_updates: false,
             raise_options: false,
             started: Instant::now(),
-            update_checked_this_run: None,
             file_infos: Vec::new(),
             file_info_waiting: Default::default(),
             zip_preview_asked: None,
@@ -2547,7 +2517,6 @@ impl App {
             hold: crate::hold::Hold::new(settings.hold_popups),
             copied_waiting: Default::default(),
             copied_serial: 0,
-            updates_auto: false,
             settings,
             speed_settings: None,
             scheduler: None,
@@ -3919,18 +3888,9 @@ impl App {
                     s.show_queue(0, true);
                 }
             }
-            "about" => self.run(Cmd::About, None, ctx),
             // Mesa's software renderer's window (#476), as View → Draw with opens it.
             #[cfg(windows)]
             "software-renderer" => self.run(Cmd::SoftwareRenderer, None, ctx),
-            // Update now's end-to-end tests (feature `test-update`, never in a release): Update
-            // now pressed in the window `/show updates` opened (against MDM_UPDATE_FEED).
-            #[cfg(feature = "test-update")]
-            "update-now" => {
-                if let Some(u) = &mut self.updates {
-                    u.press_update_now();
-                }
-            }
             // The main window into the tray, as closing it does (tests and #72's measurements).
             "tray" => self.hide_to_tray(ctx),
             // Off-screen test copies: the drop target's menu, as a right-click on it opens it
@@ -4240,11 +4200,8 @@ impl App {
                 let target = if phone::active(ctx) { first } else { None };
                 self.run(Cmd::MoveRename, target, ctx);
             }
-            "shortcuts" => self.run(Cmd::Shortcuts, None, ctx),
             // The Help menu's windows and Download a gallery, for screenshots (#192). updates
             // asks GitHub, as Help → Check for updates does.
-            "tell-friend" => self.run(Cmd::TellFriend, None, ctx),
-            "updates" => self.run(Cmd::CheckUpdates, None, ctx),
             "checksum" if first.is_some() => self.run(Cmd::VerifyChecksum, first, ctx),
             // Right-click → Test archive on the first download (#1661), for screenshots and
             // checks: its outcome's message box.
@@ -10364,50 +10321,6 @@ impl App {
                 }
             }
             Cmd::AddMagnet => self.open_torrent_dialog(None, ctx),
-            // The phone: Help's own page (quick answers, then the guide's pages in MDM's browser).
-            Cmd::HelpPage("README.md") if phone::active(ctx) => {
-                self.phone_open(phone::PhonePage::System(Box::new(
-                    phonesystem::SystemPage::Help,
-                )));
-            }
-            Cmd::HelpPage(page) => crate::help::open_page(page),
-            Cmd::Shortcuts => self.shortcuts = Some(crate::help::Shortcuts),
-            Cmd::ReportProblem => crate::help::report_problem(),
-            // The phone: its own Updates page (Google Play's edition: where updates come from).
-            Cmd::CheckUpdates if phone::active(ctx) => {
-                self.phone_open(phone::PhonePage::System(Box::new(
-                    phonesystem::SystemPage::Updates(phonesystem::UpdatesPage::new()),
-                )));
-            }
-            Cmd::CheckUpdates => {
-                if self.updates.is_none() {
-                    self.updates = Some(crate::help::Updates::check(&self.rt, ctx));
-                }
-                // The automatic check's, waiting (#1773): asked for now, it shows at once.
-                self.updates_auto = false;
-            }
-            // A phone: About is a page of its Settings (phoneoptions.rs about_rows).
-            Cmd::About if phone::active(ctx) => {
-                self.phone_pages
-                    .retain(|p| !matches!(p, phone::PhonePage::Settings(_)));
-                phone::set_tab(ctx, phone::Tab::Settings);
-                self.phone_pages.push(phone::PhonePage::Settings(
-                    phonesettings::SettingsPage::new(phonesettings::Section::About),
-                ));
-            }
-            Cmd::About => self.about = Some(crate::help::About),
-            Cmd::Support => crate::help::support(),
-            // The phone: Android's share sheet with the message.
-            #[cfg(target_os = "android")]
-            Cmd::TellFriend if phone::active(ctx) => {
-                let _ =
-                    crate::android::query("shareText", Some(&crate::help::TellFriend::message()));
-            }
-            Cmd::TellFriend => {
-                if self.tell_friend.is_none() {
-                    self.tell_friend = Some(crate::help::TellFriend::new());
-                }
-            }
             // A phone: sharing, the connection and the speed are Settings → Torrents' rows; its
             // Torrent settings row opens the rest (phonesettings.rs, torrentdlg.rs).
             Cmd::TorrentSettings
@@ -11360,7 +11273,7 @@ impl App {
                 Sep,
                 I("&Options", Cmd::Options, true, false),
             ],
-            3 => vec![
+            _ => vec![
                 I(
                     if self.show_categories {
                         crate::i18n::mark("Hide &categories")
@@ -11410,41 +11323,6 @@ impl App {
                 // IDM's place for it; a window rather than IDM's submenu, which 86 languages
                 // would make taller than the screen (langpick.rs).
                 I("&Language...", Cmd::ChooseLanguage, true, false),
-            ],
-            // IDM's Help menu, ours (D-020): pages of the user guide (docs/); "Video downloads" stands
-            // where IDM has "Grabber Help"; "Report a problem" where "Contact IDM Support";
-            // Keyboard shortcuts added; no Tip of the Day.
-            _ => vec![
-                I("H&elp contents", Cmd::HelpPage("README.md"), true, false),
-                I(
-                    "&Tutorials",
-                    Cmd::HelpPage("README.md#tutorials"),
-                    true,
-                    false,
-                ),
-                I(
-                    "&Scheduler and queues",
-                    Cmd::HelpPage("queues-and-scheduler.md"),
-                    true,
-                    false,
-                ),
-                I("&Video downloads", Cmd::HelpPage("video.md"), true, false),
-                I("&Keyboard shortcuts", Cmd::Shortcuts, true, false),
-                Sep,
-                I(
-                    "Mister Download Manager &Home Page",
-                    Cmd::HelpPage(""),
-                    true,
-                    false,
-                ),
-                I("&Report a problem", Cmd::ReportProblem, true, false),
-                Sep,
-                I("Check for &updates...", Cmd::CheckUpdates, true, false),
-                Sep,
-                I("&About Mister Download Manager", Cmd::About, true, false),
-                I("Tell a &friend", Cmd::TellFriend, true, false),
-                // MDM's, not IDM's: the creator's GitHub Sponsors page, asked for only.
-                I("Support &MDM", Cmd::Support, true, false),
             ],
         };
         // View → Theme (MDM's, #45), after Always dark; then Draw with (#89, #206), where wgpu is
@@ -14161,64 +14039,14 @@ impl App {
         self.dirty = true;
     }
 
-    /// IDM looks for a new version once a week; so do we (off: the switch in Check for updates). Found: the
-    /// update window says so; otherwise nothing shows.
-    /// The automatic update check: a few seconds after every start, then once a day while MDM
-    /// runs (it was at most once a week). A new version's window comes to the front, as apps
-    /// announce theirs. Not in off-screen test runs (their windows stay as asked).
-    fn auto_update_check(&mut self, ctx: &egui::Context) {
-        let now = chrono::Utc::now().timestamp();
-        let first = self.update_checked_this_run.is_none()
-            && self.started.elapsed() >= crate::help::CHECK_AFTER_START;
-        let again = self
-            .update_checked_this_run
-            .is_some_and(|t| now - t >= crate::help::CHECK_EVERY);
-        if self.auto_update.is_none()
-            && self.settings.update_check
-            // Not where this edition doesn't update itself from outside its store (edition.rs).
-            && crate::edition::UPDATE_CHECK
-            // Off-screen test runs check only when told where (MDM_UPDATE_FEED: their own feed).
-            && (!crate::offscreen() || std::env::var_os("MDM_UPDATE_FEED").is_some())
-            && (first || again)
-        {
-            self.update_checked_this_run = Some(now);
-            self.settings.update_checked = now;
-            self.dirty = true;
-            self.auto_update = Some(crate::help::check(&self.rt, ctx));
-        }
-        if self.updates.is_some() {
-            if self.raise_updates
-                && !self.hold.is_waiting(&crate::hold::PopUp::Update)
-                && crate::dialogs::focus_when_shown(ctx, "updates")
-            {
-                self.raise_updates = false;
-            }
-        } else {
-            self.raise_updates = false;
-        }
+    /// Options, opened from elsewhere, comes to the front once shown.
+    fn raise_options_when_shown(&mut self, ctx: &egui::Context) {
         if self.options.is_some() {
             if self.raise_options && crate::dialogs::focus_when_shown(ctx, "options") {
                 self.raise_options = false;
             }
         } else {
             self.raise_options = false;
-        }
-        // Until the check at start is due.
-        if self.update_checked_this_run.is_none() && self.settings.update_check {
-            ctx.request_repaint_after(crate::help::CHECK_AFTER_START);
-        }
-        let done = self
-            .auto_update
-            .as_ref()
-            .and_then(|s| s.lock().unwrap().take());
-        if let Some(res) = done {
-            self.auto_update = None;
-            if let (Ok(crate::help::Found::Newer(rel)), None) = (res, &self.updates) {
-                tracing::info!("update available: {}", rel.version);
-                self.updates = Some(crate::help::Updates::found(rel));
-                self.raise_updates = true;
-                self.updates_auto = true;
-            }
         }
     }
 
@@ -14419,46 +14247,6 @@ impl App {
         }
         #[cfg(windows)]
         self.software_renderer_offer(ctx);
-        if let Some(d) = &mut self.about
-            && !matches!(d.show(ctx), Outcome::Open)
-        {
-            self.about = None;
-        }
-        let mut weekly = self.settings.update_check;
-        let mut close_for_update = false;
-        // The automatic check's new version waits during a full-screen app (#1773); the one asked
-        // for from the Help menu shows at once.
-        if self.updates.is_some()
-            && (!self.updates_auto || self.hold.lets(crate::hold::PopUp::Update, Instant::now()))
-            && let Some(d) = &mut self.updates
-        {
-            match d.show(ctx, &self.rt, &mut weekly) {
-                Outcome::Open => {}
-                // Update now: the new copy is going in place; MDM saves and closes for it.
-                Outcome::Done(true) => {
-                    self.updates = None;
-                    close_for_update = true;
-                }
-                _ => self.updates = None,
-            }
-        }
-        if close_for_update {
-            self.run(Cmd::Exit, None, ctx);
-        }
-        if weekly != self.settings.update_check {
-            self.settings.update_check = weekly;
-            self.dirty = true;
-        }
-        if let Some(d) = &mut self.shortcuts
-            && !matches!(d.show(ctx), Outcome::Open)
-        {
-            self.shortcuts = None;
-        }
-        if let Some(d) = &mut self.tell_friend
-            && !matches!(d.show(ctx), Outcome::Open)
-        {
-            self.tell_friend = None;
-        }
     }
 
     fn dialogs(&mut self, ctx: &egui::Context) {
@@ -15771,7 +15559,7 @@ impl App {
         // A server (#157) has no screen, clipboard or tray, and is updated by its image.
         if !self.headless {
             crate::crash::step(crate::crash::Step::UpdateCheck);
-            self.auto_update_check(ctx);
+            self.raise_options_when_shown(ctx);
             crate::crash::step(crate::crash::Step::Clipboard);
             self.watch_clipboard(ctx);
             crate::crash::step(crate::crash::Step::Tray);

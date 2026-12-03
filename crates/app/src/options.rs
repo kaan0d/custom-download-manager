@@ -752,7 +752,7 @@ impl OptionsDialog {
                 )
                 .clicked()
             {
-                crate::help::open_page("options.md");
+                crate::guide::open_page("options.md");
             }
             if modal {
                 Outcome::Open
@@ -6014,7 +6014,7 @@ impl OptionsDialog {
                                 )
                                 .clicked()
                             {
-                                crate::help::open_page(&mdm_ipc::extension::help_doc(why));
+                                crate::guide::open_page(&mdm_ipc::extension::help_doc(why));
                             }
                             // Not from a portable copy, nor one in a temporary folder: neither
                             // registers (#818).

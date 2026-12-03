@@ -30,13 +30,12 @@ pub fn warp_draws() -> bool {
     crate::renderer::active() == Some(crate::renderer::Api::Direct3D) && crate::renderer::software()
 }
 
-/// Is the start's offer worth making: WARP draws, llvmpipe isn't downloaded, the offer wasn't
-/// made before, and the automatic update check may read MDM's releases.
+/// Is the start's offer worth making: WARP draws, llvmpipe isn't downloaded, and the offer
+/// wasn't made before.
 pub fn worth_offering(settings: &crate::settings::Settings) -> bool {
     warp_draws()
         && crate::renderer::mesa_dll().is_none()
         && !settings.software_renderer_asked
-        && settings.update_check
 }
 
 /// What MDM's signed list offers for this computer: Mesa's version and the download's size.

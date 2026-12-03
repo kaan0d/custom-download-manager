@@ -83,8 +83,8 @@ pub fn main(args: Vec<String>) -> ExitCode {
     crate::defaultbrowser::start();
     tracing::info!(
         "Mister Download Manager {} ({}) starting without a window",
-        crate::help::VERSION,
-        crate::help::COMMIT
+        crate::version::VERSION,
+        crate::version::COMMIT
     );
 
     // The command channel (the command line, the automation API) and the remote control send

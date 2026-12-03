@@ -442,11 +442,11 @@ pub fn set_host(host: Arc<dyn Host>) -> bool {
 static VERSION_NAME: OnceLock<String> = OnceLock::new();
 
 /// The version About shows: the Android package's own (Settings → About on the phone says
-/// what the system and the store say), else the workspace's ([`crate::help::VERSION`]).
+/// what the system and the store say), else the workspace's ([`crate::version::VERSION`]).
 pub fn version() -> &'static str {
     VERSION_NAME
         .get()
-        .map_or(crate::help::VERSION, String::as_str)
+        .map_or(crate::version::VERSION, String::as_str)
 }
 
 fn host() -> Option<&'static Arc<dyn Host>> {
@@ -554,8 +554,8 @@ pub fn run(
     mdm_crash::logs::init(&data, mdm_crash::logs::APP);
     tracing::info!(
         "Mister Download Manager {} ({}) starting on Android",
-        crate::help::VERSION,
-        crate::help::COMMIT
+        crate::version::VERSION,
+        crate::version::COMMIT
     );
     if adopted > 0 {
         tracing::info!("{adopted} resume state(s) moved from beside their downloads");

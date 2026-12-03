@@ -503,7 +503,7 @@ fn notice(v: &Video) -> Option<VideoNotice> {
         text: crate::videodlg::js_runtime_note().to_owned(),
         // i18n: link in the browser's video menu, after the note that YouTube needs a JavaScript runtime: opens the help page that says how to install Node.js or Deno
         link: crate::i18n::t("How to install one").to_owned(),
-        url: crate::help::page_url(crate::videodlg::JS_RUNTIME_HELP, crate::i18n::code()),
+        url: crate::guide::page_url(crate::videodlg::JS_RUNTIME_HELP, crate::i18n::code()),
     })
 }
 

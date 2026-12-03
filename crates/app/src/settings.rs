@@ -586,11 +586,6 @@ pub struct Settings {
     pub torrent_stop_ratio: u32,
     pub torrent_stop_minutes_on: bool,
     pub torrent_stop_minutes: u32,
-    /// Help: look for a newer release once a week (D-020; its switch is in Check for updates:
-    /// Options → General has no free row in IDM's layout).
-    pub update_check: bool,
-    /// When the weekly check last ran (Unix seconds; 0: never).
-    pub update_checked: i64,
     /// The user's categories (D-021), after IDM's and Torrents.
     pub custom_categories: Vec<crate::model::CustomCategory>,
     /// The built-in categories the user renamed, gave other file types or deleted (#93); the
@@ -827,8 +822,6 @@ impl Default for Settings {
             torrent_stop_ratio: 200,
             torrent_stop_minutes_on: false,
             torrent_stop_minutes: 1440,
-            update_check: true,
-            update_checked: 0,
             custom_categories: Vec::new(),
             builtin_categories: Vec::new(),
             drop_target: false,

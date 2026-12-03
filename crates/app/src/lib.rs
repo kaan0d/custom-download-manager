@@ -30,7 +30,8 @@ mod finish;
 mod freshlink;
 mod gallerydlg;
 mod headless;
-mod help;
+mod guide;
+mod version;
 mod helpers;
 mod hold;
 mod hotkey;
@@ -105,7 +106,7 @@ pub mod phonebrowser;
 mod signin;
 #[cfg(unix)]
 mod unix;
-mod update;
+mod restart;
 mod videodlg;
 mod videolookup;
 mod videoplace;
@@ -481,9 +482,9 @@ fn app() -> eframe::Result {
     // IDM-style command line; hand it to a running instance if there is one.
     let args: Vec<String> = std::env::args().skip(1).collect();
     let cmd = mdm_ipc::parse_args(&args);
-    // Started by an update (update.rs): the old copy may still be closing; this one waits for
-    // it rather than handing it anything.
-    let after_update = args.iter().any(|a| a.eq_ignore_ascii_case(update::UPDATED));
+    // Started again (restart.rs): the old copy may still be closing; this one waits for it
+    // rather than handing it anything.
+    let after_update = args.iter().any(|a| a.eq_ignore_ascii_case(restart::UPDATED));
     // A second launch brings the running copy's window to the front: this launch, just started
     // by the user, passes its right to the foreground on (as the browser's native host does), so
     // Windows lets it come forward with no trick (#1645).
@@ -505,7 +506,7 @@ fn app() -> eframe::Result {
     // system didn't let through in time, an answer late): `/exit` too, which was given up
     // then, and the app went on running (#1651).
     let lock = if after_update {
-        update::lock_after_update()
+        restart::lock_after_update()
     } else {
         mdm_ipc::instance_lock()
     };
@@ -536,8 +537,6 @@ fn app() -> eframe::Result {
     // And the file icons' themes (Linux: gsettings), off the window's thread.
     #[cfg(target_os = "linux")]
     unix::prepare_file_icons();
-    // What an earlier update set aside (old programs, a Mac's old app, downloaded files).
-    update::tidy();
     // The command channel opens now, before the window: the browser's host that started MDM
     // waits for it, and what arrives meanwhile is handled at the first frame. Without it the
     // app still works; it just can't receive commands.
@@ -582,8 +581,8 @@ fn app() -> eframe::Result {
         mdm_crash::logs::init(&data, mdm_crash::logs::APP);
         tracing::info!(
             "Mister Download Manager {} ({}) starting",
-            help::VERSION,
-            help::COMMIT
+            version::VERSION,
+            version::COMMIT
         );
         // A save cut short by a crash or a power cut leaves its staging file beside the file
         // it was writing (craft-atomic's `.<name>.<pid>-<n>.craft_tmp`); the file itself is
