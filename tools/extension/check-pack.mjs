@@ -45,9 +45,9 @@ for (const kind of ["chromium", "chrome-store", "firefox", "safari"]) {
   }
   if (kind === "firefox") assert.equal(m.browser_specific_settings.gecko.id, firefoxId);
   if (kind === "safari") {
-    // page.js tells Safari by this; Safari has no downloads or proxy API to ask permission for.
+    // page.js tells Safari by this; Safari has no downloads API to ask permission for.
     assert.ok(m.browser_specific_settings.safari, "page.js knows Safari by its manifest");
-    for (const p of ["downloads", "proxy", "webRequestBlocking", "declarativeNetRequestWithHostAccess"]) {
+    for (const p of ["downloads", "webRequestBlocking", "declarativeNetRequestWithHostAccess"]) {
       assert.ok(!(m.permissions || []).includes(p), `Safari: no ${p}`);
     }
     assert.ok(m.permissions.includes("nativeMessaging"), "Safari: the app extension is reached by native messaging");

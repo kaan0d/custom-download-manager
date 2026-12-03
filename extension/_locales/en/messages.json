@@ -95,18 +95,6 @@
     "message": "Take downloads from this browser",
     "description": "check box in the toolbar button's popup: on, downloads go to the app; off, the browser keeps them"
   },
-  "popup_proxy": {
-    "message": "Send downloads through this browser's proxy or VPN extension",
-    "description": "switch in the toolbar button's popup: on, the app downloads through the same proxy the browser uses (one a VPN or proxy extension sets); the browser then asks once to allow reading it"
-  },
-  "popup_proxy_title": {
-    "message": "Mister Download Manager then downloads through the same proxy as this browser. The browser asks you once to allow it; turning this off takes that back.",
-    "description": "tooltip of the switch Send downloads through this browser's proxy or VPN extension; keep the name Mister Download Manager as it is"
-  },
-  "popup_proxy_title_chromium": {
-    "message": "Mister Download Manager then downloads through the same proxy as this browser. While this is off, the extension doesn't read the browser's proxy.",
-    "description": "tooltip of the switch Send downloads through this browser's proxy or VPN extension in Chrome, Edge and the other Chromium browsers (they ask for no permission at the switch); keep the name Mister Download Manager as it is"
-  },
   "popup_exclude_site": {
     "message": "Never take downloads from $site$",
     "description": "switch in the This page tab in the toolbar button's popup: on, this web site's downloads are left to the browser from now on",
