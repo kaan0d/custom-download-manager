@@ -425,7 +425,7 @@ impl VideoDialog {
             )
             .clicked()
             {
-                crate::help::open_page(JS_RUNTIME_HELP);
+                crate::guide::open_page(JS_RUNTIME_HELP);
             }
         }
         let merge_note = self

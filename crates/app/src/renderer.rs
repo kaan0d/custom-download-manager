@@ -1865,7 +1865,7 @@ fn start_again(why: &str) {
     let program = crate::unix::program();
     let started = program.and_then(|exe| {
         std::process::Command::new(exe)
-            .arg(crate::update::UPDATED)
+            .arg(crate::restart::UPDATED)
             // An override would bring the same failure back.
             .env_remove("MDM_RENDERER")
             .spawn()

@@ -66,7 +66,7 @@ pub fn start(
     let server = mdm_aria2::Server::new(
         rt.clone(),
         std::sync::Arc::new(mdm_aria2::SinkBackend(sink)),
-        crate::help::VERSION,
+        crate::version::VERSION,
     );
     server.apply(config(settings));
     server
@@ -353,7 +353,7 @@ impl App {
                 },
                 connections: s.max_connections,
                 max_connections,
-                version: crate::help::VERSION.to_owned(),
+                version: crate::version::VERSION.to_owned(),
             },
         }
     }

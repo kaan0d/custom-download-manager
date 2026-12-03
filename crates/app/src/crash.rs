@@ -1022,8 +1022,8 @@ pub fn session(language: &str, dark: bool) -> Session {
     #[cfg(unix)]
     let os_version = crate::unix::os_version();
     Session {
-        version: crate::help::VERSION.to_owned(),
-        commit: crate::help::COMMIT.to_owned(),
+        version: crate::version::VERSION.to_owned(),
+        commit: crate::version::COMMIT.to_owned(),
         install: mdm_tools::update::Install::detect().label().to_owned(),
         os: if cfg!(windows) {
             "Windows"

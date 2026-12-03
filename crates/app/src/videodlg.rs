@@ -1251,7 +1251,7 @@ impl VideoDialog {
                 "How to install one",
                 "video-runtime",
             ) {
-                crate::help::open_page(JS_RUNTIME_HELP);
+                crate::guide::open_page(JS_RUNTIME_HELP);
             }
         } else if let Some(msg) = merge_note {
             winui::fit(

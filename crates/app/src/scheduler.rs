@@ -558,7 +558,7 @@ impl Scheduler {
         let stop = btn(ui, 3, crate::i18n::mark("S&top"), kind(is_running));
         // i18n: noun: button that opens the help
         if btn(ui, 4, crate::i18n::mark("&Help"), ButtonKind::Normal) {
-            crate::help::open_page("queues-and-scheduler.md#the-scheduler-window");
+            crate::guide::open_page("queues-and-scheduler.md#the-scheduler-window");
         }
         let dirty = {
             let (q, l) = self.state();
@@ -1013,7 +1013,7 @@ impl Scheduler {
                     crate::win32::open_power_options()
                 }
                 // The guide's section on it (never from an off-screen test run).
-                _ if !crate::offscreen() => crate::help::open_page(
+                _ if !crate::offscreen() => crate::guide::open_page(
                     "queues-and-scheduler.md#wake-the-computer-to-run-a-queue",
                 ),
                 _ => {}

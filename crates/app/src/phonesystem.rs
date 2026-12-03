@@ -2,7 +2,7 @@
 //! tab (each queue a card: its name, what waits in it, when it runs, Start or Stop; New queue),
 //! a queue's page (the Scheduler on a phone: start and stop times with Android's time picker,
 //! the days, what it does when it is done, how many at once, its downloads, which can stop
-//! waiting), the first start's Welcome, Help, Updates and the notices over the lists (the
+//! waiting), the first start's Welcome and the notices over the lists (the
 //! downloads' notifications turned off, no network). Built from phonekit's parts only.
 
 use egui::{Ui, pos2};
@@ -17,10 +17,6 @@ pub(crate) enum SystemPage {
     Queue(QueuePage),
     /// The first start: what MDM does, its language, Get started.
     Welcome,
-    /// Help: the guide's pages and quick answers.
-    Help,
-    /// Check for updates (the full edition) or where they come from (Google Play's).
-    Updates(UpdatesPage),
     /// The app closed by a crash last time: what happened, a box for what the person was doing,
     /// Send on GitHub (the browser, the form filled in; nothing is sent by itself) or Don't send.
     Crash(CrashPage),
@@ -38,8 +34,6 @@ impl SystemPage {
         match self {
             SystemPage::Queue(q) => format!("queue-{}", q.name),
             SystemPage::Welcome => "welcome".to_owned(),
-            SystemPage::Help => "help".to_owned(),
-            SystemPage::Updates(_) => "updates".to_owned(),
             SystemPage::Crash(_) => "crash".to_owned(),
         }
     }
@@ -81,12 +75,6 @@ impl QueuePage {
             dialog: None,
         }
     }
-}
-
-/// Check for updates' page: the check's answer, once it came.
-pub(crate) struct UpdatesPage {
-    slot: Option<crate::help::Slot>,
-    result: Option<Result<crate::help::Found, String>>,
 }
 
 /// Retries a queue offers (None: until it works).
@@ -689,8 +677,6 @@ impl App {
         match p {
             SystemPage::Queue(q) => self.phone_queue_page(ui, full, q),
             SystemPage::Welcome => self.phone_welcome(ui, full),
-            SystemPage::Help => self.phone_help(ui, full),
-            SystemPage::Updates(u) => self.phone_updates(ui, full, u),
             SystemPage::Crash(c) => self.phone_crash(ui, full, c),
         }
     }
@@ -1447,205 +1433,6 @@ impl App {
         go
     }
 
-    /// Help: quick answers, then the guide's pages (in MDM's browser), Report a problem. True
-    /// when it closes.
-    fn phone_help(&mut self, ui: &mut Ui, full: egui::Rect) -> bool {
-        let mut open: Option<&'static str> = None;
-        let mut report = false;
-        let (_, bar) = Self::system_frame(ui, full, "help", crate::i18n::t("Help"), &[], |ui| {
-            // i18n: the phone's Help page: the section of short answers
-            kit::section_header(ui, crate::i18n::t("Quick answers"));
-            for (k, (q, a)) in [
-                (
-                    // i18n: the phone's Help page: a question
-                    crate::i18n::t("How do I download from another app?"),
-                    // i18n: the phone's Help page: the answer to "How do I download from another app?"
-                    crate::i18n::t("Share the link (or the page) and choose Mister Download Manager. Or copy it, open the app and tap Add link."),
-                ),
-                (
-                    // i18n: the phone's Help page: a question
-                    crate::i18n::t("How do I download a video?"),
-                    // i18n: the phone's Help page: the answer to "How do I download a video?"
-                    crate::i18n::t("Open its page in the Browser tab. When a video is found, tap Video found and choose its quality."),
-                ),
-                (
-                    // i18n: the phone's Help page: a question
-                    crate::i18n::t("Why did a download stop?"),
-                    // i18n: the phone's Help page: the answer to "Why did a download stop?"
-                    crate::i18n::t("Its row says why. Tap Resume to go on from where it stopped. Keep notifications on, so Android lets downloads run when you leave the app."),
-                ),
-                (
-                    // i18n: the phone's Help page: a question
-                    crate::i18n::t("How do I download at night?"),
-                    // i18n: the phone's Help page: the answer to "How do I download at night?"
-                    crate::i18n::t("Add downloads with Download later, then in Queues open the queue and set its start time."),
-                ),
-            ]
-            .into_iter()
-            .enumerate()
-            {
-                let r = Row::new(q).summary(a).icon(Ico::Info);
-                let _ = kit::row(ui, egui::Id::unique(("phone-help-answer", k)), &r);
-            }
-            // i18n: the phone's Help page: the section of the user guide's pages
-            kit::section_header(ui, crate::i18n::t("User guide"));
-            for (k, (title, doc)) in [
-                // i18n: the phone's Help page: the user guide's contents (its first page)
-                (crate::i18n::t("The whole guide"), "README.md"),
-                (crate::i18n::t("&Tutorials"), "README.md#tutorials"),
-                (
-                    crate::i18n::t("&Scheduler and queues"),
-                    "queues-and-scheduler.md",
-                ),
-                (crate::i18n::t("&Video downloads"), "video.md"),
-            ]
-            .into_iter()
-            .enumerate()
-            {
-                let label = no_amp(title);
-                let r = Row::new(&label).icon(Ico::File).trailing(Trailing::Chevron);
-                if kit::row(ui, egui::Id::unique(("phone-help-page", k)), &r).clicked() {
-                    open = Some(doc);
-                }
-            }
-            kit::section_header(ui, crate::i18n::t("Report a problem"));
-            // i18n: the phone's Help page: under Report a problem
-            let r = Row::new(crate::i18n::t("Report a problem"))
-                .summary(crate::i18n::t(
-                    "On GitHub, with the app's version filled in.",
-                ))
-                .icon(Ico::Error)
-                .trailing(Trailing::Chevron);
-            if kit::row(ui, egui::Id::unique("phone-help-report"), &r).clicked() {
-                report = true;
-            }
-        });
-        if let Some(doc) = open {
-            let url = crate::help::page_url(doc, crate::i18n::code());
-            if !phone::open_browser(Some(url)) {
-                crate::help::open_page(doc);
-            }
-        }
-        if report {
-            crate::help::report_problem();
-        }
-        bar.nav
-    }
-
-    /// Check for updates: the full edition asks GitHub (and offers the new version's page); the
-    /// Google Play edition's come from Play. True when it closes.
-    fn phone_updates(&mut self, ui: &mut Ui, full: egui::Rect, p: &mut UpdatesPage) -> bool {
-        let ctx = ui.ctx().clone();
-        if let Some(r) = p.slot.as_ref().and_then(|s| s.lock().ok()?.take()) {
-            p.result = Some(r);
-            p.slot = None;
-        }
-        let version = crate::i18n::ltr(crate::help::shown_version());
-        let mut again = false;
-        let mut page: Option<String> = None;
-        let checking = p.slot.is_some();
-        let (_, bar) = Self::system_frame(
-            ui,
-            full,
-            "updates",
-            no_amp(crate::i18n::t("Check for updates...")).trim_end_matches(['.', '…']),
-            &[],
-            |ui| {
-                let have = crate::i18n::fmt(
-                    crate::i18n::t("You have version {version}."),
-                    &[("version", &version)],
-                );
-                if !crate::edition::SELF_UPDATE {
-                    // i18n: the phone's Updates page (Google Play's edition): where updates come from
-                    let r = Row::new(crate::i18n::t("Updates come from Google Play"))
-                        .summary(&have)
-                        .icon(Ico::Download);
-                    let _ = kit::row(ui, egui::Id::unique("phone-updates-play"), &r);
-                    return;
-                }
-                let (line, trailing) = match &p.result {
-                    None => (
-                        crate::i18n::t("Checking for updates...").to_owned(),
-                        Trailing::Busy,
-                    ),
-                    Some(Ok(crate::help::Found::Latest)) => (
-                        crate::i18n::fmt(
-                            crate::i18n::t(
-                                "You have the latest version of Mister Download Manager ({version}).",
-                            ),
-                            &[("version", &version)],
-                        ),
-                        Trailing::None,
-                    ),
-                    Some(Ok(crate::help::Found::Newer(rel))) => {
-                        page = Some(rel.page.clone());
-                        (
-                            crate::i18n::fmt(
-                                crate::i18n::t(
-                                    "Mister Download Manager {version} is available (released {date}).",
-                                ),
-                                &[("version", &rel.version), ("date", &rel.date)],
-                            ),
-                            Trailing::None,
-                        )
-                    }
-                    Some(Err(e)) => (
-                        crate::i18n::fmt(
-                            crate::i18n::t("Updates could not be checked: {error}"),
-                            &[("error", &plain_error(e))],
-                        ),
-                        Trailing::None,
-                    ),
-                };
-                // The version once: the latest's line names it already (recheck minor 13).
-                let latest = matches!(p.result, Some(Ok(crate::help::Found::Latest)));
-                let r = Row::new(&line)
-                    .summary(if latest { "" } else { &have })
-                    .icon(Ico::Download)
-                    .trailing(trailing);
-                let _ = kit::row(ui, egui::Id::unique("phone-updates-line"), &r);
-                if matches!(p.result, Some(Err(_))) {
-                    let r = Row::new(crate::i18n::t("Retry")).icon(Ico::Retry);
-                    if kit::row(ui, egui::Id::unique("phone-updates-retry"), &r).clicked() {
-                        again = true;
-                    }
-                }
-                if page.is_some() {
-                    // i18n: the phone's Updates page: open the new version's page to download it
-                    let r = Row::new(crate::i18n::t("Download"))
-                        .icon(Ico::Download)
-                        .trailing(Trailing::Chevron);
-                    if !kit::row(ui, egui::Id::unique("phone-updates-get"), &r).clicked() {
-                        page = None;
-                    }
-                } else {
-                    page = None;
-                }
-            },
-        );
-        if (again || (p.result.is_none() && !checking)) && crate::edition::SELF_UPDATE {
-            p.result = None;
-            p.slot = Some(crate::help::check(&self.rt, &ctx));
-        }
-        if let Some(url) = page {
-            crate::launch::open(url);
-        }
-        bar.nav
-    }
-}
-
-impl UpdatesPage {
-    pub(crate) fn new() -> Self {
-        UpdatesPage {
-            slot: None,
-            result: None,
-        }
-    }
-}
-
-/// A menu's label without its access key's `&`.
-fn no_amp(s: &str) -> String {
-    s.replace('&', "")
 }
 
 /// The key of a queue's time picked in Android's picker.
@@ -1768,13 +1555,13 @@ impl App {
             let report: String = c.report.chars().take(4000).collect();
             let fields = [
                 ("kind", "Panic".to_owned()),
-                ("version", crate::help::shown_version().to_owned()),
+                ("version", crate::version::shown_version().to_owned()),
                 ("os", "Android".to_owned()),
                 ("what", c.note.clone()),
                 ("report", format!("```\n{report}\n```")),
             ];
             let url = fields.iter().fold(
-                format!("{}/issues/new?template=crash.yml", crate::help::REPO),
+                format!("{}/issues/new?template=crash.yml", crate::version::REPO),
                 |url, (k, v)| format!("{url}&{k}={}", enc(v)),
             );
             crate::launch::open(url);

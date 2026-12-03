@@ -230,18 +230,9 @@
 #. button in the Scheduler window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 	&New queue	&New queue
-#. text in phonesystem.rs
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-	&Scheduler and queues	&Scheduler and queues
 #. text in the Scheduler window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 	&Start now	&Start now
-#. text in phonesystem.rs
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-	&Tutorials	&Tutorials
-#. text in phonesystem.rs
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-	&Video downloads	&Video downloads
 #. text in a dialog box
 #. Certificate warning: appended to truncated SAN list; {n} = remaining names count
 #. {n} = a number (keep the braces as they are)
@@ -376,11 +367,6 @@
 #. text in the Download video window; text in videophone.rs
 #. why the thumbnail-as-cover checkbox is greyed in Download video: the choice is the site's sound in a WebM file, which can't hold a picture
 	A WebM file can't hold a cover: choose M4A, MP3, Opus or FLAC	A WebM file can't hold a cover: choose M4A, MP3, Opus or FLAC
-#. text in phonesettings.rs
-#. the phone's Settings: the page of the app's version, its policy and its links
-	About	About
-#. window title in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-	About Mister Download Manager	About Mister Download Manager
 #. text in whereis.rs
 #. a download's server's round trip: {ms} a number of milliseconds, {reach} near, medium or far
 	about {ms} ms ({reach})	about {ms} ms ({reach})
@@ -415,8 +401,6 @@
 #. verb: a form's button that adds what it was filled with
 #. remote control page (on a phone): button: add the download
 	Add	Add
-#. what a keyboard shortcut does in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-	Add a download (Add URL)	Add a download (Add URL)
 #. text in a download's Properties window
 #. a download's Connection settings on a phone: the row that adds a request header
 	Add a header	Add a header
@@ -446,9 +430,6 @@
 	Add browser...	Add browser...
 #. text in categories.rs; text in a dialog box; text in phonesettings.rs
 	Add category	Add category
-#. text in phonesystem.rs
-#. the phone's Help page: the answer to "How do I download at night?"
-	Add downloads with Download later, then in Queues open the queue and set its start time.	Add downloads with Download later, then in Queues open the queue and set its start time.
 #. text in phonesettings.rs
 #. the phone's Settings → General → "When a link is already in the list": the new download replaces the file of the one in the list
 	Add it and replace the file	Add it and replace the file
@@ -724,6 +705,7 @@
 #. Options page title: extracting downloaded archives
 #. Options → Archives: group box title
 #. tab title: extracting downloaded archives, and Link grabber
+#. the phone's Settings: the page of the app's version, its policy and its links
 	Archives	Archives
 #. text in a dialog box; text in phonekit.rs
 #. {name} = a file name (keep the braces as they are)
@@ -934,8 +916,7 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Canada	Canada
-#. button in categories.rs; text in the Checksum window; button in a dialog box; text in a dialog box; button in extracting archives (a download's log, the Archive password window); text in extracting archives (a download's log, the Archive password window); button in the Find window; button in gallerydlg.rs; text in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in langpick.rs; button in the Options window; text in phonebrowser.rs; text in phonedl.rs; text in phonekit.rs; button in a download's progress window; text in a download's progress window; text in remote.rs; button in the Scheduler window; button in softgl.rs; button in the Add torrent window; button in traypanel.rs; text in the Download video window; text in zipphone.rs; text in zippreview.rs
-#. button: stop downloading the update
+#. button in categories.rs; text in the Checksum window; button in a dialog box; text in a dialog box; button in extracting archives (a download's log, the Archive password window); text in extracting archives (a download's log, the Archive password window); button in the Find window; button in gallerydlg.rs; button in langpick.rs; button in the Options window; text in phonebrowser.rs; text in phonedl.rs; text in phonekit.rs; button in a download's progress window; text in a download's progress window; text in remote.rs; button in the Scheduler window; button in softgl.rs; button in the Add torrent window; button in traypanel.rs; text in the Download video window; text in zipphone.rs; text in zippreview.rs
 #. the phone's browser: a button, cancel
 	Cancel	Cancel
 #. text in errors.rs
@@ -998,15 +979,9 @@
 #. text in the Options window
 #. {category} = a category name such as "Music" (keep the braces as they are)
 	Change folder for "{category}" category on last selected	Change folder for "{category}" category on last selected
-#. window title in the Help menu's windows (About, updates, shortcuts, Tell a friend); text in helpers.rs; text in helpersphone.rs; text in phoneoptions.rs
+#. text in helpers.rs; text in helpersphone.rs
 #. Helpers: button: look for newer versions of MDM's own helpers now, and install them
 	Check for updates	Check for updates
-#. checkbox in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-#. check box in the update window: look for a new version every time MDM starts
-	Check for updates at every start	Check for updates at every start
-#. text in phonesystem.rs
-#. the trailing ... means it is still going on: keep it
-	Check for updates...	Check for updates...
 #. text in errors.rs
 #. what to do when the proxy set in Options didn't let a helper's download connect; {proxy} = the Options tab Proxy / Socks; {name} = yt-dlp, ffmpeg or gallery-dl; {helpers} and {other} = the buttons Helpers and Use another program
 #. {name} = a file name (keep the braces as they are)
@@ -1032,7 +1007,7 @@
 #. message or event log entry in the main window
 #. event log entry: a torrent's files are being read and checked again (Recheck)
 	Checking every piece again	Checking every piece again
-#. text in the Help menu's windows (About, updates, shortcuts, Tell a friend); text in helpers.rs; text in phonesystem.rs
+#. text in helpers.rs
 #. Helpers: MDM is asking whether a newer version of a helper exists
 #. the trailing ... means it is still going on: keep it
 	Checking for updates...	Checking for updates...
@@ -1116,7 +1091,7 @@
 	Client	Client
 #. text in the Options window; text in phoneoptions.rs
 	Clock:	Clock:
-#. text in archtest.rs; text in the Checksum window; text in the main window (menus, toolbar, Categories pane); button in crashui.rs; button in a dialog box; text in a dialog box; button in extension.rs; button in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in helpers.rs; button in the download list; button in the Options window; text in phone.rs; text in phonebrowser.rs; text in phonekit.rs; button in setup.rs; button in torrentfiles.rs; text in traypanel.rs; text in standard windows
+#. text in archtest.rs; text in the Checksum window; text in the main window (menus, toolbar, Categories pane); button in crashui.rs; button in a dialog box; text in a dialog box; button in extension.rs; button in helpers.rs; button in the download list; button in the Options window; text in phone.rs; text in phonebrowser.rs; text in phonekit.rs; button in setup.rs; button in torrentfiles.rs; text in traypanel.rs; text in standard windows
 #. both verbs: Verify = check the file now; Close = close the window
 #. tooltip of the × that closes the Categories pane
 #. verb: closes this window
@@ -1125,8 +1100,6 @@
 #. button that closes the torrent file list window
 #. a window's title-bar button: closes the window
 	Close	Close
-#. what a keyboard shortcut does in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-	Close a menu or dialog	Close a menu or dialog
 #. text in phonebrowser.rs
 #. the phone's browser: a button in the tab switcher, close every tab shown
 	Close all	Close all
@@ -1238,11 +1211,6 @@
 	Continue anyway?	Continue anyway?
 #. button in a dialog box
 	Continue once	Continue once
-#. link (opens a web page) in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-	Contributors	Contributors
-#. text in the Help menu's windows (About, updates, shortcuts, Tell a friend); text in phoneoptions.rs
-#. About on Android: the link to the website's list of the people who contributed to MDM, in "{author} and {contributors}"
-	contributors	contributors
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Cook Islands	Cook Islands
@@ -1252,10 +1220,6 @@
 #. text in phonebrowser.rs
 #. the phone's browser: a snackbar: an address copied
 	Copied	Copied
-#. text in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-	Copied to the clipboard.	Copied to the clipboard.
-#. button in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-	Copy	Copy
 #. text in phonesystem.rs
 #. the phone's first start: a way to download
 	Copy a link, tap Add link	Copy a link, tap Add link
@@ -1410,10 +1374,6 @@
 #. asked before deleting a queue; its downloads stay in the list
 #. {queue} = a queue name such as "Main queue" (keep the braces as they are)
 	Delete the queue "{queue}"? Its downloads stay in the list.	Delete the queue "{queue}"? Its downloads stay in the list.
-#. what a keyboard shortcut does in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-	Delete the selected downloads (asks first)	Delete the selected downloads (asks first)
-#. what a keyboard shortcut does in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-	Delete the selected downloads and their files (asks first)	Delete the selected downloads and their files (asks first)
 #. text in a dialog box; text in phonedl.rs
 #. the phone's delete sheet's title, one download
 	Delete this download?	Delete this download?
@@ -1509,9 +1469,8 @@
 	Down	Down
 #. item in the Categories tree in phonetorrent.rs
 	down	down
-#. button in the Help menu's windows (About, updates, shortcuts, Tell a friend); text in phonebrowser.rs; text in phonesystem.rs; button in softgl.rs; text in the Download video window
+#. text in phonebrowser.rs; button in softgl.rs; text in the Download video window
 #. the phone's browser: the download sheet: a button, download with MDM
-#. the phone's Updates page: open the new version's page to download it
 	Download	Download
 #. message or event log entry in the main window
 #. {name} = a file name (keep the braces as they are)
@@ -1586,8 +1545,6 @@
 #. checkbox in the Options window; text in phoneoptions.rs
 #. Options → Accounts: checkbox: links of the file hosts these services support are downloaded through the accounts
 	Download supported file-host links through these accounts	Download supported file-host links through these accounts
-#. what a keyboard shortcut does in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-	Download the links in the clipboard (Add batch download from clipboard)	Download the links in the clipboard (Add batch download from clipboard)
 #. text in phonebrowser.rs
 #. the phone's browser: Video found's sheet: download the page's video file itself, with MDM (no helper needed)
 	Download this file	Download this file
@@ -1653,9 +1610,6 @@
 #. in a download's log: after its archive test found damaged files, only their bytes are downloaded again from the same server; {size} like "1.20 MB"
 #. {size} = a file size such as "4.2 MB" (keep the braces as they are)
 	Downloading the damaged parts again ({size})	Downloading the damaged parts again ({size})
-#. text in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-#. Check for updates, while Update now downloads; {percent} like "42%"
-	Downloading the update... {percent}	Downloading the update... {percent}
 #. text in helpers.rs
 #. Helpers: a newer version of a helper is being downloaded; {percent} = how far, a number
 	Downloading the update... {percent}%	Downloading the update... {percent}%
@@ -1754,8 +1708,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	El Salvador	El Salvador
-#. button in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-	Email	Email
 #. text in phonesettings.rs; checkbox in the Download video window; text in the Download video window; text in videophone.rs
 #. checkbox in Download video: the chapters a video's page lists (YouTube's, for one) go into the video file, where players show them and skip between them
 	Embed chapters	Embed chapters
@@ -1821,8 +1773,6 @@
 #. text in the Options window
 #. Options → Remote → Listen on: the default: each of the computer's private local network addresses (never one the internet reaches)
 	Every local network address	Every local network address
-#. what a keyboard shortcut does in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-	Everything at its normal size (100%)	Everything at its normal size (100%)
 #. text in the Download video window; text in videophone.rs
 #. choice in Download video's Part: the part is encoded again so it starts and ends exactly at From and To (slower)
 	Exact cut, encoded again	Exact cut, encoded again
@@ -1972,8 +1922,6 @@
 #. text in the Options window
 #. Options → Archives: button, shown once a 7-Zip program was chosen with "Use another program...": go back to the 7-Zip MDM finds on the computer by itself
 	Find 7-Zip automatically	Find 7-Zip automatically
-#. what a keyboard shortcut does in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-	Find a download	Find a download
 #. message or event log entry in the main window; window title in the Find window
 	Find file	Find file
 #. text in phonebrowser.rs
@@ -1989,8 +1937,6 @@
 #. text in phonesettings.rs; text in the Add torrent window
 #. Torrent settings: the DHT, the network peers use to find each other
 	Find peers through the DHT	Find peers through the DHT
-#. what a keyboard shortcut does in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-	Find the next match	Find the next match
 #. text in the Find window
 	Find:	Find:
 #. text in setup.rs
@@ -2279,7 +2225,7 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Heard Island and McDonald Islands	Heard Island and McDonald Islands
-#. button in the Options window; text in phoneoptions.rs; text in phonesystem.rs
+#. button in the Options window
 #. noun: button that opens the help
 	Help	Help
 #. text in galleryphone.rs; window title in helpers.rs; text in helpersphone.rs; text in videophone.rs
@@ -2316,7 +2262,7 @@
 #. text in phonebrowser.rs
 #. the phone's browser: a button, the home page
 	Home	Home
-#. link (opens a web page) in the Help menu's windows (About, updates, shortcuts, Tell a friend); text in phone.rs; text in phonebrowser.rs; text in phoneoptions.rs
+#. text in phone.rs; text in phonebrowser.rs
 #. the phone's Settings → Browser: the page a new tab opens
 #. the phone's browser's settings: the page new tabs open
 	Home page	Home page
@@ -2329,15 +2275,6 @@
 #. text in phoneoptions.rs
 #. a unit after a number of hours
 	hours	hours
-#. text in phonesystem.rs
-#. the phone's Help page: a question
-	How do I download a video?	How do I download a video?
-#. text in phonesystem.rs
-#. the phone's Help page: a question
-	How do I download at night?	How do I download at night?
-#. text in phonesystem.rs
-#. the phone's Help page: a question
-	How do I download from another app?	How do I download from another app?
 #. text in extension.rs
 #. button in the browser extension's window, on Safari's row: open the steps that turn the extension on
 	How to Add	How to Add
@@ -2362,8 +2299,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Hungary	Hungary
-#. text in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-	I download with Mister Download Manager: fast, free, and it looks like the download manager you already know. {link}	I download with Mister Download Manager: fast, free, and it looks like the download manager you already know. {link}
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Iceland	Iceland
@@ -2395,17 +2330,9 @@
 	In Android's settings: Open by default	In Android's settings: Open by default
 #. text in phoneoptions.rs
 	In every	In every
-#. what a keyboard shortcut does in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-	In the categories: the selected category's menu	In the categories: the selected category's menu
 #. text in the Options window
 #. Options → Accounts: the account's sign-in is in the system's keyring (Linux), which is locked now; MDM never unlocks it
 	in the locked keyring	in the locked keyring
-#. what a keyboard shortcut does in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-	In the toolbar: open a button's menu	In the toolbar: open a button's menu
-#. what a keyboard shortcut does in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-	In the toolbar: press the button	In the toolbar: press the button
-#. what a keyboard shortcut does in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-	In the toolbar: the previous / next button	In the toolbar: the previous / next button
 #. text in phonesystem.rs
 #. the phone's queue page: the section of the queue's downloads, "In this queue (3)"
 #. {n} = a number (keep the braces as they are)
@@ -2455,10 +2382,6 @@
 #. text in helpers.rs
 #. the first start's video helpers: beside a helper that is there already (MDM's own copy or the system's)
 	Installed	Installed
-#. text in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-#. Check for updates, after Update now downloaded it: unpacking and putting the new version in place
-#. the trailing ... means it is still going on: keep it
-	Installing the update...	Installing the update...
 #. text in phonekit.rs
 #. a download's stage on the phone while the video tools are installed for its first video
 #. the trailing ... means it is still going on: keep it
@@ -2576,9 +2499,6 @@
 	its picture and sound couldn't be joined into one file ({error}). What was downloaded stays in the folder for Resume to join again ({files}); deleting the download with "Also delete the file from disk" removes it	its picture and sound couldn't be joined into one file ({error}). What was downloaded stays in the folder for Resume to join again ({files}); deleting the download with "Also delete the file from disk" removes it
 #. text in errors.rs
 	its release information is not as expected: {detail}	its release information is not as expected: {detail}
-#. text in phonesystem.rs
-#. the phone's Help page: the answer to "Why did a download stop?"
-	Its row says why. Tap Resume to go on from where it stopped. Keep notifications on, so Android lets downloads run when you leave the app.	Its row says why. Tap Resume to go on from where it stopped. Keep notifications on, so Android lets downloads run when you leave the app.
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Jamaica	Jamaica
@@ -2598,8 +2518,6 @@
 	Jordan	Jordan
 #. text in the Scheduler window
 	July	July
-#. what a keyboard shortcut does in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-	Jump to the download whose name starts with it	Jump to the download whose name starts with it
 #. text in the Scheduler window
 	June	June
 #. text in countries.rs
@@ -2630,8 +2548,6 @@
 #. text in the Add torrent window
 #. Add trackers: under the box
 	Kept with the torrent, after the trackers it has.	Kept with the torrent, after the trackers it has.
-#. window title in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-	Keyboard shortcuts	Keyboard shortcuts
 #. window title in the Options window
 #. window title: the keys that force or prevent downloading with MDM
 	Keys	Keys
@@ -2668,8 +2584,7 @@
 #. text in a download's Properties window
 #. {last} = the date and time of the last attempt to download
 	Last try  {last}	Last try  {last}
-#. button in gallerydlg.rs; text in galleryphone.rs; text in the Help menu's windows (About, updates, shortcuts, Tell a friend); text in the Add torrent window; text in torrentphone.rs; text in the Download video window; text in videophone.rs
-#. button: not now (download the update later)
+#. button in gallerydlg.rs; text in galleryphone.rs; text in the Add torrent window; text in torrentphone.rs; text in the Download video window; text in videophone.rs
 #. button: add it now, start downloading later
 	Later	Later
 #. text in countries.rs
@@ -2698,8 +2613,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Libya	Libya
-#. link (opens a web page) in the Help menu's windows (About, updates, shortcuts, Tell a friend); text in phoneoptions.rs
-	Licenses and credits	Licenses and credits
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Liechtenstein	Liechtenstein
@@ -2839,10 +2752,6 @@
 	Madagascar	Madagascar
 #. message or event log entry in the main window
 	Main download queue	Main download queue
-#. what a keyboard shortcut does in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-	Make everything larger / smaller (View → Interface size)	Make everything larger / smaller (View → Interface size)
-#. what a keyboard shortcut does in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-	Make the selection longer or shorter	Make the selection longer or shorter
 #. text in crashui.rs
 #. crash report window: downloading the symbols that turn addresses into function names; {done} and {total} are megabytes
 	Making the report readable: fetching the symbols ({done} of {total} MB)…	Making the report readable: fetching the symbols ({done} of {total} MB)…
@@ -3029,7 +2938,7 @@
 #. text in a download's progress window
 #. legend: pieces not downloaded yet
 	Missing	Missing
-#. message or event log entry in the main window; window title in a dialog box; text in the Help menu's windows (About, updates, shortcuts, Tell a friend); text in phoneoptions.rs
+#. message or event log entry in the main window; window title in a dialog box
 	Mister Download Manager	Mister Download Manager
 #. text in unix.rs
 #. Linux, at start, on the terminal and in a message box: a library the window needs isn't installed; {libraries} = its file names (libxkbcommon-x11.so.0…), left as they are
@@ -3045,7 +2954,7 @@
 	Mister Download Manager Configuration	Mister Download Manager Configuration
 #. text in crashui.rs
 	Mister Download Manager crash report	Mister Download Manager crash report
-#. text in crashui.rs; text in the Help menu's windows (About, updates, shortcuts, Tell a friend)
+#. text in crashui.rs
 #. crash report window heading: an internal error, MDM still running
 	Mister Download Manager hit an internal error	Mister Download Manager hit an internal error
 #. text in wake.rs
@@ -3066,9 +2975,6 @@
 #. text in the Options window
 #. \\n starts a new line: break lines where they fit the translation
 	Mister Download Manager writes every connection straight into the final\nfile (a sparse part file next to it), so no temporary directory and no\nassembling step are needed.	Mister Download Manager writes every connection straight into the final\nfile (a sparse part file next to it), so no temporary directory and no\nassembling step are needed.
-#. text in the Help menu's windows (About, updates, shortcuts, Tell a friend); text in phonesystem.rs
-#. {version} = a version number (keep the braces as they are)
-	Mister Download Manager {version} is available (released {date}).	Mister Download Manager {version} is available (released {date}).
 #. text in helpers.rs
 #. Video helpers: {version} = the version of MDM's own copy
 #. {version} = a version number (keep the braces as they are)
@@ -3122,10 +3028,6 @@
 #. text in phoneforms.rs; button in a download's Properties window
 #. verb: move the file to another folder
 	Move	Move
-#. what a keyboard shortcut does in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-	Move a page up / down	Move a page up / down
-#. what a keyboard shortcut does in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-	Move between the toolbar, the categories and the download list	Move between the toolbar, the categories and the download list
 #. text in a dialog box; text in the Scheduler window
 #. button in the Columns dialog: move the selected column one place towards the end of the list
 	Move down	Move down
@@ -3135,8 +3037,6 @@
 #. text in phonedl.rs
 #. the phone's selection menu: move the file or change its name
 	Move or rename	Move or rename
-#. what a keyboard shortcut does in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-	Move or rename the selected download	Move or rename the selected download
 #. text in a download's Properties window
 	Move to folder	Move to folder
 #. message or event log entry in the main window
@@ -3145,8 +3045,6 @@
 #. button in the Columns dialog: move the selected column one place towards the start of the list
 #. tooltip of an icon button in the Scheduler's list of files
 	Move up	Move up
-#. what a keyboard shortcut does in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-	Move without changing the selection	Move without changing the selection
 #. message or event log entry in the main window; text in phoneforms.rs
 	Move/Rename	Move/Rename
 #. text in preview.rs
@@ -3371,11 +3269,6 @@
 #. text in the Options window
 #. Options → Remote → Status: on, but the computer has no local network address now
 	No local network now: it starts when the computer joins one.	No local network now: it starts when the computer joins one.
-#. text in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-#. Tell a friend: Email found no mail program
-	No mail app opened.	No mail app opened.
-#. text in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-	No mail app: the message is copied, paste it in your mail.	No mail app: the message is copied, paste it in your mail.
 #. text in phonebrowser.rs
 #. the phone's browser: find in page: no match; {n} is not used
 	No matches	No matches
@@ -3568,7 +3461,7 @@
 	Off: you won't see how downloads go, and Android may stop them when you leave the app	Off: you won't see how downloads go, and Android may stop them when you leave the app
 #. text in the Options window; text in phonesettings.rs
 	Offer to download links copied to the clipboard	Offer to download links copied to the clipboard
-#. button in categories.rs; text in the Checksum window; button in a dialog box; text in a dialog box; text in extracting archives (a download's log, the Archive password window); text in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in langpick.rs; button in the Options window; text in phonebrowser.rs; text in phonekit.rs; button in a download's Properties window; button in the Scheduler window; button in softgl.rs; button in the Add torrent window; text in zipphone.rs; text in zippreview.rs
+#. button in categories.rs; text in the Checksum window; button in a dialog box; text in a dialog box; text in extracting archives (a download's log, the Archive password window); button in langpick.rs; button in the Options window; text in phonebrowser.rs; text in phonekit.rs; button in a download's Properties window; button in the Scheduler window; button in softgl.rs; button in the Add torrent window; text in zipphone.rs; text in zippreview.rs
 #. the phone's browser: OK
 	OK	OK
 #. text in countries.rs
@@ -3582,8 +3475,6 @@
 	On battery, Windows' power options don't allow wake timers	On battery, Windows' power options don't allow wake timers
 #. text in a download's progress window
 	on download stop/resume	on download stop/resume
-#. text in phonesystem.rs
-	On GitHub, with the app's version filled in.	On GitHub, with the app's version filled in.
 #. text in the Scheduler window
 #. the Scheduler, under "Wake the computer to run this queue" (macOS): scheduling a wake needs an administrator's password
 	On macOS, only an administrator can schedule a wake	On macOS, only an administrator can schedule a wake
@@ -3671,9 +3562,6 @@
 #. the phone's browser: a link's long-press sheet: open it in a new private tab
 	Open in private tab	Open in private tab
 #. text in phonesystem.rs
-#. the phone's Help page: the answer to "How do I download a video?"
-	Open its page in the Browser tab. When a video is found, tap Video found and choose its quality.	Open its page in the Browser tab. When a video is found, tap Video found and choose its quality.
-#. text in phonesystem.rs
 #. the phone's first start: a row that opens Android's "Open by default" settings of MDM
 	Open links with Mister Download Manager	Open links with Mister Download Manager
 #. checkbox in the Add torrent window
@@ -3707,10 +3595,6 @@
 #. text in crashui.rs
 #. crash report window button: open the GitHub issue already filed (and copy the report to add it there)
 	Open the reported issue	Open the reported issue
-#. what a keyboard shortcut does in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-	Open the selected download	Open the selected download
-#. what a keyboard shortcut does in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-	Open the selected download's menu	Open the selected download's menu
 #. message or event log entry in the main window; text in the Add torrent window; text in torrentphone.rs
 	Open torrent file	Open torrent file
 #. text in phonedl.rs
@@ -3916,8 +3800,6 @@
 #. text in phonebrowser.rs
 #. the phone's browser: a button, the match before
 	Previous	Previous
-#. link (opens a web page) in the Help menu's windows (About, updates, shortcuts, Tell a friend); text in phoneoptions.rs
-	Privacy policy	Privacy policy
 #. text in phonebrowser.rs
 #. the phone's browser: the tab switcher's heading for the private tabs
 	Private	Private
@@ -3945,8 +3827,6 @@
 #. text in phoneoptions.rs; text in a download's Properties window
 #. the phone's download Properties page's title
 	Properties	Properties
-#. what a keyboard shortcut does in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-	Properties of the selected download	Properties of the selected download
 #. text in a download's progress window
 	Property	Property
 #. text in the Options window
@@ -4004,9 +3884,6 @@
 #. item in the Categories tree in the main window; text in phone.rs; text in the Scheduler window
 #. plural noun: the download queues
 	Queues	Queues
-#. text in phonesystem.rs
-#. the phone's Help page: the section of short answers
-	Quick answers	Quick answers
 #. text in the Download video window; text in videophone.rs
 #. choice in Download video's Part: cut where the video has a keyframe, the streams copied as they are (fast; it may start a little before From)
 	Quick cut, at keyframes	Quick cut, at keyframes
@@ -4123,9 +4000,6 @@
 #. text in a dialog box
 #. a button on the phone's Add a link sheet: renames the file to download
 	Rename the file	Rename the file
-#. text in phoneoptions.rs; text in phonesystem.rs
-#. the phone's Help page: under Report a problem
-	Report a problem	Report a problem
 #. text in a download's Properties window
 #. a download's Connection settings on a phone: the title of the form of one request header
 	Request header	Request header
@@ -4175,9 +4049,6 @@
 #. message or event log entry in the main window
 #. event log entry, past tense: the download resumed (just now)
 	Resumed	Resumed
-#. button in the Help menu's windows (About, updates, shortcuts, Tell a friend); text in phonesystem.rs
-#. button: check for updates again
-	Retry	Retry
 #. text in phone.rs
 #. a failed download's own button in the phone's list; {name} its file's name
 #. {name} = a file name (keep the braces as they are)
@@ -4317,25 +4188,11 @@
 #. text in phone.rs; button in playlistdlg.rs; text in playlistphone.rs; button in the Add torrent window; text in torrentfiles.rs; text in torrentphone.rs; text in zipphone.rs; text in zippreview.rs
 #. button in Download video for a playlist: tick every video
 	Select all	Select all
-#. what a keyboard shortcut does in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-	Select all downloads	Select all downloads
-#. what a keyboard shortcut does in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-	Select every download up to this one	Select every download up to this one
 #. button in playlistdlg.rs; button in the Add torrent window
 #. button in Download video for a playlist: untick every video
 	Select none	Select none
-#. what a keyboard shortcut does in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-	Select or unselect one more download	Select or unselect one more download
-#. what a keyboard shortcut does in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-	Select or unselect the download with the dotted outline	Select or unselect the download with the dotted outline
 #. group box title in the Options window
 	Select sounds for Mister Download Manager events	Select sounds for Mister Download Manager events
-#. what a keyboard shortcut does in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-	Select the downloads in the box	Select the downloads in the box
-#. what a keyboard shortcut does in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-	Select the first / last download	Select the first / last download
-#. what a keyboard shortcut does in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-	Select the previous / next download	Select the previous / next download
 #. text in the Add torrent window; text in torrentphone.rs
 #. the files chosen: {files} = "3 files", {size} = their total size
 #. {size} = a file size such as "4.2 MB" (keep the braces as they are)
@@ -4346,8 +4203,6 @@
 #. text in crashui.rs; text in phonesystem.rs
 #. crash report window button: open GitHub's crash report form filled in
 	Send on GitHub	Send on GitHub
-#. text in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-	Send this to a friend:	Send this to a friend:
 #. text in a dialog box; text in the Download video window
 #. Download File Info's button: a menu of the paired phones and computers to send this download to
 #. Download video's button: a menu of the paired phones and computers to send the video to (it is downloaded here first, then its file is sent)
@@ -4444,9 +4299,6 @@
 #. the phone's Settings → Torrents: the share ratio sharing stops at (uploaded / downloaded)
 #. sent divided by received
 	Share ratio	Share ratio
-#. text in phonesystem.rs
-#. the phone's Help page: the answer to "How do I download from another app?"
-	Share the link (or the page) and choose Mister Download Manager. Or copy it, open the app and tap Add link.	Share the link (or the page) and choose Mister Download Manager. Or copy it, open the app and tap Add link.
 #. text in a download's progress window
 #. a torrent's General tab: how long it has been shared once finished, in all
 	Shared for	Shared for
@@ -4526,8 +4378,6 @@
 	Show more ({n})	Show more ({n})
 #. option (radio button) in the Options window
 	Show normally	Show normally
-#. what a keyboard shortcut does in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-	Show or hide the preview pane	Show or hide the preview pane
 #. checkbox in the Options window
 	Show queue selection panel on closing batch download dialogs	Show queue selection panel on closing batch download dialogs
 #. checkbox in the Options window
@@ -4717,8 +4567,6 @@
 #. the kind of file the Open dialog lists (sound files)
 #. tab title: sound settings
 	Sounds	Sounds
-#. link (opens a web page) in the Help menu's windows (About, updates, shortcuts, Tell a friend); text in phoneoptions.rs
-	Source code	Source code
 #. text in a download's Properties window
 #. the phone's Properties: the web page the file was found on
 	Source page	Source page
@@ -4947,8 +4795,6 @@
 	Sudan	Sudan
 #. text in the Options window; text in phoneoptions.rs; text in the Scheduler window
 	Sunday	Sunday
-#. link (opens a web page) in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-	Support MDM on GitHub Sponsors	Support MDM on GitHub Sponsors
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Suriname	Suriname
@@ -4994,11 +4840,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Tanzania	Tanzania
-#. text in phoneoptions.rs
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-	Tell a &friend	Tell a &friend
-#. window title in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-	Tell a friend	Tell a friend
 #. group box title in the Options window
 	Temporary directory	Temporary directory
 #. button in the Options window
@@ -5099,9 +4940,6 @@
 #. text in the Options window
 #. Options → Remote → Status: the settings were changed; they apply on OK
 	The changes apply when you click OK.	The changes apply when you click OK.
-#. text in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-#. Tell a friend: Copy failed (another program holds the clipboard)
-	The clipboard is busy: try again.	The clipboard is busy: try again.
 #. text in debrid.rs
 #. Options → Accounts: the sign-in code ran out before it was used
 	the code expired: sign in again	the code expired: sign in again
@@ -5174,8 +5012,6 @@
 #. message or event log entry in the main window
 #. {error} = an error message (keep the braces as they are)
 	The download list could not be saved: {error}. Changes are kept while MDM runs.	The download list could not be saved: {error}. Changes are kept while MDM runs.
-#. text in the Help menu's windows (About, updates, shortcuts, Tell a friend); text in phoneoptions.rs
-	The download manager you already know, rebuilt to be faster. Free and open source under the GNU GPL, version 3 or later. Videos are found by yt-dlp; torrents run on librqbit.	The download manager you already know, rebuilt to be faster. Free and open source under the GNU GPL, version 3 or later. Videos are found by yt-dlp; torrents run on librqbit.
 #. text in a dialog box
 	The download queue is done.	The download queue is done.
 #. text in errors.rs
@@ -5302,9 +5138,6 @@
 #. text in requestedit.rs
 #. Site rule: the proxy's user name or password holds a control character (a line break, a tab)
 	The proxy's user name and password can't hold line breaks or tabs	The proxy's user name and password can't hold line breaks or tabs
-#. text in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-#. why updates could not be checked: the newest release on the site has no number
-	the release has no version	the release has no version
 #. text in errors.rs
 #. error installing yt-dlp or ffmpeg; {what} = what its release lacks (a file name, or e.g. "LGPL Windows build")
 	the release has no {what}	the release has no {what}
@@ -5468,19 +5301,11 @@
 #. message or event log entry in the main window
 #. {error} = an error message (keep the braces as they are)
 	The trackers could not be added: {error}	The trackers could not be added: {error}
-#. text in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-#. {error} = an error message (keep the braces as they are)
-	The update couldn't be installed: {error}	The update couldn't be installed: {error}
-#. text in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-	The update is open in your system's package installer.	The update is open in your system's package installer.
 #. text in requestedit.rs
 #. Site rule / a download's Connection settings: the User-Agent typed holds a control character
 	The User-Agent has a character a header can't hold	The User-Agent has a character a header can't hold
 #. text in a download's Properties window
 	The web page from which this file was obtained:	The web page from which this file was obtained:
-#. text in phonesystem.rs
-#. the phone's Help page: the user guide's contents (its first page)
-	The whole guide	The whole guide
 #. text in errors.rs
 #. why a file can't be taken out of a ZIP on its server (#1775): the ZIP was replaced on the server after its files were listed; Zip preview is the window that lists them
 	the ZIP changed on the server since its files were listed: open its Zip preview again	the ZIP changed on the server since its files were listed: open its Zip preview again
@@ -5978,8 +5803,7 @@
 #. text in phonebrowser.rs
 #. the phone's browser's settings: a button, download the block lists again
 	Update block lists	Update block lists
-#. button in the Help menu's windows (About, updates, shortcuts, Tell a friend); text in helpersphone.rs; text in phonebrowser.rs
-#. button: download and install the new version, then restart
+#. text in helpersphone.rs; text in phonebrowser.rs
 #. the phone's Helpers: look for a newer version of this helper and download it
 #. the phone's browser: a button, download the block lists now
 	Update now	Update now
@@ -6001,13 +5825,6 @@
 #. the phone's browser's settings: when the lists were updated; {when} = a date and time
 #. {n} = a number (keep the braces as they are)
 	Updated {when}, {n} rules	Updated {when}, {n} rules
-#. text in phoneoptions.rs; text in phonesystem.rs
-#. the phone's About: the Google Play edition is updated by Google Play
-#. the phone's Updates page (Google Play's edition): where updates come from
-	Updates come from Google Play	Updates come from Google Play
-#. text in the Help menu's windows (About, updates, shortcuts, Tell a friend); text in phonesystem.rs
-#. {error} = an error message (keep the braces as they are)
-	Updates could not be checked: {error}	Updates could not be checked: {error}
 #. text in phonebrowser.rs
 #. the phone's browser's settings: the lists are downloading
 	Updating…	Updating…
@@ -6089,9 +5906,6 @@
 #. text in the Options window; text in phoneoptions.rs
 #. column title: the user name
 	User	User
-#. text in phonesystem.rs
-#. the phone's Help page: the section of the user guide's pages
-	User guide	User guide
 #. text in the Options window; text in phoneoptions.rs
 #. Options → Add an account: label before the field for the user name at the debrid service
 	User name:	User name:
@@ -6148,12 +5962,6 @@
 #. text in the download list (sizes, speeds, status)
 #. a download's status while the finished file is checked against its checksum; {percent} how much is checked, e.g. "45%"
 	Verifying... ({percent})	Verifying... ({percent})
-#. text in phonesettings.rs
-#. {version} = a version number (keep the braces as they are)
-	Version {version}	Version {version}
-#. text in the Help menu's windows (About, updates, shortcuts, Tell a friend); text in phoneoptions.rs
-#. {version} = a version number (keep the braces as they are)
-	Version {version} ({commit})	Version {version} ({commit})
 #. text in helpers.rs
 #. Helpers: a newer version of a helper exists ("Update" downloads it); {version} = its version
 #. {version} = a version number (keep the braces as they are)
@@ -6287,8 +6095,6 @@
 #. text in phonesystem.rs
 #. the phone's crash report: a box for what the person was doing when it closed
 	What were you doing? (optional)	What were you doing? (optional)
-#. text in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-	What's new:	What's new:
 #. text in remote.rs
 #. remote control page (on a phone): label of the choice: start the new download now, or let it wait in a queue
 	When	When
@@ -6303,9 +6109,6 @@
 #. text in phonesystem.rs
 #. the phone's queue page: what happens when every download of the queue is done
 	When the queue is done	When the queue is done
-#. text in phonesystem.rs
-#. the phone's Help page: a question
-	Why did a download stop?	Why did a download stop?
 #. text in the Scheduler window
 #. the Scheduler, under "Wake the computer to run this queue" (Windows): "Allow wake timers" is on when plugged in, off on battery
 	Windows allows wake timers only while plugged in	Windows allows wake timers only while plugged in
@@ -6370,16 +6173,6 @@
 #. the phone's download row: when it finished, yesterday; {time} = 10:42 or 10:42 AM
 #. {time} = a time of day (keep the braces as they are)
 	Yesterday {time}	Yesterday {time}
-#. text in the Help menu's windows (About, updates, shortcuts, Tell a friend); text in phonesystem.rs
-#. {version} = a version number (keep the braces as they are)
-	You have the latest version of Mister Download Manager ({version}).	You have the latest version of Mister Download Manager ({version}).
-#. text in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-#. Check for updates, under the new version's line, when MDM was installed by the Linux system's package manager (pacman, ...), which MDM can't update itself
-#. {version} = a version number (keep the braces as they are)
-	You have version {version}, from your system's package manager: update it there.	You have version {version}, from your system's package manager: update it there.
-#. text in the Help menu's windows (About, updates, shortcuts, Tell a friend); text in phonesystem.rs
-#. {version} = a version number (keep the braces as they are)
-	You have version {version}.	You have version {version}.
 #. text in phonesystem.rs
 #. the phone's notice over the downloads while the phone has no network
 	You're offline. Downloads wait, and go on by themselves when you're connected again.	You're offline. Downloads wait, and go on by themselves when you're connected again.
@@ -6483,9 +6276,6 @@
 #. text in the Checksum window
 #. {algorithm} = a checksum algorithm such as "SHA-256" (keep the braces as they are)
 	{algorithm}: checked when the download finishes	{algorithm}: checked when the download finishes
-#. text in the Help menu's windows (About, updates, shortcuts, Tell a friend); text in phoneoptions.rs
-#. About on Android: who makes MDM; {author} is the maintainer's name and {contributors} the word "contributors", both shown as links (keep both placeholders)
-	{author} and {contributors}	{author} and {contributors}
 #. text in the Download video window
 #. the Download video window: Chrome 127 and later (and Edge, Brave) on Windows encrypt their cookies so only they can read them; {browser} = its name
 	{browser} keeps its cookies locked to itself on Windows, so yt-dlp can't read them. Choose Firefox in Options → Sites Logins, or use the Download video button over the video in {browser}.	{browser} keeps its cookies locked to itself on Windows, so yt-dlp can't read them. Choose Firefox in Options → Sites Logins, or use the Download video button over the video in {browser}.
@@ -7569,99 +7359,6 @@ extension	{shown} of {total} selected	{shown} of {total} selected
 #. a running download's line in the Downloads tab of the toolbar button's popup (the list of Mister Download Manager's newest downloads): the time left, as a clock (minutes:seconds)
 #. {time} = a time of day (keep the braces as they are)
 extension	{time} left	{time} left
-#. key name or combination in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-#. translate key names as the keyboard shows them (e.g. Strg for Ctrl)
-key	Alt+Enter	Alt+Enter
-#. key name or combination in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-#. translate key names as the keyboard shows them (e.g. Strg for Ctrl)
-key	Alt+P	Alt+P
-#. key name or combination in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-#. translate key names as the keyboard shows them (e.g. Strg for Ctrl)
-key	Ctrl++ / Ctrl+-	Ctrl++ / Ctrl+-
-#. key name or combination in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-#. translate key names as the keyboard shows them (e.g. Strg for Ctrl)
-key	Ctrl+0	Ctrl+0
-#. key name or combination in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-#. translate key names as the keyboard shows them (e.g. Strg for Ctrl)
-key	Ctrl+A	Ctrl+A
-#. key name or combination in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-#. translate key names as the keyboard shows them (e.g. Strg for Ctrl)
-key	Ctrl+B	Ctrl+B
-#. key name or combination in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-#. translate key names as the keyboard shows them (e.g. Strg for Ctrl)
-key	Ctrl+click	Ctrl+click
-#. key name or combination in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-#. translate key names as the keyboard shows them (e.g. Strg for Ctrl)
-key	Ctrl+F	Ctrl+F
-#. key name or combination in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-#. translate key names as the keyboard shows them (e.g. Strg for Ctrl)
-key	Ctrl+M / F2	Ctrl+M / F2
-#. key name or combination in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-#. translate key names as the keyboard shows them (e.g. Strg for Ctrl)
-key	Ctrl+N	Ctrl+N
-#. key name or combination in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-#. translate key names as the keyboard shows them (e.g. Strg for Ctrl)
-key	Ctrl+Space	Ctrl+Space
-#. key name or combination in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-#. translate key names as the keyboard shows them (e.g. Strg for Ctrl)
-key	Ctrl+Up / Ctrl+Down	Ctrl+Up / Ctrl+Down
-#. key name or combination in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-#. translate key names as the keyboard shows them (e.g. Strg for Ctrl)
-key	Delete	Delete
-#. key name or combination in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-#. translate key names as the keyboard shows them (e.g. Strg for Ctrl)
-key	Down / Alt+Down	Down / Alt+Down
-#. key name or combination in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-#. translate key names as the keyboard shows them (e.g. Strg for Ctrl)
-key	Drag on blank space	Drag on blank space
-#. key name or combination in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-#. translate key names as the keyboard shows them (e.g. Strg for Ctrl)
-key	Enter	Enter
-#. key name or combination in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-#. translate key names as the keyboard shows them (e.g. Strg for Ctrl)
-key	Enter / Space	Enter / Space
-#. key name or combination in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-#. translate key names as the keyboard shows them (e.g. Strg for Ctrl)
-key	Esc	Esc
-#. key name or combination in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-#. translate key names as the keyboard shows them (e.g. Strg for Ctrl)
-key	F3	F3
-#. key name or combination in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-#. translate key names as the keyboard shows them (e.g. Strg for Ctrl)
-key	Home / End	Home / End
-#. key name or combination in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-#. translate key names as the keyboard shows them (e.g. Strg for Ctrl)
-key	Left / Right	Left / Right
-#. key name or combination in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-#. translate key names as the keyboard shows them (e.g. Strg for Ctrl)
-key	Page Up / Page Down	Page Up / Page Down
-#. key name or combination in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-#. translate key names as the keyboard shows them (e.g. Strg for Ctrl)
-key	Shift+click	Shift+click
-#. key name or combination in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-#. translate key names as the keyboard shows them (e.g. Strg for Ctrl)
-key	Shift+Delete	Shift+Delete
-#. key name or combination in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-#. translate key names as the keyboard shows them (e.g. Strg for Ctrl)
-key	Shift+F10	Shift+F10
-#. key name or combination in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-#. translate key names as the keyboard shows them (e.g. Strg for Ctrl)
-key	Shift+F10 / Menu	Shift+F10 / Menu
-#. key name or combination in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-#. translate key names as the keyboard shows them (e.g. Strg for Ctrl)
-key	Shift+Up / Shift+Down	Shift+Up / Shift+Down
-#. key name or combination in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-#. translate key names as the keyboard shows them (e.g. Strg for Ctrl)
-key	Tab / Shift+Tab	Tab / Shift+Tab
-#. key name or combination in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-#. translate key names as the keyboard shows them (e.g. Strg for Ctrl)
-key	Type a name	Type a name
-#. key name or combination in the Help menu's windows (About, updates, shortcuts, Tell a friend)
-#. translate key names as the keyboard shows them (e.g. Strg for Ctrl)
-key	Up / Down	Up / Down
-#. menu command in the main window
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-menu	&About Mister Download Manager	&About Mister Download Manager
 #. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	&Add new download	&Add new download
@@ -7703,9 +7400,6 @@ menu	&Font	&Font
 menu	&Interface size	&Interface size
 #. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-menu	&Keyboard shortcuts	&Keyboard shortcuts
-#. menu command in the main window
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 #. the trailing ... means it opens a window: keep it
 menu	&Language...	&Language...
 #. menu command in the main window
@@ -7722,15 +7416,9 @@ menu	&Pause All	&Pause All
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	&Remove	&Remove
 #. menu command in the main window
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-menu	&Report a problem	&Report a problem
-#. menu command in the main window
 #. header menu: put the columns back as they first were (order, widths, all shown)
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	&Reset columns	&Reset columns
-#. menu command in the main window
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-menu	&Scheduler and queues	&Scheduler and queues
 #. menu command in a download's progress window
 #. right-click menu of a download window's tab row: bring back the tabs taken off with "Hide tab"
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
@@ -7752,15 +7440,9 @@ menu	&System font	&System font
 #. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	&Tray icon	&Tray icon
-#. menu command in the main window
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-menu	&Tutorials	&Tutorials
 #. menu command in standard windows
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	&Undo	&Undo
-#. menu command in the main window
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-menu	&Video downloads	&Video downloads
 #. menu command in the main window
 #. View → Window system: Wayland's own windows (the name of a Linux display system, usually kept as is)
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
@@ -7850,10 +7532,6 @@ menu	By Transfer &Rate	By Transfer &Rate
 #. the trailing ... means it opens a window: keep it
 menu	C&ustomize URL List...	C&ustomize URL List...
 #. menu command in the main window
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-#. the trailing ... means it opens a window: keep it
-menu	Check for &updates...	Check for &updates...
-#. menu command in the main window
 #. View → Font: a TrueType or OpenType font file on disk to draw the interface's text in
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 #. the trailing ... means it opens a window: keep it
@@ -7927,9 +7605,6 @@ menu	First and last pieces first	First and last pieces first
 #. menu command in phonetorrent.rs
 menu	Force recheck	Force recheck
 #. menu command in the main window
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-menu	H&elp contents	H&elp contents
-#. menu command in the main window
 menu	Hide drop target	Hide drop target
 #. menu command in the main window
 #. View → Theme: black and white with strong edges, for low vision
@@ -7964,9 +7639,6 @@ menu	Metal draws with a software renderer	Metal draws with a software renderer
 #. menu command in the main window
 #. View → Theme: a style theme's name (Windows 8's flat look); keep "Metro" unless your language writes it otherwise
 menu	Metro	Metro
-#. menu command in the main window
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-menu	Mister Download Manager &Home Page	Mister Download Manager &Home Page
 #. menu command in the main window
 menu	Move/Rename (Ctrl-M)	Move/Rename (Ctrl-M)
 #. menu command in the main window
@@ -8107,15 +7779,9 @@ menu	Stop	Stop
 #. menu command in the main window
 menu	Stop Download	Stop Download
 #. menu command in the main window
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-menu	Support &MDM	Support &MDM
-#. menu command in the main window
 #. View menu: submenu choosing how the text is drawn (smooth or classic)
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	Te&xt	Te&xt
-#. menu command in the main window
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-menu	Tell a &friend	Tell a &friend
 #. menu command in the main window
 #. verb: read the downloaded archive (zip, 7z, rar) back and check that none of its files is damaged
 menu	Test archive	Test archive
@@ -8153,21 +7819,6 @@ menu	Vulkan didn't start here: OpenGL draws	Vulkan didn't start here: OpenGL dra
 #. menu command in the main window
 #. View → Draw with: a greyed note; Vulkan draws the windows through a software renderer instead of a graphics card
 menu	Vulkan draws with a software renderer	Vulkan draws with a software renderer
-#. menu bar title in the main window (menus, toolbar, Categories pane)
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-menubar	&Downloads	&Downloads
-#. menu bar title in the main window (menus, toolbar, Categories pane)
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-menubar	&File	&File
-#. menu bar title in the main window (menus, toolbar, Categories pane)
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-menubar	&Help	&Help
-#. menu bar title in the main window (menus, toolbar, Categories pane)
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-menubar	&Tasks	&Tasks
-#. menu bar title in the main window (menus, toolbar, Categories pane)
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-menubar	&View	&View
 #. text in preview.rs
 #. noun: title of the side pane beside the download list that shows the selected download's picture and details (#1368)
 pane	Preview	Preview
