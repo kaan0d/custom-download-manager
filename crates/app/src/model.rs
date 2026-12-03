@@ -1,4 +1,4 @@
-//! Download list items, IDM's default categories, and IDM-style formatting.
+//! Download list items and IDM-style formatting.
 
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -8,461 +8,18 @@ use mdm_engine::download::State;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
-/// IDM's default file categories (notes/research/idm-ui-and-integration.md, notes/UI.md), our
-/// Torrents (D-021) and the user's own (D-021: Options → Save to → New, the Categories
-/// right-click menu). Built-in ones are saved by name, so lists from before load unchanged.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum Category {
-    General,
-    Compressed,
-    Documents,
-    Music,
-    Programs,
-    Video,
-    /// Every torrent download (not by file type): its own folder, `Downloads\Torrents`.
-    Torrents,
-    /// The user's category with this id (`Settings::custom_categories`).
-    Custom(u32),
-}
-
-/// A category the user made: its name, file types (`MP4 R0*`…, as Options lists them) and
-/// folder (None: `Downloads\<name>`).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct CustomCategory {
-    pub id: u32,
-    pub name: String,
-    pub types: String,
-    pub folder: Option<String>,
-}
-
-/// The user's categories as the settings hold them, for code that only has a `Category` (its
-/// label, its file types). Set at start and whenever they change (`set_custom`).
-static CUSTOM: std::sync::RwLock<Vec<CustomCategory>> = std::sync::RwLock::new(Vec::new());
-
-pub fn set_custom(list: &[CustomCategory]) {
-    // The rules' lock first, as `rules` takes it: nobody matches a name against half a change.
-    let mut rules = RULES.write().unwrap();
-    let mut custom = CUSTOM.write().unwrap();
-    if *custom != list {
-        *custom = list.to_vec();
-        *rules = None;
-        CHANGES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    }
-}
-
-pub fn custom(id: u32) -> Option<CustomCategory> {
-    CUSTOM.read().unwrap().iter().find(|c| c.id == id).cloned()
-}
-
-/// A built-in category the user changed (#93): another name, other file types, or deleted.
-/// What it doesn't say stays as shipped (its folder lives in `Settings::category_dirs`, under
-/// the built-in's `key`, as before).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct BuiltinEdit {
-    pub category: Category,
-    /// The user's name for it, kept as typed (None: the shipped name, translated).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
-    /// Its file types, as Options lists them (`MP3 FLAC`; None: the shipped ones).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub types: Option<String>,
-    /// Deleted: not in the Categories pane, Options or Download File Info, and no file goes to it.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub deleted: bool,
-}
-
-/// The built-in categories' edits as the settings hold them; set at start and whenever they
-/// change (`set_builtin`), like `CUSTOM`.
-static BUILTIN: std::sync::RwLock<Vec<BuiltinEdit>> = std::sync::RwLock::new(Vec::new());
-
-pub fn set_builtin(list: &[BuiltinEdit]) {
-    let mut rules = RULES.write().unwrap();
-    let mut builtin = BUILTIN.write().unwrap();
-    if *builtin != list {
-        *builtin = list.to_vec();
-        *rules = None;
-        CHANGES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    }
-}
-
-/// The file types each category takes, in the order [`Category::of`] tries them: the user's
-/// categories, then the built-in ones not deleted. Worked out from `CUSTOM` and `BUILTIN` once,
-/// and again after they change (`None` until then): `of` runs for each link of a list of
-/// thousands, and listing every category's types again for each name held the window (#1063).
-type Rules = Vec<(Category, Vec<String>)>;
-static RULES: std::sync::RwLock<Option<Rules>> = std::sync::RwLock::new(None);
-
-/// How many times the categories changed (`set_custom`, `set_builtin`): what was worked out
-/// from them (a link's category) is worked out again when this moves.
-static CHANGES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-
-/// See [`CHANGES`].
-pub fn categories_changed() -> u64 {
-    CHANGES.load(std::sync::atomic::Ordering::Relaxed)
-}
-
-/// `f` with the rules, worked out first if the categories changed since.
-fn rules<R>(f: impl FnOnce(&Rules) -> R) -> R {
-    if let Some(rules) = RULES.read().unwrap().as_ref() {
-        return f(rules);
-    }
-    let mut rules = RULES.write().unwrap();
-    f(rules.get_or_insert_with(|| {
-        let custom: Vec<Category> = CUSTOM
-            .read()
-            .unwrap()
-            .iter()
-            .map(|c| Category::Custom(c.id))
-            .collect();
-        // A deleted built-in takes no file: its types go to another category, or to General.
-        custom
-            .into_iter()
-            .chain(Category::BUILT_IN.into_iter().filter(|c| !c.deleted()))
-            .map(|c| (c, c.extensions()))
-            .collect()
-    }))
-}
-
-fn builtin(cat: Category) -> Option<BuiltinEdit> {
-    BUILTIN
-        .read()
-        .unwrap()
-        .iter()
-        .find(|e| e.category == cat)
-        .cloned()
-}
-
-/// `types` (`MP3 *.flac, R0*`) as a list of lower-case patterns.
-fn parse_types(types: &str) -> Vec<String> {
-    types
-        .split(|c: char| c.is_whitespace() || c == ',' || c == ';')
-        .map(|t| t.trim_start_matches("*.").trim_start_matches('.'))
-        .filter(|t| !t.is_empty())
-        .map(str::to_ascii_lowercase)
-        .collect()
-}
-
-/// Does `ext` match a file-type pattern (`mp4`, `r0*`), in any case?
-fn type_matches(pattern: &str, ext: &str) -> bool {
-    match pattern.strip_suffix('*') {
-        Some(prefix) => ext
-            .get(..prefix.len())
-            .is_some_and(|start| start.eq_ignore_ascii_case(prefix)),
-        None => ext.eq_ignore_ascii_case(pattern),
-    }
-}
-
-impl Category {
-    /// IDM's named categories, then Torrents.
-    pub const BUILT_IN: [Category; 6] = [
-        Category::Compressed,
-        Category::Documents,
-        Category::Music,
-        Category::Programs,
-        Category::Video,
-        Category::Torrents,
+/// Whether `file_name` is a video or a sound file (#1682: Preview opens only what a player
+/// can show before it is complete; other types shouldn't be opened unfinished).
+pub fn playable(file_name: &str) -> bool {
+    const MEDIA: &[&str] = &[
+        "avi", "mpg", "mpe", "mpeg", "asf", "wmv", "mov", "qt", "rm", "mp4", "flv", "m4v", "webm",
+        "ogv", "ogg", "mkv", "ts", "m2ts", "mts", "mp3", "wav", "wma", "mpa", "ra", "aac", "aif",
+        "aiff", "m4a", "flac", "opus", "m4b",
     ];
-
-    /// The named categories: the built-in ones not deleted, then the user's (as in the
-    /// Categories tree).
-    pub fn named() -> Vec<Category> {
-        let custom = CUSTOM.read().unwrap();
-        Category::BUILT_IN
-            .into_iter()
-            .filter(|c| !c.deleted())
-            .chain(custom.iter().map(|c| Category::Custom(c.id)))
-            .collect()
-    }
-
-    /// A built-in category the user deleted (#93).
-    pub fn deleted(self) -> bool {
-        !self.is_custom() && builtin(self).is_some_and(|e| e.deleted)
-    }
-
-    /// Can its name and file types be changed, and can it be deleted? The user's categories and
-    /// the built-in ones by file type; not General (where everything else goes) nor Torrents
-    /// (by source, not by file type).
-    pub fn editable(self) -> bool {
-        !matches!(self, Category::General | Category::Torrents)
-    }
-
-    /// The name settings and folders know it by, whatever the user renamed it to: a built-in
-    /// one's English name (`Downloads\Music`, Options' stored folder), the user's for theirs.
-    pub fn key(self) -> std::borrow::Cow<'static, str> {
-        match self {
-            Category::Custom(_) => self.label(),
-            c => std::borrow::Cow::Borrowed(c.shipped_name()),
-        }
-    }
-
-    /// A built-in category's name as shipped (English; shown translated).
-    fn shipped_name(self) -> &'static str {
-        match self {
-            // i18n: category name: files of no particular kind
-            Category::General => crate::i18n::mark("General"),
-            // i18n: category name: compressed archives (zip, rar, 7z)
-            Category::Compressed => crate::i18n::mark("Compressed"),
-            // i18n: category name: documents (pdf, doc…)
-            Category::Documents => crate::i18n::mark("Documents"),
-            // i18n: category name: audio files
-            Category::Music => crate::i18n::mark("Music"),
-            // i18n: category name: programs and installers (exe, msi)
-            Category::Programs => crate::i18n::mark("Programs"),
-            // i18n: category name: video files
-            Category::Video => crate::i18n::mark("Video"),
-            // i18n: category name: torrent downloads (BitTorrent)
-            Category::Torrents => crate::i18n::mark("Torrents"),
-            Category::Custom(_) => "",
-        }
-    }
-
-    /// The name as shown, in the interface language (the user's names as typed).
-    pub fn shown(self) -> String {
-        match self {
-            Category::Custom(_) => self.label().into_owned(),
-            c => match builtin(c).and_then(|e| e.name) {
-                Some(name) => name,
-                None => c.shipped_shown(),
-            },
-        }
-    }
-
-    /// A built-in category's shipped name in the interface language.
-    pub fn shipped_shown(self) -> String {
-        crate::i18n::t(self.shipped_name()).to_owned()
-    }
-
-    /// Its icon: the Categories tree's, and its choice's in the category drop-downs (#2008).
-    /// Silk icons standing in for IDM's XP-era category icons; a theme's icon set may replace
-    /// them (`crate::themeicons`).
-    pub fn icon(self) -> crate::chrome::IconKey {
-        let (need, silk) = match self {
-            Category::Compressed => ("cat-compressed", "page_white_zip"),
-            Category::Documents => ("cat-documents", "page_white"),
-            Category::Music => ("cat-music", "music"),
-            Category::Programs => ("cat-programs", "application_xp"),
-            Category::Video => ("cat-video", "film"),
-            Category::General => ("cat-documents", "page_white"),
-            Category::Torrents => ("cat-torrents", "folder_link"),
-            Category::Custom(_) => ("cat-folder", "folder"),
-        };
-        crate::chrome::IconKey::Themed(need, silk)
-    }
-
-    /// Every category: General first.
-    pub fn all() -> Vec<Category> {
-        std::iter::once(Category::General)
-            .chain(Category::named())
-            .collect()
-    }
-
-    /// The name: English for built-in ones as shipped (shown translated, `t`), the user's for
-    /// theirs and for a built-in one they renamed. Settings and folders use [`Self::key`].
-    pub fn label(self) -> std::borrow::Cow<'static, str> {
-        use std::borrow::Cow::{Borrowed, Owned};
-        match self {
-            Category::Custom(id) => Owned(custom(id).map_or_else(|| "?".to_owned(), |c| c.name)),
-            c => match builtin(c).and_then(|e| e.name) {
-                Some(name) => Owned(name),
-                None => Borrowed(c.shipped_name()),
-            },
-        }
-    }
-
-    /// The user's own category (editable, deletable)?
-    pub fn is_custom(self) -> bool {
-        matches!(self, Category::Custom(_))
-    }
-
-    fn extensions(self) -> Vec<String> {
-        if let Some(types) = builtin(self).and_then(|e| e.types) {
-            return parse_types(&types);
-        }
-        self.shipped_extensions()
-    }
-
-    /// A built-in category's file types as shipped (the user's: theirs). IDM's lists first, then
-    /// the files people download today that IDM's leave to General (#1725): app packages and
-    /// installers of every system, disc and disk images, newer archives, e-books, OpenDocument
-    /// and spreadsheets, lossless and Opus audio, camcorder video. A list the user edited is
-    /// theirs (`BuiltinEdit::types`) and gains none of them; an untouched one has no edit, so it
-    /// follows this list. Each list: IDM's types, then #1725's (from `tar`, `xls`, `flac`, `msix`
-    /// and `m2ts` on).
-    fn shipped_extensions(self) -> Vec<String> {
-        let fixed: &[&str] = match self {
-            Category::General | Category::Torrents => &[],
-            Category::Compressed => &[
-                "zip", "rar", "r0*", "r1*", "arj", "gz", "sit", "sitx", "sea", "ace", "bz2", "7z",
-                "tar", "xz", "zst", "lz", "lzma", "lz4", "tgz", "tbz2", "txz", "cab", "iso", "img",
-                "vhd", "vhdx", "vmdk", "qcow2", "wim", "esd",
-            ],
-            Category::Documents => &[
-                "doc", "pdf", "ppt", "pps", "docx", "pptx", "xls", "xlsx", "odt", "ods", "odp",
-                "csv", "md", "epub", "mobi", "azw3", "djvu",
-            ],
-            Category::Music => &[
-                "mp3", "wav", "wma", "mpa", "ram", "ra", "aac", "aif", "m4a", "tsa", "flac",
-                "opus", "aiff", "m4b",
-            ],
-            Category::Programs => &[
-                "exe",
-                "msi",
-                "msix",
-                "msixbundle",
-                "appx",
-                "appxbundle",
-                "apk",
-                "apks",
-                "xapk",
-                "aab",
-                "ipa",
-                "appimage",
-                "deb",
-                "rpm",
-                "flatpak",
-                "snap",
-                "dmg",
-                "pkg",
-                "run",
-                "jar",
-            ],
-            Category::Video => &[
-                "avi", "mpg", "mpe", "mpeg", "asf", "wmv", "mov", "qt", "rm", "mp4", "flv", "m4v",
-                "webm", "ogv", "ogg", "mkv", "ts", "tsv", "m2ts", "mts",
-            ],
-            Category::Custom(id) => {
-                return custom(id)
-                    .map(|c| parse_types(&c.types))
-                    .unwrap_or_default();
-            }
-        };
-        fixed.iter().map(|e| (*e).to_owned()).collect()
-    }
-
-    /// A built-in category's file types as shipped, as Options writes them (`ZIP RAR R0*`).
-    pub fn shipped_types_text(self) -> String {
-        upper_list(&self.shipped_extensions())
-    }
-
-    /// Options → Save to: "Automatically put in this category the following file types".
-    pub fn types_text(self) -> String {
-        match self {
-            Category::General => {
-                crate::i18n::t("The file types that are not listed in any other category").into()
-            }
-            Category::Torrents => {
-                crate::i18n::t("Torrent downloads (magnet links and .torrent files)").into()
-            }
-            c => upper_list(&c.extensions()),
-        }
-    }
-
-    /// The category a file name falls into: the user's categories first (that is why they made
-    /// one), then IDM's; Torrents only by source, never by name.
-    /// Nothing is listed or copied for a name: the categories' types are worked out once
-    /// ([`RULES`], #1063).
-    pub fn of(file_name: &str) -> Category {
-        let Some((_, ext)) = file_name.rsplit_once('.') else {
-            return Category::General;
-        };
-        rules(|rules| {
-            rules
-                .iter()
-                .find(|(_, types)| types.iter().any(|p| type_matches(p, ext)))
-                .map_or(Category::General, |(c, _)| *c)
-        })
-    }
-
-    /// Whether `file_name` is a video or a sound file (#1682: Preview opens only what a player
-    /// can show before it is complete; other types shouldn't be opened unfinished). A fixed list
-    /// of media types, never the categories' lists, which the user can widen with patterns.
-    pub fn playable(file_name: &str) -> bool {
-        const MEDIA: &[&str] = &[
-            "avi", "mpg", "mpe", "mpeg", "asf", "wmv", "mov", "qt", "rm", "mp4", "flv", "m4v",
-            "webm", "ogv", "ogg", "mkv", "ts", "m2ts", "mts", "mp3", "wav", "wma", "mpa", "ra",
-            "aac", "aif", "aiff", "m4a", "flac", "opus", "m4b",
-        ];
-        let Some((_, ext)) = file_name.rsplit_once('.') else {
-            return false;
-        };
-        MEDIA.iter().any(|m| ext.eq_ignore_ascii_case(m))
-    }
-
-    /// [`Self::of`] as it was before #1063 (every category's types listed again for each
-    /// name), for the tests that show both give the same answers.
-    #[cfg(test)]
-    pub fn of_as_before(file_name: &str) -> Category {
-        let Some((_, ext)) = file_name.rsplit_once('.') else {
-            return Category::General;
-        };
-        let ext = ext.to_ascii_lowercase();
-        let type_matches = |pattern: &str, ext: &str| {
-            let pattern = pattern.to_ascii_lowercase();
-            match pattern.strip_suffix('*') {
-                Some(prefix) => ext.starts_with(prefix),
-                None => ext == pattern,
-            }
-        };
-        let custom: Vec<Category> = CUSTOM
-            .read()
-            .unwrap()
-            .iter()
-            .map(|c| Category::Custom(c.id))
-            .collect();
-        custom
-            .into_iter()
-            .chain(Category::BUILT_IN.into_iter().filter(|c| !c.deleted()))
-            .find(|c| c.extensions().iter().any(|p| type_matches(p, &ext)))
-            .unwrap_or(Category::General)
-    }
-
-    /// Default folder: `Downloads\` for General, `Downloads\<Category>\` otherwise (a user's
-    /// category: its own folder when it has one).
-    pub fn folder(self, downloads: &Path) -> PathBuf {
-        match self {
-            Category::Custom(id) => match custom(id) {
-                Some(CustomCategory {
-                    folder: Some(f), ..
-                }) => PathBuf::from(f),
-                _ => self.default_folder(downloads),
-            },
-            c => c.default_folder(downloads),
-        }
-    }
-
-    /// The folder it has when none was chosen: `Downloads\<name>` (General: `Downloads\`).
-    pub fn default_folder(self, downloads: &Path) -> PathBuf {
-        match self {
-            Category::General => downloads.to_owned(),
-            Category::Custom(id) => match custom(id) {
-                Some(c) => downloads.join(mdm_engine::naming::sanitize(&c.name)),
-                None => downloads.to_owned(),
-            },
-            // The shipped name, whatever it is called now: renaming doesn't move a folder.
-            c => downloads.join(c.key().as_ref()),
-        }
-    }
-}
-
-/// `["zip", "r0*"]` as Options writes it: `ZIP R0*`.
-fn upper_list(exts: &[String]) -> String {
-    exts.iter()
-        .map(|e| e.to_ascii_uppercase())
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-/// The base folder that categories without their own folder live under (#556): General's
-/// folder when one was chosen in Options → Save to, else `downloads`.
-pub fn default_downloads<'a>(
-    downloads: &'a Path,
-    dirs: &'a [(String, String)],
-) -> std::borrow::Cow<'a, Path> {
-    let general = Category::General.key();
-    dirs.iter()
-        .find(|(c, _)| *c == *general)
-        .map(|(_, d)| std::borrow::Cow::Owned(crate::dialogs::resolve_path(d)))
-        .unwrap_or(std::borrow::Cow::Borrowed(downloads))
+    let Some((_, ext)) = file_name.rsplit_once('.') else {
+        return false;
+    };
+    MEDIA.iter().any(|m| ext.eq_ignore_ascii_case(m))
 }
 
 /// The name a download from `context` has before its server answers, when nobody named it: the
@@ -478,38 +35,6 @@ pub fn browser_guess(url: &url::Url, context: &mdm_ipc::Command) -> String {
             ..Default::default()
         },
     )
-}
-
-/// The category whose folder a new download of `cat` takes (#1973): `cat`, or General when
-/// every download goes to one folder (Options → Save to), whatever its category; the download
-/// keeps `cat` for sorting the list.
-pub fn folder_category(cat: Category, one_folder: bool) -> Category {
-    if one_folder { Category::General } else { cat }
-}
-
-/// The folder a new download of `cat` goes to: [`category_folder`] of [`folder_category`].
-pub fn save_folder(
-    cat: Category,
-    one_folder: bool,
-    downloads: &Path,
-    dirs: &[(String, String)],
-) -> PathBuf {
-    category_folder(folder_category(cat, one_folder), downloads, dirs)
-}
-
-/// The category's folder: the one chosen in Options → Save to (or remembered from Download
-/// File Info), else the default under [`default_downloads`] (#556).
-pub fn category_folder(cat: Category, downloads: &Path, dirs: &[(String, String)]) -> PathBuf {
-    let base = default_downloads(downloads, dirs);
-    if cat.is_custom() {
-        return cat.folder(&base);
-    }
-    let key = cat.key();
-    dirs.iter()
-        .find(|(c, _)| *c == *key)
-        // A folder may be saved as shown, relative to the user's home.
-        .map(|(_, d)| crate::dialogs::resolve_path(d))
-        .unwrap_or_else(|| cat.folder(&base))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -579,7 +104,6 @@ pub struct Item {
     pub size: Option<u64>,
     pub downloaded: u64,
     pub status: Status,
-    pub category: Category,
     pub description: String,
     pub last_try: Option<String>,
     pub error: Option<String>,
@@ -1611,7 +1135,7 @@ impl Item {
     /// What tells where this row's files are (its place, its kind, the files it wrote), for a
     /// look at the disk on a thread other than the window's (#743): no live download, no log.
     pub fn place_copy(&self) -> Item {
-        let mut c = Item::new(self.id, self.url.clone(), self.dest.clone(), self.category);
+        let mut c = Item::new(self.id, self.url.clone(), self.dest.clone());
         c.file_name.clone_from(&self.file_name);
         c.status = self.status;
         c.downloaded = self.downloaded;
@@ -1631,7 +1155,7 @@ impl Item {
     }
 
     /// A new, not yet started download (queued state, nothing on disk).
-    pub fn new(id: u64, url: Url, dest: PathBuf, category: Category) -> Self {
+    pub fn new(id: u64, url: Url, dest: PathBuf) -> Self {
         Item {
             id,
             url,
@@ -1643,7 +1167,6 @@ impl Item {
             size: None,
             downloaded: 0,
             status: Status::Queued,
-            category,
             description: String::new(),
             last_try: None,
             error: None,
@@ -1831,7 +1354,7 @@ impl Item {
         self.resumable = s.resumable.or(self.resumable);
         if let Some(f) = &s.file {
             // Named now: a later start from scratch keeps this name, and its file is its own.
-            let guessed = std::mem::take(&mut self.name_from_url);
+            self.name_from_url = false;
             self.number_at_start = false;
             if *f != self.dest {
                 // It was to replace the file at its place as it completed, and the engine saved
@@ -1846,11 +1369,6 @@ impl Item {
                 self.dest = f.clone();
                 if let Some(name) = f.file_name() {
                     self.file_name = name.to_string_lossy().into_owned();
-                }
-                // The guess's category was the address's: the real name's now (the file stays
-                // in the folder it was started in).
-                if guessed {
-                    self.category = Category::of(&self.file_name);
                 }
             }
         }
@@ -2829,7 +2347,7 @@ mod private_mark_tests {
     #[test]
     fn a_private_rows_mark_says_whether_it_is_kept() {
         let url: Url = "https://files.example.com/a.zip".parse().unwrap();
-        let mut i = Item::new(1, url, PathBuf::from("a.zip"), Category::Compressed);
+        let mut i = Item::new(1, url, PathBuf::from("a.zip"));
         assert_eq!((i.private_mark(true), i.private_mark(false)), (None, None));
         (i.private_window, i.context.private) = (true, true);
         assert_eq!(i.private_mark(true), Some(PrivateMark::Kept));
@@ -2849,12 +2367,7 @@ mod file_address_tests {
     const STREAM: &str = "https://media.example.net/videoplayback?itag=399";
 
     fn video() -> Item {
-        let mut i = Item::new(
-            1,
-            PAGE.parse().unwrap(),
-            PathBuf::from("Clip.mp4"),
-            Category::Video,
-        );
+        let mut i = Item::new(1, PAGE.parse().unwrap(), PathBuf::from("Clip.mp4"));
         i.video = Some(VideoSpec {
             selector: "best".into(),
             subs: Default::default(),
@@ -2910,7 +2423,6 @@ mod file_address_tests {
             2,
             "https://files.example.net/a.zip".parse().unwrap(),
             PathBuf::from("a.zip"),
-            Category::Compressed,
         );
         assert_eq!(f.file_address().as_str(), "https://files.example.net/a.zip");
         assert_eq!(f.web_page(), None);
@@ -2967,7 +2479,6 @@ mod file_address_tests {
             3,
             "https://cdn.example.net/a.zip".parse().unwrap(),
             PathBuf::from("a.zip"),
-            Category::Compressed,
         );
         assert!(!serde_json::to_string(&f).unwrap().contains("\"page\""));
         f.page = Some("https://www.example.com/files/a.html".into());
@@ -3070,7 +2581,7 @@ mod tests {
     fn a_download_replaces_only_the_file_chosen_while_it_is_its_place() {
         let url = Url::parse("http://127.0.0.1:9/a.7z").unwrap();
         let taken = PathBuf::from("dl").join("taken.7z");
-        let mut it = Item::new(1, url, taken.clone(), Category::Compressed);
+        let mut it = Item::new(1, url, taken.clone());
         assert!(!it.replaces());
         it.replace_file = Some(taken.clone());
         assert!(it.replaces());
@@ -3085,7 +2596,6 @@ mod tests {
             2,
             Url::parse("http://127.0.0.1:9/b.7z").unwrap(),
             PathBuf::from("b.7z"),
-            Category::Compressed,
         );
         assert!(
             !serde_json::to_string(&none)
@@ -3117,7 +2627,7 @@ mod tests {
 
     fn video_item(size: Option<u64>, downloaded: u64, status: Status) -> Item {
         let url = Url::parse("https://example.org/a.mp4").unwrap();
-        let mut it = Item::new(1, url, PathBuf::from("a.mp4"), Category::Video);
+        let mut it = Item::new(1, url, PathBuf::from("a.mp4"));
         it.size = size;
         it.downloaded = downloaded;
         it.status = status;
@@ -3329,29 +2839,10 @@ mod tests {
     }
 
     #[test]
-    fn a_folder_saved_as_shown_is_under_home() {
-        let home = dirs::home_dir().unwrap();
-        let dirs = vec![("Video".to_owned(), "Downloads/Video".to_owned())];
-        let got = category_folder(Category::Video, Path::new("x"), &dirs);
-        assert_eq!(got, home.join("Downloads/Video"));
-        assert!(got.is_absolute());
-        let whole = home.join("Elsewhere").display().to_string();
-        let dirs = vec![("Video".to_owned(), whole.clone())];
-        assert_eq!(
-            category_folder(Category::Video, Path::new("x"), &dirs),
-            PathBuf::from(whole)
-        );
-    }
-
-    #[test]
-    fn categories() {
-        assert_eq!(Category::of("a.ZIP"), Category::Compressed);
-        assert_eq!(Category::of("movie.part.r01"), Category::Compressed);
-        assert_eq!(Category::of("setup.exe"), Category::Programs);
-        assert_eq!(Category::of("song.mp3"), Category::Music);
+    fn playable_files() {
         // #1682: what Preview offers to open before it is complete.
         for yes in ["film.MKV", "clip.mp4", "song.mp3", "book.m4b"] {
-            assert!(Category::playable(yes), "{yes}");
+            assert!(playable(yes), "{yes}");
         }
         for no in [
             "setup.exe",
@@ -3366,10 +2857,8 @@ mod tests {
             "run.bat",
             "page.hta",
         ] {
-            assert!(!Category::playable(no), "{no}");
+            assert!(!playable(no), "{no}");
         }
-        assert_eq!(Category::of("README"), Category::General);
-        assert_eq!(Category::of("x.unknown"), Category::General);
     }
 
     #[test]
@@ -3993,7 +3482,6 @@ mod duration_tests {
             1,
             "https://files.example.com/a.bin".parse().unwrap(),
             PathBuf::from("a.bin"),
-            Category::General,
         )
     }
 

@@ -96,24 +96,6 @@
       },
       "type": "object"
     },
-    "CategoryInfo": {
-      "description": "One category of the list.",
-      "properties": {
-        "key": {
-          "description": "What `category` takes and a download's `category` says (a built-in category's English\nname, as shipped).",
-          "type": "string"
-        },
-        "name": {
-          "description": "Its name as the user sees it: a built-in one's English name (translated where it is\nshown) unless the user renamed it.",
-          "type": "string"
-        }
-      },
-      "required": [
-        "key",
-        "name"
-      ],
-      "type": "object"
-    },
     "DeviceInfo": {
       "description": "One MDM of [`DevicesAnswer`].",
       "properties": {
@@ -186,11 +168,6 @@
             "string",
             "null"
           ]
-        },
-        "category": {
-          "default": "",
-          "description": "Its category's `key` (see [`CategoryInfo`]).",
-          "type": "string"
         },
         "downloaded": {
           "description": "Bytes downloaded so far.",
@@ -362,14 +339,6 @@
     "ListAnswer": {
       "description": "`{\"query\": \"list\"}`: every download, and the total speed.",
       "properties": {
-        "categories": {
-          "default": [],
-          "description": "The categories a new download can go to (General first).",
-          "items": {
-            "$ref": "#/$defs/CategoryInfo"
-          },
-          "type": "array"
-        },
         "downloads": {
           "items": {
             "$ref": "#/$defs/DownloadInfo"
@@ -378,7 +347,7 @@
         },
         "free": {
           "default": null,
-          "description": "Free space where downloads go (the General category's folder), bytes; null when unknown.",
+          "description": "Free space where downloads go (the download folder), bytes; null when unknown.",
           "format": "uint64",
           "minimum": 0,
           "type": [
@@ -637,14 +606,6 @@
           "description": "Automation API: turn it on or off.",
           "type": [
             "boolean",
-            "null"
-          ]
-        },
-        "category": {
-          "default": null,
-          "description": "A category for `url` (its `key` in the list's `categories`); none: by the file's type.",
-          "type": [
-            "string",
             "null"
           ]
         },

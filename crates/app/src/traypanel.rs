@@ -524,7 +524,6 @@ mod tests {
             id,
             "https://x.example/big.iso".parse().unwrap(),
             std::path::PathBuf::from("dl").join("big.iso"),
-            crate::model::Category::General,
         );
         (i.size, i.downloaded, i.status) = (size, downloaded, status);
         i

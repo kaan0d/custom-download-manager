@@ -30,16 +30,12 @@ fn fake_app(dir: &std::path::Path, api_on: bool) -> Arc<Mutex<Vec<Value>>> {
                 json!({ "error": "the automation API is off", "code": "api-off" }).to_string()
             } else if req["query"] == "list" {
                 json!({ "downloads": [
-                    { "id": 1, "file": "old.zip", "url": "https://example.com/old.zip", "status": "Complete", "path": "/downloads/f", "size": 100, "downloaded": 50, "speed": 0, "added": null, "category": "Compressed" },
-                    { "id": 2, "file": "new.iso", "url": "https://example.com/new.iso", "status": "Downloading", "path": "/downloads/f", "size": 100, "downloaded": 50, "speed": 0, "added": null, "category": "General" },
+                    { "id": 1, "file": "old.zip", "url": "https://example.com/old.zip", "status": "Complete", "path": "/downloads/f", "size": 100, "downloaded": 50, "speed": 0, "added": null },
+                    { "id": 2, "file": "new.iso", "url": "https://example.com/new.iso", "status": "Downloading", "path": "/downloads/f", "size": 100, "downloaded": 50, "speed": 0, "added": null },
                 ], "speed": 1000, "free": 20000000000u64,
                 "queues": [
                     { "name": "Main", "running": true, "ids": [1] },
                     { "name": "Night", "running": false, "ids": [2] },
-                ],
-                "categories": [
-                    { "key": "General", "name": "General" },
-                    { "key": "Compressed", "name": "Compressed" },
                 ] })
                 .to_string()
             } else if req["action"].is_string() {
@@ -162,15 +158,9 @@ fn an_assistant_lists_adds_and_acts_through_the_app() {
     assert_eq!(list["downloads"][0]["id"], 2);
     assert_eq!(list["matching"], 1);
     assert_eq!(list["free"], 20000000000u64);
-    assert!(list["queues"].is_array() && list["categories"].is_array());
+    assert!(list["queues"].is_array());
 
     let (list, err) = mcp.call("list_downloads", json!({ "id": 1 }));
-    assert!(!err, "{list}");
-    let list: Value = serde_json::from_str(&list).unwrap();
-    assert_eq!(list["downloads"][0]["id"], 1);
-    assert_eq!(list["matching"], 1);
-
-    let (list, err) = mcp.call("list_downloads", json!({ "category": "Compressed" }));
     assert!(!err, "{list}");
     let list: Value = serde_json::from_str(&list).unwrap();
     assert_eq!(list["downloads"][0]["id"], 1);
@@ -204,7 +194,7 @@ fn an_assistant_lists_adds_and_acts_through_the_app() {
 
     let (text, err) = mcp.call(
         "add_download",
-        json!({ "url": "https://example.com/b.zip", "later": true, "queue": "Night", "category": "Compressed", "referer": "https://example.com/page.html", "user_agent": "CustomAgent/1.0", "cookie": "session=xyz123; uid=42", "private": true }),
+        json!({ "url": "https://example.com/b.zip", "later": true, "queue": "Night", "referer": "https://example.com/page.html", "user_agent": "CustomAgent/1.0", "cookie": "session=xyz123; uid=42", "private": true }),
     );
     assert!(!err && text.contains(r#"queue "Night""#), "{text}");
     let (text, err) = mcp.call("start_queue", json!({ "queue": "Night" }));
@@ -230,7 +220,6 @@ fn an_assistant_lists_adds_and_acts_through_the_app() {
         .unwrap();
     assert_eq!(add_night["url"], "https://example.com/b.zip");
     assert_eq!(add_night["queue"], "Night");
-    assert_eq!(add_night["category"], "Compressed");
     assert_eq!(add_night["referer"], "https://example.com/page.html");
     assert_eq!(add_night["user_agent"], "CustomAgent/1.0");
     assert_eq!(add_night["cookies"], "session=xyz123; uid=42");

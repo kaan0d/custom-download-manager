@@ -4,7 +4,7 @@
 //!
 //! * One command path: every request becomes an [`mdm_ipc::Command`] marked `remote`, handed to
 //!   the app through its command channel ([`mdm_ipc::Sink`]) and answered by the app as the
-//!   automation API is: downloads added this way get the categories, queues, limits, adapter
+//!   automation API is: downloads added this way get the queue, limits, adapter
 //!   and kill switch of any other.
 //! * Paired devices only: a code shown in MDM pairs a device ([`pairing`]), which gets a token of
 //!   its own ([`devices`]), removable in Options.

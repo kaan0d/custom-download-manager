@@ -12,7 +12,6 @@ use egui::{Color32, Pos2, Rect, Stroke, Ui, pos2, vec2};
 use mdm_torrent::{Lookup, LookupStatus, Meta, Source};
 
 use crate::dialogs::{Outcome, window};
-use crate::model::{Category, category_folder};
 use crate::torrents::Host;
 // `fill` takes English pixels (made where they are on screen), `text` an English pen.
 use crate::winui::{self, ButtonKind, fill_l as fill, r, text};
@@ -39,7 +38,6 @@ pub struct TorrentAdd {
     pub create_subfolder: bool,
     /// Chosen files (indexes into `meta.files`); None: all.
     pub files: Option<Vec<usize>>,
-    pub category: Category,
     pub start_now: bool,
     pub from_magnet: bool,
     /// Download in order (#39): the files' start first, to watch while it downloads.
@@ -56,10 +54,8 @@ pub struct TorrentDialog {
     folder: String,
     folder_edited: bool,
     create_subfolder: bool,
+    /// The download folder (Options → Save to).
     downloads: PathBuf,
-    category_dirs: Vec<(String, String)>,
-    /// Options → Save to → one folder for every download (#1973): General's folder.
-    one_folder: bool,
     /// The torrents the list already has (and the session must keep).
     known: HashSet<String>,
     host: Host,
@@ -107,12 +103,6 @@ mod phonepage;
 struct DestinationScan {
     consent: Vec<crate::torrent_ownership::Consent>,
     claimed: Vec<PathBuf>,
-}
-
-/// The category of a torrent: its largest file's.
-/// Every torrent goes to the Torrents category and its folder (D-021), whatever it holds.
-pub fn category_of(_meta: &Meta) -> Category {
-    Category::Torrents
 }
 
 /// A turning ring: the loading sign while something is fetched (also the video dialog's).
@@ -227,25 +217,6 @@ impl TorrentDialog {
         &self.source
     }
 
-    /// `source`: a magnet link, a .torrent path or a .torrent's web address (`remote`: how to
-    /// ask for it) to look up at once, or None (the clipboard's magnet, if any, is offered and
-    /// looked up on the frame it comes: the clipboard is read off the window's thread).
-    /// Options → Save to → one folder for every download (#1973): the torrent's folder is
-    /// General's, whatever its category.
-    pub fn with_one_folder(mut self, on: bool) -> Self {
-        self.one_folder = on;
-        if !self.folder_edited {
-            let cat = self.meta.as_ref().map_or(Category::Torrents, category_of);
-            self.folder = self.folder_of(cat).display().to_string();
-        }
-        self
-    }
-
-    /// The folder a torrent of `cat` goes to (its category's, or General's with one folder).
-    fn folder_of(&self, cat: Category) -> PathBuf {
-        crate::model::save_folder(cat, self.one_folder, &self.downloads, &self.category_dirs)
-    }
-
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         source: Option<String>,
@@ -253,7 +224,6 @@ impl TorrentDialog {
         host: Host,
         known: HashSet<String>,
         downloads: PathBuf,
-        category_dirs: Vec<(String, String)>,
         rt: &tokio::runtime::Handle,
         ctx: &egui::Context,
     ) -> Self {
@@ -263,15 +233,13 @@ impl TorrentDialog {
             Default::default()
         };
         let source = source.unwrap_or_default();
-        let folder = category_folder(Category::Torrents, &downloads, &category_dirs);
+        let folder = downloads.clone();
         let mut d = TorrentDialog {
             source,
             folder: folder.display().to_string(),
             folder_edited: false,
             create_subfolder: true,
             downloads,
-            category_dirs,
-            one_folder: false,
             known,
             host,
             lookup: None,
@@ -428,7 +396,7 @@ impl TorrentDialog {
                     // Open the first two levels; deeper folders start closed.
                     self.open = self.tree.iter().map(|n| n.depth < 2).collect();
                     if !self.folder_edited {
-                        self.folder = self.folder_of(category_of(&meta)).display().to_string();
+                        self.folder = self.downloads.display().to_string();
                     }
                     self.meta = Some(meta);
                 }
@@ -532,7 +500,6 @@ impl TorrentDialog {
                 });
                 Outcome::Done(TorrentAdd {
                     existing,
-                    category: category_of(&meta),
                     meta,
                     dir: crate::dialogs::resolve_path(&self.folder),
                     create_subfolder: self.create_subfolder,
@@ -2516,7 +2483,6 @@ mod tests {
             Host::new(crate::torrents::state_dir().map(mdm_torrent::Config::new)),
             HashSet::new(),
             std::env::temp_dir(),
-            Vec::new(),
             rt.handle(),
             &ctx,
         );
@@ -2653,43 +2619,5 @@ mod tests {
         assert_eq!(rows.len(), 1);
         assert_eq!(t[rows[0]].name, "debian.iso");
         assert_eq!(t[rows[0]].files, [0]);
-    }
-
-    #[test]
-    fn categories_without_their_own_folder_follow_general() {
-        // Absolute on every system (a path like "/Volumes/…" is drive-relative on Windows).
-        let root = std::env::temp_dir().join("mdm-554");
-        let at = |p: &str| root.join(p).display().to_string();
-        let dl = root.join("Users/test/Downloads");
-        assert_eq!(
-            category_folder(Category::Torrents, &dl, &[]),
-            dl.join("Torrents")
-        );
-        let general_only = vec![("General".to_owned(), at("Volumes/Data/Downloads"))];
-        let general = root.join("Volumes/Data/Downloads");
-        assert_eq!(
-            category_folder(Category::General, &dl, &general_only),
-            general
-        );
-        assert_eq!(
-            category_folder(Category::Torrents, &dl, &general_only),
-            general.join("Torrents")
-        );
-        assert_eq!(
-            category_folder(Category::Video, &dl, &general_only),
-            general.join("Video")
-        );
-        let both = vec![
-            ("General".to_owned(), at("Volumes/Data/Downloads")),
-            ("Torrents".to_owned(), at("Volumes/NAS/Torrents")),
-        ];
-        assert_eq!(
-            category_folder(Category::Torrents, &dl, &both),
-            root.join("Volumes/NAS/Torrents")
-        );
-        assert_eq!(
-            category_folder(Category::Video, &dl, &both),
-            general.join("Video")
-        );
     }
 }

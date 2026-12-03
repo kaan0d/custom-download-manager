@@ -106,8 +106,6 @@ pub struct Command {
     /// `"start_queue"` / `"stop_queue"` start or stop the queue named `queue`.
     pub action: Option<String>,
     pub ids: Vec<u64>,
-    /// A category for `url` (its `key` in the list's `categories`); none: by the file's type.
-    pub category: Option<String>,
     /// A queue by name: where `url` waits (with `later`), or the one `action` starts or stops.
     pub queue: Option<String>,
     /// Sent by the remote control (#141, crates/remote) on behalf of a paired device, never read
@@ -415,7 +413,7 @@ pub enum SendTo {
 /// A file a paired MDM hands over (#2141, crates/remote's files.rs), as the app is asked about it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Received {
-    /// Which folder a file of this name goes in (its category's): answered `{"dir": …}`.
+    /// Which folder a file of this name goes in (the download folder): answered `{"dir": …}`.
     Where { name: String },
     /// The file was checked and placed at `path`: a finished download of the list, from
     /// `from` (the device's name). Answered as an add ([`api::AddAnswer`]).

@@ -262,6 +262,8 @@ pub struct Settings {
     pub preview_pane: bool,
     /// Its frame's width, dragged with its splitter.
     pub preview_width: u32,
+    /// A view this version doesn't know (a category's, from before) reads as none.
+    #[serde(deserialize_with = "known_view")]
     pub view: Option<crate::app::View>,
     /// View → Dark Mode support (IDM 6.37): follow Windows' dark app mode; off = always light.
     pub dark_mode_support: bool,
@@ -390,13 +392,9 @@ pub struct Settings {
     pub capture_min_kb: u64,
     /// Options → Regional: how dates and times are written.
     pub regional: crate::regional::Regional,
-    /// Save to: a folder per category (category label → folder); missing = the default.
-    pub category_dirs: Vec<(String, String)>,
+    /// Save to: the one folder every new download goes to (as shown; None: Downloads).
+    pub download_dir: Option<String>,
     pub change_folder_on_last: bool,
-    /// Save to → "Save every download in General's folder" (#1973): new downloads of every
-    /// category go to General's folder ([`Settings::save_dir`]); the categories still sort the
-    /// list. Off by default, and in settings saved before it.
-    pub one_folder: bool,
     /// The addresses typed into Add URL and the folders downloads were saved to, newest first
     /// (the Address and Save As drop lists, as IDM's UrlHistory.txt).
     pub url_history: Vec<String>,
@@ -584,11 +582,6 @@ pub struct Settings {
     pub torrent_stop_ratio: u32,
     pub torrent_stop_minutes_on: bool,
     pub torrent_stop_minutes: u32,
-    /// The user's categories (D-021), after IDM's and Torrents.
-    pub custom_categories: Vec<crate::model::CustomCategory>,
-    /// The built-in categories the user renamed, gave other file types or deleted (#93); the
-    /// others are as shipped. Their folders stay in `category_dirs`.
-    pub builtin_categories: Vec<crate::model::BuiltinEdit>,
     /// Tasks → Show drop target: shown, and where (screen, logical points).
     pub drop_target: bool,
     pub drop_target_pos: Option<(i32, i32)>,
@@ -742,9 +735,8 @@ impl Default for Settings {
             capture_opened: true,
             capture_min_kb: 0,
             regional: crate::regional::Regional::default(),
-            category_dirs: Vec::new(),
+            download_dir: None,
             change_folder_on_last: true,
-            one_folder: false,
             url_history: Vec::new(),
             folder_history: Vec::new(),
             set_creation_date: false,
@@ -818,8 +810,6 @@ impl Default for Settings {
             torrent_stop_ratio: 200,
             torrent_stop_minutes_on: false,
             torrent_stop_minutes: 1440,
-            custom_categories: Vec::new(),
-            builtin_categories: Vec::new(),
             drop_target: false,
             drop_target_pos: None,
             video_subs: Default::default(),
@@ -1042,6 +1032,13 @@ fn automatic_agent<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::
     })
 }
 
+fn known_view<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<Option<crate::app::View>, D::Error> {
+    let saved = serde_json::Value::deserialize(d)?;
+    Ok(serde_json::from_value(saved).unwrap_or(None))
+}
+
 impl Settings {
     /// The User-Agent the user set for links added by hand; None: the automatic one (the
     /// default browser's, #668).
@@ -1068,40 +1065,24 @@ impl Settings {
         serde_json::from_value(out).unwrap_or_else(|_| to.clone())
     }
 
-    /// Options → Save to: the category's folder (its own choice, else `Downloads\<Category>`).
-    pub fn category_dir(
-        &self,
-        cat: crate::model::Category,
-        downloads: &std::path::Path,
-    ) -> std::path::PathBuf {
-        crate::model::category_folder(cat, downloads, &self.category_dirs)
+    /// The folder every new download goes to (Options → Save to, else `downloads`); a folder
+    /// may be saved as shown, relative to the user's home.
+    pub fn save_dir(&self, downloads: &std::path::Path) -> std::path::PathBuf {
+        self.download_dir
+            .as_deref()
+            .filter(|d| !d.trim().is_empty())
+            .map(crate::dialogs::resolve_path)
+            .unwrap_or_else(|| downloads.to_owned())
     }
 
-    /// The folder a new download of this category goes to: its category's, or General's for
-    /// every category with one folder for every download (#1973).
-    pub fn save_dir(
-        &self,
-        cat: crate::model::Category,
-        downloads: &std::path::Path,
-    ) -> std::path::PathBuf {
-        self.category_dir(self.folder_category(cat), downloads)
-    }
-
-    /// The category whose folder a new download of `cat` takes and "Remember this path"
-    /// changes: `cat` itself, or General with one folder for every download (#1973).
-    pub fn folder_category(&self, cat: crate::model::Category) -> crate::model::Category {
-        crate::model::folder_category(cat, self.one_folder)
-    }
-
-    /// The folder a download of `cat` was saved to becomes the folder its kind of download
-    /// takes from now on ([`Self::keep_category_dir`] for [`Self::folder_category`]).
-    pub fn keep_save_dir(
-        &mut self,
-        cat: crate::model::Category,
-        dir: &std::path::Path,
-        downloads: &std::path::Path,
-    ) -> bool {
-        self.keep_category_dir(self.folder_category(cat), dir, downloads)
+    /// The folder just saved into becomes the one every download takes, when it is another one
+    /// (an unchanged folder stays "the default", following Downloads). True when it changed.
+    pub fn keep_save_dir(&mut self, dir: &std::path::Path, downloads: &std::path::Path) -> bool {
+        if dir.as_os_str().is_empty() || dir == self.save_dir(downloads) {
+            return false;
+        }
+        self.download_dir = Some(dir.display().to_string());
+        true
     }
 
     /// Manual proxy/socks configuration as it is set (#1558): its type, whether names are looked
@@ -1356,47 +1337,6 @@ impl Settings {
     /// (`mdm_ipc::capture::clipboard_type`).
     pub fn clipboard_type(&self, name: &str) -> bool {
         mdm_ipc::capture::clipboard_type(&self.auto_types, name)
-    }
-
-    /// Set (or forget, with `None`) the category's own folder.
-    pub fn set_category_dir(&mut self, cat: crate::model::Category, dir: Option<String>) {
-        if let crate::model::Category::Custom(id) = cat {
-            if let Some(c) = self.custom_categories.iter_mut().find(|c| c.id == id)
-                && c.folder != dir
-            {
-                c.folder = dir;
-                crate::model::set_custom(&self.custom_categories);
-            }
-            return;
-        }
-        // Under the built-in's shipped name: a rename keeps its folder.
-        let key = cat.key();
-        self.category_dirs.retain(|(c, _)| *c != *key);
-        if let Some(d) = dir {
-            self.category_dirs.push((key.into_owned(), d));
-        }
-    }
-
-    /// The folder just saved into becomes the category's, when it is another one (an unchanged
-    /// folder stays "the default", following Downloads). True when the folder changed.
-    pub fn keep_category_dir(
-        &mut self,
-        cat: crate::model::Category,
-        dir: &std::path::Path,
-        downloads: &std::path::Path,
-    ) -> bool {
-        if dir.as_os_str().is_empty() || dir == self.category_dir(cat, downloads) {
-            return false;
-        }
-        self.set_category_dir(cat, Some(dir.display().to_string()));
-        true
-    }
-
-    /// Both category registries (the user's and the built-in ones' edits) from these settings,
-    /// for code that only has a `Category`.
-    pub fn publish_categories(&self) {
-        crate::model::set_custom(&self.custom_categories);
-        crate::model::set_builtin(&self.builtin_categories);
     }
 
     /// The per-download limit new downloads start with, bytes/s.
@@ -1877,85 +1817,22 @@ mod tests {
         assert_eq!(again.interface_font, s.interface_font);
     }
 
-    /// #475: a folder chosen for a video is the Video category's next time; the category's own
-    /// folder stays "the default", following Downloads, and other categories stay as they were.
+    /// #475: a folder saved into is the one every download takes next time; the default stays
+    /// "the default", following Downloads.
     #[test]
-    fn a_folder_saved_into_becomes_the_categorys() {
-        use crate::model::Category;
+    fn a_folder_saved_into_becomes_the_download_folder() {
         let root = std::env::temp_dir();
         let downloads = root.join("Downloads");
         let downloads = downloads.as_path();
         let mut s = super::Settings::default();
-        let default_video = s.category_dir(Category::Video, downloads);
-        assert!(!s.keep_category_dir(Category::Video, &default_video, downloads));
-        assert!(s.category_dirs.is_empty(), "the default stays the default");
-        assert!(!s.keep_category_dir(Category::Video, Path::new(""), downloads));
+        assert_eq!(s.save_dir(downloads), downloads);
+        assert!(!s.keep_save_dir(downloads, downloads));
+        assert!(s.download_dir.is_none(), "the default stays the default");
+        assert!(!s.keep_save_dir(Path::new(""), downloads));
         let chosen = root.join("clips");
-        let chosen = chosen.as_path();
-        assert!(s.keep_category_dir(Category::Video, chosen, downloads));
-        assert_eq!(s.category_dir(Category::Video, downloads), chosen);
-        assert_ne!(s.category_dir(Category::Music, downloads), chosen);
-        assert!(!s.keep_category_dir(Category::Video, chosen, downloads));
-    }
-
-    /// #1973: one folder for every download sends every category's new downloads to General's
-    /// folder (the user's own and Torrents too), and a folder remembered then is General's; off,
-    /// each category's folder is as before. Settings saved before it (no `one_folder`) read it
-    /// off, and a newer file's field is kept through a save.
-    #[test]
-    fn one_folder_sends_every_category_to_generals() {
-        use crate::model::Category;
-        let root = std::env::temp_dir().join("mdm-1973");
-        let downloads = root.join("Downloads");
-        let downloads = downloads.as_path();
-        let old: super::Settings = serde_json::from_value(serde_json::json!({
-            "category_dirs": [["General", root.join("All").display().to_string()]],
-        }))
-        .unwrap();
-        assert!(!old.one_folder, "off in settings saved before it");
-        let mut s = old.clone();
-        let general = root.join("All");
-        let cats = [
-            Category::Video,
-            Category::Music,
-            Category::Compressed,
-            Category::Torrents,
-            Category::General,
-        ];
-        for c in cats {
-            assert_eq!(
-                s.save_dir(c, downloads),
-                s.category_dir(c, downloads),
-                "{c:?}"
-            );
-        }
-        assert_ne!(s.save_dir(Category::Video, downloads), general);
-        s.one_folder = true;
-        for c in cats {
-            assert_eq!(s.save_dir(c, downloads), general, "{c:?}");
-            assert_eq!(s.folder_category(c), Category::General);
-        }
-        // Each category keeps its own folder for when it is off again.
-        assert_eq!(
-            s.category_dir(Category::Video, downloads),
-            general.join("Video")
-        );
-        // "Remember this path": General's folder is the one that changes.
-        let chosen = root.join("Elsewhere");
-        assert!(s.keep_save_dir(Category::Video, &chosen, downloads));
-        assert_eq!(s.save_dir(Category::Music, downloads), chosen);
-        assert_eq!(s.category_dir(Category::General, downloads), chosen);
-        assert!(
-            !s.category_dirs.iter().any(|(c, _)| c == "Video"),
-            "Video's own folder untouched: {:?}",
-            s.category_dirs
-        );
-        // Saved and read again (a newer version's file read by this one keeps the choice).
-        let again: super::Settings =
-            serde_json::from_value(serde_json::to_value(&s).unwrap()).unwrap();
-        assert!(again.one_folder);
-        s.one_folder = false;
-        assert_eq!(s.save_dir(Category::Video, downloads), chosen.join("Video"));
+        assert!(s.keep_save_dir(&chosen, downloads));
+        assert_eq!(s.save_dir(downloads), chosen);
+        assert!(!s.keep_save_dir(&chosen, downloads));
     }
 
     /// #1563: a list from 0.5.2 that remembered "Also delete the files from disk" ticked (and

@@ -1755,7 +1755,7 @@ impl App {
     }
 
     /// The views as chips in the strip at English `at`, scrolled sideways by a finger: All, each
-    /// category that has downloads, Unfinished and Finished (the Queues page: its queues), each
+    /// Unfinished and Finished (the Queues page: its queues), each
     /// with its count, the shown one in the accent. A long press opens its menu (the desktop's
     /// Categories right-click). The view a tap asks for.
     fn chips(&mut self, ui: &mut Ui, at: egui::Rect, queues: bool) -> Option<View> {
@@ -1784,13 +1784,12 @@ impl App {
                 View::All,
             ));
             // The states first, always in this order (the strip never shifts under a finger):
-            // what is downloading, what waits (paused, queued), what is finished, what failed;
-            // then the categories that have downloads.
+            // what is downloading, what waits (paused, queued), what is finished, what failed.
             for (label, v) in [
                 // i18n: the phone's filter chip: the downloads running now
                 (crate::i18n::mark("Downloading"), View::Active),
-                ("Unfinished", View::Unfinished(None)),
-                ("Finished", View::Finished(None)),
+                ("Unfinished", View::Unfinished),
+                ("Finished", View::Finished),
                 // i18n: the phone's filter chip: the downloads that failed
                 (crate::i18n::mark("Failed"), View::Failed),
             ] {
@@ -1803,15 +1802,6 @@ impl App {
                     ),
                     v,
                 ));
-            }
-            for c in Category::named() {
-                let n = count(View::Cat(c));
-                if n > 0 || self.view == View::Cat(c) {
-                    chips.push((
-                        format!("{} ({})", c.shown(), crate::i18n::integer(n as u64)),
-                        View::Cat(c),
-                    ));
-                }
             }
         }
         // Material's filter chips (32 dp, a 48 dp target), 8 dp apart, scrolled sideways by a
@@ -2964,17 +2954,13 @@ fn phone_list(ui: &mut Ui, rows: &[PhoneRow], selected: &[bool], picking: bool) 
     touch
 }
 
-/// The colour a file's type is written in on its tile, by its kind (its category).
+/// The colour a file's type is written in on its tile: a video's its own, the rest muted.
 pub(crate) fn kind_ink(name: &str) -> egui::Color32 {
     let c = colors();
-    match Category::of(name) {
-        Category::Video => c.phone_kind_video,
-        Category::Programs => c.phone_kind_program,
-        Category::Compressed => c.phone_kind_compressed,
-        Category::Music => c.phone_kind_music,
-        Category::Documents => c.phone_kind_document,
-        Category::Torrents => c.phone_kind_torrent,
-        _ => c.phone_muted,
+    if crate::model::playable(name) {
+        c.phone_kind_video
+    } else {
+        c.phone_muted
     }
 }
 

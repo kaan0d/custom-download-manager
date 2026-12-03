@@ -34,7 +34,7 @@ pub struct Add {
     pub uri: Option<String>,
     /// A .torrent file's bytes (`aria2.addTorrent`).
     pub torrent: Option<Vec<u8>>,
-    /// `dir`: the folder, absolute; None: the category's.
+    /// `dir`: the folder, absolute; None: the download folder.
     pub dir: Option<PathBuf>,
     /// `out`: the file's name (the app keeps a plain name of it).
     pub out: Option<String>,

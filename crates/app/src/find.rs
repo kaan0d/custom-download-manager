@@ -201,7 +201,6 @@ mod tests {
             id,
             url::Url::parse(&format!("https://files.example.com/{name}")).unwrap(),
             std::path::PathBuf::from(name),
-            crate::model::Category::General,
         );
         i.description = description.into();
         i

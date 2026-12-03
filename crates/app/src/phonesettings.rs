@@ -184,7 +184,7 @@ enum Tap {
     Cmd(Cmd),
     Section(Section),
     Language,
-    Folder(Category),
+    Folder,
     More(MoreTap),
     Theme(u8),
     Notifications,
@@ -281,10 +281,10 @@ fn search_key() -> egui::Id {
     egui::Id::unique("phone-settings-search")
 }
 
-/// Its value, kept to one of the categories that have a folder of their own.
-fn cat_dir_text(app: &App, c: Category) -> String {
+/// The download folder, as a row's value.
+fn save_dir_text(app: &App) -> String {
     crate::i18n::ltr(&crate::dialogs::display_path(
-        &app.settings.category_dir(c, &app.downloads),
+        &app.settings.save_dir(&app.downloads),
     ))
 }
 
@@ -332,7 +332,7 @@ impl App {
         } else {
             crate::i18n::t("Light")
         };
-        let general = cat_dir_text(self, Category::General);
+        let general = save_dir_text(self);
         let summary = |sec: Section| -> String {
             match sec {
                 Section::Downloads => general.clone(),
@@ -610,9 +610,9 @@ impl App {
             }
             Tap::Cmd(c) => self.run(c, None, ctx),
             Tap::Language => self.phone_open(phone::PhonePage::Language(LanguagePage::default())),
-            Tap::Folder(cat) => {
-                let from = self.settings.category_dir(cat, &self.downloads);
-                crate::winui::start_pick(ctx, &format!("phone-folder-{}", cat.key()), move || {
+            Tap::Folder => {
+                let from = self.settings.save_dir(&self.downloads);
+                crate::winui::start_pick(ctx, "phone-folder", move || {
                     crate::winui::file_dialog("")
                         .set_directory(from)
                         .pick_folder()
@@ -634,12 +634,10 @@ impl App {
             }
         }
         // A folder picked in Android's picker (a frame or more later).
-        for cat in Category::all() {
-            if let Some(dir) = crate::winui::picked(ctx, &format!("phone-folder-{}", cat.key())) {
-                let mut new = self.settings.clone();
-                new.set_category_dir(cat, Some(dir.display().to_string()));
-                self.phone_apply(new);
-            }
+        if let Some(dir) = crate::winui::picked(ctx, "phone-folder") {
+            let mut new = self.settings.clone();
+            new.download_dir = Some(dir.display().to_string());
+            self.phone_apply(new);
         }
     }
 
@@ -845,49 +843,17 @@ impl App {
             }
             Section::Downloads => {
                 kit::section_header(ui, crate::i18n::t("Save to"));
-                for cat in Category::all() {
-                    // Torrents keep their own folder in Torrent settings' way; every category
-                    // with a folder is listed.
-                    let dir = cat_dir_text(self, cat);
-                    let name = cat.shown();
-                    let r = Row::new(&name).summary(&dir).icon(Ico::Folder);
-                    if kit::row(ui, egui::Id::unique(("phone-cat-dir", cat.key())), &r).clicked() {
-                        tap = Tap::Folder(cat);
-                    }
+                let dir = save_dir_text(self);
+                let r = Row::new(crate::i18n::t("Download folder"))
+                    .summary(&dir)
+                    .icon(Ico::Folder);
+                if kit::row(ui, egui::Id::unique("phone-save-dir"), &r).clicked() {
+                    tap = Tap::Folder;
                 }
-                kit::divider(ui, kit::dp::MARGIN);
-                let general = Category::General.shown();
-                let one = crate::i18n::fmt(
-                    crate::i18n::t("Save every download in \"{category}\" category's folder"),
-                    &[("category", general.as_str())],
-                );
-                switch(ui, &mut tap, &one, s.one_folder, |s| {
-                    s.one_folder = !s.one_folder
-                });
                 // Not on a phone: "Show download complete dialog" (Android's notification says a
-                // download finished, with Open; app.rs `complete_window`), the file's creation date and the "from the internet" mark
-                // (Windows' and macOS' file systems keep them; Android's shared storage doesn't).
-                // The categories, a tap away (a long press on a chip is a shortcut no one sees):
-                // each opens its properties or its deletion, and Add category.
-                kit::section_header(ui, crate::i18n::t("Categories"));
-                for (k, cat) in Category::all().into_iter().enumerate() {
-                    let name = cat.shown();
-                    let types = cat.types_text();
-                    let r = Row::new(&name).summary(&types).trailing(Trailing::Chevron);
-                    if kit::row(ui, egui::Id::unique(("phone-category", cat.key())), &r).clicked() {
-                        // One that can't be deleted (General, Torrents) has nothing to choose
-                        // between: straight to its properties.
-                        tap = if cat.editable() {
-                            Tap::More(MoreTap::Edit(MoreEdit::Category(k)))
-                        } else {
-                            Tap::Cmd(Cmd::CategoryProps(cat))
-                        };
-                    }
-                }
-                let r = Row::new(crate::i18n::t("Add category")).icon(Ico::Plus);
-                if kit::row(ui, egui::Id::unique("phone-category-add"), &r).clicked() {
-                    tap = Tap::Cmd(Cmd::AddCategory);
-                }
+                // download finished, with Open; app.rs `complete_window`), the file's creation
+                // date and the "from the internet" mark (Windows' and macOS' file systems keep
+                // them; Android's shared storage doesn't).
             }
             Section::Connection => {
                 let n = crate::i18n::integer(u64::from(s.max_connections));

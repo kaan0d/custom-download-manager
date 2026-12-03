@@ -981,14 +981,12 @@ impl DamagedDialog {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::Category;
 
     fn item(id: u64, name: &str, size: u64) -> Item {
         let mut i = Item::new(
             id,
             format!("https://x.org/{name}").parse().unwrap(),
             PathBuf::from("dl").join(name),
-            Category::Compressed,
         );
         i.status = Status::Complete;
         i.size = Some(size);

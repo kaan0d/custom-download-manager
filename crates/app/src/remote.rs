@@ -5,7 +5,6 @@
 
 use std::sync::{Arc, Mutex};
 
-use crate::model::Category;
 use crate::settings::Settings;
 
 /// The remote control for `settings`, started (or not) as they say. None without a data folder.
@@ -109,8 +108,6 @@ const PAGE: &[&str] = &[
     crate::i18n::mark(".torrent file"),
     // i18n: remote control page (on a phone): what the ".torrent file" button does (screen readers)
     crate::i18n::mark("Choose a .torrent file"),
-    // i18n: remote control page (on a phone): label of the category choice for a new download
-    crate::i18n::mark("Category"),
     // i18n: remote control page (on a phone): label of the choice: start the new download now, or let it wait in a queue
     crate::i18n::mark("When"),
     // i18n: remote control page (on a phone): button: add the download
@@ -142,8 +139,6 @@ const PAGE: &[&str] = &[
     crate::i18n::mark("MDM does not answer. Trying again..."),
     // i18n: remote control page (on a phone): free disk space on the computer; {size} e.g. "120 GB"
     crate::i18n::mark("{size} free"),
-    // i18n: remote control page (on a phone): category choice: the category follows the file's type
-    crate::i18n::mark("Automatic (by file type)"),
     // i18n: remote control page (on a phone): "When" choice: start the download at once
     crate::i18n::mark("Start now"),
     // i18n: remote control page (on a phone): "When" choice: the download waits in a queue; {queue} its name
@@ -182,18 +177,8 @@ const PAGE: &[&str] = &[
     crate::i18n::mark("Error"),
 ];
 
-/// Texts the page shows that the app has already (the built-in categories' and queues' names).
-const KNOWN: &[&str] = &[
-    "General",
-    "Compressed",
-    "Documents",
-    "Music",
-    "Programs",
-    "Video",
-    "Torrents",
-    "Main download queue",
-    "Synchronization queue",
-];
+/// Texts the page shows that the app has already (the queue's name).
+const KNOWN: &[&str] = &["Main download queue"];
 
 /// The units the page writes sizes and speeds with (context "unit"; key `unit:<template>`).
 const UNITS: &[&str] = &["{n} KB", "{n} MB", "{n} GB", "{n} KB/sec", "{n} MB/sec"];
@@ -287,11 +272,10 @@ pub type Slot = Arc<Mutex<Option<Result<mdm_torrent::Meta, String>>>>;
 /// looked up on the runtime, then added as Add torrent would with everything chosen.
 pub struct Lookup {
     pub slot: Slot,
-    pub category: Option<Category>,
     /// The queue it waits in (by index), or None to start now.
     pub queue: Option<usize>,
     pub from_magnet: bool,
-    /// The folder its own folder goes in (Link grabber's package's), else its category's.
+    /// The folder its own folder goes in, else the download folder.
     pub dir: Option<std::path::PathBuf>,
     /// The downloads added with it (#766): it joins their group, for one summary.
     pub group: Option<u64>,

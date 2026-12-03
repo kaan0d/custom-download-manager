@@ -6,7 +6,6 @@ use egui::{Pos2, Rect, Sense, Ui, pos2, vec2};
 
 use crate::dialogs::{Outcome, window};
 use crate::icons::Icon;
-use crate::model::Category;
 use crate::regional::DateOrder;
 use crate::settings::{self, ProxyKind, Settings};
 // Pages are laid out in English pixels: `fill` makes each one where it is on screen, `text`
@@ -296,12 +295,6 @@ fn cookie_browser_at(s: &Settings) -> usize {
         .unwrap_or(0)
 }
 
-/// Connection → DNS's list: the system's, the services by name, the user's own.
-/// A label's colon taken off, for a phone's field or row title ("Name:" gives "Name").
-pub(crate) fn no_colon_text(s: &str) -> &str {
-    s.trim_end_matches([':', '\u{ff1a}', ' '])
-}
-
 pub(crate) fn dns_names() -> Vec<String> {
     let mut out = vec![
         // i18n: Options → Connection → DNS: the operating system's own DNS (the default)
@@ -356,7 +349,7 @@ pub struct OptionsDialog {
     programs_asked: bool,
     /// The browsers check list's scroll and selection.
     browser_rows: winui::RowList,
-    category: usize,
+    /// Save to → the download folder, as typed.
     cat_dir: String,
     /// Connection → "Default max. conn. number", as typed.
     conns: String,
@@ -372,10 +365,6 @@ pub struct OptionsDialog {
     /// The Sounds list's scroll and selection.
     sound_rows: winui::RowList,
     sub: Option<Sub>,
-    /// Save to → New / Edit...: the category editor (D-021).
-    cat_edit: Option<crate::categories::CategoryDialog>,
-    /// Save to → Restore the built-in categories: its question (#93).
-    restore_ask: Option<crate::dialogs::Confirm>,
     /// Connection caps the engine learned, shown as "(auto)" rows under Exceptions.
     learned: Vec<(String, u32)>,
     /// 7-Zip's program (Archives: RAR goes through it): the one chosen there, else the one
@@ -450,17 +439,6 @@ impl OptionsDialog {
     /// 6 Sites Logins, 7 Accounts, 8 Sounds, 9 Regional, 10 Archives); for `/show options:<tab>`.
     pub fn on_page(mut self, page: usize) -> Self {
         self.page = page;
-        self
-    }
-
-    /// With Save to's category `key` chosen (its settings name, `Programs`; a user's by its
-    /// name), for `/show options:saveto:<category>`: screenshots of a category's file types.
-    pub fn with_category(mut self, key: &str, downloads: &std::path::Path) -> Self {
-        let cats = Category::all();
-        if let Some(i) = cats.iter().position(|c| c.key().eq_ignore_ascii_case(key)) {
-            self.category = i;
-            self.cat_dir = display_dir(&self.s.category_dir(cats[i], downloads));
-        }
         self
     }
 
@@ -584,7 +562,7 @@ impl OptionsDialog {
         OptionsDialog {
             from,
             browser_rows: Default::default(),
-            cat_dir: display_dir(&s.category_dir(Category::General, downloads)),
+            cat_dir: display_dir(&s.save_dir(downloads)),
             conns: s.max_connections.clamp(1, s.connection_limit()).to_string(),
             mb: s.limits_mb.to_string(),
             min_kb: s.capture_min_kb.to_string(),
@@ -593,14 +571,11 @@ impl OptionsDialog {
             page: 0,
             phone_section: false,
             programs_asked: false,
-            category: 0,
             exc_rows: Default::default(),
             login_rows: Default::default(),
             account_rows: Default::default(),
             sound_rows: Default::default(),
             sub: None,
-            cat_edit: None,
-            restore_ask: None,
             learned,
             seven_zip: None,
             checking_7zip: None,
@@ -661,7 +636,7 @@ impl OptionsDialog {
     /// `Done(settings)` on OK.
     pub fn show(&mut self, ctx: &egui::Context, downloads: &std::path::Path) -> Outcome<Settings> {
         self.take_found(ctx);
-        let modal = self.sub.is_some() || self.cat_edit.is_some() || self.restore_ask.is_some();
+        let modal = self.sub.is_some();
         if modal || self.page != 0 {
             self.recording_hotkey = false;
         }
@@ -766,36 +741,6 @@ impl OptionsDialog {
         });
         if self.sub.is_some() {
             self.sub_dialog(ctx);
-        }
-        if let Some(d) = &mut self.cat_edit {
-            match d.show(ctx, &crate::categories::names()) {
-                Outcome::Open => {}
-                Outcome::Closed => self.cat_edit = None,
-                Outcome::Done(e) => {
-                    self.cat_edit = None;
-                    let cat = crate::categories::apply(&mut self.s, e, downloads);
-                    // Show the category just made or changed.
-                    if let Some(i) = Category::all().iter().position(|c| *c == cat) {
-                        self.category = i;
-                    }
-                    self.cat_dir = display_dir(&self.s.category_dir(cat, downloads));
-                }
-            }
-        }
-        if let Some(d) = &mut self.restore_ask {
-            match d.show(ctx) {
-                Outcome::Open => {}
-                Outcome::Closed => self.restore_ask = None,
-                Outcome::Done(()) => {
-                    self.restore_ask = None;
-                    // In this draft: Cancel undoes it, as it undoes the dialog's other edits.
-                    crate::categories::restore(&mut self.s);
-                    let cats = Category::all();
-                    self.category = self.category.min(cats.len() - 1);
-                    self.cat_dir =
-                        display_dir(&self.s.category_dir(cats[self.category], downloads));
-                }
-            }
         }
         match outcome {
             Outcome::Done(()) => {
@@ -1431,178 +1376,53 @@ impl OptionsDialog {
             ui,
             o,
             Icon::PageSaveTo,
-            "Categories, file types, folders",
+            "Download folder",
             true,
             201.0,
             58.0,
             398.0,
         );
-        // Taller by the row of "Save every download in General's folder" (#1973).
         group(ui, o, 21.0, 94.0, 380.0, 224.0, "Save To...");
-        // i18n: noun: label before the list of categories
-        text(
-            &p,
-            o.x + 30.0,
-            o.y + 127.0,
-            crate::i18n::t("Category"),
-            LIGHT_TEXT(),
-        );
-        // IDM's, Torrents and the user's (the registry follows this dialog's edits).
-        let cats = Category::all();
-        self.category = self.category.min(cats.len() - 1);
-        let names: Vec<String> = cats.iter().map(|c| c.label().into_owned()).collect();
-        let labels: Vec<&str> = names.iter().map(String::as_str).collect();
-        // Each with its icon, the Categories tree's (#2008).
-        let icons: Vec<winui::ItemIcon> = cats
-            .iter()
-            .map(|c| winui::ItemIcon::Shell(c.icon()))
-            .collect();
-        if let Some(i) = winui::combo_light_icons(
-            ui,
-            r(o, 30.0, 136.0, 212.0, 21.0),
-            &labels,
-            &icons,
-            self.category,
-            true,
-            "opt-category",
-        ) {
-            // Keep the folder typed for the category being left.
-            self.commit_cat_dir(downloads);
-            self.category = i;
-            self.cat_dir = display_dir(&self.s.category_dir(cats[i], downloads));
-        }
-        // New / Edit... (D-021): a category of the user's; a built-in one's folder. One width for
-        // both, as wide as the longer label in this language (#192), into the room after the
-        // list (it ends at 242).
-        let (col_x, col_w) = winui::buttons_to_right(
-            &p,
-            392.0,
-            0.0,
-            &[(winui::widest_label(&p, &["New", "Edit..."]), 73.0)],
-            142.0,
-        )[0];
-        if winui::button_light(
-            ui,
-            r(o, col_x, 105.0, col_w, 21.0),
-            // i18n: button: create a new item
-            "New",
-            ButtonKind::Normal,
-            false,
-        )
-        .clicked()
-        {
-            self.commit_cat_dir(downloads);
-            self.cat_edit = Some(crate::categories::CategoryDialog::new());
-        }
-        if winui::button_light(
-            ui,
-            r(o, col_x, 137.0, col_w, 21.0),
-            // i18n: verb: edit the item
-            "Edit...",
-            ButtonKind::Normal,
-            false,
-        )
-        .clicked()
-        {
-            self.commit_cat_dir(downloads);
-            let cat = cats[self.category];
-            let folder = self.s.category_dir(cat, downloads);
-            self.cat_edit = Some(crate::categories::CategoryDialog::edit(cat, &folder));
-        }
-        let cat = cats[self.category];
-        let label = cat.shown();
-        let with_category = |template: &str| crate::i18n::fmt(template, &[("category", &label)]);
-        // One folder for every download (#1973): the downloads of every category go to
-        // General's folder, which only General's row changes; another category's own folder
-        // is kept for when it is off, shown greyed meanwhile as General's.
-        let general = Category::General.shown();
-        let with_general = |template: &str| crate::i18n::fmt(template, &[("category", &general)]);
-        let locked = self.s.one_folder && cat != Category::General;
-        let line = with_category(crate::i18n::t(
-            "Automatically put in \"{category}\" category the following file types:",
-        ));
-        winui::text_in_window(ui, &p, o.x + 31.0, o.y + 178.0, &line, LIGHT_TEXT());
-        let types = cat.types_text();
-        // A list of file types (`EXE MSI APK...`) reads left to right in every language, cut
-        // with its "..." at its end; General's and Torrents' sentence follows the interface.
-        if matches!(cat, Category::General | Category::Torrents) {
-            readonly(ui, r(o, 31.0, 185.0, 362.0, 23.0), &types);
-        } else {
-            readonly_ltr(ui, r(o, 31.0, 185.0, 362.0, 23.0), &types);
-        }
-        let dir_line = with_category(crate::i18n::t(
-            "Default download directory for \"{category}\" category",
-        ));
-        winui::text_in_window(ui, &p, o.x + 30.0, o.y + 230.0, &dir_line, LIGHT_TEXT());
+        let dir_line = crate::i18n::t("Download folder");
+        winui::text_in_window(ui, &p, o.x + 30.0, o.y + 127.0, dir_line, LIGHT_TEXT());
         // Browse as wide as its label in this language (#192); the box ends 7 px before it.
         let (browse_x, browse_w) =
             winui::buttons_to_right(&p, 392.0, 0.0, &[("Browse", 73.0)], 160.0)[0];
-        let dir_rc = r(o, 31.0, 239.0, browse_x - 7.0 - 31.0, 23.0);
-        if locked {
-            let mut one = display_dir(&self.s.category_dir(Category::General, downloads));
-            winui::edit_light_on(ui, dir_rc, &mut one, false, false, LIGHT_PAGE());
-        } else {
-            winui::edit_light_on(ui, dir_rc, &mut self.cat_dir, true, false, LIGHT_PAGE());
-        }
+        let dir_rc = r(o, 31.0, 136.0, browse_x - 7.0 - 31.0, 23.0);
+        winui::edit_light_on(ui, dir_rc, &mut self.cat_dir, true, false, LIGHT_PAGE());
         if winui::button_light(
             ui,
-            r(o, browse_x, 240.0, browse_w, 21.0),
+            r(o, browse_x, 137.0, browse_w, 21.0),
             // i18n: verb: choose a folder
             "Browse",
-            if locked {
-                ButtonKind::Disabled
-            } else {
-                ButtonKind::Normal
-            },
+            ButtonKind::Normal,
             false,
         )
         .clicked()
-            && !locked
         {
-            let (title, from) = (dir_line.clone(), self.cat_dir.clone());
-            winui::start_pick(ui.ctx(), "options-category-folder", move || {
+            let (title, from) = (dir_line.to_owned(), self.cat_dir.clone());
+            winui::start_pick(ui.ctx(), "options-download-folder", move || {
                 crate::winui::file_dialog(&title)
                     .set_directory(from)
                     .pick_folder()
             });
         }
-        if let Some(dir) = winui::picked(ui.ctx(), "options-category-folder")
-            && !locked
-        {
+        if let Some(dir) = winui::picked(ui.ctx(), "options-download-folder") {
             self.cat_dir = display_dir(&dir);
         }
-        if !locked {
-            self.commit_cat_dir(downloads);
-        }
-        // With one folder, the folder a last selection changes is General's (#1973).
-        let template = crate::i18n::t("Change folder for \"{category}\" category on last selected");
-        let line = if self.s.one_folder {
-            with_general(template)
-        } else {
-            with_category(template)
-        };
+        // The typed folder becomes the download folder (Downloads again when empty or the same).
+        let typed = self.cat_dir.trim();
+        let default = display_dir(downloads);
+        self.s.download_dir = (!typed.is_empty()
+            && typed.trim_end_matches(['\\', '/']) != default.trim_end_matches(['\\', '/']))
+        .then(|| typed.to_owned());
         winui::checkbox_light(
             ui,
             o + vec2(33.0, 271.0),
             &mut self.s.change_folder_on_last,
-            &line,
+            "Change the download folder to the one last selected",
             true,
         );
-        let one_line = with_general(crate::i18n::t(
-            // i18n: Options → Save to, a check box: new downloads of every category go to General's folder; {category} is General's name
-            "Save every download in \"{category}\" category's folder",
-        ));
-        winui::checkbox_light(
-            ui,
-            o + vec2(33.0, 294.0),
-            &mut self.s.one_folder,
-            &one_line,
-            true,
-        )
-        .on_hover_text(crate::i18n::t(
-            // i18n: tooltip of Options → Save to → "Save every download in "General" category's folder"
-            "New downloads of every category go to this one folder; their categories still sort the list. A download's folder can still be changed in the window that starts it, and the downloads already in the list stay where they are.",
-        ));
         winui::checkbox_light(
             ui,
             o + vec2(33.0, 329.0),
@@ -1666,47 +1486,6 @@ impl OptionsDialog {
             o.y + 452.0,
             13.0,
         );
-        // #93: the built-in categories by file type as shipped again (beside OK, on this page).
-        if winui::button_light(
-            ui,
-            r(o, 21.0, 477.0, 232.0, 21.0),
-            "Restore the built-in categories",
-            ButtonKind::Normal,
-            false,
-        )
-        .clicked()
-        {
-            self.commit_cat_dir(downloads);
-            let text = crate::i18n::fmt(
-                crate::i18n::t(
-                    "Bring back {names} as they were shipped: their names, file types and folders? Your own categories, General and Torrents stay as they are. Downloads already moved to General stay there.",
-                ),
-                &[("names", &crate::categories::restored_names())],
-            );
-            self.restore_ask = Some(crate::dialogs::Confirm::new(
-                crate::i18n::mark("Restore the built-in categories"),
-                text,
-            ));
-        }
-    }
-
-    /// The typed folder for the selected category becomes its own (or the default again).
-    fn commit_cat_dir(&mut self, downloads: &std::path::Path) {
-        let cats = Category::all();
-        let Some(&cat) = cats.get(self.category) else {
-            return;
-        };
-        let base = if cat == Category::General {
-            std::borrow::Cow::Borrowed(downloads)
-        } else {
-            crate::model::default_downloads(downloads, &self.s.category_dirs)
-        };
-        let default = display_dir(&cat.default_folder(&base));
-        let typed = self.cat_dir.trim();
-        let own = (!typed.is_empty()
-            && typed.trim_end_matches(['\\', '/']) != default.trim_end_matches(['\\', '/']))
-        .then(|| typed.to_owned());
-        self.s.set_category_dir(cat, own);
     }
 
     fn downloads(&mut self, ui: &mut Ui, o: Pos2) {

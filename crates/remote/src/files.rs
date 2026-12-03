@@ -4,8 +4,8 @@
 //! /api/file/<id>?at=`), so a handover cut off goes on from there, after a restart too; then
 //! checked (`POST /api/file/<id>/done`): the whole file's SHA-256 must be the one announced.
 //!
-//! The file is written next to where it ends up (the folder the app names for it: its
-//! category's), as `<name>.mdmpart`, and only renamed into place once checked, under a name of
+//! The file is written next to where it ends up (the folder the app names for it: the
+//! download folder), as `<name>.mdmpart`, and only renamed into place once checked, under a name of
 //! its own: it never replaces a file. A handover's record (`remote/incoming/<id>.json`) says
 //! which file is its; a record left a week is removed with its file.
 

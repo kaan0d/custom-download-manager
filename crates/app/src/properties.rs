@@ -1358,12 +1358,7 @@ mod tests {
     use super::*;
 
     fn item(url: &str) -> Item {
-        let mut item = Item::new(
-            1,
-            url::Url::parse(url).unwrap(),
-            PathBuf::from("file.iso"),
-            crate::model::Category::Programs,
-        );
+        let mut item = Item::new(1, url::Url::parse(url).unwrap(), PathBuf::from("file.iso"));
         item.status = Status::Stopped;
         item
     }

@@ -1874,10 +1874,6 @@ impl Form {
         self.delete = true;
         self
     }
-    pub fn note(mut self, n: &str) -> Self {
-        self.note = n.to_owned();
-        self
-    }
     /// Field `i`'s error (it stays open, the field in the error colour).
     pub fn set_error(&mut self, i: usize, e: String) {
         self.error = Some((i, e));

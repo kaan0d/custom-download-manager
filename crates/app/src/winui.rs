@@ -3442,52 +3442,6 @@ pub fn combo_frame(p: &Painter, rc: Rect, focused: bool) {
     combo_chevron(p, rc);
 }
 
-/// Drop-list combo showing `value` (its list a [`drop_list`] of the caller's), with `icon` before
-/// it when given (#2008: Download File Info's category, the one its [`drop_list_icons`] has for
-/// it); returns the click response.
-pub fn combo_icon(
-    ui: &mut Ui,
-    rc: Rect,
-    value: &str,
-    icon: Option<&ItemIcon>,
-    id: &str,
-) -> Response {
-    let resp = ui.interact(rc, widget_id(ui, ("combo", id)), Sense::click());
-    let resp = opener_click(ui, resp);
-    expose_value(&resp, egui::Role::ComboBox, value, true);
-    // A drop-down list is drawn as Windows 11 draws them (and as combo_light does): a button's
-    // face, its state across the whole of it, focus shown as a button's.
-    dropdown_frame_light(ui.painter(), rc, State::of(&resp, true));
-    combo_chevron(ui.painter(), rc);
-    show_focus(ui, &resp, rc.shrink(2.0));
-    let room = if let Some(icon) = icon {
-        item_icon(ui, ui.painter(), icon, face_icon_rect(rc), TEXT(), true);
-        ITEM_ICON_ROOM
-    } else {
-        0.0
-    };
-    // Short of the arrow zone: a longer value ends in "..." and shows whole on hover.
-    let shown = ellipsize(
-        ui.painter(),
-        &tahoma(),
-        value,
-        rc.width() - 5.0 - 22.0 - room,
-    );
-    text_start(
-        ui.painter(),
-        tahoma(),
-        lead(rc) + (5.0 + room) * fwd(),
-        rc.top() + 13.0,
-        &shown,
-        TEXT(),
-    );
-    if shown != value {
-        resp.on_hover_text(value)
-    } else {
-        resp
-    }
-}
-
 /// Editable combo (Add URL "Address", Save As): frame + edit child at +3,+3 .. right−20 (the
 /// arrow zone at the trailing edge).
 /// Its blue focus border while its box has the keyboard focus.
@@ -5638,13 +5592,10 @@ pub fn browser_icon(
 /// file-type icons.
 pub const MARK: f32 = 16.0;
 
-/// The icon before a drop-down list's item (#2008: [`combo_light_icons`], [`combo_icon`],
+/// The icon before a drop-down list's item (#2008: [`combo_light_icons`],
 /// [`drop_list_icons`]): the same icon the thing has elsewhere in MDM.
 #[derive(Clone, PartialEq)]
 pub enum ItemIcon {
-    /// A small icon by key: a category's or a queue's, as the Categories tree and the
-    /// Scheduler draw them (Silk, or the theme set's own).
-    Shell(crate::chrome::IconKey),
     /// A browser's own logo (browsericons.rs).
     Browser(crate::browsericons::Browser),
 }
@@ -5659,7 +5610,6 @@ pub fn item_icon(ui: &Ui, p: &Painter, icon: &ItemIcon, rc: Rect, ink: Color32, 
         p.multiply_opacity(0.4);
     }
     match icon {
-        ItemIcon::Shell(key) => crate::chrome::ShellIcons::paint_rect(ui, &p, key, rc),
         ItemIcon::Browser(b) => crate::browsericons::paint(ui, &p, *b, rc, ink),
     }
 }

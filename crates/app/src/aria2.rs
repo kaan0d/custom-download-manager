@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use mdm_ipc::aria2::{Act, Acted, Add, Answer, Ask, Change, Global, Row, Snapshot, TorrentRow};
 
 use super::App;
-use crate::model::{Aria2Tag, Category, Item, Status};
+use crate::model::{Aria2Tag, Item, Status};
 use crate::settings::Settings;
 
 /// The removed and failed results kept (aria2's own `--max-download-result` default).
@@ -344,7 +344,7 @@ impl App {
             global: Global {
                 speed: speed as u64,
                 up_speed: up_speed as u64,
-                dir: slashed(&s.save_dir(Category::General, &self.downloads)),
+                dir: slashed(&s.save_dir(&self.downloads)),
                 max_concurrent: self.queues.first().map_or(1, |q| q.files_at_once),
                 limit: if s.global_limit_on {
                     s.global_limit_kb.max(1) * 1024
@@ -379,15 +379,12 @@ impl App {
                 .any(|r| r.gid == gid)
     }
 
-    /// MDM's download folders: the default one and each category's ([`dir_refused`]).
+    /// MDM's download folders: the default one and Save to's ([`dir_refused`]).
     fn aria2_roots(&self) -> Vec<PathBuf> {
-        let mut roots = vec![self.downloads.clone()];
-        roots.extend(
-            Category::all()
-                .into_iter()
-                .map(|c| self.settings.category_dir(c, &self.downloads)),
-        );
-        roots
+        vec![
+            self.downloads.clone(),
+            self.settings.save_dir(&self.downloads),
+        ]
     }
 
     /// `aria2.addUri` / `aria2.addTorrent`: added as a silent command line's download is (its
@@ -430,7 +427,6 @@ impl App {
             let slot = self.look_up_torrent(source);
             self.remote_torrents.push(crate::remote::Lookup {
                 slot,
-                category: None,
                 queue: None,
                 from_magnet,
                 dir: a.dir.clone(),
@@ -497,18 +493,16 @@ impl App {
         let name = given.clone().unwrap_or_else(|| {
             mdm_engine::naming::sanitize(&mdm_engine::naming::file_name(None, &url))
         });
-        let category = Category::of(&name);
         let dir: PathBuf = a
             .dir
             .clone()
-            .unwrap_or_else(|| self.settings.save_dir(category, &self.downloads));
+            .unwrap_or_else(|| self.settings.save_dir(&self.downloads));
         // Numbered on as it starts if the name is taken then (#743): no disk here.
         let dest = mdm_engine::naming::guess(&dir, &name);
         let max = self.aria2_max_connections();
         let id = self.push_item(
             url,
             dest,
-            category,
             String::new(),
             None,
             None,

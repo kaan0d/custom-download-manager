@@ -19,7 +19,7 @@ use crate::chrome::{
 use crate::dialogs::{self, AddUrl, Complete, FileInfo, Outcome, Start};
 use crate::icons::Icon;
 use crate::list;
-use crate::model::{self, Category, Item, Live, Status};
+use crate::model::{self, Item, Live, Status};
 use crate::progress::{self, Progress};
 use crate::queue::{self, Member, Queue};
 use crate::settings::Settings;
@@ -31,9 +31,8 @@ use mdm_ipc as ipc;
 #[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
 pub(crate) enum View {
     All,
-    Cat(Category),
-    Unfinished(Option<Category>),
-    Finished(Option<Category>),
+    Unfinished,
+    Finished,
     /// A queue (index into `App::queues`).
     Queue(usize),
     /// The phone's filters (phone.rs): what is downloading now, and what failed.
@@ -503,14 +502,10 @@ enum Cmd {
     Redownload,
     /// Move the file or rename it (right-click, Ctrl+M).
     MoveRename,
-    /// Categories right-click (D-021): Add category, Properties, Delete (the user's only).
-    AddCategory,
-    CategoryProps(Category),
-    DeleteCategory(Category),
     EditQueue(usize),
     ScheduleQueue(usize),
-    /// Categories right-click → Browse: open the category's folder.
-    Browse(Category),
+    /// The tree's right-click → Browse: open the download folder.
+    Browse,
     /// List right-click → On Double click → Open (true) / Properties.
     DoubleClickOpen(bool),
     /// Right-click → Add to queue → queue index; Delete from queue.
@@ -889,35 +884,9 @@ fn is_protected_or_shared_folder_with(
     use crate::deferred_rename::{path_is_at_or_inside_dir, paths_refer_to_same_dir};
 
     if paths_refer_to_same_dir(folder, downloads)
-        || paths_refer_to_same_dir(
-            folder,
-            &settings.category_dir(model::Category::General, downloads),
-        )
+        || paths_refer_to_same_dir(folder, &settings.save_dir(downloads))
     {
         return true;
-    }
-    for cat in model::Category::BUILT_IN {
-        if paths_refer_to_same_dir(folder, &settings.category_dir(cat, downloads)) {
-            return true;
-        }
-    }
-    for (_, dir) in &settings.category_dirs {
-        if !dir.is_empty() && paths_refer_to_same_dir(folder, std::path::Path::new(dir)) {
-            return true;
-        }
-    }
-    for c in &settings.custom_categories {
-        if paths_refer_to_same_dir(
-            folder,
-            &settings.category_dir(model::Category::Custom(c.id), downloads),
-        ) {
-            return true;
-        }
-        if let Some(dir) = c.folder.as_deref().filter(|d| !d.is_empty())
-            && paths_refer_to_same_dir(folder, std::path::Path::new(dir))
-        {
-            return true;
-        }
     }
     for dir in &settings.folder_history {
         if !dir.is_empty() && paths_refer_to_same_dir(folder, std::path::Path::new(dir)) {
@@ -1416,9 +1385,6 @@ fn tab_to(from: Option<Pane>, tree_shown: bool, preview_shown: bool, back: bool)
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Branch {
     Leaf,
-    All,
-    Unfinished,
-    Finished,
     Queues,
 }
 
@@ -1470,9 +1436,6 @@ pub struct App {
     a11y_lang: &'static str,
     /// Maximized as last seen (the saved size is the restored window's, not the screen's).
     maximized: Option<bool>,
-    all_open: bool,
-    unfinished_open: bool,
-    finished_open: bool,
     queues_open: bool,
     add_url: Option<AddUrl>,
     /// The Download File Info windows open, one for each address (#1741), in the order they
@@ -1592,13 +1555,6 @@ pub struct App {
     state_reads: crate::resumeread::StateReads,
     /// Videos' places, looked at beside the window; their starts waiting for them.
     video_places: crate::videoplace::VideoPlaces,
-    /// Add category / Properties from the Categories tree.
-    category_dlg: Option<crate::categories::CategoryDialog>,
-    /// The category dialog was opened by a Download File Info's "+": that window's number (its
-    /// result is picked there).
-    category_for_file_info: Option<dialogs::Nth>,
-    /// Delete a category of the user's, asking first.
-    confirm_category_delete: Option<dialogs::DeleteCategory>,
     /// File Properties windows, one per download.
     properties: Vec<crate::properties::Properties>,
     /// Verify checksum windows, one per download.
@@ -2315,8 +2271,6 @@ impl App {
         // Browser integration: a registration that leads nowhere is repaired (#818); Linux and
         // macOS, which have no installer step, register with each browser here too.
         crate::extension::repair_at_start();
-        // The categories, for code that only has a `Category` (the list's own below too).
-        settings.publish_categories();
         // The remote control (#141): off unless Options → Remote turned it on. It sets a test
         // copy to listen on 127.0.0.1 only, before the aria2 RPC listens.
         let remote = crate::remote::start(&rt, sink.clone(), &settings);
@@ -2383,20 +2337,7 @@ impl App {
         for q in &mut queues {
             q.running = q.schedule.start_on_startup;
         }
-        let (next_id, mut items) = (loaded.next_id, loaded.items);
-        // D-021: torrents are a category of their own (lists from before had them by file
-        // type); their files stay where they are.
-        for i in &mut items {
-            if i.torrent.is_some() {
-                i.category = Category::Torrents;
-            }
-            // A user's category that is gone: General.
-            if let Category::Custom(id) = i.category
-                && crate::model::custom(id).is_none()
-            {
-                i.category = Category::General;
-            }
-        }
+        let (next_id, items) = (loaded.next_id, loaded.items);
         let mut list = list::ListState::default();
         if let Some(cols) = loaded.columns {
             list.apply(cols);
@@ -2410,13 +2351,10 @@ impl App {
             .or_else(|| dirs::home_dir().map(|h| h.join("Downloads")))
             .unwrap_or_else(|| PathBuf::from("."));
         // The Categories pane as it was left, and the node shown (if it still exists).
-        let [all_open, unfinished_open, finished_open, queues_open] = settings.branches;
-        let known = |c: Option<Category>| c.is_none_or(|c| Category::all().contains(&c));
+        let [.., queues_open] = settings.branches;
         let view = match settings.view {
             Some(View::Queue(q)) if q < queues.len() => View::Queue(q),
-            Some(v @ View::Cat(c)) if known(Some(c)) => v,
-            Some(v @ (View::Unfinished(c) | View::Finished(c))) if known(c) => v,
-            Some(v @ (View::Active | View::Failed)) => v,
+            Some(v @ (View::Unfinished | View::Finished | View::Active | View::Failed)) => v,
             _ => View::All,
         };
         let show_categories = settings.show_categories;
@@ -2432,9 +2370,6 @@ impl App {
             selection: Default::default(),
             view,
             show_categories,
-            all_open,
-            unfinished_open,
-            finished_open,
             queues_open,
             maximized: None,
             a11y_lang: "",
@@ -2490,8 +2425,6 @@ impl App {
             speed_settings: None,
             scheduler: None,
             options: None,
-            category_dlg: None,
-            category_for_file_info: None,
             assistive_checked: None,
             extracts,
             tests: Default::default(),
@@ -2514,7 +2447,6 @@ impl App {
             tray_panel_closed: None,
             drops: Default::default(),
             after_stop: Vec::new(),
-            confirm_category_delete: None,
             properties: Vec::new(),
             checksums: Vec::new(),
             video_dlg: None,
@@ -2702,7 +2634,7 @@ impl App {
             && phone::active(&self.ui_ctx)
             && matches!(
                 self.view,
-                View::Active | View::Failed | View::Unfinished(None) | View::Finished(None)
+                View::Active | View::Failed | View::Unfinished | View::Finished
             )
         {
             match self.view {
@@ -2722,7 +2654,7 @@ impl App {
                     "Show all downloads",
                     Cmd::ShowAll,
                 ),
-                View::Unfinished(_) => (
+                View::Unfinished => (
                     // i18n: the phone's empty Unfinished filter: its title
                     crate::i18n::mark("Nothing unfinished"),
                     // i18n: the phone's empty Unfinished filter: under its title
@@ -3035,28 +2967,26 @@ impl App {
 
     /// Does `view` (a node of the Categories tree) hold this download?
     fn in_view(&self, view: View, i: &Item) -> bool {
-        let in_cat = |c: Option<Category>| c.is_none_or(|c| i.category == c);
         // Deleted on the phone a moment ago: hidden while its Undo is offered (phonedl.rs).
         if self.phone_trash.is_some() && self.in_trash(i.id) {
             return false;
         }
         match view {
             View::All => true,
-            View::Cat(c) => i.category == c,
             // The phone has its own Failed filter: a failed download isn't "unfinished" there.
-            View::Unfinished(c) if phone::active(&self.ui_ctx) => {
-                !matches!(i.status, Status::Complete | Status::Error) && in_cat(c)
+            View::Unfinished if phone::active(&self.ui_ctx) => {
+                !matches!(i.status, Status::Complete | Status::Error)
             }
-            View::Unfinished(c) => i.status != Status::Complete && in_cat(c),
+            View::Unfinished => i.status != Status::Complete,
             View::Active => i.live.is_some(),
             // A finished archive whose test found it damaged is a failure too (not a success).
             View::Failed => {
                 i.status == Status::Error || (i.status == Status::Complete && i.damaged)
             }
-            View::Finished(c) if phone::active(&self.ui_ctx) => {
-                i.status == Status::Complete && !i.damaged && in_cat(c)
+            View::Finished if phone::active(&self.ui_ctx) => {
+                i.status == Status::Complete && !i.damaged
             }
-            View::Finished(c) => i.status == Status::Complete && in_cat(c),
+            View::Finished => i.status == Status::Complete,
             View::Queue(q) => self.queues.get(q).is_some_and(|q| q.items.contains(&i.id)),
         }
     }
@@ -3064,16 +2994,14 @@ impl App {
     // ---- actions ---------------------------------------------------------------------------
 
     fn add(&mut self, fi: &mut FileInfo, start: Start) {
-        // Only a folder other than the category's becomes its new one (an unchanged folder
-        // stays "the default", following Downloads).
-        if let Some((cat, dir)) = fi.remembered() {
+        // Only a folder other than the download folder becomes the new one.
+        if let Some(dir) = fi.remembered() {
             self.settings
-                .keep_category_dir(cat, std::path::Path::new(&dir), &self.downloads);
+                .keep_save_dir(std::path::Path::new(&dir), &self.downloads);
         }
         let id = self.push_item(
             fi.url.clone(),
             fi.dest(),
-            fi.category,
             fi.description.clone(),
             fi.size(),
             fi.login.clone(),
@@ -3117,14 +3045,13 @@ impl App {
         let Some(chosen) = fi.zip_pick.clone() else {
             return;
         };
-        if let Some((cat, dir)) = fi.remembered() {
+        if let Some(dir) = fi.remembered() {
             self.settings
-                .keep_category_dir(cat, std::path::Path::new(&dir), &self.downloads);
+                .keep_save_dir(std::path::Path::new(&dir), &self.downloads);
         }
         let id = self.push_item(
             fi.url.clone(),
             fi.zip_folder(),
-            fi.category,
             fi.description.clone(),
             Some(chosen.size),
             fi.login.clone(),
@@ -3189,7 +3116,6 @@ impl App {
         let id = self.push_item(
             fi.url.clone(),
             dest,
-            fi.category,
             fi.description.clone(),
             fi.size(),
             fi.login.clone(),
@@ -3211,9 +3137,9 @@ impl App {
 
     /// Download File Info closed with Start / Later on a download that started early.
     fn adopt_early(&mut self, fi: &FileInfo, id: u64, start: Start) {
-        if let Some((cat, dir)) = fi.remembered() {
+        if let Some(dir) = fi.remembered() {
             self.settings
-                .keep_category_dir(cat, std::path::Path::new(&dir), &self.downloads);
+                .keep_save_dir(std::path::Path::new(&dir), &self.downloads);
         }
         let dest = fi.dest();
         let now = matches!(start, Start::Now);
@@ -3222,7 +3148,6 @@ impl App {
         // under its name, so that a Cancel still leaves the file there as it was.
         let replace = fi.replaces();
         let Some(item) = self.item(id) else { return };
-        item.category = fi.category;
         item.description = fi.description.clone();
         let moved = item.dest != dest || replace.is_some();
         item.replace_file = replace;
@@ -3353,7 +3278,6 @@ impl App {
         &mut self,
         url: url::Url,
         dest: PathBuf,
-        category: Category,
         description: String,
         size: Option<u64>,
         login: Option<(String, String)>,
@@ -3362,7 +3286,7 @@ impl App {
     ) -> u64 {
         let id = self.next_id;
         self.next_id += 1;
-        let mut item = Item::new(id, url, dest, category);
+        let mut item = Item::new(id, url, dest);
         item.note(crate::i18n::fmt(
             crate::i18n::t("Added {source}"),
             &[("source", crate::i18n::t(source))],
@@ -3993,27 +3917,6 @@ impl App {
                     chrome::open_sub_at(ctx, &id, i);
                 }
             }
-            // category:Music / category-delete:Music — the Categories right-click menu's
-            // Properties and Delete for a category by name (#93; the docs' shots and checks);
-            // category-remove:Music opens Delete with "Remove its downloads" chosen.
-            "category" | "category-delete" | "category-remove" => {
-                if let Some(c) = Category::all()
-                    .into_iter()
-                    // `/show` arrives in lower case (mdm_ipc::parse_args).
-                    .find(|c| c.key().eq_ignore_ascii_case(tab) || c.shown().to_lowercase() == tab)
-                {
-                    let cmd = if window == "category" {
-                        Cmd::CategoryProps(c)
-                    } else {
-                        Cmd::DeleteCategory(c)
-                    };
-                    self.run(cmd, None, ctx);
-                    if window == "category-remove" {
-                        self.confirm_category_delete =
-                            self.confirm_category_delete.take().map(|d| d.removing());
-                    }
-                }
-            }
             // The preview pane shown (#1368's checks and screenshots), `preview:off` hidden.
             "preview" => {
                 let on = tab != "off";
@@ -4118,7 +4021,7 @@ impl App {
                 // Downloads, whose path names the user.
                 let dir = self
                     .settings
-                    .category_dir(Category::General, &self.downloads)
+                    .save_dir(&self.downloads)
                     .join("Big Buck Bunny");
                 self.shown_existing = Some(crate::dialogs::ExistingFiles::new(&[
                     dir.join("big_buck_bunny_1080p.mkv"),
@@ -4150,9 +4053,7 @@ impl App {
             // checks: its outcome's message box.
             "test-archive" if first.is_some() => self.run(Cmd::TestArchive, first, ctx),
             "gallery" => {
-                let dir = self
-                    .settings
-                    .category_dir(Category::General, &self.downloads);
+                let dir = self.settings.save_dir(&self.downloads);
                 self.gallery_dlg = Some(crate::gallerydlg::GalleryDialog::new(
                     dir,
                     "https://commons.wikimedia.org/wiki/Category:Sunsets",
@@ -4291,8 +4192,7 @@ impl App {
                 }
             }
             "options" => {
-                // options:saveto:Programs: Save to with that category chosen (screenshots).
-                let (tab, category) = tab.split_once(':').unwrap_or((tab, ""));
+                let tab = tab.split_once(':').map_or(tab, |(t, _)| t);
                 let page = match tab {
                     "types" => 1,
                     "saveto" => 2,
@@ -4311,13 +4211,6 @@ impl App {
                 };
                 self.run(Cmd::Options, None, ctx);
                 self.options = self.options.take().map(|o| o.on_page(page));
-                if !category.is_empty() {
-                    let downloads = self.downloads.clone();
-                    self.options = self
-                        .options
-                        .take()
-                        .map(|o| o.with_category(category, &downloads));
-                }
                 self.raise_options = true;
                 // General → Download panels → Edit... (the video button's settings).
                 if tab == "panels" {
@@ -4530,12 +4423,7 @@ impl App {
                 .clone()
                 .unwrap_or_else(|| crate::model::browser_guess(&url, &cmd));
             let name = mdm_engine::naming::sanitize(&name);
-            // The automation API's `category` (by its key) and `queue` (by name), when given.
-            let category = cmd
-                .category
-                .as_deref()
-                .and_then(|k| Category::all().into_iter().find(|c| c.key() == k))
-                .unwrap_or_else(|| Category::of(&name));
+            // The automation API's `queue` (by name), when given.
             let queue = cmd
                 .queue
                 .as_deref()
@@ -4545,7 +4433,7 @@ impl App {
                 .dir
                 .clone()
                 .map(PathBuf::from)
-                .unwrap_or_else(|| self.settings.save_dir(category, &self.downloads));
+                .unwrap_or_else(|| self.settings.save_dir(&self.downloads));
             // Its name as given, numbered on as it starts if it is taken then (#743): the window
             // doesn't wait for the folder, and a duplicate overwritten just before leaves its name
             // to it once its files are gone (`naming::clear`).
@@ -4557,7 +4445,7 @@ impl App {
                 crate::i18n::mark("from the command line")
             };
             let size = cmd.size;
-            let id = self.push_item(url, dest, category, String::new(), size, None, cmd, source);
+            let id = self.push_item(url, dest, String::new(), size, None, cmd, source);
             self.name_guessed(id, guessed);
             self.number_at_start(id);
             if later {
@@ -6852,18 +6740,7 @@ impl App {
         let mut h = std::collections::hash_map::DefaultHasher::new();
         self.downloads.hash(&mut h);
         self.settings.torrent_keep_sharing.hash(&mut h);
-        let mut cat_dirs: Vec<_> = self.settings.category_dirs.iter().collect();
-        cat_dirs.sort_unstable();
-        cat_dirs.hash(&mut h);
-        for c in &self.settings.custom_categories {
-            c.id.hash(&mut h);
-            c.name.hash(&mut h);
-            c.folder.hash(&mut h);
-        }
-        for b in &self.settings.builtin_categories {
-            b.category.hash(&mut h);
-            b.deleted.hash(&mut h);
-        }
+        self.settings.download_dir.hash(&mut h);
         self.settings.folder_history.hash(&mut h);
         for i in &self.items {
             i.id.hash(&mut h);
@@ -7253,12 +7130,9 @@ impl App {
     }
 
     /// Download video from a page, opened for a page (looked up at once) or from the menu: Save
-    /// to is the Video category's folder, the Music category's while a sound-only choice is
-    /// chosen (#611; not when the user deleted Music).
+    /// to is the download folder.
     fn video_dialog(&self, page: Option<(&str, mdm_ipc::Command)>) -> crate::videodlg::VideoDialog {
-        let dir = self.settings.save_dir(Category::Video, &self.downloads);
-        let music = (!Category::Music.deleted())
-            .then(|| self.settings.save_dir(Category::Music, &self.downloads));
+        let dir = self.settings.save_dir(&self.downloads);
         let merge = mdm_tools::tools_dir()
             .as_deref()
             .and_then(mdm_tools::ffmpeg::installed)
@@ -7276,7 +7150,6 @@ impl App {
             .with_chapters(self.settings.video_chapters)
             .with_split_chapters(self.settings.video_split_chapters)
             .with_cover(self.settings.video_cover)
-            .with_music_folder(music)
             .with_shared_lookup(shared)
     }
 
@@ -7302,7 +7175,6 @@ impl App {
         let id = self.push_item(
             add.page,
             dest,
-            add.category,
             String::new(),
             add.size,
             None,
@@ -7403,19 +7275,10 @@ impl App {
         let Some(pick) = &cmd.video_pick else {
             return VideoLookupAnswer::of(lookup::USE_WINDOW);
         };
-        let folder = self.settings.save_dir(Category::Video, &self.downloads);
-        // A sound-only choice saves in Music, as in the Download video window (#611).
-        let music = (!Category::Music.deleted())
-            .then(|| self.settings.save_dir(Category::Music, &self.downloads));
+        let folder = self.settings.save_dir(&self.downloads);
         let start_now = !self.settings.only_add_to_queue;
         let add = self.lookups.pick(pick, cmd.private, now).and_then(|p| {
-            crate::videolookup::video_add(
-                p,
-                &folder,
-                music.as_deref(),
-                start_now,
-                &self.settings.video_subs,
-            )
+            crate::videolookup::video_add(p, &folder, start_now, &self.settings.video_subs)
         });
         let Some(add) = add else {
             return VideoLookupAnswer::of(lookup::USE_WINDOW);
@@ -7457,7 +7320,6 @@ impl App {
             let id = self.push_item(
                 page,
                 dest,
-                add.category,
                 String::new(),
                 None,
                 None,
@@ -7639,7 +7501,6 @@ impl App {
         let id = self.push_item(
             add.page,
             add.folder,
-            Category::General,
             String::new(),
             None,
             None,
@@ -7861,8 +7722,8 @@ impl App {
                     mdm_torrent::Source::File(_) => None,
                 })
         {
-            let dir = self.settings.save_dir(Category::Torrents, &self.downloads);
-            self.add_remote_torrent(magnet, dir, Category::Torrents, true, None, None, None);
+            let dir = self.settings.save_dir(&self.downloads);
+            self.add_remote_torrent(magnet, dir, true, None, None, None);
             self.show_window(ctx);
             return;
         }
@@ -7881,19 +7742,15 @@ impl App {
             }
             return;
         }
-        self.torrent_dlg = Some(
-            crate::torrentdlg::TorrentDialog::new(
-                source,
-                remote,
-                self.torrent_host.clone(),
-                self.session_hashes(),
-                self.downloads.clone(),
-                self.settings.category_dirs.clone(),
-                &self.rt,
-                ctx,
-            )
-            .with_one_folder(self.settings.one_folder),
-        );
+        self.torrent_dlg = Some(crate::torrentdlg::TorrentDialog::new(
+            source,
+            remote,
+            self.torrent_host.clone(),
+            self.session_hashes(),
+            self.settings.save_dir(&self.downloads),
+            &self.rt,
+            ctx,
+        ));
     }
 
     /// The debrid account torrents go to (#44): Options → Accounts' "Torrents and magnet links
@@ -7912,7 +7769,6 @@ impl App {
         &mut self,
         magnet: url::Url,
         dir: PathBuf,
-        category: Category,
         start_now: bool,
         renamed: Option<String>,
         files: Option<Vec<String>>,
@@ -7938,7 +7794,6 @@ impl App {
         let id = self.push_item(
             magnet,
             target,
-            category,
             String::new(),
             size,
             None,
@@ -8143,7 +7998,6 @@ impl App {
             self.add_remote_torrent(
                 magnet,
                 add.dir.clone(),
-                add.category,
                 add.start_now,
                 renamed,
                 files,
@@ -8234,7 +8088,6 @@ impl App {
                 crate::torrents::magnet_url(&meta.info_hash, &meta.name)
             },
             dest,
-            add.category,
             String::new(),
             Some(size),
             None,
@@ -8635,18 +8488,10 @@ impl App {
                         ids: q.items.clone(),
                     })
                     .collect();
-                let categories = Category::all()
-                    .into_iter()
-                    .map(|c| ipc::api::CategoryInfo {
-                        key: c.key().into_owned(),
-                        name: c.label().into_owned(),
-                    })
-                    .collect();
                 line(&ListAnswer {
                     downloads,
                     speed: speed as u64,
                     queues,
-                    categories,
                     free: self.free_space(),
                 })
             }
@@ -8825,9 +8670,7 @@ impl App {
         let (checked, free) = *self.free_space.lock().unwrap();
         if checked.is_none_or(|t| t.elapsed() >= Duration::from_secs(10)) {
             self.free_space.lock().unwrap().0 = Some(Instant::now());
-            let dir = self
-                .settings
-                .category_dir(Category::General, &self.downloads);
+            let dir = self.settings.save_dir(&self.downloads);
             let slot = self.free_space.clone();
             self.rt.spawn_blocking(move || {
                 // The folder may not exist yet: its nearest existing parent's volume.
@@ -8862,7 +8705,7 @@ impl App {
 
     /// A download a paired device sent (#141): an address added as a silent command line's is,
     /// or a magnet link or .torrent file as Add torrent's Download Now with every file, in the
-    /// category and queue it chose (by file type, and started now, when it chose none). No
+    /// queue it chose (started now, when it chose none). No
     /// window opens. Answered with its id, or `pending` while a torrent's files are looked up.
     fn remote_add(&mut self, mut cmd: ipc::Command) -> String {
         use ipc::api::{AddAnswer, ErrorAnswer, line};
@@ -8875,13 +8718,6 @@ impl App {
         if let Err((code, error)) = add_checksum(&cmd) {
             return fail(code, error);
         }
-        let category = match cmd.category.as_deref() {
-            None => None,
-            Some(key) => match Category::all().into_iter().find(|c| c.key() == key) {
-                Some(c) => Some(c),
-                None => return fail("unknown-category", "no such category"),
-            },
-        };
         let queue = match cmd.queue.as_deref() {
             None => None,
             Some(name) => match self.queues.iter().position(|q| q.name == name) {
@@ -8900,7 +8736,6 @@ impl App {
             let slot = self.look_up_torrent(source);
             self.remote_torrents.push(crate::remote::Lookup {
                 slot,
-                category,
                 queue,
                 from_magnet,
                 dir: None,
@@ -8934,15 +8769,13 @@ impl App {
             }
         }
         let name = mdm_engine::naming::sanitize(&mdm_engine::naming::file_name(None, &url));
-        let category = category.unwrap_or_else(|| Category::of(&name));
-        let dir = self.settings.save_dir(category, &self.downloads);
+        let dir = self.settings.save_dir(&self.downloads);
         // Numbered on as it starts if the name is taken then (#743): no disk here.
         let dest = mdm_engine::naming::guess(&dir, &name);
         cmd.remote = false;
         let id = self.push_item(
             url,
             dest,
-            category,
             String::new(),
             None,
             None,
@@ -9258,28 +9091,21 @@ impl App {
         }
     }
 
-    /// A file a paired MDM hands over (#2141): the folder a file of its name goes in (its
-    /// category's), then, checked and placed there, a finished download of the list.
+    /// A file a paired MDM hands over (#2141): the folder it goes in (the download folder), then, checked and placed there, a finished download of the list.
     fn received(&mut self, r: ipc::Received) -> String {
         use ipc::api::{AddAnswer, line};
         match r {
-            ipc::Received::Where { name } => {
-                let name = mdm_engine::naming::sanitize(&name);
-                let dir = self.settings.save_dir(Category::of(&name), &self.downloads);
+            ipc::Received::Where { .. } => {
+                let dir = self.settings.save_dir(&self.downloads);
                 line(&serde_json::json!({ "dir": dir }))
             }
             ipc::Received::Placed { path, size, from } => {
-                let name = path
-                    .file_name()
-                    .map(|n| n.to_string_lossy().into_owned())
-                    .unwrap_or_default();
                 let Ok(url) = url::Url::from_file_path(&path) else {
                     return line(&AddAnswer::default());
                 };
                 let id = self.push_item(
                     url,
                     path,
-                    Category::of(&name),
                     String::new(),
                     Some(size),
                     None,
@@ -9307,7 +9133,7 @@ impl App {
     }
 
     /// The torrents a paired device or an aria2 program sent, whose files are known now: added
-    /// with every file (into the category's folder); never over files already there.
+    /// with every file (into the download folder); never over files already there.
     fn poll_remote_torrents(&mut self) {
         let mut ready = Vec::new();
         for l in std::mem::take(&mut self.remote_torrents) {
@@ -9319,7 +9145,6 @@ impl App {
         }
         for (res, l) in ready {
             let crate::remote::Lookup {
-                category,
                 queue,
                 from_magnet,
                 dir,
@@ -9359,8 +9184,7 @@ impl App {
                 looked(self, Err("this torrent is in MDM's list already".into()));
                 continue;
             }
-            let category = category.unwrap_or_else(|| crate::torrentdlg::category_of(&meta));
-            let dir = dir.unwrap_or_else(|| self.settings.save_dir(category, &self.downloads));
+            let dir = dir.unwrap_or_else(|| self.settings.save_dir(&self.downloads));
             if !meta.existing_in(&dir).is_empty() {
                 tracing::warn!(
                     "remote control: {}: its files are already in {}",
@@ -9385,7 +9209,6 @@ impl App {
                 meta,
                 dir,
                 files,
-                category,
                 start_now: queue.is_none() && !paused,
                 from_magnet,
                 create_subfolder: true,
@@ -9469,7 +9292,6 @@ impl App {
 
     /// Options → OK: keep the new settings and act on what changed.
     fn apply_options(&mut self, new: Settings) {
-        new.publish_categories();
         // Portable mode writes nothing outside its folder (the option is off there).
         if new.launch_on_startup != self.settings.launch_on_startup
             && mdm_ipc::portable_dir().is_none()
@@ -9905,8 +9727,8 @@ impl App {
             Cmd::DeleteCompleted => self.delete_completed(),
             Cmd::StartQueue(q) => self.start_queue(q),
             Cmd::StopQueue(q) => self.stop_queue(q),
-            Cmd::Browse(c) => {
-                let dir = self.settings.category_dir(c, &self.downloads);
+            Cmd::Browse => {
+                let dir = self.settings.save_dir(&self.downloads);
                 let _ = std::fs::create_dir_all(&dir);
                 crate::launch::open(dir);
             }
@@ -10403,21 +10225,6 @@ impl App {
                 }
             }
             // A dialog already open (half filled in) stays.
-            Cmd::AddCategory => {
-                if self.category_dlg.is_none() {
-                    self.category_dlg = Some(crate::categories::CategoryDialog::new());
-                }
-            }
-            Cmd::CategoryProps(c) => {
-                let folder = self.settings.category_dir(c, &self.downloads);
-                self.category_dlg = Some(crate::categories::CategoryDialog::edit(c, &folder));
-            }
-            // The user's categories and the built-in ones by file type (#93); not General nor
-            // Torrents.
-            Cmd::DeleteCategory(c) if c.editable() => {
-                self.confirm_category_delete = Some(dialogs::DeleteCategory::new(c));
-            }
-            Cmd::DeleteCategory(_) => {}
             Cmd::ToggleDropTarget => {
                 self.settings.drop_target = !self.settings.drop_target;
                 self.dirty = true;
@@ -11994,42 +11801,16 @@ impl App {
         entries
     }
 
-    /// Categories right-click: categories (Browse, Properties, Add category, Delete; greyed
-    /// on the built-in nodes) and queues (Start now, Stop, Edit queue, Schedule, Delete,
-    /// Create new queue).
+    /// The tree's right-click: Browse on the list's nodes; the queue's commands on it.
     fn node_entries(&self, node: Option<View>) -> Vec<MenuEntry<Cmd>> {
         use MenuEntry::{Item as I, Sep};
         let off = |label| I(label, Cmd::None, false, false);
         let queue = match node {
             Some(View::Queue(q)) => Some(q),
             None => None,
-            Some(v) => {
-                let cat = match v {
-                    View::Cat(c) | View::Unfinished(Some(c)) | View::Finished(Some(c)) => Some(c),
-                    _ => None,
-                };
-                return vec![
-                    match cat {
-                        // i18n: verb: opens this category's download folder
-                        Some(c) => I("Browse", Cmd::Browse(c), true, false),
-                        // i18n: verb: opens this category's download folder
-                        None => off("Browse"),
-                    },
-                    match cat {
-                        // i18n: noun: opens the category's properties
-                        Some(c) => I("Properties", Cmd::CategoryProps(c), true, false),
-                        // i18n: noun: opens the category's properties
-                        None => off("Properties"),
-                    },
-                    Sep,
-                    I("Add category", Cmd::AddCategory, true, false),
-                    match cat {
-                        // i18n: verb: deletes the category
-                        Some(c) if c.editable() => I("Delete", Cmd::DeleteCategory(c), true, false),
-                        // i18n: verb: deletes the category
-                        _ => off("Delete"),
-                    },
-                ];
+            Some(_) => {
+                // i18n: verb: opens the download folder
+                return vec![I("Browse", Cmd::Browse, true, false)];
             }
         };
         let running = queue.is_some_and(|q| self.queues[q].running);
@@ -12073,61 +11854,33 @@ impl App {
             count: None,
         };
         let mut rows = Vec::new();
-        // Silk icons in IDM's roles: folder, folder + green arrow, folder + tick, page stacks.
-        let mut branch =
-            |label, open: bool, icon, badge, view: View, b: Branch, child: fn(Category) -> View| {
-                rows.push((
-                    row(0, label, Some(open), icon, badge, Some(view)),
-                    Some(view),
-                    b,
-                ));
-                if open {
-                    for c in Category::named() {
-                        let v = child(c);
-                        rows.push((
-                            TreeRow {
-                                level: 1,
-                                label: c.label(),
-                                expander: None,
-                                selected: v == cur,
-                                icon: c.icon(),
-                                badge: None,
-                                count: None,
-                            },
-                            Some(v),
-                            Branch::Leaf,
-                        ));
-                    }
-                }
-            };
-        branch(
+        // Silk icons: folder, folder + green arrow, folder + tick, page stacks.
+        let mut node = |label, icon, badge, view: View| {
+            rows.push((
+                row(0, label, None, icon, badge, Some(view)),
+                Some(view),
+                Branch::Leaf,
+            ));
+        };
+        node(
             "All Downloads",
-            self.all_open,
             IconKey::Themed("cat-all", "folder"),
             None,
             View::All,
-            Branch::All,
-            View::Cat,
         );
-        branch(
+        node(
             // i18n: adjective: the downloads that are not complete yet
             "Unfinished",
-            self.unfinished_open,
             IconKey::Themed("cat-unfinished", "folder_go"),
             None,
-            View::Unfinished(None),
-            Branch::Unfinished,
-            |c| View::Unfinished(Some(c)),
+            View::Unfinished,
         );
-        branch(
+        node(
             // i18n: adjective: the downloads that are complete
             "Finished",
-            self.finished_open,
             IconKey::Themed("cat-finished", "folder"),
             Some("tick"),
-            View::Finished(None),
-            Branch::Finished,
-            |c| View::Finished(Some(c)),
+            View::Finished,
         );
         let stack = IconKey::Silk("page_white_stack");
         rows.push((
@@ -12364,9 +12117,6 @@ impl App {
 
     fn toggle(&mut self, b: Branch) {
         match b {
-            Branch::All => self.all_open = !self.all_open,
-            Branch::Unfinished => self.unfinished_open = !self.unfinished_open,
-            Branch::Finished => self.finished_open = !self.finished_open,
             Branch::Queues => self.queues_open = !self.queues_open,
             Branch::Leaf => {}
         }
@@ -13075,12 +12825,10 @@ impl App {
             context,
             request,
             self.debrid_route(),
-            self.downloads.clone(),
-            self.settings.category_dirs.clone(),
+            self.settings.save_dir(&self.downloads),
             &self.rt,
             ctx,
-        )
-        .with_one_folder(self.settings.one_folder);
+        );
         fi.remember = self.settings.change_folder_on_last;
         fi.folders = self.settings.folder_history.clone();
         fi.nth = dialogs::Nth::free(self.file_infos.iter().map(|f| f.nth));
@@ -13513,12 +13261,7 @@ impl App {
         let s = &mut self.settings;
         let pane = (
             self.show_categories,
-            [
-                self.all_open,
-                self.unfinished_open,
-                self.finished_open,
-                self.queues_open,
-            ],
+            [false, false, false, self.queues_open],
             Some(self.view),
         );
         if (s.show_categories, s.branches, s.view) != pane {
@@ -14224,55 +13967,6 @@ impl App {
                 Outcome::Done(pw) => self.extracts.answer(pw),
             }
         }
-        if let Some(d) = &mut self.category_dlg {
-            match d.show(ctx, &crate::categories::names()) {
-                Outcome::Open => {}
-                Outcome::Closed => {
-                    self.category_dlg = None;
-                    self.category_for_file_info = None;
-                }
-                Outcome::Done(e) => {
-                    self.category_dlg = None;
-                    let made = crate::categories::apply(&mut self.settings, e, &self.downloads);
-                    // Made with a Download File Info's "+": that window's download goes in it.
-                    if let Some(nth) = self.category_for_file_info.take()
-                        && let Some(fi) = self.file_infos.iter_mut().find(|f| f.nth == nth)
-                    {
-                        fi.set_category(made);
-                    }
-                    self.dirty = true;
-                }
-            }
-        }
-        if let Some(d) = &mut self.confirm_category_delete {
-            match d.show(ctx) {
-                Outcome::Open => {}
-                Outcome::Closed => self.confirm_category_delete = None,
-                Outcome::Done(remove) => {
-                    let cat = d.category;
-                    self.confirm_category_delete = None;
-                    // Off the list first (not their files); the running ones can't go, so they
-                    // move to General with the rest.
-                    if remove {
-                        let ids: Vec<u64> = self
-                            .items
-                            .iter()
-                            .filter(|i| i.category == cat && i.live.is_none())
-                            .map(|i| i.id)
-                            .collect();
-                        self.remove_downloads(&ids, false);
-                    }
-                    crate::categories::delete(&mut self.settings, cat, &mut self.items);
-                    let gone = Some(cat);
-                    if matches!(self.view, View::Cat(c) if Some(c) == gone)
-                        || matches!(self.view, View::Unfinished(c) | View::Finished(c) if c == gone)
-                    {
-                        self.view = View::All;
-                    }
-                    self.dirty = true;
-                }
-            }
-        }
         if let Some((id, d)) = &mut self.confirm_redownload {
             match d.show(ctx) {
                 Outcome::Open => {}
@@ -14322,9 +14016,7 @@ impl App {
                 // An image gallery's page (Wikimedia Commons, Flickr…): gallery-dl (#58).
                 Outcome::Done(new) if mdm_tools::pages::is_gallery_page(&new.url) => {
                     self.add_url = None;
-                    let dir = self
-                        .settings
-                        .category_dir(Category::General, &self.downloads);
+                    let dir = self.settings.save_dir(&self.downloads);
                     self.gallery_dlg =
                         Some(crate::gallerydlg::GalleryDialog::new(dir, new.url.as_str()));
                 }
@@ -14597,9 +14289,7 @@ impl App {
                 Outcome::Closed => true,
                 Outcome::Done(add) => {
                     if self.settings.change_folder_on_last
-                        && self
-                            .settings
-                            .keep_save_dir(add.category, &add.dir, &self.downloads)
+                        && self.settings.keep_save_dir(&add.dir, &self.downloads)
                     {
                         self.dirty = true;
                     }
@@ -14634,15 +14324,11 @@ impl App {
                 Outcome::Done(out) => {
                     let send_to = v.send_to.take().and_then(|i| peers.get(i).cloned());
                     let first_new = self.next_id;
-                    // Options' "Change folder for this category on last selected", which
-                    // Download File Info follows through its box (#475): Music's for a
-                    // sound-only choice (#611).
+                    // Options' "Change the download folder to the one last selected" (#475).
                     if self.settings.change_folder_on_last
-                        && self.settings.keep_save_dir(
-                            v.category(),
-                            &v.save_folder(),
-                            &self.downloads,
-                        )
+                        && self
+                            .settings
+                            .keep_save_dir(&v.save_folder(), &self.downloads)
                     {
                         self.dirty = true;
                     }
@@ -14695,9 +14381,7 @@ impl App {
             match d.show(ctx, &self.downloads) {
                 Outcome::Open => {}
                 Outcome::Closed => {
-                    // Cancel: categories the dialog added, changed or restored are undone, and
-                    // the remote control listens as before Pair a device... moved it.
-                    self.settings.publish_categories();
+                    // Cancel: the remote control listens as before Pair a device... moved it.
                     if let Some(r) = &self.remote {
                         r.apply(crate::remote::config(&self.settings));
                     }
@@ -14763,10 +14447,6 @@ impl App {
                 self.zip_preview_asked = None;
             }
             let out = fi.show(ctx, &mut self.icons);
-            if std::mem::take(&mut fi.new_category) {
-                self.category_for_file_info = Some(fi.nth);
-                self.run(Cmd::AddCategory, None, ctx);
-            }
             // The folder a download goes to is remembered for the Save As drop list.
             if matches!(out, Outcome::Done(_)) {
                 for cert in &fi.new_allowed_certs {
@@ -15574,15 +15254,13 @@ impl App {
                 .clone()
                 .unwrap_or_else(|| crate::model::browser_guess(&url, &context));
             let name = mdm_engine::naming::sanitize(&name);
-            let category = Category::of(&name);
-            let dir = self.settings.save_dir(category, &self.downloads);
+            let dir = self.settings.save_dir(&self.downloads);
             // Numbered on as it starts if the name is taken then (#743): no disk here.
             let dest = mdm_engine::naming::guess(&dir, &name);
             let size = context.size;
             let id = self.push_item(
                 url,
                 dest,
-                category,
                 String::new(),
                 size,
                 login,
@@ -16031,17 +15709,12 @@ mod finished_window_tests {
 
 #[cfg(test)]
 mod drag_carries_tests {
-    use super::{Category, Item, Status, drag_carries};
+    use super::{Item, Status, drag_carries};
     use std::path::PathBuf;
 
     fn item(id: u64, status: Status, moved_away: bool) -> Item {
         let url = format!("http://127.0.0.1/{id}.bin").parse().unwrap();
-        let mut i = Item::new(
-            id,
-            url,
-            PathBuf::from(format!("D:/dl/{id}.bin")),
-            Category::General,
-        );
+        let mut i = Item::new(id, url, PathBuf::from(format!("D:/dl/{id}.bin")));
         i.status = status;
         i.moved_away = moved_away;
         i
@@ -16113,14 +15786,14 @@ mod move_many_tests {
 #[cfg(test)]
 mod same_name_tests {
     use super::{Item, place_to_take};
-    use crate::model::{Category, Status};
+    use crate::model::Status;
     use std::path::Path;
 
     fn row(id: u64, dest: &Path, status: Status, downloaded: u64) -> Item {
         let url = format!("http://files.test/{id}/master.mp4")
             .parse()
             .unwrap();
-        let mut i = Item::new(id, url, dest.to_owned(), Category::Video);
+        let mut i = Item::new(id, url, dest.to_owned());
         i.status = status;
         i.downloaded = downloaded;
         i
@@ -16449,7 +16122,6 @@ mod duplicate_tests {
             page: page(),
             selector: SELECTOR.into(),
             dest: PathBuf::from("Clip.mp4"),
-            category: Category::Video,
             size: None,
             start_now: true,
             context: Default::default(),
@@ -16501,7 +16173,7 @@ mod duplicate_tests {
     /// of that address is not a video's duplicate.
     #[test]
     fn a_video_is_a_duplicate_in_the_same_quality_only() {
-        let mut item = Item::new(1, page(), PathBuf::from("Clip.mp4"), Category::Video);
+        let mut item = Item::new(1, page(), PathBuf::from("Clip.mp4"));
         assert!(
             !is_same(&item, &page(), None, None, SELECTOR),
             "not a video"
@@ -16535,7 +16207,7 @@ mod duplicate_tests {
         const TAB: &str = "https://videos.test/video/123/a-clip";
         let stream = |s: &str| url::Url::parse(s).unwrap();
         let first = stream("https://cdn-1.videos.test/hls/123/master.m3u8?hash=a&expires=1");
-        let mut item = Item::new(1, first.clone(), PathBuf::from("Clip.mp4"), Category::Video);
+        let mut item = Item::new(1, first.clone(), PathBuf::from("Clip.mp4"));
         item.video = Some(model::VideoSpec {
             selector: SELECTOR.into(),
             subs: Default::default(),
@@ -16649,12 +16321,7 @@ mod duplicate_tests {
             ))
             .unwrap()
         };
-        let mut item = Item::new(
-            1,
-            stream("q1w2e3"),
-            PathBuf::from("Clip.mp4"),
-            Category::Video,
-        );
+        let mut item = Item::new(1, stream("q1w2e3"), PathBuf::from("Clip.mp4"));
         item.video = Some(model::VideoSpec {
             selector: SELECTOR.into(),
             subs: Default::default(),
@@ -16731,7 +16398,6 @@ mod duplicate_tests {
             1,
             at("https://hls.cdn.test/q1w2-1700000000/v/ab/cd/hls.m3u8"),
             PathBuf::from("Clip.mp4"),
-            Category::Video,
         );
         item.video = Some(model::VideoSpec {
             selector: SELECTOR.into(),
@@ -16901,7 +16567,7 @@ mod duplicate_tests {
 
     /// A video row in `dir` named `name`, finished or not.
     fn video_row(id: u64, dir: &std::path::Path, name: &str, status: Status) -> Item {
-        let mut i = Item::new(id, page(), dir.join(name), Category::Video);
+        let mut i = Item::new(id, page(), dir.join(name));
         i.status = status;
         i.video = Some(model::VideoSpec {
             selector: SELECTOR.into(),
@@ -16952,7 +16618,7 @@ mod duplicate_tests {
         let other = other_again();
         // A plain download, paused, named alike.
         let plain_again = || {
-            let mut plain = Item::new(3, page(), d.join("Clip.v2.zip"), Category::General);
+            let mut plain = Item::new(3, page(), d.join("Clip.v2.zip"));
             plain.status = Status::Stopped;
             plain
         };
@@ -16979,7 +16645,7 @@ mod duplicate_tests {
             ["Clip.f140.m4a", "Clip.mp4.part-Frag3"]
         );
         // Another download of the same stem: only the old one's own file.
-        let zip = Item::new(4, page(), d.join("clip.zip"), Category::General);
+        let zip = Item::new(4, page(), d.join("clip.zip"));
         let files = replaced_files(&[old(), zip], 1, true).unwrap();
         assert_eq!(names(&files), ["Clip.mp4"]);
         // One of that name in another folder changes nothing here.
@@ -17419,16 +17085,11 @@ mod deferred_rename_guard_tests {
     use super::*;
 
     fn test_item(id: u64, dest: PathBuf) -> Item {
-        Item::new(
-            id,
-            "https://example.com/item".parse().unwrap(),
-            dest,
-            model::Category::General,
-        )
+        Item::new(id, "https://example.com/item".parse().unwrap(), dest)
     }
 
     #[test]
-    fn refuses_shared_category_and_save_folders_but_allows_exclusive_folder() {
+    fn refuses_shared_and_save_folders_but_allows_exclusive_folder() {
         let dir = tempfile::tempdir().unwrap();
         let downloads = dir.path().join("Downloads");
         let video_cat = downloads.join("Video");
@@ -17445,7 +17106,10 @@ mod deferred_rename_guard_tests {
             std::fs::create_dir_all(d).unwrap();
         }
 
-        let mut settings = Settings::default();
+        let mut settings = Settings {
+            download_dir: Some(video_cat.display().to_string()),
+            ..Default::default()
+        };
         settings
             .folder_history
             .push(saved_dir.display().to_string());
@@ -17750,12 +17414,12 @@ mod access_key_tests {
                 .unwrap(),
         ));
         let url = |n: &str| url::Url::parse(&format!("https://example.com/{n}")).unwrap();
-        let item = |id, name: &str, category, status| {
-            let mut i = Item::new(id, url(name), PathBuf::from(name), category);
+        let item = |id, name: &str, status| {
+            let mut i = Item::new(id, url(name), PathBuf::from(name));
             i.status = status;
             i
         };
-        let mut torrent = item(3, "c", Category::Torrents, Status::Stopped);
+        let mut torrent = item(3, "c", Status::Stopped);
         torrent.torrent = Some(
             serde_json::from_value(serde_json::json!({
                 "hash": "0123456789abcdef0123456789abcdef01234567",
@@ -17768,8 +17432,8 @@ mod access_key_tests {
         let loaded = store::Loaded {
             next_id: 4,
             items: vec![
-                item(1, "a.zip", Category::Compressed, Status::Stopped),
-                item(2, "b.zip", Category::Compressed, Status::Complete),
+                item(1, "a.zip", Status::Stopped),
+                item(2, "b.zip", Status::Complete),
                 torrent,
             ],
             columns: None,
@@ -17796,20 +17460,13 @@ mod access_key_tests {
             context: "menubar",
             labels: crate::chrome::bar_titles(),
         }];
-        let mut views = vec![
+        let views = vec![
             None,
             Some(View::All),
-            Some(View::Unfinished(None)),
-            Some(View::Finished(None)),
+            Some(View::Unfinished),
+            Some(View::Finished),
             Some(View::Queue(0)),
         ];
-        for c in Category::all() {
-            views.extend([
-                Some(View::Cat(c)),
-                Some(View::Unfinished(Some(c))),
-                Some(View::Finished(Some(c))),
-            ]);
-        }
         let mut popups = vec![
             Popup::Columns,
             Popup::QueueDrop(true),
@@ -18081,12 +17738,7 @@ mod live_save_tests {
         let mut items: Vec<Item> = (1..=3)
             .map(|id| {
                 let name = format!("part{id}.rar");
-                Item::new(
-                    id,
-                    address(&name),
-                    PathBuf::from(&name),
-                    Category::Compressed,
-                )
+                Item::new(id, address(&name), PathBuf::from(&name))
             })
             .collect();
         items[0].status = Status::Error;
@@ -18096,7 +17748,6 @@ mod live_save_tests {
             4,
             url::Url::parse("https://other.test/file.bin").unwrap(),
             PathBuf::from("file.bin"),
-            Category::General,
         );
         other.status = Status::Queued;
         items.push(other);
@@ -18143,19 +17794,9 @@ mod live_save_tests {
     #[test]
     fn a_running_queue_never_retries_a_download_that_failed_after_its_stop() {
         let address = |n: &str| url::Url::parse(&format!("http://127.0.0.1:9/{n}")).unwrap();
-        let mut saved = Item::new(
-            1,
-            address("live.mp4"),
-            PathBuf::from("live.mp4"),
-            Category::Video,
-        );
+        let mut saved = Item::new(1, address("live.mp4"), PathBuf::from("live.mp4"));
         saved.status = Status::Error;
-        let mut failed = Item::new(
-            2,
-            address("file.bin"),
-            PathBuf::from("file.bin"),
-            Category::General,
-        );
+        let mut failed = Item::new(2, address("file.bin"), PathBuf::from("file.bin"));
         failed.status = Status::Error;
         let mut app = super::start_disk_tests::app_with(vec![saved, failed]);
         // A queue's stop: not stopped by hand, saved all the same.
@@ -18296,7 +17937,7 @@ mod start_disk_tests {
 
     fn row(id: u64, dest: PathBuf, status: Status) -> Item {
         let name = dest.file_name().unwrap().to_string_lossy().into_owned();
-        let mut i = Item::new(id, address(&name), dest, Category::General);
+        let mut i = Item::new(id, address(&name), dest);
         i.status = status;
         i
     }
@@ -18454,7 +18095,6 @@ mod start_disk_tests {
             page: address("watch"),
             selector: "b".into(),
             dest: dir.join(name),
-            category: Category::Video,
             size: None,
             start_now: false,
             context: Default::default(),
@@ -18906,7 +18546,6 @@ mod start_disk_tests {
             selector: "b".into(),
             ext: "mp4",
             folder: dir.path().to_owned(),
-            category: Category::Video,
             start_now: false,
             context: Default::default(),
         });
@@ -19273,7 +18912,7 @@ mod redownload_tests {
         let url = format!("http://127.0.0.1:{port}/gen/{SIZE}/data.bin?seed={seed}");
         let dest = dir.join("data.bin");
         std::fs::write(&dest, OLD).unwrap();
-        let mut item = Item::new(1, url.parse().unwrap(), dest, Category::General);
+        let mut item = Item::new(1, url.parse().unwrap(), dest);
         item.size = Some(SIZE);
         item.downloaded = SIZE;
         item.status = Status::Complete;
@@ -19462,7 +19101,7 @@ mod redownload_tests {
     fn a_gallery_or_a_debrid_torrent_is_not_offered_for_redownload() {
         let new = || {
             let url = "http://127.0.0.1:9/a.bin".parse().unwrap();
-            Item::new(1, url, PathBuf::from("a.bin"), Category::General)
+            Item::new(1, url, PathBuf::from("a.bin"))
         };
         assert!(new().can_redownload());
         let mut gallery = new();
@@ -19477,7 +19116,7 @@ mod redownload_tests {
     #[test]
     fn a_download_being_moved_is_not_offered_for_redownload() {
         let url = "http://127.0.0.1:9/a.bin".parse().unwrap();
-        let mut moving = Item::new(1, url, PathBuf::from("b/a.bin"), Category::General);
+        let mut moving = Item::new(1, url, PathBuf::from("b/a.bin"));
         moving.move_from = Some(PathBuf::from("a/a.bin"));
         assert!(!moving.can_redownload());
     }
@@ -19609,7 +19248,7 @@ mod fresh_address_tests {
             std::thread::sleep(Duration::from_millis(20));
         }
         let saved = mdm_engine::state::ResumeState::load(&state_path(dest)).unwrap();
-        let mut item = Item::new(1, old, dest.to_owned(), Category::General);
+        let mut item = Item::new(1, old, dest.to_owned());
         item.size = Some(SIZE);
         item.downloaded = saved.downloaded();
         assert!(item.downloaded > 0 && item.downloaded < SIZE);
@@ -19708,12 +19347,7 @@ mod fresh_address_tests {
         let port = 9;
         let old = url::Url::parse(&format!("http://127.0.0.1:{port}/old/data.bin")).unwrap();
         let dir = tempfile::tempdir().unwrap();
-        let mut item = Item::new(
-            1,
-            old.clone(),
-            dir.path().join("data.bin"),
-            Category::General,
-        );
+        let mut item = Item::new(1, old.clone(), dir.path().join("data.bin"));
         (item.size, item.downloaded, item.status) = (Some(SIZE), SIZE / 2, Status::Error);
         item.waits_for_address = true;
         let mut app = app_with(rt, vec![item]);
@@ -19726,12 +19360,7 @@ mod fresh_address_tests {
         assert!(row.waits_for_address);
         assert_eq!(row.status, Status::Error);
         // Not waiting: the same file is a new row too (as before).
-        let mut not_waiting = Item::new(
-            1,
-            old.clone(),
-            dir.path().join("data.bin"),
-            Category::General,
-        );
+        let mut not_waiting = Item::new(1, old.clone(), dir.path().join("data.bin"));
         (not_waiting.size, not_waiting.status) = (Some(SIZE), Status::Error);
         let mut app = app_with(rt, vec![not_waiting]);
         app.handle_command(browser(&other, SIZE, port), &ctx);
@@ -19746,7 +19375,7 @@ mod fresh_address_tests {
         let rt = runtime();
         let dir = tempfile::tempdir().unwrap();
         let old = url::Url::parse("http://127.0.0.1:9/old/data.bin").unwrap();
-        let mut item = Item::new(1, old, dir.path().join("data.bin"), Category::General);
+        let mut item = Item::new(1, old, dir.path().join("data.bin"));
         item.status = Status::Stopped;
         let mut app = app_with(rt, vec![item]);
         app.run(Cmd::RefreshAddress, Some(1), &egui::Context::default());
@@ -19764,12 +19393,7 @@ mod fresh_address_tests {
         let dir = tempfile::tempdir().unwrap();
         let old = url::Url::parse(&format!("http://127.0.0.1:{port}/old/data.bin")).unwrap();
         let waiting = |private: bool| {
-            let mut item = Item::new(
-                1,
-                old.clone(),
-                dir.path().join("data.bin"),
-                Category::General,
-            );
+            let mut item = Item::new(1, old.clone(), dir.path().join("data.bin"));
             (item.size, item.downloaded, item.status) = (Some(SIZE), SIZE / 2, Status::Error);
             item.waits_for_address = true;
             item.context.private = private;
@@ -19809,12 +19433,7 @@ mod fresh_address_tests {
         let port = 9;
         let dir = tempfile::tempdir().unwrap();
         let old = url::Url::parse(&format!("http://127.0.0.1:{port}/old/data.bin")).unwrap();
-        let mut item = Item::new(
-            1,
-            old.clone(),
-            dir.path().join("data.bin"),
-            Category::General,
-        );
+        let mut item = Item::new(1, old.clone(), dir.path().join("data.bin"));
         (item.size, item.downloaded, item.status) = (Some(SIZE), SIZE / 2, Status::Error);
         item.waits_for_address = true;
         item.private_window = true;
@@ -19964,7 +19583,7 @@ mod killed_tests {
 
     /// The row as the list saved at add holds it: nothing downloaded, its name to be numbered.
     fn as_added(id: u64, url: &url::Url, dest: &std::path::Path) -> Item {
-        let mut item = Item::new(id, url.clone(), dest.to_owned(), Category::General);
+        let mut item = Item::new(id, url.clone(), dest.to_owned());
         item.number_at_start = true;
         item
     }
@@ -20028,7 +19647,7 @@ mod killed_tests {
         let dir = tempfile::tempdir().unwrap();
         let dest = dir.path().join("data.bin");
         let saved = cut_off(rt, &s, &url, &dest);
-        let mut first = Item::new(2, url.clone(), dest.clone(), Category::General);
+        let mut first = Item::new(2, url.clone(), dest.clone());
         first.downloaded = saved.downloaded();
         first.size = Some(SIZE);
         first.status = Status::Stopped;
@@ -20051,16 +19670,11 @@ mod killed_tests {
         let dir = tempfile::tempdir().unwrap();
         let dest = dir.path().join("data.bin");
         let saved = cut_off(rt, &s, &url, &dest);
-        let mut running = Item::new(1, url.clone(), dest.clone(), Category::General);
+        let mut running = Item::new(1, url.clone(), dest.clone());
         running.downloaded = saved.downloaded();
         running.size = Some(SIZE);
         running.status = Status::Stopped;
-        let mut stopped = Item::new(
-            2,
-            url.clone(),
-            dir.path().join("other.bin"),
-            Category::General,
-        );
+        let mut stopped = Item::new(2, url.clone(), dir.path().join("other.bin"));
         stopped.status = Status::Stopped;
         let mut app = app_with(rt, vec![running, stopped]);
         s.clear_log();
@@ -20142,7 +19756,7 @@ mod delete_tests {
                 std::fs::write(dest, b"finished").unwrap();
                 let name = dest.file_name().unwrap().to_string_lossy().into_owned();
                 let url = url::Url::parse(&format!("http://127.0.0.1:9/{name}")).unwrap();
-                let mut i = Item::new(n as u64 + 1, url, dest.clone(), Category::General);
+                let mut i = Item::new(n as u64 + 1, url, dest.clone());
                 i.status = status;
                 i
             })
@@ -20310,7 +19924,7 @@ mod delete_tests {
         std::fs::write(&user_file, b"user").unwrap();
 
         let url = url::Url::parse("https://example.com/watch?v=song").unwrap();
-        let mut item = Item::new(1, url, main_video.clone(), Category::General);
+        let mut item = Item::new(1, url, main_video.clone());
         item.status = Status::Complete;
         item.video = Some(crate::model::VideoSpec {
             selector: "best".into(),
@@ -20360,7 +19974,7 @@ mod move_unfinished_tests {
     fn stopped(id: u64, dest: &Path) -> Item {
         std::fs::create_dir_all(dest.parent().unwrap()).unwrap();
         let url: url::Url = format!("http://files.test/{id}/a.bin").parse().unwrap();
-        let mut item = Item::new(id, url.clone(), dest.to_owned(), Category::General);
+        let mut item = Item::new(id, url.clone(), dest.to_owned());
         (item.status, item.downloaded, item.size) = (Status::Stopped, 40, Some(100));
         std::fs::write(part_path(dest), [7u8; 100]).unwrap();
         let mut s = ResumeState::new(url.clone(), url, dest.to_owned(), 100, Default::default());
@@ -20603,12 +20217,7 @@ mod stop_and_keep_tests {
     fn stream(s: &LabServer, dir: &std::path::Path) -> Item {
         let port = s.addr().port();
         let url = format!("http://127.0.0.1:{port}/gen/1M/radio.mp3?endless=1&seed=41&rate=256K");
-        let mut item = Item::new(
-            1,
-            url.parse().unwrap(),
-            dir.join("radio.mp3"),
-            Category::General,
-        );
+        let mut item = Item::new(1, url.parse().unwrap(), dir.join("radio.mp3"));
         item.status = Status::Stopped;
         item
     }
@@ -20718,12 +20327,12 @@ fn previewable_file(i: &Item) -> Option<PathBuf> {
         || i.torrent.is_some()
         || i.remote.is_some()
         || i.downloaded == 0
-        || !Category::playable(&i.file_name)
+        || !model::playable(&i.file_name)
     {
         return None;
     }
     let file = preview_file(i);
-    Category::playable(file.file_name()?.to_str()?).then_some(file)
+    model::playable(file.file_name()?.to_str()?).then_some(file)
 }
 
 #[cfg(test)]
@@ -20821,7 +20430,7 @@ mod duration_column_tests {
 
     fn make_item(id: u64, name: &str, active_ms: Option<u64>) -> Item {
         let url = format!("http://127.0.0.1:9/{name}").parse().unwrap();
-        let mut item = Item::new(id, url, PathBuf::from(name), Category::General);
+        let mut item = Item::new(id, url, PathBuf::from(name));
         item.active_ms = active_ms;
         item
     }
@@ -20884,12 +20493,7 @@ mod duration_column_tests {
         let dir = tempfile::tempdir().unwrap();
         let port = s.addr().port();
         let url = format!("http://127.0.0.1:{port}/gen/{SIZE}/file.bin?seed=71");
-        let item = Item::new(
-            1,
-            url.parse().unwrap(),
-            dir.path().join("file.bin"),
-            Category::General,
-        );
+        let item = Item::new(1, url.parse().unwrap(), dir.path().join("file.bin"));
         let mut app = app_with(rt, vec![item]);
         let ctx = egui::Context::default();
 
@@ -20945,12 +20549,7 @@ mod duration_column_tests {
         let dir = tempfile::tempdir().unwrap();
         let port = s.addr().port();
         let url = format!("http://127.0.0.1:{port}/gen/{SIZE}/bad.bin?seed=72");
-        let mut item = Item::new(
-            1,
-            url.parse().unwrap(),
-            dir.path().join("bad.bin"),
-            Category::General,
-        );
+        let mut item = Item::new(1, url.parse().unwrap(), dir.path().join("bad.bin"));
         item.checksum = Some(mdm_engine::verify::Hash {
             algo: mdm_engine::verify::Algo::Sha256,
             value: vec![0; 32],
@@ -20977,7 +20576,7 @@ mod duration_column_tests {
         std::fs::write(&dest, b"old").unwrap();
         let port = s.addr().port();
         let url = format!("http://127.0.0.1:{port}/gen/{SIZE}/again.bin?seed=73");
-        let mut item = Item::new(1, url.parse().unwrap(), dest, Category::General);
+        let mut item = Item::new(1, url.parse().unwrap(), dest);
         item.size = Some(SIZE);
         item.downloaded = SIZE;
         item.status = Status::Complete;
@@ -21007,12 +20606,7 @@ mod duration_column_tests {
         let dir = tempfile::tempdir().unwrap();
         let port = s.addr().port();
         let url = format!("http://127.0.0.1:{port}/gen/{SIZE}/exit.bin?seed=74");
-        let item = Item::new(
-            1,
-            url.parse().unwrap(),
-            dir.path().join("exit.bin"),
-            Category::General,
-        );
+        let item = Item::new(1, url.parse().unwrap(), dir.path().join("exit.bin"));
         let mut app = app_with(rt, vec![item]);
         let ctx = egui::Context::default();
 
@@ -21043,7 +20637,6 @@ mod duration_column_tests {
                 .parse()
                 .unwrap(),
             dir.path().join("seed"),
-            Category::Torrents,
         );
         item.size = Some(1024);
         item.downloaded = 1024;

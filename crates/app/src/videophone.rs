@@ -569,29 +569,16 @@ impl VideoDialog {
         kit::draw_from_start(ui, line_g, tx, card.min.y + 12.0 + nh + 4.0);
     }
 
-    /// Save to: the Video folder, the Music one (a sound alone goes there), or another typed.
+    /// Save to: the download folder, or another one.
     fn open_save_to(&mut self) {
         let mut options = vec![crate::i18n::fmt(
             // i18n: the phone's Download video page, Save to: the Video category's folder; {folder} where it is
             crate::i18n::t("Video: {folder}"),
             &[("folder", &shown_folder(&self.video_dir))],
         )];
-        if let Some(m) = &self.music_dir {
-            options.push(crate::i18n::fmt(
-                // i18n: the phone's Download video page, Save to: the Music category's folder; {folder} where it is
-                crate::i18n::t("Music: {folder}"),
-                &[("folder", &shown_folder(m))],
-            ));
-        }
         // i18n: the phone's Download video page, Save to: another folder, chosen in Android's folder picker
         options.push(crate::i18n::t("Another folder...").to_owned());
-        let chosen = if self.folder == self.video_dir {
-            Some(0)
-        } else if self.music_dir.as_deref() == Some(self.folder.as_str()) {
-            Some(1)
-        } else {
-            None
-        };
+        let chosen = (self.folder == self.video_dir).then_some(0);
         self.phone_ui.dialog = Some((
             Pick::SaveTo,
             Dialog::choice(crate::i18n::t("Save to"), options, chosen),
@@ -930,10 +917,8 @@ impl VideoDialog {
                 self.phone_ui.dialog = None;
                 match what {
                     Pick::SaveTo => {
-                        let music = self.music_dir.clone();
-                        match (i, music) {
-                            (0, _) => self.folder = self.video_dir.clone(),
-                            (1, Some(m)) => self.folder = m,
+                        match i {
+                            0 => self.folder = self.video_dir.clone(),
                             _ => {
                                 // Android's folder picker.
                                 let from = self.folder.clone();

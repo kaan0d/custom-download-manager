@@ -601,7 +601,7 @@ mod tests {
                     .path()
                     .join("A long playlist")
                     .join(format!("Video number {id} of a long playlist.mp4"));
-                let mut i = Item::new(id, url, dest, crate::model::Category::Video);
+                let mut i = Item::new(id, url, dest);
                 i.note("Added from a playlist (yt-dlp)");
                 i.video = Some(crate::model::VideoSpec {
                     selector: "bv*[height<=1080]+ba/b[height<=1080]".into(),
@@ -649,12 +649,7 @@ mod tests {
             .into_iter()
             .map(|(id, private)| {
                 let url = url::Url::parse(&format!("https://files.example.com/f{id}.zip")).unwrap();
-                let mut i = Item::new(
-                    id,
-                    url,
-                    dir.join(format!("f{id}.zip")),
-                    crate::model::Category::Compressed,
-                );
+                let mut i = Item::new(id, url, dir.join(format!("f{id}.zip")));
                 i.context.private = private;
                 i.private_window = private;
                 i.context.cookies = Some(format!("sid=secret{id}"));
@@ -876,7 +871,6 @@ mod tests {
             1,
             "https://files.example.com/big.iso".parse().unwrap(),
             dir.path().join("big.iso"),
-            crate::model::Category::General,
         );
         item.status = Status::Downloading;
         item.active_ms = Some(12_345);

@@ -106,9 +106,6 @@ enum Cmd {
         /// Only downloads whose file name or address contains this text (any case).
         #[arg(long)]
         search: Option<String>,
-        /// A category for the download (e.g. "Compressed", "Documents", "Music", "Programs", "Video").
-        #[arg(short = 'c', long)]
-        category: Option<String>,
         /// The queue to list (by name; e.g. "Main download queue").
         #[arg(short = 'q', long)]
         queue: Option<String>,
@@ -385,9 +382,6 @@ enum Cmd {
         /// File name to save as.
         #[arg(short = 'f', long = "name")]
         name: Option<String>,
-        /// A category for the download (e.g. "Compressed", "Documents", "Music", "Programs", "Video").
-        #[arg(short = 'c', long = "category")]
-        category: Option<String>,
         /// The queue to add to (by name; adds to the main queue with `--later` if omitted).
         #[arg(short = 'q', long = "queue")]
         queue: Option<String>,
@@ -682,7 +676,6 @@ fn status_command(
     id: Option<u64>,
     status: Option<String>,
     search: Option<String>,
-    category: Option<String>,
     queue: Option<String>,
     limit: Option<usize>,
 ) -> anyhow::Result<()> {
@@ -697,13 +690,7 @@ fn status_command(
         return Err(Reported.into());
     }
 
-    if id.is_none()
-        && status.is_none()
-        && search.is_none()
-        && category.is_none()
-        && queue.is_none()
-        && limit.is_none()
-    {
+    if id.is_none() && status.is_none() && search.is_none() && queue.is_none() && limit.is_none() {
         println!("{answer}");
         return Ok(());
     }
@@ -715,7 +702,6 @@ fn status_command(
         id,
         status: status.as_deref(),
         search: search.as_deref(),
-        category: category.as_deref(),
         queue: queue.as_deref(),
         limit,
     };
@@ -732,7 +718,6 @@ fn add_command(
     url: String,
     output: Option<PathBuf>,
     name: Option<String>,
-    category: Option<String>,
     queue: Option<String>,
     checksum: Option<String>,
     referer: Option<String>,
@@ -746,7 +731,6 @@ fn add_command(
         url,
         output,
         name,
-        category,
         queue,
         checksum,
         referer,
@@ -778,7 +762,6 @@ fn add_command_with(
     url: String,
     output: Option<PathBuf>,
     name: Option<String>,
-    category: Option<String>,
     queue: Option<String>,
     checksum: Option<String>,
     referer: Option<String>,
@@ -800,7 +783,6 @@ fn add_command_with(
         url: Some(url),
         dir,
         name,
-        category,
         queue,
         checksum,
         referer,
@@ -1992,10 +1974,9 @@ async fn run(cmd: Cmd, json: bool, accounts: Option<&dyn Accounts>) -> anyhow::R
             id,
             status,
             search,
-            category,
             queue,
             limit,
-        } => status_command(id, status, search, category, queue, limit),
+        } => status_command(id, status, search, queue, limit),
         Cmd::Pause { ids } => act("pause", ids),
         Cmd::Start { ids } => act("start", ids),
         Cmd::Remove { ids } => act("remove", ids),
@@ -2004,7 +1985,6 @@ async fn run(cmd: Cmd, json: bool, accounts: Option<&dyn Accounts>) -> anyhow::R
             url,
             output,
             name,
-            category,
             queue,
             checksum,
             referer,
@@ -2014,8 +1994,7 @@ async fn run(cmd: Cmd, json: bool, accounts: Option<&dyn Accounts>) -> anyhow::R
             silent,
             private,
         } => ask(add_command(
-            url, output, name, category, queue, checksum, referer, user_agent, cookie, later,
-            silent, private,
+            url, output, name, queue, checksum, referer, user_agent, cookie, later, silent, private,
         )?),
         Cmd::StartQueue { queue, name } => ask(mdm_ipc::Command {
             action: Some("start_queue".into()),
@@ -3460,7 +3439,6 @@ mod tests {
                 ref url,
                 output: None,
                 name: None,
-                category: None,
                 queue: None,
                 checksum: None,
                 referer: None,
@@ -3481,8 +3459,6 @@ mod tests {
             "D:\\Downloads",
             "-f",
             "my_torrent",
-            "-c",
-            "Torrents",
             "-q",
             "Night",
             "--checksum",
@@ -3497,7 +3473,6 @@ mod tests {
                 ref url,
                 output: Some(ref o),
                 name: Some(ref n),
-                category: Some(ref c),
                 queue: Some(ref q),
                 checksum: Some(ref h),
                 referer: None,
@@ -3509,7 +3484,6 @@ mod tests {
             } if url == "magnet:?xt=urn:btih:abc"
                 && o == &PathBuf::from("D:\\Downloads")
                 && n == "my_torrent"
-                && c == "Torrents"
                 && q == "Night"
                 && h == sha256
         ));
@@ -3519,7 +3493,6 @@ mod tests {
                 url,
                 output,
                 name,
-                category,
                 queue,
                 checksum,
                 referer,
@@ -3529,8 +3502,8 @@ mod tests {
                 silent,
                 private,
             } => add_command(
-                url, output, name, category, queue, checksum, referer, user_agent, cookie, later,
-                silent, private,
+                url, output, name, queue, checksum, referer, user_agent, cookie, later, silent,
+                private,
             )
             .unwrap(),
             _ => unreachable!(),
@@ -3653,7 +3626,6 @@ mod tests {
             None,
             None,
             None,
-            None,
             Some("https://example.test/source".into()),
             None,
             None,
@@ -3679,7 +3651,6 @@ mod tests {
             None,
             None,
             None,
-            None,
             Some("-".into()),
             false,
             false,
@@ -3694,7 +3665,6 @@ mod tests {
 
         let empty = add_command_with(
             "https://example.test/a.zip".into(),
-            None,
             None,
             None,
             None,
@@ -3729,7 +3699,6 @@ mod tests {
 
         let cmd = add_command(
             "https://example.test/file.zip".into(),
-            None,
             None,
             None,
             None,
@@ -3889,7 +3858,6 @@ mod tests {
                 id: None,
                 status: None,
                 search: None,
-                category: None,
                 queue: None,
                 limit: None,
             }
@@ -3902,7 +3870,6 @@ mod tests {
                 id: None,
                 status: None,
                 search: None,
-                category: None,
                 queue: None,
                 limit: None,
             }
@@ -3915,8 +3882,6 @@ mod tests {
             "42",
             "-s",
             "Downloading",
-            "-c",
-            "Music",
             "-q",
             "Main download queue",
             "--search",
@@ -3930,11 +3895,10 @@ mod tests {
             Cmd::Status {
                 id: Some(42),
                 status: Some(ref s),
-                category: Some(ref c),
                 queue: Some(ref q),
                 search: Some(ref search),
                 limit: Some(5),
-            } if s == "Downloading" && c == "Music" && q == "Main download queue" && search == "audio"
+            } if s == "Downloading" && q == "Main download queue" && search == "audio"
         ));
     }
 

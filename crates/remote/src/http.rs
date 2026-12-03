@@ -514,8 +514,6 @@ async fn pair_confirm(
 struct AddBody {
     url: String,
     #[serde(default)]
-    category: Option<String>,
-    #[serde(default)]
     queue: Option<String>,
     /// Start now (else it waits in `queue`, the main queue by default).
     #[serde(default)]
@@ -575,7 +573,7 @@ async fn add(s: S, p: Paired, axum::Json(mut b): axum::Json<AddBody>) -> Respons
     ) else {
         return error(StatusCode::BAD_REQUEST, "bad-header");
     };
-    // A plain file name only: the app numbers it in the category's folder.
+    // A plain file name only: the app numbers it in the download folder.
     let name = b
         .name
         .map(|n| mdm_engine::naming::sanitize(&n))
@@ -584,7 +582,6 @@ async fn add(s: S, p: Paired, axum::Json(mut b): axum::Json<AddBody>) -> Respons
         &s,
         mdm_ipc::Command {
             url: Some(url.to_owned()),
-            category: b.category.filter(|c| !c.is_empty()),
             queue: b.queue.filter(|q| !q.is_empty()),
             later: !b.start,
             silent: true,
@@ -601,8 +598,6 @@ async fn add(s: S, p: Paired, axum::Json(mut b): axum::Json<AddBody>) -> Respons
 #[derive(Deserialize)]
 struct TorrentQuery {
     #[serde(default)]
-    category: Option<String>,
-    #[serde(default)]
     queue: Option<String>,
     #[serde(default)]
     start: bool,
@@ -617,7 +612,6 @@ async fn torrent(s: S, _: Browser, Query(q): Query<TorrentQuery>, body: Bytes) -
         &s,
         mdm_ipc::Command {
             torrent_file: Some(body.to_vec()),
-            category: q.category.filter(|c| !c.is_empty()),
             queue: q.queue.filter(|q| !q.is_empty()),
             later: !q.start,
             silent: true,

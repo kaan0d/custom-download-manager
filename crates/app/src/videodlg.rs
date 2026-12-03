@@ -12,7 +12,6 @@ use mdm_tools::resolve::{Choice, Looked, SoundLanguage, SubChoice, Video};
 use mdm_tools::video::{ALL_UPLOADERS, InfoSlot, Preloaded, Subs};
 
 use crate::dialogs::{Outcome, window};
-use crate::model::Category;
 use crate::winui::{self, ButtonKind, r, text};
 
 type Slot<T> = Arc<Mutex<Option<Result<T, String>>>>;
@@ -29,8 +28,6 @@ pub struct VideoAdd {
     pub page: url::Url,
     pub selector: String,
     pub dest: PathBuf,
-    /// The category it is listed under: Music for a sound-only choice (#611), else Video.
-    pub category: Category,
     pub size: Option<u64>,
     pub start_now: bool,
     /// What the browser's request for the page carried (its button), for yt-dlp to ask the
@@ -94,13 +91,8 @@ pub struct VideoDialog {
     from_browser: String,
     /// Save to.
     folder: String,
-    /// The Video and Music categories' folders MDM puts in Save to (#611): Music's while a
-    /// sound-only choice is chosen, as long as Save to holds one of them (a folder typed or
-    /// picked stays). No Music folder: the Music category was deleted, all goes as video.
+    /// The download folder MDM puts in Save to.
     video_dir: String,
-    music_dir: Option<String>,
-    /// Save to was last set for a sound-only choice.
-    sound: bool,
     name: String,
     lookup: Option<Slot<(Looked, Option<Declared>)>>,
     /// A browser hover lookup reused when this dialog opens.
@@ -277,8 +269,6 @@ impl VideoDialog {
             context: Default::default(),
             from_browser: String::new(),
             video_dir: folder.clone(),
-            music_dir: None,
-            sound: false,
             folder,
             name: String::new(),
             lookup: None,
@@ -351,13 +341,6 @@ impl VideoDialog {
     pub fn with_subs(mut self, pref: Subs) -> Self {
         self.embed = pref.embed;
         self.pref = pref;
-        self
-    }
-
-    /// Save to switches to `dir`, the Music category's folder, while a sound-only choice is
-    /// chosen (#611); None (the Music category was deleted): sound goes as video does.
-    pub fn with_music_folder(mut self, dir: Option<PathBuf>) -> Self {
-        self.music_dir = dir.map(|d| d.display().to_string());
         self
     }
 
@@ -814,8 +797,6 @@ impl VideoDialog {
                 |ui, o| self.body(ui, o, rt),
             )
         };
-        // A playlist's quality chosen, a list or a video looked up: Save to follows (#611).
-        self.follow_sound();
         // Helpers... open: on Close, the helpers are read again (another program, or MDM's own).
         if let Some(h) = &mut self.helpers
             && !matches!(h.show(ctx, rt), Outcome::Open)
@@ -847,7 +828,6 @@ impl VideoDialog {
                 merge,
                 start_now,
                 &self.context(),
-                self.category(),
             ))));
         }
         let (Some((_, choices)), Ok(page)) = (&self.video, url::Url::parse(self.page.trim()))
@@ -881,7 +861,6 @@ impl VideoDialog {
             page,
             selector: c.selector.clone(),
             dest: folder.join(name),
-            category: self.category(),
             // A part's: its share of the whole (#1662).
             size: match &part {
                 Some(p) => p.estimate(c.size, duration),
@@ -913,49 +892,6 @@ impl VideoDialog {
             duration: whole_seconds(duration),
             part,
         })))
-    }
-
-    /// The choice (or the playlist's quality) saves only the sound; None while there is none.
-    fn sound_only(&self) -> Option<bool> {
-        if let Some(list) = &self.list {
-            return Some(list.sound_only());
-        }
-        let (_, choices) = self.video.as_ref()?;
-        choices.get(self.chosen).map(mdm_tools::resolve::is_audio)
-    }
-
-    /// The category the download is listed under (#611), and whose folder "Change folder for
-    /// this category on last selected" keeps: Music for a sound-only choice, else Video.
-    pub fn category(&self) -> Category {
-        if self.music_dir.is_some() && self.sound_only() == Some(true) {
-            Category::Music
-        } else {
-            Category::Video
-        }
-    }
-
-    /// Save to goes to the Music category's folder when the choice turns sound-only, back to
-    /// Video's when it turns video again, but only while it holds the folder MDM put there: a
-    /// folder the user typed or picked is theirs (#611).
-    fn follow_sound(&mut self) {
-        let Some(sound) = self.sound_only() else {
-            return;
-        };
-        if sound == self.sound {
-            return;
-        }
-        self.sound = sound;
-        let Some(music) = &self.music_dir else {
-            return;
-        };
-        let (from, to) = if sound {
-            (&self.video_dir, music)
-        } else {
-            (music, &self.video_dir)
-        };
-        if crate::dialogs::resolve_path(&self.folder) == crate::dialogs::resolve_path(from) {
-            self.folder = to.clone();
-        }
     }
 
     /// The Save to folder: the one a playlist's own folder goes under, too.
@@ -1017,7 +953,6 @@ impl VideoDialog {
             self.auto_name.clear();
             self.name_for_part();
         }
-        self.follow_sound();
     }
 
     /// File name says the part (`Talk (1m30s-4m10s).mp4`, #1662) while it holds the name MDM
@@ -3537,12 +3472,7 @@ mod tests {
     fn private_video_cookie_policy_survives_a_restart() {
         let page: url::Url = "https://videos.test/watch".parse().unwrap();
         for private in [false, true] {
-            let mut item = crate::model::Item::new(
-                1,
-                page.clone(),
-                PathBuf::from("Clip.mp4"),
-                Category::Video,
-            );
+            let mut item = crate::model::Item::new(1, page.clone(), PathBuf::from("Clip.mp4"));
             item.video = Some(crate::model::VideoSpec {
                 selector: "best".into(),
                 subs: Default::default(),
@@ -3582,8 +3512,7 @@ mod tests {
                 assert!(args.is_empty(), "normal rows still allow Options' fallback");
             }
         }
-        let mut item =
-            crate::model::Item::new(2, page.clone(), PathBuf::from("Clip.mp4"), Category::Video);
+        let mut item = crate::model::Item::new(2, page.clone(), PathBuf::from("Clip.mp4"));
         item.context.private = true;
         assert!(
             !item.private_window,
@@ -4079,15 +4008,14 @@ mod tests {
         (base.join("Video"), base.join("Music"))
     }
 
-    /// Download video as the app opens it (Save to: Video's folder, Music's offered), a video
-    /// with a sound-only choice and video ones looked up, without yt-dlp or ffmpeg.
-    fn looked_up(music: bool) -> VideoDialog {
+    /// Download video as the app opens it, a video with a sound-only choice and video ones
+    /// looked up, without yt-dlp or ffmpeg.
+    fn looked_up() -> VideoDialog {
         const SAMPLE: &str = r#"{"title": "A talk", "duration": 60, "formats": [
             {"format_id": "140", "ext": "m4a", "vcodec": "none", "acodec": "mp4a", "filesize": 2900},
             {"format_id": "18", "ext": "mp4", "height": 360, "vcodec": "avc1", "acodec": "mp4a", "filesize": 6100}]}"#;
-        let (video, music_dir) = dirs();
-        let mut d = VideoDialog::for_page(video, "https://video.example/talk", Default::default())
-            .with_music_folder(music.then_some(music_dir));
+        let (video, _) = dirs();
+        let mut d = VideoDialog::for_page(video, "https://video.example/talk", Default::default());
         // No helpers looked for on this computer: no merged qualities.
         d.tools = Some((None, None, None));
         d.looked_up = d.page.clone();
@@ -4111,20 +4039,12 @@ mod tests {
         d.name_from_choice();
     }
 
-    /// What Download Now adds for a single video: (its folder, its category).
-    fn one(d: &VideoDialog) -> (PathBuf, Category) {
-        match d.added() {
-            Some(VideoOut::One(add)) => (add.dest.parent().unwrap().to_owned(), add.category),
-            _ => panic!("a video is added"),
-        }
-    }
-
     /// #1662: Part ticked, its times typed: the download is that part (its share of the size,
     /// no subtitles), File name says it and follows the times while it is MDM's, and goes back
     /// with Part; a name typed stays. Times that can't be hold Download Now.
     #[test]
     fn a_part_is_added_with_its_name_and_size() {
-        let mut d = looked_up(false);
+        let mut d = looked_up();
         let (_, video) = rows(&d);
         choose(&mut d, video);
         assert_eq!((d.part_from.as_str(), d.part_to.as_str()), ("0:00", "1:00"));
@@ -4177,7 +4097,7 @@ mod tests {
     /// read the page again), for the choice made; not once the address is edited, nor for a part.
     #[test]
     fn the_download_starts_from_the_windows_look_up() {
-        let mut d = looked_up(false);
+        let mut d = looked_up();
         let slot = InfoSlot::new(std::time::Instant::now());
         d.info = Some(slot.clone());
         let (_, video) = rows(&d);
@@ -4238,7 +4158,7 @@ mod tests {
     #[test]
     fn a_declared_video_is_added_at_its_own_address() {
         let page = "https://films.example/films/before";
-        let mut d = looked_up(false);
+        let mut d = looked_up();
         d.page = page.into();
         d.from_browser = page.into();
         d.looked_up = page.into();
@@ -4270,78 +4190,6 @@ mod tests {
         let add = added(&d);
         assert_eq!(add.page.as_str(), "https://films.example/films/other");
         assert_eq!(add.context.referer, None);
-    }
-
-    /// #611: a sound-only choice saves in the Music category's folder and is listed under Music;
-    /// a video choice again goes back to Video's.
-    #[test]
-    fn a_sound_only_choice_saves_in_music_and_back() {
-        let (video, music) = dirs();
-        let mut d = looked_up(true);
-        let (sound, film) = rows(&d);
-        choose(&mut d, film);
-        assert_eq!(d.save_folder(), video);
-        assert_eq!(one(&d), (video.clone(), Category::Video));
-        choose(&mut d, sound);
-        assert_eq!(
-            d.save_folder(),
-            music,
-            "Save to follows a sound-only choice"
-        );
-        assert_eq!(one(&d), (music.clone(), Category::Music));
-        assert_eq!(d.category(), Category::Music, "the folder kept is Music's");
-        choose(&mut d, film);
-        assert_eq!(d.save_folder(), video, "and goes back for a video");
-        assert_eq!(one(&d), (video, Category::Video));
-    }
-
-    /// #611: a folder the user typed or picked stays whatever is chosen; a sound-only download
-    /// into it is still listed under Music.
-    #[test]
-    fn a_folder_the_user_chose_stays() {
-        let mut d = looked_up(true);
-        let (sound, film) = rows(&d);
-        let own = std::env::temp_dir().join("mdm-611").join("Talks");
-        d.folder = own.display().to_string();
-        choose(&mut d, sound);
-        assert_eq!(d.save_folder(), own);
-        assert_eq!(one(&d), (own.clone(), Category::Music));
-        choose(&mut d, film);
-        assert_eq!(d.save_folder(), own);
-        assert_eq!(one(&d), (own, Category::Video));
-    }
-
-    /// The Music category deleted (#93): sound-only goes where video does, as before.
-    #[test]
-    fn without_a_music_category_sound_goes_as_video() {
-        let (video, _) = dirs();
-        let mut d = looked_up(false);
-        let (sound, _) = rows(&d);
-        choose(&mut d, sound);
-        assert_eq!(d.save_folder(), video);
-        assert_eq!(one(&d), (video, Category::Video));
-    }
-
-    /// #611: a playlist downloaded as sound only goes into the Music category's folder (then the
-    /// list's own folder) and each of its videos is listed under Music; a video quality, Video's.
-    #[test]
-    fn a_playlist_as_sound_saves_in_music() {
-        let (video, music) = dirs();
-        let many = |d: &VideoDialog| match d.added() {
-            Some(VideoOut::Many(add)) => (add.folder.parent().unwrap().to_owned(), add.category),
-            _ => panic!("a playlist is added"),
-        };
-        // "Audio only, original" (8), then "Up to 1080p" (4).
-        for (pick, folder, category) in
-            [("8", music, Category::Music), ("4", video, Category::Video)]
-        {
-            let mut d = looked_up(true);
-            d.show_sample_list(pick);
-            // As each frame of the window does.
-            d.follow_sound();
-            assert_eq!(d.save_folder(), folder, "quality {pick}");
-            assert_eq!(many(&d), (folder, category), "quality {pick}");
-        }
     }
 
     /// #1439: the most compatible choice is said in the user's language, its height as data.
@@ -4553,7 +4401,7 @@ mod tests {
     /// downloads) holds Download Now as it is typed, not failing once started; shortened, it goes.
     #[test]
     fn a_typed_name_too_long_holds_download_now() {
-        let mut d = looked_up(false);
+        let mut d = looked_up();
         let (_, video) = rows(&d);
         choose(&mut d, video);
         assert!(d.name_problem().is_none());

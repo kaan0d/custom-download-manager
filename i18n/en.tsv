@@ -421,8 +421,6 @@
 #. text in the Options window
 #. the trailing ... means it is still going on: keep it
 	Add browser...	Add browser...
-#. text in categories.rs; text in a dialog box; text in phonesettings.rs
-	Add category	Add category
 #. text in phonesettings.rs
 #. the phone's Settings → General → "When a link is already in the list": the new download replaces the file of the one in the list
 	Add it and replace the file	Add it and replace the file
@@ -547,8 +545,6 @@
 #. text in phone.rs; text in remote.rs
 #. remote control page (on a phone): tab: every download
 	All	All
-#. item in the Categories tree in the main window
-	All Downloads	All Downloads
 #. message or event log entry in the main window; text in standard windows
 	All files	All files
 #. text in galleryphone.rs
@@ -764,12 +760,6 @@
 #. Options → Download panels → Button size: the round button in a feed and over a small video, the button with its words over a big one (the default)
 #. checkbox: the User-Agent is the default browser's, which MDM finds itself
 	Automatic	Automatic
-#. text in remote.rs
-#. remote control page (on a phone): category choice: the category follows the file's type
-	Automatic (by file type)	Automatic (by file type)
-#. text in the Options window
-#. {category} = a category name such as "Music" (keep the braces as they are)
-	Automatically put in "{category}" category the following file types:	Automatically put in "{category}" category the following file types:
 #. text in the Options window
 	Automatically start downloading the following file types:	Automatically start downloading the following file types:
 #. text in countries.rs
@@ -844,8 +834,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Brazil	Brazil
-#. text in the Options window
-	Bring back {names} as they were shipped: their names, file types and folders? Your own categories, General and Torrents stay as they are. Downloads already moved to General stay there.	Bring back {names} as they were shipped: their names, file types and folders? Your own categories, General and Torrents stay as they are. Downloads already moved to General stay there.
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	British Indian Ocean Territory	British Indian Ocean Territory
@@ -855,7 +843,7 @@
 #. text in phonesystem.rs
 #. the phone's first start: a way to download
 	Browse with the built-in browser	Browse with the built-in browser
-#. button in categories.rs; button in the Options window
+#. button in the Options window
 #. the trailing ... means it opens a window: keep it
 	Browse...	Browse...
 #. text in the Options window; text in phone.rs; text in phonesettings.rs
@@ -902,7 +890,7 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Canada	Canada
-#. button in categories.rs; text in the Checksum window; button in a dialog box; text in a dialog box; button in extracting archives (a download's log, the Archive password window); text in extracting archives (a download's log, the Archive password window); button in the Find window; button in gallerydlg.rs; button in langpick.rs; button in the Options window; text in phonebrowser.rs; text in phonedl.rs; text in phonekit.rs; button in a download's progress window; text in a download's progress window; text in remote.rs; button in softgl.rs; button in the Add torrent window; button in traypanel.rs; text in the Download video window; text in zipphone.rs; text in zippreview.rs
+#. text in the Checksum window; button in a dialog box; text in a dialog box; button in extracting archives (a download's log, the Archive password window); text in extracting archives (a download's log, the Archive password window); button in the Find window; button in gallerydlg.rs; button in langpick.rs; button in the Options window; text in phonebrowser.rs; text in phonedl.rs; text in phonekit.rs; button in a download's progress window; text in a download's progress window; text in remote.rs; button in softgl.rs; button in the Add torrent window; button in traypanel.rs; text in the Download video window; text in zipphone.rs; text in zippreview.rs
 #. the phone's browser: a button, cancel
 	Cancel	Cancel
 #. text in errors.rs
@@ -922,20 +910,9 @@
 #. text in extension.rs
 #. the headline of the window that offers the browser extension
 	Catch downloads from your browser	Catch downloads from your browser
-#. text in the main window (menus, toolbar, Categories pane); text in phonesettings.rs
+#. text in the main window (menus, toolbar, Categories pane)
 #. title of the side pane that lists the categories
 	Categories	Categories
-#. page title in the Options window
-	Categories, file types, folders	Categories, file types, folders
-#. text in a dialog box; text in the Options window; text in remote.rs
-#. noun: label before the list of categories
-#. remote control page (on a phone): label of the category choice for a new download
-	Category	Category
-#. text in categories.rs; text in a dialog box
-#. title of the folder picker of the category dialog
-	Category folder	Category folder
-#. text in categories.rs
-	Category properties	Category properties
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Cayman Islands	Cayman Islands
@@ -962,9 +939,8 @@
 #. text in the Scheduler window
 #. link after "Windows' power options don't allow wake timers": opens Power Options' advanced settings, where it can be changed
 	Change	Change
-#. text in the Options window
-#. {category} = a category name such as "Music" (keep the braces as they are)
-	Change folder for "{category}" category on last selected	Change folder for "{category}" category on last selected
+#. checkbox in the Options window
+	Change the download folder to the one last selected	Change the download folder to the one last selected
 #. text in helpers.rs; text in helpersphone.rs
 #. Helpers: button: look for newer versions of MDM's own helpers now, and install them
 	Check for updates	Check for updates
@@ -1126,9 +1102,6 @@
 #. a download's status (state it is in, not a command)
 #. a download's status (state it is in, not a command): finished
 	Complete	Complete
-#. text in the download list (sizes, speeds, status)
-#. category name: compressed archives (zip, rar, 7z)
-	Compressed	Compressed
 #. text in the Options window
 #. Options → DNS settings: NextDNS's own configuration ID (optional)
 	Configuration ID:	Configuration ID:
@@ -1329,25 +1302,16 @@
 #. button in the Options window
 #. button: put back the default list
 	Default	Default
-#. text in the Options window
-#. {category} = a category name such as "Music" (keep the braces as they are)
-	Default download directory for "{category}" category	Default download directory for "{category}" category
 #. page title in the Options window
 	Default download settings	Default download settings
 #. text in the Options window
 	Default max. conn. number	Default max. conn. number
-#. text in the main window's messages (deleting downloads' files); text in a dialog box; button in a dialog box; button in the Options window; text in phonedl.rs; text in phonekit.rs; text in phoneoptions.rs; text in torrent downloads
-#. button: deletes the category
+#. text in the main window's messages (deleting downloads' files); text in a dialog box; button in the Options window; text in phonedl.rs; text in phonekit.rs; text in phoneoptions.rs; text in torrent downloads
 #. verb: delete the item
 	Delete	Delete
 #. text in phonedl.rs
 #. the phone's ⋮ menu: delete every finished download (asks about their files, then Undo)
 	Delete all completed	Delete all completed
-#. text in a dialog box; window title in a dialog box
-	Delete category	Delete category
-#. text in a dialog box
-#. {category} = a category name such as "Music" (keep the braces as they are)
-	Delete the category "{category}"? Its files stay where they are.	Delete the category "{category}"? Its files stay where they are.
 #. text in a dialog box; text in phonedl.rs; text in remote.rs
 #. the phone's delete sheet: a choice that deletes the downloaded file too
 #. remote control page (on a phone): checkbox when removing a download: delete its file from the computer too
@@ -1405,9 +1369,6 @@
 	Do not start downloading, only add files to the queue	Do not start downloading, only add files to the queue
 #. text in a dialog box
 	Do you want to create it?	Do you want to create it?
-#. text in the download list (sizes, speeds, status)
-#. category name: documents (pdf, doc…)
-	Documents	Documents
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Dominica	Dominica
@@ -1475,6 +1436,8 @@
 	Download file	Download file
 #. window title in a dialog box
 	Download File Info	Download File Info
+#. text in a dialog box; page title in the Options window; text in the Options window; text in phonesettings.rs
+	Download folder	Download folder
 #. text in phonebrowser.rs
 #. the phone's browser: an image's long-press sheet: download it with MDM
 	Download image	Download image
@@ -1780,8 +1743,6 @@
 	Export...	Export...
 #. text in the Options window
 	Extend the availability of Manifest 2 Chrome extensions	Extend the availability of Manifest 2 Chrome extensions
-#. text in categories.rs
-	Extensions separated by spaces, for example MP4 MKV R0*	Extensions separated by spaces, for example MP4 MKV R0*
 #. button in extracting archives (a download's log, the Archive password window); text in extracting archives (a download's log, the Archive password window); text in phonedl.rs
 #. button: extract the archive with the password typed
 	Extract	Extract
@@ -1863,8 +1824,6 @@
 #. text in the Options window
 #. tab title
 	File types	File types
-#. text in categories.rs
-	File types:	File types:
 #. text in preview.rs
 #. label in the preview pane: whether the downloaded file is still where it was saved
 	File:	File:
@@ -1914,7 +1873,7 @@
 #. text in setup.rs
 #. button of the first start's setup window, on its last step: the setup is done
 	Finish	Finish
-#. item in the Categories tree in the main window; text in remote.rs
+#. message or event log entry in the main window; text in remote.rs
 #. adjective: the downloads that are complete
 #. remote control page (on a phone): tab: downloads finished
 	Finished	Finished
@@ -1946,8 +1905,6 @@
 #. text in galleryphone.rs; text in phoneforms.rs; text in torrentphone.rs; text in videophone.rs
 #. Move/Rename on a phone: the row of the folder the file goes to (a tap picks another)
 	Folder	Folder
-#. text in categories.rs
-	Folder:	Folder:
 #. text in phonesettings.rs
 #. the phone's Settings → Look: the theme that is light or dark as the phone is
 	Follow the phone	Follow the phone
@@ -2089,8 +2046,7 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Gambia	Gambia
-#. message or event log entry in the main window; text in the download list (sizes, speeds, status); text in the Options window; text in phonesettings.rs; text in phonetorrent.rs; text in a download's progress window
-#. category name: files of no particular kind
+#. message or event log entry in the main window; text in the Options window; text in phonesettings.rs; text in phonetorrent.rs; text in a download's progress window
 #. tab title: general settings
 #. tab title: general information
 	General	General
@@ -3003,9 +2959,6 @@
 #. text in a dialog box; text in the Scheduler window
 #. button in the Columns dialog: move the selected column one place towards the end of the list
 	Move down	Move down
-#. text in a dialog box
-#. choice in Delete category: what happens to the category's downloads
-	Move its downloads to General	Move its downloads to General
 #. text in phonedl.rs
 #. the phone's selection menu: move the file or change its name
 	Move or rename	Move or rename
@@ -3043,12 +2996,6 @@
 	MP3, Opus and FLAC files are saved without chapters	MP3, Opus and FLAC files are saved without chapters
 #. text in errors.rs
 	much slower than the other connections; reconnecting	much slower than the other connections; reconnecting
-#. text in the download list (sizes, speeds, status)
-#. category name: audio files
-	Music	Music
-#. text in videophone.rs
-#. the phone's Download video page, Save to: the Music category's folder; {folder} where it is
-	Music: {folder}	Music: {folder}
 #. option (radio button) in the Options window
 	My own way:	My own way:
 #. text in countries.rs
@@ -3067,8 +3014,6 @@
 #. text in phonedl.rs
 #. the phone's sort dialog: by file name, Z to A
 	Name (Z to A)	Name (Z to A)
-#. text in categories.rs
-	Name:	Name:
 #. text in the Options window
 #. Options → DNS settings: what the DNS choice covers and what it doesn't
 	Names in your hosts file and local names (single words, .local, .lan) stay with the system's DNS. Video pages and torrent trackers use the system's DNS for now.	Names in your hosts file and local names (single words, .local, .lan) stay with the system's DNS. Video pages and torrent trackers use the system's DNS for now.
@@ -3115,9 +3060,6 @@
 #. button in the Options window
 #. Options → Remote → Pair a device: button: show a new code
 	New code	New code
-#. text in the Options window
-#. tooltip of Options → Save to → "Save every download in "General" category's folder"
-	New downloads of every category go to this one folder; their categories still sort the list. A download's folder can still be changed in the window that starts it, and the downloads already in the list stay where they are.	New downloads of every category go to this one folder; their categories still sort the list. A download's folder can still be changed in the window that starts it, and the downloads already in the list stay where they are.
 #. text in the Options window
 	New exception	New exception
 #. text in the Options window; text in phoneoptions.rs
@@ -3430,7 +3372,7 @@
 	Off: you won't see how downloads go, and Android may stop them when you leave the app	Off: you won't see how downloads go, and Android may stop them when you leave the app
 #. text in the Options window; text in phonesettings.rs
 	Offer to download links copied to the clipboard	Offer to download links copied to the clipboard
-#. button in categories.rs; text in the Checksum window; button in a dialog box; text in a dialog box; text in extracting archives (a download's log, the Archive password window); button in langpick.rs; button in the Options window; text in phonebrowser.rs; text in phonekit.rs; button in a download's Properties window; button in softgl.rs; button in the Add torrent window; text in zipphone.rs; text in zippreview.rs
+#. text in the Checksum window; button in a dialog box; text in a dialog box; text in extracting archives (a download's log, the Archive password window); button in langpick.rs; button in the Options window; text in phonebrowser.rs; text in phonekit.rs; button in a download's Properties window; button in softgl.rs; button in the Add torrent window; text in zipphone.rs; text in zippreview.rs
 #. the phone's browser: OK
 	OK	OK
 #. text in countries.rs
@@ -3783,13 +3725,10 @@
 #. text in the Options window
 #. Options → Sites Logins → Cookies for video sites: label before the browser profile's name or folder (may stay empty)
 	Profile (optional):	Profile (optional):
-#. text in the download list (sizes, speeds, status)
-#. category name: programs and installers (exe, msi)
-	Programs	Programs
 #. text in the Options window
 #. Options → Remote → aria2 RPC: what it does; AriaNg and aria2 are programs' names
 	Programs made for aria2 (AriaNg, browser add-ons that send downloads to aria2, scripts) can send their downloads to MDM. Give them the address and the secret below.	Programs made for aria2 (AriaNg, browser add-ons that send downloads to aria2, scripts) can send their downloads to MDM. Give them the address and the secret below.
-#. text in phoneoptions.rs; text in a download's Properties window
+#. text in a download's Properties window
 #. the phone's download Properties page's title
 	Properties	Properties
 #. text in a download's progress window
@@ -3916,8 +3855,7 @@
 #. text in a download's progress window
 	Remember Speed Limiter settings for this file	Remember Speed Limiter settings for this file
 #. text in a dialog box
-#. {category} = a category name such as "Music" (keep the braces as they are)
-	Remember this path for "{category}" category	Remember this path for "{category}" category
+	Remember this path	Remember this path
 #. text in the Options window
 #. tab title: control MDM from a phone or another computer on the local network
 	Remote	Remote
@@ -3939,9 +3877,6 @@
 	Remove from the list only	Remove from the list only
 #. text in the Scheduler window
 	Remove from the queue	Remove from the queue
-#. text in a dialog box
-#. choice in Delete category: its downloads leave the list (not their files; running ones move to General)
-	Remove its downloads from the list (running ones move to General)	Remove its downloads from the list (running ones move to General)
 #. text in remote.rs
 #. remote control page (on a phone): question before removing a download; {name} its file name
 #. {name} = a file name (keep the braces as they are)
@@ -3980,8 +3915,6 @@
 #. text in crashui.rs
 #. crash report window button: start MDM again
 	Restart MDM	Restart MDM
-#. button in the Options window; text in the Options window
-	Restore the built-in categories	Restore the built-in categories
 #. text in a download's Properties window
 #. {result} = how the last attempt ended (a status or an error message)
 	Result: {result}	Result: {result}
@@ -4081,7 +4014,7 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Saudi Arabia	Saudi Arabia
-#. text in categories.rs; text in phoneoptions.rs; text in a download's Properties window; text in the Add torrent window
+#. text in phoneoptions.rs; text in a download's Properties window; text in the Add torrent window
 #. verb: a phone's form's main button: keep what was typed
 	Save	Save
 #. text in a dialog box
@@ -4089,10 +4022,6 @@
 #. text in a download's progress window
 #. label on the phone's download page: where the file is saved
 	Save as	Save as
-#. text in the Options window; text in phonesettings.rs
-#. Options → Save to, a check box: new downloads of every category go to General's folder; {category} is General's name
-#. {category} = a category name such as "Music" (keep the braces as they are)
-	Save every download in "{category}" category's folder	Save every download in "{category}" category's folder
 #. text in a dialog box; text in gallerydlg.rs; text in galleryphone.rs; text in the Options window; text in phonesettings.rs; text in a download's Properties window; text in the Add torrent window; text in torrentphone.rs; text in the Download video window; text in videophone.rs
 #. the phone's Add a link sheet: where the file is saved
 #. tab title: where downloads are saved
@@ -5031,8 +4960,6 @@
 #. text in a dialog box
 #. the phone's duplicate-link sheet: under "Download it again over the file"
 	The file that's there is replaced	The file that's there is replaced
-#. text in the download list (sizes, speeds, status)
-	The file types that are not listed in any other category	The file types that are not listed in any other category
 #. text in the Checksum window
 #. tooltip of the box showing the checksum the file really has
 	The file's own checksum	The file's own checksum
@@ -5271,8 +5198,6 @@
 #. text in the Options window
 #. Options → Archives check box (Linux and macOS)
 	Then move the archives to the Trash	Then move the archives to the Trash
-#. text in categories.rs
-	There is already a category with this name	There is already a category with this name
 #. message or event log entry in the main window
 #. Send to device: why it was not sent: not enough free space on the device
 	there is not enough free space on it.	there is not enough free space on it.
@@ -5534,8 +5459,6 @@
 #. where a download comes from: Web (web or FTP server) or Torrent (BitTorrent)
 #. noun: label before the torrent file or magnet link
 	Torrent	Torrent
-#. text in the download list (sizes, speeds, status)
-	Torrent downloads (magnet links and .torrent files)	Torrent downloads (magnet links and .torrent files)
 #. message or event log entry in the main window; text in phonedl.rs; text in a download's Properties window; text in the Add torrent window; window title in torrentfiles.rs; text in torrentfiles.rs; text in torrentphone.rs
 #. the kind of file the Open dialog lists
 #. title of the separate window listing a torrent's files
@@ -5547,8 +5470,7 @@
 #. text in torrent downloads
 #. an error: Torrent settings ask for the proxy, and Options → Proxy / Socks has no SOCKS5 one
 	Torrent settings say to use the proxy, but Proxy / Socks has no SOCKS5 proxy	Torrent settings say to use the proxy, but Proxy / Socks has no SOCKS5 proxy
-#. text in the download list (sizes, speeds, status); text in phonesettings.rs
-#. category name: torrent downloads (BitTorrent)
+#. text in phonesettings.rs
 	Torrents	Torrents
 #. text in torrent downloads
 #. an error, with the reason
@@ -5659,9 +5581,6 @@
 #. text in the settings
 #. Options → DNS: no server address was typed
 	Type at least one server address.	Type at least one server address.
-#. tooltip (why a control is greyed) in categories.rs; text in categories.rs
-#. why OK is greyed in the category dialog
-	Type the category's name	Type the category's name
 #. text in phoneforms.rs
 #. Move/Rename on a phone: the file name field is empty
 	Type the file's name	Type the file's name
@@ -5700,7 +5619,7 @@
 	Ukraine	Ukraine
 #. text in phonedl.rs; text in phonekit.rs
 	Undo	Undo
-#. item in the Categories tree in the main window; text in remote.rs
+#. message or event log entry in the main window; text in remote.rs
 #. adjective: the downloads that are not complete yet
 #. remote control page (on a phone): tab: downloads not finished yet
 	Unfinished	Unfinished
@@ -5917,8 +5836,7 @@
 #. Helpers: a newer version is downloaded and checked, and is used as soon as the downloads using this helper end; {version} = its version
 #. {version} = a version number (keep the braces as they are)
 	Version {version} is ready: used once its downloads end	Version {version} is ready: used once its downloads end
-#. text in the download list (sizes, speeds, status); text in the Download video window
-#. category name: video files
+#. text in the Download video window
 	Video	Video
 #. text in phonebrowser.rs
 #. the phone's browser: a chip over the page: a video was found
@@ -7414,8 +7332,6 @@ menu	Add &new download...	Add &new download...
 #. View → Theme: picks a theme file or a Base16 or pywal colour scheme, copies it into the themes folder and uses it
 menu	Add a theme file…	Add a theme file…
 #. menu command in the main window
-menu	Add category	Add category
-#. menu command in the main window
 #. the trailing ... means it opens a window: keep it
 menu	Add trackers...	Add trackers...
 #. menu command in the main window
@@ -7436,7 +7352,7 @@ menu	Arrange files	Arrange files
 #. View → Theme: a style theme's name (KDE Plasma's look, the Linux desktop), a name: keep "Breeze" as written
 menu	Breeze	Breeze
 #. menu command in the main window
-#. verb: opens this category's download folder
+#. verb: opens the download folder
 menu	Browse	Browse
 #. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
@@ -7496,9 +7412,6 @@ menu	Copy magnet link	Copy magnet link
 menu	Cu&t	Cu&t
 #. menu command in the main window
 menu	Dark Mode support	Dark Mode support
-#. menu command in the main window
-#. verb: deletes the category
-menu	Delete	Delete
 #. menu command in the main window
 menu	Delete from queue	Delete from queue
 #. menu command in the main window
@@ -7640,7 +7553,6 @@ menu	Preview	Preview
 #. menu command in the main window; menu command in phonedl.rs; menu command in a download's progress window
 #. what double-clicking a download does — noun: show its properties
 #. noun: opens the download's Properties window
-#. noun: opens the category's properties
 menu	Properties	Properties
 #. menu command in the main window
 #. View → Theme: the colours of pywal (a program making colour schemes from the wallpaper), followed as they change; a name: keep "pywal" as written
