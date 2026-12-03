@@ -7,7 +7,7 @@ description: How to verify a change to Mister Download Manager for real before i
 
 Unit tests aren't proof that a feature works. A change is verified when it ran the way a user
 runs it, on the systems it touches, and the evidence (numbers, logs, screenshots) is written in
-the PR. Check what the diff touches against [REVIEW.md](../../../REVIEW.md) as well.
+the PR.
 
 ## 0. Isolation first
 
