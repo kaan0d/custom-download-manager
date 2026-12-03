@@ -36,23 +36,44 @@ def setUpModule() -> None:
     TRACKED = sorted(f for f in out.split("\0") if f)
 
 
+def listed(workflow: str, event: str, key: str) -> list[str]:
+    """The quoted entries of `key:` under `event:` in a workflow's `on:` block."""
+    lines = (ROOT / ".github" / "workflows" / workflow).read_text(encoding="utf-8").splitlines()
+    out: list[str] = []
+    in_event = in_key = False
+    for line in lines:
+        if re.match(rf"^  {re.escape(event)}:\s*$", line):
+            in_event, in_key = True, False
+            continue
+        if in_event and re.match(r"^  \S", line):
+            break
+        if in_event and re.match(rf"^    {re.escape(key)}:\s*$", line):
+            in_key = True
+            continue
+        if in_key:
+            m = re.match(r'^      - "([^"]+)"', line)
+            if m:
+                out.append(m.group(1))
+            elif line.strip():
+                in_key = False
+    return out
+
+
 def run(*files: str, event: str = "pull_request", diff: dict | None = None) -> affected.Decision:
-    return affected.analyze(list(files), GRAPH, event, diff, affected.fuzz_crates())
+    return affected.analyze(list(files), GRAPH, event, diff)
 
 
 class GoldenCases(unittest.TestCase):
     """The owner's cases: what a typical change runs."""
 
-    def test_website_only_builds_no_rust(self):
-        d = run("website/index.html", "website/main.js", "tools/website/build.py", "README.md")
+    def test_notes_only_build_no_rust(self):
+        d = run("README.md", "tools/contributors.py")
         self.assertEqual(d.mode, "scoped")
         self.assertFalse(d.rust())
         self.assertEqual(d.affected, {})
         o = d.outputs()
-        for flag in ("rust", "android", "fuzz", "extension", "translations"):
+        for flag in ("rust", "extension", "translations"):
             self.assertEqual(o[flag], "false", flag)
-        # The site's scripts are CodeQL's (JavaScript) all the same.
-        self.assertEqual(d.codeql_languages(), ["javascript-typescript"])
 
     def test_mcp_only_is_mdm_mcp_on_linux(self):
         d = run("crates/mcp/src/lib.rs")
@@ -60,7 +81,7 @@ class GoldenCases(unittest.TestCase):
         self.assertEqual(d.cargo_args(), "-p mdm-mcp")
         self.assertEqual(d.legs(), [{"os": "ubuntu-latest"}])
         o = d.outputs()
-        self.assertEqual((o["android"], o["fuzz"], o["extension"]), ("false", "false", "false"))
+        self.assertEqual(o["extension"], "false")
         self.assertEqual(d.codeql_languages(), ["rust"])
 
     def test_app_ui_change_runs_app_on_linux_and_windows(self):
@@ -68,7 +89,6 @@ class GoldenCases(unittest.TestCase):
         self.assertIn("mdm-app", d.affected)
         self.assertEqual(sorted(leg["os"] for leg in d.legs()), ["ubuntu-latest", "windows-latest"])
         self.assertNotIn("mdm-engine", d.affected)
-        self.assertEqual(d.outputs()["android"], "true")  # the phone app embeds the app
 
     def test_unix_rs_includes_macos(self):
         d = run("crates/app/src/unix.rs")
@@ -82,8 +102,7 @@ class GoldenCases(unittest.TestCase):
         self.assertEqual(d.cargo_args(), "--workspace")
         self.assertEqual(len(d.legs()), 3)
         o = d.outputs()
-        self.assertEqual((o["android"], o["fuzz"], o["extension"], o["translations"]),
-                         ("true", "true", "true", "true"))
+        self.assertEqual((o["extension"], o["translations"]), ("true", "true"))
         self.assertEqual(d.codeql_languages(), affected.CODEQL_LANGUAGES)
 
     def test_a_catalog_runs_the_app(self):
@@ -102,7 +121,7 @@ class GoldenCases(unittest.TestCase):
 class Closure(unittest.TestCase):
     def test_labserver_reaches_its_testers(self):
         d = run("crates/labserver/src/lib.rs")
-        for c in ("mdm-engine", "mdm-tools", "mdm-debrid", "mdm-app", "mdm-android", "mdm-cli"):
+        for c in ("mdm-engine", "mdm-tools", "mdm-debrid", "mdm-app", "mdm-cli"):
             self.assertIn(c, d.affected)
         self.assertNotIn("mdm-mcp", d.affected)
         self.assertEqual(d.affected["mdm-engine"], "depends on mdm-labserver")
@@ -122,14 +141,7 @@ class Closure(unittest.TestCase):
     def test_every_crate_is_in_the_graph(self):
         names = {p["name"] for p in META["packages"]}
         self.assertEqual(set(GRAPH.deps), names)
-        self.assertGreaterEqual(len(names), 18)
-
-    def test_the_fuzz_targets_crates(self):
-        fuzz = affected.fuzz_crates()
-        self.assertTrue(fuzz and fuzz <= set(GRAPH.deps), fuzz)
-        self.assertEqual(run("crates/engine/src/lib.rs").outputs()["fuzz"], "true")
-        self.assertEqual(run("crates/geo/src/lib.rs").outputs()["fuzz"], "false")
-        self.assertEqual(run("fuzz/fuzz_targets/hls.rs").outputs()["fuzz"], "true")
+        self.assertGreaterEqual(len(names), 17)
 
 
 class Systems(unittest.TestCase):
@@ -185,11 +197,6 @@ class OtherJobs(unittest.TestCase):
             self.assertEqual(run(f).outputs()["extension"], "true", f)
         self.assertEqual(run("crates/engine/src/lib.rs").outputs()["extension"], "false")
 
-    def test_android(self):
-        for f in ("android/app/build.gradle.kts", "tools/android/smoke.sh", "crates/adblock/src/lib.rs"):
-            self.assertEqual(run(f).outputs()["android"], "true", f)
-        self.assertEqual(run("crates/nmhost/src/main.rs").outputs()["android"], "false")
-
 
 class Content(unittest.TestCase):
     def test_a_help_link_anywhere_is_the_apps(self):
@@ -244,8 +251,8 @@ class FailsSafe(unittest.TestCase):
             self.assertNotIn("\r", v, k)
 
     def test_a_matrix_is_never_empty(self):
-        self.assertTrue(json.loads(run("website/index.html").outputs()["matrix"]))
-        self.assertTrue(json.loads(run("website/index.html").outputs()["codeql_languages"]))
+        self.assertTrue(json.loads(run("README.md").outputs()["matrix"]))
+        self.assertTrue(json.loads(run("README.md").outputs()["codeql_languages"]))
 
 
 class EveryFileIsClassified(unittest.TestCase):
@@ -262,13 +269,8 @@ class EveryFileIsClassified(unittest.TestCase):
         self.assertEqual(unknown, [], "add these to tools/ci/affected.py's RULES or INERT")
 
 
-# Reads of whole folders that a content rule covers instead of a path rule: help.rs' test walks
-# every crate's and the extension's sources for links to the guide; a changed line with such a
-# link anywhere is the app's (affected.HELP_LINK; Content above).
-CONTENT_COVERED = {
-    ("crates/app/src/help.rs", "crates"),
-    ("crates/app/src/help.rs", "extension"),
-}
+# Reads of whole folders that a content rule covers instead of a path rule (none now).
+CONTENT_COVERED: set[tuple[str, str]] = set()
 
 # Folders a crate reads only some files of: (source, folder) -> the files' glob, and a word the
 # source must still contain for that to hold.
@@ -277,9 +279,7 @@ NARROWED = {
     ("crates/app/src/theme.rs", "i18n"): ("i18n/*.tsv", ".tsv"),
 }
 # Names the scan finds that aren't the repository's file: (source, path) -> why.
-NOT_READS = {
-    ("crates/app/src/help.rs", "CHANGELOG.md"): "a test's own temporary release folder",
-}
+NOT_READS: dict[tuple[str, str], str] = {}
 
 INCLUDE = re.compile(r'include_(?:str|bytes)!\(\s*"([^"]+)"')
 INCLUDE_CONCAT_DIR = re.compile(
@@ -345,13 +345,12 @@ class EveryReadIsMapped(unittest.TestCase):
 
     def test_the_scan_finds_the_known_reads(self):
         found = {(c, r) for c, _, r in reads()}
-        for want in [("mdm-app", "i18n"), ("mdm-app", ".github/ISSUE_TEMPLATE/bug.yml"),
-                     ("mdm-app", "tools/installer/build-linux.sh"), ("mdm-app", "docs"),
+        for want in [("mdm-app", "i18n"), ("mdm-app", ".github/ISSUE_TEMPLATE/crash.yml"),
+                     ("mdm-app", "tools/installer/build-linux.sh"),
                      ("mdm-crash", "crates/app/src/unix.rs"),
                      ("mdm-ipc", "docs/automation-api.schema.json"),
                      ("mdm-tools", "tools/release/ffmpeg-builds.txt"),
-                     ("mdm-tools", "tools/installer/mdm.iss"),
-                     ("mdm-engine", "fuzz/seeds/zip_directory/classic")]:
+                     ("mdm-tools", "tools/installer/mdm.iss")]:
             self.assertIn(want, found)
 
     def test_every_read_is_mapped(self):
@@ -381,7 +380,7 @@ class EveryReadIsMapped(unittest.TestCase):
 class Workflows(unittest.TestCase):
     WF = ROOT / ".github" / "workflows"
     # Pull-request workflows that build or test the code, each gated by the analyzer.
-    GATED = ["ci.yml", "android.yml", "codeql.yml", "cflite_pr.yml"]
+    GATED = ["ci.yml", "codeql.yml"]
 
     def test_gated_workflows_run_the_analyzer(self):
         action = (ROOT / ".github" / "actions" / "affected" / "action.yml").read_text(encoding="utf-8")
@@ -425,9 +424,7 @@ class Workflows(unittest.TestCase):
     def test_paths_ignore_and_root_full_agree(self):
         # What ci.yml's paths-ignore skips must be inert or the app's docs (read only on main and
         # the nightly when nothing else changed): never a root file.
-        sys.path.insert(0, str(ROOT / "tools" / "security" / "tests"))
-        import test_ci_paths
-        for g in test_ci_paths.listed("ci.yml", "pull_request", "paths-ignore"):
+        for g in listed("ci.yml", "pull_request", "paths-ignore"):
             self.assertFalse(any(affected.matches(g, p) for p in affected.ROOT_FULL), g)
 
 

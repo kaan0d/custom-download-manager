@@ -1,1 +1,0 @@
-{"jsonrpc":"2.0","id":"1","method":"aria2.tellStatus","params":["token:fuzz-secret","0000000000000001",["gid","status","files"]]}

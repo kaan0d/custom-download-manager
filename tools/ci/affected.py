@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Which CI jobs a change needs: the crates it affects, the systems to build them on, and the
-other workflows (Android, CodeQL, fuzzing, the browser extension, the translations guard).
+other workflows (CodeQL, the browser extension, the translations guard).
 
     python3 tools/ci/affected.py --base <sha> [--head HEAD] [--event pull_request]
                                  [--files-from FILE] [--metadata FILE]
@@ -53,7 +53,7 @@ ROOT_FULL = [
 # Inputs outside a crate's own folder, and what they affect. Every rule that matches a file
 # applies (a crate's own files get their crate as well). `crates` are package names; `flags`:
 #   windows / macos - that system's leg (pull requests; full runs have every leg)
-#   android, fuzz, extension, translations - those jobs
+#   extension, translations - those jobs
 #   codeql - every CodeQL language
 # A new file a crate reads (include_str!, include_bytes!, build.rs, a test reading a file) must be
 # matched here or lie inside the crate: tools/ci/tests checks every such read.
@@ -87,17 +87,9 @@ RULES = [
     Rule("i18n/style/**", flags=("translations",), why="the translators' style guides"),
     Rule("i18n/terms/**", flags=("translations",), why="the translators' terms"),
     Rule("tools/i18n/**", flags=("translations",), why="the catalog tools"),
-    # include_str! of the issue templates (crash report, bug report).
-    Rule(".github/ISSUE_TEMPLATE/bug.yml", crates=("mdm-app",), why="include_str! in help.rs"),
+    # include_str! of the crash report's issue template.
     Rule(".github/ISSUE_TEMPLATE/crash.yml", crates=("mdm-app",), why="include_str! in crashui.rs"),
-    # The user's guide: help.rs' tests check every page and section the app links to.
-    Rule("docs/**", crates=("mdm-app",), why="the app's help links are checked against docs/"),
-    Rule("tools/website/sitei18n.py", crates=("mdm-app",), why="help.rs checks the site's languages"),
     Rule("docs/automation-api.schema.json", crates=("mdm-ipc",), why="mdm-ipc's tests read the schema"),
-    # The engine's tests read the fuzz seeds of the zip reader.
-    Rule("fuzz/seeds/zip_directory/**", crates=("mdm-engine",), why="mdm-engine's tests read them"),
-    Rule("fuzz/**", flags=("fuzz",), why="the fuzz targets"),
-    Rule(".clusterfuzzlite/**", flags=("fuzz",), why="the fuzzing build"),
     # mdm-tools' tests read the FFmpeg build list.
     Rule("tools/release/ffmpeg-builds.txt", crates=("mdm-tools",), why="include_str! in ffmpeg.rs and mesa.rs"),
     # Installers: their scripts name the files the updater looks for (mdm-tools' update.rs
@@ -110,10 +102,6 @@ RULES = [
     Rule("tools/installer/**", crates=("mdm-app",), flags=("windows",), why="the Windows installer",
          unless=("tools/installer/build-linux.sh", "tools/installer/build-macos.sh")),
     Rule("tools/safari/**", crates=("mdm-nmhost",), flags=("macos",), why="Safari's relay, tested on macOS"),
-    # Android: the Gradle project and its tools.
-    Rule("android/**", flags=("android",), why="the Android project", unless=("**/*.md",)),
-    Rule("tools/android/**", flags=("android",), why="the Android build tools"),
-    Rule("tools/shots/android.sh", flags=("android",), why="the phone's screenshots"),
     # The browser extension and its tools.
     Rule("extension/**", flags=("extension",), why="the browser extension"),
     Rule("tools/extension/**", flags=("extension",), why="the extension's tools"),
@@ -128,22 +116,12 @@ RULES = [
 # supply-chain scan with its own workflow on every pull request).
 INERT = [
     "**/*.md",
-    "website/**",
-    "tools/website/**",
     "tools/contributors.py",
-    "i18n/site/**",
     "art/**",
-    ".well-known/**",
     ".claude/**",
-    ".impeccable/**",
-    ".github/FUNDING.yml",
     ".github/dependabot.yml",
     ".github/ISSUE_TEMPLATE/**",
     ".gitignore",
-    ".dockerignore",
-    "Dockerfile",
-    "docker/**",
-    "funding.json",
     "LICENSE",
     "tools/bench/**",
     "tools/dev/**",
@@ -152,10 +130,8 @@ INERT = [
     "tools/icon/**",
     "tools/lab/**",
     "tools/pixel/**",
-    "tools/readme/**",
     "tools/release/**",
     "tools/security/**",
-    "tools/shots/**",
     "tools/demo-cli.ps1",
     "tools/ui-click.ps1",
 ]
@@ -301,17 +277,6 @@ def load_metadata(path: str | None) -> dict:
     return json.loads(out.stdout)
 
 
-def fuzz_crates() -> set[str] | None:
-    """The workspace crates fuzz/Cargo.toml builds its targets with (None: can't tell)."""
-    try:
-        import tomllib
-        data = tomllib.loads((ROOT / "fuzz" / "Cargo.toml").read_text(encoding="utf-8"))
-        return {n for n, v in data.get("dependencies", {}).items()
-                if isinstance(v, dict) and "path" in v}
-    except Exception:
-        return None
-
-
 # ---- the diff --------------------------------------------------------------------------------
 
 
@@ -430,8 +395,6 @@ class Decision:
             "rust": b(self.rust()),
             "cargo_args": self.cargo_args(),
             "matrix": json.dumps(self.legs(), separators=(",", ":")),
-            "android": b(self.on("android")),
-            "fuzz": b(self.on("fuzz")),
             "extension": b(self.on("extension")),
             "translations": b(self.on("translations")),
             "codeql": b(bool(langs)),
@@ -503,7 +466,7 @@ def classify(path: str, graph: Graph) -> tuple[str | None, list[Rule], bool, boo
 
 
 def analyze(files: list[str], graph: Graph, event: str = "pull_request",
-            diff: dict[str, list[str]] | None = None, fuzz: set[str] | None = None) -> Decision:
+            diff: dict[str, list[str]] | None = None) -> Decision:
     d = Decision(event=event)
     if event not in SCOPED_EVENTS:
         d.full(f"a {event} event runs everything")
@@ -566,21 +529,9 @@ def analyze(files: list[str], graph: Graph, event: str = "pull_request",
         for s in sorted(systems):
             d.flag(s, f"{f}: a platform-gated part changed")
 
-    # The fuzz targets read through these crates.
-    if d.changed_crates:
-        if fuzz is None:
-            d.flag("fuzz", "fuzz/Cargo.toml couldn't be read")
-        else:
-            reached = graph.closure(fuzz & set(graph.deps))
-            hit = sorted(set(d.changed_crates) & reached)
-            if hit:
-                d.flag("fuzz", f"the fuzz targets build with {', '.join(hit)}")
-
     reached = graph.dependents(set(d.changed_crates))
     for c, via in reached.items():
         d.affected[c] = "; ".join(d.changed_crates[c]) if via is None else f"depends on {via}"
-    if "mdm-android" in d.affected:
-        d.flag("android", "mdm-android is affected")
     if d.affected:
         d.flag("codeql-rust", "a crate is affected")
     if d.mode != "full" and not d.reason:
@@ -611,7 +562,7 @@ def decide(base: str | None, head: str, event: str, files_from: str | None,
             b, h = diff_range(base, head)
             files = changed_files(b, h)
             diff = hunks(b, h, files)
-        return analyze(files, graph, event, diff, fuzz_crates())
+        return analyze(files, graph, event, diff)
     except Exception as e:
         d = Decision(event=event)
         d.full(f"analyzer error: {type(e).__name__}: {e}")
@@ -628,7 +579,7 @@ def summary(d: Decision) -> str:
                      + ", ".join(leg.get("name", leg["os"]) for leg in d.legs()))
     else:
         lines.append("- Rust: nothing to build")
-    for flag in ("android", "fuzz", "extension", "translations"):
+    for flag in ("extension", "translations"):
         lines.append(f"- {flag}: {'yes' if o[flag] == 'true' else 'no'}")
     langs = d.codeql_languages()
     lines.append(f"- CodeQL: {', '.join(langs) if langs else 'no'}")
