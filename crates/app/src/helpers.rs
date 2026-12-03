@@ -163,11 +163,6 @@ impl RuntimeProbe {
 /// Whether to offer the helpers at this start: never asked, and one of them is missing (ffmpeg
 /// counts only where MDM can install one, Windows; elsewhere the system's is used).
 pub fn worth_asking() -> bool {
-    // Android: ffmpeg, Python and QuickJS come in the app (mdm-tools' android.rs), and yt-dlp is
-    // offered the first time a video is downloaded: nothing to ask at the first start.
-    if cfg!(target_os = "android") {
-        return false;
-    }
     let Some(dir) = mdm_tools::tools_dir() else {
         return false;
     };
@@ -742,13 +737,8 @@ pub struct Programs {
     beside: bool,
     /// That read, on its way: the rows show what was read before until it is in.
     reading: Option<std::sync::mpsc::Receiver<ProgramsRead>>,
-    /// On a phone (helpersphone.rs): a row's dialog.
-    phone: phonepage::PhoneUi,
 }
 
-// The phone's Helpers page, built from phonekit's parts.
-#[path = "helpersphone.rs"]
-mod phonepage;
 
 /// What the Helpers window reads from the disk ([`Programs::look`]).
 struct ProgramsRead {
@@ -953,7 +943,6 @@ impl Programs {
             probe: RuntimeProbe::default(),
             beside,
             reading: None,
-            phone: Default::default(),
         };
         p.look();
         p
@@ -1211,9 +1200,6 @@ impl Programs {
                 self.error = None;
             }
         }
-        if crate::app::phone::active(ctx) {
-            return self.phone_page(ctx, rt);
-        }
         window(
             ctx,
             "video-helpers",
@@ -1221,7 +1207,7 @@ impl Programs {
             "Helpers",
             [
                 500.0,
-                402.0 + crate::app::phone::phone_buttons_extra(ctx, 1),
+                402.0 + 0.0,
             ],
             false,
             winui::BG(),
@@ -1413,12 +1399,8 @@ impl Programs {
             let choose = crate::i18n::fmt(crate::i18n::t("Choose {name}"), &[("name", h.name())]);
             // Not on Android: it runs no program an app saved itself, only the APK's own and
             // what MDM installs for its Python (MDM's own copy, beside it).
-            let (other_at, own_at) = if cfg!(target_os = "android") {
-                ((other_at.0, 0.0), (other_at.0, own_at.1))
-            } else {
-                (other_at, own_at)
-            };
-            let other = (!cfg!(target_os = "android")).then(|| {
+            let (other_at, own_at) = (other_at, own_at);
+            let other = (true).then(|| {
                 winui::button(
                     ui,
                     r(o, other_at.0, y - o.y + 46.0, other_at.1, 21.0),
@@ -1537,14 +1519,7 @@ impl Programs {
             .collect();
         let y = 370.0;
         // A phone: the two big across the page.
-        let (check_r, close_r) = crate::app::phone::pair_or(
-            ui.ctx(),
-            o,
-            y,
-            500.0,
-            r(o, check_at.0, y, check_at.1, 21.0),
-            r(o, close_at.0, y, close_at.1, 21.0),
-        );
+        let (check_r, close_r) = (r(o, check_at.0, y, check_at.1, 21.0), r(o, close_at.0, y, close_at.1, 21.0));
         // What failed, left of the buttons.
         if let Some(e) = &self.error {
             let x = winui::note_mark(
@@ -1876,12 +1851,8 @@ impl Programs {
         let choose = crate::i18n::t("Choose a JavaScript runtime (Node.js, Deno, QuickJS or Bun)")
             .to_owned();
         // Not on Android (as the helpers' rows): the APK's QuickJS is its runtime.
-        let (other_at, own_at) = if cfg!(target_os = "android") {
-            ((other_at.0, 0.0), (other_at.0, own_at.1))
-        } else {
-            (other_at, own_at)
-        };
-        let other = (!cfg!(target_os = "android")).then(|| {
+        let (other_at, own_at) = (other_at, own_at);
+        let other = (true).then(|| {
             winui::button(
                 ui,
                 r(o, other_at.0, y - o.y + 46.0, other_at.1, 21.0),

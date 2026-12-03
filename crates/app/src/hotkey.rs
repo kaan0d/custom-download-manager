@@ -789,7 +789,7 @@ impl GlobalHotkey {
         }
 
         // Linux and Android: no global hotkey is registered there.
-        #[cfg(any(target_os = "linux", target_os = "android"))]
+        #[cfg(target_os = "linux")]
         let _ = ctx;
     }
 

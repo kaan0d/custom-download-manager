@@ -170,10 +170,6 @@ pub struct Scheduler {
     focus: Focus,
 }
 
-/// On a phone (phone.rs), how far the queue's page moves from its desktop place: left to the
-/// page's edge, and down under the queues' box.
-const PHONE_SHIFT: egui::Vec2 = egui::vec2(205.0, 140.0);
-
 /// How much lower everything under "Start download at" sits than in IDM's window: the room for
 /// "Wake the computer to run this queue" and its note (#142).
 const DY: f32 = 40.0;
@@ -288,14 +284,7 @@ impl Scheduler {
             .collect();
         let running = running.as_slice();
         // A phone (phone.rs): the queues over the queue's page, not beside it.
-        let client = if crate::app::phone::active(ctx) {
-            [
-                651.0 - PHONE_SHIFT.x,
-                465.0 + DY + PHONE_SHIFT.y + crate::app::phone::phone_buttons_extra(ctx, 3),
-            ]
-        } else {
-            [651.0, 465.0 + DY]
-        };
+        let client = [651.0, 465.0 + DY];
         let outcome = window(
             ctx,
             "scheduler",
@@ -330,7 +319,6 @@ impl Scheduler {
         actions: &mut Vec<Action>,
     ) -> Outcome<()> {
         let p = ui.painter().clone();
-        let phone = crate::app::phone::active(ui.ctx());
 
         // ---- left pane ----------------------------------------------------------------
         let clock = r(o, 11.0, 7.0, 32.0, 32.0);
@@ -344,11 +332,7 @@ impl Scheduler {
             LIGHT_TEXT(),
         );
         // On a phone, a short box across the top, its buttons beside it.
-        let tree = if phone {
-            r(o, 11.0, 44.0, 300.0, PHONE_SHIFT.y - 54.0)
-        } else {
-            r(o, 11.0, 44.0, 173.0, 379.0 + DY)
-        };
+        let tree = r(o, 11.0, 44.0, 173.0, 379.0 + DY);
         self.tree(ui, icons, tree);
         // The bottom row (the queue's buttons under the tree, the window's beside it), each as
         // wide as its label in this language (#192): a longer one moves its neighbours along.
@@ -375,17 +359,9 @@ impl Scheduler {
         } else {
             442.0 + DY
         };
-        if !phone {
-            winui::etched_v(&p, o.x + 197.0, o.y + 11.0, line_h);
-        }
+        winui::etched_v(&p, o.x + 197.0, o.y + 11.0, line_h);
 
         // ---- right pane ---------------------------------------------------------------
-        // On a phone, under the queues, from the page's leading edge.
-        let o = if phone {
-            o - vec2(PHONE_SHIFT.x, -PHONE_SHIFT.y)
-        } else {
-            o
-        };
         let on_queue = self.selected < self.queues.len();
         if on_queue {
             // A built-in queue's name is in the catalog; the user's own stay as typed.
@@ -439,17 +415,8 @@ impl Scheduler {
                 ButtonKind::Disabled
             }
         };
-        // A phone: the window's five buttons big across the page, two by two.
-        let big = phone.then(|| {
-            // From the page's edge: `o` here is the queue's page's, moved left by the shift.
-            let page = o + vec2(PHONE_SHIFT.x, 0.0);
-            crate::app::phone::button_rects(page, 432.0 + DY, 651.0 - PHONE_SHIFT.x, 5, false).0
-        });
         let btn = |ui: &mut Ui, k: usize, label: &str, kind: ButtonKind| {
-            let at = match &big {
-                Some(b) => b[k - 2],
-                None => r(o, row[k].0, 432.0 + DY, row[k].1, 21.0),
-            };
+            let at = r(o, row[k].0, 432.0 + DY, row[k].1, 21.0);
             winui::button_light(ui, at, label, kind, false).clicked()
         };
         // i18n: verb: start the queue now

@@ -342,11 +342,6 @@ pub struct OptionsDialog {
     /// The settings it opened with: OK applies only what changed from them.
     pub from: Settings,
     page: usize,
-    /// A phone (phone.rs): a section's page is open, else the list of sections is shown.
-    phone_section: bool,
-    /// A phone's list of sections asked for the Helpers window (yt-dlp, ffmpeg, gallery-dl): the
-    /// app opens it ([`Self::take_programs_asked`]).
-    programs_asked: bool,
     /// The browsers check list's scroll and selection.
     browser_rows: winui::RowList,
     /// Save to → the download folder, as typed.
@@ -569,8 +564,6 @@ impl OptionsDialog {
             hours: s.limits_hours.to_string(),
             s,
             page: 0,
-            phone_section: false,
-            programs_asked: false,
             exc_rows: Default::default(),
             login_rows: Default::default(),
             account_rows: Default::default(),
@@ -640,54 +633,17 @@ impl OptionsDialog {
         if modal || self.page != 0 {
             self.recording_hotkey = false;
         }
-        // A phone (phone.rs): the sections as a list of rows, each opening its page.
-        let phone = crate::app::phone::active(ctx);
-        let listing = phone && !self.phone_section;
-        let client = if listing {
-            // The sections, and Helpers after them.
-            let rows =
-                PHONE_SECTIONS.len() as f32 + f32::from(u8::from(crate::edition::SELF_UPDATE));
-            [
-                crate::app::phone::sheet_width(ctx),
-                rows * PHONE_ROW + 16.0 + 60.0,
-            ]
-        } else if phone {
-            // A section's page on a phone: no tabs, so its content (16 to 414 points) is laid
-            // out 412 wide, moved left by `PHONE_PAGE_SHIFT`: full size on most phones.
-            [430.0 - 2.0 * PHONE_PAGE_SHIFT, 506.0]
-        } else {
-            [430.0, 506.0]
-        };
-        // A section's page on a phone: its name in the top bar, with ← back to the list.
-        let title = if phone && !listing {
-            crate::app::phone::sheet_back(ctx);
-            PHONE_SECTIONS
-                .iter()
-                .find(|(p, _)| *p == self.page)
-                .map_or("General", |(_, l)| *l)
-        } else {
+        let client = [430.0, 506.0];
+        let title = {
             // i18n: window title: the Options window
             "Mister Download Manager Configuration"
         };
         let outcome = window(ctx, "options", title, client, false, LIGHT_BG(), |ui, o| {
-            if listing {
-                return self.phone_list(ui, o, client[0]);
-            }
-            let o = if phone {
-                o - vec2(PHONE_PAGE_SHIFT, 0.0)
-            } else {
-                o
-            };
-            // A phone: ← in the top bar, or Back, goes back to the list.
-            if phone && winui::take_key(ui, egui::Key::Escape) {
-                self.phone_section = false;
-                return Outcome::Open;
-            }
             // Ctrl+Tab through the pages in the tabs' order (Archives, 10, came last).
             const ORDER: [usize; 12] = [0, 1, 2, 3, 4, 11, 5, 6, 7, 8, 9, 10];
             let at = ORDER.iter().position(|p| *p == self.page).unwrap_or(0);
             let by_key = winui::tab_keys(ui, ORDER.len(), at).map(|i| ORDER[i]);
-            let tabbed = if phone { None } else { tabs(ui, o, self.page) };
+            let tabbed = tabs(ui, o, self.page);
             if let Some(p) = tabbed.or(by_key) {
                 self.page = p;
             }
@@ -707,8 +663,7 @@ impl OptionsDialog {
                 _ => self.regional(ui, o),
             }
             // A phone's OK is under its list of sections (`phone_list`).
-            let ok = !phone
-                && winui::button_light(
+            let ok = winui::button_light(
                     ui,
                     r(o, 269.0, 477.0, 73.0, 21.0),
                     "OK",
@@ -716,8 +671,7 @@ impl OptionsDialog {
                     false,
                 )
                 .clicked();
-            if !phone
-                && winui::button_light(
+            if winui::button_light(
                     ui,
                     r(o, 350.0, 477.0, 73.0, 21.0),
                     // i18n: noun: button that opens the help
@@ -783,27 +737,6 @@ impl OptionsDialog {
             63.0,
             405.0,
         );
-        // A phone (phone.rs): only what means something there. No start with the system, no
-        // browser add-on to integrate with or keys for it, no notification-area icon, no global
-        // shortcut (Android has none of them for an app).
-        if crate::app::phone::active(ui.ctx()) {
-            let s = &mut self.s;
-            for (y, v, label) in [
-                (
-                    94.0,
-                    &mut s.clipboard_autostart,
-                    "Offer to download links copied to the clipboard",
-                ),
-                (
-                    122.0,
-                    &mut s.confirm_delete,
-                    "Confirm before deleting downloads",
-                ),
-            ] {
-                winui::checkbox_light(ui, o + vec2(30.0, y), v, label, true);
-            }
-            return;
-        }
         let portable = mdm_ipc::portable_dir().is_some();
         let s = &mut self.s;
         if portable {
@@ -2742,9 +2675,7 @@ impl OptionsDialog {
         }
         // Not on Android: a browser's cookies are in its own app's storage, which no other app
         // can read.
-        if !cfg!(target_os = "android") {
-            self.video_cookies(ui, o);
-        }
+        self.video_cookies(ui, o);
     }
 
     /// Sites Logins → Cookies for video sites (#229): Off, or the browser whose cookies yt-dlp
@@ -3069,22 +3000,20 @@ impl OptionsDialog {
         let has_hatchzip = self.hatch_zip.is_some();
         // Not on Android, where the APK's own 7-Zip extracts them: no other program an app may run.
         // Its caption is long in some languages: it ends inside the group box, whole on hover.
-        if !cfg!(target_os = "android") {
-            winui::checkbox_light_until(
-                ui,
-                o + vec2(30.0, 300.0),
-                &mut s.extract_in_place,
-                if has_hatchzip {
-                    // i18n: Options → Archives check box: HatchZip (a program's name) removes the archive while extracting it, so only the extracted files need disk space
-                    "Extract in place with HatchZip: only the files need room"
-                } else {
-                    // i18n: Options → Archives check box, greyed: HatchZip (a program's name, hatchzip.dev its site) isn't installed
-                    "Extract in place with HatchZip (hatchzip.dev, not installed)"
-                },
-                has_hatchzip,
-                Some(o.x + 402.0),
-            );
-        }
+        winui::checkbox_light_until(
+            ui,
+            o + vec2(30.0, 300.0),
+            &mut s.extract_in_place,
+            if has_hatchzip {
+                // i18n: Options → Archives check box: HatchZip (a program's name) removes the archive while extracting it, so only the extracted files need disk space
+                "Extract in place with HatchZip: only the files need room"
+            } else {
+                // i18n: Options → Archives check box, greyed: HatchZip (a program's name, hatchzip.dev its site) isn't installed
+                "Extract in place with HatchZip (hatchzip.dev, not installed)"
+            },
+            has_hatchzip,
+            Some(o.x + 402.0),
+        );
         // The passwords tried on an encrypted archive before it is asked (#37).
         let (pw_x, pw_w) = winui::button_row_from_left(
             &p,
@@ -3118,8 +3047,7 @@ impl OptionsDialog {
         let (tool_x, tool_w) =
             winui::buttons_to_right(&p, 394.0, 0.0, &[(tool_label, 150.0)], 200.0)[0];
         // Not on Android either: Android runs no program an app saved itself.
-        if !cfg!(target_os = "android")
-            && winui::button_light(
+        if winui::button_light(
                 ui,
                 r(o, tool_x, 320.0, tool_w, 21.0),
                 tool_label,
@@ -4977,7 +4905,7 @@ impl OptionsDialog {
                     title,
                     [
                         300.0,
-                        150.0 + crate::app::phone::phone_buttons_extra(ctx, 1),
+                        150.0 + 0.0,
                     ],
                     false,
                     LIGHT_BG(),
@@ -5049,7 +4977,7 @@ impl OptionsDialog {
                     title,
                     [
                         300.0,
-                        118.0 + crate::app::phone::phone_buttons_extra(ctx, 1),
+                        118.0 + 0.0,
                     ],
                     false,
                     LIGHT_BG(),
@@ -5118,7 +5046,7 @@ impl OptionsDialog {
                     "Download panels",
                     [
                         380.0,
-                        241.0 + DY + crate::app::phone::phone_buttons_extra(ctx, 1),
+                        241.0 + DY + 0.0,
                     ],
                     false,
                     LIGHT_BG(),
@@ -5348,7 +5276,7 @@ impl OptionsDialog {
                     "DNS settings",
                     [
                         400.0,
-                        312.0 + crate::app::phone::phone_buttons_extra(ctx, 1),
+                        312.0 + 0.0,
                     ],
                     false,
                     LIGHT_BG(),
@@ -5510,7 +5438,7 @@ impl OptionsDialog {
                     "Archive passwords",
                     [
                         420.0,
-                        230.0 + crate::app::phone::phone_buttons_extra(ctx, 1),
+                        230.0 + 0.0,
                     ],
                     false,
                     LIGHT_BG(),
@@ -5554,7 +5482,7 @@ impl OptionsDialog {
                     "Addresses left to the browser",
                     [
                         420.0,
-                        230.0 + crate::app::phone::phone_buttons_extra(ctx, 1),
+                        230.0 + 0.0,
                     ],
                     false,
                     LIGHT_BG(),
@@ -5602,7 +5530,7 @@ impl OptionsDialog {
                     "Keys",
                     [
                         400.0,
-                        160.0 + crate::app::phone::phone_buttons_extra(ctx, 1),
+                        160.0 + 0.0,
                     ],
                     false,
                     LIGHT_BG(),
@@ -6608,14 +6536,7 @@ pub(crate) fn ok_cancel(ui: &mut Ui, o: Pos2, x: f32, y: f32, valid: bool) -> Ou
         ButtonKind::Disabled
     };
     // A phone: the two big across the window (its right edge is the buttons' and its margin).
-    let (ok_at, cancel_at) = crate::app::phone::pair_or(
-        ui.ctx(),
-        o,
-        y,
-        x + 81.0 + 73.0 + 11.0,
-        r(o, x, y, 73.0, 21.0),
-        r(o, x + 81.0, y, 73.0, 21.0),
-    );
+    let (ok_at, cancel_at) = (r(o, x, y, 73.0, 21.0), r(o, x + 81.0, y, 73.0, 21.0));
     let ok = winui::button_light(ui, ok_at, "OK", kind, false).clicked();
     let cancel = winui::button_light(ui, cancel_at, "Cancel", ButtonKind::Normal, false).clicked();
     if cancel || winui::escape_pressed(ui) {
@@ -6667,117 +6588,6 @@ fn tab_row(
             tab
         })
         .collect()
-}
-
-/// The sections a phone lists (page, tab title), in the tabs' order. Not on Android: Sounds (no
-/// sound player there yet) and Remote (no desktop browser add-on to pair with a phone's MDM).
-const PHONE_SECTIONS: [(usize, &str); 10] = [
-    (0, "General"),
-    (1, "File types"),
-    (2, "Save to"),
-    (3, "Downloads"),
-    (4, "Connection"),
-    (5, "Proxy / Socks"),
-    (6, "Sites Logins"),
-    (7, "Accounts"),
-    (9, "Regional"),
-    (10, "Archives"),
-];
-
-/// A row of the phone's list of sections.
-const PHONE_ROW: f32 = 52.0;
-
-/// How far a section's page moves left on a phone (its tabs' frame isn't drawn there).
-const PHONE_PAGE_SHIFT: f32 = 9.0;
-
-impl OptionsDialog {
-    /// Whether the phone's list asked for the Helpers window since the last call.
-    pub fn take_programs_asked(&mut self) -> bool {
-        std::mem::take(&mut self.programs_asked)
-    }
-
-    /// A phone's Options (phone.rs): its sections as rows a finger can hit, each opening its page
-    /// ([`PHONE_SECTIONS`]); OK and Cancel under them.
-    fn phone_list(&mut self, ui: &mut Ui, o: Pos2, width: f32) -> Outcome<()> {
-        let p = ui.painter().clone();
-        let mut y = 8.0;
-        // The sections, then Helpers (yt-dlp, ffmpeg, gallery-dl: a window of its own, as on
-        // the desktop, where Download video's Helpers... opens it).
-        let rows = PHONE_SECTIONS
-            .iter()
-            .map(|(p, l)| (Some(*p), *l))
-            // Helpers (installing and updating them) only where they may update (edition.rs).
-            .chain(crate::edition::SELF_UPDATE.then_some((None, "Helpers")));
-        for (page, label) in rows {
-            let row = r(o, 0.0, y, width, PHONE_ROW);
-            let resp = ui.interact(
-                row,
-                egui::Id::unique(("options-section", label)),
-                egui::Sense::click(),
-            );
-            if resp.is_pointer_button_down_on() {
-                p.rect_filled(row, 0.0, crate::theme::colors().toolbar_pressed);
-            }
-            let text = crate::i18n::t(label);
-            winui::expose(&resp, egui::Role::Button, text, true, None);
-            winui::text_font(
-                &p,
-                egui::FontId::new(16.0, winui::tahoma().family),
-                o.x + 16.0,
-                o.y + y + PHONE_ROW / 2.0 + 6.0,
-                text,
-                winui::TEXT(),
-            );
-            winui::text_font(
-                &p,
-                egui::FontId::new(16.0, winui::tahoma().family),
-                o.x + width - 28.0,
-                o.y + y + PHONE_ROW / 2.0 + 6.0,
-                if crate::i18n::rtl() { "‹" } else { "›" },
-                winui::MUTED(),
-            );
-            p.hline(
-                r(o, 16.0, y + PHONE_ROW - 1.0, width - 16.0, 1.0).x_range(),
-                o.y + y + PHONE_ROW - 0.5,
-                egui::Stroke::new(1.0, winui::HEADER_LINE()),
-            );
-            if resp.clicked() {
-                match page {
-                    Some(page) => {
-                        self.page = page;
-                        self.phone_section = true;
-                    }
-                    None => self.programs_asked = true,
-                }
-            }
-            y += PHONE_ROW;
-        }
-        y += 16.0;
-        let half = (width - 32.0 - 8.0) / 2.0;
-        let ok = winui::button_light(
-            ui,
-            r(o, 16.0, y, half, 44.0),
-            "OK",
-            ButtonKind::Default,
-            false,
-        )
-        .clicked();
-        let cancel = winui::button_light(
-            ui,
-            r(o, 16.0 + half + 8.0, y, half, 44.0),
-            "Cancel",
-            ButtonKind::Normal,
-            false,
-        )
-        .clicked();
-        if cancel || winui::escape_pressed(ui) {
-            Outcome::Closed
-        } else if ok {
-            Outcome::Done(())
-        } else {
-            Outcome::Open
-        }
-    }
 }
 
 /// The two-row tab strip and the page frame; returns the page clicked.
@@ -7350,11 +7160,6 @@ fn kept_text(kept: crate::secrets::Kept) -> Option<&'static str> {
             // i18n: Options → Accounts: where the debrid accounts' sign-ins and the other passwords are kept (the macOS login keychain)
             crate::i18n::mark("Sign-ins and passwords are kept in the macOS keychain.")
         }
-        #[cfg(target_os = "android")]
-        // i18n: Options → Accounts (Android): where the debrid accounts' sign-ins and the other passwords are kept (encrypted with a key held by Android's keystore)
-        Kept::Keychain => crate::i18n::mark(
-            "Sign-ins and passwords are kept encrypted with a key in Android's keystore.",
-        ),
         #[cfg(target_os = "linux")]
         // i18n: Options → Accounts: where the debrid accounts' sign-ins and the other passwords are kept (Linux: GNOME Keyring, KeePassXC... through the Secret Service)
         Kept::Keychain => crate::i18n::mark(

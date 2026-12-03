@@ -244,9 +244,6 @@ pub struct Settings {
     /// The last confirmed ordinary Delete of only unfinished desktop downloads (#2045).
     /// The old `delete_files_too` key applied to finished files too and is never read (#1563).
     pub delete_unfinished_files: bool,
-    /// The phone's delete sheet's last answer: the finished files go too (asked again each
-    /// time; it only picks the choice shown first).
-    pub phone_delete_files: bool,
     /// Categories pane frame width (IDM: 143, frame x 6..149); dragged with the splitter.
     pub categories_width: u32,
     /// The main window as last left: position and size (x, y, width, height, in points at 100 %
@@ -685,7 +682,6 @@ impl Default for Settings {
             double_click_open: false,
             confirm_delete: true,
             delete_unfinished_files: false,
-            phone_delete_files: false,
             categories_width: 143,
             window: None,
             window_maximized: false,

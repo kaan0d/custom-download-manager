@@ -332,9 +332,6 @@ pub struct Progress {
     /// The speed limit holding the download back (set by the app each frame, #1191): its
     /// Transfer rate names it.
     pub limit: Option<crate::model::Limit>,
-    /// A phone: its download's Properties is open over this page (it is drawn alone then:
-    /// a page drawn after it would come over it).
-    pub phone_covered: bool,
     /// Options on completion, used when "Show download complete dialog" is off.
     hang_up: bool,
     exit: bool,
@@ -379,8 +376,6 @@ pub enum Action {
     Resume,
     /// Stop the download and close the dialog.
     Cancel,
-    /// Its Properties (a phone's page: the desktop's are in its menu).
-    Properties,
     /// Set this download's speed limit (bytes/s, None = off).
     /// This download's limit (None: unlimited); `true`: remember it for the file.
     Limit(Option<u64>, bool),
@@ -405,7 +400,6 @@ impl Progress {
     /// `show_complete`: Options' "Show download complete dialog", this file's first state.
     pub fn new(id: u64, show_complete: bool) -> Self {
         Progress {
-            phone_covered: false,
             id,
             #[cfg(windows)]
             taskbar: crate::win32::TaskbarProgress::new(),
@@ -618,86 +612,73 @@ impl Progress {
             .with_resizable(cfg!(windows))
             .with_icon(crate::app_icon())
             .with_maximize_button(false);
-        let phone = crate::app::phone::active(ctx);
         if let Some(p) = crate::dialogs::place(ctx, key, [548.0, 412.0 + drop]) {
             builder = builder.with_position(p);
         }
         // Minimize hides it in the notification area when asked (and a tray can bring it back).
         let minimize_hides = self.tray && self.minimize_to_tray;
         // The window, once its frame is applied (Windows: its caption parts go to its hit test).
-        let action = if phone {
-            // A phone: its own page of phonekit's parts ([`Progress::phone_page`]); Back goes
-            // back to the list (the download goes on). Its Properties over it is drawn alone.
-            if self.phone_covered {
-                return Action::None;
+        let action = ctx.show_viewport_immediate(vid, builder, |ui, _| {
+            crate::dialogs::keyboard_to_click(ui.ctx());
+            winui::name_window(ui, &title_now);
+            // Painted in the pass that closes it too (see dialogs::close_requested).
+            let close = crate::dialogs::close_requested(ui);
+            if !close
+                && !self.minimized
+                && minimize_hides
+                && ui.ctx().input(|i| i.viewport().minimized == Some(true))
+            {
+                return Action::Hide;
             }
-            let _ = (&title_now, &drawn.segments);
-            self.phone_page(ctx, key, &title_now, item, snap, frac, bar)
-        } else {
-            ctx.show_viewport_immediate(vid, builder, |ui, _| {
-                crate::dialogs::keyboard_to_click(ui.ctx());
-                winui::name_window(ui, &title_now);
-                // Painted in the pass that closes it too (see dialogs::close_requested).
-                let close = crate::dialogs::close_requested(ui);
-                if !close
-                    && !self.minimized
-                    && minimize_hides
-                    && ui.ctx().input(|i| i.viewport().minimized == Some(true))
-                {
-                    return Action::Hide;
-                }
-                let action = egui::CentralPanel::no_frame()
-                    .frame(egui::Frame::new().fill(winui::BG()))
-                    .show(ui, |ui| {
-                        let o = ui.max_rect().min;
-                        // The window's width, laid out from the right in a right-to-left
-                        // interface (the title bar; the layout under it has its own).
-                        let _surface = winui::Surface::enter(o.x, o.x + shown[0]);
-                        let caption = draw_caption(ui, o, shown[0], &title_now, &buttons, hwnd);
-                        // The layout under the title bar, scrolled when the window is smaller.
-                        let below =
-                            egui::Rect::from_min_max(o + vec2(0.0, TITLE_H), ui.max_rect().max);
-                        let mut rest = ui.new_child(egui::UiBuilder::new().max_rect(below));
-                        let action = crate::dialogs::scroll(&mut rest, key, body, |ui, o| {
-                            let _surface = winui::Surface::enter(o.x, o.x + body[0]);
-                            self.body(ui, o, item, snap, frac, (bar, &drawn.segments))
-                        });
-                        // The system menu's "Hide to the notification area" (Alt+Space).
-                        #[cfg(windows)]
-                        if let Some(h) = hwnd
-                            && crate::win32::take_hide_asked(h)
-                        {
-                            return Action::Hide;
+            let action = egui::CentralPanel::no_frame()
+                .frame(egui::Frame::new().fill(winui::BG()))
+                .show(ui, |ui| {
+                    let o = ui.max_rect().min;
+                    // The window's width, laid out from the right in a right-to-left
+                    // interface (the title bar; the layout under it has its own).
+                    let _surface = winui::Surface::enter(o.x, o.x + shown[0]);
+                    let caption = draw_caption(ui, o, shown[0], &title_now, &buttons, hwnd);
+                    // The layout under the title bar, scrolled when the window is smaller.
+                    let below =
+                        egui::Rect::from_min_max(o + vec2(0.0, TITLE_H), ui.max_rect().max);
+                    let mut rest = ui.new_child(egui::UiBuilder::new().max_rect(below));
+                    let action = crate::dialogs::scroll(&mut rest, key, body, |ui, o| {
+                        let _surface = winui::Surface::enter(o.x, o.x + body[0]);
+                        self.body(ui, o, item, snap, frac, (bar, &drawn.segments))
+                    });
+                    // The system menu's "Hide to the notification area" (Alt+Space).
+                    #[cfg(windows)]
+                    if let Some(h) = hwnd
+                        && crate::win32::take_hide_asked(h)
+                    {
+                        return Action::Hide;
+                    }
+                    match caption {
+                        Some(CaptionButton::Close) => Action::Close,
+                        Some(CaptionButton::ToTray) => Action::Hide,
+                        Some(CaptionButton::Minimize) if minimize_hides => Action::Hide,
+                        Some(CaptionButton::Minimize) => {
+                            crate::dialogs::minimize(ui.ctx(), hwnd);
+                            action
                         }
-                        match caption {
-                            Some(CaptionButton::Close) => Action::Close,
-                            Some(CaptionButton::ToTray) => Action::Hide,
-                            Some(CaptionButton::Minimize) if minimize_hides => Action::Hide,
-                            Some(CaptionButton::Minimize) => {
-                                crate::dialogs::minimize(ui.ctx(), hwnd);
-                                action
-                            }
-                            _ => action,
-                        }
-                    })
-                    .inner;
-                // Its menu opened from the keyboard, said to screen readers (#328).
-                crate::chrome::tell_screen_readers(ui.ctx());
-                if close {
-                    return Action::Close;
-                }
-                // Escape hides the window (the download goes on), as the × does.
-                if matches!(action, Action::None) && winui::escape_pressed(ui) {
-                    Action::Close
-                } else {
-                    action
-                }
-            })
-        };
+                        _ => action,
+                    }
+                })
+                .inner;
+            // Its menu opened from the keyboard, said to screen readers (#328).
+            crate::chrome::tell_screen_readers(ui.ctx());
+            if close {
+                return Action::Close;
+            }
+            // Escape hides the window (the download goes on), as the × does.
+            if matches!(action, Action::None) && winui::escape_pressed(ui) {
+                Action::Close
+            } else {
+                action
+            }
+        });
         // Elsewhere the window manager is asked for its size at a new interface size (#262).
-        if !phone {
-            crate::dialogs::follow_scale(ctx, vid, key, shown);
-        }
+        crate::dialogs::follow_scale(ctx, vid, key, shown);
         // The glide's frames: while the download runs, its figures move and the window can be
         // seen (minimized, or hidden in the tray where it isn't drawn at all, it waits).
         let minimized = ctx.input_for(vid, |i| i.viewport().minimized) == Some(true);
@@ -740,32 +721,30 @@ impl Progress {
         if closing {
             self.taskbar.set_window(0);
         }
-        if !phone {
-            crate::dialogs::keep_theme(
-                ctx,
-                vid,
-                key,
-                &title_now,
-                crate::theme::dark_surface(),
-                !closing,
-                !self.minimized,
-            );
-            if self.minimized && !self.minimized_sent {
-                // Asked for after the reveal, in the same frame: showing a hidden minimized window
-                // puts it back on the screen, so the minimize must have the last word.
-                let shown = ctx.data(|d| d.get_temp::<bool>(key.with("shown")).unwrap_or(false));
-                if shown {
-                    ctx.send_viewport_cmd_to(vid, egui::ViewportCommand::Minimized(true));
-                    self.minimized_sent = true;
-                    ctx.request_repaint();
-                }
-            } else if self.minimized_sent
-                && ctx.input_for(vid, |i| i.viewport().minimized) == Some(false)
-            {
-                // Opened again: from now on, Minimize follows "Minimize to the notification area".
-                self.minimized = false;
-                self.minimized_sent = false;
+        crate::dialogs::keep_theme(
+            ctx,
+            vid,
+            key,
+            &title_now,
+            crate::theme::dark_surface(),
+            !closing,
+            !self.minimized,
+        );
+        if self.minimized && !self.minimized_sent {
+            // Asked for after the reveal, in the same frame: showing a hidden minimized window
+            // puts it back on the screen, so the minimize must have the last word.
+            let shown = ctx.data(|d| d.get_temp::<bool>(key.with("shown")).unwrap_or(false));
+            if shown {
+                ctx.send_viewport_cmd_to(vid, egui::ViewportCommand::Minimized(true));
+                self.minimized_sent = true;
+                ctx.request_repaint();
             }
+        } else if self.minimized_sent
+            && ctx.input_for(vid, |i| i.viewport().minimized) == Some(false)
+        {
+            // Opened again: from now on, Minimize follows "Minimize to the notification area".
+            self.minimized = false;
+            self.minimized_sent = false;
         }
         let action = match (action, self.pending_limit.take()) {
             (Action::None, Some((limit, remember))) => Action::Limit(limit, remember),
@@ -982,178 +961,6 @@ impl Progress {
             connections(ui, &p, lower, snap);
         }
         action
-    }
-
-    /// A download's page on a phone, built from phonekit's parts: its progress bar, its
-    /// figures as rows (label, value; long values wrap), the reason when it failed, where it
-    /// comes from (a tap copies it) and where it goes, Properties and its folder as rows; Pause
-    /// (or Resume) and Cancel stay at the bottom, always in reach. Back goes back to the list.
-    #[allow(clippy::too_many_arguments)]
-    fn phone_page(
-        &mut self,
-        ctx: &egui::Context,
-        key: egui::Id,
-        title: &str,
-        item: &Item,
-        snap: Option<&Snapshot>,
-        frac: Option<f64>,
-        bar: f64,
-    ) -> Action {
-        use crate::app::phone::Ico;
-        use crate::phonekit::{self as kit, Row, Trailing};
-        let (rows, explained) = self.figures(item, snap, frac);
-        let error = explained
-            .then(|| crate::i18n::sentence_start(item.error.as_deref().unwrap_or_default()));
-        let address = crate::i18n::ltr(item.file_address().as_str());
-        let dest = crate::i18n::ltr(&crate::dialogs::display_path(&item.dest));
-        let running = item.status == Status::Downloading;
-        let live = item.live_state();
-        self.live_stream |=
-            live.is_some() || matches!(item.video_helper(), Some(mdm_tools::streams::Helper::Live));
-        self.endless |= item.endless();
-        let (pause_label, kind) = pause_button(item.status, live, item.endless());
-        let resumes = pause_label == "Resume";
-        let page_id = key.with("phone-page");
-        let out = kit::page(
-            ctx,
-            page_id,
-            title,
-            false,
-            false,
-            |ui| {
-                ui.spacing_mut().item_spacing.y = 0.0;
-                let t = kit::tones();
-                let w = ui.available_width();
-                let mut action = Action::None;
-                // The bar: measured progress, or moving without a measure while nothing is.
-                let (r, _) = ui.allocate_exact_size(egui::vec2(w, 24.0), egui::Sense::hover());
-                let b = egui::Rect::from_min_size(
-                    egui::pos2(r.min.x + kit::dp::MARGIN, r.min.y + 10.0),
-                    egui::vec2(w - 2.0 * kit::dp::MARGIN, 4.0),
-                );
-                if frac.is_none() && running {
-                    kit::linear_busy(ui, b, t.primary, t.secondary_container);
-                } else {
-                    kit::progress(ui, b, bar as f32, t.primary, t.secondary_container);
-                }
-                if let Some(e) = &error {
-                    let g = kit::layout(ui, e, kit::Type::BodyMedium.font(), t.error, w - 32.0, 0);
-                    let (r, _) = ui.allocate_exact_size(
-                        egui::vec2(w, g.size().y + 16.0),
-                        egui::Sense::hover(),
-                    );
-                    kit::draw_from_start(ui, g, kit::start_x(r, kit::dp::MARGIN), r.min.y + 8.0);
-                }
-                // i18n: tab title: how the download is going
-                kit::section_header(ui, crate::i18n::t("Download status"));
-                // (A figure not known now, such as the speed of a paused download, isn't listed.)
-                for (label, value) in rows
-                    .iter()
-                    .filter(|(l, v)| (!explained || *l == "Status") && !v.trim().is_empty())
-                {
-                    let label = crate::i18n::t(label);
-                    kit::row(
-                        ui,
-                        egui::Id::unique(("progress-phone-row", item.id, label)),
-                        &Row::new(label).summary(value),
-                    );
-                }
-                kit::section_header(ui, crate::i18n::t("Address"));
-                // A tap copies the address (it is long: wrapped whole).
-                if kit::row(
-                    ui,
-                    egui::Id::unique(("progress-phone-address", item.id)),
-                    &Row::new(&address)
-                        // i18n: a button on the phone's download page: copies its address
-                        .summary(crate::i18n::t("Copy the address"))
-                        .icon(Ico::Copy),
-                )
-                .clicked()
-                {
-                    kit::haptic();
-                    crate::copy_text(ui.ctx(), item.file_address().to_string());
-                }
-                // i18n: label on the phone's download page: where the file is saved
-                kit::section_header(ui, crate::i18n::t("Save as"));
-                if kit::row(
-                    ui,
-                    egui::Id::unique(("progress-phone-folder", item.id)),
-                    &Row::new(&dest)
-                        .summary(crate::i18n::t("Open folder"))
-                        .icon(Ico::Folder),
-                )
-                .clicked()
-                {
-                    crate::dialogs::show_in_folder(&item.dest);
-                }
-                if item.got_web_page()
-                    && kit::row(
-                        ui,
-                        egui::Id::unique(("progress-phone-web", item.id)),
-                        &Row::new(crate::i18n::t("Open in browser"))
-                            .icon(Ico::Globe)
-                            .trailing(Trailing::Chevron),
-                    )
-                    .clicked()
-                {
-                    crate::launch::open_page(item.url.as_str());
-                }
-                if kit::row(
-                    ui,
-                    egui::Id::unique(("progress-phone-props", item.id)),
-                    &Row::new(crate::i18n::tc("menu", "Properties"))
-                        .icon(Ico::Info)
-                        .trailing(Trailing::Chevron),
-                )
-                .clicked()
-                {
-                    action = Action::Properties;
-                }
-                action
-            },
-            16.0 + 48.0 + 16.0,
-            |ui, foot| {
-                let bw = (foot.width() - 32.0 - 8.0) / 2.0;
-                let x0 = kit::start_x(foot, 16.0);
-                let dir = if winui::rtl() { -1.0 } else { 1.0 };
-                let cancel = kit::button(
-                    ui,
-                    kit::from_start(x0, foot.min.y + 16.0, bw, 48.0),
-                    egui::Id::unique(("progress-phone-cancel", item.id)),
-                    crate::i18n::t("Cancel"),
-                    kit::Style::Outlined,
-                    true,
-                    false,
-                )
-                .clicked();
-                let pause = kit::button(
-                    ui,
-                    kit::from_start(x0 + dir * (bw + 8.0), foot.min.y + 16.0, bw, 48.0),
-                    egui::Id::unique(("progress-phone-pause", item.id)),
-                    crate::i18n::t(pause_label),
-                    if resumes {
-                        kit::Style::Go
-                    } else {
-                        kit::Style::Filled
-                    },
-                    kind != ButtonKind::Disabled,
-                    false,
-                )
-                .clicked();
-                (cancel, pause)
-            },
-        );
-        let (cancel, pause) = out.footer;
-        if out.back {
-            Action::Close
-        } else if cancel {
-            Action::Cancel
-        } else if pause {
-            kit::haptic();
-            pause_action(running, live, item.endless())
-        } else {
-            out.body
-        }
     }
 
     /// Classic 3-D tabs over a raised page frame (spec "Tab strip"); with a tray, the "hide to
