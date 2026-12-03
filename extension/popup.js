@@ -5,7 +5,7 @@
 // the video button in full screen, where downloads go, #157; MDM's Options). background.js
 // does the work; popup-ui.js has the shared pieces.
 const ext = globalThis.browser ?? globalThis.chrome;
-const HELP = "https://misterdownloadmanager.com/help/browser-help.html";
+const HELP = "https://github.com/kaan0d/custom-download-manager#build";
 // The creator's GitHub Sponsors page (the app's Help → Support MDM): a plain link, in a new tab.
 const SPONSORS = "https://github.com/sponsors/anefzaoui";
 const t = (key, ...subs) => ext.i18n.getMessage(key, subs) || key;
@@ -128,7 +128,7 @@ async function show() {
   $("problem-text").textContent = problem;
   const fix = $("fix");
   fix.hidden = s.connected && s.why !== "update-app";
-  fix.href = `${HELP}#${s.why || "not-installed"}`;
+  fix.href = HELP;
   $("take").checked = !s.paused;
   showDeclined(s.connected && s.declined);
   $("take").disabled = !s.connected;
@@ -269,7 +269,7 @@ async function showMedia(tab, connected) {
   const none = $("media-none");
   none.hidden = list.length > 0 && !kept;
   none.textContent = t(kept ? "popup_media_store" : r && r.streamed ? "popup_media_streamed" : "popup_media_none");
-  $("help").href = kept ? `${HELP}#store-youtube` : HELP;
+  $("help").href = HELP;
   const ul = $("media-list");
   ul.replaceChildren();
   for (const m of list) {

@@ -484,10 +484,10 @@ impl Extension {
             if add.clicked() && safari {
                 *open_steps = true;
             } else if add.clicked() {
-                // No store page: the tutorial on the website, in the interface language.
-                let url = page.clone().unwrap_or_else(|| {
-                    crate::guide::page_url(mdm_ipc::extension::GUIDE_DOC, crate::i18n::code())
-                });
+                // No store page: the steps that add it by hand.
+                let url = page
+                    .clone()
+                    .unwrap_or_else(|| mdm_ipc::extension::INSTALL_HELP.to_owned());
                 let url = url.as_str();
                 match program {
                     #[cfg(windows)]
@@ -609,7 +609,7 @@ fn by_hand(ui: &Ui, p: &egui::Painter, x: f32, baseline: f32) {
             "by-hand",
         )
     {
-        crate::guide::open_page(mdm_ipc::extension::GUIDE_DOC);
+        crate::launch::open_page(mdm_ipc::extension::INSTALL_HELP);
     }
 }
 

@@ -1104,7 +1104,7 @@ impl VideoDialog {
                 "How to install one",
                 "video-runtime",
             ) {
-                crate::guide::open_page(JS_RUNTIME_HELP);
+                crate::launch::open_page(JS_RUNTIME_HELP);
             }
         } else if let Some(msg) = merge_note {
             winui::fit(
@@ -2147,7 +2147,8 @@ pub(crate) fn default_subs(v: &Video, c: &Choice, pref: &Subs) -> Subs {
 }
 
 /// #852: the help page's section on installing a JavaScript runtime for yt-dlp.
-pub(crate) const JS_RUNTIME_HELP: &str = "video.md#javascript-runtime";
+/// Node.js's download page: the JavaScript runtime yt-dlp needs for YouTube.
+pub(crate) const JS_RUNTIME_HELP: &str = "https://nodejs.org/en/download";
 
 /// #852: what a YouTube look-up yt-dlp made without a JavaScript runtime says: in the Download
 /// video window, and in the browser's quality menu.

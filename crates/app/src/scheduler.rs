@@ -343,7 +343,6 @@ impl Scheduler {
                 ("", 102.0, 73.0),
                 ("&Start now", 216.0, 73.0),
                 ("S&top", 297.0, 73.0),
-                ("&Help", 390.0, 73.0),
                 ("&Apply", 484.0, 73.0),
                 ("&Close", 565.0, 73.0),
             ],
@@ -428,18 +427,14 @@ impl Scheduler {
         );
         // i18n: verb: stop the queue
         let stop = btn(ui, 3, crate::i18n::mark("S&top"), kind(is_running));
-        // i18n: noun: button that opens the help
-        if btn(ui, 4, crate::i18n::mark("&Help"), ButtonKind::Normal) {
-            crate::guide::open_page("queues-and-scheduler.md#the-scheduler-window");
-        }
         let dirty = {
             let (q, l) = self.state();
             (&q, &l) != (&self.applied.0, &self.applied.1)
         };
         // i18n: verb: save the changes
-        let apply = btn(ui, 5, crate::i18n::mark("&Apply"), kind(dirty));
+        let apply = btn(ui, 4, crate::i18n::mark("&Apply"), kind(dirty));
         // i18n: verb: close the window
-        let close = btn(ui, 6, crate::i18n::mark("&Close"), ButtonKind::Normal);
+        let close = btn(ui, 5, crate::i18n::mark("&Close"), ButtonKind::Normal);
 
         if apply {
             self.apply(actions);
@@ -810,8 +805,7 @@ impl Scheduler {
         let (note, link, error): (String, Option<&str>, bool) = match &support {
             Support::NeedsAdmin | Support::NoAlarm | Support::MacAdmin => (
                 crate::i18n::t(support_reason(&support).unwrap_or("")).to_owned(),
-                // i18n: link after why the computer can't be woken (Linux, macOS): opens the guide's page that shows how an administrator can allow it
-                (support != Support::NoAlarm).then_some(crate::i18n::mark("How to allow it")),
+                None,
                 false,
             ),
             _ if !(f.wake && f.start_at_on) => (String::new(), None, false),
@@ -862,10 +856,6 @@ impl Scheduler {
                 Support::TimersOff { .. } | Support::NotOnBattery => {
                     crate::win32::open_power_options()
                 }
-                // The guide's section on it (never from an off-screen test run).
-                _ if !crate::offscreen() => crate::guide::open_page(
-                    "queues-and-scheduler.md#wake-the-computer-to-run-a-queue",
-                ),
                 _ => {}
             }
         }

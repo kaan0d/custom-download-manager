@@ -70,11 +70,10 @@ pub fn set(ctx: &egui::Context, percent: u16) {
     ctx.set_zoom_factor(factor(percent) * device());
 }
 
-/// What the display puts in the window's zoom under the interface size: on Android its own
-/// density where winit's scale differs, and the user's font scale (android.rs
-/// `follow_display`); 1 elsewhere. The interface size is the zoom divided by it.
+/// What the display puts in the window's zoom under the interface size: 1 on desktops. The
+/// interface size is the zoom divided by it.
 pub fn device() -> f32 {
-    { 1.0 }
+    1.0
 }
 
 /// The interface size's zoom in `ctx`: its zoom without the display's part ([`device`]).

@@ -653,27 +653,14 @@ impl OptionsDialog {
                 8 => self.sounds(ui, o),
                 _ => self.regional(ui, o),
             }
-            // A phone's OK is under its list of sections (`phone_list`).
             let ok = winui::button_light(
                 ui,
-                r(o, 269.0, 477.0, 73.0, 21.0),
+                r(o, 350.0, 477.0, 73.0, 21.0),
                 "OK",
                 ButtonKind::Default,
                 false,
             )
             .clicked();
-            if winui::button_light(
-                ui,
-                r(o, 350.0, 477.0, 73.0, 21.0),
-                // i18n: noun: button that opens the help
-                "Help",
-                ButtonKind::Normal,
-                false,
-            )
-            .clicked()
-            {
-                crate::guide::open_page("options.md");
-            }
             if modal {
                 Outcome::Open
             } else if winui::escape_pressed(ui) {
@@ -5178,29 +5165,16 @@ impl OptionsDialog {
                         let first = checks.iter().find(|c| !c.ok);
                         let y = h - 46.0;
                         // As wide as their labels in this language (#192), short of Close.
-                        let [fix_at, set_up_at] = winui::button_row_from_left(
+                        let [set_up_at] = winui::button_row_from_left(
                             &p,
-                            &[("How to fix it", 14.0, 110.0), ("Set it up", 132.0, 110.0)],
+                            &[("Set it up", 14.0, 110.0)],
                             8.0,
                             440.0 - 14.0 - 73.0 - 8.0,
                             200.0,
                         )[..] else {
-                            unreachable!("two buttons")
+                            unreachable!("one button")
                         };
                         if let Some(c) = first {
-                            if let Some(why) = c.why
-                                && winui::button_light(
-                                    ui,
-                                    r(o, fix_at.0, y, fix_at.1, 25.0),
-                                    // i18n: button in Test browser integration: open the help page's section for the problem
-                                    "How to fix it",
-                                    ButtonKind::Normal,
-                                    false,
-                                )
-                                .clicked()
-                            {
-                                crate::guide::open_page(&mdm_ipc::extension::help_doc(why));
-                            }
                             // Not from a portable copy, nor one in a temporary folder: neither
                             // registers (#818).
                             if c.why == Some("not-installed")

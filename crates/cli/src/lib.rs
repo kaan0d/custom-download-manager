@@ -20,8 +20,7 @@ use serde_json::json;
     version,
     about = "Mister Download Manager command line",
     long_about = "Mister Download Manager command line: downloads, videos and torrents without the \
-                  window, and the running app's automation API. Guide: \
-                  https://misterdownloadmanager.com/help/command-line.html"
+                  window, and the running app's automation API."
 )]
 struct Cli {
     /// Print JSON for programs: one object per line (`progress` events, then `done`, `paused`
@@ -769,7 +768,7 @@ pub const FLAG: &str = "--cli";
 /// section on installing one.
 fn js_runtime_note() -> String {
     "YouTube needs a JavaScript runtime to list its video qualities: install Node.js or Deno, \
-     then look it up again (https://misterdownloadmanager.com/help/video.html#javascript-runtime)"
+     then look it up again (https://nodejs.org/en/download)"
         .into()
 }
 
