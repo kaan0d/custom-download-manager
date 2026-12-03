@@ -241,7 +241,7 @@
 #. message or event log entry in the main window
 	A private torrent: your own trackers aren't added	A private torrent: your own trackers aren't added
 #. text in the Options window
-#. Options → Sites Logins → Cookies for video sites: the tooltip of the profile box
+#. Options → Sites → Cookies for video sites: the tooltip of the profile box
 	A profile's name or its folder. Empty: the profile used last. For a browser built on Chromium that isn't listed (Helium, Thorium...), choose Chromium and its profile's folder.	A profile's name or its folder. Empty: the profile used last. For a browser built on Chromium that isn't listed (Helium, Thorium...), choose Chromium and its profile's folder.
 #. text in whereis.rs
 #. the tooltip of where a download's server is, when a proxy carries the download
@@ -729,7 +729,7 @@
 #. Options → DNS over TLS: label before the name the server's certificate shows
 	Certificate name:	Certificate name:
 #. text in the Options window
-#. Options → Sites Logins: button: opens the list of allowed HTTPS site certificates
+#. Options → Sites: button: opens the list of allowed HTTPS site certificates
 #. the trailing ... means it is still going on: keep it
 	Certificates...	Certificates...
 #. text in countries.rs
@@ -819,7 +819,7 @@
 #. text in langpick.rs
 	Choose the language Mister Download Manager shows its windows in:	Choose the language Mister Download Manager shows its windows in:
 #. text in the Options window
-#. Options → Sites Logins → Cookies for video sites: the title of the window, and the tooltip of the button, that pick a browser profile's folder
+#. Options → Sites → Cookies for video sites: the title of the window, and the tooltip of the button, that pick a browser profile's folder
 	Choose the profile's folder	Choose the profile's folder
 #. text in helpers.rs; text in the Options window
 #. file picker title; {name} = yt-dlp or ffmpeg
@@ -928,8 +928,10 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Cook Islands	Cook Islands
+#. page title in the Options window
+	Cookies and certificates for sites	Cookies and certificates for sites
 #. group box title in the Options window
-#. Options → Sites Logins: group box title: yt-dlp signs in to video sites with a browser's cookies
+#. Options → Sites: group box title: yt-dlp signs in to video sites with a browser's cookies
 	Cookies for video sites	Cookies for video sites
 #. button in the Options window
 #. button: copy the sign-in code
@@ -1278,8 +1280,6 @@
 #. the trailing ... means it opens a window: keep it
 	Edit list ...	Edit list ...
 #. text in the Options window
-	Edit login	Edit login
-#. text in the Options window
 #. window title: changing one site rule
 	Edit site rule	Edit site rule
 #. button in the Options window
@@ -1595,7 +1595,7 @@
 #. where a download came from (its Properties): a program that speaks aria2's RPC (AriaNg, a browser add-on, a script)
 	from an aria2 program	from an aria2 program
 #. option (radio button) in the Options window
-#. Options → Sites Logins → Cookies for video sites: read the cookies of the browser chosen in the list after it
+#. Options → Sites → Cookies for video sites: read the cookies of the browser chosen in the list after it
 	From browser:	From browser:
 #. message or event log entry in the main window
 	from the browser	from the browser
@@ -2494,8 +2494,6 @@
 	New code	New code
 #. text in the Options window
 	New exception	New exception
-#. text in the Options window
-	New login	New login
 #. button in the Options window
 #. Options → Remote → aria2 RPC button: make a new random secret (programs need the new one)
 	New secret	New secret
@@ -2728,7 +2726,7 @@
 #. Options → Remote → Pair a device: how to pair
 	On the phone, scan this code with the camera, or open the address and enter the code.	On the phone, scan this code with the camera, or open the address and enter the code.
 #. text in the Options window
-#. Options → Sites Logins → Cookies for video sites, a Chrome-like browser chosen on Windows
+#. Options → Sites → Cookies for video sites, a Chrome-like browser chosen on Windows
 	On Windows, Chrome, Edge and Brave may lock their cookies. Firefox works.	On Windows, Chrome, Edge and Brave may lock their cookies. Firefox works.
 #. text in the Options window
 #. Options → Remote → Status: on; the address follows in a box below
@@ -2879,7 +2877,7 @@
 #. text in the Download video window
 #. label in Download video before the choice to download only a part of the video or sound (from one time to another)
 	Part	Part
-#. text in a dialog box; text in the Options window; text in a download's Properties window
+#. text in a dialog box; text in a download's Properties window
 	Password	Password
 #. text in the Options window
 #. Options → Add an account: label before the field for the password at the debrid service
@@ -2969,7 +2967,7 @@
 #. a private-window video's authentication failure: only cookies supplied by that private window may be used, even after restarting MDM
 	Private-window downloads do not use Cookies for video sites from Options. Open the page in a private window, sign in there, and use its Download video button again.	Private-window downloads do not use Cookies for video sites from Options. Open the page in a private window, sign in there, and use its Download video button again.
 #. text in the Options window
-#. Options → Sites Logins → Cookies for video sites: label before the browser profile's name or folder (may stay empty)
+#. Options → Sites → Cookies for video sites: label before the browser profile's name or folder (may stay empty)
 	Profile (optional):	Profile (optional):
 #. text in the Options window
 #. Options → Remote → aria2 RPC: what it does; AriaNg and aria2 are programs' names
@@ -3008,7 +3006,7 @@
 #. choice in Download video's Part: cut where the video has a keyframe, the streams copied as they are (fast; it may start a little before From)
 	Quick cut, at keyframes	Quick cut, at keyframes
 #. text in the Options window
-#. Options → Sites Logins → Cookies for video sites: a note under the choices
+#. Options → Sites → Cookies for video sites: a note under the choices
 	Read on this computer only, and sent only to the video's site.	Read on this computer only, and sent only to the video's site.
 #. text in crashui.rs
 #. crash report window: shown while the crash dump is being read
@@ -3077,7 +3075,6 @@
 #. Options page title: control MDM from a phone or another computer on the local network
 	Remote control	Remote control
 #. button in the Options window; text in remote.rs
-#. verb: remove the item
 #. remote control page (on a phone): button: remove a download from the list
 	Remove	Remove
 #. text in the Scheduler window
@@ -3435,11 +3432,6 @@
 #. the trailing ... means it is still going on: keep it
 	Site rules...	Site rules...
 #. text in the Options window
-#. column title: the site (and path) a login is for
-	Site/path	Site/path
-#. text in the Options window
-	Site/path:	Site/path:
-#. text in the Options window
 #. Site rule: label before the site pattern box (example.com, *.example.com)
 	Site:	Site:
 #. text in a dialog box
@@ -3448,13 +3440,13 @@
 	Site: {site}	Site: {site}
 #. text in the Options window
 #. tab title: user names and passwords for sites
-	Sites Logins	Sites Logins
+	Sites	Sites
 #. text in helpers.rs
 	Sites send their best quality as separate video and audio, and ffmpeg joins them. On this system MDM uses yours: install ffmpeg with your package manager.	Sites send their best quality as separate video and audio, and ffmpeg joins them. On this system MDM uses yours: install ffmpeg with your package manager.
 #. text in helpers.rs
 	Sites send their best quality as separate video and audio. ffmpeg puts them together into one file that plays anywhere.	Sites send their best quality as separate video and audio. ffmpeg puts them together into one file that plays anywhere.
 #. text in the Options window
-#. Options → Sites Logins: beside the Certificates... button
+#. Options → Sites: beside the Certificates... button
 	Sites whose certificate you chose to trust	Sites whose certificate you chose to trust
 #. text in the Options window
 #. Allowed certificates window: explanation
@@ -4053,7 +4045,7 @@
 	The site's bot check (Cloudflare) refused yt-dlp, even with {browser}'s cookies. Use the Download video button over the video in {browser}, or try the page again later.	The site's bot check (Cloudflare) refused yt-dlp, even with {browser}'s cookies. Use the Download video button over the video in {browser}, or try the page again later.
 #. text in the Download video window
 #. the Download video window: the site's bot check (Cloudflare) turned yt-dlp away and no browser cookies were used
-	The site's bot check (Cloudflare) refused yt-dlp. If the page opens in your browser, choose that browser in Options → Sites Logins → Cookies for video sites and look the page up again, or use the Download video button over the video.	The site's bot check (Cloudflare) refused yt-dlp. If the page opens in your browser, choose that browser in Options → Sites Logins → Cookies for video sites and look the page up again, or use the Download video button over the video.
+	The site's bot check (Cloudflare) refused yt-dlp. If the page opens in your browser, choose that browser in Options → Sites → Cookies for video sites and look the page up again, or use the Download video button over the video.	The site's bot check (Cloudflare) refused yt-dlp. If the page opens in your browser, choose that browser in Options → Sites → Cookies for video sites and look the page up again, or use the Download video button over the video.
 #. text in the Download video window
 #. the Download video window: the site's certificate is trusted neither by yt-dlp nor by the computer (asked again with the computer's certificates, #955); usually an antivirus or a proxy that reads secure (HTTPS) connections signs sites with a certificate of its own
 	The site's certificate isn't trusted, by yt-dlp nor by this computer: an antivirus's web filter or a proxy that reads HTTPS may be in the way. Turn its HTTPS scanning off, or add its certificate to the computer's, then look the page up again.	The site's certificate isn't trusted, by yt-dlp nor by this computer: an antivirus's web filter or a proxy that reads HTTPS may be in the way. Turn its HTTPS scanning off, or add its certificate to the computer's, then look the page up again.
@@ -4291,7 +4283,7 @@
 	This video is protected (DRM): no tool can save it.	This video is protected (DRM): no tool can save it.
 #. text in the Download video window
 #. the Download video window: the video needs the user to be signed in
-	This video needs you to be signed in. Use the Download video button over it in your browser, which passes your sign-in on, or choose your browser in Options → Sites Logins → Cookies for video sites.	This video needs you to be signed in. Use the Download video button over it in your browser, which passes your sign-in on, or choose your browser in Options → Sites Logins → Cookies for video sites.
+	This video needs you to be signed in. Use the Download video button over it in your browser, which passes your sign-in on, or choose your browser in Options → Sites → Cookies for video sites.	This video needs you to be signed in. Use the Download video button over it in your browser, which passes your sign-in on, or choose your browser in Options → Sites → Cookies for video sites.
 #. text in errors.rs
 #. Zip preview (#1775): a ZIP split over several files (volumes): its files can't be fetched one by one
 	this ZIP is split over several files, so its files can't be downloaded one by one: download every part	this ZIP is split over several files, so its files can't be downloaded one by one: download every part
@@ -4569,7 +4561,7 @@
 #. {name} = a file name (keep the braces as they are)
 	Use MDM's own copy of {name}	Use MDM's own copy of {name}
 #. checkbox in the Options window
-#. Options → Sites Logins: checkbox under Cookies for video sites: yt-dlp also reads the person's own yt-dlp config file
+#. Options → Sites: checkbox under Cookies for video sites: yt-dlp also reads the person's own yt-dlp config file
 	Use my yt-dlp config file	Use my yt-dlp config file
 #. checkbox in a download's progress window
 	Use Speed Limiter	Use Speed Limiter
@@ -4581,13 +4573,8 @@
 #. text in the Options window
 	Used by the list of downloads and the Scheduler.	Used by the list of downloads and the Scheduler.
 #. text in the Options window
-#. column title: the user name
-	User	User
-#. text in the Options window
 #. Options → Add an account: label before the field for the user name at the debrid service
 	User name:	User name:
-#. page title in the Options window; text in the Options window
-	User names and passwords for servers/sites	User names and passwords for servers/sites
 #. text in the Options window
 #. Site rules: column title: the User-Agent the rule sends (the name a browser or program gives itself to sites)
 	User-Agent	User-Agent
@@ -4596,8 +4583,6 @@
 #. text in requestedit.rs
 #. Site rule / a download's Connection settings: label before the User-Agent box (the name the browser or program gives itself to sites)
 	User-Agent:	User-Agent:
-#. text in the Options window
-	User:	User:
 #. tooltip (why a control is greyed) in the Add torrent window
 #. why "Connect over uTP too" is greyed in Torrent settings: incoming connections are off
 	uTP uses the port for incoming connections: turn on Accept incoming connections	uTP uses the port for incoming connections: turn on Accept incoming connections
@@ -4820,11 +4805,11 @@
 #. in Download video and the browser's video menu: yt-dlp had no JavaScript runtime, so YouTube listed only some qualities (often only the sound); Node.js and Deno are program names
 	YouTube needs a JavaScript runtime to list its video qualities: install Node.js or Deno, then look it up again	YouTube needs a JavaScript runtime to list its video qualities: install Node.js or Deno, then look it up again
 #. text in the Options window
-#. Options → Sites Logins → Use my yt-dlp config file: its tooltip
+#. Options → Sites → Use my yt-dlp config file: its tooltip
 	yt-dlp also reads its own config files (on Windows %APPDATA%\\yt-dlp\\config.txt, on Linux and macOS ~/.config/yt-dlp/config). Most of what MDM chooses, the folder, the name and the quality, still wins, but options there that skip or filter videos apply too.	yt-dlp also reads its own config files (on Windows %APPDATA%\\yt-dlp\\config.txt, on Linux and macOS ~/.config/yt-dlp/config). Most of what MDM chooses, the folder, the name and the quality, still wins, but options there that skip or filter videos apply too.
 #. text in the Download video window
 #. the Download video window: yt-dlp couldn't read the cookies of the browser chosen in Options (Chrome, Edge...), which holds them while it runs; {browser} = its name
-	yt-dlp can't read {browser}'s cookies while {browser} is open. Close {browser} and look the page up again, or choose Firefox in Options → Sites Logins.	yt-dlp can't read {browser}'s cookies while {browser} is open. Close {browser} and look the page up again, or choose Firefox in Options → Sites Logins.
+	yt-dlp can't read {browser}'s cookies while {browser} is open. Close {browser} and look the page up again, or choose Firefox in Options → Sites.	yt-dlp can't read {browser}'s cookies while {browser} is open. Close {browser} and look the page up again, or choose Firefox in Options → Sites.
 #. text in the Download video window
 #. the Download video window (Linux, macOS): the key to the browser's cookies is in the system's keyring (GNOME Keyring, KWallet, the macOS keychain), which didn't give it; {browser} = its name
 	yt-dlp couldn't get the key to {browser}'s cookies from the system's keyring. Unlock the keyring and look the page up again.	yt-dlp couldn't get the key to {browser}'s cookies from the system's keyring. Unlock the keyring and look the page up again.
@@ -4849,11 +4834,11 @@
 	yt-dlp downloads it itself: {protocol}	yt-dlp downloads it itself: {protocol}
 #. text in the Download video window
 #. the Download video window: the browser chosen in Options has no cookies on this computer (not installed, or another profile); {browser} = its name
-	yt-dlp found no cookies of {browser} on this computer. Check the browser and its profile in Options → Sites Logins.	yt-dlp found no cookies of {browser} on this computer. Check the browser and its profile in Options → Sites Logins.
+	yt-dlp found no cookies of {browser} on this computer. Check the browser and its profile in Options → Sites.	yt-dlp found no cookies of {browser} on this computer. Check the browser and its profile in Options → Sites.
 #. message or event log entry in the main window
 	yt-dlp is not installed (Tasks → Download video from a page installs it)	yt-dlp is not installed (Tasks → Download video from a page installs it)
 #. text in the Options window
-#. Options → Sites Logins → Cookies for video sites: the tooltip of its choices
+#. Options → Sites → Cookies for video sites: the tooltip of its choices
 	yt-dlp signs in to video sites with this browser's cookies, read from its files on this computer only. Used when the browser's extension didn't pass the page's own: a pasted address, a playlist.	yt-dlp signs in to video sites with this browser's cookies, read from its files on this computer only. Used when the browser's extension didn't pass the page's own: a pasted address, a playlist.
 #. text in helpers.rs
 #. helper name and what it does (yt-dlp is a program's name)
@@ -4880,7 +4865,7 @@
 	{algorithm}: checked when the download finishes	{algorithm}: checked when the download finishes
 #. text in the Download video window
 #. the Download video window: Chrome 127 and later (and Edge, Brave) on Windows encrypt their cookies so only they can read them; {browser} = its name
-	{browser} keeps its cookies locked to itself on Windows, so yt-dlp can't read them. Choose Firefox in Options → Sites Logins, or use the Download video button over the video in {browser}.	{browser} keeps its cookies locked to itself on Windows, so yt-dlp can't read them. Choose Firefox in Options → Sites Logins, or use the Download video button over the video in {browser}.
+	{browser} keeps its cookies locked to itself on Windows, so yt-dlp can't read them. Choose Firefox in Options → Sites, or use the Download video button over the video in {browser}.	{browser} keeps its cookies locked to itself on Windows, so yt-dlp can't read them. Choose Firefox in Options → Sites, or use the Download video button over the video in {browser}.
 #. text in extension.rs
 #. a check of Test browser integration: {browser} is a browser's name
 	{browser}: the extension connected	{browser}: the extension connected

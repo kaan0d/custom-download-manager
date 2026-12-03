@@ -101,7 +101,7 @@ impl Browser {
     }
 
     /// The browser yt-dlp names `id` (`mdm_tools::proc::COOKIE_BROWSERS`: "edge", "chrome"...),
-    /// for Options → Sites Logins' "Cookies for video sites" (#2008). Whale, whose artwork MDM
+    /// for Options → Sites' "Cookies for video sites" (#2008). Whale, whose artwork MDM
     /// has no source for, gets the globe.
     pub fn of_cookie_id(id: &str) -> Browser {
         match id {
@@ -386,7 +386,7 @@ mod tests {
         }
     }
 
-    /// Every browser yt-dlp reads cookies from has its logo in Sites Logins' list, Whale (no
+    /// Every browser yt-dlp reads cookies from has its logo in Sites' list, Whale (no
     /// artwork) excepted.
     #[test]
     fn every_cookie_browser_has_its_logo() {

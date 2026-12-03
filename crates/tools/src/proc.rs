@@ -87,7 +87,7 @@ pub fn cookie_browsers() -> Vec<&'static str> {
         .collect()
 }
 
-/// Options → Sites Logins → Cookies for video sites (#229): the browser whose cookies yt-dlp
+/// Options → Sites → Cookies for video sites (#229): the browser whose cookies yt-dlp
 /// reads on this computer, and its profile (a name, or a profile folder: a Chromium fork's
 /// `chromium:<its profile folder>`), for the runs the browser's extension passed no cookies to.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -120,7 +120,7 @@ impl BrowserCookies {
 /// The browser yt-dlp reads cookies from, as the app shares it ([`set_browser_cookies`]).
 static BROWSER_COOKIES: std::sync::RwLock<Option<BrowserCookies>> = std::sync::RwLock::new(None);
 
-/// Options → Sites Logins → Cookies for video sites (the app's setting; None: off).
+/// Options → Sites → Cookies for video sites (the app's setting; None: off).
 pub fn set_browser_cookies(chosen: Option<BrowserCookies>) {
     if *BROWSER_COOKIES.read().unwrap() != chosen {
         *BROWSER_COOKIES.write().unwrap() = chosen;
@@ -184,7 +184,7 @@ fn with_cookies(ours: &[String], chosen: Option<&BrowserCookies>) -> bool {
 }
 
 /// Does a run of yt-dlp with arguments `ours` send cookies: the browser's extension's (a cookie
-/// file), or those of the browser Options → Sites Logins names?
+/// file), or those of the browser Options → Sites names?
 pub fn has_cookies(ours: &[String]) -> bool {
     with_cookies(ours, browser_cookies().as_ref())
 }
@@ -1372,7 +1372,7 @@ fn js_runtime_args(exe: &Path) -> Vec<std::ffi::OsString> {
     args
 }
 
-/// Options → Sites Logins → Use my yt-dlp config file: off, the default.
+/// Options → Sites → Use my yt-dlp config file: off, the default.
 static USER_CONFIG: AtomicBool = AtomicBool::new(false);
 
 /// Let every later yt-dlp run read the person's own config file (or not, the default).

@@ -370,7 +370,7 @@ pub async fn list(
     list_from(source, &Apis::default(), headers, opts).await
 }
 
-/// `source`'s files from `apis`. `headers` are a download's from the page's site (Sites Logins'
+/// `source`'s files from `apis`. `headers` are a download's from the page's site (Sites'
 /// Hugging Face token, #1772): only Hugging Face's `Authorization` goes on, to Hugging Face's
 /// API; GitHub's is asked without any.
 pub async fn list_from(
@@ -1060,7 +1060,7 @@ async fn list_drive(
     })
 }
 
-/// Does `url` take a Hugging Face access token, `Authorization: Bearer` (Sites Logins' password
+/// Does `url` take a Hugging Face access token, `Authorization: Bearer` (the password given
 /// for the site, #1772), rather than a user name and password? Hugging Face's own hosts only.
 pub fn takes_token(url: &Url) -> bool {
     url.scheme() == "https"
