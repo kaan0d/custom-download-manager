@@ -20,11 +20,9 @@ craft-libs), laid out the way Internet Download Manager users expect. Start by r
    is safe, portable Rust (`unsafe_code = "deny"`). A feature works on every system, or says why
    it can't (`cfg` with a comment).
 4. Fix root causes, keep data contracts aligned between producers and consumers, and verify the
-   whole system end to end after each change. How: the `verify` skill (`.claude/skills/verify`); what to
-   check by what a diff touches: [REVIEW.md](REVIEW.md). Every PR says `Verified:` and `Not verified:`.
-5. Every PR updates [ROADMAP.md](ROADMAP.md): move its item to done (or add it), keep the
-   statuses true. Public file: no security details beyond CHANGELOG's wording, no private notes.
-6. Every PR description shows what it changed in screenshots, as many as it takes: each changed
+   whole system end to end after each change. How: the `verify` skill (`.claude/skills/verify`).
+   Every PR says `Verified:` and `Not verified:`.
+5. Every PR description shows what it changed in screenshots, as many as it takes: each changed
    window and state, before and after, light and dark, a long language (de) and right to left (ar);
    phone width for the website. The images live on the `pr-shots` branch (`<pr>/<name>.png`, never
    merged) and are embedded from `raw.githubusercontent.com/anefzaoui/misterdownloadmanager/pr-shots/`.
