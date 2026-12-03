@@ -770,7 +770,7 @@ mod tests {
             wild.accepts("https://other.test/a.zip", "a.zip", CHROME, None),
             Ok(())
         );
-        // host_matches itself stays exact for its other users (debrid, servers' logins).
+        // host_matches itself stays exact for its other users.
         assert!(!host_matches("www.example.com", "example.com"));
     }
 

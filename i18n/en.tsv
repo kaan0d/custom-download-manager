@@ -207,16 +207,9 @@
 	7z and RAR archives need 7-Zip, which isn't installed	7z and RAR archives need 7-Zip, which isn't installed
 #. text in a download's progress window
 	<< Hide details	<< Hide details
-#. text in the Options window
-#. Options → Accounts: what these accounts are, and the services' rule against sharing
-	A debrid service downloads a file host's link with your own paid account and gives MDM a direct link. Use only your own account: sharing an account or its links breaks the services' terms and can get it suspended. Downloads the browser already started stay as they are.	A debrid service downloads a file host's link with your own paid account and gives MDM a direct link. Use only your own account: sharing an account or its links breaks the services' terms and can get it suspended. Downloads the browser already started stay as they are.
 #. text in a download's progress window
 #. reason shown on the Rename box when the entered name ends with a period
 	A file name cannot end with a dot	A file name cannot end with a dot
-#. text in errors.rs
-#. a torrent through a debrid service: one of its files has a name that would be written outside its folder; nothing was written. {name} the file's name as the service gave it
-#. {name} = a file name (keep the braces as they are)
-	A file of this torrent can't be saved safely: {name}	A file of this torrent can't be saved safely: {name}
 #. text in a dialog box
 #. the question about a name typed in Save As, above the file's path; the choices are the duplicate question's (numbered name, overwrite)
 	A file with this name is already there:	A file with this name is already there:
@@ -294,12 +287,6 @@
 #. checkbox in the Add torrent window
 #. Torrent settings: other peers may connect to this computer
 	Accept incoming connections	Accept incoming connections
-#. text in the Options window
-#. column title: the account's name at the service
-	Account	Account
-#. text in the Options window
-#. tab title: the user's debrid service accounts (Real-Debrid…)
-	Accounts	Accounts
 #. text in remote.rs
 #. remote control page (on a phone): button: add the download
 	Add	Add
@@ -307,9 +294,6 @@
 #. title of the file dialog of View → Theme → Add a theme file
 #. title of the message when View → Theme → Add a theme file fails
 	Add a theme file	Add a theme file
-#. window title in the Options window
-#. window title: adding a debrid service account (Real-Debrid…)
-	Add an account	Add an account
 #. text in the Options window
 #. the trailing ... means it is still going on: keep it
 	Add browser...	Add browser...
@@ -322,9 +306,6 @@
 #. message or event log entry in the main window; text in the tray icon's menu
 #. link in the empty download list: opens Add URL
 	Add new download	Add new download
-#. text in the Options window
-#. Options → Accounts: in the empty list of accounts, under its title
-	Add one to download file-host links through it.	Add one to download file-host links through it.
 #. text in the Options window
 	Add the duplicate and overwrite the existing file	Add the duplicate and overwrite the existing file
 #. text in the Options window
@@ -355,10 +336,6 @@
 #. asked before a playlist adds many downloads at once; {n} is how many
 #. {n} = a number (keep the braces as they are)
 	Add {n} downloads to the list? Each video gets its own row.	Add {n} downloads to the list? Each video gets its own row.
-#. button in the Options window
-#. button: add a debrid service account (opens the sign-in)
-#. the trailing ... means it opens a window: keep it
-	Add...	Add...
 #. message or event log entry in the main window
 #. {source} = how the download was added, e.g. "from the browser" (keep the braces as they are)
 	Added {source}	Added {source}
@@ -397,9 +374,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Afghanistan	Afghanistan
-#. text in the Options window
-#. Options → Add an account: a note under the user name and password fields (Mega-Debrid bans the address for some minutes after a few wrong passwords)
-	After a few wrong passwords the service blocks this connection for some minutes.	After a few wrong passwords the service blocks this connection for some minutes.
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Aland Islands	Aland Islands
@@ -551,10 +525,6 @@
 #. message or event log entry in the main window
 #. event log entry: the torrent's trackers were asked for peers again (Reannounce)
 	Asked the trackers for peers again	Asked the trackers for peers again
-#. text in the Options window
-#. Options → Add an account: the sign-in is starting or being checked
-#. the trailing ... means it is still going on: keep it
-	Asking the service...	Asking the service...
 #. text in the Options window
 #. Options → DNS settings: the test is running
 #. the trailing ... means it is still going on: keep it
@@ -933,9 +903,6 @@
 #. group box title in the Options window
 #. Options → Sites: group box title: yt-dlp signs in to video sites with a browser's cookies
 	Cookies for video sites	Cookies for video sites
-#. button in the Options window
-#. button: copy the sign-in code
-	Copy code	Copy code
 #. button in crashui.rs
 #. crash report window button: copy the report's text
 	Copy report	Copy report
@@ -1021,8 +988,6 @@
 #. text in the Options window
 #. a date's order: day first (30/10/2026)
 	Day, month, year	Day, month, year
-#. page title in the Options window; text in the Options window
-	Debrid service accounts	Debrid service accounts
 #. text in the Scheduler window
 	December	December
 #. text in standard windows
@@ -1105,9 +1070,6 @@
 #. text in the Options window; text in a download's progress window
 #. button: close the window (the device is paired)
 	Done	Done
-#. button in the Options window
-#. button (short): move the account down the list
-	Down	Down
 #. button in softgl.rs
 	Download	Download
 #. message or event log entry in the main window
@@ -1154,12 +1116,6 @@
 #. text in a download's progress window
 #. tab title: how the download is going
 	Download status	Download status
-#. checkbox in the Options window
-#. Options → Accounts: checkbox: links of the file hosts these services support are downloaded through the accounts
-	Download supported file-host links through these accounts	Download supported file-host links through these accounts
-#. text in a dialog box
-#. Download File Info: a check box, ticked when the download goes through the user's debrid account; {service} the service and the account, "Real-Debrid (labuser)". Unticked: downloaded directly
-	Download through {service}	Download through {service}
 #. window title in the Download video window
 	Download video from a page	Download video from a page
 #. text in helpers.rs
@@ -1365,9 +1321,6 @@
 #. {algorithm} = a checksum algorithm such as "SHA-256" (keep the braces as they are)
 	Expected checksum set ({algorithm})	Expected checksum set ({algorithm})
 #. text in the Options window
-#. Options → Accounts: a note that the debrid services' support (Real-Debrid, AllDebrid, Premiumize) is new and not yet tried with real paid accounts
-	Experimental: built from the services' public API documentation, not yet confirmed with real accounts.	Experimental: built from the services' public API documentation, not yet confirmed with real accounts.
-#. text in the Options window
 #. Allowed certificates table: short reason label
 	Expired	Expired
 #. text in the Options window
@@ -1479,9 +1432,6 @@
 	Find 7-Zip automatically	Find 7-Zip automatically
 #. message or event log entry in the main window; window title in the Find window
 	Find file	Find file
-#. button in the Options window
-#. button: open the service's page that shows the user's API token
-	Find my token	Find my token
 #. checkbox in the Add torrent window
 #. Torrent settings: local peer discovery
 	Find peers on the local network	Find peers on the local network
@@ -1552,9 +1502,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	France	France
-#. text in debrid.rs
-#. Options → Accounts: a debrid account without premium (it can't unlock links)
-	free account: links need premium	free account: links need premium
 #. text in helpers.rs
 #. a promise in the helpers window: the helpers are free, official and checked
 	Free, official and checked	Free, official and checked
@@ -1786,9 +1733,6 @@
 	Import...	Import...
 #. value in a column's filter list in the download list
 	In a queue	In a queue
-#. text in the Options window
-#. Options → Accounts: the account's sign-in is in the system's keyring (Linux), which is locked now; MDM never unlocks it
-	in the locked keyring	in the locked keyring
 #. text in standard windows
 #. a spin box's arrow, for screen readers: one more
 	Increase	Increase
@@ -2520,9 +2464,6 @@
 	Niue	Niue
 #. button in a dialog box; text in a download's progress window
 	No	No
-#. text in the Options window
-#. Options → Accounts: the title in the empty list of debrid service accounts
-	No accounts yet	No accounts yet
 #. text in a dialog box
 	No addresses yet	No addresses yet
 #. text in extension.rs
@@ -2589,9 +2530,6 @@
 #. text in the Options window
 #. Site rules window: the title in the empty list of rules
 	No site rules yet	No site rules yet
-#. text in the Options window
-#. Options → Accounts: no system keyring/keychain answered (none runs, e.g. a desktop without one), so the sign-ins stay in MDM's settings folder, which only the user's account may read
-	No system keyring answered, so sign-ins and passwords are kept in MDM's settings, which only you can read.	No system keyring answered, so sign-ins and passwords are kept in MDM's settings, which only you can read.
 #. text in the Add torrent window
 #. Add torrent: the title in the empty list of files, before a torrent is read
 	No torrent yet	No torrent yet
@@ -2652,9 +2590,6 @@
 	Not now? Get them later from Tasks → Download video from a page.	Not now? Get them later from Tasks → Download video from a page.
 #. text in a download's Properties window
 	not one server (peers, or a helper's)	not one server (peers, or a helper's)
-#. text in debrid.rs
-#. Options → Accounts: the service doesn't take this file host (shouldn't happen when signing in)
-	not supported by this service	not supported by this service
 #. text in archtest.rs
 #. in a download's log and the Test archive message: a split archive is tested only once every volume is downloaded; {name} is its file name, {why} which volume is missing
 #. {name} = a file name (keep the braces as they are)
@@ -2759,9 +2694,6 @@
 #. in Download video, a list longer than MDM lists: only its first {n} videos are shown
 #. {n} = a number (keep the braces as they are)
 	Only the first {n} videos are listed.	Only the first {n} videos are listed.
-#. message or event log entry in the main window
-#. event log: a torrent through a debrid account gets only the files ticked in Add torrent; {files} how many ("3")
-	Only the {files} file(s) ticked in Add torrent	Only the {files} file(s) ticked in Add torrent
 #. checkbox in a dialog box
 	Only while I'm using the computer	Only while I'm using the computer
 #. message or event log entry in the main window
@@ -2795,9 +2727,6 @@
 	Open the following file when done	Open the following file when done
 #. checkbox in the Scheduler window
 	Open the following file when done:	Open the following file when done:
-#. button in the Options window
-#. button: open the service's page where the code is typed
-	Open the page	Open the page
 #. text in crashui.rs
 #. crash report window button: open the GitHub issue already filed (and copy the report to add it there)
 	Open the reported issue	Open the reported issue
@@ -2812,12 +2741,6 @@
 #. text in a download's progress window
 #. tab title: what happens when the download finishes
 	Options on completion	Options on completion
-#. text in the Options window
-#. Options → Add an account: label before the field for an API key the user made at the service (Mega-Debrid: My Account → API Key; the other way to sign in)
-	Or paste an application's API key:	Or paste an application's API key:
-#. text in the Options window
-#. Options → Add an account: label before the field for the service's API token (the other way to sign in)
-	Or paste your API token:	Or paste your API token:
 #. text in the Options window
 	Other	Other
 #. text in the Add torrent window
@@ -2879,18 +2802,12 @@
 	Part	Part
 #. text in a dialog box; text in a download's Properties window
 	Password	Password
-#. text in the Options window
-#. Options → Add an account: label before the field for the password at the debrid service
-	Password:	Password:
 #. text in the Add torrent window
 #. "Look up" is the button that reads the torrent: use its translation
 	Paste a magnet link or choose a .torrent file, then Look up.	Paste a magnet link or choose a .torrent file, then Look up.
 #. text in the Checksum window
 #. why Verify / OK is greyed in Verify checksum
 	Paste the checksum the download's page gives	Paste the checksum the download's page gives
-#. text in the Options window
-#. Options → Add an account: label before the field for the service's API key (Premiumize: the only way to sign in; the key is on the service's Account page)
-	Paste your API key (from the service's Account page):	Paste your API key (from the service's Account page):
 #. text in a download's progress window; text in remote.rs
 #. verb: pause the download
 #. remote control page (on a phone): button: pause a download
@@ -2944,12 +2861,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Portugal	Portugal
-#. text in debrid.rs
-#. Options → Accounts: a debrid account with premium (no end date given)
-	premium	premium
-#. text in debrid.rs
-#. Options → Accounts: a debrid account's state; {days} the days of premium left
-	premium, {days} days left	premium, {days} days left
 #. text in the Options window
 #. Options → General: shown inside the shortcut recorder box while waiting for the user to press a 2-key or 3-key shortcut (#558)
 #. the trailing ... means it is still going on: keep it
@@ -3245,9 +3156,6 @@
 #. Options → Remote button: opens the window that pairs MDM with a phone or another computer it sends downloads to
 #. the trailing ... means it opens a window: keep it
 	Send to devices...	Send to devices...
-#. text in the Options window
-#. Options → Accounts: checkbox: magnet links and .torrent files go to the first account's service, which downloads them; MDM then downloads the files from it (no connections to peers)
-	Send torrents and magnet links to the first account instead of to peers	Send torrents and magnet links to the first account instead of to peers
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Senegal	Senegal
@@ -3268,23 +3176,12 @@
 #. text in the Options window
 #. Options → DNS settings: label before the DNS servers' addresses, as IP addresses
 	Servers:	Servers:
-#. text in the Options window
-#. column title: the debrid service (Real-Debrid…)
-	Service	Service
-#. text in the Options window
-	Service:	Service:
 #. checkbox in the Options window
 	Set file creation date as provided by the server	Set file creation date as provided by the server
 #. button in extension.rs; button in the Options window
 #. button in the browser extension's window: register MDM's helper with the browsers
 #. button in Test browser integration: register MDM's helper with the browsers
 	Set it up	Set it up
-#. message or event log entry in the main window
-#. event log: File Properties: the download no longer goes through the debrid account
-	Set to download directly, not through the debrid account	Set to download directly, not through the debrid account
-#. message or event log entry in the main window
-#. event log: File Properties: the download goes through the debrid account again
-	Set to download through the debrid account	Set to download through the debrid account
 #. text in extension.rs
 #. a check of Test browser integration: setting it up failed; {error} is the system's own message, in English
 #. {error} = an error message (keep the braces as they are)
@@ -3372,30 +3269,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Sierra Leone	Sierra Leone
-#. button in the Options window
-#. button: sign in to the debrid service with the user name and password typed in
-	Sign in	Sign in
-#. button in the Options window
-#. button: sign in to the debrid service in the browser, by typing a code there
-	Sign in in the browser	Sign in in the browser
-#. text in the Options window
-#. Options → Accounts: where the debrid accounts' sign-ins and the other passwords are kept (the macOS login keychain)
-	Sign-ins and passwords are kept in the macOS keychain.	Sign-ins and passwords are kept in the macOS keychain.
-#. text in the Options window
-#. Options → Accounts: where the debrid accounts' sign-ins and the other passwords are kept (Linux: GNOME Keyring, KeePassXC... through the Secret Service)
-	Sign-ins and passwords are kept in the system keyring (Secret Service).	Sign-ins and passwords are kept in the system keyring (Secret Service).
-#. text in the Options window
-#. Options → Accounts: where the debrid accounts' sign-ins and the other passwords are kept (Windows' own Credential Manager, in Control Panel)
-	Sign-ins and passwords are kept in Windows Credential Manager.	Sign-ins and passwords are kept in Windows Credential Manager.
-#. text in the Options window
-#. Options → Add an account: signed in, the service gives no account name; {state} premium or not
-	Signed in ({state})	Signed in ({state})
-#. text in the Options window
-#. Options → Add an account: signed in; {user} the account's name, {state} premium or not
-	Signed in as {user} ({state})	Signed in as {user} ({state})
-#. text in the Options window
-#. Options → Accounts: the account's sign-in can't be read (signed out, or the settings came from another computer)
-	signed out: sign in again	signed out: sign in again
 #. message or event log entry in the main window
 #. View → Draw with: a greyed note under why a graphics system doesn't draw MDM; {date}: the day that was found
 	Since {date}	Since {date}
@@ -3439,7 +3312,7 @@
 #. {site} = a web site's name such as "example.com" (keep the braces as they are)
 	Site: {site}	Site: {site}
 #. text in the Options window
-#. tab title: user names and passwords for sites
+#. tab title: cookies and certificates for sites
 	Sites	Sites
 #. text in helpers.rs
 	Sites send their best quality as separate video and audio, and ffmpeg joins them. On this system MDM uses yours: install ffmpeg with your package manager.	Sites send their best quality as separate video and audio, and ffmpeg joins them. On this system MDM uses yours: install ffmpeg with your package manager.
@@ -3599,9 +3472,6 @@
 #. text in the Download video window
 #. tooltip of "Exact cut, encoded again" in Download video: what it does
 	Starts and ends exactly at From and To: ffmpeg encodes the part again, which takes longer	Starts and ends exactly at From and To: ffmpeg encodes the part again, which takes longer
-#. text in the Options window
-#. column title: the account's state (premium, days left)
-	State	State
 #. group box title in the Options window; text in a download's progress window; text in the Scheduler window
 #. noun: label before the download's state
 #. column title: the download's state
@@ -3796,9 +3666,6 @@
 #. text in the Options window
 #. Options → Remote → Status: the settings were changed; they apply on OK
 	The changes apply when you click OK.	The changes apply when you click OK.
-#. text in debrid.rs
-#. Options → Accounts: the sign-in code ran out before it was used
-	the code expired: sign in again	the code expired: sign in again
 #. message or event log entry in the main window
 #. Send to device: why it was not sent: the pairing code was refused
 	the code was refused.	the code was refused.
@@ -4019,9 +3886,6 @@
 #. why a download failed (#1460): the browser's own download of the link was a file of {size} (such as 117.65 MB), but when MDM asked the server for it, it sent only {sent} (such as 4.65 KB): an error or a notice, not the file. Some links work only once, or only in the browser. Alt+click: the link clicked with the Alt key held, which leaves the download to the browser
 #. {size} = a file size such as "4.2 MB" (keep the braces as they are)
 	the server sent only {sent} where the browser's file is {size} (a link that works once, or only in the browser): Alt+click the link to let the browser download it	the server sent only {sent} where the browser's file is {size} (a link that works once, or only in the browser): Alt+click the link to let the browser download it
-#. text in debrid.rs
-#. Options → Accounts: the service doesn't say whether the account is premium (Mega-Debrid, signed in with an API key); a free account's links are refused when downloading
-	the service doesn't say whether it is premium	the service doesn't say whether it is premium
 #. tooltip (why a control is greyed) in the Download video window
 #. why Part is greyed in Download video: the site doesn't say how long the video is (a live stream, for one)
 	The site doesn't say how long this video is	The site doesn't say how long this video is
@@ -4078,9 +3942,6 @@
 #. text in crashui.rs
 #. crash report window: the symbols couldn't be downloaded; the report still works
 	The symbols couldn't be fetched: some lines of the report show addresses instead of names (the developers can still read them).	The symbols couldn't be fetched: some lines of the report show addresses instead of names (the developers can still read them).
-#. text in the Options window
-#. Options → Accounts (Linux): the system keyring is locked (MDM never unlocks it: that would ask for its password), so the sign-ins stay in MDM's settings folder, which only the user's account may read
-	The system keyring is locked and MDM doesn't unlock it, so sign-ins and passwords are kept in MDM's settings, which only you can read.	The system keyring is locked and MDM doesn't unlock it, so sign-ins and passwords are kept in MDM's settings, which only you can read.
 #. text in the Options window
 #. Options → Connection → DNS: the operating system's own DNS (the default)
 	The system's DNS	The system's DNS
@@ -4235,15 +4096,6 @@
 #. why the thumbnail-as-cover checkbox is greyed: ffmpeg (a helper program) is not installed
 #. why "Put them into the video" is greyed: ffmpeg (a helper program) is not installed
 	This needs ffmpeg	This needs ffmpeg
-#. text in the Add torrent window
-#. tooltip of the greyed "Create a folder for this torrent" checkbox: debrid downloads cannot use it
-	This option is available for direct BitTorrent downloads	This option is available for direct BitTorrent downloads
-#. text in the Options window
-#. Options → Accounts: a portable copy (it writes nothing outside its folder) keeps the sign-ins in its own settings, encrypted so that only this Windows account can read them
-	This portable copy keeps sign-ins and passwords in its own settings, encrypted for your Windows account.	This portable copy keeps sign-ins and passwords in its own settings, encrypted for your Windows account.
-#. text in the Options window
-#. Options → Accounts: a portable copy (it writes nothing outside its folder) keeps the sign-ins in its own settings folder, which only the user's account may read
-	This portable copy keeps sign-ins and passwords in its own settings, which only you can read.	This portable copy keeps sign-ins and passwords in its own settings, which only you can read.
 #. text in errors.rs
 #. error: a program chosen as yt-dlp or ffmpeg didn't answer as one; {name} = yt-dlp or ffmpeg
 #. {name} = a file name (keep the braces as they are)
@@ -4305,12 +4157,6 @@
 #. text in whereis.rs
 #. where a download's server is, when a proxy carries it: {country} is the proxy's country
 	through a proxy in {country}	through a proxy in {country}
-#. text in a download's Properties window
-#. File Properties: a check box beside the login, ticked when the download goes through the user's debrid account; {service} the service, "Real-Debrid". Unticked: downloaded directly
-	Through {service}	Through {service}
-#. message or event log entry in the main window
-#. event log: a torrent goes through the user's debrid account, not to peers; {service} its name ("Real-Debrid")
-	Through {service}: the service downloads the torrent, then MDM its files	Through {service}: the service downloads the torrent, then MDM its files
 #. text in the Scheduler window
 	Thursday	Thursday
 #. text in the Scheduler window
@@ -4459,10 +4305,6 @@
 #. text in the Download video window
 #. why Download Now is greyed in Download video: a Part box holds something that isn't a time
 	Type the times as 1:30 or 1:02:03	Type the times as 1:30 or 1:02:03
-#. text in the Options window
-#. Options → Add an account: waiting while the user types the code at the service's page; {page} its address, {time} minutes:seconds left
-#. {time} = a time of day (keep the braces as they are)
-	Type this code at {page} and allow MDM; waiting for you (the code expires in {time}).	Type this code at {page} and allow MDM; waiting for you (the code expires in {time}).
 #. tooltip (why a control is greyed) in the Find window
 #. tooltip of the greyed Find button
 	Type what to find, and tick at least one place to look	Type what to find, and tick at least one place to look
@@ -4504,9 +4346,6 @@
 #. text in finish.rs
 #. Snooze menu of the Download complete window: show no Download complete window until MDM is started again
 	Until MDM restarts	Until MDM restarts
-#. button in the Options window
-#. button (short): move the account up the list (accounts are asked in the list's order)
-	Up	Up
 #. text in helpers.rs
 #. Helpers: MDM's own copy of a helper is the newest version
 	Up to date	Up to date
@@ -4565,16 +4404,10 @@
 	Use my yt-dlp config file	Use my yt-dlp config file
 #. checkbox in a download's progress window
 	Use Speed Limiter	Use Speed Limiter
-#. button in the Options window
-#. button: sign in with the token typed in
-	Use the token	Use the token
 #. text in a dialog box
 	Use them for this torrent? What matches it is kept, the rest replaced.	Use them for this torrent? What matches it is kept, the rest replaced.
 #. text in the Options window
 	Used by the list of downloads and the Scheduler.	Used by the list of downloads and the Scheduler.
-#. text in the Options window
-#. Options → Add an account: label before the field for the user name at the debrid service
-	User name:	User name:
 #. text in the Options window
 #. Site rules: column title: the User-Agent the rule sends (the name a browser or program gives itself to sites)
 	User-Agent	User-Agent
@@ -4727,9 +4560,6 @@
 #. text in the Options window
 #. tooltip of "Mark downloaded files as coming from the internet" on Windows
 	Windows checks the files marked this way: SmartScreen before a program first runs, Office's Protected View before a document opens. Unticked, or under Windows' policy "Do not preserve zone information in file attachments", no download is marked.	Windows checks the files marked this way: SmartScreen before a program first runs, Office's Protected View before a document opens. Unticked, or under Windows' policy "Do not preserve zone information in file attachments", no download is marked.
-#. text in the Options window
-#. Options → Accounts: Windows Credential Manager didn't answer, so the sign-ins stay in MDM's settings, encrypted so that only this Windows account can read them
-	Windows Credential Manager didn't answer, so sign-ins and passwords are kept in MDM's settings, encrypted for your Windows account.	Windows Credential Manager didn't answer, so sign-ins and passwords are kept in MDM's settings, encrypted for your Windows account.
 #. text in a dialog box
 #. why the computer could not be put to sleep (fills {error})
 	Windows refused	Windows refused
@@ -5065,9 +4895,6 @@
 #. in Download video for a playlist: how many videos are ticked, of how many
 #. {n} = a number (keep the braces as they are)
 	{n} of {total} chosen	{n} of {total} chosen
-#. text in the download list (sizes, speeds, status)
-#. a torrent's status while the user's debrid service downloads it, before MDM gets its files; {service} the service ("Real-Debrid"), {percent} how far it is ("45%")
-	{percent} at {service}	{percent} at {service}
 #. text in errors.rs
 	{problem} ({cause})	{problem} ({cause})
 #. text in errors.rs
@@ -5093,51 +4920,6 @@
 #. text in helpers.rs
 #. Video helpers: the computer's own JavaScript runtime, used as it is (MDM needn't download one); {runtime} = its name and version ("Node.js 24.11.0", "Deno 2.5.6"), {path} = where it is
 	{runtime}, your system's, nothing to download: {path}	{runtime}, your system's, nothing to download: {path}
-#. text in errors.rs
-#. a debrid service's error: too many requests; MDM waits and retries
-	{service} asks to slow down; MDM will try again in a minute	{service} asks to slow down; MDM will try again in a minute
-#. text in errors.rs
-#. a debrid service's error: it wants the user to allow this computer (it sent an email)
-	{service} asks you to allow this computer first: see its email	{service} asks you to allow this computer first: see its email
-#. text in errors.rs
-	{service} can't get this torrent: nobody shares it, or its link can't be read	{service} can't get this torrent: nobody shares it, or its link can't be read
-#. text in errors.rs
-	{service} can't reach this file host right now; MDM will try again later	{service} can't reach this file host right now; MDM will try again later
-#. text in errors.rs
-#. a torrent through a debrid service: a file ticked in Add torrent isn't among the files the service has, so nothing was downloaded (rather than every file); {service} its name, {file} the file's path in the torrent
-	{service} doesn't list {file}, chosen in Add torrent: nothing was downloaded. Add the torrent again with all its files, or without this one	{service} doesn't list {file}, chosen in Add torrent: nothing was downloaded. Add the torrent again with all its files, or without this one
-#. text in errors.rs
-#. a debrid service's error: it isn't answering
-	{service} is not responding; try again later	{service} is not responding; try again later
-#. text in errors.rs
-#. a debrid service's error: it refuses this computer's address (a VPN or a server address)
-	{service} refuses this connection (a VPN or server address?)	{service} refuses this connection (a VPN or server address?)
-#. text in errors.rs
-#. a debrid service's error: it won't give this file (not allowed)
-	{service} won't give this file	{service} won't give this file
-#. text in errors.rs
-#. a download's error through a debrid account (Real-Debrid…): its sign-in no longer works
-	{service}: sign in again (Options → Accounts)	{service}: sign in again (Options → Accounts)
-#. text in errors.rs
-#. a debrid service's error: the account is locked, banned or not activated
-	{service}: the account is locked or not activated	{service}: the account is locked or not activated
-#. text in errors.rs
-#. a debrid service's error: the file is gone from its host
-	{service}: the file is gone or unavailable on the file host	{service}: the file is gone or unavailable on the file host
-#. text in errors.rs
-#. a debrid service's error: the file has a password
-	{service}: this file is password-protected	{service}: this file is password-protected
-#. text in errors.rs
-#. a debrid service's error: the account has no premium (or it ended)
-	{service}: this needs a premium account	{service}: this needs a premium account
-#. text in errors.rs
-	{service}: too many downloads at once through your account; MDM will try again	{service}: too many downloads at once through your account; MDM will try again
-#. text in errors.rs
-#. a debrid service's error: the account's limit (traffic) for this host is used up
-	{service}: your limit for this file host is used up for now	{service}: your limit for this file host is used up for now
-#. text in errors.rs
-#. a debrid service's error in its own words (English); {service} its name
-	{service}: {message}	{service}: {message}
 #. text in errors.rs
 #. a download's error: a video site kept answering MDM's request for the file with its download page again; {site} = the site's name (LuluStream)
 #. {site} = a web site's name such as "example.com" (keep the braces as they are)

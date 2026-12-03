@@ -121,7 +121,7 @@ class GoldenCases(unittest.TestCase):
 class Closure(unittest.TestCase):
     def test_labserver_reaches_its_testers(self):
         d = run("crates/labserver/src/lib.rs")
-        for c in ("mdm-engine", "mdm-tools", "mdm-debrid", "mdm-app", "mdm-cli"):
+        for c in ("mdm-engine", "mdm-tools", "mdm-app", "mdm-cli"):
             self.assertIn(c, d.affected)
         self.assertNotIn("mdm-mcp", d.affected)
         self.assertEqual(d.affected["mdm-engine"], "depends on mdm-labserver")

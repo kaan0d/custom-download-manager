@@ -1571,10 +1571,6 @@ impl Progress {
             // After the last byte: the file checked, a video's streams joined (#736), as the
             // list says, not "Connecting...".
             _ if let Some(finishing) = item.finishing(false) => finishing,
-            // A torrent its debrid service is downloading (#44).
-            Status::Downloading if item.at_service().is_some() => {
-                item.at_service().unwrap_or_default()
-            }
             Status::Downloading => {
                 // A video (yt-dlp) has no engine connections: data arriving is the sign.
                 let receiving = snap.is_some_and(|s| {

@@ -279,30 +279,6 @@ pub fn ensure_loaded() {
     });
 }
 
-/// Return the custom file or folder name chosen in Add torrent when it differs from the
-/// torrent's original name.
-pub fn renamed_target(meta: &Meta) -> Option<String> {
-    let non_padding: Vec<&mdm_torrent::FileEntry> =
-        meta.files.iter().filter(|f| !f.padding).collect();
-    if let [single] = non_padding.as_slice() {
-        let changed = mdm_torrent::rename_plugin::original_single_file_path(&meta.torrent)
-            .is_none_or(|orig| orig != single.path);
-        changed
-            .then(|| {
-                single
-                    .path
-                    .file_name()
-                    .map(|n| n.to_string_lossy().into_owned())
-            })
-            .flatten()
-            .filter(|n| !n.is_empty())
-    } else {
-        let changed = mdm_torrent::rename_plugin::original_torrent_name(&meta.torrent)
-            .is_none_or(|orig| orig != meta.name);
-        changed.then(|| meta.name.clone()).filter(|n| !n.is_empty())
-    }
-}
-
 /// Persist single-file torrent rename when adding a torrent from `TorrentDialog`,
 /// only when the file name was actually changed from the torrent's original name.
 pub fn on_add_torrent(meta: &Meta) {

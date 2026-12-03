@@ -246,71 +246,6 @@ pub fn certificate(refusal: &CertRefusal) -> String {
 }
 
 /// A site's refusal to give the file (Google Drive, #34), with what to do about it.
-/// A debrid service's refusal (#44), `{service}` its name ("Real-Debrid").
-pub fn service(service: &str, fault: &mdm_engine::ServiceFault) -> String {
-    use mdm_engine::ServiceFault as F;
-    let text = match fault {
-        // i18n: a download's error through a debrid account (Real-Debrid…): its sign-in no longer works
-        F::SignIn => t("{service}: sign in again (Options → Accounts)"),
-        // i18n: a debrid service's error: it wants the user to allow this computer (it sent an email)
-        F::NeedsApproval => t("{service} asks you to allow this computer first: see its email"),
-        // i18n: a debrid service's error: the account is locked, banned or not activated
-        F::AccountBlocked => t("{service}: the account is locked or not activated"),
-        // i18n: a debrid service's error: the account has no premium (or it ended)
-        F::NotPremium => t("{service}: this needs a premium account"),
-        // i18n: a debrid service's error: it can't reach the file's host now; MDM retries later
-        F::HostDown => {
-            t("{service} can't reach this file host right now; MDM will try again later")
-        }
-        // i18n: a debrid service's error: the account's limit (traffic) for this host is used up
-        F::LimitReached => t("{service}: your limit for this file host is used up for now"),
-        // i18n: a debrid service's error: too many downloads at once through the account
-        F::TooManyActive => {
-            t("{service}: too many downloads at once through your account; MDM will try again")
-        }
-        // i18n: a debrid service's error: it refuses this computer's address (a VPN or a server address)
-        F::IpRefused => t("{service} refuses this connection (a VPN or server address?)"),
-        // i18n: a debrid service's error: the file is gone from its host
-        F::FileUnavailable => t("{service}: the file is gone or unavailable on the file host"),
-        // i18n: a debrid service's error: it won't give this file (not allowed)
-        F::FileRefused => t("{service} won't give this file"),
-        // i18n: a debrid service's error: the file has a password
-        F::PasswordNeeded => t("{service}: this file is password-protected"),
-        // i18n: a debrid service's error: too many requests; MDM waits and retries
-        F::TooManyRequests(_) => t("{service} asks to slow down; MDM will try again in a minute"),
-        // i18n: a debrid service's error: it isn't answering
-        F::ServiceDown => t("{service} is not responding; try again later"),
-        // i18n: a debrid service's error: it can't get the torrent sent to it (nobody shares it any more, or its magnet link can't be read)
-        F::TorrentUnavailable => {
-            t("{service} can't get this torrent: nobody shares it, or its link can't be read")
-        }
-        F::UnsafeName(name) => {
-            return fmt(
-                // i18n: a torrent through a debrid service: one of its files has a name that would be written outside its folder; nothing was written. {name} the file's name as the service gave it
-                t("A file of this torrent can't be saved safely: {name}"),
-                &[("name", &ltr(name))],
-            );
-        }
-        F::ChosenFileMissing(path) => {
-            return fmt(
-                // i18n: a torrent through a debrid service: a file ticked in Add torrent isn't among the files the service has, so nothing was downloaded (rather than every file); {service} its name, {file} the file's path in the torrent
-                t(
-                    "{service} doesn't list {file}, chosen in Add torrent: nothing was downloaded. Add the torrent again with all its files, or without this one",
-                ),
-                &[("service", service), ("file", &crate::i18n::isolate(path))],
-            );
-        }
-        F::Other(message) => {
-            return fmt(
-                // i18n: a debrid service's error in its own words (English); {service} its name
-                t("{service}: {message}"),
-                &[("service", service), ("message", &ltr(message))],
-            );
-        }
-    };
-    fmt(text, &[("service", service)])
-}
-
 fn refusal(r: &Refusal) -> String {
     match r {
         Refusal::Drive { message } => fmt(
@@ -346,7 +281,7 @@ fn refusal(r: &Refusal) -> String {
             t("{site} didn't give the file this time: try again in a moment"),
             &[("site", &ltr(site))],
         ),
-        Refusal::Service { service, fault } => self::service(service, fault),
+        Refusal::Service { service, fault } => format!("{service}: {fault}"),
     }
 }
 

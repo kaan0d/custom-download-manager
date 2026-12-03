@@ -10,7 +10,6 @@ mod clock;
 mod countries;
 mod crash;
 mod crashui;
-mod debrid;
 mod defaultbrowser;
 mod deferred_rename;
 mod deleter;
@@ -375,9 +374,8 @@ pub fn main() -> std::process::ExitCode {
             // all.
             #[cfg(windows)]
             win32::cli_console(cli.launcher);
-            // Downloads go through the debrid accounts of Options → Accounts (#44), and
-            // Options' proxy, DNS and network adapter (#1556).
-            mdm_cli::main_with(cli.args, Some(&debrid::CliAccounts), settings::cli_net())
+            // Options' DNS (#1556).
+            mdm_cli::main_with(cli.args, settings::cli_net())
         };
         return std::thread::Builder::new()
             .name("cli".into())

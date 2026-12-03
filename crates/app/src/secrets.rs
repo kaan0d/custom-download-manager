@@ -1,5 +1,4 @@
-//! Sign-in secrets in the system's keychain (#44): the debrid accounts' credentials, Sites
-//! Logins' passwords and the archive passwords. The settings keep a reference in a secret's
+//! Secrets in the system's keychain (#44): the aria2 RPC secret and the archive passwords. The settings keep a reference in a secret's
 //! place, `keychain:<service>/<scope>/<key>`, and the secret lives in Windows Credential
 //! Manager (win32.rs), the Secret Service keyring on Linux or the macOS keychain (unix.rs).
 //!
@@ -33,14 +32,16 @@ pub const SERVICE: &str = "Mister Download Manager";
 /// What the settings hold in a secret's place.
 pub const REF: &str = "keychain:";
 
-/// Where the secrets are kept, for Options → Accounts.
+/// Where the secrets are kept.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kept {
     /// Not known yet: the first look at the keychain is under way.
+    #[cfg(test)]
     Looking,
     /// In the system's keychain.
     Keychain,
     /// A portable copy: in its own settings.
+    #[cfg(test)]
     Portable,
     /// The keyring is locked (MDM never unlocks it): in the settings.
     Locked,
@@ -125,7 +126,7 @@ impl Target {
         })
     }
 
-    /// The setting it holds (`debrid/3`), whichever data folder wrote it.
+    /// The setting it holds (`aria2/token`), whichever data folder wrote it.
     fn key(&self) -> &str {
         self.account
             .split_once('/')
@@ -261,6 +262,7 @@ impl Vault {
     }
 
     /// Where the secrets are kept (the first call starts looking).
+    #[cfg(test)]
     pub fn kept(&self) -> Kept {
         if !self.writes {
             return Kept::Portable;
@@ -273,6 +275,7 @@ impl Vault {
     }
 
     /// The key's reference couldn't be read this session (a locked keyring).
+    #[cfg(test)]
     pub fn unread(&self, key: &str) -> bool {
         self.lock().unread.contains_key(key)
     }
@@ -437,7 +440,7 @@ pub struct Pass<'a> {
 }
 
 impl Pass<'_> {
-    /// What the settings write for the secret `key` (`debrid/3`): its reference once the
+    /// What the settings write for the secret `key` (`aria2/token`): its reference once the
     /// keychain holds it, else None (the caller seals it as before) and the keychain is asked
     /// to take it. `label` names it in the system's own UI.
     pub fn secret(
@@ -694,7 +697,7 @@ impl Store for Arc<Memory> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::settings::{DebridAccount, Settings};
+    use crate::settings::Settings;
 
     const PROXY: &str = "archive-s3cret";
     const TOKEN: &str = "rd-s3cret";
@@ -712,12 +715,7 @@ mod tests {
     fn sample() -> Settings {
         Settings {
             archive_passwords: PROXY.into(),
-            debrid_accounts: vec![DebridAccount {
-                id: 1,
-                user: "me".into(),
-                secret: format!(r#"{{"kind":"token","token":"{TOKEN}"}}"#),
-                ..Default::default()
-            }],
+            aria2_token: TOKEN.into(),
             ..Default::default()
         }
     }
@@ -760,13 +758,13 @@ mod tests {
                 2,
                 "{second}"
             );
-            assert!(second.contains("keychain:MDM-test-unit/aaaa0001/debrid/1"));
+            assert!(second.contains("keychain:MDM-test-unit/aaaa0001/aria2/token"));
             assert!(!v.pending());
             // The next session reads them back from the keychain.
             let next = vault_on(&mem, "aaaa0001");
             let again = with_vault(&next, || read(&second));
             assert_eq!(again, sample());
-            assert!(again.debrid_accounts[0].account().is_some());
+            assert_eq!(again.aria2_token, TOKEN);
             // And writes the same references without asking the keychain again.
             let third = with_vault(&next, || on_disk(&again));
             assert_eq!(third, second);
@@ -779,7 +777,7 @@ mod tests {
                 .values()
                 .map(|(l, _)| l.clone())
                 .collect();
-            assert!(labels.iter().any(|l| l.contains("Real-Debrid (me)")));
+            assert!(labels.iter().any(|l| l.contains("aria2 RPC secret")));
             assert!(labels.iter().any(|l| l.contains("archive passwords")));
         });
     }
@@ -837,8 +835,8 @@ mod tests {
         with_vault(&next, || {
             let loaded = read(&saved);
             assert!(loaded.archive_passwords.is_empty());
-            assert!(loaded.debrid_accounts[0].account().is_none());
-            assert!(next.unread("debrid/1"));
+            assert!(loaded.aria2_token.is_empty());
+            assert!(next.unread("aria2/token"));
             next.run_once();
             assert_eq!(next.kept(), Kept::Locked);
             // Saved again: the same references, and the entries stay.
@@ -861,11 +859,11 @@ mod tests {
             let mut e = mem.entries.lock().unwrap();
             // Another data folder's (a test copy), and another service's.
             e.insert(
-                ("MDM-test-unit".into(), "bbbb0001/debrid/1".into()),
+                ("MDM-test-unit".into(), "bbbb0001/aria2/token".into()),
                 ("x".into(), "other".into()),
             );
             e.insert(
-                ("MDM-test-other".into(), "aaaa0005/debrid/1".into()),
+                ("MDM-test-other".into(), "aaaa0005/aria2/token".into()),
                 ("x".into(), "other".into()),
             );
         }
@@ -877,20 +875,20 @@ mod tests {
             v.after_write();
             v.run_once();
             assert_eq!(mem.entries.lock().unwrap().len(), 4);
-            // The account removed: its entry stays until the list without it is written.
+            // The secret removed: its entry stays until the list without it is written.
             let mut less = sample();
-            less.debrid_accounts.clear();
+            less.aria2_token.clear();
             let json = on_disk(&less);
-            assert!(!json.contains("debrid/1"));
+            assert!(!json.contains("aria2/token"));
             v.run_once();
             assert_eq!(mem.entries.lock().unwrap().len(), 4);
             v.after_write();
             v.run_once();
             let e = mem.entries.lock().unwrap();
             assert_eq!(e.len(), 3);
-            assert!(!e.contains_key(&("MDM-test-unit".into(), "aaaa0005/debrid/1".into())));
-            assert!(e.contains_key(&("MDM-test-unit".into(), "bbbb0001/debrid/1".into())));
-            assert!(e.contains_key(&("MDM-test-other".into(), "aaaa0005/debrid/1".into())));
+            assert!(!e.contains_key(&("MDM-test-unit".into(), "aaaa0005/aria2/token".into())));
+            assert!(e.contains_key(&("MDM-test-unit".into(), "bbbb0001/aria2/token".into())));
+            assert!(e.contains_key(&("MDM-test-other".into(), "aaaa0005/aria2/token".into())));
         });
     }
 
@@ -1070,7 +1068,7 @@ mod tests {
                 v.run_once();
                 let saved = on_disk(&sample());
                 let mut less = sample();
-                less.debrid_accounts.clear();
+                less.aria2_token.clear();
                 let _ = on_disk(&less);
                 v.after_write();
                 v.run_once();

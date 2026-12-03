@@ -4903,7 +4903,6 @@ dependencies = [
  "mdm-aria2",
  "mdm-cli",
  "mdm-crash",
- "mdm-debrid",
  "mdm-engine",
  "mdm-extract",
  "mdm-filedialog",
@@ -5012,26 +5011,6 @@ dependencies = [
  "url",
  "windows-sys 0.61.2",
  "zip",
-]
-
-[[package]]
-name = "mdm-debrid"
-version = "0.5.2"
-dependencies = [
- "bytes",
- "chrono",
- "futures",
- "mdm-engine",
- "mdm-labserver",
- "reqwest 0.13.5",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
- "tokio-util",
- "tracing",
- "tracing-subscriber",
- "url",
 ]
 
 [[package]]

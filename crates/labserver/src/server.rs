@@ -52,7 +52,7 @@ use axum::extract::{ConnectInfo, Path, RawQuery, Request, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, Uri, header};
 use axum::middleware::Next;
 use axum::response::{Html, IntoResponse, Response};
-use axum::routing::{any, get, post};
+use axum::routing::{any, get};
 use axum::{Json, Router};
 use bytes::Bytes;
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
@@ -64,7 +64,7 @@ use tokio::task::JoinHandle;
 
 use crate::content;
 use crate::faults::{CLEARANCE, Faults, challenge_page, every, has_cookie, parse_flag};
-use crate::{debrid, drive, lulustream, mediafire, pages, rapidgator, streams};
+use crate::{drive, lulustream, mediafire, pages, rapidgator, streams};
 
 const CHUNK: u64 = 64 * 1024;
 
@@ -515,121 +515,6 @@ impl LabServer {
             .route("/redirect", get(redirect))
             .route("/hop", get(hop))
             .route("/_log", get(get_log).delete(clear_log))
-            // A fake Real-Debrid (#44, `debrid`).
-            .route("/rd/rest/1.0/user", get(debrid::user))
-            .route("/rd/rest/1.0/hosts/domains", get(debrid::domains))
-            .route("/rd/rest/1.0/unrestrict/link", post(debrid::unrestrict))
-            .route("/rd/rest/1.0/disable_access_token", get(debrid::disable))
-            .route("/rd/oauth/v2/device/code", get(debrid::device_code))
-            .route(
-                "/rd/oauth/v2/device/credentials",
-                get(debrid::device_credentials),
-            )
-            .route("/rd/oauth/v2/token", post(debrid::token))
-            // A fake AllDebrid and a fake Premiumize (#44 phase 2).
-            .route("/ad/v4/user", get(debrid::ad_user))
-            .route("/ad/v4/hosts/domains", get(debrid::ad_domains))
-            .route("/ad/v4/link/unlock", post(debrid::ad_unlock))
-            .route("/ad/v4/link/delayed", post(debrid::ad_delayed))
-            .route("/ad/v4.1/pin/get", get(debrid::ad_pin))
-            .route("/ad/v4/pin/check", post(debrid::ad_pin_check))
-            .route("/pm/api/account/info", get(debrid::pm_account))
-            .route("/pm/api/services/list", get(debrid::pm_services))
-            .route("/pm/api/transfer/directdl", post(debrid::pm_directdl))
-            // A fake Mega-Debrid.
-            .route("/md/api.php", post(debrid::md_api))
-            // Torrents through the fake services (#44, `debrid_torrents`).
-            .route(
-                "/rd/rest/1.0/torrents/addMagnet",
-                post(crate::debrid_torrents::rd_add),
-            )
-            .route(
-                "/rd/rest/1.0/torrents/info/{id}",
-                get(crate::debrid_torrents::rd_info),
-            )
-            .route(
-                "/rd/rest/1.0/torrents/selectFiles/{id}",
-                post(crate::debrid_torrents::rd_select),
-            )
-            .route(
-                "/rd/rest/1.0/torrents/delete/{id}",
-                axum::routing::delete(crate::debrid_torrents::rd_delete),
-            )
-            .route(
-                "/ad/v4/magnet/upload",
-                post(crate::debrid_torrents::ad_upload),
-            )
-            .route(
-                "/ad/v4.1/magnet/status",
-                post(crate::debrid_torrents::ad_status),
-            )
-            .route(
-                "/ad/v4/magnet/files",
-                post(crate::debrid_torrents::ad_files),
-            )
-            .route(
-                "/ad/v4/magnet/delete",
-                post(crate::debrid_torrents::ad_delete),
-            )
-            .route(
-                "/pm/api/transfer/create",
-                post(crate::debrid_torrents::pm_create),
-            )
-            .route(
-                "/pm/api/transfer/list",
-                get(crate::debrid_torrents::pm_list),
-            )
-            .route(
-                "/pm/api/folder/list",
-                get(crate::debrid_torrents::pm_folder),
-            )
-            .route(
-                "/pm/api/transfer/delete",
-                post(crate::debrid_torrents::pm_delete),
-            )
-            // A fake TorBox: web downloads and torrents (`debrid_torrents`).
-            .route("/tb/v1/api/user/me", get(crate::debrid_torrents::tb_user))
-            .route(
-                "/tb/v1/api/user/auth/device/start",
-                get(crate::debrid_torrents::tb_device_start),
-            )
-            .route(
-                "/tb/v1/api/user/auth/device/token",
-                post(crate::debrid_torrents::tb_device_token),
-            )
-            .route(
-                "/tb/v1/api/webdl/hosters",
-                get(crate::debrid_torrents::tb_hosters),
-            )
-            .route(
-                "/tb/v1/api/webdl/createwebdownload",
-                post(crate::debrid_torrents::tb_web_create),
-            )
-            .route(
-                "/tb/v1/api/torrents/createtorrent",
-                post(crate::debrid_torrents::tb_torrent_create),
-            )
-            .route(
-                "/tb/v1/api/{kind}/mylist",
-                get(crate::debrid_torrents::tb_list),
-            )
-            .route(
-                "/tb/v1/api/{kind}/requestdl",
-                get(crate::debrid_torrents::tb_requestdl),
-            )
-            .route(
-                "/tb/v1/api/webdl/controlwebdownload",
-                post(crate::debrid_torrents::tb_control),
-            )
-            .route(
-                "/tb/v1/api/torrents/controltorrent",
-                post(crate::debrid_torrents::tb_control),
-            )
-            .route("/_debrid/torrents", get(crate::debrid_torrents::held))
-            .route(
-                "/_debrid/rd-selected/{id}",
-                get(crate::debrid_torrents::rd_selected),
-            )
             // RSS feeds for the app's RSS tests (#39, `feeds`).
             .route("/rss/shows.xml", get(crate::feeds::shows))
             .route("/rss/dir.xml", get(crate::feeds::dir))
@@ -905,13 +790,6 @@ GET /dl/{token}?to=URL[&spent=STATUS]   a one-time download link (an ebook site'
     that site's 517); logged
 GET /jump?to=URL&set=SET-COOKIE   (set repeatable, %-encoded) 302 to URL with each as a Set-Cookie
     header (`gate=1; Domain=cdn.test; Path=/`), logged with the Cookie it was sent (#1540)
-/rd/rest/1.0/{user,hosts/domains,unrestrict/link,disable_access_token}, /rd/oauth/v2/{device/code,device/credentials,token}
-                                              a fake Real-Debrid (#44): tokens good (premium), free; links http://hoster.test/file/SIZE/NAME[?gone=1&down=1&chunks=N&ttl_ms=N&rate=SIZE&busy=N]
-/ad/v4/{user,hosts/domains,link/unlock,link/delayed,pin/check}, /ad/v4.1/pin/get      a fake AllDebrid: the same tokens and links, plus delayed=N
-/pm/api/{account/info,services/list,transfer/directdl}      a fake Premiumize: the same tokens and links
-/tb/v1/api/{user/me,user/auth/device/{start,token},webdl/hosters,webdl/createwebdownload,torrents/createtorrent,*/mylist,*/requestdl,*/control*}
-                                              a fake TorBox: the same tokens and links (ready after 2 polls), and torrents
-POST /md/api.php?action={connectUser,getUserHistory,getHostersList,getLink}   a fake Mega-Debrid: the same keys and links, the form's token; users labuser (premium) and freeuser, password labpass
 GET /hop?to=URL&how=meta|header[&wait=S][&cookie=N=V]   a page that sends the browser on to URL (meta refresh or Refresh header)
 
 RSS    made-up feeds for the RSS feeds window (#39); never real ones
