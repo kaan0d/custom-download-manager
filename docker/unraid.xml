@@ -16,8 +16,7 @@
   <ExtraParams>--user 99:100</ExtraParams>
   <Config Name="Remote control" Target="8463" Default="8463" Mode="tcp" Description="The page phones and browsers use (HTTPS)." Type="Port" Display="always" Required="true" Mask="false">8463</Config>
   <Config Name="Settings" Target="/config" Default="/mnt/user/appdata/misterdownloadmanager" Mode="rw" Description="The list, settings, certificate and paired devices." Type="Path" Display="advanced" Required="true" Mask="false">/mnt/user/appdata/misterdownloadmanager</Config>
-  <Config Name="Downloads" Target="/downloads" Default="/mnt/user/downloads" Mode="rw" Description="Where downloads land (a folder per category inside)." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/downloads</Config>
+  <Config Name="Downloads" Target="/downloads" Default="/mnt/user/downloads" Mode="rw" Description="Where downloads land." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/downloads</Config>
   <Config Name="Page address" Target="MDM_REMOTE_URL" Default="" Mode="" Description="The address you open the page with, such as https://192.168.1.10:8463/ (shown with the pairing code)." Type="Variable" Display="always" Required="false" Mask="false"></Config>
   <Config Name="Server names" Target="MDM_REMOTE_HOSTS" Default="tower.local" Mode="" Description="Names besides the address the page may be opened by, separated by commas." Type="Variable" Display="advanced" Required="false" Mask="false">tower.local</Config>
-  <Config Name="Categories" Target="MDM_CATEGORIES" Default="" Mode="" Description="Custom categories, separated by commas (Name, Name:EXT1 EXT2, or Name:EXT1:/dir)." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
 </Container>

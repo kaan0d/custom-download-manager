@@ -15,10 +15,7 @@ pub struct ListAnswer {
     /// The queues, in the Scheduler's order (the first is the main queue).
     #[serde(default)]
     pub queues: Vec<QueueInfo>,
-    /// The categories a new download can go to (General first).
-    #[serde(default)]
-    pub categories: Vec<CategoryInfo>,
-    /// Free space where downloads go (the General category's folder), bytes; null when unknown.
+    /// Free space where downloads go (the download folder), bytes; null when unknown.
     #[serde(default)]
     pub free: Option<u64>,
 }
@@ -34,24 +31,12 @@ pub struct QueueInfo {
     pub ids: Vec<u64>,
 }
 
-/// One category of the list.
-#[derive(Clone, Debug, Default, Serialize, Deserialize, JsonSchema)]
-pub struct CategoryInfo {
-    /// What `category` takes and a download's `category` says (a built-in category's English
-    /// name, as shipped).
-    pub key: String,
-    /// Its name as the user sees it: a built-in one's English name (translated where it is
-    /// shown) unless the user renamed it.
-    pub name: String,
-}
-
 /// Criteria to filter downloads in a [`ListAnswer`].
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ListFilter<'a> {
     pub id: Option<u64>,
     pub status: Option<&'a str>,
     pub search: Option<&'a str>,
-    pub category: Option<&'a str>,
     pub queue: Option<&'a str>,
     pub limit: Option<usize>,
 }
@@ -108,7 +93,6 @@ impl ListAnswer {
             .search
             .map(|s| s.trim().to_lowercase())
             .filter(|s| !s.is_empty());
-        let category = filter.category.map(str::trim).filter(|s| !s.is_empty());
         let queue = filter.queue.map(str::trim).filter(|s| !s.is_empty());
 
         let queue_ids: Option<Vec<u64>> = match queue {
@@ -140,15 +124,6 @@ impl ListAnswer {
                     d.file.to_lowercase().contains(q) || d.url.to_lowercase().contains(q)
                 })
             })
-            .filter(|d| {
-                category.as_ref().is_none_or(|c| {
-                    d.category.eq_ignore_ascii_case(c)
-                        || self.categories.iter().any(|ci| {
-                            ci.key.eq_ignore_ascii_case(&d.category)
-                                && ci.name.eq_ignore_ascii_case(c)
-                        })
-                })
-            })
             .filter(|d| queue_ids.as_ref().is_none_or(|ids| ids.contains(&d.id)))
             .cloned()
             .collect();
@@ -162,7 +137,6 @@ impl ListAnswer {
             downloads,
             speed: self.speed,
             queues: self.queues.clone(),
-            categories: self.categories.clone(),
             free: self.free,
         })
     }
@@ -199,9 +173,6 @@ pub struct DownloadInfo {
     pub speed: u64,
     /// When it was added, as the list shows it; null for downloads from before that column.
     pub added: Option<String>,
-    /// Its category's `key` (see [`CategoryInfo`]).
-    #[serde(default)]
-    pub category: String,
     /// Why it failed, for a download in `Error`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -931,7 +902,6 @@ mod tests {
                     file: "test1.zip".into(),
                     url: "https://example.com/test1.zip".into(),
                     status: "Downloading".into(),
-                    category: "Compressed".into(),
                     ..Default::default()
                 },
                 DownloadInfo {
@@ -939,7 +909,6 @@ mod tests {
                     file: "song.mp3".into(),
                     url: "https://example.com/song.mp3".into(),
                     status: "Complete".into(),
-                    category: "Music".into(),
                     ..Default::default()
                 },
                 DownloadInfo {
@@ -947,7 +916,6 @@ mod tests {
                     file: "video.mp4".into(),
                     url: "https://example.com/video.mp4".into(),
                     status: "Downloading".into(),
-                    category: "Video".into(),
                     ..Default::default()
                 },
             ],
@@ -956,16 +924,6 @@ mod tests {
                 running: true,
                 ids: vec![1, 3],
             }],
-            categories: vec![
-                CategoryInfo {
-                    key: "Compressed".into(),
-                    name: "Compressed".into(),
-                },
-                CategoryInfo {
-                    key: "Music".into(),
-                    name: "Music".into(),
-                },
-            ],
             speed: 1234,
             free: Some(50000000000),
         };
@@ -1000,16 +958,6 @@ mod tests {
             .unwrap();
         assert_eq!(by_search.downloads.len(), 1);
         assert_eq!(by_search.downloads[0].id, 2);
-
-        // Filter by category key or name
-        let by_cat = list
-            .filtered(&ListFilter {
-                category: Some("music"),
-                ..Default::default()
-            })
-            .unwrap();
-        assert_eq!(by_cat.downloads.len(), 1);
-        assert_eq!(by_cat.downloads[0].id, 2);
 
         // Filter by queue
         let by_queue = list

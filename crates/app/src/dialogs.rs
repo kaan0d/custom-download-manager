@@ -9,7 +9,7 @@ use egui::{Pos2, Ui, ViewportId, vec2};
 use mdm_engine::ProbeInfo;
 use url::Url;
 
-use crate::model::{self, Category};
+use crate::model;
 use crate::winui::{self, ButtonKind, r};
 
 pub enum Outcome<T> {
@@ -1976,10 +1976,8 @@ pub struct FileInfo {
     pub login: Option<(String, String)>,
     /// Shown relative to the user profile, like IDM (`Downloads\Video\a.mp4`).
     pub save_as: String,
-    pub category: Category,
     pub description: String,
-    /// "Remember this path for … category"; starts as Options → Save to → "Change folder for
-    /// … category on last selected" says.
+    /// "Remember this path"; starts as Options → Save to says.
     pub remember: bool,
     url_text: String,
     /// The URL box holds no address MDM downloads: Start and Later wait.
@@ -1995,13 +1993,8 @@ pub struct FileInfo {
     /// The look's open answer, for the download to read instead of asking again (#28).
     kept: Option<mdm_engine::KeptAnswer>,
     edited: bool,
+    /// The download folder (Options → Save to).
     downloads: PathBuf,
-    /// Options → Save to folders per category (label, folder).
-    dirs: Vec<(String, String)>,
-    /// Options → Save to → one folder for every download (#1973): General's folder whatever
-    /// the category, and "Remember this path" is General's.
-    one_folder: bool,
-    category_open: bool,
     /// Browser request context for the download this dialog adds.
     pub context: mdm_ipc::Command,
     /// Start or Later held while the folder is looked at, and asked to be created when missing.
@@ -2019,8 +2012,6 @@ pub struct FileInfo {
     /// The folders downloads were saved to before, newest first (the Save As drop list).
     pub folders: Vec<String>,
     folders_open: bool,
-    /// "+" was clicked: the app opens the new-category window.
-    pub new_category: bool,
     /// The downloads waiting their turn behind this one (a browser selection's arrive one by
     /// one): Cancel asks whether they are cancelled too (#394). The app sets it each frame.
     pub waiting: usize,
@@ -2110,7 +2101,6 @@ impl FileInfo {
         request: crate::app::RequestParts,
         route: crate::debrid::Route,
         downloads: PathBuf,
-        dirs: Vec<(String, String)>,
         rt: &tokio::runtime::Handle,
         ctx: &egui::Context,
     ) -> Self {
@@ -2124,8 +2114,7 @@ impl FileInfo {
         let name = from_browser
             .clone()
             .unwrap_or_else(|| crate::model::browser_guess(&new.url, &context));
-        let category = Category::of(&name);
-        let folder = crate::model::category_folder(category, &downloads, &dirs);
+        let folder = downloads.clone();
         let mut place = SaveAsPlace::new(Some(ctx));
         let save_as = place.name_in(&folder, &name);
         let (probe, info) = match from_browser {
@@ -2157,7 +2146,6 @@ impl FileInfo {
             url: new.url,
             login: new.login,
             save_as,
-            category,
             description: String::new(),
             remember: false,
             probe,
@@ -2165,9 +2153,6 @@ impl FileInfo {
             kept: None,
             edited: false,
             downloads,
-            dirs,
-            one_folder: false,
-            category_open: false,
             context,
             asking: FolderGate::default(),
             typed: false,
@@ -2175,7 +2160,6 @@ impl FileInfo {
             early: None,
             folders: Vec::new(),
             folders_open: false,
-            new_category: false,
             waiting: 0,
             peers: Vec::new(),
             send_to: None,
@@ -2241,9 +2225,7 @@ impl FileInfo {
                 let from_browser = crate::debrid::browser_started(&self.context);
                 if !self.edited {
                     let name = mdm_engine::naming::file_name(None, &url);
-                    self.category = Category::of(&name);
-                    let dir = self.folder_of(self.category);
-                    self.save_as = self.place.name_in(&dir, &name);
+                    self.save_as = self.place.name_in(&self.downloads, &name);
                 }
                 // Another address: the browser's name, size and form are not its own, and on
                 // another site neither are its cookies and page (never sent there).
@@ -2319,14 +2301,13 @@ impl FileInfo {
         self.replace.clone().filter(|p| *p == self.dest())
     }
 
-    /// "Remember this path for … category": the category and the folder to keep for it.
-    pub fn remembered(&self) -> Option<(Category, String)> {
+    /// "Remember this path": the folder to keep as the download folder.
+    pub fn remembered(&self) -> Option<String> {
         self.remember.then(|| {
-            let dir = Path::new(&self.save_as)
+            Path::new(&self.save_as)
                 .parent()
                 .map(|d| d.display().to_string())
-                .unwrap_or_default();
-            (self.folder_category(), dir)
+                .unwrap_or_default()
         })
     }
 
@@ -2485,39 +2466,6 @@ impl FileInfo {
         self.place.own(dest);
     }
 
-    pub(crate) fn set_category(&mut self, c: Category) {
-        self.category = c;
-        let name = Path::new(&self.save_as)
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let folder = self.folder_of(c);
-        self.save_as = self.place.name_in(&folder, &name);
-        self.typed = false;
-    }
-
-    /// Options → Save to → one folder for every download (#1973): Save As starts in General's
-    /// folder, whatever the category.
-    pub fn with_one_folder(mut self, on: bool) -> Self {
-        if self.one_folder != on {
-            self.one_folder = on;
-            if !self.edited {
-                self.set_category(self.category);
-            }
-        }
-        self
-    }
-
-    /// The folder a download of `c` goes to (its category's, or General's with one folder).
-    fn folder_of(&self, c: Category) -> PathBuf {
-        crate::model::save_folder(c, self.one_folder, &self.downloads, &self.dirs)
-    }
-
-    /// The category whose folder Save As starts in and "Remember this path" changes.
-    fn folder_category(&self) -> Category {
-        crate::model::folder_category(self.category, self.one_folder)
-    }
-
     /// Whether Save As's folder is there, as looked at off the window's thread for the name it
     /// shows now (None: not known yet). A name MDM gave has its free numbered name by then.
     pub fn folder_found(&mut self) -> Option<bool> {
@@ -2611,9 +2559,7 @@ impl FileInfo {
                 pi
             });
             if let (Ok(pi), false) = (&res, self.edited) {
-                self.category = Category::of(&pi.file_name);
-                let dir = self.folder_of(self.category);
-                self.save_as = self.place.name_in(&dir, &pi.file_name);
+                self.save_as = self.place.name_in(&self.downloads, &pi.file_name);
             }
             if let Err(ProbeError::Cert(reason, info)) = &res {
                 self.cert_ask = Some((reason.clone(), info.clone()));
@@ -2678,27 +2624,6 @@ impl FileInfo {
                     }
                     if self.url_bad {
                         winui::error_frame(&p, url_rc);
-                    }
-
-                    // i18n: noun: label before the list of categories
-                    lay.category_label.draw(&p, o, crate::i18n::t("Category"));
-                    let cat_rect = lay.category.translate(v);
-                    let shown = self.category.shown();
-                    // Its icon, the Categories tree's (#2008).
-                    let icon = winui::ItemIcon::Shell(self.category.icon());
-                    let cat = winui::combo_icon(ui, cat_rect, &shown, Some(&icon), "category");
-                    if cat.clicked()
-                        || winui::combo_keys(ui, &cat)
-                        || winui::take_open_for_shot("category")
-                    {
-                        self.category_open = !self.category_open;
-                    }
-                    let category_was_open = self.category_open;
-                    // "+": a new category (the app's category window).
-                    let new_category = winui::small_button(ui, lay.new_category.translate(v), "+");
-                    winui::name(&new_category, crate::i18n::t("Add category"));
-                    if new_category.clicked() {
-                        self.new_category = true;
                     }
 
                     lay.save_label.draw(&p, o, crate::i18n::t("Save As"));
@@ -2789,24 +2714,19 @@ impl FileInfo {
                         self.set_saved(&path, replace);
                     }
 
-                    let caption = crate::i18n::fmt(
-                        crate::i18n::t("Remember this path for \"{category}\" category"),
-                        &[("category", &self.folder_category().shown())],
-                    );
+                    let caption = crate::i18n::t("Remember this path");
                     if let Some(group) = lay.group {
-                        let gap_end = o.x + 122.0 + winui::text_width(&p, &caption) + 5.0;
+                        let gap_end = o.x + 122.0 + winui::text_width(&p, caption) + 5.0;
                         winui::group_box(&p, group.translate(v), Some((o.x + 104.0, gap_end)));
                     }
-                    winui::checkbox(ui, o + lay.remember, &mut self.remember, &caption, true);
-                    let mut folder = format!(
-                        "{}\\",
-                        display_path(&self.folder_of(self.category)).trim_end_matches('\\')
-                    );
+                    winui::checkbox(ui, o + lay.remember, &mut self.remember, caption, true);
+                    let mut folder =
+                        format!("{}\\", display_path(&self.downloads).trim_end_matches('\\'));
                     let folder_rc = lay.folder.translate(v);
                     // Read-only, and not a password box: bool::default() for both flags.
                     let folder_resp =
                         winui::edit(ui, folder_rc, &mut folder, bool::default(), bool::default());
-                    winui::name(&folder_resp, crate::i18n::t("Category folder"));
+                    winui::name(&folder_resp, crate::i18n::t("Download folder"));
                     // Greyed as IDM shows it, and still copyable.
                     winui::copyable(ui, folder_rc, "remembered-folder", &folder, false);
 
@@ -3044,33 +2964,8 @@ impl FileInfo {
                         winui::copyable(ui, at, own("file-info-zip-pick"), &whole, true);
                     }
 
-                    // The categories in a list window of their own (the shared drop list: keys,
-                    // Escape, never cut off by this short window).
-                    if self.category_open {
-                        let all = Category::all();
-                        let labels: Vec<String> = all.iter().map(|c| c.shown()).collect();
-                        let icons: Vec<winui::ItemIcon> = all
-                            .iter()
-                            .map(|c| winui::ItemIcon::Shell(c.icon()))
-                            .collect();
-                        if let Some(i) = winui::drop_list_icons(
-                            ui,
-                            &own("file-info-category"),
-                            cat_rect,
-                            &labels,
-                            &icons,
-                            "",
-                            &mut self.category_open,
-                        ) && let Some(c) = all.get(i)
-                        {
-                            self.set_category(*c);
-                        }
-                    }
-
                     // Escape closes an open drop list first, then the dialog.
-                    let key = |k| {
-                        !folders_were_open && !category_was_open && ui.input(|i| i.key_pressed(k))
-                    };
+                    let key = |k| !folders_were_open && ui.input(|i| i.key_pressed(k));
                     if cancel.clicked() || key(egui::Key::Escape) {
                         Outcome::Closed
                     } else if blocked.is_some() {
@@ -3179,8 +3074,7 @@ impl FileInfo {
 
     /// Download File Info on a phone: the phone design's "Add a link" sheet, rising from the
     /// bottom. The address with Paste; the file's card (its type, name and size; the pencil
-    /// renames it in the system's Save dialog); Save to (its category's folder, a tap picks
-    /// another category); ZIP preview when it can be had; then Download later and MDM's green
+    /// renames it in the system's Save dialog); Save to (the download folder); ZIP preview when it can be had; then Download later and MDM's green
     /// Start download. A tap above the sheet or Back cancels, as Cancel does.
     fn phone_window(
         &mut self,
@@ -3272,7 +3166,7 @@ impl FileInfo {
                 // more (404). Check the address."), not the engine's.
                 let line = match &failed {
                     Some(why) => crate::app::phonesystem::plain_error(why),
-                    None => format!("{} · {}", size, self.category.shown()),
+                    None => size.to_string(),
                 };
                 let line_g = kit::layout(
                     ui,
@@ -3372,12 +3266,12 @@ impl FileInfo {
                 }
                 y += row_h;
 
-                // Save to: a row; a tap opens the categories as a dialog of radio rows.
+                // Save to: a row showing the folder.
                 let folder = self.dest().parent().map(display_path).unwrap_or_default();
                 let folder = crate::phonekit::shown_folder(&folder);
                 // i18n: the phone's Add a link sheet: where the file is saved
                 let save_to = crate::i18n::t("Save to");
-                let summary = format!("{} · {}", self.category.shown(), folder);
+                let summary = folder;
                 let mut save_ui =
                     ui.new_child(egui::UiBuilder::new().max_rect(at(0.0, y, width, 400.0)));
                 let row = kit::row(
@@ -3389,29 +3283,6 @@ impl FileInfo {
                         .trailing(kit::Trailing::Chevron),
                 );
                 y += row.rect.height();
-                if row.clicked() {
-                    self.category_open = true;
-                }
-                if self.category_open {
-                    let all = Category::all();
-                    let labels: Vec<String> = all.iter().map(|c| c.shown()).collect();
-                    let chosen = all.iter().position(|c| *c == self.category);
-                    let mut d = kit::Dialog::choice(save_to, labels, chosen);
-                    match kit::dialog(
-                        ui.ctx(),
-                        egui::Id::unique((own("file-info-category"), "phone")),
-                        &mut d,
-                    ) {
-                        kit::DialogOut::Open => {}
-                        kit::DialogOut::Chose(i) => {
-                            self.category_open = false;
-                            if let Some(c) = all.get(i) {
-                                self.set_category(*c);
-                            }
-                        }
-                        _ => self.category_open = false,
-                    }
-                }
                 let _ = full;
 
                 // A ZIP on a server that sends parts: its files to pick (#1775, Zip preview).
@@ -3515,8 +3386,7 @@ impl FileInfo {
                     )
                 });
                 let _ = v;
-                let category_was_open = self.category_open;
-                if !category_was_open && winui::escape_pressed(ui) {
+                if winui::escape_pressed(ui) {
                     Outcome::Closed
                 } else if blocked.is_some() {
                     Outcome::Open
@@ -3558,9 +3428,6 @@ struct FileInfoLayout {
     client: [f32; 2],
     url_label: LabelAt,
     url: egui::Rect,
-    category_label: LabelAt,
-    category: egui::Rect,
-    new_category: egui::Rect,
     save_label: LabelAt,
     save: egui::Rect,
     browse: egui::Rect,
@@ -3593,9 +3460,6 @@ impl FileInfoLayout {
             client: [570.0 + wide, 234.0 + dy],
             url_label: label(88.0, 18.0),
             url: r(o, 96.0, 5.0, 366.0, 23.0),
-            category_label: label(88.0, 46.0),
-            category: r(o, 96.0, 36.0, 174.0, 21.0),
-            new_category: r(o, 276.0, 35.0, 22.0, 21.0),
             save_label: label(88.0, 77.0),
             save: r(o, 96.0, 63.0, 335.0, 21.0),
             browse: r(o, 439.0, 64.0, 22.0, 21.0),
@@ -6208,7 +6072,7 @@ pub fn preview_torrent(file: PathBuf) {
 fn previewable_name(file: &Path) -> bool {
     file.file_name()
         .and_then(|n| n.to_str())
-        .is_some_and(crate::model::Category::playable)
+        .is_some_and(crate::model::playable)
 }
 
 /// A second name for the part file, the finished file's own (`<folder>\.mdm-preview\<name>`): the
@@ -6457,195 +6321,6 @@ impl Confirm {
                     Outcome::Closed
                 } else if yes || winui::enter_pressed(ui) {
                     Outcome::Done(())
-                } else {
-                    Outcome::Open
-                }
-            },
-        )
-    }
-}
-
-impl DeleteCategory {
-    /// On a phone: a sheet with the question, its two choices as radio rows (moving the
-    /// downloads to General chosen to begin with) and Delete in the error colour's place at its
-    /// bottom; Back or a tap above it cancels.
-    fn phone(&mut self, ctx: &egui::Context, text: &str) -> Outcome<bool> {
-        use crate::phonekit::{self as kit, Row, Trailing};
-        let to_general = crate::i18n::t("Move its downloads to General");
-        let off_list =
-            crate::i18n::t("Remove its downloads from the list (running ones move to General)");
-        let remove = self.remove;
-        let (picked, delete, closed) = kit::sheet_with_footer(
-            ctx,
-            egui::Id::unique("delete-category-phone"),
-            Some(crate::i18n::t("Delete category")),
-            |ui| {
-                ui.spacing_mut().item_spacing.y = 0.0;
-                let t = kit::tones();
-                let w = ui.available_width();
-                let g = kit::layout(
-                    ui,
-                    text,
-                    kit::Type::BodyMedium.font(),
-                    t.on_surface_variant,
-                    w - 2.0 * kit::dp::MARGIN,
-                    0,
-                );
-                let (r, _) =
-                    ui.allocate_exact_size(egui::vec2(w, g.size().y + 16.0), egui::Sense::hover());
-                kit::draw_from_start(ui, g, kit::start_x(r, kit::dp::MARGIN), r.min.y + 8.0);
-                let mut picked = None;
-                for (k, label) in [to_general, off_list].into_iter().enumerate() {
-                    let row = Row::new(label).trailing(Trailing::Radio(remove == (k == 1)));
-                    if kit::row(ui, egui::Id::unique(("delete-category-choice", k)), &row).clicked()
-                    {
-                        picked = Some(k == 1);
-                    }
-                }
-                picked
-            },
-            16.0 + 48.0 + 16.0,
-            |ui, foot| {
-                let b = egui::Rect::from_min_size(
-                    foot.min + egui::vec2(kit::dp::MARGIN, 16.0),
-                    egui::vec2(foot.width() - 2.0 * kit::dp::MARGIN, 48.0),
-                );
-                kit::button(
-                    ui,
-                    b,
-                    egui::Id::unique("delete-category-go"),
-                    crate::i18n::t("Delete"),
-                    kit::Style::Filled,
-                    true,
-                    false,
-                )
-                .clicked()
-            },
-        );
-        if let Some(r) = picked {
-            self.remove = r;
-        }
-        if closed {
-            return Outcome::Closed;
-        }
-        if delete {
-            kit::haptic();
-            return Outcome::Done(self.remove);
-        }
-        Outcome::Open
-    }
-}
-
-/// Delete category (#93): what happens to its downloads is asked each time. Moving them to
-/// General is the default; or they leave the list (a running one can't, so it moves). Files on
-/// disk stay either way.
-pub struct DeleteCategory {
-    pub category: crate::model::Category,
-    /// Remove its downloads from the list (else: move them to General).
-    remove: bool,
-}
-
-impl DeleteCategory {
-    pub fn new(category: crate::model::Category) -> Self {
-        DeleteCategory {
-            category,
-            remove: false,
-        }
-    }
-
-    /// Opened with the second choice made (`/show category-remove:<name>`, the checks').
-    pub fn removing(mut self) -> Self {
-        self.remove = true;
-        self
-    }
-
-    /// Done(remove): Delete was pressed; `remove` is the second choice.
-    pub fn show(&mut self, ctx: &egui::Context) -> Outcome<bool> {
-        let key = "delete-category";
-        let extra = grow_extra(ctx, key);
-        let text = crate::i18n::fmt(
-            crate::i18n::t("Delete the category \"{category}\"? Its files stay where they are."),
-            &[("category", &crate::i18n::isolate(&self.category.shown()))],
-        );
-        if crate::app::phone::active(ctx) {
-            return self.phone(ctx, &text);
-        }
-        question(
-            ctx,
-            key,
-            "Delete category",
-            [
-                500.0,
-                150.0 + extra + crate::app::phone::phone_buttons_extra(ctx, 1),
-            ],
-            false,
-            winui::LIGHT_BG(),
-            |ui, o| {
-                let p = ui.painter().clone();
-                let lines = winui::paragraph(
-                    &p,
-                    o.x + 11.0,
-                    o.y + 22.0,
-                    &text,
-                    winui::LIGHT_TEXT(),
-                    o.x + 489.0,
-                    13.0,
-                );
-                grow_to(ui.ctx(), key, lines, 2);
-                let o = o + vec2(0.0, extra);
-                // i18n: choice in Delete category: what happens to the category's downloads
-                let to_general = crate::i18n::mark("Move its downloads to General");
-                let off_list = crate::i18n::mark(
-                    // i18n: choice in Delete category: its downloads leave the list (not their files; running ones move to General)
-                    "Remove its downloads from the list (running ones move to General)",
-                );
-                let keep =
-                    winui::radio_light(ui, o + vec2(14.0, 52.0), !self.remove, to_general, true);
-                if keep.clicked() {
-                    self.remove = false;
-                }
-                let remove =
-                    winui::radio_light(ui, o + vec2(14.0, 75.0), self.remove, off_list, true);
-                if remove.clicked() {
-                    self.remove = true;
-                }
-                if let Some(i) = winui::radio_keys(ui, &[keep, remove]) {
-                    self.remove = i == 1;
-                }
-                // As wide as their labels in this language (#192).
-                let [delete_at, cancel_at] = winui::buttons_to_right(
-                    &p,
-                    488.0,
-                    8.0,
-                    &[("Delete", 73.0), ("Cancel", 73.0)],
-                    140.0,
-                )[..] else {
-                    unreachable!("two buttons")
-                };
-                // A phone: the two big across the page.
-                let (delete_r, cancel_r) = crate::app::phone::pair_or(
-                    ui.ctx(),
-                    o,
-                    118.0,
-                    500.0,
-                    r(o, delete_at.0, 118.0, delete_at.1, 21.0),
-                    r(o, cancel_at.0, 118.0, cancel_at.1, 21.0),
-                );
-                let delete = winui::button_light(
-                    ui,
-                    delete_r,
-                    // i18n: button: deletes the category
-                    "Delete",
-                    ButtonKind::Default,
-                    false,
-                )
-                .clicked();
-                let cancel = winui::button_light(ui, cancel_r, "Cancel", ButtonKind::Normal, false)
-                    .clicked();
-                if cancel || winui::escape_pressed(ui) {
-                    Outcome::Closed
-                } else if delete || winui::enter_pressed(ui) {
-                    Outcome::Done(self.remove)
                 } else {
                     Outcome::Open
                 }
@@ -8478,42 +8153,26 @@ mod tests {
             },
             Default::default(),
             downloads.to_owned(),
-            Vec::new(),
             rt.handle(),
             &egui::Context::default(),
         );
         (fi, rt)
     }
 
-    /// #1973: with one folder for every download, Download File Info starts Save As in
-    /// General's folder whatever the category, keeps it there when the category is changed,
-    /// names General in "Remember this path" and remembers the folder as General's. A folder
-    /// typed for this one download stays as typed.
+    /// Download File Info starts Save As in the download folder and remembers the folder
+    /// Save As holds; a folder typed for this one download stays as typed.
     #[test]
-    fn one_folder_starts_save_as_in_generals_folder() {
+    fn save_as_starts_in_the_download_folder() {
         let d = tempfile::tempdir().unwrap();
-        let (fi, _rt) = file_info(d.path(), "clip.mp4");
-        assert_eq!(fi.category, Category::Video);
-        assert_eq!(fi.dest().parent(), Some(d.path().join("Video").as_path()));
-
-        let (fi, _rt) = file_info(d.path(), "clip.mp4");
-        let mut fi = fi.with_one_folder(true);
-        assert_eq!(
-            fi.category,
-            Category::Video,
-            "its category still sorts the list"
-        );
-        assert_eq!(fi.dest(), d.path().join("clip.mp4"));
-        fi.set_category(Category::Music);
+        let (mut fi, _rt) = file_info(d.path(), "clip.mp4");
         assert_eq!(fi.dest(), d.path().join("clip.mp4"));
         fi.remember = true;
-        let kept = |fi: &FileInfo| fi.remembered().map(|(c, dir)| (c, resolve_path(&dir)));
-        assert_eq!(kept(&fi), Some((Category::General, d.path().to_owned())));
-        // Changed for this download only: Save As as typed.
+        let kept = |fi: &FileInfo| fi.remembered().map(|dir| resolve_path(&dir));
+        assert_eq!(kept(&fi), Some(d.path().to_owned()));
         let own = d.path().join("Talks").join("clip.mp4");
         fi.save_as = own.display().to_string();
         assert_eq!(fi.dest(), own);
-        assert_eq!(kept(&fi), Some((Category::General, d.path().join("Talks"))));
+        assert_eq!(kept(&fi), Some(d.path().join("Talks")));
     }
 
     /// #1088: a file the Save dialog asked "Replace?" about, answered Yes, is the one the
@@ -8669,8 +8328,8 @@ mod tests {
         assert!(matches!(out, Some(Outcome::Done(Start::Now))));
         assert_eq!(fi.replaces(), None);
 
-        // MDM's name (a category or folder chosen gives it again), the file there meanwhile.
-        fi.set_category(Category::General);
+        // MDM's name (a folder chosen gives it again), the file there meanwhile.
+        fi.typed = false;
         fi.save_as = display_path(&taken);
         let ctx = egui::Context::default();
         let out = fi.ask_replace(

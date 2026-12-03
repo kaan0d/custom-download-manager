@@ -3,7 +3,6 @@
 mod app;
 mod archtest;
 mod browsericons;
-mod categories;
 mod checksum;
 mod chrome;
 mod clipboard;

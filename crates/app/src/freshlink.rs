@@ -107,7 +107,6 @@ pub fn waiting_for(items: &[Item], offer: &Offer) -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::Category;
 
     fn url(s: &str) -> Url {
         Url::parse(s).unwrap()
@@ -120,12 +119,7 @@ mod tests {
 
     /// A download stopped at 90 % with its link expired, waiting for a new address.
     fn waiting(id: u64) -> Item {
-        let mut i = Item::new(
-            id,
-            url(OLD),
-            "/downloads/Lab.Archive.part1.rar".into(),
-            Category::Compressed,
-        );
+        let mut i = Item::new(id, url(OLD), "/downloads/Lab.Archive.part1.rar".into());
         i.size = Some(SIZE);
         i.downloaded = SIZE / 10 * 9;
         i.status = Status::Error;

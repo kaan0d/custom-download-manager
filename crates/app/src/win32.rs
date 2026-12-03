@@ -6103,12 +6103,7 @@ mod taskbar_tests {
             .enumerate()
         {
             let id = u64::from(std::process::id()) * 1000 + n as u64;
-            let mut item = Item::new(
-                id,
-                "https://example.com/a".parse().unwrap(),
-                name.into(),
-                crate::model::Category::General,
-            );
+            let mut item = Item::new(id, "https://example.com/a".parse().unwrap(), name.into());
             item.size = Some(100);
             item.downloaded = 25;
             item.status = Status::Downloading;

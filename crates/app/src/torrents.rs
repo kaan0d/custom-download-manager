@@ -362,7 +362,7 @@ pub fn preview_file(spec: &TorrentSpec) -> Option<PathBuf> {
         .filter(|(p, _)| {
             p.file_name()
                 .and_then(|n| n.to_str())
-                .is_some_and(crate::model::Category::playable)
+                .is_some_and(crate::model::playable)
         })
         .max_by_key(|(_, size)| *size)
         .map(|(p, _)| spec.folder.join(p))

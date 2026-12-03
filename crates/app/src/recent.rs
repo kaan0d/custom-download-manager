@@ -40,7 +40,6 @@ pub fn info(i: &Item, remote: bool, exists: Option<bool>) -> DownloadInfo {
         downloaded: i.downloaded,
         speed: if i.live.is_some() { i.rate() as u64 } else { 0 },
         added: i.added.clone(),
-        category: i.category.key().into_owned(),
         error: i.error.clone().filter(|_| i.status == Status::Error),
         left: i.seconds_left().map(|s| s.round().max(0.0) as u64),
         exists: exists.filter(|_| complete),
@@ -198,7 +197,6 @@ mod tests {
             7,
             "https://files.example.com/a".parse().unwrap(),
             PathBuf::from(format!("/tmp/{name}")),
-            crate::model::Category::General,
         )
     }
 

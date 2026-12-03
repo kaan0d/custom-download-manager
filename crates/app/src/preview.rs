@@ -1189,27 +1189,12 @@ mod tests {
     #[test]
     fn several_selected_add_up_their_sizes() {
         let url = url::Url::parse("https://example.com/a.zip").unwrap();
-        let mut a = Item::new(
-            1,
-            url.clone(),
-            PathBuf::from("a.zip"),
-            crate::model::Category::General,
-        );
+        let mut a = Item::new(1, url.clone(), PathBuf::from("a.zip"));
         a.size = Some(1000);
         a.status = Status::Complete;
-        let mut b = Item::new(
-            2,
-            url.clone(),
-            PathBuf::from("b.zip"),
-            crate::model::Category::General,
-        );
+        let mut b = Item::new(2, url.clone(), PathBuf::from("b.zip"));
         b.size = Some(24);
-        let c = Item::new(
-            3,
-            url,
-            PathBuf::from("c.zip"),
-            crate::model::Category::General,
-        );
+        let c = Item::new(3, url, PathBuf::from("c.zip"));
         let s = Summary::of([&a, &b, &c]);
         assert_eq!(
             s,

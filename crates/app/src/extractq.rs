@@ -1089,7 +1089,7 @@ impl PasswordDialog {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{Category, PackageTag};
+    use crate::model::PackageTag;
     use mdm_extract::VolumeKind;
 
     /// #1525: a program chosen in Options → Archives is 7-Zip's command line when it lists the
@@ -1133,7 +1133,6 @@ mod tests {
             id,
             format!("https://x.org/{name}").parse().unwrap(),
             PathBuf::from("dl").join(name),
-            Category::Compressed,
         );
         i.status = status;
         i.package = pkg.map(|id| PackageTag {

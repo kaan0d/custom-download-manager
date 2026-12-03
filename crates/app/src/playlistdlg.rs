@@ -29,8 +29,6 @@ pub struct PlaylistAdd {
     pub ext: &'static str,
     /// Where they go: Save to, then a folder named after the list.
     pub folder: PathBuf,
-    /// The category each is listed under: Music for a sound-only quality (#611), else Video.
-    pub category: crate::model::Category,
     pub start_now: bool,
     /// What the browser's request for the page carried, for each look-up.
     pub context: mdm_ipc::Command,
@@ -143,7 +141,7 @@ pub struct PlaylistView {
     pick: usize,
     /// The file type the chosen quality gives (each row shows its icon).
     ext: &'static str,
-    /// The chosen quality saves only the sound (#611: Save to is then the Music category's).
+    /// The chosen quality saves only the sound.
     sound: bool,
     error: Option<String>,
     confirm: Option<(Confirm, bool)>,
@@ -676,15 +674,13 @@ impl PlaylistView {
         }
     }
 
-    /// What Download adds: the ticked videos, the quality chosen, into Save to/<list title>,
-    /// listed under `category`.
+    /// What Download adds: the ticked videos, the quality chosen, into Save to/<list title>.
     pub fn add(
         &self,
         folder: &Path,
         merge: bool,
         start_now: bool,
         context: &mdm_ipc::Command,
-        category: crate::model::Category,
     ) -> PlaylistAdd {
         let picks = picks(merge);
         let pick = &picks[self.pick.min(picks.len() - 1)];
@@ -707,7 +703,6 @@ impl PlaylistView {
             selector,
             ext: pick.ext,
             folder: folder.join(mdm_engine::naming::sanitize(&self.title)),
-            category,
             start_now,
             context: context.clone(),
         }

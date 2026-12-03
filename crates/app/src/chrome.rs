@@ -3614,9 +3614,9 @@ mod tests {
         let mut sizes = None;
         let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
             let icon = |i: &usize| {
-                (*i == 1).then_some(crate::winui::ItemIcon::Shell(super::IconKey::Silk(
-                    "folder",
-                )))
+                (*i == 1).then_some(crate::winui::ItemIcon::Browser(
+                    crate::browsericons::Browser::Chrome,
+                ))
             };
             assert!(super::has_icons(&entries, &icon));
             assert!(!super::has_icons(&entries, &|_| None));

@@ -185,7 +185,6 @@ function render() {
   if (d.free != null) parts.push(F('{size} free', { size: size(d.free) }));
   $('summary').textContent = parts.join(' · ');
 
-  fillSelect($('category'), [['', T('Automatic (by file type)')]].concat(d.categories.map((c) => [c.key, T(c.name)])));
   fillSelect($('when'), [['', T('Start now')]].concat(d.queues.map((q) => [q.name, F('Wait in {queue}', { queue: T(q.name) })])));
 
   const chips = $('queues');
@@ -318,7 +317,6 @@ document.querySelector('label.file').addEventListener('keydown', (ev) => {
 
 $('add').addEventListener('submit', async (ev) => {
   ev.preventDefault();
-  const category = $('category').value;
   const queue = $('when').value;
   const start = queue === '';
   const url = $('url').value.trim();
@@ -328,10 +326,10 @@ $('add').addEventListener('submit', async (ev) => {
   try {
     let j;
     if (chosenFile) {
-      const q = new URLSearchParams({ category, queue, start: String(start) });
+      const q = new URLSearchParams({ queue, start: String(start) });
       j = await api('torrent?' + q, { body: await chosenFile.arrayBuffer(), headers: { 'Content-Type': 'application/x-bittorrent' } });
     } else {
-      j = await api('add', { json: { url, category, queue, start } });
+      j = await api('add', { json: { url, queue, start } });
     }
     toast(j && j.pending ? T('Added. MDM is reading the torrent: it joins the list in a moment.') : T('Added.'));
     $('url').value = '';

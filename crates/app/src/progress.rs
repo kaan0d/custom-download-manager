@@ -3067,7 +3067,6 @@ mod tests {
             7,
             "https://example.com/a".parse().unwrap(),
             std::path::PathBuf::from("a"),
-            crate::model::Category::General,
         );
         item.size = Some(100);
         item.downloaded = 25;
@@ -3163,7 +3162,6 @@ mod tests {
             7,
             "https://example.com/unknown".parse().unwrap(),
             std::path::PathBuf::from("/tmp/unknown"),
-            crate::model::Category::General,
         );
         item.rename_on_complete = Some("ArchivePack".into());
 
