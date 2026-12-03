@@ -625,7 +625,7 @@ mod tests {
         let now = at(2026, 11, 6, 12, 0, 0);
         let q = |name: &str, s: Schedule| Queue {
             schedule: s,
-            ..Queue::new(name, false)
+            ..Queue::new(name)
         };
         let mut off = daily((13, 0, 0));
         off.wake = false;
@@ -874,7 +874,7 @@ mod tests {
     /// (#939). A queue without the option, or nothing running, lets it sleep.
     #[test]
     fn downloads_keep_the_computer_awake() {
-        let mut queues = vec![Queue::new(QUEUE, false), Queue::new(QUEUE, false)];
+        let mut queues = vec![Queue::new(QUEUE), Queue::new(QUEUE)];
         assert_eq!(why_awake(&queues, false), None);
         assert_eq!(why_awake(&queues, true), Some(Awake::Downloads));
         queues[1].running = true;

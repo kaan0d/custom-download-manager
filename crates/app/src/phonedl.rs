@@ -68,7 +68,6 @@ impl App {
             || self.phone_pick_sub.is_some()
             || self.phone_sort.is_some()
             || self.phone_folder_ask.is_some()
-            || self.phone_new_queue.is_some()
             || self.notice.is_some()
             || self.confirm_delete.is_some()
             || self.duplicate.is_some()
@@ -213,49 +212,6 @@ impl App {
         self.dirty = true;
     }
 
-    /// Add to queue → Create new queue: its name asked; once given, the queue is made, the
-    /// downloads join it and selection mode ends (a snackbar says so).
-    fn phone_new_queue_dialog(&mut self, ctx: &egui::Context) {
-        let Some((mut d, ids)) = self.phone_new_queue.take() else {
-            return;
-        };
-        match kit::dialog_back(ctx, egui::Id::unique("phone-new-queue-for"), &mut d) {
-            kit::DialogOut::Open => self.phone_new_queue = Some((d, ids)),
-            kit::DialogOut::Text(text) => {
-                let text = text.trim().to_owned();
-                if text.is_empty() {
-                    d.set_error(Some(crate::i18n::t("Type a name").to_owned()));
-                    self.phone_new_queue = Some((d, ids));
-                } else if self.queue_name_taken(&text) {
-                    d.set_error(Some(
-                        crate::i18n::t("Another queue has this name").to_owned(),
-                    ));
-                    self.phone_new_queue = Some((d, ids));
-                } else {
-                    self.edit_queues(|qs| {
-                        qs.push(crate::queue::Queue::new(&text, false));
-                    });
-                    if let Some(q) = self.queues.iter().position(|q| q.name == text) {
-                        self.selection.set_many(&ids);
-                        self.run(Cmd::AddToQueue(q), None, ctx);
-                    }
-                    // Out of selection mode: nothing stays picked.
-                    self.selection.set_many(&[]);
-                    self.phone_snack = Some(kit::Snack::new(
-                        crate::i18n::fmt(
-                            // i18n: the phone's message after downloads were put in a new queue; {queue} = its name
-                            crate::i18n::t("Added to {queue}"),
-                            &[("queue", &crate::i18n::isolate(&text))],
-                        ),
-                        None,
-                        Vec::new(),
-                    ));
-                }
-            }
-            _ => {}
-        }
-    }
-
     /// The snackbar's Undo for a delete: the downloads come back as they were.
     pub(crate) fn phone_restore(&mut self) {
         self.phone_trash = None;
@@ -274,7 +230,6 @@ impl App {
         {
             self.phone_folder_ask = None;
         }
-        self.phone_new_queue_dialog(ctx);
         self.phone_more_sheet(ctx);
         self.phone_pick_more_sheet(ctx);
         if let Some(d) = &mut self.phone_sort {
@@ -531,15 +486,10 @@ impl App {
                         // Add to queue: the queues it is in come first, ticked (they aren't
                         // offered again, minor 26).
                         // Add to queue: every queue, in order, the one it is in ticked; one it
-                        // can't join says why (a finished file goes only to a synchronization
-                        // queue), then Create new queue (minor 26).
-                        let queue_menu = children.iter().any(|c| {
-                            matches!(
-                                c,
-                                MenuEntry::Item(_, Cmd::AddToQueue(_), ..)
-                                    | MenuEntry::Item(_, Cmd::NewQueue, ..)
-                            )
-                        });
+                        // can't join says why (minor 26).
+                        let queue_menu = children
+                            .iter()
+                            .any(|c| matches!(c, MenuEntry::Item(_, Cmd::AddToQueue(_), ..)));
                         let mut labels: Vec<String> = Vec::new();
                         let mut cmds: Vec<Cmd> = Vec::new();
                         let mut chosen = None;

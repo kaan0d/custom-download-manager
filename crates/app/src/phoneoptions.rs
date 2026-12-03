@@ -1461,8 +1461,7 @@ impl App {
     }
 }
 
-impl App {
-}
+impl App {}
 
 /// A site rule being made or changed on a phone (Connection → Site rules → a rule): its row in
 /// the rules' list (None: a new one), its site as typed, and its fields (the desktop's

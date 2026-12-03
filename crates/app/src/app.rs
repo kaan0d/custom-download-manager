@@ -509,8 +509,6 @@ enum Cmd {
     DeleteCategory(Category),
     EditQueue(usize),
     ScheduleQueue(usize),
-    DeleteQueue(usize),
-    NewQueue,
     /// Categories right-click → Browse: open the category's folder.
     Browse(Category),
     /// List right-click → On Double click → Open (true) / Properties.
@@ -997,8 +995,7 @@ fn deferred_rename_disabled_reason_with(
         ));
     }
     if crate::deferred_rename::is_folder_target(item) {
-        if is_protected_or_shared_folder_with(item.id, &item.dest, downloads, settings, items)
-        {
+        if is_protected_or_shared_folder_with(item.id, &item.dest, downloads, settings, items) {
             // i18n: tooltip on the disabled Rename box when the folder holds another download or is a save/category folder
             return Some(crate::i18n::mark(
                 "This folder is shared with another download or save folder",
@@ -1141,7 +1138,7 @@ impl RenameCheck {
         desired: &str,
         downloads: &std::path::Path,
         settings: &Settings,
-            items: &[Item],
+        items: &[Item],
     ) -> RenameCheck {
         let is_dir = crate::deferred_rename::is_folder_target(item);
         let disabled = deferred_rename_disabled_reason_with(item, downloads, settings, items);
@@ -1571,11 +1568,6 @@ pub struct App {
     tray_panel_closed: Option<Instant>,
     /// Links and files dropped on the main window.
     drops: crate::droptarget::Drops,
-    /// The queue selection panel after Download Later / a batch: the downloads waiting for it.
-    queue_pick: Option<(Vec<u64>, dialogs::QueuePick)>,
-    /// Downloads that started behind Download File Info and were sent to Download later: they
-    /// stop once the queue selection panel picks a queue, and run on if it is cancelled (#2203).
-    queue_pick_stops: Vec<u64>,
     /// When `follow_assistive_technology` last asked (#131).
     assistive_checked: Option<Instant>,
     /// Archives extracted when their download completes (#37).
@@ -1641,9 +1633,6 @@ pub struct App {
     phone_sort: Option<crate::phonekit::Dialog>,
     /// Create folder, opened by `/show create-folder` (its check and screenshots).
     phone_folder_ask: Option<dialogs::CreateFolder>,
-    /// Add to queue → Create new queue on a phone: its name's dialog, and the downloads the new
-    /// queue takes once named.
-    phone_new_queue: Option<(crate::phonekit::Dialog, Vec<u64>)>,
     /// Right-click → Torrent → Add trackers… (#39).
     add_trackers: Option<crate::torrentdlg::AddTrackers>,
     torrent_files: Option<crate::torrentfiles::TorrentFiles>,
@@ -1793,8 +1782,6 @@ pub struct App {
     confirm_delete: Option<dialogs::ConfirmDelete>,
     /// The Columns dialog (header right-click).
     columns_dialog: Option<dialogs::Columns>,
-    /// Queue right-click → Delete, asking first: the queue and the question.
-    confirm_queue_delete: Option<(usize, dialogs::Confirm)>,
     /// Redownload, asking first: the download and the question.
     confirm_redownload: Option<(u64, dialogs::Confirm)>,
     /// A duplicate address asking what to do: the download already there, what was being added.
@@ -2094,25 +2081,8 @@ fn menu_needs_window(cmd: &ipc::Command, headless: bool) -> bool {
 enum VideoGoes {
     /// Downloading now, its progress window up.
     Start,
-    /// Into the queue the selection panel asks for (Options → Downloads).
-    AskQueue,
-    /// Into the main queue, nothing asked.
+    /// Into the queue, nothing asked.
     MainQueue,
-}
-
-/// Where a video added goes: Download Now (`start_now`) starts it; Later asks which queue when
-/// Options say so (`queue_panel`). A choice made in the browser's quality menu (`from_menu`,
-/// with Options' "only add to the queue") asks nothing in MDM's window, which the browser's
-/// choice doesn't open: it goes into the main queue, as the browser's own downloads do then
-/// (`open_url`'s silent path). Never in no queue at all, which a cancelled panel would leave it.
-fn video_goes(start_now: bool, from_menu: bool, queue_panel: bool) -> VideoGoes {
-    if start_now {
-        VideoGoes::Start
-    } else if queue_panel && !from_menu {
-        VideoGoes::AskQueue
-    } else {
-        VideoGoes::MainQueue
-    }
 }
 
 /// A download's cookie jar holding the browser's cookies the extension handed over with it
@@ -2403,13 +2373,12 @@ impl App {
             crate::torrents::state_dir().and_then(|d| settings.torrent_config(d)),
         );
         let mut queues = loaded.queues;
-        if queues.len() < 2 {
+        // One queue: the first kept, the others' downloads stay in the list.
+        queues.truncate(1);
+        if queues.is_empty() {
             // The built-in queues' names are saved in English and translated where shown
             // (`t(&queue.name)`; a name the user typed is not in the catalog and stays).
-            queues = vec![
-                Queue::new(crate::i18n::mark("Main download queue"), false),
-                Queue::new(crate::i18n::mark("Synchronization queue"), true),
-            ];
+            queues = vec![Queue::new(crate::i18n::mark("Main download queue"))];
         }
         for q in &mut queues {
             q.running = q.schedule.start_on_startup;
@@ -2540,8 +2509,6 @@ impl App {
             gone_known: None,
             state_reads: Default::default(),
             video_places: crate::videoplace::VideoPlaces::new(std::sync::Arc::new(video_place)),
-            queue_pick: None,
-            queue_pick_stops: Vec::new(),
             drop_target: None,
             tray_panel: None,
             tray_panel_closed: None,
@@ -2567,7 +2534,6 @@ impl App {
             phone_pick_sub: None,
             phone_sort: None,
             phone_folder_ask: None,
-            phone_new_queue: None,
             add_trackers: None,
             torrent_files: None,
             torrent_resync: HashMap::new(),
@@ -2640,7 +2606,6 @@ impl App {
             headless: false,
             confirm_delete: None,
             columns_dialog: None,
-            confirm_queue_delete: None,
             confirm_redownload: None,
             duplicate: None,
             duplicates_waiting: Default::default(),
@@ -3140,7 +3105,7 @@ impl App {
             self.start(id, true);
         } else {
             // "Download Later": the main download queue (IDM's default), or the one picked.
-            self.queue_later(vec![id], self.settings.queue_panel_later);
+            self.queue_later(vec![id]);
         }
         self.dirty = true;
     }
@@ -3190,7 +3155,7 @@ impl App {
         if matches!(start, Start::Now) {
             self.start(id, true);
         } else {
-            self.queue_later(vec![id], self.settings.queue_panel_later);
+            self.queue_later(vec![id]);
         }
         self.dirty = true;
     }
@@ -3286,16 +3251,12 @@ impl App {
                 self.progress
                     .push(Progress::new(id, self.settings.show_complete));
             }
-        } else if self.settings.queue_panel_later && self.queue_pick.is_none() {
-            // Later, with the queue selection panel: it stops once a queue is picked; Cancel
-            // there leaves it running as it was (#2203).
-            self.queue_pick_stops.push(id);
         } else {
             // Later: paused, its data kept for the queue to resume.
             self.stop(id);
         }
         if !now {
-            self.queue_later(vec![id], self.settings.queue_panel_later);
+            self.queue_later(vec![id]);
         }
         self.dirty = true;
     }
@@ -3350,39 +3311,26 @@ impl App {
         }
     }
 
-    /// Downloads added with Later (or by a batch): into the main queue, or the queue chosen in
-    /// the selection panel when `ask` (Options → Downloads).
-    fn queue_later(&mut self, ids: Vec<u64>, ask: bool) {
+    /// Downloads added with Later: into the queue.
+    fn queue_later(&mut self, ids: Vec<u64>) {
         if ids.is_empty() {
             return;
         }
-        // A phone with queues of the person's own: which one is asked (a sheet), as the queue
-        // a download waits in is the point of Download later there.
-        let ask = ask || (cfg!(target_os = "android") && self.queues.len() > 2);
-        if ask && self.queue_pick.is_none() {
-            let queues = self
-                .queues
-                .iter()
-                .map(|q| (q.name.clone(), q.sync))
-                .collect();
-            self.queue_pick = Some((ids, dialogs::QueuePick::new(queues)));
-        } else {
-            self.queues[0].items.extend(ids);
-            // The phone says where it went (the Queues tab has it).
-            if cfg!(target_os = "android") {
-                self.phone_snack = Some(crate::phonekit::Snack::new(
-                    crate::i18n::fmt(
-                        // i18n: the phone's message after Download later: the queue the download waits in
-                        crate::i18n::t("Waiting in {queue}"),
-                        &[(
-                            "queue",
-                            &crate::i18n::isolate(crate::i18n::t(&self.queues[0].name)),
-                        )],
-                    ),
-                    None,
-                    Vec::new(),
-                ));
-            }
+        self.queues[0].items.extend(ids);
+        // The phone says where it went (the Queues tab has it).
+        if cfg!(target_os = "android") {
+            self.phone_snack = Some(crate::phonekit::Snack::new(
+                crate::i18n::fmt(
+                    // i18n: the phone's message after Download later: the queue the download waits in
+                    crate::i18n::t("Waiting in {queue}"),
+                    &[(
+                        "queue",
+                        &crate::i18n::isolate(crate::i18n::t(&self.queues[0].name)),
+                    )],
+                ),
+                None,
+                Vec::new(),
+            ));
         }
         self.dirty = true;
     }
@@ -3972,11 +3920,6 @@ impl App {
             }
             // Add torrent with its magnet box empty, as the toolbar's Add magnet link opens it.
             "add-magnet" => self.run(Cmd::AddMagnet, None, ctx),
-            // Off-screen test copies: Download later's queue selection panel for the first
-            // download, as Download Later opens it when Options asks for it (#2008's shots).
-            "queue-pick" if crate::offscreen() && first.is_some() => {
-                self.queue_later(first.into_iter().collect(), true);
-            }
             // Off-screen test copies: Downloads complete's summary of the list's finished and
             // failed downloads, as a batch's group shows it (#2008's shots of its failed lines).
             // A download's windows on the phone (agent B's screenshots and checks).
@@ -6164,10 +6107,7 @@ impl App {
                 }
             };
             #[cfg(target_os = "macos")]
-            if matches!(
-                cmd,
-                Cmd::AddUrl | Cmd::Options | Cmd::Scheduler
-            ) {
+            if matches!(cmd, Cmd::AddUrl | Cmd::Options | Cmd::Scheduler) {
                 crate::unix::macos_unhide_app();
                 ctx.request_ui_pass(egui::ViewportId::ROOT);
             }
@@ -6984,10 +6924,7 @@ impl App {
             item.place_copy(),
             self.items.iter().map(Item::place_copy).collect::<Vec<_>>(),
         );
-        let (downloads, settings) = (
-            self.downloads.clone(),
-            self.settings.clone(),
-        );
+        let (downloads, settings) = (self.downloads.clone(), self.settings.clone());
         let (tx, rx) = std::sync::mpsc::channel();
         let (asked, repaint) = (desired.clone(), self.ui_ctx.clone());
         crate::launch::spawn("rename check", move || {
@@ -7344,9 +7281,8 @@ impl App {
     }
 
     /// Download video from a page → Download Now / Later; or the browser's quality menu's
-    /// choice (`from_menu`), which never asks for a queue ([`video_goes`]). Through the
-    /// duplicate check first ([`Self::add_video_checked`]).
-    fn add_video(&mut self, add: crate::videodlg::VideoAdd, from_menu: bool) {
+    /// choice. Through the duplicate check first ([`Self::add_video_checked`]).
+    fn add_video(&mut self, add: crate::videodlg::VideoAdd, _from_menu: bool) {
         let folder = add
             .dest
             .parent()
@@ -7373,7 +7309,11 @@ impl App {
             add.context,
             crate::i18n::mark("from a page (yt-dlp)"),
         );
-        let goes = video_goes(add.start_now, from_menu, self.settings.queue_panel_later);
+        let goes = if add.start_now {
+            VideoGoes::Start
+        } else {
+            VideoGoes::MainQueue
+        };
         if let Some(item) = self.item(id) {
             item.video = Some(model::VideoSpec {
                 selector: add.selector,
@@ -7395,8 +7335,7 @@ impl App {
         self.selection.set(id);
         match goes {
             VideoGoes::Start => self.start(id, true),
-            VideoGoes::AskQueue => self.queue_later(vec![id], true),
-            VideoGoes::MainQueue => self.queue_later(vec![id], false),
+            VideoGoes::MainQueue => self.queue_later(vec![id]),
         }
         // On a phone, a word that it went (Download video's page closes on it).
         if phone::active(&self.ui_ctx) {
@@ -7548,7 +7487,7 @@ impl App {
             self.queues[0].items.extend(ids.iter().copied());
             self.start_queue(0);
         } else {
-            self.queue_later(ids.clone(), self.settings.queue_panel_later);
+            self.queue_later(ids.clone());
         }
         self.dirty = true;
         eprintln!(
@@ -7717,7 +7656,7 @@ impl App {
         if add.start_now {
             self.start(id, true);
         } else {
-            self.queue_later(vec![id], self.settings.queue_panel_later);
+            self.queue_later(vec![id]);
         }
         self.dirty = true;
     }
@@ -8034,7 +7973,7 @@ impl App {
         if start_now {
             self.start(id, true);
         } else {
-            self.queue_later(vec![id], self.settings.queue_panel_later);
+            self.queue_later(vec![id]);
         }
         self.dirty = true;
     }
@@ -8346,7 +8285,7 @@ impl App {
         } else if let Some(q) = add.queue.filter(|q| *q < self.queues.len()) {
             self.queues[q].items.push(id);
         } else {
-            self.queue_later(vec![id], self.settings.queue_panel_later);
+            self.queue_later(vec![id]);
         }
         self.dirty = true;
         Some(id)
@@ -9987,8 +9926,8 @@ impl App {
                     })
                     .collect();
                 for id in many {
-                    // Finished files go only to synchronization queues.
-                    if done.contains(&id) && !self.queues[q].sync {
+                    // Finished files stay out of the queue.
+                    if done.contains(&id) {
                         continue;
                     }
                     for (k, other) in self.queues.iter_mut().enumerate() {
@@ -10443,25 +10382,6 @@ impl App {
                     phonesystem::SystemPage::Queue(phonesystem::QueuePage::new(&name)),
                 )));
             }
-            // On a phone, for downloads (Add to queue → Create new queue): the new queue's name,
-            // then it takes them, where the person is (no jump to the Queues tab).
-            Cmd::NewQueue if phone::active(ctx) && !self.targets(target).is_empty() => {
-                let name = self.free_queue_name();
-                self.phone_new_queue = Some((
-                    crate::phonekit::Dialog::text(
-                        crate::i18n::t("New queue"),
-                        crate::i18n::t("Name"),
-                        &name,
-                        false,
-                        None,
-                    ),
-                    self.targets(target),
-                ));
-            }
-            Cmd::NewQueue if phone::active(ctx) => {
-                self.phone_pages.clear();
-                phone::set_tab(ctx, phone::Tab::Queues);
-            }
             Cmd::Scheduler => {
                 if self.scheduler.is_none() {
                     self.scheduler = Some(crate::scheduler::Scheduler::new(
@@ -10472,15 +10392,14 @@ impl App {
                     dialogs::raise(ctx, dialogs::dialog_viewport("scheduler"));
                 }
             }
-            Cmd::EditQueue(_) | Cmd::ScheduleQueue(_) | Cmd::NewQueue => {
+            Cmd::EditQueue(_) | Cmd::ScheduleQueue(_) => {
                 let s = self.scheduler.get_or_insert_with(|| {
                     crate::scheduler::Scheduler::new(&self.queues, &self.settings)
                 });
                 match cmd {
                     // Edit queue: its files; Schedule: when it runs.
                     Cmd::EditQueue(q) => s.show_queue(q, true),
-                    Cmd::ScheduleQueue(q) => s.show_queue(q, false),
-                    _ => s.new_queue(),
+                    _ => s.show_queue(0, false),
                 }
             }
             // A dialog already open (half filled in) stays.
@@ -10525,23 +10444,6 @@ impl App {
                     self.move_many(many);
                 } else if let Some(id) = target {
                     self.move_rename(id);
-                }
-            }
-            Cmd::DeleteQueue(q) => {
-                if q >= 2 && q < self.queues.len() {
-                    let name = self.queues[q].name.clone();
-                    self.confirm_queue_delete = Some((
-                        q,
-                        dialogs::Confirm::new(
-                            crate::i18n::mark("Delete queue"),
-                            crate::i18n::fmt(
-                                crate::i18n::t(
-                                    "Delete the queue \"{queue}\"? Its downloads stay in the list.",
-                                ),
-                                &[("queue", &name)],
-                            ),
-                        ),
-                    ));
                 }
             }
             Cmd::Arrange(col) => self.list.sort = col.map(|c| (c, true)),
@@ -10680,8 +10582,8 @@ impl App {
                 // Its archive, when it is to be extracted and its last volume is in (#37).
                 self.extracts.finished(*id, &self.items, &self.settings);
             }
-            // Finished files leave download queues (synchronization queues keep them).
-            for q in self.queues.iter_mut().filter(|q| !q.sync) {
+            // Finished files leave the queue.
+            for q in self.queues.iter_mut() {
                 q.items.retain(|x| x != id);
             }
         }
@@ -11906,12 +11808,12 @@ impl App {
             .queues
             .iter()
             .any(|q| chosen.iter().any(|i| q.items.contains(&i.id)));
-        // The other queues they can go to; finished files only to synchronization queues.
+        // The queue they can go to, when not in it already; finished files stay out.
         let targets: Vec<MenuEntry<Cmd>> = self
             .queues
             .iter()
             .enumerate()
-            .filter(|(_, q)| !queue_of(q) && (!all_done || q.sync))
+            .filter(|(_, q)| !queue_of(q) && !all_done)
             .map(|(q, queue)| {
                 I(
                     crate::chrome::label(&crate::i18n::t(&queue.name).replace('&', "&&")),
@@ -11920,7 +11822,6 @@ impl App {
                     false,
                 )
             })
-            .chain([I("Create new queue", Cmd::NewQueue, true, false)])
             .collect();
         let open = self.settings.double_click_open;
         // Several selected: enabled when one of them can go; the others are said to stay (#333).
@@ -12154,16 +12055,6 @@ impl App {
                 // i18n: command: opens this queue's schedule (when it starts and stops)
                 None => off("Schedule"),
             },
-            Sep,
-            // The two built-in queues cannot be deleted.
-            match queue {
-                // i18n: verb: deletes the queue
-                Some(q) if q >= 2 => I("Delete", Cmd::DeleteQueue(q), !running, false),
-                // i18n: verb: deletes the queue
-                _ => off("Delete"),
-            },
-            Sep,
-            I("Create new queue", Cmd::NewQueue, true, false),
         ]
     }
 
@@ -12263,7 +12154,7 @@ impl App {
                         expander: None,
                         selected: view == Some(cur),
                         icon: stack.clone(),
-                        badge: queue.sync.then_some("tick"),
+                        badge: None,
                         count: None,
                     },
                     view,
@@ -14021,24 +13912,6 @@ impl App {
         }
     }
 
-    /// Delete a queue of the user's (not the two built-in ones); its downloads stay in the list.
-    fn delete_queue(&mut self, q: usize) {
-        if q < 2 || q >= self.queues.len() {
-            return;
-        }
-        if self.queues[q].running {
-            self.stop_queue(q);
-        }
-        self.queues.remove(q);
-        // The tree's selection follows the queues after it, and leaves the deleted one.
-        self.view = match self.view {
-            View::Queue(v) if v == q => View::All,
-            View::Queue(v) if v > q => View::Queue(v - 1),
-            v => v,
-        };
-        self.dirty = true;
-    }
-
     /// Options, opened from elsewhere, comes to the front once shown.
     fn raise_options_when_shown(&mut self, ctx: &egui::Context) {
         if self.options.is_some() {
@@ -14298,66 +14171,6 @@ impl App {
                 }
             }
         }
-        if let Some((_, d)) = &mut self.queue_pick {
-            match d.show(ctx) {
-                Outcome::Open => {}
-                // Cancel: the downloads stay in the list, in no queue; one that started behind
-                // Download File Info runs on (#2203).
-                // A phone: Back (or a tap beside the sheet) cancels the add altogether: the
-                // downloads it was asked for go, with what one that started behind it received
-                // (recheck M4: a row was left waiting in no queue).
-                Outcome::Closed if phone::active(ctx) => {
-                    for id in std::mem::take(&mut self.queue_pick_stops) {
-                        self.stop(id);
-                    }
-                    if let Some((ids, _)) = self.queue_pick.take() {
-                        let idle: Vec<u64> = ids
-                            .into_iter()
-                            .filter(|id| self.items.iter().any(|i| i.id == *id && i.live.is_none()))
-                            .collect();
-                        self.remove_downloads(&idle, true);
-                        self.dirty = true;
-                    }
-                }
-                Outcome::Closed => {
-                    self.queue_pick = None;
-                    self.queue_pick_stops.clear();
-                }
-                Outcome::Done((q, start)) => {
-                    // Download later, now that a queue is picked: what started behind Download
-                    // File Info stops, its data kept for the queue to resume.
-                    for id in std::mem::take(&mut self.queue_pick_stops) {
-                        self.stop(id);
-                    }
-                    if let Some((ids, _)) = self.queue_pick.take()
-                        && q < self.queues.len()
-                    {
-                        for id in ids {
-                            if !self.queues[q].items.contains(&id) {
-                                self.queues[q].items.push(id);
-                            }
-                        }
-                        if start {
-                            self.start_queue(q);
-                        }
-                        if phone::active(ctx) {
-                            self.phone_snack = Some(crate::phonekit::Snack::new(
-                                crate::i18n::fmt(
-                                    crate::i18n::t("Waiting in {queue}"),
-                                    &[(
-                                        "queue",
-                                        &crate::i18n::isolate(crate::i18n::t(&self.queues[q].name)),
-                                    )],
-                                ),
-                                None,
-                                Vec::new(),
-                            ));
-                        }
-                        self.dirty = true;
-                    }
-                }
-            }
-        }
         // These four follow a finished download by themselves: they wait during a full-screen
         // app (#1773).
         if self.extracts.needs_7zip.is_some()
@@ -14468,17 +14281,6 @@ impl App {
                     let id = *id;
                     self.confirm_redownload = None;
                     self.redownload(id);
-                }
-            }
-        }
-        if let Some((q, d)) = &mut self.confirm_queue_delete {
-            match d.show(ctx) {
-                Outcome::Open => {}
-                Outcome::Closed => self.confirm_queue_delete = None,
-                Outcome::Done(()) => {
-                    let q = *q;
-                    self.confirm_queue_delete = None;
-                    self.delete_queue(q);
                 }
             }
         }
@@ -15157,10 +14959,7 @@ impl App {
                             item.place_copy(),
                             self.items.iter().map(Item::place_copy).collect::<Vec<_>>(),
                         );
-                        let (downloads, settings) = (
-                            self.downloads.clone(),
-                            self.settings.clone(),
-                        );
+                        let (downloads, settings) = (self.downloads.clone(), self.settings.clone());
                         let _ = asked.get(
                             &rename_stamp,
                             Duration::MAX,
@@ -16634,26 +16433,6 @@ mod referrer_tests {
 }
 
 #[cfg(test)]
-mod video_goes_tests {
-    use super::{VideoGoes, video_goes};
-
-    /// The browser's quality menu queues a choice (Options: only add to the queue) in the main
-    /// queue, never through the queue panel, which would open in MDM's window and, cancelled,
-    /// leave it in no queue; the Download video window's Later still asks when Options say so.
-    #[test]
-    fn a_choice_from_the_browser_is_queued_without_asking() {
-        // The quality menu.
-        assert_eq!(video_goes(false, true, true), VideoGoes::MainQueue);
-        assert_eq!(video_goes(false, true, false), VideoGoes::MainQueue);
-        assert_eq!(video_goes(true, true, true), VideoGoes::Start);
-        // The Download video window, as before.
-        assert_eq!(video_goes(false, false, true), VideoGoes::AskQueue);
-        assert_eq!(video_goes(false, false, false), VideoGoes::MainQueue);
-        assert_eq!(video_goes(true, false, true), VideoGoes::Start);
-    }
-}
-
-#[cfg(test)]
 mod duplicate_tests {
     use super::*;
     use mdm_tools::video::{InfoSlot, Preloaded};
@@ -17117,7 +16896,6 @@ mod duplicate_tests {
         let hours = born + Duration::from_secs(3 * 3600);
         assert!(kept_lookup(pre(), VideoGoes::Start, hours).is_none());
         assert!(kept_lookup(pre(), VideoGoes::MainQueue, born).is_none());
-        assert!(kept_lookup(pre(), VideoGoes::AskQueue, born).is_none());
         assert_eq!(slot.holders(), 1, "every one dropped");
     }
 
@@ -17279,7 +17057,6 @@ mod duplicate_tests {
         assert!(replaced_files(&[], 1, true).is_none());
     }
 }
-
 
 #[cfg(test)]
 mod add_checksum_tests {
@@ -17635,7 +17412,6 @@ mod mark_hook_tests {
             assert_marked(&path, named, None);
         }
     }
-
 }
 
 #[cfg(test)]
@@ -17713,12 +17489,7 @@ mod deferred_rename_guard_tests {
         g_preexisting.gallery = Some(Default::default());
         g_preexisting.preexisting_folder = true;
         assert_eq!(
-            deferred_rename_disabled_reason_with(
-                &g_preexisting,
-                &downloads,
-                &settings,
-                &items,
-            ),
+            deferred_rename_disabled_reason_with(&g_preexisting, &downloads, &settings, &items,),
             Some("This folder holds files from outside this download"),
             "a reused folder that already held untracked files is refused"
         );
@@ -17992,7 +17763,7 @@ mod access_key_tests {
             }))
             .unwrap(),
         );
-        let mut main = Queue::new("Main download queue", false);
+        let mut main = Queue::new("Main download queue");
         main.items.push(1);
         let loaded = store::Loaded {
             next_id: 4,
@@ -18003,7 +17774,7 @@ mod access_key_tests {
             ],
             columns: None,
             settings: Settings::default(),
-            queues: vec![main, Queue::new("Synchronization queue", true)],
+            queues: vec![main],
         };
         let (_, commands) = std::sync::mpsc::channel();
         // Never dropped: an App saves its list as it goes.
@@ -18031,7 +17802,6 @@ mod access_key_tests {
             Some(View::Unfinished(None)),
             Some(View::Finished(None)),
             Some(View::Queue(0)),
-            Some(View::Queue(1)),
         ];
         for c in Category::all() {
             views.extend([
@@ -18221,24 +17991,23 @@ mod alt_key_tests {
 mod stop_all_tests {
     use super::*;
 
-    fn queue(name: &str, sync: bool, items: &[u64], running: bool) -> Queue {
+    fn queue(name: &str, items: &[u64], running: bool) -> Queue {
         Queue {
             items: items.to_vec(),
             running,
-            ..Queue::new(name, sync)
+            ..Queue::new(name)
         }
     }
 
-    /// #1164: Stop All turns off every running queue (the main one, a synchronization queue, the
-    /// user's), so none starts its next download; their downloads stop with them, not by hand
+    /// #1164: Stop All turns off every running queue, so none starts its next download; their downloads stop with them, not by hand
     /// (the queue goes on with them when started again); the rest stop by hand, once each.
     #[test]
     fn stop_all_stops_every_running_queue_too() {
         let queues = [
-            queue("Main download queue", false, &[1, 2, 3], true),
-            queue("Synchronization queue", true, &[4], true),
-            queue("Queue # 3", false, &[5, 6], false),
-            queue("Queue # 4", false, &[7], true),
+            queue("Main download queue", &[1, 2, 3], true),
+            queue("Night queue", &[4], true),
+            queue("Queue # 3", &[5, 6], false),
+            queue("Queue # 4", &[7], true),
         ];
         // 1 and 4 run in their queues, 5 was started by hand in a queue that is off, 8 is in no
         // queue; 9 waits to start again by itself (a new speed limit), 8 too (listed twice).
@@ -18249,7 +18018,7 @@ mod stop_all_tests {
 
     #[test]
     fn nothing_running_stops_nothing() {
-        let queues = [queue("Main download queue", false, &[1], false)];
+        let queues = [queue("Main download queue", &[1], false)];
         let (stop, by_hand) = stop_all_plan(&queues, [], []);
         assert!(stop.is_empty() && by_hand.is_empty());
     }
@@ -18342,7 +18111,7 @@ mod live_save_tests {
             items: vec![1, 2, 3, 4],
             running: true,
             files_at_once: 4,
-            ..Queue::new("Main download queue", false)
+            ..Queue::new("Main download queue")
         };
         let later = now + queue::RETRY_DELAY;
         let members = app.members(later);
@@ -18400,7 +18169,7 @@ mod live_save_tests {
         let q = Queue {
             items: vec![1, 2],
             running: true,
-            ..Queue::new("Main download queue", false)
+            ..Queue::new("Main download queue")
         };
         let members = app.members(now + queue::RETRY_DELAY);
         assert_eq!(

@@ -33,9 +33,7 @@ pub fn warp_draws() -> bool {
 /// Is the start's offer worth making: WARP draws, llvmpipe isn't downloaded, and the offer
 /// wasn't made before.
 pub fn worth_offering(settings: &crate::settings::Settings) -> bool {
-    warp_draws()
-        && crate::renderer::mesa_dll().is_none()
-        && !settings.software_renderer_asked
+    warp_draws() && crate::renderer::mesa_dll().is_none() && !settings.software_renderer_asked
 }
 
 /// What MDM's signed list offers for this computer: Mesa's version and the download's size.

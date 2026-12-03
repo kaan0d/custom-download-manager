@@ -835,7 +835,7 @@ mod tests {
         std::fs::write(&p, old).unwrap();
         assert_eq!(load_from(&p, empty()).queues[0].files_at_once, 4);
         // Written as version 2, a 1 chosen in the Scheduler stays.
-        let mut q = Queue::new("Main download queue", false);
+        let mut q = Queue::new("Main download queue");
         q.files_at_once = 1;
         let layout = crate::list::ListState::default().layout();
         save_to(&p, 3, &[], &layout, &Settings::default(), &[q]).unwrap();

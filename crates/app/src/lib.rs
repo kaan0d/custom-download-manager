@@ -29,9 +29,8 @@ mod find;
 mod finish;
 mod freshlink;
 mod gallerydlg;
-mod headless;
 mod guide;
-mod version;
+mod headless;
 mod helpers;
 mod hold;
 mod hotkey;
@@ -69,6 +68,7 @@ mod scrollbar;
 mod secrets;
 mod selection;
 mod settings;
+mod version;
 // The offer of Mesa's software renderer (#476): Windows only, where WARP draws without a card;
 // Linux and macOS have their own software OpenGL.
 mod setup;
@@ -85,9 +85,9 @@ mod torrent_rename;
 mod torrentdlg;
 mod torrentfiles;
 mod torrents;
-mod wrapped;
 #[cfg(not(target_os = "android"))]
 mod tray;
+mod wrapped;
 // Android has no notification-area icon: the app's ongoing notification stands for it there.
 #[cfg(target_os = "android")]
 #[path = "tray/none.rs"]
@@ -101,12 +101,12 @@ pub mod android;
 #[cfg(any(target_os = "android", feature = "android-core"))]
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 pub mod phonebrowser;
+mod restart;
 // Download video's sign-in through the phone's browser (its cookies for one site, for yt-dlp).
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 mod signin;
 #[cfg(unix)]
 mod unix;
-mod restart;
 mod videodlg;
 mod videolookup;
 mod videoplace;
@@ -484,7 +484,9 @@ fn app() -> eframe::Result {
     let cmd = mdm_ipc::parse_args(&args);
     // Started again (restart.rs): the old copy may still be closing; this one waits for it
     // rather than handing it anything.
-    let after_update = args.iter().any(|a| a.eq_ignore_ascii_case(restart::UPDATED));
+    let after_update = args
+        .iter()
+        .any(|a| a.eq_ignore_ascii_case(restart::UPDATED));
     // A second launch brings the running copy's window to the front: this launch, just started
     // by the user, passes its right to the foreground on (as the browser's native host does), so
     // Windows lets it come forward with no trick (#1645).

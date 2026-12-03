@@ -54,7 +54,6 @@ enum QEdit {
     AtOnce,
     Retries,
     WhenDone,
-    Delete,
     /// Stop download `id` waiting in this queue (it stays in Downloads).
     Remove(u64),
     /// The start time or the stop time typed (no Android picker: a desktop's look at it).
@@ -585,37 +584,6 @@ impl App {
             busy: false,
         };
         let _ = kit::app_bar(ui, bar, egui::Id::unique("phone-queues-bar"), &spec);
-        // New queue, where a thumb reaches; above a snackbar while one shows (as Add link).
-        let lift = if self.phone_snack.is_some() {
-            kit::dp::SNACK + 16.0
-        } else {
-            0.0
-        };
-        let corner = pos2(kit::end_x(page, 16.0), page.max.y - 16.0 - lift);
-        // i18n: the phone's Queues tab: the button that makes a new queue
-        let (r, _) = kit::fab(
-            ui,
-            corner,
-            egui::Id::unique("phone-new-queue"),
-            Ico::Plus,
-            crate::i18n::t("New queue"),
-        );
-        if r.clicked() {
-            let name = self.free_queue_name();
-            let mut page = QueuePage::new("");
-            page.dialog = Some((
-                QEdit::Name,
-                Dialog::text(
-                    crate::i18n::t("New queue"),
-                    // i18n: the phone's dialog: a queue's name
-                    crate::i18n::t("Name"),
-                    &name,
-                    false,
-                    None,
-                ),
-            ));
-            self.phone_open(PhonePage::System(Box::new(SystemPage::Queue(page))));
-        }
         if let Some(q) = toggle {
             kit::haptic();
             let cmd = if self.queues[q].running {
@@ -630,19 +598,6 @@ impl App {
                 QueuePage::new(&name),
             ))));
         }
-    }
-
-    /// A name no queue has, for a new one ("Queue # 3").
-    pub(crate) fn free_queue_name(&self) -> String {
-        (self.queues.len() + 1..)
-            .map(|n| {
-                crate::i18n::fmt(
-                    crate::i18n::t("Queue # {n}"),
-                    &[("n", &crate::i18n::integer(n as u64))],
-                )
-            })
-            .find(|n| !self.queue_name_taken(n))
-            .unwrap_or_default()
     }
 
     pub(crate) fn queue_name_taken(&self, name: &str) -> bool {
@@ -968,15 +923,6 @@ impl App {
                     tap = Tap::Open(QEdit::Remove(*iid));
                 }
             }
-            if !builtin {
-                ui.add_space(8.0);
-                kit::divider(ui, 0.0);
-                // i18n: the phone's queue page: delete this queue (its downloads stay)
-                let r = Row::new(crate::i18n::t("Delete queue")).danger();
-                if kit::row(ui, id("delete"), &r).clicked() {
-                    tap = Tap::Open(QEdit::Delete);
-                }
-            }
         });
         if bar.action == Some(0) && !builtin {
             p.dialog = Some((
@@ -1071,18 +1017,6 @@ impl App {
                             crate::i18n::t("Close the app").to_owned(),
                         ],
                         Some(usize::from(queue.schedule.exit_when_done)),
-                    ),
-                    QEdit::Delete => Dialog::confirm(
-                        crate::i18n::t("Delete queue"),
-                        &crate::i18n::fmt(
-                            crate::i18n::t(
-                                "Delete the queue \"{queue}\"? Its downloads stay in the list.",
-                            ),
-                            &[("queue", &crate::i18n::isolate(&title))],
-                        ),
-                        // i18n: the phone's dialog's button: delete (the queue)
-                        crate::i18n::t("Delete"),
-                        true,
                     ),
                     QEdit::Remove(iid) => {
                         let file = self
@@ -1195,24 +1129,17 @@ impl App {
                 true
             }
             DialogOut::Confirmed => {
-                match edit {
-                    QEdit::Delete => {
-                        self.edit_queues(|qs| qs.retain(|q| q.name != name));
-                        close_page = true;
-                    }
-                    QEdit::Remove(iid) => {
-                        if let Some(q) = self.queues.iter().position(|q| q.name == name) {
-                            self.queues[q].items.retain(|i| *i != iid);
-                            self.dirty = true;
-                            self.phone_snack = Some(kit::Snack::new(
-                                // i18n: the phone's message after a download left a queue
-                                crate::i18n::t("Removed from the queue").to_owned(),
-                                None,
-                                Vec::new(),
-                            ));
-                        }
-                    }
-                    _ => {}
+                if let QEdit::Remove(iid) = edit
+                    && let Some(q) = self.queues.iter().position(|q| q.name == name)
+                {
+                    self.queues[q].items.retain(|i| *i != iid);
+                    self.dirty = true;
+                    self.phone_snack = Some(kit::Snack::new(
+                        // i18n: the phone's message after a download left a queue
+                        crate::i18n::t("Removed from the queue").to_owned(),
+                        None,
+                        Vec::new(),
+                    ));
                 }
                 true
             }
@@ -1229,13 +1156,12 @@ impl App {
                             // i18n: the phone's dialog: another queue has this name
                             Err(crate::i18n::t("Another queue has this name").to_owned())
                         } else {
-                            match qi {
-                                Some(_) => self.edit_queues(|qs| {
+                            if qi.is_some() {
+                                self.edit_queues(|qs| {
                                     if let Some(q) = qs.iter_mut().find(|q| q.name == name) {
                                         q.name = text.clone();
                                     }
-                                }),
-                                None => self.edit_queues(|qs| qs.push(Queue::new(&text, false))),
+                                });
                             }
                             p.name = text.clone();
                             Ok(())
@@ -1432,7 +1358,6 @@ impl App {
         }
         go
     }
-
 }
 
 /// The key of a queue's time picked in Android's picker.

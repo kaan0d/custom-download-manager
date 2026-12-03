@@ -219,17 +219,10 @@
 #. verb: close the window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 	&Close	&Close
-#. button in the Scheduler window
-#. verb: delete the queue
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-	&Delete	&Delete
 #. text in the Scheduler window
 #. noun: button that opens the help
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 	&Help	&Help
-#. button in the Scheduler window
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-	&New queue	&New queue
 #. text in the Scheduler window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 	&Start now	&Start now
@@ -479,11 +472,8 @@
 #. text in phonebrowser.rs
 #. the phone's browser's menu: hand the page's address to MDM's Add link
 	Add to MDM	Add to MDM
-#. message or event log entry in the main window; text in a dialog box
-#. the phone's Download later sheet: add the downloads to the queue chosen
+#. message or event log entry in the main window
 	Add to queue	Add to queue
-#. text in a dialog box
-	Add to queue:	Add to queue:
 #. message or event log entry in the main window; window title in the Add torrent window; text in torrentphone.rs
 	Add torrent	Add torrent
 #. text in the Add torrent window
@@ -500,10 +490,6 @@
 #. button: add a debrid service account (opens the sign-in)
 #. the trailing ... means it opens a window: keep it
 	Add...	Add...
-#. text in phonedl.rs
-#. the phone's message after downloads were put in a new queue; {queue} = its name
-#. {queue} = a queue name such as "Main queue" (keep the braces as they are)
-	Added to {queue}	Added to {queue}
 #. message or event log entry in the main window
 #. {source} = how the download was added, e.g. "from the browser" (keep the braces as they are)
 	Added {source}	Added {source}
@@ -659,7 +645,7 @@
 #. text in unix.rs
 #. the Scheduler, under "Wake the computer to run this queue" (Linux): the computer's one wake alarm is already set by something else
 	Another program has set the computer's wake alarm	Another program has set the computer's wake alarm
-#. text in phonedl.rs; text in phonesystem.rs
+#. text in phonesystem.rs
 #. the phone's dialog: another queue has this name
 	Another queue has this name	Another queue has this name
 #. text in the Options window; text in phoneoptions.rs
@@ -916,7 +902,7 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Canada	Canada
-#. button in categories.rs; text in the Checksum window; button in a dialog box; text in a dialog box; button in extracting archives (a download's log, the Archive password window); text in extracting archives (a download's log, the Archive password window); button in the Find window; button in gallerydlg.rs; button in langpick.rs; button in the Options window; text in phonebrowser.rs; text in phonedl.rs; text in phonekit.rs; button in a download's progress window; text in a download's progress window; text in remote.rs; button in the Scheduler window; button in softgl.rs; button in the Add torrent window; button in traypanel.rs; text in the Download video window; text in zipphone.rs; text in zippreview.rs
+#. button in categories.rs; text in the Checksum window; button in a dialog box; text in a dialog box; button in extracting archives (a download's log, the Archive password window); text in extracting archives (a download's log, the Archive password window); button in the Find window; button in gallerydlg.rs; button in langpick.rs; button in the Options window; text in phonebrowser.rs; text in phonedl.rs; text in phonekit.rs; button in a download's progress window; text in a download's progress window; text in remote.rs; button in softgl.rs; button in the Add torrent window; button in traypanel.rs; text in the Download video window; text in zipphone.rs; text in zippreview.rs
 #. the phone's browser: a button, cancel
 	Cancel	Cancel
 #. text in errors.rs
@@ -1350,19 +1336,15 @@
 	Default download settings	Default download settings
 #. text in the Options window
 	Default max. conn. number	Default max. conn. number
-#. text in the main window's messages (deleting downloads' files); text in a dialog box; button in a dialog box; button in the Options window; text in phonedl.rs; text in phonekit.rs; text in phoneoptions.rs; text in phonesystem.rs; text in torrent downloads
+#. text in the main window's messages (deleting downloads' files); text in a dialog box; button in a dialog box; button in the Options window; text in phonedl.rs; text in phonekit.rs; text in phoneoptions.rs; text in torrent downloads
 #. button: deletes the category
 #. verb: delete the item
-#. the phone's dialog's button: delete (the queue)
 	Delete	Delete
 #. text in phonedl.rs
 #. the phone's ⋮ menu: delete every finished download (asks about their files, then Undo)
 	Delete all completed	Delete all completed
 #. text in a dialog box; window title in a dialog box
 	Delete category	Delete category
-#. message or event log entry in the main window; text in phonesystem.rs; text in the Scheduler window
-#. the phone's queue page: delete this queue (its downloads stay)
-	Delete queue	Delete queue
 #. text in a dialog box
 #. {category} = a category name such as "Music" (keep the braces as they are)
 	Delete the category "{category}"? Its files stay where they are.	Delete the category "{category}"? Its files stay where they are.
@@ -1370,10 +1352,6 @@
 #. the phone's delete sheet: a choice that deletes the downloaded file too
 #. remote control page (on a phone): checkbox when removing a download: delete its file from the computer too
 	Delete the file too	Delete the file too
-#. message or event log entry in the main window; text in phonesystem.rs; text in the Scheduler window
-#. asked before deleting a queue; its downloads stay in the list
-#. {queue} = a queue name such as "Main queue" (keep the braces as they are)
-	Delete the queue "{queue}"? Its downloads stay in the list.	Delete the queue "{queue}"? Its downloads stay in the list.
 #. text in a dialog box; text in phonedl.rs
 #. the phone's delete sheet's title, one download
 	Delete this download?	Delete this download?
@@ -1407,8 +1385,6 @@
 	disk error: {error}	disk error: {error}
 #. text in phonekit.rs
 	Dismiss	Dismiss
-#. text in the Scheduler window
-	displayed in the list of queues	displayed in the list of queues
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Djibouti	Djibouti
@@ -1513,7 +1489,7 @@
 	Download it again with a new name	Download it again with a new name
 #. button in a dialog box
 	Download Later	Download Later
-#. text in a dialog box; window title in a dialog box
+#. text in a dialog box
 #. the phone's Add a link sheet: adds the download to the main queue without starting it
 	Download later	Download later
 #. text in phonesystem.rs
@@ -1726,15 +1702,11 @@
 	End and restart MDM	End and restart MDM
 #. text in the Add torrent window
 	Enter a magnet link or choose a .torrent file	Enter a magnet link or choose a .torrent file
-#. text in the Scheduler window
-	Enter a name for the new queue that will be	Enter a name for the new queue that will be
 #. text in the Add torrent window
 #. Add trackers: OK with an empty box
 	Enter a tracker's address, one a line	Enter a tracker's address, one a line
 #. window title in a dialog box
 	Enter new address to download	Enter new address to download
-#. window title in the Scheduler window
-	Enter queue name	Enter queue name
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Equatorial Guinea	Equatorial Guinea
@@ -3085,8 +3057,7 @@
 #. text in a download's progress window
 #. column title: connection number (abbreviation of Number)
 	N.	N.
-#. message or event log entry in the main window; text in phonesystem.rs; text in a download's Properties window; text in the Add torrent window
-#. the phone's dialog: a queue's name
+#. text in phonesystem.rs; text in a download's Properties window; text in the Add torrent window
 #. a request header's name (X-Token), in its form on a phone
 #. column title: file name
 	Name	Name
@@ -3154,8 +3125,6 @@
 #. text in phonebrowser.rs
 #. the phone's browser: a command, a new private tab (no history, its own cookies)
 	New private tab	New private tab
-#. message or event log entry in the main window; text in phonesystem.rs
-	New queue	New queue
 #. button in the Options window
 #. Options → Remote → aria2 RPC button: make a new random secret (programs need the new one)
 	New secret	New secret
@@ -3461,7 +3430,7 @@
 	Off: you won't see how downloads go, and Android may stop them when you leave the app	Off: you won't see how downloads go, and Android may stop them when you leave the app
 #. text in the Options window; text in phonesettings.rs
 	Offer to download links copied to the clipboard	Offer to download links copied to the clipboard
-#. button in categories.rs; text in the Checksum window; button in a dialog box; text in a dialog box; text in extracting archives (a download's log, the Archive password window); button in langpick.rs; button in the Options window; text in phonebrowser.rs; text in phonekit.rs; button in a download's Properties window; button in the Scheduler window; button in softgl.rs; button in the Add torrent window; text in zipphone.rs; text in zippreview.rs
+#. button in categories.rs; text in the Checksum window; button in a dialog box; text in a dialog box; text in extracting archives (a download's log, the Archive password window); button in langpick.rs; button in the Options window; text in phonebrowser.rs; text in phonekit.rs; button in a download's Properties window; button in softgl.rs; button in the Add torrent window; text in zipphone.rs; text in zippreview.rs
 #. the phone's browser: OK
 	OK	OK
 #. text in countries.rs
@@ -3507,8 +3476,6 @@
 #. text in the Options window
 #. Archive passwords window: how the list is used
 	One password per line, tried in this order on an encrypted archive before MDM asks. The one that fits moves to the top.	One password per line, tried in this order on an encrypted archive before MDM asks. The one that fits moves to the top.
-#. option (radio button) in the Scheduler window
-	One-time downloading	One-time downloading
 #. text in the Download video window; text in videophone.rs
 #. checkbox in Download video: download only a part of the video or sound; the From and To boxes follow it
 	Only a part	Only a part
@@ -3740,8 +3707,6 @@
 #. text in the Add torrent window
 #. a magnet link's lookup, after 30 seconds: peers are known but none answered
 	Peers were found, but none answered yet. A firewall or a VPN may be blocking the connections.	Peers were found, but none answered yet. A firewall or a VPN may be blocking the connections.
-#. option (radio button) in the Scheduler window
-	Periodic synchronization	Periodic synchronization
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Peru	Peru
@@ -3870,10 +3835,6 @@
 #. what a screen reader calls the list of a video's formats (1080p, 720p, audio only…)
 #. label before the quality chosen for all of a playlist's videos
 	Quality	Quality
-#. text in phonesystem.rs; text in the Scheduler window
-#. the name proposed for a new queue; {n} = its number
-#. {n} = a number (keep the braces as they are)
-	Queue # {n}	Queue # {n}
 #. text in the Options window
 	Queue processing started	Queue processing started
 #. text in the Options window
@@ -4379,10 +4340,6 @@
 #. option (radio button) in the Options window
 	Show normally	Show normally
 #. checkbox in the Options window
-	Show queue selection panel on closing batch download dialogs	Show queue selection panel on closing batch download dialogs
-#. checkbox in the Options window
-	Show queue selection panel on pressing "Download Later" button	Show queue selection panel on pressing "Download Later" button
-#. checkbox in the Options window
 	Show start download dialog	Show start download dialog
 #. checkbox in the Options window; text in phoneoptions.rs; checkbox in the Scheduler window
 	Show warning before stopping downloads	Show warning before stopping downloads
@@ -4646,8 +4603,6 @@
 	Start now	Start now
 #. text in a download's progress window
 	Start positions and download progress by connections	Start positions and download progress by connections
-#. checkbox in a dialog box; text in a dialog box
-	Start the queue now	Start the queue now
 #. text in phonesettings.rs
 #. the phone's Settings → General: what "Add new downloads without starting them" does
 	Start them from the list when you want	Start them from the list when you want
@@ -4816,8 +4771,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Switzerland	Switzerland
-#. message or event log entry in the main window
-	Synchronization queue	Synchronization queue
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Syria	Syria
@@ -5320,9 +5273,6 @@
 	Then move the archives to the Trash	Then move the archives to the Trash
 #. text in categories.rs
 	There is already a category with this name	There is already a category with this name
-#. text in the Scheduler window
-#. why OK is greyed when naming a new queue
-	There is already a queue with this name	There is already a queue with this name
 #. message or event log entry in the main window
 #. Send to device: why it was not sent: not enough free space on the device
 	there is not enough free space on it.	there is not enough free space on it.
@@ -5698,7 +5648,7 @@
 #. label in the Options window; text in the Options window; text in phoneoptions.rs
 #. Options → Proxy / Socks → Manual: label before the kind of proxy (HTTP, HTTPS, SOCKS5, SOCKS4)
 	Type	Type
-#. text in phonedl.rs; text in phonesystem.rs
+#. text in phonesystem.rs
 #. the phone's dialog: a queue's name left empty
 	Type a name	Type a name
 #. text in the Options window; text in phoneoptions.rs
@@ -5727,9 +5677,6 @@
 #. text in requestedit.rs
 #. Site rule: a password was typed for the proxy, but no user name
 	Type the proxy's user name too, or leave its password empty	Type the proxy's user name too, or leave its password empty
-#. text in the Scheduler window
-#. why OK is greyed when naming a new queue
-	Type the queue's name	Type the queue's name
 #. text in the Download video window
 #. why Download Now is greyed in Download video: a Part box holds something that isn't a time
 	Type the times as 1:30 or 1:02:03	Type the times as 1:30 or 1:02:03
@@ -7544,8 +7491,6 @@ menu	Classic	Classic
 menu	Clear all &filters	Clear all &filters
 #. menu command in the main window
 menu	Copy magnet link	Copy magnet link
-#. menu command in the main window
-menu	Create new queue	Create new queue
 #. menu command in standard windows
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	Cu&t	Cu&t
@@ -7553,7 +7498,6 @@ menu	Cu&t	Cu&t
 menu	Dark Mode support	Dark Mode support
 #. menu command in the main window
 #. verb: deletes the category
-#. verb: deletes the queue
 menu	Delete	Delete
 #. menu command in the main window
 menu	Delete from queue	Delete from queue
