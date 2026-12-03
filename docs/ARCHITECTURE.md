@@ -19,12 +19,11 @@ How Mister Download Manager's pieces fit together.
 | `crates/extract` | `mdm-extract` | Archive extraction (#37): zip, tar, gz and xz in process; 7z and RAR through an installed 7-Zip, run as its own program; in place through HatchZip when asked. Archive tests (`check.rs`, #1661): `7z t`, a ZIP in process without it, and a ZIP's damaged entries placed in the file |
 | `crates/geo` | `mdm-geo` | Where a download's server is (#140): an IP-to-country range table built from DB-IP's Lite data (`tools/geo/build.py`), looked up on this computer only, and the countries' flags |
 | `crates/tools` | `mdm-tools` | Video pages through yt-dlp and ffmpeg, image galleries through gallery-dl (run as separate programs); while a network adapter is chosen, their connections go through a proxy of MDM's on 127.0.0.1 that binds them to it (`relay.rs`); each runs in a folder it can write, also its TEMP (`workdir.rs`) |
-| `crates/crash` | `mdm-crash` | Crash and freeze reports: the monitor process, out-of-process minidumps, symbolicated stacks, the report's text and the release logs ([crash-reports.md](crash-reports.md)) |
+| `crates/crash` | `mdm-crash` | Crash and freeze reports: the monitor process, out-of-process minidumps, symbolicated stacks, the report's text and the release logs |
 | `crates/torrent` | `mdm-torrent` | BitTorrent and magnet links through librqbit |
 | `crates/labserver` | `mdm-labserver` | An HTTP Range server with a request log and fault injection, and an FTP/FTPS server with its own faults, for tests and benchmarks |
 | `extension/` | — | The Chromium (MV3) and Firefox extension |
-| `docs/` | — | The user guide and tutorials, this file, the benchmark data; the website makes the guide its help pages, which Help opens |
-| `website/` | — | misterdownloadmanager.com's own pages (home, download, features, themes, FAQ); `tools/website/build.py` adds the help from `docs/` and the news from the CHANGELOG, in 22 languages, and GitHub Pages publishes it |
+| `docs/` | — | This file and the automation API's schema |
 
 Dependencies point inward: `app`, `cli`, `mcp`, `nmhost` and `remote` use `engine` and `ipc`; the engine knows
 nothing of the UI. The app sees the engine only through its events (progress, segment table
@@ -111,8 +110,7 @@ Files inside a ZIP on a server (#1775, `remotezip.rs`) are read from its table o
 its end: Download File Info's one look (`look`: the last `TAIL` bytes, which tell whether the
 server sends parts, and hold the table of most archives) enables Preview, and Zip preview
 (`zippreview.rs`) lists the table (`list`: the ZIP64 record and the table asked for where they
-aren't in the end). The parsers are pure functions over bytes, fuzzed
-(`fuzz/fuzz_targets/zip_directory.rs`): the table at most `MAX_DIRECTORY` bytes and
+aren't in the end). The parsers are pure functions over bytes: the table at most `MAX_DIRECTORY` bytes and
 `MAX_ENTRIES` entries, each name at most `MAX_NAME`, ZIP64's fields read within their extra
 field, every entry's data before the table and apart from every other's (overlapping entries
 refuse the archive), names that aren't plain relative paths left out. The files picked are one
@@ -283,8 +281,6 @@ phone ──HTTPS (paired token)──► mdm-remote ──ipc::Sink──► ap
 `--headless` (`headless.rs`, #157) runs the same `App` without eframe: a loop calls its
 `tick` (what `logic` runs at every frame) on a bare `egui::Context`, woken by the command
 channel, and never its `ui`; commands are added as the remote control adds them (no window).
-The `Dockerfile` and `docker/` (Compose, Unraid's template) run it on a server
-([server.md](server.md)).
 
 The server runs on the app's Tokio runtime, one listener per local network address. Each request
 is checked (`Host`, `Origin`, token), turned into an `mdm_ipc::Command` marked `remote` (a field
@@ -324,28 +320,16 @@ Every text the UI shows goes through `crate::i18n` (craft-i18n catalogs, `i18n/<
 each text (what it is, where it shows, its placeholders). `tools/i18n/translate.py` fills what
 the other catalogs lack (rows marked `#, machine`), following each language's style guide
 (`i18n/style/`) and the glossary; a row a person reviewed is never replaced, and CI
-(`reviewed_guard.py`) fails a change that drops one. The website has its own catalogs
-(`i18n/site/`, `tools/website/translate_site.py`).
-
-## Pictures
-
-The help pages' pictures (`docs/images/help/`) come from one list, `tools/shots/shots.toml`:
-`tools/shots/make.py` opens each window through MDM's own `/show <window>` command line in a test
-instance off the screen, crops and annotates it from the window's accessibility tree, and writes
-lossless WebP; `make.py check` (CI) keeps the list, the pages and the files in step. The
-published ones are taken on GitHub's Windows runner (`docs-shots.yml`).
+(`reviewed_guard.py`) fails a change that drops one.
 
 ## Contributors
 
 `tools/contributors.py` reads who opened pull requests and issues, and who commented, from
-GitHub's public API (the maintainer, Claude and bots left out) for every place that thanks them:
-the website's home page, `/contributors.html` and each release on the News page (`build.py`, on
-every build), each release's notes (`release.yml`, the people active since the release before)
-and the README (`python tools/contributors.py readme` at each release's preparation: its round
-photos are committed in `art/contributors/`, since GitHub can't round a picture in a README).
+GitHub's public API (the maintainer, Claude and bots left out) for each release's notes
+(`release.yml`, the people active since the release before).
 
 ## Tests and benchmarks
 
 `cargo test` runs unit tests and end-to-end downloads against `mdm-labserver` with injected
 faults (slow, dropped and refused connections, servers without ranges, changing files).
-`tools/bench` runs the published speed comparison; its raw data is in `docs/bench/`.
+`tools/bench` runs the speed comparison.

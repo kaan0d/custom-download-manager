@@ -10,21 +10,18 @@ craft-libs), laid out the way Internet Download Manager users expect. Start by r
    Internet Download Manager or any other download manager. Never disassemble, decompile,
    debug-attach or patch any IDM file, and never bypass its licensing or trial. Behaviour is
    learned only from public documentation, screenshots and black-box use of a licensed copy.
-   One exception, the maintainer's: the website's comparison page may show the other download
-   managers' own logos (never IDM's), small, to identify them, with a notice that they belong to
-   their owners and their sources in `website/assets/alts/SOURCES.txt`.
 2. Every user-visible text goes through `crate::i18n`; run `python tools/i18n/extract.py`
    after adding one.
 3. Windows-only calls live in `crates/app/src/win32.rs`, their Linux and macOS counterparts in
-   `unix.rs`, and Android's in `android.rs`, which `unix.rs` re-exports; the rest of the workspace
+   `unix.rs`; the rest of the workspace
    is safe, portable Rust (`unsafe_code = "deny"`). A feature works on every system, or says why
    it can't (`cfg` with a comment).
 4. Fix root causes, keep data contracts aligned between producers and consumers, and verify the
    whole system end to end after each change. How: the `verify` skill (`.claude/skills/verify`).
    Every PR says `Verified:` and `Not verified:`.
 5. Every PR description shows what it changed in screenshots, as many as it takes: each changed
-   window and state, before and after, light and dark, a long language (de) and right to left (ar);
-   phone width for the website. The images live on the `pr-shots` branch (`<pr>/<name>.png`, never
+   window and state, before and after, light and dark, a long language (de) and right to left (ar).
+   The images live on the `pr-shots` branch (`<pr>/<name>.png`, never
    merged) and are embedded from `raw.githubusercontent.com/anefzaoui/misterdownloadmanager/pr-shots/`.
    Neutral test folders in shots, no IDM artwork. A change with nothing to see shows its proof
    (tables, logs) instead and says so.
@@ -40,13 +37,6 @@ craft-libs), laid out the way Internet Download Manager users expect. Start by r
 - `tools/extension/pack.ps1` — build the extension for Chromium and Firefox into
   `target/extension/`; `node tools/extension/test.mjs` — its logic against fake browser APIs.
 - `tools/installer/build.ps1` — the Windows installer and portable zip into `target/dist/`.
-- `python tools/website/build.py --serve` — the website (and its 21 languages) on 127.0.0.1:8765;
-  after changing its English (website/, docs/, CHANGELOG.md), `python tools/website/translate_site.py
-  --all` sends only the new or changed texts (`--status` shows what each language lacks).
-  `MDM_SITE_PREVIEW=1` builds the English pages with their language picker only (fast).
-- Website design goes through the Impeccable skill (`/impeccable`, `.claude/skills/impeccable`):
-  product truth in [PRODUCT.md](PRODUCT.md), the visual system in DESIGN.md, the site's
-  direction contract in `.impeccable/surfaces/`; its hook checks every website edit.
 - `tools/installer/build-linux.sh` / `build-macos.sh` — the Linux (AppImage, tar.gz, .deb, .rpm)
   and the experimental macOS (.dmg) downloads; run by `release.yml` on GitHub's runners.
 - Windows: if `cargo` isn't on PATH in an old shell, prefix

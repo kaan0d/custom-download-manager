@@ -1,7 +1,7 @@
 name: What to run
 description: >-
   tools/ci/affected.py's decision for this run (the crates a change affects, the systems to build
-  them on, and whether Android, CodeQL, fuzzing, the extension and the translations guard run),
+  them on, and whether CodeQL, the extension and the translations guard run),
   as outputs and in the job's summary. Needs a checkout with fetch-depth 2: a pull request's merge
   commit is compared with its first parent, the base it merges into. A pull request is judged by
   the base branch's analyzer (the pull request's own only while the base has none), so a pull
@@ -22,12 +22,6 @@ outputs:
   matrix:
     description: "the rust job's legs, as a JSON include list"
     value: ${{ steps.decide.outputs.matrix }}
-  android:
-    description: "true when the Android app is affected"
-    value: ${{ steps.decide.outputs.android }}
-  fuzz:
-    description: "true when a crate the fuzz targets read, or the targets, changed"
-    value: ${{ steps.decide.outputs.fuzz }}
   extension:
     description: "true when the browser extension or its inputs changed"
     value: ${{ steps.decide.outputs.extension }}

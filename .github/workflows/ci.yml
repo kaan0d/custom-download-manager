@@ -17,25 +17,18 @@ name: CI
 
 # Pushes to main only: a pull request's branch is tested once as the pull request (a bare push:
 # ran everything twice), and a release tag's commit was already tested on main.
-# A change to the website or the docs alone builds nothing here (the app embeds none of it; the
-# Website workflow builds the site; tools/contributors.py feeds only the site and the release
-# notes). The app's own catalogs, i18n/*.tsv, build the app (the analyzer decides the rest).
+# A change to the docs alone builds nothing here (the app embeds none of it; tools/contributors.py
+# feeds only the release notes). The app's own catalogs, i18n/*.tsv, build the app (the analyzer decides the rest).
 on:
   push:
     branches: [main]
     paths-ignore:
-      - "website/**"
-      - "tools/website/**"
       - "tools/contributors.py"
-      - "i18n/site/**"
       - "docs/**"
       - "**/*.md"
   pull_request:
     paths-ignore:
-      - "website/**"
-      - "tools/website/**"
       - "tools/contributors.py"
-      - "i18n/site/**"
       - "docs/**"
       - "**/*.md"
   # Actions -> CI -> Run workflow: every processor, on any branch.

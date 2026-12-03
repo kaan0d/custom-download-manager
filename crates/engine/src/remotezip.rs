@@ -1498,19 +1498,19 @@ mod tests {
         for (name, zip) in [
             (
                 "classic",
-                &include_bytes!("../../../fuzz/seeds/zip_directory/classic")[..],
+                &include_bytes!("../tests/data/zip_directory/classic")[..],
             ),
             (
                 "comment",
-                &include_bytes!("../../../fuzz/seeds/zip_directory/comment")[..],
+                &include_bytes!("../tests/data/zip_directory/comment")[..],
             ),
             (
                 "zip64",
-                &include_bytes!("../../../fuzz/seeds/zip_directory/zip64")[..],
+                &include_bytes!("../tests/data/zip_directory/zip64")[..],
             ),
             (
                 "descriptor",
-                &include_bytes!("../../../fuzz/seeds/zip_directory/descriptor")[..],
+                &include_bytes!("../tests/data/zip_directory/descriptor")[..],
             ),
         ] {
             let (entries, left_out) = read_all(zip).expect(name);
