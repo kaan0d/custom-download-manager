@@ -3048,17 +3048,6 @@ pub fn readonly_field(
     readonly_with_icon(ui, rc, value, ltr, id, None)
 }
 
-/// [`readonly_field`] holding a file name, after its type's icon (the shared file icons).
-pub fn readonly_file(
-    ui: &mut Ui,
-    rc: Rect,
-    name: &str,
-    id: impl std::hash::Hash + std::fmt::Debug,
-) -> Response {
-    let icon = (!name.is_empty()).then_some(crate::fileicons::Kind::File(name));
-    readonly_with_icon(ui, rc, name, true, id, icon)
-}
-
 fn readonly_with_icon(
     ui: &mut Ui,
     rc: Rect,
@@ -6387,61 +6376,6 @@ pub fn picked(ctx: &egui::Context, key: &str) -> Option<std::path::PathBuf> {
     let answer = slot.lock().unwrap().take()?;
     ctx.data_mut(|d| d.remove::<PickSlot>(id));
     answer
-}
-
-/// A folder's box and its "..." (the system's folder dialog, [`start_pick`] by `key`) at the
-/// box's trailing end: a window's Save to row. `rc`: the box and the button together, on screen.
-/// `empty`: what an empty box means (Batch download's "Each file's category folder"), shown
-/// muted in it while it isn't typed in. The box's response, and whether a folder was chosen with
-/// "..." this frame (it is then in `value`).
-pub fn folder_box(
-    ui: &mut Ui,
-    rc: Rect,
-    value: &mut String,
-    key: &str,
-    empty: Option<&str>,
-) -> (Response, bool) {
-    const BUTTON: f32 = 22.0;
-    const GAP: f32 = 6.0;
-    // English places: the box first, "..." after it (on its left in a right-to-left interface).
-    let e = rect(rc);
-    let field = rect(Rect::from_min_max(
-        e.min,
-        pos2(e.right() - BUTTON - GAP, e.bottom()),
-    ));
-    let dots = rect(Rect::from_min_max(pos2(e.right() - BUTTON, e.top()), e.max));
-    let typed = edit_light(ui, field, value, true, false);
-    if let Some(hint) = empty
-        && value.is_empty()
-        && !typed.has_focus()
-    {
-        let p = ui.painter().clone();
-        let ef = rect(field);
-        fit(
-            ui,
-            &p,
-            ef.left() + 5.0,
-            baseline_in(field.top(), field.height()),
-            hint,
-            MUTED(),
-            ef.right() - 4.0,
-            ("folder-box-empty", key),
-        );
-    }
-    if button_light(ui, dots, "...", ButtonKind::Normal, false).clicked() {
-        let from = value.trim().to_owned();
-        start_pick(ui.ctx(), key, move || {
-            rfd::FileDialog::new().set_directory(from).pick_folder()
-        });
-    }
-    let chose = match picked(ui.ctx(), key) {
-        Some(dir) => {
-            *value = dir.display().to_string();
-            true
-        }
-        None => false,
-    };
-    (typed, chose)
 }
 
 /// A press gives a control the keys, as in Windows (egui focuses only text boxes on a click):

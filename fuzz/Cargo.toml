@@ -19,14 +19,10 @@ libfuzzer-sys = "0.4.12"
 # The aria2 RPC target: its protocol only, without the listener.
 mdm-aria2 = { path = "../crates/aria2", default-features = false }
 mdm-ipc = { path = "../crates/ipc" }
-mdm-cnl = { path = "../crates/cnl" }
 mdm-engine = { path = "../crates/engine", default-features = false }
 mdm-extract = { path = "../crates/extract" }
 mdm-tools = { path = "../crates/tools" }
 mdm-torrent = { path = "../crates/torrent" }
-# The Click'n'Load target encrypts its input the way a link site does (the crate's own `aes`).
-aes = "0.9.4"
-base64 = "0.23.1"
 serde_json = "1.0.154"
 url = "2.5.8"
 
@@ -97,13 +93,6 @@ bench = false
 [[bin]]
 name = "aria2_rpc"
 path = "fuzz_targets/aria2_rpc.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "click_n_load"
-path = "fuzz_targets/click_n_load.rs"
 test = false
 doc = false
 bench = false

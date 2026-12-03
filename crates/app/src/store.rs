@@ -539,7 +539,7 @@ mod tests {
             while *held {
                 held = cv.wait(held).unwrap();
             }
-            crate::rss::write(p, bytes)
+            std::fs::write(p, bytes)
         }
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join("rss.json");

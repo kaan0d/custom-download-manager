@@ -485,35 +485,6 @@ pub(crate) fn window<T>(
     )
 }
 
-/// A dialog window the user resizes (Link grabber, #714): it opens with a client of `start`
-/// points (as large as the screen allows), and is never made smaller than `least`. `body` gets
-/// the client origin and the client's size now (never under `least`), and lays itself out in it.
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn sizable_window<T>(
-    ctx: &egui::Context,
-    id: &str,
-    title: &str,
-    least: [f32; 2],
-    start: [f32; 2],
-    minimize: bool,
-    bg: egui::Color32,
-    body: impl FnMut(&mut Ui, Pos2, [f32; 2]) -> Outcome<T>,
-) -> Outcome<T> {
-    let start = [start[0].max(least[0]), start[1].max(least[1])];
-    dialog_window(
-        ctx,
-        id,
-        title,
-        start,
-        Some(least),
-        minimize,
-        bg,
-        Kind::Plain,
-        Nth::FIRST,
-        body,
-    )
-}
-
 /// A [`window`] that belongs to the main window, as a dialog to its program (the first start's
 /// setup, #1839): on Linux under X11 (XWayland too) it is the main window's transient
 /// (WM_TRANSIENT_FOR, a dialog's type), so the window manager keeps it over the main window,
@@ -1198,8 +1169,8 @@ impl AddUrl {
         // A wrapped link (#1782) is shown as the address inside it, the one that will be
         // downloaded.
         let inner;
-        let clip = match crate::transfer::unwrapped(clip) {
-            crate::transfer::Wrapped::Address(address) => {
+        let clip = match crate::wrapped::unwrapped(clip) {
+            crate::wrapped::Wrapped::Address(address) => {
                 inner = address;
                 inner.as_str()
             }

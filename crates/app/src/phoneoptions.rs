@@ -1,6 +1,6 @@
 //! The phone's settings that the desktop has in its Options window only, built from phonekit's
 //! parts (phonesettings.rs has the pages, this their rows, forms and dialogs): Connection's
-//! exceptions, download limits and DNS; Proxy / Socks; Sites Logins; Archives and Link grabber;
+//! exceptions, download limits and DNS; Proxy / Socks; Sites Logins; Archives;
 //! the dates and times. Every change applies at once (`App::phone_apply`), as Android's settings
 //! do; a form that makes something (a login, an exception) is a sheet with its one action.
 
@@ -24,7 +24,6 @@ pub(crate) enum MoreEdit {
     ProxyKind,
     Subfolder,
     TestGb,
-    FolderDepth,
     /// An account's place in the list: move it up or down, or remove it.
     Account(usize),
     /// An allowed certificate's place in the list: removed once confirmed.
@@ -47,8 +46,6 @@ pub(crate) enum FormKind {
     ProxyScript,
     /// Archives → Archive passwords: one password.
     ArchivePassword(Option<usize>),
-    /// Link grabber → the types a folder's files are taken of.
-    GrabberTypes,
     /// DNS → Another DNS...: its DNS over HTTPS address.
     DnsCustom,
     /// The User-Agent for the downloads added by hand.
@@ -486,8 +483,7 @@ impl App {
         tap
     }
 
-    /// Archives and Link grabber: extracting, testing, the passwords tried, and Link grabber's
-    /// look-ups and folders.
+    /// Archives: extracting, testing and the passwords tried.
     pub(crate) fn archives_rows(&mut self, ui: &mut Ui) -> MoreTap {
         let s = self.settings.clone();
         let mut tap = MoreTap::None;
@@ -543,49 +539,6 @@ impl App {
             crate::i18n::t("Add a password"),
             FormKind::ArchivePassword(None),
         );
-        tap
-    }
-
-    /// Settings → Link grabber: looking links up, hiding web pages, how deep a folder is read
-    /// and which file types it keeps.
-    pub(crate) fn grabber_rows(&mut self, ui: &mut Ui) -> MoreTap {
-        let s = self.settings.clone();
-        let mut tap = MoreTap::None;
-        switch(
-            ui,
-            &mut tap,
-            crate::i18n::t("Look links up when they arrive (name, size, online)"),
-            s.grabber_check,
-            |s| s.grabber_check = !s.grabber_check,
-        );
-        switch(
-            ui,
-            &mut tap,
-            crate::i18n::t("Hide web pages"),
-            s.grabber_hide_pages,
-            |s| s.grabber_hide_pages = !s.grabber_hide_pages,
-        );
-        // Not on Android: Click'n'Load (a page posting its links to 127.0.0.1:9666) needs a
-        // desktop browser on the same computer; a phone's apps can't reach MDM that way.
-        let (depth_label, types_label) = folder_labels();
-        value_row(
-            ui,
-            &mut tap,
-            &depth_label,
-            &crate::i18n::integer(u64::from(s.grabber_depth)),
-            MoreEdit::FolderDepth,
-            true,
-        );
-        let types = if matches!(s.grabber_types.trim(), "" | "*" | "*.*") {
-            // i18n: the phone's Settings → Link grabber → "Only these file types": none chosen, every type is kept
-            crate::i18n::t("All file types").to_owned()
-        } else {
-            s.grabber_types.trim().to_owned()
-        };
-        let r = Row::new(&types_label).summary(&types);
-        if kit::row(ui, egui::Id::unique("phone-grabber-types"), &r).clicked() {
-            tap = MoreTap::Form(FormKind::GrabberTypes);
-        }
         tap
     }
 
@@ -697,13 +650,6 @@ impl App {
                         Some("GB"),
                         1,
                         u64::from(crate::options::TEST_GB_MAX),
-                    ),
-                    MoreEdit::FolderDepth => number(
-                        &folder_labels().0,
-                        u64::from(s.grabber_depth),
-                        None,
-                        0,
-                        u64::from(mdm_engine::folder::MAX_DEPTH),
                     ),
                     MoreEdit::Category(k) => {
                         let cat = Category::all().get(k).copied();
@@ -853,18 +799,6 @@ impl App {
                 ],
                 save,
             ),
-            FormKind::GrabberTypes => {
-                let (_, label) = folder_labels();
-                Form::new(
-                    &label,
-                    vec![
-                        FormField::new(&label, s.grabber_types.trim(), Keyboard::Text)
-                            .hint("ISO ZIP"),
-                    ],
-                    save,
-                )
-                .note(crate::i18n::t("(separate names by spaces)"))
-            }
         }
     }
 
@@ -959,12 +893,6 @@ impl App {
                             .filter(|n| (1..=u64::from(crate::options::TEST_GB_MAX)).contains(n))
                             .map(|n| new.test_archives_gb = n as u32)
                             .ok_or_else(|| range(1, u64::from(crate::options::TEST_GB_MAX))),
-                        MoreEdit::FolderDepth => {
-                            let max = u64::from(mdm_engine::folder::MAX_DEPTH);
-                            int.filter(|n| *n <= max)
-                                .map(|n| new.grabber_depth = n as u8)
-                                .ok_or_else(|| range(0, max))
-                        }
                         _ => Ok(()),
                     };
                     match ok {
@@ -1133,7 +1061,6 @@ impl App {
                 }
                 new.archive_passwords = list.join("\n");
             }
-            FormKind::GrabberTypes => new.grabber_types = get(0),
             FormKind::UserAgent => {
                 let ua = get(0);
                 if ua.chars().any(char::is_control) {
@@ -1175,17 +1102,6 @@ fn set_proxy_mode(s: &mut Settings, mode: u8) {
         crate::options::tick_manual_protocols(s);
     }
     crate::options::note_proxy_choice(s, was, from_browser, true);
-}
-
-/// Link grabber's folder settings as two rows' titles: how deep a folder is read, and the file
-/// types taken from it.
-fn folder_labels() -> (String, String) {
-    (
-        // i18n: the phone's Settings → Link grabber: how many levels of subfolders are read from an FTP folder or a web server's folder listing given to Link grabber (0: the folder's own files only)
-        crate::i18n::t("Folder levels read").to_owned(),
-        // i18n: the phone's Settings → Link grabber: only a folder's files of these types are taken (ISO ZIP); every type when empty
-        crate::i18n::t("Only these file types").to_owned(),
-    )
 }
 
 /// Accounts → Add an account, on a phone: the service, then its way of signing in (a code typed

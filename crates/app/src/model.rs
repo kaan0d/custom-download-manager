@@ -3435,8 +3435,8 @@ mod stamp_tests {
 pub fn parse_address(typed: &str) -> Result<url::Url, url::ParseError> {
     let typed = typed.trim();
     let inner;
-    let typed = match crate::transfer::unwrapped(typed) {
-        crate::transfer::Wrapped::Address(address) => {
+    let typed = match crate::wrapped::unwrapped(typed) {
+        crate::wrapped::Wrapped::Address(address) => {
             inner = address;
             inner.as_str()
         }

@@ -13,8 +13,6 @@ pub enum TrayCmd {
     Click(Option<(i32, i32)>),
     DoubleClick,
     AddUrl,
-    Batch,
-    BatchClipboard,
     LimiterOn,
     LimiterOff,
     Scheduler,
