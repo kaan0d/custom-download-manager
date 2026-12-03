@@ -557,42 +557,34 @@ impl StatusIcon {
 }
 
 /// An empty list's role icon (`winui::empty_state`, #2008): what the list holds, as a large
-/// Lucide outline in the muted ink. The main list's download, a feed, an account's key, a site,
-/// a queue's files, a torrent's magnet, a link.
+/// Lucide outline in the muted ink. The main list's download, an account's key, a site, a
+/// queue's files, a torrent's magnet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum EmptyIcon {
     Downloads,
-    Feeds,
     Accounts,
     Sites,
     Files,
     Torrent,
-    Links,
 }
 
 impl EmptyIcon {
     #[cfg(test)]
-    pub const ALL: [EmptyIcon; 7] = [
+    pub const ALL: [EmptyIcon; 5] = [
         EmptyIcon::Downloads,
-        EmptyIcon::Feeds,
         EmptyIcon::Accounts,
         EmptyIcon::Sites,
         EmptyIcon::Files,
         EmptyIcon::Torrent,
-        EmptyIcon::Links,
     ];
 
-    /// Lucide's circle-arrow-down, rss, key-round, globe, files and link (v1.63.0); the toolbar's
+    /// Lucide's circle-arrow-down, key-round, globe and files (v1.63.0); the toolbar's
     /// magnet (Add torrent's).
     fn body(self) -> &'static str {
         match self {
             EmptyIcon::Downloads => {
                 r#"<circle cx="12" cy="12" r="10"/><path d="M12 8v8"/><path d="m8 12 4 4 4-4"/>"#
             }
-            EmptyIcon::Feeds => concat!(
-                r#"<path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/>"#,
-                r#"<circle cx="5" cy="19" r="1"/>"#,
-            ),
             EmptyIcon::Accounts => concat!(
                 r#"<path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/>"#,
                 r#"<circle cx="16.5" cy="7.5" r=".5"/>"#,
@@ -607,22 +599,16 @@ impl EmptyIcon {
                 r#"<path d="M5 7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 1.732-1"/>"#,
             ),
             EmptyIcon::Torrent => Icon::AddTorrent.body(),
-            EmptyIcon::Links => concat!(
-                r#"<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>"#,
-                r#"<path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>"#,
-            ),
         }
     }
 
     fn name(self) -> &'static str {
         match self {
             EmptyIcon::Downloads => "empty-downloads",
-            EmptyIcon::Feeds => "empty-feeds",
             EmptyIcon::Accounts => "empty-accounts",
             EmptyIcon::Sites => "empty-sites",
             EmptyIcon::Files => "empty-files",
             EmptyIcon::Torrent => "empty-torrent",
-            EmptyIcon::Links => "empty-links",
         }
     }
 

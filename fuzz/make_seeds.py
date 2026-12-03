@@ -206,17 +206,6 @@ def signatures() -> None:
     )
 
 
-def cnl() -> None:
-    jk = b"function f(){ return '31323334353637383930313233343536'; }"
-    seed(
-        "click_n_load",
-        "links",
-        jk + b"\nhttps://files.example.com/a.rar\r\nhttps://files.example.com/a.rar\n"
-        b"ftp://ftp.example.org/b.zip\n\x00\x00http://192.168.0.1/x\nhttp://printer/\nmailto:x@y\n",
-    )
-    seed("click_n_load", "crypted", b'function f(){return "00112233445566778899aabbccddeeff"}\nq83vEjRWeJA=\n')
-
-
 def archives() -> None:
     def tar(mode: str) -> bytes:
         buf = io.BytesIO()
@@ -288,6 +277,5 @@ if __name__ == "__main__":
     names()
     torrents()
     signatures()
-    cnl()
     archives()
     zip_directories()

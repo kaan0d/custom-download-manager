@@ -127,7 +127,6 @@ class Closure(unittest.TestCase):
     def test_the_fuzz_targets_crates(self):
         fuzz = affected.fuzz_crates()
         self.assertTrue(fuzz and fuzz <= set(GRAPH.deps), fuzz)
-        self.assertEqual(run("crates/cnl/src/lib.rs").outputs()["fuzz"], "true")
         self.assertEqual(run("crates/engine/src/lib.rs").outputs()["fuzz"], "true")
         self.assertEqual(run("crates/geo/src/lib.rs").outputs()["fuzz"], "false")
         self.assertEqual(run("fuzz/fuzz_targets/hls.rs").outputs()["fuzz"], "true")

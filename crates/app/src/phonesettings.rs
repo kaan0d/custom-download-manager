@@ -27,8 +27,6 @@ pub(crate) enum Section {
     About,
     /// Archives (extracting, testing, passwords).
     Archives,
-    /// Link grabber's settings (a page of its own, not Archives').
-    Grabber,
     /// Connection's pages: Proxy / Socks, Sites Logins.
     Proxy,
     Logins,
@@ -44,14 +42,13 @@ pub(crate) enum Section {
 
 impl Section {
     /// The categories Settings lists.
-    const ALL: [Section; 11] = [
+    const ALL: [Section; 10] = [
         Section::General,
         Section::Downloads,
         Section::Connection,
         Section::Torrents,
         Section::Videos,
         Section::Archives,
-        Section::Grabber,
         Section::Browser,
         Section::Notifications,
         Section::Appearance,
@@ -59,14 +56,13 @@ impl Section {
     ];
 
     /// Every page, those a category opens too (for `/show phone-settings:<name>`).
-    const PAGES: [Section; 18] = [
+    const PAGES: [Section; 17] = [
         Section::General,
         Section::Downloads,
         Section::Connection,
         Section::Torrents,
         Section::Videos,
         Section::Archives,
-        Section::Grabber,
         Section::Browser,
         Section::Notifications,
         Section::Appearance,
@@ -95,7 +91,6 @@ impl Section {
             // i18n: the phone's Settings: the page of the app's version, its policy and its links
             Section::About => t("About"),
             Section::Archives => t("Archives"),
-            Section::Grabber => t("Link grabber"),
             Section::Proxy => t("Proxy / Socks"),
             Section::Logins => t("Site logins"),
             Section::Accounts => t("Accounts"),
@@ -119,7 +114,6 @@ impl Section {
             Section::Appearance => Ico::Palette,
             Section::About => Ico::Info,
             Section::Archives => Ico::File,
-            Section::Grabber => Ico::Search,
             Section::Proxy => Ico::Link,
             Section::Logins | Section::Accounts | Section::AccountAdd => Ico::Shield,
             Section::SiteRules | Section::SiteRule => Ico::Globe,
@@ -279,8 +273,6 @@ const SEARCHED: &[(Option<Section>, &str)] = &[
         "Extract archives when their download completes",
     ),
     (Some(Section::Archives), "Archive passwords..."),
-    (Some(Section::Grabber), "Link grabber"),
-    (Some(Section::Grabber), "Hide web pages"),
     (
         Some(Section::Notifications),
         "Android's notification settings",
@@ -1147,7 +1139,6 @@ impl App {
             // MDM itself: the desktop's About window and Help menu's links, as one page.
             Section::About => self.about_rows(ui),
             Section::Archives
-            | Section::Grabber
             | Section::Proxy
             | Section::Logins
             | Section::Accounts
@@ -1157,7 +1148,6 @@ impl App {
             | Section::Certs => {
                 let more = match section {
                     Section::Archives => self.archives_rows(ui),
-                    Section::Grabber => self.grabber_rows(ui),
                     Section::Proxy => self.proxy_rows(ui),
                     Section::Accounts => self.accounts_rows(ui),
                     Section::SiteRules => self.site_rules_rows(ui),

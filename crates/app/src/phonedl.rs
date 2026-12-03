@@ -392,19 +392,8 @@ impl App {
                 true,
             ),
             (
-                // i18n: the phone's ⋮ menu
-                Row::new(crate::i18n::t("Add a batch download")).icon(Ico::Plus),
-                Some(Cmd::Batch),
-                true,
-            ),
-            (
                 Row::new(crate::i18n::t("Download video from a page")).icon(Ico::Globe),
                 Some(Cmd::VideoPage),
-                true,
-            ),
-            (
-                Row::new(crate::i18n::t("Link grabber")).icon(Ico::Link),
-                Some(Cmd::LinkGrabber),
                 true,
             ),
             (

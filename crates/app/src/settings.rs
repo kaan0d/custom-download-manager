@@ -649,26 +649,6 @@ pub struct Settings {
     /// ... up to this many GB (a test reads the whole file): a larger one is tested only with
     /// right-click → Test archive. 4.
     pub test_archives_gb: u32,
-    /// Link grabber: look each link up (name, size, online) when it arrives, as IDM's "Download
-    /// all links" does. On.
-    pub grabber_check: bool,
-    /// Link grabber: web pages hidden (IDM's "Hide HTML files"). On.
-    pub grabber_hide_pages: bool,
-    /// Link grabber's window as the user last sized it (#714): its client, width and height in
-    /// the layout's points (the same at any interface size). None: its least size.
-    pub grabber_size: Option<[u32; 2]>,
-    /// Link grabber (#1774): how many levels of subfolders an FTP folder or a web server's
-    /// listing ("Index of") given to it is read into, 0 for the folder's own files only (at most
-    /// `mdm_engine::folder::MAX_DEPTH`). 3.
-    pub grabber_depth: u8,
-    /// ... only its files of these types, written as Options → File types writes them (`ISO ZIP
-    /// R0*`); every type when empty. Empty.
-    pub grabber_types: String,
-    /// Click'n'Load (#37): a page's button posts its links to 127.0.0.1:9666, shown in Link
-    /// grabber. Off by default: any page may post there.
-    pub cnl_on: bool,
-    /// Click'n'Load: the sites asked about, each allowed (true) or blocked, by host.
-    pub cnl_sites: Vec<(String, bool)>,
 }
 
 /// Options → File types defaults (IDM 6.42), shared with the browser host (mdm_ipc::capture).
@@ -869,13 +849,6 @@ impl Default for Settings {
             extract_subfolder: 0,
             test_archives: true,
             test_archives_gb: 4,
-            grabber_check: true,
-            grabber_hide_pages: true,
-            grabber_size: None,
-            grabber_depth: 3,
-            grabber_types: String::new(),
-            cnl_on: false,
-            cnl_sites: Vec::new(),
         }
     }
 }

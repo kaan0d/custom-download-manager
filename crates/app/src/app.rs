@@ -508,13 +508,6 @@ enum Cmd {
     /// Tasks → Show drop target (shown / hidden); the drop target's Show main window.
     ToggleDropTarget,
     ShowMain,
-    /// Tasks → Export / Import (D-021): IDM's export file (.ef2) or a text file.
-    Export {
-        ef2: bool,
-    },
-    Import {
-        ef2: bool,
-    },
     /// Download again from the start (File menu, right-click), after asking.
     Redownload,
     /// Move the file or rename it (right-click, Ctrl+M).
@@ -598,11 +591,6 @@ enum Cmd {
     Scheduler,
     /// Downloads → Options (also the toolbar button).
     Options,
-    /// Tasks → Add batch download: an address with a `*` over a range.
-    Batch,
-    /// Tasks → Add batch download from clipboard (#709): the copied text's links in Link
-    /// grabber, or a copied numbered address in Batch download.
-    BatchClipboard,
     /// Tasks → Download video from a page… (yt-dlp, M9).
     VideoPage,
     /// Add torrent → Add magnet link… (M15): the Add torrent dialog, empty or with the
@@ -627,9 +615,6 @@ enum Cmd {
     SendTo(u32),
     /// Right-click → Send to → Pair a device... (#2141): Options → Remote → Send to devices.
     SendToDevices,
-    /// Tasks → RSS feeds… (also the Add Torrent button's arrow), #39: true opens it on its
-    /// Download rules tab.
-    RssFeeds(bool),
     /// Right-click → Refresh download address: open the source page, edit the address.
     RefreshAddress,
     /// Right-click → Verify checksum… (beyond IDM).
@@ -638,8 +623,6 @@ enum Cmd {
     Extract,
     /// Right-click → Test archive (#1661): read a finished ZIP, 7z or RAR back and check it.
     TestArchive,
-    /// Tasks → Link grabber… (#37): the window, empty (links pasted in) or as it is.
-    LinkGrabber,
     /// Downloads → Find (Ctrl-F) / Find Next (F3).
     Find,
     FindNext,
@@ -654,18 +637,6 @@ enum Cmd {
     /// Header right-click → Reset columns.
     ResetColumns,
     None,
-}
-
-/// What an RSS fetch or look-up sends back to the app (`App::rss_tick`).
-enum RssEvent {
-    Fetched(u64, Result<crate::rss::Parsed, String>),
-    /// An article a rule took, looked up: what its torrent holds.
-    Looked {
-        rule: u64,
-        feed: u64,
-        title: String,
-        res: Result<mdm_torrent::Meta, String>,
-    },
 }
 
 /// A download's standing (a gone one counts as complete: nothing to start).
@@ -924,7 +895,6 @@ fn is_protected_or_shared_folder_with(
     folder: &std::path::Path,
     downloads: &std::path::Path,
     settings: &Settings,
-    rss: &crate::rss::Store,
     items: &[Item],
 ) -> bool {
     use crate::deferred_rename::{path_is_at_or_inside_dir, paths_refer_to_same_dir};
@@ -962,13 +932,6 @@ fn is_protected_or_shared_folder_with(
     }
     for dir in &settings.folder_history {
         if !dir.is_empty() && paths_refer_to_same_dir(folder, std::path::Path::new(dir)) {
-            return true;
-        }
-    }
-    for rule in &rss.rules {
-        if !rule.folder.is_empty()
-            && paths_refer_to_same_dir(folder, std::path::Path::new(&rule.folder))
-        {
             return true;
         }
     }
@@ -1034,7 +997,6 @@ fn deferred_rename_disabled_reason_with(
     item: &Item,
     downloads: &std::path::Path,
     settings: &Settings,
-    rss: &crate::rss::Store,
     items: &[Item],
 ) -> Option<&'static str> {
     if torrent_shares_folder(item) {
@@ -1044,7 +1006,7 @@ fn deferred_rename_disabled_reason_with(
         ));
     }
     if crate::deferred_rename::is_folder_target(item) {
-        if is_protected_or_shared_folder_with(item.id, &item.dest, downloads, settings, rss, items)
+        if is_protected_or_shared_folder_with(item.id, &item.dest, downloads, settings, items)
         {
             // i18n: tooltip on the disabled Rename box when the folder holds another download or is a save/category folder
             return Some(crate::i18n::mark(
@@ -1188,11 +1150,10 @@ impl RenameCheck {
         desired: &str,
         downloads: &std::path::Path,
         settings: &Settings,
-        rss: &crate::rss::Store,
-        items: &[Item],
+            items: &[Item],
     ) -> RenameCheck {
         let is_dir = crate::deferred_rename::is_folder_target(item);
-        let disabled = deferred_rename_disabled_reason_with(item, downloads, settings, rss, items);
+        let disabled = deferred_rename_disabled_reason_with(item, downloads, settings, items);
         let target = (disabled.is_none() && item.torrent.is_some())
             .then(|| crate::deferred_rename::reserve_target_path(&item.dest, desired, is_dir))
             .flatten();
@@ -1213,7 +1174,6 @@ impl Cmd {
     fn hint(&self) -> Option<&'static str> {
         Some(match self {
             Cmd::AddUrl => "Ctrl+N",
-            Cmd::BatchClipboard => "Ctrl+B",
             Cmd::Find => "Ctrl+F",
             Cmd::FindNext => "F3",
             Cmd::MoveRename => "Ctrl+M",
@@ -1639,11 +1599,6 @@ pub struct App {
     /// Downloads that started behind Download File Info and were sent to Download later: they
     /// stop once the queue selection panel picks a queue, and run on if it is cancelled (#2203).
     queue_pick_stops: Vec<u64>,
-    /// Link grabber (#37): links from the browser, Tasks → Import, drops and pastes, in
-    /// packages to tick before adding.
-    grabber: Option<crate::grabber::Grabber>,
-    /// A page's links from the browser that came in parts, until the last one is in.
-    link_parts: crate::linkparts::LinkParts,
     /// When `follow_assistive_technology` last asked (#131).
     assistive_checked: Option<Instant>,
     /// Archives extracted when their download completes (#37).
@@ -1679,7 +1634,6 @@ pub struct App {
     properties: Vec<crate::properties::Properties>,
     /// Verify checksum windows, one per download.
     checksums: Vec<crate::checksum::ChecksumDialog>,
-    batch: Option<crate::batch::Batch>,
     video_dlg: Option<crate::videodlg::VideoDialog>,
     /// The browser's quality menu's look-ups (videolookup.rs).
     lookups: crate::videolookup::Lookups,
@@ -1716,12 +1670,6 @@ pub struct App {
     /// Right-click → Torrent → Add trackers… (#39).
     add_trackers: Option<crate::torrentdlg::AddTrackers>,
     torrent_files: Option<crate::torrentfiles::TorrentFiles>,
-    /// RSS feeds and their download rules (#39, rss.rs), kept in rss.json; the window; the
-    /// feeds being fetched; what the fetches and look-ups sent back (`rss_tick`).
-    rss: crate::rss::Store,
-    rss_dlg: Option<crate::rssdlg::RssWindow>,
-    rss_busy: std::collections::HashSet<u64>,
-    rss_events: std::sync::Arc<std::sync::Mutex<Vec<RssEvent>>>,
     /// Torrents whose list numbers wait for the session after an action (Recheck, files
     /// chosen; `torrent_resync`), by info hash: true when what the check found goes in the
     /// event log.
@@ -1770,8 +1718,6 @@ pub struct App {
     /// The command line's pairing (`pair-with`), and what the last one said.
     cli_pairing: Option<mdm_remote::Pending<Result<mdm_remote::Peer, mdm_remote::client::Error>>>,
     cli_paired: Option<String>,
-    /// Click'n'Load (#37): what pages post waits here, for its site's answer and Link grabber.
-    cnl: crate::cnl::Cnl,
     /// Free space where downloads go, and when it was last looked up (`free_space`).
     free_space: std::sync::Arc<std::sync::Mutex<(Option<Instant>, Option<u64>)>>,
     /// Whether finished downloads' files are still where they were saved, for the browser
@@ -1806,8 +1752,6 @@ pub struct App {
     /// where to turn that off, waits for the message window to be free (`App::private_added`).
     private_notice: bool,
     file_confirmation: Option<dialogs::Confirmation>,
-    /// The list files Import is reading, beside the window (#805).
-    importing: crate::transfer::Importing,
     /// Why the last save of the download list failed (told once per reason).
     save_failed: Option<String>,
     /// Finished files being moved (Move/Rename, Properties → Move): where to, and the answer.
@@ -1869,8 +1813,6 @@ pub struct App {
     /// Run without a window (`--headless`, #157): nothing is shown or asked; what arrives is
     /// added as the remote control adds it.
     headless: bool,
-    /// Add batch download from clipboard (#709): its read, until it answers.
-    batch_clip: Option<crate::clipboard::Prefill>,
     confirm_delete: Option<dialogs::ConfirmDelete>,
     /// The Columns dialog (header right-click).
     columns_dialog: Option<dialogs::Columns>,
@@ -1891,8 +1833,6 @@ pub struct App {
     last_save: Instant,
     /// Writes the list off the window's thread.
     saver: store::Saver,
-    /// Writes `rss.json` off the window's thread: the feeds' timer saves it by itself (#513).
-    rss_saver: store::Saver,
     /// When the light/dark mode was last checked against Windows' app mode.
     theme_checked: Option<Instant>,
     /// The zoom (View → Interface size, #262) the windows were last drawn at: a change is saved,
@@ -2050,20 +1990,6 @@ fn sent_referrer(url: &url::Url, referrer: &str) -> Option<String> {
         return Some(full.to_string());
     }
     Some(format!("{}/", from.origin().ascii_serialization()))
-}
-
-/// What a link found on a page takes along from that page.
-fn page_data_for(link: &str, page: Option<&str>, data: Option<&str>) -> Option<String> {
-    let (link, page) = (url::Url::parse(link).ok()?, url::Url::parse(page?).ok()?);
-    let same_host = link.host_str().is_some()
-        && link
-            .host_str()
-            .map(str::to_ascii_lowercase)
-            .eq(&page.host_str().map(str::to_ascii_lowercase));
-    let downgrade = page.scheme() == "https" && link.scheme() != "https";
-    (same_host && !downgrade)
-        .then(|| data.map(str::to_owned))
-        .flatten()
 }
 
 /// Marks each file the engine starts writing as downloaded from the web (Mark-of-the-Web, macOS'
@@ -2352,8 +2278,6 @@ impl App {
         if let Some(d) = downloads {
             self.downloads = d;
         }
-        // Nobody to answer Click'n'Load's question or tick Link grabber's packages.
-        let _ = self.cnl.listen(false);
         self
     }
 
@@ -2482,14 +2406,6 @@ impl App {
         app.remote = remote;
         app.aria2_server = Some(aria2_server);
         app.aria2_apply();
-        // Click'n'Load (#37): off unless Options → Archives and Link grabber turned it on.
-        if let Err(why) = app.cnl.listen(app.settings.cnl_on) {
-            // i18n: title of the notice when Click'n'Load couldn't start
-            app.notice = Some((crate::i18n::mark("Click'n'Load"), why));
-        }
-        app.rss = crate::rss::Store::path()
-            .map(|p| crate::rss::Store::load(&p))
-            .unwrap_or_default();
         app
     }
 
@@ -2558,9 +2474,6 @@ impl App {
             _ => View::All,
         };
         let show_categories = settings.show_categories;
-        // Click'n'Load (#37): made here, listening only once `new` starts it (Options →
-        // Archives and Link grabber turns it on).
-        let cnl = crate::cnl::Cnl::new(rt.clone(), ctx.clone());
         let deferred_torrent_queue: Vec<u64> = items
             .iter()
             .filter(|i| i.status == Status::Complete && i.rename_on_complete.is_some())
@@ -2641,8 +2554,6 @@ impl App {
             options: None,
             category_dlg: None,
             category_for_file_info: None,
-            grabber: None,
-            link_parts: Default::default(),
             assistive_checked: None,
             extracts,
             tests: Default::default(),
@@ -2670,7 +2581,6 @@ impl App {
             confirm_category_delete: None,
             properties: Vec::new(),
             checksums: Vec::new(),
-            batch: None,
             video_dlg: None,
             lookups: Default::default(),
             gallery_dlg: None,
@@ -2691,10 +2601,6 @@ impl App {
             phone_new_queue: None,
             add_trackers: None,
             torrent_files: None,
-            rss: Default::default(),
-            rss_dlg: None,
-            rss_busy: Default::default(),
-            rss_events: Default::default(),
             torrent_resync: HashMap::new(),
             torrent_idle_since: None,
             accountant: Default::default(),
@@ -2718,7 +2624,6 @@ impl App {
             send_notes: Vec::new(),
             cli_pairing: None,
             cli_paired: None,
-            cnl,
             free_space: Default::default(),
             on_disk: Default::default(),
             netwatch: Default::default(),
@@ -2735,7 +2640,6 @@ impl App {
             notice: None,
             private_notice: false,
             file_confirmation: None,
-            importing: Default::default(),
             save_failed: None,
             moving: Vec::new(),
             moving_parts: Vec::new(),
@@ -2747,7 +2651,6 @@ impl App {
             host_limits: Default::default(),
             quota: Default::default(),
             limit_notice: None,
-            batch_clip: None,
             tray: None,
             #[cfg(target_os = "linux")]
             tray_setup: None,
@@ -2778,7 +2681,6 @@ impl App {
             secrets_confirmed: 0,
             last_save: Instant::now(),
             saver: store::Saver::new(),
-            rss_saver: store::Saver::writing("rss saver", crate::rss::write),
             theme_checked: None,
             zoom: 1.0,
             fitted: false,
@@ -2987,31 +2889,20 @@ impl App {
         }
     }
 
-    /// The status strip's right side, in its half of `w` (`p` measures): a list file Import is
-    /// reading (#805), the Speed Limiter while on (#1191), what runs.
+    /// The status strip's right side, in its half of `w` (`p` measures): the Speed Limiter while
+    /// on (#1191), what runs.
     fn strip_right(&self, p: &egui::Painter, w: f32) -> Option<String> {
-        let reading = self.importing.pending().next().map(|path| {
-            let file = path
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            crate::i18n::fmt(
-                // i18n: the status strip while Tasks → Import reads a file; {file} is its name
-                crate::i18n::t("Reading {file}..."),
-                &[("file", &crate::i18n::isolate(&file))],
-            )
-        });
         // The Speed Limiter while on (#1191), left of what runs: forgotten on, it is why
         // downloads are slow. Left out where the right half has no room for it (a narrow window,
         // a long language); the tray's tip still says it.
-        let join = |parts: [Option<String>; 3]| {
+        let join = |parts: [Option<String>; 2]| {
             let parts: Vec<String> = parts.into_iter().flatten().collect();
             (!parts.is_empty()).then(|| parts.join("   "))
         };
         let activity = self.activity();
-        match join([reading.clone(), self.limiter_hint(), activity.clone()]) {
+        match join([self.limiter_hint(), activity.clone()]) {
             Some(all) if winui::text_width(p, &all) <= w / 2.0 - 18.0 => Some(all),
-            _ => join([reading, None, activity]),
+            _ => activity,
         }
     }
 
@@ -3887,7 +3778,6 @@ impl App {
             .set_upload(self.settings.torrent_upload_limit());
         self.torrent_outcomes();
         self.torrent_accounts();
-        self.rss_tick();
         if !self.settings.torrent_blocklist.trim().is_empty() {
             crate::torrents::refresh_blocklist(
                 &self.rt,
@@ -4018,10 +3908,6 @@ impl App {
             "zip-preview" => self.zip_preview_asked = Some(tab.parse().unwrap_or(0)),
             // MDM_CRASH_TEST=1 only (crash.rs): the crash reports' own check.
             "crash-test" => crate::crash::test(tab),
-            "batch" => self.run(Cmd::Batch, None, ctx),
-            // Tasks → Add batch download from clipboard (#709's checks: off-screen, the
-            // clipboard is MDM_TEST_CLIPBOARD's file).
-            "batch-clipboard" => self.run(Cmd::BatchClipboard, None, ctx),
             "find" => self.run(Cmd::Find, None, ctx),
             "columns" => self.run(Cmd::ColumnsDialog, None, ctx),
             // scheduler:files opens it on its main queue's Files in the queue.
@@ -4182,8 +4068,6 @@ impl App {
             "add-trackers" if first.is_some() => self.run(Cmd::TorrentAddTrackers, first, ctx),
             // The first download's Torrent → Files... (a torrent).
             "torrent-files" if first.is_some() => self.run(Cmd::TorrentFiles, first, ctx),
-            // rss:rules opens it on its Download rules tab.
-            "rss" => self.run(Cmd::RssFeeds(tab == "rules"), None, ctx),
             // menu:torrent opens it with its Torrent submenu open (menu:sendto, Send to). A
             // number (menu:3) is the menu bar's, below, with downloads in the list or not.
             "menu" if first.is_some() && !tab.starts_with(|c: char| c.is_ascii_digit()) => {
@@ -4441,9 +4325,6 @@ impl App {
             "theme-add" => {
                 self.add_theme_file(std::path::Path::new(tab), ctx);
             }
-            // Tasks → Import, as its dialog answers: `import:<path>` (tests of a large or wrong
-            // file without the system's dialog, #805).
-            "import" => self.import_file(std::path::Path::new(tab)),
             // View → Theme → a theme, as the menu picks it (#45): `theme:native` (tests of the
             // live switch without a click).
             "theme" => {
@@ -4507,16 +4388,6 @@ impl App {
                 if let Some(id) = archive {
                     self.selection.set(id);
                     self.open_popup(Popup::Item(Some(id)), egui::pos2(360.0, 220.0));
-                }
-            }
-            // Link grabber with a page's links, looked up (the docs' screenshots, #37).
-            // grabber:empty opens it with nothing in it, as when the clipboard held no links.
-            "grabber" => {
-                self.show_import(Vec::new(), String::new());
-                if tab != "empty"
-                    && let Some(g) = &mut self.grabber
-                {
-                    g.sample();
                 }
             }
             "options" => {
@@ -4661,51 +4532,9 @@ impl App {
             self.select_download_of(address);
             return;
         }
-        // The browser's right-click menu's links: a long list comes in parts (the browser hands
-        // over 1 MB a message), kept until the last is in, then shown as one list.
-        let cmd = if cmd.links_part.is_some() {
-            match self.link_parts.add(cmd, Instant::now()) {
-                crate::linkparts::Placed::Whole(whole) if !whole.links.is_empty() => *whole,
-                crate::linkparts::Placed::Waiting { got, count } => {
-                    tracing::debug!(
-                        "browser integration: {got} of {count} parts of a page's links"
-                    );
-                    return;
-                }
-                _ => return,
-            }
-        } else {
-            cmd
-        };
-        // The browser's right-click menu: a page's (or a selection's) links, to tick in Import;
-        // with "Download all links", the pictures located on the page too (#1781, marked).
-        if !cmd.links.is_empty() {
-            self.show_for_dialog(ctx);
-            let images: std::collections::HashSet<&str> =
-                cmd.page_images.iter().map(String::as_str).collect();
-            let found = cmd
-                .links
-                .iter()
-                .map(|url| crate::transfer::Imported {
-                    url: url.clone(),
-                    referer: cmd.referer.clone(),
-                    cookies: page_data_for(url, cmd.referer.as_deref(), cmd.cookies.as_deref()),
-                    user_agent: cmd.user_agent.clone(),
-                    private: cmd.private,
-                    page_image: images.contains(url.as_str()),
-                    ..Default::default()
-                })
-                .collect::<Vec<_>>();
-            if !images.is_empty() {
-                tracing::info!(
-                    "browser integration: a page's {} links, {} of them pictures located on it",
-                    found.len(),
-                    found.iter().filter(|f| f.page_image).count()
-                );
-            }
-            // i18n: in Import, where the addresses came from: a page in the browser
-            let source = crate::i18n::t("Links from the browser").to_owned();
-            self.show_import(found, source);
+        // A page's links from the browser's right-click menu went to Link grabber, which this
+        // build has not: nothing to do with them.
+        if cmd.links_part.is_some() || !cmd.links.is_empty() {
             return;
         }
         // The browser's toolbar button: this site's downloads stay with the browser.
@@ -4767,28 +4596,6 @@ impl App {
                 Some(crate::torrents::Remote { url, parts }),
                 ctx,
             );
-            return;
-        }
-        // A Hugging Face repository or folder, a GitHub release or tag (#1772), a Google Drive
-        // folder (#2032), given on the command line (`/d`), dropped alone or sent by the browser
-        // (its right-click command, with its sign-in): its files in Link grabber, as from Add
-        // URL. Silent (`/n`, a script's command line) asks nothing: the address is downloaded as
-        // it is.
-        if !cmd.silent
-            && cmd.name.is_none()
-            && cmd.post.is_none()
-            && mdm_engine::hub::Source::of(&url).is_some()
-        {
-            self.show_for_dialog(ctx);
-            let found = crate::transfer::Imported {
-                url: url.to_string(),
-                referer: cmd.referer.clone(),
-                cookies: cmd.cookies.clone(),
-                user_agent: cmd.user_agent.clone(),
-                private: cmd.private,
-                ..Default::default()
-            };
-            self.grab_package(found, ctx);
             return;
         }
         // A phone: a video's page shared or opened with MDM (YouTube, Instagram…) goes to the
@@ -6380,8 +6187,6 @@ impl App {
                     continue;
                 }
                 TrayCmd::AddUrl => Cmd::AddUrl,
-                TrayCmd::Batch => Cmd::Batch,
-                TrayCmd::BatchClipboard => Cmd::BatchClipboard,
                 TrayCmd::LimiterOn => Cmd::LimiterOn,
                 TrayCmd::LimiterOff => Cmd::LimiterOff,
                 TrayCmd::Scheduler => Cmd::Scheduler,
@@ -6404,7 +6209,7 @@ impl App {
             #[cfg(target_os = "macos")]
             if matches!(
                 cmd,
-                Cmd::AddUrl | Cmd::Batch | Cmd::BatchClipboard | Cmd::Options | Cmd::Scheduler
+                Cmd::AddUrl | Cmd::Options | Cmd::Scheduler
             ) {
                 crate::unix::macos_unhide_app();
                 ctx.request_ui_pass(egui::ViewportId::ROOT);
@@ -7163,9 +6968,6 @@ impl App {
             b.deleted.hash(&mut h);
         }
         self.settings.folder_history.hash(&mut h);
-        for r in &self.rss.rules {
-            r.folder.hash(&mut h);
-        }
         for i in &self.items {
             i.id.hash(&mut h);
             i.dest.hash(&mut h);
@@ -7225,16 +7027,15 @@ impl App {
             item.place_copy(),
             self.items.iter().map(Item::place_copy).collect::<Vec<_>>(),
         );
-        let (downloads, settings, rss) = (
+        let (downloads, settings) = (
             self.downloads.clone(),
             self.settings.clone(),
-            self.rss.clone(),
         );
         let (tx, rx) = std::sync::mpsc::channel();
         let (asked, repaint) = (desired.clone(), self.ui_ctx.clone());
         crate::launch::spawn("rename check", move || {
             let began = Instant::now();
-            let check = RenameCheck::of(&item, &asked, &downloads, &settings, &rss, &items);
+            let check = RenameCheck::of(&item, &asked, &downloads, &settings, &items);
             if began.elapsed() >= Duration::from_secs(1) {
                 tracing::info!(
                     "rename on completion: its check took {} ms, beside the window",
@@ -8656,259 +8457,6 @@ impl App {
         }
     }
 
-    /// A torrent action (#39) on download `id`, in the background; what it did goes in the
-    /// download's event log (`torrent_outcomes`). One at a time per torrent.
-    /// RSS (#39), every 2 s: what fetches and look-ups sent back (new articles through the
-    /// rules, the torrents they took added), then the feeds that are due fetched.
-    fn rss_tick(&mut self) {
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_secs() as i64);
-        let events = std::mem::take(&mut *self.rss_events.lock().unwrap());
-        let mut save = false;
-        for ev in events {
-            match ev {
-                RssEvent::Fetched(id, res) => {
-                    self.rss_busy.remove(&id);
-                    save = true;
-                    match res {
-                        Ok(parsed) => {
-                            for (rule, article) in self.rss.fetched(id, parsed, now) {
-                                self.rss_look_up(rule, id, article);
-                            }
-                        }
-                        Err(e) => {
-                            tracing::warn!("rss: feed {id}: {e}");
-                            self.rss.failed(id, e, now);
-                        }
-                    }
-                }
-                RssEvent::Looked {
-                    rule,
-                    feed,
-                    title,
-                    res,
-                } => self.rss_add(rule, feed, &title, res),
-            }
-        }
-        for id in self.rss.due(now) {
-            self.rss_fetch(id);
-        }
-        if save {
-            self.save_rss();
-        }
-        if let Some(Err(e)) = self.rss_saver.outcome() {
-            tracing::warn!("rss: not saved: {e}");
-        }
-    }
-
-    /// On the RSS saver's thread; how it went is logged at the next tick (`rss_tick`).
-    fn save_rss(&self) {
-        let Some(path) = crate::rss::Store::path() else {
-            return;
-        };
-        match self.rss.encode() {
-            Ok(json) => self.rss_saver.queue(path, json),
-            Err(e) => tracing::warn!("rss: {} not saved: {e}", path.display()),
-        }
-    }
-
-    /// Fetch feed `id` in the background (once at a time), with MDM's own connection settings.
-    fn rss_fetch(&mut self, id: u64) {
-        let Some(feed) = self.rss.feeds.iter().find(|f| f.id == id) else {
-            return;
-        };
-        if !self.rss_busy.insert(id) {
-            return;
-        }
-        let url = feed.url.clone();
-        let out = self.rss_events.clone();
-        self.rt.spawn(async move {
-            let res = match url::Url::parse(&url) {
-                Ok(url) => {
-                    let remote = crate::torrents::Remote {
-                        url,
-                        parts: crate::app::RequestParts {
-                            headers: Default::default(),
-                            opts: crate::settings::own_net(),
-                        },
-                    };
-                    match crate::torrents::fetch_small(remote, crate::rss::MAX_FEED).await {
-                        Ok(Some(bytes)) => crate::rss::parse(&String::from_utf8_lossy(&bytes)),
-                        // i18n: RSS: a feed bigger than MDM reads (5 MB)
-                        Ok(None) => Err(crate::i18n::t("larger than a feed can be").to_owned()),
-                        Err(e) => Err(e),
-                    }
-                }
-                Err(e) => Err(e.to_string()),
-            };
-            out.lock().unwrap().push(RssEvent::Fetched(id, res));
-        });
-    }
-
-    /// A rule took an article: what its torrent holds is looked up (a magnet asks the swarm, a
-    /// .torrent's address is fetched), then `rss_add` adds it.
-    fn rss_look_up(&mut self, rule: u64, feed: u64, article: crate::rss::Article) {
-        let (host, known, out) = (
-            self.torrent_host.clone(),
-            self.session_hashes(),
-            self.rss_events.clone(),
-        );
-        self.rt.spawn(async move {
-            let res = async {
-                let src = match mdm_torrent::Source::magnet(&article.torrent) {
-                    Some(m) => m,
-                    None => {
-                        let url =
-                            url::Url::parse(article.torrent.trim()).map_err(|e| e.to_string())?;
-                        let remote = crate::torrents::Remote {
-                            url,
-                            parts: crate::app::RequestParts {
-                                headers: Default::default(),
-                                opts: crate::settings::own_net(),
-                            },
-                        };
-                        mdm_torrent::Source::File(crate::torrents::fetch_torrent(remote).await?)
-                    }
-                };
-                let t = host.session(known).await?;
-                t.metadata(&src, std::time::Duration::from_secs(180), None)
-                    .await
-                    .map_err(|e| crate::errors::torrent(&e))
-            }
-            .await;
-            out.lock().unwrap().push(RssEvent::Looked {
-                rule,
-                feed,
-                title: article.title,
-                res,
-            });
-        });
-    }
-
-    /// Add what a rule took, as Add torrent's Download Now (or Later) would: every file, to the
-    /// rule's folder (else the Torrents category's). Not when the list has it, or files of its
-    /// names are already in the folder (#40: nothing is written into them unasked).
-    fn rss_add(
-        &mut self,
-        rule: u64,
-        feed: u64,
-        title: &str,
-        res: Result<mdm_torrent::Meta, String>,
-    ) {
-        let Some(r) = self.rss.rules.iter().find(|r| r.id == rule).cloned() else {
-            return;
-        };
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_secs() as i64);
-        let title_i = crate::i18n::isolate(title);
-        let meta = match res {
-            Ok(m) => m,
-            Err(e) => {
-                tracing::warn!("rss: rule {:?}: {title}: {e}", r.name);
-                self.rss.note(
-                    now,
-                    crate::i18n::fmt(
-                        // i18n: RSS feeds window, under the rules: a rule's article could not be added, with why
-                        crate::i18n::t("{title}: not added: {error}"),
-                        &[("title", &title_i), ("error", &e)],
-                    ),
-                );
-                self.save_rss();
-                return;
-            }
-        };
-        if self.torrent_hashes().contains(&meta.info_hash) {
-            self.rss.note(
-                now,
-                crate::i18n::fmt(
-                    // i18n: RSS feeds window, under the rules: a rule's article is a torrent the list already has
-                    crate::i18n::t("{title}: already in the list"),
-                    &[("title", &title_i)],
-                ),
-            );
-            self.save_rss();
-            return;
-        }
-        let dir = if r.folder.trim().is_empty() {
-            self.settings.save_dir(Category::Torrents, &self.downloads)
-        } else {
-            PathBuf::from(r.folder.trim())
-        };
-        if !meta.existing_in(&dir).is_empty() {
-            tracing::warn!(
-                "rss: rule {:?}: {title}: its files are already in {}",
-                r.name,
-                dir.display()
-            );
-            self.rss.note(
-                now,
-                crate::i18n::fmt(
-                    // i18n: RSS feeds window, under the rules: not added, because files of its names are already in the folder (MDM never writes into them unasked)
-                    crate::i18n::t(
-                        "{title}: not added: files of its names are already in {folder}",
-                    ),
-                    &[
-                        ("title", &title_i),
-                        ("folder", &crate::i18n::ltr(&dir.display().to_string())),
-                    ],
-                ),
-            );
-            self.save_rss();
-            return;
-        }
-        let hash = meta.info_hash.clone();
-        let from_magnet = false;
-        self.add_torrent(crate::torrentdlg::TorrentAdd {
-            existing: Vec::new(),
-            meta,
-            dir,
-            files: None,
-            category: Category::Torrents,
-            start_now: !r.later,
-            from_magnet,
-            create_subfolder: true,
-            // RSS rules download as torrents usually do: the rarest pieces first.
-            in_order: false,
-            queue: None,
-            quiet: false,
-        });
-        let feed = self
-            .rss
-            .feeds
-            .iter()
-            .find(|f| f.id == feed)
-            .map(|f| f.name().to_owned())
-            .unwrap_or_default();
-        self.rss.note(
-            now,
-            crate::i18n::fmt(
-                // i18n: RSS feeds window, under the rules: {title} was added by the rule {rule}
-                crate::i18n::t("{title}: added by {rule}"),
-                &[
-                    ("title", &title_i),
-                    ("rule", &crate::i18n::isolate(&r.name)),
-                ],
-            ),
-        );
-        self.save_rss();
-        if let Some(item) = self
-            .items
-            .iter_mut()
-            .find(|i| i.torrent.as_ref().is_some_and(|t| t.hash == hash))
-        {
-            item.note(crate::i18n::fmt(
-                // i18n: event log entry: an RSS download rule added this torrent; {rule} is the rule's name, {feed} the feed's
-                crate::i18n::t("Added by the RSS rule {rule} from {feed}"),
-                &[
-                    ("rule", &crate::i18n::isolate(&r.name)),
-                    ("feed", &crate::i18n::isolate(&feed)),
-                ],
-            ));
-        }
-    }
-
     /// The public tracker list (#1776) added to every torrent in the list that hasn't got this
     /// list yet (`TorrentSpec::public_list`), while Torrent settings' switch is on: once it is
     /// turned on, at start, and when a fetch brings a list that changed (only its new trackers
@@ -9063,91 +8611,6 @@ impl App {
             item.note(note);
             self.dirty = true;
         }
-    }
-
-    /// Add batch download from clipboard (#709), once the clipboard's text came (`None`: no
-    /// text): its links in Link grabber (with those there already), a numbered address in Batch
-    /// download, or a note that says why nothing opens.
-    fn batch_from_clipboard(&mut self, text: Option<&str>, ctx: &egui::Context) {
-        let why = match crate::clipbatch::read(text) {
-            crate::clipbatch::Clip::Links(found) => {
-                tracing::info!("add batch download from clipboard: {} links", found.len());
-                // i18n: Link grabber: where the links came from: the clipboard (Tasks → Add batch download from clipboard)
-                let source = crate::i18n::t("Clipboard").to_owned();
-                self.show_import(found, source);
-                dialogs::raise(ctx, dialogs::dialog_viewport("grabber"));
-                return;
-            }
-            crate::clipbatch::Clip::Pattern(p) => {
-                tracing::info!(
-                    "add batch download from clipboard: the pattern {}",
-                    p.address
-                );
-                if self.batch.is_none() {
-                    self.batch = Some(
-                        crate::batch::Batch::with_pattern(p)
-                            .with_one_folder(self.one_folder_shown()),
-                    );
-                }
-                dialogs::raise(ctx, dialogs::dialog_viewport("batch"));
-                return;
-            }
-            crate::clipbatch::Clip::Empty => crate::i18n::t(
-                "The clipboard holds no text. Copy some links, or a text with links in it, and try again.",
-            ),
-            crate::clipbatch::Clip::NoLinks => crate::i18n::t(
-                "No download links were found in the clipboard. Copy a text with http, https, ftp or magnet links in it, and try again.",
-            ),
-        };
-        tracing::info!("add batch download from clipboard: nothing to download");
-        self.notice = Some((
-            // i18n: title of the note when Tasks → Add batch download from clipboard finds nothing to download
-            crate::i18n::mark("Add batch download from clipboard"),
-            why.to_owned(),
-        ));
-    }
-
-    /// With one folder for every download (Options → Save to, #1973): General's folder as the
-    /// windows show a folder, for an empty Save to box to name.
-    fn one_folder_shown(&self) -> Option<String> {
-        self.settings.one_folder.then(|| {
-            crate::dialogs::display_path(
-                &self.settings.save_dir(Category::General, &self.downloads),
-            )
-        })
-    }
-
-    /// Batch download → OK: every address goes to the main download queue (IDM's default; its
-    /// queue selection panel is not built yet), into Save to's folder if one was given, else
-    /// each into its category's folder.
-    fn add_batch(&mut self, added: crate::batch::Added) {
-        let mut ids = Vec::new();
-        for url in added.urls {
-            let name = mdm_engine::naming::file_name(None, &url);
-            let category = Category::of(&name);
-            let dir = match &added.folder {
-                Some(folder) => folder.clone(),
-                None => self.settings.save_dir(category, &self.downloads),
-            };
-            // Numbered on as it starts if the name is taken then (#743): no disk here.
-            let dest = mdm_engine::naming::guess(&dir, &name);
-            let id = self.push_item(
-                url,
-                dest,
-                category,
-                String::new(),
-                None,
-                added.login.clone(),
-                Default::default(),
-                crate::i18n::mark("by batch download"),
-            );
-            self.name_guessed(id, true);
-            self.number_at_start(id);
-            ids.push(id);
-        }
-        self.group(&ids);
-        self.queue_later(ids, self.settings.queue_panel_batch);
-        self.dirty = true;
     }
 
     /// The automation API's answer (a JSON line, shaped by `ipc::api`): `api` turns it on or
@@ -9947,9 +9410,8 @@ impl App {
         }
     }
 
-    /// The torrents a paired device sent, or Link grabber's magnet links (#709), whose files
-    /// are known now: added with every file (into the category's folder, or the package's), as
-    /// an RSS rule adds one; never over files already there.
+    /// The torrents a paired device or an aria2 program sent, whose files are known now: added
+    /// with every file (into the category's folder); never over files already there.
     fn poll_remote_torrents(&mut self) {
         let mut ready = Vec::new();
         for l in std::mem::take(&mut self.remote_torrents) {
@@ -9983,9 +9445,9 @@ impl App {
                     tracing::warn!("remote control: a torrent could not be read: {e}");
                     if tell {
                         self.notice = Some((
-                            crate::i18n::mark("Link grabber"),
+                            crate::i18n::mark("Mister Download Manager"),
                             crate::i18n::fmt(
-                                // i18n: Link grabber added a magnet link whose torrent could not be found; {error} says why
+                                // i18n: a magnet link was added whose torrent could not be found; {error} says why
                                 crate::i18n::t(
                                     "A magnet link's files could not be looked up: {error}",
                                 ),
@@ -10130,15 +9592,6 @@ impl App {
         }
         // Options → Remote → aria2 RPC... (#2171): the same.
         self.aria2_apply();
-        // Options → Archives and Link grabber: Click'n'Load turned on or off; off forgets the
-        // sites' answers, so a blocked site can be asked again.
-        if !self.settings.cnl_on {
-            self.settings.cnl_sites.clear();
-        }
-        if let Err(why) = self.cnl.listen(self.settings.cnl_on && !self.headless) {
-            // i18n: title of the notice when Click'n'Load couldn't start
-            self.notice = Some((crate::i18n::mark("Click'n'Load"), why));
-        }
         if self.settings.proxy_mode == 2 {
             crate::pacfetch::refresh(&self.settings.proxy_script, &self.rt);
         }
@@ -10971,14 +10424,6 @@ impl App {
                         Some(crate::torrentdlg::TorrentSettings::new(&self.settings));
                 }
             }
-            // RSS feeds aren't offered on a phone yet (no phone menu has them; their window is
-            // the desktop's): nothing opens there, so no desktop window is drawn on a phone.
-            Cmd::RssFeeds(_) if phone::active(ctx) => {}
-            Cmd::RssFeeds(rules) => {
-                if self.rss_dlg.is_none() {
-                    self.rss_dlg = Some(crate::rssdlg::RssWindow::new(&self.rss, rules));
-                }
-            }
             Cmd::TorrentRecheck => {
                 if let Some(id) = target {
                     self.torrent_act(id, crate::torrents::Act::Recheck);
@@ -11051,15 +10496,6 @@ impl App {
                         .pick_file()
                 });
             }
-            Cmd::Batch => {
-                if self.batch.is_none() {
-                    self.batch =
-                        Some(crate::batch::Batch::new().with_one_folder(self.one_folder_shown()));
-                }
-            }
-            // Read now, off the window's thread; what it holds opens a window when it comes
-            // (`batch_from_clipboard`).
-            Cmd::BatchClipboard => self.batch_clip = Some(crate::clipboard::Prefill::ask()),
             // A phone: its own Settings (phonesettings.rs), never the desktop's Options window.
             Cmd::Options if phone::active(ctx) => {
                 self.phone_pages
@@ -11155,12 +10591,6 @@ impl App {
                 self.dirty = true;
             }
             Cmd::ShowMain => self.show_window(ctx),
-            Cmd::Export { ef2 } => self.export(ef2),
-            Cmd::Import { ef2 } => self.import(ef2),
-            Cmd::LinkGrabber => {
-                self.show_import(Vec::new(), String::new());
-                dialogs::raise(ctx, dialogs::dialog_viewport("grabber"));
-            }
             Cmd::Redownload => {
                 if let Some(id) = target
                     && self.can_redownload(id)
@@ -11852,63 +11282,18 @@ impl App {
                 I("Open &torrent file...", Cmd::OpenTorrentFile, true, false),
                 I("Add &magnet link...", Cmd::AddMagnet, true, false),
                 I("Torrent setti&ngs...", Cmd::TorrentSettings, true, false),
-                I("Add &batch download", Cmd::Batch, true, false),
-                I(
-                    "Add batch download from &clipboard",
-                    Cmd::BatchClipboard,
-                    true,
-                    false,
-                ),
                 I(
                     "Download &video from a page...",
                     Cmd::VideoPage,
                     true,
                     false,
                 ),
-                // i18n: Tasks menu: open Link grabber (links in packages, to tick before adding)
-                I("&Link grabber...", Cmd::LinkGrabber, true, false),
-                // i18n: Tasks menu: the RSS feeds window (feeds of torrents, and rules that add them)
-                I("&RSS feeds...", Cmd::RssFeeds(false), true, false),
                 Sep,
                 I(
                     "Show &drop target",
                     Cmd::ToggleDropTarget,
                     true,
                     self.settings.drop_target,
-                ),
-                Sep,
-                // i18n: verb: save the download list to a file
-                Sub(
-                    "E&xport",
-                    !self.items.is_empty(),
-                    vec![
-                        I(
-                            "To &IDM export file...",
-                            Cmd::Export { ef2: true },
-                            true,
-                            false,
-                        ),
-                        I("To &text file...", Cmd::Export { ef2: false }, true, false),
-                    ],
-                ),
-                // i18n: verb: load downloads from a file
-                Sub(
-                    "&Import",
-                    true,
-                    vec![
-                        I(
-                            "From &IDM export file...",
-                            Cmd::Import { ef2: true },
-                            true,
-                            false,
-                        ),
-                        I(
-                            "From &text file...",
-                            Cmd::Import { ef2: false },
-                            true,
-                            false,
-                        ),
-                    ],
                 ),
                 Sep,
                 I("&Exit", Cmd::Exit, true, false),
@@ -12574,7 +11959,6 @@ impl App {
                 vec![
                     MenuEntry::Item("Open &torrent file...", Cmd::OpenTorrentFile, true, false),
                     MenuEntry::Item("Add &magnet link...", Cmd::AddMagnet, true, false),
-                    MenuEntry::Item("&RSS feeds...", Cmd::RssFeeds(false), true, false),
                     MenuEntry::Sep,
                     MenuEntry::Item("Torrent setti&ngs...", Cmd::TorrentSettings, true, false),
                 ],
@@ -13817,12 +13201,11 @@ impl App {
         // windowing library answers the paste keys by reading the clipboard on the window's
         // thread (#418). The full list: Help → Keyboard shortcuts (`help.rs`).
         if chosen.is_none() && self.popup.is_none() && self.open_menu.is_none() {
-            let (find, next, add, clip) = ctx.input_mut(|i| {
+            let (find, next, add) = ctx.input_mut(|i| {
                 (
                     i.consume_key(egui::Modifiers::COMMAND, egui::Key::F),
                     i.consume_key(egui::Modifiers::NONE, egui::Key::F3),
                     i.consume_key(egui::Modifiers::COMMAND, egui::Key::N),
-                    i.consume_key(egui::Modifiers::COMMAND, egui::Key::B),
                 )
             });
             // Ctrl+M as IDM; F2 as renaming in Explorer.
@@ -13844,8 +13227,6 @@ impl App {
                 chosen = Some((Cmd::FindNext, None));
             } else if add {
                 chosen = Some((Cmd::AddUrl, None));
-            } else if clip {
-                chosen = Some((Cmd::BatchClipboard, None));
             }
         }
         // Delete removes the selected downloads, Shift+Delete with their files (both ask first);
@@ -14351,45 +13732,6 @@ impl App {
         self.open_popup(Popup::DropTarget, screen - origin.to_vec2());
     }
 
-    /// Tasks → Export: every download's address, as an IDM export file or plain text.
-    fn export(&mut self, ef2: bool) {
-        let (ext, name) = if ef2 {
-            ("ef2", "downloads.ef2")
-        } else {
-            ("txt", "downloads.txt")
-        };
-        let title = crate::i18n::t("Export").to_owned();
-        let key = if ef2 {
-            "app-export-ef2"
-        } else {
-            "app-export-txt"
-        };
-        winui::start_pick(&self.ui_ctx, key, move || {
-            crate::winui::file_dialog(&title)
-                .add_filter(ext.to_ascii_uppercase(), &[ext])
-                .set_file_name(name)
-                .save_file()
-        });
-    }
-
-    /// Tasks → Export, the file chosen: the addresses written to it.
-    fn export_to(&mut self, path: &std::path::Path, ef2: bool) {
-        let text = if ef2 {
-            crate::transfer::export_ef2(&self.items)
-        } else {
-            crate::transfer::export_text(&self.items)
-        };
-        if let Err(e) = std::fs::write(path, text) {
-            self.notice = Some((
-                crate::i18n::mark("Export"),
-                crate::i18n::fmt(
-                    crate::i18n::t("The list could not be saved: {error}"),
-                    &[("error", &e.to_string())],
-                ),
-            ));
-        }
-    }
-
     /// The window's place and size, the Categories pane and the node shown, kept in the
     /// settings as they change (so they come back at the next start).
     fn remember_layout(&mut self, ctx: &egui::Context) {
@@ -14510,52 +13852,20 @@ impl App {
         }
     }
 
-    /// Links or files dropped (on the main window, on the drop target): one address, a magnet
-    /// link or a .torrent file goes the usual way (Download File Info, Add torrent); several
-    /// addresses, or a list file (.txt, .ef2, .htm, .csv), show in Import to tick first.
+    /// Links or files dropped (on the main window, on the drop target): each address, magnet
+    /// link or .torrent file goes the usual way (Download File Info, Add torrent).
     fn dropped(&mut self, items: Vec<String>, ctx: &egui::Context) {
-        let list_file = |s: &str| {
-            let p = std::path::Path::new(s);
-            p.is_file()
-                && p.extension().is_some_and(|e| {
-                    ["txt", "ef2", "htm", "html", "csv"]
-                        .contains(&e.to_string_lossy().to_ascii_lowercase().as_str())
-                })
-        };
-        let (lists, items): (Vec<String>, Vec<String>) =
-            items.into_iter().partition(|s| list_file(s));
-        for file in lists {
-            self.import_file(std::path::Path::new(&file));
-        }
         let (links, other): (Vec<String>, Vec<String>) = items
             .into_iter()
             .partition(|s| url::Url::parse(s.trim()).is_ok_and(|u| mdm_engine::supported(&u)));
-        if links.len() > 1 {
-            self.show_window(ctx);
-            let found = links
-                .into_iter()
-                .map(|url| crate::transfer::Imported {
-                    url,
-                    referer: None,
-                    cookies: None,
-                    user_agent: None,
-                    private: false,
+        for url in links {
+            self.handle_command(
+                ipc::Command {
+                    url: Some(url),
                     ..Default::default()
-                })
-                .collect();
-            // i18n: in Import, where the addresses came from: dragged onto the window
-            let source = crate::i18n::t("Dropped links").to_owned();
-            self.show_import(found, source);
-        } else {
-            for url in links {
-                self.handle_command(
-                    ipc::Command {
-                        url: Some(url),
-                        ..Default::default()
-                    },
-                    ctx,
-                );
-            }
+                },
+                ctx,
+            );
         }
         for s in other {
             let torrent = mdm_torrent::Source::magnet(&s).is_some() || torrent_file_path(&s);
@@ -14568,12 +13878,12 @@ impl App {
                     ctx,
                 );
             } else {
-                // A file MDM can't download or import (a picture, a program).
+                // A file MDM can't download (a picture, a program).
                 self.notice = Some((
                     crate::i18n::mark("Mister Download Manager"),
                     crate::i18n::fmt(
                         crate::i18n::t(
-                            "Nothing to download in {item}: drop links, a .torrent file, or a list of addresses (.txt, .ef2).",
+                            "Nothing to download in {item}: drop links or a .torrent file.",
                         ),
                         &[("item", &crate::i18n::isolate(&s))],
                     ),
@@ -14582,37 +13892,11 @@ impl App {
         }
     }
 
-    /// Tasks → Import: read a file and show the addresses found, to check before adding.
-    fn import(&mut self, ef2: bool) {
-        let title = crate::i18n::t("Import").to_owned();
-        // i18n: the kind of file the Import dialog lists (text files with addresses)
-        let lists = crate::i18n::t("Lists of addresses").to_owned();
-        let all = crate::i18n::t("All files").to_owned();
-        winui::start_pick(&self.ui_ctx, "app-import", move || {
-            let dialog = crate::winui::file_dialog(&title);
-            let dialog = if ef2 {
-                dialog.add_filter("EF2", &["ef2"])
-            } else {
-                dialog.add_filter(lists, &["txt", "htm", "html", "csv"])
-            };
-            dialog.add_filter(all, &["*"]).pick_file()
-        });
-    }
-
     /// The system dialogs opened from the main window, answered (winui::start_pick): their
     /// work goes on.
     fn poll_picks(&mut self, ctx: &egui::Context) {
         if let Some(f) = winui::picked(ctx, "app-torrent-file") {
             self.open_torrent_dialog(Some(f.display().to_string()), ctx);
-        }
-        if let Some(path) = winui::picked(ctx, "app-export-ef2") {
-            self.export_to(&path, true);
-        }
-        if let Some(path) = winui::picked(ctx, "app-export-txt") {
-            self.export_to(&path, false);
-        }
-        if let Some(path) = winui::picked(ctx, "app-import") {
-            self.import_file(&path);
         }
         if let Some(path) = winui::picked(ctx, "app-theme-file") {
             self.add_theme_file(&path, ctx);
@@ -14683,381 +13967,6 @@ impl App {
         }
         tracing::info!("interface font: {}", path.display());
         crate::theme::set_ui_font(Some(path), true, again);
-    }
-
-    /// The addresses in a list file, shown in Import to tick before adding. The file is read and
-    /// searched beside the window (#805): a large one, or one that isn't a list (a video, an
-    /// archive picked by mistake), froze it. The status strip says "Reading …" meanwhile.
-    fn import_file(&mut self, path: &std::path::Path) {
-        self.importing.start(path, Some(&self.ui_ctx));
-    }
-
-    /// Each frame, never waiting: the list files read since, into Import (`import_file`).
-    fn poll_imports(&mut self) {
-        for (path, read) in self.importing.finished() {
-            self.imported(&path, read);
-        }
-    }
-
-    /// A list file read: its addresses into Import, or why there are none.
-    fn imported(&mut self, path: &std::path::Path, read: crate::transfer::ListRead) {
-        use crate::transfer::ListRead;
-        let file = path
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let found = match read {
-            ListRead::Found(found) => found,
-            ListRead::TooBig(size) => {
-                self.notice = Some((
-                    crate::i18n::mark("Import"),
-                    crate::i18n::fmt(
-                        // i18n: Import refused a file; {size} = its size and {limit} = the largest Import reads, like "4.50 GB" and "64.00 MB"
-                        crate::i18n::t(
-                            "{file} is too large to be a list of addresses ({size}). Import reads text files, web pages and .ef2 exports of up to {limit}.",
-                        ),
-                        &[
-                            ("file", &crate::i18n::isolate(&file)),
-                            ("size", &model::size(size)),
-                            ("limit", &model::size(crate::transfer::IMPORT_LIMIT)),
-                        ],
-                    ),
-                ));
-                return;
-            }
-            ListRead::Failed(e) => {
-                self.notice = Some((
-                    crate::i18n::mark("Import"),
-                    crate::i18n::fmt(
-                        crate::i18n::t("The file could not be read: {error}"),
-                        &[("error", &e)],
-                    ),
-                ));
-                return;
-            }
-        };
-        if found.is_empty() {
-            self.notice = Some((
-                crate::i18n::mark("Import"),
-                crate::i18n::fmt(
-                    crate::i18n::t("No web addresses were found in {file}."),
-                    &[("file", &file)],
-                ),
-            ));
-            return;
-        }
-        self.show_import(found, file);
-    }
-
-    /// What Click'n'Load pages posted: an allowed site's links into Link grabber; the others
-    /// wait for their site's answer (`cnl.ask`). The window comes up for either, once a minute
-    /// for one site.
-    fn poll_cnl(&mut self, ctx: &egui::Context) {
-        let (links, raise) = self.cnl.take(&self.settings.cnl_sites);
-        if raise {
-            self.show_window(ctx);
-        }
-        if !links.is_empty() {
-            self.show_import(links, "Click'n'Load".into());
-        }
-    }
-
-    /// Links to tick before adding (the browser's page links, Import, dropped links): into Link
-    /// grabber open already (several dropped lists, a list and links), else a new one; those in
-    /// the list already go unticked under "Already in the list" (imported twice, they were
-    /// doubled).
-    fn show_import(&mut self, found: Vec<crate::transfer::Imported>, source: String) {
-        let known: std::collections::HashSet<String> =
-            self.items.iter().map(|i| i.url.to_string()).collect();
-        let (downloads, s) = (&self.downloads, &self.settings);
-        let grabber = self.grabber.get_or_insert_with(|| {
-            crate::grabber::Grabber::new(
-                downloads.clone(),
-                s.category_dirs.clone(),
-                s.grabber_hide_pages,
-                s.extract_delete,
-                s.grabber_size.map(|[w, h]| [w as f32, h as f32]),
-            )
-        });
-        grabber.set_one_folder(s.one_folder);
-        grabber.add(found, source, |u| known.contains(u.as_str()));
-    }
-
-    /// A Hugging Face repository's or a GitHub release's address (#1772), a Google Drive
-    /// folder's (#2032, with the browser's sign-in when it sent it), into Link grabber, which
-    /// lists its files through the site's API or pages, and the window to the front.
-    fn grab_package(&mut self, found: crate::transfer::Imported, ctx: &egui::Context) {
-        let found = vec![found];
-        // i18n: Link grabber: where the links came from: an address given on its own (typed or pasted in Add URL, given on the command line)
-        let source = crate::i18n::t("Address typed").to_owned();
-        self.show_import(found, source);
-        dialogs::raise(ctx, dialogs::dialog_viewport("grabber"));
-    }
-
-    /// Link grabber's ticked links: each package's to its folder, tagged with the package (its
-    /// archives are extracted when all are in), into the main queue; started too on Start (else
-    /// only queued, as IDM's import). A magnet link's torrent is added once its files are known
-    /// (#709), with every file, in the package's folder when it has one. All of them are one
-    /// group (#766): one summary when the last is done.
-    fn add_grabbed(&mut self, start: bool, packages: Vec<crate::grabber::Picked>) {
-        // Package numbers after those in the list.
-        let last = self
-            .items
-            .iter()
-            .filter_map(|i| i.package.as_ref().map(|p| p.id))
-            .max()
-            .unwrap_or(0);
-        let mut added = Vec::new();
-        let mut magnets = Vec::new();
-        for (id, pk) in (last + 1..).zip(packages) {
-            let tag = crate::model::PackageTag {
-                id,
-                name: pk.name.clone(),
-                extract: pk.extract,
-                delete_after: pk.delete,
-                password: pk.password.clone(),
-            };
-            for (d, name, size) in pk.links {
-                if let Some(magnet) = mdm_torrent::Source::magnet(&d.url) {
-                    let dir = (!pk.folder.as_os_str().is_empty()).then(|| pk.folder.clone());
-                    magnets.push((magnet, dir));
-                    continue;
-                }
-                let Ok(url) = url::Url::parse(&d.url) else {
-                    continue;
-                };
-                let category = Category::of(&name);
-                let dir = if pk.folder.as_os_str().is_empty() {
-                    self.settings.save_dir(category, &self.downloads)
-                } else {
-                    pk.folder.clone()
-                };
-                // A package's file (#1772) in the folders it is in inside the package's, each a
-                // plain name again, as a folder's tree's are.
-                let dir = d.within.iter().fold(dir, |dir, name| {
-                    dir.join(mdm_engine::naming::sanitize(name))
-                });
-                let checksum = d.checksum.clone();
-                let explicit_name = d.name.is_some();
-                // Numbered on as it starts if the name is taken then (#743): no disk here, for
-                // each of thousands of links.
-                let dest = mdm_engine::naming::guess(&dir, &name);
-                let context = ipc::Command {
-                    referer: d.referer,
-                    cookies: d.cookies,
-                    user_agent: d.user_agent,
-                    private: d.private,
-                    ..Default::default()
-                };
-                let id = self.push_item(
-                    url,
-                    dest,
-                    category,
-                    String::new(),
-                    size,
-                    None,
-                    context,
-                    crate::i18n::mark("by Link grabber"),
-                );
-                // The download just added is the list's last: not looked for among them all,
-                // for each link (#1063: 37,000 links took seconds).
-                if let Some(i) = self.items.last_mut().filter(|i| i.id == id) {
-                    i.package = Some(tag.clone());
-                    i.number_at_start = true;
-                    // The digest its site publishes (#1772): the finished file must have it, or
-                    // the download says so instead of finishing.
-                    if checksum.is_some() {
-                        i.checksum = checksum;
-                    }
-                    // A name the server didn't give (none looked up) may still change, unless
-                    // the list explicitly named it (#1963: an `.ef2` block's `filename:`).
-                    if size.is_none() && !explicit_name {
-                        i.name_from_url = true;
-                    }
-                }
-                self.queues[0].items.push(id);
-                added.push(id);
-            }
-        }
-        // The torrents join the others' group when their files come (a group of one
-        // download's summary is its own Download complete).
-        let group = (added.len() + magnets.len() > 1)
-            .then(|| added.first().copied())
-            .flatten();
-        if let Some(g) = group {
-            let added: std::collections::HashSet<u64> = added.iter().copied().collect();
-            for i in self.items.iter_mut().filter(|i| added.contains(&i.id)) {
-                i.group = Some(g);
-            }
-        }
-        for (source, dir) in magnets {
-            let slot = self.look_up_torrent(source);
-            self.remote_torrents.push(crate::remote::Lookup {
-                slot,
-                category: None,
-                queue: (!start).then_some(0),
-                from_magnet: true,
-                dir,
-                group,
-                tell: true,
-                aria2: None,
-            });
-        }
-        self.dirty = true;
-        // Start runs the main queue (its files at once, as Options → Queue sets).
-        if start && !added.is_empty() {
-            self.start_queue(0);
-        }
-    }
-
-    /// Link grabber's look-ups (Options → Archives → "Check links"): the next links, each
-    /// with its own request (the page's referer and cookies), on the runtime. Then the web pages
-    /// given on their own that the look-ups found, each read for its links (#705), which join.
-    fn grabber_checks(&mut self, ctx: &egui::Context) {
-        let read = self
-            .grabber
-            .as_mut()
-            .map(|g| g.pages_read())
-            .unwrap_or_default();
-        for (found, note) in read {
-            // The same rule as every link added: one in the download list comes unticked.
-            self.show_import(found, note);
-        }
-        if !self.settings.grabber_check {
-            return;
-        }
-        self.grabber_reads(ctx);
-        let Some(g) = &self.grabber else { return };
-        for (i, url, d) in g.to_check() {
-            let context = ipc::Command {
-                referer: d.referer.clone(),
-                cookies: d.cookies.clone(),
-                user_agent: d.user_agent.clone(),
-                ..Default::default()
-            };
-            let parts = self.request_parts(&url, None, &context, false);
-            let slot: std::sync::Arc<std::sync::Mutex<Option<_>>> = Default::default();
-            let (out, ctx) = (slot.clone(), ctx.clone());
-            self.rt.spawn(async move {
-                let res = mdm_engine::probe(url, parts.headers, &parts.opts)
-                    .await
-                    .map_err(|e| crate::grabber::state_of(&e));
-                *out.lock().unwrap() = Some(res);
-                ctx.request_repaint();
-            });
-            if let Some(g) = &mut self.grabber {
-                g.checking(i, slot);
-            }
-        }
-    }
-
-    /// Link grabber's web pages to read for their links (#705), each with its own request, on
-    /// the runtime: the page's links come back with the page as their referer (the package is
-    /// named after it), the agent and private mark the page had. Not the page's cookies, which
-    /// are its own site's. A folder (an FTP folder, a web server's listing, #1774) comes back as
-    /// its files and its subfolders' (Options → Archives: how deep, which types), each with the
-    /// folders it goes in and its own folder's page as its referer; one listed only in part
-    /// says so on the window's Source line.
-    fn grabber_reads(&mut self, ctx: &egui::Context) {
-        let Some(g) = &self.grabber else { return };
-        let depth = self.settings.grabber_depth;
-        let types = self.settings.grabber_types.trim().to_owned();
-        for (i, url, d) in g.to_read() {
-            let context = ipc::Command {
-                referer: d.referer.clone(),
-                cookies: d.cookies.clone(),
-                user_agent: d.user_agent.clone(),
-                ..Default::default()
-            };
-            let parts = self.request_parts(&url, None, &context, false);
-            let slot: crate::grabber::Read = Default::default();
-            // A Hugging Face repository or a GitHub release (#1772): its site's API lists it.
-            if let Some(source) = mdm_engine::hub::Source::of(&url) {
-                let token = self.settings.site_login(&url).is_some();
-                let (out, ctx) = (slot.clone(), ctx.clone());
-                self.rt.spawn(async move {
-                    let listed = mdm_engine::hub::list(&source, parts.headers, &parts.opts).await;
-                    *out.lock().unwrap() = Some(crate::grabber::package_read(listed, &d, token));
-                    ctx.request_repaint();
-                });
-                if let Some(g) = &mut self.grabber {
-                    g.reading(i, slot);
-                }
-                continue;
-            }
-            let (out, ctx, types) = (slot.clone(), ctx.clone(), types.clone());
-            self.rt.spawn(async move {
-                let keep =
-                    |name: &str| types.is_empty() || mdm_ipc::capture::type_listed(&types, name);
-                let read = mdm_engine::folder::read(url, parts.headers, &parts.opts, depth, keep);
-                let found = match read.await {
-                    Ok(mdm_engine::folder::Read::Page(at, links)) => {
-                        tracing::info!("link grabber: {} links on a page", links.len());
-                        let links = links
-                            .into_iter()
-                            .map(|u| crate::transfer::Imported {
-                                url: u.into(),
-                                referer: Some(at.to_string()),
-                                user_agent: d.user_agent.clone(),
-                                private: d.private,
-                                ..Default::default()
-                            })
-                            .collect();
-                        crate::grabber::Listed {
-                            links,
-                            ..Default::default()
-                        }
-                    }
-                    Ok(mdm_engine::folder::Read::Folder(f)) => {
-                        tracing::info!(
-                            "link grabber: {} files in a folder{}",
-                            f.files.len(),
-                            if f.capped { ", listed in part" } else { "" }
-                        );
-                        let note = if f.capped {
-                            crate::i18n::fmt(
-                                // i18n: Link grabber's Source line, after where the links came from: a folder (an FTP folder, a web server's "Index of" page) held more files or subfolders than Link grabber lists; {folder} is its name, {n} how many of its files are listed (10,000)
-                                crate::i18n::t("{folder}: only its first {n} files"),
-                                &[
-                                    ("folder", &f.name),
-                                    ("n", &crate::i18n::integer(f.files.len() as u64)),
-                                ],
-                            )
-                        } else {
-                            String::new()
-                        };
-                        let name = f.name;
-                        let files = f
-                            .files
-                            .into_iter()
-                            .map(|file| crate::transfer::Imported {
-                                url: file.url.into(),
-                                referer: Some(file.listing.to_string()),
-                                user_agent: d.user_agent.clone(),
-                                private: d.private,
-                                folder: std::iter::once(name.clone()).chain(file.folders).collect(),
-                                size: file.size,
-                                ..Default::default()
-                            })
-                            .collect();
-                        crate::grabber::Listed {
-                            links: files,
-                            note,
-                            failed: None,
-                        }
-                    }
-                    Err(e) => {
-                        tracing::info!("link grabber: a page couldn't be read: {e}");
-                        Default::default()
-                    }
-                };
-                *out.lock().unwrap() = Some(found);
-                ctx.request_repaint();
-            });
-            if let Some(g) = &mut self.grabber {
-                g.reading(i, slot);
-            }
-        }
     }
 
     /// Can this download be fetched again from the start? A file download that isn't running
@@ -15661,42 +14570,6 @@ impl App {
                 }
             }
         }
-        self.grabber_checks(ctx);
-        if let Some(d) = &mut self.grabber {
-            let outcome = d.show(ctx);
-            // The size the user gives the window (#714), for its next opening; kept as it
-            // changes (saved at most once a second), so quitting with it open keeps it too.
-            let size = d.size.map(|v| v.round() as u32);
-            if self.settings.grabber_size != Some(size) {
-                self.settings.grabber_size = Some(size);
-                self.dirty = true;
-            }
-            match outcome {
-                Outcome::Open => {}
-                Outcome::Closed => self.grabber = None,
-                Outcome::Done((start, packages)) => {
-                    self.grabber = None;
-                    self.add_grabbed(start, packages);
-                }
-            }
-        }
-        // Click'n'Load's question about a site; closing it is "Not now".
-        let answer = self.cnl.ask.as_mut().and_then(|d| match d.show(ctx) {
-            Outcome::Open => None,
-            Outcome::Closed => Some(crate::cnl::Answer::NotNow),
-            Outcome::Done(a) => Some(a),
-        });
-        if let Some(answer) = answer {
-            let (links, keep) = self.cnl.answer(answer);
-            if let Some((site, allowed)) = keep {
-                self.settings.cnl_sites.retain(|(s, _)| *s != site);
-                self.settings.cnl_sites.push((site, allowed));
-                self.dirty = true;
-            }
-            if !links.is_empty() {
-                self.show_import(links, "Click'n'Load".into());
-            }
-        }
         // These four follow a finished download by themselves: they wait during a full-screen
         // app (#1773).
         if self.extracts.needs_7zip.is_some()
@@ -15849,16 +14722,6 @@ impl App {
                         parts,
                     };
                     self.open_torrent_dialog_with(Some(new.url.to_string()), Some(remote), ctx);
-                }
-                // A Hugging Face repository or folder, a GitHub release or tag (#1772): its files
-                // in Link grabber, to tick those wanted.
-                Outcome::Done(new) if mdm_engine::hub::Source::of(&new.url).is_some() => {
-                    self.add_url = None;
-                    let found = crate::transfer::Imported {
-                        url: new.url.to_string(),
-                        ..Default::default()
-                    };
-                    self.grab_package(found, ctx);
                 }
                 // A video's page, not a file (YouTube, Vimeo…): the video window looks it up.
                 Outcome::Done(new) if mdm_tools::pages::is_video_page(&new.url) => {
@@ -16094,41 +14957,6 @@ impl App {
                 self.apply_torrent_choice(choice, false);
             }
         }
-        if let Some(w) = &mut self.rss_dlg {
-            match w.show(ctx, &mut self.rss, &self.rss_busy) {
-                Outcome::Open => {}
-                Outcome::Closed => {
-                    self.rss_dlg = None;
-                    self.save_rss();
-                }
-                Outcome::Done(crate::rssdlg::Act::Saved) => self.save_rss(),
-                Outcome::Done(crate::rssdlg::Act::Refresh(ids)) => {
-                    self.save_rss();
-                    let ids = if ids.is_empty() {
-                        self.rss.feeds.iter().map(|f| f.id).collect()
-                    } else {
-                        ids
-                    };
-                    for id in ids {
-                        self.rss_fetch(id);
-                    }
-                }
-                // By hand: Add torrent, as for any address (a .torrent's is fetched).
-                Outcome::Done(crate::rssdlg::Act::Download(link)) => {
-                    let remote = url::Url::parse(&link)
-                        .ok()
-                        .filter(|u| matches!(u.scheme(), "http" | "https"))
-                        .map(|url| crate::torrents::Remote {
-                            parts: crate::app::RequestParts {
-                                headers: Default::default(),
-                                opts: crate::settings::own_net(),
-                            },
-                            url,
-                        });
-                    self.open_torrent_dialog_with(Some(link), remote, ctx);
-                }
-            }
-        }
         if let Some(d) = &mut self.add_trackers {
             match d.show(ctx) {
                 Outcome::Open => {}
@@ -16261,20 +15089,6 @@ impl App {
                             }
                         }
                     }
-                }
-            }
-        }
-        if let Some(got) = self.batch_clip.as_mut().and_then(|p| p.answer()) {
-            self.batch_clip = None;
-            self.batch_from_clipboard(got.as_deref(), ctx);
-        }
-        if let Some(b) = &mut self.batch {
-            match b.show(ctx) {
-                Outcome::Open => {}
-                Outcome::Closed => self.batch = None,
-                Outcome::Done(added) => {
-                    self.batch = None;
-                    self.add_batch(added);
                 }
             }
         }
@@ -16555,10 +15369,9 @@ impl App {
                             item.place_copy(),
                             self.items.iter().map(Item::place_copy).collect::<Vec<_>>(),
                         );
-                        let (downloads, settings, rss) = (
+                        let (downloads, settings) = (
                             self.downloads.clone(),
                             self.settings.clone(),
-                            self.rss.clone(),
                         );
                         let _ = asked.get(
                             &rename_stamp,
@@ -16567,7 +15380,7 @@ impl App {
                             Some(ctx),
                             move |_| {
                                 deferred_rename_disabled_reason_with(
-                                    &item, &downloads, &settings, &rss, &items,
+                                    &item, &downloads, &settings, &items,
                                 )
                             },
                         );
@@ -17038,8 +15851,6 @@ impl App {
         // Incoming commands and the clock (downloads, queues, Scheduler, saving…): `logic`, just
         // before, which runs minimized too.
         self.poll_picks(&ctx);
-        self.poll_cnl(&ctx);
-        self.poll_imports();
         self.drop_target(&ctx);
         self.show_tray_panel(&ctx);
         self.main_drops(&ctx);
@@ -17342,10 +16153,6 @@ impl App {
         if !self.deleter.finish(left(Duration::from_secs(3))) {
             tracing::warn!("delete: some deleted downloads' files were still being deleted");
         }
-        // The feeds as last handed to their saver.
-        if !self.rss_saver.flush_until(deadline) {
-            tracing::warn!("rss: the feeds weren't written in time");
-        }
         // The last state, after what the saver has in hand.
         if let Err(e) = self.saver.save(
             self.next_id,
@@ -17507,10 +16314,10 @@ fn share(cap: u64, other: f64) -> u64 {
 /// offered, and stored, under the address it really comes from. `None`: not an address, or a
 /// wrapped link without an address MDM downloads inside.
 fn copied_address(text: String) -> Option<(String, url::Url)> {
-    let text = match crate::transfer::unwrapped(&text) {
-        crate::transfer::Wrapped::No => text,
-        crate::transfer::Wrapped::Address(inner) => inner,
-        crate::transfer::Wrapped::Unsupported => return None,
+    let text = match crate::wrapped::unwrapped(&text) {
+        crate::wrapped::Wrapped::No => text,
+        crate::wrapped::Wrapped::Address(inner) => inner,
+        crate::wrapped::Wrapped::Unsupported => return None,
     };
     let url = url::Url::parse(&text).ok()?;
     Some((text, url))
@@ -18685,129 +17492,6 @@ mod duplicate_tests {
     }
 }
 
-#[cfg(test)]
-mod add_batch_tests {
-    use super::*;
-
-    fn app() -> std::mem::ManuallyDrop<App> {
-        let rt = Box::leak(Box::new(
-            tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .unwrap(),
-        ));
-        let loaded = store::Loaded {
-            next_id: 1,
-            items: Vec::new(),
-            columns: None,
-            settings: Settings::default(),
-            queues: Vec::new(),
-        };
-        let (_, commands) = std::sync::mpsc::channel();
-        std::mem::ManuallyDrop::new(App::assemble(
-            &egui::Context::default(),
-            rt.handle().clone(),
-            commands,
-            loaded,
-            crate::Start::Shown,
-        ))
-    }
-
-    fn added(folder: Option<&std::path::Path>) -> crate::batch::Added {
-        crate::batch::Added {
-            urls: [
-                "http://127.0.0.1:9/img01.jpg",
-                "http://127.0.0.1:9/part02.zip",
-            ]
-            .map(|u| url::Url::parse(u).unwrap())
-            .to_vec(),
-            login: None,
-            folder: folder.map(Into::into),
-        }
-    }
-
-    /// #1403: Batch download's OK without a folder puts each file in its category's folder, as
-    /// before; with one (Save to), every file of the batch goes there, named as before.
-    #[test]
-    fn a_batch_goes_to_its_folder_or_each_files_category_folder() {
-        let mut each = app();
-        each.add_batch(added(None));
-        assert_eq!(each.items.len(), 2);
-        for i in &each.items {
-            let dir = each.settings.category_dir(i.category, &each.downloads);
-            assert_eq!(i.dest.parent(), Some(dir.as_path()), "{:?}", i.dest);
-        }
-        assert_ne!(
-            each.items[0].dest.parent(),
-            each.items[1].dest.parent(),
-            "a picture and an archive: two categories' folders"
-        );
-
-        let folder = std::env::temp_dir().join("mdm-batch-1403");
-        let mut one = app();
-        one.add_batch(added(Some(&folder)));
-        let dests: Vec<_> = one.items.iter().map(|i| i.dest.clone()).collect();
-        assert_eq!(dests, [folder.join("img01.jpg"), folder.join("part02.zip")]);
-        assert!(!folder.exists(), "nothing made on the disk by OK");
-    }
-
-    /// #1973: with one folder for every download, a batch without a folder of its own, a
-    /// command line's download and a paired device's go to General's folder, each keeping its
-    /// category for the list; the downloads already in the list stay where they were.
-    #[test]
-    fn one_folder_takes_every_new_download() {
-        let mut a = app();
-        a.add_batch(added(None));
-        let before: Vec<_> = a.items.iter().map(|i| i.dest.clone()).collect();
-        assert_ne!(before[0].parent(), before[1].parent());
-
-        a.settings.one_folder = true;
-        let general = a.settings.category_dir(Category::General, &a.downloads);
-        a.add_batch(added(None));
-        let ctx = egui::Context::default();
-        a.handle_command(
-            ipc::Command {
-                url: Some("http://127.0.0.1:9/talk.mp3".into()),
-                later: true,
-                ..Default::default()
-            },
-            &ctx,
-        );
-        let mut remote = ipc::Command {
-            url: Some("http://127.0.0.1:9/movie.mkv".into()),
-            later: true,
-            ..Default::default()
-        };
-        remote.remote = true;
-        a.remote_add(remote);
-        assert_eq!(
-            a.items.len(),
-            6,
-            "{:?}",
-            a.items.iter().map(|i| &i.dest).collect::<Vec<_>>()
-        );
-        let new = &a.items[2..];
-        for i in new {
-            assert_eq!(i.dest.parent(), Some(general.as_path()), "{:?}", i.dest);
-        }
-        let cats: Vec<_> = new.iter().map(|i| i.category).collect();
-        assert_eq!(
-            cats,
-            [
-                Category::of("img01.jpg"),
-                Category::Compressed,
-                Category::Music,
-                Category::Video
-            ],
-            "the categories still sort the list"
-        );
-        let after: Vec<_> = a.items[..2].iter().map(|i| i.dest.clone()).collect();
-        assert_eq!(
-            after, before,
-            "the downloads already in the list stay where they were"
-        );
-    }
-}
 
 #[cfg(test)]
 mod add_checksum_tests {
@@ -19062,36 +17746,6 @@ mod end_tests {
 }
 
 #[cfg(test)]
-mod page_data_tests {
-    use super::page_data_for;
-
-    const PAGE: Option<&str> = Some("https://forum.example/thread/1");
-    const DATA: Option<&str> = Some("a=1");
-
-    #[test]
-    fn links_take_what_belongs_to_them() {
-        let got = |link| page_data_for(link, PAGE, DATA);
-        assert_eq!(got("https://forum.example/files/a.zip").as_deref(), DATA);
-        assert_eq!(got("https://FORUM.example/b.zip").as_deref(), DATA);
-        assert_eq!(got("https://other.test/a.zip"), None);
-        assert_eq!(got("https://forum.example.other.test/a.zip"), None);
-        assert_eq!(got("https://cdn.forum.example/a.zip"), None);
-        assert_eq!(got("http://forum.example/a.zip"), None);
-        assert_eq!(got("not an address"), None);
-    }
-
-    #[test]
-    fn no_page_or_nothing_to_take() {
-        assert_eq!(page_data_for("https://a.test/x", None, DATA), None);
-        assert_eq!(
-            page_data_for("https://a.test/x", Some("https://a.test/"), None),
-            None
-        );
-        assert_eq!(page_data_for("https://a.test/x", Some("nope"), DATA), None);
-    }
-}
-
-#[cfg(test)]
 mod mark_hook_tests {
     use super::*;
     use crate::webmark::{INTERNET, assert_marked};
@@ -19194,57 +17848,6 @@ mod mark_hook_tests {
         }
     }
 
-    /// #1963: `.ef2` `filename:` lines keep their extension, category, and explicit name (`!name_from_url`)
-    /// when added from Link grabber, while blocks without `filename:` behave as before.
-    #[test]
-    fn ef2_filename_keeps_explicit_name_and_category_when_added() {
-        let mut app = app();
-        let ef2 = "<\r\nhttps://cdn.example.org/1225296974-1-30112.m4s\r\nfilename: 01 - Title.mp4\r\n>\r\n\
-                   <\r\nhttps://cdn.example.org/1225296974-1-30280.m4s\r\nfilename: 01 - Title.m4a\r\n>\r\n\
-                   <\r\nhttps://cdn.example.org/plain.bin\r\n>\r\n";
-        let found = crate::transfer::import(ef2);
-        app.show_import(found.clone(), "list.ef2".into());
-        let picked = crate::grabber::Picked {
-            name: "cdn.example.org".into(),
-            folder: PathBuf::new(),
-            password: None,
-            extract: false,
-            delete: false,
-            links: app
-                .grabber
-                .as_ref()
-                .unwrap()
-                .links
-                .iter()
-                .map(|l| (l.found.clone(), l.name.clone(), l.size))
-                .collect(),
-        };
-        app.add_grabbed(false, vec![picked]);
-
-        assert_eq!(app.items.len(), 3);
-        let mp4 = app
-            .items
-            .iter()
-            .find(|i| i.file_name == "01 - Title.mp4")
-            .expect("explicit mp4 name");
-        assert_eq!(mp4.category, Category::Video);
-        assert!(!mp4.name_from_url);
-
-        let m4a = app
-            .items
-            .iter()
-            .find(|i| i.file_name == "01 - Title.m4a")
-            .expect("explicit m4a name");
-        assert_eq!(m4a.category, Category::Music);
-        assert!(!m4a.name_from_url);
-
-        let plain = app
-            .items
-            .iter()
-            .find(|i| i.file_name == "plain.bin")
-            .expect("fallback name");
-        assert!(plain.name_from_url);
-    }
 }
 
 #[cfg(test)]
@@ -19282,7 +17885,6 @@ mod deferred_rename_guard_tests {
         settings
             .folder_history
             .push(saved_dir.display().to_string());
-        let rss = crate::rss::Store::default();
 
         let mut g_root = test_item(1, downloads.clone());
         g_root.gallery = Some(Default::default());
@@ -19305,14 +17907,14 @@ mod deferred_rename_guard_tests {
         for idx in [0usize, 1, 2, 3] {
             let blocked = &items[idx];
             assert_eq!(
-                deferred_rename_disabled_reason_with(blocked, &downloads, &settings, &rss, &items),
+                deferred_rename_disabled_reason_with(blocked, &downloads, &settings, &items),
                 Some("This folder is shared with another download or save folder"),
                 "expected {} to be refused",
                 blocked.dest.display()
             );
         }
         assert_eq!(
-            deferred_rename_disabled_reason_with(&items[5], &downloads, &settings, &rss, &items),
+            deferred_rename_disabled_reason_with(&items[5], &downloads, &settings, &items),
             None,
             "an exclusive gallery subfolder can be renamed safely"
         );
@@ -19327,7 +17929,6 @@ mod deferred_rename_guard_tests {
                 &g_preexisting,
                 &downloads,
                 &settings,
-                &rss,
                 &items,
             ),
             Some("This folder holds files from outside this download"),
@@ -19339,7 +17940,7 @@ mod deferred_rename_guard_tests {
         g_untracked.gallery = Some(Default::default());
         g_untracked.written_files = Some(Vec::new());
         assert_eq!(
-            deferred_rename_disabled_reason_with(&g_untracked, &downloads, &settings, &rss, &items),
+            deferred_rename_disabled_reason_with(&g_untracked, &downloads, &settings, &items),
             Some("This folder holds files from outside this download"),
             "a folder containing files the download did not write is refused"
         );
@@ -19353,14 +17954,14 @@ mod deferred_rename_guard_tests {
         let reloaded: Item =
             serde_json::from_str(&serde_json::to_string(&g_persisted).unwrap()).unwrap();
         assert_eq!(
-            deferred_rename_disabled_reason_with(&reloaded, &downloads, &settings, &rss, &items),
+            deferred_rename_disabled_reason_with(&reloaded, &downloads, &settings, &items),
             Some("This folder holds files from outside this download"),
             "persisted written_files still catches foreign.txt after restart"
         );
 
         std::fs::remove_file(reused_gallery.join("foreign.txt")).unwrap();
         assert_eq!(
-            deferred_rename_disabled_reason_with(&reloaded, &downloads, &settings, &rss, &items),
+            deferred_rename_disabled_reason_with(&reloaded, &downloads, &settings, &items),
             None
         );
 
@@ -19373,7 +17974,7 @@ mod deferred_rename_guard_tests {
             Some(vec![moved_gallery.join("01.jpg")])
         );
         assert_eq!(
-            deferred_rename_disabled_reason_with(&moved_item, &downloads, &settings, &rss, &items),
+            deferred_rename_disabled_reason_with(&moved_item, &downloads, &settings, &items),
             None
         );
     }
@@ -19406,7 +18007,6 @@ mod deferred_rename_guard_tests {
                 &item,
                 &dir.path().join("Downloads"),
                 &Settings::default(),
-                &crate::rss::Store::default(),
                 &[],
             ),
             // i18n: shown when Move or Rename is refused: a torrent saved straight in Save to shares that folder with other files
@@ -19434,7 +18034,6 @@ mod deferred_rename_guard_tests {
         let downloads = dir.path().join("Downloads");
         std::fs::create_dir_all(&downloads).unwrap();
         let mut settings = Settings::default();
-        let rss = crate::rss::Store::default();
 
         let part1 = test_item(1, downloads.join("backup.part1.rar"));
         let standalone_rar = test_item(2, downloads.join("standalone.rar"));
@@ -19478,28 +18077,28 @@ mod deferred_rename_guard_tests {
         let items = vec![part1, standalone_rar, single_torrent, folder_torrent];
 
         assert_eq!(
-            deferred_rename_disabled_reason_with(&items[0], &downloads, &settings, &rss, &items),
+            deferred_rename_disabled_reason_with(&items[0], &downloads, &settings, &items),
             Some("Split archive volumes keep their names for extraction")
         );
         assert_eq!(
-            deferred_rename_disabled_reason_with(&items[1], &downloads, &settings, &rss, &items),
+            deferred_rename_disabled_reason_with(&items[1], &downloads, &settings, &items),
             None
         );
 
         settings.torrent_keep_sharing = true;
         assert_eq!(
-            deferred_rename_disabled_reason_with(&items[2], &downloads, &settings, &rss, &items),
+            deferred_rename_disabled_reason_with(&items[2], &downloads, &settings, &items),
             Some("A single-file torrent keeps its name")
         );
         assert_eq!(
-            deferred_rename_disabled_reason_with(&items[3], &downloads, &settings, &rss, &items),
+            deferred_rename_disabled_reason_with(&items[3], &downloads, &settings, &items),
             None,
             "an exclusive multi-file torrent folder can be renamed and re-attached"
         );
 
         settings.torrent_keep_sharing = false;
         assert_eq!(
-            deferred_rename_disabled_reason_with(&items[2], &downloads, &settings, &rss, &items),
+            deferred_rename_disabled_reason_with(&items[2], &downloads, &settings, &items),
             Some("A single-file torrent keeps its name"),
             "single-file torrent keeps its name even with Keep sharing off so a resume finds it"
         );
