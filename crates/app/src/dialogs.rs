@@ -1597,14 +1597,6 @@ pub struct FileInfo {
     /// The question's answer was Yes: the waiting ones are cancelled with this one (`Closed`
     /// comes with it; the app clears the waiting ones).
     pub cancel_all: bool,
-    /// The debrid accounts (#44): which one this address goes through, if any.
-    route: crate::debrid::Route,
-    /// The account that takes the address ("Real-Debrid (labuser)"), as last looked at: the
-    /// "Download through" line shows while there is one.
-    through: Option<String>,
-    /// "Download through …" unticked: downloaded directly instead (`Item::direct`). Unticked
-    /// from the start when the browser had already started the download.
-    pub direct: bool,
     /// Whether Save As names a folder, looked at off the window's thread: it is asked every
     /// frame, and a folder on a network share that doesn't answer would freeze the window.
     dest_dir: crate::launch::Asked<PathBuf, bool>,
@@ -1676,13 +1668,10 @@ impl FileInfo {
         new: NewUrl,
         context: mdm_ipc::Command,
         request: crate::app::RequestParts,
-        route: crate::debrid::Route,
         downloads: PathBuf,
         rt: &tokio::runtime::Handle,
         ctx: &egui::Context,
     ) -> Self {
-        let direct = crate::debrid::browser_started(&context);
-        let through = route.through(&new.url);
         let from_browser = context
             .name
             .as_deref()
@@ -1742,9 +1731,6 @@ impl FileInfo {
             send_to: None,
             cancel_ask: false,
             cancel_all: false,
-            route,
-            through,
-            direct,
             replace: None,
             picked_replaces: Default::default(),
             nth: Nth::FIRST,
@@ -1762,31 +1748,12 @@ impl FileInfo {
         dialog_viewport(&self.nth.id(FILE_INFO))
     }
 
-    /// Look the address up again as it will now be downloaded: through the debrid account
-    /// or directly (#44), its name and size can differ.
+    /// Look the address up again: its name and size can differ.
     fn look_again(&mut self, ctx: &egui::Context) {
-        self.request.opts.unlocker = self.route.unlocker(&self.url, self.direct);
-        self.through = self.route.through(&self.url);
         self.probe = start_probe(&self.rt, ctx, &self.url, &self.request);
         self.info = None;
         // The old way's answer is closed.
         self.kept = None;
-    }
-
-    /// The account that takes the address appeared or changed (the services' host lists are
-    /// read when MDM starts, and Options may change them while the dialog is open): looked up
-    /// again its way. A download the browser had started keeps the browser's answer, and goes
-    /// directly unless the line is ticked.
-    fn follow_route(&mut self, ctx: &egui::Context) {
-        let through = self.route.through(&self.url);
-        if through == self.through {
-            return;
-        }
-        if self.direct {
-            self.through = through;
-        } else {
-            self.look_again(ctx);
-        }
     }
 
     /// The URL box changed: a new address MDM downloads is the one to download (looked up
@@ -1799,7 +1766,6 @@ impl FileInfo {
                 if url == self.url {
                     return;
                 }
-                let from_browser = crate::debrid::browser_started(&self.context);
                 if !self.edited {
                     let name = mdm_engine::naming::file_name(None, &url);
                     self.save_as = self.place.name_in(&self.downloads, &name);
@@ -1824,11 +1790,6 @@ impl FileInfo {
                 self.request.opts.post = None;
                 self.request.opts.browser_final = None;
                 self.request.headers.remove(reqwest::header::CONTENT_TYPE);
-                // Another address isn't the download the browser had started: it goes through
-                // the debrid account that takes its host (#44), unless the user unticked it.
-                if from_browser {
-                    self.direct = false;
-                }
                 self.url = url;
                 self.look_again(ctx);
             }
@@ -2145,7 +2106,6 @@ impl FileInfo {
         }
         // The name numbered in its folder, once the disk has answered (#743).
         self.place.follow(&mut self.save_as);
-        self.follow_route(ctx);
         self.follow_zip();
         if let Some(z) = &mut self.zip_preview {
             match z.show(ctx) {
@@ -2159,9 +2119,6 @@ impl FileInfo {
         }
         let zip_state = self.zip_preview_state();
         let mut open_zip = false;
-        // The "Download through" line (#44) takes a row of its own while an account takes the
-        // address: the window grows by it.
-        let dy = if self.through.is_some() { 26.0 } else { 0.0 };
         // Preview has 92 px for its label in this language (#192), from 8 px after the group box
         // (it ends at 462) to the window's edge (562): where it needs more, the window grows by it
         // and the right column (icon, size, Preview) widens, its centre moving by half of it.
@@ -2177,7 +2134,7 @@ impl FileInfo {
         // open at once (#1741), each with its own.
         let nth = self.nth;
         let own = |base: &str| nth.id(base);
-        let lay = FileInfoLayout::desktop(wide, cx, dy);
+        let lay = FileInfoLayout::desktop(wide, cx);
         let out = window_nth(
             ctx,
             FILE_INFO,
@@ -2313,29 +2270,6 @@ impl FileInfo {
                     false,
                 );
 
-                // Through a debrid account (#44): ticked, the service unlocks the link; unticked,
-                // the address is downloaded directly. Either way it is looked up again.
-                if let Some(through) = &self.through {
-                    let mut on = !self.direct;
-                    let caption = crate::i18n::fmt(
-                        // i18n: Download File Info: a check box, ticked when the download goes through the user's debrid account; {service} the service and the account, "Real-Debrid (labuser)". Unticked: downloaded directly
-                        crate::i18n::t("Download through {service}"),
-                        &[("service", through)],
-                    );
-                    winui::checkbox_until(
-                        ui,
-                        o + lay.through,
-                        &mut on,
-                        &caption,
-                        true,
-                        Some(o.x + lay.right),
-                    );
-                    if on == self.direct {
-                        self.direct = !on;
-                        self.look_again(ui.ctx());
-                    }
-                }
-
                 // Where the server is (#140), as the look saw it: "..." while it looks; blank when
                 // nothing was asked (the browser had the answer). When the look failed, why, in
                 // words (#762: a refused certificate said so), where the size says "Error".
@@ -2393,7 +2327,7 @@ impl FileInfo {
                         )[..] else {
                             unreachable!("three buttons")
                         };
-                        [later_at, start_at, cancel_at].map(|(x, w)| r(o, x, 206.0 + dy, w, 21.0))
+                        [later_at, start_at, cancel_at].map(|(x, w)| r(o, x, 206.0, w, 21.0))
                     }
                 };
                 let later =
@@ -2661,7 +2595,7 @@ impl LabelAt {
 
 /// Where Download File Info's parts are, from its client's top left: the desktop's window
 /// (IDM's, client 570 × 234 and wider for a long Preview), or on a phone one column as wide as
-/// the screen (phone.rs). `dy`: the "Download through" row's height, when it shows.
+/// the screen (phone.rs).
 struct FileInfoLayout {
     client: [f32; 2],
     url_label: LabelAt,
@@ -2675,10 +2609,9 @@ struct FileInfoLayout {
     folder: egui::Rect,
     description_label: LabelAt,
     description: egui::Rect,
-    through: egui::Vec2,
     server_label: LabelAt,
     server: egui::Pos2,
-    /// Where the server's line and the "Download through" caption end.
+    /// Where the server's line ends.
     right: f32,
     /// Download Later, Start Download, Cancel (none: the desktop's row, fitted to the labels).
     buttons: Option<[egui::Rect; 3]>,
@@ -2691,11 +2624,11 @@ struct FileInfoLayout {
 }
 
 impl FileInfoLayout {
-    fn desktop(wide: f32, cx: f32, dy: f32) -> Self {
+    fn desktop(wide: f32, cx: f32) -> Self {
         let o = Pos2::ZERO;
         let label = |x, y| LabelAt { x, y, right: true };
         FileInfoLayout {
-            client: [570.0 + wide, 234.0 + dy],
+            client: [570.0 + wide, 234.0],
             url_label: label(88.0, 18.0),
             url: r(o, 96.0, 5.0, 366.0, 23.0),
             save_label: label(88.0, 77.0),
@@ -2706,9 +2639,8 @@ impl FileInfoLayout {
             folder: r(o, 104.0, 112.0, 348.0, 23.0),
             description_label: label(87.0, 161.0),
             description: r(o, 96.0, 148.0, 366.0, 23.0),
-            through: vec2(96.0, 186.0),
-            server_label: label(88.0, 193.0 + dy),
-            server: egui::pos2(96.0, 193.0 + dy),
+            server_label: label(88.0, 193.0),
+            server: egui::pos2(96.0, 193.0),
             right: 462.0,
             buttons: None,
             icon: vec2(500.0 + cx, 45.0),
@@ -6769,7 +6701,6 @@ mod tests {
                 headers: Default::default(),
                 opts: Default::default(),
             },
-            Default::default(),
             downloads.to_owned(),
             rt.handle(),
             &egui::Context::default(),

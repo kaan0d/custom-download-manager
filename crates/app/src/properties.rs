@@ -20,8 +20,6 @@ pub struct Changes {
     pub address: Option<url::Url>,
     /// Move the file (finished) or its destination (not started) into this folder.
     pub move_to: Option<PathBuf>,
-    /// "Through …" changed (#44): downloaded directly (true) or through the account again.
-    pub direct: Option<bool>,
     /// Connection... changed its own request settings (#1778): the next start asks with them.
     pub own: Option<crate::model::OwnRequest>,
 }
@@ -38,9 +36,6 @@ pub struct Properties {
     password: String,
     move_to: Option<PathBuf>,
     error: Option<String>,
-    /// The debrid accounts (#44): "Through …" shows while one takes the address.
-    route: crate::debrid::Route,
-    direct: bool,
     files_requested: bool,
     /// Its own request settings as Connection... left them (#1778), kept on OK.
     own: crate::model::OwnRequest,
@@ -53,7 +48,7 @@ pub struct Properties {
 const WIDTH: f32 = 477.0;
 
 impl Properties {
-    pub fn new(item: &Item, route: crate::debrid::Route) -> Self {
+    pub fn new(item: &Item) -> Self {
         let (login, password) = item.login.clone().unwrap_or_default();
         let stream = *item.file_address() != item.url;
         Properties {
@@ -66,8 +61,6 @@ impl Properties {
             password,
             move_to: None,
             error: None,
-            route,
-            direct: item.direct,
             files_requested: false,
             own: item.own.clone(),
             request: None,
@@ -99,7 +92,6 @@ impl Properties {
             && item.video.is_none()
             && item.gallery.is_none()
             && item.torrent.is_none()
-            && item.remote.is_none()
     }
 
     /// `item` took a new address while this window was open (the browser's next download of
@@ -180,7 +172,6 @@ impl Properties {
             login: (!self.login.is_empty()).then(|| (self.login.clone(), self.password.clone())),
             address,
             move_to: self.move_to.take(),
-            direct: (self.direct != item.direct).then_some(self.direct),
             own: (self.own != item.own).then(|| self.own.clone()),
         }
     }
@@ -457,29 +448,8 @@ impl Properties {
             &mut self.password,
             editable,
         );
-        // Through a debrid account (#44), beside the login: unticked, downloaded directly. It
-        // changes while the download isn't running or finished.
-        if let Some(service) = self.route.service(&item.url) {
-            let mut on = !self.direct;
-            let caption = crate::i18n::fmt(
-                // i18n: File Properties: a check box beside the login, ticked when the download goes through the user's debrid account; {service} the service, "Real-Debrid". Unticked: downloaded directly
-                crate::i18n::t("Through {service}"),
-                &[("service", service)],
-            );
-            // On a phone, under the password (no room beside it).
-            let at = vec2(322.0, 329.0);
-            winui::checkbox_light_until(
-                ui,
-                o + at,
-                &mut on,
-                &caption,
-                editable,
-                Some(o.x + w - 10.0),
-            );
-            self.direct = !on;
-        }
-        // Its own User-Agent, headers, proxy and number of connections (#1778), under the
-        // debrid account's check box: changed while it isn't running, for its next start.
+        // Its own User-Agent, headers and number of connections (#1778): changed while it isn't
+        // running, for its next start.
         if Self::request_editable(item) {
             // i18n: File Properties button: opens the download's own request settings (User-Agent, headers, connections, proxy)
             let label = crate::i18n::mark("Connection...");
@@ -670,7 +640,7 @@ mod tests {
             ends_first: false,
             public_list: 0,
         });
-        let props = Properties::new(&torrent, crate::debrid::Route::default());
+        let props = Properties::new(&torrent);
         assert!(!props.address_editable(&torrent));
         assert!(props.address_ok(&torrent));
     }
@@ -679,7 +649,7 @@ mod tests {
     #[test]
     fn a_files_address_is_still_checked() {
         let file = item("https://example.com/file.iso");
-        let mut props = Properties::new(&file, crate::debrid::Route::default());
+        let mut props = Properties::new(&file);
         assert!(props.address_editable(&file));
         assert!(props.address_ok(&file));
         "not an address".clone_into(&mut props.address);

@@ -359,15 +359,8 @@ impl TorrentDialog {
         &mut self,
         ctx: &egui::Context,
         rt: &tokio::runtime::Handle,
-        allow_subfolder_choice: bool,
         claims: impl FnOnce() -> Vec<PathBuf>,
     ) -> Outcome<TorrentAdd> {
-        // Debrid downloads have a separate HTTP file layout. Keep their existing
-        // behavior explicit rather than offering an option they cannot honor.
-        if !allow_subfolder_choice && !self.create_subfolder {
-            self.create_subfolder = true;
-            self.layout_changed();
-        }
         if let Some(clip) = self.clip.take()
             && self.fill_from_clipboard(&clip)
         {
@@ -408,7 +401,7 @@ impl TorrentDialog {
             ],
             false,
             winui::BG(),
-            |ui, o| self.body(ui, o, rt, allow_subfolder_choice),
+            |ui, o| self.body(ui, o, rt),
         );
         let folder = crate::dialogs::resolve_path(&self.folder);
         let out = crate::dialogs::ensure_folder(ctx, &mut self.asking, out, &folder);
@@ -511,13 +504,7 @@ impl TorrentDialog {
         self.create_subfolder || !self.rename.is_dir
     }
 
-    fn body(
-        &mut self,
-        ui: &mut Ui,
-        o: Pos2,
-        rt: &tokio::runtime::Handle,
-        allow_subfolder_choice: bool,
-    ) -> Outcome<()> {
+    fn body(&mut self, ui: &mut Ui, o: Pos2, rt: &tokio::runtime::Handle) -> Outcome<()> {
         let p = ui.painter().clone();
         // The right edge: the desktop's 600 pt window less its margin; a phone's page (phone.rs).
         let right = 589.0;
@@ -753,14 +740,8 @@ impl TorrentDialog {
             &mut create_subfolder,
             // i18n: Add torrent: keep a multi-file torrent inside its own outer folder; untick to use Save to directly
             "Create a folder for this torrent",
-            has && self.rename.is_dir && !busy && allow_subfolder_choice,
+            has && self.rename.is_dir && !busy,
             Some(o.x + right),
-        );
-        let create = winui::why_disabled(
-            create,
-            !allow_subfolder_choice,
-            // i18n: tooltip of the greyed "Create a folder for this torrent" checkbox: debrid downloads cannot use it
-            crate::i18n::mark("This option is available for direct BitTorrent downloads"),
         );
         if create.clicked() {
             self.create_subfolder = create_subfolder;
@@ -2122,7 +2103,7 @@ mod tests {
                     ..Default::default()
                 },
                 |ui| {
-                    let _ = dialog.body(ui, Pos2::ZERO, rt.handle(), true);
+                    let _ = dialog.body(ui, Pos2::ZERO, rt.handle());
                 },
             );
             out.textures_delta.clear();

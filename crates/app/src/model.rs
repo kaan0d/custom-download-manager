@@ -178,15 +178,6 @@ pub struct Item {
     /// Where its server was, as its last run saw it (#140): Properties shows it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub server: Option<crate::whereis::Seen>,
-    /// Downloaded directly, never through a debrid account (#44): the user's choice (Download
-    /// File Info, File Properties), or the browser had already started it (the host was sending
-    /// the file). Kept, so a download goes the same way after a restart.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub direct: bool,
-    /// A torrent through a debrid account (#44): its `url` is the magnet link, `dest` its folder
-    /// (or its one file, once known).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub remote: Option<RemoteSpec>,
     /// Safe deferred main name chosen in the progress window: applied in place once the
     /// download reaches `Status::Complete`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -273,7 +264,7 @@ pub struct Item {
     /// along (#655). Memory only.
     #[serde(skip)]
     pub(crate) side_files: Vec<PathBuf>,
-    /// Files known to belong to a finished gallery or debrid folder download, kept across
+    /// Files known to belong to a finished gallery download, kept across
     /// restarts so a requeued or resumed folder rename still checks for untracked files.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) written_files: Option<Vec<PathBuf>>,
@@ -366,29 +357,8 @@ pub enum Job {
         url: Url,
     },
     Torrent(crate::torrents::Run),
-    /// A torrent through a debrid account, then its files over HTTP (#44).
-    Remote(mdm_debrid::torrents::RemoteTorrent),
     /// Files picked out of a ZIP on its server (#1775).
     Zip(mdm_engine::remotezip::Fetch),
-}
-
-/// A torrent sent to a debrid account (#44).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct RemoteSpec {
-    /// The account it went to (Options → Accounts).
-    pub account: u64,
-    /// The service's id for it, once sent: a restart continues there, nothing is sent twice.
-    #[serde(default)]
-    pub transfer: Option<String>,
-    /// The folder its files go into (a torrent of several files gets its own folder there).
-    pub folder: PathBuf,
-    /// Custom file or folder name chosen in Add torrent (#517), when renamed from the torrent's own.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub renamed: Option<String>,
-    /// The files ticked in Add torrent, by their path in the torrent (`/`-separated); the
-    /// service downloads only those. None (and lists saved before it): all of them.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub files: Option<Vec<String>>,
 }
 
 /// The files picked out of a ZIP on its server (#1775): fetched one by one, each unpacked,
@@ -608,7 +578,6 @@ impl Job {
         match self {
             Job::File(d) => d.snapshot(),
             Job::Torrent(t) => t.snapshot(),
-            Job::Remote(r) => r.snapshot(),
             Job::Zip(z) => z.snapshot(),
             Job::Video { job, url } => tool_snapshot(job.progress(), url),
             Job::Gallery { job, url } => tool_snapshot(job.progress(), url),
@@ -621,7 +590,6 @@ impl Job {
             Job::Video { job, .. } => job.stop(),
             Job::Gallery { job, .. } => job.stop(),
             Job::Torrent(t) => t.cancel(),
-            Job::Remote(r) => r.cancel(),
             Job::Zip(z) => z.cancel(),
         }
     }
@@ -676,7 +644,6 @@ impl Job {
         match self {
             Job::File(d) => d.set_speed_limit(rate),
             Job::Torrent(t) => t.set_speed_limit(rate),
-            Job::Remote(r) => r.set_speed_limit(rate),
             Job::Zip(z) => z.set_speed_limit(rate),
             Job::Video { job, .. } => job.set_speed_limit(rate),
             Job::Gallery { job, .. } => job.set_speed_limit(rate),
@@ -697,7 +664,6 @@ impl Job {
             Job::Torrent(t) => t.speed_limit(),
             Job::Video { job, .. } => job.speed_limit(),
             Job::Gallery { job, .. } => job.speed_limit(),
-            Job::Remote(r) => r.speed_limit(),
             Job::Zip(z) => z.speed_limit(),
         }
     }
@@ -1096,7 +1062,7 @@ impl Item {
     /// running. Not a torrent (its pieces are checked against their hashes: Recheck files finds
     /// and fetches the damaged ones, and its data keeps seeding), a video (its file is yt-dlp's to
     /// make), a gallery (gallery-dl fetches only the files not there yet: Download Now does
-    /// that), nor a torrent through a debrid account (the service's files, #44). Nor one whose
+    /// that). Nor one whose
     /// unfinished file is being moved (`move_from`, #1739): its part file is on its way.
     pub fn can_redownload(&self) -> bool {
         self.live.is_none()
@@ -1104,7 +1070,6 @@ impl Item {
             && self.torrent.is_none()
             && self.video.is_none()
             && self.gallery.is_none()
-            && self.remote.is_none()
             && self.zip.is_none()
     }
 
@@ -1121,7 +1086,6 @@ impl Item {
         c.torrent.clone_from(&self.torrent);
         c.gallery.clone_from(&self.gallery);
         c.zip.clone_from(&self.zip);
-        c.remote.clone_from(&self.remote);
         c.preexisting_folder = self.preexisting_folder;
         c.written_files.clone_from(&self.written_files);
         c.number_at_start = self.number_at_start;
@@ -1165,8 +1129,6 @@ impl Item {
             package: None,
             group: None,
             server: None,
-            direct: false,
-            remote: None,
             rename_on_complete: None,
             preview_made: Vec::new(),
             preexisting_folder: false,
@@ -1208,7 +1170,6 @@ impl Item {
         self.video.is_none()
             && self.gallery.is_none()
             && self.torrent.is_none()
-            && self.remote.is_none()
             && self.zip.is_none()
     }
 
@@ -1244,7 +1205,7 @@ impl Item {
                 "Files taken out of a ZIP can be moved once they're all out",
             ));
         }
-        Some(if self.torrent.is_some() || self.remote.is_some() {
+        Some(if self.torrent.is_some() {
             // i18n: why a torrent that isn't finished can't be moved or renamed: the torrent engine writes its pieces into the files where they are
             crate::i18n::mark(
                 "A torrent can be moved once it's finished: until then the torrent engine writes its pieces where they are",
@@ -1294,12 +1255,6 @@ impl Item {
         // show 0 for one look, unheld, and its file's size counted again by the download limit.
         let live_now = live.dl.live_state();
         let s = live.dl.snapshot();
-        // The service's id for a torrent sent to it (#44), kept to continue after a restart.
-        if let (Job::Remote(r), Some(spec)) = (&*live.dl, self.remote.as_mut())
-            && spec.transfer.is_none()
-        {
-            spec.transfer = r.transfer();
-        }
         // The files picked out of a ZIP that are out (#1775): kept, so a stop and a start go on
         // with the others, and known as this download's.
         if let (Job::Zip(z), Some(spec)) = (&*live.dl, self.zip.as_mut()) {
@@ -1475,15 +1430,6 @@ impl Item {
                 {
                     let known = job.known_files();
                     add_written(self.written_files.get_or_insert_with(Vec::new), known);
-                }
-                if status == Status::Complete
-                    && let Some(Job::Remote(r)) = self.live.as_ref().map(|l| &*l.dl)
-                {
-                    if r.preexisting_folder() {
-                        self.preexisting_folder = true;
-                    }
-                    let saved = r.saved_files();
-                    add_written(self.written_files.get_or_insert_with(Vec::new), saved);
                 }
                 // Complete though its server's own checksum didn't match (#2064): kept, and said
                 // in its row, its log and Download complete. Each completion says it anew.
@@ -1668,29 +1614,6 @@ impl Item {
     }
 
     /// The Status column: `13.38%`, `Complete`, `Error`, or blank.
-    /// A torrent at its debrid service (#44), before its files come, or a file-host link whose file
-    /// the service fetches first (TorBox): "45% at Real-Debrid" (the percentage first: the list's
-    /// Status column is narrow).
-    pub fn at_service(&self) -> Option<String> {
-        let (service, progress) = match self.live.as_ref().map(|l| &*l.dl) {
-            Some(Job::Remote(r)) => r.at_service().map(|(s, p)| (s.to_owned(), p))?,
-            Some(_) => self.snap.as_ref()?.at_service.clone()?,
-            None => return None,
-        };
-        let service = service.as_str();
-        Some(crate::i18n::fmt(
-            // i18n: a torrent's status while the user's debrid service downloads it, before MDM gets its files; {service} the service ("Real-Debrid"), {percent} how far it is ("45%")
-            crate::i18n::t("{percent} at {service}"),
-            &[
-                ("service", service),
-                (
-                    "percent",
-                    &progress.map_or_else(|| "...".to_owned(), |p| percent(p as f64)),
-                ),
-            ],
-        ))
-    }
-
     /// "Checking 42%" while a torrent's files are read and checked (added over files already
     /// there, Recheck): a running one from its live numbers (librqbit counts the bytes checked),
     /// one not running from the session's (`torrent_check`, every 2 s). Whole percents: the
@@ -1731,7 +1654,6 @@ impl Item {
             .map(|f| crate::i18n::percent(f.clamp(0.0, 1.0), 0));
         let verifying = s.state == State::Verifying;
         Some(match (short, percent) {
-            // As "... at Real-Debrid" before its service says how far.
             (true, percent) => {
                 let percent = percent.as_deref().unwrap_or("...");
                 if verifying {
@@ -1864,9 +1786,6 @@ impl Item {
         if self.move_from.is_some() {
             // i18n: a download's status: its unfinished file is being moved to another folder
             return crate::i18n::t("Moving...").into();
-        }
-        if let Some(at) = self.at_service() {
-            return at;
         }
         if let Some(checking) = self.torrent_checking() {
             return checking;
@@ -2488,26 +2407,6 @@ mod tests {
         // ...but 1 GiB - 1 would print 1024.000 MB, so it is GB.
         assert_eq!(measure(1024.0 * 1024.0 * 1024.0 - 1.0, 3), Measure::Gb);
         assert_eq!(shown(1024.0 * 1024.0 - 1.0, 1024.0, 2), 1024.0);
-    }
-
-    /// A debrid torrent's ticked files are kept with the list; a list saved before them (no
-    /// `files`) means all of them.
-    #[test]
-    fn a_debrid_torrents_ticked_files_are_saved_and_older_lists_mean_all() {
-        let old: super::RemoteSpec =
-            serde_json::from_str(r#"{"account":7,"transfer":"RDT2","folder":"C:/dl"}"#).unwrap();
-        assert_eq!(old.files, None);
-        let spec = super::RemoteSpec {
-            account: 7,
-            files: Some(vec!["extras/notes.txt".into()]),
-            ..Default::default()
-        };
-        let text = serde_json::to_string(&spec).unwrap();
-        assert_eq!(
-            serde_json::from_str::<super::RemoteSpec>(&text).unwrap(),
-            spec
-        );
-        assert!(!serde_json::to_string(&old).unwrap().contains("files"));
     }
 
     /// #1262: a failure's reason goes to the log without the queries of the addresses in it.

@@ -64,7 +64,6 @@ unicode-segmentation = "1.13.3"
 unicode-bidi = "0.3.18"
 # Crash and freeze reports: the monitor, minidumps, symbolicated stacks, release logs.
 mdm-crash.workspace = true
-mdm-debrid.workspace = true
 tracing.workspace = true
 # Unpacks the translation catalogs (i18n.rs, packed by build.rs); already in the tree through
 # reqwest's brotli support.

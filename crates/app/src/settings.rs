@@ -13,60 +13,6 @@ pub enum WindowSystemPick {
     Wayland,
 }
 
-/// A debrid service account (#44), as Options → Accounts keeps it.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct DebridAccount {
-    /// Stable, for the order and for errors that name the account.
-    pub id: u64,
-    pub service: mdm_debrid::ServiceKind,
-    pub enabled: bool,
-    /// The account's name at the service, and its state as last read ("premium, 143 days").
-    pub user: String,
-    pub state: String,
-    /// The credential's JSON (`mdm_debrid::Credential`); on disk its keychain reference, or sealed
-    /// (`sealed`, secrets.rs). Never shown, logged or sent anywhere but the service.
-    #[serde(with = "sealed")]
-    pub secret: String,
-}
-
-impl Default for DebridAccount {
-    fn default() -> Self {
-        DebridAccount {
-            id: 0,
-            service: Default::default(),
-            enabled: true,
-            user: String::new(),
-            state: String::new(),
-            secret: String::new(),
-        }
-    }
-}
-
-/// Never the secret, even in a debug dump.
-impl std::fmt::Debug for DebridAccount {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("DebridAccount")
-            .field("id", &self.id)
-            .field("service", &self.service)
-            .field("user", &self.user)
-            .finish_non_exhaustive()
-    }
-}
-
-impl DebridAccount {
-    /// For `mdm_debrid`: None when its secret can't be read (signed out, or sealed for another
-    /// Windows account).
-    pub fn account(&self) -> Option<mdm_debrid::Account> {
-        let credential = serde_json::from_str(&self.secret).ok()?;
-        Some(mdm_debrid::Account {
-            id: self.id,
-            service: self.service,
-            credential,
-        })
-    }
-}
-
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -319,14 +265,6 @@ pub struct Settings {
     /// the keys it changed (`merge_changes`), so a list emptied there must still be a key.
     #[serde(default)]
     pub allowed_certs: Vec<mdm_engine::AllowedCert>,
-    /// Options → Accounts (#44): debrid service accounts, in the order they are asked.
-    pub debrid_accounts: Vec<DebridAccount>,
-    /// "Download supported file-host links through these accounts".
-    pub debrid_on: bool,
-    /// Options → Accounts (#44): magnet links and .torrent files go to the first account, whose
-    /// service downloads them; their files then come over HTTP. No peer connections. Off: as
-    /// before, through the torrent engine.
-    pub debrid_torrents: bool,
     /// Sounds: download complete, download failed, queue started, queue stopped/finished.
     pub sounds: [(bool, String); 4],
     /// The local automation API (beyond IDM): status queries over the command channel. Off by
@@ -584,9 +522,6 @@ impl Default for Settings {
             dns_fallback: false,
             ftp_passive: true,
             allowed_certs: Vec::new(),
-            debrid_accounts: Vec::new(),
-            debrid_on: true,
-            debrid_torrents: false,
             sounds: Default::default(),
             automation_api: false,
             remote_on: false,
@@ -703,13 +638,6 @@ impl Settings {
             },
             &self.archive_passwords,
         );
-        for (a, d) in self.debrid_accounts.iter().zip(&mut disk.debrid_accounts) {
-            d.secret = kept(
-                format!("debrid/{}", a.id),
-                &|| format!("Mister Download Manager: {} ({})", a.service.name(), a.user),
-                &a.secret,
-            );
-        }
         pass.finish();
         disk
     }
@@ -1715,7 +1643,7 @@ mod tests {
     }
 }
 
-/// One secret on disk (the proxy's password, a debrid account's credential, #44). In the
+/// One secret on disk (the archive passwords, the aria2 RPC secret). In the
 /// system's keychain once it holds it: the settings then keep its reference (secrets.rs,
 /// `keychain:…`, written by [`Settings::for_disk`]). Until then, and where no keychain is used:
 /// Windows seals it with DPAPI, for this account on this computer; Linux and macOS keep it as it
@@ -1794,44 +1722,24 @@ pub(crate) mod sealed {
     #[cfg(test)]
     mod tests {
         #[test]
-        fn the_debrid_secrets_are_sealed_on_disk() {
+        fn the_secrets_are_sealed_on_disk() {
             let s = crate::settings::Settings {
                 aria2_token: "aria2-token-s3cret-long".into(),
                 archive_passwords: "zip-s3cret\nother".into(),
-                debrid_accounts: vec![crate::settings::DebridAccount {
-                    id: 1,
-                    user: "me".into(),
-                    secret: r#"{"kind":"token","token":"rd-s3cret"}"#.into(),
-                    ..Default::default()
-                }],
                 ..Default::default()
             };
             let json = serde_json::to_string(&s).unwrap();
             if cfg!(windows) {
-                assert!(
-                    !json.contains("rd-s3cret")
-                        && !json.contains("zip-s3cret")
-                        && !json.contains("aria2-token-s3cret")
-                );
+                assert!(!json.contains("zip-s3cret") && !json.contains("aria2-token-s3cret"));
             }
             let back: crate::settings::Settings = serde_json::from_str(&json).unwrap();
             assert_eq!(back.aria2_token, "aria2-token-s3cret-long");
             assert_eq!(back.archive_password_list(), vec!["zip-s3cret", "other"]);
-            assert!(back.debrid_accounts[0].account().is_some());
-            // Never in a debug dump either.
-            assert!(!format!("{:?}", back.debrid_accounts).contains("rd-s3cret"));
-            // A plain password from before still reads; a secret sealed elsewhere reads as none
-            // (signed out).
+            // A plain password from before still reads.
             let old: crate::settings::Settings =
                 serde_json::from_value(serde_json::json!({ "archive_passwords": "plain" }))
                     .unwrap();
             assert_eq!(old.archive_passwords, "plain");
-            if cfg!(windows) {
-                let foreign =
-                    serde_json::json!({ "debrid_accounts": [{ "id": 2, "secret": "dpapi:AAAA" }] });
-                let s: crate::settings::Settings = serde_json::from_value(foreign).unwrap();
-                assert!(s.debrid_accounts[0].account().is_none());
-            }
         }
 
         #[test]

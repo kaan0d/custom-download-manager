@@ -80,8 +80,6 @@ enum Sub {
     Addresses(String),
     /// Connection → DNS → Settings...: how the DNS is asked, its servers, a test.
     Dns(DnsEdit),
-    /// Accounts → Add...: the service, a pasted token, and the sign-in running (#44).
-    Account(AccountEdit),
     /// Remote → Pair a device...: the code shown, until a device pairs or it is closed.
     Pair,
     /// Remote → Send to devices... (#2141): the MDMs this one sends to, those on the network,
@@ -339,8 +337,6 @@ pub struct OptionsDialog {
     hours: String,
     /// The exceptions' and site logins' lists: scroll and selection.
     exc_rows: winui::RowList,
-    /// Accounts' list (#44).
-    account_rows: winui::RowList,
     /// The Sounds list's scroll and selection.
     sound_rows: winui::RowList,
     sub: Option<Sub>,
@@ -411,7 +407,7 @@ impl OptionsDialog {
         self.hotkey_taken = taken;
     }
     /// Open on tab `page` (the numbers in `tabs`: 0 General … 4 Connection,
-    /// 6 Sites, 7 Accounts, 8 Sounds, 9 Regional, 10 Archives); for `/show options:<tab>`.
+    /// 6 Sites, 8 Sounds, 9 Regional, 10 Archives); for `/show options:<tab>`.
     pub fn on_page(mut self, page: usize) -> Self {
         self.page = page;
         self
@@ -465,9 +461,9 @@ impl OptionsDialog {
         self
     }
 
-    /// With General → Test browser integration's window over it, Accounts → Add's, or
+    /// With General → Test browser integration's window over it, or
     /// Downloads → Customize "Download progress" dialog's (`/show options:test`,
-    /// `options:account`, `options:progress`: screenshots, #192, #1041), or General → Keys...
+    /// `options:progress`: screenshots, #192, #1041), or General → Keys...
     /// (`options:keys`, #1495).
     pub fn with_window(mut self, name: &str) -> Self {
         match name {
@@ -476,7 +472,6 @@ impl OptionsDialog {
                     self.s.advanced_integration,
                 )))
             }
-            "account" => self.sub = Some(Sub::Account(AccountEdit::default())),
             "progress" => {
                 self.sub = Some(Sub::Progress {
                     show: self.s.show_progress,
@@ -543,7 +538,6 @@ impl OptionsDialog {
             s,
             page: 0,
             exc_rows: Default::default(),
-            account_rows: Default::default(),
             sound_rows: Default::default(),
             sub: None,
             learned,
@@ -615,7 +609,7 @@ impl OptionsDialog {
         };
         let outcome = window(ctx, "options", title, client, false, LIGHT_BG(), |ui, o| {
             // Ctrl+Tab through the pages in the tabs' order (Archives, 10, came last).
-            const ORDER: [usize; 12] = [0, 1, 2, 3, 4, 11, 5, 6, 7, 8, 9, 10];
+            const ORDER: [usize; 10] = [0, 1, 2, 3, 4, 11, 6, 8, 9, 10];
             let at = ORDER.iter().position(|p| *p == self.page).unwrap_or(0);
             let by_key = winui::tab_keys(ui, ORDER.len(), at).map(|i| ORDER[i]);
             let tabbed = tabs(ui, o, self.page);
@@ -629,7 +623,6 @@ impl OptionsDialog {
                 3 => self.downloads(ui, o),
                 4 => self.connection(ui, o),
                 6 => self.logins(ui, o),
-                7 => self.accounts(ui, o),
                 9 => self.regional(ui, o),
                 10 => self.archives(ui, o),
                 REMOTE_PAGE => self.remote_page(ui, o),
@@ -1883,208 +1876,6 @@ impl OptionsDialog {
                 list: Default::default(),
                 editing: None,
             })));
-        }
-    }
-
-    /// Accounts (#44, ours): debrid service accounts that download file-host links. The list is
-    /// asked in its order; a link goes through the first account whose service takes its host.
-    fn accounts(&mut self, ui: &mut Ui, o: Pos2) {
-        header(
-            ui,
-            o,
-            Icon::PageLogins,
-            "Debrid service accounts",
-            true,
-            117.0,
-            63.0,
-            399.0,
-        );
-        let vault = crate::secrets::vault();
-        let rows: Vec<Vec<String>> = self
-            .s
-            .debrid_accounts
-            .iter()
-            .map(|a| {
-                vec![
-                    a.service.name().to_owned(),
-                    a.user.clone(),
-                    if a.account().is_none() {
-                        if vault.unread(&format!("debrid/{}", a.id))
-                            && vault.kept() == crate::secrets::Kept::Locked
-                        {
-                            // i18n: Options → Accounts: the account's sign-in is in the system's keyring (Linux), which is locked now; MDM never unlocks it
-                            crate::i18n::t("in the locked keyring").to_owned()
-                        } else {
-                            // i18n: Options → Accounts: the account's sign-in can't be read (signed out, or the settings came from another computer)
-                            crate::i18n::t("signed out: sign in again").to_owned()
-                        }
-                    } else {
-                        a.state.clone()
-                    },
-                ]
-            })
-            .collect();
-        // Named for screen readers by the page's title (#1407).
-        self.account_rows.name = crate::i18n::t("Debrid service accounts");
-        let (_, del_key) = report(
-            ui,
-            o,
-            r(o, 21.0, 93.0, 383.0, 124.0),
-            &[
-                // i18n: column title: the debrid service (Real-Debrid…)
-                (crate::i18n::mark("Service"), 110.0),
-                // i18n: column title: the account's name at the service
-                (crate::i18n::mark("Account"), 205.0),
-                // i18n: column title: the account's state (premium, days left)
-                (crate::i18n::mark("State"), 387.0),
-            ],
-            &rows,
-            &mut self.account_rows,
-            false,
-            "opt-accounts",
-        );
-        if rows.is_empty() {
-            let p = ui.painter().clone();
-            winui::empty_state(
-                ui,
-                &p,
-                report_body(r(o, 21.0, 93.0, 383.0, 124.0)),
-                crate::icons::EmptyIcon::Accounts,
-                // i18n: Options → Accounts: the title in the empty list of debrid service accounts
-                crate::i18n::mark("No accounts yet"),
-                // i18n: Options → Accounts: in the empty list of accounts, under its title
-                crate::i18n::mark("Add one to download file-host links through it."),
-                None,
-                "opt-accounts-empty",
-            );
-        }
-        let sel = self.account_rows.selected.filter(|i| *i < rows.len());
-        // i18n: button: add a debrid service account (opens the sign-in)
-        let add = winui::button_light(
-            ui,
-            r(o, 21.0, 225.0, 90.0, 21.0),
-            "Add...",
-            ButtonKind::Normal,
-            false,
-        )
-        .clicked();
-        let kind = |on: bool| {
-            if on {
-                ButtonKind::Normal
-            } else {
-                ButtonKind::Disabled
-            }
-        };
-        let remove = winui::button_light(
-            ui,
-            r(o, 117.0, 225.0, 90.0, 21.0),
-            "Remove",
-            kind(sel.is_some()),
-            false,
-        )
-        .clicked()
-            || del_key;
-        // i18n: button (short): move the account up the list (accounts are asked in the list's order)
-        let up = winui::button_light(
-            ui,
-            r(o, 213.0, 225.0, 90.0, 21.0),
-            "Up",
-            kind(sel.is_some_and(|i| i > 0)),
-            false,
-        )
-        .clicked();
-        // i18n: button (short): move the account down the list
-        let down = winui::button_light(
-            ui,
-            r(o, 309.0, 225.0, 95.0, 21.0),
-            "Down",
-            kind(sel.is_some_and(|i| i + 1 < rows.len())),
-            false,
-        )
-        .clicked();
-        if add {
-            self.sub = Some(Sub::Account(AccountEdit::default()));
-        }
-        if let Some(i) = sel {
-            let list = &mut self.s.debrid_accounts;
-            if remove {
-                list.remove(i);
-                self.account_rows.selected = None;
-            } else if up && i > 0 {
-                list.swap(i, i - 1);
-                self.account_rows.selected = Some(i - 1);
-            } else if down && i + 1 < list.len() {
-                list.swap(i, i + 1);
-                self.account_rows.selected = Some(i + 1);
-            }
-        }
-        // Experimental until each service is confirmed with a real account (#44).
-        let p = ui.painter().clone();
-        let note = crate::i18n::t(
-            // i18n: Options → Accounts: a note that the debrid services' support (Real-Debrid, AllDebrid, Premiumize) is new and not yet tried with real paid accounts
-            "Experimental: built from the services' public API documentation, not yet confirmed with real accounts.",
-        );
-        let x = winui::note_mark(
-            ui,
-            &p,
-            o.x + 21.0,
-            o.y + 256.0,
-            Some(crate::icons::Mark::Warn),
-        );
-        winui::paragraph(
-            &p,
-            x,
-            o.y + 256.0,
-            note,
-            crate::theme::colors().warning,
-            o.x + 404.0,
-            14.0,
-        );
-        winui::checkbox_light(
-            ui,
-            o + vec2(21.0, 302.0),
-            &mut self.s.debrid_on,
-            // i18n: Options → Accounts: checkbox: links of the file hosts these services support are downloaded through the accounts
-            "Download supported file-host links through these accounts",
-            true,
-        );
-        winui::checkbox_light(
-            ui,
-            o + vec2(21.0, 324.0),
-            &mut self.s.debrid_torrents,
-            // i18n: Options → Accounts: checkbox: magnet links and .torrent files go to the first account's service, which downloads them; MDM then downloads the files from it (no connections to peers)
-            "Send torrents and magnet links to the first account instead of to peers",
-            self.s.debrid_on,
-        );
-        let p = ui.painter().clone();
-        let lines = winui::paragraph(
-            &p,
-            o.x + 21.0,
-            o.y + 358.0,
-            // i18n: Options → Accounts: what these accounts are, and the services' rule against sharing
-            crate::i18n::t(
-                "A debrid service downloads a file host's link with your own paid account and gives MDM a direct link. Use only your own account: sharing an account or its links breaks the services' terms and can get it suspended. Downloads the browser already started stay as they are.",
-            ),
-            LIGHT_TEXT(),
-            o.x + 404.0,
-            14.0,
-        );
-        // Where the sign-ins are kept (#44, secrets.rs); the list is two rows shorter for it.
-        let kept = vault.kept();
-        if kept == crate::secrets::Kept::Looking {
-            ui.ctx()
-                .request_repaint_after(std::time::Duration::from_millis(200));
-        }
-        if let Some(text) = kept_text(kept) {
-            winui::paragraph(
-                &p,
-                o.x + 21.0,
-                o.y + 358.0 + lines as f32 * 14.0 + 6.0,
-                crate::i18n::t(text),
-                LIGHT_TEXT(),
-                o.x + 404.0,
-                14.0,
-            );
         }
     }
 
@@ -4606,40 +4397,6 @@ impl OptionsDialog {
                     Outcome::Closed => {}
                 }
             }
-            Sub::Account(mut e) => {
-                let out = window(
-                    ctx,
-                    "opt-account",
-                    // i18n: window title: adding a debrid service account (Real-Debrid…)
-                    "Add an account",
-                    [
-                        420.0,
-                        300.0 + crate::dialogs::grow_extra(ctx, "opt-account"),
-                    ],
-                    false,
-                    LIGHT_BG(),
-                    |ui, o| account_dialog(ui, o, &mut e),
-                );
-                match out {
-                    Outcome::Open => self.sub = Some(Sub::Account(e)),
-                    Outcome::Done(account) => {
-                        let mut account = account;
-                        account.id = self
-                            .s
-                            .debrid_accounts
-                            .iter()
-                            .map(|a| a.id)
-                            .max()
-                            .unwrap_or(0)
-                            + 1;
-                        self.s.debrid_accounts.push(account);
-                    }
-                    Outcome::Closed => e
-                        .signin
-                        .stop
-                        .store(true, std::sync::atomic::Ordering::Relaxed),
-                }
-            }
             Sub::Rules(edit) => {
                 if let Some(edit) = self.rules_window(ctx, edit) {
                     self.sub = Some(Sub::Rules(edit));
@@ -5281,355 +5038,6 @@ fn dns_dialog(ui: &mut Ui, o: Pos2, e: &mut DnsEdit) -> Outcome<()> {
     ok_cancel(ui, o, 238.0, 278.0, choice.is_ok())
 }
 
-/// Accounts → Add...: the service, a token (or user name and password) typed in, and the sign-in
-/// on its thread (#44).
-struct AccountEdit {
-    service: mdm_debrid::ServiceKind,
-    token: String,
-    user: String,
-    password: String,
-    signin: crate::debrid::SignIn,
-}
-
-/// It starts on the first service Options lists (not `ServiceKind`'s default, Real-Debrid,
-/// which saved accounts fall back to).
-impl Default for AccountEdit {
-    fn default() -> Self {
-        AccountEdit {
-            service: mdm_debrid::ServiceKind::ALL[0],
-            token: String::new(),
-            user: String::new(),
-            password: String::new(),
-            signin: Default::default(),
-        }
-    }
-}
-
-/// Accounts → Add...: sign in by code in the browser (Real-Debrid's device flow, AllDebrid's PIN),
-/// with the user name and password (Mega-Debrid), or paste the API token (Premiumize: its API key
-/// only); the account is checked before it is kept.
-fn account_dialog(ui: &mut Ui, o: Pos2, e: &mut AccountEdit) -> Outcome<settings::DebridAccount> {
-    use crate::debrid::SignInState as S;
-    let p = ui.painter().clone();
-    let ctx = ui.ctx().clone();
-    let state = e.signin.get();
-    let busy = matches!(state, S::Starting | S::Waiting { .. } | S::Checking);
-    // What the sign-in text took beyond its three lines: everything under it moves down.
-    let extra = crate::dialogs::grow_extra(&ctx, "opt-account");
-    // i18n: Options → Add an account: label before the choice of debrid service
-    text(
-        &p,
-        o.x + 14.0,
-        o.y + 26.0,
-        crate::i18n::t("Service:"),
-        LIGHT_TEXT(),
-    );
-    let all = mdm_debrid::ServiceKind::ALL;
-    let names: Vec<&str> = all.iter().map(|k| k.name()).collect();
-    let at = all.iter().position(|k| *k == e.service).unwrap_or(0);
-    if let Some(i) = winui::combo_light(
-        ui,
-        r(o, 90.0, 12.0, 200.0, 21.0),
-        &names,
-        at,
-        !busy,
-        "opt-account-service",
-    ) && all[i] != e.service
-    {
-        // Another service: what was signed in to (or typed) belongs to the one before.
-        e.service = all[i];
-        e.token.clear();
-        e.user.clear();
-        e.password.clear();
-        *e.signin.state.lock().unwrap() = S::Idle;
-    }
-    let by_code = e.service.signs_in_by_code();
-    let kind = |on: bool| {
-        if on {
-            ButtonKind::Normal
-        } else {
-            ButtonKind::Disabled
-        }
-    };
-    if e.service.signs_in_with_password() {
-        password_signin(ui, o, e, busy);
-    }
-    // i18n: button: sign in to the debrid service in the browser, by typing a code there
-    else if winui::button_light(
-        ui,
-        r(o, 14.0, 44.0, 220.0, 23.0),
-        "Sign in in the browser",
-        kind(!busy && by_code),
-        false,
-    )
-    .clicked()
-    {
-        e.signin
-            .stop
-            .store(false, std::sync::atomic::Ordering::Relaxed);
-        e.signin.by_code(e.service, &ctx);
-    }
-    if let S::Waiting { code, page, until } = &state {
-        // The code, large, to type at the service's page.
-        let code_font = egui::FontId::monospace(crate::theme::metrics().font_code);
-        let code_w = winui::text_width_font(&p, code_font.clone(), code);
-        // At the leading edge: mirrored in a right-to-left interface, as the buttons are.
-        p.text(
-            winui::at(o + vec2(14.0, 78.0), code_w),
-            egui::Align2::LEFT_TOP,
-            code,
-            code_font,
-            LIGHT_TEXT(),
-        );
-        // The buttons as wide as their labels in this language (#192), short of the code.
-        let code_end = 14.0 + code_w;
-        let [copy_at, open_at] = winui::button_row(
-            &p,
-            &[("Copy code", 200.0, 90.0), ("Open the page", 296.0, 110.0)],
-            6.0,
-            (code_end + 12.0).min(200.0),
-            200.0,
-        )[..] else {
-            unreachable!("two buttons")
-        };
-        // i18n: button: copy the sign-in code
-        if winui::button_light(
-            ui,
-            r(o, copy_at.0, 80.0, copy_at.1, 21.0),
-            "Copy code",
-            ButtonKind::Normal,
-            false,
-        )
-        .clicked()
-        {
-            crate::copy_text(&ctx, code.clone());
-        }
-        // i18n: button: open the service's page where the code is typed
-        if winui::button_light(
-            ui,
-            r(o, open_at.0, 80.0, open_at.1, 21.0),
-            "Open the page",
-            ButtonKind::Normal,
-            false,
-        )
-        .clicked()
-        {
-            open_page(page);
-        }
-        let left = until
-            .saturating_duration_since(std::time::Instant::now())
-            .as_secs();
-        let lines = winui::paragraph(
-            &p,
-            o.x + 14.0,
-            o.y + 120.0,
-            &crate::i18n::fmt(
-                // i18n: Options → Add an account: waiting while the user types the code at the service's page; {page} its address, {time} minutes:seconds left
-                crate::i18n::t(
-                    "Type this code at {page} and allow MDM; waiting for you (the code expires in {time}).",
-                ),
-                &[
-                    ("page", &crate::i18n::ltr(page)),
-                    ("time", &format!("{}:{:02}", left / 60, left % 60)),
-                ],
-            ),
-            LIGHT_TEXT(),
-            o.x + 406.0,
-            14.0,
-        );
-        // Three lines fit above the token's label; a longer page or language grows the dialog.
-        crate::dialogs::grow_px(&ctx, "opt-account", lines.saturating_sub(3) as f32 * 14.0);
-        ctx.request_repaint_after(std::time::Duration::from_secs(1));
-    } else {
-        crate::dialogs::grow_px(&ctx, "opt-account", 0.0);
-    }
-    let label = if e.service.signs_in_with_password() {
-        // i18n: Options → Add an account: label before the field for an API key the user made at the service (Mega-Debrid: My Account → API Key; the other way to sign in)
-        crate::i18n::t("Or paste an application's API key:")
-    } else if by_code {
-        // i18n: Options → Add an account: label before the field for the service's API token (the other way to sign in)
-        crate::i18n::t("Or paste your API token:")
-    } else {
-        // i18n: Options → Add an account: label before the field for the service's API key (Premiumize: the only way to sign in; the key is on the service's Account page)
-        crate::i18n::t("Paste your API key (from the service's Account page):")
-    };
-    text(&p, o.x + 14.0, o.y + 178.0 + extra, label, LIGHT_TEXT());
-    // As wide as its label in this language (#192); the box ends 6 px before it.
-    let (use_x, use_w) =
-        winui::buttons_to_right(&p, 406.0, 0.0, &[("Use the token", 106.0)], 200.0)[0];
-    winui::password_light(
-        ui,
-        r(o, 14.0, 186.0 + extra, use_x - 6.0 - 14.0, 21.0),
-        &mut e.token,
-        !busy,
-    );
-    // i18n: button: sign in with the token typed in
-    if winui::button_light(
-        ui,
-        r(o, use_x, 186.0 + extra, use_w, 21.0),
-        "Use the token",
-        kind(!busy && !e.token.trim().is_empty()),
-        false,
-    )
-    .clicked()
-    {
-        e.signin.by_token(e.service, e.token.clone(), &ctx);
-    }
-    // i18n: button: open the service's page that shows the user's API token
-    if winui::button_light(
-        ui,
-        r(
-            o,
-            14.0,
-            212.0 + extra,
-            winui::button_fit_width(&p, "Find my token", 160.0, 392.0),
-            21.0,
-        ),
-        "Find my token",
-        ButtonKind::Normal,
-        false,
-    )
-    .clicked()
-    {
-        open_page(e.service.token_page());
-    }
-    let (line, ok) = match &state {
-        // i18n: Options → Add an account: the sign-in is starting or being checked
-        S::Starting | S::Checking => (crate::i18n::t("Asking the service...").to_owned(), true),
-        // Signed in by a key that names no account (Mega-Debrid's application keys).
-        S::Done { user, state, .. } if user.is_empty() => (
-            crate::i18n::fmt(
-                // i18n: Options → Add an account: signed in, the service gives no account name; {state} premium or not
-                crate::i18n::t("Signed in ({state})"),
-                &[("state", state)],
-            ),
-            true,
-        ),
-        S::Done { user, state, .. } => (
-            crate::i18n::fmt(
-                // i18n: Options → Add an account: signed in; {user} the account's name, {state} premium or not
-                crate::i18n::t("Signed in as {user} ({state})"),
-                &[("user", &crate::i18n::ltr(user)), ("state", state)],
-            ),
-            true,
-        ),
-        S::Failed(why) => (why.clone(), false),
-        _ => (String::new(), true),
-    };
-    let color = if ok {
-        LIGHT_TEXT()
-    } else {
-        crate::theme::colors().error_strong
-    };
-    let (rect, cut) = winui::label_into(
-        &p,
-        o.x + 14.0,
-        o.y + 252.0 + extra,
-        &line,
-        color,
-        o.x + 406.0,
-        o.x + 14.0,
-    );
-    if cut {
-        winui::full_on_hover(ui, rect, "opt-account-state", &line);
-    }
-    let done = matches!(state, S::Done { .. });
-    match ok_cancel(ui, o, 252.0, 266.0 + extra, done) {
-        Outcome::Done(()) => match state {
-            S::Done {
-                user,
-                state,
-                credential,
-            } => Outcome::Done(settings::DebridAccount {
-                id: 0,
-                service: e.service,
-                enabled: true,
-                user,
-                state,
-                secret: credential,
-            }),
-            _ => Outcome::Open,
-        },
-        Outcome::Closed => Outcome::Closed,
-        Outcome::Open => Outcome::Open,
-    }
-}
-
-/// Accounts → Add...: the user name and password a service signs in with (Mega-Debrid), where
-/// the others have "Sign in in the browser". Kept sealed, as the tokens are.
-fn password_signin(ui: &mut Ui, o: Pos2, e: &mut AccountEdit, busy: bool) {
-    let p = ui.painter().clone();
-    // The fields start after the longer label in this language (#192).
-    // i18n: Options → Add an account: label before the field for the user name at the debrid service
-    let user_label = crate::i18n::t("User name:");
-    // i18n: Options → Add an account: label before the field for the password at the debrid service
-    let password_label = crate::i18n::t("Password:");
-    let x =
-        (14.0 + winui::text_width(&p, user_label).max(winui::text_width(&p, password_label)) + 8.0)
-            .min(200.0);
-    text(&p, o.x + 14.0, o.y + 48.0, user_label, LIGHT_TEXT());
-    winui::edit_light(
-        ui,
-        r(o, x, 44.0, 300.0 - x + 14.0, 21.0),
-        &mut e.user,
-        !busy,
-        false,
-    );
-    text(&p, o.x + 14.0, o.y + 76.0, password_label, LIGHT_TEXT());
-    winui::password_light(
-        ui,
-        r(o, x, 72.0, 300.0 - x + 14.0, 21.0),
-        &mut e.password,
-        !busy,
-    );
-    let ready = !busy && !e.user.trim().is_empty() && !e.password.is_empty();
-    // i18n: button: sign in to the debrid service with the user name and password typed in
-    if winui::button_light(
-        ui,
-        r(
-            o,
-            x,
-            100.0,
-            winui::button_fit_width(&p, "Sign in", 90.0, 300.0),
-            21.0,
-        ),
-        "Sign in",
-        if ready {
-            ButtonKind::Normal
-        } else {
-            ButtonKind::Disabled
-        },
-        false,
-    )
-    .clicked()
-    {
-        let ctx = ui.ctx().clone();
-        e.signin.by_password(
-            e.service,
-            e.user.trim().to_owned(),
-            e.password.clone(),
-            &ctx,
-        );
-    }
-    winui::paragraph(
-        &p,
-        o.x + 14.0,
-        o.y + 130.0,
-        // i18n: Options → Add an account: a note under the user name and password fields (Mega-Debrid bans the address for some minutes after a few wrong passwords)
-        crate::i18n::t(
-            "After a few wrong passwords the service blocks this connection for some minutes.",
-        ),
-        LIGHT_TEXT(),
-        o.x + 406.0,
-        14.0,
-    );
-}
-
-/// Open a service's web page in the browser (never in an off-screen test run).
-fn open_page(url: &str) {
-    crate::launch::open_page(url);
-}
-
 /// A list of sites from a file (Download panels' Import, #424): text, and no more than a list
 /// could be.
 fn read_sites_file(path: &std::path::Path) -> std::io::Result<String> {
@@ -5799,15 +5207,12 @@ fn tabs(ui: &mut Ui, o: Pos2, page: usize) -> Option<usize> {
         ),
     ];
     // IDM's Dial Up / VPN tab is gone (D-021: no modem support; it did nothing); ours, Regional
-    // (how dates and times are written), Accounts (#44, debrid services) and Archives (#37) share
-    // the row, sized by their labels.
-    const P: [(usize, &str, f32, f32, f32); 5] = [
-        // i18n: tab title: user names and passwords for sites
+    // (how dates and times are written) and Archives (#37) share the row, sized by their labels.
+    const P: [(usize, &str, f32, f32, f32); 4] = [
+        // i18n: tab title: cookies and certificates for sites
         (6, crate::i18n::mark("Sites"), 8.0, 192.0, 116.0),
-        // i18n: tab title: the user's debrid service accounts (Real-Debrid…)
-        (7, crate::i18n::mark("Accounts"), 192.0, 265.0, 204.0),
         // i18n: tab title: sound settings
-        (8, crate::i18n::mark("Sounds"), 265.0, 336.0, 279.0),
+        (8, crate::i18n::mark("Sounds"), 192.0, 336.0, 279.0),
         // i18n: tab title: how dates and times are written (date order, 12- or 24-hour clock)
         (9, crate::i18n::mark("Regional"), 336.0, 380.0, 350.0),
         // i18n: tab title: extracting downloaded archives, and Link grabber
@@ -5820,8 +5225,8 @@ fn tabs(ui: &mut Ui, o: Pos2, page: usize) -> Option<usize> {
     let (front, back): (&[_], &[_]) = if first_row { (&g, &pr) } else { (&pr, &g) };
     let mut clicked = None;
     // The pages' order on the strip (Remote closes the first row), for the arrows and for a
-    // screen reader's "tab n of 11" (#1407).
-    const ORDER: [usize; 11] = [0, 1, 2, 3, 4, 11, 6, 7, 8, 9, 10];
+    // screen reader's "tab n of 10" (#1407).
+    const ORDER: [usize; 10] = [0, 1, 2, 3, 4, 11, 6, 8, 9, 10];
     // The strip as one tab list in the accessibility tree, the tabs its children: UI Automation
     // and AT-SPI read a tab's "of n" from its container, never from the tab itself — so the
     // count is the strip's, as the download list carries its rows' (list.rs, #1407).
@@ -6287,54 +5692,6 @@ fn readonly_ltr(ui: &mut Ui, rc: Rect, value: &str) {
     );
 }
 
-/// Options → Accounts: where the sign-ins (and the archive passwords) are kept,
-/// as `secrets::Vault::kept` found it. None while it is still looking.
-fn kept_text(kept: crate::secrets::Kept) -> Option<&'static str> {
-    use crate::secrets::Kept;
-    Some(match kept {
-        Kept::Looking => return None,
-        #[cfg(windows)]
-        Kept::Keychain => {
-            // i18n: Options → Accounts: where the debrid accounts' sign-ins and the other passwords are kept (Windows' own Credential Manager, in Control Panel)
-            crate::i18n::mark("Sign-ins and passwords are kept in Windows Credential Manager.")
-        }
-        #[cfg(target_os = "macos")]
-        Kept::Keychain => {
-            // i18n: Options → Accounts: where the debrid accounts' sign-ins and the other passwords are kept (the macOS login keychain)
-            crate::i18n::mark("Sign-ins and passwords are kept in the macOS keychain.")
-        }
-        #[cfg(target_os = "linux")]
-        // i18n: Options → Accounts: where the debrid accounts' sign-ins and the other passwords are kept (Linux: GNOME Keyring, KeePassXC... through the Secret Service)
-        Kept::Keychain => crate::i18n::mark(
-            "Sign-ins and passwords are kept in the system keyring (Secret Service).",
-        ),
-        #[cfg(windows)]
-        // i18n: Options → Accounts: a portable copy (it writes nothing outside its folder) keeps the sign-ins in its own settings, encrypted so that only this Windows account can read them
-        Kept::Portable => crate::i18n::mark(
-            "This portable copy keeps sign-ins and passwords in its own settings, encrypted for your Windows account.",
-        ),
-        #[cfg(not(windows))]
-        // i18n: Options → Accounts: a portable copy (it writes nothing outside its folder) keeps the sign-ins in its own settings folder, which only the user's account may read
-        Kept::Portable => crate::i18n::mark(
-            "This portable copy keeps sign-ins and passwords in its own settings, which only you can read.",
-        ),
-        // i18n: Options → Accounts (Linux): the system keyring is locked (MDM never unlocks it: that would ask for its password), so the sign-ins stay in MDM's settings folder, which only the user's account may read
-        Kept::Locked => crate::i18n::mark(
-            "The system keyring is locked and MDM doesn't unlock it, so sign-ins and passwords are kept in MDM's settings, which only you can read.",
-        ),
-        #[cfg(windows)]
-        // i18n: Options → Accounts: Windows Credential Manager didn't answer, so the sign-ins stay in MDM's settings, encrypted so that only this Windows account can read them
-        Kept::Missing => crate::i18n::mark(
-            "Windows Credential Manager didn't answer, so sign-ins and passwords are kept in MDM's settings, encrypted for your Windows account.",
-        ),
-        #[cfg(not(windows))]
-        // i18n: Options → Accounts: no system keyring/keychain answered (none runs, e.g. a desktop without one), so the sign-ins stay in MDM's settings folder, which only the user's account may read
-        Kept::Missing => crate::i18n::mark(
-            "No system keyring answered, so sign-ins and passwords are kept in MDM's settings, which only you can read.",
-        ),
-    })
-}
-
 /// "Download complete is snoozed until 14:30 · Resume now" (Options, Downloads, #741), on the
 /// note's row under "Show download complete dialog". True when Resume now is clicked.
 fn snooze_line(ui: &mut Ui, p: &egui::Painter, o: Pos2, until: crate::finish::Until) -> bool {
@@ -6468,7 +5825,7 @@ mod tests {
     /// Automation and AT-SPI read a tab's "of n" from its container, never from the tab), each
     /// tab's place the pages' order on the strip (Remote closes the first row).
     #[test]
-    fn the_strip_is_a_tab_list_of_eleven() {
+    fn the_strip_is_a_tab_list_of_ten() {
         use egui::accesskit::Role;
         let ctx = context();
         ctx.enable_accesskit();
@@ -6490,14 +5847,14 @@ mod tests {
             .find(|(_, n)| n.role() == Role::TabList)
             .map(|(_, n)| n)
             .expect("the strip is a tab list");
-        assert_eq!(strip.size_of_set(), Some(11));
+        assert_eq!(strip.size_of_set(), Some(10));
         let tabs: Vec<&egui::accesskit::Node> = u
             .nodes
             .iter()
             .filter(|(_, n)| n.role() == Role::Tab)
             .map(|(_, n)| n)
             .collect();
-        assert_eq!(tabs.len(), 12);
+        assert_eq!(tabs.len(), 10);
         for (id, _) in u.nodes.iter().filter(|(_, n)| n.role() == Role::Tab) {
             assert!(
                 strip.children().contains(id),
@@ -6513,10 +5870,9 @@ mod tests {
             ("Connection", 4),
             ("Remote", 5),
             ("Sites", 6),
-            ("Accounts", 7),
-            ("Sounds", 8),
-            ("Regional", 9),
-            ("Archives", 10),
+            ("Sounds", 7),
+            ("Regional", 8),
+            ("Archives", 9),
         ];
         for (label, place) in expected {
             let tab = tabs

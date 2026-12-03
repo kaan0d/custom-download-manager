@@ -53,7 +53,7 @@ pub fn info(i: &Item, remote: bool, exists: Option<bool>) -> DownloadInfo {
 
 /// What downloads `i` when it isn't a plain file ([`DownloadInfo::kind`]).
 fn kind(i: &Item) -> Option<&'static str> {
-    if i.torrent.is_some() || i.remote.is_some() {
+    if i.torrent.is_some() {
         Some("torrent")
     } else if i.video.is_some() {
         Some("video")
@@ -72,7 +72,7 @@ pub fn icon_key(i: &Item) -> String {
     match What::of(Kind::File(&i.file_name)) {
         _ if folder => "folder".into(),
         What::File(Some(ext)) => ext,
-        _ if i.torrent.is_some() || i.remote.is_some() => "folder".into(),
+        _ if i.torrent.is_some() => "folder".into(),
         _ => "_".into(),
     }
 }

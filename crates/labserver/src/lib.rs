@@ -2,8 +2,6 @@
 //! Used in-process by Mister Download Manager's tests and standalone for the behaviour lab (notes/BEHAVIOR-LAB.md).
 
 pub mod content;
-pub mod debrid;
-pub mod debrid_torrents;
 pub mod drive;
 pub mod faults;
 mod feeds;

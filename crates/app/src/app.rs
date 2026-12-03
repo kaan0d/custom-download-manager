@@ -905,10 +905,6 @@ fn is_protected_or_shared_folder_with(
                 .torrent
                 .as_ref()
                 .is_some_and(|t| path_is_at_or_inside_dir(&t.folder, folder))
-            || other
-                .remote
-                .as_ref()
-                .is_some_and(|r| path_is_at_or_inside_dir(&r.folder, folder))
     })
 }
 
@@ -1604,10 +1600,6 @@ pub struct App {
     /// Whether finished downloads' files are still where they were saved, for the browser
     /// popup's list and the automation API's (#1496).
     on_disk: crate::recent::OnDisk,
-    /// Options → Accounts (#44): the debrid accounts downloads go through, and what they were
-    /// set up from (so they are set up again only when that changes).
-    debrid: mdm_debrid::Debrid,
-    debrid_from: u64,
     /// Videos and galleries (#708): yt-dlp and gallery-dl take a speed limit only as they start
     /// (`--limit-rate`). The limits each running one was started under (`helper_limits`), the limit
     /// set in its progress window without Remember (it lasts until it is stopped), and the ones
@@ -1868,7 +1860,7 @@ fn sent_referrer(url: &url::Url, referrer: &str) -> Option<String> {
 
 /// Marks each file the engine starts writing as downloaded from the web (Mark-of-the-Web, macOS'
 /// quarantine: `webmark::mark`, as the option and Windows' policy say), as browsers mark theirs.
-/// Every download, whatever its address (web, FTP, a magnet link sent to a debrid account), and
+/// Every download, whatever its address (web, FTP), and
 /// what is extracted from it; the mark names the address without its login (`webmark::source`).
 /// Also what a video's and a gallery's jobs show their saved files to, on their own threads
 /// before they say they are done (#1103): never on the window's thread, where a disk slow to take
@@ -2421,8 +2413,6 @@ impl App {
             cli_paired: None,
             free_space: Default::default(),
             on_disk: Default::default(),
-            debrid: Default::default(),
-            debrid_from: 0,
             helper_rates: HashMap::new(),
             helper_started: HashMap::new(),
             helper_own: HashMap::new(),
@@ -2752,8 +2742,7 @@ impl App {
                     .map_or(String::new(), model::date_text),
                 it.error.clone().unwrap_or_else(|| it.description.clone()),
                 it.added.as_deref().map_or(String::new(), model::date_text),
-                // A torrent through a debrid account is a torrent too (#44).
-                if it.torrent.is_some() || it.remote.is_some() {
+                if it.torrent.is_some() {
                     // i18n: where a download comes from: BitTorrent (shown on a small colored label)
                     "Torrent".into()
                 } else {
@@ -2886,7 +2875,6 @@ impl App {
             },
         );
         self.name_guessed(id, fi.name_guessed());
-        self.set_direct(id, fi.direct);
         self.number_at_start(id);
         if let Some(item) = self.item(id) {
             item.replace_file = fi.replaces();
@@ -2935,7 +2923,6 @@ impl App {
                 crate::i18n::mark("with Add URL")
             },
         );
-        self.set_direct(id, fi.direct);
         if let Some(item) = self.item(id) {
             item.note(crate::i18n::fmt(
                 // i18n: event log entry: the download is files picked inside a ZIP in Zip preview (#1775); {files} how many ("3 files")
@@ -2999,7 +2986,6 @@ impl App {
                 crate::i18n::mark("with Add URL")
             },
         );
-        self.set_direct(id, fi.direct);
         self.number_at_start(id);
         fi.early = Some(id);
         if let Some(k) = fi.take_kept() {
@@ -3156,8 +3142,6 @@ impl App {
         // reader every add's is: Verify checksum… shows it, and the finished file is checked
         // against it. An unreadable one failed the request before the add ([`answer_add`]).
         item.checksum = add_checksum(&context).ok().flatten();
-        // The browser had started it: the host is already sending the file (#44).
-        item.direct = crate::debrid::browser_started(&context);
         item.referer = context.referer.clone().filter(|r| !r.is_empty());
         // The page it was started from (#607), whole: Refresh download address opens it.
         item.page = context.page_url.clone().filter(|p| !p.is_empty());
@@ -3217,13 +3201,6 @@ impl App {
         ));
     }
 
-    /// Download `id` skips the debrid accounts, or goes through them again (#44).
-    fn set_direct(&mut self, id: u64, direct: bool) {
-        if let Some(item) = self.item(id) {
-            item.direct = direct;
-        }
-    }
-
     /// Download `id`'s name was given without waiting for its folder to be looked at (Download
     /// File Info, #743): it starts under it, or the next free numbered name if it is taken by
     /// then (`Item::number_at_start`).
@@ -3245,48 +3222,6 @@ impl App {
     /// everything running stops (its connections were held to the route before, or to none;
     /// sockets that are bound can't leak, this is so they don't wait for a timeout) and the
     /// torrent session with it; what was stopped so starts again once the route lets it.
-    /// Each frame (#44): the debrid accounts set up again when they, or MDM's network settings
-    /// (the API calls take the same proxy, DNS and adapter), changed; then the services' host
-    /// lists read, off the window's thread. No account: no request at all.
-    fn debrid_tick(&mut self) {
-        use std::hash::{Hash, Hasher};
-        let mut h = std::collections::hash_map::DefaultHasher::new();
-        for a in self.settings.debrid_accounts.iter().filter(|a| a.enabled) {
-            (a.id, a.service, &a.secret).hash(&mut h);
-        }
-        self.settings.dns().hash(&mut h);
-        let from = h.finish();
-        if from == self.debrid_from {
-            return;
-        }
-        self.debrid_from = from;
-        let accounts: Vec<mdm_debrid::Account> = self
-            .settings
-            .debrid_accounts
-            .iter()
-            .filter(|a| a.enabled)
-            .filter_map(crate::settings::DebridAccount::account)
-            .collect();
-        let Ok(http) = crate::debrid::http() else {
-            return;
-        };
-        let any = !accounts.is_empty();
-        self.debrid.set_accounts(accounts, http);
-        if any {
-            let debrid = self.debrid.clone();
-            self.rt.spawn(async move {
-                if let Err(e) = debrid.refresh_hosts().await {
-                    tracing::warn!("debrid host lists: {e:?}");
-                }
-            });
-        }
-    }
-
-    /// Which account downloads go through (#44), for the windows that show and change it.
-    pub fn debrid_route(&self) -> crate::debrid::Route {
-        crate::debrid::Route::new(&self.debrid, &self.settings)
-    }
-
     /// Every 2 s (#40): Torrent settings for the next torrent session, and the running one stopped
     /// once no torrent has needed it for a minute (none running or sharing, no Add torrent open),
     /// when Torrent settings say so or their network settings changed.
@@ -3838,7 +3773,6 @@ impl App {
                         login: item.login.clone(),
                         address: Some(url),
                         move_to: None,
-                        direct: None,
                         own: None,
                     };
                     self.apply_properties(c);
@@ -3936,7 +3870,6 @@ impl App {
                     "downloads" => 3,
                     "connection" | "siterules" | "siterule" => 4,
                     "logins" | "sites" => 6,
-                    "accounts" => 7,
                     "archives" => 10,
                     "sounds" => 8,
                     "regional" => 9,
@@ -4118,7 +4051,7 @@ impl App {
             crate::torrents::is_torrent_url(u, cmd.name.as_deref(), cmd.mime.as_deref())
         };
         if !cmd.silent && (torrent(&url) || final_url.as_ref().is_some_and(torrent)) {
-            let parts = self.request_parts(&url, None, &cmd, crate::debrid::browser_started(&cmd));
+            let parts = self.request_parts(&url, None, &cmd);
             self.show_for_dialog(ctx);
             self.open_torrent_dialog_with(
                 Some(url.to_string()),
@@ -4185,15 +4118,11 @@ impl App {
     /// FTP address's own (its resume state keeps the address without the password); the
     /// browser's Referer, Cookie, User-Agent and form (`context`); Options' connections and
     /// User-Agent.
-    ///
-    /// Through the first debrid account whose service takes its host (#44), unless turned off
-    /// or `direct` (`Item::direct`).
     pub fn request_parts(
         &self,
         url: &url::Url,
         login: Option<&(String, String)>,
         context: &ipc::Command,
-        direct: bool,
     ) -> RequestParts {
         let url_login = mdm_engine::ftp::is_ftp(url)
             .then(|| url_login(url))
@@ -4235,8 +4164,6 @@ impl App {
         let mut opts = Options {
             max_connections: self.settings.connections_for(url),
             dns: self.settings.dns(),
-            // Through a debrid account when one takes this host (#44).
-            unlocker: self.debrid_route().unlocker(url, direct),
             global: Some(self.global.clone()),
             host_limits: Some(self.host_limits.clone()),
             ignore_mtime: self.settings.ignore_mtime,
@@ -4353,7 +4280,6 @@ impl App {
                     && i.video.is_none()
                     && i.gallery.is_none()
                     && i.torrent.is_none()
-                    && i.remote.is_none()
                     && i.zip.is_none()
             })
             .map(|i| {
@@ -4512,7 +4438,6 @@ impl App {
             || item.torrent.is_some()
             || item.gallery.is_some()
             || item.zip.is_some()
-            || item.remote.is_some()
             || item.owns_resume_state()
         {
             return;
@@ -4591,11 +4516,6 @@ impl App {
             self.start_torrent(id, show);
             return;
         }
-        // A torrent through a debrid account (#44).
-        if self.item(id).is_some_and(|i| i.remote.is_some()) {
-            self.start_remote(id, show);
-            return;
-        }
         // Files picked out of a ZIP on its server (#1775).
         if self.item(id).is_some_and(|i| i.zip.is_some()) {
             self.start_zip(id, show);
@@ -4608,14 +4528,13 @@ impl App {
         if !fresh && !self.claim_place(id, show) {
             return;
         }
-        let Some((url, login, context, own_limit, checksum, direct)) = self.item(id).map(|i| {
+        let Some((url, login, context, own_limit, checksum)) = self.item(id).map(|i| {
             (
                 i.url.clone(),
                 i.login.clone(),
                 i.context.clone(),
                 i.own_limit,
                 i.checksum.clone(),
-                i.direct,
             )
         }) else {
             return;
@@ -4623,7 +4542,7 @@ impl App {
         let RequestParts {
             mut headers,
             mut opts,
-        } = self.request_parts(&url, login.as_ref(), &context, direct);
+        } = self.request_parts(&url, login.as_ref(), &context);
         // Its own settings, from its Properties (#1778): above the site rules' and Options'.
         if let Some(own) = self
             .items
@@ -4988,31 +4907,6 @@ impl App {
         self.selection.after_removal(&before, &after);
     }
 
-    /// Download `id` went through a debrid account and ended (done, or taken off the list): the
-    /// service forgets its link (TorBox's list of web downloads, #391). A paused one keeps it,
-    /// to go on with.
-    fn release_link(&self, id: u64) {
-        let Some(i) = self.items.iter().find(|i| i.id == id) else {
-            return;
-        };
-        if !self.settings.debrid_on
-            || i.direct
-            || i.remote.is_some()
-            || i.torrent.is_some()
-            || i.video.is_some()
-            || i.gallery.is_some()
-            || i.zip.is_some()
-        {
-            return;
-        }
-        let (debrid, url) = (self.debrid.clone(), i.url.clone());
-        self.rt.spawn(async move {
-            if let Err(e) = debrid.release(&url).await {
-                tracing::warn!("debrid: the link stays in the service's list: {e:?}");
-            }
-        });
-    }
-
     fn claimed_paths(&self, except: Option<u64>) -> Vec<PathBuf> {
         torrent_claims(&self.items, &self.torrent_host, except)
     }
@@ -5040,7 +4934,6 @@ impl App {
             return None;
         }
         let protected = self.claimed_paths(Some(id));
-        self.release_link(id);
         let mut doomed = None;
         if let Some(spec) = self.item(id).and_then(|i| i.torrent.clone()) {
             let item = self.items.iter().find(|i| i.id == id).unwrap();
@@ -5949,10 +5842,9 @@ impl App {
             );
             return;
         }
-        let route = self.debrid_route();
         if let Some(item) = self.items.iter().find(|i| i.id == id) {
             self.properties
-                .push(crate::properties::Properties::new(item, route));
+                .push(crate::properties::Properties::new(item));
         }
     }
 
@@ -5963,22 +5855,6 @@ impl App {
         item.description = c.description;
         item.login = c.login;
         item.set_referer(c.referer);
-        let rerouted = c.direct.is_some();
-        // "Through …" changed (#44): the next start goes the new way. The service's link is
-        // dropped from the resume state: directly, it continues from the host's own address;
-        // through the account, from a new link the service gives. The size and validators
-        // still have to match.
-        if let Some(direct) = c.direct {
-            item.direct = direct;
-            item.note(if direct {
-                // i18n: event log: File Properties: the download no longer goes through the debrid account
-                crate::i18n::t("Set to download directly, not through the debrid account")
-                    .to_owned()
-            } else {
-                // i18n: event log: File Properties: the download goes through the debrid account again
-                crate::i18n::t("Set to download through the debrid account").to_owned()
-            });
-        }
         // Connection... (#1778): its own User-Agent, headers, proxy and connections, from its
         // next start. The engine still checks it is the same file as it resumes.
         if let Some(own) = c.own {
@@ -6003,8 +5879,8 @@ impl App {
             .move_to
             .filter(|dir| item.dest.parent() != Some(dir.as_path()))
             .map(|dir| mdm_engine::naming::destination(&dir, &item.file_name));
-        if rerouted || readdressed.is_some() {
-            self.rewrite_state(c.id, rerouted, readdressed);
+        if readdressed.is_some() {
+            self.rewrite_state(c.id, readdressed);
         }
         self.dirty = true;
         if let Some(target) = move_to {
@@ -6012,12 +5888,11 @@ impl App {
         }
     }
 
-    /// Download `id`'s resume state follows a new route or address, beside the window
-    /// ([`crate::deleter::Deleter::rewrite`]): through the host's own address again (`rerouted`,
-    /// #44: the service's link dropped), from `readdressed` (Refresh download address). The size
-    /// and validators still have to match as it resumes. Its next start waits for it on its own
-    /// task.
-    fn rewrite_state(&mut self, id: u64, rerouted: bool, readdressed: Option<url::Url>) {
+    /// Download `id`'s resume state follows a new address, beside the window
+    /// ([`crate::deleter::Deleter::rewrite`]): from `readdressed` (Refresh download address). The
+    /// size and validators still have to match as it resumes. Its next start waits for it on its
+    /// own task.
+    fn rewrite_state(&mut self, id: u64, readdressed: Option<url::Url>) {
         let Some(place) = self
             .items
             .iter()
@@ -6029,9 +5904,6 @@ impl App {
         let state = mdm_engine::state::state_path(&place);
         self.deleter.rewrite(&place, move || {
             if let Ok(mut saved) = mdm_engine::state::ResumeState::load(&state) {
-                if rerouted {
-                    saved.final_url = saved.url.clone();
-                }
                 if let Some(url) = readdressed {
                     saved.final_url = url.clone();
                     saved.url = url;
@@ -6090,11 +5962,8 @@ impl App {
         if let Some(page) = page {
             item.page = Some(page.to_owned());
         }
-        if crate::debrid::browser_started(cmd) {
-            item.direct = true;
-        }
         take_address(item, url.clone());
-        self.rewrite_state(id, false, Some(url.clone()));
+        self.rewrite_state(id, Some(url.clone()));
         if let Some(item) = self.items.iter().find(|i| i.id == id) {
             for p in self.properties.iter_mut().filter(|p| p.id == id) {
                 p.readdressed(item);
@@ -6448,9 +6317,6 @@ impl App {
             if let Some(t) = &i.torrent {
                 t.folder.hash(&mut h);
                 t.files.hash(&mut h);
-            }
-            if let Some(r) = &i.remote {
-                r.folder.hash(&mut h);
             }
         }
         h.finish()
@@ -7085,7 +6951,7 @@ impl App {
         // downloads the video itself.
         let one_file = self.helper_limits(id).0;
         let engine = self.items.iter().find(|i| i.id == id).map(|i| {
-            let mut opts = self.request_parts(&i.url, None, &i.context, true).opts;
+            let mut opts = self.request_parts(&i.url, None, &i.context).opts;
             opts.speed_limit = one_file;
             mdm_tools::streams::Engine {
                 handle: self.rt.clone(),
@@ -7217,7 +7083,7 @@ impl App {
         // under the gallery's own limit, else the Speed Limiter's for one file.
         let one_file = self.helper_limits(id).0;
         let engine = self.items.iter().find(|i| i.id == id).map(|i| {
-            let mut opts = self.request_parts(&i.url, None, &i.context, true).opts;
+            let mut opts = self.request_parts(&i.url, None, &i.context).opts;
             opts.speed_limit = one_file;
             mdm_tools::streams::Engine {
                 handle: self.rt.clone(),
@@ -7382,30 +7248,13 @@ impl App {
         self.open_torrent_dialog_with(source, None, ctx);
     }
 
-    /// Add torrent for a .torrent on the web (#39): fetched with `remote`'s request. A magnet
-    /// link goes straight to the debrid account when torrents go through it (#44): Add torrent
-    /// would ask peers for what it holds.
+    /// Add torrent for a .torrent on the web (#39): fetched with `remote`'s request.
     fn open_torrent_dialog_with(
         &mut self,
         source: Option<String>,
         remote: Option<crate::torrents::Remote>,
         ctx: &egui::Context,
     ) {
-        if remote.is_none()
-            && self.torrent_account().is_some()
-            && let Some(magnet) = source
-                .as_deref()
-                .and_then(mdm_torrent::Source::magnet)
-                .and_then(|s| match s {
-                    mdm_torrent::Source::Magnet(m) => url::Url::parse(&m).ok(),
-                    mdm_torrent::Source::File(_) => None,
-                })
-        {
-            let dir = self.settings.save_dir(&self.downloads);
-            self.add_remote_torrent(magnet, dir, true, None, None, None);
-            self.show_window(ctx);
-            return;
-        }
         if let Some(open) = &self.torrent_dlg {
             // One Add torrent at a time: a torrent handed over meanwhile waits its turn (#507).
             // Add torrent… from the menu with it open (no source) has nothing to wait for.
@@ -7432,132 +7281,6 @@ impl App {
         ));
     }
 
-    /// The debrid account torrents go to (#44): Options → Accounts' "Torrents and magnet links
-    /// through the first account", with an account there.
-    fn torrent_account(&self) -> Option<(u64, mdm_debrid::ServiceKind)> {
-        (self.settings.debrid_on && self.settings.debrid_torrents)
-            .then(|| self.debrid.torrent_account())
-            .flatten()
-    }
-
-    /// A torrent through the debrid account (#44): a row whose files come over HTTP once the
-    /// service has them, into `dir` (a torrent of several files in a folder of its own there).
-    /// `files`: the paths ticked in Add torrent (None: all), `size` theirs when known.
-    #[allow(clippy::too_many_arguments)]
-    fn add_remote_torrent(
-        &mut self,
-        magnet: url::Url,
-        dir: PathBuf,
-        start_now: bool,
-        renamed: Option<String>,
-        files: Option<Vec<String>>,
-        size: Option<u64>,
-    ) {
-        let Some((account, service)) = self.torrent_account() else {
-            return;
-        };
-        let name = renamed
-            .as_deref()
-            .map(mdm_engine::naming::sanitize)
-            .filter(|n| !n.is_empty())
-            .or_else(|| {
-                magnet
-                    .query_pairs()
-                    .find(|(k, _)| k == "dn")
-                    .map(|(_, v)| mdm_engine::naming::sanitize(&v))
-                    .filter(|n| !n.is_empty())
-            })
-            .unwrap_or_else(|| "torrent".to_owned());
-        let target = dir.join(&name);
-        let preexisting = crate::deferred_rename::folder_has_any_entries(&target);
-        let id = self.push_item(
-            magnet,
-            target,
-            String::new(),
-            size,
-            None,
-            Default::default(),
-            crate::i18n::mark("from a magnet link"),
-        );
-        if let Some(item) = self.item(id) {
-            item.preexisting_folder = preexisting;
-            if let Some(f) = &files {
-                item.note(crate::i18n::fmt(
-                    // i18n: event log: a torrent through a debrid account gets only the files ticked in Add torrent; {files} how many ("3")
-                    crate::i18n::t("Only the {files} file(s) ticked in Add torrent"),
-                    &[("files", &f.len().to_string())],
-                ));
-            }
-            item.note(crate::i18n::fmt(
-                // i18n: event log: a torrent goes through the user's debrid account, not to peers; {service} its name ("Real-Debrid")
-                crate::i18n::t(
-                    "Through {service}: the service downloads the torrent, then MDM its files",
-                ),
-                &[("service", service.name())],
-            ));
-            item.remote = Some(model::RemoteSpec {
-                account,
-                transfer: None,
-                folder: dir,
-                renamed,
-                files,
-            });
-        }
-        self.selection.set(id);
-        if start_now {
-            self.start(id, true);
-        } else {
-            self.queue_later(vec![id]);
-        }
-        self.dirty = true;
-    }
-
-    /// Start (or continue) a torrent through its debrid account (#44).
-    fn start_remote(&mut self, id: u64, show: bool) {
-        let limit = self.settings.speed_limit();
-        let Some((url, spec, own)) = self
-            .item(id)
-            .and_then(|i| Some((i.url.clone(), i.remote.clone()?, i.own_limit)))
-        else {
-            return;
-        };
-        // The files' requests: Options' connections, proxy, DNS and adapter; the service's own
-        // unlocking is the torrent job's (not a host's link).
-        let mut net = self
-            .request_parts(&url, None, &Default::default(), true)
-            .opts;
-        net.speed_limit = own.or(limit);
-        let rt = self.rt.clone();
-        let _guard = rt.enter();
-        let job = mdm_debrid::torrents::RemoteTorrent::start(
-            &self.debrid,
-            mdm_debrid::torrents::Order {
-                account: spec.account,
-                magnet: url,
-                transfer: spec.transfer.clone(),
-                folder: spec.folder.clone(),
-                renamed: spec.renamed.clone(),
-                files: spec.files.clone(),
-                net,
-                poll: std::time::Duration::from_secs(5),
-            },
-        );
-        let Some(item) = self.item(id) else { return };
-        item.note(if spec.transfer.is_some() {
-            crate::i18n::t("Resumed")
-        } else {
-            crate::i18n::t("Started")
-        });
-        item.live = Some(Live::new(model::Job::Remote(job), item.downloaded));
-        item.status = Status::Downloading;
-        item.error = None;
-        item.last_try = Some(model::now_stamp());
-        self.dirty = true;
-        if show {
-            self.progress_window(id);
-        }
-    }
-
     /// Files picked out of a ZIP on its server (#1775, Zip preview): the archive's table read
     /// again, then each file not out yet fetched alone, unpacked, checked against its CRC-32 and
     /// written under the download's folder, keeping its path there, by the extraction's own
@@ -7565,21 +7288,19 @@ impl App {
     /// login), speed limit and Options' network.
     fn start_zip(&mut self, id: u64, show: bool) {
         let limit = self.settings.speed_limit();
-        let Some((url, login, context, own, direct, spec, folder)) = self.item(id).and_then(|i| {
+        let Some((url, login, context, own, spec, folder)) = self.item(id).and_then(|i| {
             Some((
                 i.url.clone(),
                 i.login.clone(),
                 i.context.clone(),
                 i.own_limit,
-                i.direct,
                 i.zip.clone()?,
                 i.dest.clone(),
             ))
         }) else {
             return;
         };
-        let RequestParts { headers, mut opts } =
-            self.request_parts(&url, login.as_ref(), &context, direct);
+        let RequestParts { headers, mut opts } = self.request_parts(&url, login.as_ref(), &context);
         opts.speed_limit = own.or(limit);
         let into = folder.clone();
         let sink: mdm_engine::remotezip::Sink = Box::new(move |e, data| {
@@ -7612,9 +7333,7 @@ impl App {
             self.progress_window(id);
         }
     }
-    /// Add torrent → Download Now / Later. Through the debrid account when torrents go there
-    /// (#44): the .torrent's magnet link (its hash, name and trackers) and the files ticked. The
-    /// download added, if one was (not when the debrid account takes it).
+    /// Add torrent → Download Now / Later. The download added, if one was.
     fn add_torrent(&mut self, add: crate::torrentdlg::TorrentAdd) -> Option<u64> {
         let meta = &add.meta;
         let folder = meta.folder_in_with_subfolder(&add.dir, add.create_subfolder);
@@ -7632,7 +7351,7 @@ impl App {
             ));
             return None;
         }
-        if self.torrent_account().is_none() {
+        {
             let claims = self.claimed_paths(None);
             if let Some(path) = crate::torrent_ownership::conflicts(
                 &ownership.paths(&folder, &dest),
@@ -7665,24 +7384,6 @@ impl App {
             });
         } else {
             crate::torrent_rename::on_add_torrent(meta);
-        }
-        if self.torrent_account().is_some()
-            && let Some(magnet) =
-                mdm_torrent::magnet_link(&meta.torrent).and_then(|m| url::Url::parse(&m).ok())
-        {
-            let renamed = crate::torrent_rename::renamed_target(meta);
-            // Only the files ticked go to the service's list of files to download, matched
-            // there by path (each service numbers them its own way).
-            let (files, size) = crate::torrents::remote_choice(meta, add.files.as_deref());
-            self.add_remote_torrent(
-                magnet,
-                add.dir.clone(),
-                add.start_now,
-                renamed,
-                files,
-                Some(size).filter(|s| *s > 0),
-            );
-            return None;
         }
         // User's own trackers from Torrent settings (#1959), then the public tracker list (#1776),
         // both only for public torrents (never private, BEP 27): tracker order is torrent's own ->
@@ -9990,7 +9691,6 @@ impl App {
             }
         }
         for id in &finished {
-            self.release_link(*id);
             self.failures.remove(id);
             if let Some(site) = self
                 .items
@@ -12404,13 +12104,11 @@ impl App {
         context: ipc::Command,
         ctx: &egui::Context,
     ) {
-        let direct = crate::debrid::browser_started(&context);
-        let request = self.request_parts(&new.url, new.login.as_ref(), &context, direct);
+        let request = self.request_parts(&new.url, new.login.as_ref(), &context);
         let mut fi = FileInfo::new(
             new,
             context,
             request,
-            self.debrid_route(),
             self.settings.save_dir(&self.downloads),
             &self.rt,
             ctx,
@@ -12570,7 +12268,12 @@ impl App {
                     (Some(new), Some(old)) => new == old,
                     // A list saved before #2244 has only the local name. A positively identified
                     // browser download with a different name should not overwrite that older file.
-                    (Some(new), None) if i.direct && i.page.is_some() => new == i.file_name,
+                    (Some(new), None)
+                        if (i.context.size.is_some() || i.context.mime.is_some())
+                            && i.page.is_some() =>
+                    {
+                        new == i.file_name
+                    }
                     _ => true,
                 }
         };
@@ -13534,12 +13237,8 @@ impl App {
                 // A .torrent's address (#39): Add torrent fetches it and shows what it holds.
                 Outcome::Done(new) if crate::torrents::is_torrent_url(&new.url, None, None) => {
                     self.add_url = None;
-                    let parts = self.request_parts(
-                        &new.url,
-                        new.login.as_ref(),
-                        &Default::default(),
-                        false,
-                    );
+                    let parts =
+                        self.request_parts(&new.url, new.login.as_ref(), &Default::default());
                     let remote = crate::torrents::Remote {
                         url: new.url.clone(),
                         parts,
@@ -13795,8 +13494,7 @@ impl App {
         // The next torrent handed over while Add torrent was open (#507), a frame after it
         // closed: that frame without it closes its window, and the next one opens as a window
         // of its own (opened in the same frame, the closed window would only change its
-        // contents). One that goes to the debrid account opens nothing, and the one after it
-        // is next.
+        // contents).
         if self.torrent_dlg.is_none() && !self.torrent_waiting.is_empty() {
             if std::mem::take(&mut self.torrent_closed) {
                 ctx.request_repaint();
@@ -13808,12 +13506,9 @@ impl App {
                 }
             }
         }
-        let local_torrent = self.torrent_account().is_none();
         let (items, host) = (&self.items, &self.torrent_host);
         if let Some(t) = &mut self.torrent_dlg {
-            let closed = match t.show(ctx, &self.rt, local_torrent, || {
-                torrent_claims(items, host, None)
-            }) {
+            let closed = match t.show(ctx, &self.rt, || torrent_claims(items, host, None)) {
                 Outcome::Open => false,
                 Outcome::Closed => true,
                 Outcome::Done(add) => {
@@ -13999,9 +13694,7 @@ impl App {
             // that download is the old one's. It goes; the new one starts early in its turn
             // (start_early).
             if let Some(id) = fi.early
-                && self
-                    .item(id)
-                    .is_some_and(|i| i.url != fi.url || i.direct != fi.direct)
+                && self.item(id).is_some_and(|i| i.url != fi.url)
             {
                 self.stop(id);
                 self.after_stop.push((id, None));
@@ -14517,7 +14210,6 @@ impl App {
         }
         crate::crash::step(crate::crash::Step::Limits);
         self.limit_restart_tick();
-        self.debrid_tick();
         crate::crash::step(crate::crash::Step::Downloads);
         // What the last copy ran when its graphics device was lost goes on (#2278).
         self.resume_pending();
@@ -16477,9 +16169,8 @@ mod mark_hook_tests {
         "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=setup.exe";
 
     /// #510, #1103: what a video's or a gallery's job shows its saved files to marks them as
-    /// downloaded from the internet, whatever the address: a web one, an FTP one, a magnet link
-    /// (a torrent sent to a debrid account), each named without its login, a magnet link as the
-    /// internet.
+    /// downloaded from the internet, whatever the address: a web one, an FTP one, a magnet link,
+    /// each named without its login, a magnet link as the internet.
     #[test]
     fn every_saved_file_is_marked_and_no_login_written() {
         let dir = tempfile::tempdir().unwrap();
@@ -16540,8 +16231,7 @@ mod mark_hook_tests {
 
     /// The engine's files are marked through the options every download's requests go with
     /// (`request_parts`): an FTP file (one of a folder Link grabber lists, #1774) with its
-    /// address's login left out, and a torrent's files delivered through a debrid account
-    /// (`start_remote`, whose address is the magnet link) as the internet.
+    /// address's login left out, and a magnet link as the internet.
     #[test]
     fn the_engines_files_are_marked_whatever_the_address() {
         let app = app();
@@ -16561,9 +16251,7 @@ mod mark_hook_tests {
         .enumerate()
         {
             let url: url::Url = url.parse().unwrap();
-            let opts = app
-                .request_parts(&url, None, &Default::default(), true)
-                .opts;
+            let opts = app.request_parts(&url, None, &Default::default()).opts;
             let path = dir.path().join(format!("engine{k}.bin"));
             std::fs::write(&path, b"x").unwrap();
             (opts.on_file_created.expect("marked").0)(&path);
@@ -18073,7 +17761,6 @@ mod start_disk_tests {
             login: None,
             address: Some(new.clone()),
             move_to: None,
-            direct: None,
             own: None,
         });
         assert!(at.elapsed() < AT_ONCE, "the window doesn't wait");
@@ -18584,9 +18271,9 @@ mod redownload_tests {
     }
 
     /// What can be downloaded again: a file download; a gallery (gallery-dl fetches only what
-    /// isn't there yet) or a torrent through a debrid account no more than a torrent or a video.
+    /// isn't there yet) no more than a torrent or a video.
     #[test]
-    fn a_gallery_or_a_debrid_torrent_is_not_offered_for_redownload() {
+    fn a_gallery_is_not_offered_for_redownload() {
         let new = || {
             let url = "http://127.0.0.1:9/a.bin".parse().unwrap();
             Item::new(1, url, PathBuf::from("a.bin"))
@@ -18594,9 +18281,7 @@ mod redownload_tests {
         assert!(new().can_redownload());
         let mut gallery = new();
         gallery.gallery = Some(Default::default());
-        let mut remote = new();
-        remote.remote = Some(Default::default());
-        assert!(!gallery.can_redownload() && !remote.can_redownload());
+        assert!(!gallery.can_redownload());
     }
 
     /// A download whose unfinished file is being moved (#1739) isn't offered for Redownload,
@@ -19813,7 +19498,6 @@ fn previewable_file(i: &Item) -> Option<PathBuf> {
     if i.status == Status::Complete
         || i.video.is_some()
         || i.torrent.is_some()
-        || i.remote.is_some()
         || i.downloaded == 0
         || !model::playable(&i.file_name)
     {
