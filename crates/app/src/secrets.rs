@@ -1,5 +1,5 @@
 //! Sign-in secrets in the system's keychain (#44): the debrid accounts' credentials, Sites
-//! Logins' passwords and the proxy's password. The settings keep a reference in a secret's
+//! Logins' passwords and the archive passwords. The settings keep a reference in a secret's
 //! place, `keychain:<service>/<scope>/<key>`, and the secret lives in Windows Credential
 //! Manager (win32.rs), the Secret Service keyring on Linux or the macOS keychain (unix.rs).
 //!
@@ -696,7 +696,7 @@ mod tests {
     use super::*;
     use crate::settings::{DebridAccount, Settings};
 
-    const PROXY: &str = "proxy-s3cret";
+    const PROXY: &str = "archive-s3cret";
     const TOKEN: &str = "rd-s3cret";
     const SITE: &str = "site-s3cret";
 
@@ -712,9 +712,7 @@ mod tests {
 
     fn sample() -> Settings {
         Settings {
-            proxy_host: "10.0.0.1".into(),
-            proxy_port: "3128".into(),
-            proxy_pass: PROXY.into(),
+            archive_passwords: PROXY.into(),
             debrid_accounts: vec![DebridAccount {
                 id: 1,
                 user: "me".into(),
@@ -820,7 +818,7 @@ mod tests {
             assert!(!v.pending());
             // A new secret is tried (the old one failed, not this one).
             let mut changed = sample();
-            changed.proxy_pass = "another".into();
+            changed.archive_passwords = "another".into();
             let _ = on_disk(&changed);
             assert!(v.pending());
         });
@@ -841,7 +839,7 @@ mod tests {
         let next = vault_on(&mem, "aaaa0004");
         with_vault(&next, || {
             let loaded = read(&saved);
-            assert!(loaded.proxy_pass.is_empty());
+            assert!(loaded.archive_passwords.is_empty());
             assert!(loaded.debrid_accounts[0].account().is_none());
             assert!(next.unread("debrid/1"));
             next.run_once();
@@ -952,16 +950,19 @@ mod tests {
         with_vault(&v, || {
             v.run_once();
             for odd in [
-                "keychain:MDM-test-unit/aaaa0008/proxy",
+                "keychain:MDM-test-unit/aaaa0008/archives/passwords",
                 "plain:keychain:x/y/z",
                 "plain:x",
             ] {
                 let s = Settings {
-                    proxy_pass: odd.into(),
+                    archive_passwords: odd.into(),
                     ..Default::default()
                 };
-                assert_eq!(read(&on_disk(&s)).proxy_pass, odd);
-                assert_eq!(read(&serde_json::to_string(&s).unwrap()).proxy_pass, odd);
+                assert_eq!(read(&on_disk(&s)).archive_passwords, odd);
+                assert_eq!(
+                    read(&serde_json::to_string(&s).unwrap()).archive_passwords,
+                    odd
+                );
             }
         });
     }
@@ -998,7 +999,7 @@ mod tests {
         let took = start.elapsed();
         assert_eq!(slow.calls.load(Ordering::SeqCst), 1, "asked once");
         assert!(took < std::time::Duration::from_millis(1000), "{took:?}");
-        assert!(loaded.proxy_pass.is_empty());
+        assert!(loaded.archive_passwords.is_empty());
         assert_eq!(next.kept(), Kept::Missing);
         // Saved meanwhile: the references as they were, nothing asked of the keychain.
         assert_eq!(with_vault(&next, || on_disk(&loaded)), saved);
@@ -1039,7 +1040,7 @@ mod tests {
             let checked: Settings = prepared(|| serde_json::from_str(&saved).unwrap());
             assert_eq!(slow.calls.load(Ordering::SeqCst), before);
             // As on the disk: the references themselves.
-            assert!(checked.proxy_pass.starts_with(REF));
+            assert!(checked.archive_passwords.starts_with(REF));
         });
     }
 
@@ -1090,7 +1091,7 @@ mod tests {
                     let _ = on_disk(&sample());
                     other.run_once();
                 });
-                let _ = read(r#"{"proxy_pass":"keychain:broken"}"#);
+                let _ = read(r#"{"archive_passwords":"keychain:broken"}"#);
             });
         });
         let text = String::from_utf8(log.0.lock().unwrap().clone()).unwrap();
@@ -1140,7 +1141,7 @@ mod tests {
         ));
         let secret = format!("s3cret-{nonce:x}");
         let s = Settings {
-            proxy_pass: secret.clone(),
+            archive_passwords: secret.clone(),
             ..Default::default()
         };
         let saved = with_vault(&v, || {
@@ -1150,11 +1151,11 @@ mod tests {
             assert_eq!(v.confirmed(), 1);
             on_disk(&s)
         });
-        assert!(saved.contains(&format!("keychain:{service}/unit0001/proxy")));
+        assert!(saved.contains(&format!("keychain:{service}/unit0001/archives/passwords")));
         assert!(!saved.contains(&secret));
         assert_eq!(
             sys.list(&service).unwrap(),
-            vec!["unit0001/proxy".to_owned()]
+            vec!["unit0001/archives/passwords".to_owned()]
         );
         let next = Arc::new(Vault::new(
             Box::new(System),
@@ -1163,7 +1164,7 @@ mod tests {
             true,
             false,
         ));
-        assert_eq!(with_vault(&next, || read(&saved)).proxy_pass, secret);
+        assert_eq!(with_vault(&next, || read(&saved)).archive_passwords, secret);
         // Cleared: the entry goes once the list without it is written.
         with_vault(&next, || {
             let _ = on_disk(&Settings::default());
@@ -1171,6 +1172,9 @@ mod tests {
             next.run_once();
         });
         assert_eq!(sys.list(&service).unwrap(), Vec::<String>::new());
-        assert_eq!(sys.read(&service, "unit0001/proxy").unwrap(), None);
+        assert_eq!(
+            sys.read(&service, "unit0001/archives/passwords").unwrap(),
+            None
+        );
     }
 }

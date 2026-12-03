@@ -1390,11 +1390,6 @@ fn fc_match(pattern: &str) -> std::process::Command {
     command
 }
 
-
-
-
-
-
 /// The font files in `fc-match`'s answer ([`fc_match`]), in its order, each once.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn fc_candidates(out: &str) -> Vec<std::path::PathBuf> {
@@ -1988,7 +1983,6 @@ fn script_fonts(code: &str, all: bool) -> Vec<(String, egui::FontData)> {
         .map(|(key, bytes)| (key, font_data(bytes)))
         .collect()
 }
-
 
 /// [`script_fonts`] from the fonts folder `dir` (Windows and macOS; Linux asks fontconfig).
 fn script_fonts_in(dir: &std::path::Path, code: &str, all: bool) -> Vec<(String, Vec<u8>)> {
@@ -2884,7 +2878,6 @@ mod font_file_tests {
         out.extend(data);
         out
     }
-
 
     /// `font` made into another face of its family: its weight (OS/2 usWeightClass), italic or
     /// upright (fsSelection), and, given one, the subfamily its name table says.

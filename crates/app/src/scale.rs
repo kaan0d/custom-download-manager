@@ -74,9 +74,7 @@ pub fn set(ctx: &egui::Context, percent: u16) {
 /// density where winit's scale differs, and the user's font scale (android.rs
 /// `follow_display`); 1 elsewhere. The interface size is the zoom divided by it.
 pub fn device() -> f32 {
-    {
-        1.0
-    }
+    { 1.0 }
 }
 
 /// The interface size's zoom in `ctx`: its zoom without the display's part ([`device`]).

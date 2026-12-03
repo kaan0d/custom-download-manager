@@ -647,8 +647,6 @@ fn stop_all_plan(
 /// Why MDM stops a running download by itself, to start it again later.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum AutoStop {
-    /// The network adapter changed or went away (#35).
-    Adapter,
     /// The download limit was reached (Scheduler).
     Quota,
     /// A new speed limit for a helper program, taken only as it starts (#708).
@@ -1606,15 +1604,10 @@ pub struct App {
     /// Whether finished downloads' files are still where they were saved, for the browser
     /// popup's list and the automation API's (#1496).
     on_disk: crate::recent::OnDisk,
-    /// Options → Proxy / Socks → Network adapter (#35): the watch, the route seen last frame, and
-    /// the downloads stopped because it changed, to start again when it allows.
-    netwatch: crate::netwatch::NetWatch,
     /// Options → Accounts (#44): the debrid accounts downloads go through, and what they were
     /// set up from (so they are set up again only when that changes).
     debrid: mdm_debrid::Debrid,
     debrid_from: u64,
-    route: mdm_engine::Route,
-    adapter_paused: Vec<u64>,
     /// Videos and galleries (#708): yt-dlp and gallery-dl take a speed limit only as they start
     /// (`--limit-rate`). The limits each running one was started under (`helper_limits`), the limit
     /// set in its progress window without Remember (it lasts until it is stopped), and the ones
@@ -2201,9 +2194,6 @@ impl App {
         crate::theme::language_fonts(ctx);
         crate::regional::set(&settings.regional);
         crate::webmark::set(settings.mark_downloads);
-        if settings.proxy_mode == 2 {
-            crate::pacfetch::refresh(&settings.proxy_script, &rt);
-        }
         // "Launch on startup" is whatever the Run key says (the installer may have set it); on
         // Linux and macOS, the autostart entry / LaunchAgent.
         // An entry written before #226 (by versions before 0.5.0, or by their installer) starts MDM
@@ -2248,12 +2238,6 @@ impl App {
             start,
         );
         app.zoom = zoom;
-        // The chosen network adapter (#35) before the first frame's commands, which run before
-        // the clock's `network_adapter_tick`: a torrent session a magnet link started then was
-        // held to no adapter.
-        let route = app.netwatch.route(&app.settings.net_adapter, ctx);
-        crate::settings::share_route(route.clone());
-        app.route = route;
         // The unfinished downloads' resume states: beside the window, which opens with the list
         // as saved (a folder that doesn't answer held its first frame for 21 s).
         let repaint = ctx.clone();
@@ -2283,7 +2267,7 @@ impl App {
         // Torrent settings from the start: a command at the first frame (a magnet link Windows
         // started MDM for) may start the session before the clock's first `torrent_tick`.
         let torrent_host = crate::torrents::Host::new(
-            crate::torrents::state_dir().and_then(|d| settings.torrent_config(d)),
+            crate::torrents::state_dir().map(|d| settings.torrent_config(d)),
         );
         let mut queues = loaded.queues;
         // One queue: the first kept, the others' downloads stay in the list.
@@ -2437,11 +2421,8 @@ impl App {
             cli_paired: None,
             free_space: Default::default(),
             on_disk: Default::default(),
-            netwatch: Default::default(),
             debrid: Default::default(),
             debrid_from: 0,
-            route: mdm_engine::Route::Any,
-            adapter_paused: Vec::new(),
             helper_rates: HashMap::new(),
             helper_started: HashMap::new(),
             helper_own: HashMap::new(),
@@ -3273,9 +3254,7 @@ impl App {
         for a in self.settings.debrid_accounts.iter().filter(|a| a.enabled) {
             (a.id, a.service, &a.secret).hash(&mut h);
         }
-        format!("{:?}", crate::settings::own_net().proxy).hash(&mut h);
         self.settings.dns().hash(&mut h);
-        self.route.hash(&mut h);
         let from = h.finish();
         if from == self.debrid_from {
             return;
@@ -3306,62 +3285,6 @@ impl App {
     /// Which account downloads go through (#44), for the windows that show and change it.
     pub fn debrid_route(&self) -> crate::debrid::Route {
         crate::debrid::Route::new(&self.debrid, &self.settings)
-    }
-
-    fn network_adapter_tick(&mut self, ctx: &egui::Context) {
-        let route = self.netwatch.route(&self.settings.net_adapter, ctx);
-        crate::settings::share_route(route.clone());
-        if route != self.route {
-            let before = std::mem::replace(&mut self.route, route.clone());
-            self.route_changed(&before);
-        }
-        if matches!(self.route, mdm_engine::Route::Down { .. }) || self.adapter_paused.is_empty() {
-            return;
-        }
-        // Started again once their jobs have ended.
-        let ready: Vec<u64> = self
-            .adapter_paused
-            .iter()
-            .copied()
-            .filter(|id| self.items.iter().any(|i| i.id == *id && i.live.is_none()))
-            .collect();
-        self.adapter_paused
-            .retain(|id| self.items.iter().any(|i| i.id == *id) && !ready.contains(id));
-        for id in ready {
-            self.start(id, false);
-        }
-    }
-
-    fn route_changed(&mut self, before: &mdm_engine::Route) {
-        let note = match &self.route {
-            mdm_engine::Route::Down { label } => crate::i18n::fmt(
-                // i18n: event log entry: the download stopped because the chosen network adapter (a VPN's, usually) went away; {adapter} its name
-                crate::i18n::t("Stopped: {adapter} is not connected; it goes on when it is back"),
-                &[("adapter", label)],
-            ),
-            // i18n: event log entry: the download stopped to start again through the network adapter as it is now (a VPN reconnected, another adapter chosen)
-            _ => crate::i18n::t("Stopped: the network adapter changed; starting again").to_owned(),
-        };
-        let mut stopped = Vec::new();
-        for i in &mut self.items {
-            if let Some(l) = &i.live
-                && !auto_stop_spares(AutoStop::Adapter, l.dl.live_state())
-            {
-                l.dl.cancel();
-                i.note(note.clone());
-                stopped.push(i.id);
-            }
-        }
-        for id in stopped {
-            if !self.adapter_paused.contains(&id) {
-                self.adapter_paused.push(id);
-            }
-        }
-        // The torrent session's sockets were bound as things were.
-        if !before.is_any() || !self.route.is_any() {
-            self.torrent_host.stop_now(&self.rt);
-        }
-        self.dirty = true;
     }
 
     /// Every 2 s (#40): Torrent settings for the next torrent session, and the running one stopped
@@ -3490,7 +3413,7 @@ impl App {
     }
 
     fn torrent_tick(&mut self) {
-        let cfg = crate::torrents::state_dir().and_then(|d| self.settings.torrent_config(d));
+        let cfg = crate::torrents::state_dir().map(|d| self.settings.torrent_config(d));
         self.torrent_host.set_config(cfg);
         self.torrent_host
             .set_upload(self.settings.torrent_upload_limit());
@@ -4012,7 +3935,6 @@ impl App {
                     "saveto" => 2,
                     "downloads" => 3,
                     "connection" | "siterules" | "siterule" => 4,
-                    "proxy" => 5,
                     "logins" => 6,
                     "accounts" => 7,
                     "archives" => 10,
@@ -4313,11 +4235,7 @@ impl App {
         let given = context.user_agent.as_deref().or(own);
         let mut opts = Options {
             max_connections: self.settings.connections_for(url),
-            // A site rule's proxy, else Options' (#1960); the download's own comes after
-            // (`apply_own`). The network adapter holds it either way.
-            proxy: self.settings.download_proxy(url, context),
             dns: self.settings.dns(),
-            route: self.route.clone(),
             // Through a debrid account when one takes this host (#44).
             unlocker: self.debrid_route().unlocker(url, direct),
             global: Some(self.global.clone()),
@@ -4703,18 +4621,6 @@ impl App {
         }) else {
             return;
         };
-        // The browser's proxy needs its VPN extension's own login (#42): said, never bypassed.
-        if let Some(why) = self.settings.browser_proxy_refused(&url, &context) {
-            if let Some(item) = self.item(id) {
-                item.status = Status::Error;
-                item.error = Some(why);
-                item.last_try = Some(model::now_stamp());
-                // A failure of its own, not the last run's (`Item::got_web_page`).
-                item.snap = None;
-            }
-            self.dirty = true;
-            return;
-        }
         let RequestParts {
             mut headers,
             mut opts,
@@ -5015,7 +4921,6 @@ impl App {
                 self.saved_by_hand.insert(id);
             }
         }
-        self.adapter_paused.retain(|x| *x != id);
         self.limit_restarts.retain(|x| *x != id);
         if let Some(at) = self.quota.held.iter().position(|x| *x == id) {
             self.quota.held.remove(at);
@@ -5029,12 +4934,10 @@ impl App {
         }
     }
 
-    /// Downloads waiting to start again by themselves: for the network adapter (#35), a new
-    /// speed limit (#708) or room under the download limit; and videos waiting for their place
-    /// to start (videoplace.rs).
+    /// Downloads waiting to start again by themselves: for a new speed limit (#708) or room
+    /// under the download limit; and videos waiting for their place to start (videoplace.rs).
     fn restarts_pending(&self) -> Vec<u64> {
-        let mut ids = self.adapter_paused.clone();
-        ids.extend(&self.limit_restarts);
+        let mut ids = self.limit_restarts.clone();
         ids.extend(&self.quota.held);
         ids.extend(self.video_places.waiting_ids());
         ids
@@ -9087,9 +8990,6 @@ impl App {
         }
         // Options → Remote → aria2 RPC... (#2171): the same.
         self.aria2_apply();
-        if self.settings.proxy_mode == 2 {
-            crate::pacfetch::refresh(&self.settings.proxy_script, &self.rt);
-        }
         self.apply_speed_limit();
         self.dirty = true;
     }
@@ -14609,12 +14509,6 @@ impl App {
         // runs no `ui`, and the queues, the Scheduler's starts and stops, the download limits,
         // the kill switch, saving the list, the clipboard monitor, the update check, the tray and
         // the taskbar's progress all stood still until the window was restored.
-        if self.settings.follows_system() {
-            crate::pacfetch::watch_system(&self.rt);
-        }
-        crate::settings::share_proxy(self.settings.proxy());
-        // The site rules' proxies for the helpers' runs (#1960), as the pages' downloads get them.
-        mdm_tools::proc::set_site_rules(&self.settings.site_rules);
         crate::settings::share_dns(self.settings.dns());
         crate::settings::share_video_settings(&self.settings);
         crate::extractq::share_chosen_7zip(&self.settings.seven_zip_path);
@@ -14622,8 +14516,6 @@ impl App {
             crate::crash::step(crate::crash::Step::Accessibility);
             self.follow_assistive_technology(ctx);
         }
-        crate::crash::step(crate::crash::Step::NetworkAdapter);
-        self.network_adapter_tick(ctx);
         crate::crash::step(crate::crash::Step::Limits);
         self.limit_restart_tick();
         self.debrid_tick();
@@ -17291,20 +17183,16 @@ mod live_save_tests {
 
     /// A recording being saved is left alone by every stop of MDM's own (none would stop it, and
     /// a start after would record over it); a recording is left alone by a new speed limit only
-    /// (it applies from its next start), while a network adapter change or the download limit
-    /// still stop it; every other download is stopped as before.
+    /// (it applies from its next start), while the download limit still stops it; every other
+    /// download is stopped as before.
     #[test]
     fn mdms_own_stops_spare_a_saving_and_a_speed_limit_spares_a_recording() {
-        for why in [AutoStop::Adapter, AutoStop::Quota, AutoStop::SpeedLimit] {
+        for why in [AutoStop::Quota, AutoStop::SpeedLimit] {
             assert!(auto_stop_spares(why, Some(LiveState::Saving)), "{why:?}");
             assert!(!auto_stop_spares(why, None), "{why:?}");
         }
         assert!(auto_stop_spares(
             AutoStop::SpeedLimit,
-            Some(LiveState::Recording)
-        ));
-        assert!(!auto_stop_spares(
-            AutoStop::Adapter,
             Some(LiveState::Recording)
         ));
         assert!(!auto_stop_spares(

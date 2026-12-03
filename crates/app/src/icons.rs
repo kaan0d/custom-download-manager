@@ -28,7 +28,6 @@ pub enum Icon {
     PageSaveTo,
     PageDownloads,
     PageConnection,
-    PageProxy,
     PageLogins,
     PageSounds,
     PageRegional,
@@ -129,10 +128,6 @@ impl Icon {
                 r#"<rect x="9" y="2" width="6" height="6" rx="1"/>"#,
                 r#"<path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/>"#,
             ),
-            // Lucide "shield".
-            Icon::PageProxy => {
-                r#"<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>"#
-            }
             // Lucide "key-round".
             Icon::PageLogins => concat!(
                 r#"<path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/>"#,
@@ -209,7 +204,6 @@ impl Icon {
             Icon::PageGeneral | Icon::PageConnection => ("#3d8ee6", "#2bb3a3"),
             Icon::PageFileTypes | Icon::PageDownloads => ("#3fa864", "#2f7fcf"),
             Icon::PageSaveTo => ("#e6a817", "#c77a12"),
-            Icon::PageProxy => ("#5b6fd6", "#8a5fd0"),
             Icon::PageLogins => ("#d9a514", "#9a7b2e"),
             Icon::PageSounds => ("#8a5fd0", "#d05f9a"),
             Icon::PageRegional => ("#2f7fcf", "#3fa864"),
@@ -244,7 +238,6 @@ impl Icon {
             Icon::PageSaveTo => "page-save-to",
             Icon::PageDownloads => "page-downloads",
             Icon::PageConnection => "page-connection",
-            Icon::PageProxy => "page-proxy",
             Icon::PageLogins => "page-logins",
             Icon::PageSounds => "page-sounds",
             Icon::PageRegional => "page-regional",

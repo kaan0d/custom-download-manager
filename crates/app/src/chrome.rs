@@ -1744,8 +1744,7 @@ fn popup_level<C: Clone>(
         // Made a menu window in its own pass, before anything is drawn in it (style_popup).
         styled = style_popup(&title, PopupLook::Menu);
         // The window's name is the menu's, not the window's internal id (#1407).
-        if let Some(name) = menu_frame_name(kind, id)
-        {
+        if let Some(name) = menu_frame_name(kind, id) {
             crate::winui::name_window(ui, &name);
         }
         // What happens in this window, for popup() and keyboard(), which run in the parent's

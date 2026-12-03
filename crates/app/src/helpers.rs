@@ -739,7 +739,6 @@ pub struct Programs {
     reading: Option<std::sync::mpsc::Receiver<ProgramsRead>>,
 }
 
-
 /// What the Helpers window reads from the disk ([`Programs::look`]).
 struct ProgramsRead {
     found: [Option<mdm_tools::Installed>; 3],
@@ -1205,10 +1204,7 @@ impl Programs {
             "video-helpers",
             // i18n: window title: where MDM takes its helper programs (yt-dlp, ffmpeg, gallery-dl) from
             "Helpers",
-            [
-                500.0,
-                402.0 + 0.0,
-            ],
+            [500.0, 402.0 + 0.0],
             false,
             winui::BG(),
             |ui, o| self.body(ui, o, rt),
@@ -1519,7 +1515,10 @@ impl Programs {
             .collect();
         let y = 370.0;
         // A phone: the two big across the page.
-        let (check_r, close_r) = (r(o, check_at.0, y, check_at.1, 21.0), r(o, close_at.0, y, close_at.1, 21.0));
+        let (check_r, close_r) = (
+            r(o, check_at.0, y, check_at.1, 21.0),
+            r(o, close_at.0, y, close_at.1, 21.0),
+        );
         // What failed, left of the buttons.
         if let Some(e) = &self.error {
             let x = winui::note_mark(

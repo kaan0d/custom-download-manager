@@ -74,20 +74,6 @@ enum Cmd {
         /// "https://dns.example/dns-query". No falling back to the system's DNS.
         #[arg(long, value_parser = parse_dns)]
         dns: Option<mdm_engine::DnsChoice>,
-        /// The network adapter every connection goes through (#35), instead of the app's Options
-        /// → Proxy / Socks → Network adapter: its name ("Ethernet", "wg0") or one of its
-        /// addresses ("any": none). When it isn't there or has no address, nothing is sent and
-        /// the download fails.
-        #[arg(long)]
-        adapter: Option<String>,
-        /// The proxy for this run, instead of the app's Options → Proxy / Socks: "none", "system"
-        /// (the HTTPS_PROXY / HTTP_PROXY / ALL_PROXY variables, else the system's settings), or
-        /// an address: http://host:port, https://, socks5://, socks5h:// (the proxy looks the
-        /// names up), socks4://, socks4a://. A login: the user name in the address
-        /// (socks5://ann@host:1080) and the password in MDM_PROXY_PASSWORD, never on the command
-        /// line.
-        #[arg(long, value_parser = parse_proxy)]
-        proxy: Option<Proxy>,
         /// Download the address itself, never through a debrid account. Without it, a link
         /// from a file host that an account in the app's Options → Accounts takes goes through
         /// that account, as in the app.
@@ -115,41 +101,14 @@ enum Cmd {
     },
     /// Install (or update) yt-dlp for video downloads: its checksum list is verified against
     /// yt-dlp's signing key, the program against that list.
-    InstallYtdlp {
-        /// The proxy for this run, instead of the app's Options → Proxy / Socks: "none", "system"
-        /// (the HTTPS_PROXY / HTTP_PROXY / ALL_PROXY variables, else the system's settings), or
-        /// an address: http://host:port, https://, socks5://, socks5h:// (the proxy looks the
-        /// names up), socks4://, socks4a://. A login: the user name in the address
-        /// (socks5://ann@host:1080) and the password in MDM_PROXY_PASSWORD, never on the command
-        /// line.
-        #[arg(long, value_parser = parse_proxy)]
-        proxy: Option<Proxy>,
-    },
+    InstallYtdlp,
     /// Install (or update) ffmpeg, for the video qualities that merge video and audio: BtbN's
     /// LGPL build, checked against its release's SHA-256 list (x64 and ARM64 Windows; elsewhere
     /// the system's, and on 32-bit Windows one chosen in Helpers).
-    InstallFfmpeg {
-        /// The proxy for this run, instead of the app's Options → Proxy / Socks: "none", "system"
-        /// (the HTTPS_PROXY / HTTP_PROXY / ALL_PROXY variables, else the system's settings), or
-        /// an address: http://host:port, https://, socks5://, socks5h:// (the proxy looks the
-        /// names up), socks4://, socks4a://. A login: the user name in the address
-        /// (socks5://ann@host:1080) and the password in MDM_PROXY_PASSWORD, never on the command
-        /// line.
-        #[arg(long, value_parser = parse_proxy)]
-        proxy: Option<Proxy>,
-    },
+    InstallFfmpeg,
     /// Install (or update) gallery-dl for image galleries: its checksum list is verified against
     /// its author's signing key, the program against that list (Windows and Linux x86-64).
-    InstallGalleryDl {
-        /// The proxy for this run, instead of the app's Options → Proxy / Socks: "none", "system"
-        /// (the HTTPS_PROXY / HTTP_PROXY / ALL_PROXY variables, else the system's settings), or
-        /// an address: http://host:port, https://, socks5://, socks5h:// (the proxy looks the
-        /// names up), socks4://, socks4a://. A login: the user name in the address
-        /// (socks5://ann@host:1080) and the password in MDM_PROXY_PASSWORD, never on the command
-        /// line.
-        #[arg(long, value_parser = parse_proxy)]
-        proxy: Option<Proxy>,
-    },
+    InstallGalleryDl,
     /// Install (or update) MDM's own JavaScript runtime, which yt-dlp needs for YouTube's
     /// qualities: Node.js's newest LTS official build, checked against its release's checksums
     /// signed by Node.js's releasers (Windows, Linux and macOS). A runtime already on the
@@ -157,26 +116,12 @@ enum Cmd {
     /// first. The Deno earlier versions of MDM installed is removed once Node.js is in place.
     /// `install-deno` is its earlier name.
     #[command(alias = "install-deno")]
-    InstallJsRuntime {
-        /// The proxy for this run, instead of the app's Options → Proxy / Socks: "none", "system"
-        /// (the HTTPS_PROXY / HTTP_PROXY / ALL_PROXY variables, else the system's settings), or
-        /// an address: http://host:port, https://, socks5://, socks5h:// (the proxy looks the
-        /// names up), socks4://, socks4a://. A login: the user name in the address
-        /// (socks5://ann@host:1080) and the password in MDM_PROXY_PASSWORD, never on the command
-        /// line.
-        #[arg(long, value_parser = parse_proxy)]
-        proxy: Option<Proxy>,
-    },
+    InstallJsRuntime,
     /// Check MDM's own helpers (yt-dlp, ffmpeg, gallery-dl, Node.js) for newer versions now and
     /// install them, each checked as its first install was, and print their versions. A helper a
     /// download is using is switched to its new version once that download ends. Programs you
     /// chose in Helpers, and the system's, are yours to update.
-    UpdateHelpers {
-        /// The proxy for this run, instead of the app's Options → Proxy / Socks (as for the
-        /// install commands).
-        #[arg(long, value_parser = parse_proxy)]
-        proxy: Option<Proxy>,
-    },
+    UpdateHelpers,
     /// Download an image gallery's files with gallery-dl (needs `install-gallery-dl`).
     GalleryGet {
         /// The gallery's address (a Wikimedia Commons category, a Flickr album, ...).
@@ -187,30 +132,11 @@ enum Cmd {
         /// At most this many files (the first the site lists).
         #[arg(long)]
         limit: Option<u64>,
-        /// The network adapter gallery-dl goes through (#35), as `get --adapter`.
-        #[arg(long)]
-        adapter: Option<String>,
-        /// The proxy for this run, instead of the app's Options → Proxy / Socks: "none", "system"
-        /// (the HTTPS_PROXY / HTTP_PROXY / ALL_PROXY variables, else the system's settings), or
-        /// an address: http://host:port, https://, socks5://, socks5h:// (the proxy looks the
-        /// names up), socks4://, socks4a://. A login: the user name in the address
-        /// (socks5://ann@host:1080) and the password in MDM_PROXY_PASSWORD, never on the command
-        /// line.
-        #[arg(long, value_parser = parse_proxy)]
-        proxy: Option<Proxy>,
     },
     /// What video a page holds, and the choices to download (needs `install-ytdlp`).
     VideoInfo {
         /// The page's address (YouTube, Vimeo, ...).
         url: String,
-        /// The proxy for this run, instead of the app's Options → Proxy / Socks: "none", "system"
-        /// (the HTTPS_PROXY / HTTP_PROXY / ALL_PROXY variables, else the system's settings), or
-        /// an address: http://host:port, https://, socks5://, socks5h:// (the proxy looks the
-        /// names up), socks4://, socks4a://. A login: the user name in the address
-        /// (socks5://ann@host:1080) and the password in MDM_PROXY_PASSWORD, never on the command
-        /// line.
-        #[arg(long, value_parser = parse_proxy)]
-        proxy: Option<Proxy>,
     },
     /// Download a video with yt-dlp (needs `install-ytdlp`).
     VideoGet {
@@ -252,18 +178,6 @@ enum Cmd {
         #[arg(short, long, default_value_t = Options::default().max_connections,
               value_parser = clap::value_parser!(u32).range(1..=MAX_CONNECTIONS_UNLOCKED as i64))]
         connections: u32,
-        /// The network adapter the downloads go through (#35), as `get --adapter`: the
-        /// engine's connections, and yt-dlp's (and the ffmpeg it starts).
-        #[arg(long)]
-        adapter: Option<String>,
-        /// The proxy for this run, instead of the app's Options → Proxy / Socks: "none", "system"
-        /// (the HTTPS_PROXY / HTTP_PROXY / ALL_PROXY variables, else the system's settings), or
-        /// an address: http://host:port, https://, socks5://, socks5h:// (the proxy looks the
-        /// names up), socks4://, socks4a://. A login: the user name in the address
-        /// (socks5://ann@host:1080) and the password in MDM_PROXY_PASSWORD, never on the command
-        /// line.
-        #[arg(long, value_parser = parse_proxy)]
-        proxy: Option<Proxy>,
     },
     /// The videos of a playlist or a channel, listed as they come (needs `install-ytdlp`).
     PlaylistInfo {
@@ -275,14 +189,6 @@ enum Cmd {
         /// How many entries at most (none: to the end of the list).
         #[arg(long, value_parser = clap::value_parser!(u64).range(1..))]
         count: Option<u64>,
-        /// The proxy for this run, instead of the app's Options → Proxy / Socks: "none", "system"
-        /// (the HTTPS_PROXY / HTTP_PROXY / ALL_PROXY variables, else the system's settings), or
-        /// an address: http://host:port, https://, socks5://, socks5h:// (the proxy looks the
-        /// names up), socks4://, socks4a://. A login: the user name in the address
-        /// (socks5://ann@host:1080) and the password in MDM_PROXY_PASSWORD, never on the command
-        /// line.
-        #[arg(long, value_parser = parse_proxy)]
-        proxy: Option<Proxy>,
     },
     /// Download a playlist's or channel's videos one after another (needs `install-ytdlp`).
     PlaylistGet {
@@ -308,14 +214,6 @@ enum Cmd {
         /// How many entries at most (none: to the end of the list).
         #[arg(long, value_parser = clap::value_parser!(u64).range(1..))]
         count: Option<u64>,
-        /// The proxy for this run, instead of the app's Options → Proxy / Socks: "none", "system"
-        /// (the HTTPS_PROXY / HTTP_PROXY / ALL_PROXY variables, else the system's settings), or
-        /// an address: http://host:port, https://, socks5://, socks5h:// (the proxy looks the
-        /// names up), socks4://, socks4a://. A login: the user name in the address
-        /// (socks5://ann@host:1080) and the password in MDM_PROXY_PASSWORD, never on the command
-        /// line.
-        #[arg(long, value_parser = parse_proxy)]
-        proxy: Option<Proxy>,
     },
     /// Make a .torrent of a file or folder (no trackers; peers find it through the DHT).
     TorrentCreate {
@@ -497,22 +395,9 @@ enum Cmd {
         /// "https://dns.example/dns-query". No falling back to the system's DNS.
         #[arg(long, value_parser = parse_dns)]
         dns: Option<mdm_engine::DnsChoice>,
-        /// The network adapter every connection goes through (#35): its name ("Ethernet",
-        /// "wg0") or one of its addresses. When it isn't there or has no address, nothing is
-        /// sent and the download fails.
-        #[arg(long)]
-        adapter: Option<String>,
         /// Continue from the address itself, never through a debrid account (see `get`).
         #[arg(long)]
         direct: bool,
-        /// The proxy for this run, instead of the app's Options → Proxy / Socks: "none", "system"
-        /// (the HTTPS_PROXY / HTTP_PROXY / ALL_PROXY variables, else the system's settings), or
-        /// an address: http://host:port, https://, socks5://, socks5h:// (the proxy looks the
-        /// names up), socks4://, socks4a://. A login: the user name in the address
-        /// (socks5://ann@host:1080) and the password in MDM_PROXY_PASSWORD, never on the command
-        /// line.
-        #[arg(long, value_parser = parse_proxy)]
-        proxy: Option<Proxy>,
     },
 }
 
@@ -941,17 +826,12 @@ pub fn main(args: Vec<OsString>) -> ExitCode {
     main_with(args, None, Net::default())
 }
 
-/// How the command line connects (#1556): the app's Options → Proxy / Socks, Connection → DNS
-/// and network adapter, and Torrent settings' proxy, as the app's program reads them from its
-/// settings ([`main_with`]). A command's `--proxy`, `--dns` and `--adapter` take their place for
-/// that run. The default, without the app's settings: straight to the servers, the system's DNS.
+/// How the command line connects (#1556): the app's Connection → DNS and Torrent settings, as
+/// the app's program reads them from its settings ([`main_with`]). A command's `--dns` takes its
+/// place for that run. The default, without the app's settings: the system's DNS.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Net {
-    pub proxy: Proxy,
     pub dns: mdm_engine::DnsChoice,
-    /// The network adapter by name ("" any), looked for when the command starts.
-    pub adapter: String,
-    pub torrent_proxy: TorrentProxy,
     /// Torrent settings' network switches (#40): the DHT turned off there is off here too.
     pub torrent_net: TorrentNet,
     /// Torrent settings' public tracker list (#1776), when it is on: `torrent-get` adds it to a
@@ -960,8 +840,7 @@ pub struct Net {
     /// User's own trackers from Torrent settings (#1959), added to new public torrents.
     pub extra_trackers: Vec<String>,
     /// Options → Connection's site rules and exceptions (#1778): `get` and `resume` ask a site
-    /// as the app does, where the command line doesn't say otherwise; a rule's proxy (#1960)
-    /// for downloads and the helpers' runs, unless the command gives its own `--proxy`.
+    /// as the app does, where the command line doesn't say otherwise.
     pub sites: SiteRules,
 }
 
@@ -1005,25 +884,10 @@ pub struct PublicTrackers {
     pub dir: std::path::PathBuf,
 }
 
-/// Torrent settings' "Use the proxy" (#40), for `torrent-info` and `torrent-get`.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub enum TorrentProxy {
-    /// Off: torrents connect directly.
-    #[default]
-    Off,
-    /// Through this SOCKS5 proxy (`socks5://…`, with its login).
-    Through(String),
-    /// On, but Options → Proxy / Socks has no SOCKS5 proxy: torrents don't start, as in the app.
-    Missing,
-}
-
-/// How this command connects: [`Net`] with the command's own `--proxy`, `--dns`, `--adapter`.
+/// How this command connects: [`Net`] with the command's own `--dns`.
 #[derive(Clone, Debug, Default)]
 struct Conn {
-    proxy: Proxy,
     dns: mdm_engine::DnsChoice,
-    route: mdm_engine::Route,
-    torrent_proxy: TorrentProxy,
     torrent_net: TorrentNet,
     public_trackers: Option<PublicTrackers>,
     extra_trackers: Vec<String>,
@@ -1040,68 +904,23 @@ fn conn() -> Conn {
 impl Conn {
     /// `net` with `cmd`'s own choices.
     fn of(cmd: &Cmd, net: &Net) -> Conn {
-        let (proxy, dns, adapter) = match cmd {
-            Cmd::Get {
-                proxy,
-                dns,
-                adapter,
-                ..
-            }
-            | Cmd::Resume {
-                proxy,
-                dns,
-                adapter,
-                ..
-            } => (proxy, dns.as_ref(), adapter.as_deref()),
-            Cmd::GalleryGet { proxy, adapter, .. } | Cmd::VideoGet { proxy, adapter, .. } => {
-                (proxy, None, adapter.as_deref())
-            }
-            Cmd::VideoInfo { proxy, .. }
-            | Cmd::PlaylistInfo { proxy, .. }
-            | Cmd::PlaylistGet { proxy, .. }
-            | Cmd::InstallYtdlp { proxy }
-            | Cmd::InstallFfmpeg { proxy }
-            | Cmd::InstallGalleryDl { proxy }
-            | Cmd::InstallJsRuntime { proxy }
-            | Cmd::UpdateHelpers { proxy } => (proxy, None, None),
-            _ => (&None, None, None),
+        let dns = match cmd {
+            Cmd::Get { dns, .. } | Cmd::Resume { dns, .. } => dns.as_ref(),
+            _ => None,
         };
-        let adapter = adapter.unwrap_or(net.adapter.as_str()).trim();
-        // Worked out once, as the app does each second (a missing adapter: Down).
-        let route = if adapter.is_empty() || adapter.eq_ignore_ascii_case("any") {
-            mdm_engine::Route::Any
-        } else {
-            mdm_engine::net::route_for(adapter, &mdm_engine::net::adapters())
-        };
-        // The command's own --proxy is for everything it does: the rules' proxies step aside
-        // (#1960), as a download's own proxy comes before them in the app.
-        let mut sites = net.sites.clone();
-        if proxy.is_some() {
-            for rule in &mut sites.rules {
-                rule.proxy = None;
-                rule.proxy_user.clear();
-                rule.proxy_pass.clear();
-            }
-        }
         Conn {
-            proxy: proxy.clone().unwrap_or_else(|| net.proxy.clone()),
             dns: dns.cloned().unwrap_or_else(|| net.dns.clone()),
-            route,
-            torrent_proxy: net.torrent_proxy.clone(),
             torrent_net: net.torrent_net.clone(),
             public_trackers: net.public_trackers.clone(),
             extra_trackers: net.extra_trackers.clone(),
-            sites,
+            sites: net.sites.clone(),
         }
     }
 
     /// This connection for every download, look-up and helper of the command: yt-dlp and
-    /// gallery-dl take the proxy, DNS and adapter from `mdm_tools::proc`.
+    /// gallery-dl take the DNS from `mdm_tools::proc`.
     fn set(self) {
-        mdm_tools::proc::set_proxy(self.proxy.clone());
-        mdm_tools::proc::set_site_rules(&self.sites.rules);
         mdm_tools::proc::set_dns(self.dns.clone());
-        mdm_tools::proc::set_route(self.route.clone());
         *CONN.write().unwrap() = Some(self);
     }
 }
@@ -1112,8 +931,7 @@ fn own_net() -> Options {
     let c = conn();
     Options {
         dns: c.dns,
-        route: c.route,
-        ..mdm_tools::net(c.proxy)
+        ..mdm_tools::net(Proxy::None)
     }
 }
 
@@ -1121,85 +939,9 @@ fn own_net() -> Options {
 fn net_opts() -> Options {
     let c = conn();
     Options {
-        proxy: c.proxy,
         dns: c.dns,
-        route: c.route,
         ..Options::default()
     }
-}
-
-/// `--proxy`: see [`Cmd::Get`]. A password in the address is refused: other programs can read a
-/// command line.
-fn parse_proxy(s: &str) -> Result<Proxy, String> {
-    proxy_arg(s, std::env::var("MDM_PROXY_PASSWORD").ok())
-}
-
-fn proxy_arg(s: &str, password: Option<String>) -> Result<Proxy, String> {
-    let s = s.trim();
-    match s.to_ascii_lowercase().as_str() {
-        // Direct, yt-dlp and gallery-dl too (#1616): asked for, not left at a default.
-        "none" | "direct" => return Ok(Proxy::Direct),
-        "system" => return Ok(Proxy::System),
-        _ => {}
-    }
-    let typed = if s.contains("://") {
-        s.to_owned()
-    } else {
-        format!("http://{s}")
-    };
-    let mut u = url::Url::parse(&typed).map_err(|e| format!("{s:?}: {e}"))?;
-    let scheme = u.scheme().to_owned();
-    if !matches!(
-        scheme.as_str(),
-        "http" | "https" | "socks5" | "socks5h" | "socks4" | "socks4a"
-    ) {
-        return Err(format!(
-            "{scheme}:// is not a proxy's: none, system, or http://, https://, socks5://, socks5h://, socks4://, socks4a://"
-        ));
-    }
-    if u.host_str().is_none_or(str::is_empty) {
-        return Err(format!("{s:?}: no proxy server in it"));
-    }
-    if u.password().is_some() {
-        return Err(
-            "a password on the command line can be read by other programs: give the user name in the address (socks5://ann@host:1080) and the password in the MDM_PROXY_PASSWORD environment variable"
-                .into(),
-        );
-    }
-    // The address's user name as typed (`%40` for an `@` in it).
-    let decode = |s: &str| {
-        let mut out = Vec::new();
-        let b = s.as_bytes();
-        let mut i = 0;
-        while i < b.len() {
-            match (b[i], b.get(i + 1..i + 3)) {
-                (b'%', Some(hex))
-                    if std::str::from_utf8(hex)
-                        .is_ok_and(|h| u8::from_str_radix(h, 16).is_ok()) =>
-                {
-                    out.push(
-                        u8::from_str_radix(std::str::from_utf8(hex).unwrap_or("0"), 16)
-                            .unwrap_or(0),
-                    );
-                    i += 3;
-                }
-                (c, _) => {
-                    out.push(c);
-                    i += 1;
-                }
-            }
-        }
-        String::from_utf8_lossy(&out).into_owned()
-    };
-    let login =
-        (!u.username().is_empty()).then(|| (decode(u.username()), password.unwrap_or_default()));
-    let _ = u.set_username("");
-    Ok(Proxy::Manual {
-        url: u.as_str().trim_end_matches('/').to_owned(),
-        login,
-        http: true,
-        https: true,
-    })
 }
 
 /// Does the command line `args` (as [`main_with`] takes them) download a link with MDM's own
@@ -1245,11 +987,11 @@ pub fn main_with(args: Vec<OsString>, accounts: Option<&dyn Accounts>, net: Net)
 fn runs_helpers(cmd: &Cmd) -> bool {
     matches!(
         cmd,
-        Cmd::InstallYtdlp { .. }
-            | Cmd::UpdateHelpers { .. }
-            | Cmd::InstallFfmpeg { .. }
-            | Cmd::InstallGalleryDl { .. }
-            | Cmd::InstallJsRuntime { .. }
+        Cmd::InstallYtdlp
+            | Cmd::UpdateHelpers
+            | Cmd::InstallFfmpeg
+            | Cmd::InstallGalleryDl
+            | Cmd::InstallJsRuntime
             | Cmd::GalleryGet { .. }
             | Cmd::VideoInfo { .. }
             | Cmd::PlaylistInfo { .. }
@@ -1318,7 +1060,7 @@ async fn run(cmd: Cmd, json: bool, accounts: Option<&dyn Accounts>) -> anyhow::R
             let req = Request { url, headers, dest };
             watch(Download::start(req, opts), json).await
         }
-        Cmd::InstallYtdlp { .. } => {
+        Cmd::InstallYtdlp => {
             let dir = mdm_tools::tools_dir().ok_or_else(|| anyhow::anyhow!("no data folder"))?;
             let i = mdm_tools::install_latest(&dir, &own_net(), None).await?;
             if json {
@@ -1332,7 +1074,7 @@ async fn run(cmd: Cmd, json: bool, accounts: Option<&dyn Accounts>) -> anyhow::R
             }
             Ok(())
         }
-        Cmd::InstallFfmpeg { .. } => {
+        Cmd::InstallFfmpeg => {
             let dir = mdm_tools::tools_dir().ok_or_else(|| anyhow::anyhow!("no data folder"))?;
             let i = mdm_tools::ffmpeg::install_latest(&dir, &own_net(), None).await?;
             if json {
@@ -1346,7 +1088,7 @@ async fn run(cmd: Cmd, json: bool, accounts: Option<&dyn Accounts>) -> anyhow::R
             }
             Ok(())
         }
-        Cmd::InstallJsRuntime { .. } => {
+        Cmd::InstallJsRuntime => {
             let dir = mdm_tools::tools_dir().ok_or_else(|| anyhow::anyhow!("no data folder"))?;
             let i = mdm_tools::jsruntime::install_latest(&dir, &own_net(), None).await?;
             // What yt-dlp uses: the one just installed, unless one was chosen or found first.
@@ -1379,8 +1121,8 @@ async fn run(cmd: Cmd, json: bool, accounts: Option<&dyn Accounts>) -> anyhow::R
             }
             Ok(())
         }
-        Cmd::UpdateHelpers { .. } => update_helpers(json).await,
-        Cmd::InstallGalleryDl { .. } => {
+        Cmd::UpdateHelpers => update_helpers(json).await,
+        Cmd::InstallGalleryDl => {
             let dir = mdm_tools::tools_dir().ok_or_else(|| anyhow::anyhow!("no data folder"))?;
             let i = mdm_tools::gallery::install_latest(&dir, &own_net(), None).await?;
             if json {
@@ -1431,7 +1173,7 @@ async fn run(cmd: Cmd, json: bool, accounts: Option<&dyn Accounts>) -> anyhow::R
                 &folder,
                 &ask,
                 &Default::default(),
-                Some(video_engine(8, &url)),
+                Some(video_engine(8)),
                 None,
             )?;
             let p = loop {
@@ -1635,7 +1377,7 @@ async fn run(cmd: Cmd, json: bool, accounts: Option<&dyn Accounts>) -> anyhow::R
                     None,
                     &Default::default(),
                     &Default::default(),
-                    Some(video_engine(connections, &e.url)),
+                    Some(video_engine(connections)),
                 )?;
                 let state = loop {
                     tokio::time::sleep(std::time::Duration::from_millis(500)).await;
@@ -1862,7 +1604,7 @@ async fn run(cmd: Cmd, json: bool, accounts: Option<&dyn Accounts>) -> anyhow::R
                 None,
                 &browser,
                 &subs,
-                Some(video_engine(connections, &address)),
+                Some(video_engine(connections)),
             )?;
             // The download's log as it comes (a quality not served falling back to the
             // nearest, #94; a server given up), as the window's log has it.
@@ -2072,20 +1814,11 @@ fn subs_arg(langs: &str, automatic: bool, embed: bool) -> mdm_tools::video::Subs
 }
 
 /// MDM's engine for a video's (or a gallery's) streams (#769): this many connections each,
-/// through this command's connection, or a site rule's proxy for its page (#1960), as the app's
-/// download of it and yt-dlp's look-up get.
-fn video_engine(connections: u32, page: &str) -> mdm_tools::streams::Engine {
-    let mut opts = opts(connections);
-    if let Some(proxy) = url::Url::parse(page)
-        .ok()
-        .as_ref()
-        .and_then(mdm_tools::proc::site_proxy)
-    {
-        opts.proxy = proxy;
-    }
+/// through this command's connection, as the app's download of it and yt-dlp's look-up get.
+fn video_engine(connections: u32) -> mdm_tools::streams::Engine {
     mdm_tools::streams::Engine {
         handle: tokio::runtime::Handle::current(),
-        opts,
+        opts: opts(connections),
     }
 }
 
@@ -2350,8 +2083,7 @@ impl std::error::Error for NoFormat {}
 /// The app's site rules for `url` (#1778) on what the command line gave: its number of
 /// connections (`given`, else the site's exception, else 8), the headers it didn't give, the
 /// rule's User-Agent unless one was given (the user's choice then: no other tried), the
-/// browser-like connection from the first request, and the rule's proxy (#1960; none when the
-/// command gave its own, [`Conn::of`]).
+/// browser-like connection from the first request.
 fn with_site_rules(
     sites: &SiteRules,
     url: &url::Url,
@@ -2368,9 +2100,6 @@ fn with_site_rules(
         browser_first: site.browser_like,
         ..opts
     };
-    if let Some(proxy) = &site.proxy {
-        opts.proxy = mdm_tools::proc::rule_proxy(proxy);
-    }
     let mut agent = site.user_agent;
     for (name, value) in &site.headers {
         if name.eq_ignore_ascii_case("user-agent") {
@@ -2620,25 +2349,12 @@ async fn torrents() -> anyhow::Result<(mdm_torrent::Torrents, tempfile::TempDir)
 }
 
 /// The command line's torrent session in `dir`: Torrent settings' network switches (the DHT off
-/// there is off here), their SOCKS5 proxy when they say to use it (#1556), and Options →
-/// Connection's network adapter (#2050), as the app's (bailing when the adapter is gone so no
-/// torrent traffic leaves another way).
+/// there is off here), as the app's.
 fn session_config(c: &Conn, dir: std::path::PathBuf) -> anyhow::Result<mdm_torrent::Config> {
-    let proxy = match &c.torrent_proxy {
-        TorrentProxy::Off => None,
-        TorrentProxy::Through(p) => Some(p.clone()),
-        TorrentProxy::Missing => anyhow::bail!(
-            "Torrent settings say to use the proxy, and Options → Proxy / Socks has no SOCKS5 proxy: set one, or turn Use the proxy off"
-        ),
-    };
-    let bind = mdm_torrent::Bind::for_route(&c.route)
-        .map_err(|adapter| anyhow::anyhow!("the network adapter {adapter} is not connected"))?;
     let n = &c.torrent_net;
     Ok(mdm_torrent::Config {
         // Its own folder, nothing of the person's is there: the engine may open what it makes.
         require_authorization: false,
-        proxy,
-        bind,
         dht: n.dht,
         lsd: n.lsd,
         upnp: n.upnp,
@@ -2743,45 +2459,6 @@ fn torrent_source(s: &str) -> anyhow::Result<mdm_torrent::Source> {
 mod tests {
     use super::*;
 
-    /// #1556: `--proxy` takes none, system or a proxy's address (http, https, socks5, socks5h,
-    /// socks4, socks4a; http when none is written); a user name in the address with the password
-    /// from the environment, never a password in it.
-    #[test]
-    fn the_proxy_switch() {
-        let manual = |url: &str, login: Option<(&str, &str)>| Proxy::Manual {
-            url: url.into(),
-            login: login.map(|(u, p)| (u.into(), p.into())),
-            http: true,
-            https: true,
-        };
-        assert_eq!(proxy_arg("none", None), Ok(Proxy::Direct));
-        assert_eq!(proxy_arg("direct", None), Ok(Proxy::Direct));
-        assert_eq!(proxy_arg(" System ", None), Ok(Proxy::System));
-        assert_eq!(
-            proxy_arg("127.0.0.1:7890", None),
-            Ok(manual("http://127.0.0.1:7890", None))
-        );
-        assert_eq!(
-            proxy_arg("socks5h://127.0.0.1:1080/", None),
-            Ok(manual("socks5h://127.0.0.1:1080", None))
-        );
-        assert_eq!(
-            proxy_arg("socks5://ann%40home@10.0.0.1:1080", Some("pw".into())),
-            Ok(manual("socks5://10.0.0.1:1080", Some(("ann@home", "pw"))))
-        );
-        assert_eq!(
-            proxy_arg("https://ann@proxy.corp:443", None),
-            Ok(manual("https://proxy.corp", Some(("ann", ""))))
-        );
-        assert!(
-            proxy_arg("http://ann:secret@10.0.0.1:8080", None)
-                .unwrap_err()
-                .contains("MDM_PROXY_PASSWORD")
-        );
-        assert!(proxy_arg("ftp://10.0.0.1", None).is_err());
-        assert!(proxy_arg("socks5://", None).is_err());
-    }
-
     /// #1778: `get` and `resume` ask a site as the app does: its rule's headers, User-Agent and
     /// browser-like connection, its exception's number of connections; what the command line
     /// gives wins.
@@ -2796,7 +2473,6 @@ mod tests {
                     ("X-Token".into(), "rule".into()),
                     ("Referer".into(), "https://rule.example.test/".into()),
                 ],
-                ..Default::default()
             }],
             exceptions: vec![("*.example.test".into(), 2)],
         };
@@ -2833,107 +2509,6 @@ mod tests {
         assert_eq!(got.max_connections, 8);
         assert!(!got.browser_first);
         assert!(headers.is_empty());
-    }
-
-    /// #1960: a rule's proxy for its sites (its own, or none) above the app's Options; the
-    /// command's own `--proxy` above every rule.
-    #[test]
-    fn a_site_rules_proxy_applies_unless_the_command_gives_one() {
-        use mdm_ipc::siterules::SiteRule;
-        let net = Net {
-            proxy: Proxy::Manual {
-                url: "http://10.0.0.9:3128".into(),
-                login: None,
-                http: true,
-                https: true,
-            },
-            sites: SiteRules {
-                rules: vec![
-                    SiteRule {
-                        site: "direct.example.test".into(),
-                        proxy: Some(String::new()),
-                        ..Default::default()
-                    },
-                    SiteRule {
-                        site: "*.example.test".into(),
-                        proxy: Some("socks5://127.0.0.1:1080".into()),
-                        proxy_user: "ann".into(),
-                        proxy_pass: "pw".into(),
-                        ..Default::default()
-                    },
-                ],
-                exceptions: Vec::new(),
-            },
-            ..Net::default()
-        };
-        let cmd = |args: &[&str]| {
-            Cli::try_parse_from(std::iter::once(NAME).chain(args.iter().copied()))
-                .unwrap()
-                .cmd
-        };
-        let base = |c: &Conn| Options {
-            proxy: c.proxy.clone(),
-            ..Options::default()
-        };
-        let url = |u: &str| u.parse::<url::Url>().unwrap();
-        let c = Conn::of(&cmd(&["get", "http://dl.example.test/f"]), &net);
-        let mut h = HeaderMap::new();
-        let got = with_site_rules(
-            &c.sites,
-            &url("http://dl.example.test/f"),
-            None,
-            &mut h,
-            base(&c),
-        );
-        assert_eq!(
-            got.proxy,
-            Proxy::Manual {
-                url: "socks5://127.0.0.1:1080".into(),
-                login: Some(("ann".into(), "pw".into())),
-                http: true,
-                https: true,
-            }
-        );
-        let got = with_site_rules(
-            &c.sites,
-            &url("http://direct.example.test/f"),
-            None,
-            &mut h,
-            base(&c),
-        );
-        assert_eq!(got.proxy, Proxy::None);
-        let got = with_site_rules(
-            &c.sites,
-            &url("http://other.test/f"),
-            None,
-            &mut h,
-            base(&c),
-        );
-        assert_eq!(got.proxy, net.proxy, "no rule: the app's Options");
-        // --proxy for this run: over every rule.
-        let c = Conn::of(
-            &cmd(&[
-                "get",
-                "http://dl.example.test/f",
-                "--proxy",
-                "http://127.0.0.1:8888",
-            ]),
-            &net,
-        );
-        let got = with_site_rules(
-            &c.sites,
-            &url("http://dl.example.test/f"),
-            None,
-            &mut h,
-            base(&c),
-        );
-        assert_eq!(got.proxy, proxy_arg("http://127.0.0.1:8888", None).unwrap());
-        assert!(
-            c.sites
-                .rules
-                .iter()
-                .all(|r| r.proxy.is_none() && r.proxy_pass.is_empty())
-        );
     }
 
     /// #1776: `torrent-get` adds the public list as the app does: to a public torrent, after its
@@ -3081,79 +2656,11 @@ mod tests {
         );
     }
 
-    /// #2050: `torrent-info` and `torrent-get` bind their session to Options → Connection's
-    /// chosen network adapter, and refuse to start when that adapter is gone (kill switch).
-    #[test]
-    fn the_torrent_commands_bind_to_the_chosen_adapter() {
-        let dir = std::path::PathBuf::from("state");
-        let cmd = |args: &[&str]| {
-            Cli::try_parse_from(std::iter::once(NAME).chain(args.iter().copied()))
-                .unwrap()
-                .cmd
-        };
-
-        // No adapter chosen: no bind restriction.
-        let c = session_config(
-            &Conn::of(&cmd(&["torrent-info", "x.torrent"]), &Net::default()),
-            dir.clone(),
-        )
-        .unwrap();
-        assert_eq!(c.bind, None);
-
-        // A connected adapter: session binds to it as the app does.
-        let binding = std::sync::Arc::new(mdm_engine::net::Binding {
-            label: "WireGuard".into(),
-            name: "wg0".into(),
-            index: 7,
-            v4: Some(std::net::Ipv4Addr::new(10, 8, 0, 2)),
-            v6: None,
-            loopback_too: false,
-        });
-        let bound_conn = Conn {
-            route: mdm_engine::Route::Bound(binding),
-            ..Conn::default()
-        };
-        let bound_cfg = session_config(&bound_conn, dir.clone()).unwrap();
-        #[cfg(windows)]
-        assert_eq!(
-            bound_cfg.bind,
-            Some(mdm_torrent::Bind::Address(std::net::IpAddr::V4(
-                std::net::Ipv4Addr::new(10, 8, 0, 2)
-            )))
-        );
-        #[cfg(not(windows))]
-        assert_eq!(
-            bound_cfg.bind,
-            Some(mdm_torrent::Bind::Device {
-                name: "wg0".into(),
-                v4_only: true
-            })
-        );
-
-        // Disconnected / missing adapter: kill switch fails closed before starting a session.
-        let net_down = Net {
-            adapter: "no-such-adapter-2050".into(),
-            ..Net::default()
-        };
-        for args in [
-            ["torrent-info", "x.torrent"].as_slice(),
-            ["torrent-get", "x.torrent"].as_slice(),
-        ] {
-            let err = session_config(&Conn::of(&cmd(args), &net_down), dir.clone()).unwrap_err();
-            let msg = err.to_string();
-            assert!(msg.contains("no-such-adapter-2050"), "{msg}");
-            assert!(msg.contains("not connected"), "{msg}");
-        }
-    }
-
     /// #1556: a command goes through the app's network settings, its own switches over them.
     #[test]
     fn a_command_takes_the_apps_network_and_its_own_switches() {
         let net = Net {
-            proxy: Proxy::System,
             dns: parse_dns("quad9-tls").unwrap(),
-            adapter: String::new(),
-            torrent_proxy: TorrentProxy::Through("socks5://127.0.0.1:1080".into()),
             torrent_net: TorrentNet::default(),
             public_trackers: None,
             extra_trackers: vec!["https://extra.example/announce".into()],
@@ -3166,86 +2673,13 @@ mod tests {
         };
         let c = Conn::of(&cmd(&["get", "http://a.test/f"]), &net);
         assert_eq!(
-            (c.proxy, c.dns, c.route, c.extra_trackers),
-            (
-                net.proxy.clone(),
-                net.dns.clone(),
-                mdm_engine::Route::Any,
-                net.extra_trackers.clone(),
-            )
+            (c.dns, c.extra_trackers),
+            (net.dns.clone(), net.extra_trackers.clone())
         );
-        let c = Conn::of(
-            &cmd(&[
-                "get",
-                "http://a.test/f",
-                "--proxy",
-                "none",
-                "--dns",
-                "system",
-            ]),
-            &net,
-        );
-        assert_eq!(
-            (c.proxy, c.dns),
-            (Proxy::Direct, mdm_engine::DnsChoice::default())
-        );
-        let c = Conn::of(&cmd(&["install-ytdlp", "--proxy", "socks5h://h:1"]), &net);
-        assert!(matches!(c.proxy, Proxy::Manual { ref url, .. } if url == "socks5h://h:1"));
-        let c = Conn::of(&cmd(&["video-info", "https://v.test/w"]), &net);
-        assert_eq!(c.proxy, Proxy::System);
-        assert_eq!(
-            Conn::of(&cmd(&["torrent-info", "x.torrent"]), &net).torrent_proxy,
-            net.torrent_proxy
-        );
-        // An adapter that isn't there: nothing goes out.
-        let c = Conn::of(
-            &cmd(&[
-                "get",
-                "http://a.test/f",
-                "--adapter",
-                "no-such-adapter-1556",
-            ]),
-            &net,
-        );
-        assert!(
-            matches!(c.route, mdm_engine::Route::Down { .. }),
-            "{:?}",
-            c.route
-        );
+        let c = Conn::of(&cmd(&["get", "http://a.test/f", "--dns", "system"]), &net);
+        assert_eq!(c.dns, mdm_engine::DnsChoice::default());
         let c = Conn::of(&cmd(&["resume", "file.mdm.json"]), &net);
-        assert_eq!(
-            (c.proxy, c.dns, c.route),
-            (net.proxy.clone(), net.dns.clone(), mdm_engine::Route::Any)
-        );
-        let c = Conn::of(
-            &cmd(&[
-                "resume",
-                "file.mdm.json",
-                "--proxy",
-                "none",
-                "--dns",
-                "system",
-            ]),
-            &net,
-        );
-        assert_eq!(
-            (c.proxy, c.dns),
-            (Proxy::Direct, mdm_engine::DnsChoice::default())
-        );
-        let c = Conn::of(
-            &cmd(&[
-                "resume",
-                "file.mdm.json",
-                "--adapter",
-                "no-such-adapter-1556",
-            ]),
-            &net,
-        );
-        assert!(
-            matches!(c.route, mdm_engine::Route::Down { .. }),
-            "{:?}",
-            c.route
-        );
+        assert_eq!(c.dns, net.dns);
     }
 
     /// #1240: `video-get --quality` takes a height as people write it.
@@ -3790,7 +3224,7 @@ mod tests {
     }
 
     #[test]
-    fn resume_command_parses_checksum_dns_and_adapter() {
+    fn resume_command_parses_checksum_and_dns() {
         let sha256_str = "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
         let expected_checksum = parse_checksum(sha256_str).unwrap();
         let expected_dns = parse_dns("cloudflare-https").unwrap();
@@ -3802,22 +3236,18 @@ mod tests {
             sha256_str,
             "--dns",
             "cloudflare-https",
-            "--adapter",
-            "Ethernet",
         ])
         .unwrap();
         match cli.cmd {
             Cmd::Resume {
                 checksum: Some(checksum),
                 dns: Some(dns),
-                adapter: Some(adapter),
                 ..
             } => {
-                assert_eq!(adapter, "Ethernet");
                 assert_eq!(dns, expected_dns);
                 assert_eq!(checksum, expected_checksum);
             }
-            _ => panic!("expected Cmd::Resume with checksum, dns, and adapter"),
+            _ => panic!("expected Cmd::Resume with checksum and dns"),
         }
     }
 

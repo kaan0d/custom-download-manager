@@ -62,7 +62,6 @@ pub struct ZipPreview {
     tick_first: usize,
 }
 
-
 impl ZipPreview {
     /// For the archive `archive` (its name) at `url`: `listing` its table when Download File
     /// Info's look at its end already brought it, else the table is read now, as a download
@@ -202,9 +201,7 @@ impl ZipPreview {
                                 ),
                                 &[(
                                     "n",
-                                    &crate::i18n::integer(
-                                        (rows.refused + rows.left_out) as u64,
-                                    ),
+                                    &crate::i18n::integer((rows.refused + rows.left_out) as u64),
                                 )],
                             );
                             line(ui, body_bottom + 66.0 - o.y, "zip-preview-note", &note);

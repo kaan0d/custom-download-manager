@@ -39,9 +39,7 @@ pub fn run_detached_with_fallback(
 pub fn open(target: impl AsRef<OsStr>) {
     let target = target.as_ref().to_owned();
     spawn("launch", move || {
-        {
-            let _ = open::that_detached(&target);
-        }
+        let _ = open::that_detached(&target);
     });
 }
 

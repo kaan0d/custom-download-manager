@@ -515,7 +515,6 @@ impl App {
         if let Some(item) = self.item(id) {
             item.own.user_agent = user_agent;
             item.own.headers = headers;
-            item.own.proxy = a.proxy.clone();
             item.own.connections = a.connections.map(|c| c.clamp(1, max));
             item.own_limit = a.limit;
             item.aria2 = Some(Aria2Tag {

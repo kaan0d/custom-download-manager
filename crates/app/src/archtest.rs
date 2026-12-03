@@ -929,8 +929,7 @@ impl DamagedDialog {
     }
 }
 
-impl DamagedDialog {
-}
+impl DamagedDialog {}
 
 #[cfg(test)]
 mod tests {

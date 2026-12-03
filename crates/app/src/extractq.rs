@@ -924,11 +924,9 @@ impl ToolDialog {
             dont_show: Some(false),
         }
     }
-
 }
 
-impl PasswordDialog {
-}
+impl PasswordDialog {}
 
 #[cfg(test)]
 mod tests {

@@ -14,143 +14,6 @@ pub enum WindowSystemPick {
     Wayland,
 }
 
-/// Options → Proxy / Socks → Manual → Type (#1558): what the proxy speaks.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum ProxyKind {
-    /// An HTTP proxy (`http://`): web addresses only, for the ticked schemes.
-    #[default]
-    Http,
-    /// An HTTP proxy reached over TLS (`https://`).
-    Https,
-    /// SOCKS5 (`socks5://`, `socks5h://` with the names looked up through it), with a login.
-    Socks5,
-    /// SOCKS4 (`socks4://`, `socks4a://` with the names looked up through it), no login.
-    Socks4,
-}
-
-impl ProxyKind {
-    /// In Type's order.
-    pub const ALL: [ProxyKind; 4] = [
-        ProxyKind::Http,
-        ProxyKind::Https,
-        ProxyKind::Socks5,
-        ProxyKind::Socks4,
-    ];
-
-    /// Its name in Type (a protocol's name: the same in every language).
-    pub fn label(self) -> &'static str {
-        match self {
-            ProxyKind::Http => "HTTP",
-            ProxyKind::Https => "HTTPS",
-            ProxyKind::Socks5 => "SOCKS5",
-            ProxyKind::Socks4 => "SOCKS4",
-        }
-    }
-
-    /// A SOCKS proxy carries every connection (web, FTP, torrents), not only web addresses.
-    pub fn is_socks(self) -> bool {
-        matches!(self, ProxyKind::Socks5 | ProxyKind::Socks4)
-    }
-
-    /// Whether it takes a user name and password (SOCKS4 has none).
-    pub fn has_login(self) -> bool {
-        self != ProxyKind::Socks4
-    }
-
-    /// The address's scheme; `remote_dns`: the proxy looks the site's name up (socks5h,
-    /// socks4a), so this computer's DNS never sees it.
-    pub fn scheme(self, remote_dns: bool) -> &'static str {
-        match (self, remote_dns) {
-            (ProxyKind::Http, _) => "http",
-            (ProxyKind::Https, _) => "https",
-            (ProxyKind::Socks5, true) => "socks5h",
-            (ProxyKind::Socks5, false) => "socks5",
-            (ProxyKind::Socks4, true) => "socks4a",
-            (ProxyKind::Socks4, false) => "socks4",
-        }
-    }
-
-    /// The kind (and whether names go through it) an address's scheme names: `socks5://host`,
-    /// typed before Type existed, reads as SOCKS5 with the names looked up here, as it worked
-    /// then. None: a scheme that isn't a proxy's.
-    pub fn from_scheme(scheme: &str) -> Option<(ProxyKind, bool)> {
-        Some(match scheme.to_ascii_lowercase().as_str() {
-            "http" => (ProxyKind::Http, true),
-            "https" => (ProxyKind::Https, true),
-            "socks5h" => (ProxyKind::Socks5, true),
-            "socks5" | "socks" => (ProxyKind::Socks5, false),
-            "socks4a" => (ProxyKind::Socks4, true),
-            "socks4" => (ProxyKind::Socks4, false),
-            _ => return None,
-        })
-    }
-}
-
-/// What Get System fills Manual with (#1558): the type, address, port and the http / https
-/// boxes.
-#[derive(Clone, Debug, PartialEq, Eq)]
-#[cfg_attr(not(windows), allow(dead_code))]
-pub struct SystemProxy {
-    pub kind: ProxyKind,
-    pub host: String,
-    pub port: String,
-    pub http: bool,
-    pub https: bool,
-}
-
-/// Windows' `ProxyServer` value (`host:port`, or `http=host:port;https=…;socks=…`) as Get System
-/// reads it: the HTTP proxy when there is one (a lone `host:port` serves every scheme), else the
-/// SOCKS one. Windows doesn't say which SOCKS version its `socks=` speaks: SOCKS5 is taken (what
-/// Tor, `ssh -D` and proxy programs speak); Type can say SOCKS4.
-// Get System reads Windows' settings only (options.rs); the parser is tested on every system.
-#[cfg_attr(not(windows), allow(dead_code))]
-pub fn parse_system_proxy(server: &str) -> Option<SystemProxy> {
-    let entries: Vec<&str> = server
-        .split(';')
-        .map(str::trim)
-        .filter(|e| !e.is_empty())
-        .collect();
-    let named = |key: &str| {
-        entries.iter().find_map(|e| {
-            let (k, v) = e.split_once('=')?;
-            k.trim().eq_ignore_ascii_case(key).then(|| v.trim())
-        })
-    };
-    let split = |at: &str| -> Option<(String, String)> {
-        // `http://host:port` is read too (some programs write the scheme).
-        let at = at.split_once("://").map_or(at, |(_, rest)| rest);
-        let (host, port) = at.trim_end_matches('/').rsplit_once(':')?;
-        Some((host.to_owned(), port.to_owned()))
-    };
-    let http_proxy = |host, port, http, https| SystemProxy {
-        kind: ProxyKind::Http,
-        host,
-        port,
-        http,
-        https,
-    };
-    if let Some(plain) = entries.iter().find(|e| !e.contains('=')) {
-        let (host, port) = split(plain)?;
-        return Some(http_proxy(host, port, true, true));
-    }
-    let (http, https) = (named("http"), named("https"));
-    if let Some(at) = http.or(https) {
-        let (host, port) = split(at)?;
-        // Only the schemes whose proxy is this one are ticked.
-        let same = |o: Option<&str>| o.is_some_and(|o| split(o) == split(at));
-        return Some(http_proxy(host, port, same(http), same(https)));
-    }
-    let (host, port) = split(named("socks")?)?;
-    Some(SystemProxy {
-        kind: ProxyKind::Socks5,
-        host,
-        port,
-        http: true,
-        https: true,
-    })
-}
-
 /// A debrid service account (#44), as Options → Accounts keeps it.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -426,39 +289,14 @@ pub struct Settings {
     /// rule's number of connections is the exception under its pattern.
     pub conn_exceptions: Vec<(String, u32)>,
     /// Connection → Site rules (#1778): a User-Agent, the browser-like connection, request
-    /// headers and a proxy (#1960) by site pattern, the first rule that matches and sets each
+    /// headers by site pattern, the first rule that matches and sets each
     /// giving it. Their numbers of connections are in `conn_exceptions`, which older versions
-    /// read. A rule's proxy password is kept as the other secrets are (`sealed_rules`).
-    #[serde(with = "sealed_rules")]
+    /// read.
     pub site_rules: Vec<mdm_ipc::siterules::SiteRule>,
-    /// Proxy / Socks: 0 none, 1 system, 2 automatic script, 3 manual.
-    pub proxy_from_browser: bool,
-    pub proxy_mode: u8,
-    /// "No proxy/socks" was chosen on the Proxy / Socks page (#1616): clicked, or the browser
-    /// box unticked while it was on. yt-dlp and gallery-dl then go direct too (`Proxy::Direct`).
-    /// The untouched default, and a list saved before this setting (`proxy_mode: 0` says
-    /// nothing about who set it), keep them on the system's proxy, as before.
-    pub proxy_none_chosen: bool,
-    pub proxy_script: String,
-    pub proxy_host: String,
-    pub proxy_port: String,
-    pub proxy_user: String,
-    /// Sealed on disk like Sites Logins' passwords (`sealed`); a plain one from before still reads.
-    #[serde(with = "sealed")]
-    pub proxy_pass: String,
     /// Options → Archives → Archive passwords (#37): tried in this order on an encrypted archive
     /// before its password is asked, one a line. Kept in the keychain as the other passwords.
     #[serde(with = "sealed")]
     pub archive_passwords: String,
-    pub proxy_http: bool,
-    pub proxy_https: bool,
-    pub proxy_ftp: bool,
-    /// Manual → Type (#1558). An address typed with its scheme (`socks5://host`, before Type
-    /// existed) says it instead ([`Settings::manual_proxy`]).
-    pub proxy_kind: ProxyKind,
-    /// Manual → "Look up site names through the proxy" (SOCKS: socks5h, socks4a), on by
-    /// default: this computer's DNS never sees the sites' names.
-    pub proxy_remote_dns: bool,
     /// Connection → DNS (#36): 0 the system's, 1 plain DNS, 2 DNS over TLS, 3 DNS over HTTPS.
     pub dns_mode: u8,
     /// A service of `mdm_engine::dns::PRESETS` by id, or "custom".
@@ -473,10 +311,6 @@ pub struct Settings {
     pub dns_nextdns_id: String,
     /// When the chosen DNS can't be reached, ask the system's (off: strict).
     pub dns_fallback: bool,
-    /// Options → Proxy / Socks → Network adapter (#35): every connection goes through this
-    /// adapter (its name as the system shows it, or one of its addresses), or none at all; ""
-    /// lets the system choose.
-    pub net_adapter: String,
     /// "Use FTP in PASV mode": passive data connections (the client connects; works behind
     /// NAT), else active. Named anew when FTP arrived: `ftp_pasv` was saved as false while
     /// the box was greyed.
@@ -553,8 +387,6 @@ pub struct Settings {
     pub torrent_utp: bool,
     pub torrent_dht: bool,
     pub torrent_lsd: bool,
-    /// Torrents go through Proxy / Socks' SOCKS5 proxy (a manual `socks5://` one only).
-    pub torrent_proxy: bool,
     /// A blocklist's address (empty: none), fetched again every `BLOCKLIST_DAYS`.
     pub torrent_blocklist: String,
     /// Torrent settings → "Add the trackers of a public list to public torrents" (#1776): off
@@ -747,20 +579,7 @@ impl Default for Settings {
             user_agent: String::new(),
             conn_exceptions: Vec::new(),
             site_rules: Vec::new(),
-            proxy_from_browser: true,
-            proxy_mode: 0,
-            proxy_none_chosen: false,
-            proxy_script: String::new(),
-            proxy_host: String::new(),
-            proxy_port: String::new(),
-            proxy_user: String::new(),
-            proxy_pass: String::new(),
             archive_passwords: String::new(),
-            proxy_http: false,
-            proxy_https: false,
-            proxy_ftp: false,
-            proxy_kind: ProxyKind::Http,
-            proxy_remote_dns: true,
             dns_mode: 0,
             dns_provider: "cloudflare".into(),
             dns_servers: String::new(),
@@ -768,7 +587,6 @@ impl Default for Settings {
             dns_doh_url: String::new(),
             dns_nextdns_id: String::new(),
             dns_fallback: false,
-            net_adapter: String::new(),
             ftp_passive: true,
             site_logins: Vec::new(),
             allowed_certs: Vec::new(),
@@ -794,7 +612,6 @@ impl Default for Settings {
             torrent_utp: true,
             torrent_dht: true,
             torrent_lsd: true,
-            torrent_proxy: false,
             torrent_blocklist: String::new(),
             torrent_public_trackers: false,
             torrent_public_trackers_url: String::new(),
@@ -870,19 +687,6 @@ impl Settings {
                 .unwrap_or_else(|| sealed::seal(secret))
         };
         // Their names in the system's keychain (Credential Manager, the keyring).
-        disk.proxy_pass = kept(
-            "proxy".into(),
-            &|| {
-                format!(
-                    "Mister Download Manager: {} {}:{}",
-                    // i18n: the proxy's password in the system's keychain (Credential Manager, the keyring): its name there, followed by the proxy's address
-                    crate::i18n::t("proxy server"),
-                    self.proxy_host,
-                    self.proxy_port
-                )
-            },
-            &self.proxy_pass,
-        );
         disk.aria2_token = kept(
             "aria2/token".into(),
             &|| {
@@ -910,27 +714,6 @@ impl Settings {
                 format!("debrid/{}", a.id),
                 &|| format!("Mister Download Manager: {} ({})", a.service.name(), a.user),
                 &a.secret,
-            );
-        }
-        // A site rule's proxy password (#1960), by its site and proxy user.
-        for (rule, d) in self.site_rules.iter().zip(&mut disk.site_rules) {
-            if rule.proxy_pass.is_empty() {
-                continue;
-            }
-            d.proxy_pass = kept(
-                format!(
-                    "siteproxy/{:016x}",
-                    fnv(&format!("{}\n{}", rule.site.trim(), rule.proxy_user))
-                ),
-                &|| {
-                    format!(
-                        "Mister Download Manager: {} {} ({})",
-                        crate::i18n::t("proxy server"),
-                        rule.proxy.as_deref().unwrap_or_default(),
-                        rule.site.trim()
-                    )
-                },
-                &rule.proxy_pass,
             );
         }
         for ((site, user, pw), d) in self.site_logins.iter().zip(&mut disk.site_logins) {
@@ -1081,50 +864,6 @@ impl Settings {
         true
     }
 
-    /// Manual proxy/socks configuration as it is set (#1558): its type, whether names are looked
-    /// up through it, and its address without a scheme (`host` or `host:port`). An address
-    /// typed with a proxy's scheme (`socks5://host`, as the docs said before Type) says the type
-    /// itself. None when no address is typed.
-    pub fn manual_proxy(&self) -> Option<(ProxyKind, bool, String)> {
-        let host = self.proxy_host.trim().trim_end_matches('/');
-        if host.is_empty() {
-            return None;
-        }
-        let typed = host
-            .split_once("://")
-            .and_then(|(scheme, rest)| Some((ProxyKind::from_scheme(scheme)?, rest)));
-        let (kind, remote, host) = match typed {
-            Some(((kind, remote), rest)) => (kind, remote, rest),
-            None => (self.proxy_kind, self.proxy_remote_dns, host),
-        };
-        let at = match self.proxy_port.trim() {
-            "" => host.to_owned(),
-            port => format!("{host}:{port}"),
-        };
-        Some((kind, remote, at))
-    }
-
-    /// The manual proxy's address with its scheme (and the port), as the engine and the
-    /// helpers take it: `socks5h://127.0.0.1:1080`. None when no address is typed.
-    pub fn manual_proxy_url(&self) -> Option<String> {
-        let (kind, remote, at) = self.manual_proxy()?;
-        Some(format!("{}://{at}", kind.scheme(remote)))
-    }
-
-    /// The SOCKS5 proxy torrents may use: Proxy / Socks' manual one when it is a SOCKS5 one,
-    /// with its login; librqbit takes no other kind.
-    pub fn socks5_proxy(&self) -> Option<String> {
-        if self.proxy_mode != 3 || self.manual_proxy()?.0 != ProxyKind::Socks5 {
-            return None;
-        }
-        let mut url = url::Url::parse(&self.manual_proxy_url()?).ok()?;
-        if !self.proxy_user.is_empty() {
-            let _ = url.set_username(&self.proxy_user);
-            let _ = url.set_password(Some(&self.proxy_pass));
-        }
-        Some(url.as_str().trim_end_matches('/').to_owned())
-    }
-
     /// The public tracker list's address (#1776): the one given, else the default list.
     pub fn public_trackers_list(&self) -> &str {
         match self.torrent_public_trackers_url.trim() {
@@ -1133,121 +872,20 @@ impl Settings {
         }
     }
 
-    /// The torrent engine as Torrent settings say (#40), its data in `state_dir`. None when they
-    /// say to use the proxy and Proxy / Socks has no SOCKS5 one: torrents then don't start, never
-    /// going around the proxy unasked.
-    pub fn torrent_config(&self, state_dir: std::path::PathBuf) -> Option<mdm_torrent::Config> {
-        let proxy = match (self.torrent_proxy, self.socks5_proxy()) {
-            (true, None) => return None,
-            (true, proxy) => proxy,
-            (false, _) => None,
-        };
+    /// The torrent engine as Torrent settings say (#40), its data in `state_dir`.
+    pub fn torrent_config(&self, state_dir: std::path::PathBuf) -> mdm_torrent::Config {
         let blocklist = (!self.torrent_blocklist.trim().is_empty())
             .then(|| state_dir.join(crate::torrents::BLOCKLIST_FILE));
-        Some(mdm_torrent::Config {
+        mdm_torrent::Config {
             listen: self.torrent_incoming,
             upnp: self.torrent_upnp,
             port: (self.torrent_port != 0).then_some(self.torrent_port),
             utp: self.torrent_utp,
             dht: self.torrent_dht,
             lsd: self.torrent_lsd,
-            proxy,
             blocklist,
-            // The chosen network adapter (#35, #143); the session takes it again when it starts.
-            bind: crate::torrents::route_bind(&own_route()).ok().flatten(),
             ..mdm_torrent::Config::new(state_dir)
-        })
-    }
-
-    /// Options → Proxy / Socks for the engine. An automatic configuration script (PAC) is run
-    /// once it has been fetched (pacfetch.rs); until then, the system's settings.
-    pub fn proxy(&self) -> mdm_engine::Proxy {
-        use mdm_engine::Proxy;
-        // The system's settings, with its automatic configuration script when one is on and
-        // has been fetched (#1448: a proxy program's PAC mode, `pacfetch::watch_system`).
-        let system = || {
-            crate::pacfetch::system_script().map_or(Proxy::System, |script| Proxy::Pac { script })
-        };
-        let manual = self.manual_proxy().map(|(kind, _, _)| kind);
-        match self.proxy_mode {
-            1 => system(),
-            2 => crate::pacfetch::script(&self.proxy_script)
-                .map_or(Proxy::System, |script| Proxy::Pac { script }),
-            3 if manual.is_some() => {
-                let kind = manual.unwrap_or_default();
-                Proxy::Manual {
-                    url: self.manual_proxy_url().unwrap_or_default(),
-                    login: (kind.has_login() && !self.proxy_user.is_empty())
-                        .then(|| (self.proxy_user.clone(), self.proxy_pass.clone())),
-                    // A SOCKS proxy carries every connection: the http / https boxes are an HTTP
-                    // proxy's (#1558).
-                    http: kind.is_socks() || self.proxy_http,
-                    https: kind.is_socks() || self.proxy_https,
-                }
-            }
-            // "Use proxy/socks from a browser's request": browsers use Windows' proxy settings,
-            // so with no proxy of our own so do we (none set there: direct, as before).
-            _ if self.proxy_from_browser => system(),
-            // #1616: chosen on purpose, the helpers go direct too; the untouched default leaves
-            // them on the system's proxy.
-            0 if self.proxy_none_chosen => Proxy::Direct,
-            _ => Proxy::None,
         }
-    }
-
-    /// Whether [`Self::proxy`] is the system's settings ("Use system settings", or the
-    /// browser's proxy with no proxy of MDM's own): the system's script is then watched for.
-    pub fn follows_system(&self) -> bool {
-        match self.proxy_mode {
-            1 => true,
-            2 => false,
-            3 if self.manual_proxy().is_some() => false,
-            _ => self.proxy_from_browser,
-        }
-    }
-
-    /// The proxy for a download that came with `context` (#42): the browser's own, when it used
-    /// one for it (a VPN or proxy extension, or its settings) and "Use proxy/socks from a
-    /// browser's request" is on; else [`Self::proxy`]. A proxy the extension logs in to is
-    /// refused (`browser_proxy_refused`), never replaced by a direct connection.
-    pub fn proxy_for(&self, context: &mdm_ipc::Command) -> mdm_engine::Proxy {
-        use mdm_engine::Proxy;
-        if self.proxy_from_browser {
-            if let Some(url) = &context.proxy {
-                return Proxy::Manual {
-                    url: url.clone(),
-                    login: None,
-                    http: true,
-                    https: true,
-                };
-            }
-            if let Some(script) = &context.proxy_pac {
-                return Proxy::Pac {
-                    script: std::sync::Arc::from(script.as_str()),
-                };
-            }
-        }
-        self.proxy()
-    }
-
-    /// Why a download from the browser can't start (#42): its proxy asks for a login that the
-    /// VPN or proxy extension gives, which MDM can't have. Going around it would show the
-    /// user's own address, so the download stops and says so.
-    /// A site rule's proxy for the download's address (#1960) is the user's choice for that site:
-    /// nothing is refused then.
-    pub fn browser_proxy_refused(
-        &self,
-        url: &url::Url,
-        context: &mdm_ipc::Command,
-    ) -> Option<String> {
-        let rule_says = self.site_settings(url).proxy.is_some();
-        (self.proxy_from_browser && context.proxy_login && !rule_says).then(|| {
-            // i18n: an error: the browser's VPN or proxy extension logs in to its proxy itself, and MDM can't; Options → Proxy / Socks → Network adapter is where an adapter can be chosen
-            crate::i18n::t(
-                "the browser's proxy (a VPN or proxy extension) asks for a login only that extension has: use the VPN's own app, or choose its network adapter in Options → Proxy / Socks",
-            )
-            .to_owned()
-        })
     }
 
     /// Options → Connection → DNS for the engine. A setting that can't work (no server typed,
@@ -1289,17 +927,6 @@ impl Settings {
     /// What the site rules and the exceptions give a download from `url` (#1778).
     pub fn site_settings(&self, url: &url::Url) -> mdm_ipc::siterules::Applied {
         mdm_ipc::siterules::for_url(&self.site_rules, &self.conn_exceptions, url)
-    }
-
-    /// The proxy for a download from `url` that came with `context`, before its own (its
-    /// Properties → Connection..., `requestedit::apply_own`): the first site rule that names it
-    /// and sets a proxy (#1960), else Options' ([`Self::proxy_for`]: the browser's, or Proxy /
-    /// Socks). Options' network adapter holds it all the same (`Options::route`).
-    pub fn download_proxy(&self, url: &url::Url, context: &mdm_ipc::Command) -> mdm_engine::Proxy {
-        match self.site_settings(url).proxy {
-            Some(rule) => mdm_tools::proc::rule_proxy(&rule),
-            None => self.proxy_for(context),
-        }
     }
 
     /// The Sites Logins entry for `url`: its site/path is a prefix of the address (without the
@@ -1470,21 +1097,8 @@ pub fn dns_choice(
     })
 }
 
-/// The proxy MDM's own downloads go through (its helpers, its updates, a crash report's
-/// symbols): Options → Proxy / Socks, kept in step by the app ([`share_proxy`]); Windows' own
-/// settings in a process without them (the crash monitor).
-static OWN_PROXY: std::sync::RwLock<Option<mdm_engine::Proxy>> = std::sync::RwLock::new(None);
 /// The same for Options → Connection → DNS ([`share_dns`]).
 static OWN_DNS: std::sync::RwLock<Option<mdm_engine::DnsChoice>> = std::sync::RwLock::new(None);
-
-/// Keep [`own_net`] on the settings' proxy (cheap when it didn't change).
-pub fn share_proxy(proxy: mdm_engine::Proxy) {
-    // yt-dlp and gallery-dl go through it too (#363).
-    mdm_tools::proc::set_proxy(proxy.clone());
-    if OWN_PROXY.read().unwrap().as_ref() != Some(&proxy) {
-        *OWN_PROXY.write().unwrap() = Some(proxy);
-    }
-}
 
 /// Keep [`own_net`] on the settings' DNS (cheap when it didn't change), and the helpers' relay
 /// (#35: the servers of video pages and galleries are looked up with it while an adapter is
@@ -1494,18 +1108,6 @@ pub fn share_dns(dns: mdm_engine::DnsChoice) {
         *OWN_DNS.write().unwrap() = Some(dns.clone());
     }
     mdm_tools::proc::set_dns(dns);
-}
-
-static OWN_ROUTE: std::sync::RwLock<mdm_engine::Route> =
-    std::sync::RwLock::new(mdm_engine::Route::Any);
-
-/// Keep [`own_net`], yt-dlp and the media-server checks on the chosen network adapter as it is
-/// now (#35; the adapter watch in `netwatch`).
-pub fn share_route(route: mdm_engine::Route) {
-    if *OWN_ROUTE.read().unwrap() != route {
-        *OWN_ROUTE.write().unwrap() = route.clone();
-    }
-    mdm_tools::proc::set_route(route);
 }
 
 impl Settings {
@@ -1541,43 +1143,17 @@ pub fn sound_language() -> Option<String> {
     mdm_tools::resolve::language_code(&l)
 }
 
-/// The network adapter MDM's connections go through now (#35).
-pub fn own_route() -> mdm_engine::Route {
-    OWN_ROUTE.read().unwrap().clone()
-}
-
-/// The command line's network (#1556): Options → Proxy / Socks (the proxy and the network
-/// adapter), Connection → DNS and Torrent settings' proxy, read from the settings as a command
-/// starts (the defaults when there are none yet: the system's proxy). An automatic configuration
-/// script, Options' or the system's for "Use system settings", is fetched first: the app has it
-/// fetched by the time it downloads, and a command downloads at once.
+/// The command line's network (#1556): Connection → DNS and Torrent settings, read from the
+/// settings as a command starts (the defaults when there are none yet).
 pub fn cli_net() -> mdm_cli::Net {
-    let s = crate::store::settings_only().unwrap_or_default();
-    // The script is fetched through the chosen adapter, as the app fetches it.
-    share_route(mdm_engine::net::route_for(
-        &s.net_adapter,
-        &mdm_engine::net::adapters(),
-    ));
-    if s.proxy_mode == 2 {
-        crate::pacfetch::fetch_now(&s.proxy_script);
-    } else if s.follows_system() {
-        crate::pacfetch::system_now();
-    }
-    s.cli_net()
+    crate::store::settings_only().unwrap_or_default().cli_net()
 }
 
 impl Settings {
-    /// [`cli_net`] from these settings, the scripts already fetched.
+    /// [`cli_net`] from these settings.
     pub fn cli_net(&self) -> mdm_cli::Net {
         mdm_cli::Net {
-            proxy: self.proxy(),
             dns: self.dns(),
-            adapter: self.net_adapter.trim().to_owned(),
-            torrent_proxy: match (self.torrent_proxy, self.socks5_proxy()) {
-                (false, _) => mdm_cli::TorrentProxy::Off,
-                (true, Some(p)) => mdm_cli::TorrentProxy::Through(p),
-                (true, None) => mdm_cli::TorrentProxy::Missing,
-            },
             // As the app's session takes them (`torrent_config`).
             torrent_net: mdm_cli::TorrentNet {
                 dht: self.torrent_dht,
@@ -1633,18 +1209,11 @@ impl Settings {
     }
 }
 
-/// How MDM downloads its own files: its engine, as itself, through the user's proxy, DNS and
-/// network adapter.
+/// How MDM downloads its own files: its engine, as itself, through the user's DNS.
 pub fn own_net() -> mdm_engine::Options {
-    let proxy = OWN_PROXY
-        .read()
-        .unwrap()
-        .clone()
-        .unwrap_or(mdm_engine::Proxy::System);
     mdm_engine::Options {
         dns: OWN_DNS.read().unwrap().clone().unwrap_or_default(),
-        route: own_route(),
-        ..mdm_tools::net(proxy)
+        ..mdm_tools::net(mdm_engine::Proxy::None)
     }
 }
 
@@ -1965,55 +1534,6 @@ mod tests {
 
     use super::*;
 
-    /// #40: torrents use only a manual SOCKS5 proxy, with its login; asked for one and given
-    /// none, they don't start (no config) rather than go around it.
-    #[test]
-    fn torrents_use_a_socks5_proxy_or_none() {
-        let dir = std::path::PathBuf::from("state");
-        let mut s = Settings {
-            proxy_mode: 3,
-            proxy_host: "socks5://127.0.0.1".into(),
-            proxy_port: "1080".into(),
-            proxy_user: "ann".into(),
-            proxy_pass: "p@ss".into(),
-            ..Settings::default()
-        };
-        assert_eq!(
-            s.socks5_proxy().as_deref(),
-            Some("socks5://ann:p%40ss@127.0.0.1:1080")
-        );
-        assert_eq!(
-            s.torrent_config(dir.clone()).unwrap().proxy,
-            None,
-            "not asked"
-        );
-        s.torrent_proxy = true;
-        assert!(s.torrent_config(dir.clone()).unwrap().proxy.is_some());
-        s.proxy_host = "http://127.0.0.1".into();
-        assert_eq!(s.socks5_proxy(), None, "an HTTP proxy isn't for torrents");
-        // #1558: Type SOCKS5 with the address alone; socks5h unless names are looked up here.
-        s.proxy_host = "127.0.0.1".into();
-        s.proxy_kind = ProxyKind::Socks5;
-        assert_eq!(
-            s.socks5_proxy().as_deref(),
-            Some("socks5h://ann:p%40ss@127.0.0.1:1080")
-        );
-        s.proxy_kind = ProxyKind::Socks4;
-        assert_eq!(s.socks5_proxy(), None, "librqbit takes SOCKS5 only");
-        s.proxy_host = "http://127.0.0.1".into();
-        assert!(
-            s.torrent_config(dir.clone()).is_none(),
-            "asked, none there: not started"
-        );
-        s.torrent_port = 51413;
-        s.torrent_proxy = false;
-        let c = s.torrent_config(dir).unwrap();
-        assert_eq!(
-            (c.port, c.listen, c.dht, c.lsd),
-            (Some(51413), true, true, true)
-        );
-    }
-
     /// #1058: the browser integration (the native host, mdm_ipc::capture::CaptureRules) reads
     /// the capture settings from the saved list by the app's own names: Torrent settings' switch
     /// too, as settled; not decided yet, it takes torrents, as before.
@@ -2040,41 +1560,6 @@ mod tests {
             assert_eq!(r.takes_torrents(), on);
             assert_eq!(r.capture_min_kb, 7);
         }
-    }
-
-    /// #1616: "No proxy/socks" chosen on purpose is told apart from the untouched default: only
-    /// the choice keeps yt-dlp and gallery-dl direct (`Proxy::Direct`). A list from before (no
-    /// such key) reads as before, and the choice is kept across a save.
-    #[test]
-    fn no_proxy_chosen_is_told_apart_from_the_default() {
-        use mdm_engine::Proxy;
-        let read = |json: serde_json::Value| serde_json::from_value::<Settings>(json).unwrap();
-        // The untouched default: the browser box ticked, so the system's settings, as before.
-        assert_eq!(Settings::default().proxy(), Proxy::System);
-        // A list saved before #1616 with the box unticked: no proxy, the helpers as before.
-        let old = read(serde_json::json!({"proxy_mode": 0, "proxy_from_browser": false}));
-        assert!(!old.proxy_none_chosen);
-        assert_eq!(old.proxy(), Proxy::None);
-        let chosen = read(serde_json::json!({
-            "proxy_mode": 0,
-            "proxy_from_browser": false,
-            "proxy_none_chosen": true,
-        }));
-        assert_eq!(chosen.proxy(), Proxy::Direct);
-        assert!(!chosen.follows_system());
-        let saved = serde_json::to_value(&chosen).unwrap();
-        assert_eq!(saved["proxy_none_chosen"], true);
-        assert_eq!(read(saved).proxy(), Proxy::Direct);
-        // The browser box ticked: the browser's (Windows') proxy, as before, chosen or not.
-        let mut s = chosen.clone();
-        s.proxy_from_browser = true;
-        assert_eq!(s.proxy(), Proxy::System);
-        // Another mode: that mode's proxy; a manual one with no address typed: none, as before.
-        s.proxy_from_browser = false;
-        s.proxy_mode = 1;
-        assert_eq!(s.proxy(), Proxy::System);
-        s.proxy_mode = 3;
-        assert_eq!(s.proxy(), Proxy::None);
     }
 
     /// #1581: private-window downloads are kept in the list by default, for a new list and for
@@ -2285,160 +1770,16 @@ mod tests {
         assert!(!Settings::default().ytdlp_config);
     }
 
-    /// #1556: the command line gets the app's proxy, DNS, adapter and torrent proxy, as the
+    /// #1556: the command line gets the app's DNS, as the
     /// settings give them to the app's downloads.
     #[test]
     fn the_command_line_gets_the_apps_network() {
-        let mut s = Settings {
-            proxy_from_browser: false,
-            proxy_mode: 3,
-            proxy_host: "socks5://127.0.0.1".into(),
-            proxy_port: "1080".into(),
-            net_adapter: " wg0 ".into(),
+        let s = Settings {
             dns_mode: 2,
             dns_provider: "quad9".into(),
             ..Settings::default()
         };
-        let net = s.cli_net();
-        assert_eq!(net.proxy, s.proxy());
-        assert_eq!(net.dns, s.dns());
-        assert_eq!(net.adapter, "wg0");
-        assert_eq!(net.torrent_proxy, mdm_cli::TorrentProxy::Off);
-        s.torrent_proxy = true;
-        assert_eq!(
-            s.cli_net().torrent_proxy,
-            mdm_cli::TorrentProxy::Through("socks5://127.0.0.1:1080".into())
-        );
-        s.proxy_host = "http://127.0.0.1".into();
-        assert_eq!(s.cli_net().torrent_proxy, mdm_cli::TorrentProxy::Missing);
-        // No settings yet: the system's proxy, as the app has it.
-        assert_eq!(
-            Settings::default().cli_net().proxy,
-            mdm_engine::Proxy::System
-        );
-    }
-
-    /// #1558: Manual's Type gives the address its scheme; a SOCKS proxy carries http and https
-    /// whatever the boxes say, SOCKS4 has no login; an address typed the old way
-    /// (`socks5://host`) still says SOCKS5, with the names looked up here as then.
-    #[test]
-    fn a_manual_proxy_of_each_type() {
-        let mut s = Settings {
-            proxy_from_browser: false,
-            proxy_mode: 3,
-            proxy_host: "127.0.0.1".into(),
-            proxy_port: "1080".into(),
-            proxy_user: "ann".into(),
-            proxy_pass: "pw".into(),
-            proxy_kind: ProxyKind::Socks5,
-            ..Settings::default()
-        };
-        assert!(s.proxy_remote_dns, "on by default");
-        let manual = |s: &Settings| match s.proxy() {
-            mdm_engine::Proxy::Manual {
-                url,
-                login,
-                http,
-                https,
-            } => (url, login.is_some(), http, https),
-            other => panic!("{other:?}"),
-        };
-        assert_eq!(
-            manual(&s),
-            ("socks5h://127.0.0.1:1080".into(), true, true, true)
-        );
-        s.proxy_remote_dns = false;
-        assert_eq!(manual(&s).0, "socks5://127.0.0.1:1080");
-        s.proxy_kind = ProxyKind::Socks4;
-        assert_eq!(
-            manual(&s),
-            ("socks4://127.0.0.1:1080".into(), false, true, true)
-        );
-        s.proxy_remote_dns = true;
-        assert_eq!(manual(&s).0, "socks4a://127.0.0.1:1080");
-        s.proxy_kind = ProxyKind::Https;
-        s.proxy_https = true;
-        assert_eq!(
-            manual(&s),
-            ("https://127.0.0.1:1080".into(), true, false, true)
-        );
-        s.proxy_kind = ProxyKind::Http;
-        assert_eq!(manual(&s).0, "http://127.0.0.1:1080");
-        // The old way: the scheme in the address wins over Type.
-        s.proxy_host = "socks5://10.0.0.2".into();
-        assert_eq!(
-            s.manual_proxy(),
-            Some((ProxyKind::Socks5, false, "10.0.0.2:1080".into()))
-        );
-        assert_eq!(
-            manual(&s),
-            ("socks5://10.0.0.2:1080".into(), true, true, true)
-        );
-        s.proxy_host = "SOCKS5H://10.0.0.2/".into();
-        assert_eq!(manual(&s).0, "socks5h://10.0.0.2:1080");
-        // A settings file from before Type: HTTP, names through the proxy.
-        let old: Settings =
-            serde_json::from_str(r#"{"proxy_mode": 3, "proxy_host": "10.0.0.1"}"#).unwrap();
-        assert_eq!(
-            (old.proxy_kind, old.proxy_remote_dns),
-            (ProxyKind::Http, true)
-        );
-        // Saved and read back.
-        let back: Settings = serde_json::from_str(
-            &serde_json::to_string(&Settings {
-                proxy_kind: ProxyKind::Socks4,
-                ..Settings::default()
-            })
-            .unwrap(),
-        )
-        .unwrap();
-        assert_eq!(back.proxy_kind, ProxyKind::Socks4);
-        // No address: no manual proxy, the browser's or none.
-        s.proxy_host = " ".into();
-        assert_eq!(s.proxy(), mdm_engine::Proxy::None);
-    }
-
-    /// #1558: Get System reads Windows' `ProxyServer`: one proxy for everything, per-scheme
-    /// ones (the HTTP one, ticked for the schemes it serves), or only a SOCKS one.
-    #[test]
-    fn get_system_reads_windows_proxy_server() {
-        let got =
-            |v: &str| parse_system_proxy(v).map(|p| (p.kind, p.host, p.port, p.http, p.https));
-        let http = |h: &str, p: &str, a, b| Some((ProxyKind::Http, h.into(), p.into(), a, b));
-        assert_eq!(got("127.0.0.1:7890"), http("127.0.0.1", "7890", true, true));
-        assert_eq!(
-            got("http=proxy.corp:8080;https=proxy.corp:8080;socks=s.corp:1080"),
-            http("proxy.corp", "8080", true, true)
-        );
-        assert_eq!(
-            got("http=a:1;https=b:2"),
-            http("a", "1", true, false),
-            "only the schemes this proxy serves"
-        );
-        assert_eq!(got("https=b:2"), http("b", "2", false, true));
-        assert_eq!(
-            got("socks=127.0.0.1:1080"),
-            Some((
-                ProxyKind::Socks5,
-                "127.0.0.1".into(),
-                "1080".into(),
-                true,
-                true
-            ))
-        );
-        assert_eq!(
-            got(" SOCKS=localhost:9050 ; ftp=f:21"),
-            Some((
-                ProxyKind::Socks5,
-                "localhost".into(),
-                "9050".into(),
-                true,
-                true
-            ))
-        );
-        assert_eq!(got("http=http://p:3128/"), http("p", "3128", true, false));
-        assert_eq!(got("ftp=f:21"), None);
-        assert_eq!(got(""), None);
+        assert_eq!(s.cli_net().dns, s.dns());
     }
 
     /// #1778: site rules round-trip through the settings file, an older file has none, and the
@@ -2453,7 +1794,6 @@ mod tests {
                 user_agent: "Rule/1".into(),
                 browser_like: true,
                 headers: vec![("X-A".into(), "1".into())],
-                ..Default::default()
             }],
             ..Settings::default()
         };
@@ -2470,95 +1810,8 @@ mod tests {
         assert_eq!(old.connections_for(&url("ftp://ftp.slow.org/a")), 1);
     }
 
-    /// #1960: which proxy a download gets before its own: the first rule that names its site
-    /// and sets one (its own proxy with its login, or none), above Options' and the browser's;
-    /// Options' for every other site.
     #[test]
-    fn a_site_rules_proxy_comes_before_options() {
-        use mdm_engine::Proxy;
-        use mdm_ipc::siterules::SiteRule;
-        let url = |u: &str| url::Url::parse(u).unwrap();
-        let s = Settings {
-            proxy_mode: 3,
-            proxy_host: "10.0.0.9".into(),
-            proxy_port: "3128".into(),
-            proxy_http: true,
-            proxy_https: true,
-            proxy_from_browser: true,
-            site_rules: vec![
-                SiteRule {
-                    site: "direct.example.test".into(),
-                    proxy: Some(String::new()),
-                    ..Default::default()
-                },
-                SiteRule {
-                    site: "*.example.test".into(),
-                    proxy: Some("socks5://127.0.0.1:1080".into()),
-                    proxy_user: "ann".into(),
-                    proxy_pass: "pw".into(),
-                    ..Default::default()
-                },
-                SiteRule {
-                    site: "agent.other.test".into(),
-                    user_agent: "A/1".into(),
-                    ..Default::default()
-                },
-            ],
-            ..Settings::default()
-        };
-        let none = mdm_ipc::Command::default();
-        let options = s.proxy();
-        assert!(matches!(options, Proxy::Manual { .. }));
-        assert_eq!(
-            s.download_proxy(&url("https://dl.example.test/f"), &none),
-            Proxy::Manual {
-                url: "socks5://127.0.0.1:1080".into(),
-                login: Some(("ann".into(), "pw".into())),
-                http: true,
-                https: true,
-            }
-        );
-        assert_eq!(
-            s.download_proxy(&url("http://direct.example.test/f"), &none),
-            Proxy::None,
-            "the first match wins: straight to the server"
-        );
-        assert_eq!(
-            s.download_proxy(&url("https://agent.other.test/f"), &none),
-            options,
-            "a rule without a proxy: Options'"
-        );
-        assert_eq!(
-            s.download_proxy(&url("https://elsewhere.test/f"), &none),
-            options
-        );
-        // The browser's proxy (a VPN extension's) is Options' choice: a rule's comes first, and
-        // one that needs the extension's login isn't refused for a site the rule sends elsewhere.
-        let browser = mdm_ipc::Command {
-            proxy: Some("http://127.0.0.1:9999".into()),
-            proxy_login: true,
-            ..Default::default()
-        };
-        assert_eq!(
-            s.download_proxy(&url("http://direct.example.test/f"), &browser),
-            Proxy::None
-        );
-        assert!(
-            s.browser_proxy_refused(&url("http://direct.example.test/f"), &browser)
-                .is_none()
-        );
-        assert!(
-            s.browser_proxy_refused(&url("https://elsewhere.test/f"), &browser)
-                .is_some()
-        );
-        assert_eq!(
-            s.download_proxy(&url("https://elsewhere.test/f"), &browser),
-            s.proxy_for(&browser)
-        );
-    }
-
-    #[test]
-    fn connection_exceptions_and_proxy() {
+    fn connection_exceptions() {
         let mut s = Settings {
             conn_exceptions: vec![("ftp.slow.org".into(), 1)],
             ..Settings::default()
@@ -2581,61 +1834,6 @@ mod tests {
         assert_eq!(old.video_cookies(), None);
         assert_eq!(Settings::default().video_cookies(), None);
         assert_eq!(old.connections_for(&url("https://fast.org/a")), 32);
-        // IDM's default: no proxy, but "use the browser's proxy" ticked — the browser's is
-        // Windows' (none set there: direct).
-        assert_eq!(s.proxy(), mdm_engine::Proxy::System);
-        // #1448: the system's settings are followed, its automatic configuration script too.
-        assert!(s.follows_system());
-        s.proxy_from_browser = false;
-        assert_eq!(s.proxy(), mdm_engine::Proxy::None);
-        assert!(!s.follows_system());
-        s.proxy_mode = 1;
-        assert!(s.follows_system());
-        s.proxy_mode = 2;
-        assert!(!s.follows_system());
-        s.proxy_mode = 3;
-        s.proxy_host = "10.0.0.1".into();
-        s.proxy_port = "3128".into();
-        s.proxy_https = true;
-        assert!(matches!(
-            s.proxy(),
-            mdm_engine::Proxy::Manual { ref url, https: true, http: false, .. }
-                if url == "http://10.0.0.1:3128"
-        ));
-        assert!(!s.follows_system());
-    }
-}
-
-/// Site rules' proxy passwords on disk (#1960), as Sites Logins' are: in the system's keychain
-/// once it holds them (`Settings::for_disk`), else sealed as `sealed` seals them. A rule from
-/// before has none; a password that can't be opened reads as none.
-mod sealed_rules {
-    use mdm_ipc::siterules::SiteRule;
-    use serde::{Deserialize, Deserializer, Serialize, Serializer};
-
-    use super::sealed::{open, seal};
-
-    pub fn serialize<S: Serializer>(v: &[SiteRule], s: S) -> Result<S::Ok, S::Error> {
-        if crate::secrets::is_prepared() {
-            return v.serialize(s);
-        }
-        v.iter()
-            .map(|r| SiteRule {
-                proxy_pass: seal(&r.proxy_pass),
-                ..r.clone()
-            })
-            .collect::<Vec<_>>()
-            .serialize(s)
-    }
-
-    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<SiteRule>, D::Error> {
-        let v = Vec::<SiteRule>::deserialize(d)?;
-        Ok(v.into_iter()
-            .map(|r| SiteRule {
-                proxy_pass: open(&r.proxy_pass),
-                ..r
-            })
-            .collect())
     }
 }
 
@@ -2749,9 +1947,8 @@ pub(crate) mod sealed {
     #[cfg(test)]
     mod tests {
         #[test]
-        fn the_proxy_password_and_debrid_secrets_are_sealed_on_disk() {
+        fn the_debrid_secrets_are_sealed_on_disk() {
             let s = crate::settings::Settings {
-                proxy_pass: "proxy-s3cret".into(),
                 aria2_token: "aria2-token-s3cret-long".into(),
                 archive_passwords: "zip-s3cret\nother".into(),
                 debrid_accounts: vec![crate::settings::DebridAccount {
@@ -2765,14 +1962,12 @@ pub(crate) mod sealed {
             let json = serde_json::to_string(&s).unwrap();
             if cfg!(windows) {
                 assert!(
-                    !json.contains("proxy-s3cret")
-                        && !json.contains("rd-s3cret")
+                    !json.contains("rd-s3cret")
                         && !json.contains("zip-s3cret")
                         && !json.contains("aria2-token-s3cret")
                 );
             }
             let back: crate::settings::Settings = serde_json::from_str(&json).unwrap();
-            assert_eq!(back.proxy_pass, "proxy-s3cret");
             assert_eq!(back.aria2_token, "aria2-token-s3cret-long");
             assert_eq!(back.archive_password_list(), vec!["zip-s3cret", "other"]);
             assert!(back.debrid_accounts[0].account().is_some());
@@ -2781,51 +1976,15 @@ pub(crate) mod sealed {
             // A plain password from before still reads; a secret sealed elsewhere reads as none
             // (signed out).
             let old: crate::settings::Settings =
-                serde_json::from_value(serde_json::json!({ "proxy_pass": "plain" })).unwrap();
-            assert_eq!(old.proxy_pass, "plain");
+                serde_json::from_value(serde_json::json!({ "archive_passwords": "plain" }))
+                    .unwrap();
+            assert_eq!(old.archive_passwords, "plain");
             if cfg!(windows) {
                 let foreign =
                     serde_json::json!({ "debrid_accounts": [{ "id": 2, "secret": "dpapi:AAAA" }] });
                 let s: crate::settings::Settings = serde_json::from_value(foreign).unwrap();
                 assert!(s.debrid_accounts[0].account().is_none());
             }
-        }
-
-        /// #1960: a site rule's proxy password is never in the file as it is (sealed on
-        /// Windows; in the owner-only data folder elsewhere, as the other secrets), and reads
-        /// back; a rule without one writes none.
-        #[test]
-        fn a_site_rules_proxy_password_is_sealed_on_disk() {
-            use mdm_ipc::siterules::SiteRule;
-            let s = crate::settings::Settings {
-                site_rules: vec![
-                    SiteRule {
-                        site: "*.example.test".into(),
-                        proxy: Some("127.0.0.1:3128".into()),
-                        proxy_user: "ann".into(),
-                        proxy_pass: "rule-s3cret".into(),
-                        ..Default::default()
-                    },
-                    SiteRule {
-                        site: "direct.test".into(),
-                        proxy: Some(String::new()),
-                        ..Default::default()
-                    },
-                ],
-                ..Default::default()
-            };
-            let json = serde_json::to_string(&s).unwrap();
-            if cfg!(windows) {
-                assert!(!json.contains("rule-s3cret") && json.contains("dpapi:"));
-            }
-            let back: crate::settings::Settings = serde_json::from_str(&json).unwrap();
-            assert_eq!(back.site_rules, s.site_rules);
-            let value: serde_json::Value = serde_json::from_str(&json).unwrap();
-            assert!(value["site_rules"][1].get("proxy_pass").is_none());
-            // A plain one (a hand-edited file) still reads.
-            let plain = serde_json::json!({ "site_rules": [{"site": "a.test", "proxy": "p.test:1", "proxy_user": "u", "proxy_pass": "pw"}] });
-            let old: crate::settings::Settings = serde_json::from_value(plain).unwrap();
-            assert_eq!(old.site_rules[0].proxy_pass, "pw");
         }
 
         #[test]
