@@ -698,7 +698,6 @@ mod tests {
 
     const PROXY: &str = "archive-s3cret";
     const TOKEN: &str = "rd-s3cret";
-    const SITE: &str = "site-s3cret";
 
     fn vault_on(mem: &Arc<Memory>, scope: &str) -> Arc<Vault> {
         Arc::new(Vault::new(
@@ -719,7 +718,6 @@ mod tests {
                 secret: format!(r#"{{"kind":"token","token":"{TOKEN}"}}"#),
                 ..Default::default()
             }],
-            site_logins: vec![("example.com".into(), "me".into(), SITE.into())],
             ..Default::default()
         }
     }
@@ -750,16 +748,16 @@ mod tests {
             assert_eq!(read(&first), sample());
             assert!(v.pending());
             v.run_once();
-            assert_eq!(v.confirmed(), 3);
-            assert_eq!(mem.entries.lock().unwrap().len(), 3);
+            assert_eq!(v.confirmed(), 2);
+            assert_eq!(mem.entries.lock().unwrap().len(), 2);
             // Now references only.
             let second = on_disk(&loaded);
-            for secret in [PROXY, TOKEN, SITE] {
+            for secret in [PROXY, TOKEN] {
                 assert!(!second.contains(secret), "{second}");
             }
             assert_eq!(
                 second.matches("keychain:MDM-test-unit/aaaa0001/").count(),
-                3,
+                2,
                 "{second}"
             );
             assert!(second.contains("keychain:MDM-test-unit/aaaa0001/debrid/1"));
@@ -782,8 +780,7 @@ mod tests {
                 .map(|(l, _)| l.clone())
                 .collect();
             assert!(labels.iter().any(|l| l.contains("Real-Debrid (me)")));
-            assert!(labels.iter().any(|l| l.contains("example.com (me)")));
-            assert!(labels.iter().any(|l| l.contains("10.0.0.1:3128")));
+            assert!(labels.iter().any(|l| l.contains("archive passwords")));
         });
     }
 
@@ -851,7 +848,7 @@ mod tests {
             next.run_once();
         });
         *mem.fault.lock().unwrap() = None;
-        assert_eq!(mem.entries.lock().unwrap().len(), 3);
+        assert_eq!(mem.entries.lock().unwrap().len(), 2);
         // Unlocked later: back.
         let later = vault_on(&mem, "aaaa0004");
         assert_eq!(with_vault(&later, || read(&saved)), sample());
@@ -879,18 +876,18 @@ mod tests {
             let _ = on_disk(&sample());
             v.after_write();
             v.run_once();
-            assert_eq!(mem.entries.lock().unwrap().len(), 5);
+            assert_eq!(mem.entries.lock().unwrap().len(), 4);
             // The account removed: its entry stays until the list without it is written.
             let mut less = sample();
             less.debrid_accounts.clear();
             let json = on_disk(&less);
             assert!(!json.contains("debrid/1"));
             v.run_once();
-            assert_eq!(mem.entries.lock().unwrap().len(), 5);
+            assert_eq!(mem.entries.lock().unwrap().len(), 4);
             v.after_write();
             v.run_once();
             let e = mem.entries.lock().unwrap();
-            assert_eq!(e.len(), 4);
+            assert_eq!(e.len(), 3);
             assert!(!e.contains_key(&("MDM-test-unit".into(), "aaaa0005/debrid/1".into())));
             assert!(e.contains_key(&("MDM-test-unit".into(), "bbbb0001/debrid/1".into())));
             assert!(e.contains_key(&("MDM-test-other".into(), "aaaa0005/debrid/1".into())));
@@ -913,12 +910,12 @@ mod tests {
             let _ = on_disk(&loaded);
             copy.run_once();
             let json = on_disk(&loaded);
-            assert_eq!(json.matches("keychain:MDM-test-unit/cccc0006/").count(), 3);
+            assert_eq!(json.matches("keychain:MDM-test-unit/cccc0006/").count(), 2);
             copy.after_write();
             copy.run_once();
         });
         // The original's entries are untouched.
-        assert_eq!(mem.entries.lock().unwrap().len(), 6);
+        assert_eq!(mem.entries.lock().unwrap().len(), 4);
     }
 
     #[test]
@@ -1096,7 +1093,7 @@ mod tests {
         });
         let text = String::from_utf8(log.0.lock().unwrap().clone()).unwrap();
         assert!(text.contains("sign-ins:"), "the log was caught: {text}");
-        for secret in [PROXY, TOKEN, SITE] {
+        for secret in [PROXY, TOKEN] {
             assert!(!text.contains(secret), "{secret} in the log: {text}");
         }
     }

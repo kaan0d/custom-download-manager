@@ -62,8 +62,6 @@ impl PanelSize {
 
 /// A small entry dialog opened from a page.
 enum Sub {
-    /// Sites Logins → New / Edit: (row being edited, site/path, user, password).
-    Login(Option<usize>, String, String, String),
     /// Connection → New / Edit exception: (row, server, number).
     Exception(Option<usize>, String, String),
     /// General → Download panels → Edit...: (the button over videos on, its size (#1278), its
@@ -95,7 +93,7 @@ enum Sub {
     Passwords(String),
     /// Connection → Site rules... (#1778): the rules, and the one being edited.
     Rules(Box<RulesEdit>),
-    /// Sites Logins → Certificates... (#1964): the allowed HTTPS site certificates.
+    /// Sites → Certificates... (#1964): the allowed HTTPS site certificates.
     Certs(winui::RowList),
 }
 
@@ -163,19 +161,6 @@ pub(crate) fn set_rule_rows(s: &mut Settings, rows: &[RuleRow]) {
 const REMOTE_PAGE: usize = 11;
 /// Test browser integration: from a check's line to the path under it (#818).
 const DETAIL_H: f32 = 18.0;
-/// What the Sites Logins list shows in place of a password: the same for every one; nothing
-/// for a login without one.
-const PASSWORD_MASK: &str = "********";
-
-/// The Sites Logins list's Password column for `pass`.
-fn password_shown(pass: &str) -> String {
-    if pass.is_empty() {
-        String::new()
-    } else {
-        PASSWORD_MASK.to_owned()
-    }
-}
-
 /// Connection → DNS's sub-dialog: a copy of the DNS fields, kept on OK.
 struct DnsEdit {
     mode: u8,
@@ -270,7 +255,7 @@ fn cookie_browser_chosen(s: &Settings) -> usize {
         .unwrap_or(0)
 }
 
-/// Sites Logins → Cookies for video sites' browser at first (#229): the one chosen, else the
+/// Sites → Cookies for video sites' browser at first (#229): the one chosen, else the
 /// first browser whose extension reached MDM when yt-dlp reads it (MDM doesn't know the
 /// system's default browser), else Firefox, which yt-dlp reads on every system.
 fn cookie_browser_at(s: &Settings) -> usize {
@@ -354,7 +339,6 @@ pub struct OptionsDialog {
     hours: String,
     /// The exceptions' and site logins' lists: scroll and selection.
     exc_rows: winui::RowList,
-    login_rows: winui::RowList,
     /// Accounts' list (#44).
     account_rows: winui::RowList,
     /// The Sounds list's scroll and selection.
@@ -393,7 +377,7 @@ pub struct OptionsDialog {
     /// Archives → Test archives ... up to {gb} GB (#1661): the number as typed.
     test_gb: String,
     device_rows: winui::RowList,
-    /// Sites Logins → Cookies for video sites (#229): the browser in the list (an index into
+    /// Sites → Cookies for video sites (#229): the browser in the list (an index into
     /// `mdm_tools::proc::cookie_browsers`), kept while Off is chosen.
     cookie_browser: usize,
     /// General → Shortcut to show or hide window (#558): waiting for a key combination.
@@ -427,7 +411,7 @@ impl OptionsDialog {
         self.hotkey_taken = taken;
     }
     /// Open on tab `page` (the numbers in `tabs`: 0 General … 4 Connection,
-    /// 6 Sites Logins, 7 Accounts, 8 Sounds, 9 Regional, 10 Archives); for `/show options:<tab>`.
+    /// 6 Sites, 7 Accounts, 8 Sounds, 9 Regional, 10 Archives); for `/show options:<tab>`.
     pub fn on_page(mut self, page: usize) -> Self {
         self.page = page;
         self
@@ -559,7 +543,6 @@ impl OptionsDialog {
             s,
             page: 0,
             exc_rows: Default::default(),
-            login_rows: Default::default(),
             account_rows: Default::default(),
             sound_rows: Default::default(),
             sub: None,
@@ -2110,123 +2093,38 @@ impl OptionsDialog {
             ui,
             o,
             Icon::PageLogins,
-            "User names and passwords for servers/sites",
+            "Cookies and certificates for sites",
             true,
             117.0,
             63.0,
             399.0,
         );
-        let rows: Vec<Vec<String>> = self
-            .s
-            .site_logins
-            .iter()
-            .map(|(site, user, pass)| vec![site.clone(), user.clone(), password_shown(pass)])
-            .collect();
-        // The list leaves the page's foot to Cookies for video sites (#229).
-        // Named for screen readers by the page's title (#1407).
-        self.login_rows.name = crate::i18n::t("User names and passwords for servers/sites");
-        let (dbl, del_key) = report(
-            ui,
-            o,
-            r(o, 21.0, 93.0, 383.0, 140.0),
-            &[
-                // i18n: column title: the site (and path) a login is for
-                (crate::i18n::mark("Site/path"), 262.0),
-                // i18n: column title: the user name
-                (crate::i18n::mark("User"), 332.0),
-                (crate::i18n::mark("Password"), 387.0),
-            ],
-            &rows,
-            &mut self.login_rows,
-            false,
-            "opt-logins",
-        );
-        let sel = self.login_rows.selected.filter(|i| *i < rows.len());
-        // As wide as their labels in this language (#192), under the list (it ends at 404).
-        let [new_at, edit_at, remove_at] = winui::button_row_from_left(
-            &ui.painter().clone(),
-            &[
-                ("New", 31.0, 73.0),
-                ("Edit", 125.0, 73.0),
-                ("Remove", 220.0, 73.0),
-            ],
-            21.0,
-            404.0,
-            140.0,
-        )[..] else {
-            unreachable!("three buttons")
-        };
-        let new = winui::button_light(
-            ui,
-            r(o, new_at.0, 241.0, new_at.1, 21.0),
-            // i18n: button: create a new item
-            "New",
-            ButtonKind::Normal,
-            false,
-        )
-        .clicked();
-        let kind = if sel.is_some() {
-            ButtonKind::Normal
-        } else {
-            ButtonKind::Disabled
-        };
-        let edit =
-            // i18n: verb: edit the item
-            winui::button_light(ui, r(o, edit_at.0, 241.0, edit_at.1, 21.0), "Edit", kind, false).clicked();
-        // i18n: verb: remove the item
-        let remove = winui::button_light(
-            ui,
-            r(o, remove_at.0, 241.0, remove_at.1, 21.0),
-            "Remove",
-            kind,
-            false,
-        )
-        .clicked()
-            || del_key;
-        if new {
-            self.sub = Some(Sub::Login(
-                None,
-                String::new(),
-                String::new(),
-                String::new(),
-            ));
-        }
-        if let Some(i) = sel {
-            if remove {
-                self.s.site_logins.remove(i);
-                self.login_rows.selected = None;
-            } else if edit || dbl {
-                let (site, user, pass) = self.s.site_logins[i].clone();
-                self.sub = Some(Sub::Login(Some(i), site, user, pass));
-            }
-        }
-        // Not on Android: a browser's cookies are in its own app's storage, which no other app
-        // can read.
-        self.video_cookies(ui, o);
+        // Drawn where the logins list was: everything below it moves up.
+        self.video_cookies(ui, o - vec2(0.0, 177.0));
     }
 
-    /// Sites Logins → Cookies for video sites (#229): Off, or the browser whose cookies yt-dlp
+    /// Sites → Cookies for video sites (#229): Off, or the browser whose cookies yt-dlp
     /// reads on this computer (`--cookies-from-browser`) when the extension passed none, and its
     /// profile (a name, or a folder: a Chromium fork's).
     fn video_cookies(&mut self, ui: &mut Ui, o: Pos2) {
         let p = ui.painter().clone();
-        // i18n: Options → Sites Logins: group box title: yt-dlp signs in to video sites with a browser's cookies
+        // i18n: Options → Sites: group box title: yt-dlp signs in to video sites with a browser's cookies
         group(ui, o, 16.0, 270.0, 392.0, 130.0, "Cookies for video sites");
         let browsers = mdm_tools::proc::cookie_browsers();
         let at = self.cookie_browser.min(browsers.len() - 1);
         let on = !self.s.video_cookies.is_empty();
-        // i18n: Options → Sites Logins → Cookies for video sites: the tooltip of its choices
+        // i18n: Options → Sites → Cookies for video sites: the tooltip of its choices
         let tip = crate::i18n::t(
             "yt-dlp signs in to video sites with this browser's cookies, read from its files on this computer only. Used when the browser's extension didn't pass the page's own: a pasted address, a playlist.",
         );
-        // i18n: Options → Sites Logins → Cookies for video sites: don't read any browser's cookies (the default)
+        // i18n: Options → Sites → Cookies for video sites: don't read any browser's cookies (the default)
         let off =
             winui::radio_light(ui, o + vec2(30.0, 288.0), !on, "Off", true).on_hover_text(tip);
         let from = winui::radio_light_until(
             ui,
             o + vec2(30.0, 314.0),
             on,
-            // i18n: Options → Sites Logins → Cookies for video sites: read the cookies of the browser chosen in the list after it
+            // i18n: Options → Sites → Cookies for video sites: read the cookies of the browser chosen in the list after it
             "From browser:",
             true,
             Some(194.0),
@@ -2265,7 +2163,7 @@ impl OptionsDialog {
         }
         // The profile: a name (Firefox's, "Profile 1") or a folder; empty, the last one used.
         let ink = if on { LIGHT_TEXT() } else { LIGHT_DISABLED() };
-        // i18n: Options → Sites Logins → Cookies for video sites: label before the browser profile's name or folder (may stay empty)
+        // i18n: Options → Sites → Cookies for video sites: label before the browser profile's name or folder (may stay empty)
         let label = crate::i18n::t("Profile (optional):");
         let (rect, cut) =
             winui::text_right_within(&p, o.x + 194.0, o.y + 354.0, label, ink, o.x + 30.0);
@@ -2281,10 +2179,10 @@ impl OptionsDialog {
             LIGHT_PAGE(),
         )
         .on_hover_text(crate::i18n::t(
-            // i18n: Options → Sites Logins → Cookies for video sites: the tooltip of the profile box
+            // i18n: Options → Sites → Cookies for video sites: the tooltip of the profile box
             "A profile's name or its folder. Empty: the profile used last. For a browser built on Chromium that isn't listed (Helium, Thorium...), choose Chromium and its profile's folder.",
         ));
-        // i18n: Options → Sites Logins → Cookies for video sites: the title of the window, and the tooltip of the button, that pick a browser profile's folder
+        // i18n: Options → Sites → Cookies for video sites: the title of the window, and the tooltip of the button, that pick a browser profile's folder
         let pick_title = crate::i18n::t("Choose the profile's folder");
         let kind = if on {
             ButtonKind::Normal
@@ -2308,7 +2206,7 @@ impl OptionsDialog {
         let chromium = on && !matches!(self.s.video_cookies.as_str(), "firefox" | "safari");
         let (note, ink) = if cfg!(windows) && chromium {
             (
-                // i18n: Options → Sites Logins → Cookies for video sites, a Chrome-like browser chosen on Windows
+                // i18n: Options → Sites → Cookies for video sites, a Chrome-like browser chosen on Windows
                 crate::i18n::t(
                     "On Windows, Chrome, Edge and Brave may lock their cookies. Firefox works.",
                 ),
@@ -2316,7 +2214,7 @@ impl OptionsDialog {
             )
         } else {
             (
-                // i18n: Options → Sites Logins → Cookies for video sites: a note under the choices
+                // i18n: Options → Sites → Cookies for video sites: a note under the choices
                 crate::i18n::t("Read on this computer only, and sent only to the video's site."),
                 LIGHT_DISABLED(),
             )
@@ -2346,16 +2244,16 @@ impl OptionsDialog {
             ui,
             o + vec2(22.0, 414.0),
             &mut self.s.ytdlp_config,
-            // i18n: Options → Sites Logins: checkbox under Cookies for video sites: yt-dlp also reads the person's own yt-dlp config file
+            // i18n: Options → Sites: checkbox under Cookies for video sites: yt-dlp also reads the person's own yt-dlp config file
             "Use my yt-dlp config file",
             true,
         )
         .on_hover_text(crate::i18n::t(
-            // i18n: Options → Sites Logins → Use my yt-dlp config file: its tooltip
+            // i18n: Options → Sites → Use my yt-dlp config file: its tooltip
             "yt-dlp also reads its own config files (on Windows %APPDATA%\\yt-dlp\\config.txt, on Linux and macOS ~/.config/yt-dlp/config). Most of what MDM chooses, the folder, the name and the quality, still wins, but options there that skip or filter videos apply too.",
         ));
         // Allowed HTTPS certificates (#1964): sites whose certificate the user chose to trust.
-        // i18n: Options → Sites Logins: button: opens the list of allowed HTTPS site certificates
+        // i18n: Options → Sites: button: opens the list of allowed HTTPS site certificates
         let certs_label = crate::i18n::mark("Certificates...");
         let cw = winui::button_width(&p, certs_label, 103.0).min(200.0);
         let certs_btn = winui::button_light(
@@ -2366,7 +2264,7 @@ impl OptionsDialog {
             false,
         );
         let certs_about = crate::i18n::t(
-            // i18n: Options → Sites Logins: beside the Certificates... button
+            // i18n: Options → Sites: beside the Certificates... button
             "Sites whose certificate you chose to trust",
         );
         let (rect, cut) = winui::label_into(
@@ -4393,74 +4291,6 @@ impl OptionsDialog {
                     r.stop_pairing();
                 }
             }
-            Sub::Login(row, mut site, mut user, mut pass) => {
-                let title = if row.is_some() {
-                    crate::i18n::mark("Edit login")
-                } else {
-                    crate::i18n::mark("New login")
-                };
-                let out = window(
-                    ctx,
-                    "opt-login",
-                    title,
-                    [300.0, 150.0 + 0.0],
-                    false,
-                    LIGHT_BG(),
-                    |ui, o| {
-                        let p = ui.painter().clone();
-                        // i18n: label before a web address (site and folder)
-                        winui::text_right(
-                            &p,
-                            o.x + 70.0,
-                            o.y + 26.0,
-                            crate::i18n::t("Site/path:"),
-                            LIGHT_TEXT(),
-                        );
-                        winui::edit_light(
-                            ui,
-                            r(o, 78.0, 12.0, 210.0, 23.0),
-                            &mut site,
-                            true,
-                            false,
-                        );
-                        // i18n: noun: label before the user name
-                        winui::text_right(
-                            &p,
-                            o.x + 70.0,
-                            o.y + 57.0,
-                            crate::i18n::t("User:"),
-                            LIGHT_TEXT(),
-                        );
-                        winui::edit_light(
-                            ui,
-                            r(o, 78.0, 43.0, 210.0, 23.0),
-                            &mut user,
-                            true,
-                            false,
-                        );
-                        winui::text_right(
-                            &p,
-                            o.x + 70.0,
-                            o.y + 88.0,
-                            crate::i18n::t("Password:"),
-                            LIGHT_TEXT(),
-                        );
-                        password(ui, r(o, 78.0, 74.0, 210.0, 23.0), &mut pass, true);
-                        ok_cancel(ui, o, 136.0, 117.0, !site.trim().is_empty())
-                    },
-                );
-                match out {
-                    Outcome::Open => self.sub = Some(Sub::Login(row, site, user, pass)),
-                    Outcome::Done(()) => {
-                        let entry = (site.trim().to_owned(), user, pass);
-                        match row {
-                            Some(i) => self.s.site_logins[i] = entry,
-                            None => self.s.site_logins.push(entry),
-                        }
-                    }
-                    Outcome::Closed => {}
-                }
-            }
             Sub::Exception(row, mut server, mut number) => {
                 let limit = self.s.connection_limit();
                 let title = if row.is_some() {
@@ -5973,7 +5803,7 @@ fn tabs(ui: &mut Ui, o: Pos2, page: usize) -> Option<usize> {
     // the row, sized by their labels.
     const P: [(usize, &str, f32, f32, f32); 5] = [
         // i18n: tab title: user names and passwords for sites
-        (6, crate::i18n::mark("Sites Logins"), 8.0, 192.0, 116.0),
+        (6, crate::i18n::mark("Sites"), 8.0, 192.0, 116.0),
         // i18n: tab title: the user's debrid service accounts (Real-Debrid…)
         (7, crate::i18n::mark("Accounts"), 192.0, 265.0, 204.0),
         // i18n: tab title: sound settings
@@ -6178,7 +6008,7 @@ fn header(
         winui::tahoma()
     };
     // A translation ends where the English ends ([`page_title`]); one that would reach the icon
-    // there (Russian's Sites Logins, #2250) takes two lines beside it, above the rule.
+    // there (Russian's Sites, #2250) takes two lines beside it, above the rule.
     let end = ink_x + winui::text_width_font(&p, font.clone(), title);
     let room = end - TITLE_FROM;
     let (lines, w) = page_title_lines(&p, font.clone(), title, room);
@@ -6457,12 +6287,7 @@ fn readonly_ltr(ui: &mut Ui, rc: Rect, value: &str) {
     );
 }
 
-/// A password edit (characters shown as bullets): the shared one, on the tab page.
-fn password(ui: &mut Ui, rc: Rect, value: &mut String, enabled: bool) {
-    winui::password_light_on(ui, rc, value, enabled, LIGHT_PAGE());
-}
-
-/// Options → Accounts: where the sign-ins (and Sites Logins' passwords, the proxy's) are kept,
+/// Options → Accounts: where the sign-ins (and the archive passwords) are kept,
 /// as `secrets::Vault::kept` found it. None while it is still looking.
 fn kept_text(kept: crate::secrets::Kept) -> Option<&'static str> {
     use crate::secrets::Kept;
@@ -6593,15 +6418,6 @@ mod tests {
     }
     use super::*;
 
-    /// Sites Logins' Password column: the same mask for every saved password, nothing without
-    /// one.
-    #[test]
-    fn the_logins_list_shows_one_mask_for_every_password() {
-        assert_eq!(password_shown("a"), PASSWORD_MASK);
-        assert_eq!(password_shown("a longer one"), PASSWORD_MASK);
-        assert_eq!(password_shown(""), "");
-    }
-
     /// #424: the list written and read back through a real file: nothing lost, nothing doubled.
     #[test]
     fn sites_round_trip_through_a_file() {
@@ -6696,7 +6512,7 @@ mod tests {
             ("Downloads", 3),
             ("Connection", 4),
             ("Remote", 5),
-            ("Sites Logins", 6),
+            ("Sites", 6),
             ("Accounts", 7),
             ("Sounds", 8),
             ("Regional", 9),

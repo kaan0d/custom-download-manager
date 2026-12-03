@@ -1,7 +1,6 @@
 //! App settings, saved with the download list (store.rs). Defaults are IDM 6.42's
 //! (notes/ui-spec/options-dialog.md, scheduler-and-misc.md).
 
-use mdm_ipc::capture::host_matches;
 use serde::{Deserialize, Serialize};
 
 /// View → Window system's choice (Linux, #624), as saved in the settings.
@@ -315,10 +314,6 @@ pub struct Settings {
     /// NAT), else active. Named anew when FTP arrived: `ftp_pasv` was saved as false while
     /// the box was greyed.
     pub ftp_passive: bool,
-    /// Sites Logins: (site/path, user, password). The passwords are written sealed for this
-    /// Windows account (`sealed_logins`).
-    #[serde(with = "sealed_logins")]
-    pub site_logins: Vec<(String, String, String)>,
     /// HTTPS sites whose refused certificate the user chose "Always for this site" for (#1964),
     /// pinned to `(host, port, sha256)`. Written even when empty: Options' OK applies only
     /// the keys it changed (`merge_changes`), so a list emptied there must still be a key.
@@ -430,13 +425,13 @@ pub struct Settings {
     /// dubbed ones), for every video and playlist: a language's code (`de`, `pt-BR`); empty, the
     /// default, for each video's original.
     pub video_sound_language: String,
-    /// Options → Sites Logins → Cookies for video sites (#229): the browser whose cookies
+    /// Options → Sites → Cookies for video sites (#229): the browser whose cookies
     /// yt-dlp reads on this computer when the extension passed none (yt-dlp's name: `firefox`,
     /// `chrome`...; empty: off, the default), and its profile (a name or a folder; empty: the
     /// browser's last used). A settings file from before has neither: off.
     pub video_cookies: String,
     pub video_cookies_profile: String,
-    /// Options → Sites Logins → Use my yt-dlp config file: yt-dlp also reads its own config
+    /// Options → Sites → Use my yt-dlp config file: yt-dlp also reads its own config
     /// file, and MDM's arguments still win over it. Off; a settings file from before has none:
     /// off.
     pub ytdlp_config: bool,
@@ -588,7 +583,6 @@ impl Default for Settings {
             dns_nextdns_id: String::new(),
             dns_fallback: false,
             ftp_passive: true,
-            site_logins: Vec::new(),
             allowed_certs: Vec::new(),
             debrid_accounts: Vec::new(),
             debrid_on: true,
@@ -714,19 +708,6 @@ impl Settings {
                 format!("debrid/{}", a.id),
                 &|| format!("Mister Download Manager: {} ({})", a.service.name(), a.user),
                 &a.secret,
-            );
-        }
-        for ((site, user, pw), d) in self.site_logins.iter().zip(&mut disk.site_logins) {
-            d.2 = kept(
-                format!(
-                    "login/{:016x}",
-                    fnv(&format!(
-                        "{site}
-{user}"
-                    ))
-                ),
-                &|| format!("Mister Download Manager: {site} ({user})"),
-                pw,
             );
         }
         pass.finish();
@@ -929,33 +910,6 @@ impl Settings {
         mdm_ipc::siterules::for_url(&self.site_rules, &self.conn_exceptions, url)
     }
 
-    /// The Sites Logins entry for `url`: its site/path is a prefix of the address (without the
-    /// scheme), on whole path segments; `*.` matches subdomains. Of several entries that match,
-    /// the longest (the most specific) gives the login, the first of them when they are as long.
-    pub fn site_login(&self, url: &url::Url) -> Option<(String, String)> {
-        let host = url.host_str()?.to_ascii_lowercase();
-        let path = url.path().trim_start_matches('/');
-        self.site_logins
-            .iter()
-            .filter_map(|(site, user, pass)| {
-                let site = site.trim();
-                let site = site.split_once("://").map_or(site, |(_, rest)| rest);
-                let (site_host, site_path) = site.split_once('/').unwrap_or((site, ""));
-                let site_path = site_path.trim_matches('/');
-                let matched = host_matches(&host, site_host)
-                    && (site_path.is_empty()
-                        || path == site_path
-                        || path
-                            .strip_prefix(site_path)
-                            .is_some_and(|rest| rest.starts_with('/')));
-                matched.then(|| (site_path.len(), (user.clone(), pass.clone())))
-            })
-            // The first of the longest: `max_by_key` would take the last of equal ones, and the
-            // list's own order decides between them, as it did before.
-            .min_by_key(|(len, _)| std::cmp::Reverse(*len))
-            .map(|(_, login)| login)
-    }
-
     /// Should a copied link named `name` be offered? Fewer types than a browser hands over
     /// (`mdm_ipc::capture::clipboard_type`).
     pub fn clipboard_type(&self, name: &str) -> bool {
@@ -1111,7 +1065,7 @@ pub fn share_dns(dns: mdm_engine::DnsChoice) {
 }
 
 impl Settings {
-    /// Options → Sites Logins → Cookies for video sites, as yt-dlp is given it (None: off, or
+    /// Options → Sites → Cookies for video sites, as yt-dlp is given it (None: off, or
     /// a browser yt-dlp doesn't read).
     pub fn video_cookies(&self) -> Option<mdm_tools::proc::BrowserCookies> {
         mdm_tools::proc::BrowserCookies::new(&self.video_cookies, &self.video_cookies_profile)
@@ -1680,82 +1634,6 @@ mod tests {
     }
 
     #[test]
-    fn site_logins_match_by_host_and_path() {
-        let s = Settings {
-            site_logins: vec![
-                ("files.example.com/private".into(), "a".into(), "1".into()),
-                ("*.corp.net".into(), "b".into(), "2".into()),
-            ],
-            ..Settings::default()
-        };
-        let url = |u: &str| url::Url::parse(u).unwrap();
-        assert_eq!(
-            s.site_login(&url("https://files.example.com/private/x.zip")),
-            Some(("a".into(), "1".into()))
-        );
-        assert_eq!(
-            s.site_login(&url("https://files.example.com/public/x.zip")),
-            None
-        );
-        assert_eq!(
-            s.site_login(&url("http://dl.corp.net/y")),
-            Some(("b".into(), "2".into()))
-        );
-        // Whole path segments only.
-        assert_eq!(
-            s.site_login(&url("https://files.example.com/private-backup/x.zip")),
-            None
-        );
-        assert_eq!(
-            s.site_login(&url("https://files.example.com/privatedocs/x.zip")),
-            None
-        );
-        assert_eq!(
-            s.site_login(&url("https://files.example.com/private")),
-            Some(("a".into(), "1".into())),
-            "the path itself"
-        );
-        // The most specific entry wins, wherever it sits in the list.
-        let s = Settings {
-            site_logins: vec![
-                ("files.example.com".into(), "c".into(), "3".into()),
-                ("files.example.com/private".into(), "a".into(), "1".into()),
-            ],
-            ..Settings::default()
-        };
-        assert_eq!(
-            s.site_login(&url("https://files.example.com/private/x.zip")),
-            Some(("a".into(), "1".into())),
-            "the longest match"
-        );
-        assert_eq!(
-            s.site_login(&url("https://files.example.com/other/x.zip")),
-            Some(("c".into(), "3".into())),
-            "the host alone, for the rest"
-        );
-        // As long as each other: the first in the list, as before.
-        let s = Settings {
-            site_logins: vec![
-                ("files.example.com/private".into(), "a".into(), "1".into()),
-                ("files.example.com/private/".into(), "d".into(), "4".into()),
-                ("*.example.com".into(), "e".into(), "5".into()),
-                ("files.example.com".into(), "c".into(), "3".into()),
-            ],
-            ..Settings::default()
-        };
-        assert_eq!(
-            s.site_login(&url("https://files.example.com/private/x.zip")),
-            Some(("a".into(), "1".into())),
-            "the first of two equal paths"
-        );
-        assert_eq!(
-            s.site_login(&url("https://files.example.com/other/x.zip")),
-            Some(("e".into(), "5".into())),
-            "the first of two hosts alone"
-        );
-    }
-
-    #[test]
     fn listed_file_types() {
         let s = Settings::default();
         let listed = |name| mdm_ipc::capture::type_listed(&s.auto_types, name);
@@ -1834,37 +1712,6 @@ mod tests {
         assert_eq!(old.video_cookies(), None);
         assert_eq!(Settings::default().video_cookies(), None);
         assert_eq!(old.connections_for(&url("https://fast.org/a")), 32);
-    }
-}
-
-/// Sites Logins' passwords on disk: in the system's keychain once it holds them (secrets.rs),
-/// else sealed as `sealed` seals them. A list from before reads as before, and a password that
-/// can't be opened (the list copied to another account) reads as none.
-mod sealed_logins {
-    use serde::{Deserialize, Deserializer, Serialize, Serializer};
-
-    use super::sealed::{open, seal};
-
-    pub fn serialize<S: Serializer>(
-        v: &[(String, String, String)],
-        s: S,
-    ) -> Result<S::Ok, S::Error> {
-        if crate::secrets::is_prepared() {
-            return v.serialize(s);
-        }
-        v.iter()
-            .map(|(site, user, pw)| (site, user, seal(pw)))
-            .collect::<Vec<_>>()
-            .serialize(s)
-    }
-
-    pub fn deserialize<'de, D: Deserializer<'de>>(
-        d: D,
-    ) -> Result<Vec<(String, String, String)>, D::Error> {
-        let v = Vec::<(String, String, String)>::deserialize(d)?;
-        Ok(v.into_iter()
-            .map(|(site, user, pw)| (site, user, open(&pw)))
-            .collect())
     }
 }
 
@@ -1988,24 +1835,6 @@ pub(crate) mod sealed {
         }
 
         #[test]
-        fn passwords_are_sealed_on_disk_and_read_back() {
-            let s = crate::settings::Settings {
-                site_logins: vec![("example.com".into(), "me".into(), "s3cret".into())],
-                ..Default::default()
-            };
-            let json = serde_json::to_string(&s).unwrap();
-            if cfg!(windows) {
-                assert!(!json.contains("s3cret") && json.contains("dpapi:"));
-            }
-            let back: crate::settings::Settings = serde_json::from_str(&json).unwrap();
-            assert_eq!(back.site_logins, s.site_logins);
-            // A list from before (plain) still reads.
-            let plain = serde_json::json!({ "site_logins": [["a.test", "u", "pw"]] });
-            let old: crate::settings::Settings = serde_json::from_value(plain).unwrap();
-            assert_eq!(old.site_logins[0].2, "pw");
-        }
-
-        #[test]
         fn the_close_button_keeps_mdm_running_unless_told_otherwise() {
             let s: crate::settings::Settings =
                 serde_json::from_value(serde_json::json!({})).unwrap();
@@ -2063,7 +1892,7 @@ pub(crate) mod sealed {
             assert_eq!(back.allowed_certs, s.allowed_certs);
         }
 
-        /// #1964: Options → Sites Logins → Certificates... removing the last allowed certificate
+        /// #1964: Options → Sites → Certificates... removing the last allowed certificate
         /// takes effect when OK merges the dialog's changes into the live settings.
         #[test]
         fn removing_the_last_allowed_cert_in_options_sticks() {

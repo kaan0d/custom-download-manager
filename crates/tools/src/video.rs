@@ -4036,7 +4036,7 @@ impl VideoJob {
             Some(b) if !browser.private && cookies.is_none() => vec![(
                 std::time::SystemTime::now(),
                 format!(
-                    "Cookies read from {} on this computer (Options → Sites Logins)",
+                    "Cookies read from {} on this computer (Options → Sites)",
                     b.browser
                 ),
             )],

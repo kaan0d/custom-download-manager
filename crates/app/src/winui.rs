@@ -6893,7 +6893,7 @@ pub fn combo_light(
 }
 
 /// [`combo_light`] whose items start with `icons` (one per item, by index; none past its end),
-/// on its face and in its list (#2008): Options' category, Download Later's queue, Sites Logins'
+/// on its face and in its list (#2008): Options' category, Download Later's queue, Sites'
 /// browser. The same icon each thing has elsewhere in MDM.
 pub fn combo_light_icons(
     ui: &mut Ui,

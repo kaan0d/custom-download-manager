@@ -3935,7 +3935,7 @@ impl App {
                     "saveto" => 2,
                     "downloads" => 3,
                     "connection" | "siterules" | "siterule" => 4,
-                    "logins" => 6,
+                    "logins" | "sites" => 6,
                     "accounts" => 7,
                     "archives" => 10,
                     "sounds" => 8,
@@ -4181,10 +4181,10 @@ impl App {
         }
     }
 
-    /// The headers and options `url`'s requests go with: the download's own `login`, else the
-    /// one Options → Sites Logins has for its address, else an FTP address's own (its resume
-    /// state keeps the address without the password); the browser's Referer, Cookie,
-    /// User-Agent and form (`context`); Options' connections, proxy and User-Agent.
+    /// The headers and options `url`'s requests go with: the download's own `login`, else an
+    /// FTP address's own (its resume state keeps the address without the password); the
+    /// browser's Referer, Cookie, User-Agent and form (`context`); Options' connections and
+    /// User-Agent.
     ///
     /// Through the first debrid account whose service takes its host (#44), unless turned off
     /// or `direct` (`Item::direct`).
@@ -4195,12 +4195,11 @@ impl App {
         context: &ipc::Command,
         direct: bool,
     ) -> RequestParts {
-        let site_login = self.settings.site_login(url);
         let url_login = mdm_engine::ftp::is_ftp(url)
             .then(|| url_login(url))
             .flatten();
-        let login = login.or(site_login.as_ref()).or(url_login.as_ref());
-        // Hugging Face (#1772): Sites Logins' password for it is an access token, sent as one,
+        let login = login.or(url_login.as_ref());
+        // Hugging Face (#1772): the password given for it is an access token, sent as one,
         // to its own hosts only (a redirect to its file servers drops it).
         let mut headers = if mdm_engine::hub::takes_token(url) {
             token_headers(login)
@@ -13519,7 +13518,7 @@ impl App {
             }
         }
         if let Some(d) = &mut self.add_url {
-            let out = d.show(ctx, |url| self.settings.site_login(url));
+            let out = d.show(ctx);
             // Every address that goes on is remembered for the Address drop list.
             if let Outcome::Done(new) = &out {
                 crate::settings::remember(&mut self.settings.url_history, new.url.as_str());

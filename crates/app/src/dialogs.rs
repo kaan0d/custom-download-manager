@@ -1104,10 +1104,6 @@ pub struct AddUrl {
     /// The addresses entered before, newest first (the Address drop list).
     history: Vec<String>,
     list_open: bool,
-    /// The address Options → Sites Logins was last looked up for, and the login it gave
-    /// (#511): "Use authorization" shows it while the box is left as it was filled.
-    looked_up: String,
-    filled: Option<(String, String)>,
     /// The clipboard's link, read off the window's thread (#661).
     clip: crate::clipboard::Prefill,
 }
@@ -1153,47 +1149,16 @@ impl AddUrl {
         }
     }
 
-    /// "Use authorization" shows the Sites Logins entry the download will use for the address
-    /// (#511): `site_login` is that same match (`Settings::site_login`). A login typed or
-    /// changed in the box is left alone; one filled from Options follows the address.
-    fn follow_site_login(&mut self, site_login: impl Fn(&Url) -> Option<(String, String)>) {
-        if self.looked_up == self.address {
-            return;
-        }
-        self.looked_up.clone_from(&self.address);
-        let found = crate::model::parse_address(&self.address)
-            .ok()
-            .and_then(|u| site_login(&u));
-        if found == self.filled {
-            return;
-        }
-        let as_filled = match &self.filled {
-            Some((user, pass)) => self.auth && self.login == *user && self.password == *pass,
-            None => !self.auth && self.login.is_empty() && self.password.is_empty(),
-        };
-        if as_filled {
-            self.auth = found.is_some();
-            (self.login, self.password) = found.clone().unwrap_or_default();
-        }
-        self.filled = found;
-    }
-
-    /// The login OK hands on: none while the box shows the Sites Logins entry as it was filled,
-    /// so the download keeps following Options, as it does without one.
+    /// The login OK hands on: the one typed under "Use authorization".
     fn typed_login(&self) -> Option<(String, String)> {
-        let own = (self.login.clone(), self.password.clone());
-        (self.auth && self.filled.as_ref() != Some(&own)).then_some(own)
+        self.auth
+            .then(|| (self.login.clone(), self.password.clone()))
     }
 
-    pub fn show(
-        &mut self,
-        ctx: &egui::Context,
-        site_login: impl Fn(&Url) -> Option<(String, String)>,
-    ) -> Outcome<NewUrl> {
+    pub fn show(&mut self, ctx: &egui::Context) -> Outcome<NewUrl> {
         if let Some(clip) = self.clip.take() {
             self.fill_from_clipboard(&clip);
         }
-        self.follow_site_login(site_login);
         let at = AddUrlLayout::for_window();
         window(
             ctx,
@@ -6363,7 +6328,7 @@ mod tests {
                 };
                 for _ in 0..6 {
                     let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
-                        let _ = dlg.show(ui.ctx(), |_| None);
+                        let _ = dlg.show(ui.ctx());
                     });
                     out.textures_delta.clear();
                 }
@@ -6401,7 +6366,7 @@ mod tests {
                 ..Default::default()
             };
             let mut out = ctx.run_ui(input, |ui| {
-                let _ = dlg.show(ui.ctx(), |_| None);
+                let _ = dlg.show(ui.ctx());
             });
             out.textures_delta.clear();
         };
@@ -6452,7 +6417,7 @@ mod tests {
                 ..Default::default()
             };
             let mut out = ctx.run_ui(input, |ui| {
-                let _ = dlg.show(ui.ctx(), |_| None);
+                let _ = dlg.show(ui.ctx());
             });
             out.textures_delta.clear();
         };
@@ -6526,55 +6491,6 @@ mod tests {
             ""
         );
         assert_eq!(fill("flashget://not*base64"), "");
-    }
-
-    /// #511: an address with an Options → Sites Logins entry shows that login in "Use
-    /// authorization" (the match the download uses), follows the address while left as filled,
-    /// and keeps a login typed in the box. OK hands on only a login of the user's own.
-    #[test]
-    fn add_url_shows_the_sites_logins_entry_for_its_address() {
-        // A made-up login; asserts don't print it.
-        const PASS: &str = "dummy-pass";
-        let settings = crate::settings::Settings {
-            site_logins: vec![(
-                "files.example.com/private".into(),
-                "demo".into(),
-                PASS.into(),
-            )],
-            ..Default::default()
-        };
-        let ctx = egui::Context::default();
-        let mut dlg = AddUrl {
-            address: "https://files.example.com/private/x.zip".into(),
-            ..AddUrl::default()
-        };
-        let pass = |dlg: &mut AddUrl| {
-            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
-                let _ = dlg.show(ui.ctx(), |u| settings.site_login(u));
-            });
-            out.textures_delta.clear();
-        };
-        pass(&mut dlg);
-        assert!(dlg.auth, "Use authorization is ticked");
-        assert_eq!(dlg.login, "demo");
-        assert!(dlg.password == PASS, "the password is the saved one");
-        assert!(dlg.typed_login().is_none(), "the download follows Options");
-
-        // Another address: the box filled from Options empties again.
-        dlg.address = "https://files.example.com/public/x.zip".into();
-        pass(&mut dlg);
-        assert!(!dlg.auth);
-        assert!(dlg.login.is_empty() && dlg.password.is_empty());
-
-        // Back to the address, then a login typed over it: kept, and handed on.
-        dlg.address = "https://files.example.com/private/y.zip".into();
-        pass(&mut dlg);
-        assert!(dlg.auth && dlg.login == "demo");
-        dlg.login = "someone".into();
-        dlg.address = "https://files.example.com/public/y.zip".into();
-        pass(&mut dlg);
-        assert!(dlg.auth && dlg.login == "someone", "a typed login stays");
-        assert_eq!(dlg.typed_login().map(|l| l.0).as_deref(), Some("someone"));
     }
 
     /// #207: a dialog closed by the window manager (its title bar's ×) is painted in the pass
