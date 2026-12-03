@@ -88,15 +88,6 @@ pub struct Command {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     #[schemars(skip)]
     pub browser_handoff: bool,
-    /// From the browser (#42): the proxy it uses for this address ("http://host:port",
-    /// "https://…", "socks5h://…", "socks4://…"), set by a VPN or proxy extension or its
-    /// settings; or its proxy auto-config script's text. The app downloads through the same
-    /// one (Options → Proxy / Socks → "Use proxy/socks from a browser's request").
-    pub proxy: Option<String>,
-    pub proxy_pac: Option<String>,
-    /// That proxy asked the browser for a login, which the extension that set it answers with
-    /// its own: no other program can have it.
-    pub proxy_login: bool,
     /// Automation API (off by default, beyond IDM): `"list"` asks for every download as JSON.
     pub query: Option<String>,
     /// Automation API: turn it on or off.
@@ -148,7 +139,7 @@ pub struct Command {
     /// `scheduler`, `about`, `language`, `shortcuts`, `speedlimit`, `properties`, `delete`,
     /// `progress`, `existing-files`, `video-page`, `video-helpers`, `video-subs`,
     /// `torrent-settings`, `add-trackers`, `menu` (the first download's right-click menu),
-    /// `options[:general|types|saveto|downloads|connection|proxy|logins|sounds|regional|panels]`.
+    /// `options[:general|types|saveto|downloads|connection|logins|sounds|regional|panels]`.
     pub show: Option<String>,
     /// From the browser's download button over a video: open the Download video window for this
     /// page (its address; an embedded player's own).

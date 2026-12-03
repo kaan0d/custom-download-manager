@@ -41,7 +41,6 @@ pub struct GalleryDialog {
     tool: Option<Option<mdm_tools::Installed>>,
 }
 
-
 fn tool() -> Option<mdm_tools::Installed> {
     mdm_tools::tools_dir()
         .as_deref()
@@ -94,10 +93,7 @@ impl GalleryDialog {
             "gallery-page",
             // i18n: window title: download an image gallery's files (gallery-dl)
             "Download a gallery",
-            [
-                500.0,
-                214.0 + 0.0,
-            ],
+            [500.0, 214.0 + 0.0],
             false,
             winui::BG(),
             |ui, o| self.body(ui, o, rt),

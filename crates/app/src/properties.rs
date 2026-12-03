@@ -152,7 +152,6 @@ impl Properties {
                         self.own = crate::model::OwnRequest {
                             user_agent: e.user_agent,
                             headers: e.headers,
-                            proxy: e.proxy,
                             connections: e.connections,
                         };
                         self.request = None;

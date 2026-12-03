@@ -798,26 +798,6 @@
           "description": "From a private (incognito) window: the download is not written to the saved list, unless\nthe app's Options → General → \"Keep private-window downloads in the list\" is on.",
           "type": "boolean"
         },
-        "proxy": {
-          "default": null,
-          "description": "From the browser (#42): the proxy it uses for this address (\"http://host:port\",\n\"https://…\", \"socks5h://…\", \"socks4://…\"), set by a VPN or proxy extension or its\nsettings; or its proxy auto-config script's text. The app downloads through the same\none (Options → Proxy / Socks → \"Use proxy/socks from a browser's request\").",
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "proxy_login": {
-          "default": false,
-          "description": "That proxy asked the browser for a login, which the extension that set it answers with\nits own: no other program can have it.",
-          "type": "boolean"
-        },
-        "proxy_pac": {
-          "default": null,
-          "type": [
-            "string",
-            "null"
-          ]
-        },
         "query": {
           "default": null,
           "description": "Automation API (off by default, beyond IDM): `\"list\"` asks for every download as JSON.",
@@ -877,7 +857,7 @@
         },
         "show": {
           "default": null,
-          "description": "`/show <window>` (beyond IDM): the running app opens one of its windows by name, for\nscreenshots and scripted checks (tools/lab/docs-shots.ps1): `addurl`, `batch`, `find`,\n`scheduler`, `about`, `language`, `shortcuts`, `speedlimit`, `properties`, `delete`,\n`progress`, `existing-files`, `video-page`, `video-helpers`, `video-subs`,\n`torrent-settings`, `add-trackers`, `menu` (the first download's right-click menu),\n`options[:general|types|saveto|downloads|connection|proxy|logins|sounds|regional|panels]`.",
+          "description": "`/show <window>` (beyond IDM): the running app opens one of its windows by name, for\nscreenshots and scripted checks (tools/lab/docs-shots.ps1): `addurl`, `batch`, `find`,\n`scheduler`, `about`, `language`, `shortcuts`, `speedlimit`, `properties`, `delete`,\n`progress`, `existing-files`, `video-page`, `video-helpers`, `video-subs`,\n`torrent-settings`, `add-trackers`, `menu` (the first download's right-click menu),\n`options[:general|types|saveto|downloads|connection|logins|sounds|regional|panels]`.",
           "type": [
             "string",
             "null"

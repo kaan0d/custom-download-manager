@@ -147,7 +147,6 @@ pub struct PlaylistView {
     confirm: Option<(Confirm, bool)>,
 }
 
-
 impl PlaylistView {
     pub fn start(
         exe: &Path,

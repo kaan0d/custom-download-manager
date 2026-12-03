@@ -7,7 +7,7 @@ use egui::{Pos2, Rect, Sense, Ui, pos2, vec2};
 use crate::dialogs::{Outcome, window};
 use crate::icons::Icon;
 use crate::regional::DateOrder;
-use crate::settings::{self, ProxyKind, Settings};
+use crate::settings::{self, Settings};
 // Pages are laid out in English pixels: `fill` makes each one where it is on screen, `text`
 // starts at an English pen, and a widget given a screen rect (from `r`) turns it back into its
 // English rect (`winui::rect` both ways) before laying out its inside.
@@ -383,10 +383,6 @@ pub struct OptionsDialog {
     seven_zip_chosen: bool,
     /// The cookies' browser was chosen in the window since it opened.
     cookie_browser_chosen: bool,
-    /// Proxy / Socks → Network adapter (#35): the computer's adapters, read again every 2 s.
-    adapters: Option<(std::time::Instant, Vec<mdm_engine::net::Adapter>)>,
-    /// Proxy / Socks → Test (#1558): the answer, shared with its thread (None while it runs).
-    proxy_test: Option<TestSlot>,
     /// Remote (#141): the running remote control (its state, paired devices, pairing), the
     /// port as typed, and the paired devices list's scroll and selection.
     remote: Option<mdm_remote::Remote>,
@@ -430,7 +426,7 @@ impl OptionsDialog {
     pub fn set_hotkey_taken(&mut self, taken: bool) {
         self.hotkey_taken = taken;
     }
-    /// Open on tab `page` (the numbers in `tabs`: 0 General … 4 Connection, 5 Proxy / Socks,
+    /// Open on tab `page` (the numbers in `tabs`: 0 General … 4 Connection,
     /// 6 Sites Logins, 7 Accounts, 8 Sounds, 9 Regional, 10 Archives); for `/show options:<tab>`.
     pub fn on_page(mut self, page: usize) -> Self {
         self.page = page;
@@ -550,10 +546,8 @@ impl OptionsDialog {
         downloads: &std::path::Path,
         learned: Vec<(String, u32)>,
     ) -> Self {
-        let mut s = settings.clone();
+        let s = settings.clone();
         let from = s.clone();
-        strip_proxy_scheme(&mut s);
-        tick_manual_protocols(&mut s);
         OptionsDialog {
             from,
             browser_rows: Default::default(),
@@ -578,8 +572,6 @@ impl OptionsDialog {
             own_7zip: None,
             seven_zip_chosen: false,
             cookie_browser_chosen: false,
-            adapters: None,
-            proxy_test: None,
             remote: None,
             port: settings.remote_port.to_string(),
             aria2: None,
@@ -653,7 +645,6 @@ impl OptionsDialog {
                 2 => self.save_to(ui, o, downloads),
                 3 => self.downloads(ui, o),
                 4 => self.connection(ui, o),
-                5 => self.proxy(ui, o),
                 6 => self.logins(ui, o),
                 7 => self.accounts(ui, o),
                 9 => self.regional(ui, o),
@@ -664,22 +655,22 @@ impl OptionsDialog {
             }
             // A phone's OK is under its list of sections (`phone_list`).
             let ok = winui::button_light(
-                    ui,
-                    r(o, 269.0, 477.0, 73.0, 21.0),
-                    "OK",
-                    ButtonKind::Default,
-                    false,
-                )
-                .clicked();
+                ui,
+                r(o, 269.0, 477.0, 73.0, 21.0),
+                "OK",
+                ButtonKind::Default,
+                false,
+            )
+            .clicked();
             if winui::button_light(
-                    ui,
-                    r(o, 350.0, 477.0, 73.0, 21.0),
-                    // i18n: noun: button that opens the help
-                    "Help",
-                    ButtonKind::Normal,
-                    false,
-                )
-                .clicked()
+                ui,
+                r(o, 350.0, 477.0, 73.0, 21.0),
+                // i18n: noun: button that opens the help
+                "Help",
+                ButtonKind::Normal,
+                false,
+            )
+            .clicked()
             {
                 crate::guide::open_page("options.md");
             }
@@ -1925,457 +1916,6 @@ impl OptionsDialog {
         }
     }
 
-    fn proxy(&mut self, ui: &mut Ui, o: Pos2) {
-        let p = ui.painter().clone();
-        Icon::PageProxy
-            .image(true)
-            .paint_at(ui, r(o, 21.0, 50.0, 32.0, 32.0));
-        // Get System as wide as its label in this language (#192), its right end kept. A
-        // translated title ends where the English one does, unless the button needs that room or
-        // it would start less than 8 px after the icon: then it ends 8 px before the button, in
-        // two lines where one doesn't fit there.
-        let font = winui::tahoma_bold();
-        let english_end =
-            112.0 + winui::text_width_font(&p, font.clone(), "Proxy / socks configuration");
-        // The icon ends at 53; the button never moves right of its English place.
-        let (start, max_w) = (53.0 + 8.0, 160.0);
-        let get_whole = winui::button_fit_width(&p, "Get System", 93.0, max_w);
-        let room = (400.0 - get_whole).min(307.0) - 8.0 - start;
-        let (lines, title_w) =
-            page_title_lines(&p, font.clone(), "Proxy / socks configuration", room);
-        let from = (start + title_w + 8.0).min(307.0);
-        let (get_x, get_w) =
-            winui::button_row(&p, &[("Get System", 307.0, 93.0)], 0.0, from, max_w)[0];
-        if lines.len() == 1 && get_x - 8.0 >= english_end && english_end - title_w >= start {
-            page_title(
-                &p,
-                font,
-                o.x + 112.0,
-                o.y + 69.0,
-                "Proxy / socks configuration",
-            );
-        } else {
-            page_title_ending(&p, font, o.x + get_x - 8.0, o.y + 69.0, &lines);
-        }
-        let s = &mut self.s;
-        let (mode_was, box_was) = (s.proxy_mode, s.proxy_from_browser);
-        let mut clicked = false;
-        if winui::button_light(
-            ui,
-            r(o, get_x, 61.0, get_w, 21.0),
-            "Get System",
-            ButtonKind::Normal,
-            false,
-        )
-        .clicked()
-            && let Some(found) = system_proxy()
-        {
-            s.proxy_mode = 3;
-            s.proxy_kind = found.kind;
-            s.proxy_host = found.host;
-            s.proxy_port = found.port;
-            s.proxy_http = found.http;
-            s.proxy_https = found.https;
-        }
-        winui::checkbox_light(
-            ui,
-            o + vec2(30.0, 100.0),
-            &mut s.proxy_from_browser,
-            "",
-            true,
-        );
-        // The checkbox's caption, in two lines as IDM has it (clicking it ticks the box).
-        let lines = winui::paragraph(
-            &p,
-            o.x + 46.0,
-            o.y + 104.0,
-            crate::i18n::t(
-                "Use proxy/socks from a browser's request if there are download errors /\nfor the downloads intercepted from the browser",
-            ),
-            LIGHT_TEXT(),
-            o.x + 426.0,
-            13.0,
-        );
-        winui::caption_click(
-            ui,
-            r(o, 46.0, 99.0, 380.0, 13.0 * lines as f32 + 2.0),
-            "proxy-from-browser",
-            &mut s.proxy_from_browser,
-            true,
-        );
-        winui::etched_h(&p, o.x + 22.0, o.y + 128.0, 380.0);
-        let modes = [
-            (21.0, 137.0, crate::i18n::mark("No proxy/socks")),
-            (21.0, 167.0, crate::i18n::mark("Use system settings")),
-            (
-                21.0,
-                194.0,
-                crate::i18n::mark("Use automatic configuration script"),
-            ),
-            (
-                22.0,
-                250.0,
-                crate::i18n::mark("Manual proxy/socks configuration"),
-            ),
-        ];
-        let was = s.proxy_mode;
-        let mut group = Vec::new();
-        for (i, (x, y, label)) in modes.iter().enumerate() {
-            let resp = winui::radio_light(
-                ui,
-                o + vec2(*x, *y),
-                s.proxy_mode as usize == i,
-                label,
-                true,
-            );
-            if resp.clicked() {
-                s.proxy_mode = i as u8;
-                clicked = true;
-            }
-            group.push(resp);
-        }
-        if let Some(i) = winui::radio_keys(ui, &group) {
-            s.proxy_mode = i as u8;
-            clicked = true;
-        }
-        if s.proxy_mode != was {
-            tick_manual_protocols(s);
-        }
-        note_proxy_choice(s, mode_was, box_was, clicked);
-        winui::etched_h(&p, o.x + 22.0, o.y + 159.0, 380.0);
-        winui::etched_h(&p, o.x + 21.0, o.y + 187.0, 380.0);
-        winui::etched_h(&p, o.x + 21.0, o.y + 242.0, 380.0);
-        // The script's address (http, https or file): MDM fetches and runs it (pacfetch.rs,
-        // mdm_engine::pac).
-        let script = s.proxy_mode == 2;
-        // i18n: noun: the web address (URL)
-        disabled_label(&p, o.x + 30.0, o.y + 228.0, "Address", script, false);
-        winui::edit_light_on(
-            ui,
-            r(o, 90.0, 213.0, 305.0, 23.0),
-            &mut s.proxy_script,
-            script,
-            false,
-            LIGHT_PAGE(),
-        );
-        let manual = s.proxy_mode == 3;
-        // Manual → Type (#1558): what the proxy speaks. An address typed with its scheme says
-        // it instead, as the engine reads it (`Settings::manual_proxy`).
-        let kind = s.manual_proxy().map_or(s.proxy_kind, |(kind, _, _)| kind);
-        let login = manual && kind.has_login();
-        disabled_label(
-            &p,
-            o.x + 30.0,
-            o.y + 280.0,
-            "Proxy server address",
-            manual,
-            false,
-        );
-        disabled_label(&p, o.x + 172.0, o.y + 278.0, "Port", manual, false);
-        disabled_label(&p, o.x + 229.0, o.y + 278.0, "UserName", login, false);
-        disabled_label(&p, o.x + 313.0, o.y + 278.0, "Password", login, false);
-        winui::edit_light_on(
-            ui,
-            r(o, 30.0, 286.0, 137.0, 24.0),
-            &mut s.proxy_host,
-            manual,
-            false,
-            LIGHT_PAGE(),
-        );
-        winui::number_field(
-            ui,
-            r(o, 172.0, 286.0, 51.0, 24.0),
-            &mut s.proxy_port,
-            1,
-            65535,
-            manual,
-            LIGHT_PAGE(),
-        );
-        // SOCKS4 has no login: the boxes keep what was typed, greyed.
-        winui::edit_light_on(
-            ui,
-            r(o, 229.0, 286.0, 78.0, 24.0),
-            &mut s.proxy_user,
-            login,
-            false,
-            LIGHT_PAGE(),
-        );
-        password(ui, r(o, 312.0, 286.0, 83.0, 24.0), &mut s.proxy_pass, login);
-        // i18n: Options → Proxy / Socks → Manual: label before the kind of proxy (HTTP, HTTPS, SOCKS5, SOCKS4)
-        disabled_label(&p, o.x + 30.0, o.y + 333.0, "Type", manual, false);
-        let type_x = (30.0 + winui::text_width(&p, crate::i18n::t("Type")) + 6.0).max(64.0);
-        let labels: Vec<&str> = ProxyKind::ALL.iter().map(|k| k.label()).collect();
-        let at = ProxyKind::ALL.iter().position(|k| *k == kind).unwrap_or(0);
-        if let Some(i) = winui::combo_light(
-            ui,
-            r(o, type_x, 318.0, 82.0, 21.0),
-            &labels,
-            at,
-            manual,
-            "opt-proxy-type",
-        ) {
-            choose_proxy_kind(s, ProxyKind::ALL[i]);
-        }
-        let after = type_x + 82.0 + 12.0;
-        if kind.is_socks() {
-            // socks5h / socks4a: the proxy looks the site's name up, so this computer's DNS
-            // never sees it (on by default).
-            let mut remote = s
-                .manual_proxy()
-                .map_or(s.proxy_remote_dns, |(_, remote, _)| remote);
-            let was = remote;
-            winui::checkbox_light_until(
-                ui,
-                o + vec2(after, 322.0),
-                &mut remote,
-                // i18n: Options → Proxy / Socks → Manual, SOCKS: the proxy turns the sites' names into addresses (socks5h), so this computer's DNS never sees them
-                "Look up site names through the proxy",
-                manual,
-                Some(o.x + 395.0),
-            );
-            if remote != was {
-                // A scheme typed in the address goes into Type first, then the box says.
-                strip_proxy_scheme(s);
-                s.proxy_remote_dns = remote;
-            }
-        } else {
-            winui::checkbox_light(
-                ui,
-                o + vec2(after, 322.0),
-                &mut s.proxy_http,
-                "http",
-                manual,
-            );
-            let https_x = winui::checkbox_caption_end(&p, after, "http") + 12.0;
-            winui::checkbox_light(
-                ui,
-                o + vec2(https_x, 322.0),
-                &mut s.proxy_https,
-                "https",
-                manual,
-            );
-            // FTP never goes through an HTTP proxy (its servers aren't web servers); a SOCKS
-            // one carries it (#1558). The box stays greyed and says so.
-            let ftp_x = winui::checkbox_caption_end(&p, https_x, "https") + 12.0;
-            let mut ftp = false;
-            let ftp_box = winui::checkbox_light(ui, o + vec2(ftp_x, 322.0), &mut ftp, "ftp", false);
-            winui::why_disabled(
-                ftp_box,
-                true,
-                // i18n: Options → Proxy / Socks: why the "ftp" box of an HTTP proxy is greyed
-                "FTP downloads don't go through an HTTP proxy. Choose SOCKS5 or SOCKS4 to send them through the proxy.",
-            );
-        }
-        self.proxy_test_row(ui, o);
-        let s = &mut self.s;
-        winui::etched_h(&p, o.x + 21.0, o.y + 447.0, 381.0);
-        // FTP through a SOCKS proxy is always passive: the proxy can't take the server's
-        // connection back to this computer (#1558). The box shows it, greyed; the setting stays.
-        let socks_ftp = manual && kind.is_socks();
-        let mut passive = s.ftp_passive || socks_ftp;
-        winui::checkbox_light(
-            ui,
-            o + vec2(27.0, 453.0),
-            &mut passive,
-            "Use FTP in PASV mode",
-            !socks_ftp,
-        );
-        if !socks_ftp {
-            s.ftp_passive = passive;
-        }
-        self.adapter_row(ui, o);
-    }
-
-    /// Proxy / Socks → Test (#1558): one request through what the page says now (its proxy, the
-    /// DNS and network adapter Options have), on a thread of its own; the line after it says
-    /// whether it answered and the address the internet sees.
-    fn proxy_test_row(&mut self, ui: &mut Ui, o: Pos2) {
-        let p = ui.painter().clone();
-        let running = self
-            .proxy_test
-            .as_ref()
-            .is_some_and(|t| t.lock().unwrap().is_none());
-        let kind = if running {
-            ButtonKind::Disabled
-        } else {
-            ButtonKind::Normal
-        };
-        let w = winui::button_fit_width(&p, "Test", 73.0, 150.0);
-        if winui::button_light(ui, r(o, 30.0, 345.0, w, 21.0), "Test", kind, false).clicked() {
-            let slot = std::sync::Arc::new(std::sync::Mutex::new(None));
-            self.proxy_test = Some(slot.clone());
-            let adapters = self
-                .adapters
-                .as_ref()
-                .map(|(_, a)| a.clone())
-                .unwrap_or_else(crate::netwatch::adapters);
-            let opts = mdm_engine::Options {
-                dns: self.s.dns(),
-                route: mdm_engine::net::route_for(&self.s.net_adapter, &adapters),
-                ..mdm_tools::net(self.s.proxy())
-            };
-            let ctx = ui.ctx().clone();
-            std::thread::spawn(move || {
-                let line = match proxy_probe(&opts) {
-                    Ok((took, ip)) => (
-                        crate::i18n::fmt(
-                            // i18n: Options → Proxy / Socks: Test's answer; {ms} milliseconds; {ip} the internet address the site saw (the proxy's, or this computer's without one)
-                            crate::i18n::t("Answered in {ms} ms. The internet sees {ip}."),
-                            &[
-                                ("ms", &crate::i18n::integer(took.as_millis() as u64)),
-                                ("ip", &ip),
-                            ],
-                        ),
-                        true,
-                    ),
-                    Err(why) => (why, false),
-                };
-                *slot.lock().unwrap() = Some(line);
-                ctx.request_repaint();
-            });
-        }
-        let status = self.proxy_test.as_ref().map(|t| {
-            t.lock().unwrap().clone().unwrap_or_else(|| {
-                // i18n: Options → Proxy / Socks: Test is running
-                (crate::i18n::t("Asking...").to_owned(), true)
-            })
-        });
-        if let Some((line, ok)) = status {
-            let color = if ok {
-                LIGHT_TEXT()
-            } else {
-                crate::theme::colors().error_strong
-            };
-            let x = o.x + 30.0 + w + 8.0;
-            let (rect, cut) = winui::label_into(&p, x, o.y + 360.0, &line, color, o.x + 400.0, x);
-            if cut {
-                winui::full_on_hover(ui, rect, "proxy-test", &line);
-            }
-        }
-    }
-
-    /// Proxy / Socks → Network adapter (#35): the adapter every connection goes through (a VPN's),
-    /// and what it is doing now. The list is the computer's adapters, read every 2 s; the one
-    /// chosen stays in it while it's gone, "(not connected)".
-    fn adapter_row(&mut self, ui: &mut Ui, o: Pos2) {
-        use mdm_engine::Route;
-        let stale = self
-            .adapters
-            .as_ref()
-            .is_none_or(|(at, _)| at.elapsed() >= std::time::Duration::from_secs(2));
-        if stale {
-            self.adapters = Some((std::time::Instant::now(), crate::netwatch::adapters()));
-        }
-        let adapters = self
-            .adapters
-            .as_ref()
-            .map(|(_, a)| a.clone())
-            .unwrap_or_default();
-        let p = ui.painter().clone();
-        winui::etched_h(&p, o.x + 21.0, o.y + 372.0, 381.0);
-        // i18n: label before the choice of network adapter (Ethernet, Wi-Fi, a VPN's) every connection must go through
-        text(
-            &p,
-            o.x + 27.0,
-            o.y + 395.0,
-            crate::i18n::t("Network adapter:"),
-            LIGHT_TEXT(),
-        );
-        // The choices: any, then each adapter with its address (the ones with none too: a VPN
-        // switched off), the chosen one kept when it's gone.
-        let chosen = self.s.net_adapter.trim().to_owned();
-        let mut values: Vec<String> = vec![String::new()];
-        let mut labels: Vec<String> =
-            // i18n: Options → Network adapter: the first choice: no adapter is chosen, the system picks one for each connection
-            vec![crate::i18n::t("Any (the system chooses)").to_owned()];
-        for a in &adapters {
-            let ip =
-                a.v4.first()
-                    .map(|v| v.to_string())
-                    .or(a.v6.first().map(|v| v.to_string()));
-            values.push(a.name.clone());
-            labels.push(match ip {
-                Some(ip) => format!("{} \u{2014} {ip}", a.name),
-                None => crate::i18n::fmt(
-                    // i18n: Options → Network adapter: an adapter with no address now (a VPN switched off, a cable out); {adapter} its name
-                    crate::i18n::t("{adapter} (not connected)"),
-                    &[("adapter", &a.name)],
-                ),
-            });
-        }
-        if !chosen.is_empty() && !values.iter().any(|v| v.eq_ignore_ascii_case(&chosen)) {
-            values.push(chosen.clone());
-            labels.push(crate::i18n::fmt(
-                crate::i18n::t("{adapter} (not connected)"),
-                &[("adapter", &chosen)],
-            ));
-        }
-        let at = values
-            .iter()
-            .position(|v| v.eq_ignore_ascii_case(&chosen))
-            .unwrap_or(0);
-        let shown: Vec<&str> = labels.iter().map(String::as_str).collect();
-        if let Some(i) = winui::combo_light(
-            ui,
-            r(o, 130.0, 380.0, 265.0, 21.0),
-            &shown,
-            at,
-            true,
-            "opt-adapter",
-        ) {
-            self.s.net_adapter = values[i].clone();
-        }
-        // What it does now.
-        let (line, ok) = match mdm_engine::net::route_for(&self.s.net_adapter, &adapters) {
-            Route::Any => (
-                // i18n: Options → Network adapter: what "Any" means
-                crate::i18n::t("Each connection takes the system's route.").to_owned(),
-                true,
-            ),
-            Route::Down { label } => (
-                crate::i18n::fmt(
-                    // i18n: Options → Network adapter: the chosen adapter has no address now; nothing is sent until it's back; {adapter} its name
-                    crate::i18n::t(
-                        "{adapter} is not connected: nothing is downloaded until it is back.",
-                    ),
-                    &[("adapter", &label)],
-                ),
-                false,
-            ),
-            Route::Bound(b) => {
-                let ip = b.v4.map(|v| v.to_string()).or(b.v6.map(|v| v.to_string()));
-                let line = crate::i18n::fmt(
-                    // i18n: Options → Network adapter: every connection goes out through the chosen adapter, from this address (none goes another way); {ip} its address
-                    crate::i18n::t("Every connection goes through it, from {ip}."),
-                    &[("ip", &crate::i18n::ltr(&ip.unwrap_or_default()))],
-                );
-                // Downloads, torrents (#143), video pages and galleries (through the helpers'
-                // relay, #35) all go through it on every system: nothing more to say.
-                (line, true)
-            }
-        };
-        let color = if ok {
-            LIGHT_TEXT()
-        } else {
-            crate::theme::colors().error_strong
-        };
-        // Up to two lines, each cut with "..." (whole on hover) when a translation is longer.
-        for (row, part) in line.lines().take(2).enumerate() {
-            let (rect, cut) = winui::label_into(
-                &p,
-                o.x + 27.0,
-                o.y + 422.0 + 15.0 * row as f32,
-                part,
-                color,
-                o.x + 400.0,
-                o.x + 27.0,
-            );
-            if cut {
-                winui::full_on_hover(ui, rect, ("opt-adapter-state", row), part);
-            }
-        }
-    }
-
     /// Accounts (#44, ours): debrid service accounts that download file-host links. The list is
     /// asked in its order; a link goes through the first account whose service takes its host.
     fn accounts(&mut self, ui: &mut Ui, o: Pos2) {
@@ -3048,17 +2588,17 @@ impl OptionsDialog {
             winui::buttons_to_right(&p, 394.0, 0.0, &[(tool_label, 150.0)], 200.0)[0];
         // Not on Android either: Android runs no program an app saved itself.
         if winui::button_light(
-                ui,
-                r(o, tool_x, 320.0, tool_w, 21.0),
-                tool_label,
-                if self.checking_7zip.is_some() {
-                    ButtonKind::Disabled
-                } else {
-                    ButtonKind::Normal
-                },
-                false,
-            )
-            .clicked()
+            ui,
+            r(o, tool_x, 320.0, tool_w, 21.0),
+            tool_label,
+            if self.checking_7zip.is_some() {
+                ButtonKind::Disabled
+            } else {
+                ButtonKind::Normal
+            },
+            false,
+        )
+        .clicked()
         {
             self.not_7zip = false;
             if own {
@@ -3539,21 +3079,6 @@ impl OptionsDialog {
 
     // ---- entry dialogs --------------------------------------------------------------------
 
-    /// The computer's adapters, read again every 2 s (Proxy / Socks' adapter, Remote's address).
-    fn adapters_now(&mut self) -> Vec<mdm_engine::net::Adapter> {
-        let stale = self
-            .adapters
-            .as_ref()
-            .is_none_or(|(at, _)| at.elapsed() >= std::time::Duration::from_secs(2));
-        if stale {
-            self.adapters = Some((std::time::Instant::now(), crate::netwatch::adapters()));
-        }
-        self.adapters
-            .as_ref()
-            .map(|(_, a)| a.clone())
-            .unwrap_or_default()
-    }
-
     /// Remote's port as typed, or the one saved when it isn't a port MDM takes.
     fn remote_port(&self) -> u16 {
         self.port
@@ -3623,7 +3148,7 @@ impl OptionsDialog {
         let title = crate::i18n::mark("Remote control");
         let w = winui::text_width_font(&p, winui::tahoma_bold(), title);
         header(ui, o, Icon::PageRemote, title, true, 406.0 - w, 61.0, 406.0);
-        let adapters = self.adapters_now();
+        let adapters = mdm_engine::net::adapters();
         winui::checkbox_light(
             ui,
             o + vec2(21.0, 92.0),
@@ -4590,7 +4115,6 @@ impl OptionsDialog {
                     14.0,
                 );
                 let yes = crate::i18n::t("Yes");
-                let direct = crate::i18n::t(crate::requestedit::PROXY_CHOICES[1]);
                 let rows: Vec<Vec<String>> = edit
                     .rows
                     .iter()
@@ -4616,12 +4140,6 @@ impl OptionsDialog {
                             } else {
                                 String::new()
                             },
-                            // Its proxy (#1960): empty as in Options, "No proxy", or its address.
-                            match r.rule.proxy.as_deref() {
-                                None => String::new(),
-                                Some("") => direct.to_owned(),
-                                Some(addr) => crate::i18n::ltr(addr),
-                            },
                         ]
                     })
                     .collect();
@@ -4640,17 +4158,15 @@ impl OptionsDialog {
                     r(o, 14.0, 62.0, bx - 8.0 - 14.0, 196.0),
                     &[
                         // i18n: Site rules: column title: the site pattern
-                        (crate::i18n::mark("Site"), col(170.0)),
+                        (crate::i18n::mark("Site"), col(200.0)),
                         // i18n: Site rules: column title: the number of connections (empty: the default)
-                        (crate::i18n::mark("Connections"), col(246.0)),
+                        (crate::i18n::mark("Connections"), col(276.0)),
                         // i18n: Site rules: column title: the User-Agent the rule sends (the name a browser or program gives itself to sites)
-                        (crate::i18n::mark("User-Agent"), col(346.0)),
+                        (crate::i18n::mark("User-Agent"), col(420.0)),
                         // i18n: Site rules: column title: how many request headers the rule adds
-                        (crate::i18n::mark("Headers"), col(392.0)),
+                        (crate::i18n::mark("Headers"), col(466.0)),
                         // i18n: Site rules: column title: "Yes" when the rule asks the way a browser connects from the first request
-                        (crate::i18n::mark("Browser"), col(440.0)),
-                        // i18n: Site rules: column title: the rule's proxy (empty: the one in Options → Proxy / Socks; "No proxy"; or its address)
-                        (crate::i18n::mark("Proxy"), col(526.0)),
+                        (crate::i18n::mark("Browser"), col(526.0)),
                     ],
                     &rows,
                     &mut edit.list,
@@ -4840,9 +4356,6 @@ impl OptionsDialog {
                                     user_agent: e.user_agent.unwrap_or_default(),
                                     browser_like: e.browser_like,
                                     headers: e.headers,
-                                    proxy: e.proxy,
-                                    proxy_user: e.proxy_login.0,
-                                    proxy_pass: e.proxy_login.1,
                                 },
                                 connections: e.connections,
                             };
@@ -4903,10 +4416,7 @@ impl OptionsDialog {
                     ctx,
                     "opt-login",
                     title,
-                    [
-                        300.0,
-                        150.0 + 0.0,
-                    ],
+                    [300.0, 150.0 + 0.0],
                     false,
                     LIGHT_BG(),
                     |ui, o| {
@@ -4975,10 +4485,7 @@ impl OptionsDialog {
                     ctx,
                     "opt-exception",
                     title,
-                    [
-                        300.0,
-                        118.0 + 0.0,
-                    ],
+                    [300.0, 118.0 + 0.0],
                     false,
                     LIGHT_BG(),
                     |ui, o| {
@@ -5044,10 +4551,7 @@ impl OptionsDialog {
                     "opt-panels",
                     // i18n: window title: the download button the extension shows over videos
                     "Download panels",
-                    [
-                        380.0,
-                        241.0 + DY + 0.0,
-                    ],
+                    [380.0, 241.0 + DY + 0.0],
                     false,
                     LIGHT_BG(),
                     |ui, o| {
@@ -5274,10 +4778,7 @@ impl OptionsDialog {
                     "opt-dns",
                     // i18n: window title: the settings of the DNS chosen in Options → Connection
                     "DNS settings",
-                    [
-                        400.0,
-                        312.0 + 0.0,
-                    ],
+                    [400.0, 312.0 + 0.0],
                     false,
                     LIGHT_BG(),
                     |ui, o| dns_dialog(ui, o, &mut e),
@@ -5436,10 +4937,7 @@ impl OptionsDialog {
                     "opt-archive-passwords",
                     // i18n: window title: the passwords tried on encrypted archives
                     "Archive passwords",
-                    [
-                        420.0,
-                        230.0 + 0.0,
-                    ],
+                    [420.0, 230.0 + 0.0],
                     false,
                     LIGHT_BG(),
                     |ui, o| {
@@ -5480,10 +4978,7 @@ impl OptionsDialog {
                     "opt-addresses",
                     // i18n: window title: the addresses whose downloads stay with the browser
                     "Addresses left to the browser",
-                    [
-                        420.0,
-                        230.0 + 0.0,
-                    ],
+                    [420.0, 230.0 + 0.0],
                     false,
                     LIGHT_BG(),
                     |ui, o| {
@@ -5528,10 +5023,7 @@ impl OptionsDialog {
                     "opt-keys",
                     // i18n: window title: the keys that force or prevent downloading with MDM
                     "Keys",
-                    [
-                        400.0,
-                        160.0 + 0.0,
-                    ],
+                    [400.0, 160.0 + 0.0],
                     false,
                     LIGHT_BG(),
                     |ui, o| {
@@ -5756,117 +5248,6 @@ impl OptionsDialog {
 
 // ---- pieces -----------------------------------------------------------------------------
 
-/// Proxy / Socks this frame (#1616): "No proxy/socks" is chosen when it was clicked (or picked
-/// with the keys), even while already on, or when the browser box changed while it is on; any
-/// other mode, chosen or brought by Get System, ends the choice. A page only looked at changes
-/// nothing, so the untouched default stays the default.
-pub(crate) fn note_proxy_choice(s: &mut Settings, mode_was: u8, box_was: bool, clicked: bool) {
-    if clicked || s.proxy_mode != mode_was || s.proxy_from_browser != box_was {
-        s.proxy_none_chosen = s.proxy_mode == 0;
-    }
-}
-
-/// Proxy / Socks → Manual proxy/socks configuration with no protocol ticked uses the proxy for
-/// nothing, and the boxes start unticked (#1448: yt-dlp went straight to YouTube): chosen, or
-/// found so when Options opens, it is ticked for http and https, as Get System ticks it.
-pub(crate) fn tick_manual_protocols(s: &mut Settings) {
-    if s.proxy_mode == 3 && !s.proxy_http && !s.proxy_https {
-        s.proxy_http = true;
-        s.proxy_https = true;
-    }
-}
-
-/// Proxy / Socks → Get System: Windows' own proxy, if one is set (its HTTP one, else its SOCKS
-/// one, #1558).
-fn system_proxy() -> Option<crate::settings::SystemProxy> {
-    #[cfg(windows)]
-    return crate::win32::system_proxy().and_then(|v| crate::settings::parse_system_proxy(&v));
-    // Linux and macOS: their desktops' proxy settings aren't read yet; Use system settings
-    // reads the environment's (and macOS' settings) instead.
-    #[cfg(not(windows))]
-    None
-}
-
-/// Where Proxy / Socks → Test asks: Cloudflare's trace page answers with the address it saw
-/// (`ip=…`), and nothing more is sent than that request.
-const PROXY_PROBE: &str = "https://one.one.one.one/cdn-cgi/trace";
-
-/// One request through `opts`' proxy, DNS and adapter (#1558): how long it took and the address
-/// the server saw, or why it failed (with the proxy's own words: refused, a login it wants).
-fn proxy_probe(opts: &mdm_engine::Options) -> Result<(std::time::Duration, String), String> {
-    let url = url::Url::parse(PROXY_PROBE).map_err(|e| e.to_string())?;
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .map_err(|e| e.to_string())?;
-    rt.block_on(async {
-        let client = mdm_engine::http_client(opts, &url).map_err(|e| e.to_string())?;
-        let start = std::time::Instant::now();
-        let answer = tokio::time::timeout(std::time::Duration::from_secs(20), async {
-            client
-                .get(url.clone())
-                .send()
-                .await?
-                .error_for_status()?
-                .text()
-                .await
-        })
-        .await
-        // i18n: Options → Proxy / Socks: Test got no answer in time
-        .map_err(|_| crate::i18n::t("No answer within 20 seconds.").to_owned())?
-        .map_err(|e| error_chain(&e))?;
-        let took = start.elapsed();
-        let ip = answer
-            .lines()
-            .find_map(|l| l.strip_prefix("ip="))
-            .map(str::trim)
-            .filter(|ip| !ip.is_empty())
-            .ok_or_else(|| {
-                // i18n: Options → Proxy / Socks: Test's server answered without saying the address it saw
-                crate::i18n::t("The test page didn't say the address it saw.").to_owned()
-            })?;
-        Ok((took, ip.to_owned()))
-    })
-}
-
-/// What went wrong, as specifically as the error says: its innermost cause ("SOCKS error:
-/// credentials not accepted"); reqwest's own line names only the request.
-fn error_chain(e: &dyn std::error::Error) -> String {
-    let mut last = e.to_string();
-    let mut cause = e.source();
-    while let Some(c) = cause {
-        last = c.to_string();
-        cause = c.source();
-    }
-    last
-}
-
-/// Proxy / Socks → Manual → Type chosen (#1558). An address typed with its scheme
-/// (`socks5://host`) loses it, so the address and Type never say two things.
-pub(crate) fn choose_proxy_kind(s: &mut Settings, kind: ProxyKind) {
-    strip_proxy_scheme(s);
-    s.proxy_kind = kind;
-    tick_manual_protocols(s);
-}
-
-/// An address typed with a proxy's scheme (`socks5://host`, as the docs said before Type): the
-/// scheme moves into Type and "Look up site names through the proxy", the address keeps the
-/// host. Done when Options opens, so the page shows what the address says.
-fn strip_proxy_scheme(s: &mut Settings) {
-    let host = s.proxy_host.trim();
-    if let Some((kind, remote)) = host
-        .split_once("://")
-        .and_then(|(scheme, _)| ProxyKind::from_scheme(scheme))
-    {
-        let rest = host.split_once("://").map(|(_, r)| r).unwrap_or_default();
-        s.proxy_host = rest.trim_end_matches('/').to_owned();
-        s.proxy_kind = kind;
-        if kind.is_socks() {
-            s.proxy_remote_dns = remote;
-        }
-    }
-}
-
 pub fn play_sound(file: &str) {
     if crate::offscreen() {
         return;
@@ -6035,8 +5416,7 @@ fn dns_dialog(ui: &mut Ui, o: Pos2, e: &mut DnsEdit) -> Outcome<()> {
         let slot = std::sync::Arc::new(std::sync::Mutex::new(None));
         e.test = Some(slot.clone());
         let (c, ctx) = (c.clone(), ui.ctx().clone());
-        // Through the network adapter downloads use (#35).
-        let route = crate::settings::own_route();
+        let route = mdm_engine::Route::Any;
         std::thread::spawn(move || {
             let result = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
@@ -6617,11 +5997,9 @@ fn tabs(ui: &mut Ui, o: Pos2, page: usize) -> Option<usize> {
     // IDM's Dial Up / VPN tab is gone (D-021: no modem support; it did nothing); ours, Regional
     // (how dates and times are written), Accounts (#44, debrid services) and Archives (#37) share
     // the row, sized by their labels.
-    const P: [(usize, &str, f32, f32, f32); 6] = [
-        // i18n: tab title
-        (5, crate::i18n::mark("Proxy / Socks"), 8.0, 104.0, 20.0),
+    const P: [(usize, &str, f32, f32, f32); 5] = [
         // i18n: tab title: user names and passwords for sites
-        (6, crate::i18n::mark("Sites Logins"), 104.0, 192.0, 116.0),
+        (6, crate::i18n::mark("Sites Logins"), 8.0, 192.0, 116.0),
         // i18n: tab title: the user's debrid service accounts (Real-Debrid…)
         (7, crate::i18n::mark("Accounts"), 192.0, 265.0, 204.0),
         // i18n: tab title: sound settings
@@ -6634,12 +6012,12 @@ fn tabs(ui: &mut Ui, o: Pos2, page: usize) -> Option<usize> {
     let p = ui.painter().clone();
     let border = winui::HEADER_LINE();
     let (g, pr) = (tab_row(&p, &G, false), tab_row(&p, &P, false));
-    let first_row = page < 5 || page == REMOTE_PAGE;
+    let first_row = page < 6 || page == REMOTE_PAGE;
     let (front, back): (&[_], &[_]) = if first_row { (&g, &pr) } else { (&pr, &g) };
     let mut clicked = None;
     // The pages' order on the strip (Remote closes the first row), for the arrows and for a
-    // screen reader's "tab n of 12" (#1407).
-    const ORDER: [usize; 12] = [0, 1, 2, 3, 4, 11, 5, 6, 7, 8, 9, 10];
+    // screen reader's "tab n of 11" (#1407).
+    const ORDER: [usize; 11] = [0, 1, 2, 3, 4, 11, 6, 7, 8, 9, 10];
     // The strip as one tab list in the accessibility tree, the tabs its children: UI Automation
     // and AT-SPI read a tab's "of n" from its container, never from the tab itself — so the
     // count is the strip's, as the download list carries its rows' (list.rs, #1407).
@@ -6886,28 +6264,6 @@ fn page_title_lines(
     (lines, w)
 }
 
-/// A page title's `lines` ([`page_title_lines`]) ending at English x `end` (a control after it
-/// needs the room up to there): one line on `baseline`, two around it (beside the page's icon),
-/// each starting where the wider one does.
-fn page_title_ending(
-    p: &egui::Painter,
-    font: egui::FontId,
-    end: f32,
-    baseline: f32,
-    lines: &[String],
-) {
-    let w = lines
-        .iter()
-        .map(|l| winui::text_width_font(p, font.clone(), l))
-        .fold(0.0, f32::max);
-    // Bold Tahoma's rows are 15 px apart; two lines share the one line's middle.
-    let first = baseline - 7.5 * (lines.len() as f32 - 1.0);
-    for (i, line) in lines.iter().enumerate() {
-        let y = (first + 15.0 * i as f32).round();
-        winui::text_font(p, font.clone(), end - w, y, line, LIGHT_TEXT());
-    }
-}
-
 /// Group box (`#dcdcdc` frame) with its caption (translated here) at x + 9.
 fn group(ui: &Ui, o: Pos2, x: f32, y: f32, w: f32, h: f32, caption: &str) {
     let p = ui.painter();
@@ -6924,18 +6280,6 @@ fn group(ui: &Ui, o: Pos2, x: f32, y: f32, w: f32, h: f32, caption: &str) {
     if caption != full {
         winui::full_on_hover(ui, rc, ("group", caption.as_str()), full);
     }
-}
-
-/// A label (translated here) that IDM greys out with the classic embossed look when its
-/// controls are off.
-fn disabled_label(p: &egui::Painter, x: f32, base: f32, s: &str, enabled: bool, right: bool) {
-    let s = crate::i18n::t(s);
-    let x = if right {
-        x - winui::text_width(p, s)
-    } else {
-        x
-    };
-    winui::label(p, x, base, s, enabled);
 }
 
 pub(crate) fn list_frame(p: &egui::Painter, rc: Rect) {
@@ -7284,106 +6628,6 @@ mod tests {
         assert_eq!(password_shown(""), "");
     }
 
-    /// #1448: Manual proxy/socks configuration with no protocol ticked gets http and https
-    /// ticked, when Options opens on it as when it is chosen; a choice of one is kept, and the
-    /// change is the dialog's (OK saves it, Cancel doesn't).
-    #[test]
-    fn a_manual_proxy_for_nothing_is_ticked_for_http_and_https() {
-        let mut s = Settings {
-            proxy_mode: 3,
-            proxy_host: "127.0.0.1".into(),
-            proxy_port: "7890".into(),
-            ..Settings::default()
-        };
-        let dialog = OptionsDialog::new(&s, std::path::Path::new("."), Vec::new());
-        assert!(dialog.s.proxy_http && dialog.s.proxy_https);
-        assert!(!dialog.from.proxy_http && !dialog.from.proxy_https);
-        s.proxy_http = true;
-        let dialog = OptionsDialog::new(&s, std::path::Path::new("."), Vec::new());
-        assert!(
-            dialog.s.proxy_http && !dialog.s.proxy_https,
-            "http only, as chosen"
-        );
-        let mut other = Settings::default();
-        tick_manual_protocols(&mut other);
-        assert!(
-            !other.proxy_http && !other.proxy_https,
-            "not Manual: as it is"
-        );
-    }
-
-    /// #1616: "No proxy/socks" counts as chosen only from the page: a click on it (also when it
-    /// was already on) or a change of the browser box while it's on; looking changes nothing,
-    /// and another mode ends the choice.
-    #[test]
-    fn no_proxy_is_chosen_by_a_click_not_by_looking() {
-        let mut s = Settings::default();
-        note_proxy_choice(&mut s, 0, true, false);
-        assert!(!s.proxy_none_chosen, "only looked at");
-        note_proxy_choice(&mut s, 0, true, true);
-        assert!(s.proxy_none_chosen, "clicked while on");
-        s.proxy_mode = 1;
-        note_proxy_choice(&mut s, 0, true, true);
-        assert!(!s.proxy_none_chosen, "another mode");
-        s.proxy_mode = 0;
-        s.proxy_from_browser = false;
-        note_proxy_choice(&mut s, 0, true, false);
-        assert!(
-            s.proxy_none_chosen,
-            "the browser box unticked while it's on"
-        );
-        assert_eq!(s.proxy(), mdm_engine::Proxy::Direct);
-        s.proxy_mode = 3;
-        note_proxy_choice(&mut s, 0, false, false);
-        assert!(!s.proxy_none_chosen, "Get System's Manual");
-    }
-
-    /// #1558: an address typed the old way (`socks5://host`) opens as Type SOCKS5 with the host
-    /// alone (names looked up here, as it worked); socks5h with them through the proxy. The
-    /// change is the dialog's: OK saves it. Choosing a type drops a scheme left in the address.
-    #[test]
-    fn an_old_socks_address_opens_as_its_type() {
-        let s = Settings {
-            proxy_mode: 3,
-            proxy_host: "socks5://127.0.0.1".into(),
-            proxy_port: "1080".into(),
-            ..Settings::default()
-        };
-        let dialog = OptionsDialog::new(&s, std::path::Path::new("."), Vec::new());
-        assert_eq!(
-            (
-                dialog.s.proxy_kind,
-                dialog.s.proxy_remote_dns,
-                dialog.s.proxy_host.as_str()
-            ),
-            (ProxyKind::Socks5, false, "127.0.0.1")
-        );
-        assert_eq!(dialog.s.proxy(), s.proxy(), "the same proxy as before");
-        assert_eq!(dialog.from.proxy_host, "socks5://127.0.0.1");
-        let mut t = Settings {
-            proxy_host: "socks5h://tor.local/".into(),
-            ..s.clone()
-        };
-        strip_proxy_scheme(&mut t);
-        assert_eq!(
-            (t.proxy_remote_dns, t.proxy_host.as_str()),
-            (true, "tor.local")
-        );
-        t.proxy_host = "socks4://10.0.0.1".into();
-        choose_proxy_kind(&mut t, ProxyKind::Http);
-        assert_eq!(
-            (t.proxy_kind, t.proxy_host.as_str()),
-            (ProxyKind::Http, "10.0.0.1")
-        );
-        // A host with no scheme is left as typed.
-        t.proxy_host = "proxy.corp".into();
-        strip_proxy_scheme(&mut t);
-        assert_eq!(
-            (t.proxy_kind, t.proxy_host.as_str()),
-            (ProxyKind::Http, "proxy.corp")
-        );
-    }
-
     /// #424: the list written and read back through a real file: nothing lost, nothing doubled.
     #[test]
     fn sites_round_trip_through_a_file() {
@@ -7434,7 +6678,7 @@ mod tests {
     /// Automation and AT-SPI read a tab's "of n" from its container, never from the tab), each
     /// tab's place the pages' order on the strip (Remote closes the first row).
     #[test]
-    fn the_strip_is_a_tab_list_of_twelve() {
+    fn the_strip_is_a_tab_list_of_eleven() {
         use egui::accesskit::Role;
         let ctx = context();
         ctx.enable_accesskit();
@@ -7456,7 +6700,7 @@ mod tests {
             .find(|(_, n)| n.role() == Role::TabList)
             .map(|(_, n)| n)
             .expect("the strip is a tab list");
-        assert_eq!(strip.size_of_set(), Some(12));
+        assert_eq!(strip.size_of_set(), Some(11));
         let tabs: Vec<&egui::accesskit::Node> = u
             .nodes
             .iter()
@@ -7478,12 +6722,11 @@ mod tests {
             ("Downloads", 3),
             ("Connection", 4),
             ("Remote", 5),
-            ("Proxy / Socks", 6),
-            ("Sites Logins", 7),
-            ("Accounts", 8),
-            ("Sounds", 9),
-            ("Regional", 10),
-            ("Archives", 11),
+            ("Sites Logins", 6),
+            ("Accounts", 7),
+            ("Sounds", 8),
+            ("Regional", 9),
+            ("Archives", 10),
         ];
         for (label, place) in expected {
             let tab = tabs

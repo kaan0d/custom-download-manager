@@ -6626,7 +6626,6 @@ mod startup_tests {
 // keyring leaves the secrets in the owner-only settings. macOS: the login keychain's generic
 // passwords (SecItemAdd / SecItemCopyMatching, through security-framework).
 
-
 #[cfg(target_os = "linux")]
 pub use secret_service::{
     delete as keychain_delete, list as keychain_list, probe as keychain_probe,

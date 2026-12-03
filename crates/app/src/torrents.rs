@@ -615,10 +615,7 @@ impl PublicTrackers {
         let Ok(parsed) = url::Url::parse(&url) else {
             return;
         };
-        if !matches!(parsed.scheme(), "http" | "https")
-            || matches!(crate::settings::own_route(), mdm_engine::Route::Down { .. })
-            || self.busy.swap(true, Ordering::SeqCst)
-        {
+        if !matches!(parsed.scheme(), "http" | "https") || self.busy.swap(true, Ordering::SeqCst) {
             return;
         }
         let now = unix_now();
@@ -663,25 +660,13 @@ impl PublicTrackers {
     }
 }
 
-/// How the torrent session is held to the network adapter as it is (#35, #143): None without
-/// one chosen; else why torrents can't start (it isn't connected).
-pub fn route_bind(route: &mdm_engine::Route) -> Result<Option<mdm_torrent::Bind>, String> {
-    mdm_torrent::Bind::for_route(route).map_err(|adapter| {
-        crate::i18n::fmt(
-            // i18n: an error: the network adapter chosen in Options (a VPN's, usually) is off or gone; {adapter} its name
-            crate::i18n::t("the network adapter {adapter} is not connected"),
-            &[("adapter", &adapter)],
-        )
-    })
-}
-
 /// The app's one session, started on first use, as Torrent settings say (`set_config`); it
 /// stops when no torrent needs it (`stop_if_idle`), and a new one takes the settings of then.
 #[derive(Clone)]
 pub struct Host {
     cell: Arc<tokio::sync::Mutex<Option<Arc<Torrents>>>>,
-    /// The settings the next session starts with (None: they can't be met, see
-    /// Settings::torrent_config) and those of the one running.
+    /// The settings the next session starts with (None: no data folder) and those of the one
+    /// running.
     wanted: Arc<Mutex<Option<Config>>>,
     running: Arc<Mutex<Option<Config>>>,
     /// The global cap (D-012), bytes/s: every torrent together stays under it (`set_cap`).
@@ -1150,18 +1135,11 @@ impl Host {
         if let Some(t) = cell.as_ref() {
             return Ok(t.clone());
         }
-        // i18n: an error: the app has no folder for its torrent data
         state_dir().ok_or(crate::i18n::t("no data folder for torrents"))?;
-        // Held to the adapter as it is now, not as it was when the settings were last read.
-        let bind = route_bind(&crate::settings::own_route())?;
-        let mut cfg = self.wanted.lock().unwrap().clone().ok_or_else(|| {
-            // i18n: an error: Torrent settings ask for the proxy, and Options → Proxy / Socks has no SOCKS5 one
-            crate::i18n::t(
-                "Torrent settings say to use the proxy, but Proxy / Socks has no SOCKS5 proxy",
-            )
-            .to_owned()
+        let cfg = self.wanted.lock().unwrap().clone().ok_or_else(|| {
+            // i18n: an error: the app has no folder for its torrent data
+            crate::i18n::t("no data folder for torrents").to_owned()
         })?;
-        cfg.bind = bind;
         let t = Torrents::start(cfg.clone()).await.map_err(|e| {
             crate::i18n::fmt(
                 // i18n: an error, with the reason
@@ -1182,16 +1160,6 @@ impl Host {
         *cell = Some(t.clone());
         *self.running.lock().unwrap() = Some(cfg);
         Ok(t)
-    }
-
-    /// Stop the session now, whatever it is doing (the network adapter changed, #35: its sockets
-    /// were bound to the one before, or to none). The next one starts as things are then.
-    pub fn stop_now(&self, rt: &tokio::runtime::Handle) {
-        let Some(t) = self.cell.try_lock().ok().and_then(|mut s| s.take()) else {
-            return;
-        };
-        *self.running.lock().unwrap() = None;
-        rt.spawn(async move { t.stop().await });
     }
 
     /// Stop the session when no torrent needs it (`idle`) and Torrent settings say so, or its
@@ -2218,7 +2186,7 @@ mod tests {
     /// the DHT switched off stays off, and so do local discovery, UPnP and incoming connections.
     #[test]
     fn the_first_session_takes_torrent_settings_not_the_engines_defaults() {
-        let mut s = crate::settings::Settings {
+        let s = crate::settings::Settings {
             torrent_dht: false,
             torrent_lsd: false,
             torrent_upnp: false,
@@ -2226,18 +2194,13 @@ mod tests {
             ..Default::default()
         };
         let dir = tempfile::tempdir().unwrap();
-        let host = Host::new(s.torrent_config(dir.path().to_owned()));
+        let host = Host::new(Some(s.torrent_config(dir.path().to_owned())));
         let wanted = host.wanted.lock().unwrap().clone().unwrap();
         assert_eq!(
             (wanted.dht, wanted.lsd, wanted.upnp, wanted.listen),
             (false, false, false, false)
         );
         assert!(wanted.require_authorization, "as set_config gives it");
-        // Torrent settings that can't be met (the proxy asked, none set): none, so no session
-        // starts around the proxy either.
-        s.torrent_proxy = true;
-        let host = Host::new(s.torrent_config(dir.path().to_owned()));
-        assert!(host.wanted.lock().unwrap().is_none());
     }
 
     #[test]

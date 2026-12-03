@@ -93,7 +93,6 @@ pub struct TorrentDialog {
     clip: crate::clipboard::Prefill,
 }
 
-
 #[derive(Default)]
 struct DestinationScan {
     consent: Vec<crate::torrent_ownership::Consent>,
@@ -1096,8 +1095,6 @@ pub struct TorrentSettings {
     net: Net,
     /// The port box's text (digits; empty: any).
     port: String,
-    /// Proxy / Socks has a SOCKS5 proxy torrents can use.
-    socks: bool,
     /// "Limit uploading to": on, and the KBytes/sec box's text.
     upload_on: bool,
     upload_kb: String,
@@ -1136,7 +1133,6 @@ pub struct Net {
     pub utp: bool,
     pub dht: bool,
     pub lsd: bool,
-    pub proxy: bool,
     pub blocklist: String,
     pub stop_idle: bool,
     /// The public tracker list (#1776): on, and its address (the default list's when none is
@@ -1156,7 +1152,6 @@ impl Net {
             utp: s.torrent_utp,
             dht: s.torrent_dht,
             lsd: s.torrent_lsd,
-            proxy: s.torrent_proxy,
             blocklist: s.torrent_blocklist.clone(),
             stop_idle: s.torrent_stop_idle,
             public_trackers: s.torrent_public_trackers,
@@ -1172,7 +1167,6 @@ impl Net {
         s.torrent_utp = self.utp;
         s.torrent_dht = self.dht;
         s.torrent_lsd = self.lsd;
-        s.torrent_proxy = self.proxy;
         s.torrent_blocklist = self.blocklist.trim().to_owned();
         s.torrent_stop_idle = self.stop_idle;
         s.torrent_public_trackers = self.public_trackers;
@@ -1209,7 +1203,6 @@ impl TorrentSettings {
             },
             own_trackers: None,
             net,
-            socks: s.socks5_proxy().is_some(),
             upload_on: s.torrent_upload_on,
             upload_kb: s.torrent_upload_kb.max(1).to_string(),
             stop_ratio_on: s.torrent_stop_ratio_on,
@@ -1251,10 +1244,7 @@ impl TorrentSettings {
             ctx,
             "torrent-settings",
             "Torrent settings",
-            [
-                470.0,
-                610.0 + 0.0,
-            ],
+            [470.0, 610.0 + 0.0],
             false,
             winui::BG(),
             |ui, o| {
@@ -1392,10 +1382,9 @@ impl TorrentSettings {
                     n.incoming,
                 );
                 // uTP rides on the listening port: librqbit's uTP socket is the listener's, so
-                // with incoming connections off there is none, and a SOCKS5 proxy carries TCP
-                // only (with it the session doesn't listen either). Greyed, it shows what the
-                // engine does then (off), and the choice is kept for when it can apply again.
-                let can_utp = n.incoming && !n.proxy;
+                // with incoming connections off there is none. Greyed, it shows what the engine
+                // does then (off), and the choice is kept for when it can apply again.
+                let can_utp = n.incoming;
                 let mut off = false;
                 let utp = winui::checkbox(
                     ui,
@@ -1405,14 +1394,7 @@ impl TorrentSettings {
                     "Connect over uTP too (UDP)",
                     can_utp,
                 );
-                if n.proxy {
-                    winui::why_disabled(
-                        utp,
-                        true,
-                        // i18n: why "Connect over uTP too" is greyed in Torrent settings: the proxy is on
-                        "Off with the proxy: uTP goes over UDP, which a SOCKS5 proxy doesn't carry",
-                    );
-                } else if !n.incoming {
+                if !n.incoming {
                     winui::why_disabled(
                         utp,
                         true,
@@ -1454,39 +1436,9 @@ impl TorrentSettings {
                     o.x + 456.0,
                     ("torrent-settings", 3),
                 );
-                // Asked for once and since gone from Proxy / Socks: it stays on (and torrents
-                // don't start) until turned off here.
-                let can_proxy = self.socks || n.proxy;
-                let proxy = winui::checkbox(
-                    ui,
-                    pos2(o.x + 14.0, o.y + 298.0),
-                    &mut n.proxy,
-                    // i18n: Torrent settings: use the SOCKS5 proxy set in Options → Proxy / Socks
-                    "Use the proxy (Options → Proxy / Socks, SOCKS5)",
-                    can_proxy,
-                );
-                winui::why_disabled(
-                    proxy,
-                    !can_proxy,
-                    // i18n: why "Use the proxy" is greyed in Torrent settings
-                    "Set a SOCKS5 proxy in Options → Proxy / Socks (Manual, Type SOCKS5) first",
-                );
-                winui::fit(
-                    ui,
-                    &p,
-                    o.x + 32.0,
-                    o.y + 326.0,
-                    // i18n: Torrent settings, under "Use the proxy"
-                    crate::i18n::t(
-                        "With it, incoming connections, the DHT and local peers are off.",
-                    ),
-                    winui::MUTED(),
-                    o.x + 456.0,
-                    ("torrent-settings", 4),
-                );
                 winui::checkbox(
                     ui,
-                    pos2(o.x + 14.0, o.y + 340.0),
+                    pos2(o.x + 14.0, o.y + 298.0),
                     &mut n.stop_idle,
                     // i18n: Torrent settings: stop listening when nothing needs the torrent engine
                     "Stop the torrent engine when no torrent is running",
@@ -1494,7 +1446,7 @@ impl TorrentSettings {
                 );
                 winui::checkbox_until(
                     ui,
-                    pos2(o.x + 14.0, o.y + 364.0),
+                    pos2(o.x + 14.0, o.y + 322.0),
                     &mut self.upload_on,
                     // i18n: Torrent settings: an upload speed limit for all torrents together, followed by a box with the speed and "KBytes/sec"
                     "Limit uploading for all torrents to",
@@ -1513,7 +1465,7 @@ impl TorrentSettings {
                     ui,
                     &p,
                     o.x + 396.0,
-                    o.y + 376.0,
+                    o.y + 334.0,
                     crate::i18n::t("KBytes/sec"),
                     if self.upload_on {
                         winui::TEXT()
@@ -1660,11 +1612,9 @@ impl TorrentSettings {
     }
 }
 
-impl TorrentSettings {
-}
+impl TorrentSettings {}
 
-impl AddTrackers {
-}
+impl AddTrackers {}
 
 /// Tracker addresses typed one a line (`http`, `https` or `udp`), deduplicated, checked with
 /// `mdm_torrent::trackers::allowed` (#39, #40, #1959). Blank lines are skipped; empty returns `Ok(vec![])`.
@@ -1741,10 +1691,7 @@ impl TrackerBox {
             ctx,
             window_id,
             title,
-            [
-                460.0,
-                250.0 + 0.0,
-            ],
+            [460.0, 250.0 + 0.0],
             false,
             winui::BG(),
             |ui, o| {
@@ -1762,20 +1709,13 @@ impl TrackerBox {
                 let before = self.text.clone();
                 let field = winui::multiline_light(
                     ui,
-                    r(
-                        o,
-                        14.0,
-                        32.0,
-                        460.0 - 28.0,
-                        140.0,
-                    ),
+                    r(o, 14.0, 32.0, 460.0 - 28.0, 140.0),
                     &mut self.text,
                     field_id,
                     true,
                 );
                 // Not on a phone: the keyboard it opens would cover the page.
-                if !std::mem::replace(&mut self.focused, true)
-                {
+                if !std::mem::replace(&mut self.focused, true) {
                     field.request_focus();
                 }
                 if self.text != before {

@@ -639,8 +639,7 @@ impl Progress {
                     let _surface = winui::Surface::enter(o.x, o.x + shown[0]);
                     let caption = draw_caption(ui, o, shown[0], &title_now, &buttons, hwnd);
                     // The layout under the title bar, scrolled when the window is smaller.
-                    let below =
-                        egui::Rect::from_min_max(o + vec2(0.0, TITLE_H), ui.max_rect().max);
+                    let below = egui::Rect::from_min_max(o + vec2(0.0, TITLE_H), ui.max_rect().max);
                     let mut rest = ui.new_child(egui::UiBuilder::new().max_rect(below));
                     let action = crate::dialogs::scroll(&mut rest, key, body, |ui, o| {
                         let _surface = winui::Surface::enter(o.x, o.x + body[0]);

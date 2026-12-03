@@ -311,12 +311,10 @@ pub enum Step {
     Start,
     /// The commands that came in (a second launch, the browser, the automation API).
     Commands,
-    /// The proxy, DNS and cookie settings handed to the network code.
+    /// The DNS and cookie settings handed to the network code.
     NetworkSettings,
     /// Whether a screen reader listens.
     Accessibility,
-    /// The network adapter's watch.
-    NetworkAdapter,
     /// The download limits and the debrid services.
     Limits,
     /// The downloads' progress and what finished.
@@ -346,12 +344,11 @@ pub enum Step {
 }
 
 impl Step {
-    const ALL: [Step; 18] = [
+    const ALL: [Step; 17] = [
         Step::Start,
         Step::Commands,
         Step::NetworkSettings,
         Step::Accessibility,
-        Step::NetworkAdapter,
         Step::Limits,
         Step::Downloads,
         Step::RemoteTorrents,
@@ -374,7 +371,6 @@ impl Step {
             Step::Commands => "the commands that came in",
             Step::NetworkSettings => "the network settings",
             Step::Accessibility => "asking whether a screen reader listens",
-            Step::NetworkAdapter => "the network adapter's watch",
             Step::Limits => "the download limits",
             Step::Downloads => "the downloads' progress",
             Step::RemoteTorrents => "the remote torrents",

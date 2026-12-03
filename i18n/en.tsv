@@ -375,8 +375,7 @@
 #. text in preview.rs
 #. label in the preview pane: when the download was added to the list
 	Added:	Added:
-#. text in a dialog box; label in the Options window; text in the Options window; text in a download's progress window
-#. noun: the web address (URL)
+#. text in a dialog box; text in the Options window; text in a download's progress window
 #. column title: a paired device's network address
 #. column title: the web address (URL)
 	Address	Address
@@ -499,9 +498,6 @@
 #. Options → Remote → aria2 RPC check box (off by default)
 	Answer aria2 RPC calls	Answer aria2 RPC calls
 #. text in the Options window
-#. Options → Proxy / Socks: Test's answer; {ms} milliseconds; {ip} the internet address the site saw (the proxy's, or this computer's without one)
-	Answered in {ms} ms. The internet sees {ip}.	Answered in {ms} ms. The internet sees {ip}.
-#. text in the Options window
 #. Options → DNS settings: the test's answer; {ms} milliseconds, {ip} the address found
 	Answered in {ms} ms: {ip}	Answered in {ms} ms: {ip}
 #. text in countries.rs
@@ -510,9 +506,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Antigua and Barbuda	Antigua and Barbuda
-#. text in the Options window
-#. Options → Network adapter: the first choice: no adapter is chosen, the system picks one for each connection
-	Any (the system chooses)	Any (the system chooses)
 #. text in the Scheduler window
 	April	April
 #. window title in extracting archives (a download's log, the Archive password window); text in extracting archives (a download's log, the Archive password window)
@@ -555,9 +548,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Aruba	Aruba
-#. text in requestedit.rs
-#. a download's Connection settings → Proxy: the proxy set in Options → Proxy / Socks
-	As in Options	As in Options
 #. option (radio button) in the Options window
 	As the system's region writes them	As the system's region writes them
 #. text in the Options window
@@ -570,7 +560,6 @@
 #. the trailing ... means it is still going on: keep it
 	Asking the service...	Asking the service...
 #. text in the Options window
-#. Options → Proxy / Socks: Test is running
 #. Options → DNS settings: the test is running
 #. the trailing ... means it is still going on: keep it
 	Asking...	Asking...
@@ -1279,9 +1268,6 @@
 #. window title: the question asked when an address added is already in the list of downloads
 	Duplicate download link	Duplicate download link
 #. text in the Options window
-#. Options → Network adapter: what "Any" means
-	Each connection takes the system's route.	Each connection takes the system's route.
-#. text in the Options window
 #. Options → Regional → Videos' sound: the first choice, each video's own sound (the language it was made in), the default
 	Each video's original	Each video's original
 #. text in countries.rs
@@ -1357,9 +1343,6 @@
 #. text in the Options window
 #. Options → Remote → aria2 RPC, at the bottom: what programs can and can't do
 	Every call needs the secret. Programs can add, pause and remove downloads and see the list; they never run anything on this computer.	Every call needs the secret. Programs can add, pause and remove downloads and see the list; they never run anything on this computer.
-#. text in the Options window
-#. Options → Network adapter: every connection goes out through the chosen adapter, from this address (none goes another way); {ip} its address
-	Every connection goes through it, from {ip}.	Every connection goes through it, from {ip}.
 #. text in the Options window
 #. Options → Remote → Listen on: the default: each of the computer's private local network addresses (never one the internet reaches)
 	Every local network address	Every local network address
@@ -1625,11 +1608,6 @@
 #. text in the Download video window
 #. in Download video after "Only a part": {from} and {to} are boxes where times are typed (1:30, 1:02:03), drawn where they stand in the translation
 	from {from} to {to}	from {from} to {to}
-#. checkbox in the Options window
-	ftp	ftp
-#. tooltip (why a control is greyed) in the Options window
-#. Options → Proxy / Socks: why the "ftp" box of an HTTP proxy is greyed
-	FTP downloads don't go through an HTTP proxy. Choose SOCKS5 or SOCKS4 to send them through the proxy.	FTP downloads don't go through an HTTP proxy. Choose SOCKS5 or SOCKS4 to send them through the proxy.
 #. text in the Options window
 #. Options → Download panels → Button size: the button with its words ("Download video", the quality) wherever they fit
 	Full	Full
@@ -1665,8 +1643,6 @@
 #. text in extracting archives (a download's log, the Archive password window)
 #. button: opens 7-Zip's website (7-Zip is a program's name)
 	Get 7-Zip	Get 7-Zip
-#. button in the Options window
-	Get System	Get System
 #. text in the Add torrent window
 #. still going on; {n} = the seconds it has taken so far ("s" = seconds)
 #. {n} = a number (keep the braces as they are)
@@ -1794,10 +1770,6 @@
 #. link after the note that YouTube needs a JavaScript runtime: opens the help page that says how to install Node.js or Deno
 #. link in the browser's video menu, after the note that YouTube needs a JavaScript runtime: opens the help page that says how to install Node.js or Deno
 	How to install one	How to install one
-#. checkbox in the Options window
-	http	http
-#. checkbox in the Options window
-	https	https
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Hungary	Hungary
@@ -2143,9 +2115,6 @@
 	Login	Login
 #. text in the Add torrent window; button in the Download video window
 	Look up	Look up
-#. text in the Options window
-#. Options → Proxy / Socks → Manual, SOCKS: the proxy turns the sites' names into addresses (socks5h), so this computer's DNS never sees them
-	Look up site names through the proxy	Look up site names through the proxy
 #. tooltip (why a control is greyed) in the Download video window
 #. why Download Now is greyed: the page address was changed after the look-up
 	Look up the new address first	Look up the new address first
@@ -2216,8 +2185,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Malta	Malta
-#. text in the Options window
-	Manual proxy/socks configuration	Manual proxy/socks configuration
 #. text in the Add torrent window
 #. Torrent settings: the hover text of "Connect over uTP too (UDP)"
 	Many peers take only uTP. Without it, MDM can't reach them.	Many peers take only uTP. Without it, MDM can't reach them.
@@ -2518,8 +2485,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Netherlands	Netherlands
-#. text in the Options window
-	Network adapter:	Network adapter:
 #. text in errors.rs
 	network error	network error
 #. text in the Add torrent window
@@ -2575,9 +2540,6 @@
 	No accounts yet	No accounts yet
 #. text in a dialog box
 	No addresses yet	No addresses yet
-#. text in the Options window
-#. Options → Proxy / Socks: Test got no answer in time
-	No answer within 20 seconds.	No answer within 20 seconds.
 #. text in extension.rs
 #. a check of Test browser integration (Linux, macOS): MDM found no browser it can connect to (one installed as a Flatpak isn't found)
 	No browser MDM can connect to was found	No browser MDM can connect to was found
@@ -2639,11 +2601,6 @@
 #. text in the Add torrent window
 #. a magnet link's lookup, after 30 seconds without a peer
 	No peers yet. Few people may share this torrent, or a firewall, a VPN or the network may be blocking BitTorrent.	No peers yet. Few people may share this torrent, or a firewall, a VPN or the network may be blocking BitTorrent.
-#. text in requestedit.rs
-#. a download's Connection settings → Proxy: straight to the server, no proxy
-	No proxy	No proxy
-#. text in the Options window
-	No proxy/socks	No proxy/socks
 #. text in the Options window
 #. Site rules window: the title in the empty list of rules
 	No site rules yet	No site rules yet
@@ -2751,9 +2708,6 @@
 	October	October
 #. option (radio button) in the Options window
 	Off	Off
-#. tooltip (why a control is greyed) in the Add torrent window
-#. why "Connect over uTP too" is greyed in Torrent settings: the proxy is on
-	Off with the proxy: uTP goes over UDP, which a SOCKS5 proxy doesn't carry	Off with the proxy: uTP goes over UDP, which a SOCKS5 proxy doesn't carry
 #. text in the Add torrent window
 	Off: a finished torrent stops, like any download.	Off: a finished torrent stops, like any download.
 #. text in the Options window
@@ -2938,11 +2892,10 @@
 #. text in the Download video window
 #. label in Download video before the choice to download only a part of the video or sound (from one time to another)
 	Part	Part
-#. text in a dialog box; label in the Options window; text in the Options window; text in a download's Properties window
+#. text in a dialog box; text in the Options window; text in a download's Properties window
 	Password	Password
-#. text in the Options window; text in requestedit.rs
+#. text in the Options window
 #. Options → Add an account: label before the field for the password at the debrid service
-#. Site rule: label before the proxy's password, beside its user name
 	Password:	Password:
 #. text in the Add torrent window
 #. "Look up" is the button that reads the torrent: use its translation
@@ -2996,8 +2949,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Poland	Poland
-#. label in the Options window
-	Port	Port
 #. text in the Options window
 #. Options → Remote → Status: another program uses the port; {port} = its number
 	Port {port} is used by another program: choose another.	Port {port} is used by another program: choose another.
@@ -3038,25 +2989,8 @@
 	Programs made for aria2 (AriaNg, browser add-ons that send downloads to aria2, scripts) can send their downloads to MDM. Give them the address and the secret below.	Programs made for aria2 (AriaNg, browser add-ons that send downloads to aria2, scripts) can send their downloads to MDM. Give them the address and the secret below.
 #. text in a download's progress window
 	Property	Property
-#. text in the Options window
-#. Site rules: column title: the rule's proxy (empty: the one in Options → Proxy / Socks; "No proxy"; or its address)
-	Proxy	Proxy
-#. text in errors.rs; text in the Options window
-#. tab title
+#. text in errors.rs
 	Proxy / Socks	Proxy / Socks
-#. page title in the Options window
-	Proxy / socks configuration	Proxy / socks configuration
-#. text in the settings
-#. the proxy's password in the system's keychain (Credential Manager, the keyring): its name there, followed by the proxy's address
-	proxy server	proxy server
-#. label in the Options window
-	Proxy server address	Proxy server address
-#. text in requestedit.rs
-#. Site rule: label before the proxy's user name (its login), under the proxy's address
-	Proxy user:	Proxy user:
-#. text in requestedit.rs
-#. Site rule / a download's Connection settings: label before the proxy choice
-	Proxy:	Proxy:
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Puerto Rico	Puerto Rico
@@ -3355,9 +3289,6 @@
 	Service	Service
 #. text in the Options window
 	Service:	Service:
-#. tooltip (why a control is greyed) in the Add torrent window
-#. why "Use the proxy" is greyed in Torrent settings
-	Set a SOCKS5 proxy in Options → Proxy / Socks (Manual, Type SOCKS5) first	Set a SOCKS5 proxy in Options → Proxy / Socks (Manual, Type SOCKS5) first
 #. checkbox in the Options window
 	Set file creation date as provided by the server	Set file creation date as provided by the server
 #. button in extension.rs; button in the Options window
@@ -3739,14 +3670,8 @@
 #. a download's status (state it is in, not a command): stopped by the user
 	Stopped	Stopped
 #. message or event log entry in the main window
-#. event log entry: the download stopped to start again through the network adapter as it is now (a VPN reconnected, another adapter chosen)
-	Stopped: the network adapter changed; starting again	Stopped: the network adapter changed; starting again
-#. message or event log entry in the main window
 #. event log entry: a video or gallery download stopped to start again at the new speed limit (its helper program takes a limit only as it starts)
 	Stopped: the speed limit changed; starting again with it	Stopped: the speed limit changed; starting again with it
-#. message or event log entry in the main window
-#. event log entry: the download stopped because the chosen network adapter (a VPN's, usually) went away; {adapter} its name
-	Stopped: {adapter} is not connected; it goes on when it is back	Stopped: {adapter} is not connected; it goes on when it is back
 #. text in a download's progress window
 	Stops when the download finishes	Stops when the download finishes
 #. text in the Options window
@@ -3880,9 +3805,6 @@
 #. text in the Download video window
 #. in Download video, on macOS and Linux (no button: the system installs it)
 	The best qualities, MP3, Opus and FLAC need ffmpeg: install it with your system's package manager (or Homebrew).	The best qualities, MP3, Opus and FLAC need ffmpeg: install it with your system's package manager (or Homebrew).
-#. text in the settings
-#. an error: the browser's VPN or proxy extension logs in to its proxy itself, and MDM can't; Options → Proxy / Socks → Network adapter is where an adapter can be chosen
-	the browser's proxy (a VPN or proxy extension) asks for a login only that extension has: use the VPN's own app, or choose its network adapter in Options → Proxy / Socks	the browser's proxy (a VPN or proxy extension) asks for a login only that extension has: use the VPN's own app, or choose its network adapter in Options → Proxy / Socks
 #. text in extension.rs
 #. a check of Test browser integration: the browsers are pointed at a copy of MDM that was deleted (often one started from inside a zip); that copy's folder shows on the line under it
 	The browsers are set up for a copy that is gone:	The browsers are set up for a copy that is gone:
@@ -4055,7 +3977,7 @@
 #. text in a download's progress window
 #. reason shown on the Rename box when the entered name is too long for the download's folder (the system's limit, counting the temporary files saved beside the file while it downloads)
 	The name is too long for this folder	The name is too long for this folder
-#. text in errors.rs; text in torrent downloads
+#. text in errors.rs
 #. an error: the network adapter chosen in Options (a VPN's, usually) is off or gone; {adapter} its name
 	the network adapter {adapter} is not connected	the network adapter {adapter} is not connected
 #. text in requestedit.rs
@@ -4070,9 +3992,6 @@
 #. text in errors.rs
 #. why a download failed (#1102): the folder and file name together are longer than Windows allows ({limit} characters, 259), counting the temporary files saved beside the file while it downloads (their names are longer). {path} = the path
 	the path is too long for Windows: at most {limit} characters with the files saved while it downloads. Choose a shorter file name or folder ({path})	the path is too long for Windows: at most {limit} characters with the files saved while it downloads. Choose a shorter file name or folder ({path})
-#. text in requestedit.rs
-#. Site rule: the proxy's user name or password holds a control character (a line break, a tab)
-	The proxy's user name and password can't hold line breaks or tabs	The proxy's user name and password can't hold line breaks or tabs
 #. text in errors.rs
 #. error installing yt-dlp or ffmpeg; {what} = what its release lacks (a file name, or e.g. "LGPL Windows build")
 	the release has no {what}	the release has no {what}
@@ -4186,9 +4105,6 @@
 #. text in the Options window
 #. Options → Connection → DNS: the operating system's own DNS (the default)
 	The system's DNS	The system's DNS
-#. text in the Options window
-#. Options → Proxy / Socks: Test's server answered without saying the address it saw
-	The test page didn't say the address it saw.	The test page didn't say the address it saw.
 #. text in whereis.rs
 #. the tooltip of where a download's server is: how the time shown is measured
 	The time is a round trip, measured as this download's own connections opened.	The time is a round trip, measured as this download's own connections opened.
@@ -4353,9 +4269,6 @@
 #. error: a program chosen as yt-dlp or ffmpeg didn't answer as one; {name} = yt-dlp or ffmpeg
 #. {name} = a file name (keep the braces as they are)
 	this program isn't {name}	this program isn't {name}
-#. text in requestedit.rs
-#. a download's Connection settings → Proxy: the proxy typed in the box beside
-	This proxy:	This proxy:
 #. text in the Options window
 #. Options → General: shown when the chosen global shortcut is already registered by another program (#558)
 	This shortcut is already in use	This shortcut is already in use
@@ -4469,9 +4382,6 @@
 #. message or event log entry in the main window; window title in the Add torrent window
 	Torrent settings	Torrent settings
 #. text in torrent downloads
-#. an error: Torrent settings ask for the proxy, and Options → Proxy / Socks has no SOCKS5 one
-	Torrent settings say to use the proxy, but Proxy / Socks has no SOCKS5 proxy	Torrent settings say to use the proxy, but Proxy / Socks has no SOCKS5 proxy
-#. text in torrent downloads
 #. an error, with the reason
 #. {error} = an error message (keep the braces as they are)
 	torrents could not start: {error}	torrents could not start: {error}
@@ -4553,9 +4463,6 @@
 	Tuvalu	Tuvalu
 #. text in helpers.rs
 	Two free helpers make it work. Get them now, and saving a video is one click away when you find one.	Two free helpers make it work. Get them now, and saving a video is one click away when you find one.
-#. label in the Options window; text in the Options window
-#. Options → Proxy / Socks → Manual: label before the kind of proxy (HTTP, HTTPS, SOCKS5, SOCKS4)
-	Type	Type
 #. text in the Options window
 #. Site rule: OK with no site, or one with a space in it
 	Type a site, such as example.com or *.example.com	Type a site, such as example.com or *.example.com
@@ -4570,12 +4477,6 @@
 #. text in the settings
 #. Options → DNS over TLS: the server's name (as its certificate shows it) is missing
 	Type the name the server's certificate shows.	Type the name the server's certificate shows.
-#. text in requestedit.rs
-#. a download's Connection settings: the proxy typed isn't an address MDM takes; the examples stay as they are
-	Type the proxy as host:port, http://host:port or socks5://host:port	Type the proxy as host:port, http://host:port or socks5://host:port
-#. text in requestedit.rs
-#. Site rule: a password was typed for the proxy, but no user name
-	Type the proxy's user name too, or leave its password empty	Type the proxy's user name too, or leave its password empty
 #. text in the Download video window
 #. why Download Now is greyed in Download video: a Part box holds something that isn't a time
 	Type the times as 1:30 or 1:02:03	Type the times as 1:30 or 1:02:03
@@ -4670,12 +4571,8 @@
 	Use another program...	Use another program...
 #. text in a dialog box; checkbox in a dialog box
 	Use authorization	Use authorization
-#. text in the Options window
-	Use automatic configuration script	Use automatic configuration script
 #. text in torrent downloads
 	Use existing torrent files	Use existing torrent files
-#. checkbox in the Options window
-	Use FTP in PASV mode	Use FTP in PASV mode
 #. text in helpers.rs
 #. Video helpers: button: go back to the copy MDM downloads and checks itself
 	Use MDM's own copy	Use MDM's own copy
@@ -4687,16 +4584,8 @@
 #. checkbox in the Options window
 #. Options → Sites Logins: checkbox under Cookies for video sites: yt-dlp also reads the person's own yt-dlp config file
 	Use my yt-dlp config file	Use my yt-dlp config file
-#. text in the Options window
-#. \\n starts a new line: break lines where they fit the translation
-	Use proxy/socks from a browser's request if there are download errors /\nfor the downloads intercepted from the browser	Use proxy/socks from a browser's request if there are download errors /\nfor the downloads intercepted from the browser
 #. checkbox in a download's progress window
 	Use Speed Limiter	Use Speed Limiter
-#. text in the Options window
-	Use system settings	Use system settings
-#. checkbox in the Add torrent window
-#. Torrent settings: use the SOCKS5 proxy set in Options → Proxy / Socks
-	Use the proxy (Options → Proxy / Socks, SOCKS5)	Use the proxy (Options → Proxy / Socks, SOCKS5)
 #. button in the Options window
 #. button: sign in with the token typed in
 	Use the token	Use the token
@@ -4722,8 +4611,6 @@
 	User-Agent:	User-Agent:
 #. text in the Options window
 	User:	User:
-#. label in the Options window
-	UserName	UserName
 #. tooltip (why a control is greyed) in the Add torrent window
 #. why "Connect over uTP too" is greyed in Torrent settings: incoming connections are off
 	uTP uses the port for incoming connections: turn on Accept incoming connections	uTP uses the port for incoming connections: turn on Accept incoming connections
@@ -4882,9 +4769,6 @@
 	Windows' power options don't allow wake timers	Windows' power options don't allow wake timers
 #. message or event log entry in the main window
 	with Add URL	with Add URL
-#. text in the Add torrent window
-#. Torrent settings, under "Use the proxy"
-	With it, incoming connections, the DHT and local peers are off.	With it, incoming connections, the DHT and local peers are off.
 #. group box title in the Options window
 	Write dates and times	Write dates and times
 #. text in remote.rs
@@ -5000,11 +4884,7 @@
 #. \\n starts a new line: break lines where they fit the translation
 	ZIP, 7Z, RAR, TAR, GZ and XZ; a split archive (.part1.rar, .7z.001) once\nevery volume is in. A file there already is kept: the new one is numbered.	ZIP, 7Z, RAR, TAR, GZ and XZ; a split archive (.part1.rar, .7z.001) once\nevery volume is in. A file there already is kept: the new one is numbered.
 #. text in the Options window
-#. Options → Network adapter: an adapter with no address now (a VPN switched off, a cable out); {adapter} its name
 	{adapter} (not connected)	{adapter} (not connected)
-#. text in the Options window
-#. Options → Network adapter: the chosen adapter has no address now; nothing is sent until it's back; {adapter} its name
-	{adapter} is not connected: nothing is downloaded until it is back.	{adapter} is not connected: nothing is downloaded until it is back.
 #. text in the Checksum window
 #. {algorithm} = a checksum algorithm such as "SHA-256" (keep the braces as they are)
 	{algorithm} checksum	{algorithm} checksum

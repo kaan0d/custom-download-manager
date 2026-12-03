@@ -1,6 +1,6 @@
-//! Request settings (#1778): a User-Agent, request headers, a number of connections and a proxy,
-//! edited the same way for a site rule (Options → Connection → Site rules..., with "always the
-//! browser-like connection" and the proxy's login, #1960) and for one download (its Properties →
+//! Request settings (#1778): a User-Agent, request headers and a number of connections, edited
+//! the same way for a site rule (Options → Connection → Site rules..., with "always the
+//! browser-like connection") and for one download (its Properties →
 //! Connection...), and applied to the engine's request.
 
 use egui::{Pos2, Ui, vec2};
@@ -43,9 +43,6 @@ pub fn choose_agent(opts: &mut mdm_engine::Options, agent: String) {
     opts.own_agent = None;
 }
 
-/// A proxy's address as typed, with its scheme (shared with the site rules and the command line).
-pub use mdm_ipc::siterules::proxy_url;
-
 /// A download's own settings (`Item::own`) on top of what Options and the site rules gave it.
 pub fn apply_own(
     own: &OwnRequest,
@@ -61,40 +58,16 @@ pub fn apply_own(
     if let Some(n) = own.connections {
         opts.max_connections = n.clamp(1, limit);
     }
-    match own.proxy.as_deref() {
-        None => {}
-        Some("") => opts.proxy = mdm_engine::Proxy::None,
-        Some(typed) => {
-            if let Some(url) = proxy_url(typed) {
-                opts.proxy = mdm_engine::Proxy::Manual {
-                    url,
-                    login: None,
-                    http: true,
-                    https: true,
-                };
-            }
-        }
-    }
 }
 
 /// What the fields are for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum For {
-    /// A site rule: with "always the browser-like connection" and the proxy's login.
+    /// A site rule: with "always the browser-like connection".
     Rule,
     /// One download.
     Download,
 }
-
-/// The proxy choices of a site rule's or a download's settings, in the list's order.
-pub const PROXY_CHOICES: [&str; 3] = [
-    // i18n: a download's Connection settings → Proxy: the proxy set in Options → Proxy / Socks
-    crate::i18n::mark("As in Options"),
-    // i18n: a download's Connection settings → Proxy: straight to the server, no proxy
-    crate::i18n::mark("No proxy"),
-    // i18n: a download's Connection settings → Proxy: the proxy typed in the box beside
-    crate::i18n::mark("This proxy:"),
-];
 
 /// The fields as typed: a site rule's or a download's ([`For`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -105,12 +78,6 @@ pub struct RequestEdit {
     pub own_conns: bool,
     pub conns: String,
     pub browser_like: bool,
-    /// [`PROXY_CHOICES`]'s index.
-    pub proxy: usize,
-    pub proxy_addr: String,
-    /// A site rule's proxy login (#1960).
-    pub proxy_user: String,
-    pub proxy_pass: String,
     /// Why OK can't take them, shown under the fields.
     pub error: Option<String>,
 }
@@ -122,26 +89,11 @@ pub struct Edited {
     pub headers: Vec<(String, String)>,
     pub connections: Option<u32>,
     pub browser_like: bool,
-    /// As `OwnRequest::proxy` (and `SiteRule::proxy`).
-    pub proxy: Option<String>,
-    /// A site rule's proxy login: user ("" none), password; empty without a proxy of its own.
-    pub proxy_login: (String, String),
-}
-
-/// `proxy` as the choice and the address box show it: None "As in Options", "" "No proxy",
-/// else "This proxy:" and its address.
-fn proxy_choice(proxy: Option<&str>) -> (usize, String) {
-    match proxy {
-        None => (0, String::new()),
-        Some("") => (1, String::new()),
-        Some(addr) => (2, addr.to_owned()),
-    }
 }
 
 impl RequestEdit {
     /// A site rule's fields: its own settings and its number of connections (its exception).
     pub fn rule(rule: &siterules::SiteRule, connections: Option<u32>, default: u32) -> Self {
-        let (proxy, proxy_addr) = proxy_choice(rule.proxy.as_deref());
         RequestEdit {
             what: For::Rule,
             agent: rule.user_agent.clone(),
@@ -149,10 +101,6 @@ impl RequestEdit {
             own_conns: connections.is_some(),
             conns: connections.unwrap_or(default).to_string(),
             browser_like: rule.browser_like,
-            proxy,
-            proxy_addr,
-            proxy_user: rule.proxy_user.clone(),
-            proxy_pass: rule.proxy_pass.clone(),
             error: None,
         }
     }
@@ -160,7 +108,6 @@ impl RequestEdit {
     /// A download's fields, from its own settings; its connections box starts at what it gets
     /// now (`current`).
     pub fn download(own: &OwnRequest, current: u32) -> Self {
-        let (proxy, proxy_addr) = proxy_choice(own.proxy.as_deref());
         RequestEdit {
             what: For::Download,
             agent: own.user_agent.clone().unwrap_or_default(),
@@ -168,10 +115,6 @@ impl RequestEdit {
             own_conns: own.connections.is_some(),
             conns: own.connections.unwrap_or(current).to_string(),
             browser_like: false,
-            proxy,
-            proxy_addr,
-            proxy_user: String::new(),
-            proxy_pass: String::new(),
             error: None,
         }
     }
@@ -193,46 +136,6 @@ impl RequestEdit {
         } else {
             None
         };
-        let proxy = match self.proxy {
-            1 => Some(String::new()),
-            2 => match proxy_url(&self.proxy_addr) {
-                Some(_) => Some(self.proxy_addr.trim().to_owned()),
-                None => {
-                    return Err(crate::i18n::t(
-                        // i18n: a download's Connection settings: the proxy typed isn't an address MDM takes; the examples stay as they are
-                        "Type the proxy as host:port, http://host:port or socks5://host:port",
-                    )
-                    .to_owned());
-                }
-            },
-            _ => None,
-        };
-        // A login only goes with a proxy of the rule's own; a password alone is a mistake.
-        let proxy_login = if self.what == For::Rule && self.proxy == 2 {
-            let user = self.proxy_user.trim();
-            if user.is_empty() && !self.proxy_pass.is_empty() {
-                return Err(crate::i18n::t(
-                    // i18n: Site rule: a password was typed for the proxy, but no user name
-                    "Type the proxy's user name too, or leave its password empty",
-                )
-                .to_owned());
-            }
-            if user.chars().any(char::is_control) || self.proxy_pass.chars().any(char::is_control) {
-                return Err(crate::i18n::t(
-                    // i18n: Site rule: the proxy's user name or password holds a control character (a line break, a tab)
-                    "The proxy's user name and password can't hold line breaks or tabs",
-                )
-                .to_owned());
-            }
-            let pass = if user.is_empty() {
-                String::new()
-            } else {
-                self.proxy_pass.clone()
-            };
-            (user.to_owned(), pass)
-        } else {
-            (String::new(), String::new())
-        };
         let agent = self.agent.trim();
         if agent.chars().any(char::is_control) {
             return Err(header_error(&HeaderError::BadValue(0)));
@@ -242,14 +145,11 @@ impl RequestEdit {
             headers,
             connections,
             browser_like: self.what == For::Rule && self.browser_like,
-            proxy,
-            proxy_login,
         })
     }
 
     /// The fields from English y `y0` down, in a window of English width `w`: User-Agent,
-    /// headers, connections, the browser-like connection (a rule), the proxy, then its login (a
-    /// rule). Returns the English y under the last one. `enabled` false shows them read
+    /// headers, connections, then the browser-like connection (a rule). Returns the English y under the last one. `enabled` false shows them read
     /// only (a running download). `limit`: the most connections Options allows.
     pub fn fields(
         &mut self,
@@ -266,30 +166,14 @@ impl RequestEdit {
         } else {
             LIGHT_DISABLED()
         };
-        let labels = [
-            // i18n: Site rule / a download's Connection settings: label before the User-Agent box (the name the browser or program gives itself to sites)
-            crate::i18n::mark("User-Agent:"),
-            // i18n: Site rule / a download's Connection settings: label before the proxy choice
-            crate::i18n::mark("Proxy:"),
-            // i18n: Site rule: label before the proxy's user name (its login), under the proxy's address
-            crate::i18n::mark("Proxy user:"),
-        ];
-        // A download's window has no login row.
-        let shown = if self.what == For::Rule { 3 } else { 2 };
-        let col = labels[..shown]
-            .iter()
-            .map(|l| 14.0 + winui::text_width(&p, crate::i18n::t(l)).ceil() + 8.0)
-            .fold(100.0_f32, f32::max)
+        // i18n: Site rule / a download's Connection settings: label before the User-Agent box (the name the browser or program gives itself to sites)
+        let agent_label = crate::i18n::t("User-Agent:");
+        let col = (14.0 + winui::text_width(&p, agent_label).ceil() + 8.0)
+            .max(100.0)
             .min(w * 0.45);
         let right = w - 14.0;
         let mut y = y0;
-        winui::text_right(
-            &p,
-            o.x + col - 8.0,
-            o.y + y + 15.0,
-            crate::i18n::t(labels[0]),
-            ink,
-        );
+        winui::text_right(&p, o.x + col - 8.0, o.y + y + 15.0, agent_label, ink);
         let agent = winui::edit_light(
             ui,
             r(o, col, y, right - col, 23.0),
@@ -297,7 +181,7 @@ impl RequestEdit {
             enabled,
             false,
         );
-        winui::name(&agent, crate::i18n::t(labels[0]));
+        winui::name(&agent, agent_label);
         if agent.changed() {
             self.error = None;
         }
@@ -380,87 +264,6 @@ impl RequestEdit {
             );
             y += 26.0;
         }
-        winui::text_right(
-            &p,
-            o.x + col - 8.0,
-            o.y + y + 15.0,
-            crate::i18n::t(labels[1]),
-            ink,
-        );
-        let names: Vec<&str> = PROXY_CHOICES.iter().map(|c| crate::i18n::t(c)).collect();
-        let combo_w = names
-            .iter()
-            .map(|n| winui::text_width(&p, n).ceil() + 36.0)
-            .fold(120.0_f32, f32::max)
-            .min((right - col) * 0.55);
-        let combo = winui::combo_light(
-            ui,
-            r(o, col, y + 1.0, combo_w, 21.0),
-            &names,
-            self.proxy,
-            enabled,
-            &format!("request-proxy-{}", y0 as i32),
-        );
-        if let Some(i) = combo {
-            self.proxy = i;
-            self.error = None;
-        }
-        let addr_x = col + combo_w + 8.0;
-        let own_proxy = enabled && self.proxy == 2;
-        let addr = winui::edit_light(
-            ui,
-            r(o, addr_x, y, right - addr_x, 23.0),
-            &mut self.proxy_addr,
-            own_proxy,
-            false,
-        );
-        winui::name(&addr, crate::i18n::t(PROXY_CHOICES[2]));
-        if addr.changed() {
-            self.error = None;
-        }
-        y += 31.0;
-        if self.what == For::Rule {
-            // The proxy's login (#1960): kept with MDM's other secrets.
-            let user_label = crate::i18n::t(labels[2]);
-            let user_ink = if own_proxy {
-                LIGHT_TEXT()
-            } else {
-                LIGHT_DISABLED()
-            };
-            winui::text_right(&p, o.x + col - 8.0, o.y + y + 15.0, user_label, user_ink);
-            // i18n: Site rule: label before the proxy's password, beside its user name
-            let pass_label = crate::i18n::t("Password:");
-            let pass_w = winui::text_width(&p, pass_label).ceil();
-            let half = ((right - col) - 8.0 - pass_w - 8.0) / 2.0;
-            let user = winui::edit_light(
-                ui,
-                r(o, col, y, half, 23.0),
-                &mut self.proxy_user,
-                own_proxy,
-                false,
-            );
-            winui::name(&user, user_label);
-            let pass_x = col + half + 8.0;
-            winui::text_right(
-                &p,
-                o.x + pass_x + pass_w,
-                o.y + y + 15.0,
-                pass_label,
-                user_ink,
-            );
-            let field_x = pass_x + pass_w + 8.0;
-            let pass = winui::password_light(
-                ui,
-                r(o, field_x, y, right - field_x, 23.0),
-                &mut self.proxy_pass,
-                own_proxy,
-            );
-            winui::name(&pass, pass_label);
-            if user.changed() || pass.changed() {
-                self.error = None;
-            }
-            y += 31.0;
-        }
         if let Some(e) = &self.error {
             winui::fit(
                 ui,
@@ -527,7 +330,6 @@ mod tests {
                 ("X-Own".into(), "1".into()),
                 ("Range".into(), "bytes=0-".into()),
             ],
-            proxy: Some("127.0.0.1:3128".into()),
             connections: Some(500),
         };
         let mut headers = HeaderMap::new();
@@ -555,21 +357,6 @@ mod tests {
         );
         assert_eq!(opts.own_agent, None);
         assert_eq!(opts.max_connections, 32, "never beyond the limit");
-        assert_eq!(
-            opts.proxy,
-            mdm_engine::Proxy::Manual {
-                url: "http://127.0.0.1:3128".into(),
-                login: None,
-                http: true,
-                https: true,
-            }
-        );
-        let direct = OwnRequest {
-            proxy: Some(String::new()),
-            ..OwnRequest::default()
-        };
-        apply_own(&direct, &mut headers, &mut opts, 32);
-        assert_eq!(opts.proxy, mdm_engine::Proxy::None);
     }
 
     #[test]
@@ -577,14 +364,12 @@ mod tests {
         let own = OwnRequest {
             user_agent: Some("Mine/1".into()),
             headers: vec![("X-A".into(), "1".into())],
-            proxy: Some("socks5://127.0.0.1:1080".into()),
             connections: Some(4),
         };
         let edit = RequestEdit::download(&own, 8);
         let read = edit.read(32).unwrap();
         assert_eq!(read.user_agent, own.user_agent);
         assert_eq!(read.headers, own.headers);
-        assert_eq!(read.proxy, own.proxy);
         assert_eq!(read.connections, own.connections);
         assert!(!read.browser_like);
         let mut bad = edit.clone();
@@ -594,9 +379,6 @@ mod tests {
         bad.conns = "33".into();
         assert!(bad.read(32).is_err());
         assert!(bad.read(128).is_ok());
-        let mut bad = edit;
-        bad.proxy_addr = "nothing here".into();
-        assert!(bad.read(32).is_err());
         let rule = mdm_ipc::siterules::SiteRule {
             site: "*.example.test".into(),
             browser_like: true,
@@ -606,50 +388,5 @@ mod tests {
         let read = edit.read(32).unwrap();
         assert!(read.browser_like);
         assert_eq!(read.connections, None, "unticked: the default");
-        assert_eq!(read.proxy, None, "As in Options");
-        assert_eq!(read.proxy_login, (String::new(), String::new()));
-    }
-
-    /// #1960: a rule's proxy and its login read back; "No proxy" is "", and a login without a
-    /// proxy of the rule's own isn't kept.
-    #[test]
-    fn a_rules_proxy_reads_back_with_its_login() {
-        let rule = mdm_ipc::siterules::SiteRule {
-            site: "*.example.test".into(),
-            proxy: Some("socks5://127.0.0.1:1080".into()),
-            proxy_user: "ann".into(),
-            proxy_pass: "s3cret".into(),
-            ..Default::default()
-        };
-        let edit = RequestEdit::rule(&rule, None, 8);
-        assert_eq!(
-            (edit.proxy, edit.proxy_addr.as_str()),
-            (2, "socks5://127.0.0.1:1080")
-        );
-        let read = edit.read(32).unwrap();
-        assert_eq!(read.proxy, rule.proxy);
-        assert_eq!(read.proxy_login, ("ann".into(), "s3cret".into()));
-        let mut direct = edit.clone();
-        direct.proxy = 1;
-        let read = direct.read(32).unwrap();
-        assert_eq!(read.proxy.as_deref(), Some(""));
-        assert_eq!(read.proxy_login, (String::new(), String::new()));
-        let mut options = edit.clone();
-        options.proxy = 0;
-        assert_eq!(options.read(32).unwrap().proxy, None);
-        let mut no_user = edit.clone();
-        no_user.proxy_user = " ".into();
-        assert!(no_user.read(32).is_err(), "a password alone");
-        no_user.proxy_pass.clear();
-        assert_eq!(
-            no_user.read(32).unwrap().proxy_login,
-            (String::new(), String::new())
-        );
-        let mut bad = edit.clone();
-        bad.proxy_addr = "ftp://127.0.0.1:21".into();
-        assert!(bad.read(32).is_err());
-        let mut tab = edit;
-        tab.proxy_pass = "a\tb".into();
-        assert!(tab.read(32).is_err());
     }
 }

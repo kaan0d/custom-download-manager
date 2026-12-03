@@ -134,10 +134,7 @@ impl TorrentFiles {
             &format!("torrent-files-{}", self.id),
             // i18n: title of the separate window listing a torrent's files
             "Torrent files",
-            [
-                548.0,
-                430.0 + 0.0,
-            ],
+            [548.0, 430.0 + 0.0],
             false,
             LIGHT_BG(),
             |ui, o| {
@@ -339,7 +336,6 @@ impl TorrentFiles {
             Outcome::Done(()) => Outcome::Done(None),
         }
     }
-
 }
 
 fn read_snapshot(

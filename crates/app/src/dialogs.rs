@@ -1376,7 +1376,6 @@ impl AddUrl {
             },
         )
     }
-
 }
 
 /// Where Add URL's parts are, from its client's top left: the desktop's window (IDM's, client
@@ -2429,18 +2428,15 @@ impl FileInfo {
                         )[..] else {
                             unreachable!("three buttons")
                         };
-                        [later_at, start_at, cancel_at]
-                            .map(|(x, w)| r(o, x, 206.0 + dy, w, 21.0))
+                        [later_at, start_at, cancel_at].map(|(x, w)| r(o, x, 206.0 + dy, w, 21.0))
                     }
                 };
                 let later =
                     winui::button(ui, later_rc, "Download Later", later_kind, false, Some(9));
-                let later =
-                    winui::why_disabled(later, blocked.is_some(), blocked.unwrap_or(""));
+                let later = winui::why_disabled(later, blocked.is_some(), blocked.unwrap_or(""));
                 let start =
                     winui::button(ui, start_rc, "Start Download", start_kind, true, Some(0));
-                let start =
-                    winui::why_disabled(start, blocked.is_some(), blocked.unwrap_or(""));
+                let start = winui::why_disabled(start, blocked.is_some(), blocked.unwrap_or(""));
                 let cancel =
                     winui::button(ui, cancel_rc, "Cancel", ButtonKind::Normal, false, Some(0));
 
@@ -2471,8 +2467,7 @@ impl FileInfo {
                 } else {
                     lay.size.x
                 };
-                let size_at =
-                    winui::text(&p, o.x + size_x, o.y + lay.size.y, &size, winui::TEXT());
+                let size_at = winui::text(&p, o.x + size_x, o.y + lay.size.y, &size, winui::TEXT());
                 // Why the address didn't answer (not found, sign-in needed…): on hover, copyable.
                 if let Some(reason) = reason {
                     winui::copyable(ui, size_at, own("file-info-error"), &reason, true);
@@ -2678,7 +2673,6 @@ impl FileInfo {
         let dest = self.dest();
         dest.file_name().is_some() && !mdm_engine::naming::path_fits(&dest)
     }
-
 }
 
 /// A label's place: its baseline at `y`, ending at `x` (the desktop's, right-aligned before
@@ -5414,10 +5408,7 @@ impl Confirm {
             ctx,
             &key,
             self.title,
-            [
-                400.0,
-                96.0 + extra + 0.0,
-            ],
+            [400.0, 96.0 + extra + 0.0],
             false,
             winui::BG(),
             |ui, o| {
@@ -5434,7 +5425,8 @@ impl Confirm {
                 grow_to(ui.ctx(), &key, lines, 3);
                 let o = o + vec2(0.0, extra);
                 // A phone: the two big across the page.
-                let (yes_at, no_at) = (r(o, 234.0, 64.0, 73.0, 21.0), r(o, 316.0, 64.0, 73.0, 21.0));
+                let (yes_at, no_at) =
+                    (r(o, 234.0, 64.0, 73.0, 21.0), r(o, 316.0, 64.0, 73.0, 21.0));
                 let yes =
                     winui::button(ui, yes_at, "Yes", ButtonKind::Default, false, None).clicked();
                 let no = winui::button(ui, no_at, "No", ButtonKind::Normal, false, None).clicked();
@@ -5606,10 +5598,7 @@ impl ExistingFiles {
             ctx,
             "existing-files",
             "Files already there",
-            [
-                460.0,
-                206.0 + 0.0,
-            ],
+            [460.0, 206.0 + 0.0],
             false,
             winui::BG(),
             |ui, o| {
@@ -5671,7 +5660,10 @@ impl ExistingFiles {
                     18.0,
                 );
                 // A phone: the two big across the page.
-                let (yes_at, no_at) = (r(o, 294.0, 172.0, 73.0, 21.0), r(o, 376.0, 172.0, 73.0, 21.0));
+                let (yes_at, no_at) = (
+                    r(o, 294.0, 172.0, 73.0, 21.0),
+                    r(o, 376.0, 172.0, 73.0, 21.0),
+                );
                 let yes =
                     winui::button(ui, yes_at, "Yes", ButtonKind::Normal, false, None).clicked();
                 // No is the default: a file the user didn't mean to give up stays as it is.
@@ -5931,7 +5923,6 @@ fn made_without_asking(folder: &Path) -> Option<Result<(), String>> {
     })
 }
 
-
 /// The desktop's: every missing folder is asked about.
 fn mdm_own_folder(_: &Path) -> bool {
     false
@@ -5986,26 +5977,19 @@ pub fn ensure_replace_asked<T>(
 // cut; its answers as rows or full-width buttons a finger hits), the same answer handed back.
 // Back, a tap above it or dragging it down is the window's Cancel / No / Close.
 
-impl ConfirmDelete {
-}
+impl ConfirmDelete {}
 
-impl Duplicate {
-}
+impl Duplicate {}
 
-impl ExistingFiles {
-}
+impl ExistingFiles {}
 
-impl CreateFolder {
-}
+impl CreateFolder {}
 
-impl LimitNotice {
-}
+impl LimitNotice {}
 
-impl Complete {
-}
+impl Complete {}
 
-impl GroupDone {
-}
+impl GroupDone {}
 
 #[cfg(test)]
 mod tests {

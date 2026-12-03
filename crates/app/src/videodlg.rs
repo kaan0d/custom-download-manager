@@ -169,7 +169,6 @@ pub struct VideoDialog {
     auto_name: String,
 }
 
-
 /// How much lower than before Part (#1662) the rows under Subtitles are: its two lines.
 const PART_ROWS: f32 = 52.0;
 
@@ -726,11 +725,7 @@ impl VideoDialog {
             self.confirmed = Some(now);
             ctx.request_repaint();
         }
-        let height = 422.0
-            + PART_ROWS
-            + self.split_row()
-            + self.sound_row()
-            + COVER_ROW;
+        let height = 422.0 + PART_ROWS + self.split_row() + self.sound_row() + COVER_ROW;
         let out = window(
             ctx,
             "video-page",
@@ -938,9 +933,7 @@ impl VideoDialog {
             let name = tool.name();
             // What failed and what to do (#816): wrapped in the empty list below. A phone has
             // no Options or Helpers window: what failed, and to try again (its button).
-            *out.lock().unwrap() = Some(res.map_err(|e| {
-                crate::errors::tools_and_advice(&e, name)
-            }));
+            *out.lock().unwrap() = Some(res.map_err(|e| crate::errors::tools_and_advice(&e, name)));
             ctx.request_repaint();
         });
         self.install = Some((tool, slot));
@@ -960,8 +953,7 @@ impl VideoDialog {
         );
         // Look up is as wide as its label in this language (#172); the address ends 8 px before.
         let (look_x, look_w) =
-            winui::buttons_to_right(&p, WIDTH - 11.0, 8.0, &[("Look up", 90.0)], 160.0)
-                [0];
+            winui::buttons_to_right(&p, WIDTH - 11.0, 8.0, &[("Look up", 90.0)], 160.0)[0];
         let edit = winui::edit(
             ui,
             r(o, 11.0, 28.0, look_x - 8.0 - 11.0, 21.0),
@@ -1179,14 +1171,8 @@ impl VideoDialog {
                 o.y + 86.0,
                 Some(crate::icons::Mark::Fail),
             );
-            let (rect, cut) = winui::text_fit(
-                &p,
-                x,
-                o.y + 86.0,
-                e,
-                winui::ERROR(),
-                o.x + (WIDTH - 11.0),
-            );
+            let (rect, cut) =
+                winui::text_fit(&p, x, o.y + 86.0, e, winui::ERROR(), o.x + (WIDTH - 11.0));
             if cut {
                 winui::full_on_hover(ui, rect, "video-error", e);
             }
@@ -1532,9 +1518,7 @@ impl VideoDialog {
     }
 }
 
-
 impl VideoDialog {
-
     /// What the status line offers to install (yt-dlp, Node.js for YouTube, ffmpeg), its
     /// button's label (empty: no button, the system installs it) and its words.
     fn offer(
@@ -1607,7 +1591,6 @@ impl VideoDialog {
     fn runtime_note(&self) -> bool {
         self.error.is_none() && self.video.as_ref().is_some_and(|(v, _)| v.needs_js_runtime)
     }
-
 }
 
 impl VideoDialog {
@@ -2543,8 +2526,8 @@ pub(crate) fn lookup_error(
         // i18n: the Download video window: the page's video is copy-protected
         "This video is protected (DRM): no tool can save it."
     } else if lower.contains("unsupported url")
-        // A phone: the page sent yt-dlp to the site's sign-in page (its address says so), which
-        // has no video: it is the sign-in that is missing (MDM's browser signs in, videophone.rs).
+    // A phone: the page sent yt-dlp to the site's sign-in page (its address says so), which
+    // has no video: it is the sign-in that is missing (MDM's browser signs in, videophone.rs).
     {
         // i18n: the Download video window: yt-dlp found no video on the page
         "No video found on this page. Play the video, then use the Download video button over it."

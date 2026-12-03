@@ -71,10 +71,7 @@ impl ChecksumDialog {
             ctx,
             &id,
             "Verify checksum",
-            [
-                430.0,
-                118.0 + extra + 0.0,
-            ],
+            [430.0, 118.0 + extra + 0.0],
             false,
             LIGHT_BG(),
             |ui, o| {

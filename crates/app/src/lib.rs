@@ -42,9 +42,7 @@ mod list;
 mod lookwatch;
 mod model;
 mod native;
-mod netwatch;
 mod options;
-mod pacfetch;
 mod palette;
 mod playlistdlg;
 mod preview;
@@ -69,6 +67,7 @@ mod settings;
 mod version;
 // The offer of Mesa's software renderer (#476): Windows only, where WARP draws without a card;
 // Linux and macOS have their own software OpenGL.
+mod restart;
 mod setup;
 mod sitewait;
 #[cfg(windows)]
@@ -84,9 +83,7 @@ mod torrentdlg;
 mod torrentfiles;
 mod torrents;
 mod tray;
-mod wrapped;
 mod traypanel;
-mod restart;
 #[cfg(unix)]
 mod unix;
 mod videodlg;
@@ -98,6 +95,7 @@ mod whereis;
 #[cfg(windows)]
 mod win32;
 mod winui;
+mod wrapped;
 #[cfg(any(target_os = "linux", test))]
 mod xdgicons;
 mod zippreview;
@@ -203,7 +201,6 @@ fn system_clipboard_text() -> clipboard::Read {
         }
     }
 }
-
 
 /// A number that changes whenever the clipboard does, so the watch for copied links
 /// (clipboard.rs) reads it only then: Windows' sequence number. None where the system keeps none

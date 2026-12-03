@@ -61,10 +61,6 @@ pub struct OwnRequest {
     /// Headers added to its requests (name, value), above the site rules' of the same name.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub headers: Vec<(String, String)>,
-    /// Its proxy: "" none (direct), else an address (`http://host:port`, `socks5://…`). None:
-    /// Options → Proxy / Socks.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub proxy: Option<String>,
     /// Its number of connections instead of the site's exception or Options' default.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub connections: Option<u32>,
@@ -607,7 +603,6 @@ impl Stage {
 }
 
 impl Job {
-
     /// The engine's view, or one made from yt-dlp's progress (one segment, no connections).
     pub fn snapshot(&self) -> mdm_engine::Snapshot {
         match self {
@@ -1039,7 +1034,6 @@ impl PrivateMark {
 }
 
 impl Item {
-
     /// The folder the download is saved in, as the list's **Save To** column and the preview
     /// pane's **Save To:** show it: the folder that holds its file (or a torrent's or a
     /// gallery's own folder).
