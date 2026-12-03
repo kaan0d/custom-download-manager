@@ -607,19 +607,6 @@ impl Stage {
 }
 
 impl Job {
-    /// What it does now ([`Stage`]): a video's stage from yt-dlp's progress; any other download
-    /// downloads.
-    pub fn stage(&self) -> Stage {
-        match self {
-            Job::Video { job, .. } => match job.progress().stage() {
-                mdm_tools::video::Stage::GettingVideo => Stage::GettingVideo,
-                mdm_tools::video::Stage::Downloading => Stage::Downloading,
-                mdm_tools::video::Stage::Merging => Stage::Merging,
-                mdm_tools::video::Stage::Finishing => Stage::Finishing,
-            },
-            _ => Stage::Downloading,
-        }
-    }
 
     /// The engine's view, or one made from yt-dlp's progress (one segment, no connections).
     pub fn snapshot(&self) -> mdm_engine::Snapshot {
@@ -1052,11 +1039,6 @@ impl PrivateMark {
 }
 
 impl Item {
-    /// What it does now while it runs ([`Stage`], #2201); None while it doesn't run. The phone's
-    /// rows name it (`phone::stage_of`).
-    pub fn stage(&self) -> Option<Stage> {
-        self.live.as_ref().map(|l| l.dl.stage())
-    }
 
     /// The folder the download is saved in, as the list's **Save To** column and the preview
     /// pane's **Save To:** show it: the folder that holds its file (or a torrent's or a
@@ -2149,26 +2131,6 @@ pub fn size3(b: u64) -> String {
         Measure::Mb => format!("{:.3} MB", v / (k * k)),     // not translated: English path
         Measure::Kb | Measure::Bytes => format!("{:.3} KB", v / k), // not translated: English path
     }
-}
-
-/// A speed as the phone writes it everywhere (rows, the card, notifications): `487 KB/s`,
-/// `1.4 MB/s`, no decimals under a megabyte and one above, in the interface language's digits
-/// and unit words ("/sec" shortened to "/s" where the words have it).
-pub fn phone_speed(bps: f64) -> String {
-    let bps = if bps > 0.0 { bps } else { 0.0 };
-    let mb = shown(bps, 1024.0, 0) >= 1024.0;
-    let text = if !english() {
-        if mb {
-            unit(bps / (1024.0 * 1024.0), 1, "{n} MB/sec")
-        } else {
-            unit(bps / 1024.0, 0, "{n} KB/sec")
-        }
-    } else if mb {
-        format!("{:.1} MB/sec", bps / (1024.0 * 1024.0)) // not translated: English path
-    } else {
-        format!("{:.0} KB/sec", bps / 1024.0) // not translated: English path
-    };
-    text.replace("/sec", "/s")
 }
 
 /// `11.623 MB/sec`, `512.000 KB/sec` (IDM's progress dialog uses three decimals). No speed

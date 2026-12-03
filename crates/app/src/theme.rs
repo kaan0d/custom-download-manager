@@ -298,20 +298,10 @@ pub fn update(dark_mode_support: bool, always_dark: bool, ctx: &egui::Context) -
     #[cfg(target_os = "linux")]
     let system_dark = crate::unix::desktop_dark(ctx)
         .unwrap_or_else(|| ctx.system_theme() == Some(egui::Theme::Dark));
-    // Android: the phone's own light or dark theme (its night mode), as the activity's
-    // configuration says it.
-    #[cfg(target_os = "android")]
-    let system_dark = crate::android::system_dark()
-        .unwrap_or_else(|| ctx.system_theme() == Some(egui::Theme::Dark));
-    #[cfg(not(any(windows, target_os = "linux", target_os = "android")))]
+    #[cfg(not(any(windows, target_os = "linux")))]
     let system_dark = ctx.system_theme() == Some(egui::Theme::Dark);
     let want = wanted(dark_mode_support, always_dark, system_dark);
-    let changed = DARK.swap(want, Ordering::Relaxed) != want;
-    #[cfg(target_os = "android")]
-    if changed {
-        tracing::info!("dark mode: {want} (the phone's: {system_dark})");
-    }
-    changed
+    DARK.swap(want, Ordering::Relaxed) != want
 }
 
 /// Did the desktop say its look changed since the last call, or the theme files? The watchers
@@ -328,15 +318,7 @@ pub fn system_changed() -> bool {
         let now = crate::unix::desktop_generation();
         (SEEN.swap(now, Ordering::Relaxed) != now) | watched
     }
-    // Android: the activity's configuration changed (the phone's dark theme switched on or
-    // off among others).
-    #[cfg(target_os = "android")]
-    {
-        static SEEN: AtomicU64 = AtomicU64::new(0);
-        let now = crate::android::config_generation();
-        (SEEN.swap(now, Ordering::Relaxed) != now) | watched
-    }
-    #[cfg(not(any(target_os = "linux", target_os = "android")))]
+    #[cfg(not(target_os = "linux"))]
     watched
 }
 
@@ -499,10 +481,7 @@ const SCRIPT_FONTS: &[(&str, &[&str], &[&str])] = &[
 /// Linux: fontconfig names the font for each language (`fc-match :lang=…`), whatever the
 /// distribution installs; these are the languages whose script needs one, as fontconfig names
 /// them (one per script is enough for the picker's list of all languages).
-#[cfg(any(
-    not(any(windows, target_os = "macos")),
-    all(test, feature = "android-core")
-))]
+#[cfg(not(any(windows, target_os = "macos")))]
 const SCRIPT_LANGS: &[(&str, &str)] = &[
     ("ar", "ar"),
     ("fa", "fa"),
@@ -545,10 +524,7 @@ const SYMBOL_FONTS: &[&str] = &["seguisym.ttf"];
 const SYMBOL_FONTS: &[&str] = &["Apple Symbols.ttf", "ZapfDingbats.ttf"];
 /// Linux: the font fontconfig picks for those marks (glyph_tests lists every one the windows
 /// draw; a new one goes here too).
-#[cfg(any(
-    not(any(windows, target_os = "macos")),
-    all(test, feature = "android-core")
-))]
+#[cfg(not(any(windows, target_os = "macos")))]
 const SYMBOL_PATTERN: &str = ":charset=2024 2192 21a9 21e7 2318 2325 2326 2714 2716";
 
 /// The symbol fonts, in fallback order ([`SYMBOL_FONTS`], [`SYMBOL_PATTERN`]).
@@ -563,8 +539,6 @@ fn symbol_fonts() -> Vec<egui::FontData> {
         .map(|(_, bytes)| font_data(bytes))
         .into_iter()
         .collect();
-    #[cfg(target_os = "android")]
-    return android_font(SYMBOL_PATTERN).into_iter().collect();
 }
 
 /// Whether egui can draw with `bytes`' face `index`: a TrueType or OpenType font, or a face of a
@@ -1267,8 +1241,6 @@ pub(crate) fn cjk_font_files_for(c: char, code: &str) -> Vec<&'static str> {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 struct FallbackFile {
     path: std::path::PathBuf,
-    #[cfg(target_os = "android")]
-    index: u32,
 }
 
 /// Windows and macOS: the first file of the character's list (in the fonts folder `dir`, in the
@@ -1300,10 +1272,7 @@ fn fallback_font(
         if !read {
             return Err(Later);
         }
-        #[cfg(not(target_os = "android"))]
         let data = read_font(&file.path).map(font_data);
-        #[cfg(target_os = "android")]
-        let data = android_font_data(&file.path, file.index);
         let data = data.map(|data| {
             let data = data.tweak(on_demand_tweak());
             tracing::info!(
@@ -1421,124 +1390,10 @@ fn fc_match(pattern: &str) -> std::process::Command {
     command
 }
 
-/// Android's answer to [`fc_lookup`]'s `:charset=` pattern: the faces that have the character
-/// in the system's own fallback order
-/// (fonts.xml, `android::font_families`).
-#[cfg(target_os = "android")]
-fn fc_lookup(pattern: &str) -> Vec<FallbackFile> {
-    let Some(c) = pattern
-        .strip_prefix(":charset=")
-        .and_then(|hex| u32::from_str_radix(hex, 16).ok())
-        .and_then(char::from_u32)
-    else {
-        return Vec::new();
-    };
-    let text = c.to_string();
-    crate::android::font_families()
-        .iter()
-        .filter(|f| {
-            android_font_data(&f.file, f.index)
-                .is_some_and(|data| covers(data.bytes(), data.index, &text))
-        })
-        .map(|f| FallbackFile {
-            path: f.file.clone(),
-            index: f.index,
-        })
-        .collect()
-}
 
-#[cfg(any(target_os = "android", all(test, feature = "android-core")))]
-fn android_font_data(path: &std::path::Path, index: u32) -> Option<egui::FontData> {
-    use std::collections::HashMap;
-    use std::sync::{Arc, Mutex, Weak};
-    // Language families can point to different faces of the same large TTC.
-    static FILES: Mutex<Option<HashMap<std::path::PathBuf, Weak<Vec<u8>>>>> = Mutex::new(None);
-    let known = FILES
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .as_ref()
-        .and_then(|files| files.get(path))
-        .and_then(Weak::upgrade);
-    let bytes = match known {
-        Some(bytes) => bytes,
-        None => {
-            let read = Arc::new(std::fs::read(path).ok()?);
-            let mut files = FILES.lock().unwrap_or_else(|e| e.into_inner());
-            let cached = files
-                .get_or_insert_with(HashMap::new)
-                .entry(path.to_owned())
-                .or_default();
-            if let Some(bytes) = cached.upgrade() {
-                bytes
-            } else {
-                *cached = Arc::downgrade(&read);
-                read
-            }
-        }
-    };
-    loadable_font(&bytes, index).then(|| egui::FontData::from_blob(bytes, index))
-}
 
-#[cfg(any(target_os = "android", all(test, feature = "android-core")))]
-fn android_candidates<'a>(
-    families: &'a [crate::android::FontFamily],
-    pattern: &str,
-) -> Vec<&'a crate::android::FontFamily> {
-    let tags = pattern
-        .strip_prefix(":lang=")
-        .map(android_langs)
-        .unwrap_or_default();
-    families
-        .iter()
-        .filter(|family| match pattern {
-            "sans-serif" => family.name.as_deref() == Some("sans-serif"),
-            SYMBOL_PATTERN => family.langs.iter().any(|lang| lang == "und-Zsym"),
-            _ => family
-                .langs
-                .iter()
-                .any(|lang| tags.contains(&lang.as_str())),
-        })
-        .collect()
-}
 
-#[cfg(target_os = "android")]
-fn android_font(pattern: &str) -> Option<egui::FontData> {
-    android_candidates(crate::android::font_families(), pattern)
-        .into_iter()
-        .find_map(|family| android_font_data(&family.file, family.index))
-}
 
-/// The languages Android's fonts.xml names a script's families by, for fontconfig's language
-/// `fc` ([`SCRIPT_LANGS`]).
-#[cfg(any(target_os = "android", all(test, feature = "android-core")))]
-fn android_langs(fc: &str) -> &'static [&'static str] {
-    match fc {
-        "ar" | "fa" | "ur" | "ug" => &["und-Arab"],
-        "he" => &["und-Hebr"],
-        "hy" => &["und-Armn"],
-        "ka" => &["und-Geor", "und-Geok"],
-        "am" => &["und-Ethi"],
-        "chr" => &["und-Cher"],
-        "km" => &["und-Khmr"],
-        "lo" => &["und-Laoo"],
-        "th" => &["und-Thai"],
-        "ja" => &["ja", "ja-Jpan"],
-        "ko" => &["ko", "ko-Kore"],
-        "zh-cn" => &["zh-Hans"],
-        "zh-tw" => &["zh-Hant", "zh-Bopo"],
-        "hi" | "mr" | "ne" | "kok" => &["und-Deva"],
-        "as" | "bn" => &["und-Beng"],
-        "gu" => &["und-Gujr"],
-        "pa" => &["und-Guru"],
-        "or" => &["und-Orya"],
-        "ta" => &["und-Taml"],
-        "te" => &["und-Telu"],
-        "kn" => &["und-Knda"],
-        "ml" => &["und-Mlym"],
-        "si" => &["und-Sinh"],
-        _ => &[],
-    }
-}
 
 /// The font files in `fc-match`'s answer ([`fc_match`]), in its order, each once.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
@@ -1807,11 +1662,7 @@ fn colour_emoji_files() -> Vec<std::path::PathBuf> {
 #[cfg(not(any(windows, target_os = "macos")))]
 fn colour_emoji_files() -> Vec<std::path::PathBuf> {
     // Android's look-up reads a character alone.
-    let pattern = if cfg!(target_os = "android") {
-        ":charset=1f600"
-    } else {
-        ":charset=1f600:color=true"
-    };
+    let pattern = ":charset=1f600:color=true";
     // The emoji fonts are single-face files: the path alone names them.
     fc_lookup(pattern).into_iter().map(|f| f.path).collect()
 }
@@ -2124,8 +1975,6 @@ fn system_ui_font() -> Option<egui::FontData> {
         .find_map(|f| read_font(&font_dir().join(f)).map(font_data));
     #[cfg(target_os = "linux")]
     return fc_font("sans-serif").map(|(_, bytes)| font_data(bytes));
-    #[cfg(target_os = "android")]
-    return android_font("sans-serif");
 }
 
 /// The script fonts for `code` (every language's with `all`), in fallback order.
@@ -2134,44 +1983,14 @@ fn script_fonts(code: &str, all: bool) -> Vec<(String, egui::FontData)> {
     let fonts = script_fonts_in(&font_dir(), code, all);
     #[cfg(target_os = "linux")]
     let fonts = script_fonts_in(std::path::Path::new(""), code, all);
-    #[cfg(not(target_os = "android"))]
-    return fonts
+    fonts
         .into_iter()
         .map(|(key, bytes)| (key, font_data(bytes)))
-        .collect();
-    #[cfg(target_os = "android")]
-    return android_script_fonts(crate::android::font_families(), code, all);
-}
-
-#[cfg(any(target_os = "android", all(test, feature = "android-core")))]
-fn android_script_fonts(
-    families: &[crate::android::FontFamily],
-    code: &str,
-    all: bool,
-) -> Vec<(String, egui::FontData)> {
-    let mut loaded = std::collections::HashSet::new();
-    SCRIPT_LANGS
-        .iter()
-        .filter(|(ours, _)| *ours == code)
-        .chain(SCRIPT_LANGS.iter().filter(|(ours, _)| all && *ours != code))
-        .filter_map(|(_, fc)| {
-            let (family, data) = android_candidates(families, &format!(":lang={fc}"))
-                .into_iter()
-                .find_map(|family| {
-                    android_font_data(&family.file, family.index).map(|data| (family, data))
-                })?;
-            loaded.insert((&family.file, family.index)).then(|| {
-                (
-                    format!("android:{}#{}", family.file.display(), family.index),
-                    data,
-                )
-            })
-        })
         .collect()
 }
 
+
 /// [`script_fonts`] from the fonts folder `dir` (Windows and macOS; Linux asks fontconfig).
-#[cfg(not(target_os = "android"))]
 fn script_fonts_in(dir: &std::path::Path, code: &str, all: bool) -> Vec<(String, Vec<u8>)> {
     #[cfg(any(windows, target_os = "macos"))]
     {
@@ -2274,10 +2093,6 @@ pub fn prepare_fonts() {
     #[cfg(target_os = "linux")]
     let _ = std::thread::Builder::new().name("fonts".into()).spawn(|| {
         fc_files();
-    });
-    #[cfg(target_os = "android")]
-    let _ = std::thread::Builder::new().name("fonts".into()).spawn(|| {
-        crate::android::font_families();
     });
 }
 
@@ -2651,11 +2466,6 @@ pub fn apply_theme(ctx: &egui::Context) {
     ctx.set_visuals_of(egui::Theme::Light, visuals(Visuals::light(), &theme.light));
     let margin = |v: f32| v.round().clamp(0.0, 127.0) as i8;
     ctx.all_styles_mut(|s| {
-        // A finger is wider than a pointer: on Android a touch near a control (a desktop
-        // window's small button, check box or field, on a phone's page) still reaches it.
-        if cfg!(target_os = "android") {
-            s.interaction.interact_radius = 12.0;
-        }
         s.spacing.tooltip_width = m.tooltip_width;
         s.spacing.menu_margin = egui::Margin {
             left: margin(m.tooltip_margin_x),
@@ -3075,44 +2885,6 @@ mod font_file_tests {
         out
     }
 
-    #[cfg(feature = "android-core")]
-    mod android {
-        use super::{collection, real_ttf};
-        use crate::theme::{android_font_data, android_script_fonts};
-
-        #[test]
-        fn script_fonts_keep_regional_faces_from_one_collection() {
-            let dir = tempfile::tempdir().unwrap();
-            let path = dir.path().join("NotoSansCJK.ttc");
-            let hack = real_ttf("Hack");
-            std::fs::write(
-                &path,
-                collection(&[hack.clone(), real_ttf("Ubuntu-Light"), hack]),
-            )
-            .unwrap();
-            let families = crate::android::parse_fonts_xml(
-                r#"<familyset>
-                <family lang="ja"><font>NotoSansCJK.ttc</font></family>
-                <family lang="ko"><font index="1">NotoSansCJK.ttc</font></family>
-                <family lang="zh-Hans"><font index="2">NotoSansCJK.ttc</font></family>
-            </familyset>"#,
-                dir.path(),
-            );
-
-            let selected = android_script_fonts(&families, "zh-hans", false);
-            assert_eq!(selected.len(), 1);
-            assert_eq!(selected[0].1.index, 2);
-
-            let all = android_script_fonts(&families, "zh-hans", true);
-            let indices: Vec<_> = all.iter().map(|(_, data)| data.index).collect();
-            assert_eq!(indices, [2, 0, 1]);
-            assert!(
-                all.iter()
-                    .all(|(_, data)| std::ptr::eq(data.bytes(), selected[0].1.bytes()))
-            );
-            assert!(android_font_data(&path, 3).is_none());
-        }
-    }
 
     /// `font` made into another face of its family: its weight (OS/2 usWeightClass), italic or
     /// upright (fsSelection), and, given one, the subfamily its name table says.

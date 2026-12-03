@@ -813,11 +813,6 @@ const REGISTER_LIMIT: std::time::Duration = std::time::Duration::from_secs(20);
 /// copied to the data folder with the AppImage's path beside it (`app-path`: the host starts
 /// that when MDM isn't running), and registered from there (#253).
 pub fn register_browsers() {
-    // Android: a phone's browsers take no add-on's native messaging host; links come to MDM
-    // through Share and Open with instead (the Android app's manifest).
-    if cfg!(target_os = "android") {
-        return;
-    }
     let started = std::thread::Builder::new()
         .name("register-browsers".into())
         .spawn(|| register_browsers_now(REGISTER_LIMIT, "--repair"));
@@ -1232,15 +1227,6 @@ const SHOW_ITEMS_LIMIT: std::time::Duration = std::time::Duration::from_secs(5);
 /// at the limit by crate::launch (zbus's blocking calls have no time limit of their own, and a
 /// connection to the session bus would be made for this one call).
 pub fn show_in_folder(path: &Path) {
-    // Android has no folder view to give a file to: its Downloads, where MDM's folder is.
-    #[cfg(target_os = "android")]
-    {
-        if let Err(e) = crate::android::open_with_system("folder", &path.to_string_lossy()) {
-            tracing::warn!("show in folder: {e}");
-        }
-        return;
-    }
-    #[cfg_attr(target_os = "android", allow(unreachable_code))]
     let dir = path.parent().map(Path::to_path_buf);
     if !path.exists() {
         if let Some(dir) = dir.filter(|d| d.is_dir()) {
@@ -5334,10 +5320,6 @@ pub fn rename_no_replace(from: &Path, to: &Path) -> std::io::Result<()> {
                 return Err(err);
             }
         }
-        // Android: the fallback alone (its app sandbox's system call filter isn't relied on for
-        // renameat2).
-        #[cfg(target_os = "android")]
-        let _ = (from_c, to_c);
 
         fallback_rename_no_replace(from, to)
     }
@@ -6644,12 +6626,6 @@ mod startup_tests {
 // keyring leaves the secrets in the owner-only settings. macOS: the login keychain's generic
 // passwords (SecItemAdd / SecItemCopyMatching, through security-framework).
 
-// Android: the keystore, exact alarms and wake locks, which the Android app holds (android.rs).
-#[cfg(target_os = "android")]
-pub use crate::android::{
-    default_browser, file_icon, keep_awake, keychain_delete, keychain_list, keychain_probe,
-    keychain_read, keychain_write, thumbnail, wake_at,
-};
 
 #[cfg(target_os = "linux")]
 pub use secret_service::{
@@ -6976,11 +6952,6 @@ pub fn wake_support() -> crate::wake::Support {
     #[cfg(target_os = "macos")]
     {
         crate::wake::Support::MacAdmin
-    }
-    // Android: an exact alarm starts the app, once the Android app is there to set it.
-    #[cfg(target_os = "android")]
-    {
-        crate::android::wake_support()
     }
 }
 

@@ -147,9 +147,6 @@ pub struct PlaylistView {
     confirm: Option<(Confirm, bool)>,
 }
 
-// The phone's rows for a playlist (Download video's page, videophone.rs).
-#[path = "playlistphone.rs"]
-mod phone;
 
 impl PlaylistView {
     pub fn start(

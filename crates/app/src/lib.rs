@@ -46,7 +46,6 @@ mod netwatch;
 mod options;
 mod pacfetch;
 mod palette;
-mod phonekit;
 mod playlistdlg;
 mod preview;
 mod progress;
@@ -84,26 +83,10 @@ mod torrent_rename;
 mod torrentdlg;
 mod torrentfiles;
 mod torrents;
-#[cfg(not(target_os = "android"))]
 mod tray;
 mod wrapped;
-// Android has no notification-area icon: the app's ongoing notification stands for it there.
-#[cfg(target_os = "android")]
-#[path = "tray/none.rs"]
-mod tray;
 mod traypanel;
-// Android's platform calls (re-exported by unix.rs), also built here for their tests.
-#[cfg(any(target_os = "android", feature = "android-core"))]
-#[cfg_attr(not(target_os = "android"), allow(dead_code))]
-pub mod android;
-// The phone's browser (Android), what its screens ask of the app; built here for its tests.
-#[cfg(any(target_os = "android", feature = "android-core"))]
-#[cfg_attr(not(target_os = "android"), allow(dead_code))]
-pub mod phonebrowser;
 mod restart;
-// Download video's sign-in through the phone's browser (its cookies for one site, for yt-dlp).
-#[cfg_attr(not(target_os = "android"), allow(dead_code))]
-mod signin;
 #[cfg(unix)]
 mod unix;
 mod videodlg;
@@ -206,7 +189,6 @@ pub fn clipboard_text() -> clipboard::Read {
 /// other error is a read that failed now (another program has the clipboard open, the system
 /// refused) and says nothing of what it holds (#1157). On X11, arboard answers an owner that
 /// doesn't answer in time as having no text: the two can't be told apart there.
-#[cfg(not(target_os = "android"))]
 fn system_clipboard_text() -> clipboard::Read {
     let got = arboard::Clipboard::new().and_then(|mut c| c.get_text());
     match got {
@@ -222,12 +204,6 @@ fn system_clipboard_text() -> clipboard::Read {
     }
 }
 
-/// Android: arboard has no clipboard there; only the app in front may read it, through Java
-/// (the Android app's part, android.rs `Host::clipboard`).
-#[cfg(target_os = "android")]
-fn system_clipboard_text() -> clipboard::Read {
-    android::clipboard_read()
-}
 
 /// A number that changes whenever the clipboard does, so the watch for copied links
 /// (clipboard.rs) reads it only then: Windows' sequence number. None where the system keeps none
@@ -243,13 +219,9 @@ pub fn clipboard_changes() -> Option<u64> {
     }
     #[cfg(windows)]
     return Some(u64::from(win32::clipboard_sequence()));
-    // Android: one its clipboard's listener counts (each read there shows the person a notice,
-    // so the watch must not read once a second).
-    #[cfg(target_os = "android")]
-    return android::clipboard_changes();
     // Linux and macOS: no such number without the clipboard's own protocol (X11's XFixes,
     // macOS's changeCount): the watch reads the text each time, off the window's thread.
-    #[cfg(not(any(windows, target_os = "android")))]
+    #[cfg(not(windows))]
     None
 }
 
@@ -285,13 +257,6 @@ fn read_clipboard(off: bool, read: impl FnOnce() -> clipboard::Read) -> clipboar
 /// Put `text` on the clipboard (egui hands it to the system after the frame). An off-screen
 /// run leaves the clipboard alone and logs what it would have copied, for a check to read.
 pub fn copy_text(ctx: &egui::Context, text: String) {
-    // Android: egui's copy goes nowhere there; the Android app's clipboard takes it.
-    #[cfg(target_os = "android")]
-    {
-        let _ = ctx;
-        let _ = set_clipboard(&text);
-    }
-    #[cfg(not(target_os = "android"))]
     if let Some(text) = write_clipboard(offscreen(), text) {
         ctx.copy_text(text);
     }
@@ -301,15 +266,11 @@ pub fn copy_text(ctx: &egui::Context, text: String) {
 /// and true).
 pub fn set_clipboard(text: &str) -> bool {
     match write_clipboard(offscreen(), text.to_owned()) {
-        #[cfg(not(target_os = "android"))]
         Some(text) => clipboard_lock().is_some_and(|_lock| {
             arboard::Clipboard::new()
                 .and_then(|mut c| c.set_text(text))
                 .is_ok()
         }),
-        // Android: arboard has no clipboard there (the Android app's part, through Java).
-        #[cfg(target_os = "android")]
-        Some(text) => android::clipboard_write(&text),
         None => true,
     }
 }
@@ -655,19 +616,7 @@ fn app() -> eframe::Result {
         .filter(|_| scale::test_zoom().is_none() && !offscreen())
         .filter(|[x, y, w, h]| *w >= 600 && *h >= 300 && on_a_screen(x + 40, y + 10));
     let size = saved.map_or([930.0 * z, 470.0 * z], |[_, _, w, h]| [w as f32, h as f32]);
-    // MDM_PHONE=1 (phone.rs): a phone's screen (a Pixel's 412 × 892 points), to look at the
-    // phone's layout on a desktop; MDM_PHONE=360, a phone that many points wide.
-    let phone_var = std::env::var("MDM_PHONE").ok();
-    let phone = phone_var.is_some();
-    let phone_w = phone_var
-        .and_then(|v| v.parse::<f32>().ok())
-        .filter(|w| (320.0..600.0).contains(w))
-        .unwrap_or(412.0);
-    let (size, min) = if phone {
-        ([phone_w * z, 892.0 * z], [320.0 * z, 480.0 * z])
-    } else {
-        (size, [600.0 * z, 300.0 * z])
-    };
+    let min = [600.0 * z, 300.0 * z];
     let mut viewport = quiet(
         window_builder()
             .with_title(MAIN_TITLE)
@@ -718,11 +667,6 @@ fn app() -> eframe::Result {
         #[cfg(target_os = "linux")]
         unix::set_main_window(cc);
         scale::start(&cc.egui_ctx, z);
-        // The phone's layout looked at on a desktop (MDM_PHONE): its dialogs in the window, as
-        // Android has them (one window), not windows of their own.
-        if phone {
-            cc.egui_ctx.set_embed_viewports(true);
-        }
         let _ = window.set(cc.egui_ctx.clone());
         clipboard::wake(&cc.egui_ctx);
         renderer::test_slow_start();

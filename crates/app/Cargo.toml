@@ -18,9 +18,6 @@ default = ["browser-connection"]
 # Built from BoringSSL's C sources: tools/dev/check-cross.ps1, which can't cross-compile those,
 # checks the workspace without it.
 browser-connection = ["mdm-engine/browser-connection"]
-# The Android platform calls (src/android.rs) on this system too, for their tests:
-# `cargo test -p mdm-app --features android-core --lib android`.
-android-core = []
 # The Android app's Google Play edition (edition.rs): no YouTube, no yt-dlp, no self-updating.
 # Its Gradle build turns it on for the `play` flavor; every other build is the full edition.
 play = []
@@ -79,9 +76,7 @@ regex = "1.13.1"
 # The preview pane's thumbnails on Linux (#1368): the freedesktop cache names them by their
 # file's address's MD5 (preview.rs); the engine's checksums already build it.
 md-5.workspace = true
-
-# The system clipboard: on Android only the app in front may read it, through Java (lib.rs).
-[target.'cfg(not(target_os = "android"))'.dependencies]
+# The system clipboard.
 arboard.workspace = true
 
 [target.'cfg(windows)'.dependencies]
@@ -104,8 +99,8 @@ windows = { version = "0.62", default-features = false, features = ["std", "Win3
 windows-collections = { version = "0.3.2", default-features = false, features = ["std"] }
 windows-future = { version = "0.3.2", default-features = false, features = ["std"] }
 
-# The notification-area icon and its menu (tray.rs); Android has none (tray/none.rs).
-[target.'cfg(not(any(target_os = "linux", target_os = "android")))'.dependencies]
+# The notification-area icon and its menu (tray.rs).
+[target.'cfg(not(target_os = "linux"))'.dependencies]
 tray-icon = "0.26.1"
 # Windows and macOS: the system's font for a script MDM's font lists don't name (theme.rs,
 # #1125). Linux asks fontconfig for any script already (`fc-match :charset=`).
@@ -159,11 +154,6 @@ egui-wgpu = { version = "0.37.0", default-features = false, features = ["macos-w
 # Sign-in secrets in the login keychain (unix.rs, #44); already in the tree through rustls's
 # platform verifier.
 security-framework = "3.7.0"
-
-# The phone's Download video sheet shows the video's thumbnail (videodlg.rs): the sites' JPEG
-# and WebP pictures decoded; both decoders already in the tree for Linux's preview pane.
-[target.'cfg(target_os = "android")'.dependencies]
-image = { workspace = true, features = ["jpeg", "webp"] }
 
 # Crash reports on Linux and macOS: thread and process ids, signals (unix.rs).
 [target.'cfg(unix)'.dependencies]
