@@ -1,14 +1,14 @@
-//! Keeping MDM's own helpers up to date (#1544): yt-dlp, gallery-dl, ffmpeg and Node.js (#1570), the copies
-//! MDM downloaded and checked itself. Sites change all the time, and a newer yt-dlp (or
-//! gallery-dl) is usually what fixes a page that stopped working.
+//! Keeping MDM's own helpers up to date (#1544): yt-dlp, ffmpeg and Node.js (#1570), the copies
+//! MDM downloaded and checked itself. Sites change all the time, and a newer yt-dlp is usually
+//! what fixes a page that stopped working.
 //!
-//! - **When:** a check a few seconds after MDM starts, then again while it runs: yt-dlp and
-//!   gallery-dl at most every 6 hours, Node.js once a day, ffmpeg once a week (about 7 MB, and
+//! - **When:** a check a few seconds after MDM starts, then again while it runs: yt-dlp at most
+//!   every 6 hours, Node.js once a day, ffmpeg once a week (about 7 MB, and
 //!   only when MDM's signed list of the builds it checked names a newer one). When the next check is due is kept in
 //!   `<tools>/updates.json`, so starting MDM many times asks GitHub nothing more. A check that
 //!   failed is tried again an hour later; it is logged, never shown as an error.
 //! - **How:** each tool's own install (`install_latest` and the like): the release's checksum list
-//!   checked against its publisher's key (yt-dlp, gallery-dl, Node.js), or MDM's own signed list
+//!   checked against its publisher's key (yt-dlp, Node.js), or MDM's own signed list
 //!   of the builds it checked (ffmpeg), the program against it, never an older version, installed beside the current one in
 //!   its version's folder.
 //! - **The switch** to the new version happens only while no download, look-up or other run of MDM
@@ -19,7 +19,7 @@
 //!   are removed at the switch.
 //! - **Only MDM's own copies:** a program the person chose (`chosen`) or the system's (`system`)
 //!   is theirs to update.
-//! - **Self-heal:** a video or gallery that fails with words that usually mean the helper is out of
+//! - **Self-heal:** a video that fails with words that usually mean the helper is out of
 //!   date ([`outdated`]) has MDM look for a newer one at once ([`heal`]), the app then trying that
 //!   download again once with it.
 
@@ -38,7 +38,6 @@ use crate::{Error, Installed, newer};
 pub enum Tool {
     YtDlp,
     Ffmpeg,
-    GalleryDl,
     /// The JavaScript runtime MDM installs for YouTube (#1570): it takes the place of the Deno
     /// earlier versions installed (`check_with`, `jsruntime::retire_deno`).
     Node,
@@ -51,14 +50,13 @@ pub const RETRY_AFTER_FAILURE: i64 = 3600;
 pub const HEAL_EVERY: i64 = 600;
 
 impl Tool {
-    pub const ALL: [Tool; 4] = [Tool::YtDlp, Tool::Ffmpeg, Tool::GalleryDl, Tool::Node];
+    pub const ALL: [Tool; 3] = [Tool::YtDlp, Tool::Ffmpeg, Tool::Node];
 
     /// Its name, which is also its folder's in the tools folder.
     pub fn name(self) -> &'static str {
         match self {
             Tool::YtDlp => "yt-dlp",
             Tool::Ffmpeg => "ffmpeg",
-            Tool::GalleryDl => "gallery-dl",
             Tool::Node => "node",
         }
     }
@@ -71,7 +69,7 @@ impl Tool {
     /// The shortest time between two automatic checks, in seconds.
     pub fn every(self) -> i64 {
         match self {
-            Tool::YtDlp | Tool::GalleryDl => 6 * 3600,
+            Tool::YtDlp => 6 * 3600,
             Tool::Node => 24 * 3600,
             Tool::Ffmpeg => 7 * 24 * 3600,
         }
@@ -89,7 +87,6 @@ impl Tool {
         let h = match self {
             Tool::YtDlp => Helper::YtDlp,
             Tool::Ffmpeg => Helper::Ffmpeg,
-            Tool::GalleryDl => Helper::GalleryDl,
             // A runtime the person chose: MDM's own Node.js isn't used, nor updated.
             Tool::Node => {
                 return crate::jsruntime::chosen(dir).map(|r| Installed {
@@ -98,10 +95,7 @@ impl Tool {
                 });
             }
         };
-        crate::chosen::chosen(dir, h).filter(|c| {
-            // A gallery-dl too old for MDM is passed over (#236): MDM's own is used.
-            !(self == Tool::GalleryDl && crate::gallery::too_old(&c.version))
-        })
+        crate::chosen::chosen(dir, h)
     }
 }
 
@@ -734,7 +728,6 @@ fn install_of(tool: Tool) -> Install {
     match tool {
         Tool::YtDlp => |d, n, p, f| Box::pin(crate::install_with(d, n, p, f)),
         Tool::Ffmpeg => |d, n, p, f| Box::pin(crate::ffmpeg::install_with(d, n, p, f)),
-        Tool::GalleryDl => |d, n, p, f| Box::pin(crate::gallery::install_with(d, n, p, f)),
         Tool::Node => |d, n, p, f| Box::pin(crate::node::install_with(d, n, p, f)),
     }
 }
@@ -991,9 +984,6 @@ pub async fn heal(
 ///   `No video formats found`, and `The following content is not available on this app` (what an
 ///   old release is told: `tests/fixtures/ytdlp-refusals/outdated-client.stderr`).
 ///
-/// gallery-dl's: `An unexpected error occurred: … report this issue` (an extractor that broke),
-/// `Failed to parse JSON data`, `Unsupported URL`, `No suitable extractor`.
-///
 /// Never a network failure (a timeout, a server's 5xx) nor a refusal a newer version can't help
 /// (a private, age-restricted or members-only video, a missing file).
 pub fn outdated(tool: Tool, message: &str) -> bool {
@@ -1031,13 +1021,6 @@ pub fn outdated(tool: Tool, message: &str) -> bool {
                 "not available in your country",
             ])
         }
-        Tool::GalleryDl => any(&[
-            "an unexpected error occurred",
-            "report this issue",
-            "failed to parse json data",
-            "unsupported url",
-            "no suitable extractor",
-        ]),
         Tool::Ffmpeg | Tool::Node => false,
     }
 }
@@ -1222,7 +1205,7 @@ mod tests {
     async fn a_failed_check_is_tried_again_later() {
         let dir = tempfile::tempdir().unwrap();
         let d = dir.path();
-        fake_current(d, Tool::GalleryDl, "1.30.0");
+        fake_current(d, Tool::YtDlp, "1.30.0");
         fn failing<'a>(
             _: &'a Path,
             _: &'a mdm_engine::Options,
@@ -1235,15 +1218,15 @@ mod tests {
         let net = crate::net(mdm_engine::Proxy::None);
         let t0 = 2_000_000_000;
         assert!(
-            check_with(d, Tool::GalleryDl, &net, Why::Auto, t0, failing)
+            check_with(d, Tool::YtDlp, &net, Why::Auto, t0, failing)
                 .await
                 .is_err()
         );
-        let t = read(d).of(Tool::GalleryDl);
+        let t = read(d).of(Tool::YtDlp);
         assert_eq!(t.next, Some(t0 + RETRY_AFTER_FAILURE));
         assert!(t.failed.unwrap().contains("the release"));
         assert_eq!(
-            check_with(d, Tool::GalleryDl, &net, Why::Auto, t0 + 60, failing)
+            check_with(d, Tool::YtDlp, &net, Why::Auto, t0 + 60, failing)
                 .await
                 .unwrap(),
             Checked::NotDue
@@ -1296,16 +1279,16 @@ mod tests {
         {
             Box::pin(async move {
                 // Under way: the window sees its progress, and another install waits its turn.
-                let shown = checking(d, Tool::GalleryDl).expect("under way");
+                let shown = checking(d, Tool::YtDlp).expect("under way");
                 assert!(std::ptr::eq(shown.as_ref(), p.unwrap()));
                 assert!(matches!(
-                    install_own_with(d, Tool::GalleryDl, n, 0, installs).await,
+                    install_own_with(d, Tool::YtDlp, n, 0, installs).await,
                     Err(Error::Busy(_))
                 ));
-                let root = Tool::GalleryDl.root(d);
-                let exe = root.join("1.31.2").join("gallery-dl");
+                let root = Tool::YtDlp.root(d);
+                let exe = root.join("1.31.2").join("yt-dlp");
                 std::fs::create_dir_all(exe.parent().unwrap()).unwrap();
-                std::fs::write(&exe, b"gallery-dl").unwrap();
+                std::fs::write(&exe, b"yt-dlp").unwrap();
                 let settled = settle(
                     &root,
                     Installed {
@@ -1321,31 +1304,28 @@ mod tests {
         }
         let net = crate::net(mdm_engine::Proxy::None);
         let t0 = 2_000_000_000;
-        assert_eq!(own(d, Tool::GalleryDl), None);
+        assert_eq!(own(d, Tool::YtDlp), None);
         // Nothing of MDM's own: an update check has nothing to update.
         assert_eq!(
-            check_with(d, Tool::GalleryDl, &net, Why::Asked, t0, installs)
+            check_with(d, Tool::YtDlp, &net, Why::Asked, t0, installs)
                 .await
                 .unwrap(),
             Checked::NotOurs
         );
-        let got = install_own_with(d, Tool::GalleryDl, &net, t0, installs)
+        let got = install_own_with(d, Tool::YtDlp, &net, t0, installs)
             .await
             .unwrap();
         assert_eq!(got.version, "1.31.2");
-        assert_eq!(own(d, Tool::GalleryDl).unwrap(), got);
-        assert!(
-            checking(d, Tool::GalleryDl).is_none(),
-            "no longer under way"
-        );
-        let t = read(d).of(Tool::GalleryDl);
+        assert_eq!(own(d, Tool::YtDlp).unwrap(), got);
+        assert!(checking(d, Tool::YtDlp).is_none(), "no longer under way");
+        let t = read(d).of(Tool::YtDlp);
         assert_eq!(t.latest.as_deref(), Some("1.31.2"));
         assert_eq!(t.checked, Some(t0));
-        assert_eq!(t.next, Some(t0 + Tool::GalleryDl.every()));
+        assert_eq!(t.next, Some(t0 + Tool::YtDlp.every()));
         assert_eq!(t.updated, None, "a first install is no update");
         // Automatic updates cover it from now on.
         assert_eq!(
-            check_with(d, Tool::GalleryDl, &net, Why::Auto, t0 + 60, installs)
+            check_with(d, Tool::YtDlp, &net, Why::Auto, t0 + 60, installs)
                 .await
                 .unwrap(),
             Checked::NotDue
@@ -1353,10 +1333,10 @@ mod tests {
         assert!(matches!(
             check_with(
                 d,
-                Tool::GalleryDl,
+                Tool::YtDlp,
                 &net,
                 Why::Auto,
-                t0 + Tool::GalleryDl.every(),
+                t0 + Tool::YtDlp.every(),
                 installs
             )
             .await
@@ -1366,12 +1346,12 @@ mod tests {
         // The person's own program: theirs, nothing installed.
         let other = tempfile::tempdir().unwrap();
         let o = other.path();
-        let mine = o.join("my-gallery-dl");
+        let mine = o.join("my-yt-dlp");
         std::fs::write(&mine, b"x").unwrap();
         std::fs::write(
             o.join("programs.json"),
             serde_json::to_vec(&serde_json::json!({
-                "gallery-dl": {"version": "1.31.0", "exe": mine}
+                "yt-dlp": {"version": "1.31.0", "exe": mine}
             }))
             .unwrap(),
         )
@@ -1385,11 +1365,11 @@ mod tests {
         {
             panic!("nothing to install")
         }
-        let theirs = install_own_with(o, Tool::GalleryDl, &net, t0, never)
+        let theirs = install_own_with(o, Tool::YtDlp, &net, t0, never)
             .await
             .unwrap();
         assert_eq!(theirs.exe, mine);
-        assert!(!Tool::GalleryDl.root(o).exists());
+        assert!(!Tool::YtDlp.root(o).exists());
     }
 
     /// A first install that fails leaves nothing behind but the failure, said once: no
@@ -1726,7 +1706,7 @@ mod tests {
         assert!(!newer("8.1.20261120", "9.0.20261113"), "an older line");
     }
 
-    /// The words of failures as yt-dlp and gallery-dl write them (their sources, and runs saved in
+    /// The words of failures as yt-dlp writes them (their sources, and runs saved in
     /// tests/fixtures/ytdlp-refusals): which mean "look for a newer version".
     #[test]
     fn failures_that_mean_out_of_date() {
@@ -1751,17 +1731,9 @@ mod tests {
             fixture("api-403.stderr"),
             fixture("stream-403.stderr"),
             fixture("outdated-client.stderr"),
-            "gallery-dl failed: [twitter][error] An unexpected error occurred: KeyError - 'legacy'. Please run gallery-dl again with the --verbose flag, copy its output and report this issue on https://github.com/mikf/gallery-dl/issues .".to_owned(),
-            "gallery-dl failed: [deviantart][error] Failed to parse JSON data:  JSONDecodeError: Expecting value: line 1 column 1 (char 0)".to_owned(),
-            "gallery-dl failed: [gallery-dl][error] Unsupported URL 'https://example.org/gallery/1'".to_owned(),
         ];
         for m in &yes {
-            let tool = if m.starts_with("gallery-dl") {
-                Tool::GalleryDl
-            } else {
-                Tool::YtDlp
-            };
-            assert!(outdated(tool, m), "{m}");
+            assert!(outdated(Tool::YtDlp, m), "{m}");
         }
         let no = [
             fixture("private.stderr"),
@@ -1772,14 +1744,9 @@ mod tests {
             "yt-dlp failed: unable to download video data: HTTP Error 503: Service Unavailable".to_owned(),
             "yt-dlp failed: [generic] x: This video is not available from your location due to geo restriction".to_owned(),
             "yt-dlp failed: [Errno 28] No space left on device".to_owned(),
-            "gallery-dl failed: [pixiv][error] AuthRequired: 'refresh-token' needed to access 'ugoira'".to_owned(),
-            "gallery-dl failed: [flickr][error] NotFoundError: Requested photo could not be found".to_owned(),
         ];
         for m in &no {
-            assert!(
-                !outdated(Tool::YtDlp, m) && !outdated(Tool::GalleryDl, m),
-                "{m}"
-            );
+            assert!(!outdated(Tool::YtDlp, m), "{m}");
         }
         assert!(!outdated(Tool::Ffmpeg, &yes[0]));
     }

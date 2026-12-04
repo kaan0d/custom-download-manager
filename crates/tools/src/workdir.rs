@@ -9,7 +9,7 @@
 //! 13] Permission denied: 'C:\\Program Files\\Mister Download Manager\\tmp….tmp'".
 //!
 //! The folder is the person's temporary folder when a file can be made in it, else a `work`
-//! folder in MDM's data folder (said once in the log): Python, yt-dlp's and gallery-dl's
+//! folder in MDM's data folder (said once in the log): Python, yt-dlp's
 //! language, falls back to the working folder when TEMP can't be written, and so would have
 //! landed in the install folder again. MDM's own files for the helpers (a page's cookies, a
 //! looked-up page) go in the same folder ([`temp_dir`]).
@@ -91,7 +91,7 @@ pub fn folders() -> &'static Folders {
         let chosen = choose(&std::env::temp_dir(), mdm_ipc::data_dir().as_deref());
         match (&chosen.dir, &chosen.replaced) {
             (Some(dir), Some(user)) => tracing::warn!(
-                "helpers: the temporary folder {} can't be written; yt-dlp, gallery-dl and \
+                "helpers: the temporary folder {} can't be written; yt-dlp and \
                  ffmpeg use {} instead",
                 user.display(),
                 dir.display()

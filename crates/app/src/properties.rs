@@ -85,13 +85,10 @@ impl Properties {
     }
 
     /// A download whose own request settings can be changed here: a file MDM's engine
-    /// downloads (not a video's or gallery's helper, a torrent or a service's transfer), not
+    /// downloads (not a video's helper, a torrent or a service's transfer), not
     /// finished. While it runs they show, greyed: they apply as it starts.
     fn request_editable(item: &Item) -> bool {
-        item.status != Status::Complete
-            && item.video.is_none()
-            && item.gallery.is_none()
-            && item.torrent.is_none()
+        item.status != Status::Complete && item.video.is_none() && item.torrent.is_none()
     }
 
     /// `item` took a new address while this window was open (the browser's next download of
@@ -286,10 +283,10 @@ impl Properties {
             .map(crate::whereis::Seen::from)
             .or_else(|| item.server.clone());
         // A video's server is its file's once MDM's engine has downloaded it (#769, #795), as
-        // the progress window shows it; yt-dlp's own and gallery-dl's are theirs.
-        let helpers = item.video.is_some() || item.gallery.is_some();
+        // the progress window shows it; yt-dlp's own is its own.
+        let helpers = item.video.is_some();
         if item.torrent.is_some() || helpers && seen.is_none() {
-            // i18n: Properties, where a download's server is: a torrent, a video or a gallery has no single server of MDM's own
+            // i18n: Properties, where a download's server is: a torrent, a video has no single server of MDM's own
             fit(
                 ui,
                 col,

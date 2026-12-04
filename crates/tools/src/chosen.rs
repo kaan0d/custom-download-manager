@@ -16,8 +16,6 @@ use crate::{Error, Installed};
 pub enum Helper {
     YtDlp,
     Ffmpeg,
-    /// Image galleries (#58).
-    GalleryDl,
 }
 
 impl Helper {
@@ -25,7 +23,6 @@ impl Helper {
         match self {
             Helper::YtDlp => "yt-dlp",
             Helper::Ffmpeg => "ffmpeg",
-            Helper::GalleryDl => "gallery-dl",
         }
     }
 }
@@ -36,12 +33,6 @@ struct Programs {
     ytdlp: Option<Installed>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     ffmpeg: Option<Installed>,
-    #[serde(
-        rename = "gallery-dl",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
-    gallery_dl: Option<Installed>,
     /// The JavaScript runtime yt-dlp uses for YouTube (#1570; `jsruntime`).
     #[serde(
         rename = "js-runtime",
@@ -87,7 +78,6 @@ fn slot(p: &mut Programs, h: Helper) -> &mut Option<Installed> {
     match h {
         Helper::YtDlp => &mut p.ytdlp,
         Helper::Ffmpeg => &mut p.ffmpeg,
-        Helper::GalleryDl => &mut p.gallery_dl,
     }
 }
 
@@ -117,17 +107,9 @@ pub fn chosen(dir: &Path, h: Helper) -> Option<Installed> {
     slot(&mut read(dir), h).take().filter(|i| i.exe.is_file())
 }
 
-/// Use `exe` for `h` from now on, once it has answered as that program (`--version`) in a
-/// release MDM can drive (gallery-dl: `gallery::OLDEST` or newer, #236).
+/// Use `exe` for `h` from now on, once it has answered as that program (`--version`).
 pub fn choose(dir: &Path, h: Helper, exe: &Path) -> Result<Installed, Error> {
     let installed = ask(h, exe)?;
-    if h == Helper::GalleryDl && crate::gallery::too_old(&installed.version) {
-        return Err(Error::TooOld {
-            name: h.name(),
-            version: installed.version,
-            oldest: crate::gallery::OLDEST,
-        });
-    }
     let mut p = read(dir);
     *slot(&mut p, h) = Some(installed.clone());
     write(dir, &p)?;
@@ -155,7 +137,7 @@ pub fn ask(h: Helper, exe: &Path) -> Result<Installed, Error> {
 fn version_of(h: Helper, exe: &Path) -> Result<String, Error> {
     let mut cmd = crate::proc::program(exe);
     cmd.arg(match h {
-        Helper::YtDlp | Helper::GalleryDl => "--version",
+        Helper::YtDlp => "--version",
         Helper::Ffmpeg => "-version",
     });
     let out = crate::proc::output(cmd, h.name(), Duration::from_secs(20))
@@ -163,12 +145,11 @@ fn version_of(h: Helper, exe: &Path) -> Result<String, Error> {
     parse_version(h, &String::from_utf8_lossy(&out)).ok_or(Error::NotTheProgram(h.name()))
 }
 
-/// yt-dlp and gallery-dl print their version alone (`2026.10.26`, `1.32.19`; gallery-dl 1.30.0
-/// after an empty line, #236); ffmpeg starts with `ffmpeg version 8.0 …`.
+/// yt-dlp prints its version alone (`2026.10.26`); ffmpeg starts with `ffmpeg version 8.0 …`.
 fn parse_version(h: Helper, out: &str) -> Option<String> {
     let first = out.lines().map(str::trim).find(|l| !l.is_empty())?;
     let v = match h {
-        Helper::YtDlp | Helper::GalleryDl => first,
+        Helper::YtDlp => first,
         Helper::Ffmpeg => first
             .strip_prefix("ffmpeg version ")?
             .split_whitespace()
@@ -215,10 +196,6 @@ mod tests {
             None
         );
         assert_eq!(parse_version(Helper::YtDlp, ""), None);
-        assert_eq!(
-            parse_version(Helper::GalleryDl, "\n1.30.0\n\n").as_deref(),
-            Some("1.30.0")
-        );
     }
 
     /// A chosen program is used first, and MDM's updates leave it alone: no download, no
@@ -237,14 +214,12 @@ mod tests {
             &Programs {
                 ytdlp: Some(mine.clone()),
                 ffmpeg: Some(mine.clone()),
-                gallery_dl: Some(mine.clone()),
                 js_runtime: None,
             },
         )
         .unwrap();
         assert_eq!(crate::installed(dir.path()), Some(mine.clone()));
         assert_eq!(crate::ffmpeg::installed(dir.path()), Some(mine.clone()));
-        assert_eq!(crate::gallery::installed(dir.path()), Some(mine.clone()));
         let net = mdm_engine::Options::default();
         assert_eq!(
             crate::install_latest(dir.path(), &net, None).await.unwrap(),
@@ -256,17 +231,7 @@ mod tests {
                 .unwrap(),
             mine
         );
-        assert_eq!(
-            crate::gallery::install_latest(dir.path(), &net, None)
-                .await
-                .unwrap(),
-            mine
-        );
         assert!(!dir.path().join("yt-dlp").exists(), "nothing downloaded");
-        assert!(
-            !dir.path().join("gallery-dl").exists(),
-            "nothing downloaded"
-        );
     }
 
     /// A chosen runtime is kept beside the other choices, read back only while it is there, and
@@ -340,7 +305,6 @@ mod tests {
                 version: "8.0".into(),
                 exe: exe.clone(),
             }),
-            gallery_dl: None,
             js_runtime: None,
         };
         write(dir.path(), &p).unwrap();

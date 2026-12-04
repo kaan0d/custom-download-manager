@@ -8533,9 +8533,9 @@ mod tests {
     #[test]
     fn a_label_that_fits_keeps_its_button_as_it_is() {
         with_painter(|p| {
-            // Whole with less than the usual room around it (Download a gallery's English
-            // Install button): not widened, alone or in a row.
-            let label = "Install gallery-dl";
+            // Whole with less than the usual room around it (an English Install button): not
+            // widened, alone or in a row.
+            let label = "Install ffmpeg";
             let text = text_width(p, label);
             let tight = (text + 6.0).ceil();
             assert_eq!(button_fit_width(p, label, tight, 300.0), tight);

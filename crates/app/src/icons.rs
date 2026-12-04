@@ -40,9 +40,6 @@ pub enum Icon {
     HelperChecked,
     /// Node.js runs YouTube's JavaScript (#1570).
     HelperScript,
-    /// gallery-dl saves a gallery's pictures (#58): Lucide "images" (gallery-dl has no logo of
-    /// its own).
-    HelperGallery,
     /// The toolbar's preview pane toggle (#1368): Lucide "panel-right", the pane at the window's
     /// right; in a right-to-left interface "panel-left", where the pane is there.
     PreviewPane,
@@ -163,12 +160,6 @@ impl Icon {
                 r#"<path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1"/>"#,
                 r#"<path d="M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1"/>"#,
             ),
-            // Lucide "images": a stack of pictures.
-            Icon::HelperGallery => concat!(
-                r#"<path d="m22 11-1.296-1.296a2.4 2.4 0 0 0-3.408 0L11 16"/>"#,
-                r#"<path d="M4 8a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2"/>"#,
-                r#"<circle cx="13" cy="7" r="1"/><rect x="8" y="2" width="14" height="14" rx="2"/>"#,
-            ),
             Icon::PreviewPane => {
                 r#"<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/><path d="M17.5 8h1"/><path d="M17.5 11h1"/>"#
             }
@@ -207,7 +198,6 @@ impl Icon {
             Icon::HelperMerge => ("#3d8ee6", "#2bb3a3"),
             Icon::HelperChecked => ("#3fa864", "#2f7fcf"),
             Icon::HelperScript => ("#e6a817", "#3fa864"),
-            Icon::HelperGallery => ("#e6a817", "#df6a9c"),
             // The Options and Scheduler buttons' blues and violets, its neighbours on the band.
             Icon::PreviewPane | Icon::PreviewPaneLeft => ("#93b6f2", "#9b84d0"),
         }
@@ -240,7 +230,6 @@ impl Icon {
             Icon::HelperMerge => "helper-merge",
             Icon::HelperChecked => "helper-checked",
             Icon::HelperScript => "helper-script",
-            Icon::HelperGallery => "helper-gallery",
             Icon::PreviewPane => "preview-pane",
             Icon::PreviewPaneLeft => "preview-pane-left",
         }

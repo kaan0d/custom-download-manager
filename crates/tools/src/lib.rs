@@ -19,7 +19,6 @@ pub mod declared;
 pub mod deno;
 pub mod ffmpeg;
 mod folder;
-pub mod gallery;
 pub mod github;
 // Which JavaScript runtime yt-dlp uses for YouTube (#1570).
 pub mod jsruntime;
@@ -82,7 +81,7 @@ pub enum Error {
     /// A program chosen as yt-dlp or ffmpeg (`chosen`) didn't answer as one.
     #[error("this program isn't {0}")]
     NotTheProgram(&'static str),
-    /// A program chosen as a helper is a release MDM can't drive (#236: gallery-dl before 1.20).
+    /// A program chosen as a helper is a release MDM can't drive (a JavaScript runtime too old).
     #[error("{name} {version} is too old: it needs {oldest} or newer")]
     TooOld {
         name: &'static str,
@@ -116,7 +115,7 @@ pub enum Error {
 /// Whether the helpers stay as the app ships them ([`freeze_helpers`]).
 static FROZEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// From now on no helper program (yt-dlp, ffmpeg, gallery-dl, Node.js, Deno) is downloaded or
+/// From now on no helper program (yt-dlp, ffmpeg, Node.js, Deno) is downloaded or
 /// updated: the app's edition ships its own (the Google Play edition, whose store forbids
 /// downloading code from elsewhere). Every download of a helper's program fails with
 /// [`Error::Frozen`] ([`fetch_verified`], which every install and update goes through).

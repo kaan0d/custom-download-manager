@@ -112,7 +112,6 @@ impl Have {
             Tool::YtDlp => self.ytdlp,
             Tool::Ffmpeg => self.ffmpeg,
             Tool::Node => self.node,
-            Tool::GalleryDl => false,
         }
     }
 }
@@ -663,7 +662,7 @@ fn row_text(t: Tool, dir: Option<&std::path::Path>) -> (Icon, &'static str, Stri
                 },
             )
         }
-        Tool::Node | Tool::GalleryDl => (
+        Tool::Node => (
             Icon::HelperScript,
             // i18n: helper name and what it does (Node.js and YouTube are names)
             "Node.js: unlocks YouTube's qualities",
@@ -698,8 +697,7 @@ fn promise(node: bool) -> (Icon, &'static str, &'static str) {
 use mdm_tools::autoupdate::{Settled, Tool};
 use mdm_tools::chosen::Helper;
 
-/// Helpers (Download video from a page or a gallery → Helpers...): for yt-dlp, ffmpeg and
-/// gallery-dl (#58), where MDM takes it from (its own copy, or a program of the person's), and the
+/// Helpers (Download video from a page → Helpers...): for yt-dlp and ffmpeg, where MDM takes it from (its own copy, or a program of the person's), and the
 /// way to choose another: one copy of each for every program that uses them (#51). Then the
 /// JavaScript runtime yt-dlp needs for YouTube (#1448, #1470, #1570): one the person chose, else
 /// the computer's own (Deno, Node.js, QuickJS, Bun), else Node.js, MDM's own copy, downloaded and
@@ -710,20 +708,20 @@ use mdm_tools::chosen::Helper;
 pub struct Programs {
     dir: Option<std::path::PathBuf>,
     /// The helpers as found (read again after each change, not every frame: it reads files).
-    found: [Option<mdm_tools::Installed>; 3],
+    found: [Option<mdm_tools::Installed>; 2],
     /// The JavaScript runtime yt-dlp uses (`jsruntime::current`), read with `found`: at once when
     /// that runs nothing (`current_now`), else from `probe`, off the window's thread.
     runtime: Option<mdm_tools::jsruntime::Runtime>,
     probe: RuntimeProbe,
     /// MDM's own copy of each tool (`Tool::ALL`'s order) as its updates stand, read with `found`.
-    own: [Own; 4],
+    own: [Own; 3],
     /// The update state (`<tools>/updates.json`), read with `found`.
     updates: mdm_tools::autoupdate::State,
     /// `autoupdate::generation()` when they were read: read again when it moves.
     seen: u64,
     /// A chosen program being checked (`--version`), and what it answered.
     checking: Option<(Helper, Answer)>,
-    /// MDM's own yt-dlp or gallery-dl being downloaded in place of the system's (#452, #571),
+    /// MDM's own yt-dlp being downloaded in place of the system's (#452, #571),
     /// and how that went.
     installing: Option<(Helper, Answer)>,
     /// MDM's own Node.js being downloaded, and how that went.
@@ -741,25 +739,21 @@ pub struct Programs {
 
 /// What the Helpers window reads from the disk ([`Programs::look`]).
 struct ProgramsRead {
-    found: [Option<mdm_tools::Installed>; 3],
+    found: [Option<mdm_tools::Installed>; 2],
     /// The runtime, when it could be told without running anything (`jsruntime::current_now`).
     runtime: Option<Option<mdm_tools::jsruntime::Runtime>>,
-    own: [Own; 4],
+    own: [Own; 3],
     updates: mdm_tools::autoupdate::State,
 }
 
 impl ProgramsRead {
     /// Read it from the tools folder `dir` (and the system's PATH).
     fn read(dir: &std::path::Path) -> ProgramsRead {
-        let found = [
-            mdm_tools::installed(dir),
-            mdm_tools::ffmpeg::installed(dir),
-            mdm_tools::gallery::installed(dir),
-        ];
+        let found = [mdm_tools::installed(dir), mdm_tools::ffmpeg::installed(dir)];
         let ytdlp = found[0].as_ref().map(|i| i.exe.as_path());
         let runtime = mdm_tools::jsruntime::current_now(Some(dir), ytdlp);
         let updates = mdm_tools::autoupdate::read(dir);
-        let mut own: [Own; 4] = Default::default();
+        let mut own: [Own; 3] = Default::default();
         for t in Tool::ALL {
             use mdm_tools::autoupdate as au;
             let root = t.root(dir);
@@ -798,9 +792,9 @@ struct Own {
     staged: Option<mdm_tools::Installed>,
 }
 
-const HELPERS: [Helper; 3] = [Helper::YtDlp, Helper::Ffmpeg, Helper::GalleryDl];
+const HELPERS: [Helper; 2] = [Helper::YtDlp, Helper::Ffmpeg];
 
-/// Each row's role icon (#2008), the first start's own (a new one for gallery-dl), and where
+/// Each row's role icon (#2008), the first start's own, and where
 /// its texts and buttons start after it.
 const ROLE_ICON: f32 = 24.0;
 const INSET: f32 = 14.0 + ROLE_ICON + 8.0;
@@ -810,7 +804,6 @@ fn role_icon(h: Helper) -> Icon {
     match h {
         Helper::YtDlp => Icon::HelperVideo,
         Helper::Ffmpeg => Icon::HelperMerge,
-        Helper::GalleryDl => Icon::HelperGallery,
     }
 }
 
@@ -827,7 +820,6 @@ fn tool_of(h: Helper) -> Tool {
     match h {
         Helper::YtDlp => Tool::YtDlp,
         Helper::Ffmpeg => Tool::Ffmpeg,
-        Helper::GalleryDl => Tool::GalleryDl,
     }
 }
 
@@ -871,8 +863,6 @@ impl OwnButton {
             Tool::YtDlp => crate::i18n::mark("Install yt-dlp"),
             // i18n: button: download and install the ffmpeg program
             Tool::Ffmpeg => crate::i18n::mark("Install ffmpeg"),
-            // i18n: button: download and install the gallery-dl program
-            Tool::GalleryDl => crate::i18n::mark("Install gallery-dl"),
             // i18n: button in Download video: download and install Node.js, the JavaScript runtime YouTube needs (Node.js is a program's name)
             Tool::Node => crate::i18n::mark("Install Node.js"),
         }
@@ -928,7 +918,7 @@ impl Programs {
     fn made(dir: Option<std::path::PathBuf>, beside: bool) -> Self {
         let mut p = Programs {
             dir,
-            found: [None, None, None],
+            found: [None, None],
             runtime: None,
             own: Default::default(),
             updates: Default::default(),
@@ -1013,7 +1003,7 @@ impl Programs {
         self.error = None;
     }
 
-    /// MDM's own yt-dlp, ffmpeg or gallery-dl, where there is none yet (#1801) or in place of
+    /// MDM's own yt-dlp or ffmpeg, where there is none yet (#1801) or in place of
     /// the system's (#452, #571): downloaded and checked as usual, from then on the one used
     /// (`mdm_tools::installed` and the like) and kept up to date. It goes on if the window is
     /// closed.
@@ -1076,7 +1066,7 @@ impl Programs {
                 wake.request_repaint();
                 if let Err(e) = res {
                     failed.get_or_insert_with(|| {
-                        // i18n: Helpers: an update check failed; {name} = yt-dlp, ffmpeg, gallery-dl or node, {error} = why
+                        // i18n: Helpers: an update check failed; {name} = yt-dlp, ffmpeg or node, {error} = why
                         crate::i18n::fmt(
                             crate::i18n::t("{name}: {error}"),
                             &[("name", t.name()), ("error", &crate::errors::tools(&e))],
@@ -1202,7 +1192,7 @@ impl Programs {
         window(
             ctx,
             "video-helpers",
-            // i18n: window title: where MDM takes its helper programs (yt-dlp, ffmpeg, gallery-dl) from
+            // i18n: window title: where MDM takes its helper programs (yt-dlp, ffmpeg) from
             "Helpers",
             [500.0, 402.0 + 0.0],
             false,
@@ -1289,19 +1279,14 @@ impl Programs {
                 .dir
                 .as_deref()
                 .and_then(|d| mdm_tools::chosen::chosen(d, h));
-            // One of the person's, maybe passed over (a gallery-dl too old, #236).
             let mine = chosen.is_some();
-            let too_old = chosen
-                .as_ref()
-                .filter(|c| h == Helper::GalleryDl && mdm_tools::gallery::too_old(&c.version));
             let checking = self.checking.as_ref().is_some_and(|(c, _)| *c == h);
             let downloading = self.installing.as_ref().is_some_and(|(i, _)| *i == h);
             // Whether MDM downloads a copy of its own on this system and processor: yt-dlp
-            // almost everywhere, gallery-dl not on macOS nor Linux on ARM, ffmpeg on Windows
+            // almost everywhere, ffmpeg on Windows
             // only (MDM's own build, #2316, for x64, ARM64 and 32-bit).
             let has_own = match h {
                 Helper::YtDlp => mdm_tools::ytdlp_asset().is_some(),
-                Helper::GalleryDl => mdm_tools::gallery::asset().is_some(),
                 Helper::Ffmpeg => mdm_tools::ffmpeg::available(),
             };
             // MDM's own copy, where MDM has one for this system and processor: back from the
@@ -1309,23 +1294,13 @@ impl Programs {
             // up to date, #452, #571), or installed where there is none yet (#1801).
             let own_button =
                 OwnButton::of(mine, found.map(mdm_tools::Installed::is_system), has_own);
-            let status = match (too_old, found) {
+            let status = match found {
                 _ if downloading => downloading_own(self.dir.as_deref(), tool_of(h)),
                 _ if checking => {
                     // i18n: Video helpers: a program just chosen is being checked
                     crate::i18n::t("Checking the program...").to_owned()
                 }
-                (Some(old), _) => crate::i18n::fmt(
-                    // i18n: Video helpers: the person's own gallery-dl is too old and not used; {version} = its version, {oldest} = the oldest MDM can use
-                    crate::i18n::t(
-                        "Your own program ({version}) is too old: MDM needs {oldest} or newer",
-                    ),
-                    &[
-                        ("version", &old.version),
-                        ("oldest", mdm_tools::gallery::OLDEST),
-                    ],
-                ),
-                (None, Some(i)) if mine => crate::i18n::fmt(
+                Some(i) if mine => crate::i18n::fmt(
                     // i18n: Video helpers: {path} = the program the person chose, {version} = its version
                     crate::i18n::t("Your own program: {path} ({version})"),
                     &[
@@ -1333,12 +1308,12 @@ impl Programs {
                         ("version", &i.version),
                     ],
                 ),
-                (None, Some(i)) if i.is_system() => crate::i18n::fmt(
-                    // i18n: Video helpers: {path} = the system's yt-dlp, ffmpeg or gallery-dl
+                Some(i) if i.is_system() => crate::i18n::fmt(
+                    // i18n: Video helpers: {path} = the system's yt-dlp or ffmpeg
                     crate::i18n::t("Your system's: {path}"),
                     &[("path", &crate::i18n::ltr(&i.exe.display().to_string()))],
                 ),
-                (None, Some(i)) => crate::i18n::fmt(
+                Some(i) => crate::i18n::fmt(
                     // i18n: Video helpers: {version} = the version of MDM's own copy
                     crate::i18n::t("Mister Download Manager's own copy, version {version}"),
                     &[("version", &i.version)],
@@ -1346,11 +1321,9 @@ impl Programs {
                 // Linux and macOS as before: there the system's package manager (or Homebrew)
                 // installs what MDM has no copy of, and MDM finds it.
                 // i18n: Video helpers: no copy of this helper yet
-                (None, None) if has_own || !cfg!(windows) => {
-                    crate::i18n::t("Not installed yet").to_owned()
-                }
+                None if has_own || !cfg!(windows) => crate::i18n::t("Not installed yet").to_owned(),
                 // i18n: Video helpers: MDM can't download this helper on this Windows (ffmpeg on 32-bit Windows); "Use another program" is the button below
-                (None, None) => crate::i18n::t(
+                None => crate::i18n::t(
                     "MDM has no copy for this system: install it, or use another program",
                 )
                 .to_owned(),
@@ -1417,7 +1390,7 @@ impl Programs {
                 winui::name(
                     other,
                     &crate::i18n::fmt(
-                        // i18n: Helpers: the "Use another program..." button's name for a screen reader; {name} = the helper (yt-dlp, ffmpeg, gallery-dl)
+                        // i18n: Helpers: the "Use another program..." button's name for a screen reader; {name} = the helper (yt-dlp, ffmpeg)
                         crate::i18n::t("Use another program for {name}..."),
                         &[("name", h.name())],
                     ),
@@ -1446,7 +1419,7 @@ impl Programs {
                 winui::name(
                     &own_b,
                     &crate::i18n::fmt(
-                        // i18n: Helpers: the "Use MDM's own copy" button's name for a screen reader; {name} = the helper (yt-dlp, ffmpeg, gallery-dl)
+                        // i18n: Helpers: the "Use MDM's own copy" button's name for a screen reader; {name} = the helper (yt-dlp, ffmpeg)
                         crate::i18n::t("Use MDM's own copy of {name}"),
                         &[("name", h.name())],
                     ),
@@ -1483,7 +1456,7 @@ impl Programs {
             ui,
             o + egui::vec2(14.0, 332.0),
             &mut auto,
-            // i18n: Helpers: checkbox: MDM checks for and installs newer versions of its own yt-dlp, ffmpeg, gallery-dl and Node.js by itself
+            // i18n: Helpers: checkbox: MDM checks for and installs newer versions of its own yt-dlp, ffmpeg and Node.js by itself
             "Keep MDM's helpers up to date automatically",
             enabled,
         );
@@ -1625,7 +1598,7 @@ impl Programs {
                     winui::name(
                         &resp,
                         &crate::i18n::fmt(
-                            // i18n: Helpers: the "Go back" button's name for a screen reader; {version} = the earlier version, {name} = the helper (yt-dlp, ffmpeg, gallery-dl, Node.js)
+                            // i18n: Helpers: the "Go back" button's name for a screen reader; {version} = the earlier version, {name} = the helper (yt-dlp, ffmpeg, Node.js)
                             crate::i18n::t("Go back to {version} of {name}"),
                             &[("version", &prev.version), ("name", for_tool)],
                         ),
@@ -1648,7 +1621,7 @@ impl Programs {
                 winui::name(
                     &resp,
                     &crate::i18n::fmt(
-                        // i18n: Helpers: the Update button's name for a screen reader; {name} = the helper (yt-dlp, ffmpeg, gallery-dl, Node.js)
+                        // i18n: Helpers: the Update button's name for a screen reader; {name} = the helper (yt-dlp, ffmpeg, Node.js)
                         crate::i18n::t("Update {name}"),
                         &[("name", for_tool)],
                     ),
@@ -2029,15 +2002,14 @@ mod tests {
             assert_eq!(OwnButton::of(true, found, true), Forget);
             assert_eq!(OwnButton::of(true, found, false), Forget);
         }
-        // Labels: each tool's own Install, already in the catalogs (gallery-dl's window, Download
-        // video), else Use MDM's own copy.
+        // Labels: each tool's own Install, already in the catalogs (Download video), else Use
+        // MDM's own copy.
         let install = Install { first: true };
-        assert_eq!(install.label(Tool::GalleryDl), "Install gallery-dl");
         assert_eq!(install.label(Tool::YtDlp), "Install yt-dlp");
         assert_eq!(install.label(Tool::Ffmpeg), "Install ffmpeg");
         assert_eq!(install.label(Tool::Node), "Install Node.js");
         for b in [Install { first: false }, Forget, Off] {
-            assert_eq!(b.label(Tool::GalleryDl), "Use MDM's own copy");
+            assert_eq!(b.label(Tool::YtDlp), "Use MDM's own copy");
         }
     }
 
@@ -2087,7 +2059,7 @@ mod tests {
     fn a_download_without_its_size_says_no_percent() {
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(
-            downloading_own(Some(dir.path()), Tool::GalleryDl),
+            downloading_own(Some(dir.path()), Tool::YtDlp),
             "Downloading MDM's own copy..."
         );
         assert_eq!(

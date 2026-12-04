@@ -65,6 +65,27 @@ pub struct Progress {
     pub recording: bool,
 }
 
+impl Default for Progress {
+    fn default() -> Self {
+        Progress {
+            state: State::Running,
+            downloaded: 0,
+            total: None,
+            speed: 0.0,
+            events: Vec::new(),
+            side_files: Vec::new(),
+            chapter_files: Vec::new(),
+            sub_problems: Vec::new(),
+            engine: None,
+            helper: None,
+            merging: None,
+            merge_failed: None,
+            recorded: 0,
+            recording: false,
+        }
+    }
+}
+
 /// What a video download does now ([`Progress::stage`], #2201): what a status line names while
 /// the bytes alone say nothing (none yet, or all of them in).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

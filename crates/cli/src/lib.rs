@@ -100,9 +100,6 @@ enum Cmd {
     /// LGPL build, checked against its release's SHA-256 list (x64 and ARM64 Windows; elsewhere
     /// the system's, and on 32-bit Windows one chosen in Helpers).
     InstallFfmpeg,
-    /// Install (or update) gallery-dl for image galleries: its checksum list is verified against
-    /// its author's signing key, the program against that list (Windows and Linux x86-64).
-    InstallGalleryDl,
     /// Install (or update) MDM's own JavaScript runtime, which yt-dlp needs for YouTube's
     /// qualities: Node.js's newest LTS official build, checked against its release's checksums
     /// signed by Node.js's releasers (Windows, Linux and macOS). A runtime already on the
@@ -111,22 +108,11 @@ enum Cmd {
     /// `install-deno` is its earlier name.
     #[command(alias = "install-deno")]
     InstallJsRuntime,
-    /// Check MDM's own helpers (yt-dlp, ffmpeg, gallery-dl, Node.js) for newer versions now and
+    /// Check MDM's own helpers (yt-dlp, ffmpeg, Node.js) for newer versions now and
     /// install them, each checked as its first install was, and print their versions. A helper a
     /// download is using is switched to its new version once that download ends. Programs you
     /// chose in Helpers, and the system's, are yours to update.
     UpdateHelpers,
-    /// Download an image gallery's files with gallery-dl (needs `install-gallery-dl`).
-    GalleryGet {
-        /// The gallery's address (a Wikimedia Commons category, a Flickr album, ...).
-        url: String,
-        /// Folder to save into: a folder named after the gallery is made there.
-        #[arg(short, long, default_value = ".")]
-        output: PathBuf,
-        /// At most this many files (the first the site lists).
-        #[arg(long)]
-        limit: Option<u64>,
-    },
     /// What video a page holds, and the choices to download (needs `install-ytdlp`).
     VideoInfo {
         /// The page's address (YouTube, Vimeo, ...).
@@ -757,8 +743,8 @@ impl Conn {
         }
     }
 
-    /// This connection for every download, look-up and helper of the command: yt-dlp and
-    /// gallery-dl take the DNS from `mdm_tools::proc`.
+    /// This connection for every download, look-up and helper of the command: yt-dlp takes
+    /// the DNS from `mdm_tools::proc`.
     fn set(self) {
         mdm_tools::proc::set_dns(self.dns.clone());
         *CONN.write().unwrap() = Some(self);
@@ -818,7 +804,7 @@ pub fn main_with(args: Vec<OsString>, net: Net) -> ExitCode {
     }
 }
 
-/// Whether `cmd` runs yt-dlp or gallery-dl (a look-up, a download, an install's version check).
+/// Whether `cmd` runs yt-dlp (a look-up, a download, an install's version check).
 /// On Linux and macOS each runs in a process group of its own (#1301), which the terminal's
 /// Ctrl+C doesn't reach: such a command ends them itself when stopped
 /// ([`end_helpers_when_stopped`]). Windows: their job objects end them with this process.
@@ -829,9 +815,7 @@ fn runs_helpers(cmd: &Cmd) -> bool {
         Cmd::InstallYtdlp
             | Cmd::UpdateHelpers
             | Cmd::InstallFfmpeg
-            | Cmd::InstallGalleryDl
             | Cmd::InstallJsRuntime
-            | Cmd::GalleryGet { .. }
             | Cmd::VideoInfo { .. }
             | Cmd::PlaylistInfo { .. }
             | Cmd::PlaylistGet { .. }
@@ -959,89 +943,6 @@ async fn run(cmd: Cmd, json: bool) -> anyhow::Result<()> {
             Ok(())
         }
         Cmd::UpdateHelpers => update_helpers(json).await,
-        Cmd::InstallGalleryDl => {
-            let dir = mdm_tools::tools_dir().ok_or_else(|| anyhow::anyhow!("no data folder"))?;
-            let i = mdm_tools::gallery::install_latest(&dir, &own_net(), None).await?;
-            if json {
-                emit(json!({ "tool": "gallery-dl", "version": i.version, "path": i.exe }));
-            } else {
-                println!(
-                    "gallery-dl {} verified and installed: {}",
-                    i.version,
-                    i.exe.display()
-                );
-            }
-            Ok(())
-        }
-        Cmd::GalleryGet {
-            url, output, limit, ..
-        } => {
-            use mdm_tools::video::State;
-            let dir = mdm_tools::tools_dir().ok_or_else(|| anyhow::anyhow!("no data folder"))?;
-            // A gallery-dl of the person's too old for MDM is passed over (#236), said plainly.
-            let old = mdm_tools::gallery::chosen_too_old(&dir).map(|old| {
-                format!(
-                    "your gallery-dl {} ({}) is too old: MDM needs {} or newer",
-                    old.version,
-                    old.exe.display(),
-                    mdm_tools::gallery::OLDEST
-                )
-            });
-            let tool = mdm_tools::gallery::installed(&dir).ok_or_else(|| match &old {
-                Some(why) => anyhow::anyhow!("{why}; run install-gallery-dl for MDM's own copy"),
-                None => anyhow::anyhow!("gallery-dl is not installed: run install-gallery-dl"),
-            })?;
-            if let Some(why) = &old {
-                if tool.is_system() {
-                    eprintln!("{why}: using the system's, {}", tool.exe.display());
-                } else {
-                    eprintln!("{why}: using MDM's own copy, {}", tool.version);
-                }
-            }
-            if !mdm_tools::gallery::handles(&tool, &url)? {
-                anyhow::bail!("gallery-dl can't read this address");
-            }
-            let name = mdm_tools::gallery::name_of(&url::Url::parse(&url)?);
-            let folder = output.join(name);
-            let ask = mdm_tools::gallery::Ask { limit, rate: None };
-            let job = mdm_tools::gallery::GalleryJob::start(
-                &tool,
-                &url,
-                &folder,
-                &ask,
-                &Default::default(),
-                Some(video_engine(8)),
-                None,
-            )?;
-            let p = loop {
-                let p = job.progress();
-                if p.state != State::Running {
-                    break p;
-                }
-                if !json {
-                    eprint!("\r{} bytes so far", p.downloaded);
-                }
-                tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-            };
-            if !json {
-                eprintln!();
-            }
-            for (_, e) in &p.events {
-                eprintln!("{e}");
-            }
-            match p.state {
-                State::Done(f) => {
-                    if json {
-                        emit(json!({ "folder": f, "bytes": p.downloaded }));
-                    } else {
-                        println!("saved into {}", f.display());
-                    }
-                    Ok(())
-                }
-                State::Failed(e) => anyhow::bail!(e),
-                _ => anyhow::bail!("stopped"),
-            }
-        }
         Cmd::VideoInfo { url, .. } => {
             let dir = mdm_tools::tools_dir().ok_or_else(|| anyhow::anyhow!("no data folder"))?;
             let tool = mdm_tools::installed(&dir)
@@ -1640,7 +1541,7 @@ fn subs_arg(langs: &str, automatic: bool, embed: bool) -> mdm_tools::video::Subs
     }
 }
 
-/// MDM's engine for a video's (or a gallery's) streams (#769): this many connections each,
+/// MDM's engine for a video's streams (#769): this many connections each,
 /// through this command's connection, as the app's download of it and yt-dlp's look-up get.
 fn video_engine(connections: u32) -> mdm_tools::streams::Engine {
     mdm_tools::streams::Engine {

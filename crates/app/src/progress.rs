@@ -1521,7 +1521,7 @@ impl Progress {
             );
         }
         // Where its server is (#140): a file download's, and a video's whose streams MDM's engine
-        // downloads (#769; a torrent or a gallery has no single server of MDM's own). As the
+        // downloads (#769; a torrent has no single server of MDM's own). As the
         // running download sees it, else as its last run did.
         let seen = snap
             .and_then(|s| s.server.as_ref())
@@ -1530,10 +1530,7 @@ impl Progress {
         // A video yt-dlp downloads itself (#769): why, in that row.
         if let Some(why) = item.video_helper() {
             fit(ui, "helper", 33.0, 161.0, &helper_line(&why), winui::TEXT());
-        } else if item.torrent.is_none()
-            && item.gallery.is_none()
-            && (item.video.is_none() || seen.is_some())
-        {
+        } else if item.torrent.is_none() && (item.video.is_none() || seen.is_some()) {
             // i18n: label before where a download's server is (its country and round trip)
             let label = crate::i18n::t("Server");
             text(p, o.x + 33.0, o.y + 161.0, label, winui::TEXT());

@@ -152,7 +152,7 @@
           "type": "integer"
         },
         "kind": {
-          "description": "What downloads it when it isn't a plain file: `video` (from a page, by yt-dlp),\n`torrent`, `gallery` (by gallery-dl). Null: a file.",
+          "description": "What downloads it when it isn't a plain file: `video` (from a page, by yt-dlp),\n`torrent`. Null: a file.",
           "type": [
             "string",
             "null"

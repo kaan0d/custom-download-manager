@@ -41,7 +41,7 @@ In the guest (~/lab, from `setup`):
   desktop.sh                   KDE Plasma, Cinnamon or XFCE beside GNOME in a clone, auto-login to it
   handoff-minimized.sh, queue-minimized.sh   hand-overs and the Scheduler while MDM is minimized
   torrent-menu.sh              a torrent in the list with no network, for the torrent windows
-  use-system-helpers.sh        MDM uses the system's yt-dlp, ffmpeg and gallery-dl
+  use-system-helpers.sh        MDM uses the system's yt-dlp and ffmpeg
 
 Snapshots for clones are taken powered off (`clone` shuts the VM down first when the snapshot
 doesn't exist yet): a live snapshot saves the whole memory, and under Hyper-V (VirtualBox's NEM

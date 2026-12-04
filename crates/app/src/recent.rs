@@ -44,20 +44,15 @@ fn kind(i: &Item) -> Option<&'static str> {
         Some("torrent")
     } else if i.video.is_some() {
         Some("video")
-    } else if i.gallery.is_some() {
-        Some("gallery")
     } else {
         None
     }
 }
 
 /// The popup's key for the icon of a download's file type: its extension, lowercase (`zip`);
-/// `_` for a file without one; `folder` for a gallery's folder and a torrent named without an
-/// extension (its folder).
+/// `_` for a file without one; `folder` for a torrent named without an extension (its folder).
 pub fn icon_key(i: &Item) -> String {
-    let folder = i.gallery.is_some();
     match What::of(Kind::File(&i.file_name)) {
-        _ if folder => "folder".into(),
         What::File(Some(ext)) => ext,
         _ if i.torrent.is_some() => "folder".into(),
         _ => "_".into(),
@@ -191,9 +186,6 @@ mod tests {
     fn icon_keys_go_by_type() {
         assert_eq!(icon_key(&item("Report.PDF")), "pdf");
         assert_eq!(icon_key(&item("README")), "_");
-        let mut g = item("cats.zip");
-        g.gallery = Some(Default::default());
-        assert_eq!(icon_key(&g), "folder");
         assert_eq!(icon_what("folder"), What::Folder);
         assert_eq!(icon_what("_"), What::File(None));
         assert_eq!(icon_what("zip"), What::File(Some("zip".into())));

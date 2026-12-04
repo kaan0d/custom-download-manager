@@ -1,6 +1,6 @@
 //! Helpers installed by a package manager, an installer or the person (#452), on every system:
 //! yt-dlp from pip, winget, scoop, choco or custom folders; ffmpeg from winget, choco or system;
-//! gallery-dl from pip or package managers; JS runtimes (deno, bun, node); bgutil-pot provider.
+//! JS runtimes (deno, bun, node); bgutil-pot provider.
 //!
 //! Windows keeps no copy of its own to find: whatever an installer, package manager (winget, scoop,
 //! choco) or pip put on the PATH or standard directories is found here, as a Unix package manager's
@@ -79,7 +79,7 @@ pub(crate) fn extra_dirs() -> Vec<PathBuf> {
             dirs.push(Path::new(&scoop_global).join("shims"));
         }
 
-        // Python Scripts (pip install --user yt-dlp, gallery-dl)
+        // Python Scripts (pip install --user yt-dlp)
         if let Some(lad) = &local_app_data {
             if let Ok(entries) = std::fs::read_dir(lad.join("Python")) {
                 for entry in entries.flatten() {

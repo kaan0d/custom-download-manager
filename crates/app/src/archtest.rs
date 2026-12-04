@@ -53,7 +53,6 @@ pub fn testable(item: &Item) -> bool {
     item.status == Status::Complete
         && item.torrent.is_none()
         && item.video.is_none()
-        && item.gallery.is_none()
         && tested_name(&item.file_name)
 }
 
