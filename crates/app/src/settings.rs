@@ -205,9 +205,6 @@ pub struct Settings {
     pub only_add_to_queue: bool,
     pub start_immediately: bool,
     pub ignore_mtime: bool,
-    /// "If a duplicate download link is added": 0 ask, 1 numbered name, 2 overwrite,
-    /// 3 complete → show the complete dialog, else resume.
-    pub duplicate_action: u8,
     /// "User-Agent for manually added downloads": the user's, or empty for the automatic one
     /// (the default browser's, #668: `mdm_engine::agent::automatic`). Saved before #668 as
     /// Internet Explorer 11's, the default then: read as empty (`own_user_agent`), which an older
@@ -435,7 +432,6 @@ impl Default for Settings {
             only_add_to_queue: false,
             start_immediately: true,
             ignore_mtime: false,
-            duplicate_action: 0,
             user_agent: String::new(),
             conn_exceptions: Vec::new(),
             site_rules: Vec::new(),

@@ -15,14 +15,6 @@ use crate::winui::{
     self, ButtonKind, LIGHT_BG, LIGHT_DISABLED, LIGHT_PAGE, LIGHT_TEXT, fill_l as fill, r, text,
 };
 
-pub const DUPLICATE: [&str; 4] = [
-    crate::i18n::mark("Show a dialog and ask what to do."),
-    crate::i18n::mark("Add the duplicate with a numbered file name"),
-    crate::i18n::mark("Add the duplicate and overwrite the existing file"),
-    crate::i18n::mark(
-        "If existing file is complete, show download complete dialog; otherwise resume it.",
-    ),
-];
 const SOUND_EVENTS: [&str; 4] = [
     crate::i18n::mark("Download complete"),
     crate::i18n::mark("Download failed"),
@@ -1338,23 +1330,6 @@ impl OptionsDialog {
             true,
         );
         winui::etched_h(&p, o.x + 21.0, o.y + 314.0, 381.0);
-        text(
-            &p,
-            o.x + 21.0,
-            o.y + 334.0,
-            crate::i18n::t("If a duplicate download link is added:"),
-            LIGHT_TEXT(),
-        );
-        if let Some(i) = winui::combo_light(
-            ui,
-            r(o, 21.0, 340.0, 380.0, 21.0),
-            &DUPLICATE,
-            s.duplicate_action as usize,
-            true,
-            "opt-duplicate",
-        ) {
-            s.duplicate_action = i as u8;
-        }
         winui::etched_h(&p, o.x + 21.0, o.y + 367.0, 381.0);
         self.user_agent(ui, o);
         winui::etched_h(&p, o.x + 21.0, o.y + 426.0, 381.0);

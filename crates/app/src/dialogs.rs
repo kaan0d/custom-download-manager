@@ -4213,7 +4213,7 @@ pub fn open_download_with(path: &Path, moved_away: bool) {
     });
 }
 
-/// [`Duplicate`]'s answer "Add the duplicate with a numbered file name" (as Options numbers it).
+/// [`Duplicate`]'s answer "Add the duplicate with a numbered file name".
 pub const DUPLICATE_NUMBERED: usize = 1;
 /// [`Duplicate`]'s answer "Add the duplicate and overwrite the existing file".
 pub const DUPLICATE_OVERWRITE: usize = 2;
@@ -4329,67 +4329,35 @@ pub fn clear_preview_leftover(file: &Path) -> bool {
     held
 }
 
-/// "Duplicate download link": the address is already in the list (Options → Downloads → "If a
-/// duplicate download link is added: Show a dialog and ask what to do"). `Done` with the
-/// choice, numbered as Options lists them (1 numbered name, 2 overwrite, 3 open or resume).
-///
-/// The same question about a file (#1447, [`Self::file`]): the name typed in Download File
-/// Info's Save As is a file already there. Numbered name or overwrite (the file is replaced as
-/// the download completes, never before); Cancel goes back to the dialog.
+/// "File already exists" (#1447, [`Self::file`]): the name typed in Download File Info's Save As
+/// is a file already there. `Done` with numbered name (1) or overwrite (2: the file is replaced
+/// as the download completes, never before); Cancel goes back to the dialog.
 pub struct Duplicate {
     name: String,
     choice: usize,
-    /// About a file on the disk (its path in `name`), not an address in the list.
-    file: bool,
     /// The Download File Info that asks about its file, when several are open (#1741).
     nth: Nth,
 }
 
 impl Duplicate {
-    pub fn new(name: String) -> Self {
-        Duplicate {
-            name,
-            choice: DUPLICATE_NUMBERED,
-            file: false,
-            nth: Nth::FIRST,
-        }
-    }
-
     /// The question about the file at `path`, which the name typed in Save As names.
     pub fn file(path: &Path) -> Self {
         Duplicate {
             name: display_path(path),
             choice: DUPLICATE_NUMBERED,
-            file: true,
             nth: Nth::FIRST,
         }
     }
 
     pub fn show(&mut self, ctx: &egui::Context) -> Outcome<usize> {
-        // A file has two answers (an address's third, open or resume the one in the list, has
-        // no download to open): the window is a row shorter.
-        let (id, title, said, answers) = if self.file {
-            (
-                "duplicate-file",
-                // i18n: window title: the question asked when the name typed in Download File Info's Save As is a file already there
-                crate::i18n::mark("File already exists"),
-                // i18n: the question about a name typed in Save As, above the file's path; the choices are the duplicate question's (numbered name, overwrite)
-                crate::i18n::mark("A file with this name is already there:"),
-                2,
-            )
-        } else {
-            (
-                "duplicate",
-                // i18n: window title: the question asked when an address added is already in the list of downloads
-                crate::i18n::mark("Duplicate download link"),
-                crate::i18n::mark("This address is already in the list of downloads:"),
-                3,
-            )
-        };
-        let short = 20.0 * (3 - answers) as f32;
+        // i18n: window title: the question asked when the name typed in Download File Info's Save As is a file already there
+        let title = crate::i18n::mark("File already exists");
+        // i18n: the question about a name typed in Save As, above the file's path; the choices are a numbered name or overwriting it
+        let said = crate::i18n::mark("A file with this name is already there:");
+        let short = 20.0;
         question_nth(
             ctx,
-            id,
+            "duplicate-file",
             title,
             [460.0, 156.0 - short],
             false,
@@ -4399,23 +4367,23 @@ impl Duplicate {
                 let p = ui.painter().clone();
                 let ink = winui::LIGHT_TEXT();
                 winui::text(&p, o.x + 11.0, o.y + 21.0, crate::i18n::t(said), ink);
-                let name = if self.file {
-                    crate::i18n::ltr(&self.name)
-                } else {
-                    crate::i18n::isolate(&self.name)
-                };
+                let name = crate::i18n::ltr(&self.name);
                 let (rect, cut) =
                     winui::text_fit(&p, o.x + 11.0, o.y + 39.0, &name, ink, o.x + 449.0);
                 if cut {
                     winui::full_on_hover(ui, rect, "duplicate-name", &self.name);
                 }
                 let mut group = Vec::new();
-                for (k, label) in crate::options::DUPLICATE
-                    .iter()
-                    .enumerate()
-                    .skip(1)
-                    .take(answers)
-                {
+                for (k, label) in [
+                    (
+                        DUPLICATE_NUMBERED,
+                        crate::i18n::mark("Add the duplicate with a numbered file name"),
+                    ),
+                    (
+                        DUPLICATE_OVERWRITE,
+                        crate::i18n::mark("Add the duplicate and overwrite the existing file"),
+                    ),
+                ] {
                     let y = 52.0 + 20.0 * (k - 1) as f32;
                     let resp =
                         winui::radio_light(ui, o + vec2(14.0, y), self.choice == k, label, true);
@@ -5769,7 +5737,6 @@ mod tests {
                 std::mem::replace(&mut out, Outcome::Open),
                 |d| d.is_file(),
                 |q, _| {
-                    assert!(q.file, "the question about a file");
                     asked = Some(q.name.clone());
                     // Once answered, the gate starts over: a second question is a second Start.
                     answer.take().expect("asked once")
