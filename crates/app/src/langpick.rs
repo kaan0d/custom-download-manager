@@ -6,15 +6,10 @@
 
 use egui::{Pos2, Rect, pos2, vec2};
 
-use crate::dialogs::{Outcome, window};
-use crate::winui::{self, ButtonKind, r};
+use crate::winui::{self, r};
 
 crate::theme::themed! {}
 
-const W: f32 = 380.0;
-const H: f32 = 452.0;
-/// The search box and the list in the window: [x, y, width, height].
-const LIST: [f32; 4] = [12.0, 34.0, 356.0, 368.0];
 /// The list's top under the search box, from the block's.
 const LIST_TOP: f32 = 28.0;
 const ROW: f32 = 26.0;
@@ -78,77 +73,6 @@ impl Picker {
         }
         rows.extend(langs.into_iter().map(|i| Some(i.code)));
         rows
-    }
-
-    /// `Done(None)`: follow Windows; `Done(Some(code))`: that language; `Closed`: cancelled.
-    pub fn show(&mut self, ctx: &egui::Context) -> Outcome<Entry> {
-        // i18n: window title
-        let title = if self.first {
-            crate::i18n::mark("Choose a language")
-        } else {
-            // i18n: window title (the interface language)
-            crate::i18n::mark("Language")
-        };
-        window(
-            ctx,
-            "language",
-            title,
-            [W, H],
-            false,
-            winui::BG(),
-            |ui, o| {
-                let p = ui.painter().clone();
-                winui::paragraph(
-                    &p,
-                    o.x + 12.0,
-                    o.y + 20.0,
-                    crate::i18n::t(
-                        "Choose the language Custom Download Manager shows its windows in:",
-                    ),
-                    winui::TEXT(),
-                    o.x + W - 12.0,
-                    13.0,
-                );
-                let picked = self.list(ui, o, LIST);
-                let ok = winui::button(
-                    ui,
-                    r(o, W - 12.0 - 73.0 - 8.0 - 73.0, H - 33.0, 73.0, 21.0),
-                    "OK",
-                    if picked.none_match {
-                        ButtonKind::Disabled
-                    } else {
-                        ButtonKind::Default
-                    },
-                    false,
-                    None,
-                );
-                let ok = winui::why_disabled(
-                    ok,
-                    picked.none_match,
-                    // i18n: tooltip of the greyed OK button in the language picker
-                    "No language matches the search",
-                )
-                .clicked();
-                let cancel = winui::button(
-                    ui,
-                    r(o, W - 12.0 - 73.0, H - 33.0, 73.0, 21.0),
-                    "Cancel",
-                    ButtonKind::Normal,
-                    false,
-                    None,
-                )
-                .clicked();
-                // Enter, unless a focused button (Cancel) took it.
-                let enter = picked.enter && winui::enter_pressed(ui);
-                if (ok || enter || picked.chosen) && !picked.none_match {
-                    Outcome::Done(self.selected)
-                } else if cancel || picked.escape {
-                    Outcome::Closed
-                } else {
-                    Outcome::Open
-                }
-            },
-        )
     }
 
     /// The language selected now: `None` is "System default".
@@ -228,7 +152,7 @@ impl Picker {
         }
         // Keys move the selection (also while typing in the search box).
         let at = rows.iter().position(|e| *e == self.selected);
-        let (up, down, pgup, pgdn, home, end, enter, esc) = ui.input(|i| {
+        let (up, down, pgup, pgdn, home, end) = ui.input(|i| {
             (
                 i.key_pressed(egui::Key::ArrowUp),
                 i.key_pressed(egui::Key::ArrowDown),
@@ -236,8 +160,6 @@ impl Picker {
                 i.key_pressed(egui::Key::PageDown),
                 i.key_pressed(egui::Key::Home) && i.modifiers.ctrl,
                 i.key_pressed(egui::Key::End) && i.modifiers.ctrl,
-                i.key_pressed(egui::Key::Enter),
-                i.key_pressed(egui::Key::Escape),
             )
         });
         let last = rows.len().saturating_sub(1);
@@ -486,8 +408,6 @@ impl Picker {
         Picked {
             moved: self.selected != filtered,
             chosen,
-            enter,
-            escape: esc,
             none_match: rows.is_empty(),
         }
     }
@@ -500,10 +420,6 @@ pub struct Picked {
     pub moved: bool,
     /// A row was double-clicked: its language, chosen.
     pub chosen: bool,
-    /// Enter was pressed (the window's own button decides what it does).
-    pub enter: bool,
-    /// Escape was pressed.
-    pub escape: bool,
     /// The search matches no language: nothing can be chosen.
     pub none_match: bool,
 }

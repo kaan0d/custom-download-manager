@@ -3606,15 +3606,6 @@ fn place_row(row: &[(f32, f32, f32)], gap: f32, from: f32, max: f32) -> Vec<(f32
     xs.into_iter().zip(widths).collect()
 }
 
-/// A lone [`button`] at English `x`, `w` wide, widened for its translated `label` around its
-/// centre, between English x `from` and `to` (what is beside it), moved inwards where it would
-/// reach either. Its English (x, width); in English, its place.
-pub fn button_around(p: &Painter, label: &str, x: f32, w: f32, from: f32, to: f32) -> (f32, f32) {
-    let width = button_fit_width(p, label, w, (to - from).max(w));
-    let left = (x + (w - width) / 2.0).floor();
-    (left.min(to - width).max(from), width)
-}
-
 /// Of a button's labels in turn (Pause and Resume), the one whose translation is the widest: the
 /// one to lay the button out for, so it keeps its size as its label changes.
 pub fn widest_label<'a>(p: &Painter, labels: &[&'a str]) -> &'a str {
@@ -3750,17 +3741,6 @@ crate::theme::themed! {
     pub SUCCESS => success;
 }
 
-/// Light edit: the same Win11 border, white fill, black text.
-pub fn edit_light(
-    ui: &mut Ui,
-    rc: Rect,
-    value: &mut String,
-    enabled: bool,
-    align_right: bool,
-) -> Response {
-    edit_light_on(ui, rc, value, enabled, align_right, LIGHT_BG())
-}
-
 /// A whole number in `min..=max` typed in a box (the one number box of the dialogs): digits
 /// only, no longer than `max` has; Up / Down step it by 1, Page Up / Down by 10; out of range,
 /// its frame is red while typed and it comes back into range, visibly, when the box is left.
@@ -3887,46 +3867,6 @@ pub fn time_field(
     if enabled && !ok {
         error_frame(ui.painter(), rc);
     }
-    edit_focus_line(ui, &resp, rc);
-    resp
-}
-
-/// [`edit_light`] on a surface `parent` (a disabled edit shows it: `#f9f9f9` on a tab page).
-pub fn edit_light_on(
-    ui: &mut Ui,
-    rc: Rect,
-    value: &mut String,
-    enabled: bool,
-    align_right: bool,
-    parent: Color32,
-) -> Response {
-    edit_light_with(ui, rc, value, enabled, align_right, false, parent)
-}
-
-fn edit_light_with(
-    ui: &mut Ui,
-    rc: Rect,
-    value: &mut String,
-    enabled: bool,
-    align_right: bool,
-    masked: bool,
-    parent: Color32,
-) -> Response {
-    // `parent`: the surface a box sits on (kept for its callers; the frame paints the inside).
-    let _ = parent;
-    edit_frame(ui.painter(), rc, enabled);
-    let color = if enabled {
-        LIGHT_TEXT()
-    } else {
-        LIGHT_DISABLED()
-    };
-    // A number keeps to the end (the left in RTL), text to the start.
-    let align = if align_right {
-        end_align()
-    } else {
-        start_align()
-    };
-    let resp = edit_text_with(ui, rc, value, enabled, masked, 5.0, color, align);
     edit_focus_line(ui, &resp, rc);
     resp
 }
@@ -8002,49 +7942,6 @@ mod tests {
             // No room for it: as wide as there is (it ends in "..."), never below English.
             assert_eq!(combo_fit_width(p, &[long], 119.0, 150.0), 150.0);
             assert_eq!(combo_fit_width(p, &[long], 119.0, 80.0), 119.0);
-        });
-    }
-
-    #[test]
-    fn a_row_from_the_left_widens_to_the_right() {
-        with_painter(|p| {
-            let long = "A label much longer than its English button";
-            let want = (text_width(p, long) + 16.0).ceil();
-            // Short labels: their English places.
-            let row = [("OK", 11.0, 90.0), ("Cancel", 107.0, 90.0)];
-            assert_eq!(
-                button_row_from_left(p, &row, 6.0, 400.0, 300.0),
-                vec![(11.0, 90.0), (107.0, 90.0)]
-            );
-            assert_eq!(
-                button_row(p, &row, 6.0, 0.0, 300.0),
-                vec![(11.0, 90.0), (107.0, 90.0)]
-            );
-            // A long first one pushes the second right, the gap kept.
-            let row = [(long, 11.0, 90.0), ("Cancel", 107.0, 90.0)];
-            let placed = button_row_from_left(p, &row, 6.0, 600.0, 400.0);
-            assert_eq!(placed, vec![(11.0, want), (11.0 + want + 6.0, 90.0)]);
-            // The same as a row ending at the right: the first grows to the left.
-            let placed = button_row(p, &row, 6.0, -400.0, 400.0);
-            assert_eq!(placed, vec![(101.0 - want, want), (107.0, 90.0)]);
-            // Toggling labels: laid out for the widest translation.
-            assert_eq!(widest_label(p, &["OK", long]), long);
-            // A lone button widens around its centre, inside its room. (Labels from variables:
-            // the catalog's extractor takes literal ones as texts to translate.)
-            let short = "OK";
-            assert_eq!(
-                button_around(p, short, 480.0, 73.0, 460.0, 562.0),
-                (480.0, 73.0)
-            );
-            assert_eq!(
-                button_around(p, long, 480.0, 73.0, 460.0, 562.0),
-                (460.0, 102.0)
-            );
-            let label = "Preview the part downloaded";
-            let w = (text_width(p, label) + 16.0).ceil();
-            let (x, got) = button_around(p, label, 480.0, 73.0, 400.0, 600.0);
-            assert_eq!(got, w);
-            assert!((x + w / 2.0 - 516.5).abs() <= 1.0);
         });
     }
 

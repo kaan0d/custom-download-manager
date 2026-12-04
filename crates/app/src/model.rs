@@ -8,20 +8,6 @@ use mdm_engine::download::State;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
-/// Whether `file_name` is a video or a sound file (#1682: Preview opens only what a player
-/// can show before it is complete; other types shouldn't be opened unfinished).
-pub fn playable(file_name: &str) -> bool {
-    const MEDIA: &[&str] = &[
-        "avi", "mpg", "mpe", "mpeg", "asf", "wmv", "mov", "qt", "rm", "mp4", "flv", "m4v", "webm",
-        "ogv", "ogg", "mkv", "ts", "m2ts", "mts", "mp3", "wav", "wma", "mpa", "ra", "aac", "aif",
-        "aiff", "m4a", "flac", "opus", "m4b",
-    ];
-    let Some((_, ext)) = file_name.rsplit_once('.') else {
-        return false;
-    };
-    MEDIA.iter().any(|m| ext.eq_ignore_ascii_case(m))
-}
-
 /// The name a download from `context` has before its server answers, when nobody named it: the
 /// address's ([`mdm_engine::naming::answer_name`]), typed by the browser's own type for it and,
 /// for a page's media whose address names nothing (a script, a bare id), its page's title
@@ -527,14 +513,6 @@ impl Job {
             Job::File(d) => d.set_speed_limit(rate),
             Job::Torrent(t) => t.set_speed_limit(rate),
             Job::Video { job, .. } => job.set_speed_limit(rate),
-        }
-    }
-
-    /// Preview: a file's download goes on from its start onward. Only the engine's own file
-    /// downloads take it (a torrent, a video's helper or a remote job go on as they were).
-    pub fn set_sequential(&self) {
-        if let Job::File(d) = self {
-            d.set_sequential(true);
         }
     }
 
@@ -2432,29 +2410,6 @@ mod tests {
         assert_eq!(it.list_downloaded(), 10);
         assert_eq!(it.list_fraction(), Some(0.1));
         assert_eq!(it.status_text(), percent(0.1));
-    }
-
-    #[test]
-    fn playable_files() {
-        // #1682: what Preview offers to open before it is complete.
-        for yes in ["film.MKV", "clip.mp4", "song.mp3", "book.m4b"] {
-            assert!(playable(yes), "{yes}");
-        }
-        for no in [
-            "setup.exe",
-            "archive.zip",
-            "paper.pdf",
-            "README",
-            "film.mkv.torrent",
-            "film.mp4.exe",
-            "list.m3u",
-            "clip.ram",
-            "table.tsv",
-            "run.bat",
-            "page.hta",
-        ] {
-            assert!(!playable(no), "{no}");
-        }
     }
 
     #[test]

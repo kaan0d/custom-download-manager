@@ -441,10 +441,6 @@ enum Cmd {
     /// Start / stop a queue (index into `App::queues`).
     StartQueue(usize),
     StopQueue(usize),
-    /// Queue right-click → Edit queue (its files) / Schedule; Delete; Create new queue.
-    /// Tasks → Show drop target (shown / hidden); the drop target's Show main window.
-    ToggleDropTarget,
-    ShowMain,
     /// Download again from the start (File menu, right-click), after asking.
     Redownload,
     /// Move the file or rename it (right-click, Ctrl+M).
@@ -487,12 +483,8 @@ enum Cmd {
     SmoothText(bool),
     /// View → Language: a catalog's code, or follow Windows (`None`).
     Language(Option<&'static str>),
-    /// View → Language...: the language picker.
-    ChooseLanguage,
     Open,
     OpenWith,
-    /// Play an unfinished file: its download goes on in order, and its part file opens.
-    Preview,
     OpenFolder,
     /// Show or hide a list column (data slot).
     ToggleColumn(usize),
@@ -525,9 +517,6 @@ enum Cmd {
     TorrentCopyMagnet,
     /// Right-click → Refresh download address: open the source page, edit the address.
     RefreshAddress,
-    /// Downloads → Find (Ctrl-F) / Find Next (F3).
-    Find,
-    FindNext,
     /// View → Arrange files: sort by a column (data slot), or by order of addition.
     Arrange(Option<usize>),
     /// Header right-click → Clear all filters.
@@ -1029,8 +1018,6 @@ impl Cmd {
     /// it (Help → Keyboard shortcuts); menus show it beside the item.
     fn hint(&self) -> Option<&'static str> {
         Some(match self {
-            Cmd::Find => "Ctrl+F",
-            Cmd::FindNext => "F3",
             Cmd::MoveRename => "Ctrl+M",
             Cmd::Remove => "Delete",
             Cmd::RemoveWithFiles => "Shift+Delete",
@@ -1051,8 +1038,6 @@ enum Popup {
     Item(Option<u64>),
     /// The Add Torrent button's drop-down arrow.
     TorrentDrop,
-    /// Right-click on the drop target.
-    DropTarget,
     /// Categories right-click: the node's view.
     Node(View),
 }
@@ -1225,8 +1210,6 @@ pub struct App {
     cert_asks: std::collections::VecDeque<(u64, mdm_engine::CertInfo, String)>,
     /// The refused-certificate prompt currently open (#1964).
     cert_ask: Option<(u64, mdm_engine::CertInfo, String)>,
-    /// The language picker (View → Language...).
-    lang_picker: Option<crate::langpick::Picker>,
     /// The first start's setup (#1839): the language, the video helpers and the browser
     /// extension in one window, and whether this run has weighed it.
     setup: Option<crate::setup::Setup>,
@@ -1280,8 +1263,6 @@ pub struct App {
     /// start (`None`: the download and its data go), or its file was given another place
     /// (`Some((dest, start))`: the data so far goes, it starts over there when `start`).
     after_stop: Vec<(u64, Option<(PathBuf, bool)>)>,
-    /// Tasks → Show drop target: the floating box links are dragged onto.
-    drop_target: Option<crate::droptarget::DropTarget>,
     /// The tray icon's downloads panel while it shows (#1365).
     tray_panel: Option<crate::traypanel::Panel>,
     /// When the panel last closed by losing the focus: a click on the icon then is the click
@@ -1365,9 +1346,6 @@ pub struct App {
     helper_started: HashMap<u64, Option<u64>>,
     helper_own: HashMap<u64, Option<u64>>,
     limit_restarts: Vec<u64>,
-    find: Option<crate::find::Find>,
-    /// The last search, for Find Next.
-    last_find: Option<crate::find::Query>,
     /// A message with OK: its window title and message: "Cannot find …", an export that failed…
     notice: Option<(&'static str, String)>,
     /// The first private-window download came (#1581): the notice saying they are kept, and
@@ -1482,11 +1460,6 @@ pub struct App {
     healing: HashMap<u64, Healing>,
     /// The downloads started again after that: a second such failure stands.
     heal_retry: std::collections::HashSet<u64>,
-    /// Preview (#1682): each download whose preview link is out, under the file name it was
-    /// made for; the link goes once the download finishes, is renamed, moved or removed.
-    previews: Vec<(u64, PathBuf)>,
-    /// Torrents Preview switched to Download in order: switched back once they finish.
-    preview_order: Vec<u64>,
     /// What Preview made for downloads taken off the list (`Item::preview_made`), still to
     /// remove: a player holds it open (Windows), so it is tried again every few seconds. Kept
     /// on the disk too ([`save_preview_leftovers`]): what MDM closed on goes at the next start.
@@ -1985,7 +1958,6 @@ impl App {
             move_rename_for: None,
             move_many_for: Vec::new(),
             list_view: view,
-            lang_picker: None,
             setup: None,
             setup_weighed: false,
             commands_wait: false,
@@ -2030,7 +2002,6 @@ impl App {
             gone_known: None,
             state_reads: Default::default(),
             video_places: crate::videoplace::VideoPlaces::new(std::sync::Arc::new(video_place)),
-            drop_target: None,
             tray_panel: None,
             tray_panel_closed: None,
             drops: Default::default(),
@@ -2063,8 +2034,6 @@ impl App {
             helper_started: HashMap::new(),
             helper_own: HashMap::new(),
             limit_restarts: Vec::new(),
-            find: None,
-            last_find: None,
             notice: None,
             private_notice: false,
             file_confirmation: None,
@@ -2125,8 +2094,6 @@ impl App {
             keeper: Default::default(),
             healing: HashMap::new(),
             heal_retry: Default::default(),
-            previews: Vec::new(),
-            preview_order: Vec::new(),
             preview_leftovers: load_preview_leftovers(),
             preview_sweep_at: Instant::now(),
             started_with: HashMap::new(),
@@ -3007,19 +2974,11 @@ impl App {
             }
             // MDM_CRASH_TEST=1 only (crash.rs): the crash reports' own check.
             "crash-test" => crate::crash::test(tab),
-            "find" => self.run(Cmd::Find, None, ctx),
             "columns" => self.run(Cmd::ColumnsDialog, None, ctx),
             // Mesa's software renderer's window (#476), as View → Draw with opens it.
             "software-renderer" => self.run(Cmd::SoftwareRenderer, None, ctx),
             // The main window into the tray, as closing it does (tests and #72's measurements).
             "tray" => self.hide_to_tray(ctx),
-            // Off-screen test copies: the drop target's menu, as a right-click on it opens it
-            // (#208's checks; a posted click has no pointer position by the time it is seen).
-            "drop-target-menu" if crate::offscreen() => {
-                if let Some(at) = self.drop_target.as_ref().map(|d| d.center()) {
-                    self.drop_target_menu(at, ctx);
-                }
-            }
             // Off-screen test copies: the tray icon's downloads panel (#1365's shots and checks),
             // as a click on the icon opens it, here beside the main window (a posted click has
             // no icon to land on); `tray-panel:paused` with its first download paused from it,
@@ -3245,7 +3204,6 @@ impl App {
                 offer.open_safari_steps();
                 self.extension = Some(offer);
             }
-            "language" => self.run(Cmd::ChooseLanguage, None, ctx),
             // As the right-click menu's item: its menu closes (a dialog starts once every menu
             // is closed, #615; `/show context:all` left it open, and Move/Rename waited for it).
             "move-rename" => {
@@ -5594,51 +5552,20 @@ impl App {
     }
 
     /// Retry queued deferred torrent renames once `torrent_host` is free, and apply finished ones.
-    /// Preview's leftovers (#1682): a download's preview link goes once it finishes, is renamed
-    /// or moved (its file is no longer the one previewed) or is removed, so a removed download's
-    /// data isn't kept on the disk by the link; a torrent's Download in order, that Preview
-    /// switched on, is switched off again once it finishes.
+    /// What the old Preview left (#1682): its links go, by their exact names, once nothing holds
+    /// them open.
     fn poll_previews(&mut self) {
-        if self.previews.is_empty()
-            && self.preview_order.is_empty()
-            && self.preview_leftovers.is_empty()
-            && self.items.iter().all(|i| i.preview_made.is_empty())
+        if self.preview_leftovers.is_empty() && self.items.iter().all(|i| i.preview_made.is_empty())
         {
             return;
-        }
-        let ended: Vec<(u64, PathBuf)> = self
-            .previews
-            .iter()
-            .filter(|(id, file)| {
-                !self.items.iter().any(|i| {
-                    i.id == *id && i.status != Status::Complete && preview_file(i) == *file
-                })
-            })
-            .cloned()
-            .collect();
-        self.previews.retain(|p| !ended.contains(p));
-        for (id, file) in ended {
-            // Finished while a player held its part file: the engine couldn't rename it, and
-            // left the file a second name of it (or a copy); that part is Preview's too, and
-            // goes once the player lets go.
-            let part = mdm_engine::naming::part_path(&file);
-            if let Some(i) = self.items.iter_mut().find(|i| i.id == id)
-                && i.status == Status::Complete
-                && !i.preview_made.contains(&part)
-                && part.exists()
-            {
-                i.preview_made.push(part);
-                self.dirty = true;
-            }
         }
         // What Preview made for a download whose preview is over (after a start: what a crash
         // left) goes, by its exact name; what a player still holds open (Windows) goes once it
         // lets go.
         if Instant::now() >= self.preview_sweep_at {
             self.preview_sweep_at = Instant::now() + Duration::from_secs(5);
-            let active = &self.previews;
             for i in &mut self.items {
-                if i.preview_made.is_empty() || active.iter().any(|(id, _)| *id == i.id) {
+                if i.preview_made.is_empty() {
                     continue;
                 }
                 let before = i.preview_made.len();
@@ -5651,31 +5578,6 @@ impl App {
                 .retain(|f| dialogs::clear_preview_leftover(f));
             if self.preview_leftovers.len() != before {
                 save_preview_leftovers(&self.preview_leftovers);
-            }
-        }
-        let items = &self.items;
-        let unfinished = |id: u64| {
-            items
-                .iter()
-                .find(|i| i.id == id)
-                .filter(|i| i.status != Status::Complete)
-        };
-        let mut finished = Vec::new();
-        self.preview_order.retain(|id| {
-            if unfinished(*id).is_some() {
-                return true;
-            }
-            finished.push(*id);
-            false
-        });
-        for id in finished {
-            let in_order = self
-                .items
-                .iter()
-                .find(|i| i.id == id)
-                .and_then(|i| Some(i.torrent.as_ref()?.in_order));
-            if in_order == Some(true) {
-                self.toggle_torrent_order(id, true);
             }
         }
     }
@@ -5732,33 +5634,6 @@ impl App {
         });
         for (id, (r, sharing_error)) in done {
             self.apply_finished_rename(id, r, sharing_error, true);
-        }
-    }
-
-    /// Select the next download matching `q` after the selection: in the list as shown, else
-    /// in all downloads (switching the view to All Downloads).
-    fn find_next(&mut self, q: &crate::find::Query) {
-        let shown = self.shown_ids();
-        let found = q
-            .next(&shown, &self.items, self.selection.focus())
-            .or_else(|| {
-                self.view = View::All;
-                q.next(&self.shown_ids(), &self.items, self.selection.focus())
-            });
-        match found {
-            Some(id) => {
-                self.selection.set(id);
-                self.list.scroll_to = self.shown_ids().iter().position(|x| *x == id);
-            }
-            None => {
-                self.notice = Some((
-                    crate::i18n::mark("Find file"),
-                    crate::i18n::fmt(
-                        crate::i18n::t("Cannot find \"{text}\""),
-                        &[("text", q.text.trim())],
-                    ),
-                ))
-            }
         }
     }
 
@@ -6983,7 +6858,24 @@ impl App {
         {
             crate::win32::set_run_at_startup(new.launch_on_startup);
         }
+        let language = (new.language != self.settings.language).then(|| {
+            new.language.as_deref().and_then(|c| {
+                crate::i18n::languages()
+                    .into_iter()
+                    .find(|(_, code, _)| *code == c)
+                    .map(|(_, code, _)| code)
+            })
+        });
+        let theme = new.always_dark != self.settings.always_dark
+            || new.dark_mode_support != self.settings.dark_mode_support;
         self.settings = new;
+        if theme {
+            self.theme_checked = None;
+        }
+        if let Some(code) = language {
+            let ctx = self.ui_ctx.clone();
+            self.run(Cmd::Language(code), None, &ctx);
+        }
         crate::regional::set(&self.settings.regional);
         crate::webmark::set(self.settings.mark_downloads);
         self.apply_speed_limit();
@@ -7259,14 +7151,6 @@ impl App {
                 self.dirty = true;
             }
             Cmd::ToggleCategories => self.show_categories = !self.show_categories,
-            Cmd::ChooseLanguage => {
-                if self.lang_picker.is_none() {
-                    self.lang_picker = Some(crate::langpick::Picker::new(
-                        false,
-                        self.settings.language.as_deref(),
-                    ));
-                }
-            }
             Cmd::Language(code) => {
                 self.settings.language = code.map(str::to_owned);
                 self.settings.language_asked = true;
@@ -7422,50 +7306,6 @@ impl App {
                     dialogs::open_download_with(&d, moved_away);
                 }
             }
-            Cmd::Preview => {
-                // A torrent: its files are on the disk under their own names; Download in order
-                // (#39) brings the start (and the ends, a video's index) first.
-                let torrent = target.and_then(|id| {
-                    let i = self.items.iter().find(|i| i.id == id)?;
-                    let t = i.torrent.as_ref()?;
-                    Some((id, crate::torrents::preview_file(t), t.in_order))
-                });
-                if let Some((id, file, in_order)) = torrent {
-                    // Only its own video or sound file (#1682).
-                    if let Some(file) = file {
-                        if !in_order {
-                            self.toggle_torrent_order(id, true);
-                            self.preview_order.push(id);
-                        }
-                        dialogs::preview_torrent(file);
-                    }
-                } else if let Some((i, file)) = target
-                    .and_then(|id| self.items.iter_mut().find(|i| i.id == id))
-                    .and_then(|i| previewable_file(i).map(|f| (i, f)))
-                {
-                    if let Some(l) = &i.live {
-                        l.dl.set_sequential();
-                    }
-                    // The link's name is Preview's only when it made it before or it is free:
-                    // what it makes is recorded with the download, and only that is removed.
-                    let link = dialogs::preview_link_of(&file)
-                        .filter(|l| i.preview_made.contains(l) || !l.exists());
-                    if let Some(l) = &link
-                        && !i.preview_made.contains(l)
-                    {
-                        i.preview_made.push(l.clone());
-                        self.dirty = true;
-                    }
-                    if !self
-                        .previews
-                        .iter()
-                        .any(|(id, f)| *id == i.id && *f == file)
-                    {
-                        self.previews.push((i.id, file.clone()));
-                    }
-                    dialogs::preview_download(&file, link.is_some());
-                }
-            }
             Cmd::OpenFolder => {
                 if let Some(d) = dest {
                     dialogs::show_download_in_folder(&d, moved_away);
@@ -7481,17 +7321,6 @@ impl App {
             Cmd::LimiterSettings => {
                 self.speed_settings = Some(dialogs::SpeedSettings::new(&self.settings));
             }
-            Cmd::Find => {
-                if self.find.is_none() {
-                    self.find = Some(crate::find::Find::new(self.last_find.as_ref()));
-                } else {
-                    dialogs::raise(ctx, dialogs::dialog_viewport("find"));
-                }
-            }
-            Cmd::FindNext => match self.last_find.clone() {
-                Some(q) => self.find_next(&q),
-                None => self.find = Some(crate::find::Find::new(None)),
-            },
             Cmd::VideoPage => {
                 if self.video_dlg.is_none() {
                     self.video_dlg = Some(self.video_dialog(None));
@@ -7568,12 +7397,6 @@ impl App {
                     dialogs::raise(ctx, dialogs::dialog_viewport("options"));
                 }
             }
-            // A dialog already open (half filled in) stays.
-            Cmd::ToggleDropTarget => {
-                self.settings.drop_target = !self.settings.drop_target;
-                self.dirty = true;
-            }
-            Cmd::ShowMain => self.show_window(ctx),
             Cmd::Redownload => {
                 if let Some(id) = target
                     && self.can_redownload(id)
@@ -8105,12 +7928,6 @@ impl App {
                     false,
                 ),
                 Sep,
-                I(
-                    "Show &drop target",
-                    Cmd::ToggleDropTarget,
-                    true,
-                    self.settings.drop_target,
-                ),
                 Sep,
                 I("&Exit", Cmd::Exit, true, false),
             ],
@@ -8140,8 +7957,6 @@ impl App {
                     false,
                 ),
                 Sep,
-                I("Find (Ctrl-F)", Cmd::Find, true, false),
-                I("Find Next (F3)", Cmd::FindNext, true, false),
                 I(
                     "Select &all",
                     Cmd::SelectAll,
@@ -8216,9 +8031,6 @@ impl App {
                 // i18n: noun: the interface's font (View submenu: the font and its size)
                 self.font_menu(),
                 Sep,
-                // IDM's place for it; a window rather than IDM's submenu, which 86 languages
-                // would make taller than the screen (langpick.rs).
-                I("&Language...", Cmd::ChooseLanguage, true, false),
             ],
         };
         // View → Theme (MDM's, #45), after Always dark; then Draw with (#89, #206), where wgpu is
@@ -8646,14 +8458,6 @@ impl App {
                 None,
             ),
             Popup::Node(node) => (self.node_entries(node), None),
-            Popup::DropTarget => (
-                vec![
-                    MenuEntry::Item("Show Custom Download Manager", Cmd::ShowMain, true, false),
-                    MenuEntry::Sep,
-                    MenuEntry::Item("Hide drop target", Cmd::ToggleDropTarget, true, false),
-                ],
-                None,
-            ),
         }
     }
 
@@ -8725,22 +8529,10 @@ impl App {
         let movable = chosen.iter().any(|i| can_move(i));
         let redo = it.is_some_and(|i| self.can_redownload(i.id));
         let torrent = it.and_then(|i| i.torrent.as_ref().map(|t| (i, t)));
-        // Only what a player shows before it is complete (#1682): a video or a sound file.
-        let previewable = it.is_some_and(|i| {
-            !done
-                && i.video.is_none()
-                && i.downloaded > 0
-                && match &i.torrent {
-                    Some(t) => crate::torrents::preview_file(t).is_some(),
-                    None => previewable_file(i).is_some(),
-                }
-        });
         let mut entries = vec![
             // i18n: verb: opens the downloaded file
             I("Open", Cmd::Open, done, false),
             I("Open with...", Cmd::OpenWith, done, false),
-            // i18n: verb: plays a file that is still downloading (it then downloads in order)
-            I("Preview", Cmd::Preview, previewable, false),
             // A torrent's folder is there while it downloads (#354).
             I(
                 "Open folder",
@@ -9519,25 +9311,13 @@ impl App {
                 PopupResult::Dismissed => self.popup = None,
             }
         }
-        // Ctrl+F finds, F3 finds the next match (Downloads menu).
         if chosen.is_none() && self.popup.is_none() && self.open_menu.is_none() {
-            let (find, next) = ctx.input_mut(|i| {
-                (
-                    i.consume_key(egui::Modifiers::COMMAND, egui::Key::F),
-                    i.consume_key(egui::Modifiers::NONE, egui::Key::F3),
-                )
-            });
             // Ctrl+M as IDM; F2 as renaming in Explorer.
             if ctx.input_mut(|i| {
                 i.consume_key(egui::Modifiers::COMMAND, egui::Key::M)
                     || i.consume_key(egui::Modifiers::NONE, egui::Key::F2)
             }) {
                 chosen = Some((Cmd::MoveRename, None));
-            }
-            if find {
-                chosen = Some((Cmd::Find, None));
-            } else if next {
-                chosen = Some((Cmd::FindNext, None));
             }
         }
         // Delete removes the selected downloads, Shift+Delete with their files (both ask first);
@@ -9874,50 +9654,6 @@ impl App {
         }
     }
 
-    /// Tasks → Show drop target: the box while it's on; what is dropped on it is added as if
-    /// given on the command line (an address, a magnet link, a .torrent file).
-    fn drop_target(&mut self, ctx: &egui::Context) {
-        // A phone has no desktop to float it over (phone.rs; nor is it offered there).
-        if !self.settings.drop_target {
-            self.drop_target = None;
-            return;
-        }
-        // First shown: beside the main window's top-right corner, on the same screen.
-        let pos = self
-            .settings
-            .drop_target_pos
-            .map(|(x, y)| pos2(x as f32, y as f32))
-            .or_else(|| {
-                ctx.input(|i| i.viewport().outer_rect)
-                    .map(|r| pos2(r.right() - 90.0, r.top() + 90.0))
-            });
-        let dt = self
-            .drop_target
-            .get_or_insert_with(|| crate::droptarget::DropTarget::new(pos));
-        let icon = egui::include_image!("../assets/icons/app/mdm-48.png");
-        for ev in dt.show(ctx, &icon) {
-            use crate::droptarget::Event;
-            match ev {
-                Event::Drop(s) => self.dropped(vec![s], ctx),
-                Event::ShowMain => self.show_window(ctx),
-                Event::Context(screen) => self.drop_target_menu(screen, ctx),
-                Event::Moved(p) => {
-                    self.settings.drop_target_pos = Some((p.x.round() as i32, p.y.round() as i32));
-                    self.dirty = true;
-                }
-            }
-        }
-    }
-
-    /// The drop target's menu at `screen` (a point on the screen, logical points).
-    fn drop_target_menu(&mut self, screen: Pos2, ctx: &egui::Context) {
-        // Popups take a point in the main window.
-        let origin = ctx
-            .input(|i| i.viewport().inner_rect)
-            .map_or(Pos2::ZERO, |r| r.min);
-        self.open_popup(Popup::DropTarget, screen - origin.to_vec2());
-    }
-
     /// The window's place and size, the Categories pane and the node shown, kept in the
     /// settings as they change (so they come back at the next start).
     fn remember_layout(&mut self, ctx: &egui::Context) {
@@ -9995,18 +9731,10 @@ impl App {
         if settled {
             return true;
         }
-        let ratio = self.zoom / zoom;
         self.zoom = zoom;
         self.fitted = false;
         tracing::info!("interface size {percent}%");
         ctx.send_viewport_cmd(egui::ViewportCommand::MinInnerSize(MIN));
-        if let Some((x, y)) = self.settings.drop_target_pos {
-            let at = |v: i32| (v as f32 * ratio).round() as i32;
-            self.settings.drop_target_pos = Some((at(x), at(y)));
-        }
-        if let Some(d) = &mut self.drop_target {
-            d.rescale(ctx, ratio);
-        }
         false
     }
 
@@ -10364,7 +10092,6 @@ impl App {
     /// → Draw with too. After the first start's questions, and never on a server.
     fn software_renderer_offer(&mut self, ctx: &egui::Context) {
         if !self.soft_gl_weighed
-            && self.lang_picker.is_none()
             && self.setup.is_none()
             && self.settings.language_asked
             && self.settings.helpers_asked
@@ -10397,29 +10124,6 @@ impl App {
     }
 
     fn help_dialogs(&mut self, ctx: &egui::Context) {
-        if let Some(d) = &mut self.lang_picker {
-            let first = !self.settings.language_asked;
-            match d.show(ctx) {
-                Outcome::Open => {}
-                Outcome::Done(code) => {
-                    // On the first start, keeping the preselected Windows language follows
-                    // Windows from then on.
-                    let code = code.filter(|c| !(first && *c == crate::i18n::system_code()));
-                    self.lang_picker = None;
-                    self.run(Cmd::Language(code), None, ctx);
-                    crate::theme::interface_fonts(ctx);
-                }
-                Outcome::Closed => {
-                    self.lang_picker = None;
-                    crate::theme::interface_fonts(ctx);
-                    // Cancelled on the first start: the system's language, and don't ask again.
-                    if first {
-                        self.settings.language_asked = true;
-                        self.dirty = true;
-                    }
-                }
-            }
-        }
         self.first_start_setup(ctx);
         if let Some(d) = &mut self.programs {
             if !matches!(d.show(ctx, &self.rt), Outcome::Open) {
@@ -10435,8 +10139,7 @@ impl App {
         }
         // Then the browser extension, once per start until a browser has it (extension.rs): at
         // a start with no setup (the setup has it as a step).
-        if self.lang_picker.is_none()
-            && self.setup.is_none()
+        if self.setup.is_none()
             && self.settings.language_asked
             && self.settings.helpers_asked
             && !self.extension_weighed
@@ -10516,18 +10219,6 @@ impl App {
                 Outcome::Done(()) => {
                     t.execute();
                     self.turn_off = None;
-                }
-            }
-        }
-        if let Some(f) = &mut self.find {
-            match f.show(ctx) {
-                Outcome::Open => {}
-                Outcome::Closed => self.find = None,
-                Outcome::Done(()) => {
-                    let q = f.query.clone();
-                    self.find = None;
-                    self.find_next(&q);
-                    self.last_find = Some(q);
                 }
             }
         }
@@ -11302,7 +10993,6 @@ impl App {
         // Incoming commands and the clock (downloads, queues, Scheduler, saving…): `logic`, just
         // before, which runs minimized too.
         self.poll_picks(&ctx);
-        self.drop_target(&ctx);
         self.show_tray_panel(&ctx);
         self.main_drops(&ctx);
         self.remember_layout(&ctx);
@@ -13242,12 +12932,7 @@ mod access_key_tests {
             labels: crate::chrome::bar_titles(),
         }];
         let views = vec![View::All, View::Unfinished, View::Finished, View::Queue(0)];
-        let mut popups = vec![
-            Popup::Columns,
-            Popup::TorrentDrop,
-            Popup::DropTarget,
-            Popup::Item(None),
-        ];
+        let mut popups = vec![Popup::Columns, Popup::TorrentDrop, Popup::Item(None)];
         popups.extend([1, 2, 3].map(|id| Popup::Item(Some(id))));
         popups.extend(views.into_iter().map(Popup::Node));
         for categories in [false, true] {
@@ -15870,31 +15555,6 @@ fn save_preview_leftovers(list: &[PathBuf]) {
             .map_err(std::io::Error::other)
             .and_then(|b| std::fs::write(&f, b))
     };
-}
-
-/// The file a download's Preview opens: the engine's own name for it once it knows it (a
-/// server-named one), else where it is to be saved.
-fn preview_file(i: &Item) -> PathBuf {
-    i.live
-        .as_ref()
-        .and_then(|l| l.dl.snapshot().file)
-        .unwrap_or_else(|| i.dest.clone())
-}
-
-/// The file Preview may open for a download that isn't a torrent: an unfinished file of this
-/// computer with data in it, a video or a sound file both by its name in the list and by the
-/// name it is saved under ([`preview_file`], which a server may have chosen), #1682.
-fn previewable_file(i: &Item) -> Option<PathBuf> {
-    if i.status == Status::Complete
-        || i.video.is_some()
-        || i.torrent.is_some()
-        || i.downloaded == 0
-        || !model::playable(&i.file_name)
-    {
-        return None;
-    }
-    let file = preview_file(i);
-    model::playable(file.file_name()?.to_str()?).then_some(file)
 }
 
 #[cfg(test)]

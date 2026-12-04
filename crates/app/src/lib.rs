@@ -19,7 +19,6 @@ mod errors;
 mod extension;
 mod fileclip;
 mod fileicons;
-mod find;
 mod finish;
 mod freshlink;
 mod helpers;
