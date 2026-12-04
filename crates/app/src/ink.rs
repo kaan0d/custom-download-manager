@@ -279,11 +279,23 @@ pub fn toggle(ui: &mut Ui, on: &mut bool, name: &str) -> Response {
 /// A text box `w` wide, 36 high; `numbers`: in the monospace face.
 pub fn field(ui: &mut Ui, text: &mut String, w: f32, numbers: bool, name: &str) -> Response {
     let font = if numbers { mono(13.0) } else { sans(14.0) };
+    // One line high, whatever room the line it sits on has.
+    ui.allocate_ui_with_layout(
+        vec2(w, 36.0),
+        egui::Layout::left_to_right(egui::Align::Center),
+        |ui| field_box(ui, text, w, font, name),
+    )
+    .inner
+}
+
+/// [`field`]'s framed box.
+fn field_box(ui: &mut Ui, text: &mut String, w: f32, font: FontId, name: &str) -> Response {
     let resp = egui::Frame::new()
         .fill(PANEL)
         .stroke(Stroke::new(1.0, LINE))
         .corner_radius(CornerRadius::same(6))
-        .inner_margin(egui::Margin::symmetric(10, 9))
+        // The text box is already as tall as a control (`interact_size`): 2 px round it.
+        .inner_margin(egui::Margin::symmetric(10, 2))
         .show(ui, |ui| {
             ui.add(
                 egui::TextEdit::singleline(text)
@@ -315,23 +327,35 @@ pub fn select(ui: &mut Ui, id: &str, chosen: &mut usize, options: &[String], w: 
     *chosen != before
 }
 
-/// One setting's line: its words on the left (`hint` under them, smaller), its control on the
-/// right, a rule under it.
+/// One setting's line: its control on the right, its words in the room left of it (`hint`
+/// under them, smaller), a rule under it.
 pub fn setting(ui: &mut Ui, label: &str, hint: Option<&str>, control: impl FnOnce(&mut Ui)) {
     let w = ui.available_width();
-    ui.horizontal(|ui| {
-        ui.set_min_height(52.0);
-        ui.vertical(|ui| {
-            ui.set_max_width((w - 300.0).max(200.0));
-            ui.add_space(if hint.is_some() { 8.0 } else { 16.0 });
-            ui.label(egui::RichText::new(label).font(sans(14.0)).color(INK));
-            if let Some(h) = hint {
-                ui.add_space(-4.0);
-                ui.label(egui::RichText::new(h).font(sans(12.0)).color(MUTE));
-            }
-        });
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), control);
-    });
+    ui.allocate_ui_with_layout(
+        vec2(w, 0.0),
+        egui::Layout::right_to_left(egui::Align::Center),
+        |ui| {
+            ui.set_min_height(48.0);
+            control(ui);
+            ui.add_space(28.0);
+            // The words laid out first, so their block sits centred on the control's line.
+            let room = ui.available_width();
+            let words = ui.painter().layout(label.to_owned(), sans(14.0), INK, room);
+            let under = hint.map(|h| ui.painter().layout(h.to_owned(), sans(12.0), MUTE, room));
+            let high = words.size().y + under.as_ref().map_or(0.0, |g| g.size().y + 2.0);
+            let pad = ((48.0 - high) / 2.0).max(6.0);
+            ui.vertical(|ui| {
+                ui.set_width(room);
+                ui.add_space(pad);
+                ui.label(words);
+                if let Some(g) = under {
+                    ui.add_space(-6.0);
+                    ui.label(g);
+                }
+                ui.add_space(pad);
+            });
+        },
+    );
     rule(ui);
 }
 
@@ -425,13 +449,16 @@ pub fn choice(ui: &mut Ui, text: &str, hint: &str, on: bool) -> Response {
     resp
 }
 
-/// A dialog's bottom bar: a rule, then `buttons` laid out right to left, 16 px from the edges.
-pub fn footer<R>(ui: &mut Ui, buttons: impl FnOnce(&mut Ui) -> R) -> R {
-    rule(ui);
-    ui.add_space(14.0);
-    let r = ui
-        .with_layout(egui::Layout::right_to_left(egui::Align::Center), buttons)
-        .inner;
-    ui.add_space(14.0);
-    r
+/// A dialog's bottom bar in `r`: a rule along its top, then `buttons` laid out right to left,
+/// centred in its height.
+pub fn footer<R>(ui: &mut Ui, r: egui::Rect, buttons: impl FnOnce(&mut Ui) -> R) -> R {
+    ui.painter()
+        .hline(r.x_range(), r.top(), Stroke::new(1.0, LINE));
+    ui.scope_builder(
+        egui::UiBuilder::new()
+            .max_rect(r)
+            .layout(egui::Layout::right_to_left(egui::Align::Center)),
+        buttons,
+    )
+    .inner
 }
