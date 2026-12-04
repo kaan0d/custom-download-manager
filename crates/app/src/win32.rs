@@ -5981,7 +5981,7 @@ mod taskbar_tests {
             item.size = Some(100);
             item.downloaded = 25;
             item.status = Status::Downloading;
-            progress.push((Progress::new(id, false), item));
+            progress.push((Progress::new(id), item));
         }
         for opening in 0..3 {
             for pass in 0..2 {
@@ -6023,7 +6023,7 @@ mod taskbar_tests {
             if opening == 1 {
                 // Completion can replace the controller too; exercise both lifecycle paths.
                 for (window, item) in &mut progress {
-                    *window = Progress::new(item.id, false);
+                    *window = Progress::new(item.id);
                 }
             }
             for (_, hwnd) in windows.borrow_mut().drain() {
@@ -7087,7 +7087,6 @@ fn file_icon_once(what: &crate::fileicons::What, px: u32) -> Option<crate::filei
     use windows_sys::Win32::UI::Shell::SHGFI_SYSICONINDEX;
     com_on_this_thread();
     let (name, attrs) = match what {
-        What::FolderOpen => return list_icon(open_folder_index()?, px),
         What::Folder => ("folder".to_string(), FILE_ATTRIBUTE_DIRECTORY),
         What::File(Some(ext)) => (format!("file.{ext}"), FILE_ATTRIBUTE_NORMAL),
         What::File(None) => ("file".to_string(), FILE_ATTRIBUTE_NORMAL),
@@ -7291,20 +7290,6 @@ unsafe fn dib_rgba(
             }
             px
         })
-    }
-}
-
-/// Windows' own "open folder" (Download complete's, as IDM shows), as its system image list index.
-fn open_folder_index() -> Option<i32> {
-    use windows_sys::Win32::UI::Shell::{
-        SHGSI_SYSICONINDEX, SHGetStockIconInfo, SHSTOCKICONINFO, SIID_FOLDEROPEN,
-    };
-    // SAFETY: `info` is zeroed with its size set; SYSICONINDEX returns no icon to free.
-    unsafe {
-        let mut info: SHSTOCKICONINFO = zeroed();
-        info.cbSize = size_of::<SHSTOCKICONINFO>() as u32;
-        (SHGetStockIconInfo(SIID_FOLDEROPEN, SHGSI_SYSICONINDEX, &mut info) == 0)
-            .then_some(info.iSysImageIndex)
     }
 }
 

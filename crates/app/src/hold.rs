@@ -47,12 +47,10 @@ impl Busy {
 /// A window that can wait: what it is, unique among those open at once.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PopUp {
-    /// Download complete, for a download (its id).
-    Complete(u64),
-    /// Downloads complete, for a group (its id).
-    Summary(u64),
     /// The browser extension's offer, once per start.
     Extension,
+    /// A download's card in the corner panel.
+    Card(u64),
 }
 
 /// How often the system is asked again while something waits (and at most, while nothing does).
@@ -260,7 +258,7 @@ mod tests {
     fn nothing_waits_while_the_user_is_free_or_the_system_cannot_tell() {
         let t0 = Instant::now();
         let mut h = Hold::default();
-        let one = PopUp::Complete(1);
+        let one = PopUp::Card(1);
         assert_eq!(pass(&mut h, t0, None, &[one]), [one]);
         assert_eq!(h.waiting(), 0);
         assert_eq!(h.next_pass(t0), None);
@@ -270,7 +268,7 @@ mod tests {
     fn a_window_waits_while_busy_and_shows_once_back_for_a_moment() {
         let t0 = Instant::now();
         let mut h = Hold::default();
-        let one = PopUp::Complete(1);
+        let one = PopUp::Card(1);
         let game = Some(Busy::Game);
         assert!(pass(&mut h, t0, game, &[one]).is_empty());
         assert!(h.is_waiting(&one));
@@ -290,7 +288,7 @@ mod tests {
     fn waiting_windows_show_one_by_one_in_the_order_they_came() {
         let t0 = Instant::now();
         let mut h = Hold::default();
-        let (a, b, c) = (PopUp::Extension, PopUp::Complete(7), PopUp::Summary(3));
+        let (a, b, c) = (PopUp::Extension, PopUp::Card(7), PopUp::Card(3));
         let busy = Some(Busy::FullScreen);
         // They come in this order, a pass apart; each pass asks them in code order (c, b, a).
         pass(&mut h, t0, busy, &[a]);
@@ -317,7 +315,7 @@ mod tests {
     fn a_new_window_waits_behind_those_already_waiting() {
         let t0 = Instant::now();
         let mut h = Hold::default();
-        let (a, b) = (PopUp::Complete(1), PopUp::Complete(2));
+        let (a, b) = (PopUp::Card(1), PopUp::Card(2));
         pass(&mut h, t0, Some(Busy::Away), &[a]);
         pass(&mut h, at(t0, 1000), None, &[a]);
         // Back, but before SETTLE: b comes and goes behind a.
@@ -332,7 +330,7 @@ mod tests {
     fn a_window_gone_while_it_waited_leaves_the_line() {
         let t0 = Instant::now();
         let mut h = Hold::default();
-        let (a, b) = (PopUp::Complete(1), PopUp::Complete(2));
+        let (a, b) = (PopUp::Card(1), PopUp::Card(2));
         pass(&mut h, t0, Some(Busy::Game), &[a, b]);
         // a's download was deleted meanwhile: only b is asked for.
         pass(&mut h, at(t0, 500), Some(Busy::Game), &[b]);
@@ -345,7 +343,7 @@ mod tests {
     fn turned_off_everything_shows_at_once_as_before() {
         let t0 = Instant::now();
         let mut h = Hold::default();
-        let (a, b) = (PopUp::Complete(1), PopUp::Extension);
+        let (a, b) = (PopUp::Card(1), PopUp::Extension);
         pass(&mut h, t0, Some(Busy::Presentation), &[a]);
         assert_eq!(h.waiting(), 1);
         h.on = false;

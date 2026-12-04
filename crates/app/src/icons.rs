@@ -8,9 +8,6 @@ use egui::{Image, ImageSource};
 pub enum Icon {
     /// Add Torrent (ours, M15): Lucide "magnet".
     AddTorrent,
-    /// Download complete's drag handle: drag the file out (IDM's hand-and-arrows grip). Windows
-    /// only, as the handle is (dialogs.rs).
-    DragOut,
     /// Options page headers (IDM draws its own artwork there; ours are Lucide outlines).
     /// The first-start helpers window (ours): yt-dlp finds a page's video,
     HelperVideo,
@@ -29,11 +26,6 @@ impl Icon {
             Icon::AddTorrent => concat!(
                 r#"<path d="m6 15-4-4 6.75-6.77a7.79 7.79 0 0 1 11 11L13 22l-4-4 6.39-6.36a2.14 2.14 0 0 0-3-3L6 15"/>"#,
                 r#"<path d="m5 8 4 4"/><path d="m12 15 4 4"/>"#,
-            ),
-            // Lucide "move": four arrows.
-            Icon::DragOut => concat!(
-                r#"<path d="M12 2v20"/><path d="m15 19-3 3-3-3"/><path d="m19 9 3 3-3 3"/>"#,
-                r#"<path d="M2 12h20"/><path d="m5 9-3 3 3 3"/><path d="m9 5 3-3 3 3"/>"#,
             ),
             // Lucide "globe".
             // Lucide "file-type".
@@ -71,8 +63,6 @@ impl Icon {
             // The Torrent pill's purple.
             Icon::AddTorrent => ("#b07ad9", "#7d5fd0"),
 
-            // Ours: IDM's grip has orange arrows.
-            Icon::DragOut => ("#f5a623", "#d9661c"),
             Icon::HelperVideo => ("#df6a9c", "#b07ad9"),
             Icon::HelperMerge => ("#3d8ee6", "#2bb3a3"),
             Icon::HelperChecked => ("#3fa864", "#2f7fcf"),
@@ -84,7 +74,6 @@ impl Icon {
     fn name(self) -> &'static str {
         match self {
             Icon::AddTorrent => "add-torrent",
-            Icon::DragOut => "drag-out",
             Icon::HelperVideo => "helper-video",
             Icon::HelperMerge => "helper-merge",
             Icon::HelperChecked => "helper-checked",

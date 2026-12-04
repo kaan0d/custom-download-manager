@@ -13,7 +13,7 @@ use mdm_engine::{Destination, Download, Options, Request};
 use reqwest::header::{AUTHORIZATION, HeaderMap, HeaderValue};
 
 use crate::chrome::{self, MenuEntry, ShellIcons};
-use crate::dialogs::{self, Complete, FileInfo, Outcome, Start};
+use crate::dialogs::{self, FileInfo, Outcome, Start};
 use crate::list;
 use crate::model::{self, Item, Live, Status};
 use crate::progress::{self, Progress};
@@ -1124,22 +1124,10 @@ pub struct App {
     /// When MDM started.
     started: Instant,
     progress: Vec<Progress>,
-    complete: Vec<Complete>,
     /// Downloads just finished whose progress window shows them whole for a moment
     /// ([`progress::SHOWN_WHOLE`]) before it gives way to Download complete: each one's id, and
     /// when it finished.
     finishing: Vec<(u64, Instant)>,
-    /// Groups of downloads added together (#766) of which one finished or failed since their
-    /// last summary: looked at each frame until all theirs are done.
-    groups_open: std::collections::BTreeSet<u64>,
-    /// Downloads of a group that finished: their group's summary speaks for them, they open no
-    /// Download complete of their own (their progress window may still be closing).
-    group_finished: std::collections::HashSet<u64>,
-    /// Groups done: their summaries (Downloads complete).
-    summaries: Vec<dialogs::GroupDone>,
-    /// Download complete snoozed (#741), and how many finished meanwhile (the tray icon's tip).
-    snooze: crate::finish::Snooze,
-    snoozed_finished: u64,
     /// The windows that wait while a full-screen app, a presentation or the locked screen is on
     /// (#1773, hold.rs).
     hold: crate::hold::Hold,
@@ -1322,6 +1310,8 @@ pub struct App {
     caption_set: bool,
     main_hwnd: Option<isize>,
     list: list::ListState,
+    /// The corner panel's cards (Options → Notifications).
+    corner: crate::corner::Corner,
     icons: ShellIcons,
     /// The open context / drop-down menu, and its top-left.
     popup: Option<(Popup, Pos2, u64)>,
@@ -1811,13 +1801,7 @@ impl App {
             cert_asks: Default::default(),
             cert_ask: None,
             progress: Vec::new(),
-            complete: Vec::new(),
             finishing: Vec::new(),
-            groups_open: Default::default(),
-            group_finished: Default::default(),
-            summaries: Vec::new(),
-            snooze: crate::finish::Snooze::from_saved(settings.complete_snoozed_until, unix_now()),
-            snoozed_finished: 0,
             hold: crate::hold::Hold::new(settings.hold_popups),
             search: String::new(),
             trace: Default::default(),
@@ -1914,6 +1898,7 @@ impl App {
             // The system's title bar is the frame's own: nothing to apply for it.
             main_hwnd: None,
             list,
+            corner: Default::default(),
             icons: ShellIcons,
             popup: None,
             popup_serial: 0,
@@ -2165,15 +2150,12 @@ impl App {
                     (i.live.is_some(), i.status == Status::Complete)
                 });
             if complete {
-                // It finished behind the dialog: its box now.
-                if self.settings.show_complete {
-                    self.complete_window(id);
-                }
+                // It finished behind the dialog: its card now.
+                self.complete_window(id);
             } else if !live {
                 self.start(id, true);
-            } else if self.settings.show_progress && !self.progress.iter().any(|p| p.id == id) {
-                self.progress
-                    .push(Progress::new(id, self.settings.show_complete));
+            } else {
+                self.progress_window(id);
             }
         } else {
             // Later: paused, its data kept for the queue to resume.
@@ -2202,7 +2184,6 @@ impl App {
                 None => {
                     // Cancelled: a file that finished meanwhile goes too, with its windows;
                     // beside the window, as Delete's (#423, #1170).
-                    self.complete.retain(|c| c.id != id);
                     self.remove_downloads(&[id], true);
                 }
                 Some((dest, start)) => {
@@ -2241,19 +2222,6 @@ impl App {
             return;
         }
         self.queues[0].items.extend(ids);
-        self.dirty = true;
-    }
-
-    /// Downloads added together (a playlist, a batch, Link grabber's links) become a group
-    /// (#766): one summary once all are done. A single one stays alone.
-    fn group(&mut self, ids: &[u64]) {
-        let Some(g) = crate::finish::group_of(ids) else {
-            return;
-        };
-        let ids: std::collections::HashSet<u64> = ids.iter().copied().collect();
-        for i in self.items.iter_mut().filter(|i| ids.contains(&i.id)) {
-            i.group = Some(g);
-        }
         self.dirty = true;
     }
 
@@ -2646,22 +2614,11 @@ impl App {
             // Off-screen test copies: Downloads complete's summary of the list's finished and
             // failed downloads, as a batch's group shows it (#2008's shots of its failed lines).
             // A download's windows on the phone (agent B's screenshots and checks).
+            // The corner panel's card of the list's first finished download (shots and checks).
             "complete" => {
                 if let Some(i) = self.items.iter().find(|i| i.status == Status::Complete) {
-                    self.complete.push(Complete::of(i));
+                    self.corner.finished(i.id, 0, self.settings.notify_secs);
                 }
-            }
-            "group-done" if crate::offscreen() => {
-                let of = |s: Status| -> Vec<u64> {
-                    self.items
-                        .iter()
-                        .filter(|i| i.status == s)
-                        .map(|i| i.id)
-                        .collect()
-                };
-                let (finished, failed) = (of(Status::Complete), of(Status::Error));
-                self.summaries
-                    .push(dialogs::GroupDone::new(0, &finished, &failed, &self.items));
             }
             "torrent-settings" => {
                 // A phone: the page Settings → Torrents' row opens, at once.
@@ -2834,8 +2791,7 @@ impl App {
                 if let Some(id) = last
                     && !self.progress.iter().any(|p| p.id == id)
                 {
-                    self.progress
-                        .push(Progress::new(id, self.settings.show_complete));
+                    self.progress.push(Progress::new(id));
                 }
                 // progress:peers and so on: a torrent's details tab (the docs' screenshots).
                 if let Some(id) = last
@@ -3347,17 +3303,10 @@ impl App {
         })
     }
 
-    /// A download that starts opens its progress window, as Options → Downloads → Customize
-    /// "Download progress" dialog says (#1041), minimized when it says so (#1966).
+    /// A download that starts gets a card in the corner panel, as Options → Notifications says.
     fn progress_window(&mut self, id: u64) {
-        if self.progress.iter().any(|p| p.id == id) {
-            return;
-        }
-        let mut p = Progress::new(id, self.settings.show_complete);
-        if self.settings.show_progress_minimized {
-            p.start_minimized();
-        }
-        self.progress.push(p);
+        self.corner
+            .started(id, self.settings.notify_mode, self.settings.notify_secs);
     }
 
     /// Start or resume a download; `show` opens its progress dialog (IDM's default), unless
@@ -3397,7 +3346,6 @@ impl App {
     }
 
     fn start(&mut self, id: u64, show: bool) {
-        let show = show && self.settings.show_progress;
         self.stopped_by_hand.remove(&id);
         // Queues never start one whose saving failed (`member_of`): this is the user's start.
         self.saved_by_hand.remove(&id);
@@ -4241,11 +4189,6 @@ impl App {
                 tip.push('\n');
                 tip.push_str(&hint);
             }
-            // Download complete snoozed (#741): what finished meanwhile.
-            if self.snoozed_finished > 0 && self.snooze.active(unix_now()) {
-                tip.push('\n');
-                tip.push_str(&dialogs::finished_count(self.snoozed_finished));
-            }
             // Windows waiting for the user to be back from a full-screen app (#1773).
             let waiting = self.hold.waiting();
             if waiting > 0 {
@@ -4882,11 +4825,6 @@ impl App {
                     if let Some(item) = self.item(id) {
                         take_place(item, target.clone());
                     }
-                    for c in &mut self.complete {
-                        if c.id == id {
-                            c.path = target.clone();
-                        }
-                    }
                     self.dirty = true;
                 }
                 Err(e) => {
@@ -5080,11 +5018,6 @@ impl App {
                 if let Some(item) = self.item(id) {
                     item.rename_on_complete = None;
                     take_place(item, actual_to.clone());
-                }
-                for c in &mut self.complete {
-                    if c.id == id {
-                        c.path = actual_to.clone();
-                    }
                 }
                 self.dirty = true;
             }
@@ -5398,7 +5331,6 @@ impl App {
             ids.push(id);
         }
         let Some(&first) = ids.first() else { return };
-        self.group(&ids);
         self.selection.set(first);
         if add.start_now {
             self.queues[0].items.extend(ids.iter().copied());
@@ -6581,17 +6513,6 @@ impl App {
                     });
                 }
             }
-            for c in &mut self.complete {
-                if c.id == id {
-                    match &out {
-                        dialogs::DraggedOut::Moved(to) => {
-                            c.path = to.clone();
-                            c.moved_away = false;
-                        }
-                        dialogs::DraggedOut::MovedAway => c.moved_away = true,
-                    }
-                }
-            }
             self.dirty = true;
         }
     }
@@ -6603,8 +6524,7 @@ impl App {
         if i.status == Status::Complete {
             crate::dialogs::open_download(&i.dest, i.moved_away);
         } else if !self.progress.iter().any(|p| p.id == id) {
-            self.progress
-                .push(Progress::new(id, self.settings.show_complete));
+            self.progress.push(Progress::new(id));
         } else if let Some(p) = self.progress.iter_mut().find(|p| p.id == id && p.hidden) {
             // Hidden in the tray (#63): back, as it was.
             p.hidden = false;
@@ -6942,20 +6862,6 @@ impl App {
                 ));
             }
         }
-        // Downloads added together (#766): their group is looked at until all of it is done, and
-        // its summary speaks for the finished ones (no Download complete each).
-        for (id, ok) in finished
-            .iter()
-            .map(|id| (*id, true))
-            .chain(failed.iter().map(|id| (*id, false)))
-        {
-            if let Some(g) = self.items.iter().find(|i| i.id == id).and_then(|i| i.group) {
-                self.groups_open.insert(g);
-                if ok {
-                    self.group_finished.insert(id);
-                }
-            }
-        }
         let now = Instant::now();
         for id in failed {
             self.failures.insert(id, now);
@@ -7015,17 +6921,6 @@ impl App {
         );
         for id in close {
             self.close_finished(id, &early);
-        }
-        self.settle_groups();
-        // A snooze over (#741): Download complete shows again.
-        if self.snooze.expire(unix_now()) {
-            tracing::info!("download complete: the snooze is over");
-            self.snoozed_finished = 0;
-            self.settings.complete_snoozed_until = None;
-            self.dirty = true;
-        }
-        if let Some(left) = self.snooze.left(unix_now()) {
-            ctx.request_repaint_after(Duration::from_secs(left.unsigned_abs().min(60)));
         }
         // The next one's moment ends without a frame of its own otherwise (nothing runs).
         if let Some(&(_, at)) = self.finishing.iter().min_by_key(|(_, at)| *at) {
@@ -7187,143 +7082,20 @@ impl App {
         }
     }
 
-    /// A finished download's progress window closes, and Download complete opens for it (`early`:
+    /// A finished download's progress window closes, and its corner card comes (`early`:
     /// the download Download File Info started early, which stays quiet).
     fn close_finished(&mut self, id: u64, early: &[u64]) {
-        // This file's "Show download complete dialog" (its progress window's Options on
-        // completion tab), read before the window closes.
-        let window = self.progress.iter().find(|p| p.id == id);
-        let this_file = window.is_none_or(|p| p.shows_complete());
         self.progress.retain(|p| p.id != id);
         if early.contains(&id) {
             return;
         }
-        // One of a group: its summary speaks for it (#766).
-        if self.group_finished.remove(&id) {
-            return;
-        }
-        if self.settings.show_complete && this_file {
-            self.complete_window(id);
-        }
+        self.complete_window(id);
     }
 
-    /// Download complete for `id`, unless it is snoozed (#741): then the tray icon's tip counts
-    /// it instead.
+    /// The corner panel's card for finished download `id`.
     fn complete_window(&mut self, id: u64) {
-        if self.snooze.active(unix_now()) {
-            self.snoozed_finished += 1;
-            return;
-        }
-        if let Some(i) = self.items.iter().find(|i| i.id == id) {
-            self.complete.push(Complete::of(i));
-        }
-    }
-
-    /// Where a group's download stands (#766): running, or waiting in a running queue for its
-    /// turn (or for the download limits' window), the group isn't done; stopped, or waiting in
-    /// a queue that doesn't run, it is left out of the summary.
-    fn group_standing(
-        &self,
-        i: &Item,
-        running: &std::collections::HashSet<u64>,
-    ) -> crate::finish::Standing {
-        use crate::finish::Standing;
-        if i.live.is_some() || i.status == Status::Downloading || self.healing.contains_key(&i.id) {
-            return Standing::Pending;
-        }
-        match i.status {
-            Status::Complete => Standing::Finished,
-            Status::Error => Standing::Failed,
-            Status::Queued | Status::Stopped
-                if running.contains(&i.id) && !self.stopped_by_hand.contains(&i.id) =>
-            {
-                Standing::Pending
-            }
-            _ => Standing::Idle,
-        }
-    }
-
-    /// Groups whose downloads are all done (#766): one summary each, or Download complete when
-    /// only one of them finished; nothing while Download complete is snoozed or turned off. The
-    /// downloads summed up leave their group.
-    fn settle_groups(&mut self) {
-        if self.groups_open.is_empty() {
-            return;
-        }
-        let running: std::collections::HashSet<u64> = self
-            .queues
-            .iter()
-            .filter(|q| q.running)
-            .flat_map(|q| q.items.iter().copied())
-            .collect();
-        let members: Vec<(u64, u64, crate::finish::Standing)> = self
-            .items
-            .iter()
-            .filter_map(|i| {
-                let g = i.group.filter(|g| self.groups_open.contains(g))?;
-                Some((i.id, g, self.group_standing(i, &running)))
-            })
-            .collect();
-        for done in crate::finish::settle(&mut self.groups_open, members) {
-            for id in done.finished.iter().chain(&done.failed) {
-                if let Some(i) = self.item(*id) {
-                    i.group = None;
-                }
-            }
-            self.dirty = true;
-            tracing::info!(
-                "group {} done: {} finished, {} failed",
-                done.group,
-                done.finished.len(),
-                done.failed.len()
-            );
-            if self.snooze.active(unix_now()) {
-                self.snoozed_finished += done.finished.len() as u64;
-                continue;
-            }
-            if !self.settings.show_complete {
-                continue;
-            }
-            match crate::finish::shown(done) {
-                crate::finish::Shown::One(id) => self.complete_window(id),
-                crate::finish::Shown::Summary(s) => {
-                    self.summaries.push(dialogs::GroupDone::new(
-                        s.group,
-                        &s.finished,
-                        &s.failed,
-                        &self.items,
-                    ));
-                }
-            }
-        }
-    }
-
-    /// Download complete snoozed for a while (#741): its setting stays as it is.
-    fn start_snooze(&mut self, choice: crate::finish::SnoozeFor) {
-        self.snooze.start(choice, unix_now());
-        self.settings.complete_snoozed_until = self.snooze.saved();
-        self.snoozed_finished = 0;
-        self.dirty = true;
-        tracing::info!("download complete snoozed: {choice:?}");
-    }
-
-    /// A group's summary's Show in list: the main window shown, its downloads selected (in All
-    /// Downloads when the view shown hides one), the first scrolled to.
-    fn show_in_list(&mut self, ids: &[u64], ctx: &egui::Context) {
-        self.show_window(ctx);
-        let ids: Vec<u64> = ids
-            .iter()
-            .copied()
-            .filter(|id| self.items.iter().any(|i| i.id == *id))
-            .collect();
-        if ids.is_empty() {
-            return;
-        }
-        let shown = self.shown_ids();
-        if ids.iter().any(|id| !shown.contains(id)) {
-            self.view = View::All;
-        }
-        self.selection.set_many(&ids);
+        self.corner
+            .finished(id, self.settings.notify_mode, self.settings.notify_secs);
     }
 
     /// A list that can't be saved says so, once for each reason (not every second); it was
@@ -7819,6 +7591,52 @@ impl App {
         if self.tray_panel.take().is_none() && !just_closed {
             self.tray_panel = Some(crate::traypanel::Panel::new(at));
             ctx.request_ui_pass(egui::ViewportId::ROOT);
+        }
+    }
+
+    /// The corner panel while it has cards, and what was asked in it.
+    fn show_corner(&mut self, ctx: &egui::Context) {
+        use crate::corner::Event;
+        let near = ctx
+            .input(|i| i.viewport().outer_rect)
+            .map_or(egui::Pos2::ZERO, |r| r.center());
+        // Cards wait during a full-screen app like the other windows that come by themselves.
+        let now = Instant::now();
+        let held: Vec<u64> = self
+            .corner
+            .ids()
+            .into_iter()
+            .filter(|&id| !self.hold.lets(crate::hold::PopUp::Card(id), now))
+            .collect();
+        let events = self
+            .corner
+            .show(ctx, &self.items, &held, self.settings.notify_corner, near);
+        for event in events {
+            let Some(i) = self.items.iter().find(|i| {
+                i.id == match event {
+                    Event::Open(id) | Event::OpenFolder(id) | Event::Show(id) => id,
+                }
+            }) else {
+                continue;
+            };
+            let (id, dest, moved) = (i.id, i.dest.clone(), i.moved_away);
+            match event {
+                Event::Open(_) => {
+                    self.corner.forget(id);
+                    crate::dialogs::open_download(&dest, moved);
+                }
+                Event::OpenFolder(_) => {
+                    self.corner.forget(id);
+                    crate::dialogs::show_download_in_folder(&dest, moved);
+                }
+                Event::Show(_) => {
+                    self.show_window(ctx);
+                    if !self.shown_ids().contains(&id) {
+                        self.view = View::All;
+                    }
+                    self.selection.set(id);
+                }
+            }
         }
     }
 
@@ -8387,8 +8205,6 @@ impl App {
         self.hold.on = self.settings.hold_popups;
         self.hold.begin(now, crate::hold::system);
         self.help_dialogs(ctx);
-        // These follow a finished download by themselves: they wait during a full-screen
-        // app (#1773).
         if let Some((id, d)) = &mut self.confirm_redownload {
             match d.show(ctx) {
                 Outcome::Open => {}
@@ -8825,59 +8641,9 @@ impl App {
                 }
             }
         }
-        // Download complete and Downloads complete wait during a full-screen app (#1773), and
-        // show when the user is back, in the order they came.
-        let mut keep = Vec::new();
-        for mut c in std::mem::take(&mut self.complete) {
-            if !self.hold.lets(crate::hold::PopUp::Complete(c.id), now) {
-                keep.push(c);
-                continue;
-            }
-            match c.show(ctx) {
-                Outcome::Open => keep.push(c),
-                Outcome::Done(()) | Outcome::Closed => {
-                    if c.dont_show {
-                        self.settings.show_complete = false;
-                        self.dirty = true;
-                    }
-                    if let Some(choice) = c.snooze {
-                        self.start_snooze(choice);
-                    }
-                }
-            }
-        }
-        self.complete = keep;
-        // Groups' summaries (#766).
-        let mut keep = Vec::new();
-        for mut g in std::mem::take(&mut self.summaries) {
-            if !self.hold.lets(crate::hold::PopUp::Summary(g.group), now) {
-                keep.push(g);
-                continue;
-            }
-            let outcome = g.show(ctx);
-            if matches!(outcome, Outcome::Open) {
-                keep.push(g);
-                continue;
-            }
-            if g.dont_show {
-                self.settings.show_complete = false;
-                self.dirty = true;
-            }
-            if let Some(choice) = g.snooze {
-                self.start_snooze(choice);
-            }
-            if let Outcome::Done(dialogs::GroupAction::ShowInList) = outcome {
-                self.show_in_list(&g.ids, ctx);
-            }
-        }
-        self.summaries = keep;
+        self.show_corner(ctx);
         self.hold.end();
     }
-}
-
-/// The wall clock, in unix seconds (a snooze's end, #741).
-fn unix_now() -> i64 {
-    chrono::Utc::now().timestamp()
 }
 
 /// The finished downloads whose progress windows close at `now` (then Download complete opens):
@@ -12117,7 +11883,6 @@ mod redownload_tests {
             settings: Settings {
                 // No windows: the test looks at the rows.
                 show_progress: false,
-                show_complete: false,
                 ..Settings::default()
             },
             queues: Vec::new(),
@@ -12377,7 +12142,6 @@ mod fresh_address_tests {
             settings: Settings {
                 // No windows: the test looks at the rows.
                 show_progress: false,
-                show_complete: false,
                 ..Settings::default()
             },
             queues: Vec::new(),
@@ -13313,7 +13077,6 @@ mod stop_and_keep_tests {
             settings: Settings {
                 // No windows: the test looks at the rows.
                 show_progress: false,
-                show_complete: false,
                 ..Settings::default()
             },
             queues,

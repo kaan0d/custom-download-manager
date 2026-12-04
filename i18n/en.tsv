@@ -41,10 +41,6 @@
 #. {n} = a number (keep the braces as they are)
 @plural	This also deletes {n} finished file.|This also deletes {n} finished files.	This also deletes {n} finished file.|This also deletes {n} finished files.
 #. count in a dialog box
-#. under the first failed downloads in the summary of a group of downloads: {n} more failed (Show in list shows them all)
-#. {n} = a number (keep the braces as they are)
-@plural	and {n} more|and {n} more	and {n} more|and {n} more
-#. count in a dialog box
 #. "files already there" question, under the first path: {n} = how many more
 #. {n} = a number (keep the braces as they are)
 @plural	and {n} other file|and {n} other files	and {n} other file|and {n} other files
@@ -55,17 +51,9 @@
 #. count in the download list (sizes, speeds, status)
 #. {n} = a number (keep the braces as they are)
 @plural	{n} byte|{n} bytes	{n} byte|{n} bytes
-#. count in a dialog box
-#. the summary of downloads added together (the Downloads complete window; the tip of the tray icon): {n} of them finished
-#. {n} = a number (keep the braces as they are)
-@plural	{n} download finished|{n} downloads finished	{n} download finished|{n} downloads finished
 #. count in the main window
 #. {n} = a number (keep the braces as they are)
 @plural	{n} downloading|{n} downloading	{n} downloading|{n} downloading
-#. count in a dialog box
-#. the summary of downloads added together; after "12 downloads finished": {n} of them failed
-#. {n} = a number (keep the braces as they are)
-@plural	{n} failed|{n} failed	{n} failed|{n} failed
 #. count in the Add torrent window; count in torrentfiles.rs
 #. {n} = a number (keep the braces as they are)
 @plural	{n} file|{n} files	{n} file|{n} files
@@ -222,7 +210,7 @@
 #. message or event log entry in the main window
 #. {source} = how the download was added, e.g. "from the browser" (keep the braces as they are)
 	Added {source}	Added {source}
-#. text in a dialog box; text in a download's progress window
+#. text in a download's progress window
 #. column title: the web address (URL)
 	Address	Address
 #. text in whereis.rs
@@ -519,8 +507,8 @@
 #. text in a download's progress window
 #. column title: the peer's torrent program
 	Client	Client
-#. button in crashui.rs; button in a dialog box; button in extension.rs; button in helpers.rs; text in the Options window; button in setup.rs; button in torrentfiles.rs; text in traypanel.rs; text in standard windows
-#. verb: closes this window
+#. text in corner.rs; button in crashui.rs; button in extension.rs; button in helpers.rs; text in the Options window; button in setup.rs; button in torrentfiles.rs; text in traypanel.rs; text in standard windows
+#. the corner panel: the tooltip of a card's × button
 #. button that closes the torrent file list window
 #. a window's title-bar button: closes the window
 	Close	Close
@@ -686,8 +674,6 @@
 #. message or event log entry in the main window
 #. {name} = a file name (keep the braces as they are)
 	Download "{name}" again from the start? A finished file is replaced when the new download completes.	Download "{name}" again from the start? A finished file is replaced when the new download completes.
-#. window title in a dialog box; text in a dialog box
-	Download complete	Download complete
 #. window title in a dialog box
 	Download File Info	Download File Info
 #. text in a dialog box; text in the Options window
@@ -712,9 +698,6 @@
 #. label before the amount received so far
 #. column title: bytes this connection received
 	Downloaded	Downloaded
-#. text in a dialog box
-#. {size} = a file size such as "4.2 MB"; {bytes} = a number of bytes (keep the braces as they are)
-	Downloaded {size} ({bytes} Bytes)	Downloaded {size} ({bytes} Bytes)
 #. text in the download list (sizes, speeds, status)
 #. a download's status, whole (the Status cell's tip, Properties, the log, Download complete): it finished, but the checksum its server announced didn't match the file, which is kept. "Check it": the user can verify the file against a checksum they trust (right-click → Verify checksum...)
 #. {algorithm} = a checksum algorithm such as "SHA-256" (keep the braces as they are)
@@ -744,9 +727,9 @@
 #. text in helpers.rs
 #. Helpers: a newer version of a helper is being downloaded; {percent} = how far, a number
 	Downloading the update... {percent}%	Downloading the update... {percent}%
-#. window title in a dialog box
-#. title of the window that sums up downloads added together (a playlist, a batch) once all are done
-	Downloads complete	Downloads complete
+#. text in corner.rs
+#. the corner panel's window title (never shown; screen readers say it)
+	Downloads	Downloads
 #. text in win32.rs
 #. Windows' Settings → Default apps: what Custom Download Manager is
 	Downloads files, videos and torrents	Downloads files, videos and torrents
@@ -762,8 +745,8 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	DR Congo	DR Congo
-#. text in a dialog box
-#. tooltip of the handle in Download complete: drag it to drop the downloaded file somewhere
+#. text in corner.rs
+#. tooltip of the corner panel's grip: drag it to drop the downloaded file somewhere
 	Drag the file into a folder or an app	Drag the file into a folder or an app
 #. message or event log entry in the main window
 	Dragged out of Download complete and moved to a place MDM couldn't learn	Dragged out of Download complete and moved to a place MDM couldn't learn
@@ -826,9 +809,6 @@
 #. text in the tray icon's menu
 #. verb: quit the app
 	Exit	Exit
-#. text in a dialog box
-#. label over the list of the downloads of the group that failed
-	Failed:	Failed:
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Falkland Islands	Falkland Islands
@@ -879,6 +859,10 @@
 #. text in setup.rs
 #. button of the first start's setup window, on its last step: the setup is done
 	Finish	Finish
+#. text in corner.rs
+#. the corner panel: a finished download's line; {size} = like "1.2 GB"
+#. {size} = a file size such as "4.2 MB" (keep the braces as they are)
+	Finished · {size}	Finished · {size}
 #. text in a download's progress window
 #. a download's status: every byte is in, the file is being written out and given its name
 #. the trailing ... means it is still going on: keep it
@@ -892,15 +876,6 @@
 #. text in the Download video window
 #. a note in Download video while FLAC is chosen: FLAC keeps the site's (already lossy) sound exactly, it can't make it better, the file is only bigger
 	FLAC keeps the sound exactly, but it can't add quality the site's sound doesn't have: the file is only bigger.	FLAC keeps the sound exactly, but it can't add quality the site's sound doesn't have: the file is only bigger.
-#. text in finish.rs
-#. Snooze menu of the Download complete window: show no Download complete window for this long
-	For 1 hour	For 1 hour
-#. text in finish.rs
-#. Snooze menu of the Download complete window: show no Download complete window for this long
-	For 30 minutes	For 30 minutes
-#. text in finish.rs
-#. Snooze menu of the Download complete window: show no Download complete window for this long
-	For 8 hours	For 8 hours
 #. text in the Options window
 	For a few seconds when it starts	For a few seconds when it starts
 #. text in the Add torrent window
@@ -1644,14 +1619,15 @@
 	Only when it finishes	Only when it finishes
 #. checkbox in a dialog box
 	Only while I'm using the computer	Only while I'm using the computer
-#. button in a dialog box; text in a dialog box; button in torrentfiles.rs
+#. text in corner.rs; text in a dialog box; button in torrentfiles.rs
 #. verb: opens the downloaded file
 #. title of the message when a downloaded file can't be opened
 	Open	Open
 #. text in the tray icon's menu; text in traypanel.rs
 #. the notification-area icon's panel (#1365): its button that opens the main window (also the tray menu's first item)
 	Open Custom Download Manager	Open Custom Download Manager
-#. button in crashui.rs; button in a dialog box; text in a dialog box; button in torrentfiles.rs
+#. text in corner.rs; button in crashui.rs; text in a dialog box; button in torrentfiles.rs
+#. verb: opens the folder the download is saved in
 #. crash report window button: show the report's file in its folder
 #. title of the message when the folder of a downloaded file can't be shown
 #. button that opens the torrent's containing folder in the file manager
@@ -1672,9 +1648,6 @@
 	Open the reported issue	Open the reported issue
 #. message or event log entry in the main window; text in the Add torrent window
 	Open torrent file	Open torrent file
-#. button in a dialog box
-#. the trailing ... means it opens a window: keep it
-	Open with...	Open with...
 #. message or event log entry in the main window; text in the Options window; text in the tray icon's menu
 #. window title: the Options window
 #. plural noun: opens the Options window (settings)
@@ -1898,8 +1871,7 @@
 #. text in a download's progress window
 #. status shown in green beside the Rename box once the new name is saved
 	Saved	Saved
-#. text in a dialog box; text in a download's progress window
-#. label over the folder the downloads were saved in
+#. text in a download's progress window
 #. label before the folder the torrent is saved in
 	Saved in	Saved in
 #. text in a download's progress window
@@ -1976,9 +1948,6 @@
 #. text in the Options window
 #. Options → General: a click on MDM's icon in the notification area shows a small panel with the downloads now running; off, the click shows or hides the main window
 	Show downloads when the notification area icon is clicked	Show downloads when the notification area icon is clicked
-#. button in a dialog box
-#. button: shows these downloads in MDM's list, selected
-	Show in list	Show in list
 #. text in extension.rs
 #. button in the browser extension's window: open the tutorial that adds the extension
 	Show me how	Show me how
@@ -2024,9 +1993,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Slovenia	Slovenia
-#. text in a dialog box
-#. button in the Download complete window: opens a menu of how long no Download complete window shows (30 minutes, 1 hour...)
-	Snooze	Snooze
 #. text in softgl.rs
 #. the window's title: Mesa's software renderer, offered where no graphics card draws MDM's windows
 	Software renderer	Software renderer
@@ -2305,8 +2271,6 @@
 #. text in errors.rs
 #. why a download failed (#1102): the file name is longer than Windows allows ({limit} characters, 255), counting the temporary files saved beside the file while it downloads. {path} = the path
 	the file name is too long: at most {limit} characters with the files saved while it downloads. Choose a shorter name ({path})	the file name is too long: at most {limit} characters with the files saved while it downloads. Choose a shorter name ({path})
-#. text in a dialog box
-	The file saved as	The file saved as
 #. text in errors.rs
 #. {algorithm} = a checksum algorithm such as "SHA-256" (keep the braces as they are)
 	the file's {algorithm} checksum doesn't match (the data is kept; redownload it)	the file's {algorithm} checksum doesn't match (the data is kept; redownload it)
@@ -2720,9 +2684,6 @@
 #. where a download's server is: not known (no address seen)
 #. where a download's server is: an address the location table doesn't place
 	unknown	unknown
-#. text in finish.rs
-#. Snooze menu of the Download complete window: show no Download complete window until MDM is started again
-	Until MDM restarts	Until MDM restarts
 #. text in the Options window
 	Until the download finishes	Until the download finishes
 #. text in helpers.rs
@@ -3052,8 +3013,7 @@
 #. a video's log: it failed in a way that usually means yt-dlp is out of date with the site; {name} = yt-dlp, {version} = the version used
 #. {name} = a file name; {version} = a version number (keep the braces as they are)
 	{name} {version} may be out of date for this site: looking for a newer version	{name} {version} may be out of date for this site: looking for a newer version
-#. text in a dialog box; text in helpers.rs
-#. one failed download in the summary of a group of downloads: {name} its file name, {error} why it failed
+#. text in helpers.rs
 #. {name} = a file name; {error} = an error message (keep the braces as they are)
 	{name}: {error}	{name}: {error}
 #. text in playlistdlg.rs
@@ -3089,10 +3049,6 @@
 #. a download's error: a video site kept answering MDM's request for the file with its download page again; {site} = the site's name (LuluStream)
 #. {site} = a web site's name such as "example.com" (keep the braces as they are)
 	{site} didn't give the file this time: try again in a moment	{site} didn't give the file this time: try again in a moment
-#. text in a dialog box
-#. under "12 downloads finished": {size} the finished files' size together, like "1.25 GB"
-#. {size} = a file size such as "4.2 MB" (keep the braces as they are)
-	{size} in all	{size} in all
 #. text in errors.rs
 #. {size} = a file size such as "4.2 MB" (keep the braces as they are)
 	{size} is too big for this {file_system} drive (files up to 4 GB)	{size} is too big for this {file_system} drive (files up to 4 GB)

@@ -118,11 +118,6 @@ pub struct Item {
     /// download completes, taken by the window, which says so. Memory only.
     #[serde(skip)]
     pub not_replaced: Option<PathBuf>,
-    /// The downloads it was added with (a playlist, a batch, Link grabber's links, #766): the
-    /// first one's id. They show one summary once all are done, not a Download complete window
-    /// each; cleared once it was summed up. None for a download added alone.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub group: Option<u64>,
     /// Where its server was, as its last run saw it (#140): Properties shows it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub server: Option<crate::whereis::Seen>,
@@ -875,7 +870,6 @@ impl Item {
             number_at_start: false,
             replace_file: None,
             not_replaced: None,
-            group: None,
             server: None,
             rename_on_complete: None,
             preview_made: Vec::new(),

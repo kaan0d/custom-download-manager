@@ -32,12 +32,6 @@ pub struct Settings {
     /// Beyond IDM (issue #12): "Allow more than 32 connections" raises the ceiling of that
     /// number and of the exceptions from `MAX_CONNECTIONS` to `MAX_CONNECTIONS_UNLOCKED`.
     pub many_connections: bool,
-    /// Show the "Download complete" dialog (Options → Downloads).
-    pub show_complete: bool,
-    /// Download complete snoozed until then (unix seconds; its window's Snooze menu, #741):
-    /// `show_complete` stays as it is. A snooze until MDM restarts is not saved.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub complete_snoozed_until: Option<i64>,
     /// Options → Downloads: "Don't show pop-ups while a full-screen app or presentation is
     /// running" (#1773, hold.rs): Download complete and MDM's other windows that come up by
     /// themselves wait while a full-screen game, app or video, a presentation or the locked
@@ -359,8 +353,6 @@ impl Default for Settings {
             global_only_active: false,
             max_connections: 8,
             many_connections: false,
-            show_complete: true,
-            complete_snoozed_until: None,
             hold_popups: true,
             notify_mode: 0,
             notify_secs: 10,

@@ -20,9 +20,6 @@ pub enum Kind<'a> {
     File(&'a str),
     /// A folder (a torrent's folder, a tree's branch).
     Folder,
-    /// An open folder (Download complete's: the file is in it). Windows has its own; elsewhere
-    /// the theme's "folder-open", else its folder.
-    FolderOpen,
 }
 
 /// What the system is asked for: a folder, or a file by its extension (lowercase; None: a file
@@ -30,7 +27,6 @@ pub enum Kind<'a> {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum What {
     Folder,
-    FolderOpen,
     File(Option<String>),
 }
 
@@ -38,7 +34,6 @@ impl What {
     pub fn of(kind: Kind) -> Self {
         match kind {
             Kind::Folder => What::Folder,
-            Kind::FolderOpen => What::FolderOpen,
             Kind::File(name) => What::File(extension(name)),
         }
     }
@@ -416,7 +411,6 @@ static TANGO: &[Tango] = tango!(
 fn tango_name(what: &What) -> &'static str {
     let ext = match what {
         What::Folder => return "folder",
-        What::FolderOpen => return "folder-open",
         What::File(None) => return "text-x-generic",
         What::File(Some(e)) => e.as_str(),
     };
@@ -669,7 +663,6 @@ mod tests {
             What::File(Some("xyz".into())),
             What::File(None),
             What::Folder,
-            What::FolderOpen,
         ] {
             for px in [16, 24, 32, 48, 64] {
                 match system(&what, px) {
