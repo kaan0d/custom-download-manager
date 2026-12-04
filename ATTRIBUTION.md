@@ -26,15 +26,6 @@ icons named MDM's own above; each set's `SOURCES.txt` lists them.
 The README's block icons (`docs/images/icons/`: arrow, globe, gift, magnet) were made for it
 with OpenAI's GPT-5 Image Mini by `tools/readme/icons.py`, given the app icon as the style to follow.
 
-## Archive tests (mdm-extract)
-
-[zip](https://crates.io/crates/zip) 9.1 (MIT) reads ZIPs back, with
-[deflate64](https://crates.io/crates/deflate64) (MIT) and WinZip AES
-([RustCrypto](https://github.com/RustCrypto) aes, hmac, pbkdf2: MIT OR Apache-2.0). 7z and RAR
-archives are tested by [7-Zip](https://www.7-zip.org/) (GNU LGPL, with the unRAR restriction
-for its RAR code), run as a separate program when the user has it installed; it is neither
-bundled nor linked, as UnRAR's licence doesn't allow its code in a GPL program.
-
 ## Mesa's software renderer (Windows, downloaded on request)
 
 Where no graphics card draws MDM's windows on Windows, MDM offers to download Mesa's software

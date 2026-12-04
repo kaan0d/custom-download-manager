@@ -10,7 +10,6 @@ How the app's pieces fit together.
 | `crates/app` | `mdm-app` | The desktop app (`misterdownloadmanager.exe`, egui): list, one queue, dialogs, tray, settings |
 | `crates/nmhost` | `mdm-nmhost` | The browser's native messaging host: takes captured downloads from the extension and hands them to the app |
 | `crates/ipc` | `mdm-ipc` | The single-instance channel (a token-protected local socket), the data folder, the capture rules shared by the app and the host, and the site rules (#1778: a User-Agent, headers, connections, the browser-like connection, by site pattern) used by the app |
-| `crates/extract` | `mdm-extract` | Archive tests (#1661): a ZIP read back in process, 7z and RAR through an installed 7-Zip, and a ZIP's damaged entries placed in the file |
 | `crates/geo` | `mdm-geo` | Where a download's server is (#140): an IP-to-country range table built from DB-IP's Lite data (`tools/geo/build.py`), looked up on this computer only, and the countries' flags |
 | `crates/tools` | `mdm-tools` | Video pages through yt-dlp and ffmpeg (run as separate programs); while a network adapter is chosen, their connections go through a proxy of MDM's on 127.0.0.1 that binds them to it (`relay.rs`); each runs in a folder it can write, also its TEMP (`workdir.rs`) |
 | `crates/crash` | `mdm-crash` | Crash and freeze reports: the monitor process, out-of-process minidumps, symbolicated stacks, the report's text and the release logs |
@@ -47,13 +46,6 @@ and may never end (an internet radio, a camera feed: `Snapshot::endless`). `Down
 it where it is, and what arrived is finished as if the server had ended it there (#1780); only
 the progress window's Stop and keep calls it (`App::keep_by_hand`, `Job::keep`). Every other
 stop cancels it, as any download a server can't resume.
-
-A finished file whose archive test found damage it could place (a ZIP's entries, #1661: the app's
-`archtest.rs`) is made a part file again (`repair.rs`): its last resume state, handed back by a
-download asked to keep it (`Options::keep_state`, `Snapshot::kept`), is written back with only the
-damaged ranges left to fetch, each starting a few bytes early for the overlap check, and the file
-renamed to its part file. Resuming it is an ordinary resume: `If-Range` with the same validators,
-the overlap check, the digest; a file that changed on the server fails as `FileChanged`.
 
 A download's first request (`get`) follows redirects and the pages that lead on to a file by
 themselves (a waiting page's refresh). Sites whose links aren't the file's address have a module

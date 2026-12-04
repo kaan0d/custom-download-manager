@@ -111,7 +111,6 @@ CONTEXT_ROLES = {
 # Where the texts of each file appear.
 PLACES = {
     "app.rs": "the main window",
-    "checksum.rs": "the Checksum window",
     "deleter.rs": "the main window's messages (deleting downloads' files)",
     "chrome.rs": "the main window (menus, toolbar, Categories pane)",
     "dialogs.rs": "a dialog box",

@@ -164,14 +164,6 @@ struct DnsEdit {
 /// A test's answer line and whether it worked, filled in by its thread.
 type TestSlot = std::sync::Arc<std::sync::Mutex<Option<(String, bool)>>>;
 
-/// Archives → the archive test (#1661): the check box, its number box and the unit, one line.
-const TEST_SENTENCE: &str =
-    // i18n: Options → Archives check box with a number box in it: {gb} is the box (a size in gigabytes, 4 at first); the words before it are the check box's caption, those after it follow the box, on one line. A test reads the archive back whole and checks it before its download counts as done
-    crate::i18n::mark("Test archives when their download completes, up to {gb} GB");
-
-/// The largest limit for the archive test that can be typed, in GB.
-pub(crate) const TEST_GB_MAX: u32 = 1024;
-
 impl DnsEdit {
     fn from(s: &Settings) -> Self {
         DnsEdit {
@@ -327,8 +319,6 @@ pub struct OptionsDialog {
     found: Option<std::sync::mpsc::Receiver<Found>>,
     /// The cookies' browser was chosen in the window since it opened.
     cookie_browser_chosen: bool,
-    /// Archives → Test archives ... up to {gb} GB (#1661): the number as typed.
-    test_gb: String,
     /// Sites → Cookies for video sites (#229): the browser in the list (an index into
     /// `mdm_tools::proc::cookie_browsers`), kept while Off is chosen.
     cookie_browser: usize,
@@ -461,7 +451,6 @@ impl OptionsDialog {
             learned,
             found: Some(look_for_tools(settings)),
             cookie_browser_chosen: false,
-            test_gb: settings.test_archives_gb.to_string(),
             cookie_browser: cookie_browser_chosen(settings),
             recording_hotkey: false,
             hotkey_taken: false,
@@ -503,8 +492,8 @@ impl OptionsDialog {
             "Custom Download Manager Configuration"
         };
         let outcome = window(ctx, "options", title, client, false, LIGHT_BG(), |ui, o| {
-            // Ctrl+Tab through the pages in the tabs' order (Archives, 10, came last).
-            const ORDER: [usize; 9] = [0, 1, 2, 3, 4, 6, 8, 9, 10];
+            // Ctrl+Tab through the pages in the tabs' order.
+            const ORDER: [usize; 8] = [0, 1, 2, 3, 4, 6, 8, 9];
             let at = ORDER.iter().position(|p| *p == self.page).unwrap_or(0);
             let by_key = winui::tab_keys(ui, ORDER.len(), at).map(|i| ORDER[i]);
             let tabbed = tabs(ui, o, self.page);
@@ -519,7 +508,6 @@ impl OptionsDialog {
                 4 => self.connection(ui, o),
                 6 => self.logins(ui, o),
                 9 => self.regional(ui, o),
-                10 => self.archives(ui, o),
                 8 => self.sounds(ui, o),
                 _ => self.regional(ui, o),
             }
@@ -553,12 +541,6 @@ impl OptionsDialog {
                     .unwrap_or(8)
                     .clamp(1, s.connection_limit());
                 s.capture_min_kb = self.min_kb.parse().unwrap_or(0);
-                s.test_archives_gb = self
-                    .test_gb
-                    .trim()
-                    .parse()
-                    .unwrap_or(s.test_archives_gb)
-                    .clamp(1, TEST_GB_MAX);
                 Outcome::Done(s)
             }
             Outcome::Closed => Outcome::Closed,
@@ -1884,85 +1866,6 @@ impl OptionsDialog {
         }
         if certs_btn.clicked() {
             self.sub = Some(Sub::Certs(Default::default()));
-        }
-    }
-
-    /// Archives (ours, #1661): testing archives when their download completes.
-    fn archives(&mut self, ui: &mut Ui, o: Pos2) {
-        let p = ui.painter().clone();
-        // i18n: Options page title: testing downloaded archives
-        let title = crate::i18n::mark("Archives");
-        let w = winui::text_width_font(&p, winui::tahoma_bold(), title);
-        header(
-            ui,
-            o,
-            Icon::PageArchives,
-            title,
-            true,
-            406.0 - w,
-            61.0,
-            406.0,
-        );
-        // i18n: Options → Archives: group box title
-        group(ui, o, 16.0, 92.0, 392.0, 50.0, "Archives");
-        self.test_row(ui, o, 114.0);
-    }
-
-    /// Archives → "Test archives when their download completes, up to {gb} GB" (#1661): the check
-    /// box's caption is the sentence's words before its number box, the unit after it, as the
-    /// translation places them; at `y` (the glyph's top).
-    fn test_row(&mut self, ui: &mut Ui, o: Pos2, y: f32) {
-        let p = ui.painter().clone();
-        let sentence = crate::i18n::t(TEST_SENTENCE);
-        let pieces = winui::sentence_pieces(sentence, &["gb"]);
-        let row = pieces.first().cloned().unwrap_or_default();
-        let at = row.iter().position(|p| *p == winui::Piece::Slot("gb"));
-        let text_of = |pieces: &[winui::Piece]| {
-            pieces
-                .iter()
-                .filter_map(|p| match p {
-                    winui::Piece::Text(t) => Some(*t),
-                    winui::Piece::Slot(_) => None,
-                })
-                .collect::<Vec<_>>()
-                .join(" ")
-        };
-        let (lead, tail) = match at {
-            Some(i) => (text_of(&row[..i]), text_of(&row[i + 1..])),
-            None => (text_of(&row), String::new()),
-        };
-        const BOX_W: f32 = 54.0;
-        let tail_w = winui::text_width(&p, &tail).ceil();
-        // The caption ends before the box, the box and its unit before the group's edge.
-        let room_end = 394.0 - tail_w - 6.0 - BOX_W - 6.0;
-        let box_x = (winui::checkbox_caption_end(&p, 30.0, &lead).ceil() + 6.0).min(room_end + 6.0);
-        winui::checkbox_light_until(
-            ui,
-            o + vec2(30.0, y),
-            &mut self.s.test_archives,
-            &lead,
-            true,
-            Some(o.x + room_end),
-        );
-        let on = self.s.test_archives;
-        let gb = winui::spin_box(
-            ui,
-            r(o, box_x, y - 4.0, BOX_W, 21.0),
-            &mut self.test_gb,
-            1,
-            u64::from(TEST_GB_MAX),
-            on,
-            "opt-test-gb",
-        );
-        winui::name(&gb, &winui::sentence_names(sentence, &["gb"])[0]);
-        if !tail.is_empty() {
-            text(
-                &p,
-                o.x + box_x + BOX_W + 6.0,
-                o.y + y + 10.0,
-                &tail,
-                if on { LIGHT_TEXT() } else { LIGHT_DISABLED() },
-            );
         }
     }
 
@@ -3723,15 +3626,13 @@ fn tabs(ui: &mut Ui, o: Pos2, page: usize) -> Option<usize> {
     ];
     // IDM's Dial Up / VPN tab is gone (D-021: no modem support; it did nothing); ours, Regional
     // (how dates and times are written) and Archives (#37) share the row, sized by their labels.
-    const P: [(usize, &str, f32, f32, f32); 4] = [
+    const P: [(usize, &str, f32, f32, f32); 3] = [
         // i18n: tab title: cookies and certificates for sites
         (6, crate::i18n::mark("Sites"), 8.0, 192.0, 116.0),
         // i18n: tab title: sound settings
         (8, crate::i18n::mark("Sounds"), 192.0, 336.0, 279.0),
         // i18n: tab title: how dates and times are written (date order, 12- or 24-hour clock)
-        (9, crate::i18n::mark("Regional"), 336.0, 380.0, 350.0),
-        // i18n: tab title: testing downloaded archives
-        (10, crate::i18n::mark("Archives"), 380.0, 419.0, 390.0),
+        (9, crate::i18n::mark("Regional"), 336.0, 419.0, 350.0),
     ];
     let p = ui.painter().clone();
     let border = winui::HEADER_LINE();
@@ -3741,7 +3642,7 @@ fn tabs(ui: &mut Ui, o: Pos2, page: usize) -> Option<usize> {
     let mut clicked = None;
     // The pages' order on the strip, for the arrows and for a screen reader's "tab n of 9"
     // (#1407).
-    const ORDER: [usize; 9] = [0, 1, 2, 3, 4, 6, 8, 9, 10];
+    const ORDER: [usize; 8] = [0, 1, 2, 3, 4, 6, 8, 9];
     // The strip as one tab list in the accessibility tree, the tabs its children: UI Automation
     // and AT-SPI read a tab's "of n" from its container, never from the tab itself — so the
     // count is the strip's, as the download list carries its rows' (list.rs, #1407).

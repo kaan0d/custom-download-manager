@@ -332,13 +332,6 @@ pub struct Settings {
     /// file, and MDM's arguments still win over it. Off; a settings file from before has none:
     /// off.
     pub ytdlp_config: bool,
-    /// Options → Archives (#1661): test a ZIP, 7z or RAR when its download completes (every
-    /// entry read back and checked) before it counts as done. On: a broken archive is found
-    /// then, not when someone opens it much later.
-    pub test_archives: bool,
-    /// ... up to this many GB (a test reads the whole file): a larger one is tested only with
-    /// right-click → Test archive. 4.
-    pub test_archives_gb: u32,
 }
 
 /// Options → File types defaults (IDM 6.42), shared with the browser host (mdm_ipc::capture).
@@ -487,8 +480,6 @@ impl Default for Settings {
             video_cookies: String::new(),
             video_cookies_profile: String::new(),
             ytdlp_config: false,
-            test_archives: true,
-            test_archives_gb: 4,
         }
     }
 }
@@ -512,12 +503,6 @@ impl Settings {
         let on = self.torrent_associations_before || installer.unwrap_or_else(registered);
         self.torrent_associations = Some(on);
         true
-    }
-
-    /// The largest archive tested when its download completes, in bytes (Options → Archives,
-    /// at least 1 GB).
-    pub fn test_limit(&self) -> u64 {
-        u64::from(self.test_archives_gb.max(1)) << 30
     }
 }
 

@@ -32,10 +32,6 @@
 #. {n} = a number (keep the braces as they are)
 #. the trailing ... means it is still going on: keep it
 @plural	Found {n} peer, connecting...|Found {n} peers, connecting...	Found {n} peer, connecting...|Found {n} peers, connecting...
-#. count in archtest.rs
-#. in a download's log: the archive test found files in it that don't read back whole; {n} how many, {files} their names
-#. {n} = a number (keep the braces as they are)
-@plural	The archive test found {n} damaged file: {files}|The archive test found {n} damaged files: {files}	The archive test found {n} damaged file: {files}|The archive test found {n} damaged files: {files}
 #. count in a dialog box
 #. Cancel in Download File Info with downloads waiting behind it
 #. {n} = a number (keep the braces as they are)
@@ -148,14 +144,8 @@
 #. text in the Options window
 #. a 24-hour clock, with an example
 	24-hour (21:41)	24-hour (21:41)
-#. text in archtest.rs
-#. why an archive wasn't tested (after "Couldn't test {name}: "); 7-Zip is a program's name, {error} its words, in English
-#. {error} = an error message (keep the braces as they are)
-	7-Zip couldn't test it ({error})	7-Zip couldn't test it ({error})
 #. tab in the main window
 	720p	720p
-#. text in archtest.rs
-	7z and RAR archives need 7-Zip, which isn't installed	7z and RAR archives need 7-Zip, which isn't installed
 #. text in a download's progress window
 	<< Hide details	<< Hide details
 #. text in a download's progress window
@@ -210,12 +200,6 @@
 #. text in the download list (sizes, speeds, status)
 #. why a video that isn't finished can't be moved or renamed: yt-dlp and ffmpeg keep their unfinished files in its folder
 	A video can be moved once it's finished: until then its helper programs keep their unfinished files in its folder	A video can be moved once it's finished: until then its helper programs keep their unfinished files in its folder
-#. text in archtest.rs
-#. why an archive wasn't tested (after "Couldn't test {name}: ")
-	a volume of it is missing	a volume of it is missing
-#. text in archtest.rs
-#. why a split archive (in several files, its volumes) isn't tested yet, in "{name} isn't complete ({why})": one of its files isn't downloaded yet
-	a volume of it isn't there yet	a volume of it isn't there yet
 #. text in the Download video window
 #. why the thumbnail-as-cover checkbox is greyed in Download video: the choice is the site's sound in a WebM file, which can't hold a picture
 	A WebM file can't hold a cover: choose M4A, MP3, Opus or FLAC	A WebM file can't hold a cover: choose M4A, MP3, Opus or FLAC
@@ -383,11 +367,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Antigua and Barbuda	Antigua and Barbuda
-#. text in the Options window; group box title in the Options window
-#. Options page title: testing downloaded archives
-#. Options → Archives: group box title
-#. tab title: testing downloaded archives
-	Archives	Archives
 #. text in a dialog box
 #. {name} = a file name (keep the braces as they are)
 	Are you sure you want to delete "{name}" from Custom Download Manager list of downloads?	Are you sure you want to delete "{name}" from Custom Download Manager list of downloads?
@@ -540,7 +519,7 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Canada	Canada
-#. text in the Checksum window; button in a dialog box; button in the Find window; button in langpick.rs; button in the Options window; button in a download's progress window; button in softgl.rs; button in the Add torrent window; button in traypanel.rs; button in the Download video window
+#. button in a dialog box; button in the Find window; button in langpick.rs; button in the Options window; button in a download's progress window; button in softgl.rs; button in the Add torrent window; button in traypanel.rs; button in the Download video window
 	Cancel	Cancel
 #. text in errors.rs
 	cancelled	cancelled
@@ -549,9 +528,6 @@
 #. message or event log entry in the main window
 #. {text} = text the user searched for (keep the braces as they are)
 	Cannot find "{text}"	Cannot find "{text}"
-#. text in the Checksum window
-#. {error} = an error message (keep the braces as they are)
-	Cannot read the file: {error}	Cannot read the file: {error}
 #. text in errors.rs
 	cannot resume: {detail}	cannot resume: {detail}
 #. group box title in the Options window; text in the Options window
@@ -618,10 +594,6 @@
 #. Helpers: MDM is asking whether a newer version of a helper exists
 #. the trailing ... means it is still going on: keep it
 	Checking for updates...	Checking for updates...
-#. text in the Checksum window
-#. why Verify is greyed: the file is being checked
-#. the trailing ... means it is still going on: keep it
-	Checking the file...	Checking the file...
 #. text in helpers.rs
 #. Video helpers: a program just chosen is being checked
 #. the trailing ... means it is still going on: keep it
@@ -629,7 +601,7 @@
 #. text in the download list (sizes, speeds, status)
 #. the list's Status column while a torrent's files or a finished file are checked (against the torrent's hashes or a checksum); {percent} how much is checked, e.g. "42%". One short word: the column is narrow
 	Checking {percent}	Checking {percent}
-#. text in the Checksum window; text in extension.rs; text in helpers.rs; text in the Options window
+#. text in extension.rs; text in helpers.rs; text in the Options window
 #. in the browser extension's window, while it reads whether the browsers can reach MDM (a moment, usually)
 #. Test browser integration, while it reads where browser integration stands (a moment, usually)
 #. the trailing ... means it is still going on: keep it
@@ -675,8 +647,7 @@
 	Client	Client
 #. text in the Options window
 	Clock:	Clock:
-#. text in archtest.rs; text in the Checksum window; text in the main window (menus, toolbar, Categories pane); button in crashui.rs; button in a dialog box; button in extension.rs; button in helpers.rs; button in the download list; button in the Options window; button in setup.rs; button in torrentfiles.rs; text in traypanel.rs; text in standard windows
-#. both verbs: Verify = check the file now; Close = close the window
+#. text in the main window (menus, toolbar, Categories pane); button in crashui.rs; button in a dialog box; button in extension.rs; button in helpers.rs; button in the download list; button in the Options window; button in setup.rs; button in torrentfiles.rs; text in traypanel.rs; text in standard windows
 #. tooltip of the × that closes the Categories pane
 #. verb: closes this window
 #. verb: closes the filter box
@@ -789,10 +760,6 @@
 #. a video's log: MDM couldn't look for a newer yt-dlp; {name} = its name, {error} = why
 #. {name} = a file name; {error} = an error message (keep the braces as they are)
 	Couldn't look for a newer {name}: {error}	Couldn't look for a newer {name}: {error}
-#. text in archtest.rs
-#. in a download's log: {name} is the archive's file name, {why} the reason it wasn't tested
-#. {name} = a file name (keep the braces as they are)
-	Couldn't test {name}: {why}	Couldn't test {name}: {why}
 #. checkbox in the Add torrent window
 #. Add torrent: keep a multi-file torrent inside its own outer folder; untick to use Save to directly
 	Create a folder for this torrent	Create a folder for this torrent
@@ -858,15 +825,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Côte d'Ivoire	Côte d'Ivoire
-#. text in the download list (sizes, speeds, status)
-#. a download's status: its archive's test (Options → Archives) found it damaged. One short word: the list's Status column is narrow
-	Damaged	Damaged
-#. window title in archtest.rs
-#. window title: an archive (zip, 7z, rar) that was downloaded is damaged
-	Damaged archive	Damaged archive
-#. text in the download list (sizes, speeds, status)
-#. a download's status, whole (the Status cell's tip): its archive's test found it damaged; "Redownload" is the right-click command
-	Damaged: its archive test found errors. Right-click → Redownload downloads it again	Damaged: its archive test found errors. Right-click → Redownload downloads it again
 #. text in the Options window
 	Date order:	Date order:
 #. page title in the Options window
@@ -1023,10 +981,6 @@
 #. the software renderer's window, while it downloads; {done} and {size} = sizes (12.0 MB of 66.3 MB)
 #. {size} = a file size such as "4.2 MB" (keep the braces as they are)
 	Downloading Mesa's software renderer: {done} of {size}	Downloading Mesa's software renderer: {done} of {size}
-#. text in archtest.rs
-#. in a download's log: after its archive test found damaged files, only their bytes are downloaded again from the same server; {size} like "1.20 MB"
-#. {size} = a file size such as "4.2 MB" (keep the braces as they are)
-	Downloading the damaged parts again ({size})	Downloading the damaged parts again ({size})
 #. text in helpers.rs
 #. Helpers: a newer version of a helper is being downloaded; {percent} = how far, a number
 	Downloading the update... {percent}%	Downloading the update... {percent}%
@@ -1152,12 +1106,6 @@
 	Exit	Exit
 #. checkbox in a download's progress window
 	Exit Custom Download Manager when done	Exit Custom Download Manager when done
-#. text in the Checksum window
-	Expected checksum (MD5, SHA-1, SHA-256, SHA-512 or CRC32):	Expected checksum (MD5, SHA-1, SHA-256, SHA-512 or CRC32):
-#. message or event log entry in the main window
-#. event log entry: the user gave the checksum the file must have
-#. {algorithm} = a checksum algorithm such as "SHA-256" (keep the braces as they are)
-	Expected checksum set ({algorithm})	Expected checksum set ({algorithm})
 #. text in the Options window
 #. Allowed certificates table: short reason label
 	Expired	Expired
@@ -1530,24 +1478,9 @@
 #. text in a dialog box
 #. Certificate warning: the certificate's issuer (CA or signer)
 	Issuer: {issuer}	Issuer: {issuer}
-#. text in archtest.rs
-	it is damaged, or not the archive its name says	it is damaged, or not the archive its name says
-#. text in archtest.rs
-#. why an archive wasn't tested (after "Couldn't test {name}: ")
-	it is not an archive MDM tests	it is not an archive MDM tests
-#. text in archtest.rs
-#. why an archive wasn't tested (after "Couldn't test {name}: ")
-	it needs a password	it needs a password
 #. text in the Add torrent window
 #. Torrent settings, under "Find peers on the local network"
 	It tells the computers on your network which torrents you have.	It tells the computers on your network which torrents you have.
-#. text in archtest.rs
-#. why an archive wasn't tested (after "Couldn't test {name}: ")
-	it was stopped	it was stopped
-#. text in archtest.rs
-#. why an archive wasn't tested (after "Couldn't test {name}: "); sizes like "4.00 GB"
-#. {size} = a file size such as "4.2 MB" (keep the braces as they are)
-	it would read {size}, more than the {limit} there is reason for	it would read {size}, more than the {limit} there is reason for
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Italy	Italy
@@ -2118,8 +2051,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Norway	Norway
-#. text in the Checksum window
-	Not a checksum this can read	Not a checksum this can read
 #. text in the Add torrent window
 #. Add trackers: a line that isn't a tracker's address (http, https or udp)
 	Not a tracker address: {line}	Not a tracker address: {line}
@@ -2136,13 +2067,6 @@
 	Not now? Get them later from Tasks → Download video from a page.	Not now? Get them later from Tasks → Download video from a page.
 #. text in a download's Properties window
 	not one server (peers, or a helper's)	not one server (peers, or a helper's)
-#. text in archtest.rs
-#. in a download's log and the Test archive message: a split archive is tested only once every volume is downloaded; {name} is its file name, {why} which volume is missing
-#. {name} = a file name (keep the braces as they are)
-	Not tested yet: {name} isn't complete ({why})	Not tested yet: {name} isn't complete ({why})
-#. text in archtest.rs
-#. in a download's log: an archive larger than Options → Archives' limit for its test wasn't tested; {limit} like "4.00 GB"; "Test archive" is the right-click command
-	Not tested: it is larger than {limit} (Options → Archives). Right-click → Test archive tests it	Not tested: it is larger than {limit} (Options → Archives). Right-click → Test archive tests it
 #. text in the Options window
 #. Allowed certificates table: short reason label
 	Not trusted	Not trusted
@@ -2169,7 +2093,7 @@
 	Off: a finished torrent stops, like any download.	Off: a finished torrent stops, like any download.
 #. text in the Options window
 	Offer to download links copied to the clipboard	Offer to download links copied to the clipboard
-#. text in the Checksum window; button in a dialog box; button in langpick.rs; button in the Options window; button in a download's Properties window; button in softgl.rs; button in the Add torrent window
+#. button in a dialog box; button in langpick.rs; button in the Options window; button in a download's Properties window; button in softgl.rs; button in the Add torrent window
 	OK	OK
 #. text in countries.rs
 #. a country's name (where a download's server is)
@@ -2273,9 +2197,6 @@
 #. text in the Add torrent window
 #. "Look up" is the button that reads the torrent: use its translation
 	Paste a magnet link or choose a .torrent file, then Look up.	Paste a magnet link or choose a .torrent file, then Look up.
-#. text in the Checksum window
-#. why Verify / OK is greyed in Verify checksum
-	Paste the checksum the download's page gives	Paste the checksum the download's page gives
 #. text in a download's progress window
 #. verb: pause the download
 	Pause	Pause
@@ -2401,15 +2322,9 @@
 #. a live stream's status: yt-dlp records it (it shows no progress, only the size so far)
 #. the trailing ... means it is still going on: keep it
 	Recording...	Recording...
-#. message or event log entry in the main window; text in archtest.rs
+#. message or event log entry in the main window
 #. window title, verb: download the file again from the start
 	Redownload	Redownload
-#. text in archtest.rs
-#. in the "Damaged archive" window, under what was found; "Redownload" is the button beside
-	Redownload downloads every volume again from the start.	Redownload downloads every volume again from the start.
-#. text in archtest.rs
-#. in the "Damaged archive" window, under what was found; "Redownload" is the button beside
-	Redownload downloads it again from the start.	Redownload downloads it again from the start.
 #. text in a download's Properties window
 	Referer:	Referer:
 #. text in the Options window
@@ -2742,9 +2657,6 @@
 #. text in a download's progress window
 #. legend: pieces partly downloaded
 	Some	Some
-#. text in archtest.rs
-#. why a split archive (in several files, its volumes) isn't tested yet, in "{name} isn't complete ({why})": some of its files are still downloading or waiting in the list
-	some of its volumes are still downloading	some of its volumes are still downloading
 #. text in a dialog box
 	Some of the torrent's files are already in this folder:	Some of the torrent's files are already in this folder:
 #. text in the Download video window
@@ -2935,27 +2847,12 @@
 #. button in the Options window
 #. button: asks the chosen DNS for an address, to see it works
 	Test	Test
-#. message or event log entry in the main window
-	Test archive	Test archive
-#. text in the Options window
-#. Options → Archives check box with a number box in it: {gb} is the box (a size in gigabytes, 4 at first); the words before it are the check box's caption, those after it follow the box, on one line. A test reads the archive back whole and checks it before its download counts as done
-	Test archives when their download completes, up to {gb} GB	Test archives when their download completes, up to {gb} GB
 #. window title in the Options window
 #. window title: Options → General → Test browser integration
 	Test browser integration	Test browser integration
 #. button in the Options window
 #. the trailing ... means it opens a window: keep it
 	Test browser integration...	Test browser integration...
-#. text in archtest.rs
-#. in a download's log: the archive's damaged parts were downloaded again, and its test now finds no error
-	Tested again: the archive has no errors now	Tested again: the archive has no errors now
-#. text in archtest.rs; text in the download list (sizes, speeds, status)
-#. in a download's log: its archive is being tested (read back and checked) before the download counts as done
-#. the trailing ... means it is still going on: keep it
-	Testing the archive...	Testing the archive...
-#. text in the download list (sizes, speeds, status)
-#. a download's status while its archive (zip, 7z, rar) is read back and checked before the download counts as done; {percent} how far, e.g. "45%"
-	Testing the archive... ({percent})	Testing the archive... ({percent})
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Thailand	Thailand
@@ -2967,12 +2864,6 @@
 	the .torrent file kept for it is gone	the .torrent file kept for it is gone
 #. text in a download's Properties window
 	The address must be an http(s) or ftp(s) address	The address must be an http(s) or ftp(s) address
-#. text in archtest.rs
-#. in a download's log: the archive's own structure doesn't read back (its headers, its end), or it isn't the archive its name says
-	The archive test failed: it is damaged, or not the archive its name says	The archive test failed: it is damaged, or not the archive its name says
-#. text in archtest.rs
-#. in a download's log: the archive was read back whole and checked
-	The archive test found no errors	The archive test found no errors
 #. text in the Download video window
 	The best qualities, MP3, Opus and FLAC need ffmpeg (about 7 MB).	The best qualities, MP3, Opus and FLAC need ffmpeg (about 7 MB).
 #. text in the Download video window
@@ -3014,10 +2905,6 @@
 	the connection to {host} was cut: a firewall, or a network that blocks it	the connection to {host} was cut: a firewall, or a network that blocks it
 #. text in errors.rs
 	the connection was lost while receiving data	the connection was lost while receiving data
-#. text in archtest.rs
-#. in a download's log: the bytes of the archive's damaged files couldn't be downloaded again; {error} why
-#. {error} = an error message (keep the braces as they are)
-	The damaged parts couldn't be downloaded again: {error}	The damaged parts couldn't be downloaded again: {error}
 #. text in torrent downloads
 #. files kept appearing while the user was confirming a torrent start; stop rather than repeat questions indefinitely
 	The destination keeps changing. Stop changes to its files and try starting the torrent again.	The destination keeps changing. Stop changes to its files and try starting the torrent again.
@@ -3068,12 +2955,6 @@
 #. text in the Options window
 #. {error} = an error message (keep the braces as they are)
 	The file could not be read: {error}	The file could not be read: {error}
-#. text in the Checksum window
-#. {algorithm} = a checksum algorithm such as "SHA-256" (keep the braces as they are)
-	The file does NOT match ({algorithm})	The file does NOT match ({algorithm})
-#. text in the Checksum window
-#. {algorithm} = a checksum algorithm such as "SHA-256" (keep the braces as they are)
-	The file matches ({algorithm})	The file matches ({algorithm})
 #. text in a dialog box
 #. why Start Download is greyed in Download File Info (and Save As is red): the name typed, with the temporary files saved beside it while it downloads, is longer than the system allows in that folder
 	The file name is too long for this folder: shorten it	The file name is too long for this folder: shorten it
@@ -3089,9 +2970,6 @@
 	the file name is too long: at most {limit} characters with the files saved while it downloads. Choose a shorter name ({path})	the file name is too long: at most {limit} characters with the files saved while it downloads. Choose a shorter name ({path})
 #. text in a dialog box
 	The file saved as	The file saved as
-#. text in the Checksum window
-#. tooltip of the box showing the checksum the file really has
-	The file's own checksum	The file's own checksum
 #. text in errors.rs
 #. {algorithm} = a checksum algorithm such as "SHA-256" (keep the braces as they are)
 	the file's {algorithm} checksum doesn't match (the data is kept; redownload it)	the file's {algorithm} checksum doesn't match (the data is kept; redownload it)
@@ -3638,11 +3516,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Venezuela	Venezuela
-#. text in the Checksum window
-#. both verbs: Verify = check the file now; Close = close the window
-	Verify	Verify
-#. window title in the Checksum window; text in the Checksum window
-	Verify checksum	Verify checksum
 #. text in the download list (sizes, speeds, status)
 #. a download's status while the finished file is checked against its checksum
 #. the trailing ... means it is still going on: keep it
@@ -3680,14 +3553,6 @@
 	Virgin Islands (U.S.)	Virgin Islands (U.S.)
 #. text in the Options window
 	Virus checking settings	Virus checking settings
-#. text in archtest.rs
-#. why a split archive (in several files, its volumes) isn't tested yet, in "{name} isn't complete ({why})"; {n} is the number of the volume not downloaded yet
-#. {n} = a number (keep the braces as they are)
-	volume {n} isn't there yet	volume {n} isn't there yet
-#. text in archtest.rs
-#. why an archive wasn't tested (after "Couldn't test {name}: "); {n} is the volume's number
-#. {n} = a number (keep the braces as they are)
-	volume {n} of it is missing	volume {n} of it is missing
 #. tooltip (why a control is greyed) in the Download video window
 #. why Download Now is greyed: a playlist's videos are still being listed
 	Wait for the list, or stop listing	Wait for the list, or stop listing
@@ -3820,12 +3685,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Zimbabwe	Zimbabwe
-#. text in the Checksum window
-#. {algorithm} = a checksum algorithm such as "SHA-256" (keep the braces as they are)
-	{algorithm} checksum	{algorithm} checksum
-#. text in the Checksum window
-#. {algorithm} = a checksum algorithm such as "SHA-256" (keep the braces as they are)
-	{algorithm}: checked when the download finishes	{algorithm}: checked when the download finishes
 #. text in the Download video window
 #. the Download video window: Chrome 127 and later (and Edge, Brave) on Windows encrypt their cookies so only they can read them; {browser} = its name
 	{browser} keeps its cookies locked to itself on Windows, so yt-dlp can't read them. Choose Firefox in Options → Sites, or use the Download video button over the video in {browser}.	{browser} keeps its cookies locked to itself on Windows, so yt-dlp can't read them. Choose Firefox in Options → Sites, or use the Download video button over the video in {browser}.
@@ -3864,8 +3723,6 @@
 #. text in a dialog box
 #. {error} = an error message (keep the braces as they are)
 	{file} could not be opened: {error}	{file} could not be opened: {error}
-#. text in the Checksum window
-	{file} could not be read to check it	{file} could not be read to check it
 #. message or event log entry in the main window
 #. a message after a download (Redownload) was to replace the file it had: {file} = that file's name, still there; {new} = the name the new copy was saved under, in the same folder
 	{file} could not be replaced: another program may have it open. The new download is saved beside it as {new}, and both files are kept.	{file} could not be replaced: another program may have it open. The new download is saved beside it as {new}, and both files are kept.
@@ -3879,12 +3736,6 @@
 	{file} isn't there: nothing of it is on the disk yet.	{file} isn't there: nothing of it is on the disk yet.
 #. text in a dialog box
 	{file} was moved elsewhere by dragging it out of MDM, and MDM couldn't learn where. Look for it where you dropped it.	{file} was moved elsewhere by dragging it out of MDM, and MDM couldn't learn where. Look for it where you dropped it.
-#. text in the Checksum window
-#. {algorithm} = a checksum algorithm such as "SHA-256" (keep the braces as they are)
-	{file}: the file does NOT match its checksum ({algorithm})	{file}: the file does NOT match its checksum ({algorithm})
-#. text in the Checksum window
-#. {algorithm} = a checksum algorithm such as "SHA-256" (keep the braces as they are)
-	{file}: the file matches its checksum ({algorithm})	{file}: the file matches its checksum ({algorithm})
 #. text in torrent downloads
 #. said after Delete with files when some files stayed on the disk; {file} is the download's name; the files' paths follow it
 	{file}: these files stayed on the disk, because MDM didn't create them or another download uses them:	{file}: these files stayed on the disk, because MDM didn't create them or another download uses them:
@@ -3952,14 +3803,6 @@
 #. error: a helper (yt-dlp, ffmpeg, Node.js) is being downloaded already, by MDM's automatic update or another copy of MDM; {name} = its name
 #. {name} = a file name (keep the braces as they are)
 	{name} is being downloaded already: try again in a moment	{name} is being downloaded already: try again in a moment
-#. text in archtest.rs
-#. in the "Damaged archive" window: {name} is the archive's file name
-#. {name} = a file name (keep the braces as they are)
-	{name} is damaged: its test found errors in it.	{name} is damaged: its test found errors in it.
-#. text in archtest.rs
-#. in the "Damaged archive" window: {name} is the archive's first volume's file name
-#. {name} = a file name (keep the braces as they are)
-	{name} is damaged: its test found errors in one of its volumes.	{name} is damaged: its test found errors in one of its volumes.
 #. text in the settings
 #. Options → DNS: this service can't be asked this way; {how} is e.g. "plain DNS"
 #. {name} = a file name (keep the braces as they are)
@@ -4976,9 +4819,6 @@ menu	Stop Download	Stop Download
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	Te&xt	Te&xt
 #. menu command in the main window
-#. verb: read the downloaded archive (zip, 7z, rar) back and check that none of its files is damaged
-menu	Test archive	Test archive
-#. menu command in the main window
 #. View → Draw with: a greyed note under "… didn't start here"; why: the graphics card stopped working twice (a driver update or reset)
 menu	The graphics card was lost twice in 10 minutes	The graphics card was lost twice in 10 minutes
 #. menu command in the main window
@@ -4999,9 +4839,6 @@ menu	Turn o&n	Turn o&n
 #. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	Turn of&f	Turn of&f
-#. menu command in the main window
-#. the trailing ... means it opens a window: keep it
-menu	Verify checksum...	Verify checksum...
 #. menu command in the main window
 #. View → Draw with: a graphics system's name (Khronos', used on Linux), usually kept as is
 menu	Vulkan	Vulkan
