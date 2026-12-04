@@ -130,11 +130,6 @@ pub fn cjk_code(code: &str) -> bool {
     matches!(code, "zh-hans" | "zh-hant" | "ja" | "ko")
 }
 
-/// Is the interface written with Chinese, Japanese or Korean characters?
-pub fn cjk() -> bool {
-    cjk_code(code())
-}
-
 /// Marks `source` for the catalog (tools/i18n/extract.py) where the lookup happens later, e.g.
 /// a menu label chosen here and translated when the menu is drawn. Returns it unchanged.
 pub const fn mark(source: &'static str) -> &'static str {

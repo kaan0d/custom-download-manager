@@ -137,16 +137,6 @@ pub fn now() -> DateTime<FixedOffset> {
     clock().now()
 }
 
-/// A UTC time with the offset of now (for display; see the module's notes).
-pub fn local(utc: DateTime<Utc>) -> DateTime<FixedOffset> {
-    clock().local(utc)
-}
-
-/// Seconds since 1970 as a local time with the offset of now (for display).
-pub fn local_at(secs: i64) -> Option<DateTime<FixedOffset>> {
-    DateTime::from_timestamp(secs, 0).map(local)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

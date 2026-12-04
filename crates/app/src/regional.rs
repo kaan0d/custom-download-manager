@@ -56,14 +56,6 @@ pub fn set(r: &Regional) {
     *CURRENT.write().unwrap() = Some(effective(r));
 }
 
-/// The formats in use now (the system's until `set`).
-pub fn current() -> Formats {
-    CURRENT
-        .read()
-        .unwrap()
-        .unwrap_or_else(|| effective(&Regional::default()))
-}
-
 pub fn effective(r: &Regional) -> Formats {
     let custom = r.custom;
     let r = if r.custom { *r } else { system() };
@@ -115,52 +107,6 @@ pub fn system() -> Regional {
     }
 }
 
-/// `t` as a short date and time, in the formats in use: `30/10/2026 21:41:00`,
-/// `10/30/2026 9:41:00 PM`, `2026-10-30 21:41:00`.
-pub fn short_date_time(t: chrono::NaiveDateTime) -> String {
-    format_with(current(), t)
-}
-
-/// [`short_date_time`] in the formats `f`.
-pub fn format_with(f: Formats, t: chrono::NaiveDateTime) -> String {
-    use chrono::Timelike;
-    format!(
-        "{} {}",
-        date_with(f, t.date()),
-        time_text(t.hour(), t.minute(), t.second(), f.clock24)
-    )
-}
-
-/// A date alone, in the current formats: `31/10/2026`.
-pub fn short_date(d: chrono::NaiveDate) -> String {
-    date_with(current(), d)
-}
-
-fn date_with(f: Formats, t: chrono::NaiveDate) -> String {
-    use chrono::Datelike;
-    let (y, m, d) = (t.year(), t.month(), t.day());
-    match f.order {
-        DateOrder::Dmy => format!("{d:02}/{m:02}/{y}"),
-        DateOrder::Mdy => format!("{m:02}/{d:02}/{y}"),
-        DateOrder::Ymd => format!("{y}-{m:02}-{d:02}"),
-    }
-}
-
-/// A time of day: `21:41:00`, or `9:41:00 PM` (AM and PM translated).
-pub fn time_text(h: u32, m: u32, s: u32, clock24: bool) -> String {
-    if clock24 {
-        format!("{h:02}:{m:02}:{s:02}")
-    } else {
-        let h12 = if h.is_multiple_of(12) { 12 } else { h % 12 };
-        let mark = if h < 12 {
-            crate::i18n::t("AM")
-        } else {
-            crate::i18n::t("PM")
-        };
-        format!("{h12}:{m:02}:{s:02} {mark}")
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -180,29 +126,5 @@ mod tests {
         let system = system();
         let auto = effective(&Regional { custom: false, ..r });
         assert_eq!(auto.order, system.order, "not custom: the system's");
-    }
-
-    #[test]
-    fn dates_and_times_are_written_in_each_order() {
-        let t = chrono::NaiveDate::from_ymd_opt(2026, 10, 30)
-            .unwrap()
-            .and_hms_opt(21, 41, 5)
-            .unwrap();
-        let cases = [
-            (DateOrder::Dmy, true, "30/10/2026 21:41:05"),
-            (DateOrder::Ymd, true, "2026-10-30 21:41:05"),
-            (DateOrder::Mdy, false, "10/30/2026 9:41:05 PM"),
-        ];
-        for (order, clock24, want) in cases {
-            set(&Regional {
-                custom: true,
-                order,
-                clock24,
-                week_start: 1,
-            });
-            assert_eq!(short_date_time(t), want);
-        }
-        assert_eq!(time_text(0, 5, 0, false), "12:05:00 AM");
-        assert_eq!(time_text(12, 0, 0, false), "12:00:00 PM");
     }
 }

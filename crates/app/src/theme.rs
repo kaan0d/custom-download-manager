@@ -1605,14 +1605,6 @@ fn snap_text_size(percent: u16) -> u16 {
         .unwrap_or(100)
 }
 
-/// View → Font: draw the interface's text at `percent` of the theme's sizes from now on,
-/// in every window, and keep the choice (the caller saves it).
-pub fn set_text_size(ctx: &egui::Context, percent: u16) {
-    init_text_size(percent);
-    text_styles(ctx);
-    ctx.request_repaint();
-}
-
 /// The interface's text size now, in percent of the theme's own ([`TEXT_SIZES`]).
 pub fn text_size() -> u16 {
     TEXT_SIZE.load(Ordering::Relaxed)
@@ -1891,13 +1883,6 @@ static SMOOTH_TEXT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBoo
 /// The setting's value, before the first frame (it is read at start).
 pub fn init_smooth_text(on: bool) {
     SMOOTH_TEXT.store(on, std::sync::atomic::Ordering::Relaxed);
-}
-
-/// Draw the text smooth (`true`) or classic from now on, in every window. Windows only: View →
-/// Text exists only there, where DirectWrite draws the text; elsewhere egui draws it.
-pub fn set_smooth_text(ctx: &egui::Context, on: bool) {
-    init_smooth_text(on);
-    classic_text(ctx);
 }
 
 /// The text [`classic_text`] leaves to egui (Arabic, Hebrew, Indic, Thai, CJK; marks clustered
@@ -3036,69 +3021,5 @@ mod glyph_tests {
             "marks without a glyph:\n{}",
             report.join("\n")
         );
-    }
-}
-
-#[cfg(test)]
-mod status_width_tests {
-    /// #736: the list's Status cell while a torrent's files or a finished file are checked or a
-    /// video joined, a short word and how far ("Checking 45%", "Merging 63%"), fits its column
-    /// at the default width in English, German, French, Russian and Arabic, at 100 % and at
-    /// 150 % (View → Interface size), the widest percentage ("100 %") and "..." before it is
-    /// known included. "63% merged" was cut to "63% me..." at 65 px, and a torrent's "Wird
-    /// überprüft 45 %" in German.
-    ///
-    /// In the list's font as this system draws it: Segoe UI on Windows, the system font on
-    /// macOS, fontconfig's interface font on Linux (DejaVu Sans on a bare Ubuntu, where German
-    /// needs 147 px). The default grows with the font there ([`crate::list::status_width`]); on
-    /// Windows it stays 148 px (132 and the status icon, #2008), so the list's other columns keep
-    /// their room.
-    #[test]
-    fn finishing_fits_the_status_column() {
-        let i18n = crate::i18n::i18n();
-        let mut widest = (0.0f32, String::new());
-        for code in ["en", "de", "fr", "ru", "ar"] {
-            let lang = i18n.from_code(code).expect("a catalog");
-            let full = craft_i18n::Format::from_tag(code).percent(1.0, 0);
-            for zoom in [1.0, 1.5] {
-                let ctx = egui::Context::default();
-                ctx.set_pixels_per_point(zoom);
-                ctx.set_fonts(super::font_definitions(code, false));
-                super::text_styles(&ctx);
-                let mut out = ctx.run_ui(Default::default(), |_| {});
-                out.textures_delta.clear();
-                let font = crate::winui::tahoma();
-                let measure = |text: &str| {
-                    ctx.fonts_mut(|f| {
-                        f.layout_no_wrap(text.to_owned(), font.clone(), egui::Color32::WHITE)
-                            .size()
-                            .x
-                    })
-                };
-                let column = crate::list::status_width(code, &full, measure);
-                // After the status icon (#2008).
-                let room = column - crate::list::CELL_PAD - crate::list::STATUS_ICON;
-                println!("{code} at {zoom}: Status {column} px");
-                assert_eq!(
-                    column,
-                    crate::list::DEFAULT_WIDTHS[crate::list::STATUS],
-                    "{code} at {zoom}: Segoe UI fits in the default"
-                );
-                for source in ["Checking {percent}", "Merging {percent}"] {
-                    for percent in [full.as_str(), "100%", "..."] {
-                        let text = i18n.t(lang, source).replace("{percent}", percent);
-                        let width = measure(&text);
-                        if width > widest.0 {
-                            widest = (width, format!("{code} at {zoom}: {text}"));
-                        }
-                        assert!(
-                            width <= room,
-                            "{code} at {zoom}: {text}: {width} px, {room} px of room"
-                        );
-                    }
-                }
-            }
-        }
-        println!("widest: {} px, {}", widest.0, widest.1);
     }
 }

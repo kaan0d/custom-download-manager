@@ -8,14 +8,6 @@ use egui::{Image, ImageSource};
 pub enum Icon {
     /// Add Torrent (ours, M15): Lucide "magnet".
     AddTorrent,
-    Resume,
-    Stop,
-    StopAll,
-    Delete,
-    DeleteCompleted,
-    Options,
-    StartQueue,
-    StopQueue,
     /// Download complete's drag handle: drag the file out (IDM's hand-and-arrows grip). Windows
     /// only, as the handle is (dialogs.rs).
     DragOut,
@@ -37,42 +29,6 @@ impl Icon {
             Icon::AddTorrent => concat!(
                 r#"<path d="m6 15-4-4 6.75-6.77a7.79 7.79 0 0 1 11 11L13 22l-4-4 6.39-6.36a2.14 2.14 0 0 0-3-3L6 15"/>"#,
                 r#"<path d="m5 8 4 4"/><path d="m12 15 4 4"/>"#,
-            ),
-            Icon::Resume => {
-                r#"<circle cx="12" cy="12" r="10"/><path d="M12 7v10"/><path d="m8 13 4 4 4-4"/>"#
-            }
-            Icon::Stop => {
-                r#"<circle cx="12" cy="12" r="10"/><rect x="8.5" y="8.5" width="7" height="7" rx="1.5"/>"#
-            }
-            Icon::StopAll => concat!(
-                r#"<path d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2"/>"#,
-                r#"<path d="M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"/>"#,
-                r#"<path d="M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8"/>"#,
-                r#"<path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>"#,
-            ),
-            Icon::Delete => concat!(
-                r#"<path d="M10 11v6"/><path d="M14 11v6"/>"#,
-                r#"<path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/>"#,
-                r#"<path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>"#,
-            ),
-            Icon::DeleteCompleted => concat!(
-                r#"<path d="m9 14 2 2 4-4.5"/>"#,
-                r#"<path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/>"#,
-                r#"<path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>"#,
-            ),
-            Icon::Options => concat!(
-                r#"<path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/>"#,
-                r#"<circle cx="12" cy="12" r="3"/>"#,
-            ),
-            Icon::StartQueue => concat!(
-                r#"<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/>"#,
-                r#"<path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>"#,
-                r#"<path d="M15 11v7"/><path d="m12 15.5 3 3 3-3"/>"#,
-            ),
-            Icon::StopQueue => concat!(
-                r#"<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/>"#,
-                r#"<path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>"#,
-                r#"<rect width="6" height="6" x="12" y="12" rx="1"/>"#,
             ),
             // Lucide "move": four arrows.
             Icon::DragOut => concat!(
@@ -114,11 +70,7 @@ impl Icon {
         match self {
             // The Torrent pill's purple.
             Icon::AddTorrent => ("#b07ad9", "#7d5fd0"),
-            Icon::Resume | Icon::Stop | Icon::StopAll | Icon::Delete => ("#e2e2e2", "#b4b4b4"),
-            Icon::DeleteCompleted => ("#df6a9c", "#8180c0"),
-            Icon::Options => ("#7883c2", "#9b84d0"),
-            Icon::StartQueue => ("#93b6f2", "#90c6b6"),
-            Icon::StopQueue => ("#a2c2f2", "#c4688f"),
+
             // Ours: IDM's grip has orange arrows.
             Icon::DragOut => ("#f5a623", "#d9661c"),
             Icon::HelperVideo => ("#df6a9c", "#b07ad9"),
@@ -132,14 +84,6 @@ impl Icon {
     fn name(self) -> &'static str {
         match self {
             Icon::AddTorrent => "add-torrent",
-            Icon::Resume => "resume",
-            Icon::Stop => "stop",
-            Icon::StopAll => "stop-all",
-            Icon::Delete => "delete",
-            Icon::DeleteCompleted => "delete-completed",
-            Icon::Options => "options",
-            Icon::StartQueue => "start-queue",
-            Icon::StopQueue => "stop-queue",
             Icon::DragOut => "drag-out",
             Icon::HelperVideo => "helper-video",
             Icon::HelperMerge => "helper-merge",
@@ -179,14 +123,6 @@ impl Icon {
     fn need(self) -> Option<&'static str> {
         Some(match self {
             Icon::AddTorrent => "tb-add-torrent",
-            Icon::Resume => "tb-resume",
-            Icon::Stop => "tb-stop",
-            Icon::StopAll => "tb-stop-all",
-            Icon::Delete => "tb-delete",
-            Icon::DeleteCompleted => "tb-delete-completed",
-            Icon::Options => "tb-options",
-            Icon::StartQueue => "tb-start-queue",
-            Icon::StopQueue => "tb-stop-queue",
             _ => return None,
         })
     }
@@ -249,42 +185,6 @@ impl Icon {
                 .clone()
         })
     }
-}
-
-/// The download list's mark for a private (incognito) window's download (#1581): Lucide
-/// "venetian-mask", 16 × 16, inked in `ink` (the row's text colour, so it reads on a selected
-/// row and in every theme). Made once per ink.
-pub fn private_mark(ink: egui::Color32) -> ImageSource<'static> {
-    use std::cell::RefCell;
-    use std::collections::HashMap;
-    thread_local! {
-        static MADE: RefCell<HashMap<[u8; 4], ImageSource<'static>>> = RefCell::default();
-    }
-    MADE.with(|made| {
-        made.borrow_mut()
-            .entry(ink.to_array())
-            .or_insert_with(|| {
-                let hex = crate::palette::to_hex(ink);
-                let uri: &'static str = Box::leak(
-                    format!("bytes://mdm/list/private-{}.svg", hex.trim_start_matches('#'))
-                        .into_boxed_str(),
-                );
-                let svg = format!(
-                    concat!(
-                        r#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="{}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">"#,
-                        r#"<path d="M18 11c-1.5 0-2.5.5-3 2"/>"#,
-                        r#"<path d="M4 6a2 2 0 0 0-2 2v4a5 5 0 0 0 5 5 8 8 0 0 1 5 2 8 8 0 0 1 5-2 5 5 0 0 0 5-5V8a2 2 0 0 0-2-2h-3a8 8 0 0 0-5 2 8 8 0 0 0-5-2z"/>"#,
-                        r#"<path d="M6 11c1.5 0 2.5.5 3 2"/></svg>"#,
-                    ),
-                    hex
-                );
-                ImageSource::Bytes {
-                    uri: uri.into(),
-                    bytes: egui::load::Bytes::Shared(svg.into_bytes().into()),
-                }
-            })
-            .clone()
-    })
 }
 
 /// Lucide's "circle-check", "circle-x" and "circle-ellipsis" (v1.63.0, ISC,
@@ -443,28 +343,23 @@ impl StatusIcon {
 /// torrent's magnet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum EmptyIcon {
-    Downloads,
     Torrent,
 }
 
 impl EmptyIcon {
     #[cfg(test)]
-    pub const ALL: [EmptyIcon; 2] = [EmptyIcon::Downloads, EmptyIcon::Torrent];
+    pub const ALL: [EmptyIcon; 1] = [EmptyIcon::Torrent];
 
     /// Lucide's circle-arrow-down, globe and files (v1.63.0); the toolbar's
     /// magnet (Add torrent's).
     fn body(self) -> &'static str {
         match self {
-            EmptyIcon::Downloads => {
-                r#"<circle cx="12" cy="12" r="10"/><path d="M12 8v8"/><path d="m8 12 4 4 4-4"/>"#
-            }
             EmptyIcon::Torrent => Icon::AddTorrent.body(),
         }
     }
 
     fn name(self) -> &'static str {
         match self {
-            EmptyIcon::Downloads => "empty-downloads",
             EmptyIcon::Torrent => "empty-torrent",
         }
     }

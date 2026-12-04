@@ -1308,28 +1308,6 @@ fn set_max_button(hwnd: HWND, state: MaxButton) {
     }
 }
 
-/// Give the resizable window titled `title` its title bar drawn by us (`on`), or the system's
-/// back. Returns the window when done.
-pub fn drawn_frame(title: &str, on: bool) -> Option<isize> {
-    let hwnd = find_own_window(title)?;
-    // Without a caption style on every version, as the progress window and the dialogs (#802):
-    // on Windows 10 the caption style hidden by our WM_NCCALCSIZE put the window's picture a
-    // title bar lower than its input there too, a black band above the bar and every click
-    // landing above what it showed (#620).
-    // SAFETY: our own window, on its thread.
-    unsafe {
-        if on {
-            caption_less(hwnd, Drawn::Sizable);
-        } else {
-            caption_back(hwnd);
-        }
-    }
-    if !on {
-        forget_caption(hwnd as isize);
-    }
-    Some(hwnd as isize)
-}
-
 /// Give our window titled `title`, whose title bar is drawn by us (winui::caption, #63), its fixed
 /// frame without a caption style ([`caption_less`], #208, #620), the client staying `client`
 /// points (the drawn title bar included) at `scale` pixels per point. With `hide_item` (the
@@ -1537,62 +1515,6 @@ unsafe fn caption_less(hwnd: HWND, kind: Drawn) {
             0,
             SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
         );
-    }
-}
-
-/// The system's title bar back on a window framed by [`caption_less`] (the main window, back to
-/// a theme without a title bar of its own).
-///
-/// # Safety
-/// `hwnd` is a window of this thread.
-unsafe fn caption_back(hwnd: HWND) {
-    use windows_sys::Win32::Graphics::Dwm::{
-        DWMWA_CAPTION_COLOR, DWMWA_COLOR_DEFAULT, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DEFAULT,
-        DwmSetWindowAttribute,
-    };
-    use windows_sys::Win32::UI::Shell::RemoveWindowSubclass;
-    use windows_sys::Win32::UI::WindowsAndMessaging::{SWP_NOSIZE, WS_CAPTION, WS_POPUP};
-    // SAFETY: (the caller's) our own window; DWM attributes read from locals during the calls.
-    unsafe {
-        RemoveWindowSubclass(hwnd, Some(caption_less_proc), DRAWN_SUBCLASS);
-        dwm_frame_off(hwnd, false);
-        let style = GetWindowLongPtrW(hwnd, GWL_STYLE) as u32;
-        SetWindowLongPtrW(hwnd, GWL_STYLE, ((style & !WS_POPUP) | WS_CAPTION) as isize);
-        let corner = DWMWCP_DEFAULT;
-        DwmSetWindowAttribute(
-            hwnd,
-            DWMWA_WINDOW_CORNER_PREFERENCE as u32,
-            &corner as *const _ as *const c_void,
-            size_of::<i32>() as u32,
-        );
-        let colour = DWMWA_COLOR_DEFAULT;
-        DwmSetWindowAttribute(
-            hwnd,
-            DWMWA_CAPTION_COLOR as u32,
-            &colour as *const u32 as *const c_void,
-            size_of::<u32>() as u32,
-        );
-        SetWindowPos(
-            hwnd,
-            std::ptr::null_mut(),
-            0,
-            0,
-            0,
-            0,
-            SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
-        );
-    }
-    CAPTION_COLOUR.with(|m| {
-        if let Ok(mut m) = m.try_borrow_mut() {
-            m.remove(&(hwnd as isize));
-        }
-    });
-    for set in [&ANIMATING, &FADING] {
-        set.with(|s| {
-            if let Ok(mut s) = s.try_borrow_mut() {
-                s.remove(&(hwnd as isize));
-            }
-        });
     }
 }
 
@@ -1810,33 +1732,6 @@ thread_local! {
     /// The colour last given to each resizable window's frame above its drawn title bar.
     static CAPTION_COLOUR: std::cell::RefCell<std::collections::HashMap<isize, u32>> =
         Default::default();
-}
-
-/// The colour of the sizing frame's strip above the main window's drawn title bar (`rgb`, the
-/// top of the bar), so the two read as one bar (Windows 11 paints the frame of a window without
-/// a caption style in its caption colour; Windows 10 in its own, which no app can set). Cheap:
-/// DWM is asked only when it changes.
-pub fn caption_colour(hwnd: isize, rgb: [u8; 3]) {
-    use windows_sys::Win32::Graphics::Dwm::{DWMWA_CAPTION_COLOR, DwmSetWindowAttribute};
-    if !windows_11() {
-        return;
-    }
-    let colour = u32::from_le_bytes([rgb[0], rgb[1], rgb[2], 0]);
-    let changed = CAPTION_COLOUR.with(|m| {
-        m.try_borrow_mut()
-            .is_ok_and(|mut m| m.insert(hwnd, colour) != Some(colour))
-    });
-    if changed {
-        // SAFETY: our own window; the colour is read from a local during the call.
-        unsafe {
-            DwmSetWindowAttribute(
-                hwnd as HWND,
-                DWMWA_CAPTION_COLOR as u32,
-                &colour as *const u32 as *const c_void,
-                size_of::<u32>() as u32,
-            );
-        }
-    }
 }
 
 /// The window menu (the system menu) of a window framed by [`caption_less`], opened at screen
@@ -6434,54 +6329,6 @@ pub fn region_formats() -> Option<(crate::regional::DateOrder, bool, u8)> {
         .and_then(|s| s.trim().parse::<u8>().ok())
         .map_or(0, |n| (n + 1) % 7);
     Some((order, clock24, first))
-}
-
-/// `t` (local time) as the user's Windows region writes a short date and a time with seconds
-/// (Control Panel → Region): `30/10/2026 00:38:09`, `2026/10/30 0:38:09`… None if Windows can't.
-pub fn local_date_time(t: chrono::NaiveDateTime) -> Option<String> {
-    use chrono::{Datelike, Timelike};
-    use windows_sys::Win32::Foundation::SYSTEMTIME;
-    use windows_sys::Win32::Globalization::{DATE_SHORTDATE, GetDateFormatEx, GetTimeFormatEx};
-    let st = SYSTEMTIME {
-        wYear: t.year() as u16,
-        wMonth: t.month() as u16,
-        wDayOfWeek: t.weekday().num_days_from_sunday() as u16,
-        wDay: t.day() as u16,
-        wHour: t.hour() as u16,
-        wMinute: t.minute() as u16,
-        wSecond: t.second() as u16,
-        wMilliseconds: 0,
-    };
-    let mut date = [0u16; 80];
-    let mut time = [0u16; 80];
-    // SAFETY: null locale = the user's; the buffers' lengths are passed in characters.
-    let (d, h) = unsafe {
-        (
-            GetDateFormatEx(
-                std::ptr::null(),
-                DATE_SHORTDATE,
-                &st,
-                std::ptr::null(),
-                date.as_mut_ptr(),
-                date.len() as i32,
-                std::ptr::null(),
-            ),
-            GetTimeFormatEx(
-                std::ptr::null(),
-                0,
-                &st,
-                std::ptr::null(),
-                time.as_mut_ptr(),
-                time.len() as i32,
-            ),
-        )
-    };
-    if d <= 1 || h <= 1 {
-        return None;
-    }
-    let date = String::from_utf16_lossy(&date[..d as usize - 1]);
-    let time = String::from_utf16_lossy(&time[..h as usize - 1]);
-    Some(format!("{date} {time}"))
 }
 
 /// Windows' edition, release and build, e.g. "Windows 11 Pro 24H2 (build 26200)" — for problem

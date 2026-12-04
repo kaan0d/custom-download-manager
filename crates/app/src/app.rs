@@ -7,17 +7,13 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use base64::Engine as _;
-use egui::{Pos2, Ui, pos2};
+use egui::{Pos2, Ui};
 use mdm_engine::state::state_path;
 use mdm_engine::{Destination, Download, Options, Request};
 use reqwest::header::{AUTHORIZATION, HeaderMap, HeaderValue};
 
-use crate::chrome::{
-    self, IconKey, MenuBarEvent, MenuEntry, MenuKind, PopupResult, ShellIcons, ToolbarEvent,
-    TreeEvent, TreeRow,
-};
+use crate::chrome::{self, MenuEntry, ShellIcons};
 use crate::dialogs::{self, Complete, FileInfo, Outcome, Start};
-use crate::icons::Icon;
 use crate::list;
 use crate::model::{self, Item, Live, Status};
 use crate::progress::{self, Progress};
@@ -26,6 +22,8 @@ use crate::settings::Settings;
 use crate::store;
 use crate::winui;
 use mdm_ipc as ipc;
+
+mod main_window;
 
 /// A node of the Categories tree, what the list shows (saved: the last one comes back).
 #[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
@@ -445,49 +443,18 @@ enum Cmd {
     Redownload,
     /// Move the file or rename it (right-click, Ctrl+M).
     MoveRename,
-    /// The tree's right-click → Browse: open the download folder.
-    Browse,
     /// Right-click → Add to queue → queue index; Delete from queue.
     AddToQueue(usize),
     RemoveFromQueue,
-    ToggleCategories,
-    /// View → Dark Mode support.
-    ToggleDarkMode,
-    /// View → Always dark (#60).
-    ToggleAlwaysDark,
     /// View → Theme → a theme (#45): a built-in's id or a theme file's name.
     Theme(&'static str),
-    /// View → Theme → Open themes folder.
-    OpenThemesFolder,
-    /// View → Theme → Add a theme file: a theme or a Base16 or pywal colour scheme, copied
-    /// into the themes folder and picked.
-    AddThemeFile,
-    /// View → Draw with → OpenGL / Direct3D, Vulkan or Metal (#89, #206), from the next start.
-    #[cfg(gpu)]
-    DrawWith(crate::renderer::Api),
     /// View → Draw with → Download Mesa's software renderer (Windows, #476): its offer.
     SoftwareRenderer,
-    /// View → Interface size → a size in percent (#262).
-    InterfaceSize(u16),
-    /// View → Font → Choose a font file (#1489): the interface's text in a TrueType or OpenType
-    /// file picked from disk.
-    InterfaceFont,
-    /// View → Font → System font (#1489): back to the computer's own font.
-    InterfaceFontSystem,
-    /// View → Font → the file in use, shown by its name (#1489): choosing it again reads that
-    /// saved file (a missing one then says so, like a fresh pick).
-    InterfaceFontFile,
-    /// View → Font → a text size in percent (#1489).
-    InterfaceTextSize(u16),
-    /// View → Text → Smooth (`true`) or Classic (Windows).
-    SmoothText(bool),
     /// View → Language: a catalog's code, or follow Windows (`None`).
     Language(Option<&'static str>),
     Open,
     OpenWith,
     OpenFolder,
-    /// Show or hide a list column (data slot).
-    ToggleColumn(usize),
     /// Header right-click → Columns..., View → Customize URL List...: the Columns dialog.
     ColumnsDialog,
     /// Downloads → Speed Limiter.
@@ -519,14 +486,8 @@ enum Cmd {
     RefreshAddress,
     /// View → Arrange files: sort by a column (data slot), or by order of addition.
     Arrange(Option<usize>),
-    /// Header right-click → Clear all filters.
-    ClearFilters,
     /// Every download the list shows (Ctrl+A).
     SelectAll,
-    /// The All Downloads view (an empty list's link).
-    ShowAll,
-    /// Header right-click → Reset columns.
-    ResetColumns,
     None,
 }
 
@@ -1010,36 +971,11 @@ impl RenameCheck {
     }
 }
 
-/// The status strip's height, under the list and the Categories pane.
-const STRIP_H: f32 = 22.0;
-
-impl Cmd {
-    /// The key that runs this command anywhere in the main window, as the shortcuts list writes
-    /// it (Help → Keyboard shortcuts); menus show it beside the item.
-    fn hint(&self) -> Option<&'static str> {
-        Some(match self {
-            Cmd::MoveRename => "Ctrl+M",
-            Cmd::Remove => "Delete",
-            Cmd::RemoveWithFiles => "Shift+Delete",
-            Cmd::Open => "Enter",
-            Cmd::SelectAll => "Ctrl+A",
-            Cmd::InterfaceSize(100) => "Ctrl+0",
-            _ => return None,
-        })
-    }
-}
-
 /// The open popup menu (other than the menu bar's); notes/ui-spec/menus.md "Context menus".
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Popup {
-    /// List header right-click: the column chooser.
-    Columns,
     /// List right-click on a row, or on blank space (None).
     Item(Option<u64>),
-    /// The Add Torrent button's drop-down arrow.
-    TorrentDrop,
-    /// Categories right-click: the node's view.
-    Node(View),
 }
 
 // The main window in a phone's layout (Android).
@@ -1118,37 +1054,6 @@ fn trim_memory() {
     crate::win32::trim_working_set();
 }
 
-/// The parts of the main window that take the keys in turn with Tab and Shift+Tab (#1190): the
-/// toolbar, the Categories tree while it shows, the download list. The menu bar is F10's and
-/// Alt's, as in every Windows program; the status strip is read, not stopped at (a screen reader
-/// reads it with its status bar key).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Pane {
-    Toolbar,
-    Tree,
-    List,
-    /// The menu bar (#1190): Tab from the list reaches it, and Tab again goes on to the toolbar
-    /// (Shift+Tab back to the list), so a reader can walk the window's parts.
-    Bar,
-}
-
-/// Where Tab (Shift+Tab: `back`) takes the keys from `from` (`None`: nothing had them, after a
-/// click on the toolbar or the strip), round; the tree left out while it is hidden.
-fn tab_to(from: Option<Pane>, tree_shown: bool, back: bool) -> Pane {
-    let order: Vec<Pane> = [Pane::Toolbar, Pane::Tree, Pane::List, Pane::Bar]
-        .into_iter()
-        .filter(|p| *p != Pane::Tree || tree_shown)
-        .collect();
-    let n = order.len();
-    let at = from.and_then(|p| order.iter().position(|q| *q == p));
-    order[match (at, back) {
-        (None, false) => 0,
-        (None, true) => n - 1,
-        (Some(i), false) => (i + 1) % n,
-        (Some(i), true) => (i + n - 1) % n,
-    }]
-}
-
 /// A newer helper for a failing download: found and ready, none, or why it couldn't be looked for.
 type HealSlot = Arc<Mutex<Option<Result<Option<mdm_tools::Installed>, String>>>>;
 
@@ -1169,23 +1074,10 @@ pub struct App {
     selection: crate::selection::Selection,
     view: View,
     show_categories: bool,
-    /// The node the list was last drawn for (a new one starts at the top).
-    list_view: View,
     /// The download Move/Rename's dialog is for (winui::start_pick answers later).
     move_rename_for: Option<u64>,
     /// The downloads Move/Rename's folder dialog is for, several selected (#333).
     move_many_for: Vec<u64>,
-    /// The Categories tree has the keys (else the list or the toolbar; Tab moves between them).
-    tree_keys: bool,
-    /// The toolbar has the keys (Tab reaches it, #1190), at button `toolbar_at` (kept when Tab
-    /// leaves it, as Windows' toolbars keep theirs).
-    toolbar_keys: bool,
-    /// The menu bar has the keys (#1190): the title the keys are on, and the reader is told it
-    /// is what has the focus. Left and Right walk the titles, Down opens the one the keys are on.
-    bar_keys: bool,
-    /// The menu-bar title the keys are on (index into the bar's menus).
-    menubar_at: usize,
-    toolbar_at: usize,
     /// The app's context, to reach its windows from anywhere (bring one to the front).
     ui_ctx: egui::Context,
     /// The language screen readers were last told.
@@ -1256,6 +1148,11 @@ pub struct App {
     /// The windows that wait while a full-screen app, a presentation or the locked screen is on
     /// (#1773, hold.rs).
     hold: crate::hold::Hold,
+    /// The main window's search box (it filters the list by name, and runs commands).
+    search: String,
+    /// The total speed, one a second, for the main window's trace (`main_window::TRACE_LEN`).
+    trace: std::collections::VecDeque<f32>,
+    trace_at: Instant,
     settings: Settings,
     speed_settings: Option<dialogs::SpeedSettings>,
     options: Option<crate::options::OptionsDialog>,
@@ -1430,23 +1327,13 @@ pub struct App {
     interrupted: Vec<u64>,
     /// The main window's caption matches the mode.
     caption_set: bool,
-    /// Windows: whether the main window's title bar is ours (a style theme's, #45), as applied
-    /// to its frame; None until the window exists. And the window, once it is.
-    drawn_frame: Option<bool>,
     main_hwnd: Option<isize>,
     list: list::ListState,
     icons: ShellIcons,
-    /// Open top-level menu (index into `chrome::menus()`).
-    open_menu: Option<usize>,
-    /// Alt is down, and was pressed alone so far (releasing it opens the menu bar).
-    alt_down: bool,
-    alt_alone: bool,
     /// The open context / drop-down menu, and its top-left.
     popup: Option<(Popup, Pos2, u64)>,
     /// Counts menu opens: each open is a new menu window, even at the same place.
     popup_serial: u64,
-    /// The column layout last seen, to notice changes that need saving.
-    last_layout: Option<list::Layout>,
     /// Main download queue (0), synchronization queue (1).
     queues: Vec<Queue>,
     /// Failure time and count per download, for queue retries.
@@ -1723,14 +1610,6 @@ pub fn auth_headers(login: Option<&(String, String)>) -> HeaderMap {
     h
 }
 
-/// The icon for a file name's extension (empty: none).
-fn file_icon(name: &str) -> IconKey {
-    match name.rsplit_once('.') {
-        Some((_, ext)) if !ext.is_empty() => IconKey::Ext(ext.to_ascii_lowercase()),
-        _ => IconKey::Ext(String::new()),
-    }
-}
-
 /// Sort key for list column col: numbers where IDM sorts numerically, else text.
 /// `queued`: the download is in a queue (the Q column's mark).
 /// `asc`: sort direction, so unmeasured durations (`None`) always stay at the bottom.
@@ -1950,14 +1829,8 @@ impl App {
             maximized: None,
             a11y_lang: "",
             ui_ctx: ctx.clone(),
-            tree_keys: false,
-            toolbar_keys: false,
-            bar_keys: false,
-            menubar_at: 0,
-            toolbar_at: 0,
             move_rename_for: None,
             move_many_for: Vec::new(),
-            list_view: view,
             setup: None,
             setup_weighed: false,
             commands_wait: false,
@@ -1986,6 +1859,9 @@ impl App {
             snooze: crate::finish::Snooze::from_saved(settings.complete_snoozed_until, unix_now()),
             snoozed_finished: 0,
             hold: crate::hold::Hold::new(settings.hold_popups),
+            search: String::new(),
+            trace: Default::default(),
+            trace_at: Instant::now(),
             settings,
             speed_settings: None,
             options: None,
@@ -2078,16 +1954,11 @@ impl App {
             interrupted: Vec::new(),
             caption_set: false,
             // The system's title bar is the frame's own: nothing to apply for it.
-            drawn_frame: Some(false),
             main_hwnd: None,
             list,
             icons: ShellIcons,
-            open_menu: None,
-            alt_down: false,
-            alt_alone: false,
             popup: None,
             popup_serial: 0,
-            last_layout: None,
             queues,
             failures: HashMap::new(),
             site_waits: Default::default(),
@@ -2108,13 +1979,6 @@ impl App {
         self.items.iter_mut().find(|i| i.id == id)
     }
 
-    /// The one download single-download commands act on (Properties, Open…).
-    fn selected_item(&self) -> Option<&Item> {
-        self.selection
-            .one()
-            .and_then(|id| self.items.iter().find(|i| i.id == id))
-    }
-
     /// The downloads a command acts on: those selected, in list order; a right-clicked one
     /// outside the selection alone.
     fn targets(&self, target: Option<u64>) -> Vec<u64> {
@@ -2130,121 +1994,6 @@ impl App {
             .into_iter()
             .filter_map(|id| self.items.iter().find(|i| i.id == id))
             .collect()
-    }
-
-    /// An empty list's message, centred in its rows' area `body` (English): an icon, what is
-    /// empty, why, and the one thing to do about it (clear the filters, show every download,
-    /// add one). Returns that command when it is clicked.
-    fn empty_state(&self, ui: &Ui, body: egui::Rect) -> Option<Cmd> {
-        let p = ui.painter();
-        let filtered = self.list.filters.iter().any(Option::is_some) && !self.view_ids().is_empty();
-        let (title, why, action, cmd) = if filtered {
-            (
-                // i18n: title in the empty download list, when the column filters hide every download
-                "No downloads match the filters",
-                // i18n: in the empty download list, under its title
-                "The column filters hide every download in this view.",
-                Some("Clear all filters"),
-                Cmd::ClearFilters,
-            )
-        } else if !self.items.is_empty() {
-            (
-                // i18n: title in the empty download list (this category or queue has no downloads)
-                "No downloads here",
-                // i18n: in the empty download list, under its title
-                "This category or queue holds no downloads yet.",
-                // i18n: link in the empty download list: go to the All Downloads view
-                Some("Show all downloads"),
-                Cmd::ShowAll,
-            )
-        } else {
-            (
-                // i18n: title in the empty download list when there are no downloads at all
-                "No downloads yet",
-                // i18n: in the empty download list, under its title
-                "The downloads you add, or drop on this window, show here.",
-                None,
-                Cmd::None,
-            )
-        };
-        // The shared block (#2008), in the list's rows (`body` is English).
-        winui::empty_state(
-            ui,
-            p,
-            winui::rect(body),
-            crate::icons::EmptyIcon::Downloads,
-            title,
-            why,
-            action,
-            "empty-action",
-        )
-        .then_some(cmd)
-    }
-
-    /// The strip under the list: how many downloads are shown and selected, how many run and
-    /// how fast in all (beyond IDM, which has no status bar).
-    fn status_strip(&self, ui: &Ui, o: Pos2, w: f32, h: f32, shown: usize) {
-        let p = ui.painter();
-        let top = o.y + h - STRIP_H;
-        // Centred in the band it reads as: the strip and the 5 px gap above it, under the panes.
-        let baseline = winui::baseline_in(top - 5.0, STRIP_H + 5.0);
-        let n = shown as u64;
-        let mut left = crate::i18n::tn(n, "{n} download", "{n} downloads");
-        let selected = self.selection.ids().len() as u64;
-        if selected > 1 {
-            left += "   ";
-            left += &crate::i18n::tn(selected, "{n} selected", "{n} selected");
-        }
-        let right = self.strip_right(p, w);
-        // For screen readers, a status bar of what it says (#1190), read with the reader's status
-        // bar key (NVDA+End); not a Tab stop, as Windows' status bars aren't. Made first, under
-        // the parts that show a cut text whole on hover.
-        let strip = ui.interact(
-            egui::Rect::from_min_max(pos2(o.x, top), pos2(o.x + w, o.y + h)),
-            egui::Id::unique("status-strip"),
-            egui::Sense::hover(),
-        );
-        let said = match &right {
-            Some(r) => format!("{left}, {r}"),
-            None => left.clone(),
-        };
-        winui::expose(
-            &strip,
-            egui::Role::Status,
-            &said.replace("   ", ", "),
-            true,
-            None,
-        );
-        winui::fit(
-            ui,
-            p,
-            o.x + 8.0,
-            baseline,
-            &left,
-            winui::MUTED(),
-            o.x + w / 2.0,
-            "strip-left",
-        );
-        if let Some(right) = right {
-            winui::text_right(p, o.x + w - 10.0, baseline, &right, winui::MUTED());
-        }
-    }
-
-    /// The status strip's right side, in its half of `w` (`p` measures): the Speed Limiter while
-    /// on (#1191), what runs.
-    fn strip_right(&self, p: &egui::Painter, w: f32) -> Option<String> {
-        // The Speed Limiter while on (#1191), left of what runs: forgotten on, it is why
-        // downloads are slow. Left out where the right half has no room for it (a narrow window,
-        // a long language); the tray's tip still says it.
-        let join = |parts: [Option<String>; 2]| {
-            let parts: Vec<String> = parts.into_iter().flatten().collect();
-            (!parts.is_empty()).then(|| parts.join("   "))
-        };
-        let activity = self.activity();
-        match join([self.limiter_hint(), activity.clone()]) {
-            Some(all) if winui::text_width(p, &all) <= w / 2.0 - 18.0 => Some(all),
-            _ => activity,
-        }
     }
 
     /// "2 downloading, 1.25 MB/sec" while downloads run (the status strip, the tray's tip).
@@ -2267,110 +2016,19 @@ impl App {
         ))
     }
 
-    /// The list's rows as drawn: the view's downloads in the list's order that pass the column
-    /// filters (Find, Select all and scrolling count these, so they match what is shown).
-    fn shown_ids(&self) -> Vec<u64> {
-        if self.list.filters.iter().all(Option::is_none) {
-            return self.view_ids();
-        }
-        self.list_rows().0
-    }
-
-    /// The rows the list draws ([`Self::shown_ids`]) with their cells.
-    fn list_rows(&self) -> (Vec<u64>, Vec<list::Row>) {
-        let queued: std::collections::HashSet<u64> = self
-            .queues
-            .iter()
-            .flat_map(|q| q.items.iter().copied())
-            .collect();
-        let running = self.running();
+    /// The list's rows as drawn: the view's downloads in the list's order whose name has the
+    /// search box's words (Select all and scrolling count these, so they match what is shown).
+    fn shown_items(&self) -> Vec<&Item> {
+        let words = self.search.trim().to_lowercase();
         self.view_items()
             .into_iter()
-            .map(|it| (it.id, self.row(it, &queued, running)))
-            .filter(|(_, r)| list::matches(&self.list, r))
-            .unzip()
+            .filter(|it| words.is_empty() || it.file_name.to_lowercase().contains(&words))
+            .collect()
     }
 
-    /// One download's row in the list.
-    /// `queued`: the downloads in a queue (worked out once for all the rows).
-    fn row(&self, it: &Item, queued: &std::collections::HashSet<u64>, running: usize) -> list::Row {
-        // Every byte in (#736): no rate, as once it is complete.
-        let receiving = it.live.is_some() && !it.past_last_byte();
-        list::Row {
-            status_group: match it.status {
-                // i18n: a download's status (state it is in, not a command): being downloaded now
-                Status::Downloading => "Downloading",
-                // i18n: a download's status (state it is in, not a command): stopped by the user
-                Status::Stopped => "Stopped",
-                // i18n: a download's status (state it is in, not a command): waiting in a queue for its turn
-                Status::Queued => "Waiting",
-                // i18n: a download's status (state it is in, not a command): finished, the whole file is there
-                Status::Complete => "Complete",
-                // i18n: a download's status (state it is in, not a command): it failed
-                Status::Error => "Error",
-            },
-            status_icon: it.status_icon(),
-            // Its server's checksum didn't match the file kept (#2064).
-            warned: it.checksum_warning_text(true).is_some(),
-            icon: file_icon(&it.file_name),
-            queued: queued.contains(&it.id),
-            // A progress bar only while the download is in flight: a finished file is whole, and
-            // a bar at 100% on every row would only add words to it (#1190).
-            progress: it.list_fraction().filter(|frac| *frac < 1.0),
-            cells: [
-                it.file_name.clone(),
-                String::new(),
-                it.size.map_or(String::new(), model::size_list),
-                it.status_text(),
-                it.time_left(),
-                if receiving {
-                    model::rate(it.rate())
-                } else {
-                    String::new()
-                },
-                it.last_try
-                    .as_deref()
-                    .map_or(String::new(), model::date_text),
-                it.error.clone().unwrap_or_else(|| it.description.clone()),
-                it.added.as_deref().map_or(String::new(), model::date_text),
-                if it.torrent.is_some() {
-                    // i18n: where a download comes from: BitTorrent (shown on a small colored label)
-                    "Torrent".into()
-                } else {
-                    // i18n: where a download comes from: a web or FTP server (shown on a small colored label)
-                    "Web".into()
-                },
-                // A torrent's own numbers (#357), in their slots' order (list::PEERS, RATIO, then
-                // UPLOAD, added last so saved layouts keep their meaning): the peers it has, what
-                // it gave back against what it took (as the General tab works it out), what it sends.
-                it.torrent
-                    .as_ref()
-                    .map_or(String::new(), |t| crate::i18n::integer(t.peers as u64)),
-                it.torrent.as_ref().map_or(String::new(), |t| {
-                    crate::torrents::share_ratio_text(t.uploaded, it.downloaded)
-                }),
-                it.torrent
-                    .as_ref()
-                    .map_or(String::new(), |t| model::rate(t.up_speed)),
-                // A path reads left to right in any window, as Explorer's address bar shows it.
-                crate::i18n::ltr(&it.save_folder().display().to_string()),
-                it.duration_text(),
-            ],
-            // A short word and a percentage in the cell while checked or joined (#736): the
-            // whole words in its tip and for a screen reader.
-            status_whole: it
-                .finishing(false)
-                .or_else(|| it.checksum_warning_text(false)),
-            // The limit holding it back (#1191), in the Transfer rate cell's tip.
-            rate_tip: receiving
-                .then(|| self.limit_of(it, running))
-                .flatten()
-                .map(model::Limit::tip),
-            // A private window's (#1581): marked, and whether the list keeps it.
-            private: it
-                .private_mark(self.settings.keep_private_downloads)
-                .map(|m| m.tip().to_owned()),
-        }
+    /// [`Self::shown_items`]' ids.
+    fn shown_ids(&self) -> Vec<u64> {
+        self.shown_items().iter().map(|it| it.id).collect()
     }
 
     /// How many downloads run now: the ones sharing the limit for all downloads together.
@@ -2396,11 +2054,6 @@ impl App {
     /// of its limits is on (`model::limiter_hint`).
     fn limiter_hint(&self) -> Option<String> {
         model::limiter_hint(self.settings.speed_limit(), self.global_cap)
-    }
-
-    /// The view's downloads in the list's order, before the column filters.
-    fn view_ids(&self) -> Vec<u64> {
-        self.view_items().iter().map(|i| i.id).collect()
     }
 
     /// [`Self::view_ids`]'s downloads themselves (each sort key worked out once, not at
@@ -3208,7 +2861,6 @@ impl App {
             // is closed, #615; `/show context:all` left it open, and Move/Rename waited for it).
             "move-rename" => {
                 self.popup = None;
-                self.open_menu = None;
                 // A phone keeps no selection out of selection mode: the first download's.
                 let target = None;
                 self.run(Cmd::MoveRename, target, ctx);
@@ -3258,39 +2910,13 @@ impl App {
             // View → Font → Choose a font file..., as its dialog answers: `font:<path>` (tests of
             // a file that can't be used without the system's dialog, #1489).
             "font" => self.set_interface_font(Some(std::path::PathBuf::from(tab)), false, ctx),
-            // A menu of the menu bar open (menu:0 is Tasks), for screenshots; menu:3:draw opens
-            // View with its Draw with submenu (#89).
-            "menu" => {
-                self.popup = None;
-                let (index, sub) = tab.split_once(':').unwrap_or((tab, ""));
-                let index = index.parse().unwrap_or(0);
-                self.open_menu = Some(index);
-                // menu:3:theme opens View → Theme (#45), menu:3:size View → Interface size (#262),
-                // menu:3:font View → Font (#1489).
-                let wanted = match sub {
-                    "draw" => "Draw with",
-                    "theme" => "Theme",
-                    "size" => "&Interface size",
-                    "font" => "&Font",
-                    _ => "",
-                };
-                let at = self
-                    .menu_entries(index)
-                    .iter()
-                    .position(|e| matches!(e, MenuEntry::Sub(name, ..) if *name == wanted));
-                if let Some(at) = at {
-                    chrome::open_sub_at(ctx, &format!("menu-{index}"), at);
-                }
-            }
             // Every download selected and the right-click menu open on them (Move/Rename, #333).
             // The list's right-click menu on blank space (#926), for screenshots.
             "context" if tab == "blank" => {
-                self.open_menu = None;
                 self.open_popup(Popup::Item(None), egui::pos2(360.0, 220.0));
             }
             "context" if tab == "all" => {
                 self.run(Cmd::SelectAll, None, ctx);
-                self.open_menu = None;
                 if let Some(id) = self.shown_ids().first().copied() {
                     self.open_popup(Popup::Item(Some(id)), egui::pos2(360.0, 220.0));
                 }
@@ -4466,10 +4092,9 @@ impl App {
     /// window is going where no pass will draw them again (hidden to the tray, minimized), and
     /// their windows are the app's, always on top: they would stay on the screen.
     fn close_menus(&mut self, ctx: &egui::Context) {
-        if self.open_menu.is_none() && self.popup.is_none() {
+        if self.popup.is_none() {
             return;
         }
-        self.open_menu = None;
         self.popup = None;
         crate::chrome::hide_menu_windows(ctx);
     }
@@ -7110,11 +6735,6 @@ impl App {
             Cmd::DeleteCompleted => self.delete_completed(),
             Cmd::StartQueue(q) => self.start_queue(q),
             Cmd::StopQueue(q) => self.stop_queue(q),
-            Cmd::Browse => {
-                let dir = self.settings.save_dir(&self.downloads);
-                let _ = std::fs::create_dir_all(&dir);
-                crate::launch::open(dir);
-            }
             Cmd::AddToQueue(q) => {
                 // "Move to queue" for a download already in one: it leaves that queue.
                 let done: Vec<u64> = many
@@ -7150,7 +6770,6 @@ impl App {
                 }
                 self.dirty = true;
             }
-            Cmd::ToggleCategories => self.show_categories = !self.show_categories,
             Cmd::Language(code) => {
                 self.settings.language = code.map(str::to_owned);
                 self.settings.language_asked = true;
@@ -7161,16 +6780,6 @@ impl App {
                 }
                 self.dirty = true;
                 ctx.request_repaint();
-            }
-            Cmd::ToggleDarkMode => {
-                self.settings.dark_mode_support = !self.settings.dark_mode_support;
-                self.theme_checked = None;
-                self.dirty = true;
-            }
-            Cmd::ToggleAlwaysDark => {
-                self.settings.always_dark = !self.settings.always_dark;
-                self.theme_checked = None;
-                self.dirty = true;
             }
             Cmd::Theme(id) => {
                 self.settings.theme = id.to_owned();
@@ -7187,81 +6796,7 @@ impl App {
                 }
                 self.dirty = true;
             }
-            Cmd::OpenThemesFolder => {
-                if let Some(dir) = crate::themefile::dir() {
-                    let _ = std::fs::create_dir_all(&dir);
-                    crate::launch::open(dir);
-                }
-            }
-            Cmd::AddThemeFile => {
-                // i18n: title of the file dialog of View → Theme → Add a theme file
-                let title = crate::i18n::t("Add a theme file").to_owned();
-                // i18n: the kind of file View → Theme → Add a theme file lists: MDM's themes (TOML, JSON), Base16 schemes (YAML) and pywal's colors.json
-                let kinds = crate::i18n::t("Themes and colour schemes").to_owned();
-                let all = crate::i18n::t("All files").to_owned();
-                // Where pywal writes its colours, when it has: the first place to look.
-                let start = crate::themefile::pywal_file()
-                    .filter(|p| p.is_file())
-                    .and_then(|p| p.parent().map(std::path::Path::to_path_buf));
-                winui::start_pick(&self.ui_ctx, "app-theme-file", move || {
-                    let dialog = crate::winui::file_dialog(&title);
-                    let dialog = match start {
-                        Some(dir) => dialog.set_directory(dir),
-                        None => dialog,
-                    };
-                    dialog
-                        .add_filter(kinds, &["toml", "json", "yaml", "yml"])
-                        .add_filter(all, &["*"])
-                        .pick_file()
-                });
-            }
-            // Every window at once (the frames after this one); saved by `follow_zoom`.
-            Cmd::InterfaceSize(percent) => crate::scale::set(ctx, percent),
-            Cmd::InterfaceFont => {
-                // i18n: title of the file dialog of View → Font → Choose a font file
-                let title = crate::i18n::t("Choose a font file").to_owned();
-                // i18n: the kind of file View → Font → Choose a font file lists: TrueType and OpenType font files
-                let kinds = crate::i18n::t("Font files").to_owned();
-                let all = crate::i18n::t("All files").to_owned();
-                winui::start_pick(&self.ui_ctx, "app-interface-font", move || {
-                    crate::winui::file_dialog(&title)
-                        .add_filter(kinds, &["ttf", "otf", "ttc"])
-                        .add_filter(all, &["*"])
-                        .pick_file()
-                });
-            }
-            Cmd::InterfaceFontSystem => self.set_interface_font(None, false, ctx),
-            Cmd::InterfaceFontFile => {
-                // The checked line naming the file in use (#1489): choosing it reads that saved
-                // file again, so a file that went away says so, as a fresh pick would.
-                if let Some(path) = self.settings.interface_font.clone() {
-                    self.set_interface_font(Some(path), true, ctx);
-                }
-            }
-            Cmd::InterfaceTextSize(percent) => {
-                self.settings.interface_text_size = percent;
-                crate::theme::set_text_size(ctx, percent);
-                self.dirty = true;
-            }
-            Cmd::SmoothText(on) => {
-                crate::theme::set_smooth_text(ctx, on);
-                self.settings.smooth_text = on;
-                self.dirty = true;
-            }
             #[cfg(gpu)]
-            Cmd::DrawWith(api) => {
-                // Chosen again after it failed here: its next start is tried.
-                if Some(api) == crate::renderer::GPU {
-                    crate::renderer::forget_failure();
-                } else {
-                    // OpenGL chosen again after it couldn't draw MDM (#835, #847): tried and
-                    // checked again.
-                    crate::renderer::forget_gl_failure();
-                }
-                tracing::info!("draw with {api:?} from the next start");
-                self.settings.renderer = Some(api);
-                self.dirty = true;
-            }
             Cmd::SoftwareRenderer => {
                 if self.soft_gl.is_none() {
                     self.soft_gl = Some(crate::softgl::Offer::looking(&self.rt, ctx));
@@ -7311,7 +6846,6 @@ impl App {
                     dialogs::show_download_in_folder(&d, moved_away);
                 }
             }
-            Cmd::ToggleColumn(i) => self.list.visible[i] = !self.list.visible[i],
             Cmd::ColumnsDialog => self.columns_dialog = Some(dialogs::Columns::new(&self.list)),
             Cmd::LimiterOn | Cmd::LimiterOff => {
                 self.settings.speed_limit_on = cmd == Cmd::LimiterOn;
@@ -7421,9 +6955,6 @@ impl App {
                 }
             }
             Cmd::Arrange(col) => self.list.sort = col.map(|c| (c, true)),
-            Cmd::ClearFilters => self.list.filters = vec![None; list::COLS],
-            Cmd::ResetColumns => self.list.reset_columns(),
-            Cmd::ShowAll => self.view = View::All,
             Cmd::SelectAll => {
                 let ids = self.shown_ids();
                 self.selection.apply(crate::selection::Pick::All, &ids);
@@ -7906,475 +7437,6 @@ impl App {
 
     // ---- menus -----------------------------------------------------------------------------
 
-    /// IDM 6.42's menus (notes/ui-spec/menus.md); unbuilt features are greyed out.
-    fn menu_entries(&self, index: usize) -> Vec<MenuEntry<Cmd>> {
-        use MenuEntry::{Item as I, Sep, Sub};
-        let sel = self.selected_item();
-        let picked = self.chosen(None);
-        let running = picked.iter().any(|i| i.live.is_some());
-        let resumable = picked.iter().any(|i| i.can_start());
-        let deletable = picked.iter().any(|i| i.live.is_none());
-        let can_stop_all = self.can_stop_all();
-        #[allow(unused_mut)]
-        let mut menu = match index {
-            0 => vec![
-                I("Open &torrent file...", Cmd::OpenTorrentFile, true, false),
-                I("Add &magnet link...", Cmd::AddMagnet, true, false),
-                I("Torrent setti&ngs...", Cmd::TorrentSettings, true, false),
-                I(
-                    "Download &video from a page...",
-                    Cmd::VideoPage,
-                    true,
-                    false,
-                ),
-                Sep,
-                Sep,
-                I("&Exit", Cmd::Exit, true, false),
-            ],
-            1 => vec![
-                I("&Stop Download", Cmd::Stop, running, false),
-                // i18n: verb: removes the selected download from the list
-                I("&Remove", Cmd::Remove, deletable, false),
-                // i18n: verb: removes the selected download from the list and its file from the disk
-                I("Remove with &files", Cmd::RemoveWithFiles, deletable, false),
-                I("&Download Now", Cmd::Resume, resumable, false),
-                // i18n: verb: download the file again from the start
-                I(
-                    "R&edownload",
-                    Cmd::Redownload,
-                    sel.is_some_and(|i| self.can_redownload(i.id)),
-                    false,
-                ),
-            ],
-            2 => vec![
-                I("&Pause All", Cmd::StopAll, can_stop_all, false),
-                I("&Stop All", Cmd::StopAll, can_stop_all, false),
-                Sep,
-                I(
-                    "&Delete All Completed",
-                    Cmd::DeleteCompleted,
-                    self.items.iter().any(|i| i.status == Status::Complete),
-                    false,
-                ),
-                Sep,
-                I(
-                    "Select &all",
-                    Cmd::SelectAll,
-                    !self.shown_ids().is_empty(),
-                    false,
-                ),
-                Sep,
-                I(
-                    "Start &queue",
-                    Cmd::StartQueue(0),
-                    !self.queues[0].running,
-                    false,
-                ),
-                I(
-                    "S&top queue",
-                    Cmd::StopQueue(0),
-                    self.queues[0].running,
-                    false,
-                ),
-                Sep,
-                Sub(
-                    "Speed &Limiter",
-                    true,
-                    vec![
-                        I(
-                            "Turn o&n",
-                            Cmd::LimiterOn,
-                            true,
-                            self.settings.speed_limit_on,
-                        ),
-                        I(
-                            "Turn of&f",
-                            Cmd::LimiterOff,
-                            true,
-                            !self.settings.speed_limit_on,
-                        ),
-                        Sep,
-                        I("S&ettings...", Cmd::LimiterSettings, true, false),
-                    ],
-                ),
-                Sep,
-                I("&Options", Cmd::Options, true, false),
-            ],
-            _ => vec![
-                I(
-                    if self.show_categories {
-                        crate::i18n::mark("Hide &categories")
-                    } else {
-                        crate::i18n::mark("Show &categories")
-                    },
-                    Cmd::ToggleCategories,
-                    true,
-                    false,
-                ),
-                self.arrange_menu(),
-                // The list's columns, as the header's Columns... (#1566).
-                I("C&ustomize URL List...", Cmd::ColumnsDialog, true, false),
-                I(
-                    "Dark Mode support",
-                    Cmd::ToggleDarkMode,
-                    true,
-                    self.settings.dark_mode_support,
-                ),
-                // MDM's (#60): dark whatever the system says (a desktop that reports nothing).
-                I(
-                    // i18n: View menu: a check item; dark mode on, whatever the system's setting
-                    "Always dark",
-                    Cmd::ToggleAlwaysDark,
-                    true,
-                    self.settings.always_dark,
-                ),
-                // i18n: noun: the interface's font (View submenu: the font and its size)
-                self.font_menu(),
-                Sep,
-            ],
-        };
-        // View → Theme (MDM's, #45), after Always dark; then Draw with (#89, #206), where wgpu is
-        // built (Windows, Linux, macOS: renderer.rs).
-        if let Some(at) = menu
-            .iter()
-            .position(|e| matches!(e, I(_, Cmd::ToggleAlwaysDark, ..)))
-        {
-            menu.insert(at + 1, self.theme_menu());
-            menu.insert(at + 2, self.interface_size_menu());
-            menu.insert(at + 3, self.text_menu());
-            #[cfg(gpu)]
-            menu.insert(at + { 4 }, self.draw_with_menu());
-        }
-        menu
-    }
-
-    /// View → Theme (#45): the built-in themes, the theme files in the themes folder, and a way
-    /// to that folder. Picked, a theme applies at once.
-    fn theme_menu(&self) -> MenuEntry<Cmd> {
-        use MenuEntry::{Item as I, Radio, Sep, Sub};
-        let chosen = self.settings.theme.as_str();
-        let mut items = Vec::new();
-        let mut files = false;
-        let on = |id: &str| chosen == id;
-        // i18n: View → Theme: MDM's own look, the default (IDM's layout, Windows 11's controls)
-        items.push(Radio("Classic", Cmd::Theme("classic"), true, on("classic")));
-        // i18n: View → Theme: the system's own colours (its accent colour, its high contrast)
-        items.push(Radio("Native", Cmd::Theme("native"), true, on("native")));
-        // i18n: View → Theme: black and white with strong edges, for low vision
-        items.push(Radio(
-            "High contrast",
-            Cmd::Theme("high-contrast"),
-            true,
-            on("high-contrast"),
-        ));
-        items.push(Sep);
-        // i18n: View → Theme: a style theme's name (Windows 8's flat look); keep "Metro" unless your language writes it otherwise
-        items.push(Radio("Metro", Cmd::Theme("metro"), true, on("metro")));
-        // i18n: View → Theme: a style theme's name (GNOME's look, the Linux desktop), a name: keep "Adwaita" as written
-        items.push(Radio("Adwaita", Cmd::Theme("adwaita"), true, on("adwaita")));
-        // i18n: View → Theme: a style theme's name (KDE Plasma's look, the Linux desktop), a name: keep "Breeze" as written
-        items.push(Radio("Breeze", Cmd::Theme("breeze"), true, on("breeze")));
-        // i18n: View → Theme: a style theme's name (Windows XP's look), a name: keep "Luna" as written
-        items.push(Radio("Luna", Cmd::Theme("luna"), true, on("luna")));
-        // i18n: View → Theme: a style theme's name (Windows 7's glassy look), a name: keep "Aero" as written
-        items.push(Radio("Aero", Cmd::Theme("aero"), true, on("aero")));
-        // i18n: View → Theme: a style theme's name (Mac OS X's look), a name: keep "Aqua" as written
-        items.push(Radio("Aqua", Cmd::Theme("aqua"), true, on("aqua")));
-        // i18n: View → Theme: a style theme's name (a white canvas, emerald fills, 6-point corners), a name: keep "Emerald" as written
-        items.push(Radio("Emerald", Cmd::Theme("emerald"), true, on("emerald")));
-        let wal = crate::themefile::PYWAL;
-        for e in self.theme_list.iter().filter(|e| e.path.is_some()) {
-            if !files {
-                items.push(Sep);
-                files = true;
-            }
-            // pywal's colours, where `wal` writes them, followed as it writes them again.
-            if e.id == wal && e.name == wal {
-                // i18n: View → Theme: the colours of pywal (a program making colour schemes from the wallpaper), followed as they change; a name: keep "pywal" as written
-                items.push(Radio("pywal", Cmd::Theme(wal), true, chosen == wal));
-                continue;
-            }
-            // A file's theme by its own name, untranslated.
-            let (id, name) = (crate::chrome::label(&e.id), crate::chrome::label(&e.name));
-            items.push(Radio(name, Cmd::Theme(id), true, e.id == chosen));
-        }
-        items.push(Sep);
-        // i18n: View → Theme: picks a theme file or a Base16 or pywal colour scheme, copies it into the themes folder and uses it
-        items.push(I("Add a theme file…", Cmd::AddThemeFile, true, false));
-        // i18n: View → Theme: opens the folder where theme files go (TOML or JSON)
-        items.push(I("Open themes folder", Cmd::OpenThemesFolder, true, false));
-        // i18n: View menu: submenu choosing MDM's look (colours, sizes, icons): Classic, Native…
-        Sub("Theme", true, items)
-    }
-
-    /// View → Interface size (#262): every window larger, as a browser zooms (Ctrl + / Ctrl − /
-    /// Ctrl 0 too). The size shown is the zoom drawn now, a test run's MDM_ZOOM too.
-    fn interface_size_menu(&self) -> MenuEntry<Cmd> {
-        let now = crate::scale::of_zoom(self.zoom);
-        let items = crate::scale::STEPS
-            .into_iter()
-            .map(|p| {
-                // As the interface language writes a percentage: 125%, 125 %, %125.
-                let label = crate::chrome::label(&crate::i18n::percent(f64::from(p) / 100.0, 0));
-                MenuEntry::Radio(label, Cmd::InterfaceSize(p), true, p == now)
-            })
-            .collect();
-        // i18n: View menu: submenu choosing how large MDM draws its windows and text (100 % to 200 %), as a browser's zoom
-        MenuEntry::Sub("&Interface size", true, items)
-    }
-
-    /// View → Font (#1489): the file the interface's text is drawn in, and its own size, both
-    /// apart from View → Interface size (which zooms every window). Applies at once.
-    fn font_menu(&self) -> MenuEntry<Cmd> {
-        use MenuEntry::{Item as I, Radio, Sep};
-        let chosen = crate::theme::chosen_ui_font();
-        let chosen_on = chosen.is_some();
-        // i18n: View → Font: the computer's own font, the default (Segoe UI on Windows)
-        let system = Radio("&System font", Cmd::InterfaceFontSystem, true, !chosen_on);
-        // i18n: View → Font: a TrueType or OpenType font file on disk to draw the interface's text in
-        let file = I("Choose a font &file...", Cmd::InterfaceFont, true, false);
-        let now = crate::theme::text_size();
-        // The sizes sit in the Font menu itself: a submenu of a submenu can't open (Win32's
-        // menus, and this one's, go two levels deep).
-        let mut items = vec![system];
-        // The file in use, by its name, checked: until now nothing in the group said what was on
-        // (`System font` is off and the sizes say only the text size, #1489). The name is the
-        // file's own, so it isn't translated.
-        if let Some(path) = chosen.as_deref() {
-            let name = path
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_else(|| path.to_string_lossy().into_owned());
-            // An `&` in a file's name is a letter, not an access key (`&&` is its escape).
-            let shown = name.replace('&', "&&");
-            items.push(Radio(
-                crate::chrome::label(&shown),
-                Cmd::InterfaceFontFile,
-                true,
-                true,
-            ));
-        }
-        items.push(file);
-        items.push(Sep);
-        items.extend(crate::theme::TEXT_SIZES.iter().map(|p| {
-            // As the interface language writes a percentage: 125%, 125 %, %125.
-            let label = crate::chrome::label(&crate::i18n::percent(f64::from(*p) / 100.0, 0));
-            Radio(label, Cmd::InterfaceTextSize(*p), true, *p == now)
-        }));
-        // i18n: View menu: submenu choosing the interface's own font and text size
-        MenuEntry::Sub("&Font", true, items)
-    }
-
-    /// View → Text (Windows): how the letters are drawn. Smooth is DirectWrite's natural look
-    /// (any size, each letter where it falls: easy to read on a dense screen); Classic is the
-    /// hinted whole-pixel look of Windows' old controls. Applies at once.
-    fn text_menu(&self) -> MenuEntry<Cmd> {
-        let smooth = self.settings.smooth_text;
-        // i18n: View → Text: letters drawn smooth, as Windows' modern apps draw them, anti-aliased at any size
-        let a = MenuEntry::Radio("&Smooth", Cmd::SmoothText(true), true, smooth);
-        // i18n: View → Text: letters drawn the classic way, hinted to whole pixels (crisp, coarse on a dense screen)
-        let b = MenuEntry::Radio("&Classic", Cmd::SmoothText(false), true, !smooth);
-        // i18n: View menu: submenu choosing how the text is drawn (smooth or classic)
-        MenuEntry::Sub("Te&xt", true, vec![a, b])
-    }
-
-    /// View → Draw with (#89, #206): OpenGL or the system's own graphics API (Direct3D on
-    /// Windows, Vulkan on Linux, Metal on macOS), used from the next start. Greyed lines say when
-    /// what draws now isn't the choice: the system's API failed here (and why), OpenGL can't
-    /// draw MDM here (#835), a software renderer draws, or the choice waits for the next start.
-    #[cfg(gpu)]
-    fn draw_with_menu(&self) -> MenuEntry<Cmd> {
-        use crate::renderer::{self, Api, Why};
-        use MenuEntry::{Item as I, Radio, Sep, Sub};
-        let off = |label| I(label, Cmd::None, false, false);
-        let chosen = renderer::chosen(self.settings.renderer);
-        let gpu = renderer::GPU.unwrap_or(Api::OpenGl);
-        let on = chosen == gpu;
-        let draw = Cmd::DrawWith(gpu);
-        // Its choice, the note when it failed here, the one when a software renderer draws it,
-        // and the one when that is because the card has no driver for it (Windows' WARP, #847).
-        let (choice, failed_note, software_note, no_driver_note) = match gpu {
-            Api::Direct3D => (
-                // i18n: View → Draw with: a graphics system's name (Microsoft's), usually kept as is
-                Radio("Direct3D", draw, true, on),
-                // i18n: View → Draw with: a greyed note; Direct3D failed on this computer, so OpenGL draws the windows
-                off("Direct3D didn't start here: OpenGL draws"),
-                // i18n: View → Draw with: a greyed note; Direct3D draws the windows through Windows' own software renderer (WARP) instead of a graphics card
-                off("Direct3D draws with Windows' software renderer (WARP)"),
-                // i18n: View → Draw with: a greyed note; what draws the windows and why: Direct3D 12 through Windows' own software renderer (WARP, keep the name), because this computer's graphics card has no Direct3D 12 driver
-                Some(off(
-                    "Direct3D 12 (WARP): this graphics card has no Direct3D 12 driver",
-                )),
-            ),
-            Api::Vulkan => (
-                // i18n: View → Draw with: a graphics system's name (Khronos', used on Linux), usually kept as is
-                Radio("Vulkan", draw, true, on),
-                // i18n: View → Draw with: a greyed note; Vulkan failed on this computer, so OpenGL draws the windows
-                off("Vulkan didn't start here: OpenGL draws"),
-                // i18n: View → Draw with: a greyed note; Vulkan draws the windows through a software renderer instead of a graphics card
-                off("Vulkan draws with a software renderer"),
-                None,
-            ),
-            _ => (
-                // i18n: View → Draw with: a graphics system's name (Apple's), usually kept as is
-                Radio("Metal", draw, true, on),
-                // i18n: View → Draw with: a greyed note; Metal failed on this computer, so OpenGL draws the windows
-                off("Metal didn't start here: OpenGL draws"),
-                // i18n: View → Draw with: a greyed note; Metal draws the windows through a software renderer instead of a graphics card
-                off("Metal draws with a software renderer"),
-                None,
-            ),
-        };
-        let mut items = vec![
-            // i18n: View → Draw with: a graphics system's name, usually kept as is
-            Radio(
-                "OpenGL",
-                Cmd::DrawWith(Api::OpenGl),
-                true,
-                chosen == Api::OpenGl,
-            ),
-            choice,
-        ];
-        let failed = renderer::gpu_failed().filter(|_| on);
-        let active = renderer::active();
-        // The system's API on a software renderer (WARP): said, with why below (no card for
-        // it, an OpenGL that can't draw MDM).
-        let software = active == Some(gpu) && renderer::software();
-        // Mesa's llvmpipe draws (#476, Windows): said in place of what OpenGL's notes would say.
-        let llvmpipe = renderer::llvmpipe();
-        // OpenGL can't draw MDM here (#835, #847): said, and why, where it changed what draws.
-        let unfit = renderer::gl_failed().filter(|_| active == Some(gpu) && (software || !on));
-        // The software renderer draws because no card here has a driver for the system's API:
-        // one line says both (Windows, #847).
-        let no_driver = no_driver_note.filter(|_| software && failed == Some(Why::NoAdapter));
-        if llvmpipe {
-            items.push(Sep);
-            // i18n: View → Draw with: a greyed note; what draws the windows: Mesa's software renderer, llvmpipe (keep the name), because no graphics card here has a driver MDM can draw with
-            items.push(off(
-                "Software (llvmpipe): no graphics card here has a driver for MDM",
-            ));
-        } else if active.is_some_and(|a| a != chosen) || software {
-            items.push(Sep);
-            let mut notes = Vec::new();
-            // Since when, and when MDM tries it again (#1205).
-            let again = |a: Option<renderer::Again>| {
-                a.map(|a| off(crate::chrome::label(&Self::again_text(a))))
-            };
-            match (failed, no_driver) {
-                (_, Some(note)) => {
-                    items.push(note);
-                    notes.extend(again(renderer::gpu_again()));
-                }
-                (Some(why), None) => {
-                    items.push(if software { software_note } else { failed_note });
-                    // Why, under it ("it": Direct3D, Vulkan or Metal).
-                    notes.push(match why {
-                        // i18n: View → Draw with: a greyed note under "… didn't start here"; why: no graphics card here has a driver for that graphics system ("it")
-                        Why::NoAdapter => off("No graphics card here has a driver for it"),
-                        // i18n: View → Draw with: a greyed note under "… didn't start here"; why: the window stayed empty, so MDM started again with OpenGL
-                        Why::NoFirstFrame => off("Its first frame didn't show within 10 seconds"),
-                        // i18n: View → Draw with: a greyed note under "… didn't start here"; why: MDM crashed or was closed while starting with it
-                        Why::EndedEarly => off("Its last start ended before its first frame"),
-                        // i18n: View → Draw with: a greyed note under "… didn't start here"; why: the graphics card stopped working twice (a driver update or reset)
-                        Why::LostTwice => off("The graphics card was lost twice in 10 minutes"),
-                        // i18n: View → Draw with: a greyed note under "… didn't start here"; why: another error, written in MDM's log
-                        _ => off("It couldn't start: the log says why"),
-                    });
-                    notes.extend(again(renderer::gpu_again()));
-                }
-                // A software renderer that draws for want of a card says only that.
-                (None, None) if software => items.push(software_note),
-                (None, None) if unfit.is_some() => {}
-                // i18n: View → Draw with: a greyed note under the choices; the choice takes effect when MDM is started again
-                (None, None) => notes.push(off("Applies the next time MDM starts")),
-            }
-            if let Some(why) = unfit {
-                notes.push(match why {
-                    // i18n: View → Draw with: a greyed note; this computer's OpenGL (its graphics driver) is too old, so MDM doesn't draw with it
-                    Why::TooOld => off("OpenGL here is too old to draw MDM"),
-                    // i18n: View → Draw with: a greyed note; why MDM no longer draws with OpenGL: its window froze inside the graphics card's driver while OpenGL drew
-                    Why::FrozeInDriver => off("OpenGL froze inside the graphics driver here"),
-                    // i18n: View → Draw with: a greyed note; why MDM no longer draws with OpenGL: MDM crashed inside the graphics card's driver while OpenGL drew ("its": OpenGL's)
-                    Why::CrashedInDriver => off("OpenGL crashed inside its driver here"),
-                    // i18n: View → Draw with: a greyed note; why MDM no longer draws with OpenGL: its window stayed empty for 10 seconds, so MDM started again another way
-                    Why::NoFirstFrame => off("OpenGL's first frame didn't show within 10 seconds"),
-                    // i18n: View → Draw with: a greyed note; why MDM no longer draws with OpenGL: MDM crashed or was closed while starting with it
-                    Why::EndedEarly => off("OpenGL's last start ended before its first frame"),
-                    // i18n: View → Draw with: a greyed note; why MDM no longer draws with OpenGL: it couldn't start on this computer
-                    _ => off("OpenGL didn't start here"),
-                });
-                notes.extend(again(renderer::gl_again()));
-            }
-            items.extend(notes);
-            if software {
-                items.extend(Self::software_renderer_items());
-            }
-        }
-        // i18n: View menu: submenu choosing what draws MDM's windows: OpenGL, or Direct3D, Vulkan or Metal (graphics systems)
-        Sub("Draw with", true, items)
-    }
-
-    /// View → Draw with's lines about Mesa's software renderer (#476, Windows), where Windows'
-    /// software renderer (WARP) draws: its offer while it isn't downloaded, else whether it draws
-    /// from the next start or didn't start here.
-    #[cfg(gpu)]
-    fn software_renderer_items() -> Vec<MenuEntry<Cmd>> {
-        {
-            use crate::renderer;
-            use MenuEntry::{Item as I, Sep};
-            let off = |label| I(label, Cmd::None, false, false);
-            let mut items = vec![Sep];
-            if renderer::mesa_dll().is_none() {
-                // i18n: View → Draw with: opens a window offering to download Mesa's software renderer (llvmpipe, keep the name), which draws MDM's windows with far less of the processor than Windows' own (WARP)
-                items.push(I(
-                    "Download Mesa's software renderer (llvmpipe)...",
-                    Cmd::SoftwareRenderer,
-                    true,
-                    false,
-                ));
-            } else if renderer::llvmpipe_failed().is_some() {
-                // i18n: View → Draw with: a greyed note; Mesa's software renderer (llvmpipe, keep the name) failed on this computer, so Windows' own software renderer (WARP, keep the name) draws
-                items.push(off("Software (llvmpipe) didn't start here: WARP draws"));
-            } else {
-                // i18n: View → Draw with: a greyed note; Mesa's software renderer (llvmpipe, keep the name) is downloaded and draws the windows from MDM's next start
-                items.push(off("Software (llvmpipe) draws from the next start"));
-            }
-            items
-        }
-    }
-
-    /// View → Draw with's note under a way that failed here: since when it is passed over, and
-    /// when MDM tries it again (#1205; renderer.rs `verdict`). Dates as the interface writes them.
-    #[cfg(gpu)]
-    fn again_text(a: crate::renderer::Again) -> String {
-        use crate::i18n::{fmt, t};
-        let date = |secs: u64| {
-            chrono::DateTime::from_timestamp(secs.min(i64::MAX as u64) as i64, 0)
-                .map(|d| {
-                    // The kept offset (clock.rs, #536): chrono's own asks the system each time.
-                    let local = crate::clock::local(d).date_naive();
-                    crate::i18n::ltr(&crate::regional::short_date(local))
-                })
-                .unwrap_or_default()
-        };
-        let template = match (a.next_start, a.at, a.on_update) {
-            // i18n: View → Draw with: a greyed note under why a graphics system ("it": Direct3D, Vulkan, Metal or OpenGL) doesn't draw MDM; {date}: the day that was found; MDM tries that graphics system again when it next starts
-            (true, ..) => t("Since {date}: MDM tries it again at its next start"),
-            (false, Some(_), true) => {
-                // i18n: View → Draw with: a greyed note under why a graphics system ("it": Direct3D, Vulkan, Metal or OpenGL) doesn't draw MDM; {date}: the day that was found; {retry}: the day MDM tries it again, unless the graphics driver is updated before
-                t("Since {date}: MDM tries it again on {retry}, or after a driver update")
-            }
-            // i18n: View → Draw with: a greyed note under why a graphics system ("it": Direct3D, Vulkan, Metal or OpenGL) doesn't draw MDM; {date}: the day that was found; {retry}: the day MDM tries it again
-            (false, Some(_), false) => t("Since {date}: MDM tries it again on {retry}"),
-            // i18n: View → Draw with: a greyed note under why a graphics system ("it": Direct3D, Vulkan, Metal or OpenGL) doesn't draw MDM; {date}: the day that was found; MDM tries it again once the graphics driver is updated
-            (false, None, true) => t("Since {date}: MDM tries it again after a driver update"),
-            // i18n: View → Draw with: a greyed note under why a graphics system doesn't draw MDM; {date}: the day that was found
-            (false, None, false) => t("Since {date}"),
-        };
-        let retry = a.at.map(date).unwrap_or_default();
-        fmt(template, &[("date", &date(a.since)), ("retry", &retry)])
-    }
-
     /// IDM 6.42's list menu (notes/ui-spec/menus.md "Context menus"): on a row, or on blank
     /// space (`None`: nothing selected, almost everything greyed).
     /// The list's right-click menu. With several downloads selected it acts on all of them
@@ -8406,58 +7468,8 @@ impl App {
     /// The entries of the popup menu `kind`, and the download it acts on.
     fn popup_entries(&self, kind: Popup) -> (Vec<MenuEntry<Cmd>>, Option<u64>) {
         match kind {
-            // Column chooser (IDM: right-click on the header). File Name always stays.
-            Popup::Columns => {
-                let mut e: Vec<MenuEntry<Cmd>> = list::TITLES
-                    .iter()
-                    .enumerate()
-                    .map(|(i, t)| {
-                        // As the header names them (its own words, not the menus'), and
-                        // the narrow Q column by its whole name.
-                        let name = if *t == "Q" {
-                            crate::i18n::tc("column", "Queue")
-                        } else {
-                            crate::i18n::tc("column", t)
-                        };
-                        let name = crate::chrome::label(&name.replace('&', "&&"));
-                        MenuEntry::Item(name, Cmd::ToggleColumn(i), i != 0, self.list.visible[i])
-                    })
-                    .collect();
-                e.push(MenuEntry::Sep);
-                // i18n: header menu: opens the dialog that chooses the list's columns
-                e.push(MenuEntry::Item(
-                    "&Columns...",
-                    Cmd::ColumnsDialog,
-                    true,
-                    false,
-                ));
-                e.push(MenuEntry::Item(
-                    "Clear all &filters",
-                    Cmd::ClearFilters,
-                    self.list.filters.iter().any(Option::is_some),
-                    false,
-                ));
-                // i18n: header menu: put the columns back as they first were (order, widths, all shown)
-                e.push(MenuEntry::Item(
-                    "&Reset columns",
-                    Cmd::ResetColumns,
-                    true,
-                    false,
-                ));
-                (e, None)
-            }
             Popup::Item(None) => (self.blank_entries(), None),
             Popup::Item(id) => (self.item_entries(id), id),
-            Popup::TorrentDrop => (
-                vec![
-                    MenuEntry::Item("Open &torrent file...", Cmd::OpenTorrentFile, true, false),
-                    MenuEntry::Item("Add &magnet link...", Cmd::AddMagnet, true, false),
-                    MenuEntry::Sep,
-                    MenuEntry::Item("Torrent setti&ngs...", Cmd::TorrentSettings, true, false),
-                ],
-                None,
-            ),
-            Popup::Node(node) => (self.node_entries(node), None),
         }
     }
 
@@ -8473,12 +7485,6 @@ impl App {
                 false,
             ),
             self.arrange_menu(),
-            I(
-                "Clear all &filters",
-                Cmd::ClearFilters,
-                self.list.filters.iter().any(Option::is_some),
-                false,
-            ),
             Sep,
             I(
                 "&Delete All Completed",
@@ -8635,718 +7641,11 @@ impl App {
         entries
     }
 
-    /// The tree's right-click: Browse on the list's nodes; the queue's commands on it.
-    fn node_entries(&self, node: View) -> Vec<MenuEntry<Cmd>> {
-        use MenuEntry::Item as I;
-        let View::Queue(q) = node else {
-            // i18n: verb: opens the download folder
-            return vec![I("Browse", Cmd::Browse, true, false)];
-        };
-        let running = self.queues[q].running;
-        vec![
-            I("Start now", Cmd::StartQueue(q), !running, false),
-            // i18n: verb: stops the queue
-            I("Stop", Cmd::StopQueue(q), running, false),
-        ]
-    }
-
     // ---- painting --------------------------------------------------------------------------
-
-    /// The Categories tree: each row and the view it selects.
-    fn tree_rows(&self) -> Vec<(TreeRow<'static>, View)> {
-        let cur = self.view;
-        let mut rows = Vec::new();
-        // Silk icons: folder, folder + green arrow, folder + tick, page stacks.
-        let mut node = |label: &str, icon, badge, view: View| {
-            let row = TreeRow {
-                label: label.to_owned().into(),
-                selected: view == cur,
-                icon,
-                badge,
-                count: None,
-            };
-            rows.push((row, view));
-        };
-        node(
-            "All Downloads",
-            IconKey::Themed("cat-all", "folder"),
-            None,
-            View::All,
-        );
-        node(
-            // i18n: adjective: the downloads that are not complete yet
-            "Unfinished",
-            IconKey::Themed("cat-unfinished", "folder_go"),
-            None,
-            View::Unfinished,
-        );
-        node(
-            // i18n: adjective: the downloads that are complete
-            "Finished",
-            IconKey::Themed("cat-finished", "folder"),
-            Some("tick"),
-            View::Finished,
-        );
-        // The one queue, by its name.
-        node(
-            &self.queues[0].name,
-            IconKey::Themed("cat-queues", "folder"),
-            Some("page_white_stack"),
-            View::Queue(0),
-        );
-        // Each top node's downloads, as its list would show them (before column filters):
-        // the pane is narrow, its children's names fill it already.
-        for (row, view) in &mut rows {
-            let n = self.items.iter().filter(|i| self.in_view(*view, i)).count();
-            row.count = (n > 0).then_some(n);
-        }
-        rows
-    }
-
-    /// Gives `pane` the main window's keys, and takes them from the other two (#1190).
-    fn give_keys(&mut self, pane: Pane) {
-        self.toolbar_keys = pane == Pane::Toolbar;
-        self.tree_keys = pane == Pane::Tree;
-        self.bar_keys = pane == Pane::Bar;
-        self.list.set_keys(pane == Pane::List);
-    }
-
-    /// [`Self::open_popup`] for a menu asked for in the window: opened by the keys (Shift+F10,
-    /// the Menu key, a toolbar button's Down) or a screen reader (no mouse button let go), its
-    /// first item is lit, as Windows lights it, and a screen reader says it at once (#1190).
-    fn open_popup_asked(&mut self, kind: Popup, at: Pos2, ctx: &egui::Context) {
-        self.open_popup(kind, at);
-        if !ctx.input(|i| i.pointer.any_released()) {
-            chrome::start_keyboard(ctx, &format!("popup-{}", self.popup_serial));
-        }
-    }
 
     fn open_popup(&mut self, kind: Popup, at: Pos2) {
         self.popup_serial += 1;
         self.popup = Some((kind, at, self.popup_serial));
-    }
-
-    /// The main window's title bar where the theme draws its own (Windows only: elsewhere the
-    /// window manager owns the title bar): the frame is switched to ours or back as the theme
-    /// changes, the bar drawn at the top of `full`; returns what is left for the layout.
-    fn drawn_caption(&mut self, ui: &mut Ui, full: egui::Rect) -> egui::Rect {
-        {
-            use crate::winui::caption::{self, CAPTION_H, CaptionButton};
-            let want =
-                crate::theme::current().controls.caption != crate::palette::CaptionLook::System;
-            if self.drawn_frame != Some(want)
-                && let Some(h) = crate::win32::drawn_frame(crate::MAIN_TITLE, want)
-            {
-                self.drawn_frame = Some(want);
-                self.main_hwnd = Some(h);
-                ui.ctx().request_repaint();
-            }
-            if !want || self.drawn_frame != Some(true) {
-                return full;
-            }
-            let rect = egui::Rect::from_min_size(full.min, egui::vec2(full.width(), CAPTION_H));
-            if let Some(h) = self.main_hwnd {
-                let m = crate::win32::max_button_state(h);
-                caption::frame_maximize(m.hot, m.pressed);
-            }
-            let buttons = [
-                (CaptionButton::Close, true),
-                (CaptionButton::Maximize, true),
-                (CaptionButton::Minimize, true),
-            ];
-            let bar = caption::title_bar(ui, rect, crate::MAIN_TITLE, &buttons);
-            if let Some(h) = self.main_hwnd {
-                // The sizing frame above the bar (Windows 11, #208) in the bar's colour.
-                crate::win32::caption_colour(h, [bar.top.r(), bar.top.g(), bar.top.b()]);
-                let ppp = ui.ctx().pixels_per_point();
-                let px = |r: egui::Rect| {
-                    let (a, b) = ((r.min - full.min) * ppp, (r.max - full.min) * ppp);
-                    [
-                        a.x.round() as i32,
-                        a.y.round() as i32,
-                        b.x.round() as i32,
-                        b.y.round() as i32,
-                    ]
-                };
-                crate::win32::set_caption_hits(
-                    h,
-                    crate::win32::CaptionHits {
-                        strip_h: (CAPTION_H * ppp).round() as i32,
-                        icon: px(bar.icon),
-                        buttons: bar.buttons.iter().map(|r| px(*r)).collect(),
-                        max_button: Some(1),
-                    },
-                );
-            }
-            let ctx = ui.ctx();
-            match bar.pressed {
-                Some(CaptionButton::Close) => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
-                Some(CaptionButton::Minimize) => crate::dialogs::minimize(ctx, self.main_hwnd),
-                Some(CaptionButton::Maximize) => match self.main_hwnd {
-                    // The system's command, as the frame's own Maximize sends it (#874).
-                    Some(h) => crate::win32::toggle_maximized(h),
-                    None => {
-                        let max = ctx.input(|i| i.viewport().maximized) == Some(true);
-                        ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!max));
-                    }
-                },
-                _ => {}
-            }
-            egui::Rect::from_min_max(egui::pos2(full.min.x, full.min.y + CAPTION_H), full.max)
-        }
-    }
-
-    fn paint(&mut self, ui: &mut Ui) {
-        let ctx = ui.ctx().clone();
-        let full = ui.max_rect();
-        // The client area, laid out from the right in a right-to-left interface (winui).
-        let _surface = winui::Surface::enter(full.min.x, full.max.x);
-        // A style theme's title bar, drawn above the layout (Windows; #45), mirrored right to
-        // left as the progress window's.
-        let full = self.drawn_caption(ui, full);
-        // Whether the keys are in use, read before the panes take theirs (Tab, the arrows, End):
-        // read only after them, the press that moved the keys was gone and no focus ring showed
-        // (the toolbar's, the tree's).
-        winui::keyboard_in_use(&ctx);
-        let o = full.min;
-        let (w, h) = (full.width(), full.height());
-        let mut chosen: Option<(Cmd, Option<u64>)> = None;
-
-        // The menu bar from the keyboard: F10 or Alt pressed alone opens its first menu, Alt and a
-        // menu's underlined letter that menu (Windows and Linux); on macOS, whose apps have no
-        // Alt keys, Ctrl+F2 (the system's key for the menu bar).
-        // A focused button or list (Tab, a screen reader, #328) leaves these keys to the menu bar;
-        // only a text box keeps them.
-        let typing = ctx
-            .memory(|m| m.focused())
-            .is_some_and(|id| egui::TextEdit::load_state(&ctx, id).is_some());
-        // Alt is read every frame, menu open or shut: it opens the bar, and shuts it again, as
-        // Windows does (SC_KEYMENU toggles).
-        let labels: Vec<String> = chrome::menus(ui.painter())
-            .iter()
-            .map(|(l, ..)| chrome::menu_letter(l))
-            .collect();
-        let (toggled, f10, _ctrl_f2, letter) = ctx.input(|i| {
-            let mut letter = None;
-            for e in &i.events {
-                match e {
-                    egui::Event::Key {
-                        key,
-                        pressed: true,
-                        modifiers,
-                        ..
-                    } if !matches!(key, egui::Key::AltLeft | egui::Key::AltRight) => {
-                        if modifiers.alt && !modifiers.ctrl && !modifiers.command {
-                            letter = Some(key.name().to_lowercase());
-                        }
-                    }
-                    // A letter of another script (Cyrillic, Arabic...) typed with Alt.
-                    egui::Event::Text(t) if i.modifiers.alt && !i.modifiers.ctrl => {
-                        letter = Some(t.to_lowercase());
-                    }
-                    _ => {}
-                }
-            }
-            (
-                alt_alone_released(&i.events, &mut self.alt_down, &mut self.alt_alone),
-                i.key_pressed(egui::Key::F10) && i.modifiers.is_none(),
-                i.key_pressed(egui::Key::F2) && i.modifiers.ctrl,
-                letter,
-            )
-        });
-        // A focus change voids the reading: the Alt an Alt+Tab back is still holding belongs to
-        // that switch, not to the bar. It has to be counted, not timed: the window draws no frame
-        // while it is away, so a whole round trip's events arrive together, once the key is up,
-        // and neither the modifier state nor the system's own key state says anything useful by
-        // then (#1190).
-        let epoch_key = egui::Id::unique("focus-epoch");
-        let press_epoch_key = egui::Id::unique("alt-press-epoch");
-        let focus_changes = ctx.input(|i| {
-            i.events
-                .iter()
-                .filter(|e| matches!(e, egui::Event::WindowFocused(_)))
-                .count() as u64
-        });
-        let epoch = ctx.data_mut(|d| d.get_temp::<u64>(epoch_key).unwrap_or(0)) + focus_changes;
-        ctx.data_mut(|d| d.insert_temp(epoch_key, epoch));
-        let pressed_alt = ctx.input(|i| {
-            i.events.iter().any(|e| {
-                matches!(
-                    e,
-                    egui::Event::Key {
-                        key: egui::Key::AltLeft | egui::Key::AltRight,
-                        pressed: true,
-                        ..
-                    }
-                )
-            })
-        });
-        if pressed_alt {
-            ctx.data_mut(|d| d.insert_temp(press_epoch_key, epoch));
-        }
-        let stale =
-            ctx.data_mut(|d| d.get_temp::<u64>(press_epoch_key).unwrap_or(u64::MAX)) != epoch;
-        let alt_alone = toggled && !stale;
-        if self.open_menu.is_some() {
-            // Alt again shuts the menu it opened, as in Windows; the pane keeps its keys.
-            if alt_alone {
-                self.open_menu = None;
-                self.alt_alone = false;
-            }
-        } else if self.popup.is_none() && !typing {
-            let mut open = None;
-            if self.alt_down {
-                // The keyboard is in use: access letters show (light mode too).
-                crate::chrome::show_cues(&ctx);
-            }
-            if alt_alone || f10 {
-                open = Some(0);
-            }
-            if let Some(l) = &letter {
-                open = labels.iter().position(|m| m == l).or(open);
-            }
-
-            if let Some(i) = open {
-                self.alt_alone = false;
-                self.open_menu = chrome::menubar_next(self.open_menu, MenuBarEvent::Open(i));
-                chrome::start_keyboard(&ctx, &format!("menu-{i}"));
-                // The letter that opened the menu is the menu's own: it must not also pick an
-                // item of it (Alt+T opened Tareas and ran "Abrir archivo torrent...", Alt+A
-                // opened Archivo and ran Delete's) (#1190).
-                if let Some(letter) = &letter {
-                    // The menu's own key for this pass: the pass's keys were taken before this
-                    // ran (chrome::MenuKeys), so the menu is told to leave this one alone
-                    // instead of consuming it here (#1190).
-                    let at = ctx.cumulative_pass_nr();
-                    ctx.data_mut(|d| {
-                        d.insert_temp(
-                            egui::Id::unique("menu-opened-by-letter"),
-                            (letter.clone(), at),
-                        )
-                    });
-                }
-            }
-        } else {
-            self.alt_down = false;
-            self.alt_alone = false;
-        }
-
-        // The menu bar's own keys while it has them (#1190): Left and Right walk its titles
-        // (egui's focus is not in the bar: its parts keep their keys themselves, as the toolbar
-        // and the list do), Down opens the title the keys are on, as Windows' bars do. Nothing
-        // else is focused to take them (the same `free` the pane cycle reads, below).
-        if self.bar_keys
-            && self.popup.is_none()
-            && self.open_menu.is_none()
-            && ctx.memory(|m| m.focused().is_none())
-        {
-            let titles = chrome::menus(ui.painter()).len();
-            self.menubar_at = self.menubar_at.min(titles.saturating_sub(1));
-            // What a screen reader is to say has the focus: the title the keys are on.
-            winui::keys_with(&ctx, chrome::menubar_title_id(self.menubar_at));
-            let (left, right, down) = ctx.input_mut(|i| {
-                (
-                    i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowLeft),
-                    i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowRight),
-                    i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown),
-                )
-            });
-            let (next, before) = if winui::rtl() {
-                (left, right)
-            } else {
-                (right, left)
-            };
-            if titles > 0 && (next || before) {
-                let step = if next { 1 } else { titles - 1 };
-                self.menubar_at = (self.menubar_at + step) % titles;
-                crate::chrome::show_cues(&ctx);
-            }
-            if down {
-                let i = self.menubar_at;
-                self.open_menu = chrome::menubar_next(self.open_menu, MenuBarEvent::Open(i));
-                chrome::start_keyboard(&ctx, &format!("menu-{i}"));
-            }
-        }
-
-        // Menu bar and its popups: which menu is open is chrome::menubar_next's to say.
-        if let Some(event) = chrome::menu_bar(ui, o, w, self.open_menu) {
-            if event == chrome::MenuBarEvent::Keys {
-                self.give_keys(Pane::Bar);
-            }
-            self.open_menu = chrome::menubar_next(self.open_menu, event);
-        }
-        // A menu opened by Left or Right is drawn in the same pass as the one it replaces (a
-        // second turn): on X11 the bar's menus share one window (chrome::popup), and a pass
-        // without a menu closed it, a new window opening for the next (#277).
-        for _ in 0..2 {
-            let Some(i) = self.open_menu else { break };
-            let x = chrome::menus(ui.painter())[i].1;
-            let entries = self.menu_entries(i);
-            // Under the item's leading edge (the menu's top-right in RTL).
-            let at = pos2(winui::mx(o.x + x), o.y + chrome::MENU_H - 1.0);
-            let event = match chrome::popup_with(
-                &ctx,
-                MenuKind::Bar,
-                &format!("menu-{i}"),
-                at,
-                &entries,
-                &|c: &Cmd| c.hint(),
-                &|c: &Cmd| match c {
-                    // The escape hatch stays in the computer's own font, whatever font is in
-                    // use: a damaged file must not make the way back unreadable (#1489).
-                    Cmd::InterfaceFontSystem => Some(crate::winui::system_font()),
-                    _ => None,
-                },
-            ) {
-                PopupResult::Open => None,
-                PopupResult::Neighbor(d) => {
-                    let n = chrome::menus(ui.painter()).len() as i32;
-                    let j = (i as i32 + d).rem_euclid(n) as usize;
-                    chrome::start_keyboard(&ctx, &format!("menu-{j}"));
-                    Some(MenuBarEvent::Open(j))
-                }
-                PopupResult::Chosen(c) => {
-                    chosen = Some((c, None));
-                    Some(MenuBarEvent::Chosen)
-                }
-                PopupResult::Dismissed => {
-                    // Shut by a press on a title: its click (on release) is `menu_bar`'s. Not
-                    // by Escape with the pointer merely resting on the bar.
-                    let press =
-                        ui.input(|x| x.pointer.press_origin().filter(|_| x.pointer.any_pressed()));
-                    let press_on_title = press
-                        .is_some_and(|at| chrome::menubar_title_at(ui.painter(), o, at).is_some());
-                    Some(MenuBarEvent::Dismissed { press_on_title })
-                }
-            };
-            let neighbor = matches!(event, Some(MenuBarEvent::Open(_)));
-            if let Some(event) = event {
-                self.open_menu = chrome::menubar_next(self.open_menu, event);
-            }
-            if !neighbor {
-                break;
-            }
-        }
-
-        // The keys go round the toolbar, the Categories tree and the download list with Tab and
-        // Shift+Tab (`tab_to`), while no menu is open and no text box has them (#1190: the
-        // toolbar couldn't be reached at all). A press anywhere takes them from the toolbar (the
-        // list and the tree take them by a click).
-        let free = self.popup.is_none()
-            && self.open_menu.is_none()
-            && ctx.memory(|m| m.focused().is_none());
-        if ctx.input(|i| i.pointer.any_pressed()) {
-            self.toolbar_keys = false;
-        }
-        if free {
-            let (tab, back) = ctx.input_mut(|i| {
-                let back = i.modifiers.shift;
-                // Shift+Tab too (a key without Shift in the pattern matches it either way).
-                (i.consume_key(egui::Modifiers::NONE, egui::Key::Tab), back)
-            });
-            if tab {
-                let from = if self.toolbar_keys {
-                    Some(Pane::Toolbar)
-                } else if self.tree_keys && self.show_categories {
-                    Some(Pane::Tree)
-                } else if self.list.has_keys() {
-                    Some(Pane::List)
-                } else if self.bar_keys {
-                    Some(Pane::Bar)
-                } else {
-                    None
-                };
-                let pane = tab_to(from, self.show_categories, back);
-                self.give_keys(pane);
-                crate::chrome::show_cues(&ctx);
-            }
-        }
-
-        // Toolbar — full labels (IDM truncates "Delete Co...", "Start Qu...": user decision).
-        let picked = self.chosen(None);
-        let running = picked.iter().any(|i| i.live.is_some());
-        let resumable = picked.iter().any(|i| i.can_start());
-        let deletable = picked.iter().any(|i| i.live.is_none());
-        let can_stop_all = self.can_stop_all();
-        let any_complete = self.items.iter().any(|i| i.status == Status::Complete);
-        let buttons = [
-            (Icon::AddTorrent, "Add Torrent", true, Cmd::OpenTorrentFile),
-            // i18n: verb: continue the selected downloads
-            (Icon::Resume, "Resume", resumable, Cmd::Resume),
-            // i18n: verb: stop the selected downloads
-            (Icon::Stop, "Stop", running, Cmd::Stop),
-            (Icon::StopAll, "Stop All", can_stop_all, Cmd::StopAll),
-            // i18n: verb: delete the selected downloads
-            (Icon::Delete, "Delete", deletable, Cmd::Remove),
-            (
-                Icon::DeleteCompleted,
-                "Delete Completed",
-                any_complete,
-                Cmd::DeleteCompleted,
-            ),
-            // i18n: plural noun: opens the Options window (settings)
-            (Icon::Options, "Options", true, Cmd::Options),
-            (
-                Icon::StartQueue,
-                "Start Queue",
-                !self.queues[0].running,
-                Cmd::StartQueue(0),
-            ),
-            (
-                Icon::StopQueue,
-                "Stop Queue",
-                self.queues[0].running,
-                Cmd::StopQueue(0),
-            ),
-        ];
-        let tb: Vec<(Icon, &str, bool)> = buttons.iter().map(|(i, l, e, _)| (*i, *l, *e)).collect();
-        let tb_keys = (self.toolbar_keys && free).then_some(self.toolbar_at);
-        match chrome::toolbar(ui, o, w, &tb, tb_keys) {
-            Some(ToolbarEvent::Click(k)) => chosen = Some((buttons[k].3, None)),
-            Some(ToolbarEvent::Drop(_, at)) => self.open_popup_asked(Popup::TorrentDrop, at, &ctx),
-            Some(ToolbarEvent::Keys(k)) => {
-                self.give_keys(Pane::Toolbar);
-                self.toolbar_at = k;
-            }
-            None => {}
-        }
-
-        // Categories pane.
-        let list_left = if self.show_categories {
-            let rows = self.tree_rows();
-            let tree: Vec<TreeRow<'_>> = rows.iter().map(|(r, ..)| r.clone()).collect();
-            // The splitter: the 4 px gap between the pane and the list, dragged sideways.
-            let max_w = (w * 0.6).max(100.0);
-            let cat_w = (self.settings.categories_width as f32).clamp(100.0, max_w);
-            let right = o.x + 6.0 + cat_w;
-            let split = winui::rect(egui::Rect::from_min_max(
-                pos2(right, o.y + chrome::MENU_H + chrome::pane_top()),
-                pos2(right + 4.0, o.y + h - STRIP_H - 5.0),
-            ));
-            let sr = ui.interact(
-                split,
-                egui::Id::unique("cat-splitter"),
-                winui::pointer_drag(),
-            );
-            if sr.hovered() || sr.dragged() {
-                ctx.set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
-            }
-            if sr.dragged()
-                && let Some(p) = sr.interact_pointer_pos()
-            {
-                // The pointer stays on the splitter's middle (the pane's width from its leading
-                // edge: the right in RTL).
-                let nw = (winui::mx(p.x) - o.x - 6.0 - 2.0)
-                    .round()
-                    .clamp(100.0, max_w);
-                self.settings.categories_width = nw as u32;
-            }
-            if sr.drag_stopped() {
-                self.dirty = true;
-            }
-            // The tree's keys while it has them (Tab reaches it, above): Up / Down through the
-            // nodes, Home / End. Not while a menu the
-            // toolbar's keys just opened is.
-            let free = free && self.popup.is_none();
-            let mut tree_event = None;
-            if free && self.tree_keys {
-                let at = rows.iter().position(|(_, v)| *v == self.view).unwrap_or(0);
-                let key = |k| ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, k));
-                let to = if key(egui::Key::ArrowDown) {
-                    Some((at + 1).min(rows.len() - 1))
-                } else if key(egui::Key::ArrowUp) {
-                    Some(at.saturating_sub(1))
-                } else if key(egui::Key::Home) {
-                    Some(0)
-                } else if key(egui::Key::End) {
-                    Some(rows.len() - 1)
-                } else {
-                    None
-                };
-                if let Some(k) = to {
-                    tree_event = Some(TreeEvent::Select(k));
-                }
-            }
-            if let Some(ev) = chrome::categories(
-                ui,
-                &mut self.icons,
-                o,
-                o.y + h - STRIP_H,
-                right,
-                &tree,
-                self.tree_keys && free,
-            )
-            .or(tree_event)
-            {
-                // A click in the tree gives it the keys.
-                self.give_keys(Pane::Tree);
-                match ev {
-                    // The pane gone, its keys go to the list.
-                    TreeEvent::Close => {
-                        self.show_categories = false;
-                        self.give_keys(Pane::List);
-                    }
-                    TreeEvent::Keys(k) => {
-                        if let Some(k) = k {
-                            self.view = rows[k].1;
-                        }
-                    }
-                    TreeEvent::Select(k) => self.view = rows[k].1,
-                    TreeEvent::Context(k, at) => {
-                        self.open_popup_asked(Popup::Node(rows[k].1), at, &ctx);
-                    }
-                }
-            }
-            6.0 + cat_w + 4.0
-        } else {
-            6.0
-        };
-
-        // Download list.
-        let (ids, rows) = self.list_rows();
-        self.selection.retain(&ids);
-        let (selected, focus) = self.selection.rows(&ids);
-        let list_right = w - 7.0;
-        let outer = egui::Rect::from_min_max(
-            pos2(o.x + list_left, o.y + chrome::MENU_H + chrome::pane_top()),
-            pos2(o.x + list_right, o.y + h - STRIP_H - 4.0),
-        );
-        self.list.menu_open = self.popup.is_some() || self.open_menu.is_some();
-        // Another node shows from its top (its rows aren't the last one's).
-        if self.list_view != self.view {
-            self.list.scroll = 0.0;
-            self.list_view = self.view;
-        }
-        // The Status cell's tip, the download's recent events: made for the row under the
-        // pointer only (twelve dated lines for every row, every frame, before).
-        let items = &self.items;
-        let tip = |i: usize| {
-            ids.get(i)
-                .and_then(|id| items.iter().find(|it| it.id == *id))
-                .map_or(String::new(), |it| it.log_lines(12))
-        };
-        let r = list::show(
-            ui,
-            outer,
-            &mut self.list,
-            &rows,
-            &selected,
-            focus,
-            &mut self.icons,
-            &tip,
-        );
-        if self.list.has_keys() {
-            self.tree_keys = false;
-            self.toolbar_keys = false;
-        }
-        if let Some(pick) = r.pick {
-            self.selection.apply(pick, &ids);
-        }
-        if let Some(i) = r.double_clicked {
-            self.open_item(ids[i]);
-        }
-        // Enter while files are dragged out is the drag's (#561), not the list's.
-        let dragging_out = crate::win32::dragging_out();
-        if let Some(i) = r.enter
-            && !dragging_out
-        {
-            self.open_item(ids[i]);
-        }
-        // Rows dragged (#1210): the finished ones' files go out, as Explorer's do. Windows only:
-        // Linux and macOS have no drag of files out of a window yet (dialogs::drag_downloads_out),
-        // so a drag from a row there does nothing.
-        if r.drag_out.is_some() {
-            let files = drag_carries(&self.items, &ids, |id| self.selection.contains(id));
-            if !files.is_empty() {
-                dialogs::drag_downloads_out(
-                    &ctx,
-                    crate::MAIN_TITLE,
-                    files,
-                    dialogs::DraggedFrom::List,
-                );
-            }
-        }
-        // Something droppable over the window: the list is where it goes.
-        let dragging = self.drops.over() || ctx.input(|i| !i.raw.hovered_files.is_empty());
-        if dragging {
-            ui.painter().rect_stroke(
-                winui::rect(outer),
-                0.0,
-                egui::Stroke::new(2.0, winui::accent()),
-                egui::StrokeKind::Inside,
-            );
-        }
-        if ids.is_empty()
-            && let Some(cmd) = self.empty_state(ui, r.body.unwrap_or(outer))
-        {
-            chosen = Some((cmd, None));
-        }
-        self.status_strip(ui, o, w, h, ids.len());
-        if let Some((i, pos)) = r.context {
-            self.open_popup_asked(Popup::Item(i.map(|i| ids[i])), pos, &ctx);
-        }
-        let layout = self.list.layout();
-        if self.last_layout.as_ref() != Some(&layout) {
-            self.dirty |= self.last_layout.is_some();
-            self.last_layout = Some(layout);
-        }
-        if let Some(pos) = r.header_context {
-            self.open_popup(Popup::Columns, pos);
-        }
-        if let Some((kind, pos, serial)) = self.popup {
-            let (entries, target) = self.popup_entries(kind);
-            match chrome::popup(
-                &ctx,
-                MenuKind::Context,
-                &format!("popup-{serial}"),
-                pos,
-                &entries,
-                &|c: &Cmd| c.hint(),
-            ) {
-                PopupResult::Open | PopupResult::Neighbor(_) => {}
-                PopupResult::Chosen(c) => {
-                    chosen = Some((c, target));
-                    self.popup = None;
-                }
-                PopupResult::Dismissed => self.popup = None,
-            }
-        }
-        if chosen.is_none() && self.popup.is_none() && self.open_menu.is_none() {
-            // Ctrl+M as IDM; F2 as renaming in Explorer.
-            if ctx.input_mut(|i| {
-                i.consume_key(egui::Modifiers::COMMAND, egui::Key::M)
-                    || i.consume_key(egui::Modifiers::NONE, egui::Key::F2)
-            }) {
-                chosen = Some((Cmd::MoveRename, None));
-            }
-        }
-        // Delete removes the selected downloads, Shift+Delete with their files (both ask first);
-        // not while a text box (Find, a filter) has the keys.
-        if chosen.is_none()
-            && self.popup.is_none()
-            && self.open_menu.is_none()
-            && ctx.memory(|m| m.focused().is_none())
-        {
-            // On Windows egui reports Shift+Delete as Cut (Ctrl+X is Cut too, without Shift).
-            let (del, shift_del) = ctx.input(|i| {
-                (
-                    i.key_pressed(egui::Key::Delete) && !i.modifiers.shift,
-                    // Windows reports it as Cut; macOS and Linux as the key.
-                    i.modifiers.shift
-                        && !i.modifiers.command
-                        && (i.events.iter().any(|e| matches!(e, egui::Event::Cut))
-                            || i.key_pressed(egui::Key::Delete)),
-                )
-            });
-            if shift_del {
-                chosen = Some((Cmd::RemoveWithFiles, None));
-            } else if del {
-                chosen = Some((Cmd::Remove, None));
-            }
-        }
-        if let Some((c, target)) = chosen {
-            self.run(c, target, &ctx);
-        }
     }
 
     /// Download File Info for an address from the browser (`context`), a copied link or the command
@@ -10744,47 +9043,6 @@ fn finished_windows(
     close
 }
 
-/// Whether Alt was pressed and let go alone in `events` (one pass's, in their order): the menu
-/// bar's key, as in Windows. `down` and `alone` carry the state from pass to pass. Read from the
-/// events, not from the pass's modifiers: a screen reader (NVDA, Narrator) holds a key back and
-/// passes it on with its release, so Alt's press and release came in one pass, where Alt never
-/// showed as held, and Alt never opened the menu while one ran (#328). The Alt key's own key
-/// event (egui names AltLeft and AltRight too) isn't another key.
-fn alt_alone_released(events: &[egui::Event], down: &mut bool, alone: &mut bool) -> bool {
-    let mut released = false;
-    for e in events {
-        match e {
-            egui::Event::ModifiersChanged(m) => {
-                if m.alt && !*down {
-                    *down = true;
-                    *alone = !(m.ctrl || m.shift || m.command || m.mac_cmd);
-                } else if m.alt {
-                    // Ctrl or Shift added while Alt is held: not Alt alone.
-                    *alone &= !(m.ctrl || m.shift || m.command || m.mac_cmd);
-                } else if *down {
-                    released |= *alone;
-                    *down = false;
-                    *alone = false;
-                }
-            }
-            egui::Event::Key {
-                key: egui::Key::AltLeft | egui::Key::AltRight,
-                ..
-            } => {}
-            egui::Event::Key { pressed: true, .. }
-            | egui::Event::PointerButton { pressed: true, .. } => {
-                *alone = false;
-            }
-            egui::Event::WindowFocused(false) => {
-                *down = false;
-                *alone = false;
-            }
-            _ => {}
-        }
-    }
-    released
-}
-
 /// Whether the main window is minimized now (to the taskbar, the Dock, the window list). egui's
 /// window state says so on Windows and X11, read afresh each frame. macOS's isn't read again
 /// while running (egui#3494) and keeps the last minimize MDM asked for, even after a click on the
@@ -10827,9 +9085,7 @@ impl App {
         // with their window. `ui` doesn't run minimized, and a hidden window runs no pass that
         // draws; tick does, so the menus close at once whichever way the window went. Asked
         // only with a menu open (macOS asks AppKit whether the window is minimized).
-        if (self.open_menu.is_some() || self.popup.is_some())
-            && (self.hidden || main_minimized(ctx))
-        {
+        if self.popup.is_some() && (self.hidden || main_minimized(ctx)) {
             self.close_menus(ctx);
         }
         // Whether a stall now could be seen: every window of MDM's out of sight (the main window
@@ -11059,8 +9315,8 @@ impl App {
         crate::crash::step(crate::crash::Step::MainWindow);
         winui::name_window(ui, crate::MAIN_TITLE);
         egui::CentralPanel::no_frame()
-            .frame(egui::Frame::new().fill(chrome::WINDOW_BG()))
-            .show(ui, |ui| self.paint(ui));
+            .frame(egui::Frame::new().fill(crate::ink::BG))
+            .show(ui, |ui| self.paint_ink(ui));
         // A menu opened from the keyboard, said to screen readers (#328).
         chrome::tell_screen_readers(&ctx);
         crate::crash::step(crate::crash::Step::Dialogs);
@@ -12922,24 +11178,15 @@ mod access_key_tests {
         ))
     }
 
-    /// Every menu MDM builds, in the states that change them: the menu bar, its menus, the
-    /// right-click and drop-down menus, a text box's, and their submenus.
+    /// Every menu MDM builds, in the states that change them: the right-click menus, a text
+    /// box's, and their submenus.
     fn every_menu() -> Vec<Level> {
         let mut app = app();
-        let mut out = vec![Level {
-            name: "menu bar".into(),
-            context: "menubar",
-            labels: crate::chrome::bar_titles(),
-        }];
-        let views = vec![View::All, View::Unfinished, View::Finished, View::Queue(0)];
-        let mut popups = vec![Popup::Columns, Popup::TorrentDrop, Popup::Item(None)];
+        let mut out = Vec::new();
+        let mut popups = vec![Popup::Item(None)];
         popups.extend([1, 2, 3].map(|id| Popup::Item(Some(id))));
-        popups.extend(views.into_iter().map(Popup::Node));
         for categories in [false, true] {
             app.show_categories = categories;
-            for (i, title) in crate::chrome::bar_titles().into_iter().enumerate() {
-                levels(title.into(), &app.menu_entries(i), &mut out);
-            }
             for p in &popups {
                 levels(format!("{p:?}"), &app.popup_entries(*p).0, &mut out);
             }
@@ -13002,103 +11249,6 @@ mod access_key_tests {
         found.sort();
         found.dedup();
         assert!(found.is_empty(), "{}", found.join(", "));
-    }
-}
-
-#[cfg(test)]
-mod alt_key_tests {
-    use super::alt_alone_released;
-    use egui::{Event, Key, Modifiers};
-
-    fn alt(on: bool) -> Event {
-        Event::ModifiersChanged(Modifiers {
-            alt: on,
-            ..Modifiers::NONE
-        })
-    }
-    fn key(k: Key, pressed: bool) -> Event {
-        Event::Key {
-            key: k,
-            physical_key: None,
-            pressed,
-            repeat: false,
-            modifiers: Modifiers::NONE,
-        }
-    }
-
-    /// #328: Alt pressed and let go alone opens the menu bar, whether the press and the release
-    /// come in passes of their own or (a screen reader passing the key on as it is let go) in
-    /// one pass; Alt with another key, or a click, doesn't.
-    #[test]
-    fn alt_alone_is_read_from_the_events_in_their_order() {
-        let (mut down, mut alone) = (false, false);
-        // Two passes, as the keyboard alone gives them.
-        assert!(!alt_alone_released(
-            &[alt(true), key(Key::AltLeft, true)],
-            &mut down,
-            &mut alone
-        ));
-        assert!(alt_alone_released(
-            &[key(Key::AltLeft, false), alt(false)],
-            &mut down,
-            &mut alone
-        ));
-        // One pass (NVDA, Narrator).
-        let one = [
-            alt(true),
-            key(Key::AltLeft, true),
-            key(Key::AltLeft, false),
-            alt(false),
-        ];
-        assert!(alt_alone_released(&one, &mut down, &mut alone));
-        // The right Alt too.
-        let right = [
-            alt(true),
-            key(Key::AltRight, true),
-            key(Key::AltRight, false),
-            alt(false),
-        ];
-        assert!(alt_alone_released(&right, &mut down, &mut alone));
-        // Alt+Tab-like: another key while Alt is held.
-        let with_key = [
-            alt(true),
-            key(Key::AltLeft, true),
-            key(Key::Tab, true),
-            alt(false),
-        ];
-        assert!(!alt_alone_released(&with_key, &mut down, &mut alone));
-        // A click while Alt is held, in two passes.
-        assert!(!alt_alone_released(&[alt(true)], &mut down, &mut alone));
-        let click = Event::PointerButton {
-            pos: egui::pos2(1.0, 1.0),
-            button: egui::PointerButton::Primary,
-            pressed: true,
-            modifiers: Modifiers::NONE,
-        };
-        assert!(!alt_alone_released(
-            &[click, alt(false)],
-            &mut down,
-            &mut alone
-        ));
-        // Ctrl+Alt (AltGr on many keyboards): not the menu's.
-        let ctrl_alt = Event::ModifiersChanged(Modifiers {
-            alt: true,
-            ctrl: true,
-            command: true,
-            ..Modifiers::NONE
-        });
-        assert!(!alt_alone_released(
-            &[ctrl_alt, alt(false)],
-            &mut down,
-            &mut alone
-        ));
-        // The window losing the focus while Alt is down (Alt+Tab away).
-        assert!(!alt_alone_released(
-            &[alt(true), Event::WindowFocused(false)],
-            &mut down,
-            &mut alone
-        ));
-        assert!(!alt_alone_released(&[alt(false)], &mut down, &mut alone));
     }
 }
 
@@ -13277,44 +11427,6 @@ mod live_save_tests {
         app.start(1, false);
         assert!(!app.saved_by_hand.contains(&1));
         app.stop(1);
-    }
-}
-
-#[cfg(test)]
-mod pane_tests {
-    use super::{Pane, tab_to};
-
-    /// #1190: Tab goes round the toolbar, the Categories tree, the download list and the menu
-    /// bar (Shift+Tab the other way), the tree left out while it is hidden; from nothing (a click
-    /// on the toolbar), Tab starts at the toolbar and Shift+Tab at the bar (the ring's last).
-    /// The bar is where Tab from the list goes, and Shift+Tab from the toolbar: the way a reader
-    /// reaches the menus at all.
-    #[test]
-    fn tab_goes_round_the_toolbar_the_tree_the_list_and_the_menu_bar() {
-        use Pane::*;
-        let round = |from, shown, back| {
-            let mut at = from;
-            let mut seen = Vec::new();
-            for _ in 0..4 {
-                let to = tab_to(at, shown, back);
-                seen.push(to);
-                at = Some(to);
-            }
-            seen
-        };
-        assert_eq!(round(Some(List), true, false), [Bar, Toolbar, Tree, List]);
-        assert_eq!(round(Some(List), true, true), [Tree, Toolbar, Bar, List]);
-        assert_eq!(round(Some(List), false, false), [Bar, Toolbar, List, Bar]);
-        // The tree had the keys as it was hidden: on to the toolbar.
-        assert_eq!(tab_to(Some(Tree), false, false), Toolbar);
-        assert_eq!(tab_to(None, true, false), Toolbar);
-        assert_eq!(tab_to(None, true, true), Bar);
-        // The bar is one step from the list either way: Tab from the list reaches the menus, and
-        // Shift+Tab from the toolbar comes back to them.
-        assert_eq!(tab_to(Some(List), true, false), Bar);
-        assert_eq!(tab_to(Some(Toolbar), true, true), Bar);
-        assert_eq!(tab_to(Some(Bar), true, false), Toolbar);
-        assert_eq!(tab_to(Some(Bar), true, true), List);
     }
 }
 
@@ -14701,60 +12813,6 @@ mod fresh_address_tests {
         assert_eq!(get(&app, 1).url, old);
         assert!(get(&app, 1).private_window);
     }
-
-    /// #1581: a private window's download is marked in the list (kept, by default), and the
-    /// first one brings the notice that says so, once: the flag is saved with the settings.
-    #[test]
-    fn a_private_windows_download_is_marked_and_noticed_once() {
-        let rt = runtime();
-        let ctx = egui::Context::default();
-        let private = |n: u32| ipc::Command {
-            private: true,
-            ..browser(&format!("http://127.0.0.1:9/p{n}/data.bin"), SIZE, 9)
-        };
-        let mut app = app_with(rt, vec![]);
-        assert!(app.settings.keep_private_downloads && !app.settings.private_notice_shown);
-        app.handle_command(browser("http://127.0.0.1:9/n/data.bin", SIZE, 9), &ctx);
-        assert!(
-            !app.private_notice && !app.settings.private_notice_shown,
-            "a normal one"
-        );
-        app.handle_command(private(1), &ctx);
-        assert_eq!(app.items.len(), 2);
-        assert!(app.settings.private_notice_shown && app.private_notice);
-        app.show_private_notice();
-        assert!(!app.private_notice);
-        let (title, text) = app.notice.take().expect("the notice");
-        assert_eq!(title, "Private-window downloads");
-        assert!(
-            text.contains("Keep private-window downloads in the list"),
-            "{text}"
-        );
-        // The second one: no notice again.
-        app.handle_command(private(2), &ctx);
-        assert!(!app.private_notice);
-        app.show_private_notice();
-        assert!(app.notice.is_none());
-        // The rows' marks: none on the normal one, kept on the private ones.
-        let none = std::collections::HashSet::new();
-        let marks: Vec<Option<String>> = app
-            .items
-            .iter()
-            .map(|i| app.row(i, &none, 0).private)
-            .collect();
-        let kept = Some(model::PrivateMark::Kept.tip().to_owned());
-        assert_eq!(marks, [None, kept.clone(), kept]);
-        // Unticked: in memory only, said so, and no notice (the user chose it in Options).
-        let mut app = app_with(rt, vec![]);
-        app.settings.keep_private_downloads = false;
-        app.handle_command(private(3), &ctx);
-        assert!(!app.private_notice);
-        let it = &app.items[0];
-        assert_eq!(
-            app.row(it, &none, 0).private.as_deref(),
-            Some(model::PrivateMark::MemoryOnly.tip())
-        );
-    }
 }
 
 /// #1705: MDM killed while a download ran (a crash, End task, a power cut), before its list was
@@ -15104,36 +13162,6 @@ mod delete_tests {
         assert_eq!(asked(&app).finished, 1);
         assert!(app.settings.confirm_delete);
         assert!(files[2].exists());
-    }
-
-    #[test]
-    fn header_menu_keeps_quick_columns_filters_reset_and_adds_dialog() {
-        let dir = tempfile::tempdir().unwrap();
-        let (items, _files) = three(dir.path());
-        let app = app_from_052(items, true);
-        let (entries, _) = app.popup_entries(Popup::Columns);
-
-        assert!(
-            entries.iter().any(|entry| matches!(
-                entry,
-                MenuEntry::Item(_, Cmd::ToggleColumn(0), false, true)
-            ))
-        );
-        assert!(
-            entries
-                .iter()
-                .any(|entry| matches!(entry, MenuEntry::Item(_, Cmd::ColumnsDialog, true, false)))
-        );
-        assert!(
-            entries
-                .iter()
-                .any(|entry| matches!(entry, MenuEntry::Item(_, Cmd::ClearFilters, _, false)))
-        );
-        assert!(
-            entries
-                .iter()
-                .any(|entry| matches!(entry, MenuEntry::Item(_, Cmd::ResetColumns, true, false)))
-        );
     }
 
     #[test]
@@ -15648,119 +13676,6 @@ mod duration_column_tests {
             app.poll(&ctx);
             std::thread::sleep(Duration::from_millis(20));
         }
-    }
-
-    fn make_item(id: u64, name: &str, active_ms: Option<u64>) -> Item {
-        let url = format!("http://127.0.0.1:9/{name}").parse().unwrap();
-        let mut item = Item::new(id, url, PathBuf::from(name));
-        item.active_ms = active_ms;
-        item
-    }
-
-    /// #2116: sorting by Download duration puts unmeasured (`None`) items at the bottom in both
-    /// ascending and descending order, preserving relative order among `None` items.
-    #[test]
-    fn duration_sort_keeps_none_at_bottom_in_both_directions() {
-        let rt = runtime();
-        let mut app = app_with(
-            rt,
-            vec![
-                make_item(1, "none_a.bin", None),
-                make_item(2, "slow.bin", Some(20_000)),
-                make_item(3, "zero.bin", Some(0)),
-                make_item(4, "none_b.bin", None),
-                make_item(5, "fast.bin", Some(5_000)),
-            ],
-        );
-        assert!(
-            !app.list.visible[list::DURATION],
-            "Download duration is hidden by default"
-        );
-        // Header column menu lists Download duration unchecked and toggling updates visibility.
-        let (entries, _) = app.popup_entries(Popup::Columns);
-        assert!(entries.iter().any(|e| matches!(
-            e,
-            MenuEntry::Item(_, Cmd::ToggleColumn(list::DURATION), true, false)
-        )));
-        app.list.visible[list::DURATION] = !app.list.visible[list::DURATION];
-        assert!(app.list.visible[list::DURATION]);
-        let (entries_on, _) = app.popup_entries(Popup::Columns);
-        assert!(entries_on.iter().any(|e| matches!(
-            e,
-            MenuEntry::Item(_, Cmd::ToggleColumn(list::DURATION), true, true)
-        )));
-        // View -> Arrange files stays unchanged (no Download duration item).
-        if let MenuEntry::Sub(_, _, items) = app.arrange_menu() {
-            assert!(!items.iter().any(|e| matches!(
-                e,
-                MenuEntry::Item(_, Cmd::Arrange(Some(list::DURATION)), _, _)
-            )));
-        }
-        app.list.sort = Some((list::DURATION, true));
-        assert_eq!(app.view_ids(), vec![3, 5, 2, 1, 4]);
-        app.list.sort = Some((list::DURATION, false));
-        assert_eq!(app.view_ids(), vec![2, 5, 3, 1, 4]);
-    }
-
-    /// #2116: E2E active lifecycle against LabServer — queued is blank, running tracks time,
-    /// paused freezes time, resume continues adding only active time, complete freezes final time.
-    #[test]
-    fn active_duration_tracks_pause_resume_and_complete_e2e() {
-        let rt = runtime();
-        let s = server(rt, "");
-        s.set_faults(Faults {
-            stall_at: Some(256 << 10),
-            ..Faults::default()
-        });
-        let dir = tempfile::tempdir().unwrap();
-        let port = s.addr().port();
-        let url = format!("http://127.0.0.1:{port}/gen/{SIZE}/file.bin?seed=71");
-        let item = Item::new(1, url.parse().unwrap(), dir.path().join("file.bin"));
-        let mut app = app_with(rt, vec![item]);
-        let ctx = egui::Context::default();
-
-        // Queued: unmeasured, cell is blank.
-        assert_eq!(get(&app, 1).active_ms(), None);
-        assert_eq!(
-            app.row(get(&app, 1), &Default::default(), 0).cells[list::DURATION],
-            ""
-        );
-
-        // Running: accumulates active time while receiving until stall.
-        app.start(1, false);
-        until(&mut app, |i| i.downloaded > 0);
-        let while_running = get(&app, 1).active_ms();
-        assert!(while_running.is_some());
-
-        // Pause: stops live session and freezes active_ms.
-        app.stop_by_hand(1);
-        until(&mut app, |i| i.live.is_none());
-        assert_eq!(get(&app, 1).status, Status::Stopped);
-        let at_pause = get(&app, 1).active_ms().expect("recorded before pause");
-        std::thread::sleep(Duration::from_millis(60));
-        app.poll(&ctx);
-        assert_eq!(
-            get(&app, 1).active_ms(),
-            Some(at_pause),
-            "paused time must not be added"
-        );
-
-        // Resume to completion: continues from paused duration, then freezes at Complete.
-        s.set_faults(Faults::default());
-        app.start(1, false);
-        until(&mut app, |i| {
-            i.status == Status::Complete && i.live.is_none()
-        });
-        let at_complete = get(&app, 1).active_ms().expect("recorded at completion");
-        assert!(at_complete >= at_pause);
-        assert!(!app.row(get(&app, 1), &Default::default(), 0).cells[list::DURATION].is_empty());
-        std::thread::sleep(Duration::from_millis(40));
-        app.poll(&ctx);
-        assert_eq!(
-            get(&app, 1).active_ms(),
-            Some(at_complete),
-            "completed download duration must stay frozen"
-        );
     }
 
     /// #2116: a failed download freezes its accumulated active time and does not keep ticking.

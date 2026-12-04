@@ -823,29 +823,6 @@ fn size_after(
     }
 }
 
-/// A private (incognito) window's download in the list (#1581, [`Item::private_mark`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PrivateMark {
-    /// Saved in the list: still there after MDM restarts.
-    Kept,
-    /// In memory only: gone when MDM closes.
-    MemoryOnly,
-}
-
-impl PrivateMark {
-    /// What the mark's tip says (and a screen reader, of the row).
-    pub fn tip(self) -> &'static str {
-        match self {
-            // i18n: tooltip of the mark (a mask) before a download's status in the list: it came from a browser's private (incognito) window, and MDM's list keeps it after a restart (Options → General → Keep private-window downloads in the list)
-            PrivateMark::Kept => crate::i18n::t("From a private window: kept in the list"),
-            // i18n: tooltip of the mark (a mask) before a download's status in the list: it came from a browser's private (incognito) window, and it is in memory only, gone from the list when MDM closes
-            PrivateMark::MemoryOnly => crate::i18n::t(
-                "From a private window: in memory only, gone from the list when MDM closes",
-            ),
-        }
-    }
-}
-
 impl Item {
     /// The folder the download is saved in, as the list's **Save To** column and the preview
     /// pane's **Save To:** show it: the folder that holds its file (or a torrent's own
@@ -859,44 +836,12 @@ impl Item {
         self.private_window || self.context.private
     }
 
-    /// The list's mark for a private window's download (#1581), with whether the list keeps it:
-    /// one read back from an earlier session is saved already; one of this session is saved
-    /// while Options → General → "Keep private-window downloads in the list" (`keep`) is on.
-    pub fn private_mark(&self, keep: bool) -> Option<PrivateMark> {
-        if !self.is_private_window() {
-            None
-        } else if keep || !self.context.private {
-            Some(PrivateMark::Kept)
-        } else {
-            Some(PrivateMark::MemoryOnly)
-        }
-    }
-
     /// Add an app-side event (added, started, stopped …) to the log.
     pub fn note(&mut self, text: impl Into<String>) {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs() as i64);
         push_log(&mut self.log, now, text.into());
-    }
-
-    /// The last `n` log entries as tooltip lines ("14:02:11  Connected to …").
-    pub fn log_lines(&self, n: usize) -> String {
-        self.log
-            .iter()
-            .rev()
-            .take(n)
-            .rev()
-            .map(|(at, text)| {
-                // In the interface's way (English month names in every language before).
-                // With the offset of now (crate::clock, #536).
-                let t = crate::clock::local_at(*at)
-                    .map(|t| when_text(t.naive_local()))
-                    .unwrap_or_default();
-                format!("{t}  {text}")
-            })
-            .collect::<Vec<_>>()
-            .join("\n")
     }
 
     /// The file at its place is the one the user chose to replace (`replace_file`): the engine
@@ -1591,11 +1536,6 @@ impl Item {
         self.active_ms
             .or_else(|| self.live.as_ref()?.active_at_us.map(|_| 0))
     }
-
-    /// The "Download duration" column's text (`MM:SS` or `HH:MM:SS`), blank when unmeasured.
-    pub fn duration_text(&self) -> String {
-        self.active_ms().map_or(String::new(), duration)
-    }
 }
 
 /// A web address that is a site's only (`https://host/`, no path, query or fragment): what a
@@ -1661,45 +1601,6 @@ const STAMP: &str = "%b %d %H:%M:%S %Y";
 /// A stored stamp as a time (local), for sorting and for `date_text`.
 pub fn stamp_time(stored: &str) -> Option<chrono::NaiveDateTime> {
     chrono::NaiveDateTime::parse_from_str(stored.trim(), STAMP).ok()
-}
-
-/// A stored stamp as the list shows it: in the formats chosen in Options → Regional; else IDM's
-/// own text in English (on the system's 12- or 24-hour clock), and the user's Windows region
-/// format in other languages (its digits and order; month names would be in the region's
-/// language).
-pub fn date_text(stored: &str) -> String {
-    let Some(t) = stamp_time(stored) else {
-        return stored.to_owned();
-    };
-    when_text(t)
-}
-
-/// A local time as the interface writes dates and times (Options → Regional; IDM's text in
-/// English, on the system's clock; the Windows region's elsewhere).
-pub fn when_text(t: chrono::NaiveDateTime) -> String {
-    let formats = crate::regional::current();
-    if formats.custom {
-        return crate::i18n::ltr(&crate::regional::short_date_time(t));
-    }
-    if english() {
-        return stamp_text(t, formats.clock24);
-    }
-    if let Some(s) = crate::win32::local_date_time(t) {
-        return crate::i18n::ltr(&s);
-    }
-    crate::i18n::ltr(&crate::regional::short_date_time(t))
-}
-
-/// IDM's text for a time, as stored (`Oct 28 21:44:12 2026`) on a 24-hour clock, and with the
-/// system's 12-hour clock (#392) `Oct 28 9:44:12 PM 2026`.
-fn stamp_text(t: chrono::NaiveDateTime, clock24: bool) -> String {
-    use chrono::Timelike;
-    format!(
-        "{} {} {}",
-        t.format("%b %d"),
-        crate::regional::time_text(t.hour(), t.minute(), t.second(), clock24),
-        t.format("%Y")
-    )
 }
 
 /// Whether numbers are written IDM's way (English): `7.05 MB`, `13.38%`, `1 min 22 sec`.
@@ -1884,19 +1785,6 @@ impl Limit {
         };
         crate::i18n::fmt(template, &[("rate", shown), ("limit", &limit)])
     }
-
-    /// The tip of a download's Transfer rate cell in the list (the column is too narrow for
-    /// the limit beside the speed).
-    pub fn tip(self) -> String {
-        let limit = limit_rate(self.rate());
-        let template = match self {
-            // i18n: tip of a download's Transfer rate in the list: {limit} is the most this download may take ("512 KB/sec"), set with the Speed Limiter
-            Limit::One(_) => crate::i18n::t("Speed Limiter: at most {limit} for this download"),
-            // i18n: tip of a download's Transfer rate in the list: {limit} is the most all downloads together may take ("1024 KB/sec"), set in the Speed Limiter's settings
-            Limit::All(_) => crate::i18n::t("Speed Limiter: {limit} for all downloads together"),
-        };
-        crate::i18n::fmt(template, &[("limit", &limit)])
-    }
 }
 
 /// The status strip's and the tray tip's word that the Speed Limiter is on (#1191), whatever
@@ -1933,17 +1821,6 @@ pub fn size_list(b: u64) -> String {
     }
 }
 
-/// `00:14`, `02:35`, `01:12:35` — compact active download duration (`MM:SS` under an hour,
-/// `HH:MM:SS` from one hour up).
-pub fn duration(ms: u64) -> String {
-    let s = ms / 1000;
-    if s < 3600 {
-        format!("{:02}:{:02}", s / 60, s % 60)
-    } else {
-        format!("{:02}:{:02}:{:02}", s / 3600, (s % 3600) / 60, s % 60)
-    }
-}
-
 /// `14 sec`, `1 min 22 sec`, `2 hour(s) 5 min`.
 pub fn time(secs: f64) -> String {
     let s = secs.round() as u64;
@@ -1961,27 +1838,6 @@ pub fn time(secs: f64) -> String {
         0..60 => format!("{s} sec"), // not translated: English path
         60..3600 => format!("{} min {} sec", s / 60, s % 60), // not translated: English path
         _ => format!("{} hour(s) {} min", s / 3600, (s % 3600) / 60), // not translated: English path
-    }
-}
-
-#[cfg(test)]
-mod private_mark_tests {
-    use super::*;
-
-    /// #1581: the list's mark, and what it says: a normal row has none; this session's private
-    /// row is kept as the option says; one read back from an earlier session was kept already.
-    #[test]
-    fn a_private_rows_mark_says_whether_it_is_kept() {
-        let url: Url = "https://files.example.com/a.zip".parse().unwrap();
-        let mut i = Item::new(1, url, PathBuf::from("a.zip"));
-        assert_eq!((i.private_mark(true), i.private_mark(false)), (None, None));
-        (i.private_window, i.context.private) = (true, true);
-        assert_eq!(i.private_mark(true), Some(PrivateMark::Kept));
-        assert_eq!(i.private_mark(false), Some(PrivateMark::MemoryOnly));
-        let reloaded: Item = serde_json::from_str(&serde_json::to_string(&i).unwrap()).unwrap();
-        assert!(!reloaded.context.private);
-        assert_eq!(reloaded.private_mark(false), Some(PrivateMark::Kept));
-        assert_ne!(PrivateMark::Kept.tip(), PrivateMark::MemoryOnly.tip());
     }
 }
 
@@ -2442,28 +2298,6 @@ mod stamp_tests {
         let oct = super::stamp_time("Oct 28 21:44:12 2026").unwrap();
         assert!(oct < apr, "October 2026 comes before April 2027");
         assert!(super::stamp_time("not a date").is_none());
-    }
-
-    #[test]
-    fn english_stamps_follow_the_clock() {
-        let at = |s| super::stamp_time(s).unwrap();
-        // 24-hour: exactly as stored.
-        for s in ["Oct 28 21:44:12 2026", "Jan 01 00:05:09 2027"] {
-            assert_eq!(super::stamp_text(at(s), true), s);
-        }
-        // 12-hour (#392): midnight and noon are 12.
-        assert_eq!(
-            super::stamp_text(at("Oct 28 21:44:12 2026"), false),
-            "Oct 28 9:44:12 PM 2026"
-        );
-        assert_eq!(
-            super::stamp_text(at("Jan 01 00:05:09 2027"), false),
-            "Jan 01 12:05:09 AM 2027"
-        );
-        assert_eq!(
-            super::stamp_text(at("Jun 15 12:00:00 2027"), false),
-            "Jun 15 12:00:00 PM 2027"
-        );
     }
 }
 
@@ -2929,7 +2763,7 @@ mod speed_tests {
 /// Which speed limit a download's Transfer rate names, and how (#1191).
 #[cfg(test)]
 mod limit_tests {
-    use super::{Limit, limit_rate, limiter_hint};
+    use super::{Limit, limit_rate};
 
     const KB: u64 = 1024;
 
@@ -2982,65 +2816,11 @@ mod limit_tests {
         // Below a kilobyte (a share of the limit for all): never "0 KB/sec".
         assert_eq!(limit_rate(100), "1 KB/sec");
     }
-
-    #[test]
-    fn transfer_rate_tip_and_hint() {
-        assert_eq!(
-            Limit::One(512 * KB).after("511.998 KB/sec"),
-            "511.998 KB/sec (limit: 512 KB/sec)"
-        );
-        assert_eq!(
-            Limit::All(1024 * KB).after("340.112 KB/sec"),
-            "340.112 KB/sec (limit for all downloads: 1024 KB/sec)"
-        );
-        assert_eq!(
-            Limit::One(10 * KB).tip(),
-            "Speed Limiter: at most 10 KB/sec for this download"
-        );
-        assert_eq!(
-            Limit::All(500 * KB).tip(),
-            "Speed Limiter: 500 KB/sec for all downloads together"
-        );
-        assert_eq!(limiter_hint(None, None), None);
-        assert_eq!(
-            limiter_hint(Some(10 * KB), None).as_deref(),
-            Some("Speed Limiter: 10 KB/sec per download")
-        );
-        assert_eq!(
-            limiter_hint(None, Some(500 * KB)).as_deref(),
-            Some("Speed Limiter: 500 KB/sec for all downloads")
-        );
-        assert_eq!(
-            limiter_hint(Some(10 * KB), Some(500 * KB)).as_deref(),
-            Some("Speed Limiter: 10 KB/sec per download, 500 KB/sec for all")
-        );
-    }
 }
 
 #[cfg(test)]
 mod duration_tests {
     use super::*;
-
-    fn sample_item() -> Item {
-        Item::new(
-            1,
-            "https://files.example.com/a.bin".parse().unwrap(),
-            PathBuf::from("a.bin"),
-        )
-    }
-
-    #[test]
-    fn formats_compact_mm_ss_and_hh_mm_ss() {
-        assert_eq!(duration(0), "00:00");
-        assert_eq!(duration(999), "00:00");
-        assert_eq!(duration(1_000), "00:01");
-        assert_eq!(duration(14_000), "00:14");
-        assert_eq!(duration(155_000), "02:35");
-        assert_eq!(duration(3_599_999), "59:59");
-        assert_eq!(duration(3_600_000), "01:00:00");
-        assert_eq!(duration(4_355_000), "01:12:35");
-        assert_eq!(duration(360_000_000), "100:00:00");
-    }
 
     #[test]
     fn tick_active_accumulates_without_subms_drift_and_excludes_paused_gaps() {
@@ -3085,26 +2865,5 @@ mod duration_tests {
         let mut unmeasured = None;
         tick_active(&mut cursor, &mut unmeasured, 60_000_000);
         assert_eq!(unmeasured, None);
-    }
-
-    #[test]
-    fn active_ms_persists_without_instant_and_loads_old_json_as_none() {
-        let mut item = sample_item();
-        assert_eq!(item.active_ms(), None);
-        assert_eq!(item.duration_text(), "");
-        let json_none = serde_json::to_string(&item).unwrap();
-        assert!(!json_none.contains("active_ms"));
-        let reloaded_old: Item = serde_json::from_str(&json_none).unwrap();
-        assert_eq!(reloaded_old.active_ms(), None);
-        assert_eq!(reloaded_old.duration_text(), "");
-
-        item.active_ms = Some(155_000);
-        assert_eq!(item.duration_text(), "02:35");
-        let json = serde_json::to_string(&item).unwrap();
-        assert!(json.contains("\"active_ms\":155000"));
-        assert!(!json.contains("active_at"));
-        let reloaded: Item = serde_json::from_str(&json).unwrap();
-        assert_eq!(reloaded.active_ms(), Some(155_000));
-        assert!(reloaded.live.is_none());
     }
 }
