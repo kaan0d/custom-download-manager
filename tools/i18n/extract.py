@@ -111,14 +111,11 @@ CONTEXT_ROLES = {
 # Where the texts of each file appear.
 PLACES = {
     "app.rs": "the main window",
-    "batch.rs": "the Batch download window",
     "checksum.rs": "the Checksum window",
     "deleter.rs": "the main window's messages (deleting downloads' files)",
     "chrome.rs": "the main window (menus, toolbar, Categories pane)",
     "dialogs.rs": "a dialog box",
     "find.rs": "the Find window",
-    "grabber.rs": "the Link grabber window",
-    "help.rs": "the Help menu's windows (About, updates, shortcuts, Tell a friend)",
     "list.rs": "the download list",
     "model.rs": "the download list (sizes, speeds, status)",
     "options.rs": "the Options window",

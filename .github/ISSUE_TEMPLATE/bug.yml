@@ -56,7 +56,7 @@ body:
         - The window, menus and dialogs
         - Languages and translations
         - Installing, updating or removing MDM
-        - Command line, automation API or MCP server
+        - Command line or automation API
         - Something else
   - type: input
     id: browser
