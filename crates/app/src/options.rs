@@ -134,7 +134,7 @@ impl OptionsDialog {
             );
             let body = Rect::from_min_max(
                 egui::pos2(nav.right() + 32.0, all.top() + 24.0),
-                egui::pos2(all.right() - 32.0, all.bottom() - 72.0),
+                egui::pos2(all.right() - 32.0, all.bottom() - 76.0),
             );
             ui.scope_builder(egui::UiBuilder::new().max_rect(body), |ui| {
                 ui.label(
@@ -151,20 +151,16 @@ impl OptionsDialog {
                     });
             });
             let foot = Rect::from_min_max(
-                egui::pos2(nav.right() + 1.0, all.bottom() - 66.0),
+                egui::pos2(nav.right() + 32.0, all.bottom() - 68.0),
                 all.max - vec2(32.0, 0.0),
             );
-            let (save, cancel) = ui
-                .scope_builder(egui::UiBuilder::new().max_rect(foot), |ui| {
-                    ink::footer(ui, |ui| {
-                        // i18n: Options: the button that keeps the changes
-                        let save = ink::button_sized(ui, t("Save"), Look::Solid, 96.0, 36.0);
-                        ui.add_space(4.0);
-                        let cancel = ink::button_sized(ui, t("Cancel"), Look::Plain, 96.0, 36.0);
-                        (save.clicked(), cancel.clicked())
-                    })
-                })
-                .inner;
+            let (save, cancel) = ink::footer(ui, foot, |ui| {
+                // i18n: Options: the button that keeps the changes
+                let save = ink::button_sized(ui, t("Save"), Look::Solid, 96.0, 36.0);
+                ui.add_space(4.0);
+                let cancel = ink::button_sized(ui, t("Cancel"), Look::Plain, 96.0, 36.0);
+                (save.clicked(), cancel.clicked())
+            });
             if modal {
                 Outcome::Open
             } else if cancel || crate::winui::escape_pressed(ui) {
@@ -248,7 +244,7 @@ impl OptionsDialog {
                         .pick_folder()
                 });
             }
-            ink::field(ui, &mut self.dir, 300.0, false, folder);
+            ink::field(ui, &mut self.dir, 260.0, false, folder);
         });
         if let Some(dir) = crate::winui::picked(ui.ctx(), "options-download-folder") {
             self.dir = dir.display().to_string();
@@ -508,8 +504,8 @@ impl OptionsDialog {
                 egui::pos2(o.x + 24.0, o.y + h - 66.0),
                 egui::pos2(o.x + size[0] - 24.0, o.y + h),
             );
-            ui.scope_builder(egui::UiBuilder::new().max_rect(foot), |ui| {
-                ink::footer(ui, |ui| {
+            {
+                ink::footer(ui, foot, |ui| {
                     let close = ink::button_sized(ui, t("Close"), Look::Plain, 96.0, 36.0);
                     // Not from a portable copy, nor one in a temporary folder: neither registers
                     // (#818).
@@ -531,8 +527,7 @@ impl OptionsDialog {
                         Outcome::Open
                     }
                 })
-            })
-            .inner
+            }
         });
         // Set it up runs on a thread of its own; the checks are read again once it's done.
         if set_up {
