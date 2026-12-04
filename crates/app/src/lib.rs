@@ -38,7 +38,6 @@ mod options;
 mod palette;
 mod playlistdlg;
 mod progress;
-mod properties;
 mod queue;
 mod recent;
 mod regional;

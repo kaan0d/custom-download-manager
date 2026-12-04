@@ -480,8 +480,6 @@ pub struct ListResponse {
     pub drag_out: Option<usize>,
     /// Enter on the focused row (Open, as its menu says, whatever a double-click does).
     pub enter: Option<usize>,
-    /// Alt+Enter: the focused row's Properties.
-    pub properties: Option<usize>,
     /// Right-click: the row (None = blank space) and where its menu opens.
     pub context: Option<(Option<usize>, Pos2)>,
     /// The header was right-clicked here (column chooser).
@@ -556,21 +554,18 @@ fn keyboard(
         st.typed.clear();
         return false;
     }
-    let (menu, enter, alt_enter, space) = ui.input(|i| {
+    let (menu, enter, space) = ui.input(|i| {
         (
             i.key_pressed(egui::Key::Menu)
                 || (i.key_pressed(egui::Key::F10) && i.modifiers.shift_only()),
             i.key_pressed(egui::Key::Enter) && i.modifiers.is_none(),
-            i.key_pressed(egui::Key::Enter) && i.modifiers.alt,
             i.key_pressed(egui::Key::Space),
         )
     });
-    if let Some(f) = focus {
-        if enter {
-            out.enter = Some(f);
-        } else if alt_enter {
-            out.properties = Some(f);
-        }
+    if let Some(f) = focus
+        && enter
+    {
+        out.enter = Some(f);
     }
     // Type-ahead (a Space while typing is part of the name).
     let now = ui.input(|i| i.time);

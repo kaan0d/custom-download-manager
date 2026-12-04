@@ -263,10 +263,7 @@
 #. text in a dialog box; text in a download's progress window
 #. column title: the web address (URL)
 	Address	Address
-#. message or event log entry in the main window
-#. {host} = a server name such as "example.com" (keep the braces as they are)
-	Address changed to {host}	Address changed to {host}
-#. text in the Options window; text in a download's Properties window
+#. text in the Options window
 #. Options → DNS over HTTPS: label before the server's https:// address
 	Address:	Address:
 #. text in whereis.rs
@@ -703,19 +700,9 @@
 #. text in the Options window
 #. tab title: connection settings
 	Connection	Connection
-#. text in a download's Properties window
-#. window title: a download's own request settings (User-Agent, headers, connections, proxy), from File Properties → Connection...
-	Connection settings	Connection settings
 #. text in the Options window
 #. Options → Connection: beside the Site rules... button: what it sets (a User-Agent, request headers, a number of connections, a proxy, each for the sites a rule names)
 	Connection settings by site	Connection settings by site
-#. message or event log entry in the main window
-#. event log: File Properties → Connection settings changed the download's own User-Agent, headers, proxy or connections
-	Connection settings changed	Connection settings changed
-#. text in a download's Properties window
-#. File Properties button: opens the download's own request settings (User-Agent, headers, connections, proxy)
-#. the trailing ... means it is still going on: keep it
-	Connection...	Connection...
 #. text in the Options window
 #. Site rules: column title: the number of connections (empty: the default)
 	Connections	Connections
@@ -852,8 +839,6 @@
 	Description	Description
 #. checkbox in the Find window
 	Description or part of the description	Description or part of the description
-#. text in a download's Properties window
-	Description:	Description:
 #. text in the Add torrent window
 #. the DHT (finding peers without trackers) is turned off in Torrent settings
 	DHT off	DHT off
@@ -1140,8 +1125,7 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Fiji	Fiji
-#. text in a download's progress window; text in a download's Properties window
-#. noun: a file of no known type
+#. text in a download's progress window
 	File	File
 #. text in a dialog box
 #. window title: the question asked when the name typed in Download File Info's Save As is a file already there
@@ -1150,8 +1134,6 @@
 	File name	File name
 #. checkbox in the Find window
 	File name or part of the name	File name or part of the name
-#. window title in a download's Properties window
-	File Properties	File Properties
 #. text in a download's progress window
 	File size	File size
 #. text in the Options window
@@ -1165,10 +1147,6 @@
 #. text in the Add torrent window
 #. {folder} = the folder the torrent's files are saved in
 	Files go to: {folder}	Files go to: {folder}
-#. button in a download's Properties window
-#. File Properties button that opens the selected torrent's file list
-#. the trailing ... means it opens a window: keep it
-	Files...	Files...
 #. button in the Find window
 #. verb: button that starts the search
 	Find	Find
@@ -1539,9 +1517,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Kiribati	Kiribati
-#. text in a download's Properties window
-#. Properties, where a download's server is: not seen yet (it hasn't run)
-	known once it has run	known once it has run
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Kosovo	Kosovo
@@ -1557,9 +1532,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Laos	Laos
-#. text in a download's Properties window
-#. {last} = the date and time of the last attempt to download
-	Last try  {last}	Last try  {last}
 #. text in the Add torrent window; text in the Download video window
 #. button: add it now, start downloading later
 	Later	Later
@@ -1634,8 +1606,6 @@
 #. text in the Add torrent window
 #. where a magnet's peers came from: computers on your own network; {peers} = "3 peers"
 	Local network: {peers}	Local network: {peers}
-#. text in a download's Properties window
-	Login	Login
 #. text in the Add torrent window; button in the Download video window
 	Look up	Look up
 #. tooltip (why a control is greyed) in the Download video window
@@ -1851,14 +1821,9 @@
 #. text in the Download video window
 #. a choice in the Download video window: the best H.264 video with AAC sound, an MP4 that every video editor, TV and phone plays; keep "(H.264 + AAC)" as it is; {height} is the resolution (1080p)
 	Most compatible (H.264 + AAC) · {height}	Most compatible (H.264 + AAC) · {height}
-#. button in a download's Properties window
-#. verb: move the file to another folder
-	Move	Move
 #. text in a dialog box
 #. button in the Columns dialog: move the selected column one place towards the end of the list
 	Move down	Move down
-#. text in a download's Properties window
-	Move to folder	Move to folder
 #. message or event log entry in the main window
 	Move to queue	Move to queue
 #. text in a dialog box
@@ -2058,8 +2023,6 @@
 	Not now	Not now
 #. text in helpers.rs
 	Not now? Get them later from Tasks → Download video from a page.	Not now? Get them later from Tasks → Download video from a page.
-#. text in a download's Properties window
-	not one server (peers, or a helper's)	not one server (peers, or a helper's)
 #. text in the Options window
 #. Allowed certificates table: short reason label
 	Not trusted	Not trusted
@@ -2086,7 +2049,7 @@
 	Off: a finished torrent stops, like any download.	Off: a finished torrent stops, like any download.
 #. text in the Options window
 	Offer to download links copied to the clipboard	Offer to download links copied to the clipboard
-#. button in a dialog box; button in langpick.rs; button in the Options window; button in a download's Properties window; button in softgl.rs; button in the Add torrent window
+#. button in a dialog box; button in langpick.rs; button in the Options window; button in softgl.rs; button in the Add torrent window
 	OK	OK
 #. text in countries.rs
 #. a country's name (where a download's server is)
@@ -2115,10 +2078,9 @@
 	Only the first {n} videos are listed.	Only the first {n} videos are listed.
 #. checkbox in a dialog box
 	Only while I'm using the computer	Only while I'm using the computer
-#. button in a dialog box; text in a dialog box; button in a download's Properties window; button in torrentfiles.rs
+#. button in a dialog box; text in a dialog box; button in torrentfiles.rs
 #. verb: opens the downloaded file
 #. title of the message when a downloaded file can't be opened
-#. verb: opens the file
 	Open	Open
 #. text in the tray icon's menu; text in traypanel.rs
 #. the notification-area icon's panel (#1365): its button that opens the main window (also the tray menu's first item)
@@ -2185,8 +2147,6 @@
 #. text in the Download video window
 #. label in Download video before the choice to download only a part of the video or sound (from one time to another)
 	Part	Part
-#. text in a download's Properties window
-	Password	Password
 #. text in the Add torrent window
 #. "Look up" is the button that reads the torrent: use its translation
 	Paste a magnet link or choose a .torrent file, then Look up.	Paste a magnet link or choose a .torrent file, then Look up.
@@ -2196,9 +2156,6 @@
 #. text in the download list (sizes, speeds, status)
 #. tooltip of the greyed Move button in File Properties
 	Pause the download first	Pause the download first
-#. tooltip (why a control is greyed) in a download's Properties window
-#. tooltip of File Properties' greyed Connection... button while the download runs
-	Pause the download to change how it connects	Pause the download to change how it connects
 #. text in a download's progress window
 #. a download's status (state it is in, not a command): stopped for now
 	Paused	Paused
@@ -2318,8 +2275,6 @@
 #. message or event log entry in the main window
 #. window title, verb: download the file again from the start
 	Redownload	Redownload
-#. text in a download's Properties window
-	Referer:	Referer:
 #. text in the Options window
 #. tab title: how dates and times are written (date order, 12- or 24-hour clock)
 	Regional	Regional
@@ -2342,9 +2297,6 @@
 #. text in crashui.rs
 #. crash report window button: start MDM again
 	Restart MDM	Restart MDM
-#. text in a download's Properties window
-#. {result} = how the last attempt ended (a status or an error message)
-	Result: {result}	Result: {result}
 #. text in a download's progress window
 #. verb: continue the download
 	Resume	Resume
@@ -2421,7 +2373,7 @@
 #. group box title in the Options window
 #. the trailing ... means it is still going on: keep it
 	Save To...	Save To...
-#. text in a download's progress window; text in a download's Properties window
+#. text in a download's progress window
 	Save To:	Save To:
 #. text in a download's progress window
 #. status shown in green beside the Rename box once the new name is saved
@@ -2467,7 +2419,7 @@
 #. text in a dialog box; text in the Options window; text in a download's progress window
 #. label before where a download's server is (its country and round trip)
 	Server	Server
-#. text in the Options window; text in a download's Properties window
+#. text in the Options window
 	Server:	Server:
 #. text in the Options window
 #. Options → DNS settings: label before the DNS servers' addresses, as IP addresses
@@ -2618,8 +2570,6 @@
 #. text in the Download video window
 #. the video's file size is not known
 	size unknown	size unknown
-#. text in a download's Properties window
-	Size:	Size:
 #. text in a download's progress window; text in torrentfiles.rs
 #. a torrent file the user chose not to download
 #. status of a torrent file the user chose not to download
@@ -2738,9 +2688,6 @@
 #. text in a download's progress window
 #. noun: label before the download's state
 	Status	Status
-#. text in a download's Properties window
-#. label before the download's state
-	Status:	Status:
 #. text in setup.rs
 #. what a screen reader says of the first start's setup window's steps; {n} = this step's number, {total} = how many, {name} = its name (Language, Video helpers, Browser extension)
 #. {n} = a number; {name} = a file name (keep the braces as they are)
@@ -2853,8 +2800,6 @@
 #. text in torrent downloads
 #. an error: the copy of the .torrent file the app keeps is missing
 	the .torrent file kept for it is gone	the .torrent file kept for it is gone
-#. text in a download's Properties window
-	The address must be an http(s) or ftp(s) address	The address must be an http(s) or ftp(s) address
 #. text in the Download video window
 	The best qualities, MP3, Opus and FLAC need ffmpeg (about 7 MB).	The best qualities, MP3, Opus and FLAC need ffmpeg (about 7 MB).
 #. text in the Download video window
@@ -2911,9 +2856,6 @@
 #. text in the download list (sizes, speeds, status)
 #. why a download can't be moved or renamed now: it is being moved already
 	The download is being moved	The download is being moved
-#. tooltip (why a control is greyed) in a download's Properties window
-#. tooltip of the greyed Open button in File Properties
-	The download isn't complete yet	The download isn't complete yet
 #. text in errors.rs
 	the download link has expired (refresh the download address)	the download link has expired (refresh the download address)
 #. message or event log entry in the main window
@@ -3139,8 +3081,6 @@
 #. text in requestedit.rs
 #. Site rule / a download's Connection settings: the User-Agent typed holds a control character
 	The User-Agent has a character a header can't hold	The User-Agent has a character a header can't hold
-#. text in a download's Properties window
-	The web page from which this file was obtained:	The web page from which this file was obtained:
 #. message or event log entry in the main window
 #. the kind of file View → Theme → Add a theme file lists: MDM's themes (TOML, JSON), Base16 schemes (YAML) and pywal's colors.json
 	Themes and colour schemes	Themes and colour schemes
@@ -3375,8 +3315,6 @@
 #. tooltip (why a control is greyed) in the Find window
 #. tooltip of the greyed Find button
 	Type what to find, and tick at least one place to look	Type what to find, and tick at least one place to look
-#. text in a download's Properties window
-	Type:	Type:
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Türkiye	Türkiye
@@ -3401,9 +3339,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	United States Minor Outlying Islands	United States Minor Outlying Islands
-#. text in a download's Properties window
-#. the web page is not known
-	Unknown	Unknown
 #. text in a dialog box; text in a download's progress window; text in whereis.rs
 #. the reason a download failed is not known
 #. where a download's server is: not known (no address seen)
@@ -3701,9 +3636,6 @@
 #. appended to an OS error when a case-only rename could not move the temporary file back to its original name; {error} = first OS error, {path} = temporary path left on disk, {rollback_error} = second OS error
 #. {error} = an error message (keep the braces as they are)
 	{error} (left as {path}: {rollback_error})	{error} (left as {path}: {rollback_error})
-#. text in a download's Properties window
-#. a kind of file, by its extension: {ext} = "ZIP", "PDF"…
-	{ext} File	{ext} File
 #. text in the main window's messages (deleting downloads' files); text in torrent downloads
 #. a message: a deleted download's file stayed on the disk; {file} = its name
 #. error dialog when a torrent's files could not be deleted; {file} is the download's name, {error} why
@@ -3849,9 +3781,6 @@
 #. a download's error: a video site kept answering MDM's request for the file with its download page again; {site} = the site's name (LuluStream)
 #. {site} = a web site's name such as "example.com" (keep the braces as they are)
 	{site} didn't give the file this time: try again in a moment	{site} didn't give the file this time: try again in a moment
-#. text in a download's Properties window
-#. {size} = a file size such as "4.2 MB"; {bytes} = a number of bytes (keep the braces as they are)
-	{size} ({bytes} Bytes)	{size} ({bytes} Bytes)
 #. text in a dialog box
 #. under "12 downloads finished": {size} the finished files' size together, like "1.25 GB"
 #. {size} = a file size such as "4.2 MB" (keep the braces as they are)
@@ -4691,10 +4620,7 @@ menu	Native	Native
 #. View → Draw with: a greyed note under "… didn't start here"; why: no graphics card here has a driver for that graphics system ("it")
 menu	No graphics card here has a driver for it	No graphics card here has a driver for it
 #. menu command in the main window
-menu	On Double click	On Double click
-#. menu command in the main window
 #. verb: opens the downloaded file
-#. what double-clicking a download does — verb: open the file
 menu	Open	Open
 #. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
@@ -4732,10 +4658,6 @@ menu	OpenGL's last start ended before its first frame	OpenGL's last start ended 
 #. menu command in the main window
 #. verb: plays a file that is still downloading (it then downloads in order)
 menu	Preview	Preview
-#. menu command in the main window
-#. what double-clicking a download does — noun: show its properties
-#. noun: opens the download's Properties window
-menu	Properties	Properties
 #. menu command in the main window
 #. View → Theme: the colours of pywal (a program making colour schemes from the wallpaper), followed as they change; a name: keep "pywal" as written
 menu	pywal	pywal

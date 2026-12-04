@@ -44,8 +44,6 @@ pub struct Settings {
     /// screen is on, and show when the user is back. On by default, for lists saved before it
     /// too.
     pub hold_popups: bool,
-    /// List right-click → On Double click: Open (true) or Properties (IDM default).
-    pub double_click_open: bool,
     /// Ask before deleting downloads ("Don't show this dialog again" clears it). Off, Delete only
     /// takes downloads off the list: deleting files from the disk always asks (#1563).
     pub confirm_delete: bool,
@@ -376,7 +374,6 @@ impl Default for Settings {
             show_complete: true,
             complete_snoozed_until: None,
             hold_popups: true,
-            double_click_open: false,
             confirm_delete: true,
             delete_unfinished_files: false,
             categories_width: 143,
