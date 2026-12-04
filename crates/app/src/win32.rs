@@ -5062,10 +5062,10 @@ pub fn high_contrast_colors() -> Option<[egui::Color32; 6]> {
 
 /// Sleep now (not hibernate: rundll32's SetSuspendState read its own window handle as
 /// "hibernate"). `force`: don't let programs delay it. False when Windows refused.
-pub fn sleep(force: bool) -> bool {
+pub fn sleep() -> bool {
     use windows_sys::Win32::System::Power::SetSuspendState;
-    // SAFETY: a plain call; FALSE / force / FALSE (no wake events disabled).
-    unsafe { SetSuspendState(false, force, false) }
+    // SAFETY: a plain call; FALSE / FALSE / FALSE (no wake events disabled).
+    unsafe { SetSuspendState(false, false, false) }
 }
 
 /// Is this screen point (a saved window's corner, in points) on a monitor now? A window put

@@ -18,45 +18,12 @@ pub struct Schedule {
     pub turn_off: Option<TurnOff>,
 }
 
-/// What happens when a queue, or one download, is done (besides opening a file).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct WhenDone {
-    pub hang_up: bool,
-    pub exit: bool,
-    pub turn_off: Option<TurnOff>,
-    /// With `turn_off`: don't let other programs delay it.
-    pub force: bool,
-}
-
 /// "Turn off computer when done" modes, in IDM's combo order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TurnOff {
     ShutDown,
     Sleep,
     Hibernate,
-}
-
-impl Schedule {
-    pub fn when_done(&self) -> WhenDone {
-        WhenDone {
-            hang_up: false,
-            exit: self.exit_when_done,
-            turn_off: self.turn_off,
-            force: false,
-        }
-    }
-}
-
-impl TurnOff {
-    pub const ALL: [TurnOff; 3] = [TurnOff::ShutDown, TurnOff::Sleep, TurnOff::Hibernate];
-    pub const LABELS: [&'static str; 3] = [
-        // i18n: what the computer does when the queue is done (verb: shut down the computer)
-        crate::i18n::mark("Shut down"),
-        // i18n: what the computer does when the queue is done (verb: put it to sleep)
-        crate::i18n::mark("Sleep"),
-        // i18n: what the computer does when the queue is done (verb: hibernate it)
-        crate::i18n::mark("Hibernate"),
-    ];
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

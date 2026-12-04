@@ -1236,7 +1236,6 @@ pub struct App {
     helper_rates: HashMap<u64, (Option<u64>, Option<u64>)>,
     /// The rate each running video was started with (`helper_rate`).
     helper_started: HashMap<u64, Option<u64>>,
-    helper_own: HashMap<u64, Option<u64>>,
     limit_restarts: Vec<u64>,
     /// A message with OK: its window title and message: "Cannot find …", an export that failed…
     notice: Option<(&'static str, String)>,
@@ -1869,7 +1868,6 @@ impl App {
             on_disk: Default::default(),
             helper_rates: HashMap::new(),
             helper_started: HashMap::new(),
-            helper_own: HashMap::new(),
             limit_restarts: Vec::new(),
             notice: None,
             private_notice: false,
@@ -2003,7 +2001,7 @@ impl App {
     fn limit_of(&self, it: &Item, running: usize) -> Option<model::Limit> {
         let live = it.live.as_ref()?;
         let one = if live.dl.is_helper() {
-            self.helper_limits(it.id).0
+            self.helper_limits().0
         } else {
             live.dl.speed_limit()
         };
@@ -3433,12 +3431,11 @@ impl App {
         if !fresh && !self.claim_place(id, show) {
             return;
         }
-        let Some((url, login, context, own_limit, checksum)) = self.item(id).map(|i| {
+        let Some((url, login, context, checksum)) = self.item(id).map(|i| {
             (
                 i.url.clone(),
                 i.login.clone(),
                 i.context.clone(),
-                i.own_limit,
                 i.checksum.clone(),
             )
         }) else {
@@ -3461,7 +3458,7 @@ impl App {
         // Download File Info's open answer for it, if it has one (#28); used once.
         let kept = self.kept_answers.remove(&id);
         // The file's own remembered limit, else the Speed Limiter's.
-        opts.speed_limit = own_limit.or(self.settings.speed_limit());
+        opts.speed_limit = self.settings.speed_limit();
         opts.checksum = checksum;
         if let Some(once) = self.once_certs.get(&id) {
             opts.allowed_certs.extend(once.iter().cloned());
@@ -3557,31 +3554,24 @@ impl App {
     }
 
     /// Apply the Speed Limiter's "for one file" setting to every running download, file or
-    /// torrent; one with a remembered limit of its own keeps it, as when it starts. Videos and
-    /// galleries start again at their new limit (`reapply_helper_limits`).
+    /// torrent. Videos and galleries start again at their new limit (`reapply_helper_limits`).
     fn apply_speed_limit(&mut self) {
         let limit = self.settings.speed_limit();
         for i in &self.items {
             if let Some(l) = &i.live {
-                l.dl.set_speed_limit(i.own_limit.or(limit));
+                l.dl.set_speed_limit(limit);
             }
         }
         self.reapply_helper_limits();
     }
 
-    /// The limits a video (#708) is under, as a file download's are set: its own
-    /// limit (set in its progress window, else remembered), else the Speed Limiter's for one
-    /// file; and the limit for all downloads together, when on. A change of these starts it
-    /// again (`reapply_helper_limits`).
-    fn helper_limits(&self, id: u64) -> (Option<u64>, Option<u64>) {
-        let own = self
-            .helper_own
-            .get(&id)
-            .copied()
-            .unwrap_or_else(|| self.items.iter().find(|i| i.id == id)?.own_limit);
+    /// The limits a video (#708) is under, as a file download's are set: the Speed Limiter's
+    /// for one file, and the limit for all downloads together, when on. A change of these
+    /// starts it again (`reapply_helper_limits`).
+    fn helper_limits(&self) -> (Option<u64>, Option<u64>) {
         let s = &self.settings;
         (
-            own.or(s.speed_limit()),
+            s.speed_limit(),
             s.global_limit_on.then(|| s.global_limit_kb.max(1) * 1024),
         )
     }
@@ -3591,7 +3581,7 @@ impl App {
     /// running, of the limit for all downloads together as file downloads have it now
     /// (`apply_global_limit`: what torrents leave of it).
     fn helper_rate(&self, id: u64) -> Option<u64> {
-        let (one, _) = self.helper_limits(id);
+        let (one, _) = self.helper_limits();
         let others = self
             .items
             .iter()
@@ -3609,7 +3599,7 @@ impl App {
             .items
             .iter()
             .filter(|i| i.live.as_ref().is_some_and(|l| l.dl.is_helper()))
-            .filter(|i| self.helper_rates.get(&i.id).copied() != Some(self.helper_limits(i.id)))
+            .filter(|i| self.helper_rates.get(&i.id).copied() != Some(self.helper_limits()))
             .map(|i| i.id)
             .collect();
         self.restart_helpers(changed);
@@ -5432,10 +5422,8 @@ impl App {
         // Started again for a new limit (by `limit_restart_tick`, or its queue first): done.
         if let Some(at) = self.limit_restarts.iter().position(|x| *x == id) {
             self.limit_restarts.remove(at);
-        } else {
-            self.helper_own.remove(&id);
         }
-        self.helper_rates.insert(id, self.helper_limits(id));
+        self.helper_rates.insert(id, self.helper_limits());
         let rate = self.helper_rate(id);
         self.helper_started.insert(id, rate);
         rate
@@ -5470,7 +5458,7 @@ impl App {
         // every download, not a helper's share), the hosts' learned limits; the video's own
         // speed limit, else the Speed Limiter's for one file. `rate` is yt-dlp's when it
         // downloads the video itself.
-        let one_file = self.helper_limits(id).0;
+        let one_file = self.helper_limits().0;
         let engine = self.items.iter().find(|i| i.id == id).map(|i| {
             let mut opts = self.request_parts(&i.url, None, &i.context).opts;
             opts.speed_limit = one_file;
@@ -5906,8 +5894,6 @@ impl App {
                 .size
                 .is_some_and(|size| size > 0 && item.downloaded >= size);
         let share = auto_share || already_complete;
-        // Its own remembered limit first, as a file download's (#39).
-        let limit = item.own_limit.or(limit);
         if item.torrent.is_none() {
             return;
         }
@@ -6541,24 +6527,9 @@ impl App {
     /// A queue ran out of work: what its card says to do then.
     fn queue_done(&mut self, q: usize) {
         let sch = self.queues[q].schedule.clone();
-        self.when_done(sch.when_done());
-    }
-
-    /// A queue's, or a download's (its progress window's Options on completion), "when done":
-    /// hang up, turn the computer off (a countdown first), or exit.
-    fn when_done(&mut self, w: crate::queue::WhenDone) {
-        // Ends dial-up (RAS) connections; nothing happens without one. Windows only: macOS and
-        // Linux have no dial-up command to call.
-        if w.hang_up {
-            crate::launch::spawn("rasdial", move || {
-                let _ = std::process::Command::new("rasdial")
-                    .arg("/disconnect")
-                    .spawn();
-            });
-        }
-        if let Some(mode) = w.turn_off {
-            self.turn_off = Some(dialogs::TurnOffCountdown::new(mode, w.force));
-        } else if w.exit {
+        if let Some(mode) = sch.turn_off {
+            self.turn_off = Some(dialogs::TurnOffCountdown::new(mode));
+        } else if sch.exit_when_done {
             tracing::info!("when done: exit");
             let ctx = self.ui_ctx.clone();
             self.quit(&ctx);
@@ -7224,9 +7195,6 @@ impl App {
         // completion tab), read before the window closes.
         let window = self.progress.iter().find(|p| p.id == id);
         let this_file = window.is_none_or(|p| p.shows_complete());
-        if let Some(w) = window.and_then(Progress::when_done) {
-            self.when_done(w);
-        }
         self.progress.retain(|p| p.id != id);
         if early.contains(&id) {
             return;
@@ -8850,36 +8818,6 @@ impl App {
                         && let Some(item) = self.item(id)
                     {
                         item.rename_on_complete = name;
-                        self.dirty = true;
-                    }
-                }
-                progress::Action::Limit(limit, remember) => {
-                    let mut helper = false;
-                    if let Some(item) = self.item(id) {
-                        if let Some(l) = item.live.as_ref() {
-                            l.dl.set_speed_limit(limit);
-                            helper = l.dl.is_helper();
-                        }
-                        // Remembered, it applies again after a stop or a restart.
-                        item.own_limit = if remember { limit } else { None };
-                        self.dirty = true;
-                    }
-                    // A video starts again with it (#708).
-                    if helper {
-                        self.helper_own.insert(id, limit);
-                        self.reapply_helper_limits();
-                    }
-                }
-                progress::Action::UploadLimit(limit) => {
-                    if let Some(item) = self.item(id)
-                        && let Some(spec) = item.torrent.as_mut()
-                    {
-                        // Kept with the torrent; a Run sets it now, a torrent sharing without
-                        // one gets it at the next torrent_tick (torrent_accounts).
-                        spec.upload_limit = limit;
-                        if let Some(model::Job::Torrent(run)) = item.live.as_ref().map(|l| &*l.dl) {
-                            run.set_upload_limit(limit);
-                        }
                         self.dirty = true;
                     }
                 }

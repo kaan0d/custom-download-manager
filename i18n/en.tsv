@@ -838,8 +838,6 @@
 #. text in the tray icon's menu
 #. verb: quit the app
 	Exit	Exit
-#. checkbox in a download's progress window
-	Exit Custom Download Manager when done	Exit Custom Download Manager when done
 #. text in a dialog box
 #. label over the list of the downloads of the group that failed
 	Failed:	Failed:
@@ -919,8 +917,6 @@
 	For a few seconds when it starts	For a few seconds when it starts
 #. text in the Add torrent window
 	For your Windows account only. Another app chosen in "Open with" stays first.	For your Windows account only. Another app chosen in "Open with" stays first.
-#. checkbox in a download's progress window
-	Force processes to terminate	Force processes to terminate
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	France	France
@@ -1030,8 +1026,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Haiti	Haiti
-#. checkbox in a download's progress window
-	Hang up modem when done	Hang up modem when done
 #. text in a download's progress window
 #. legend: pieces downloaded
 	Have	Have
@@ -1045,11 +1039,6 @@
 #. button in Download video: where MDM takes yt-dlp and ffmpeg from
 #. the trailing ... means it opens a window: keep it
 	Helpers...	Helpers...
-#. text in the queues
-#. what the computer does when the queue is done (verb: hibernate it)
-	Hibernate	Hibernate
-#. button in a download's progress window
-	Hide tab	Hide tab
 #. text in a download's progress window; text in standard windows
 #. tooltip of a button in a download's progress window: hides the window to the notification area (system tray); the download goes on
 	Hide to the notification area	Hide to the notification area
@@ -1177,7 +1166,7 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Kazakhstan	Kazakhstan
-#. text in a dialog box; text in a download's progress window; text in the Add torrent window
+#. text in a dialog box; text in the Add torrent window
 	KBytes/sec	KBytes/sec
 #. text in helpers.rs
 #. Helpers: checkbox: MDM checks for and installs newer versions of its own yt-dlp, ffmpeg and Node.js by itself
@@ -1244,9 +1233,6 @@
 	Light	Light
 #. checkbox in a dialog box
 	Limit all downloads together to	Limit all downloads together to
-#. text in a download's progress window
-#. a torrent's progress window, Speed Limiter tab: a limit for what this torrent sends to others
-	Limit uploading	Limit uploading
 #. text in the Add torrent window
 #. Torrent settings: an upload speed limit for all torrents together, followed by a box with the speed and "KBytes/sec"
 	Limit uploading for all torrents to	Limit uploading for all torrents to
@@ -1359,11 +1345,6 @@
 #. text in a dialog box
 #. {kb} is an input box (kilobytes per second), drawn where it stands in the translation
 	Maximum download speed for one file {kb} KBytes/sec	Maximum download speed for one file {kb} KBytes/sec
-#. text in a download's progress window
-	Maximum download speed:	Maximum download speed:
-#. text in a download's progress window
-#. a torrent's progress window, Speed Limiter tab: label above the upload speed box
-	Maximum upload speed:	Maximum upload speed:
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Mayotte	Mayotte
@@ -1656,8 +1637,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Oman	Oman
-#. text in a download's progress window
-	on download stop/resume	on download stop/resume
 #. text in extension.rs
 	Once it is added, this window says so. Chrome may also ask by itself at its next start.	Once it is added, this window says so. Chrome may also ask by itself at its next start.
 #. text in the Download video window
@@ -1712,9 +1691,6 @@
 #. window title: the Options window
 #. plural noun: opens the Options window (settings)
 	Options	Options
-#. text in a download's progress window
-#. tab title: what happens when the download finishes
-	Options on completion	Options on completion
 #. text in the Add torrent window
 #. Own trackers window title
 	Own trackers	Own trackers
@@ -1852,8 +1828,6 @@
 #. message or event log entry in the main window
 #. window title, verb: download the file again from the start
 	Redownload	Redownload
-#. text in a download's progress window
-	Remember Speed Limiter settings for this file	Remember Speed Limiter settings for this file
 #. text in a dialog box
 	Remember this path	Remember this path
 #. text in a download's progress window; text in torrent_rename.rs
@@ -1937,8 +1911,6 @@
 #. text in the Add torrent window; text in the Download video window
 	Save to	Save to
 #. text in a download's progress window
-	Save To:	Save To:
-#. text in a download's progress window
 #. status shown in green beside the Rename box once the new name is saved
 	Saved	Saved
 #. text in a dialog box; text in a download's progress window
@@ -2016,8 +1988,6 @@
 	Shortcut to show or hide window	Shortcut to show or hide window
 #. text in a download's progress window
 	Show details >>	Show details >>
-#. checkbox in a download's progress window
-	Show download complete dialog	Show download complete dialog
 #. text in the Options window
 #. Options → General: a click on MDM's icon in the notification area shows a small panel with the downloads now running; off, the click shows or hides the main window
 	Show downloads when the notification area icon is clicked	Show downloads when the notification area icon is clicked
@@ -2036,9 +2006,6 @@
 	Show the panel	Show the panel
 #. text in a download's progress window
 	Shown while the torrent is downloading.	Shown while the torrent is downloading.
-#. text in the queues
-#. what the computer does when the queue is done (verb: shut down the computer)
-	Shut down	Shut down
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Sierra Leone	Sierra Leone
@@ -2066,9 +2033,6 @@
 #. a torrent file the user chose not to download
 #. status of a torrent file the user chose not to download
 	Skipped	Skipped
-#. text in the queues
-#. what the computer does when the queue is done (verb: put it to sleep)
-	Sleep	Sleep
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Slovakia	Slovakia
@@ -2110,8 +2074,7 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Spain	Spain
-#. text in a download's progress window; text in the tray icon's menu
-#. tab title: the tool that limits the download speed
+#. text in the tray icon's menu
 	Speed Limiter	Speed Limiter
 #. window title in a dialog box
 	Speed Limiter settings	Speed Limiter settings
@@ -2534,8 +2497,6 @@
 #. text in relocate.rs
 #. why a download's file could not be moved to another drive (after "The file could not be moved: "); {needed} and {free} are sizes ("1.2 GB")
 	there isn't enough free space there ({needed} needed, {free} free)	there isn't enough free space there ({needed} needed, {free} free)
-#. text in a download's progress window
-	These settings are unavailable when "Show download complete dialog" is turned on	These settings are unavailable when "Show download complete dialog" is turned on
 #. text in helpers.rs
 	They keep downloading if you close this window.	They keep downloading if you close this window.
 #. text in errors.rs
@@ -2603,8 +2564,6 @@
 #. text in errors.rs
 #. why a download failed: the site's bot check (Cloudflare) lets browsers through, not programs. Alt+click: the link clicked with the Alt key held, which leaves the download to the browser
 	this site lets only browsers through; Alt+click the link	this site lets only browsers through; Alt+click the link
-#. text in a download's progress window
-	This system has no dial-up connections to hang up	This system has no dial-up connections to hang up
 #. text in errors.rs
 #. {name} = a file name (keep the braces as they are)
 	this torrent has a file name that isn't safe to write, so it wasn't added: {name}	this torrent has a file name that isn't safe to write, so it wasn't added: {name}
@@ -2719,8 +2678,6 @@
 #. text in a dialog box
 #. title of the message when shutting down / sleep / hibernate failed
 	Turn off computer	Turn off computer
-#. checkbox in a download's progress window
-	Turn off computer when done	Turn off computer when done
 #. button in a dialog box
 	Turn off now	Turn off now
 #. text in the tray icon's menu
@@ -2837,8 +2794,6 @@
 #. Helpers: the "Use MDM's own copy" button's name for a screen reader; {name} = the helper (Node.js)
 #. {name} = a file name (keep the braces as they are)
 	Use MDM's own copy of {name}	Use MDM's own copy of {name}
-#. checkbox in a download's progress window
-	Use Speed Limiter	Use Speed Limiter
 #. text in a dialog box
 	Use them for this torrent? What matches it is kept, the rest replaced.	Use them for this torrent? What matches it is kept, the rest replaced.
 #. tooltip (why a control is greyed) in the Add torrent window
@@ -3727,10 +3682,6 @@ menu	&Delete All Completed	&Delete All Completed
 #. menu command in standard windows
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	&Paste	&Paste
-#. menu command in a download's progress window
-#. right-click menu of a download window's tab row: bring back the tabs taken off with "Hide tab"
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-menu	&Show hidden tabs	&Show hidden tabs
 #. menu command in standard windows
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	&Undo	&Undo

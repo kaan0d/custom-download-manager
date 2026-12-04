@@ -3195,17 +3195,15 @@ pub fn message(ctx: &egui::Context, id: &str, title: &str, text: &str) -> Outcom
 /// [unknown] (lab); turning a computer off unannounced is not acceptable.
 pub struct TurnOffCountdown {
     mode: crate::queue::TurnOff,
-    force: bool,
     deadline: std::time::Instant,
 }
 
 impl TurnOffCountdown {
     pub const SECONDS: u64 = 30;
 
-    pub fn new(mode: crate::queue::TurnOff, force: bool) -> Self {
+    pub fn new(mode: crate::queue::TurnOff) -> Self {
         TurnOffCountdown {
             mode,
-            force,
             deadline: std::time::Instant::now() + std::time::Duration::from_secs(Self::SECONDS),
         }
     }
@@ -3297,17 +3295,13 @@ impl TurnOffCountdown {
                 TurnOff::ShutDown => cmd.args(["/s", "/t", "0"]),
                 TurnOff::Hibernate => cmd.arg("/h"),
                 TurnOff::Sleep => {
-                    if !crate::win32::sleep(self.force) {
+                    if !crate::win32::sleep() {
                         // i18n: why the computer could not be put to sleep (fills {error})
                         tell_turn_off_failed(crate::i18n::t("Windows refused").to_owned());
                     }
                     return;
                 }
             };
-            // "Force processes to terminate": don't wait for programs that hold it up.
-            if self.force {
-                cmd.arg("/f");
-            }
             // No console window flashing up (CREATE_NO_WINDOW).
             cmd.creation_flags(0x0800_0000);
             run_or_tell(cmd);
