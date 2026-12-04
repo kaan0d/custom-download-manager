@@ -98,26 +98,6 @@ pub struct Command {
     pub ids: Vec<u64>,
     /// A queue by name: where `url` waits (with `later`), or the one `action` starts or stops.
     pub queue: Option<String>,
-    /// Sent by the remote control (#141, crates/remote) on behalf of a paired device, never read
-    /// from a request line: no window opens for it, and it may only add, list and act.
-    #[serde(skip)]
-    pub remote: bool,
-    /// The remote control: an uploaded .torrent file's bytes (never read from a request line).
-    #[serde(skip)]
-    pub torrent_file: Option<Vec<u8>>,
-    /// The remote control (#2141): a file a paired MDM hands over (never read from a request
-    /// line): where it goes, then the file placed there, for the list.
-    #[serde(skip)]
-    #[schemars(skip)]
-    pub received: Option<Received>,
-    /// Send to device (#2141, `misterdownloadmanager-cli devices`, `pair-with`, `send`,
-    /// `unpair`; automation API): the MDMs this one sends to, pairing with one, sending
-    /// downloads to one, unpairing ([`api::DevicesAnswer`]).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub send_to: Option<SendTo>,
-    /// The remote control (#157, `misterdownloadmanager-cli pair`): show a new pairing code;
-    /// answered with it, the page's addresses and a QR code to scan ([`api::PairAnswer`]).
-    pub pair: bool,
     /// `/exit` (beyond IDM): the running app saves and quits (the installer, before an upgrade
     /// or an uninstall). Starts nothing when no app runs.
     pub exit: bool,
@@ -190,8 +170,7 @@ pub struct Command {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub include_site: Option<String>,
     /// From the browser's toolbar button (#1496, its native host asks): the newest downloads its
-    /// popup lists, answered with an [`api::RecentAnswer`] whatever the automation API's switch,
-    /// never for a paired device.
+    /// popup lists, answered with an [`api::RecentAnswer`] whatever the automation API's switch.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub recent: Option<RecentAsk>,
     /// That list's buttons: act on one download (open it, show it in its folder, copy its file,
@@ -360,8 +339,6 @@ impl Command {
         self.query.is_some()
             || self.api.is_some()
             || self.action.is_some()
-            || self.pair
-            || self.send_to.is_some()
             || self.video_lookup.is_some()
             || self.video_poll.is_some()
             || self.video_pick.is_some()
@@ -373,79 +350,10 @@ impl Command {
     }
 }
 
-/// Send to device's commands (#2141), each answered with [`api::DevicesAnswer`].
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
-#[serde(tag = "do", rename_all = "snake_case")]
-pub enum SendTo {
-    /// The paired MDMs, those found on the network, and the last pairing's outcome.
-    Devices,
-    /// Pair with the MDM at `address` (`192.168.1.20`, `https://…:8463/`) with the code it
-    /// shows; done in the background: `Devices` says how it went.
-    Pair { address: String, code: String },
-    /// Send the downloads `ids`, or the address `url`, to the paired MDM `device` (its id or
-    /// name): in the background, as the list's Send to does.
-    Send {
-        device: String,
-        #[serde(default)]
-        ids: Vec<u64>,
-        #[serde(default)]
-        url: Option<String>,
-    },
-    /// Unpair from `device`, on both sides.
-    Forget { device: String },
-}
-
-/// A file a paired MDM hands over (#2141, crates/remote's files.rs), as the app is asked about it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Received {
-    /// Which folder a file of this name goes in (the download folder): answered `{"dir": …}`.
-    Where { name: String },
-    /// The file was checked and placed at `path`: a finished download of the list, from
-    /// `from` (the device's name). Answered as an add ([`api::AddAnswer`]).
-    Placed {
-        path: PathBuf,
-        size: u64,
-        from: String,
-    },
-}
-
 /// A command as the app receives it: requests that want an answer carry where to send it.
 pub struct Incoming {
     pub cmd: Command,
     pub reply: Option<std::sync::mpsc::SyncSender<String>>,
-}
-
-/// The app's command channel from inside its own process (the remote control, #141): where
-/// commands go, and what wakes the app to read them.
-#[derive(Clone)]
-pub struct Sink {
-    tx: Sender<Incoming>,
-    wake: std::sync::Arc<dyn Fn() + Send + Sync>,
-}
-
-impl Sink {
-    pub fn new(tx: Sender<Incoming>, wake: std::sync::Arc<dyn Fn() + Send + Sync>) -> Sink {
-        Sink { tx, wake }
-    }
-
-    /// Hand `cmd` to the app and wait up to `wait` for its one-line answer (blocking). None:
-    /// the app is quitting or didn't answer in time.
-    pub fn ask(&self, cmd: Command, wait: Duration) -> Option<String> {
-        let (rtx, rrx) = std::sync::mpsc::sync_channel(1);
-        self.tx
-            .send(Incoming {
-                cmd,
-                reply: Some(rtx),
-            })
-            .ok()?;
-        (self.wake)();
-        rrx.recv_timeout(wait).ok()
-    }
-
-    /// Wake the app (to show something that changed: a device paired).
-    pub fn wake(&self) {
-        (self.wake)();
-    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -523,10 +431,10 @@ impl Handover {
     }
 }
 
-/// The data folder a headless run was given (`--data`, #157), before anything reads it.
+/// The data folder set by [`set_data_dir`] (the tests' own), before anything reads it.
 static DATA_DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 
-/// Use `dir` as the data folder from now on (over `MDM_DATA_DIR`): `--headless --data <dir>`.
+/// Use `dir` as the data folder from now on (over `MDM_DATA_DIR`).
 pub fn set_data_dir(dir: PathBuf) {
     let _ = DATA_DIR.set(full(dir));
 }

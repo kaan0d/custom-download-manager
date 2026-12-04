@@ -213,25 +213,6 @@ fn startup_file() -> Option<PathBuf> {
     }
 }
 
-/// A headless run (#157) is asked to stop: SIGTERM (`docker stop`, systemd) or SIGINT (Ctrl+C).
-pub async fn terminated() {
-    use tokio::signal::unix::{SignalKind, signal};
-    match (
-        signal(SignalKind::terminate()),
-        signal(SignalKind::interrupt()),
-    ) {
-        (Ok(mut term), Ok(mut int)) => {
-            tokio::select! {
-                _ = term.recv() => {}
-                _ = int.recv() => {}
-            }
-        }
-        _ => {
-            let _ = tokio::signal::ctrl_c().await;
-        }
-    }
-}
-
 // ---- The session's end (Linux: logging out, shutting down; a `kill`; the display going away) ---
 
 /// Linux: why MDM's session ends, as the system says it (Windows: `win32::SessionEnd`; macOS's
@@ -6740,7 +6721,7 @@ pub fn keep_awake(reason: Option<&str>) -> bool {
             true
         }
         Err(e) => {
-            // Once per refusal of its own: a system without logind (a container, #157) refuses
+            // Once per refusal of its own: a system without logind (a container) refuses
             // every time downloads run, asked again once a minute.
             static LAST: Mutex<String> = Mutex::new(String::new());
             let why = e.to_string();

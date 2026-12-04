@@ -96,69 +96,6 @@
       },
       "type": "object"
     },
-    "DeviceInfo": {
-      "description": "One MDM of [`DevicesAnswer`].",
-      "properties": {
-        "edition": {
-          "description": "`full` or `play`.",
-          "type": "string"
-        },
-        "id": {
-          "description": "Its id here (paired) or its install's id (found).",
-          "type": "string"
-        },
-        "name": {
-          "type": "string"
-        },
-        "url": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "id",
-        "name",
-        "url",
-        "edition"
-      ],
-      "type": "object"
-    },
-    "DevicesAnswer": {
-      "description": "Send to device (#2141, `{\"send_to\": …}`): the paired MDMs and those found on the network.",
-      "properties": {
-        "found": {
-          "description": "Found on the local network, not paired (discovery only lists them).",
-          "items": {
-            "$ref": "#/$defs/DeviceInfo"
-          },
-          "type": "array"
-        },
-        "paired": {
-          "items": {
-            "$ref": "#/$defs/DeviceInfo"
-          },
-          "type": "array"
-        },
-        "pairing": {
-          "description": "The last pairing asked: `\"pairing\"` while it goes on, `\"paired\"`, or why it failed.",
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "sending": {
-          "default": 0,
-          "description": "Downloads being sent now.",
-          "format": "uint",
-          "minimum": 0,
-          "type": "integer"
-        }
-      },
-      "required": [
-        "paired",
-        "found"
-      ],
-      "type": "object"
-    },
     "DownloadInfo": {
       "description": "One download of the list.",
       "properties": {
@@ -373,38 +310,6 @@
       "required": [
         "downloads",
         "speed"
-      ],
-      "type": "object"
-    },
-    "PairAnswer": {
-      "description": "`{\"pair\": true}` (#157): a new pairing code for the remote control, while it is on.",
-      "properties": {
-        "code": {
-          "description": "The 8-digit code; it works once, for `minutes`.",
-          "type": "string"
-        },
-        "minutes": {
-          "format": "uint32",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "qr": {
-          "description": "A QR code of the first address with the code, drawn with text blocks for a terminal.",
-          "type": "string"
-        },
-        "urls": {
-          "description": "The page's addresses, the one a phone most likely reaches first.",
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        }
-      },
-      "required": [
-        "code",
-        "minutes",
-        "urls",
-        "qr"
       ],
       "type": "object"
     },
@@ -757,11 +662,6 @@
             "null"
           ]
         },
-        "pair": {
-          "default": false,
-          "description": "The remote control (#157, `misterdownloadmanager-cli pair`): show a new pairing code;\nanswered with it, the page's addresses and a QR code to scan ([`api::PairAnswer`]).",
-          "type": "boolean"
-        },
         "panel_hide_site": {
           "default": null,
           "description": "From that button's menu: never show it on this site (a host name) again.",
@@ -823,7 +723,7 @@
               "type": "null"
             }
           ],
-          "description": "From the browser's toolbar button (#1496, its native host asks): the newest downloads its\npopup lists, answered with an [`api::RecentAnswer`] whatever the automation API's switch,\nnever for a paired device."
+          "description": "From the browser's toolbar button (#1496, its native host asks): the newest downloads its\npopup lists, answered with an [`api::RecentAnswer`] whatever the automation API's switch."
         },
         "recent_act": {
           "anyOf": [
@@ -843,17 +743,6 @@
             "string",
             "null"
           ]
-        },
-        "send_to": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/SendTo"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "Send to device (#2141, `misterdownloadmanager-cli devices`, `pair-with`, `send`,\n`unpair`; automation API): the MDMs this one sends to, pairing with one, sending\ndownloads to one, unpairing ([`api::DevicesAnswer`])."
         },
         "show": {
           "default": null,
@@ -982,95 +871,6 @@
         "token"
       ],
       "type": "object"
-    },
-    "SendTo": {
-      "description": "Send to device's commands (#2141), each answered with [`api::DevicesAnswer`].",
-      "oneOf": [
-        {
-          "description": "The paired MDMs, those found on the network, and the last pairing's outcome.",
-          "properties": {
-            "do": {
-              "const": "devices",
-              "type": "string"
-            }
-          },
-          "required": [
-            "do"
-          ],
-          "type": "object"
-        },
-        {
-          "description": "Pair with the MDM at `address` (`192.168.1.20`, `https://…:8463/`) with the code it\nshows; done in the background: `Devices` says how it went.",
-          "properties": {
-            "address": {
-              "type": "string"
-            },
-            "code": {
-              "type": "string"
-            },
-            "do": {
-              "const": "pair",
-              "type": "string"
-            }
-          },
-          "required": [
-            "do",
-            "address",
-            "code"
-          ],
-          "type": "object"
-        },
-        {
-          "description": "Send the downloads `ids`, or the address `url`, to the paired MDM `device` (its id or\nname): in the background, as the list's Send to does.",
-          "properties": {
-            "device": {
-              "type": "string"
-            },
-            "do": {
-              "const": "send",
-              "type": "string"
-            },
-            "ids": {
-              "default": [],
-              "items": {
-                "format": "uint64",
-                "minimum": 0,
-                "type": "integer"
-              },
-              "type": "array"
-            },
-            "url": {
-              "default": null,
-              "type": [
-                "string",
-                "null"
-              ]
-            }
-          },
-          "required": [
-            "do",
-            "device"
-          ],
-          "type": "object"
-        },
-        {
-          "description": "Unpair from `device`, on both sides.",
-          "properties": {
-            "device": {
-              "type": "string"
-            },
-            "do": {
-              "const": "forget",
-              "type": "string"
-            }
-          },
-          "required": [
-            "do",
-            "device"
-          ],
-          "type": "object"
-        }
-      ]
     },
     "Skipped": {
       "properties": {

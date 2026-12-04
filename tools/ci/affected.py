@@ -77,9 +77,8 @@ RULES = [
     Rule("crates/*/build.rs", flags=("windows",), why="a build script"),
     # The browser's native host: Windows' registry side, and the macOS leg runs Safari's relay.
     Rule("crates/nmhost/**", flags=("windows", "macos"), why="the native host (Windows, Safari)"),
-    # crates/crash/tests/in_frame.rs reads the app's unix.rs; remote serves the app's icon.
+    # crates/crash/tests/in_frame.rs reads the app's unix.rs.
     Rule("crates/app/src/unix.rs", crates=("mdm-crash",), why="read by mdm-crash's tests"),
-    Rule("crates/app/assets/icons/app/mdm-256.png", crates=("mdm-remote",), why="mdm-remote serves it"),
     # The app's catalogs (build.rs packs them; theme.rs' tests read them; the extension's
     # locale files are made from them; the translations guard reads them).
     Rule("i18n/*.tsv", crates=("mdm-app",), flags=("extension", "translations"),

@@ -160,9 +160,6 @@
 	(separate by spaces; * matches anything)	(separate by spaces; * matches anything)
 #. text in the Options window
 	(separate names by spaces)	(separate names by spaces)
-#. text in remote.rs
-#. remote control page (on a phone): button that picks a .torrent file on the phone
-	.torrent file	.torrent file
 #. text in the Options window
 #. a 12-hour clock, with an example
 	12-hour (9:41 PM)	12-hour (9:41 PM)
@@ -185,10 +182,6 @@
 #. text in a dialog box
 #. the question about a name typed in Save As, above the file's path; the choices are the duplicate question's (numbered name, overwrite)
 	A file with this name is already there:	A file with this name is already there:
-#. message or event log entry in the main window
-#. a magnet link was added whose torrent could not be found; {error} says why
-#. {error} = an error message (keep the braces as they are)
-	A magnet link's files could not be looked up: {error}	A magnet link's files could not be looked up: {error}
 #. message or event log entry in the main window
 #. event log, at start: MDM was closed while this download was being moved to another folder; {folder} is where its file is now
 	A move was cut short when MDM closed: the download is in {folder}	A move was cut short when MDM closed: the download is in {folder}
@@ -255,9 +248,6 @@
 #. checkbox in the Add torrent window
 #. Torrent settings: other peers may connect to this computer
 	Accept incoming connections	Accept incoming connections
-#. text in remote.rs
-#. remote control page (on a phone): button: add the download
-	Add	Add
 #. message or event log entry in the main window
 #. title of the file dialog of View → Theme → Add a theme file
 #. title of the message when View → Theme → Add a theme file fails
@@ -307,25 +297,15 @@
 #. message or event log entry in the main window
 #. {source} = how the download was added, e.g. "from the browser" (keep the braces as they are)
 	Added {source}	Added {source}
-#. text in remote.rs
-#. remote control page (on a phone): a download was added
-	Added.	Added.
-#. text in remote.rs
-#. remote control page (on a phone): a magnet link or .torrent file was added; MDM reads the torrent's files first
-	Added. MDM is reading the torrent: it joins the list in a moment.	Added. MDM is reading the torrent: it joins the list in a moment.
 #. text in preview.rs
 #. label in the preview pane: when the download was added to the list
 	Added:	Added:
-#. text in a dialog box; text in the Options window; text in a download's progress window
-#. column title: a paired device's network address
+#. text in a dialog box; text in a download's progress window
 #. column title: the web address (URL)
 	Address	Address
 #. message or event log entry in the main window
 #. {host} = a server name such as "example.com" (keep the braces as they are)
 	Address changed to {host}	Address changed to {host}
-#. text in remote.rs
-#. remote control page (on a phone): label of the box where a download's address or a magnet link is typed
-	Address or magnet link	Address or magnet link
 #. text in the Options window; text in preview.rs; text in a download's Properties window
 #. Options → DNS over HTTPS: label before the server's https:// address
 	Address:	Address:
@@ -350,9 +330,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Algeria	Algeria
-#. text in remote.rs
-#. remote control page (on a phone): tab: every download
-	All	All
 #. message or event log entry in the main window; text in standard windows
 	All files	All files
 #. text in helpers.rs
@@ -595,7 +572,7 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Canada	Canada
-#. text in the Checksum window; button in a dialog box; button in the Find window; button in gallerydlg.rs; button in langpick.rs; button in the Options window; button in a download's progress window; text in remote.rs; button in softgl.rs; button in the Add torrent window; button in traypanel.rs; button in the Download video window
+#. text in the Checksum window; button in a dialog box; button in the Find window; button in gallerydlg.rs; button in langpick.rs; button in the Options window; button in a download's progress window; button in softgl.rs; button in the Add torrent window; button in traypanel.rs; button in the Download video window
 	Cancel	Cancel
 #. text in errors.rs
 	cancelled	cancelled
@@ -626,9 +603,8 @@
 #. text in the Options window
 #. column title: SHA-256 certificate fingerprint
 	Certificate (SHA-256)	Certificate (SHA-256)
-#. text in a dialog box; text in the Options window
+#. text in a dialog box
 #. Certificate warning: the certificate's SHA-256 fingerprint
-#. Options → Remote → Status: the certificate's fingerprint, which the phone's browser shows when it warns about it; {fingerprint} = hex digits
 	Certificate (SHA-256): {fingerprint}	Certificate (SHA-256): {fingerprint}
 #. text in the Options window
 #. Options → DNS over TLS: label before the name the server's certificate shows
@@ -706,9 +682,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	China	China
-#. text in remote.rs
-#. remote control page (on a phone): what the ".torrent file" button does (screen readers)
-	Choose a .torrent file	Choose a .torrent file
 #. message or event log entry in the main window
 #. title of the file dialog of View → Font → Choose a font file
 #. title of the message when the font picked in View → Font can't be used
@@ -755,12 +728,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Cocos (Keeling) Islands	Cocos (Keeling) Islands
-#. text in remote.rs
-#. remote control page (on a phone): label of the pairing code's box (8 digits)
-	Code	Code
-#. text in the Options window
-#. Options → Remote → Pair a device: label before the 8-digit code
-	Code:	Code:
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Colombia	Colombia
@@ -773,7 +740,7 @@
 #. text in the Options window
 #. Options → Download panels → Button size: only the round button (the logo, the arrow, the close mark) over every video
 	Compact	Compact
-#. item in the Categories tree in the download list; value in a column's filter list in the download list; text in the download list (sizes, speeds, status); text in a download's progress window; text in remote.rs
+#. item in the Categories tree in the download list; value in a column's filter list in the download list; text in the download list (sizes, speeds, status); text in a download's progress window
 #. a download's status (state it is in, not a command)
 #. a download's status (state it is in, not a command): finished
 	Complete	Complete
@@ -930,9 +897,6 @@
 #. text in the main window's messages (deleting downloads' files); button in the Options window; text in torrent downloads
 #. verb: delete the item
 	Delete	Delete
-#. text in remote.rs
-#. remote control page (on a phone): checkbox when removing a download: delete its file from the computer too
-	Delete the file too	Delete the file too
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Denmark	Denmark
@@ -942,12 +906,6 @@
 	Description or part of the description	Description or part of the description
 #. text in a download's Properties window
 	Description:	Description:
-#. text in the Options window
-#. column title: a paired phone's or computer's name
-	Device	Device
-#. text in the Options window
-#. Options → Remote → Send to devices: label above the list of devices this MDM sends to
-	Devices this MDM sends to:	Devices this MDM sends to:
 #. text in the Add torrent window
 #. the DHT (finding peers without trackers) is turned off in Torrent settings
 	DHT off	DHT off
@@ -994,8 +952,7 @@
 	Don't start downloading automatically from the following sites:	Don't start downloading automatically from the following sites:
 #. text in the Options window
 	Don't take files smaller than (KB, 0 = any size):	Don't take files smaller than (KB, 0 = any size):
-#. text in the Options window; text in a download's progress window
-#. button: close the window (the device is paired)
+#. text in a download's progress window
 	Done	Done
 #. button in softgl.rs
 	Download	Download
@@ -1064,7 +1021,7 @@
 #. a download's status, whole (the Status cell's tip, Properties, the log, Download complete): it finished, but the checksum its server announced didn't match the file, which is kept. "Check it": the user can verify the file against a checksum they trust (right-click → Verify checksum...)
 #. {algorithm} = a checksum algorithm such as "SHA-256" (keep the braces as they are)
 	Downloaded, but the server's {algorithm} checksum didn't match; the file may still be fine. Check it if it matters	Downloaded, but the server's {algorithm} checksum didn't match; the file may still be fine. Check it if it matters
-#. item in the Categories tree in the download list; value in a column's filter list in the download list; text in remote.rs
+#. item in the Categories tree in the download list; value in a column's filter list in the download list
 #. a download's status (state it is in, not a command)
 	Downloading	Downloading
 #. message or event log entry in the main window
@@ -1200,7 +1157,7 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Eritrea	Eritrea
-#. text in a dialog box; item in the Categories tree in the download list; value in a column's filter list in the download list; text in the download list (sizes, speeds, status); text in a download's progress window; text in remote.rs
+#. text in a dialog box; item in the Categories tree in the download list; value in a column's filter list in the download list; text in the download list (sizes, speeds, status); text in a download's progress window
 #. a download's status (state it is in, not a command)
 #. a download's status (state it is in, not a command): it failed
 	Error	Error
@@ -1219,9 +1176,6 @@
 	Ethiopia	Ethiopia
 #. text in the Options window
 	Event	Event
-#. text in the Options window
-#. Options → Remote → Listen on: the default: each of the computer's private local network addresses (never one the internet reaches)
-	Every local network address	Every local network address
 #. text in the Download video window
 #. choice in Download video's Part: the part is encoded again so it starts and ends exactly at From and To (slower)
 	Exact cut, encoded again	Exact cut, encoded again
@@ -1341,9 +1295,8 @@
 #. text in setup.rs
 #. button of the first start's setup window, on its last step: the setup is done
 	Finish	Finish
-#. message or event log entry in the main window; text in remote.rs
+#. message or event log entry in the main window
 #. adjective: the downloads that are complete
-#. remote control page (on a phone): tab: downloads finished
 	Finished	Finished
 #. text in preview.rs
 #. label in the preview pane: when the download finished
@@ -1385,15 +1338,6 @@
 	For your Windows account only. Another app chosen in "Open with" stays first.	For your Windows account only. Another app chosen in "Open with" stays first.
 #. checkbox in a download's progress window; checkbox in the Scheduler window
 	Force processes to terminate	Force processes to terminate
-#. text in remote.rs
-#. remote control page (on a phone): menu command: unpair this phone or computer from MDM
-	Forget this device	Forget this device
-#. text in remote.rs
-#. remote control page (on a phone): question before unpairing this phone
-	Forget this device? It needs a new code to connect again.	Forget this device? It needs a new code to connect again.
-#. text in the Options window
-#. Options → Remote → Send to devices: label above the list of MDMs found on the local network (not paired yet)
-	Found on this network:	Found on this network:
 #. text in the Scheduler window
 #. Friday, as short as a calendar's column head (two letters in English)
 	Fr	Fr
@@ -1421,10 +1365,6 @@
 	from a magnet link	from a magnet link
 #. message or event log entry in the main window
 	from a page (yt-dlp)	from a page (yt-dlp)
-#. message or event log entry in the main window
-#. where a download came from (its Properties): a phone or computer paired in Options → Remote
-#. where a download came from (its Properties): a file a paired phone or computer handed over
-	from a paired device	from a paired device
 #. message or event log entry in the main window
 #. where a download came from, in its log: a playlist or channel, by yt-dlp
 	from a playlist (yt-dlp)	from a playlist (yt-dlp)
@@ -1684,34 +1624,17 @@
 #. text in a dialog box
 #. Certificate warning: the certificate's issuer (CA or signer)
 	Issuer: {issuer}	Issuer: {issuer}
-#. text in the Options window
-	It could not be paired.	It could not be paired.
-#. text in the Options window
-#. Options → Remote → Status: it could not start; {error} = the system's reason
-#. {error} = an error message (keep the braces as they are)
-	It could not start: {error}	It could not start: {error}
-#. message or event log entry in the main window
-	it does not answer. Check that MDM runs there, on the same network.	it does not answer. Check that MDM runs there, on the same network.
 #. text in archtest.rs
-#. why an archive wasn't tested (after "Couldn't test {name}: ")
 	it is damaged, or not the archive its name says	it is damaged, or not the archive its name says
 #. text in archtest.rs
 #. why an archive wasn't tested (after "Couldn't test {name}: ")
 	it is not an archive MDM tests	it is not an archive MDM tests
-#. message or event log entry in the main window
-#. Send to device: why it was not sent: the address isn't on the local network
-	it is not on the local network.	it is not on the local network.
 #. text in archtest.rs
 #. why an archive wasn't tested (after "Couldn't test {name}: ")
 	it needs a password	it needs a password
-#. text in the Options window
-	It shows no code now. Click Pair a device there first.	It shows no code now. Click Pair a device there first.
 #. text in the Add torrent window
 #. Torrent settings, under "Find peers on the local network"
 	It tells the computers on your network which torrents you have.	It tells the computers on your network which torrents you have.
-#. message or event log entry in the main window
-#. Send to device: why it was not sent: the device unpaired this computer
-	it unpaired this computer. Pair it again to send to it.	it unpaired this computer. Pair it again to send to it.
 #. text in archtest.rs
 #. why an archive wasn't tested (after "Couldn't test {name}: ")
 	it was stopped	it was stopped
@@ -1722,11 +1645,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Italy	Italy
-#. message or event log entry in the main window
-	its certificate changed since it was paired. Pair it again if you trust it.	its certificate changed since it was paired. Pair it again if you trust it.
-#. text in the Options window
-#. Options → Remote → Send to devices: the device's certificate is not the one expected
-	Its certificate is not the one expected. Pair it again from its own code.	Its certificate is not the one expected. Pair it again from its own code.
 #. text in errors.rs
 #. {error} = an error message (keep the braces as they are)
 	its files could not be written: {error}	its files could not be written: {error}
@@ -1816,9 +1734,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Laos	Laos
-#. text in the Options window
-#. column title: when the device last reached MDM
-	Last seen	Last seen
 #. text in a download's Properties window
 #. {last} = the date and time of the last attempt to download
 	Last try  {last}	Last try  {last}
@@ -1836,9 +1751,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Lesotho	Lesotho
-#. checkbox in the Options window
-#. Options → Remote check box (off by default)
-	Let phones and computers on the local network control MDM	Let phones and computers on the local network control MDM
 #. text in helpers.rs
 #. Video helpers: what the JavaScript runtime is for, after its name (yt-dlp is a program's name)
 	lets yt-dlp list all of YouTube's qualities	lets yt-dlp list all of YouTube's qualities
@@ -1875,9 +1787,6 @@
 #. text in playlistdlg.rs
 #. button in Download video: go on listing a playlist from where it stopped
 	List the rest	List the rest
-#. text in the Options window
-#. Options → Remote: label before the choice of the address MDM listens on
-	Listen on:	Listen on:
 #. text in playlistdlg.rs
 #. in Download video, yt-dlp stopped part-way through a playlist; {n} = how many were listed, {error} = why
 #. {n} = a number; {error} = an error message (keep the braces as they are)
@@ -2018,28 +1927,9 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Mayotte	Mayotte
-#. text in the Options window
-#. Options → Remote → Pair a device: the remote control isn't listening (no network, port taken): the Remote page says why
-	MDM can't be reached on the network now: Options → Remote says why.	MDM can't be reached on the network now: Options → Remote says why.
-#. text in remote.rs
-#. remote control page (on a phone): the address typed isn't one MDM downloads (not http, https, ftp or magnet)
-	MDM cannot download this address.	MDM cannot download this address.
-#. text in remote.rs
-#. remote control page (on a phone): adding a download failed
-	MDM could not add it.	MDM could not add it.
-#. text in remote.rs
-#. remote control page (on a phone): an action failed
-	MDM could not do it.	MDM could not do it.
 #. text in torrent downloads
 #. question before starting/resuming a torrent that would modify files MDM did not create; Yes authorizes writes, No leaves files unchanged
 	MDM didn't create these files. Starting the torrent can resize them and replace their contents, including unticked files that share pieces. Use them for this torrent?	MDM didn't create these files. Starting the torrent can resize them and replace their contents, including unticked files that share pieces. Use them for this torrent?
-#. text in remote.rs
-#. remote control page (on a phone): MDM can't be reached while pairing
-	MDM does not answer. Check that it is running and on the same network.	MDM does not answer. Check that it is running and on the same network.
-#. text in remote.rs
-#. remote control page (on a phone): MDM can't be reached now; the page keeps trying by itself
-#. the trailing ... means it is still going on: keep it
-	MDM does not answer. Trying again...	MDM does not answer. Trying again...
 #. text in helpers.rs
 #. Video helpers: MDM can't download this helper on this Windows (ffmpeg on 32-bit Windows); "Use another program" is the button below
 	MDM has no copy for this system: install it, or use another program	MDM has no copy for this system: install it, or use another program
@@ -2048,9 +1938,6 @@
 	MDM has no copy for this system: install Node.js or Deno, or use another program	MDM has no copy for this system: install Node.js or Deno, or use another program
 #. text in softgl.rs
 	MDM has no data folder	MDM has no data folder
-#. text in remote.rs
-#. remote control page (on a phone): no pairing code is shown in MDM; "Pair a device" is MDM's button
-	MDM shows no code now. Click Pair a device there first.	MDM shows no code now. Click Pair a device there first.
 #. text in errors.rs
 #. error installing ffmpeg: the list of builds MDM accepts couldn't be read; {detail} = the technical detail, in English
 	MDM's list of checked ffmpeg builds can't be read ({detail})	MDM's list of checked ffmpeg builds can't be read ({detail})
@@ -2189,9 +2076,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Montserrat	Montserrat
-#. text in remote.rs
-#. remote control page (on a phone): its menu's button
-	More	More
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Morocco	Morocco
@@ -2287,9 +2171,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	New Caledonia	New Caledonia
-#. button in the Options window
-#. Options → Remote → Pair a device: button: show a new code
-	New code	New code
 #. text in the Options window
 	New exception	New exception
 #. text in the Options window
@@ -2341,9 +2222,6 @@
 #. message or event log entry in the main window
 #. title in the empty download list (this category or queue has no downloads)
 	No downloads here	No downloads here
-#. text in remote.rs
-#. remote control page (on a phone): the list shown is empty
-	No downloads here.	No downloads here.
 #. message or event log entry in the main window
 #. title in the empty download list, when the column filters hide every download
 	No downloads match the filters	No downloads match the filters
@@ -2366,9 +2244,6 @@
 	No language matches the search	No language matches the search
 #. text in langpick.rs
 	No language matches.	No language matches.
-#. text in the Options window
-#. Options → Remote → Status: on, but the computer has no local network address now
-	No local network now: it starts when the computer joins one.	No local network now: it starts when the computer joins one.
 #. message or event log entry in the main window
 #. a video's or gallery's log: MDM looked for a newer yt-dlp (or gallery-dl) and the one it has is the newest; {name} = its name
 #. {name} = a file name (keep the braces as they are)
@@ -2461,9 +2336,6 @@
 	Note: Internet servers may break connection when the speed is too limited! Thus it's not\nrecommended to use Speed Limiter to download from servers that do not support\n"resume" feature.	Note: Internet servers may break connection when the speed is too limited! Thus it's not\nrecommended to use Speed Limiter to download from servers that do not support\n"resume" feature.
 #. text in the Options window
 	Note: These settings don't relate to queue processing	Note: These settings don't relate to queue processing
-#. text in the Options window
-#. Options → Remote → Send to devices: nothing answered at the address
-	Nothing answers there. Check that its remote control is on, on the same network.	Nothing answers there. Check that its remote control is on, on the same network.
 #. message or event log entry in the main window
 	Nothing to download in {item}: drop links or a .torrent file.	Nothing to download in {item}: drop links or a .torrent file.
 #. text in the Scheduler window
@@ -2482,9 +2354,6 @@
 #. text in the Add torrent window
 	Off: a finished torrent stops, like any download.	Off: a finished torrent stops, like any download.
 #. text in the Options window
-#. Options → Remote → Status: the remote control is off
-	Off: nothing on the network can reach MDM.	Off: nothing on the network can reach MDM.
-#. text in the Options window
 	Offer to download links copied to the clipboard	Offer to download links copied to the clipboard
 #. text in the Checksum window; button in a dialog box; button in langpick.rs; button in the Options window; button in a download's Properties window; button in softgl.rs; button in the Add torrent window
 	OK	OK
@@ -2499,18 +2368,9 @@
 #. text in the Scheduler window
 #. the Scheduler, under "Wake the computer to run this queue" (macOS): scheduling a wake needs an administrator's password
 	On macOS, only an administrator can schedule a wake	On macOS, only an administrator can schedule a wake
-#. text in remote.rs
-#. remote control page (on a phone): how to pair; "Options", "Remote" and "Pair a device" are MDM's dialog, tab and button
-	On the computer, open Options, then Remote, and click Pair a device. Enter the code it shows.	On the computer, open Options, then Remote, and click Pair a device. Enter the code it shows.
-#. text in the Options window
-#. Options → Remote → Pair a device: how to pair
-	On the phone, scan this code with the camera, or open the address and enter the code.	On the phone, scan this code with the camera, or open the address and enter the code.
 #. text in the Options window
 #. Options → Sites → Cookies for video sites, a Chrome-like browser chosen on Windows
 	On Windows, Chrome, Edge and Brave may lock their cookies. Firefox works.	On Windows, Chrome, Edge and Brave may lock their cookies. Firefox works.
-#. text in the Options window
-#. Options → Remote → Status: on; the address follows in a box below
-	On. On the phone, open this address:	On. On the phone, open this address:
 #. text in the Scheduler window; option (radio button) in the Scheduler window
 	Once at	Once at
 #. text in extension.rs
@@ -2529,9 +2389,6 @@
 #. tooltip (why a control is greyed) in the Download video window
 #. why "Put them into the video" is greyed: the chosen file type can't hold subtitles
 	Only MP4 and MKV videos can hold subtitles	Only MP4 and MKV videos can hold subtitles
-#. text in the Options window
-#. Options → Remote, at the bottom of the page
-	Only paired devices see or change anything. The first time, the phone's browser warns about MDM's own certificate: its fingerprint is the one above.	Only paired devices see or change anything. The first time, the phone's browser warns about MDM's own certificate: its fingerprint is the one above.
 #. text in playlistdlg.rs
 #. in Download video, a list longer than MDM lists: only its first {n} videos are shown
 #. {n} = a number (keep the braces as they are)
@@ -2591,30 +2448,6 @@
 	Own trackers...	Own trackers...
 #. text in gallerydlg.rs; text in the Download video window
 	Page address	Page address
-#. button in the Options window; text in remote.rs
-#. button: pair with the device whose address and code are typed
-#. remote control page (on a phone): button: pair this phone with MDM
-	Pair	Pair
-#. window title in the Options window
-#. window title: Options → Remote → Pair a device...
-	Pair a device	Pair a device
-#. button in the Options window
-#. Options → Remote button: shows a code (and a QR code) that pairs a phone
-#. the trailing ... means it opens a window: keep it
-	Pair a device...	Pair a device...
-#. text in remote.rs
-#. remote control page (on a phone): title of the pairing screen
-	Pair with Mister Download Manager	Pair with Mister Download Manager
-#. text in the Options window
-#. column title: when the device was paired
-	Paired	Paired
-#. text in the Options window
-#. Options → Remote: label above the list of paired phones and computers
-	Paired devices:	Paired devices:
-#. text in the Options window
-#. Options → Remote → Send to devices: pairing is going on
-#. the trailing ... means it is still going on: keep it
-	Pairing...	Pairing...
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Pakistan	Pakistan
@@ -2644,9 +2477,8 @@
 #. text in the Checksum window
 #. why Verify / OK is greyed in Verify checksum
 	Paste the checksum the download's page gives	Paste the checksum the download's page gives
-#. text in a download's progress window; text in remote.rs
+#. text in a download's progress window
 #. verb: pause the download
-#. remote control page (on a phone): button: pause a download
 	Pause	Pause
 #. text in the download list (sizes, speeds, status)
 #. tooltip of the greyed Move button in File Properties
@@ -2687,11 +2519,7 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Poland	Poland
-#. text in the Options window
-#. Options → Remote → Status: another program uses the port; {port} = its number
-	Port {port} is used by another program: choose another.	Port {port} is used by another program: choose another.
-#. text in the Options window; text in the Add torrent window
-#. Options → Remote: label before the port number box
+#. text in the Add torrent window
 #. Torrent settings: the port to listen on (empty: any)
 	Port:	Port:
 #. text in countries.rs
@@ -2737,9 +2565,6 @@
 	Queue processing started	Queue processing started
 #. text in the Options window
 	Queue processing stopped/finished	Queue processing stopped/finished
-#. text in remote.rs
-#. remote control page (on a phone): a download's state: added, waiting to start
-	Queued	Queued
 #. item in the Categories tree in the main window; text in the Scheduler window
 #. plural noun: the download queues
 	Queues	Queues
@@ -2770,9 +2595,6 @@
 #. text in a download's progress window
 #. column title: how much came from the peer
 	Received	Received
-#. message or event log entry in the main window
-#. a download's event log: its file was handed over by a paired phone or computer; {device} = its name
-	Received from {device}	Received from {device}
 #. text in a download's progress window
 #. the trailing ... means it is still going on: keep it
 	Receiving data...	Receiving data...
@@ -2802,21 +2624,10 @@
 	Remember Speed Limiter settings for this file	Remember Speed Limiter settings for this file
 #. text in a dialog box
 	Remember this path	Remember this path
-#. text in the Options window
-#. tab title: control MDM from a phone or another computer on the local network
-	Remote	Remote
-#. text in the Options window
-#. Options page title: control MDM from a phone or another computer on the local network
-	Remote control	Remote control
-#. button in the Options window; text in remote.rs
-#. remote control page (on a phone): button: remove a download from the list
+#. button in the Options window
 	Remove	Remove
 #. text in the Scheduler window
 	Remove from the queue	Remove from the queue
-#. text in remote.rs
-#. remote control page (on a phone): question before removing a download; {name} its file name
-#. {name} = a file name (keep the braces as they are)
-	Remove {name} from the list?	Remove {name} from the list?
 #. text in a download's progress window; text in torrent_rename.rs
 #. noun: label before the deferred new file or folder name in the progress window
 #. noun: label before the new file or folder name in Add torrent
@@ -2956,26 +2767,9 @@
 #. the files chosen: {files} = "3 files", {size} = their total size
 #. {size} = a file size such as "4.2 MB" (keep the braces as they are)
 	Selected: {files}, {size}	Selected: {files}, {size}
-#. text in the Options window
-#. Options → Remote → Send to devices: what the window does; "Remote" and "Pair a device" are MDM's page and button on the other device
-	Send downloads to a phone or another computer with MDM on this network. On it, turn on Remote and click Pair a device, then type its code here.	Send downloads to a phone or another computer with MDM on this network. On it, turn on Remote and click Pair a device, then type its code here.
 #. text in crashui.rs
 #. crash report window button: open GitHub's crash report form filled in
 	Send on GitHub	Send on GitHub
-#. text in a dialog box; text in the Download video window
-#. Download File Info's button: a menu of the paired phones and computers to send this download to
-#. Download video's button: a menu of the paired phones and computers to send the video to (it is downloaded here first, then its file is sent)
-	Send to	Send to
-#. message or event log entry in the main window
-#. title of the message saying what Send to device did
-	Send to device	Send to device
-#. window title in the Options window
-#. window title: Options → Remote → Send to devices...
-	Send to devices	Send to devices
-#. button in the Options window
-#. Options → Remote button: opens the window that pairs MDM with a phone or another computer it sends downloads to
-#. the trailing ... means it opens a window: keep it
-	Send to devices...	Send to devices...
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Senegal	Senegal
@@ -3244,9 +3038,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Sri Lanka	Sri Lanka
-#. text in remote.rs
-#. remote control page (on a phone): button: start a download or a queue
-	Start	Start
 #. button in a dialog box
 	Start Download	Start Download
 #. text in the Scheduler window; checkbox in the Scheduler window
@@ -3257,9 +3048,6 @@
 	Start downloading immediately while displaying "Download File Info" dialog	Start downloading immediately while displaying "Download File Info" dialog
 #. text in the tray icon's menu
 	Start main download queue	Start main download queue
-#. text in remote.rs
-#. remote control page (on a phone): "When" choice: start the download at once
-	Start now	Start now
 #. text in a download's progress window
 	Start positions and download progress by connections	Start positions and download progress by connections
 #. message or event log entry in the main window
@@ -3288,7 +3076,7 @@
 #. text in the Download video window
 #. tooltip of "Exact cut, encoded again" in Download video: what it does
 	Starts and ends exactly at From and To: ffmpeg encodes the part again, which takes longer	Starts and ends exactly at From and To: ffmpeg encodes the part again, which takes longer
-#. group box title in the Options window; text in a download's progress window; text in the Scheduler window
+#. text in a download's progress window; text in the Scheduler window
 #. noun: label before the download's state
 #. column title: the download's state
 	Status	Status
@@ -3302,8 +3090,7 @@
 #. text in preview.rs
 #. the preview pane: a finished download's file is still where it was saved
 	Still there	Still there
-#. text in remote.rs; text in the Add torrent window
-#. remote control page (on a phone): button: stop a queue
+#. text in the Add torrent window
 	Stop	Stop
 #. text in a download's progress window
 #. button in the progress window of a download that never ends by itself (an internet radio, a camera feed: no size, can't be resumed): stop it and keep what has arrived as the finished file
@@ -3330,7 +3117,7 @@
 #. message or event log entry in the main window
 #. {queue} = a queue name such as "Main queue" (keep the braces as they are)
 	Stop {queue}	Stop {queue}
-#. value in a column's filter list in the download list; text in the download list (sizes, speeds, status); text in remote.rs
+#. value in a column's filter list in the download list; text in the download list (sizes, speeds, status)
 #. a download's status (state it is in, not a command)
 #. a download's status (state it is in, not a command): stopped by the user
 	Stopped	Stopped
@@ -3463,12 +3250,6 @@
 #. text in extension.rs
 #. under "An older registry entry is in the way" (Test browser integration, Windows): the entry is in the part of the registry 32-bit programs use, which the browsers read before the right entry; it leads to another copy of MDM or to one that was deleted; then what the Set it up button does about it
 	The browsers read it before the right one, and it leads to another copy of Mister Download Manager or to one that is gone. Set it up gives your account an entry of its own, which the browsers read first.	The browsers read it before the right one, and it leads to another copy of Mister Download Manager or to one that is gone. Set it up gives your account an entry of its own, which the browsers read first.
-#. text in the Options window
-#. Options → Remote → Status: the settings were changed; they apply on OK
-	The changes apply when you click OK.	The changes apply when you click OK.
-#. message or event log entry in the main window
-#. Send to device: why it was not sent: the pairing code was refused
-	the code was refused.	the code was refused.
 #. message or event log entry in the main window
 #. in the empty download list, under its title
 	The column filters hide every download in this view.	The column filters hide every download in this view.
@@ -3546,9 +3327,6 @@
 	the drive or network share is no longer available	the drive or network share is no longer available
 #. text in extension.rs
 	The extension is already in this app. Apple hasn't notarized this build, so Safari needs these steps to allow it.	The extension is already in this app. Apple hasn't notarized this build, so Safari needs these steps to allow it.
-#. message or event log entry in the main window
-#. Send to device: why it was not sent: the file arrived damaged (its checksum differs)
-	the file arrived damaged. Send it again.	the file arrived damaged. Send it again.
 #. text in errors.rs
 	the file changed on the server	the file changed on the server
 #. message or event log entry in the main window
@@ -3766,9 +3544,6 @@
 #. message or event log entry in the main window
 #. the kind of file View → Theme → Add a theme file lists: MDM's themes (TOML, JSON), Base16 schemes (YAML) and pywal's colors.json
 	Themes and colour schemes	Themes and colour schemes
-#. message or event log entry in the main window
-#. Send to device: why it was not sent: not enough free space on the device
-	there is not enough free space on it.	there is not enough free space on it.
 #. text in relocate.rs
 #. why a download's file could not be moved to another drive (after "The file could not be moved: "); {needed} and {free} are sizes ("1.2 GB")
 	there isn't enough free space there ({needed} needed, {free} free)	there isn't enough free space there ({needed} needed, {free} free)
@@ -3786,9 +3561,6 @@
 	This category or queue holds no downloads yet.	This category or queue holds no downloads yet.
 #. text in a download's progress window
 	This character is not allowed in a file name	This character is not allowed in a file name
-#. text in the Options window
-#. Options → Remote → Pair a device: the code ran out (10 minutes, or 5 wrong tries)
-	This code can't be used any more.	This code can't be used any more.
 #. text in whereis.rs
 	this computer	this computer
 #. text in win32.rs
@@ -3800,18 +3572,12 @@
 #. text in the Scheduler window
 #. the Scheduler, under "Wake the computer to run this queue" (Linux): the computer has no clock chip with a wake alarm that Linux shows
 	This computer has no wake alarm that programs can set	This computer has no wake alarm that programs can set
-#. text in the Options window
-#. Options → Remote → Listen on: only programs on this computer can connect (127.0.0.1)
-	This computer only (127.0.0.1)	This computer only (127.0.0.1)
 #. text in extension.rs
 #. a check of Test browser integration: MDM was started from inside a zip (or from the temporary folder), which is deleted after it quits, so it can't be connected to the browsers
 	This copy runs from a temporary folder that will be deleted	This copy runs from a temporary folder that will be deleted
 #. text in the Scheduler window
 #. tooltip on the Scheduler's date when it is in the past
 	This date has passed: the queue will not start	This date has passed: the queue will not start
-#. text in remote.rs
-#. remote control page (on a phone): label of the box naming this phone (shown in MDM's list of paired devices)
-	This device's name	This device's name
 #. message or event log entry in the main window
 #. the message when a file picked in View → Font isn't a TrueType or OpenType font MDM can read
 	This file can't be used as a font.	This file can't be used as a font.
@@ -3819,9 +3585,6 @@
 #. {error} is why, in English (a file that isn't a theme or a colour scheme, a colour missing)
 #. {error} = an error message (keep the braces as they are)
 	This file can't be used as a theme: {error}	This file can't be used as a theme: {error}
-#. text in remote.rs
-#. remote control page (on a phone): the file chosen is too large for a .torrent file
-	This file is too large to be a torrent.	This file is too large to be a torrent.
 #. text in a dialog box
 	This folder does not exist:	This folder does not exist:
 #. message or event log entry in the main window
@@ -3838,9 +3601,6 @@
 	this is a Google Drive folder, not a file	this is a Google Drive folder, not a file
 #. text in errors.rs
 	this is not a magnet link or a .torrent file	this is not a magnet link or a .torrent file
-#. text in remote.rs
-#. remote control page (on a phone): the file chosen isn't a .torrent file
-	This is not a torrent file.	This is not a torrent file.
 #. text in extension.rs
 #. a check of Test browser integration: a portable copy can't be connected
 	This is the installed copy, not a portable one	This is the installed copy, not a portable one
@@ -3888,10 +3648,6 @@
 #. message or event log entry in the main window; text in the download list (sizes, speeds, status)
 #. shown when Move or Rename is refused: a torrent saved straight in Save to shares that folder with other files
 	This torrent shares its destination folder	This torrent shares its destination folder
-#. text in edition.rs
-#. why the Google Play version of MDM doesn't download an address; {site} = the site ("youtube.com")
-#. {site} = a web site's name such as "example.com" (keep the braces as they are)
-	This version of Mister Download Manager, from Google Play, doesn't download from {site}.	This version of Mister Download Manager, from Google Play, doesn't download from {site}.
 #. text in errors.rs
 	this version's helpers come with the app and are updated with it	this version's helpers come with the app and are updated with it
 #. text in the Download video window
@@ -4025,9 +3781,6 @@
 #. text in extension.rs
 #. the headline of the window that shows how to turn on the Safari extension
 	Turn on the extension in Safari	Turn on the extension in Safari
-#. tooltip (why a control is greyed) in the Options window
-#. why Options → Remote → Pair a device... is greyed
-	Turn on the remote control first.	Turn on the remote control first.
 #. text in the Add torrent window
 #. Torrent settings, under the public tracker list's address: turning the switch off doesn't take away the trackers it added to torrents
 	Turned off, the trackers already added stay.	Turned off, the trackers already added stay.
@@ -4039,8 +3792,6 @@
 #. text in the Options window
 #. Site rule: OK with no site, or one with a space in it
 	Type a site, such as example.com or *.example.com	Type a site, such as example.com or *.example.com
-#. text in the Options window
-	Type an address of the local network, such as 192.168.1.20.	Type an address of the local network, such as 192.168.1.20.
 #. text in the settings
 #. Options → DNS: no server address was typed
 	Type at least one server address.	Type at least one server address.
@@ -4067,9 +3818,8 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Ukraine	Ukraine
-#. message or event log entry in the main window; text in remote.rs
+#. message or event log entry in the main window
 #. adjective: the downloads that are not complete yet
-#. remote control page (on a phone): tab: downloads not finished yet
 	Unfinished	Unfinished
 #. text in countries.rs
 #. a country's name (where a download's server is)
@@ -4239,17 +3989,9 @@
 #. why an archive wasn't tested (after "Couldn't test {name}: "); {n} is the volume's number
 #. {n} = a number (keep the braces as they are)
 	volume {n} of it is missing	volume {n} of it is missing
-#. text in the Options window; text in remote.rs
-#. Options → Remote → Send to devices: codes were tried too fast
-#. remote control page (on a phone): codes were tried too fast
-	Wait a moment, then try again.	Wait a moment, then try again.
 #. tooltip (why a control is greyed) in the Download video window
 #. why Download Now is greyed: a playlist's videos are still being listed
 	Wait for the list, or stop listing	Wait for the list, or stop listing
-#. text in remote.rs
-#. remote control page (on a phone): "When" choice: the download waits in a queue; {queue} its name
-#. {queue} = a queue name such as "Main queue" (keep the braces as they are)
-	Wait in {queue}	Wait in {queue}
 #. value in a column's filter list in the download list; text in the download list (sizes, speeds, status); text in a download's progress window
 #. a download's status (state it is in, not a command)
 #. a download's status (state it is in, not a command): waiting in a queue for its turn
@@ -4258,10 +4000,6 @@
 #. message or event log entry in the main window
 #. event log: after Refresh download address, the download waits for the browser's next download of the same file, whose address it takes
 	Waiting for a new address from the browser	Waiting for a new address from the browser
-#. text in the Options window
-#. Options → Remote → Pair a device: how long the code stays valid; {time} = minutes:seconds ("9:58")
-#. {time} = a time of day (keep the braces as they are)
-	Waiting for the device. The code works for {time}.	Waiting for the device. The code works for {time}.
 #. message or event log entry in the main window
 	Waiting: the download limit is reached (Scheduler)	Waiting: the download limit is reached (Scheduler)
 #. text in the Scheduler window
@@ -4290,9 +4028,6 @@
 #. text in crashui.rs
 #. crash report window: label of the box where the user describes what they did
 	What were you doing when it happened? (optional)	What were you doing when it happened? (optional)
-#. text in remote.rs
-#. remote control page (on a phone): label of the choice: start the new download now, or let it wait in a queue
-	When	When
 #. text in the Options window
 	When it is off, downloads go on in the main window's list. Double-click one there to see its progress.	When it is off, downloads go on in the main window's list. Double-click one there to see its progress.
 #. text in the Scheduler window
@@ -4317,14 +4052,6 @@
 	with Add URL	with Add URL
 #. group box title in the Options window
 	Write dates and times	Write dates and times
-#. text in remote.rs
-#. remote control page (on a phone): pairing failed and the code is void now
-	Wrong code. Show a new code in MDM and try again.	Wrong code. Show a new code in MDM and try again.
-#. text in the Options window; text in remote.rs
-#. Options → Remote → Send to devices: the code typed is wrong; {n} = how many more codes may be tried
-#. remote control page (on a phone): pairing failed; {n} = how many more codes may be tried
-#. {n} = a number (keep the braces as they are)
-	Wrong code. Tries left: {n}	Wrong code. Tries left: {n}
 #. text in the Options window
 #. Allowed certificates table: short reason label
 	Wrong name	Wrong name
@@ -4419,8 +4146,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Zimbabwe	Zimbabwe
-#. text in the Options window
-	{adapter} (not connected)	{adapter} (not connected)
 #. text in the Checksum window
 #. {algorithm} = a checksum algorithm such as "SHA-256" (keep the braces as they are)
 	{algorithm} checksum	{algorithm} checksum
@@ -4447,14 +4172,7 @@
 #. {count} = "2 downloading"; {speed} = all of them together, like "1.25 MB/sec"
 #. {count} = a number (keep the braces as they are)
 	{count}, {speed}	{count}, {speed}
-#. text in the Options window
-#. Options → Remote → Pair a device: done; {device} = the name it was given
-	{device} is paired. It can control MDM now.	{device} is paired. It can control MDM now.
-#. text in the Options window
-#. Options → Remote → Send to devices: paired; {device} = its name
-	{device} is paired. Right-click a download, then Send to.	{device} is paired. Right-click a download, then Send to.
-#. text in remote.rs; text in traypanel.rs
-#. remote control page (on a phone): progress; {done} and {size} are sizes ("1.2 MB of 7.5 MB")
+#. text in traypanel.rs
 #. {size} = a file size such as "4.2 MB" (keep the braces as they are)
 	{done} of {size}	{done} of {size}
 #. text in preview.rs
@@ -4565,14 +4283,6 @@
 #. {name} = yt-dlp, ffmpeg or Node.js; {error} = why
 #. {name} = a file name; {error} = an error message (keep the braces as they are)
 	{name} could not be downloaded: {error}	{name} could not be downloaded: {error}
-#. message or event log entry in the main window
-#. Send to device: a download could not be sent; {name} = its file name or address, {device} = the paired device's name, {why} = the reason
-#. {name} = a file name (keep the braces as they are)
-	{name} could not be sent to {device}: {why}	{name} could not be sent to {device}: {why}
-#. message or event log entry in the main window
-#. Send to device: the download failed here, so its file can't be sent; {name} = its file name
-#. {name} = a file name (keep the braces as they are)
-	{name} failed here, so it was not sent.	{name} failed here, so it was not sent.
 #. text in errors.rs
 #. error: a helper (yt-dlp, ffmpeg, gallery-dl, Node.js) is being downloaded already, by MDM's automatic update or another copy of MDM; {name} = its name
 #. {name} = a file name (keep the braces as they are)
@@ -4589,10 +4299,6 @@
 #. Options → DNS: this service can't be asked this way; {how} is e.g. "plain DNS"
 #. {name} = a file name (keep the braces as they are)
 	{name} isn't offered as {how}.	{name} isn't offered as {how}.
-#. message or event log entry in the main window
-#. Send to device: a download was sent; {name} = its file name or address, {device} = the paired phone's or computer's name
-#. {name} = a file name (keep the braces as they are)
-	{name} was sent to {device}.	{name} was sent to {device}.
 #. message or event log entry in the main window
 #. a video's or gallery's log: a newer yt-dlp (or gallery-dl) is in, and the download starts again with it; {name} = yt-dlp or gallery-dl, {version} = the new version
 #. {name} = a file name; {version} = a version number (keep the braces as they are)
@@ -4649,10 +4355,6 @@
 #. text in a download's Properties window
 #. {size} = a file size such as "4.2 MB"; {bytes} = a number of bytes (keep the braces as they are)
 	{size} ({bytes} Bytes)	{size} ({bytes} Bytes)
-#. text in remote.rs
-#. remote control page (on a phone): free disk space on the computer; {size} e.g. "120 GB"
-#. {size} = a file size such as "4.2 MB" (keep the braces as they are)
-	{size} free	{size} free
 #. text in a dialog box
 #. under "12 downloads finished": {size} the finished files' size together, like "1.25 GB"
 #. {size} = a file size such as "4.2 MB" (keep the braces as they are)
@@ -5703,10 +5405,6 @@ menu	OpenGL's first frame didn't show within 10 seconds	OpenGL's first frame did
 #. View → Draw with: a greyed note; why MDM no longer draws with OpenGL: MDM crashed or was closed while starting with it
 menu	OpenGL's last start ended before its first frame	OpenGL's last start ended before its first frame
 #. menu command in the main window
-#. right-click → Send to: opens the window that pairs MDM with a phone or another computer to send downloads to
-#. the trailing ... means it opens a window: keep it
-menu	Pair a device...	Pair a device...
-#. menu command in the main window
 #. verb: plays a file that is still downloading (it then downloads in order)
 menu	Preview	Preview
 #. menu command in the main window
@@ -5759,9 +5457,6 @@ menu	Schedule	Schedule
 #. menu command in the main window; menu command in standard windows
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	Select &all	Select &all
-#. menu command in the main window
-#. right-click menu: the submenu of the paired MDMs (a phone, another computer) a download can be sent to
-menu	Send to	Send to
 #. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	Show &drop target	Show &drop target

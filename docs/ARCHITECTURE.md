@@ -9,7 +9,6 @@ How Mister Download Manager's pieces fit together.
 | `crates/engine` | `mdm-engine` | Downloads one file over HTTP(S) or FTP(S): probe, segment planner, connection workers, resume state, per-host limits, speed limiter, checksums, proxy scripts |
 | `crates/app` | `mdm-app` | The desktop app (`misterdownloadmanager.exe`, egui): list, categories, queues, scheduler, dialogs, tray, settings |
 | `crates/cli` | `mdm-cli` | Headless downloads with progress (`get`, `resume`), videos, torrents and the automation API's commands: a library the app's program runs (`misterdownloadmanager --cli …`), and `misterdownloadmanager-cli`, a small launcher that starts it with the same arguments, terminal and exit code |
-| `crates/remote` | `mdm-remote` | The remote control (#141): the HTTPS server a paired phone or computer on the local network uses (its page, pairing codes, device tokens, the self-signed certificate); every request becomes an automation API command the app answers |
 | `crates/nmhost` | `mdm-nmhost` | The browser's native messaging host: takes captured downloads from the extension and hands them to the app |
 | `crates/ipc` | `mdm-ipc` | The single-instance channel (a token-protected local socket), the data folder, the capture rules shared by the app and the host, and the site rules (#1778: a User-Agent, headers, connections, the browser-like connection and, #1960, a proxy by site pattern) shared by the app and the command line |
 | `crates/cnl` | `mdm-cnl` | Click'n'Load 2 (#37): the listener on 127.0.0.1:9666 that reads a link site's posts into packages for Link grabber, with limits on what it takes |
@@ -22,7 +21,7 @@ How Mister Download Manager's pieces fit together.
 | `extension/` | — | The Chromium (MV3) and Firefox extension |
 | `docs/` | — | This file and the automation API's schema |
 
-Dependencies point inward: `app`, `cli`, `nmhost` and `remote` use `engine` and `ipc`; the engine knows
+Dependencies point inward: `app`, `cli` and `nmhost` use `engine` and `ipc`; the engine knows
 nothing of the UI. The app sees the engine only through its events (progress, segment table
 snapshots, finished, failed).
 
@@ -236,8 +235,7 @@ whole within 512 KB. The popup's buttons send `{"downloadAct": …}` (`mdm_ipc::
 app opens the file or its folder, puts the file on the clipboard or opens the share sheet
 (`fileclip.rs`, each system's own calls in `win32.rs` and `unix.rs`). Neither question starts the
 app. The toolbar button's count of running downloads comes from the same answers, watched while
-any runs. With downloads sent to another MDM, the list is its remote control's (`api/list`), cut
-to the same view in `background.js`.
+any runs.
 
 The host serves only MDM's own extension. Its IDs are in one place, `mdm_ipc::extension`
 (`crates/ipc/src/extension.rs`): the unpacked copy's (`UNPACKED_ID`, from the manifest's public
@@ -246,22 +244,6 @@ manifest's key out of the store's copy), the Firefox add-on's (`FIREFOX_ID`) and
 addons.mozilla.org page; the Edge and Opera stores' are placeholders, never served, until the
 extension is listed there. The host writes each browser's manifest with those IDs, and the app
 offers the store's copy (Add to Chrome, Add to Firefox) before the unpacked one.
-
-## Remote control
-
-```
-phone ──HTTPS (paired token)──► mdm-remote ──ipc::Sink──► app (answer, remote_add)
-```
-
-`--headless` (`headless.rs`, #157) runs the same `App` without eframe: a loop calls its
-`tick` (what `logic` runs at every frame) on a bare `egui::Context`, woken by the command
-channel, and never its `ui`; commands are added as the remote control adds them (no window).
-
-The server runs on the app's Tokio runtime, one listener per local network address. Each request
-is checked (`Host`, `Origin`, token), turned into an `mdm_ipc::Command` marked `remote` (a field
-no request line can set) and handed to the app through the same channel as the command line's;
-the app answers it on its next frame, as it answers the automation API. Its page is built in
-(`crates/remote/web`) and its texts come from the app's catalogs (`remote.rs`).
 
 ## Translations
 

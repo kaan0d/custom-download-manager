@@ -816,7 +816,9 @@ fn reason(e: &Error) -> String {
             &[("n", &crate::i18n::integer(u64::from(*n)))],
         ),
         // i18n: why an archive wasn't tested (after "Couldn't test {name}: ")
-        Error::Damaged(_) => crate::i18n::t("it is damaged, or not the archive its name says").to_owned(),
+        Error::Damaged(_) => {
+            crate::i18n::t("it is damaged, or not the archive its name says").to_owned()
+        }
         Error::TooBig { would, limit } => crate::i18n::fmt(
             // i18n: why an archive wasn't tested (after "Couldn't test {name}: "); sizes like "4.00 GB"
             crate::i18n::t("it would read {size}, more than the {limit} there is reason for"),

@@ -1324,10 +1324,6 @@ impl AddUrl {
                 }
                 if ok || (enter && !list_was_open) {
                     match crate::model::parse_address(&self.address) {
-                        // A site this edition doesn't download from (edition.rs): why, here.
-                        Ok(url) if crate::edition::refused(url.as_str()).is_some() => {
-                            self.error = crate::edition::refused(url.as_str());
-                        }
                         Ok(url) if mdm_engine::supported(&url) || url.scheme() == "magnet" => {
                             return Outcome::Done(NewUrl {
                                 url,
@@ -1612,13 +1608,6 @@ pub struct FileInfo {
     /// Its number among the Download File Info windows open at once (#1741): its window's id,
     /// title and place in the cascade, and those of the questions it asks. The app gives it.
     pub nth: Nth,
-    /// Send to (#2141): the paired MDMs, each with whether it takes this download only as a
-    /// file (its edition doesn't download the address: it is downloaded here first). The app
-    /// sets it each frame; none: no Send to button (and never in a phone's layout).
-    pub peers: Vec<(String, bool)>,
-    /// The MDM picked in Send to (by its place in `peers`): the app sends the address there
-    /// (`Closed`), or adds the download here and hands its file over once done (`Done`).
-    pub send_to: Option<usize>,
     /// Certificates allowed for this download only ("Continue once", #1964).
     pub once_certs: Vec<mdm_engine::AllowedCert>,
     /// Certificates the user chose "Always for this site" for while this dialog was open (#1964).
@@ -1716,8 +1705,6 @@ impl FileInfo {
             folders: Vec::new(),
             folders_open: false,
             waiting: 0,
-            peers: Vec::new(),
-            send_to: None,
             cancel_ask: false,
             cancel_all: false,
             replace: None,
@@ -2214,43 +2201,12 @@ impl FileInfo {
                 if let Some(reason) = reason {
                     winui::copyable(ui, size_at, own("file-info-error"), &reason, true);
                 }
-                // Send to (#2141): to a paired phone or computer instead of this one, under
-                // Preview (this desktop layout only).
-                let mut send_pick = None;
-                if !self.peers.is_empty() {
-                    let names: Vec<&str> = self.peers.iter().map(|(n, _)| n.as_str()).collect();
-                    // i18n: Download File Info's button: a menu of the paired phones and computers to send this download to
-                    let label = crate::i18n::mark("Send to");
-                    // As wide as its label in this language, around the column's centre,
-                    // as Preview is.
-                    let w = winui::menu_button_width(
-                        &p,
-                        label,
-                        73.0,
-                        562.0 - 470.0,
-                    );
-                    let x = (515.0 - w / 2.0).clamp(470.0, 562.0 - w);
-                    send_pick = winui::menu_button(
-                        ui,
-                        r(o, x, 178.0, w, 21.0),
-                        label,
-                        &names,
-                        &own("file-info-send-to"),
-                    );
-                }
                 // Escape closes an open drop list first, then the dialog.
                 let key = |k| !folders_were_open && ui.input(|i| i.key_pressed(k));
                 if cancel.clicked() || key(egui::Key::Escape) {
                     Outcome::Closed
                 } else if blocked.is_some() {
                     Outcome::Open
-                } else if let Some(i) = send_pick {
-                    self.send_to = Some(i);
-                    if self.peers.get(i).is_some_and(|(_, file)| *file) {
-                        Outcome::Done(Start::Now)
-                    } else {
-                        Outcome::Closed
-                    }
                 } else if start.clicked() || key(egui::Key::Enter) {
                     Outcome::Done(Start::Now)
                 } else if later.clicked() {

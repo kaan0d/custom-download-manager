@@ -17,7 +17,6 @@ mod derive;
 mod dialogs;
 mod diskwatch;
 mod droptarget;
-mod edition;
 mod errors;
 mod extension;
 mod fileclip;
@@ -26,7 +25,6 @@ mod find;
 mod finish;
 mod freshlink;
 mod gallerydlg;
-mod headless;
 mod helpers;
 mod hold;
 mod hotkey;
@@ -50,7 +48,6 @@ mod quota;
 mod recent;
 mod regional;
 mod relocate;
-mod remote;
 mod renderer;
 mod requestedit;
 mod resumeread;
@@ -384,18 +381,12 @@ pub fn main() -> std::process::ExitCode {
     }
     // The local time's offset, asked on a thread of its own from now on (#536).
     clock::start();
-    // A server (#157): the app without a window.
-    let all: Vec<String> = std::env::args().skip(1).collect();
-    let code = if headless::asked(&all) {
-        headless::main(all)
-    } else {
-        match app() {
-            Ok(()) => std::process::ExitCode::SUCCESS,
-            // As `main` returning the error would.
-            Err(e) => {
-                eprintln!("Error: {e:?}");
-                std::process::ExitCode::FAILURE
-            }
+    let code = match app() {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        // As `main` returning the error would.
+        Err(e) => {
+            eprintln!("Error: {e:?}");
+            std::process::ExitCode::FAILURE
         }
     };
     // The log's last lines, still on their way to the file (its own thread, #513).
@@ -509,8 +500,6 @@ fn app() -> eframe::Result {
     // macOS: so do the .torrent files and magnet links Finder and the browsers hand over (#698).
     #[cfg(target_os = "macos")]
     unix::open_events::start(tx.clone(), wake.clone());
-    // The remote control (#141) sends its commands down the same channel.
-    let sink = mdm_ipc::Sink::new(tx.clone(), wake.clone());
     let _ = mdm_ipc::serve(tx, move || wake());
 
     // Downloads run on a Tokio runtime; the UI thread only reads snapshots.
@@ -657,7 +646,6 @@ fn app() -> eframe::Result {
             &cc.egui_ctx,
             handle,
             commands,
-            sink,
             loaded,
             start,
         )));

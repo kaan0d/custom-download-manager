@@ -319,8 +319,6 @@ pub enum Step {
     Limits,
     /// The downloads' progress and what finished.
     Downloads,
-    /// Torrents in other programs (remote control).
-    RemoteTorrents,
     /// The update check.
     UpdateCheck,
     /// The clipboard's watch.
@@ -344,14 +342,13 @@ pub enum Step {
 }
 
 impl Step {
-    const ALL: [Step; 17] = [
+    const ALL: [Step; 16] = [
         Step::Start,
         Step::Commands,
         Step::NetworkSettings,
         Step::Accessibility,
         Step::Limits,
         Step::Downloads,
-        Step::RemoteTorrents,
         Step::UpdateCheck,
         Step::Clipboard,
         Step::Tray,
@@ -373,7 +370,6 @@ impl Step {
             Step::Accessibility => "asking whether a screen reader listens",
             Step::Limits => "the download limits",
             Step::Downloads => "the downloads' progress",
-            Step::RemoteTorrents => "the remote torrents",
             Step::UpdateCheck => "the update check",
             Step::Clipboard => "the clipboard's watch",
             Step::Tray => "the tray icon",
