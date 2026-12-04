@@ -382,32 +382,7 @@ fn real_helpers_go_through_the_relay() {
     }
     assert!(other.accept().is_err(), "nothing connected to that server");
 
-    // 3. gallery-dl (when `MDM_TEST_GALLERYDL` names it): a picture by its direct address.
-    if let Ok(gdl) = std::env::var("MDM_TEST_GALLERYDL") {
-        lab.clear_log();
-        let ours = vec!["-D".into(), dir.path().to_string_lossy().into_owned()];
-        let tool = mdm_tools::chosen::ask(
-            mdm_tools::chosen::Helper::GalleryDl,
-            std::path::Path::new(&gdl),
-        )
-        .expect("gallery-dl answers its version");
-        let cmd = mdm_tools::proc::gallery_dl(&tool, &ours, &lab.url("/gen/64K/picture.jpg"));
-        let (ok, why) = finish("gallery-dl", cmd);
-        println!("gallery-dl: ok={ok} {why}");
-        let log = print_log("gallery-dl bound to 127.0.0.2");
-        assert!(ok && !log.is_empty(), "{why}");
-        let saved = std::fs::read_dir(dir.path())
-            .unwrap()
-            .filter_map(Result::ok)
-            .find(|e| e.file_name().to_string_lossy().contains("picture"))
-            .expect("the picture saved");
-        assert_eq!(saved.metadata().unwrap().len(), 64 * 1024);
-        if cfg!(windows) {
-            assert!(log.iter().all(|e| e.peer.ip() == TWO));
-        }
-    }
-
-    // 4. The adapter down: refused before yt-dlp starts.
+    // 3. The adapter down: refused before yt-dlp starts.
     lab.clear_log();
     mdm_tools::proc::set_route(Route::Down {
         label: "Lab adapter".into(),

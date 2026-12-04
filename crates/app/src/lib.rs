@@ -24,7 +24,6 @@ mod fileicons;
 mod find;
 mod finish;
 mod freshlink;
-mod gallerydlg;
 mod helpers;
 mod hold;
 mod hotkey;

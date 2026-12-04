@@ -187,7 +187,7 @@ pub struct DownloadInfo {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub finished: Option<i64>,
     /// What downloads it when it isn't a plain file: `video` (from a page, by yt-dlp),
-    /// `torrent`, `gallery` (by gallery-dl). Null: a file.
+    /// `torrent`. Null: a file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
     /// It can be downloaded again from the start (Redownload): a file that isn't running.

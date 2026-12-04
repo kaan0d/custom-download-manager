@@ -266,12 +266,12 @@ impl std::fmt::Debug for FileHook {
 /// Which proxy downloads go through (Options → Proxy / Socks).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum Proxy {
-    /// "No proxy/socks" (IDM's default): direct connections. yt-dlp and gallery-dl are given no
+    /// "No proxy/socks" (IDM's default): direct connections. yt-dlp is given no
     /// proxy setting, so they keep the system's and the environment's (#1616).
     #[default]
     None,
     /// "No proxy/socks" chosen on purpose (#1616): direct connections as [`Proxy::None`], and
-    /// yt-dlp and gallery-dl are kept off the system's and the environment's proxy too.
+    /// yt-dlp is kept off the system's and the environment's proxy too.
     Direct,
     /// "Use system settings": Windows' proxy (and the environment's).
     System,

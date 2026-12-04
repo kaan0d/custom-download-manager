@@ -10,7 +10,6 @@ this file). The files here are the icons MDM draws from, as Lucide publishes the
 - circle-check, circle-arrow-down, circle-pause, clock, circle-x, circle-arrow-up, circle-ellipsis:
   each download's status icon (complete, downloading, paused, queued, failed, seeding, checking)
   where the theme has none of its own.
-- images: gallery-dl's role icon in the Helpers window (gallery-dl has no logo of its own).
 - circle-arrow-down, rss, key-round, globe, files, link: an empty list's role icon (the download
   list, RSS feeds, Accounts, Site rules, a queue's files, Link grabber); Add torrent's is the
   toolbar's magnet.

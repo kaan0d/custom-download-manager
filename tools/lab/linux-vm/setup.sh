@@ -69,7 +69,7 @@ if [ ! -f "$keyrings/login.keyring" ]; then
 fi
 
 # --- Packages: the build's libraries (the same as ci.yml and release.yml), the packaging tools,
-# the helpers MDM drives (ffmpeg, 7-Zip, gallery-dl), the AppImage runtime (FUSE 2), and the
+# the helpers MDM drives (ffmpeg, 7-Zip), the AppImage runtime (FUSE 2), and the
 # automation and screen-reader tools.
 sudo_ apt-get update -q
 sudo_ apt-get install -y -q \
@@ -77,7 +77,7 @@ sudo_ apt-get install -y -q \
   libgtk-3-dev libxkbcommon-dev libwayland-dev libgl1-mesa-dev \
   libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev cmake libclang-dev \
   rpm zsync libfuse2t64 \
-  ffmpeg p7zip-full gallery-dl \
+  ffmpeg p7zip-full \
   at-spi2-core python3-pyatspi orca xdotool wmctrl x11-utils mesa-utils imagemagick \
   gnome-shell-extension-appindicator
 

@@ -64,7 +64,6 @@ fn matches(item: &Item, offer: &Offer) -> Option<u8> {
         && item.live.is_none()
         && item.status != Status::Complete
         && item.video.is_none()
-        && item.gallery.is_none()
         && item.torrent.is_none()
         && !item.is_private_window()
         && !offer.private
@@ -214,7 +213,7 @@ mod tests {
         );
     }
 
-    /// Only a download that waits for an address, isn't finished, and is a file's (not a gallery's).
+    /// Only a download that waits for an address, and isn't finished.
     #[test]
     fn only_a_waiting_download_takes_it() {
         let new = url(NEW);
@@ -223,9 +222,7 @@ mod tests {
         not_waiting.waits_for_address = false;
         let mut complete = waiting(2);
         complete.status = Status::Complete;
-        let mut gallery = waiting(3);
-        gallery.gallery = Some(Default::default());
-        assert_eq!(waiting_for(&[not_waiting, complete, gallery], &o), None);
+        assert_eq!(waiting_for(&[not_waiting, complete], &o), None);
     }
 
     /// Several waiting: the same name and size before one of them, then the newest.

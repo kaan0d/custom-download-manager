@@ -190,9 +190,9 @@ pub fn build_renamed_file_name(current_name: &str, desired_stem: &str, is_dir: b
 /// Whether `desired` (the Rename box's name, `validate_name`d) is too long for `item`'s folder
 /// once its extension is added back (#1102): with the part and state files saved beside it, or
 /// for a video every `<stem>.*` file yt-dlp and the engine write. Any file type; a download that
-/// stands for a folder (a torrent's, a gallery's) isn't checked here.
+/// stands for a folder (a torrent's) isn't checked here.
 pub fn too_long_for(item: &Item, desired: &str) -> bool {
-    if item.torrent.is_some() || item.gallery.is_some() {
+    if item.torrent.is_some() {
         return false;
     }
     let Some(dir) = item.dest.parent() else {
@@ -207,12 +207,10 @@ pub fn too_long_for(item: &Item, desired: &str) -> bool {
     }
 }
 
-/// Whether `item`'s destination stands for a folder (multi-file torrent, gallery) rather
+/// Whether `item`'s destination stands for a folder (multi-file torrent) rather
 /// than a single file.
 pub fn is_folder_target(item: &Item) -> bool {
-    item.gallery.is_some()
-        || item.torrent.as_ref().is_some_and(|t| t.folder == item.dest)
-        || item.dest.is_dir()
+    item.torrent.as_ref().is_some_and(|t| t.folder == item.dest) || item.dest.is_dir()
 }
 
 /// Whether two paths refer to the same existing file or folder (e.g. a case-only rename on a
@@ -849,7 +847,7 @@ mod tests {
     #[test]
     fn detects_untracked_files_and_subfolders_inside_download_folder() {
         let dir = tempfile::tempdir().unwrap();
-        let folder = dir.path().join("gallery_pack");
+        let folder = dir.path().join("pack");
         let sub = folder.join("part1");
         std::fs::create_dir_all(&sub).unwrap();
         let a = folder.join("01.jpg");

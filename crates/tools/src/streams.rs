@@ -578,7 +578,7 @@ impl Current {
         self.busy.load(Ordering::Acquire)
     }
 
-    /// Pieces under way (a gallery's files, #769), stopped by [`Current::cancel`].
+    /// Pieces under way (#769), stopped by [`Current::cancel`].
     pub fn set_pieces(&self, token: Option<CancellationToken>) {
         self.busy.store(token.is_some(), Ordering::Release);
         *self.pieces.lock().unwrap() = token;
@@ -887,7 +887,8 @@ fn fetch_pieces(
     let shared = Arc::new(crate::pieces::Shared::default());
     let task = engine.handle.spawn(crate::pieces::download(
         list,
-        crate::pieces::Target::Join(s.path.clone(), s.format_id.clone()),
+        s.path.clone(),
+        s.format_id.clone(),
         header_map(&s.headers),
         engine.opts.clone(),
         current.limiter.clone(),

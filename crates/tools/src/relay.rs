@@ -1,4 +1,4 @@
-//! The helpers through the chosen network adapter (#35). yt-dlp, gallery-dl and the ffmpeg that
+//! The helpers through the chosen network adapter (#35). yt-dlp and the ffmpeg that
 //! yt-dlp starts can't be held to an adapter themselves: yt-dlp's `--source-address` was seen not
 //! to hold on Windows (#108: given an address without a route, it still connected from the
 //! Ethernet adapter's), an address alone doesn't hold on Linux (it routes by destination, the weak

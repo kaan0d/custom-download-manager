@@ -343,12 +343,12 @@ pub fn tools(e: &mdm_tools::Error) -> String {
             version,
             oldest,
         } => fmt(
-            // i18n: error: a program chosen as a helper is too old; {name} = gallery-dl, {version} = its version, {oldest} = the oldest one MDM can use
+            // i18n: error: a program chosen as a helper is too old; {name} = the helper, {version} = its version, {oldest} = the oldest one MDM can use
             t("{name} {version} is too old: MDM needs {oldest} or newer"),
             &[("name", name), ("version", version), ("oldest", oldest)],
         ),
         E::Busy(name) => fmt(
-            // i18n: error: a helper (yt-dlp, ffmpeg, gallery-dl, Node.js) is being downloaded already, by MDM's automatic update or another copy of MDM; {name} = its name
+            // i18n: error: a helper (yt-dlp, ffmpeg, Node.js) is being downloaded already, by MDM's automatic update or another copy of MDM; {name} = its name
             t("{name} is being downloaded already: try again in a moment"),
             &[("name", name)],
         ),
@@ -534,7 +534,7 @@ fn cause_of(e: &mdm_tools::Error) -> Option<String> {
         .filter(|c| !c.is_empty() && !c.contains("://"))
 }
 
-/// What to do when helper `name` (yt-dlp, ffmpeg, gallery-dl) couldn't be downloaded (#816), for
+/// What to do when helper `name` (yt-dlp, ffmpeg) couldn't be downloaded (#816), for
 /// why; None when its message says it all (a disk's error, a release not as expected).
 pub fn tools_advice(e: &mdm_tools::Error, name: &str) -> Option<String> {
     use mdm_engine::fault::Fault as F;
@@ -548,19 +548,19 @@ pub fn tools_advice(e: &mdm_tools::Error, name: &str) -> Option<String> {
         _ => e.network()?.1,
     };
     let text = match fault {
-        // i18n: what to do when the proxy set in Options didn't let a helper's download connect; {proxy} = the Options tab Proxy / Socks; {name} = yt-dlp, ffmpeg or gallery-dl; {helpers} and {other} = the buttons Helpers and Use another program
+        // i18n: what to do when the proxy set in Options didn't let a helper's download connect; {proxy} = the Options tab Proxy / Socks; {name} = yt-dlp or ffmpeg; {helpers} and {other} = the buttons Helpers and Use another program
         f if connecting(f) && own_proxy().is_some() => t(
             "Check the proxy in Options → {proxy}, or download {name} yourself and choose it in {helpers} → {other}.",
         ),
-        // i18n: what to do when a helper couldn't be downloaded because its server limits requests; {name} = yt-dlp, ffmpeg or gallery-dl; {helpers} and {other} = the buttons Helpers and Use another program
+        // i18n: what to do when a helper couldn't be downloaded because its server limits requests; {name} = yt-dlp or ffmpeg; {helpers} and {other} = the buttons Helpers and Use another program
         F::Status(403 | 429) => t(
             "Try again in an hour, or download {name} yourself and choose it in {helpers} → {other}.",
         ),
-        // i18n: what to do when a helper's download failed on the way; {name} = yt-dlp, ffmpeg or gallery-dl; {helpers} and {other} = the buttons Helpers and Use another program
+        // i18n: what to do when a helper's download failed on the way; {name} = yt-dlp or ffmpeg; {helpers} and {other} = the buttons Helpers and Use another program
         F::Status(_) | F::CutShort => {
             t("Try again later, or download {name} yourself and choose it in {helpers} → {other}.")
         }
-        // i18n: what to do when a helper's server couldn't be reached; {proxy} = the Options tab Proxy / Socks; {name} = yt-dlp, ffmpeg or gallery-dl; {helpers} and {other} = the buttons Helpers and Use another program
+        // i18n: what to do when a helper's server couldn't be reached; {proxy} = the Options tab Proxy / Socks; {name} = yt-dlp or ffmpeg; {helpers} and {other} = the buttons Helpers and Use another program
         _ => t(
             "If you use a proxy, set it in Options → {proxy}. Or download {name} yourself and choose it in {helpers} → {other}.",
         ),

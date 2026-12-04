@@ -50,18 +50,6 @@ async fn ytdlp_names_the_server_and_the_failure() {
     );
 }
 
-/// gallery-dl has a build of its own for Windows and Linux on x86-64 only.
-#[cfg(any(windows, all(target_os = "linux", target_arch = "x86_64")))]
-#[tokio::test]
-async fn gallery_dl_names_the_server_and_the_failure() {
-    let dir = tempfile::tempdir().unwrap();
-    let (_held, net) = through_a_missing_proxy();
-    let e = mdm_tools::gallery::install_latest(dir.path(), &net, None)
-        .await
-        .expect_err("no proxy there");
-    assert_eq!(e.network().map(|n| n.1), Some(Fault::Refused), "{e}");
-}
-
 /// ffmpeg is installed by MDM on Windows, on every processor (MDM's own build, #2316; elsewhere
 /// the system's is used, or one chosen in Helpers). Its first request is for MDM's list of
 /// checked builds, on github.com.

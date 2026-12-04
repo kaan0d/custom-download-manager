@@ -115,10 +115,6 @@ pub struct Item {
     /// A torrent or magnet (M15): its `url` is a magnet link, `dest` its folder or one file.
     #[serde(default)]
     pub torrent: Option<crate::torrents::TorrentSpec>,
-    /// An image gallery downloaded by gallery-dl (#58): its `url` is the gallery's page, `dest`
-    /// the folder its files go into.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub gallery: Option<GallerySpec>,
     /// The event log: (unix seconds, what happened), oldest first, the last `LOG` entries.
     #[serde(default)]
     pub log: Vec<(i64, String)>,
@@ -237,10 +233,6 @@ pub struct Item {
     /// along (#655). Memory only.
     #[serde(skip)]
     pub(crate) side_files: Vec<PathBuf>,
-    /// Files known to belong to a finished gallery download, kept across
-    /// restarts so a requeued or resumed folder rename still checks for untracked files.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) written_files: Option<Vec<PathBuf>>,
     /// Whether its resume state is at its place, as read beside the window at start
     /// (resumeread.rs): the place read and the answer. Until that read comes it is taken as there
     /// (the safe side: the row keeps its place, and no other row takes it), and it is forgotten as
@@ -289,40 +281,15 @@ pub struct Item {
     list_tick: Option<u64>,
 }
 
-/// Adds `more` to a download's `written_files`, each path once, in order. A gallery lists up to
-/// 100 000 files: each told from those listed at once, not searched for among them (time
-/// squared, on the window's thread).
-fn add_written(list: &mut Vec<PathBuf>, more: Vec<PathBuf>) {
-    let mut listed: std::collections::HashSet<PathBuf> = list.iter().cloned().collect();
-    for p in more {
-        if !listed.contains(&p) {
-            listed.insert(p.clone());
-            list.push(p);
-        }
-    }
-}
-
-/// What runs a download: the engine (a file), yt-dlp (a video from a page), gallery-dl (an
-/// image gallery, #58), or librqbit (a torrent).
+/// What runs a download: the engine (a file), yt-dlp (a video from a page), or librqbit (a
+/// torrent).
 pub enum Job {
     File(Download),
     Video {
         job: mdm_tools::video::VideoJob,
         url: Url,
     },
-    Gallery {
-        job: mdm_tools::gallery::GalleryJob,
-        url: Url,
-    },
     Torrent(crate::torrents::Run),
-}
-
-/// A gallery download's choice (#58).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct GallerySpec {
-    /// At most this many files (the first the site lists, on most the newest); none: all.
-    #[serde(default)]
-    pub limit: Option<u64>,
 }
 
 /// Why a video failed when joining its picture and sound did (ffmpeg's `error`, in English),
@@ -382,7 +349,7 @@ fn without_queries(text: &str) -> String {
     out
 }
 
-/// A helper's progress (yt-dlp's, gallery-dl's) as the engine's view: one segment when its size
+/// A helper's progress (yt-dlp's) as the engine's view: one segment when its size
 /// is known, one connection (theirs: neither opens more), its notes as events. A video whose
 /// streams MDM's engine downloads (#769) shows the engine's own: the streams' segments one after
 /// another, the connections of the one under way, its server.
@@ -463,7 +430,7 @@ fn tool_snapshot(p: mdm_tools::video::Progress, url: &Url) -> mdm_engine::Snapsh
                 text: text.clone(),
             })
             .collect(),
-        // yt-dlp's and gallery-dl's connections are theirs: not seen here (#140); the engine's
+        // yt-dlp's connections are theirs: not seen here (#140); the engine's
         // are (#769).
         server: engine.server,
         at_service: None,
@@ -519,7 +486,6 @@ impl Job {
             Job::File(d) => d.snapshot(),
             Job::Torrent(t) => t.snapshot(),
             Job::Video { job, url } => tool_snapshot(job.progress(), url),
-            Job::Gallery { job, url } => tool_snapshot(job.progress(), url),
         }
     }
 
@@ -527,7 +493,6 @@ impl Job {
         match self {
             Job::File(d) => d.cancel(),
             Job::Video { job, .. } => job.stop(),
-            Job::Gallery { job, .. } => job.stop(),
             Job::Torrent(t) => t.cancel(),
         }
     }
@@ -565,25 +530,23 @@ impl Job {
     }
 
     /// A helper program downloads it, and takes a speed limit only as it starts, so a new limit
-    /// starts it again (#708, `App::reapply_helper_limits`): gallery-dl, and yt-dlp for a video
+    /// starts it again (#708, `App::reapply_helper_limits`): yt-dlp for a video
     /// MDM's engine doesn't download (#769: a live stream, RTMP…).
     pub fn is_helper(&self) -> bool {
         match self {
             Job::Video { job, .. } => job.helper().is_some(),
-            Job::Gallery { job, .. } => job.on_helper(),
             _ => false,
         }
     }
 
     /// The speed limit can change while a file downloads, and while the engine downloads a
-    /// video's streams (#769); gallery-dl, and yt-dlp downloading by itself, take it at the start
+    /// video's streams (#769); yt-dlp downloading by itself takes it at the start
     /// (the app starts them again, `is_helper`); a torrent's applies to the whole torrent session.
     pub fn set_speed_limit(&self, rate: Option<u64>) {
         match self {
             Job::File(d) => d.set_speed_limit(rate),
             Job::Torrent(t) => t.set_speed_limit(rate),
             Job::Video { job, .. } => job.set_speed_limit(rate),
-            Job::Gallery { job, .. } => job.set_speed_limit(rate),
         }
     }
 
@@ -600,7 +563,6 @@ impl Job {
             Job::File(d) => d.speed_limit(),
             Job::Torrent(t) => t.speed_limit(),
             Job::Video { job, .. } => job.speed_limit(),
-            Job::Gallery { job, .. } => job.speed_limit(),
         }
     }
 }
@@ -937,8 +899,8 @@ impl PrivateMark {
 
 impl Item {
     /// The folder the download is saved in, as the list's **Save To** column and the preview
-    /// pane's **Save To:** show it: the folder that holds its file (or a torrent's or a
-    /// gallery's own folder).
+    /// pane's **Save To:** show it: the folder that holds its file (or a torrent's own
+    /// folder).
     pub fn save_folder(&self) -> &Path {
         self.dest.parent().unwrap_or(Path::new(""))
     }
@@ -997,15 +959,12 @@ impl Item {
     /// Can it be downloaded again from the start (Redownload)? A file download that isn't
     /// running. Not a torrent (its pieces are checked against their hashes: Recheck files finds
     /// and fetches the damaged ones, and its data keeps seeding), a video (its file is yt-dlp's to
-    /// make), a gallery (gallery-dl fetches only the files not there yet: Download Now does
-    /// that). Nor one whose
-    /// unfinished file is being moved (`move_from`, #1739): its part file is on its way.
+    /// make). Nor one whose unfinished file is being moved (`move_from`, #1739): its part file is on its way.
     pub fn can_redownload(&self) -> bool {
         self.live.is_none()
             && self.move_from.is_none()
             && self.torrent.is_none()
             && self.video.is_none()
-            && self.gallery.is_none()
     }
 
     /// What tells where this row's files are (its place, its kind, the files it wrote), for a
@@ -1019,9 +978,7 @@ impl Item {
         c.list_tick = self.list_tick;
         c.video.clone_from(&self.video);
         c.torrent.clone_from(&self.torrent);
-        c.gallery.clone_from(&self.gallery);
         c.preexisting_folder = self.preexisting_folder;
-        c.written_files.clone_from(&self.written_files);
         c.number_at_start = self.number_at_start;
         c.state_here.clone_from(&self.state_here);
         c.live_copy = self.live.is_some() || self.live_copy;
@@ -1052,7 +1009,6 @@ impl Item {
             own_limit: None,
             video: None,
             torrent: None,
-            gallery: None,
             log: Vec::new(),
             browser_file_name: None,
             name_from_url: false,
@@ -1080,7 +1036,6 @@ impl Item {
             notices: Vec::new(),
             preloaded: None,
             side_files: Vec::new(),
-            written_files: None,
             state_here: None,
             live_copy: false,
             testing: false,
@@ -1094,11 +1049,11 @@ impl Item {
         }
     }
 
-    /// A download of MDM's own engine (not a video, a gallery or a torrent, whose helper or
+    /// A download of MDM's own engine (not a video or a torrent, whose helper or
     /// session keeps its unfinished files): its part file and resume state are all it has on
     /// the disk before it is finished.
     pub fn engine_file(&self) -> bool {
-        self.video.is_none() && self.gallery.is_none() && self.torrent.is_none()
+        self.video.is_none() && self.torrent.is_none()
     }
 
     /// Why Move/Rename (and File Properties → Move) can't take this download now, as a text
@@ -1133,9 +1088,9 @@ impl Item {
                 "A torrent can be moved once it's finished: until then the torrent engine writes its pieces where they are",
             )
         } else {
-            // i18n: why a video or an image gallery that isn't finished can't be moved or renamed: yt-dlp, ffmpeg or gallery-dl keep their unfinished files in its folder
+            // i18n: why a video that isn't finished can't be moved or renamed: yt-dlp and ffmpeg keep their unfinished files in its folder
             crate::i18n::mark(
-                "A video or a gallery can be moved once it's finished: until then its helper programs keep their unfinished files in its folder",
+                "A video can be moved once it's finished: until then its helper programs keep their unfinished files in its folder",
             )
         })
     }
@@ -1336,13 +1291,6 @@ impl Item {
                         v.chapter_files = done.chapter_files;
                     }
                 }
-                // A gallery's files (#58), already marked by its job as the video's are.
-                if status == Status::Complete
-                    && let Some(Job::Gallery { job, .. }) = self.live.as_ref().map(|l| &*l.dl)
-                {
-                    let known = job.known_files();
-                    add_written(self.written_files.get_or_insert_with(Vec::new), known);
-                }
                 // Complete though its server's own checksum didn't match (#2064): kept, and said
                 // in its row, its log and Download complete. Each completion says it anew.
                 if status == Status::Complete {
@@ -1408,13 +1356,13 @@ impl Item {
         }
     }
 
-    /// The web page it was obtained from (#795): a video's or a gallery's is its own address
-    /// (the page yt-dlp, gallery-dl look up); a file's the page the browser started it from
+    /// The web page it was obtained from (#795): a video's is its own address
+    /// (the page yt-dlp looks up); a file's the page the browser started it from
     /// (#607), else the one it sent as its referer (an older extension's, Import's, File
     /// Properties'). Refresh download address opens it. A site's address alone (a Referer a
     /// referrer policy cut, `https://host/`) only when none of them names a page on it.
     pub fn web_page(&self) -> Option<&str> {
-        if self.video.is_some() || self.gallery.is_some() {
+        if self.video.is_some() {
             return Some(self.url.as_str());
         }
         let known = [
@@ -1461,14 +1409,13 @@ impl Item {
                 .is_some_and(mdm_engine::Snapshot::endless)
     }
 
-    /// Resume / Download Now may start it: not running, and not finished (a gallery finished
-    /// may start again: it fetches the files not there yet, #58).
+    /// Resume / Download Now may start it: not running, and not finished.
     pub fn can_start(&self) -> bool {
         self.live.is_none()
-            && (matches!(
+            && matches!(
                 self.status,
                 Status::Queued | Status::Stopped | Status::Error
-            ) || (self.status == Status::Complete && self.gallery.is_some()))
+            )
     }
 
     /// The speed shown (bytes a second): the list's Transfer rate, the progress window's, the
@@ -2369,27 +2316,6 @@ mod tests {
                 .unwrap()
                 .contains("replace_file")
         );
-    }
-
-    /// A finished gallery's files join its written files in time linear in them, each once.
-    #[test]
-    fn written_files_join_in_linear_time() {
-        let paths = |from: usize, n: usize| -> Vec<PathBuf> {
-            (from..from + n)
-                .map(|i| PathBuf::from(format!("/gallery/image-{i:09}.jpg")))
-                .collect()
-        };
-        mdm_labserver::growth::assert_linear(
-            2_000,
-            |n| (paths(0, n / 2), paths(n / 4, n)),
-            |(mut list, more)| {
-                add_written(&mut list, more);
-                list.len()
-            },
-        );
-        let mut list = paths(0, 3);
-        add_written(&mut list, paths(2, 3));
-        assert_eq!(list, paths(0, 5));
     }
 
     fn video_item(size: Option<u64>, downloaded: u64, status: Status) -> Item {

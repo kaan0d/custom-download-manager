@@ -1,4 +1,4 @@
-//! Supervised helper processes (yt-dlp, gallery-dl): every child is in a Windows Job Object of
+//! Supervised helper processes (yt-dlp): every child is in a Windows Job Object of
 //! its own that kills it when we exit (even on a crash), or on Linux and macOS in a process group
 //! of its own that MDM's end kills ([`end_all`]), runs without a console window, gets its
 //! arguments in fixed layers (the user's extras, ours, then the fixed ones and `--` before the
@@ -454,7 +454,7 @@ pub fn cookie_trouble(line: &str) -> bool {
     .any(|k| l.contains(k))
 }
 
-/// Options -> Proxy / Socks for the helpers (#363): yt-dlp and gallery-dl go through the same proxy
+/// Options -> Proxy / Socks for the helpers (#363): yt-dlp goes through the same proxy
 /// as MDM's downloads. The app shares it as it changes ([`set_proxy`]).
 static PROXY: std::sync::RwLock<mdm_engine::Proxy> =
     std::sync::RwLock::new(mdm_engine::Proxy::None);
@@ -477,8 +477,8 @@ enum ProxyGiven {
     /// `HTTP_PROXY` and the like: the address with its login.
     Environment(String),
     /// Straight to the site, whatever the system or the environment says (a site rule's "No
-    /// proxy", #1960; "No proxy/socks" chosen on purpose, #1616): yt-dlp's `--proxy ""`,
-    /// gallery-dl's `proxy-env` off, and no proxy in the environment for anything.
+    /// proxy", #1960; "No proxy/socks" chosen on purpose, #1616): yt-dlp's `--proxy ""`, and no
+    /// proxy in the environment for anything.
     Direct,
 }
 
@@ -558,8 +558,8 @@ fn manual_skips(proxy: &mdm_engine::Proxy, url: Option<&url::Url>) -> Option<&'s
     (!ticked && !address.trim().is_empty()).then_some(if https_page { "https" } else { "http" })
 }
 
-/// Give `helper` the proxy for `url`: returns the arguments to pass (before `--`).
-fn through_proxy(cmd: &mut Command, helper: Helper, url: Option<&str>) -> Vec<String> {
+/// Give yt-dlp the proxy for `url`: returns the arguments to pass (before `--`).
+fn through_proxy(cmd: &mut Command, url: Option<&str>) -> Vec<String> {
     let page = url.and_then(|u| url::Url::parse(u).ok());
     let proxy = PROXY.read().unwrap().clone();
     // Said in MDM's log once for each setting (#1448: it went straight to YouTube unsaid).
@@ -570,12 +570,12 @@ fn through_proxy(cmd: &mut Command, helper: Helper, url: Option<&str>) -> Vec<St
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         if said.as_ref() != Some(&proxy) {
             tracing::info!(
-                "Options → Proxy / Socks: the manual proxy isn't ticked for {scheme}, so yt-dlp and gallery-dl go straight to {scheme} addresses"
+                "Options → Proxy / Socks: the manual proxy isn't ticked for {scheme}, so yt-dlp goes straight to {scheme} addresses"
             );
             *said = Some(proxy.clone());
         }
     }
-    give_proxy(cmd, helper, proxy_given(&proxy, page.as_ref()))
+    give_proxy(cmd, proxy_given(&proxy, page.as_ref()))
 }
 
 /// The environment variables a helper (and what it starts) reads a proxy from.
@@ -589,7 +589,7 @@ const PROXY_VARS: [&str; 6] = [
 ];
 
 /// `given` on `cmd`: the arguments to pass (before `--`), the environment set.
-fn give_proxy(cmd: &mut Command, helper: Helper, given: ProxyGiven) -> Vec<String> {
+fn give_proxy(cmd: &mut Command, given: ProxyGiven) -> Vec<String> {
     match given {
         ProxyGiven::Nothing => Vec::new(),
         ProxyGiven::Argument(p) => vec!["--proxy".into(), p],
@@ -602,20 +602,14 @@ fn give_proxy(cmd: &mut Command, helper: Helper, given: ProxyGiven) -> Vec<Strin
         }
         // No proxy variable gets through, and `NO_PROXY=*` takes every host around a proxy still
         // found: the system's, which Python reads from Windows' settings when the variables are
-        // empty (gallery-dl's requests; one older than 1.28.0 has no `proxy-env`), and the
-        // variables of what yt-dlp starts (ffmpeg, curl, aria2c).
+        // empty, and the variables of what yt-dlp starts (ffmpeg, curl, aria2c).
         ProxyGiven::Direct => {
             for var in PROXY_VARS {
                 cmd.env_remove(var);
             }
             cmd.env("NO_PROXY", "*").env("no_proxy", "*");
-            match helper {
-                // yt-dlp's documented "direct connection" ("Pass in an empty string").
-                Helper::YtDlp => vec!["--proxy".into(), String::new()],
-                // Its `--proxy ""` sets nothing: the system's proxy is read unless `proxy-env`
-                // is off (#1616; 1.28.0, an older one leaves the option unread).
-                Helper::GalleryDl => vec!["-o".into(), "proxy-env=false".into()],
-            }
+            // yt-dlp's documented "direct connection" ("Pass in an empty string").
+            vec!["--proxy".into(), String::new()]
         }
     }
 }
@@ -633,14 +627,7 @@ fn relay() -> Result<Arc<crate::relay::Relay>, ProcError> {
     Ok(relay)
 }
 
-/// Which helper [`through_adapter`] sets up.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Helper {
-    YtDlp,
-    GalleryDl,
-}
-
-/// A helper and the chosen adapter (#35): nothing to do when there's none; refused while it is
+/// yt-dlp and the chosen adapter (#35): nothing to do when there's none; refused while it is
 /// down; else every connection the helper and what it starts make goes through the relay
 /// (`crate::relay`), which holds them to the adapter. The arguments returned go before `--`.
 ///
@@ -651,17 +638,12 @@ enum Helper {
 ///   them, instead of rtmpdump or yt-dlp's own FTP, which would ignore the proxy; RTSP and MMS
 ///   formats (mpv or mplayer, in older yt-dlp) stop the download (`--break-match-filters`; `?`
 ///   lets an entry not yet chosen pass, a playlist's).
-/// - gallery-dl: `--proxy`.
-/// - Both, and anything they start: `HTTP_PROXY`, `HTTPS_PROXY` and `ALL_PROXY` (curl, aria2c,
-///   gallery-dl's Python), with `NO_PROXY` taken away so no host is let around it.
-fn through_adapter(
-    cmd: &mut Command,
-    helper: Helper,
-    url: Option<&str>,
-) -> Result<Vec<String>, ProcError> {
+/// - It, and anything it starts: `HTTP_PROXY`, `HTTPS_PROXY` and `ALL_PROXY` (curl, aria2c),
+///   with `NO_PROXY` taken away so no host is let around it.
+fn through_adapter(cmd: &mut Command, url: Option<&str>) -> Result<Vec<String>, ProcError> {
     match route() {
         // No adapter: Options -> Proxy / Socks (#363).
-        mdm_engine::Route::Any => Ok(through_proxy(cmd, helper, url)),
+        mdm_engine::Route::Any => Ok(through_proxy(cmd, url)),
         mdm_engine::Route::Down { label } => Err(mdm_engine::NetError::Down { label }.into()),
         mdm_engine::Route::Bound(_) => {
             let url = relay()?.url();
@@ -669,25 +651,22 @@ fn through_adapter(
                 cmd.env(var, &url);
             }
             cmd.env_remove("NO_PROXY").env_remove("no_proxy");
-            Ok(match helper {
-                Helper::YtDlp => vec![
-                    "--proxy".into(),
-                    url.clone(),
-                    "--geo-verification-proxy".into(),
-                    url,
-                    // yt-dlp's keys are http, ftp, m3u8, dash and rtmp only: anything else
-                    // ("rtsp:ffmpeg") would make ffmpeg the downloader for everything.
-                    "--downloader".into(),
-                    "rtmp:ffmpeg".into(),
-                    "--downloader".into(),
-                    "ftp:ffmpeg".into(),
-                    "--downloader-args".into(),
-                    format!("ffmpeg_i:-protocol_whitelist {FFMPEG_PROTOCOLS}"),
-                    "--break-match-filters".into(),
-                    "protocol!*=?rtsp & protocol!*=?mms".into(),
-                ],
-                Helper::GalleryDl => vec!["--proxy".into(), url],
-            })
+            Ok(vec![
+                "--proxy".into(),
+                url.clone(),
+                "--geo-verification-proxy".into(),
+                url,
+                // yt-dlp's keys are http, ftp, m3u8, dash and rtmp only: anything else
+                // ("rtsp:ffmpeg") would make ffmpeg the downloader for everything.
+                "--downloader".into(),
+                "rtmp:ffmpeg".into(),
+                "--downloader".into(),
+                "ftp:ffmpeg".into(),
+                "--downloader-args".into(),
+                format!("ffmpeg_i:-protocol_whitelist {FFMPEG_PROTOCOLS}"),
+                "--break-match-filters".into(),
+                "protocol!*=?rtsp & protocol!*=?mms".into(),
+            ])
         }
     }
 }
@@ -696,31 +675,6 @@ fn through_adapter(
 /// (`httpproxy`, `tls` and `tcp` are the layers under them; HLS and DASH open nothing else) and
 /// what stays on this computer.
 const FFMPEG_PROTOCOLS: &str = "file,crypto,data,http,https,tls,tcp,httpproxy";
-
-/// `gallery-dl` (#58) with arguments in the same layers as [`ytdlp`]: `ours`, then the fixed
-/// ones (no configuration file of the person's, never a question on the console), then `--` and
-/// the address. Its output is read as UTF-8, as yt-dlp's is (#79). With an adapter chosen it goes
-/// through the relay (#35, [`through_adapter`]). Only options `tool`'s version accepts
-/// (`gallery::Accepts`, #236: a distribution's may be older than MDM's own copy).
-pub fn gallery_dl(
-    tool: &crate::Installed,
-    ours: &[String],
-    url: &str,
-) -> Result<Command, ProcError> {
-    let mut cmd = helper_command(&tool.exe);
-    let route = through_adapter(&mut cmd, Helper::GalleryDl, Some(url))?;
-    for a in ours {
-        cmd.arg(safe(a)?);
-    }
-    cmd.arg("--ignore-config");
-    if crate::gallery::Accepts::of(&tool.version).no_input {
-        cmd.arg("--no-input");
-    }
-    cmd.args(route);
-    cmd.arg("--");
-    cmd.arg(safe(url)?);
-    Ok(cmd)
-}
 
 /// Text that may go into an argument list: no line breaks or NUL (they would let a page title
 /// or URL smuggle in options or split a line-based protocol).
@@ -978,7 +932,7 @@ fn cookie_file(text: &str) -> std::io::Result<CookieFile> {
 /// Python's.
 const UTF8: [&str; 2] = ["--encoding", "utf-8"];
 
-/// yt-dlp's or gallery-dl's program, built as it will run: output in UTF-8 ([`UTF8`]), and in
+/// yt-dlp's program, built as it will run: output in UTF-8 ([`UTF8`]), and in
 /// the helpers' folder with it as TEMP, TMP and TMPDIR ([`crate::workdir`]), never MDM's own
 /// working folder, which is whatever started MDM gave it: the install folder from the Start
 /// menu or the browser (#834: Chrome starts its host in the host's folder), and
@@ -1419,7 +1373,7 @@ pub fn ytdlp(
     url: &str,
 ) -> Result<Command, ProcError> {
     let mut cmd = helper_command(exe);
-    let route = through_adapter(&mut cmd, Helper::YtDlp, Some(url))?;
+    let route = through_adapter(&mut cmd, Some(url))?;
     let own_config = USER_CONFIG.load(Ordering::Relaxed);
     cmd.args(config_args(own_config));
     layers(&mut cmd, user, ours)?;
@@ -1448,7 +1402,7 @@ pub fn ytdlp_info(
     url: &str,
 ) -> Result<Command, ProcError> {
     let mut cmd = helper_command(exe);
-    let route = through_adapter(&mut cmd, Helper::YtDlp, Some(url))?;
+    let route = through_adapter(&mut cmd, Some(url))?;
     let own_config = USER_CONFIG.load(Ordering::Relaxed);
     cmd.args(config_args(own_config));
     layers(&mut cmd, user, ours)?;
@@ -1509,7 +1463,7 @@ pub fn end_all() {
 }
 
 /// SIGKILL to the process group `group` (#1301): yt-dlp's one-file build on Linux
-/// (`yt_dlp_linux`), and gallery-dl's, are a launcher whose child runs Python and downloads, its
+/// (`yt_dlp_linux`) is a launcher whose child runs Python and downloads, its
 /// ffmpeg under it; killing the launcher alone left them downloading. A kill at once, as Windows'
 /// job does: what the stopped run left (`.part` files) is continued by the next as it is.
 #[cfg(unix)]
@@ -2449,10 +2403,9 @@ mod tests {
         assert!(!none.iter().any(|a| a == "--proxy"));
     }
 
-    /// #1616: "No proxy/socks" chosen on purpose (`Proxy::Direct`) keeps both helpers off the
-    /// system's and the environment's proxy: yt-dlp's `--proxy ""` (after the person's own
-    /// arguments, so it wins), gallery-dl's `proxy-env` off, every proxy variable taken away and
-    /// `NO_PROXY=*`. The untouched default (`Proxy::None`) still adds nothing.
+    /// #1616: "No proxy/socks" chosen on purpose (`Proxy::Direct`) keeps yt-dlp off the
+    /// system's and the environment's proxy: its `--proxy ""` (after the person's own
+    /// arguments, so it wins), every proxy variable taken away and `NO_PROXY=*`. The untouched default (`Proxy::None`) still adds nothing.
     #[test]
     fn no_proxy_chosen_keeps_the_helpers_off_the_systems_proxy() {
         let _proxy = GLOBAL_PROXY
@@ -2461,10 +2414,6 @@ mod tests {
         use mdm_engine::Proxy;
         let url = "https://www.youtube.com/watch?v=x";
         let exe = std::path::Path::new("yt-dlp");
-        let tool = crate::Installed {
-            version: "1.32.0".into(),
-            exe: "gallery-dl".into(),
-        };
         // A variable's name: any case on Windows, where `http_proxy` is `HTTP_PROXY`.
         let env = |cmd: &Command, var: &str| {
             cmd.get_envs()
@@ -2494,13 +2443,10 @@ mod tests {
             url,
         )
         .unwrap();
-        let gallery = gallery_dl(&tool, &[], "https://x.test/g").unwrap();
-        for cmd in [&yt, &gallery] {
-            for var in PROXY_VARS {
-                assert_eq!(env(cmd, var), Some(None), "{var} taken away");
-            }
-            assert_eq!(env(cmd, "NO_PROXY"), Some(Some("*".into())));
+        for var in PROXY_VARS {
+            assert_eq!(env(&yt, var), Some(None), "{var} taken away");
         }
+        assert_eq!(env(&yt, "NO_PROXY"), Some(Some("*".into())));
         let args = args_of(&yt);
         let at = args.iter().rposition(|a| a == "--proxy").expect("--proxy");
         assert_eq!(args[at + 1], "", "an empty --proxy: direct");
@@ -2510,32 +2456,15 @@ mod tests {
             "after the person's own --proxy, which it outweighs"
         );
         assert!(at < args.iter().position(|a| a == "--").unwrap());
-        let args = args_of(&gallery);
-        let at = args
-            .iter()
-            .position(|a| a == "proxy-env=false")
-            .expect("proxy-env");
-        assert_eq!(args[at - 1], "-o");
-        assert!(at < args.iter().position(|a| a == "--").unwrap());
-        assert!(!args.iter().any(|a| a == "--proxy"));
         set_proxy(Proxy::None);
-        for cmd in [
-            ytdlp(exe, &[], &[], url).unwrap(),
-            gallery_dl(&tool, &[], "https://x.test/g").unwrap(),
-        ] {
-            let args = args_of(&cmd);
-            assert!(
-                !args
-                    .iter()
-                    .any(|a| a == "--proxy" || a == "proxy-env=false")
-            );
-            assert_eq!(
-                env(&cmd, "NO_PROXY"),
-                None,
-                "the environment's own, untouched"
-            );
-            assert_eq!(env(&cmd, "HTTPS_PROXY"), None);
-        }
+        let cmd = ytdlp(exe, &[], &[], url).unwrap();
+        assert!(!args_of(&cmd).iter().any(|a| a == "--proxy"));
+        assert_eq!(
+            env(&cmd, "NO_PROXY"),
+            None,
+            "the environment's own, untouched"
+        );
+        assert_eq!(env(&cmd, "HTTPS_PROXY"), None);
     }
 
     fn yt(chosen: Option<&BrowserCookies>, ours: &[&str]) -> Vec<String> {
@@ -3245,7 +3174,7 @@ foreach ($d in $env:PATH.Split(';')) {
         }
     }
 
-    /// #1216: yt-dlp's and gallery-dl's commands are built to start in the helpers' folder, with
+    /// #1216: yt-dlp's commands are built to start in the helpers' folder, with
     /// it as TEMP, TMP and TMPDIR, whatever folder MDM itself was started in
     /// (`C:\Windows\System32` when Windows starts it with the session): yt-dlp made the file
     /// it tries a format with there, and Windows refused it.
@@ -3260,14 +3189,9 @@ foreach ($d in $env:PATH.Split(';')) {
             .clone()
             .expect("a temporary folder that can be written");
         let exe = Path::new("yt-dlp");
-        let tool = crate::Installed {
-            version: "1.32.0".into(),
-            exe: "gallery-dl".into(),
-        };
         let built = [
             ytdlp(exe, &[], &["-J".into()], "https://x.test/v").unwrap(),
             ytdlp_info(exe, &[], &[], Path::new("/info.json"), "https://x.test/v").unwrap(),
-            gallery_dl(&tool, &[], "https://x.test/g").unwrap(),
         ];
         for cmd in &built {
             let program = cmd.get_program().to_string_lossy();

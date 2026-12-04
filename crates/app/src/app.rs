@@ -824,13 +824,6 @@ fn take_place(item: &mut Item, target: PathBuf) {
             }
         }
     }
-    if let Some(files) = item.written_files.as_mut() {
-        for p in files {
-            if let Ok(rel) = p.strip_prefix(&old_dest) {
-                *p = target.join(rel);
-            }
-        }
-    }
     item.dest = target;
     item.moved_away = false;
 }
@@ -905,9 +898,6 @@ fn is_protected_or_shared_folder_with(
 fn folder_has_untracked_item_files(item: &Item) -> bool {
     if item.preexisting_folder {
         return true;
-    }
-    if let Some(files) = &item.written_files {
-        return crate::deferred_rename::folder_has_untracked_files(&item.dest, files);
     }
     if let Some(spec) = &item.torrent
         && spec.folder == item.dest
@@ -1427,7 +1417,7 @@ pub struct App {
     /// The commands wait for a tick with the window (Android's background runner ticks the
     /// app without one: `phone.rs` `background_tick`).
     commands_wait: bool,
-    /// The Helpers window (yt-dlp, ffmpeg, gallery-dl) opened from a phone's Options list; on
+    /// The Helpers window (yt-dlp, ffmpeg) opened from a phone's Options list; on
     /// the desktop Download video's Helpers... opens it.
     programs: Option<crate::helpers::Programs>,
     /// "Files already there", opened on its own by `/show existing-files` (screenshots and the
@@ -1519,8 +1509,6 @@ pub struct App {
     video_dlg: Option<crate::videodlg::VideoDialog>,
     /// The browser's quality menu's look-ups (videolookup.rs).
     lookups: crate::videolookup::Lookups,
-    /// Download a gallery (#58).
-    gallery_dlg: Option<crate::gallerydlg::GalleryDialog>,
     torrent_dlg: Option<crate::torrentdlg::TorrentDialog>,
     /// Magnet links and .torrents handed over while Add torrent was open (#507), oldest first:
     /// each opens in Add torrent when the one before it closes.
@@ -1568,14 +1556,14 @@ pub struct App {
     /// Whether finished downloads' files are still where they were saved, for the browser
     /// popup's list and the automation API's (#1496).
     on_disk: crate::recent::OnDisk,
-    /// Videos and galleries (#708): yt-dlp and gallery-dl take a speed limit only as they start
+    /// Videos (#708): yt-dlp take a speed limit only as they start
     /// (`--limit-rate`). The limits each running one was started under (`helper_limits`), the limit
     /// set in its progress window without Remember (it lasts until it is stopped), and the ones
     /// stopped to start again at a new limit, started once their jobs have ended
     /// (`limit_restart_tick`). #769 moves their downloads to the engine, whose limits follow a
     /// change by themselves.
     helper_rates: HashMap<u64, (Option<u64>, Option<u64>)>,
-    /// The rate each running video and gallery was started with (`helper_rate`).
+    /// The rate each running video was started with (`helper_rate`).
     helper_started: HashMap<u64, Option<u64>>,
     helper_own: HashMap<u64, Option<u64>>,
     limit_restarts: Vec<u64>,
@@ -1707,7 +1695,7 @@ pub struct App {
     site_waits: crate::sitewait::SiteWaits,
     /// MDM's own helpers kept up to date while it runs (#1544).
     keeper: crate::helpers::Keeper,
-    /// Videos and galleries that failed with words meaning their helper is out of date (#1544):
+    /// Videos that failed with words meaning their helper is out of date (#1544):
     /// a newer one being looked for, then the download tried again once ([`Healing`]).
     healing: HashMap<u64, Healing>,
     /// The downloads started again after that: a second such failure stands.
@@ -1722,7 +1710,7 @@ pub struct App {
     /// on the disk too ([`save_preview_leftovers`]): what MDM closed on goes at the next start.
     preview_leftovers: Vec<PathBuf>,
     preview_sweep_at: Instant,
-    /// The yt-dlp or gallery-dl version each video or gallery last started with.
+    /// The yt-dlp version each video last started with.
     started_with: HashMap<u64, String>,
     /// Stopped by hand while they could have run: a running queue leaves them alone until
     /// they are started again or the queue is started anew (#341).
@@ -1825,7 +1813,7 @@ fn sent_referrer(url: &url::Url, referrer: &str) -> Option<String> {
 /// quarantine: `webmark::mark`, as the option and Windows' policy say), as browsers mark theirs.
 /// Every download, whatever its address (web, FTP), and
 /// what is extracted from it; the mark names the address without its login (`webmark::source`).
-/// Also what a video's and a gallery's jobs show their saved files to, on their own threads
+/// Also what a video's jobs show their saved files to, on their own threads
 /// before they say they are done (#1103): never on the window's thread, where a disk slow to take
 /// the mark froze the window (#510), and always before the file can be opened or renamed (a
 /// rename keeps the mark).
@@ -2316,7 +2304,6 @@ impl App {
             checksums: Vec::new(),
             video_dlg: None,
             lookups: Default::default(),
-            gallery_dlg: None,
             torrent_dlg: None,
             torrent_waiting: Default::default(),
             torrent_closed: false,
@@ -2703,7 +2690,7 @@ impl App {
     }
 
     /// The speed limit holding a running download back (#1191, `model::Limit::binding`): its
-    /// own as its job has it now (a video's or a gallery's as it was started with,
+    /// own as its job has it now (a video's as it was started with,
     /// `helper_limits`), against the limit for all downloads together while that applies,
     /// shared by `running` downloads ([`Self::running`]).
     fn limit_of(&self, it: &Item, running: usize) -> Option<model::Limit> {
@@ -3570,19 +3557,12 @@ impl App {
                 let target = None;
                 self.run(Cmd::MoveRename, target, ctx);
             }
-            // The Help menu's windows and Download a gallery, for screenshots (#192). updates
+            // The Help menu's windows, for screenshots (#192). updates
             // asks GitHub, as Help → Check for updates does.
             "checksum" if first.is_some() => self.run(Cmd::VerifyChecksum, first, ctx),
             // Right-click → Test archive on the first download (#1661), for screenshots and
             // checks: its outcome's message box.
             "test-archive" if first.is_some() => self.run(Cmd::TestArchive, first, ctx),
-            "gallery" => {
-                let dir = self.settings.save_dir(&self.downloads);
-                self.gallery_dlg = Some(crate::gallerydlg::GalleryDialog::new(
-                    dir,
-                    "https://commons.wikimedia.org/wiki/Category:Sunsets",
-                ));
-            }
             "speedlimit" => self.run(Cmd::LimiterSettings, None, ctx),
             "properties" if first.is_some() => self.run(Cmd::Properties, first, ctx),
             // Its Connection... window too (#1778's screenshots and checks).
@@ -4078,7 +4058,7 @@ impl App {
     /// At start: the unfinished downloads' resume states read with `load` beside the window, one
     /// row at a time and a thread per place (resumeread.rs); `wake` as each comes. Until its read
     /// comes a row shows what the list saved, and is taken as owning its state (it keeps its
-    /// place, and no other row takes it). A video's and a gallery's are yt-dlp's and gallery-dl's
+    /// place, and no other row takes it). A video's are yt-dlp's
     /// (no state of the engine's at their place: a playlist's thousands cost a second at start,
     /// #69), a torrent's the torrent session's.
     fn read_resume_states(
@@ -4094,7 +4074,6 @@ impl App {
                     && i.live.is_none()
                     && i.move_from.is_none()
                     && i.video.is_none()
-                    && i.gallery.is_none()
                     && i.torrent.is_none()
             })
             .map(|i| {
@@ -4237,7 +4216,7 @@ impl App {
     /// Options → Downloads → Customize "Download progress" dialog turned it off (#1041).
     /// A confirmed Rename (`Item::rename_on_complete`) of a download with nothing of its own on
     /// the disk yet becomes its name now: there is no file to rename later, and the name it has
-    /// may be the reason it can't start (too long for its folder, #1102). A torrent, a gallery
+    /// may be the reason it can't start (too long for its folder, #1102). A torrent
     /// and the files of a ZIP keep theirs (their names are folders or the server's).
     fn rename_before_start(&mut self, id: u64) {
         let confirmed = self
@@ -4249,11 +4228,7 @@ impl App {
         if let Some(confirmed) = confirmed {
             item.rename_on_complete = confirmed;
         }
-        if item.downloaded > 0
-            || item.torrent.is_some()
-            || item.gallery.is_some()
-            || item.owns_resume_state()
-        {
+        if item.downloaded > 0 || item.torrent.is_some() || item.owns_resume_state() {
             return;
         }
         let Some(desired) = item.rename_on_complete.take() else {
@@ -4280,16 +4255,14 @@ impl App {
         self.saved_by_hand.remove(&id);
         let rt = self.rt.clone();
         let Some(item) = self.item(id) else { return };
-        // A finished gallery may start again: it fetches the files not there yet (#58).
-        if item.live.is_some() || (item.status == Status::Complete && item.gallery.is_none()) {
+        if item.live.is_some() || item.status == Status::Complete {
             return;
         }
         // Its files are being moved (#1739): it starts once they are at their place.
         if item.move_from.is_some() {
             return;
         }
-        // The download limit is reached: it starts when the window has room again (a video or a
-        // gallery too, #708: their bytes count toward it).
+        // The download limit is reached: it starts when the window has room again (a video too, #708: their bytes count toward it).
         if self.settings.limits_on && self.quota.blocked {
             if !self.quota.held.contains(&id) {
                 self.quota.held.push(id);
@@ -4309,12 +4282,6 @@ impl App {
         // A video from a page: yt-dlp, not the engine.
         if self.item(id).is_some_and(|i| i.video.is_some()) {
             self.start_video(id, show);
-            self.share_with_new_helper(id);
-            return;
-        }
-        // An image gallery: gallery-dl.
-        if self.item(id).is_some_and(|i| i.gallery.is_some()) {
-            self.start_gallery(id, show);
             self.share_with_new_helper(id);
             return;
         }
@@ -4468,7 +4435,7 @@ impl App {
         self.reapply_helper_limits();
     }
 
-    /// The limits a video or a gallery (#708) is under, as a file download's are set: its own
+    /// The limits a video (#708) is under, as a file download's are set: its own
     /// limit (set in its progress window, else remembered), else the Speed Limiter's for one
     /// file; and the limit for all downloads together, when on. A change of these starts it
     /// again (`reapply_helper_limits`).
@@ -4485,7 +4452,7 @@ impl App {
         )
     }
 
-    /// The speed limit a video or a gallery (#708) starts with, bytes/s: the lower of its limit
+    /// The speed limit a video (#708) starts with, bytes/s: the lower of its limit
     /// for one file (`helper_limits`) and an even share, with the other videos and galleries
     /// running, of the limit for all downloads together as file downloads have it now
     /// (`apply_global_limit`: what torrents leave of it).
@@ -4500,9 +4467,9 @@ impl App {
     }
 
     /// The speed limits changed (the Speed Limiter turned on or off, its settings, a download's
-    /// own limit): every running video and gallery whose limit is now another is stopped and
-    /// started again with it (#708). yt-dlp continues its partial file, gallery-dl skips the
-    /// files already saved, as when the network adapter changes.
+    /// own limit): every running video whose limit is now another is stopped and
+    /// started again with it (#708). yt-dlp continues its partial file, as when the network adapter
+    /// changes.
     fn reapply_helper_limits(&mut self) {
         let changed: Vec<u64> = self
             .items
@@ -4514,7 +4481,7 @@ impl App {
         self.restart_helpers(changed);
     }
 
-    /// A video or a gallery `id` has started under the limit for all downloads (#708): the
+    /// A video `id` has started under the limit for all downloads (#708): the
     /// others running that were started with more than their even share now are started again
     /// with it, so together they keep to the limit. Starting several at once (a queue, a
     /// playlist) restarts only the ones started a moment before, still looking their page up;
@@ -4552,7 +4519,7 @@ impl App {
                 }
                 l.dl.cancel();
                 i.note(
-                    // i18n: event log entry: a video or gallery download stopped to start again at the new speed limit (its helper program takes a limit only as it starts)
+                    // i18n: event log entry: a video download stopped to start again at the new speed limit (its helper program takes a limit only as it starts)
                     crate::i18n::t("Stopped: the speed limit changed; starting again with it")
                         .to_owned(),
                 );
@@ -4563,7 +4530,7 @@ impl App {
         }
     }
 
-    /// Videos and galleries stopped for a new speed limit, started again once their jobs have
+    /// Videos stopped for a new speed limit, started again once their jobs have
     /// ended (#708).
     fn limit_restart_tick(&mut self) {
         if self.limit_restarts.is_empty() {
@@ -4745,11 +4712,7 @@ impl App {
                 protected,
                 item.file_name.clone(),
             );
-        } else if files
-            && let Some(i) = self.items.iter().find(|i| i.id == id)
-            // A gallery's folder stays (it may hold other files; #58).
-            && i.gallery.is_none()
-        {
+        } else if files && let Some(i) = self.items.iter().find(|i| i.id == id) {
             // Its state and part file; a video's streams and their parts, kept for Resume (an
             // unfinished run, a failed merge), looked for in its turn; its finished file, which
             // is said if it can't go (open in a player); the row leaves the list all the same.
@@ -4796,10 +4759,7 @@ impl App {
                 .all(|i| i.status != Status::Complete)
                 .then_some(self.settings.delete_unfinished_files);
             // A finished file goes with a ticked box: the window says how many (#1563).
-            let finished = gone
-                .iter()
-                .filter(|i| i.status == Status::Complete && i.gallery.is_none())
-                .count() as u64;
+            let finished = gone.iter().filter(|i| i.status == Status::Complete).count() as u64;
             self.confirm_delete = Some(dialogs::ConfirmDelete::new(
                 gone.iter().map(|i| i.id).collect(),
                 first.file_name.clone(),
@@ -6105,7 +6065,6 @@ impl App {
             i.dest.hash(&mut h);
             i.file_name.hash(&mut h);
             (i.status == Status::Complete).hash(&mut h);
-            i.gallery.is_some().hash(&mut h);
             i.preexisting_folder.hash(&mut h);
             if let Some(t) = &i.torrent {
                 t.folder.hash(&mut h);
@@ -6685,7 +6644,7 @@ impl App {
         ); // not translated: a log line
     }
 
-    /// The speed limit a video or gallery starts with now (`helper_rate`); the limits it is under
+    /// The speed limit a video starts with now (`helper_rate`); the limits it is under
     /// are kept to tell a change (`reapply_helper_limits`). A limit set in its progress window lasts until it is stopped:
     /// a start other than for a new limit forgets it.
     fn helper_starts(&mut self, id: u64) -> Option<u64> {
@@ -6808,117 +6767,6 @@ impl App {
                     }
                     e => e.to_string(),
                 });
-            }
-        }
-        // The version it runs with, for a failure that means it is out of date (#1544).
-        if self.items.iter().any(|i| i.id == id && i.live.is_some()) {
-            self.started_with.insert(id, tool.version.clone());
-        }
-        self.dirty = true;
-        if show {
-            self.progress_window(id);
-        }
-    }
-
-    /// Download a gallery → Download Now / Later (#58): one row for the gallery, its folder its
-    /// own.
-    fn add_gallery(&mut self, add: crate::gallerydlg::GalleryAdd) {
-        let preexisting = crate::deferred_rename::folder_has_any_entries(&add.folder);
-        let id = self.push_item(
-            add.page,
-            add.folder,
-            String::new(),
-            None,
-            None,
-            Default::default(),
-            // i18n: where a download came from, in its log: an image gallery, by gallery-dl
-            crate::i18n::mark("from a gallery (gallery-dl)"),
-        );
-        if let Some(item) = self.items.last_mut() {
-            item.file_name = add.name;
-            item.gallery = Some(model::GallerySpec { limit: add.limit });
-            item.preexisting_folder = preexisting;
-        }
-        self.selection.set(id);
-        if add.start_now {
-            self.start(id, true);
-        } else {
-            self.queue_later(vec![id]);
-        }
-        self.dirty = true;
-    }
-
-    /// Start (or start again) a gallery: gallery-dl, installed and verified, or the person's.
-    fn start_gallery(&mut self, id: u64, show: bool) {
-        // Tried again for a newer gallery-dl (#1544): that one.
-        let retry = self.heal_retry.contains(&id);
-        let tool = mdm_tools::tools_dir().as_deref().and_then(|d| {
-            retry
-                .then(|| mdm_tools::autoupdate::ready(d, mdm_tools::autoupdate::Tool::GalleryDl))
-                .flatten()
-                .or_else(|| mdm_tools::gallery::installed(d))
-        });
-        let rate = self.helper_starts(id);
-        // The engine downloads the files gallery-dl lists (#769), as a file from the page would
-        // be (Options' connections, proxy, network adapter, DNS, the limit for all downloads),
-        // under the gallery's own limit, else the Speed Limiter's for one file.
-        let one_file = self.helper_limits(id).0;
-        let engine = self.items.iter().find(|i| i.id == id).map(|i| {
-            let mut opts = self.request_parts(&i.url, None, &i.context).opts;
-            opts.speed_limit = one_file;
-            mdm_tools::streams::Engine {
-                handle: self.rt.clone(),
-                opts,
-            }
-        });
-        let Some(item) = self.item(id) else { return };
-        let Some(spec) = item.gallery.clone() else {
-            return;
-        };
-        let Some(tool) = tool else {
-            item.status = Status::Error;
-            item.error = Some(
-                crate::i18n::t(
-                    // i18n: a gallery download's error: the helper program it needs is missing
-                    "gallery-dl is not installed (Add URL with a gallery's address installs it)",
-                )
-                .into(),
-            );
-            self.dirty = true;
-            return;
-        };
-        let ask = mdm_tools::gallery::Ask {
-            limit: spec.limit,
-            rate,
-        };
-        let started = mdm_tools::gallery::GalleryJob::start(
-            &tool,
-            item.url.as_str(),
-            &item.dest,
-            &ask,
-            &crate::videodlg::from_item(item),
-            engine,
-            Some(mark_hook(&item.url, None)),
-        );
-        match started {
-            Ok(job) => {
-                item.note(crate::i18n::fmt(
-                    // i18n: a gallery download's log: {version} = gallery-dl's version
-                    crate::i18n::t("Started with gallery-dl {version}"),
-                    &[("version", &tool.version)],
-                ));
-                let url = item.url.clone();
-                // A gallery counts what it saves this run.
-                item.downloaded = 0;
-                item.size = None;
-                item.live = Some(Live::new(model::Job::Gallery { job, url }, 0));
-                item.status = Status::Downloading;
-                item.error = None;
-                item.last_try = Some(model::now_stamp());
-            }
-            Err(e) => {
-                item.status = Status::Error;
-                item.error = Some(e.to_string());
             }
         }
         // The version it runs with, for a failure that means it is out of date (#1544).
@@ -7733,7 +7581,7 @@ impl App {
     }
 
     /// The automation API's actions on downloads by id: pause one running, start one stopped,
-    /// queued or failed (or a finished gallery), remove one (its file kept) or delete it with its file; one that runs
+    /// queued or failed, remove one (its file kept) or delete it with its file; one that runs
     /// is paused first by the caller.
     fn act(
         &mut self,
@@ -7764,7 +7612,6 @@ impl App {
                 continue;
             };
             let running = item.live.is_some();
-            // As Resume: a finished gallery may start again (#58).
             let startable = running || item.can_start();
             let why = match action {
                 "start" | "remove" | "delete" if busy => Some("busy"),
@@ -8714,7 +8561,7 @@ impl App {
         // An archive is tested before its download counts as done (#1661): its finishing (its
         // sound, Download complete, its extraction) waits for the test's outcome.
         self.poll_tests(&mut finished, ctx);
-        // A video or gallery whose helper seems out of date: a newer one first (#1544).
+        // A video whose helper seems out of date: a newer one first (#1544).
         failed.retain(|id| !self.heal_if_outdated(*id, ctx));
         failed.extend(self.healed(ctx));
         for id in &finished {
@@ -8933,8 +8780,8 @@ impl App {
         }
     }
 
-    /// A video or gallery that just failed with words that usually mean its helper (MDM's own
-    /// yt-dlp or gallery-dl) is out of date (#1544, `mdm_tools::autoupdate::outdated`): a newer one
+    /// A video that just failed with words that usually mean its helper (MDM's own
+    /// yt-dlp) is out of date (#1544, `mdm_tools::autoupdate::outdated`): a newer one
     /// is looked for at once, in the background, the download waiting as running meanwhile, its
     /// log saying so ([`App::healed`] goes on). Once per start: the start that follows fails as
     /// any other. Returns whether it waits.
@@ -8951,8 +8798,6 @@ impl App {
         };
         let tool = if item.video.is_some() {
             Tool::YtDlp
-        } else if item.gallery.is_some() {
-            Tool::GalleryDl
         } else {
             return false;
         };
@@ -8987,7 +8832,7 @@ impl App {
             tool.name()
         );
         item.note(crate::i18n::fmt(
-            // i18n: a video's or gallery's log: it failed in a way that usually means yt-dlp (or gallery-dl) is out of date with the site; {name} = yt-dlp or gallery-dl, {version} = the version used
+            // i18n: a video's log: it failed in a way that usually means yt-dlp is out of date with the site; {name} = yt-dlp, {version} = the version used
             crate::i18n::t(
                 "{name} {version} may be out of date for this site: looking for a newer version",
             ),
@@ -9027,7 +8872,7 @@ impl App {
             match res {
                 Ok(Some(newer)) => {
                     item.note(crate::i18n::fmt(
-                        // i18n: a video's or gallery's log: a newer yt-dlp (or gallery-dl) is in, and the download starts again with it; {name} = yt-dlp or gallery-dl, {version} = the new version
+                        // i18n: a video's log: a newer yt-dlp is in, and the download starts again with it; {name} = yt-dlp, {version} = the new version
                         crate::i18n::t("{name} {version} is in: trying again with it"),
                         &[("name", name), ("version", &newer.version)],
                     ));
@@ -9038,12 +8883,12 @@ impl App {
                 other => {
                     item.note(match other {
                         Err(why) => crate::i18n::fmt(
-                            // i18n: a video's or gallery's log: MDM couldn't look for a newer yt-dlp (or gallery-dl); {name} = its name, {error} = why
+                            // i18n: a video's log: MDM couldn't look for a newer yt-dlp; {name} = its name, {error} = why
                             crate::i18n::t("Couldn't look for a newer {name}: {error}"),
                             &[("name", name), ("error", &why)],
                         ),
                         _ => crate::i18n::fmt(
-                            // i18n: a video's or gallery's log: MDM looked for a newer yt-dlp (or gallery-dl) and the one it has is the newest; {name} = its name
+                            // i18n: a video's log: MDM looked for a newer yt-dlp and the one it has is the newest; {name} = its name
                             crate::i18n::t("No newer {name} than this one"),
                             &[("name", name)],
                         ),
@@ -11822,7 +11667,7 @@ impl App {
 
     /// Can this download be fetched again from the start? A file download that isn't running
     /// ([`Item::can_redownload`]: torrents re-check their data instead; a video's file is
-    /// yt-dlp's to replace, a gallery's files gallery-dl's).
+    /// yt-dlp's to replace).
     fn can_redownload(&self, id: u64) -> bool {
         self.items
             .iter()
@@ -12274,13 +12119,6 @@ impl App {
                     self.video_dlg =
                         Some(self.video_dialog(Some((new.url.as_str(), Default::default()))));
                 }
-                // An image gallery's page (Wikimedia Commons, Flickr…): gallery-dl (#58).
-                Outcome::Done(new) if mdm_tools::pages::is_gallery_page(&new.url) => {
-                    self.add_url = None;
-                    let dir = self.settings.save_dir(&self.downloads);
-                    self.gallery_dlg =
-                        Some(crate::gallerydlg::GalleryDialog::new(dir, new.url.as_str()));
-                }
                 Outcome::Done(new) => {
                     self.add_url = None;
                     let url = new.url.clone();
@@ -12549,16 +12387,6 @@ impl App {
                 self.torrent_dlg = None;
                 self.torrent_closed = true;
                 ctx.request_repaint();
-            }
-        }
-        if let Some(g) = &mut self.gallery_dlg {
-            match g.show(ctx, &self.rt) {
-                Outcome::Open => {}
-                Outcome::Closed => self.gallery_dlg = None,
-                Outcome::Done(add) => {
-                    self.gallery_dlg = None;
-                    self.add_gallery(add);
-                }
             }
         }
         if let Some(v) = &mut self.video_dlg {
@@ -12872,7 +12700,7 @@ impl App {
                         item.own_limit = if remember { limit } else { None };
                         self.dirty = true;
                     }
-                    // A video or a gallery starts again with it (#708).
+                    // A video starts again with it (#708).
                     if helper {
                         self.helper_own.insert(id, limit);
                         self.reapply_helper_limits();
@@ -13488,7 +13316,7 @@ impl App {
         }
         // The longest first: the downloads save while the rest is done.
         let stopping = self.stop_for_the_end();
-        // yt-dlp, gallery-dl and all they started end, and none starts any more (#1301: on
+        // yt-dlp and all they started end, and none starts any more (#1301: on
         // Linux and macOS nothing else ends them with MDM).
         mdm_tools::proc::end_all();
         let left = |cap: Duration| {
@@ -13592,7 +13420,7 @@ impl App {
 
     /// The end ([`App::finish`]): the file downloads that run are stopped as Stop stops them,
     /// which flushes what they received and saves their resume state; their ids. Torrents keep
-    /// their own resume data as they go, and a video's or a gallery's helpers end with MDM
+    /// their own resume data as they go, and a video's helpers end with MDM
     /// (`mdm_tools::proc::end_all`).
     fn stop_for_the_end(&self) -> Vec<u64> {
         self.items
@@ -13661,7 +13489,7 @@ fn sharing_stopped_note(why: crate::torrents::Reached) -> String {
 /// other uses `other`: half of it at least, and what the other leaves when that is more; never
 /// under 1 KB/s (the limiter takes 0 as no limit).
 ///
-/// A video's or a gallery's speed limit as it starts (#708): the lower of `one` (its own limit,
+/// A video's speed limit as it starts (#708): the lower of `one` (its own limit,
 /// else the one for one file) and an even share of `global` (the limit for all downloads as file
 /// downloads have it now) with the `others` running; never under 1 KB/s.
 fn helper_rate(one: Option<u64>, global: Option<u64>, others: u64) -> Option<u64> {
@@ -14013,7 +13841,7 @@ mod tray_toggle_tests {
 mod global_cap_tests {
     use super::{helper_rate, share};
 
-    /// #708: a video's or a gallery's limit as it starts: its own (or the one for one file), and
+    /// #708: a video's limit as it starts: its own (or the one for one file), and
     /// an even share of the limit for all downloads with the other helpers running.
     #[test]
     fn a_helper_starts_under_both_limits() {
@@ -15042,7 +14870,7 @@ mod mark_hook_tests {
     const MAGNET: &str =
         "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=setup.exe";
 
-    /// #510, #1103: what a video's or a gallery's job shows its saved files to marks them as
+    /// #510, #1103: what a video's job shows its saved files to marks them as
     /// downloaded from the internet, whatever the address: a web one, an FTP one, a magnet link,
     /// each named without its login, a magnet link as the internet.
     #[test]
@@ -15148,14 +14976,14 @@ mod deferred_rename_guard_tests {
         let downloads = dir.path().join("Downloads");
         let video_cat = downloads.join("Video");
         let saved_dir = dir.path().join("SavedAlbums");
-        let shared_gallery = downloads.join("pixiv");
-        let exclusive_gallery = downloads.join("gallery-42");
+        let shared_folder = downloads.join("pixiv");
+        let exclusive_folder = downloads.join("folder-42");
         for d in [
             &downloads,
             &video_cat,
             &saved_dir,
-            &shared_gallery,
-            &exclusive_gallery,
+            &shared_folder,
+            &exclusive_folder,
         ] {
             std::fs::create_dir_all(d).unwrap();
         }
@@ -15168,21 +14996,16 @@ mod deferred_rename_guard_tests {
             .folder_history
             .push(saved_dir.display().to_string());
 
-        let mut g_root = test_item(1, downloads.clone());
-        g_root.gallery = Some(Default::default());
+        let g_root = test_item(1, downloads.clone());
 
-        let mut g_cat = test_item(2, video_cat.clone());
-        g_cat.gallery = Some(Default::default());
+        let g_cat = test_item(2, video_cat.clone());
 
-        let mut g_saved = test_item(3, saved_dir.clone());
-        g_saved.gallery = Some(Default::default());
+        let g_saved = test_item(3, saved_dir.clone());
 
-        let mut g_shared_a = test_item(4, shared_gallery.clone());
-        g_shared_a.gallery = Some(Default::default());
-        let g_shared_b = test_item(5, shared_gallery.join("other.jpg"));
+        let g_shared_a = test_item(4, shared_folder.clone());
+        let g_shared_b = test_item(5, shared_folder.join("other.jpg"));
 
-        let mut g_exclusive = test_item(6, exclusive_gallery.clone());
-        g_exclusive.gallery = Some(Default::default());
+        let g_exclusive = test_item(6, exclusive_folder.clone());
 
         let items = vec![g_root, g_cat, g_saved, g_shared_a, g_shared_b, g_exclusive];
 
@@ -15198,61 +15021,17 @@ mod deferred_rename_guard_tests {
         assert_eq!(
             deferred_rename_disabled_reason_with(&items[5], &downloads, &settings, &items),
             None,
-            "an exclusive gallery subfolder can be renamed safely"
+            "an exclusive subfolder can be renamed safely"
         );
 
-        let reused_gallery = downloads.join("gallery-reused");
-        std::fs::create_dir_all(&reused_gallery).unwrap();
-        let mut g_preexisting = test_item(7, reused_gallery.clone());
-        g_preexisting.gallery = Some(Default::default());
+        let reused_folder = downloads.join("folder-reused");
+        std::fs::create_dir_all(&reused_folder).unwrap();
+        let mut g_preexisting = test_item(7, reused_folder.clone());
         g_preexisting.preexisting_folder = true;
         assert_eq!(
             deferred_rename_disabled_reason_with(&g_preexisting, &downloads, &settings, &items,),
             Some("This folder holds files from outside this download"),
             "a reused folder that already held untracked files is refused"
-        );
-
-        std::fs::write(reused_gallery.join("foreign.txt"), b"leftover").unwrap();
-        let mut g_untracked = test_item(8, reused_gallery.clone());
-        g_untracked.gallery = Some(Default::default());
-        g_untracked.written_files = Some(Vec::new());
-        assert_eq!(
-            deferred_rename_disabled_reason_with(&g_untracked, &downloads, &settings, &items),
-            Some("This folder holds files from outside this download"),
-            "a folder containing files the download did not write is refused"
-        );
-
-        // Persisted across restart (`serde_json`) and updated when `take_place` renames the folder.
-        let tracked = reused_gallery.join("01.jpg");
-        std::fs::write(&tracked, b"ok").unwrap();
-        let mut g_persisted = test_item(9, reused_gallery.clone());
-        g_persisted.gallery = Some(Default::default());
-        g_persisted.written_files = Some(vec![tracked]);
-        let reloaded: Item =
-            serde_json::from_str(&serde_json::to_string(&g_persisted).unwrap()).unwrap();
-        assert_eq!(
-            deferred_rename_disabled_reason_with(&reloaded, &downloads, &settings, &items),
-            Some("This folder holds files from outside this download"),
-            "persisted written_files still catches foreign.txt after restart"
-        );
-
-        std::fs::remove_file(reused_gallery.join("foreign.txt")).unwrap();
-        assert_eq!(
-            deferred_rename_disabled_reason_with(&reloaded, &downloads, &settings, &items),
-            None
-        );
-
-        let moved_gallery = downloads.join("gallery-reused-renamed");
-        std::fs::rename(&reused_gallery, &moved_gallery).unwrap();
-        let mut moved_item = reloaded;
-        take_place(&mut moved_item, moved_gallery.clone());
-        assert_eq!(
-            moved_item.written_files,
-            Some(vec![moved_gallery.join("01.jpg")])
-        );
-        assert_eq!(
-            deferred_rename_disabled_reason_with(&moved_item, &downloads, &settings, &items),
-            None
         );
     }
 
@@ -15382,7 +15161,7 @@ mod deferred_rename_guard_tests {
     }
 
     /// #655, #1103: a rename on completion (on a thread of its own) takes a video's subtitles
-    /// along, and a gallery's folder its pictures; the mark each got before it was done goes
+    /// along, and a folder its files; the mark each got before it was done goes
     /// with them.
     #[test]
     fn a_rename_on_completion_takes_subtitles_and_the_mark_along() {
@@ -17144,20 +16923,6 @@ mod redownload_tests {
         assert!(row.log.iter().any(|(_, t)| *t == text), "in its log too");
     }
 
-    /// What can be downloaded again: a file download; a gallery (gallery-dl fetches only what
-    /// isn't there yet) no more than a torrent or a video.
-    #[test]
-    fn a_gallery_is_not_offered_for_redownload() {
-        let new = || {
-            let url = "http://127.0.0.1:9/a.bin".parse().unwrap();
-            Item::new(1, url, PathBuf::from("a.bin"))
-        };
-        assert!(new().can_redownload());
-        let mut gallery = new();
-        gallery.gallery = Some(Default::default());
-        assert!(!gallery.can_redownload());
-    }
-
     /// A download whose unfinished file is being moved (#1739) isn't offered for Redownload,
     /// from the list, its menus or the Recent menu (all ask [`Item::can_redownload`]).
     #[test]
@@ -18121,7 +17886,7 @@ mod move_unfinished_tests {
             video
                 .move_refused()
                 .unwrap()
-                .starts_with("A video or a gallery")
+                .starts_with("A video can be moved")
         );
         video.downloaded = 0;
         assert_eq!(

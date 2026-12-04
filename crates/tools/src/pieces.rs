@@ -16,10 +16,6 @@
 //! engine asks a download's file (#668), and every piece after it goes that way from the start
 //! (so do the keys). A stream whose playlist only came that way starts so. When that is refused
 //! too, the stream fails with the site's refusal: a new list wouldn't get past it.
-//!
-//! The same connections bring a gallery's files in (gallery-dl's list, #769): each piece is then a
-//! file of its own ([`Target::Files`]), saved where gallery-dl would save it, and one that can't
-//! be had is left for gallery-dl rather than failing the others.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -294,18 +290,6 @@ pub fn decrypt(data: &[u8], key: &[u8; 16], iv: &[u8; 16]) -> Option<Vec<u8>> {
 /// body still grows to the piece's real size).
 const PIECE_RESERVE: u64 = 1 << 20;
 
-/// The most files of a gallery downloaded at once (#769): Wikimedia's servers answer 429 Too
-/// Many Requests to more (measured: 8 at once, 2 of them refused, again and again).
-pub const GALLERY_AT_ONCE: u32 = 4;
-
-/// Where the pieces go: joined into one file (a stream's, with its name for the pieces: yt-dlp's
-/// format id), or each a file of its own (a gallery's).
-#[derive(Clone, Debug)]
-pub enum Target {
-    Join(PathBuf, String),
-    Files(Vec<PathBuf>),
-}
-
 /// Where a stream's pieces wait until they are joined: `<file>.mdm.pieces`.
 pub fn folder(path: &Path) -> PathBuf {
     let mut s = path.as_os_str().to_owned();
@@ -362,21 +346,9 @@ fn forget_others(dir: &Path, tag: &str, pieces: &[Piece]) -> usize {
 }
 
 impl Run {
-    /// "the piece", or "the file" for a gallery's.
-    fn one(&self) -> &'static str {
-        if self.files.is_some() {
-            "the file"
-        } else {
-            "the piece"
-        }
-    }
-
     /// Where piece `i` is saved once whole.
     fn file(&self, i: usize) -> PathBuf {
-        match &self.files {
-            Some(f) => f[i].clone(),
-            None => piece_file(&self.dir, i),
-        }
+        piece_file(&self.dir, i)
     }
 }
 
@@ -493,8 +465,6 @@ struct Run {
     going: AtomicUsize,
     keys: tokio::sync::Mutex<HashMap<Url, [u8; 16]>>,
     dir: PathBuf,
-    /// Each piece a file of its own (`Target::Files`): one that fails is left out, not fatal.
-    files: Option<Vec<PathBuf>>,
     limiter: Arc<Limiter>,
     global: Option<Arc<Limiter>>,
     cancel: CancellationToken,
@@ -509,13 +479,14 @@ struct Run {
 
 /// Download `pieces` (a piece already whole is kept), `connections` at once, with `headers`,
 /// under `limiter` (the download's own limit) and the engine's `opts` (its client, the limit for
-/// all downloads, retries); then join them in order into the `target` file, or leave each in its
-/// own (a gallery's: a file already there isn't counted as downloaded now). With `browser`, the
-/// browser-like connection the playlist needed, every piece goes on it from the start.
+/// all downloads, retries); then join them in order into the file `path` (`tag`: the pieces' name,
+/// yt-dlp's format id). With `browser`, the browser-like connection the playlist needed, every
+/// piece goes on it from the start.
 #[allow(clippy::too_many_arguments)]
 pub async fn download(
     pieces: Vec<Piece>,
-    target: Target,
+    path: PathBuf,
+    tag: String,
     headers: HeaderMap,
     opts: mdm_engine::Options,
     limiter: Arc<Limiter>,
@@ -524,24 +495,9 @@ pub async fn download(
     relist: Relist,
     browser: Option<Connection>,
 ) -> Ended {
-    let (path, tag, files) = match target {
-        Target::Join(p, tag) => (Some(p), tag, None),
-        Target::Files(f) => (None, String::new(), Some(f)),
-    };
-    let dir = match (&path, &files) {
-        (Some(p), _) => folder(p),
-        (None, Some(f)) => f
-            .first()
-            .and_then(|f| f.parent())
-            .map(Path::to_owned)
-            .unwrap_or_default(),
-        (None, None) => unreachable!(),
-    };
+    let dir = folder(&path);
     if let Err(e) = std::fs::create_dir_all(&dir) {
         return Ended::Failed(format!("Cannot make the pieces' folder: {e}"));
-    }
-    if files.as_ref().is_some_and(|f| f.len() != pieces.len()) {
-        return Ended::Failed("a file for each piece".into());
     }
     let Some(first) = pieces.first() else {
         return Ended::Failed("no pieces".into());
@@ -552,23 +508,17 @@ pub async fn download(
     };
     let n = pieces.len();
     // An earlier run's pieces count only for the same stream and the same pieces.
-    if files.is_none() {
-        let gone = forget_others(&dir, &tag, &pieces);
-        if gone > 0 {
-            shared.note(format!(
-                "{gone} pieces on disk were of another list (another quality, or the playlist changed): downloaded again"
-            ));
-        }
+    let gone = forget_others(&dir, &tag, &pieces);
+    if gone > 0 {
+        shared.note(format!(
+            "{gone} pieces on disk were of another list (another quality, or the playlist changed): downloaded again"
+        ));
     }
     // The pieces already whole (an earlier run's).
     {
         let mut each = shared.each.lock().unwrap();
         *each = vec![(0, None); n];
         for (i, slot) in each.iter_mut().enumerate() {
-            // A gallery's file already there is gallery-dl's to tell ("already there").
-            if files.is_some() {
-                break;
-            }
             if let Ok(m) = std::fs::metadata(piece_file(&dir, i)) {
                 *slot = (m.len(), Some(m.len()));
                 shared.downloaded.fetch_add(m.len(), Ordering::Relaxed);
@@ -581,17 +531,9 @@ pub async fn download(
     if had > 0 {
         shared.note(format!("Resuming: {had} of {n} pieces on disk"));
     }
-    // A gallery's files: at most `GALLERY_AT_ONCE` at once, gentle with the sites (Wikimedia's
-    // answer 429 to more).
-    let most = if files.is_some() {
-        GALLERY_AT_ONCE
-    } else {
-        u32::MAX
-    };
-    let connections = opts.connections().min(most).min(n as u32).max(1) as usize;
-    let noun = if files.is_some() { "files" } else { "pieces" };
+    let connections = opts.connections().min(n as u32).max(1) as usize;
     shared.note(format!(
-        "{n} {noun}, {connections} at once, from {}",
+        "{n} pieces, {connections} at once, from {}",
         first.url.host_str().unwrap_or("?")
     ));
     *shared.conns.lock().unwrap() = (0..connections)
@@ -617,7 +559,6 @@ pub async fn download(
         going: AtomicUsize::new(connections),
         keys: Default::default(),
         dir: dir.clone(),
-        files,
         limiter,
         global: opts.global.clone(),
         cancel,
@@ -658,9 +599,6 @@ pub async fn download(
         None if run.cancel.is_cancelled() => return Ended::Stopped,
         None => {}
     }
-    let Some(path) = path else {
-        return Ended::Done(shared.downloaded());
-    };
     let joined = tokio::task::spawn_blocking(move || join(&dir, n, &path)).await;
     match joined {
         Ok(Ok(size)) => Ended::Done(size),
@@ -718,12 +656,6 @@ async fn connection(run: Arc<Run>, c: usize) -> Result<(), PieceError> {
             match fetch_piece(&run, c, i, &piece, last_try).await {
                 Ok(()) => break,
                 Err(PieceError::Stopped) => return Err(PieceError::Stopped),
-                // A gallery's file that can't be had is left for gallery-dl.
-                Err(PieceError::Dead(e) | PieceError::Refused(e)) if run.files.is_some() => {
-                    run.shared
-                        .note(format!("File {}: {e}; left for gallery-dl", i + 1));
-                    break;
-                }
                 // The server wants fewer requests (Wikimedia's 429): while others go on, this
                 // connection closes and gives its piece back; the last one waits as it asks.
                 Err(PieceError::Busy(e, _))
@@ -748,11 +680,6 @@ async fn connection(run: Arc<Run>, c: usize) -> Result<(), PieceError> {
                 Err(PieceError::Busy(e, wait)) => {
                     failures += 1;
                     if failures > run.max_retries {
-                        if run.files.is_some() {
-                            run.shared
-                                .note(format!("File {}: {e}; left for gallery-dl", i + 1));
-                            break;
-                        }
                         return Err(PieceError::Again(format!("piece {}: {e}", i + 1)));
                     }
                     let backoff = run.retry_delay * 2u32.saturating_pow(failures - 1);
@@ -769,11 +696,6 @@ async fn connection(run: Arc<Run>, c: usize) -> Result<(), PieceError> {
                         _ = run.cancel.cancelled() => return Err(PieceError::Stopped),
                         _ = tokio::time::sleep(wait) => {}
                     }
-                }
-                Err(PieceError::Again(e)) if run.files.is_some() && failures >= run.max_retries => {
-                    run.shared
-                        .note(format!("File {}: {e}; left for gallery-dl", i + 1));
-                    break;
                 }
                 Err(PieceError::Refused(e)) => {
                     return Err(PieceError::Refused(format!("piece {}: {e}", i + 1)));
@@ -1051,12 +973,12 @@ async fn fetch_piece(
     piece: &Piece,
     last_try: bool,
 ) -> Result<(), PieceError> {
-    let mut resp = ask(run, &piece.url, piece.range, run.one()).await?;
+    let mut resp = ask(run, &piece.url, piece.range, "the piece").await?;
     let status = resp.status();
     if !(200..300).contains(&status) {
         return Err(dead_or_again(
             status,
-            run.one(),
+            "the piece",
             retry_after(resp.headers()),
         ));
     }
@@ -1142,20 +1064,14 @@ async fn fetch_piece(
     }
     if len.is_some_and(|l| l != got) {
         undo(got);
-        return Err(PieceError::Again(format!("{} came short", run.one())));
+        return Err(PieceError::Again(format!("{} came short", "the piece")));
     }
-    // No length said: a connection closed early looks like the end. A gallery's file is
-    // gallery-dl's to check.
-    if len.is_none()
-        && run.files.is_none()
-        && !last_try
-        && short_without_length(&body, piece.key.is_some())
-    {
+    // No length said: a connection closed early looks like the end.
+    if len.is_none() && !last_try && short_without_length(&body, piece.key.is_some()) {
         undo(got);
         return Err(PieceError::Again(format!(
             "{} came short ({} bytes, no length said)",
-            run.one(),
-            got
+            "the piece", got
         )));
     }
     set_conn(run, c, |v| v.speed = 0);
@@ -1184,7 +1100,7 @@ async fn fetch_piece(
         undo(got);
         return Err(PieceError::Again(format!(
             "{} can't be saved: {e}",
-            run.one()
+            "the piece"
         )));
     }
     run.shared.whole_bytes.fetch_add(size, Ordering::Relaxed);
@@ -1406,9 +1322,8 @@ mod tests {
         assert_eq!(p[0].key.as_ref().unwrap().iv, sequence_iv(10));
     }
 
-    /// A gallery's files (#769), each its own: a server that takes one connection at a time
-    /// (503 to the others) has the extra connections close and give their files back, and every
-    /// file comes whole, at its own path.
+    /// A server that takes one connection at a time (503 to the others) has the extra
+    /// connections close and give their pieces back, and every piece comes whole.
     #[test]
     fn a_busy_server_gets_fewer_connections() {
         let rt = tokio::runtime::Runtime::new().unwrap();
@@ -1428,9 +1343,7 @@ mod tests {
                 key: None,
             })
             .collect();
-        let paths: Vec<PathBuf> = (0..n)
-            .map(|i| dir.path().join(format!("{i}.jpg")))
-            .collect();
+        let path = dir.path().join("v.ts");
         let shared = Arc::new(Shared::default());
         let opts = mdm_engine::Options {
             max_connections: 4,
@@ -1439,7 +1352,8 @@ mod tests {
         };
         let ended = rt.block_on(download(
             pieces,
-            Target::Files(paths.clone()),
+            path.clone(),
+            "busy".into(),
             HeaderMap::new(),
             opts,
             Arc::new(Limiter::new(None)),
@@ -1449,11 +1363,13 @@ mod tests {
             None,
         ));
         assert!(matches!(ended, Ended::Done(_)), "{ended:?}");
-        for (i, p) in paths.iter().enumerate() {
-            let mut want = vec![0; 128 * 1024];
-            mdm_labserver::content::fill(40 + i as u64, 0, &mut want);
-            assert!(std::fs::read(p).unwrap() == want, "file {i}");
+        let mut want = Vec::new();
+        for i in 0..n {
+            let mut piece = vec![0; 128 * 1024];
+            mdm_labserver::content::fill(40 + i, 0, &mut piece);
+            want.extend_from_slice(&piece);
         }
+        assert!(std::fs::read(&path).unwrap() == want, "joined whole");
         let notes = shared.take_notes();
         assert!(
             notes.iter().any(|n| n.contains("closed, the others go on")),
@@ -1505,7 +1421,8 @@ mod tests {
         };
         let ended = rt.block_on(download(
             list,
-            Target::Join(dir.join("v.ts"), "test".into()),
+            dir.join("v.ts"),
+            "test".into(),
             HeaderMap::new(),
             opts,
             Arc::new(Limiter::new(None)),
