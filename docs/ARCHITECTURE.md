@@ -8,9 +8,8 @@ How the app's pieces fit together.
 |---|---|---|
 | `crates/engine` | `mdm-engine` | Downloads one file over HTTP(S) or FTP(S): probe, segment planner, connection workers, resume state, per-host limits, speed limiter, checksums, proxy scripts |
 | `crates/app` | `mdm-app` | The desktop app (`misterdownloadmanager.exe`, egui): list, one queue, scheduler, dialogs, tray, settings |
-| `crates/cli` | `mdm-cli` | Headless downloads with progress (`get`, `resume`), videos, torrents and the automation API's commands: a library the app's program runs (`misterdownloadmanager --cli …`), and `misterdownloadmanager-cli`, a small launcher that starts it with the same arguments, terminal and exit code |
 | `crates/nmhost` | `mdm-nmhost` | The browser's native messaging host: takes captured downloads from the extension and hands them to the app |
-| `crates/ipc` | `mdm-ipc` | The single-instance channel (a token-protected local socket), the data folder, the capture rules shared by the app and the host, and the site rules (#1778: a User-Agent, headers, connections, the browser-like connection, by site pattern) shared by the app and the command line |
+| `crates/ipc` | `mdm-ipc` | The single-instance channel (a token-protected local socket), the data folder, the capture rules shared by the app and the host, and the site rules (#1778: a User-Agent, headers, connections, the browser-like connection, by site pattern) used by the app |
 | `crates/extract` | `mdm-extract` | Archive tests (#1661): a ZIP read back in process, 7z and RAR through an installed 7-Zip, and a ZIP's damaged entries placed in the file |
 | `crates/geo` | `mdm-geo` | Where a download's server is (#140): an IP-to-country range table built from DB-IP's Lite data (`tools/geo/build.py`), looked up on this computer only, and the countries' flags |
 | `crates/tools` | `mdm-tools` | Video pages through yt-dlp and ffmpeg (run as separate programs); while a network adapter is chosen, their connections go through a proxy of MDM's on 127.0.0.1 that binds them to it (`relay.rs`); each runs in a folder it can write, also its TEMP (`workdir.rs`) |
@@ -20,7 +19,7 @@ How the app's pieces fit together.
 | `extension/` | — | The Chromium (MV3) and Firefox extension |
 | `docs/` | — | This file and the automation API's schema |
 
-Dependencies point inward: `app`, `cli` and `nmhost` use `engine` and `ipc`; the engine knows
+Dependencies point inward: `app` and `nmhost` use `engine` and `ipc`; the engine knows
 nothing of the UI. The app sees the engine only through its events (progress, segment table
 snapshots, finished, failed).
 

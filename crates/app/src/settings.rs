@@ -861,45 +861,6 @@ pub fn sound_language() -> Option<String> {
     mdm_tools::resolve::language_code(&l)
 }
 
-/// The command line's network (#1556): Connection → DNS and Torrent settings, read from the
-/// settings as a command starts (the defaults when there are none yet).
-pub fn cli_net() -> mdm_cli::Net {
-    crate::store::settings_only().unwrap_or_default().cli_net()
-}
-
-impl Settings {
-    /// [`cli_net`] from these settings.
-    pub fn cli_net(&self) -> mdm_cli::Net {
-        mdm_cli::Net {
-            dns: self.dns(),
-            // As the app's session takes them (`torrent_config`).
-            torrent_net: mdm_cli::TorrentNet {
-                dht: self.torrent_dht,
-                lsd: self.torrent_lsd,
-                upnp: self.torrent_upnp,
-                listen: self.torrent_incoming,
-                utp: self.torrent_utp,
-            },
-            // The same switch, address and cache as the app's (#1776).
-            public_trackers: self
-                .torrent_public_trackers
-                .then(crate::torrents::state_dir)
-                .flatten()
-                .map(|dir| mdm_cli::PublicTrackers {
-                    url: self.public_trackers_list().to_owned(),
-                    dir,
-                }),
-            // User's own trackers for new public torrents (#1959).
-            extra_trackers: self.torrent_extra_trackers.clone(),
-            // Site rules and exceptions (#1778): the command line asks a site as the app does.
-            sites: mdm_cli::SiteRules {
-                rules: self.site_rules.clone(),
-                exceptions: self.conn_exceptions.clone(),
-            },
-        }
-    }
-}
-
 impl Settings {
     /// Pin `sha256` for `(host, port, problem)` (#1964), replacing any previous certificate for
     /// that site and refusal reason.
@@ -1013,7 +974,6 @@ mod tests {
         assert_eq!(s.torrent_extra_trackers, want);
         let again: Settings = serde_json::from_value(serde_json::to_value(&s).unwrap()).unwrap();
         assert_eq!(again.torrent_extra_trackers, want);
-        assert_eq!(again.cli_net().extra_trackers, want);
     }
 
     /// #1966: a settings file from before has only the bool (shown normally, never minimized);
@@ -1410,18 +1370,6 @@ mod tests {
         let old: Settings = serde_json::from_str(r#"{"video_chapters":true}"#).unwrap();
         assert!(!old.ytdlp_config);
         assert!(!Settings::default().ytdlp_config);
-    }
-
-    /// #1556: the command line gets the app's DNS, as the
-    /// settings give them to the app's downloads.
-    #[test]
-    fn the_command_line_gets_the_apps_network() {
-        let s = Settings {
-            dns_mode: 2,
-            dns_provider: "quad9".into(),
-            ..Settings::default()
-        };
-        assert_eq!(s.cli_net().dns, s.dns());
     }
 
     /// #1778: site rules round-trip through the settings file, an older file has none, and the

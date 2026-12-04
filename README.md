@@ -14,7 +14,6 @@ smaller, friendlier app that keeps the original engine's download speed and reli
   app.
 - **Video and torrents:** video pages through yt-dlp and ffmpeg; BitTorrent and magnet links
   through librqbit.
-- **Command line:** headless downloads with progress (`--cli get`, `--cli resume`).
 
 Browser extension in the stores (upstream listings):
 [Firefox](https://addons.mozilla.org/firefox/addon/mister-download-manager/) ·
@@ -28,7 +27,7 @@ builds BoringSSL, which needs CMake, LLVM's libclang and, on Windows, NASM; with
 `--no-default-features`.
 
 ```
-cargo build --release                       # the app, CLI launcher and browser host
+cargo build --release                       # the app and browser host
 cargo build -p mdm-app --no-default-features
 tools/installer/build.ps1                   # Windows installer and portable zip, target/dist/
 tools/installer/build-linux.sh              # AppImage, tar.gz, .deb, .rpm
@@ -42,7 +41,6 @@ Browser integration from a build: register the native messaging host with
 
 ```
 cargo run -p mdm-app                                     # the app
-cargo run -p mdm-app -- --cli get <url> -o <dir>         # one download, headless
 cargo run -p mdm-labserver -- --faults "rate=2M"         # local test server
 cargo test                                               # tests
 cargo clippy --all-targets
@@ -55,7 +53,6 @@ node tools/extension/test.mjs                            # extension logic tests
 ```
 crates/engine      download engine: segments, connections, resume, limits
 crates/app         desktop app (egui)
-crates/cli         headless command line
 crates/nmhost      browser native messaging host
 crates/ipc         app commands, capture rules, extension IDs
 crates/tools       yt-dlp, ffmpeg helpers

@@ -5,7 +5,6 @@
 //! find (a command line, a `.desktop` file, a version's output) is here, the same everywhere.
 
 use std::sync::mpsc;
-use std::time::Duration;
 
 use mdm_engine::agent::Found;
 
@@ -33,11 +32,6 @@ pub fn start() -> mpsc::Receiver<()> {
         mdm_engine::agent::set_automatic(None);
     }
     rx
-}
-
-/// Wait at most `limit` for `start`'s search (the command line's downloads begin at once).
-pub fn wait(done: &mpsc::Receiver<()>, limit: Duration) {
-    let _ = done.recv_timeout(limit);
 }
 
 fn find() -> Option<Found> {

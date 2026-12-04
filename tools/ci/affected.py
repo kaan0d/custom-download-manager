@@ -131,7 +131,6 @@ INERT = [
     "tools/pixel/**",
     "tools/release/**",
     "tools/security/**",
-    "tools/demo-cli.ps1",
     "tools/ui-click.ps1",
 ]
 

@@ -1,4 +1,4 @@
-//! Custom Download Manager's command channel (shared by the app, its command line and the browser host).
+//! Custom Download Manager's command channel (shared by the app and the browser host).
 //! Single-instance command channel. The running app listens on a localhost port and writes
 //! `{port, token}` to `%APPDATA%\misterdownloadmanager\ipc.json`; a second launch (IDM-style command line)
 //! or the browser's native messaging host sends one JSON line per command, carrying the token.
@@ -27,7 +27,7 @@ pub struct Command {
     /// Save folder (`/p`) and file name (`/f`).
     pub dir: Option<String>,
     pub name: Option<String>,
-    /// The checksum the finished file must have, as the command line takes it (`sha256:…`, a
+    /// The checksum the finished file must have, as the automation API takes it (`sha256:…`, a
     /// bare hex value, …): `mdm_engine::verify::Hash` reads it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub checksum: Option<String>,
@@ -1198,8 +1198,8 @@ mod tests {
         assert_eq!(exchange(port, pick), "gone\n");
     }
 
-    /// An add may carry the checksum its finished file must have (the command line's
-    /// `--checksum`): read from a request line, left out of one that has none, and answered so
+    /// An add may carry the checksum its finished file must have (the automation API's
+    /// `checksum`): read from a request line, left out of one that has none, and answered so
     /// a bad one can be refused rather than dropped.
     #[test]
     fn an_adds_checksum_travels_and_is_left_out_when_unset() {
