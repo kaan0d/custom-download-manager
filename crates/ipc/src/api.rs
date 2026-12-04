@@ -1,5 +1,5 @@
 //! The automation API's answers, shared by the app (which writes them) and the programs that
-//! read them (the command line, the MCP server), so both sides keep one shape.
+//! read them (the command line), so both sides keep one shape.
 //! `docs/automation-api.schema.json` is made from these types and [`crate::Command`]
 //! (`MDM_WRITE_SCHEMA=1 cargo test -p mdm-ipc schema`); a test fails while it is out of date.
 

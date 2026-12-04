@@ -16,7 +16,7 @@ root="$(cd "$(dirname "$0")/../.." && pwd)"
 dist="$root/target/dist"
 version="$(sed -n 's/^version *= *"\([^"]*\)".*/\1/p' "$root/Cargo.toml" | head -1)"
 [ -n "$version" ] || { echo "no version in Cargo.toml" >&2; exit 1; }
-programs=(misterdownloadmanager misterdownloadmanager-nmhost misterdownloadmanager-cli misterdownloadmanager-mcp)
+programs=(misterdownloadmanager misterdownloadmanager-nmhost misterdownloadmanager-cli)
 # Rust's target and the processor's name in the release files (as macOS calls it), with ':'.
 targets=(aarch64-apple-darwin:arm64 x86_64-apple-darwin:x86_64)
 
@@ -26,7 +26,7 @@ if [ "${1:-}" != "--no-build" ]; then
     rustup target add "$t"
     # The build machine's paths out of the programs (#25), as build-linux.sh does.
     CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=cargo"$'\x1f'"--remap-path-prefix=$root=mdm" \
-      cargo build --release --target "$t" -p mdm-app -p mdm-nmhost -p mdm-cli -p mdm-mcp
+      cargo build --release --target "$t" -p mdm-app -p mdm-nmhost -p mdm-cli
   done
 fi
 pwsh -NoProfile -File "$root/tools/extension/pack.ps1"

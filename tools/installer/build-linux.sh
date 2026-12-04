@@ -27,14 +27,14 @@ case "$(uname -m)" in
   *) echo "no Linux release is built for $(uname -m)" >&2; exit 1 ;;
 esac
 name="MisterDownloadManager-$version-linux-$arch"
-programs=(misterdownloadmanager misterdownloadmanager-nmhost misterdownloadmanager-cli misterdownloadmanager-mcp)
+programs=(misterdownloadmanager misterdownloadmanager-nmhost misterdownloadmanager-cli)
 
 if [ "${1:-}" != "--no-build" ]; then
   # The build machine's paths out of the programs (#25): panic locations and debug info say
   # "cargo/..." for cargo's folder and "mdm/..." for this checkout. Encoded flags (unit separators),
   # as those paths may hold spaces.
   CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=cargo"$'\x1f'"--remap-path-prefix=$root=mdm" \
-    cargo build --release -p mdm-app -p mdm-nmhost -p mdm-cli -p mdm-mcp
+    cargo build --release -p mdm-app -p mdm-nmhost -p mdm-cli
 fi
 pwsh -NoProfile -File "$root/tools/extension/pack.ps1"
 
@@ -152,7 +152,6 @@ cp -a "$system/." %{buildroot}/
 /usr/bin/misterdownloadmanager
 /usr/bin/misterdownloadmanager-nmhost
 /usr/bin/misterdownloadmanager-cli
-/usr/bin/misterdownloadmanager-mcp
 /usr/share/applications/misterdownloadmanager.desktop
 /usr/share/icons/hicolor/256x256/apps/misterdownloadmanager.png
 /usr/share/misterdownloadmanager

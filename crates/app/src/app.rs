@@ -5815,7 +5815,7 @@ impl App {
     /// download (nor a private row's: its cookies stay its own), a form's, or a paired device's.
     fn take_fresh_address(&mut self, url: &url::Url, cmd: &ipc::Command) -> bool {
         // The browser's own hand-off (the native host's command), not what a command carries: a
-        // script's add (`mdm add --cookie`, MCP `add_download`) is a download of its own.
+        // script's add (`mdm add --cookie`) is a download of its own.
         let from_browser = cmd.browser_handoff && !cmd.remote && !cmd.private && cmd.post.is_none();
         if !from_browser {
             return false;
@@ -18264,7 +18264,7 @@ mod fresh_address_tests {
     }
 
     /// Only the browser's own hand-off is taken for a waiting row's address: the same download
-    /// from a script (a command line or MCP add with cookies, Referer) is a row of its own, and
+    /// from a script (a command line add with cookies, Referer) is a row of its own, and
     /// so is a private window's, or a private row's.
     #[test]
     fn only_the_browsers_hand_off_gives_a_new_address() {

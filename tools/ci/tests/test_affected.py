@@ -75,11 +75,10 @@ class GoldenCases(unittest.TestCase):
         for flag in ("rust", "extension", "translations"):
             self.assertEqual(o[flag], "false", flag)
 
-    def test_mcp_only_is_mdm_mcp_on_linux(self):
-        d = run("crates/mcp/src/lib.rs")
+    def test_a_leaf_crate_is_only_itself(self):
+        d = run("crates/nmhost/src/main.rs")
         self.assertEqual(d.mode, "scoped")
-        self.assertEqual(d.cargo_args(), "-p mdm-mcp")
-        self.assertEqual(d.legs(), [{"os": "ubuntu-latest"}])
+        self.assertEqual(d.cargo_args(), "-p mdm-nmhost")
         o = d.outputs()
         self.assertEqual(o["extension"], "false")
         self.assertEqual(d.codeql_languages(), ["rust"])
@@ -97,7 +96,7 @@ class GoldenCases(unittest.TestCase):
         self.assertIn("mdm-crash", d.affected)
 
     def test_cargo_lock_is_full(self):
-        d = run("Cargo.lock", "crates/mcp/src/lib.rs")
+        d = run("Cargo.lock", "crates/nmhost/src/main.rs")
         self.assertEqual(d.mode, "full")
         self.assertEqual(d.cargo_args(), "--workspace")
         self.assertEqual(len(d.legs()), 3)
@@ -123,16 +122,16 @@ class Closure(unittest.TestCase):
         d = run("crates/labserver/src/lib.rs")
         for c in ("mdm-engine", "mdm-tools", "mdm-app", "mdm-cli"):
             self.assertIn(c, d.affected)
-        self.assertNotIn("mdm-mcp", d.affected)
+        self.assertNotIn("mdm-nmhost", d.affected)
         self.assertEqual(d.affected["mdm-engine"], "depends on mdm-labserver")
 
-    def test_ipc_reaches_mcp_and_nmhost(self):
+    def test_ipc_reaches_nmhost_and_app(self):
         d = run("crates/ipc/src/lib.rs")
-        for c in ("mdm-mcp", "mdm-nmhost", "mdm-app"):
+        for c in ("mdm-nmhost", "mdm-app"):
             self.assertIn(c, d.affected)
 
-    def test_mcp_alone_is_itself(self):
-        self.assertEqual(set(run("crates/mcp/Cargo.toml").affected), {"mdm-mcp"})
+    def test_nmhost_alone_is_itself(self):
+        self.assertEqual(set(run("crates/nmhost/Cargo.toml").affected), {"mdm-nmhost"})
 
     def test_a_deleted_file_counts_by_its_path(self):
         d = run("crates/geo/src/gone.rs")
@@ -185,7 +184,7 @@ class Systems(unittest.TestCase):
 
     def test_full_runs_every_processor_outside_pull_requests(self):
         for event in ("push", "schedule", "workflow_dispatch", "merge_group"):
-            d = run("crates/mcp/src/lib.rs", event=event)
+            d = run("crates/nmhost/src/main.rs", event=event)
             self.assertEqual(d.mode, "full", event)
             self.assertEqual(len(d.legs()), 6, event)
             self.assertEqual(d.outputs()["translations"], "false", event)  # a pull request's guard
@@ -200,8 +199,8 @@ class OtherJobs(unittest.TestCase):
 
 class Content(unittest.TestCase):
     def test_a_help_link_anywhere_is_the_apps(self):
-        diff = {"crates/mcp/src/lib.rs": ['+    let u = "https://misterdownloadmanager.com/help/x.html";']}
-        self.assertIn("mdm-app", run("crates/mcp/src/lib.rs", diff=diff).affected)
+        diff = {"crates/nmhost/src/main.rs": ['+    let u = "https://misterdownloadmanager.com/help/x.html";']}
+        self.assertIn("mdm-app", run("crates/nmhost/src/main.rs", diff=diff).affected)
         diff = {"extension/popup.js": ['+  open("https://misterdownloadmanager.com/help/");']}
         self.assertIn("mdm-app", run("extension/popup.js", diff=diff).affected)
 
@@ -229,19 +228,19 @@ class FailsSafe(unittest.TestCase):
     def test_the_command_writes_outputs_and_summary(self):
         with tempfile.TemporaryDirectory() as tmp:
             files, out, summ = (Path(tmp) / n for n in ("files.txt", "out.txt", "summary.md"))
-            files.write_text("crates/mcp/src/lib.rs\n", encoding="utf-8")
+            files.write_text("crates/nmhost/src/main.rs\n", encoding="utf-8")
             env = {**os.environ, "GITHUB_OUTPUT": str(out), "GITHUB_STEP_SUMMARY": str(summ)}
             r = subprocess.run([sys.executable, str(ROOT / "tools/ci/affected.py"), "--files-from",
                                 str(files), "--github-output", "--summary"], cwd=ROOT, env=env,
                                capture_output=True, text=True, encoding="utf-8")
             self.assertEqual(r.returncode, 0, r.stderr)
-            self.assertEqual(json.loads(r.stdout)["cargo_args"], "-p mdm-mcp")
+            self.assertEqual(json.loads(r.stdout)["cargo_args"], "-p mdm-nmhost")
             lines = dict(ln.split("=", 1) for ln in out.read_text(encoding="utf-8").splitlines())
-            self.assertEqual(lines["cargo_args"], "-p mdm-mcp")
-            self.assertEqual(json.loads(lines["matrix"]), [{"os": "ubuntu-latest"}])
+            self.assertEqual(lines["cargo_args"], "-p mdm-nmhost")
+            self.assertIn({"os": "ubuntu-latest"}, json.loads(lines["matrix"]))
             self.assertEqual(lines["rust"], "true")
             text = summ.read_text(encoding="utf-8")
-            self.assertIn("mdm-mcp", text)
+            self.assertIn("mdm-nmhost", text)
             self.assertIn("ubuntu-latest", text)
 
     def test_outputs_are_single_lines(self):

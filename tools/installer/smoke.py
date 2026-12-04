@@ -6,8 +6,7 @@ and gets it whole.
 
 The app's command line (`misterdownloadmanager --cli --json get`) downloads 3 MB from a server on
 this machine (byte ranges, so several connections) with a data folder and a download folder of its
-own, and the file must be the one served; misterdownloadmanager-mcp --version must name the
-version. Nothing is left behind.
+own, and the file must be the one served. Nothing is left behind.
 """
 import hashlib
 import http.server
@@ -25,8 +24,7 @@ import threading
 # Each processor as Windows (PE) and Linux (ELF) programs say it.
 PE = {"x64": 0x8664, "arm64": 0xAA64, "x86": 0x014C}
 ELF = {"x64": 62, "arm64": 183}
-PROGRAMS = ["misterdownloadmanager", "misterdownloadmanager-nmhost", "misterdownloadmanager-cli",
-            "misterdownloadmanager-mcp"]
+PROGRAMS = ["misterdownloadmanager", "misterdownloadmanager-nmhost", "misterdownloadmanager-cli"]
 SIZE = 3 << 20
 
 
@@ -98,15 +96,6 @@ def main():
         if got != want:
             sys.exit(f"{p}: built for machine {got[1]:#x}, not {arch} ({want[1]:#x})")
         print(f"{p}{exe}: {arch}")
-
-    version = re.search(r'(?m)^version\s*=\s*"([^"]+)"',
-                        open(os.path.join(os.path.dirname(__file__), "..", "..", "Cargo.toml"),
-                             encoding="utf-8").read()).group(1)
-    out = subprocess.run([os.path.join(folder, "misterdownloadmanager-mcp" + exe), "--version"],
-                         capture_output=True, text=True, timeout=60)
-    if out.returncode or version not in out.stdout:
-        sys.exit(f"misterdownloadmanager-mcp --version: {out.returncode} {out.stdout!r} {out.stderr!r}")
-    print(out.stdout.strip())
 
     body = random.Random(668).randbytes(SIZE)
     server, url = serve(body)

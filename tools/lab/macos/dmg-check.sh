@@ -53,7 +53,7 @@ codesign -dvvv "$app" >"$OUT/codesign-display.txt" 2>&1
 note "signature: $(grep -E '^(Signature|Authority|TeamIdentifier)' "$OUT/codesign-display.txt" | tr '\n' ' ')"
 spctl --assess --type execute -vv "$app" >"$OUT/spctl.txt" 2>&1
 note "Gatekeeper (spctl): $(tr '\n' ' ' <"$OUT/spctl.txt")"
-for p in misterdownloadmanager-cli misterdownloadmanager-nmhost misterdownloadmanager-mcp; do
+for p in misterdownloadmanager-cli misterdownloadmanager-nmhost; do
   [ -x "$app/Contents/MacOS/$p" ] && note "$p: $(file -b "$app/Contents/MacOS/$p" | head -1)"
 done
 

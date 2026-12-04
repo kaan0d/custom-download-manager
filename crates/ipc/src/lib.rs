@@ -81,8 +81,8 @@ pub struct Command {
     /// the app's Options → General → "Keep private-window downloads in the list" is on.
     pub private: bool,
     /// Set by the native messaging host alone, on the download the browser itself handed over
-    /// (its own download, cancelled in the browser): not by the command line, the automation API
-    /// or MCP, whatever cookies or Referer they carry. The one a waiting download's fresh
+    /// (its own download, cancelled in the browser): not by the command line or the automation API,
+    /// whatever cookies or Referer they carry. The one a waiting download's fresh
     /// address is taken from. Not in the published schema; older senders leave it off (false).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     #[schemars(skip)]
@@ -1662,7 +1662,7 @@ mod tests {
 mod handoff_tests {
     use super::*;
 
-    /// The browser hand-off mark is off by default (older senders, the command line, MCP), only
+    /// The browser hand-off mark is off by default (older senders, the command line), only
     /// written when set, and a command carrying cookies is not marked by them.
     #[test]
     fn the_browser_hand_off_is_explicit() {
