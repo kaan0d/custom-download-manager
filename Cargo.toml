@@ -19,7 +19,6 @@ mdm-extract = { path = "crates/extract" }
 mdm-geo = { path = "crates/geo" }
 mdm-ipc = { path = "crates/ipc" }
 mdm-labserver = { path = "crates/labserver" }
-mdm-mcp = { path = "crates/mcp" }
 mdm-remote = { path = "crates/remote" }
 mdm-tools = { path = "crates/tools" }
 mdm-torrent = { path = "crates/torrent" }
@@ -136,8 +135,6 @@ hyper-util = { version = "0.1.21", default-features = false, features = ["client
 # The release signatures' RSA and Ed25519 checks (crates/tools/src/openpgp.rs): the crypto
 # library rustls brings anyway, with the same features.
 aws-lc-rs = { version = "1.19.0", default-features = false, features = ["aws-lc-sys", "prebuilt-nasm"] }
-# The MCP server (crates/mcp): the official Rust SDK, stdio only.
-rmcp = { version = "3.9.0", default-features = false, features = ["server", "macros", "transport-io"] }
 schemars = "1.2.3"
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws-lc-rs", "tls12", "logging"] }
 # The lab FTP server's test certificates.
