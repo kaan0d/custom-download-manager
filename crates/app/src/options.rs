@@ -312,10 +312,8 @@ pub struct OptionsDialog {
     cat_dir: String,
     /// Connection → "Default max. conn. number", as typed.
     conns: String,
-    mb: String,
     /// File types → "Don't take files smaller than", as typed (KB).
     min_kb: String,
-    hours: String,
     /// The exceptions' and site logins' lists: scroll and selection.
     exc_rows: winui::RowList,
     /// The Sounds list's scroll and selection.
@@ -454,9 +452,7 @@ impl OptionsDialog {
             browser_rows: Default::default(),
             cat_dir: display_dir(&s.save_dir(downloads)),
             conns: s.max_connections.clamp(1, s.connection_limit()).to_string(),
-            mb: s.limits_mb.to_string(),
             min_kb: s.capture_min_kb.to_string(),
-            hours: s.limits_hours.to_string(),
             s,
             page: 0,
             exc_rows: Default::default(),
@@ -556,9 +552,7 @@ impl OptionsDialog {
                     .parse()
                     .unwrap_or(8)
                     .clamp(1, s.connection_limit());
-                s.limits_mb = self.mb.parse().unwrap_or(s.limits_mb).max(1);
                 s.capture_min_kb = self.min_kb.parse().unwrap_or(0);
-                s.limits_hours = self.hours.parse().unwrap_or(s.limits_hours).max(1);
                 s.test_archives_gb = self
                     .test_gb
                     .trim()
@@ -1619,59 +1613,6 @@ impl OptionsDialog {
                 self.sub = Some(Sub::Exception(Some(i), server, n.to_string()));
             }
         }
-        // Download limits (shared with the Scheduler's page).
-        let gp = r(o, 21.0, 315.0, 380.0, 82.0);
-        let gap = winui::caption_gap(&p, o.x + 37.0, o.x + 132.0, "Download limits", true);
-        winui::group_box(&p, gp, Some(gap));
-        winui::checkbox_light(
-            ui,
-            o + vec2(37.0, 310.0),
-            &mut self.s.limits_on,
-            "Download limits",
-            true,
-        );
-        let on = self.s.limits_on;
-        let line =
-            |lead: f32, lead_baseline: f32, y: f32, gap: f32, baseline: f32| winui::SentenceLine {
-                lead: winui::Lead::Right(o.x + lead),
-                lead_baseline: o.y + lead_baseline,
-                boxes: o + vec2(178.0, y),
-                gap,
-                baseline: o.y + baseline,
-            };
-        let boxes = winui::sentence(
-            ui,
-            &p,
-            crate::i18n::t(crate::quota::LIMITS_SENTENCE),
-            // Each line's words on its box's text baseline (the 20 px boxes at 330 and 351:
-            // winui::baseline_in gives 343 and 364; they sat 2–3 px below the numbers).
-            &[
-                line(170.0, 343.0, 330.0, 8.0, 343.0),
-                line(170.0, 364.0, 351.0, 11.0, 364.0),
-            ],
-            &[("mb", vec2(36.0, 20.0)), ("hours", vec2(36.0, 20.0))],
-            |p, x, baseline, s| {
-                winui::label(p, x, baseline, s, on);
-            },
-        );
-        // The sentence's words are painted, not exposed: each box is named as its part of it
-        // reads, or a screen reader says only "edit, 200" (#1407).
-        let names = winui::sentence_names(
-            crate::i18n::t(crate::quota::LIMITS_SENTENCE),
-            &["mb", "hours"],
-        );
-        let mb_box = winui::number_field(ui, boxes[0], &mut self.mb, 1, 999_999, on, LIGHT_PAGE());
-        winui::name(&mb_box, &names[0]);
-        let hours_box =
-            winui::number_field(ui, boxes[1], &mut self.hours, 1, 999, on, LIGHT_PAGE());
-        winui::name(&hours_box, &names[1]);
-        winui::checkbox_light(
-            ui,
-            o + vec2(37.0, 376.0),
-            &mut self.s.limits_warn,
-            "Show warning before stopping downloads",
-            on,
-        );
         // DNS (#36): who answers the names; the details in Settings....
         // i18n: label before the choice of DNS (the service that turns names into addresses)
         text(

@@ -12,7 +12,7 @@ pub struct ListAnswer {
     pub downloads: Vec<DownloadInfo>,
     /// The total download speed, bytes per second.
     pub speed: u64,
-    /// The queues, in the Scheduler's order (the first is the main queue).
+    /// The queues (the first is the main queue).
     #[serde(default)]
     pub queues: Vec<QueueInfo>,
     /// Free space where downloads go (the download folder), bytes; null when unknown.

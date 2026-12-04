@@ -130,17 +130,9 @@
 #. text in the settings
 #. Options → DNS: a server address typed isn't an IP address; {what} is what was typed
 	"{what}" isn't an IP address.	"{what}" isn't an IP address.
-#. text in the Scheduler window
-#. verb: save the changes
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-	&Apply	&Apply
-#. text in the Scheduler window; button in standard windows
-#. verb: close the window
+#. button in standard windows
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 	&Close	&Close
-#. text in the Scheduler window
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-	&Start now	&Start now
 #. text in a dialog box
 #. Certificate warning: appended to truncated SAN list; {n} = remaining names count
 #. {n} = a number (keep the braces as they are)
@@ -352,8 +344,7 @@
 	Always for this site	Always for this site
 #. checkbox in a dialog box
 	Always turn on Speed Limiter on Custom Download Manager startup	Always turn on Speed Limiter on Custom Download Manager startup
-#. text in regional.rs; text in the Scheduler window
-#. before noon, after a time of day (12-hour clock). Its pair is "PM": write both the same way (this language's own short marks, or both kept as AM and PM)
+#. text in regional.rs
 	AM	AM
 #. text in countries.rs
 #. a country's name (where a download's server is)
@@ -392,8 +383,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Antigua and Barbuda	Antigua and Barbuda
-#. text in the Scheduler window
-	April	April
 #. text in the Options window; group box title in the Options window
 #. Options page title: testing downloaded archives
 #. Options → Archives: group box title
@@ -431,8 +420,6 @@
 #. text in the Download video window
 #. a choice in the Download video window: only the sound, the site's own file as it is (not converted); {type} is WEBM, M4A…
 	Audio only, original {type}	Audio only, original {type}
-#. text in the Scheduler window
-	August	August
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Australia	Australia
@@ -597,9 +584,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Chad	Chad
-#. text in the Scheduler window
-#. link after "Windows' power options don't allow wake timers": opens Power Options' advanced settings, where it can be changed
-	Change	Change
 #. checkbox in the Options window
 	Change the download folder to the one last selected	Change the download folder to the one last selected
 #. text in helpers.rs
@@ -840,7 +824,6 @@
 #. why the computer isn't going to sleep, in the system's list of programs that keep it awake (Windows' power requests, Linux's inhibitors)
 	Custom Download Manager is downloading	Custom Download Manager is downloading
 #. text in wake.rs
-#. why the computer isn't going to sleep, in the system's list of programs that keep it awake; {queue} = the queue's name
 #. {queue} = a queue name such as "Main queue" (keep the braces as they are)
 	Custom Download Manager is running the queue "{queue}"	Custom Download Manager is running the queue "{queue}"
 #. text in setup.rs
@@ -875,9 +858,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Côte d'Ivoire	Côte d'Ivoire
-#. text in the Scheduler window; option (radio button) in the Scheduler window
-#. adverb: every day (the other choice is once, on a date)
-	Daily	Daily
 #. text in the download list (sizes, speeds, status)
 #. a download's status: its archive's test (Options → Archives) found it damaged. One short word: the list's Status column is narrow
 	Damaged	Damaged
@@ -894,8 +874,6 @@
 #. text in the Options window
 #. a date's order: day first (30/10/2026)
 	Day, month, year	Day, month, year
-#. text in the Scheduler window
-	December	December
 #. text in standard windows
 #. a spin box's arrow, for screen readers: one less
 	Decrease	Decrease
@@ -991,13 +969,6 @@
 	Download in order	Download in order
 #. button in a dialog box
 	Download Later	Download Later
-#. window title in a dialog box; text in the Options window; checkbox in the Options window; text in the Scheduler window
-#. the Scheduler's page (and checkbox) that caps how much is downloaded in a time
-	Download limits	Download limits
-#. text in the Scheduler's download limits
-#. {mb} and {hours} are input boxes, drawn where they stand in the translation; keep the one line break: the second line sits under the first box
-#. {mb} = a number of megabytes; {hours} = a number of hours (keep the braces as they are)
-	Download no more than {mb} MBytes\nevery {hours} hours	Download no more than {mb} MBytes\nevery {hours} hours
 #. button in the Add torrent window; button in the Download video window
 	Download Now	Download Now
 #. window title in the Options window
@@ -1014,9 +985,6 @@
 #. text in helpers.rs
 #. the headline of the first start's helpers window
 	Download videos from YouTube and 1,000+ sites	Download videos from YouTube and 1,000+ sites
-#. text in the Scheduler window
-#. {files} is a number box (with up/down arrows), drawn where it stands in the translation
-	Download {files} files at the same time	Download {files} files at the same time
 #. text in a download's progress window
 #. label before the amount received so far
 #. column title: bytes this connection received
@@ -1065,9 +1033,6 @@
 #. text in the download list; text in the Options window
 #. tab title: download settings
 	Downloads	Downloads
-#. text in the Scheduler window
-#. Scheduler → Files in the queue: in the empty list, under its title
-	Downloads added to this queue show here.	Downloads added to this queue show here.
 #. window title in a dialog box
 #. title of the window that sums up downloads added together (a playlist, a batch) once all are done
 	Downloads complete	Downloads complete
@@ -1084,9 +1049,6 @@
 #. tray menu: a submenu of the downloads now running; choosing one shows its progress window
 #. the notification-area icon's panel (#1365): its title, over the downloads now running (also the tray menu's submenu)
 	Downloads in progress	Downloads in progress
-#. text in a dialog box
-#. {time} = a time of day (keep the braces as they are)
-	Downloads stopped and will resume automatically at {time}.	Downloads stopped and will resume automatically at {time}.
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	DR Congo	DR Congo
@@ -1188,7 +1150,7 @@
 #. text in the tray icon's menu
 #. verb: quit the app
 	Exit	Exit
-#. checkbox in a download's progress window; checkbox in the Scheduler window
+#. checkbox in a download's progress window
 	Exit Custom Download Manager when done	Exit Custom Download Manager when done
 #. text in the Checksum window
 	Expected checksum (MD5, SHA-1, SHA-256, SHA-512 or CRC32):	Expected checksum (MD5, SHA-1, SHA-256, SHA-512 or CRC32):
@@ -1221,8 +1183,6 @@
 #. text in the Download video window
 #. tooltip of "Quick cut, at keyframes" in Download video: what it does
 	Fast: the streams are copied as they are, so the part may start a little before From	Fast: the streams are copied as they are, so the part may start a little before From
-#. text in the Scheduler window
-	February	February
 #. text in the Add torrent window
 #. Torrent settings, under the blocklist's address
 	Fetched again every 7 days. Changes apply when no torrent is running.	Fetched again every 7 days. Changes apply when no torrent is running.
@@ -1241,8 +1201,6 @@
 #. text in a dialog box
 #. window title: the question asked when the name typed in Download File Info's Save As is a file already there
 	File already exists	File already exists
-#. text in the Scheduler window
-	File Name	File Name
 #. text in the Download video window
 	File name	File name
 #. checkbox in the Find window
@@ -1262,8 +1220,6 @@
 #. text in the Add torrent window
 #. {folder} = the folder the torrent's files are saved in
 	Files go to: {folder}	Files go to: {folder}
-#. text in the Scheduler window; tab in the Scheduler window
-	Files in the queue	Files in the queue
 #. button in a download's Properties window
 #. File Properties button that opens the selected torrent's file list
 #. the trailing ... means it opens a window: keep it
@@ -1319,11 +1275,8 @@
 	For videos whose sound comes in several languages (dubbed ones), and playlists. A video without it keeps its original sound.	For videos whose sound comes in several languages (dubbed ones), and playlists. A video without it keeps its original sound.
 #. text in the Add torrent window
 	For your Windows account only. Another app chosen in "Open with" stays first.	For your Windows account only. Another app chosen in "Open with" stays first.
-#. checkbox in a download's progress window; checkbox in the Scheduler window
+#. checkbox in a download's progress window
 	Force processes to terminate	Force processes to terminate
-#. text in the Scheduler window
-#. Friday, as short as a calendar's column head (two letters in English)
-	Fr	Fr
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	France	France
@@ -1339,8 +1292,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	French Southern Territories	French Southern Territories
-#. text in the Scheduler window
-	Friday	Friday
 #. message or event log entry in the main window
 #. how a download came: "Added {source}"; a link copied, dropped or given on the command line
 	from a link	from a link
@@ -1448,7 +1399,7 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Haiti	Haiti
-#. checkbox in a download's progress window; checkbox in the Scheduler window
+#. checkbox in a download's progress window
 	Hang up modem when done	Hang up modem when done
 #. text in a download's progress window
 #. legend: pieces downloaded
@@ -1619,8 +1570,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Jamaica	Jamaica
-#. text in the Scheduler window
-	January	January
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Japan	Japan
@@ -1633,10 +1582,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Jordan	Jordan
-#. text in the Scheduler window
-	July	July
-#. text in the Scheduler window
-	June	June
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Kazakhstan	Kazakhstan
@@ -1832,8 +1777,6 @@
 #. checkbox in the Add torrent window
 #. Torrent settings: ask the router (UPnP) to forward the port
 	Map the port on the router (UPnP)	Map the port on the router (UPnP)
-#. text in the Scheduler window
-	March	March
 #. checkbox in the Options window
 	Mark downloaded files as coming from the internet	Mark downloaded files as coming from the internet
 #. text in countries.rs
@@ -1865,9 +1808,6 @@
 #. text in a download's progress window
 #. a torrent's progress window, Speed Limiter tab: label above the upload speed box
 	Maximum upload speed:	Maximum upload speed:
-#. text in the Scheduler window
-#. the month (the fifth of the year)
-	May	May
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Mayotte	Mayotte
@@ -1956,16 +1896,13 @@
 #. text in a download's progress window
 #. legend: pieces not downloaded yet
 	Missing	Missing
-#. text in the Scheduler window
-#. Monday, as short as a calendar's column head (two letters in English)
-	Mo	Mo
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Moldova	Moldova
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Monaco	Monaco
-#. text in the Options window; text in the Scheduler window
+#. text in the Options window
 	Monday	Monday
 #. text in countries.rs
 #. a country's name (where a download's server is)
@@ -1991,16 +1928,15 @@
 #. button in a download's Properties window
 #. verb: move the file to another folder
 	Move	Move
-#. text in a dialog box; text in the Scheduler window
+#. text in a dialog box
 #. button in the Columns dialog: move the selected column one place towards the end of the list
 	Move down	Move down
 #. text in a download's Properties window
 	Move to folder	Move to folder
 #. message or event log entry in the main window
 	Move to queue	Move to queue
-#. text in a dialog box; text in the Scheduler window
+#. text in a dialog box
 #. button in the Columns dialog: move the selected column one place towards the start of the list
-#. tooltip of an icon button in the Scheduler's list of files
 	Move up	Move up
 #. message or event log entry in the main window
 	Move/Rename	Move/Rename
@@ -2105,9 +2041,6 @@
 #. text in torrent downloads
 #. an error: the app has no folder for its torrent data
 	no data folder for torrents	no data folder for torrents
-#. text in the Scheduler window
-#. tooltip on the Scheduler's weekdays when none is ticked
-	No day is ticked: the queue will not start	No day is ticked: the queue will not start
 #. text in traypanel.rs
 #. the notification-area icon's panel (#1365) when no download is running
 	No downloads are running	No downloads are running
@@ -2120,9 +2053,6 @@
 #. message or event log entry in the main window
 #. title in the empty download list when there are no downloads at all
 	No downloads yet	No downloads yet
-#. text in the Scheduler window
-#. Scheduler → Files in the queue: the title in the empty list
-	No files in this queue	No files in this queue
 #. text in a dialog box
 	No folders yet	No folders yet
 #. text in a dialog box
@@ -2228,17 +2158,11 @@
 	Note: These settings don't relate to queue processing	Note: These settings don't relate to queue processing
 #. message or event log entry in the main window
 	Nothing to download in {item}: drop links or a .torrent file.	Nothing to download in {item}: drop links or a .torrent file.
-#. text in the Scheduler window
-	November	November
 #. text in the Options window
 	Number	Number
 #. text in requestedit.rs
 #. Site rule / a download's Connection settings: check box before the number box; unticked, the number set in Options → Connection applies
 	Number of connections:	Number of connections:
-#. checkbox in the Scheduler window
-	Number of retries for each file if downloading failed :	Number of retries for each file if downloading failed :
-#. text in the Scheduler window
-	October	October
 #. option (radio button) in the Options window
 	Off	Off
 #. text in the Add torrent window
@@ -2250,19 +2174,11 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Oman	Oman
-#. text in the Scheduler window
-#. the Scheduler, under "Wake the computer to run this queue" (Windows): its power option "Allow wake timers" is off, on battery
-	On battery, Windows' power options don't allow wake timers	On battery, Windows' power options don't allow wake timers
 #. text in a download's progress window
 	on download stop/resume	on download stop/resume
-#. text in the Scheduler window
-#. the Scheduler, under "Wake the computer to run this queue" (macOS): scheduling a wake needs an administrator's password
-	On macOS, only an administrator can schedule a wake	On macOS, only an administrator can schedule a wake
 #. text in the Options window
 #. Options → Sites → Cookies for video sites, a Chrome-like browser chosen on Windows
 	On Windows, Chrome, Edge and Brave may lock their cookies. Firefox works.	On Windows, Chrome, Edge and Brave may lock their cookies. Firefox works.
-#. text in the Scheduler window; option (radio button) in the Scheduler window
-	Once at	Once at
 #. text in extension.rs
 	Once it is added, this window says so. Chrome may also ask by itself at its next start.	Once it is added, this window says so. Chrome may also ask by itself at its next start.
 #. text in the Options window
@@ -2270,9 +2186,6 @@
 #. text in the Download video window
 #. checkbox in Download video: download only a part of the video or sound; the From and To boxes follow it
 	Only a part	Only a part
-#. text in the Scheduler window
-#. the Scheduler, under "Wake the computer to run this queue" (Linux): the computer's wake alarm can be set by an administrator only
-	Only an administrator can allow this	Only an administrator can allow this
 #. text in the Download video window
 #. why the thumbnail-as-cover checkbox is greyed in Download video: the choice is a video, which is saved as it is
 	Only an audio file gets a cover: a video is saved as it is	Only an audio file gets a cover: a video is saved as it is
@@ -2309,10 +2222,6 @@
 #. text in extension.rs
 #. step 1 of turning on the Safari extension
 	Open Safari.	Open Safari.
-#. text in the Scheduler window
-	Open the following file when done	Open the following file when done
-#. checkbox in the Scheduler window
-	Open the following file when done:	Open the following file when done:
 #. text in crashui.rs
 #. crash report window button: open the GitHub issue already filed (and copy the report to add it there)
 	Open the reported issue	Open the reported issue
@@ -2403,8 +2312,7 @@
 #. button in the Options window
 #. verb: plays the sound
 	Play	Play
-#. text in regional.rs; text in the Scheduler window
-#. after noon, after a time of day (12-hour clock). Its pair is "AM": write both the same way (this language's own short marks, or both kept as AM and PM)
+#. text in regional.rs
 	PM	PM
 #. text in countries.rs
 #. a country's name (where a download's server is)
@@ -2455,8 +2363,6 @@
 	Queue processing started	Queue processing started
 #. text in the Options window
 	Queue processing stopped/finished	Queue processing stopped/finished
-#. text in the Scheduler window
-	Queues	Queues
 #. text in the Download video window
 #. choice in Download video's Part: cut where the video has a keyframe, the streams copied as they are (fast; it may start a little before From)
 	Quick cut, at keyframes	Quick cut, at keyframes
@@ -2515,8 +2421,6 @@
 	Remember this path	Remember this path
 #. button in the Options window
 	Remove	Remove
-#. text in the Scheduler window
-	Remove from the queue	Remove from the queue
 #. text in a download's progress window; text in torrent_rename.rs
 #. noun: label before the deferred new file or folder name in the progress window
 #. noun: label before the new file or folder name in Add torrent
@@ -2561,13 +2465,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Réunion	Réunion
-#. text in the Scheduler window
-#. verb: stop the queue
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-	S&top	S&top
-#. text in the Scheduler window
-#. Saturday, as short as a calendar's column head (two letters in English)
-	Sa	Sa
 #. text in extension.rs
 	Safari turns "Allow unsigned extensions" off each time it quits: do steps 1 to 6 again after restarting it.	Safari turns "Allow unsigned extensions" off each time it quits: do steps 1 to 6 again after restarting it.
 #. text in countries.rs
@@ -2603,7 +2500,7 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Sao Tome and Principe	Sao Tome and Principe
-#. text in the Options window; text in the Scheduler window
+#. text in the Options window
 	Saturday	Saturday
 #. text in countries.rs
 #. a country's name (where a download's server is)
@@ -2629,13 +2526,6 @@
 #. a live stream's status: stopped, and what was recorded being made into the video file kept
 #. the trailing ... means it is still going on: keep it
 	Saving...	Saving...
-#. tab in the Scheduler window
-#. noun: tab title; when the queue starts and stops
-	Schedule	Schedule
-#. window title in the Scheduler window; text in the tray icon's menu
-#. noun: the tool that starts and stops queues on time
-#. noun: opens the Scheduler (the tool that starts queues on time)
-	Scheduler	Scheduler
 #. text in langpick.rs
 	Search:	Search:
 #. text in a dialog box
@@ -2663,8 +2553,6 @@
 #. column title: how much went to the peer
 #. how much was sent to other peers
 	Sent	Sent
-#. text in the Scheduler window
-	September	September
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Serbia	Serbia
@@ -2755,8 +2643,6 @@
 	Show normally	Show normally
 #. checkbox in the Options window
 	Show start download dialog	Show start download dialog
-#. checkbox in the Options window; checkbox in the Scheduler window
-	Show warning before stopping downloads	Show warning before stopping downloads
 #. text in a download's progress window
 	Shown while the torrent is downloading.	Shown while the torrent is downloading.
 #. text in the queues
@@ -2820,8 +2706,7 @@
 #. text in the Options window
 #. Allowed certificates window: explanation
 	Sites whose security certificate you chose to trust. Each entry is pinned to that certificate's SHA-256 fingerprint.	Sites whose security certificate you chose to trust. Each entry is pinned to that certificate's SHA-256 fingerprint.
-#. text in a download's progress window; text in the Scheduler window; text in the Add torrent window
-#. column title: the file's size
+#. text in a download's progress window; text in the Add torrent window
 #. column title: file size
 	Size	Size
 #. text in the Download video window
@@ -2922,10 +2807,6 @@
 	Sri Lanka	Sri Lanka
 #. button in a dialog box
 	Start Download	Start Download
-#. text in the Scheduler window; checkbox in the Scheduler window
-	Start download at	Start download at
-#. checkbox in the Scheduler window
-	Start download on Custom Download Manager startup	Start download on Custom Download Manager startup
 #. checkbox in the Options window
 	Start downloading immediately while displaying "Download File Info" dialog	Start downloading immediately while displaying "Download File Info" dialog
 #. text in the tray icon's menu
@@ -2951,9 +2832,8 @@
 #. text in the Download video window
 #. tooltip of "Exact cut, encoded again" in Download video: what it does
 	Starts and ends exactly at From and To: ffmpeg encodes the part again, which takes longer	Starts and ends exactly at From and To: ffmpeg encodes the part again, which takes longer
-#. text in a download's progress window; text in the Scheduler window
+#. text in a download's progress window
 #. noun: label before the download's state
-#. column title: the download's state
 	Status	Status
 #. text in a download's Properties window
 #. label before the download's state
@@ -2970,8 +2850,6 @@
 #. text in a download's progress window
 #. button in a live stream's progress window: stop recording it and keep what was recorded as a video file
 	Stop and save	Stop and save
-#. text in the Scheduler window; checkbox in the Scheduler window
-	Stop download at	Stop download at
 #. text in playlistdlg.rs
 #. button in Download video: stop listing a playlist's videos (those listed stay)
 	Stop listing	Stop listing
@@ -2995,9 +2873,6 @@
 	Stopped: the speed limit changed; starting again with it	Stopped: the speed limit changed; starting again with it
 #. text in a download's progress window
 	Stops when the download finishes	Stops when the download finishes
-#. text in the Scheduler window
-#. Sunday, as short as a calendar's column head (two letters in English)
-	Su	Su
 #. text in the Download video window
 #. label before the list of a video's subtitle languages
 	Subtitles	Subtitles
@@ -3014,7 +2889,7 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Sudan	Sudan
-#. text in the Options window; text in the Scheduler window
+#. text in the Options window
 	Sunday	Sunday
 #. text in countries.rs
 #. a country's name (where a download's server is)
@@ -3081,9 +2956,6 @@
 #. text in the download list (sizes, speeds, status)
 #. a download's status while its archive (zip, 7z, rar) is read back and checked before the download counts as done; {percent} how far, e.g. "45%"
 	Testing the archive... ({percent})	Testing the archive... ({percent})
-#. text in the Scheduler window
-#. Thursday, as short as a calendar's column head (two letters in English)
-	Th	Th
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Thailand	Thailand
@@ -3125,13 +2997,6 @@
 #. text in a dialog box
 #. {error} = an error message (keep the braces as they are)
 	The computer could not be turned off: {error}	The computer could not be turned off: {error}
-#. text in the Scheduler window
-#. tooltip on the Scheduler's "Wake the computer to run this queue"
-	The computer is woken a minute before the start time and kept awake while the queue runs. Custom Download Manager has to be running (it can wait in the notification area).	The computer is woken a minute before the start time and kept awake while the queue runs. Custom Download Manager has to be running (it can wait in the notification area).
-#. text in the Scheduler window
-#. the Scheduler, under "Wake the computer to run this queue": when it will happen; {date} = e.g. 06/11/2026, {time} = e.g. 22:59:00
-#. {time} = a time of day (keep the braces as they are)
-	The computer will be woken on {date} at {time}	The computer will be woken on {date} at {time}
 #. text in a dialog box
 #. {n} = a number (keep the braces as they are)
 	The computer will go to sleep in {n} seconds.	The computer will go to sleep in {n} seconds.
@@ -3171,9 +3036,6 @@
 #. tooltip (why a control is greyed) in a download's Properties window
 #. tooltip of the greyed Open button in File Properties
 	The download isn't complete yet	The download isn't complete yet
-#. text in a dialog box
-#. {mb} = a number of megabytes; {hours} = a number of hours (keep the braces as they are)
-	The download limit ({mb} MBytes every {hours} hours) has been reached.	The download limit ({mb} MBytes every {hours} hours) has been reached.
 #. text in errors.rs
 	the download link has expired (refresh the download address)	the download link has expired (refresh the download address)
 #. message or event log entry in the main window
@@ -3432,21 +3294,12 @@
 	This character is not allowed in a file name	This character is not allowed in a file name
 #. text in whereis.rs
 	this computer	this computer
-#. text in win32.rs
-#. the Scheduler, under "Wake the computer to run this queue": Windows set the timer but can't wake this computer with it
-	This computer can't be woken by a timer	This computer can't be woken by a timer
 #. text in errors.rs
 #. a download's error on a computer (a minimal Linux) without the certificates that secure connections check servers with; "ca-certificates" is the package's name, left as is
 	this computer has no certificates to check the server with: install the ca-certificates package, then try again	this computer has no certificates to check the server with: install the ca-certificates package, then try again
-#. text in the Scheduler window
-#. the Scheduler, under "Wake the computer to run this queue" (Linux): the computer has no clock chip with a wake alarm that Linux shows
-	This computer has no wake alarm that programs can set	This computer has no wake alarm that programs can set
 #. text in extension.rs
 #. a check of Test browser integration: MDM was started from inside a zip (or from the temporary folder), which is deleted after it quits, so it can't be connected to the browsers
 	This copy runs from a temporary folder that will be deleted	This copy runs from a temporary folder that will be deleted
-#. text in the Scheduler window
-#. tooltip on the Scheduler's date when it is in the past
-	This date has passed: the queue will not start	This date has passed: the queue will not start
 #. message or event log entry in the main window
 #. the message when a file picked in View → Font isn't a TrueType or OpenType font MDM can read
 	This file can't be used as a font.	This file can't be used as a font.
@@ -3535,12 +3388,7 @@
 #. text in whereis.rs
 #. where a download's server is, when a proxy carries it: {country} is the proxy's country
 	through a proxy in {country}	through a proxy in {country}
-#. text in the Scheduler window
-	Thursday	Thursday
-#. text in the Scheduler window
-#. tooltip on the Scheduler's "Wake the computer to run this queue" while "Start download at" is off
-	Tick "Start download at" first: the computer is woken for the start time	Tick "Start download at" first: the computer is woken for the start time
-#. text in a download's progress window; text in the Scheduler window
+#. text in a download's progress window
 	Time left	Time left
 #. text in countries.rs
 #. a country's name (where a download's server is)
@@ -3551,9 +3399,6 @@
 #. text in the Download video window
 #. why Download Now is greyed in Download video: Part's To time isn't after its From time
 	To must come after From	To must come after From
-#. text in the Scheduler window
-#. link under the calendar: {date} = today's date
-	Today: {date}	Today: {date}
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Togo	Togo
@@ -3603,11 +3448,6 @@
 #. text in errors.rs
 #. {name} = a file name (keep the braces as they are)
 	Try again later, or download {name} yourself and choose it in {helpers} → {other}.	Try again later, or download {name} yourself and choose it in {helpers} → {other}.
-#. text in the Scheduler window
-#. Tuesday, as short as a calendar's column head (two letters in English)
-	Tu	Tu
-#. text in the Scheduler window
-	Tuesday	Tuesday
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Tunisia	Tunisia
@@ -3623,7 +3463,7 @@
 #. text in a dialog box
 #. title of the message when shutting down / sleep / hibernate failed
 	Turn off computer	Turn off computer
-#. checkbox in a download's progress window; checkbox in the Scheduler window
+#. checkbox in a download's progress window
 	Turn off computer when done	Turn off computer when done
 #. button in a dialog box
 	Turn off now	Turn off now
@@ -3859,22 +3699,12 @@
 #. message or event log entry in the main window
 #. event log: after Refresh download address, the download waits for the browser's next download of the same file, whose address it takes
 	Waiting for a new address from the browser	Waiting for a new address from the browser
-#. message or event log entry in the main window
-	Waiting: the download limit is reached (Scheduler)	Waiting: the download limit is reached (Scheduler)
-#. text in the Scheduler window
-#. checkbox in the Scheduler, under the start time: wake the computer from sleep shortly before the queue starts, and keep it awake while the queue runs
-	Wake the computer to run this queue	Wake the computer to run this queue
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Wallis and Futuna	Wallis and Futuna
-#. text in the Scheduler window
-#. Wednesday, as short as a calendar's column head (two letters in English)
-	We	We
 #. value in a column's filter list in the download list
 #. where a download comes from: Web (web or FTP server) or Torrent (BitTorrent)
 	Web	Web
-#. text in the Scheduler window
-	Wednesday	Wednesday
 #. text in setup.rs
 #. title of the first start's setup window (the language, the video helpers, the browser extension)
 	Welcome to Custom Download Manager	Welcome to Custom Download Manager
@@ -3886,9 +3716,6 @@
 	What were you doing when it happened? (optional)	What were you doing when it happened? (optional)
 #. text in the Options window
 	When it is off, downloads go on in the main window's list. Double-click one there to see its progress.	When it is off, downloads go on in the main window's list. Double-click one there to see its progress.
-#. text in the Scheduler window
-#. the Scheduler, under "Wake the computer to run this queue" (Windows): "Allow wake timers" is on when plugged in, off on battery
-	Windows allows wake timers only while plugged in	Windows allows wake timers only while plugged in
 #. text in the Options window
 #. Options → General → Shortcut to show or hide window: shown in the disabled shortcut box on Linux (#558)
 	Windows and macOS	Windows and macOS
@@ -3901,9 +3728,6 @@
 #. message or event log entry in the main window
 #. after ticking "Open magnet links and .torrent files with Custom Download Manager", when Windows' Default apps keeps another app; {apps}: their names. "MAGNET" as Windows' Default apps lists it
 	Windows still opens magnet links or .torrent files with {apps}, chosen in Windows' Default apps, where only you can change it. Settings opens there now: pick Custom Download Manager for MAGNET and .torrent.	Windows still opens magnet links or .torrent files with {apps}, chosen in Windows' Default apps, where only you can change it. Settings opens there now: pick Custom Download Manager for MAGNET and .torrent.
-#. text in the Scheduler window
-#. the Scheduler, under "Wake the computer to run this queue" (Windows): its power option "Allow wake timers" is off
-	Windows' power options don't allow wake timers	Windows' power options don't allow wake timers
 #. group box title in the Options window
 	Write dates and times	Write dates and times
 #. text in the Options window
@@ -4113,9 +3937,6 @@
 #. text in a download's progress window
 #. {live} = peers connected now; {known} = peers heard of
 	{live} connected, {known} known	{live} connected, {known} known
-#. text in the Scheduler window
-#. the calendar's title: {month} = a month's name, {year} = its year
-	{month} {year}	{month} {year}
 #. text in the download list (sizes, speeds, status)
 #. {m} = minutes; {s} = seconds (keep the braces as they are)
 	{m} min {s} sec	{m} min {s} sec
@@ -4987,8 +4808,6 @@ menu	Download Mesa's software renderer (llvmpipe)...	Download Mesa's software re
 #. View menu: submenu choosing what draws MDM's windows: OpenGL, or Direct3D, Vulkan or Metal (graphics systems)
 menu	Draw with	Draw with
 #. menu command in the main window
-menu	Edit queue	Edit queue
-#. menu command in the main window
 #. View → Theme: a style theme's name (a white canvas, emerald fills, 6-point corners), a name: keep "Emerald" as written
 menu	Emerald	Emerald
 #. menu command in the main window
@@ -5117,17 +4936,11 @@ menu	Remove with files	Remove with files
 menu	Resume Download	Resume Download
 #. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-menu	S&cheduler	S&cheduler
-#. menu command in the main window
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 #. the trailing ... means it opens a window: keep it
 menu	S&ettings...	S&ettings...
 #. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	S&top queue	S&top queue
-#. menu command in the main window
-#. command: opens this queue's schedule (when it starts and stops)
-menu	Schedule	Schedule
 #. menu command in the main window; menu command in standard windows
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	Select &all	Select &all
@@ -5211,9 +5024,6 @@ toolbar	Options	Options
 #. toolbar button in the main window
 #. verb: continue the selected downloads
 toolbar	Resume	Resume
-#. toolbar button in the main window
-#. noun: the tool that starts and stops queues on time
-toolbar	Scheduler	Scheduler
 #. toolbar button in the main window
 toolbar	Start Queue	Start Queue
 #. toolbar button in the main window

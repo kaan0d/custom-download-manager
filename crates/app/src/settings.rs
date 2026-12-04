@@ -96,12 +96,6 @@ pub struct Settings {
     /// controls' hinted, whole-pixel look, the default (`crate::theme::set_smooth_text`): text
     /// doesn't change look on an update; a dense screen can choose Smooth.
     pub smooth_text: bool,
-    /// Scheduler → Download limits: "Download no more than `limits_mb` MBytes every
-    /// `limits_hours` hours" (IDM defaults 200 / 5), with a warning before stopping.
-    pub limits_on: bool,
-    pub limits_mb: u32,
-    pub limits_hours: u32,
-    pub limits_warn: bool,
 
     // ---- Options (notes/ui-spec/options-dialog.md; IDM 6.42 defaults unless noted) ----
     /// General: start with Windows. IDM's default is on; ours is off until the user asks
@@ -409,10 +403,6 @@ impl Default for Settings {
             interface_font: None,
             interface_text_size: 100,
             smooth_text: false,
-            limits_on: false,
-            limits_mb: 200,
-            limits_hours: 5,
-            limits_warn: true,
             launch_on_startup: false,
             language: None,
             language_asked: false,

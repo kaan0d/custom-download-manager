@@ -14,7 +14,6 @@ pub enum Icon {
     Delete,
     DeleteCompleted,
     Options,
-    Scheduler,
     StartQueue,
     StopQueue,
     /// Download complete's drag handle: drag the file out (IDM's hand-and-arrows grip). Windows
@@ -73,10 +72,6 @@ impl Icon {
             Icon::Options => concat!(
                 r#"<path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/>"#,
                 r#"<circle cx="12" cy="12" r="3"/>"#,
-            ),
-            Icon::Scheduler => concat!(
-                r#"<circle cx="12" cy="13" r="8"/><path d="M5 3 2 6"/><path d="m22 6-3-3"/>"#,
-                r#"<path d="M6.38 18.7 4 21"/><path d="M17.64 18.67 20 21"/><path d="m9 13 2 2 4-4"/>"#,
             ),
             Icon::StartQueue => concat!(
                 r#"<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/>"#,
@@ -167,7 +162,6 @@ impl Icon {
             Icon::Resume | Icon::Stop | Icon::StopAll | Icon::Delete => ("#e2e2e2", "#b4b4b4"),
             Icon::DeleteCompleted => ("#df6a9c", "#8180c0"),
             Icon::Options => ("#7883c2", "#9b84d0"),
-            Icon::Scheduler => ("#a986d2", "#c0957a"),
             Icon::StartQueue => ("#93b6f2", "#90c6b6"),
             Icon::StopQueue => ("#a2c2f2", "#c4688f"),
             // Ours: IDM's grip has orange arrows.
@@ -196,7 +190,6 @@ impl Icon {
             Icon::Delete => "delete",
             Icon::DeleteCompleted => "delete-completed",
             Icon::Options => "options",
-            Icon::Scheduler => "scheduler",
             Icon::StartQueue => "start-queue",
             Icon::StopQueue => "stop-queue",
             Icon::DragOut => "drag-out",
@@ -253,7 +246,6 @@ impl Icon {
             Icon::Delete => "tb-delete",
             Icon::DeleteCompleted => "tb-delete-completed",
             Icon::Options => "tb-options",
-            Icon::Scheduler => "tb-scheduler",
             Icon::StartQueue => "tb-start-queue",
             Icon::StopQueue => "tb-stop-queue",
             _ => return None,
@@ -518,18 +510,12 @@ impl StatusIcon {
 pub enum EmptyIcon {
     Downloads,
     Sites,
-    Files,
     Torrent,
 }
 
 impl EmptyIcon {
     #[cfg(test)]
-    pub const ALL: [EmptyIcon; 4] = [
-        EmptyIcon::Downloads,
-        EmptyIcon::Sites,
-        EmptyIcon::Files,
-        EmptyIcon::Torrent,
-    ];
+    pub const ALL: [EmptyIcon; 3] = [EmptyIcon::Downloads, EmptyIcon::Sites, EmptyIcon::Torrent];
 
     /// Lucide's circle-arrow-down, globe and files (v1.63.0); the toolbar's
     /// magnet (Add torrent's).
@@ -542,11 +528,6 @@ impl EmptyIcon {
                 r#"<circle cx="12" cy="12" r="10"/><path d="M2 12h20"/>"#,
                 r#"<path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/>"#,
             ),
-            EmptyIcon::Files => concat!(
-                r#"<path d="M15 2h-4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8"/>"#,
-                r#"<path d="M16.706 2.706A2.4 2.4 0 0 0 15 2v5a1 1 0 0 0 1 1h5a2.4 2.4 0 0 0-.706-1.706z"/>"#,
-                r#"<path d="M5 7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 1.732-1"/>"#,
-            ),
             EmptyIcon::Torrent => Icon::AddTorrent.body(),
         }
     }
@@ -555,7 +536,6 @@ impl EmptyIcon {
         match self {
             EmptyIcon::Downloads => "empty-downloads",
             EmptyIcon::Sites => "empty-sites",
-            EmptyIcon::Files => "empty-files",
             EmptyIcon::Torrent => "empty-torrent",
         }
     }

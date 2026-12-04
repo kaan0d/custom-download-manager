@@ -3188,85 +3188,6 @@ pub fn message(ctx: &egui::Context, id: &str, title: &str, text: &str) -> Outcom
 
 // ---- Download limit reached (light) ---------------------------------------------------------
 
-/// "Show warning before stopping downloads" (Scheduler → Download limits): says the limit was
-/// reached and when downloads go on. IDM's own wording is [unknown] (lab).
-pub struct LimitNotice {
-    lines: [String; 2],
-}
-
-impl LimitNotice {
-    pub fn new(mb: u32, hours: u32, wait: std::time::Duration) -> Self {
-        let at = crate::clock::now()
-            + chrono::Duration::from_std(wait).unwrap_or_else(|_| chrono::Duration::zero());
-        LimitNotice {
-            lines: [
-                crate::i18n::fmt(
-                    crate::i18n::t(
-                        "The download limit ({mb} MBytes every {hours} hours) has been reached.",
-                    ),
-                    &[
-                        ("mb", &crate::i18n::integer(u64::from(mb))),
-                        ("hours", &crate::i18n::integer(u64::from(hours))),
-                    ],
-                ),
-                crate::i18n::fmt(
-                    crate::i18n::t("Downloads stopped and will resume automatically at {time}."),
-                    &[(
-                        "time",
-                        &at.format(if crate::i18n::code() == "en" {
-                            "%-I:%M %p"
-                        } else {
-                            "%H:%M"
-                        })
-                        .to_string(),
-                    )],
-                ),
-            ],
-        }
-    }
-
-    pub fn show(&mut self, ctx: &egui::Context) -> Outcome<()> {
-        window(
-            ctx,
-            "limit-notice",
-            "Download limits",
-            [420.0, 90.0],
-            false,
-            winui::LIGHT_BG(),
-            |ui, o| {
-                let p = ui.painter().clone();
-                for (i, line) in self.lines.iter().enumerate() {
-                    winui::fit(
-                        ui,
-                        &p,
-                        o.x + 11.0,
-                        o.y + 21.0 + 13.0 * i as f32,
-                        line,
-                        winui::LIGHT_TEXT(),
-                        o.x + 409.0,
-                        ("notice-line", i),
-                    );
-                }
-                let ok = winui::button_light(
-                    ui,
-                    r(o, 173.0, 57.0, 73.0, 21.0),
-                    "OK",
-                    ButtonKind::Default,
-                    false,
-                )
-                .clicked();
-                let keys = ui
-                    .input(|i| i.key_pressed(egui::Key::Enter) || i.key_pressed(egui::Key::Escape));
-                if ok || keys {
-                    Outcome::Closed
-                } else {
-                    Outcome::Open
-                }
-            },
-        )
-    }
-}
-
 // ---- Turn off computer countdown (light) ---------------------------------------------------
 
 /// After a queue with "Turn off computer when done": a 30 s countdown that can be cancelled
@@ -5129,8 +5050,6 @@ impl Duplicate {}
 impl ExistingFiles {}
 
 impl CreateFolder {}
-
-impl LimitNotice {}
 
 impl Complete {}
 

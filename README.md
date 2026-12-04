@@ -8,8 +8,8 @@ smaller, friendlier app that keeps the original engine's download speed and reli
 
 - **Engine:** up to 32 connections per file (128 when unlocked), resume after errors and restarts,
   per-site connection limits, speed limits, checksums, HTTP(S) and FTP(S).
-- **One list, one queue:** every download goes to one folder and one queue; the scheduler starts
-  and stops it.
+- **One list, one queue:** every download goes to one folder and one queue; when the queue is done
+  it can exit the app or turn the computer off.
 - **Browser:** extensions for Chromium browsers and Firefox hand downloads and page videos to the
   app.
 - **Video and torrents:** video pages through yt-dlp and ffmpeg; BitTorrent and magnet links

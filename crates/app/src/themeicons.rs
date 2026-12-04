@@ -32,7 +32,6 @@ pub const NEEDS: &[(&str, &str)] = &[
     ("tb-delete", "Toolbar: Delete"),
     ("tb-delete-completed", "Toolbar: Delete completed"),
     ("tb-options", "Toolbar: Options"),
-    ("tb-scheduler", "Toolbar: Scheduler"),
     ("tb-start-queue", "Toolbar: Start queue"),
     ("tb-stop-queue", "Toolbar: Stop queue"),
     ("cat-all", "Categories: All downloads"),

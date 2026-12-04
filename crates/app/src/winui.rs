@@ -2451,22 +2451,6 @@ pub fn error_frame(p: &Painter, rc: Rect) {
     );
 }
 
-/// A control's caption or a label beside it: the text colour, or the one disabled grey (no
-/// classic embossed shadow: Windows 11 has none).
-pub fn label(p: &Painter, x: f32, baseline: f32, s: &str, enabled: bool) -> Rect {
-    text(
-        p,
-        x,
-        baseline,
-        s,
-        if enabled {
-            LIGHT_TEXT()
-        } else {
-            TEXT_DISABLED()
-        },
-    )
-}
-
 /// [`field_frame`] of a box that can be typed in, or not.
 pub fn edit_frame(p: &Painter, rc: Rect, enabled: bool) {
     field_frame(
@@ -3831,26 +3815,6 @@ pub fn checkbox_until(
         enabled,
         until,
     )
-}
-
-/// The gap a check box at English `x` leaves in a group box's top line for its caption (English
-/// pixels): IDM's measured end (`english_end`) in English, else 2 px past the translated caption
-/// (`light`: a [`checkbox_light`], caption at +16; else a [`checkbox`], at +18).
-pub fn caption_gap(
-    p: &Painter,
-    x: f32,
-    english_end: f32,
-    caption: &str,
-    light: bool,
-) -> (f32, f32) {
-    let shown = crate::i18n::t(caption);
-    if shown == caption {
-        return (x, english_end);
-    }
-    // Every check box's caption starts 16 px after it (`light`: kept for its callers).
-    let _ = light;
-    let lead = 16.0;
-    (x, x + lead + text_width(p, shown) + 2.0)
 }
 
 /// Group box frame (`rc` on screen) with a gap in its top line for a checkbox caption (`gap` =
@@ -6292,14 +6256,6 @@ pub fn etched_h(p: &Painter, x: f32, y: f32, w: f32) {
     hline(p, x, x + w - 2.0, y, ETCH_SHADOW());
     px(p, x + w - 1.0, y, ETCH_LIGHT());
     hline(p, x, x + w - 1.0, y + 1.0, ETCH_LIGHT());
-}
-
-/// Etched vertical separator in English rect `x, y, 2 × h`.
-pub fn etched_v(p: &Painter, x: f32, y: f32, h: f32) {
-    let x = rect(Rect::from_min_size(pos2(x, y), vec2(2.0, h))).left();
-    vline(p, x, y, y + h - 2.0, ETCH_SHADOW());
-    px(p, x, y + h - 1.0, ETCH_LIGHT());
-    vline(p, x + 1.0, y, y + h - 1.0, ETCH_LIGHT());
 }
 
 /// [`fill`] in English pixels (inclusive): on screen in a mirrored surface.

@@ -2796,8 +2796,6 @@ mod helper_connection_tests {
             (Some(Saving), 10 * M - 1000),
             (None, 10 * M - 1000),
         ];
-        let start = std::time::Instant::now();
-        let mut quota = crate::quota::Quota::default();
         let mut shown = 0;
         for (n, (live, now)) in looks.into_iter().enumerate() {
             let before = shown;
@@ -2805,13 +2803,8 @@ mod helper_connection_tests {
             if live.is_some() {
                 assert!(shown >= before, "look {n}: {shown} < {before}");
             }
-            quota.record(start, std::iter::once((7, shown)));
         }
         assert_eq!(shown, 10 * M - 1000);
-        assert_eq!(
-            quota.used(start, std::time::Duration::from_secs(3600)),
-            10 * M
-        );
         // Not a live stream, or one not recording (yet, again): its job's own figure.
         assert_eq!(shown_downloaded(None, 0, 10 * M), 0);
     }
