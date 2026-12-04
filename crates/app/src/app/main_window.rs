@@ -44,6 +44,8 @@ struct Shown {
     status: Status,
     live: bool,
     pct: String,
+    /// How much of it is in, when its size is known.
+    frac: Option<f32>,
     speed: String,
     left: String,
     /// Each connection's part of the file: how much of it is in, 0..=1.
@@ -118,6 +120,7 @@ fn shown(it: &Item) -> Shown {
         pct: it
             .list_fraction()
             .map_or("—".into(), |f| crate::i18n::percent(f, 0)),
+        frac: it.list_fraction().map(|f| f.clamp(0.0, 1.0) as f32),
         speed: if live {
             model::rate(it.rate())
         } else {
@@ -389,6 +392,8 @@ impl App {
         );
         let text = model::rate(total);
         let (number, unit) = text.rsplit_once(' ').unwrap_or((&text, ""));
+        // At rest a plain 0, not the three decimals a slow speed gets.
+        let number = if total > 0.0 { number } else { "0" };
         let g = p.layout_no_wrap(
             number.to_owned(),
             ink::display(58.0),
@@ -568,6 +573,9 @@ impl App {
                 ui.add_space(6.0);
                 for (v, label) in views {
                     let n = self.items.iter().filter(|i| self.in_view(v, i)).count();
+                    if matches!(v, View::Queue(_)) && n == 0 && self.view != v {
+                        continue;
+                    }
                     if ink::nav(
                         ui,
                         label,
@@ -928,6 +936,27 @@ impl App {
                             );
                         }
                     });
+                    if s.status != Status::Complete
+                        && let Some(f) = s.frac
+                    {
+                        let (bar, _) =
+                            ui.allocate_exact_size(vec2(ui.available_width(), 6.0), Sense::hover());
+                        let p = ui.painter();
+                        p.rect_filled(bar, CornerRadius::same(3), ink::RAISE);
+                        let fill = if s.live {
+                            ink::AMBER
+                        } else if s.failed {
+                            ink::ERR
+                        } else {
+                            ink::MUTE
+                        };
+                        p.rect_filled(
+                            Rect::from_min_size(bar.min, vec2(bar.width() * f, bar.height())),
+                            CornerRadius::same(3),
+                            fill,
+                        );
+                        ui.add_space(6.0);
+                    }
                     if !s.lanes.is_empty() {
                         ui.add_space(8.0);
                         // i18n: main window: the inspector: the download's connections, each with its speed
@@ -1210,7 +1239,9 @@ fn paint_row(ui: &Ui, r: Rect, row: &Shown, on: bool, hover: bool) {
         ink::MUTE,
     );
     let name_w = cols.pct - 70.0 - cols.name;
-    let top = if row.live {
+    let barred =
+        row.live && !row.parts.is_empty() || (row.status != Status::Complete && row.frac.is_some());
+    let top = if barred {
         r.top() + 16.0
     } else {
         r.top() + 21.0
@@ -1237,6 +1268,19 @@ fn paint_row(ui: &Ui, r: Rect, row: &Shown, on: bool, hover: bool) {
                 ink::AMBER,
             );
         }
+    }
+    // Paused, waiting or failed: one thin bar of how much is in.
+    if !row.live
+        && row.status != Status::Complete
+        && let Some(f) = row.frac
+    {
+        let bar = Rect::from_min_size(pos2(cols.name, r.bottom() - 11.0), vec2(name_w, 3.0));
+        p.rect_filled(bar, CornerRadius::same(2), ink::RAISE);
+        p.rect_filled(
+            Rect::from_min_size(bar.min, vec2(name_w * f, 3.0)),
+            CornerRadius::same(2),
+            if row.failed { ink::ERR } else { ink::DIM },
+        );
     }
     let pct_color = if row.live { ink::AMBER } else { ink::MUTE };
     if row.status == Status::Complete {
