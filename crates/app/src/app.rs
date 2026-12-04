@@ -451,8 +451,6 @@ enum Cmd {
     MoveRename,
     /// The tree's right-click → Browse: open the download folder.
     Browse,
-    /// List right-click → On Double click → Open (true) / Properties.
-    DoubleClickOpen(bool),
     /// Right-click → Add to queue → queue index; Delete from queue.
     AddToQueue(usize),
     RemoveFromQueue,
@@ -496,7 +494,6 @@ enum Cmd {
     /// Play an unfinished file: its download goes on in order, and its part file opens.
     Preview,
     OpenFolder,
-    Properties,
     /// Show or hide a list column (data slot).
     ToggleColumn(usize),
     /// Header right-click → Columns..., View → Customize URL List...: the Columns dialog.
@@ -1039,7 +1036,6 @@ impl Cmd {
             Cmd::RemoveWithFiles => "Shift+Delete",
             Cmd::Open => "Enter",
             Cmd::SelectAll => "Ctrl+A",
-            Cmd::Properties => "Alt+Enter",
             Cmd::InterfaceSize(100) => "Ctrl+0",
             _ => return None,
         })
@@ -1312,8 +1308,6 @@ pub struct App {
     state_reads: crate::resumeread::StateReads,
     /// Videos' places, looked at beside the window; their starts waiting for them.
     video_places: crate::videoplace::VideoPlaces,
-    /// File Properties windows, one per download.
-    properties: Vec<crate::properties::Properties>,
     video_dlg: Option<crate::videodlg::VideoDialog>,
     /// The browser's quality menu's look-ups (videolookup.rs).
     lookups: crate::videolookup::Lookups,
@@ -2047,7 +2041,6 @@ impl App {
             tray_panel_closed: None,
             drops: Default::default(),
             after_stop: Vec::new(),
-            properties: Vec::new(),
             video_dlg: None,
             lookups: Default::default(),
             torrent_dlg: None,
@@ -3271,21 +3264,6 @@ impl App {
             // The Help menu's windows, for screenshots (#192). updates
             // asks GitHub, as Help → Check for updates does.
             "speedlimit" => self.run(Cmd::LimiterSettings, None, ctx),
-            "properties" if first.is_some() => self.run(Cmd::Properties, first, ctx),
-            // Its Connection... window too (#1778's screenshots and checks).
-            "properties-connection" if first.is_some() => {
-                self.run(Cmd::Properties, first, ctx);
-                let now = self
-                    .items
-                    .first()
-                    .map_or(self.settings.max_connections, |i| {
-                        self.settings.connections_for(&i.url)
-                    });
-                let limit = self.settings.connection_limit();
-                if let Some(pr) = self.properties.iter_mut().find(|p| Some(p.id) == first) {
-                    pr.open_request(now, limit);
-                }
-            }
             "delete" if first.is_some() => self.run(Cmd::Remove, first, ctx),
             // Remove with files on every download (screenshots: the finished files it counts).
             "delete-files" => {
@@ -3300,23 +3278,6 @@ impl App {
                 }
             }
             "delete-completed" => self.run(Cmd::DeleteCompleted, None, ctx),
-            // File Properties' Refresh download address on the first download, OK pressed:
-            // `properties-address:<address>` (checks of a slow disk: the window never waits for
-            // its resume state to be rewritten).
-            "properties-address" => {
-                if let (Some(item), Ok(url)) = (self.items.first(), url::Url::parse(tab)) {
-                    let c = crate::properties::Changes {
-                        id: item.id,
-                        description: item.description.clone(),
-                        referer: item.referer.clone(),
-                        login: item.login.clone(),
-                        address: Some(url),
-                        move_to: None,
-                        own: None,
-                    };
-                    self.apply_properties(c);
-                }
-            }
             "progress" => {
                 if let Some(id) = last
                     && !self.progress.iter().any(|p| p.id == id)
@@ -5082,61 +5043,6 @@ impl App {
         self.dirty = true;
     }
 
-    /// Open (or bring back) the File Properties of a download.
-    fn properties(&mut self, id: u64) {
-        if self.properties.iter().any(|p| p.id == id) {
-            dialogs::raise(
-                &self.ui_ctx,
-                dialogs::dialog_viewport(&format!("properties-{id}")),
-            );
-            return;
-        }
-        if let Some(item) = self.items.iter().find(|i| i.id == id) {
-            self.properties
-                .push(crate::properties::Properties::new(item));
-        }
-    }
-
-    /// File Properties → OK. Its resume state follows a new address or route beside the window
-    /// ([`crate::deleter::Deleter::rewrite`]): its next start waits for it on its own task.
-    fn apply_properties(&mut self, c: crate::properties::Changes) {
-        let Some(item) = self.item(c.id) else { return };
-        item.description = c.description;
-        item.login = c.login;
-        item.set_referer(c.referer);
-        // Connection... (#1778): its own User-Agent, headers, proxy and connections, from its
-        // next start. The engine still checks it is the same file as it resumes.
-        if let Some(own) = c.own {
-            item.own = own;
-            // i18n: event log: File Properties → Connection settings changed the download's own User-Agent, headers, proxy or connections
-            item.note(crate::i18n::t("Connection settings changed").to_owned());
-        }
-        let readdressed = c.address.clone();
-        if let Some(url) = c.address {
-            // Refresh download address: the resume state follows, so the download continues
-            // from the new address (its size and validators still have to match).
-            // Where the browser's download of the old address ended isn't this one's (#630).
-            item.context.final_url = None;
-            item.note(crate::i18n::fmt(
-                crate::i18n::t("Address changed to {host}"),
-                &[("host", &crate::i18n::ltr(url.host_str().unwrap_or("?")))],
-            ));
-            take_address(item, url);
-        }
-        // Moved into the folder it is already in: nothing to do (it became "a (1).zip").
-        let move_to = c
-            .move_to
-            .filter(|dir| item.dest.parent() != Some(dir.as_path()))
-            .map(|dir| mdm_engine::naming::destination(&dir, &item.file_name));
-        if readdressed.is_some() {
-            self.rewrite_state(c.id, readdressed);
-        }
-        self.dirty = true;
-        if let Some(target) = move_to {
-            self.start_move(c.id, target);
-        }
-    }
-
     /// Download `id`'s resume state follows a new address, beside the window
     /// ([`crate::deleter::Deleter::rewrite`]): from `readdressed` (Refresh download address). The
     /// size and validators still have to match as it resumes. Its next start waits for it on its
@@ -5213,11 +5119,6 @@ impl App {
         }
         take_address(item, url.clone());
         self.rewrite_state(id, Some(url.clone()));
-        if let Some(item) = self.items.iter().find(|i| i.id == id) {
-            for p in self.properties.iter_mut().filter(|p| p.id == id) {
-                p.readdressed(item);
-            }
-        }
         self.dirty = true;
         self.start(id, true);
         true
@@ -7400,10 +7301,6 @@ impl App {
                 let _ = std::fs::create_dir_all(&dir);
                 crate::launch::open(dir);
             }
-            Cmd::DoubleClickOpen(open) => {
-                self.settings.double_click_open = open;
-                self.dirty = true;
-            }
             Cmd::AddToQueue(q) => {
                 // "Move to queue" for a download already in one: it leaves that queue.
                 let done: Vec<u64> = many
@@ -7569,14 +7466,9 @@ impl App {
                     self.open_item(id);
                 }
             }
-            Cmd::Properties => {
-                if let Some(id) = target {
-                    self.properties(id);
-                }
-            }
             Cmd::RefreshAddress => {
                 // As IDM: the page the link came from opens, so a fresh link can be taken
-                // there; Properties takes the new address and the download resumes from it.
+                // there, and the download resumes from it.
                 // The page the browser started it from, whole, not its Referer, which is often
                 // the site's home page alone (#607); the Referer when that isn't known.
                 // Until it starts again, it waits for a new address: the browser's next download
@@ -7601,7 +7493,6 @@ impl App {
                     if let Some(page) = page {
                         crate::launch::open(page);
                     }
-                    self.properties(id);
                 }
             }
             Cmd::OpenWith => {
@@ -8889,7 +8780,7 @@ impl App {
     }
 
     fn item_entries(&self, id: Option<u64>) -> Vec<MenuEntry<Cmd>> {
-        use MenuEntry::{Item as I, Radio, Sep, Sub};
+        use MenuEntry::{Item as I, Sep, Sub};
         let chosen = if id.is_some() {
             self.chosen(id)
         } else {
@@ -8924,7 +8815,6 @@ impl App {
                 )
             })
             .collect();
-        let open = self.settings.double_click_open;
         // Several selected: enabled when one of them can go; the others are said to stay (#333).
         let movable = chosen.iter().any(|i| can_move(i));
         let redo = it.is_some_and(|i| self.can_redownload(i.id));
@@ -8984,19 +8874,6 @@ impl App {
             ),
             I("Delete from queue", Cmd::RemoveFromQueue, in_queue, false),
             Sep,
-            Sub(
-                "On Double click",
-                true,
-                vec![
-                    // i18n: what double-clicking a download does — verb: open the file
-                    Radio("Open", Cmd::DoubleClickOpen(true), true, open),
-                    // i18n: what double-clicking a download does — noun: show its properties
-                    Radio("Properties", Cmd::DoubleClickOpen(false), true, !open),
-                ],
-            ),
-            Sep,
-            // i18n: noun: opens the download's Properties window
-            I("Properties", Cmd::Properties, sel, false),
         ];
         // A torrent's own actions (#39), after Refresh download address.
         if let Some((i, spec)) = torrent {
@@ -9667,21 +9544,8 @@ impl App {
         if let Some(pick) = r.pick {
             self.selection.apply(pick, &ids);
         }
-        if let Some(i) = r.properties {
-            self.properties(ids[i]);
-        }
-        // A finished download: Open or Properties (IDM's default), as the context menu sets.
         if let Some(i) = r.double_clicked {
-            let id = ids[i];
-            let complete = self
-                .items
-                .iter()
-                .any(|it| it.id == id && it.status == Status::Complete);
-            if complete && !self.settings.double_click_open {
-                self.properties(id);
-            } else {
-                self.open_item(id);
-            }
+            self.open_item(ids[i]);
         }
         // Enter while files are dragged out is the drag's (#561), not the list's.
         let dragging_out = crate::win32::dragging_out();
@@ -10765,45 +10629,6 @@ impl App {
                     t.execute();
                     self.turn_off = None;
                 }
-            }
-        }
-        let mut changes = Vec::new();
-        let mut files_requested = Vec::new();
-        let items = &self.items;
-        let icons = &mut self.icons;
-        let settings = &self.settings;
-        self.properties.retain_mut(|pr| {
-            let Some(item) = items.iter().find(|i| i.id == pr.id) else {
-                return false;
-            };
-            match pr.show(ctx, icons, item) {
-                Outcome::Open => {
-                    if pr.take_files_requested() {
-                        files_requested.push(pr.id);
-                    }
-                    // Connection... (#1778): from what the download gets now.
-                    if pr.take_request_wanted() {
-                        pr.open_request(
-                            settings.connections_for(&item.url),
-                            settings.connection_limit(),
-                        );
-                    }
-                    true
-                }
-                Outcome::Closed => false,
-                Outcome::Done(c) => {
-                    changes.push(c);
-                    false
-                }
-            }
-        });
-        for c in changes {
-            self.apply_properties(c);
-        }
-        for id in files_requested {
-            if let Some(item) = self.items.iter().find(|i| i.id == id) {
-                self.torrent_files =
-                    crate::torrentfiles::TorrentFiles::new(item, &self.torrent_host, &self.rt, ctx);
             }
         }
         if let Some(f) = &mut self.find {
@@ -14496,7 +14321,7 @@ mod start_disk_tests {
         );
     }
 
-    /// File Properties' new address rewrites the resume state beside the window, after the
+    /// A new address rewrites the resume state beside the window, after the
     /// deletes before it: the call returns at once, and the row's start waits for it.
     #[test]
     fn a_new_address_is_written_beside_the_window() {
@@ -14514,15 +14339,8 @@ mod start_disk_tests {
         app.remove_downloads(&[2], true);
         let new = address("moved/a.bin");
         let at = Instant::now();
-        app.apply_properties(crate::properties::Changes {
-            id: 1,
-            description: String::new(),
-            referer: None,
-            login: None,
-            address: Some(new.clone()),
-            move_to: None,
-            own: None,
-        });
+        take_address(app.item(1).unwrap(), new.clone());
+        app.rewrite_state(1, Some(new.clone()));
         assert!(at.elapsed() < AT_ONCE, "the window doesn't wait");
         assert_eq!(get(&app, 1).url, new);
         assert!(
@@ -15287,7 +15105,7 @@ mod fresh_address_tests {
     }
 
     /// Refresh download address: the download waits for a new address (until it starts
-    /// again), and File Properties opens for it.
+    /// again).
     #[test]
     fn refresh_download_address_waits_for_one() {
         let rt = runtime();
@@ -15298,7 +15116,6 @@ mod fresh_address_tests {
         let mut app = app_with(rt, vec![item]);
         app.run(Cmd::RefreshAddress, Some(1), &egui::Context::default());
         assert!(get(&app, 1).waits_for_address);
-        assert!(app.properties.iter().any(|p| p.id == 1));
     }
 
     /// Only the browser's own hand-off is taken for a waiting row's address: the same download

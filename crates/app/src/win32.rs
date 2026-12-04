@@ -7397,28 +7397,6 @@ fn image_list_icon(list: u32, index: i32) -> Option<(u32, Vec<u8>)> {
     }
 }
 
-/// Windows' type name for a file name ("BIN File", "Compressed (zipped) Folder").
-pub fn type_name(file_name: &str) -> Option<String> {
-    use windows_sys::Win32::UI::Shell::SHGFI_TYPENAME;
-    let name: Vec<u16> = file_name.encode_utf16().chain([0]).collect();
-    // SAFETY: `info` is a zeroed SHFILEINFOW of the stated size; the name is NUL-terminated;
-    // with SHGFI_USEFILEATTRIBUTES the file need not exist.
-    unsafe {
-        let mut info: SHFILEINFOW = zeroed();
-        let ok = SHGetFileInfoW(
-            name.as_ptr(),
-            FILE_ATTRIBUTE_NORMAL,
-            &mut info,
-            size_of::<SHFILEINFOW>() as u32,
-            SHGFI_TYPENAME | SHGFI_USEFILEATTRIBUTES,
-        );
-        // A copy: on 32-bit Windows the struct is packed, and its fields can't be borrowed.
-        let type_name = info.szTypeName;
-        let len = type_name.iter().position(|c| *c == 0).unwrap_or(0);
-        (ok != 0 && len > 0).then(|| String::from_utf16_lossy(&type_name[..len]))
-    }
-}
-
 /// `icon`'s pixels as (side, straight RGBA), at the size its bitmap has; the icon is destroyed.
 /// An icon without alpha (an old one) takes its transparency from its mask.
 unsafe fn hicon_rgba(

@@ -65,8 +65,6 @@ pub fn apply_own(
 pub enum For {
     /// A site rule: with "always the browser-like connection".
     Rule,
-    /// One download.
-    Download,
 }
 
 /// The fields as typed: a site rule's or a download's ([`For`]).
@@ -101,20 +99,6 @@ impl RequestEdit {
             own_conns: connections.is_some(),
             conns: connections.unwrap_or(default).to_string(),
             browser_like: rule.browser_like,
-            error: None,
-        }
-    }
-
-    /// A download's fields, from its own settings; its connections box starts at what it gets
-    /// now (`current`).
-    pub fn download(own: &OwnRequest, current: u32) -> Self {
-        RequestEdit {
-            what: For::Download,
-            agent: own.user_agent.clone().unwrap_or_default(),
-            headers: siterules::headers_text(&own.headers),
-            own_conns: own.connections.is_some(),
-            conns: own.connections.unwrap_or(current).to_string(),
-            browser_like: false,
             error: None,
         }
     }
@@ -366,7 +350,15 @@ mod tests {
             headers: vec![("X-A".into(), "1".into())],
             connections: Some(4),
         };
-        let edit = RequestEdit::download(&own, 8);
+        let edit = RequestEdit {
+            what: For::Rule,
+            agent: "Mine/1".into(),
+            headers: "X-A: 1".into(),
+            own_conns: true,
+            conns: "4".into(),
+            browser_like: false,
+            error: None,
+        };
         let read = edit.read(32).unwrap();
         assert_eq!(read.user_agent, own.user_agent);
         assert_eq!(read.headers, own.headers);

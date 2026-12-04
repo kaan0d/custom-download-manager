@@ -4123,18 +4123,6 @@ fn edit_light_with(
     resp
 }
 
-/// A light password box (dots, and no Cut or Copy in its menu) on a surface `parent` (shown
-/// inside it while disabled).
-pub fn password_light_on(
-    ui: &mut Ui,
-    rc: Rect,
-    value: &mut String,
-    enabled: bool,
-    parent: Color32,
-) -> Response {
-    edit_light_with(ui, rc, value, enabled, false, true, parent)
-}
-
 /// A multi-line text box (lists of sites, notes) that wraps its text and scrolls, with the
 /// shared frame, caret, focus line and edit menu. `id` keeps its scroll place.
 /// `enabled`: off, it is greyed and can't be typed in (its switch is off).
