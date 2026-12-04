@@ -189,6 +189,7 @@ impl Selection {
         }
     }
 
+    #[cfg(test)]
     pub fn focus(&self) -> Option<u64> {
         self.focus
     }

@@ -453,15 +453,12 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Canada	Canada
-#. button in a dialog box; button in the Find window; button in langpick.rs; text in the Options window; button in a download's progress window; button in softgl.rs; button in the Add torrent window; button in traypanel.rs; button in the Download video window
+#. button in a dialog box; text in the Options window; button in a download's progress window; button in softgl.rs; button in the Add torrent window; button in traypanel.rs; button in the Download video window
 	Cancel	Cancel
 #. text in errors.rs
 	cancelled	cancelled
 #. text in errors.rs
 	cannot connect to the server	cannot connect to the server
-#. message or event log entry in the main window
-#. {text} = text the user searched for (keep the braces as they are)
-	Cannot find "{text}"	Cannot find "{text}"
 #. text in errors.rs
 	cannot resume: {detail}	cannot resume: {detail}
 #. text in extension.rs
@@ -532,13 +529,11 @@
 #. text in helpers.rs
 #. file picker title: choose a JavaScript runtime's program (node.exe, deno.exe, qjs.exe, bun.exe)
 	Choose a JavaScript runtime (Node.js, Deno, QuickJS or Bun)	Choose a JavaScript runtime (Node.js, Deno, QuickJS or Bun)
-#. text in langpick.rs; text in setup.rs
+#. text in setup.rs
 	Choose a language	Choose a language
 #. text in a dialog box
 #. the Columns dialog: what it is for, above its list of the download list's columns
 	Choose columns to show	Choose columns to show
-#. text in langpick.rs
-	Choose the language Custom Download Manager shows its windows in:	Choose the language Custom Download Manager shows its windows in:
 #. text in helpers.rs
 #. file picker title; {name} = yt-dlp or ffmpeg
 #. {name} = a file name (keep the braces as they are)
@@ -693,8 +688,6 @@
 	Denmark	Denmark
 #. text in a dialog box
 	Description	Description
-#. checkbox in the Find window
-	Description or part of the description	Description or part of the description
 #. text in the Add torrent window
 #. the DHT (finding peers without trackers) is turned off in Torrent settings
 	DHT off	DHT off
@@ -814,8 +807,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	DR Congo	DR Congo
-#. text in droptarget.rs
-	Drag links here to download them	Drag links here to download them
 #. text in a dialog box
 #. tooltip of the handle in Download complete: drag it to drop the downloaded file somewhere
 	Drag the file into a folder or an app	Drag the file into a folder or an app
@@ -917,8 +908,6 @@
 	File already exists	File already exists
 #. text in the Download video window
 	File name	File name
-#. checkbox in the Find window
-	File name or part of the name	File name or part of the name
 #. text in a download's progress window
 	File size	File size
 #. text in a download's progress window; text in the Add torrent window
@@ -929,19 +918,12 @@
 #. text in the Add torrent window
 #. {folder} = the folder the torrent's files are saved in
 	Files go to: {folder}	Files go to: {folder}
-#. button in the Find window
-#. verb: button that starts the search
-	Find	Find
-#. message or event log entry in the main window; window title in the Find window
-	Find file	Find file
 #. checkbox in the Add torrent window
 #. Torrent settings: local peer discovery
 	Find peers on the local network	Find peers on the local network
 #. text in the Add torrent window
 #. Torrent settings: the DHT, the network peers use to find each other
 	Find peers through the DHT	Find peers through the DHT
-#. text in the Find window
-	Find:	Find:
 #. text in setup.rs
 #. button of the first start's setup window, on its last step: the setup is done
 	Finish	Finish
@@ -1416,10 +1398,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Martinique	Martinique
-#. checkbox in the Find window
-	Match case	Match case
-#. checkbox in the Find window
-	Match whole string only	Match whole string only
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Mauritania	Mauritania
@@ -1665,9 +1643,6 @@
 #. the software renderer's window, offered once at a start where Windows' own software renderer (WARP, keep the name) draws MDM because no graphics card has a driver for it; llvmpipe (keep the name) is Mesa's software renderer; {size} = its download's size (e.g. 66.3 MB)
 #. {size} = a file size such as "4.2 MB" (keep the braces as they are)
 	No graphics card here has a driver MDM can draw with, so Windows' software renderer (WARP) draws its windows and keeps the processor busy. Mesa's software renderer (llvmpipe) draws them with far less. Download it once ({size}, from Mesa's builds on GitHub)? MDM draws with it from its next start.	No graphics card here has a driver MDM can draw with, so Windows' software renderer (WARP) draws its windows and keeps the processor busy. Mesa's software renderer (llvmpipe) draws them with far less. Download it once ({size}, from Mesa's builds on GitHub)? MDM draws with it from its next start.
-#. tooltip (why a control is greyed) in langpick.rs
-#. tooltip of the greyed OK button in the language picker
-	No language matches the search	No language matches the search
 #. text in langpick.rs
 	No language matches.	No language matches.
 #. message or event log entry in the main window
@@ -1744,7 +1719,7 @@
 	Notifications	Notifications
 #. text in the Add torrent window
 	Off: a finished torrent stops, like any download.	Off: a finished torrent stops, like any download.
-#. button in a dialog box; button in langpick.rs; button in softgl.rs; button in the Add torrent window
+#. button in a dialog box; button in softgl.rs; button in the Add torrent window
 	OK	OK
 #. text in countries.rs
 #. a country's name (where a download's server is)
@@ -1886,9 +1861,6 @@
 #. Options → General: inside the shortcut box while waiting for keys (#558)
 #. the trailing ... means it is still going on: keep it
 	Press keys...	Press keys...
-#. text in a dialog box
-#. title of the message when an unfinished download can't be previewed
-	Preview	Preview
 #. message or event log entry in the main window
 #. title of the notice shown once, the first time a download comes from a browser's private (incognito) window
 	Private-window downloads	Private-window downloads
@@ -2174,8 +2146,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Sint Maarten	Sint Maarten
-#. checkbox in the Find window
-	Site name/Download link/Parent web page/Referer	Site name/Download link/Parent web page/Referer
 #. text in a dialog box
 #. Certificate warning: the site whose certificate was refused; {site} = host or host:port
 #. {site} = a web site's name such as "example.com" (keep the braces as they are)
@@ -2906,9 +2876,6 @@
 #. text in the Download video window
 #. why Download Now is greyed in Download video: a Part box holds something that isn't a time
 	Type the times as 1:30 or 1:02:03	Type the times as 1:30 or 1:02:03
-#. tooltip (why a control is greyed) in the Find window
-#. tooltip of the greyed Find button
-	Type what to find, and tick at least one place to look	Type what to find, and tick at least one place to look
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Türkiye	Türkiye
@@ -3203,9 +3170,6 @@
 	{file} is already there	{file} is already there
 #. text in a dialog box
 	{file} is no longer where it was saved (moved or deleted). Redownload, in its right-click menu, gets it again.	{file} is no longer where it was saved (moved or deleted). Redownload, in its right-click menu, gets it again.
-#. text in a dialog box
-#. Preview of a download with no data on the disk yet (or already finished)
-	{file} isn't there: nothing of it is on the disk yet.	{file} isn't there: nothing of it is on the disk yet.
 #. text in a dialog box
 	{file} was moved elsewhere by dragging it out of MDM, and MDM couldn't learn where. Look for it where you dropped it.	{file} was moved elsewhere by dragging it out of MDM, and MDM couldn't learn where. Look for it where you dropped it.
 #. text in torrent downloads
@@ -3959,10 +3923,6 @@ menu	&Font	&Font
 menu	&Interface size	&Interface size
 #. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-#. the trailing ... means it opens a window: keep it
-menu	&Language...	&Language...
-#. menu command in the main window
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	&Options	&Options
 #. menu command in standard windows
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
@@ -4123,14 +4083,8 @@ menu	Emerald	Emerald
 #. the trailing ... means it opens a window: keep it
 menu	Files...	Files...
 #. menu command in the main window
-menu	Find (Ctrl-F)	Find (Ctrl-F)
-#. menu command in the main window
-menu	Find Next (F3)	Find Next (F3)
-#. menu command in the main window
 #. right-click → Torrent, a choice with a check mark (with Download in order): each file's first and last pieces first, which a video player needs to start
 menu	First and last pieces first	First and last pieces first
-#. menu command in the main window
-menu	Hide drop target	Hide drop target
 #. menu command in the main window
 #. View → Theme: black and white with strong edges, for low vision
 menu	High contrast	High contrast
@@ -4203,9 +4157,6 @@ menu	OpenGL's first frame didn't show within 10 seconds	OpenGL's first frame did
 #. View → Draw with: a greyed note; why MDM no longer draws with OpenGL: MDM crashed or was closed while starting with it
 menu	OpenGL's last start ended before its first frame	OpenGL's last start ended before its first frame
 #. menu command in the main window
-#. verb: plays a file that is still downloading (it then downloads in order)
-menu	Preview	Preview
-#. menu command in the main window
 #. View → Theme: the colours of pywal (a program making colour schemes from the wallpaper), followed as they change; a name: keep "pywal" as written
 menu	pywal	pywal
 #. menu command in the main window
@@ -4245,11 +4196,6 @@ menu	S&top queue	S&top queue
 #. menu command in the main window; menu command in standard windows
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	Select &all	Select &all
-#. menu command in the main window
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-menu	Show &drop target	Show &drop target
-#. menu command in the main window
-menu	Show Custom Download Manager	Show Custom Download Manager
 #. menu command in the main window
 #. View → Draw with: a greyed note; Mesa's software renderer (llvmpipe, keep the name) failed on this computer, so Windows' own software renderer (WARP, keep the name) draws
 menu	Software (llvmpipe) didn't start here: WARP draws	Software (llvmpipe) didn't start here: WARP draws

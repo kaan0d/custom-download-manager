@@ -303,9 +303,6 @@ pub struct Settings {
     pub torrent_stop_ratio: u32,
     pub torrent_stop_minutes_on: bool,
     pub torrent_stop_minutes: u32,
-    /// Tasks → Show drop target: shown, and where (screen, logical points).
-    pub drop_target: bool,
-    pub drop_target_pos: Option<(i32, i32)>,
     /// Download video from a page: the subtitles last chosen (#68), offered again for the
     /// next video when it has that language (none at first).
     pub video_subs: mdm_tools::video::Subs,
@@ -470,8 +467,6 @@ impl Default for Settings {
             torrent_stop_ratio: 200,
             torrent_stop_minutes_on: false,
             torrent_stop_minutes: 1440,
-            drop_target: false,
-            drop_target_pos: None,
             video_subs: Default::default(),
             video_chapters: true,
             video_split_chapters: false,
