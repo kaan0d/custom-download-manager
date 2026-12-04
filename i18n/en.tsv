@@ -4444,9 +4444,6 @@ extension	All	All
 #. the trailing ... means it is still going on: keep it
 extension	All qualities and subtitles...	All qualities and subtitles...
 #. text in the browser extension
-#. choice under Send downloads to: an MDM running on another computer of the network, such as a home server; keep the name Mister Download Manager as it is
-extension	Another Mister Download Manager (a server)	Another Mister Download Manager (a server)
-#. text in the browser extension
 #. tab above the list of qualities in the menu under the download button over a video: the choices that are sound only (MP3, Opus and the like); short, one word
 extension	Audio	Audio
 #. text in the browser extension
@@ -4459,9 +4456,6 @@ extension	Back in its corner, its menu showing everything, on every site	Back in
 #. after the best quality in the menu of the download button over a video, after a star (★ best); lower case; one word
 extension	best	best
 #. text in the browser extension
-#. the name this browser gets in the other MDM's list of paired devices
-extension	Browser extension	Browser extension
-#. text in the browser extension
 #. menu command of the download button over a video: opens its settings in Mister Download Manager
 #. the trailing ... means it is still going on: keep it
 extension	Button settings...	Button settings...
@@ -4472,17 +4466,11 @@ extension	can't be saved	can't be saved
 #. in the Downloads tab of the toolbar button's popup (the list of Mister Download Manager's newest downloads) when the browser can't reach the app (why is said below it); keep the name Mister Download Manager as it is
 extension	Can't reach Mister Download Manager	Can't reach Mister Download Manager
 #. text in the browser extension
-#. in the Downloads tab of the toolbar button's popup (the list of Mister Download Manager's newest downloads) when the other Mister Download Manager (a server) doesn't answer; keep the name Mister Download Manager as it is
-extension	Can't reach the Mister Download Manager at {server}	Can't reach the Mister Download Manager at {server}
-#. text in the browser extension
 #. shown briefly on the download button when nothing on the page says which video the player is playing, so nothing was sent
 extension	Can't tell which video this is: open its own page and try there	Can't tell which video this is: open its own page and try there
 #. text in the browser extension
 #. button of a question in the toolbar button's popup: don't do it
 extension	Cancel	Cancel
-#. text in the browser extension
-#. in the Downloads tab of the toolbar button's popup (the list of Mister Download Manager's newest downloads) when the other Mister Download Manager (a server) doesn't answer; Settings, Send downloads to and Open it are the names of a tab, a section and a button of the popup
-extension	Check that it's running, and that this browser accepts its certificate (Settings → Send downloads to → Open it).	Check that it's running, and that this browser accepts its certificate (Settings → Send downloads to → Open it).
 #. text in the browser extension
 #. button of the question in the Downloads tab of the toolbar button's popup (the list of Mister Download Manager's newest downloads): takes the finished downloads off the list; verb
 extension	Clear	Clear
@@ -4584,14 +4572,8 @@ extension	Downloads	Downloads
 #. {site} = a web site's name such as "example.com" (keep the braces as they are)
 extension	Downloads from {site} stay with the browser	Downloads from {site} stay with the browser
 #. text in the browser extension
-#. the toolbar button's status while downloads go to another MDM
-extension	Downloads go to {address}	Downloads go to {address}
-#. text in the browser extension
 #. second line of the tooltip of the download button over a video: dragging its dotted grip moves it to another corner or edge of the video, or outside the video next to it
 extension	Drag the dots to move it to another corner, or outside the video	Drag the dots to move it to another corner, or outside the video
-#. text in the browser extension
-#. the address typed isn't an https:// address
-extension	Enter its https:// address.	Enter its https:// address.
 #. text in the browser extension
 #. filter in the Downloads tab of the toolbar button's popup (the list of Mister Download Manager's newest downloads): the downloads that failed; short
 #. a download's line in the Downloads tab of the toolbar button's popup (the list of Mister Download Manager's newest downloads): it failed; short
@@ -4614,9 +4596,6 @@ extension	Find this page's pictures at the largest size it lists, then send the 
 #. text in the browser extension
 #. said briefly in the Downloads tab of the toolbar button's popup (the list of Mister Download Manager's newest downloads) after Clear finished
 extension	Finished downloads cleared	Finished downloads cleared
-#. text in the browser extension
-#. button: forget / unpair this server
-extension	Forget	Forget
 #. text in the browser extension
 #. button on the download button over a video when the app didn't answer: opens the app's download page; MDM is the app's short name, keep it; very short
 extension	Get MDM	Get MDM
@@ -4644,12 +4623,6 @@ extension	Image types	Image types
 #. text in the browser extension
 #. heading in the This page tab of the toolbar button's popup, over the part that finds the pictures of the current web page and sends them to the app
 extension	Images on this page	Images on this page
-#. text in the browser extension
-#. pairing failed for another reason
-extension	It didn't work. Try again.	It didn't work. Try again.
-#. text in the browser extension
-#. pairing failed: the other MDM shows no pairing code; Pair a device is its button
-extension	It shows no code now: click Pair a device there first.	It shows no code now: click Pair a device there first.
 #. text in the browser extension
 #. why a download stayed with the browser: it is a .torrent file and the app's Torrent settings don't open torrents with Mister Download Manager, so the browser keeps it for the user's own torrent program; keep the setting's name as the app shows it
 extension	It's a torrent, and Open magnet links and .torrent files with Mister Download Manager is off in Torrent settings.	It's a torrent, and Open magnet links and .torrent files with Mister Download Manager is off in Torrent settings.
@@ -4681,23 +4654,6 @@ extension	Left to the browser: {name}	Left to the browser: {name}
 #. text in the browser extension
 #. said briefly in the Downloads tab of the toolbar button's popup (the list of Mister Download Manager's newest downloads) after Copy link
 extension	Link copied	Link copied
-#. text in the browser extension
-#. the toolbar button's status: all links refused by another MDM
-#. {count} = a number (keep the braces as they are)
-extension	Links refused: {count}	Links refused: {count}
-#. text in the browser extension
-#. the toolbar button's status: links sent to another MDM
-#. {count} = a number (keep the braces as they are)
-extension	Links sent: {count}	Links sent: {count}
-#. text in the browser extension
-#. the toolbar button's status: some links refused by another MDM
-extension	Links sent: {sent}, refused: {refused}	Links sent: {sent}, refused: {refused}
-#. text in the browser extension
-#. the toolbar button's status: some links refused and some left out
-extension	Links sent: {sent}, refused: {refused}, {left} left out	Links sent: {sent}, refused: {refused}, {left} left out
-#. text in the browser extension
-#. the toolbar button's status: links sent to another MDM, some left out by cap or filter
-extension	Links sent: {sent}, {left} left out	Links sent: {sent}, {left} left out
 #. text in the browser extension
 #. beside a stream in the toolbar button's popup: it is a live broadcast (no fixed length); short
 extension	Live	Live
@@ -4772,9 +4728,6 @@ extension	Never on {site}	Never on {site}
 #. {site} = a web site's name such as "example.com" (keep the braces as they are)
 extension	Never take downloads from {site}	Never take downloads from {site}
 #. text in the browser extension
-#. the toolbar button's status: no links matched capturable file types
-extension	No capturable links ({left} left out)	No capturable links ({left} left out)
-#. text in the browser extension
 #. in the Downloads tab of the toolbar button's popup (the list of Mister Download Manager's newest downloads) when no download matches the search; the words searched for follow
 extension	No download's name or address has “{words}”.	No download's name or address has “{words}”.
 #. text in the browser extension
@@ -4793,9 +4746,6 @@ extension	No video to download here	No video to download here
 #. under the extension's name in the toolbar button's popup: the browser can't reach the app (why is said below it); short
 extension	Not connected	Not connected
 #. text in the browser extension
-#. pairing failed: the other MDM didn't answer
-extension	Not reached. Open its address once in this browser and accept its certificate, then try again.	Not reached. Open its address once in this browser and accept its certificate, then try again.
-#. text in the browser extension
 #. in the Downloads tab of the toolbar button's popup (the list of Mister Download Manager's newest downloads) when no download matches the search or the filter
 extension	Nothing matches	Nothing matches
 #. text in the browser extension
@@ -4804,15 +4754,6 @@ extension	Off on this site	Off on this site
 #. text in the browser extension
 #. command in the Downloads tab of the toolbar button's popup (the list of Mister Download Manager's newest downloads): opens the downloaded file; verb
 extension	Open	Open
-#. text in the browser extension
-#. button: open the other MDM's address in a tab (to accept its certificate once)
-extension	Open it	Open it
-#. text in the browser extension
-#. help under the pairing boxes; Options, Remote and Pair a device are the app's window, tab and button; keep misterdownloadmanager-cli pair as it is
-extension	Open its address once and accept its certificate, then enter a code from its Options, Remote, Pair a device (or misterdownloadmanager-cli pair).	Open its address once and accept its certificate, then enter a code from its Options, Remote, Pair a device (or misterdownloadmanager-cli pair).
-#. text in the browser extension
-#. button at the foot of the Downloads tab in the toolbar button's popup when downloads go to another Mister Download Manager (a server): opens that server's own web page
-extension	Open its page	Open its page
 #. text in the browser extension
 #. button in the toolbar button's popup; keep the name Mister Download Manager as it is
 extension	Open Mister Download Manager	Open Mister Download Manager
@@ -4838,12 +4779,6 @@ extension	original	original
 #. text in the browser extension
 #. button among the picture types (JPEG, PNG, WEBP...) in the This page tab of the toolbar button's popup: the pictures of any other or unknown type; short
 extension	Other	Other
-#. text in the browser extension
-#. button: pair this browser with the other MDM using the code
-extension	Pair	Pair
-#. text in the browser extension
-#. placeholder of the box for the 8-digit code the other MDM shows
-extension	Pairing code	Pairing code
 #. text in the browser extension
 #. command in the Downloads tab of the toolbar button's popup (the list of Mister Download Manager's newest downloads): stops a running download, to resume it later; verb
 extension	Pause	Pause
@@ -4897,9 +4832,6 @@ extension	Running	Running
 #. placeholder of the search box in the Downloads tab of the toolbar button's popup (the list of Mister Download Manager's newest downloads); it finds downloads by their name or address
 extension	Search downloads	Search downloads
 #. text in the browser extension
-#. heading in the toolbar button's popup, above the choice of where downloads go
-extension	Send downloads to	Send downloads to
-#. text in the browser extension
 #. button in the This page tab of the toolbar button's popup: send the selected pictures to the app's Link grabber window, where the user ticks which to download
 extension	Send to Link grabber	Send to Link grabber
 #. text in the browser extension
@@ -4907,17 +4839,11 @@ extension	Send to Link grabber	Send to Link grabber
 #. the trailing ... means it is still going on: keep it
 extension	Sending to MDM...	Sending to MDM...
 #. text in the browser extension
-#. under the extension's name in the toolbar button's popup: downloads go to another Mister Download Manager, a server, at this address; short
-extension	Sending to {server}	Sending to {server}
-#. text in the browser extension
 #. shown in the This page tab of the toolbar button's popup after the pictures were sent to the app's Link grabber window
 extension	Sent to Link grabber: tick the ones to download there.	Sent to Link grabber: tick the ones to download there.
 #. text in the browser extension
 #. shown briefly on the download button after it was clicked; keep the name Mister Download Manager as it is
 extension	Sent to Mister Download Manager	Sent to Mister Download Manager
-#. text in the browser extension
-#. the toolbar button's status when the paired server does not answer
-extension	Server not reached	Server not reached
 #. text in the browser extension
 #. tab in the toolbar button's popup: the extension's settings; noun, short
 extension	Settings	Settings
@@ -5000,14 +4926,8 @@ extension	The newest {shown} of {total}. Mister Download Manager lists them all.
 #. {count} = a number (keep the braces as they are)
 extension	The {count} finished downloads go off the list. Their files stay where they are.	The {count} finished downloads go off the list. Their files stay where they are.
 #. text in the browser extension
-#. note at the top of the list in the Downloads tab of the toolbar button's popup (the list of Mister Download Manager's newest downloads) when downloads go to another Mister Download Manager (a server): the buttons that need the file on this computer are not offered; keep the name Mister Download Manager as it is
-extension	These are the downloads of the Mister Download Manager at {server}. Open their files there.	These are the downloads of the Mister Download Manager at {server}. Open their files there.
-#. text in the browser extension
 #. why a download stayed with the browser: the app's Options don't capture downloads from this browser (its box is unticked in the list of browsers)
 extension	This browser isn't ticked in Options → General.	This browser isn't ticked in Options → General.
-#. text in the browser extension
-#. choice under Send downloads to: the Mister Download Manager on this computer
-extension	This computer	This computer
 #. text in the browser extension
 #. one line at the top of the toolbar button's popup when the extension was loaded by hand (Load unpacked, with Developer mode on) in Chrome, Edge, Brave, Opera or Vivaldi; followed by the link popup_store_chrome
 extension	This copy was loaded by hand and won't update itself.	This copy was loaded by hand and won't update itself.
@@ -5026,9 +4946,6 @@ extension	This page	This page
 #. text in the browser extension
 #. in the toolbar button's popup, when the page's player plays from a stream built in the page (a blob:): the list of the page's media has nothing to show; Download video is the name of the button over videos
 extension	This page's player streams its video in pieces, so there's no file to list. Point at the video and use its Download video button.	This page's player streams its video in pieces, so there's no file to list. Point at the video and use its Download video button.
-#. text in the browser extension
-#. said briefly in the Downloads tab of the toolbar button's popup (the list of Mister Download Manager's newest downloads) when the system has no way to do it
-extension	This system can't do that.	This system can't do that.
 #. text in the browser extension
 #. in the Downloads tab of the toolbar button's popup (the list of Mister Download Manager's newest downloads) when the app is too old to list its downloads here
 extension	This version can't list its downloads here yet.	This version can't list its downloads here yet.
@@ -5049,9 +4966,6 @@ extension	Use advanced browser integration is off in Options → General.	Use ad
 #. tab above the list of qualities in the menu under the download button over a video: the choices that include picture (video with sound); short, one word
 extension	Video	Video
 #. text in the browser extension
-#. pairing failed: codes tried too fast
-extension	Wait a moment, then try again.	Wait a moment, then try again.
-#. text in the browser extension
 #. a download's line in the Downloads tab of the toolbar button's popup (the list of Mister Download Manager's newest downloads): waiting in a queue, never started; short
 extension	Waiting	Waiting
 #. text in the browser extension
@@ -5063,9 +4977,6 @@ extension	Where you moved it, and its menu's filters, on each site	Where you mov
 #. text in the browser extension
 #. Tooltip of the Hide the download button in full screen option in the toolbar button's popup; Download video is the name of the button over videos
 extension	While the page is in full screen, its videos show no Download video button	While the page is in full screen, its videos show no Download video button
-#. text in the browser extension
-#. pairing failed: the code was wrong
-extension	Wrong code.	Wrong code.
 #. text in the browser extension
 #. tooltip of the number on the Downloads tab in the toolbar button's popup: how many downloads are running
 #. {count} = a number (keep the braces as they are)

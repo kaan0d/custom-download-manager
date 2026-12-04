@@ -156,7 +156,7 @@ function fractionOf(d) {
   return d.size > 0 ? Math.min(1, Math.max(0, (Number(d.downloaded) || 0) / d.size)) : null;
 }
 
-// Seconds left: the app's (`left`), else from its speed (another MDM older than the field).
+// Seconds left: the app's (`left`), else from its speed (an app older than the field).
 function leftOf(d) {
   if (Number.isFinite(d.left)) return d.left;
   if (d.speed > 0 && d.size > 0) return Math.max(0, (d.size - (Number(d.downloaded) || 0)) / d.speed);
@@ -213,40 +213,37 @@ function statusOf(d, now = Date.now(), lang = uiLang()) {
   }
 }
 
-// The buttons a download has: `local` (this computer's MDM: its file is here), `share` (the app
-// opens the system's share sheet). Each: open, folder, copyFile, share, copyLink, pause,
-// resume, again (download it again), remove, del.
-function actionsOf(d, { local = true, share = false } = {}) {
+// The buttons a download has: `share` (the app opens the system's share sheet). Each: open,
+// folder, copyFile, share, copyLink, pause, resume, again (download it again), remove, del.
+function actionsOf(d, { share = false } = {}) {
   const state = stateOf(d);
   const running = state === "running";
   const done = state === "done";
   return {
-    open: local && done,
-    folder: local && (done || state === "paused" || state === "failed" || running || state === "gone"),
-    copyFile: local && done,
-    share: local && share && done,
+    open: done,
+    folder: done || state === "paused" || state === "failed" || running || state === "gone",
+    copyFile: done,
+    share: share && done,
     copyLink: /^(https?|ftps?|magnet):/i.test(String(d.url || "")),
     pause: running,
     resume: state === "paused" || state === "waiting" || state === "failed",
-    again: local && Boolean(d.redownload) && !running,
+    again: Boolean(d.redownload) && !running,
     remove: !running,
-    del: local && !running && state !== "gone",
+    del: !running && state !== "gone",
   };
 }
 
 // The popup's word for why a button did nothing (mdm_ipc::api::recent_why, the host's
-// appState, the remote control's), or null when it worked.
+// appState), or null when it worked.
 function actWhyText(why) {
   const known = {
     gone: "popup_act_gone",
     missing: "popup_act_missing",
     running: "popup_act_running",
     cant: "popup_act_cant",
-    unsupported: "popup_act_unsupported",
     off: "popup_act_off",
     old: "popup_list_old",
     busy: "popup_act_busy",
-    unreachable: "popup_list_remote_unreachable",
   };
   return tx(known[why] || "popup_act_failed");
 }

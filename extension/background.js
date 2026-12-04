@@ -62,8 +62,7 @@ async function stamped(message) {
   return { ...message, userAgent: navigator.userAgent, brands, v: VERSION };
 }
 
-// A message to this computer's MDM, through its host: only ever this computer's, whatever "Send
-// downloads to" says (a download for another MDM goes through `download`). Every message says
+// A message to this computer's MDM, through its host. Every message says
 // which browser and extension version it comes from (the app keeps each browser's status, and
 // the rules depend on the browser). Never throws: failures come back as `{ok: false, why}`.
 async function native(message, ms = HOST_WAIT) {
@@ -79,280 +78,17 @@ async function native(message, ms = HOST_WAIT) {
     return reply;
   } catch (e) {
     const why = hostProblem(e);
-    // With another MDM chosen, this computer's needn't be there.
-    if (!(await remoteTarget())) await noteStatus(why);
+    await noteStatus(why);
     return { ok: false, why, error: String((e && e.message) || e) };
   }
 }
 
-// The kinds of message that are a download, and only these, go to another MDM when one is
-// chosen (#157: its remote control's api/add, which adds the address to its list). A whitelist:
-// any other message (the video button's "may it show here", the rules, a look-up, a setting, a
-// window to open) is for this computer's MDM, never a download there. Pointing at videos added
-// the page to the other MDM's list every few seconds while the button's question went there too.
-//  - "file": a download handed over (`handOff`: the browser's own, a link page.js held, the
-//    right-click menu's link, a file in the popup's media list);
-//  - "video": Download video asked for (the button's click, the right-click menu over a player
-//    or on a stream's manifest, a stream in the popup's media list);
-//  - "links": Download all links / Download selected links from a page's right-click menu.
-const REMOTE_ADD = new Set(["file", "video", "links"]);
-const REMOTE_LINKS_CAP = 100;
-
-function formatLinksNotice(r) {
-  if (r.why === "unreachable") return t("status_unreachable");
-  if (r.sent > 0 && r.refused === 0 && r.leftOut === 0) return t("status_links_sent", String(r.sent));
-  if (r.sent > 0 && r.refused === 0 && r.leftOut > 0) return t("status_links_cut", String(r.sent), String(r.leftOut));
-  if (r.sent > 0 && r.refused > 0 && r.leftOut > 0) return t("status_links_partial_cut", String(r.sent), String(r.refused), String(r.leftOut));
-  if (r.sent > 0 && r.refused > 0 && r.leftOut === 0) return t("status_links_partial", String(r.sent), String(r.refused));
-  if (r.sent === 0 && r.refused > 0) return t("status_links_refused", String(r.refused));
-  if (r.sent === 0 && r.leftOut > 0) return t("status_links_none", String(r.leftOut));
-  return "";
-}
-
-async function noteRemoteStatus(why) {
-  const now = await readStatus();
-  const remoteWhy = why === "unreachable" ? "unreachable" : null;
-  if ((now.remoteWhy || null) === remoteWhy) return;
-  status = { ...now, remoteWhy, at: Date.now() };
-  await ext.storage.local.set({ status });
-  await showStatus();
-}
-
-async function noteLinksNotice(result) {
-  const notice = formatLinksNotice(result);
-  result.notice = notice;
-  const now = await readStatus();
-  const failed = result.why === "unreachable" || (result.sent === 0 && result.refused > 0);
-  const remoteWhy = result.why === "unreachable" ? "unreachable" : (result.sent > 0 ? null : now.remoteWhy);
-  status = { ...now, remoteWhy, notice, at: Date.now() };
-  await ext.storage.local.set({ status });
-  try {
-    if (failed) {
-      await action.setBadgeBackgroundColor({ color: "#C42B1C" });
-      if (action.setBadgeTextColor) await action.setBadgeTextColor({ color: "#FFFFFF" }).catch(() => {});
-      await action.setBadgeText({ text: "!" });
-    } else {
-      await action.setBadgeText({ text: "" });
-    }
-    if (notice) await action.setTitle({ title: notice });
-    setTimeout(() => {
-      showStatus().catch(() => {});
-    }, 10000);
-  } catch {
-    // No toolbar button in this environment
-  }
-}
-
-// A download (`kind`, one of REMOTE_ADD) for MDM: to the other MDM when one is chosen, else to
-// this computer's. Never throws.
+// A download (`kind`: "file", "video" or "links") for this computer's MDM. Never throws.
 async function download(kind, message) {
-  const prev = await readStatus();
-  if (prev && prev.notice) {
-    status = { ...prev, notice: "" };
-    await ext.storage.local.set({ status });
-  }
-  const isSingle = (kind === "file" || kind === "video") && typeof message.url === "string" && Boolean(message.url);
-  const isLinks = kind === "links" && Array.isArray(message.links) && message.links.length > 0;
-  if (isSingle || isLinks) {
-    const target = await remoteTarget();
-    if (target) {
-      let toSend = [];
-      let leftOut = 0;
-      if (isSingle) {
-        toSend = [message.url];
-      } else {
-        const r = (await currentRules()) || { types: DEFAULT_TYPES };
-        const patterns = typePatterns(r.types || DEFAULT_TYPES);
-        const isCapturable = (u) => {
-          if (typeof u !== "string" || !u) return false;
-          let ext = "";
-          try {
-            ext = extensionOf(new URL(u).pathname);
-          } catch {
-            ext = extensionOf(u.split(/[?#]/)[0]);
-          }
-          return Boolean(ext && patterns.some((p) => p.test(ext)));
-        };
-        const matching = message.links.filter(isCapturable);
-        toSend = matching.slice(0, REMOTE_LINKS_CAP);
-        leftOut = message.links.length - toSend.length;
-        if (!toSend.length) {
-          const result = { ok: false, sent: 0, refused: 0, leftOut, why: "file-type" };
-          await noteLinksNotice(result);
-          return result;
-        }
-      }
-      let sent = 0;
-      let refused = 0;
-      let unreachable = false;
-      for (const url of toSend) {
-        const res = await remoteSend(target, { ...message, url });
-        if (isSingle) return res;
-        if (res.ok) {
-          sent++;
-        } else if (res.why === "unreachable") {
-          unreachable = true;
-          break;
-        } else if (res.why === "refused" && !(await remoteTarget())) {
-          refused++;
-          break;
-        } else {
-          refused++;
-        }
-      }
-      const why = unreachable ? "unreachable" : (sent > 0 ? null : "refused");
-      const result = { ok: sent > 0, sent, refused, leftOut, why };
-      await noteLinksNotice(result);
-      return result;
-    }
-  }
   const reply = kind === "links" ? await sendLinks(message) : await native(message);
   // A download handed over: the toolbar button counts it while it runs (#1496).
   if (reply.ok) watchRecent();
   return reply;
-}
-
-// ---- another MDM (#157): a server's, through its remote control ------------------------------
-
-// A list of all known paired servers: [{url, token}, ...]
-async function readRemotes() {
-  const { remotes, remote } = await ext.storage.local.get({ remotes: null, remote: null });
-  if (Array.isArray(remotes)) return remotes.filter((r) => r && r.url && r.token);
-  if (remote && remote.url && remote.token) {
-    const list = [remote];
-    await ext.storage.local.set({ remotes: list });
-    return list;
-  }
-  return [];
-}
-
-// {url, token} while downloads go to another MDM instead of this computer's, else null.
-async function remoteTarget() {
-  const { remote } = await ext.storage.local.get({ remote: null });
-  return remote && remote.url && remote.token ? remote : null;
-}
-
-// One request to the remote control's API at `base` (https://server:8463/). Never throws:
-// {status, body}, status 0 when it isn't reached (not running, or its certificate not accepted
-// in this browser yet). The browser's cookies never go with it.
-async function remoteCall(base, path, body, token) {
-  try {
-    const r = await withTimeout(
-      fetch(new URL(path, base), {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-        body: JSON.stringify(body),
-        credentials: "omit",
-        cache: "no-store",
-        redirect: "error",
-      }),
-      15000,
-    );
-    let json = null;
-    try {
-      json = await r.json();
-    } catch {
-      json = null;
-    }
-    return { status: r.status, body: json };
-  } catch {
-    return { status: 0, body: null };
-  }
-}
-
-// A download handed to the other MDM: its address only (a site's sign-in stays in this browser).
-async function remoteSend(target, message) {
-  const r = await remoteCall(target.url, "api/add", { url: message.url, start: true }, target.token);
-  if (r.status === 200 && r.body && !r.body.error) {
-    await noteRemoteStatus(null);
-    return { ok: true };
-  }
-  if (r.status === 401) {
-    const list = await readRemotes();
-    const updated = list.filter((item) => !(item.url === target.url && item.token === target.token));
-    const { remote } = await ext.storage.local.get({ remote: null });
-    const nextRemote = remote && remote.url === target.url && remote.token === target.token ? null : remote;
-    await ext.storage.local.set({ remotes: updated, remote: nextRemote });
-  }
-  const why = r.status === 0 ? "unreachable" : "refused";
-  if (why === "unreachable") await noteRemoteStatus("unreachable");
-  return { ok: false, why };
-}
-
-// The file types the app takes by default (mdm_ipc::capture::DEFAULT_AUTO_TYPES; a test keeps
-// them the same): what is caught for another MDM when this computer has none to ask.
-const DEFAULT_TYPES =
-  "00* 3DM 3DS 3GP 3MF 7Z AAB AAC ABC ACE AFDESIGN AFPHOTO AI AIF AIFF APE APK APKM APKS APPIMAGE APPX APPXBUNDLE ARJ ARROW ARW ASF AU AVI AVRO AZW AZW3 BAK BAM BIN BLEND BZ BZ2 C4D CAB CAF CBR CBZ CCD CHD CKPT CPIO CR2 CR3 CRAM CSO DAE DAT DCM DDS DEB DFF DIVX DJVU DMG DNG DOC DOCX DSF DWG DXF EPS EPUB EXE EXR F3D F4V FASTA FASTQ FB2 FBX FEATHER FIG FITS FLAC FLATPAK FQ GCODE GCZ GEM GGML GGUF GLB GLTF GPKG GRIB GRIB2 GZ GZIP H5 HDF5 HDR IGES IGS IMG INDD IPA ISO ISZ JAR JOBLIB JSONL KERAS KRA LAS LAZ LLAMAFILE LWO LZ LZ4 LZH LZMA M2T M2TS M2V M4A M4B M4V MA MAT MAX MB MBTILES MDF MDS MID MIDI MKA MKV MLMODEL MOBI MOV MP3 MP4 MPA MPE MPEG MPG MSI MSIX MSIXBUNDLE MSP MSU MTS MXF NC NDJSON NEF NEMO NII NPY NPZ NRG NSP NSZ NUPKG OBJ ODP ODS ODT OGG OGM OGV ONNX OPUS ORC ORF OTF OVA OVF PAK PARQUET PB PBF PDF PICKLE PK3 PK4 PKG PKL PLJ PLY POTX PPS PPSX PPT PPTX PSB PSD PT PTH QCOW QCOW2 QT R0* R1* R2* R3* R4* R5* R6* R7* R8* R9* RA RAF RAR RDS RM RMVB RPM RTF RUN RVZ RW2 SAFETENSORS SEA SF2 SFZ SHP SIT SITX SKETCH SKP SLDASM SLDPRT SNAP SQLITE SQLITE3 STEP STL STP TAR TBZ TBZ2 TFLITE TGA TGZ TIF TIFF TLZ TORRENT TTA TTC TTF TXZ TZST UNITYPACKAGE USD USDA USDC USDZ VDB VDI VHD VHDX VMDK VOB VPK VSIX WAV WBFS WEBM WHL WIM WMA WMV WRL WTV WUA WV X3D XAPK XCF XCI XLS XLSB XLSM XLSX XZ Z Z0* ZIP ZIPX ZPR ZST ZTL";
-
-// Pair with the MDM at `address` with a code it shows; {ok} or {ok: false, why, left}.
-async function remotePair(address, code) {
-  let base;
-  try {
-    base = new URL(String(address).trim());
-  } catch {
-    return { ok: false, why: "address" };
-  }
-  if (base.protocol !== "https:") return { ok: false, why: "address" };
-  base = `${base.origin}/`;
-  const name = ext.i18n.getMessage("remote_device_name") || "Browser";
-  const r = await remoteCall(base, "api/pair", { code: String(code), name }, null);
-  if (r.status === 200 && r.body && typeof r.body.token === "string") {
-    const list = await readRemotes();
-    const updated = list.filter((item) => item.url !== base);
-    const item = { url: base, token: r.body.token };
-    updated.push(item);
-    await ext.storage.local.set({ remotes: updated, remote: item });
-    await refreshRules();
-    await showStatus();
-    return { ok: true };
-  }
-  const why = { 0: "unreachable", 403: "wrong-code", 410: "no-code", 429: "too-soon" }[r.status] || "failed";
-  return { ok: false, why, left: r.body && r.body.left };
-}
-
-// Switch active remote to a previously paired MDM at `url`.
-async function remoteSelect(url) {
-  const list = await readRemotes();
-  const target = list.find((item) => item.url === url);
-  if (target) {
-    const s = await readStatus();
-    if (s.remoteWhy) {
-      status = { ...s, remoteWhy: null };
-      await ext.storage.local.set({ status });
-    }
-    await ext.storage.local.set({ remote: target });
-    await refreshRules();
-    await showStatus();
-    return { ok: true };
-  }
-  return { ok: false, why: "not-found" };
-}
-
-// Forget a paired MDM at `url`: unpair there (when it answers) and remove from remotes.
-async function remoteForget(url) {
-  const list = await readRemotes();
-  const target = list.find((item) => item.url === url);
-  if (target) await remoteCall(target.url, "api/forget", {}, target.token);
-  const updated = list.filter((item) => item.url !== url);
-  const { remote } = await ext.storage.local.get({ remote: null });
-  const nextRemote = remote && remote.url === url ? null : remote;
-  await ext.storage.local.set({ remotes: updated, remote: nextRemote });
-  await refreshRules();
-  await showStatus();
-  return { ok: true };
-}
-
-// Back to this computer: active remote set to null without forgetting paired remotes.
-async function remoteOff() {
-  const s = await readStatus();
-  if (s.remoteWhy) {
-    status = { ...s, remoteWhy: null };
-    await ext.storage.local.set({ status });
-  }
-  await ext.storage.local.set({ remote: null });
-  await refreshRules();
-  await showStatus();
-  return { ok: true };
 }
 
 // ---- the popup's Downloads tab and the toolbar button's count (#1496) ------------------------
@@ -360,8 +96,7 @@ async function remoteOff() {
 // While the popup is open, its Downloads tab gets MDM's newest downloads every second through a
 // port of its own ("recent"): from this computer's MDM over one native port (one helper process
 // for as long as it is open, not one per question; Safari, which has none, asks one message at
-// a time), or from another MDM's remote control (#157), whose list is cut to the same view here
-// (`recentView`). The toolbar button counts this computer's running downloads: watched every few
+// a time). The toolbar button counts this computer's running downloads: watched every few
 // seconds while any runs (an open native port keeps the background alive in Chromium), and no
 // longer once none does. A download handed over starts the watch, as does the popup.
 const RECENT_EVERY = 1000;
@@ -455,38 +190,6 @@ function closeHostPort() {
   }
 }
 
-// A download's place in the popup's filters (mdm_ipc::api::recent_filter).
-function recentFilterOf(status) {
-  return { Downloading: "running", Complete: "done", Error: "failed" }[status] || null;
-}
-
-// The popup's view of a whole list (another MDM's, whose remote control lists every download):
-// the same as the app's (mdm_ipc::api::RecentAnswer::of; a test keeps them alike): every word
-// of the search in the file's name or its address, the filter, newest first, the limit; the
-// counts of each filter for the search, the running ones whatever the search.
-function recentView(downloads, ask, speed = 0) {
-  const list = Array.isArray(downloads) ? downloads : [];
-  const words = String(ask.search || "").toLowerCase().split(/\s+/).filter(Boolean);
-  const found = (d) => {
-    const file = String(d.file || "").toLowerCase();
-    const url = String(d.url || "").toLowerCase();
-    return words.every((w) => file.includes(w) || url.includes(w));
-  };
-  const running = list.filter((d) => recentFilterOf(d.status) === "running").length;
-  const matching = list.filter(found);
-  const counts = { all: matching.length, running: 0, done: 0, failed: 0 };
-  for (const d of matching) {
-    const f = recentFilterOf(d.status);
-    if (f) counts[f]++;
-  }
-  const filter = ["running", "done", "failed"].includes(ask.filter) ? ask.filter : null;
-  const rows = (filter ? matching.filter((d) => recentFilterOf(d.status) === filter) : matching)
-    .slice()
-    .sort((a, b) => b.id - a.id)
-    .slice(0, Math.max(0, Math.min(Number(ask.limit) || 0, RECENT_MAX)));
-  return { downloads: rows, counts, running, speed, icons: {}, share: false };
-}
-
 // The question as the helper takes it: within bounds, with the icons already here.
 function recentQuestion(ask) {
   const px = Math.min(64, Math.max(16, Math.round(Number(ask.px) || 24)));
@@ -503,40 +206,8 @@ function recentQuestion(ask) {
   };
 }
 
-// A GET of the remote control's API (its list); {status, body} as remoteCall.
-async function remoteGet(base, path, token) {
-  try {
-    const r = await withTimeout(
-      fetch(new URL(path, base), {
-        headers: { Authorization: `Bearer ${token}` },
-        credentials: "omit",
-        cache: "no-store",
-        redirect: "error",
-      }),
-      15000,
-    );
-    let json = null;
-    try {
-      json = await r.json();
-    } catch {
-      json = null;
-    }
-    return { status: r.status, body: json };
-  } catch {
-    return { status: 0, body: null };
-  }
-}
-
-// The popup's list for `ask`: {ok, list, remote} or {ok: false, appState, why, remote}.
+// The popup's list for `ask`: {ok, list} or {ok: false, appState, why}.
 async function recentList(ask) {
-  const target = await remoteTarget();
-  if (target) {
-    const r = await remoteGet(target.url, "api/list", target.token);
-    if (r.status === 200 && r.body && Array.isArray(r.body.downloads)) {
-      return { ok: true, remote: target.url, list: recentView(r.body.downloads, ask, r.body.speed || 0) };
-    }
-    return { ok: false, remote: target.url, why: r.status === 401 ? "not-paired" : "unreachable" };
-  }
   const reply = await hostAsk({ recent: recentQuestion(ask) });
   if (reply.ok && reply.recent) {
     // Answered: the helper and the app are there (an update the app needs is still said).
@@ -546,7 +217,7 @@ async function recentList(ask) {
       if (typeof url === "string" && /^data:image\/(png|svg\+xml);base64,/.test(url)) icons.set(key, url);
     }
     await noteRunning(Number(reply.recent.running) || 0);
-    return { ok: true, remote: null, list: reply.recent };
+    return { ok: true, list: reply.recent };
   }
   // Not answered: MDM not running (`off`), older than the list (`old`: an older helper refuses
   // the question), busy, or not reached (`why`).
@@ -555,7 +226,7 @@ async function recentList(ask) {
   // Busy is this question's timeout, not the app having no downloads: the count the badge
   // shows and the watch that keeps it fresh stay as they were.
   if (reply.appState !== "busy") await noteRunning(0);
-  return { ok: false, remote: null, appState: reply.appState || (old ? "old" : null), why: old ? null : reply.why || null };
+  return { ok: false, appState: reply.appState || (old ? "old" : null), why: old ? null : reply.why || null };
 }
 
 // Ask again now, then every RECENT_EVERY while a popup is open, every BADGE_EVERY while this
@@ -587,31 +258,20 @@ async function recentTick() {
           recentPorts.delete(p);
         }
       }
-    } else if (!(await remoteTarget())) {
+    } else {
       await recentList({ limit: 0 });
     }
   } finally {
     recentBusy = false;
   }
-  if (recentPorts.size || (runningNow > 0 && !(await remoteTarget()))) watchRecent(false);
+  if (recentPorts.size || runningNow > 0) watchRecent(false);
   else closeHostPort();
 }
 
-// One of the popup's buttons on a download: here, or on the other MDM (what its remote control
-// takes: pause, start, remove).
+// One of the popup's buttons on a download.
 async function recentAct(act, id) {
-  const target = await remoteTarget();
-  let reply;
-  if (target) {
-    const action = { pause: "pause", resume: "start", remove: "remove" }[act];
-    if (!action) return { ok: false, why: "unsupported" };
-    const r = await remoteCall(target.url, "api/act", { action, ids: [id] }, target.token);
-    const done = r.status === 200 && r.body && Array.isArray(r.body.done) && r.body.done.includes(id);
-    reply = done ? { ok: true } : { ok: false, why: r.status === 0 ? "unreachable" : "cant" };
-  } else {
-    const r = await hostAsk({ downloadAct: { act, id: Number(id) || 0 } });
-    reply = r.act ? { ok: Boolean(r.act.done), why: r.act.why || null } : { ok: false, why: r.appState || r.why || "failed" };
-  }
+  const r = await hostAsk({ downloadAct: { act, id: Number(id) || 0 } });
+  const reply = r.act ? { ok: Boolean(r.act.done), why: r.act.why || null } : { ok: false, why: r.appState || r.why || "failed" };
   watchRecent();
   return reply;
 }
@@ -689,24 +349,14 @@ async function noteLookup(on) {
 // The badge: "!" while MDM can't be reached, "II" while paused, else how many downloads run in
 // this computer's MDM (#1496), in MDM's blue.
 async function showStatus() {
-  const remote = await remoteTarget();
-  const s = await readStatus();
-  const NOTICE_TTL_MS = 10000;
-  const isFreshNotice = Boolean(s.notice && s.at && Date.now() - s.at < NOTICE_TTL_MS);
-  if (s.notice && !isFreshNotice) {
-    status = { ...s, notice: "" };
-    await ext.storage.local.set({ status });
-    s.notice = "";
-  }
-  const why = remote ? (s.remoteWhy === "unreachable" ? "unreachable" : null) : s.why;
+  const { why } = await readStatus();
   const { paused } = await ext.storage.local.get({ paused: false });
-  const running = !remote && !why && !paused && runningNow > 0 ? (runningNow > 99 ? "99+" : String(runningNow)) : "";
+  const running = !why && !paused && runningNow > 0 ? (runningNow > 99 ? "99+" : String(runningNow)) : "";
   try {
     await action.setBadgeBackgroundColor({ color: why ? "#C42B1C" : running ? "#0078D4" : "#6B6B6B" });
     if (action.setBadgeTextColor) await action.setBadgeTextColor({ color: "#FFFFFF" }).catch(() => {});
     await action.setBadgeText({ text: why && why !== "update-app" ? "!" : paused ? "II" : running });
-    const notice = isFreshNotice ? s.notice : "";
-    const title = why ? t(`status_${why.replace(/-/g, "_")}`) : paused ? t("status_paused") : (notice || (remote ? t("status_remote", remote.url) : t("status_connected")));
+    const title = why ? t(`status_${why.replace(/-/g, "_")}`) : paused ? t("status_paused") : t("status_connected");
     await action.setTitle({ title: running ? `${title}\n${t("status_running", running)}` : title });
   } catch {
     // No toolbar button (a browser without one): the popup and the help page still say it.
@@ -751,14 +401,6 @@ async function askRules() {
     };
     await ext.storage.local.set({ rules });
     await syncOpenedRule();
-    return rules;
-  }
-  // No MDM on this computer, another one chosen: the app's default file types (the browser
-  // keeps the files it would open).
-  if (await remoteTarget()) {
-    rules = { types: DEFAULT_TYPES, capture: true, excludedSites: "", excludedAddresses: [], opened: false, minKb: 0, torrents: true, at: Date.now() };
-    // Kept as the app's are: Safari's page.js holds links by the stored copy.
-    await ext.storage.local.set({ rules });
     return rules;
   }
   return null;
@@ -3601,10 +3243,10 @@ async function menuClicked(info, tab) {
     const found = await tabImages(tab.id, info.menuItemId === "mdm-selected" ? info.frameId || 0 : null);
     const images = found.images.filter((i) => !i.link && !listed.has(i.url)).map((i) => i.url);
     if (!links.length && !images.length) return;
-    const cookies = (await remoteTarget()) ? "" : await cookieHeader(info.pageUrl, { incognito, storeId });
+    const cookies = await cookieHeader(info.pageUrl, { incognito, storeId });
     const reply = await download("links", { links: [...links, ...images], ...(images.length ? { pageImages: images } : {}), referrer: info.pageUrl, cookies, private: incognito });
     // Sent, but a link longer than a whole message was left out: the help page says so.
-    if (!reply.notice && (!reply.ok || reply.left)) explain();
+    if (!reply.ok || reply.left) explain();
   }
 }
 ext.contextMenus.onClicked.addListener(menuClicked);
@@ -3703,11 +3345,8 @@ async function panelOn(page, top) {
       ...(kept.scale ? { scale: kept.scale } : {}),
     };
   }
-  // Always this computer's MDM's Options: a question, never a download (`download`). With another
-  // MDM chosen and none here to ask, the button shows, as Options have it at first: the other
-  // MDM's remote control adds and lists downloads, it has no Options to ask.
-  let reply = await native({ panel: true, url: page, ...(key !== site ? { referrer: top } : {}) });
-  if (!reply.ok && reply.why && (await remoteTarget())) reply = { ok: true };
+  // MDM's Options: a question, never a download (`download`).
+  const reply = await native({ panel: true, url: page, ...(key !== site ? { referrer: top } : {}) });
   const scale = reply.ok && (reply.scale === 80 || reply.scale === 120) ? reply.scale : 0;
   const answer = {
     on: Boolean(reply.ok),
@@ -3867,14 +3506,13 @@ async function videoTarget(m, page, sender) {
 // ---- the button's qualities: the app looks the video up, the page lists what it found --------
 // The click asks the app to look the video up (yt-dlp, in the background), video.js asks how it
 // is going until it is done, and the quality picked is downloaded without the app's window. Only
-// with an app that says it can (`videoLookup`, noteLookup) and never for another MDM: else
+// with an app that says it can (`videoLookup`, noteLookup): else
 // ({fallback: true}) the click opens the app's Download video window, as it always did. None of
 // these messages has `video` or a top-level `url`: an older host refuses them and does nothing.
 // What a lookup comes to travels in `lookup`, never in `why`: the toolbar button's status (and
 // the rule for PDFs and music that follows it) is the host's, not a video's.
 
 async function videoLookup(m, page, sender) {
-  if (await remoteTarget()) return { fallback: true };
   if (!(await readStatus()).videoLookup) {
     // An MDM updated since its rules were last asked may look up now: they are asked again,
     // for the next click.
@@ -3916,14 +3554,12 @@ async function videoLookup(m, page, sender) {
 const lookupToken = (token) => typeof token === "string" && token.length > 0 && token.length <= 200;
 
 async function videoPoll(m) {
-  if (await remoteTarget()) return { fallback: true };
   if (!lookupToken(m.token)) return { lookup: { state: "gone" } };
   const reply = await native({ videoPoll: { token: m.token } });
   return { lookup: reply.lookup && typeof reply.lookup === "object" ? reply.lookup : { state: "gone" } };
 }
 
 async function videoPick(m, sender) {
-  if (await remoteTarget()) return { fallback: true };
   if (!lookupToken(m.token) || !Number.isInteger(m.choice) || m.choice < 0) return { fallback: true };
   const tab = sender.tab || {};
   // The token and the row's number from the page, nothing else: private or not and the
@@ -4080,15 +3716,8 @@ async function popupMessage(m) {
     const { paused } = await ext.storage.local.get({ paused: false });
     const s = await readStatus();
     const { declined } = await ext.storage.local.get({ declined: null });
-    const remote = await remoteTarget();
-    const remotes = (await readRemotes()).map((x) => x.url);
-    if (remote) return { connected: true, why: null, remote: remote.url, remotes, version: VERSION, paused, declined };
-    return { connected: Boolean(r) && (!s.why || s.why === "update-app"), why: s.why, app: s.app, remote: null, remotes, version: VERSION, paused, declined };
+    return { connected: Boolean(r) && (!s.why || s.why === "update-app"), why: s.why, app: s.app, version: VERSION, paused, declined };
   }
-  if (m.type === "remote-pair" && typeof m.url === "string" && typeof m.code === "string") return remotePair(m.url, m.code);
-  if (m.type === "remote-select" && typeof m.url === "string") return remoteSelect(m.url);
-  if (m.type === "remote-forget" && typeof m.url === "string") return remoteForget(m.url);
-  if (m.type === "remote-off") return remoteOff();
   if (m.type === "pause") {
     await ext.storage.local.set({ paused: Boolean(m.paused) });
     await syncOpenedRule();

@@ -285,72 +285,6 @@
     "message": "Open the post to download it",
     "description": "on the download button (amber) over a video in a feed (a social site's home page, a timeline) that can't be downloaded from there: the user should open the post the video belongs to; short"
   },
-  "popup_send_to": {
-    "message": "Send downloads to",
-    "description": "heading in the toolbar button's popup, above the choice of where downloads go"
-  },
-  "popup_send_here": {
-    "message": "This computer",
-    "description": "choice under Send downloads to: the Mister Download Manager on this computer"
-  },
-  "popup_send_remote": {
-    "message": "Another Mister Download Manager (a server)",
-    "description": "choice under Send downloads to: an MDM running on another computer of the network, such as a home server; keep the name Mister Download Manager as it is"
-  },
-  "popup_remote_code": {
-    "message": "Pairing code",
-    "description": "placeholder of the box for the 8-digit code the other MDM shows"
-  },
-  "popup_remote_open": {
-    "message": "Open it",
-    "description": "button: open the other MDM's address in a tab (to accept its certificate once)"
-  },
-  "popup_remote_pair": {
-    "message": "Pair",
-    "description": "button: pair this browser with the other MDM using the code"
-  },
-  "popup_remote_help": {
-    "message": "Open its address once and accept its certificate, then enter a code from its Options, Remote, Pair a device (or misterdownloadmanager-cli pair).",
-    "description": "help under the pairing boxes; Options, Remote and Pair a device are the app's window, tab and button; keep misterdownloadmanager-cli pair as it is"
-  },
-  "status_remote": {
-    "message": "Downloads go to $address$",
-    "description": "the toolbar button's status while downloads go to another MDM",
-    "placeholders": {
-      "address": {
-        "content": "$1",
-        "example": "https://192.168.1.10:8463/"
-      }
-    }
-  },
-  "remote_address": {
-    "message": "Enter its https:// address.",
-    "description": "the address typed isn't an https:// address"
-  },
-  "remote_unreachable": {
-    "message": "Not reached. Open its address once in this browser and accept its certificate, then try again.",
-    "description": "pairing failed: the other MDM didn't answer"
-  },
-  "remote_wrong_code": {
-    "message": "Wrong code.",
-    "description": "pairing failed: the code was wrong"
-  },
-  "remote_no_code": {
-    "message": "It shows no code now: click Pair a device there first.",
-    "description": "pairing failed: the other MDM shows no pairing code; Pair a device is its button"
-  },
-  "remote_too_soon": {
-    "message": "Wait a moment, then try again.",
-    "description": "pairing failed: codes tried too fast"
-  },
-  "remote_failed": {
-    "message": "It didn't work. Try again.",
-    "description": "pairing failed for another reason"
-  },
-  "remote_device_name": {
-    "message": "Browser extension",
-    "description": "the name this browser gets in the other MDM's list of paired devices"
-  },
   "popup_media_title_name": {
     "message": "Prefix media file names with the page title",
     "description": "Option in the browser extension media list: put the page title before the original file name when downloading a detected media file"
@@ -517,10 +451,6 @@
     "message": "While the page is in full screen, its videos show no Download video button",
     "description": "Tooltip of the Hide the download button in full screen option in the toolbar button's popup; Download video is the name of the button over videos"
   },
-  "popup_remote_forget": {
-    "message": "Forget",
-    "description": "button: forget / unpair this server"
-  },
   "popup_gear": {
     "message": "Options in Mister Download Manager",
     "description": "the gear button at the top of in the toolbar button's popup: opens Mister Download Manager's Options window; keep the name Mister Download Manager as it is"
@@ -566,16 +496,6 @@
   "popup_conn_update": {
     "message": "Update Mister Download Manager",
     "description": "under the extension's name in the toolbar button's popup: the app is older than the extension; keep the name Mister Download Manager as it is; short"
-  },
-  "popup_conn_remote": {
-    "message": "Sending to $server$",
-    "description": "under the extension's name in the toolbar button's popup: downloads go to another Mister Download Manager, a server, at this address; short",
-    "placeholders": {
-      "server": {
-        "content": "$1",
-        "example": "192.168.1.10:8463"
-      }
-    }
   },
   "popup_cancel": {
     "message": "Cancel",
@@ -624,16 +544,6 @@
       "count": {
         "content": "$1",
         "example": "2"
-      }
-    }
-  },
-  "popup_dl_remote": {
-    "message": "These are the downloads of the Mister Download Manager at $server$. Open their files there.",
-    "description": "note at the top of the list in the Downloads tab of the toolbar button's popup (the list of Mister Download Manager's newest downloads) when downloads go to another Mister Download Manager (a server): the buttons that need the file on this computer are not offered; keep the name Mister Download Manager as it is",
-    "placeholders": {
-      "server": {
-        "content": "$1",
-        "example": "192.168.1.10:8463"
       }
     }
   },
@@ -770,26 +680,6 @@
   "popup_list_unreached": {
     "message": "Can't reach Mister Download Manager",
     "description": "in the Downloads tab of the toolbar button's popup (the list of Mister Download Manager's newest downloads) when the browser can't reach the app (why is said below it); keep the name Mister Download Manager as it is"
-  },
-  "popup_list_remote_unreachable": {
-    "message": "Can't reach the Mister Download Manager at $server$",
-    "description": "in the Downloads tab of the toolbar button's popup (the list of Mister Download Manager's newest downloads) when the other Mister Download Manager (a server) doesn't answer; keep the name Mister Download Manager as it is",
-    "placeholders": {
-      "server": {
-        "content": "$1",
-        "example": "192.168.1.10:8463"
-      }
-    }
-  },
-  "popup_list_remote_unreachable_text": {
-    "message": "Check that it's running, and that this browser accepts its certificate (Settings → Send downloads to → Open it).",
-    "description": "in the Downloads tab of the toolbar button's popup (the list of Mister Download Manager's newest downloads) when the other Mister Download Manager (a server) doesn't answer; Settings, Send downloads to and Open it are the names of a tab, a section and a button of the popup",
-    "placeholders": {
-      "server": {
-        "content": "$1",
-        "example": "192.168.1.10:8463"
-      }
-    }
   },
   "popup_act_open": {
     "message": "Open",
@@ -985,10 +875,6 @@
     "message": "That can't be done to this download now.",
     "description": "said briefly in the Downloads tab of the toolbar button's popup (the list of Mister Download Manager's newest downloads) when a button can't act on the download"
   },
-  "popup_act_unsupported": {
-    "message": "This system can't do that.",
-    "description": "said briefly in the Downloads tab of the toolbar button's popup (the list of Mister Download Manager's newest downloads) when the system has no way to do it"
-  },
   "popup_act_off": {
     "message": "Mister Download Manager isn't running.",
     "description": "said briefly in the Downloads tab of the toolbar button's popup (the list of Mister Download Manager's newest downloads) when the app isn't running; keep the name Mister Download Manager as it is"
@@ -1010,10 +896,6 @@
         "example": "2"
       }
     }
-  },
-  "popup_dl_open_remote": {
-    "message": "Open its page",
-    "description": "button at the foot of the Downloads tab in the toolbar button's popup when downloads go to another Mister Download Manager (a server): opens that server's own web page"
   },
   "video_home": {
     "message": "Put the button back in its corner",
@@ -1054,85 +936,5 @@
   "popup_video_reset_done": {
     "message": "Back in its corner, its menu showing everything, on every site",
     "description": "toolbar button's popup: said for a moment after Reset: the download button over videos is in its usual corner again and its menu lists every quality, on every web site"
-  },
-  "status_links_sent": {
-    "message": "Links sent: $count$",
-    "description": "the toolbar button's status: links sent to another MDM",
-    "placeholders": {
-      "count": {
-        "content": "$1",
-        "example": "10"
-      }
-    }
-  },
-  "status_links_cut": {
-    "message": "Links sent: $sent$, $left$ left out",
-    "description": "the toolbar button's status: links sent to another MDM, some left out by cap or filter",
-    "placeholders": {
-      "sent": {
-        "content": "$1",
-        "example": "100"
-      },
-      "left": {
-        "content": "$2",
-        "example": "20"
-      }
-    }
-  },
-  "status_links_partial": {
-    "message": "Links sent: $sent$, refused: $refused$",
-    "description": "the toolbar button's status: some links refused by another MDM",
-    "placeholders": {
-      "sent": {
-        "content": "$1",
-        "example": "5"
-      },
-      "refused": {
-        "content": "$2",
-        "example": "2"
-      }
-    }
-  },
-  "status_links_partial_cut": {
-    "message": "Links sent: $sent$, refused: $refused$, $left$ left out",
-    "description": "the toolbar button's status: some links refused and some left out",
-    "placeholders": {
-      "sent": {
-        "content": "$1",
-        "example": "5"
-      },
-      "refused": {
-        "content": "$2",
-        "example": "2"
-      },
-      "left": {
-        "content": "$3",
-        "example": "1"
-      }
-    }
-  },
-  "status_links_refused": {
-    "message": "Links refused: $count$",
-    "description": "the toolbar button's status: all links refused by another MDM",
-    "placeholders": {
-      "count": {
-        "content": "$1",
-        "example": "3"
-      }
-    }
-  },
-  "status_links_none": {
-    "message": "No capturable links ($left$ left out)",
-    "description": "the toolbar button's status: no links matched capturable file types",
-    "placeholders": {
-      "left": {
-        "content": "$1",
-        "example": "5"
-      }
-    }
-  },
-  "status_unreachable": {
-    "message": "Server not reached",
-    "description": "the toolbar button's status when the paired server does not answer"
   }
 }
