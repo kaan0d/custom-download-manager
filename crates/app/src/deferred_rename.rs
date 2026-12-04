@@ -192,7 +192,7 @@ pub fn build_renamed_file_name(current_name: &str, desired_stem: &str, is_dir: b
 /// for a video every `<stem>.*` file yt-dlp and the engine write. Any file type; a download that
 /// stands for a folder (a torrent's, a gallery's) isn't checked here.
 pub fn too_long_for(item: &Item, desired: &str) -> bool {
-    if item.torrent.is_some() || item.gallery.is_some() || item.zip.is_some() {
+    if item.torrent.is_some() || item.gallery.is_some() {
         return false;
     }
     let Some(dir) = item.dest.parent() else {
@@ -207,11 +207,10 @@ pub fn too_long_for(item: &Item, desired: &str) -> bool {
     }
 }
 
-/// Whether `item`'s destination stands for a folder (multi-file torrent, gallery, multi-file
-/// debrid transfer, files picked out of a ZIP) rather than a single file.
+/// Whether `item`'s destination stands for a folder (multi-file torrent, gallery) rather
+/// than a single file.
 pub fn is_folder_target(item: &Item) -> bool {
     item.gallery.is_some()
-        || item.zip.is_some()
         || item.torrent.as_ref().is_some_and(|t| t.folder == item.dest)
         || item.dest.is_dir()
 }
