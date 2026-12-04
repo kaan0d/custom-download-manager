@@ -152,7 +152,7 @@
 #. reason shown on the Rename box when the entered name ends with a period
 	A file name cannot end with a dot	A file name cannot end with a dot
 #. text in a dialog box
-#. the question about a name typed in Save As, above the file's path; the choices are the duplicate question's (numbered name, overwrite)
+#. the question about a name typed in Save As, above the file's path; the choices are a numbered name or overwriting it
 	A file with this name is already there:	A file with this name is already there:
 #. message or event log entry in the main window
 #. event log, at start: MDM was closed while this download was being moved to another folder; {folder} is where its file is now
@@ -227,9 +227,9 @@
 #. text in playlistdlg.rs
 #. title of the question asked before a playlist adds many downloads
 	Add many downloads	Add many downloads
-#. text in the Options window
+#. text in a dialog box
 	Add the duplicate and overwrite the existing file	Add the duplicate and overwrite the existing file
-#. text in the Options window
+#. text in a dialog box
 	Add the duplicate with a numbered file name	Add the duplicate with a numbered file name
 #. text in extension.rs
 #. button in the browser extension's window: open the extension's page in that browser
@@ -1021,9 +1021,6 @@
 #. message or event log entry in the main window
 #. a download's note: its file was dragged out of the download list and moved to that folder
 	Dragged out of the list and moved to {folder}	Dragged out of the list and moved to {folder}
-#. text in a dialog box
-#. window title: the question asked when an address added is already in the list of downloads
-	Duplicate download link	Duplicate download link
 #. text in the Options window
 #. Options → Regional → Videos' sound: the first choice, each video's own sound (the language it was made in), the default
 	Each video's original	Each video's original
@@ -1401,10 +1398,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Iceland	Iceland
-#. text in the Options window
-	If a duplicate download link is added:	If a duplicate download link is added:
-#. text in the Options window
-	If existing file is complete, show download complete dialog; otherwise resume it.	If existing file is complete, show download complete dialog; otherwise resume it.
 #. text in the Options window
 #. Options → DNS settings: checkbox: when the chosen DNS can't be reached, use the system's instead
 	If it can't be reached, use the system's DNS	If it can't be reached, use the system's DNS
@@ -2524,8 +2517,6 @@
 #. message or event log entry in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 	Show &categories	Show &categories
-#. text in the Options window
-	Show a dialog and ask what to do.	Show a dialog and ask what to do.
 #. checkbox in the Options window
 	Show a download button over videos in browsers	Show a download button over videos in browsers
 #. button in the download list
@@ -3163,8 +3154,6 @@
 #. text in errors.rs
 #. error when opening a .torrent file whose piece size or list of pieces doesn't fit its files (damaged, or made wrong); it isn't added
 	this .torrent file is damaged: its pieces don't match its files	this .torrent file is damaged: its pieces don't match its files
-#. text in a dialog box
-	This address is already in the list of downloads:	This address is already in the list of downloads:
 #. message or event log entry in the main window
 #. in the empty download list, under its title
 	This category or queue holds no downloads yet.	This category or queue holds no downloads yet.

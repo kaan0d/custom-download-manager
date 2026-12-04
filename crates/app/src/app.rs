@@ -49,20 +49,14 @@ enum Pending {
     Video(Box<crate::videodlg::VideoAdd>, bool),
 }
 
-/// What Options → Downloads → "If a duplicate download link is added" (0 ask, 1 numbered name,
-/// 2 overwrite, 3 open or resume) makes of a new download ([`duplicate_step`]).
+/// What a new download whose address is already in the list becomes ([`duplicate_step`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum DupStep {
     /// Added: no duplicate, or added again under a numbered name.
     Add,
-    /// Added once the one already there has gone, its files and its row: Options' overwrite
-    /// (`true`: a video's yt-dlp files too, [`replaced_files`]), or its finished file is gone
-    /// (#342, nothing to duplicate; `false`: its row, state and part file only, as for any file).
-    Replace(u64, bool),
-    /// Not added: the one already there is opened (finished) or resumed.
-    Existing(u64),
-    /// Not added yet: the user is asked (dialogs::Duplicate).
-    Ask(u64),
+    /// Added once the one already there has gone: its finished file is gone (#342, nothing to
+    /// duplicate), so its row, state and part file go first.
+    Replace(u64),
     /// Not added yet: whether the one there still has its finished file (#342) is looked at
     /// beside the window ([`GoneLook`]); the add is checked again with the answer.
     Look(u64),
@@ -90,28 +84,22 @@ fn captured_name(cmd: &ipc::Command) -> Option<&str> {
         .filter(|name| cmd.browser_handoff && !name.is_empty())
 }
 
-/// [`DupStep`] for Options' `action` when `found` is the download already there and whether its
-/// finished file is gone (#342).
-fn duplicate_step(action: u8, found: Option<(u64, bool)>) -> DupStep {
+/// [`DupStep`] for a new download when `found` is the download already there and whether its
+/// finished file is gone (#342): a duplicate is added under a numbered name.
+fn duplicate_step(found: Option<(u64, bool)>) -> DupStep {
     match found {
-        None => DupStep::Add,
-        Some((dup, true)) => DupStep::Replace(dup, false),
-        Some((dup, false)) => match action {
-            1 => DupStep::Add,
-            2 => DupStep::Replace(dup, true),
-            3 => DupStep::Existing(dup),
-            _ => DupStep::Ask(dup),
-        },
+        Some((dup, true)) => DupStep::Replace(dup),
+        None | Some((_, false)) => DupStep::Add,
     }
 }
 
 /// How a listed video is the one a choice would download ([`same_video`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum SameVideo {
-    /// Its very address: Options' duplicate answer applies as for any download.
+    /// Its very address: a duplicate, as for any download.
     Address,
-    /// Most likely, its address being another: only ever asked about ([`likely_step`]), never
-    /// overwritten nor dropped by Options' answer, as it may still be another video.
+    /// Most likely, its address being another: added beside it all the same, as it may still be
+    /// another video.
     Likely,
 }
 
@@ -246,55 +234,19 @@ fn same_stream(a: &url::Url, b: &url::Url) -> bool {
         && unsigned_query(a) == unsigned_query(b)
 }
 
-/// [`DupStep`] for a video found only [`SameVideo::Likely`]: asked about, whatever Options says
-/// (it may still be another video: never overwritten nor dropped unasked). One whose finished
-/// file is gone leaves it be: this one is added beside it.
-fn likely_step(found: Option<(u64, bool)>) -> DupStep {
-    match found {
-        Some((dup, false)) => DupStep::Ask(dup),
-        None | Some((_, true)) => DupStep::Add,
-    }
-}
-
 /// Where a video's choice goes after the duplicate check: added now, kept for the user's
 /// answer, or (the one already there opened or resumed) dropped with the menu's look-up, which
 /// only ever goes with the download born from its own choice.
 enum VideoRoute {
     Add(Box<crate::videodlg::VideoAdd>),
-    Ask(u64, Pending),
     /// Checked again once the one there is looked at ([`DupStep::Look`]).
     Look(u64, Pending),
-    Dropped,
 }
 
 fn video_route(step: DupStep, add: crate::videodlg::VideoAdd, from_menu: bool) -> VideoRoute {
     match step {
         DupStep::Add | DupStep::Replace(..) => VideoRoute::Add(Box::new(add)),
-        DupStep::Ask(dup) => VideoRoute::Ask(dup, Pending::Video(Box::new(add), from_menu)),
         DupStep::Look(dup) => VideoRoute::Look(dup, Pending::Video(Box::new(add), from_menu)),
-        DupStep::Existing(_) => VideoRoute::Dropped,
-    }
-}
-
-/// What the duplicate question's answer does ([`answered`]).
-enum Answer {
-    /// Open or resume the one already there (3): what was being added is dropped, a video's
-    /// look-up with it.
-    Existing(u64),
-    /// Add it: under a numbered name (1), or over the one there (2, `Some`).
-    Add(Option<u64>, Pending),
-    /// The one asked about has left the list meanwhile: checked afresh, as if just added.
-    Again(Pending),
-}
-
-/// The duplicate question about `dup` (`there`: still in the list) answered `choice`, numbered
-/// as Options lists them.
-fn answered(dup: u64, there: bool, choice: usize, pending: Pending) -> Answer {
-    match choice {
-        _ if !there => Answer::Again(pending),
-        3 => Answer::Existing(dup),
-        2 => Answer::Add(Some(dup), pending),
-        _ => Answer::Add(None, pending),
     }
 }
 
@@ -471,7 +423,7 @@ fn menu_answer(step: DupStep, start_now: bool) -> &'static str {
     match step {
         DupStep::Add | DupStep::Replace(..) if start_now => lookup::STARTED,
         DupStep::Add | DupStep::Replace(..) => lookup::QUEUED,
-        DupStep::Existing(_) | DupStep::Ask(_) | DupStep::Look(_) => lookup::SENT,
+        DupStep::Look(_) => lookup::SENT,
     }
 }
 
@@ -1487,12 +1439,6 @@ pub struct App {
     columns_dialog: Option<dialogs::Columns>,
     /// Redownload, asking first: the download and the question.
     confirm_redownload: Option<(u64, dialogs::Confirm)>,
-    /// A duplicate address asking what to do: the download already there, what was being added.
-    duplicate: Option<(u64, Pending, dialogs::Duplicate)>,
-    /// Duplicates that came while one was being asked about, next in turn.
-    duplicates_waiting: std::collections::VecDeque<(u64, Pending, dialogs::Duplicate)>,
-    /// The next duplicate check is passed (the user chose to add it anyway).
-    duplicate_cleared: bool,
     downloads: PathBuf,
     dirty: bool,
     last_save: Instant,
@@ -2162,9 +2108,6 @@ impl App {
             confirm_delete: None,
             columns_dialog: None,
             confirm_redownload: None,
-            duplicate: None,
-            duplicates_waiting: Default::default(),
-            duplicate_cleared: false,
             downloads,
             dirty: false,
             last_save: Instant::now(),
@@ -9918,23 +9861,14 @@ impl App {
         self.file_infos.push(fi);
     }
 
-    /// Options → Downloads → "If a duplicate download link is added", for a new download that
-    /// the first row `same` finds already is: what becomes of it ([`duplicate_step`]). The one
-    /// already there is replaced (its files and row go), opened or resumed here; asking is the
-    /// caller's ([`Self::ask_duplicate`]). One only `likely` the same (a video, [`SameVideo`]) is
-    /// asked about whatever Options says ([`likely_step`]).
-    fn duplicate_of(&mut self, same: impl Fn(&Item) -> bool, likely: bool) -> DupStep {
-        if std::mem::take(&mut self.duplicate_cleared) {
-            return DupStep::Add;
-        }
-        // One only likely the same: the newest first, as an older one may be a finished file
-        // since deleted (left in the list: it may be another video), which would hide it.
-        let found = if likely {
-            self.items.iter().rev().find(|i| same(i))
-        } else {
-            self.items.iter().find(|i| same(i))
-        }
-        .map(|i| (i.id, i.status, i.dest.clone()));
+    /// A new download that the first row `same` finds already is: what becomes of it
+    /// ([`duplicate_step`]). One whose finished file is gone is replaced (its row goes) here.
+    fn duplicate_of(&mut self, same: impl Fn(&Item) -> bool) -> DupStep {
+        let found = self
+            .items
+            .iter()
+            .find(|i| same(i))
+            .map(|i| (i.id, i.status, i.dest.clone()));
         let found = match found {
             // Whether its finished file is still there: looked at beside the window, never here.
             Some((dup, Status::Complete, dest)) => match &self.gone_known {
@@ -9947,17 +9881,12 @@ impl App {
             Some((dup, ..)) => Some((dup, false)),
             None => None,
         };
-        let step = if likely {
-            likely_step(found)
-        } else {
-            duplicate_step(self.settings.duplicate_action, found)
-        };
+        let step = duplicate_step(found);
         match step {
             // #342: a finished file moved or deleted leaves nothing to duplicate: the old row
             // goes and this is an ordinary new download.
-            DupStep::Replace(dup, outputs) => self.replace(dup, outputs),
-            DupStep::Existing(dup) => self.open_or_resume(dup),
-            DupStep::Add | DupStep::Ask(_) | DupStep::Look(_) => {}
+            DupStep::Replace(dup) => self.replace(dup, false),
+            DupStep::Add | DupStep::Look(_) => {}
         }
         step
     }
@@ -9999,8 +9928,8 @@ impl App {
     fn wait_gone(&mut self, dup: u64, pending: Pending) {
         match self.gone_looks.iter_mut().find(|l| l.dup == dup) {
             Some(look) => look.waiting.push(pending),
-            // No look (no thread to look on): checked again as if the file were there.
-            None => self.ask_duplicate(dup, pending),
+            // `look_gone` always leaves a look for `dup` before this.
+            None => debug_assert!(false, "no look for {dup}"),
         }
     }
 
@@ -10029,26 +9958,8 @@ impl App {
         }
     }
 
-    /// "Duplicate download link" about `dup`, for `pending`. One question at a time; the others
-    /// wait their turn (a second link while the first was asked was dropped).
-    fn ask_duplicate(&mut self, dup: u64, pending: Pending) {
-        let name = self
-            .items
-            .iter()
-            .find(|i| i.id == dup)
-            .map(|i| i.file_name.clone())
-            .unwrap_or_default();
-        let ask = (dup, pending, dialogs::Duplicate::new(name));
-        if self.duplicate.is_none() {
-            self.duplicate = Some(ask);
-        } else {
-            self.duplicates_waiting.push_back(ask);
-        }
-    }
-
-    /// Options → Downloads → "If a duplicate download link is added": true when adding `url`
-    /// goes on now. 0 asks (`pending` waits), 1 adds it with a numbered name, 2 replaces the
-    /// download already there, 3 opens that one (finished) or resumes it.
+    /// A download whose address is already in the list: true when adding `url` goes on now
+    /// (under a numbered name); false while the one there is looked at (`pending` waits).
     fn duplicate_gate(
         &mut self,
         url: &url::Url,
@@ -10070,13 +9981,8 @@ impl App {
                     _ => true,
                 }
         };
-        match self.duplicate_of(same, false) {
+        match self.duplicate_of(same) {
             DupStep::Add | DupStep::Replace(..) => true,
-            DupStep::Existing(_) => false,
-            DupStep::Ask(dup) => {
-                self.ask_duplicate(dup, pending());
-                false
-            }
             DupStep::Look(dup) => {
                 self.wait_gone(dup, pending());
                 false
@@ -10108,57 +10014,13 @@ impl App {
             same_video(i, &address, page.as_deref(), duration, &selector)
                 .filter(|_| i.video.as_ref().is_some_and(|v| v.part == part))
         };
-        // Its very address, as any download's (Options' answer); else a video only likely the
-        // same, which is only ever asked about.
-        let step = if self
-            .items
-            .iter()
-            .any(|i| same(i) == Some(SameVideo::Address))
-        {
-            self.duplicate_of(|i| same(i) == Some(SameVideo::Address), false)
-        } else {
-            self.duplicate_of(|i| same(i) == Some(SameVideo::Likely), true)
-        };
+        // Its very address, as any download's; a video only likely the same is added beside it.
+        let step = self.duplicate_of(|i| same(i) == Some(SameVideo::Address));
         match video_route(step, add, from_menu) {
             VideoRoute::Add(add) => self.add_video(*add, from_menu),
-            VideoRoute::Ask(dup, pending) => self.ask_duplicate(dup, pending),
             VideoRoute::Look(dup, pending) => self.wait_gone(dup, pending),
-            VideoRoute::Dropped => {}
         }
         step
-    }
-
-    /// The user's answer to "Duplicate download link".
-    fn resolve_duplicate(
-        &mut self,
-        dup: u64,
-        pending: Pending,
-        choice: usize,
-        ctx: &egui::Context,
-    ) {
-        let there = self.items.iter().any(|i| i.id == dup);
-        let (overwrite, pending) = match answered(dup, there, choice, pending) {
-            Answer::Existing(dup) => {
-                self.open_or_resume(dup);
-                return;
-            }
-            Answer::Again(pending) => {
-                self.duplicate_again(pending, ctx);
-                return;
-            }
-            Answer::Add(overwrite, pending) => (overwrite, pending),
-        };
-        if let Some(dup) = overwrite {
-            self.overwrite(dup);
-        }
-        match pending {
-            Pending::Command(cmd) => {
-                self.duplicate_cleared = true;
-                self.handle_command(*cmd, ctx);
-                self.duplicate_cleared = false;
-            }
-            Pending::Video(add, from_menu) => self.add_video(*add, from_menu),
-        }
     }
 
     /// What was asked about a download that has left the list meanwhile: checked afresh, as
@@ -10172,12 +10034,6 @@ impl App {
         }
     }
 
-    /// The new copy replaces the download already there: its file and its row go (a running
-    /// one is left alone; the new copy then gets a numbered name).
-    fn overwrite(&mut self, id: u64) {
-        self.replace(id, true);
-    }
-
     /// [`Self::overwrite`]; `yt_dlp`: a video's files left by yt-dlp go too, so that the new
     /// copy takes the same name ([`replaced_files`]).
     /// Its files go beside the window (#1170), in order with the other deletes; the new copy
@@ -10188,23 +10044,6 @@ impl App {
         };
         self.deleter.delete(vec![doomed]);
         self.delete(id);
-    }
-
-    /// The download already there: its "Download complete" box when finished, else resumed.
-    fn open_or_resume(&mut self, id: u64) {
-        let Some(i) = self.items.iter().find(|i| i.id == id) else {
-            return;
-        };
-        self.selection.set(id);
-        if i.status == Status::Complete {
-            // Asked for: shown even while Download complete is snoozed.
-            self.complete.push(Complete::of(i));
-        } else if i.live.is_none() {
-            self.start(id, true);
-        } else if self.settings.show_progress && !self.progress.iter().any(|p| p.id == id) {
-            self.progress
-                .push(Progress::new(id, self.settings.show_complete));
-        }
     }
 
     /// A click on the tray icon with Options' "Show downloads when the notification area icon is
@@ -10881,28 +10720,6 @@ impl App {
                     ..Default::default()
                 };
                 self.handle_command(cmd, ctx);
-            }
-        }
-        // The next question in turn; one about a download that has left the list meanwhile is
-        // checked afresh instead (it may ask again, about another).
-        while self.duplicate.is_none()
-            && let Some((dup, pending, d)) = self.duplicates_waiting.pop_front()
-        {
-            if self.items.iter().any(|i| i.id == dup) {
-                self.duplicate = Some((dup, pending, d));
-            } else {
-                self.duplicate_again(pending, ctx);
-            }
-        }
-        if let Some((_, _, d)) = &mut self.duplicate {
-            match d.show(ctx) {
-                Outcome::Open => {}
-                Outcome::Closed => self.duplicate = None,
-                Outcome::Done(choice) => {
-                    if let Some((dup, pending, _)) = self.duplicate.take() {
-                        self.resolve_duplicate(dup, pending, choice, ctx);
-                    }
-                }
             }
         }
         // These follow a finished download by themselves: they wait during a full-screen
@@ -12687,25 +12504,6 @@ mod duplicate_tests {
         }
     }
 
-    /// Options' four answers to a duplicate, for any download; a finished file that is gone
-    /// (#342) leaves nothing to duplicate, whatever the answer.
-    #[test]
-    fn options_choice_decides_what_a_duplicate_does() {
-        for action in 0..=4 {
-            assert_eq!(duplicate_step(action, None), DupStep::Add);
-            assert_eq!(
-                duplicate_step(action, Some((7, true))),
-                DupStep::Replace(7, false)
-            );
-        }
-        let dup = Some((7, false));
-        assert_eq!(duplicate_step(0, dup), DupStep::Ask(7));
-        assert_eq!(duplicate_step(1, dup), DupStep::Add);
-        assert_eq!(duplicate_step(2, dup), DupStep::Replace(7, true));
-        assert_eq!(duplicate_step(3, dup), DupStep::Existing(7));
-        assert_eq!(duplicate_step(9, dup), DupStep::Ask(7), "unknown: asked");
-    }
-
     /// [`same_video`] found it, either way.
     fn is_same(
         item: &Item,
@@ -13003,95 +12801,37 @@ mod duplicate_tests {
             None,
             "a short clip: many as long"
         );
-        assert_eq!(likely_step(Some((7, false))), DupStep::Ask(7));
-        assert_eq!(
-            likely_step(Some((7, true))),
-            DupStep::Add,
-            "its row left be"
-        );
-        assert_eq!(likely_step(None), DupStep::Add);
     }
 
-    /// Each Options answer on both video paths (the quality menu, the Download video window):
-    /// where the choice goes, what the browser is told, and the menu's look-up, which goes with
-    /// the new download only: dropped when the one already there is opened or resumed.
+    /// A duplicate on both video paths (the quality menu, the Download video window): added, the
+    /// browser told so, the menu's look-up kept for the new download.
     #[test]
     fn each_answer_on_both_video_paths() {
         use ipc::api::lookup;
         let slot = InfoSlot::new(Instant::now());
         for from_menu in [true, false] {
-            for action in 0..=3u8 {
-                let step = duplicate_step(action, Some((7, false)));
-                let route = video_route(step, choice(&slot), from_menu);
-                match (action, &route) {
-                    (1 | 2, VideoRoute::Add(add)) => {
-                        assert!(add.preloaded.is_some());
-                        assert_eq!(slot.holders(), 2, "kept for the new download");
-                    }
-                    (0, VideoRoute::Ask(7, Pending::Video(add, menu))) => {
-                        assert_eq!(*menu, from_menu);
-                        assert!(add.preloaded.is_some());
-                        assert_eq!(slot.holders(), 2, "kept for the answer");
-                    }
-                    (3, VideoRoute::Dropped) => {
-                        assert_eq!(slot.holders(), 1, "the look-up went with the choice");
-                    }
-                    _ => panic!("action {action}: unexpected route"),
-                }
-                drop(route);
-                assert_eq!(slot.holders(), 1);
-                // The browser hears of a new download, or `sent` (asked, or the one there).
-                let told = menu_answer(step, true);
-                assert_eq!(
-                    told,
-                    match action {
-                        1 | 2 => lookup::STARTED,
-                        _ => lookup::SENT,
-                    }
-                );
-            }
+            let step = duplicate_step(Some((7, false)));
+            assert_eq!(
+                step,
+                DupStep::Add,
+                "a duplicate: added under a numbered name"
+            );
+            let route = video_route(step, choice(&slot), from_menu);
+            let VideoRoute::Add(add) = &route else {
+                panic!("not added");
+            };
+            assert!(add.preloaded.is_some());
+            assert_eq!(slot.holders(), 2, "kept for the new download");
+            drop(route);
+            assert_eq!(slot.holders(), 1);
+            assert_eq!(menu_answer(step, true), lookup::STARTED);
         }
+        assert_eq!(duplicate_step(None), DupStep::Add);
+        assert_eq!(duplicate_step(Some((7, true))), DupStep::Replace(7));
         // Options' "only add to the queue": a new one is queued.
         assert_eq!(menu_answer(DupStep::Add, false), lookup::QUEUED);
-        assert_eq!(
-            menu_answer(DupStep::Replace(7, true), false),
-            lookup::QUEUED
-        );
-        assert_eq!(menu_answer(DupStep::Existing(7), false), lookup::SENT);
-        assert_eq!(menu_answer(DupStep::Ask(7), false), lookup::SENT);
-    }
-
-    /// The question's answer: opening or resuming the one already there (3) drops the new
-    /// choice and its look-up; a numbered name (1) or overwrite (2, of that one) adds it,
-    /// look-up and all; whatever the answer, a question about a download that has left the list
-    /// meanwhile is checked afresh (never acted on a row that isn't there).
-    #[test]
-    fn the_answer_open_or_resume_drops_the_new_choices_look_up() {
-        let slot = InfoSlot::new(Instant::now());
-        for from_menu in [true, false] {
-            for answer in 1..=3 {
-                let pending = Pending::Video(Box::new(choice(&slot)), from_menu);
-                match (answer, answered(7, true, answer, pending)) {
-                    (3, Answer::Existing(7)) => assert_eq!(slot.holders(), 1),
-                    (1, Answer::Add(None, Pending::Video(add, menu)))
-                    | (2, Answer::Add(Some(7), Pending::Video(add, menu))) => {
-                        assert_eq!(menu, from_menu);
-                        assert!(add.preloaded.is_some());
-                        assert_eq!(slot.holders(), 2);
-                    }
-                    _ => panic!("answer {answer}: unexpected"),
-                }
-                assert_eq!(slot.holders(), 1);
-                let pending = Pending::Video(Box::new(choice(&slot)), from_menu);
-                match answered(7, false, answer, pending) {
-                    Answer::Again(Pending::Video(add, menu)) => {
-                        assert_eq!(menu, from_menu);
-                        assert!(add.preloaded.is_some(), "checked afresh, look-up and all");
-                    }
-                    _ => panic!("answer {answer} about a row gone: not checked afresh"),
-                }
-            }
-        }
+        assert_eq!(menu_answer(DupStep::Replace(7), false), lookup::QUEUED);
+        assert_eq!(menu_answer(DupStep::Look(7), false), lookup::SENT);
     }
 
     /// The menu's look-up goes with a download started now, while fresh: not with one queued,
@@ -14456,108 +14196,6 @@ mod start_disk_tests {
         }
     }
 
-    /// A video only likely the same whose first match is a finished file since deleted (left in
-    /// the list, as it may be another video): a later tab still asks about the newer one.
-    #[test]
-    fn a_deleted_finished_video_hides_no_newer_duplicate() {
-        let dir = tempfile::tempdir().unwrap();
-        const PAGE: &str = "https://videos.test/video.abc/a-clip";
-        let pick = |sig: &str| {
-            let mut a = add(dir.path(), "Clip.mp4");
-            a.page = url::Url::parse(&format!("https://hls.cdn.test/{sig}/v/ab/hls.m3u8")).unwrap();
-            a.context.page_url = Some(PAGE.into());
-            a.duration = Some(754);
-            a
-        };
-        let mut gone = row(1, dir.path().join("gone.mp4"), Status::Complete);
-        gone.url = url::Url::parse("https://hls.cdn.test/one/v/ab/hls.m3u8").unwrap();
-        gone.page = Some(PAGE.into());
-        gone.video = Some(model::VideoSpec {
-            selector: pick("x").selector,
-            subs: Default::default(),
-            parts: Vec::new(),
-            named: false,
-            chapter_files: Vec::new(),
-            duration: Some(754),
-            part: None,
-        });
-        let mut app = app_with(vec![gone]);
-        app.settings.duplicate_action = 0;
-        assert_eq!(app.add_video_checked(pick("two"), true), DupStep::Look(1));
-        until(
-            &mut app,
-            |app| app.apply_gone_looks(&egui::Context::default()),
-            |app| app.gone_looks.is_empty(),
-        );
-        assert_eq!(app.items.len(), 2, "its file gone: added beside it");
-        let second = app.items[1].id;
-        assert_eq!(
-            app.add_video_checked(pick("three"), true),
-            DupStep::Ask(second),
-            "the newer one asked about"
-        );
-        assert_eq!(app.items.len(), 2);
-        let ids: Vec<u64> = app.items.iter().map(|i| i.id).collect();
-        for id in ids {
-            app.stop(id);
-        }
-    }
-
-    /// The quality menu's choice in two tabs of one page whose stream is signed in its path for
-    /// each load: the second asks about the first (Options: ask), by the page the host sends
-    /// (#607) and the video's length; nothing is added before the answer.
-    #[test]
-    fn the_same_video_from_another_tab_is_asked_about() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut app = app_with(Vec::new());
-        app.settings.duplicate_action = 0;
-        let pick = |sig: &str| {
-            let mut a = add(dir.path(), "Clip.mp4");
-            a.page = url::Url::parse(&format!("https://hls.cdn.test/{sig}/v/ab/hls.m3u8")).unwrap();
-            a.context.page_url = Some("https://videos.test/video.abc/a-clip".into());
-            a.duration = Some(754);
-            a
-        };
-        assert_eq!(app.add_video_checked(pick("one"), true), DupStep::Add);
-        let first = app.items.last().unwrap().id;
-        assert_eq!(
-            get(&app, first).page.as_deref(),
-            Some("https://videos.test/video.abc/a-clip")
-        );
-        assert_eq!(
-            app.add_video_checked(pick("two"), true),
-            DupStep::Ask(first)
-        );
-        assert_eq!(app.items.len(), 1, "nothing added before the answer");
-        let mut other = pick("three");
-        other.duration = Some(30);
-        assert_eq!(
-            app.add_video_checked(other, true),
-            DupStep::Add,
-            "another video of the page"
-        );
-        // Options' overwrite or open-or-resume never acts on a video only likely the same: it may
-        // be another one; asked instead, its files and the new one kept. Its very address still
-        // follows Options.
-        for action in [2, 3] {
-            app.settings.duplicate_action = action;
-            assert_eq!(
-                app.add_video_checked(pick("four"), true),
-                DupStep::Ask(first),
-                "action {action}"
-            );
-            assert!(app.items.iter().any(|i| i.id == first), "action {action}");
-        }
-        app.settings.duplicate_action = 3;
-        let mut same = pick("one");
-        same.duration = None;
-        assert_eq!(
-            app.add_video_checked(same, true),
-            DupStep::Existing(first),
-            "its very address: as Options says"
-        );
-    }
-
     /// Download video names its file without reading the folder on the window's thread: the row
     /// shows the name as given, a start before the answer waits (counted running by its queue,
     /// nothing launched; Stop drops it), and it takes the numbered name and starts once the
@@ -14740,52 +14378,16 @@ mod start_disk_tests {
         }
     }
 
-    #[test]
-    fn browser_captures_distinguish_the_files_served_by_one_address() {
-        let folder = tempfile::tempdir().unwrap();
-        let mut app = app_with(vec![]);
-        app.settings.duplicate_action = 0;
-        let ctx = egui::Context::default();
-        let capture = |name: &str| ipc::Command {
-            url: Some(address("download").to_string()),
-            name: Some(name.to_owned()),
-            dir: Some(folder.path().to_string_lossy().into_owned()),
-            later: true,
-            silent: true,
-            browser_handoff: true,
-            page_url: Some(address("files").to_string()),
-            mime: Some("application/zip".into()),
-            ..Default::default()
-        };
-        app.handle_command(capture("first.zip"), &ctx);
-        app.handle_command(capture("second.zip"), &ctx);
-        assert!(app.duplicate.is_none());
-        assert_eq!(app.items.len(), 2);
-        let second = app.items[1].id;
-        // A new local name and a restart both leave the browser's source name intact.
-        app.items[1].file_name = "renamed.zip".into();
-        app.items[1] =
-            serde_json::from_value(serde_json::to_value(&app.items[1]).unwrap()).unwrap();
-        app.handle_command(capture("second.zip"), &ctx);
-        assert_eq!(app.duplicate.take().unwrap().0, second);
-        // A manually named download still follows the address-only rule.
-        let mut manual = capture("third.zip");
-        manual.browser_handoff = false;
-        app.handle_command(manual, &ctx);
-        assert_eq!(app.duplicate.take().unwrap().0, app.items[0].id);
-    }
-
     /// Adding an address already in the list as a finished download doesn't look at its file on
     /// the window's thread (#342's check, 21 s for a share that is off): the add waits for the
-    /// look beside the window, then goes on with its answer; here Options' overwrite: the old row
-    /// goes, its file beside the window, and the new copy takes its name.
+    /// look beside the window, then goes on with its answer: its file is there, so both adds
+    /// come beside it under numbered names.
     #[test]
     fn a_duplicates_finished_file_is_looked_at_beside_the_window() {
         let dir = tempfile::tempdir().unwrap();
         let a = dir.path().join("a.bin");
         std::fs::write(&a, b"the old copy").unwrap();
         let mut app = app_with(vec![row(1, a.clone(), Status::Complete)]);
-        app.settings.duplicate_action = 2;
         let gate = Arc::new(Mutex::new(()));
         let held = gate.lock().unwrap();
         app.gone_check = {
@@ -14816,18 +14418,8 @@ mod start_disk_tests {
             |app| app.apply_gone_looks(&egui::Context::default()),
             |app| app.gone_looks.is_empty(),
         );
-        assert!(
-            app.items.iter().all(|i| i.id != 1),
-            "the old one overwritten"
-        );
-        let names: Vec<&str> = app.items.iter().map(|i| i.file_name.as_str()).collect();
-        assert_eq!(
-            names,
-            ["a.bin"],
-            "the second add overwrote the first one's new copy"
-        );
-        assert!(app.deleter.finish(Duration::from_secs(10)));
-        assert!(!a.exists());
+        assert_eq!(app.items.len(), 3, "its file there: both added beside it");
+        assert!(a.exists());
     }
 
     /// A download whose name another row has (#442) doesn't look at the disk on the window's
@@ -14960,7 +14552,7 @@ mod start_disk_tests {
         let mut app = app_with(vec![row(1, a.clone(), Status::Complete)]);
         let (held, seen) = slow_deletes(&mut app, dir.path());
         let at = Instant::now();
-        app.overwrite(1);
+        app.replace(1, true);
         assert!(at.elapsed() < AT_ONCE, "the window doesn't wait");
         assert!(app.items.is_empty() && a.exists());
         let mut place = crate::dialogs::SaveAsPlace::new(None);
