@@ -248,31 +248,6 @@
       },
       "type": "object"
     },
-    "LinksPart": {
-      "description": "One part of a page's links ([`Command::links_part`]): the browser's extension sends a list\nlonger than the native host takes at once ([`MAX_MESSAGE`]) in parts, each with the page's\nreferrer and cookies, and the app puts them back together into one list.",
-      "properties": {
-        "batch": {
-          "default": "",
-          "description": "The same in every part of one list, and in no other list's (random, made by the\nextension): letters, digits and `-`, at most 64.",
-          "type": "string"
-        },
-        "count": {
-          "default": 0,
-          "description": "How many parts the list came in (at most [`MAX_LINK_PARTS`]).",
-          "format": "uint32",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "index": {
-          "default": 0,
-          "description": "This part's place in the list, from 0.",
-          "format": "uint32",
-          "minimum": 0,
-          "type": "integer"
-        }
-      },
-      "type": "object"
-    },
     "ListAnswer": {
       "description": "`{\"query\": \"list\"}`: every download, and the total speed.",
       "properties": {
@@ -608,25 +583,6 @@
           "description": "`/a`: add to the main queue, don't start.",
           "type": "boolean"
         },
-        "links": {
-          "default": [],
-          "description": "From the browser's right-click menu: the links of a page or a selection, offered in the\nlist window to pick from (the browser's `referer` and `cookies` go with them).",
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        },
-        "links_part": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/LinksPart"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "With `links`: which part of a page's list they are, when the list was too long for one\nmessage from the browser ([`MAX_MESSAGE`]); the app adds the list once all its parts are\nin. None: the whole list (an older extension's, or a short one)."
-        },
         "mime": {
           "default": null,
           "type": [
@@ -647,13 +603,6 @@
             "string",
             "null"
           ]
-        },
-        "page_images": {
-          "description": "With `links` (#1781): those of them that are pictures located on the page (shown in it,\nnot links to them), which Link grabber hides while its \"Hide images located on this web\npage\" is ticked. Each is in `links` too, so an older app, which knows nothing of this,\nlists them as links. With `links_part`: those among this part's links.",
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
         },
         "page_url": {
           "description": "From the browser (#607): the web page the download was started from, whole (its tab's\naddress; a link's opened in a tab of its own, the tab that opened it), where the Referer\nis often cut to the site's address by the page's referrer policy. Kept with the download:\nRefresh download address opens it.",

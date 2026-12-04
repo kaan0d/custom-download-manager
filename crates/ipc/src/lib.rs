@@ -148,20 +148,6 @@ pub struct Command {
     /// That button's "Show", once a download was added: the main window comes up with the newest
     /// download of this address (the video's page as it was looked up, or its file) selected.
     pub show_download: Option<String>,
-    /// From the browser's right-click menu: the links of a page or a selection, offered in the
-    /// list window to pick from (the browser's `referer` and `cookies` go with them).
-    pub links: Vec<String>,
-    /// With `links`: which part of a page's list they are, when the list was too long for one
-    /// message from the browser ([`MAX_MESSAGE`]); the app adds the list once all its parts are
-    /// in. None: the whole list (an older extension's, or a short one).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub links_part: Option<LinksPart>,
-    /// With `links` (#1781): those of them that are pictures located on the page (shown in it,
-    /// not links to them), which Link grabber hides while its "Hide images located on this web
-    /// page" is ticked. Each is in `links` too, so an older app, which knows nothing of this,
-    /// lists them as links. With `links_part`: those among this part's links.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub page_images: Vec<String>,
     /// From the browser's toolbar button: leave this site's downloads (a host name) to the
     /// browser from now on (Options → File types → excluded sites).
     pub exclude_site: Option<String>,
@@ -230,38 +216,6 @@ pub const RECENT_ACTS: [&str; 10] = [
     "delete",
     "clear-done",
 ];
-
-/// The most parts a page's links come in ([`LinksPart`]): 256 messages of up to 1 MB each.
-pub const MAX_LINK_PARTS: u32 = 256;
-
-/// One part of a page's links ([`Command::links_part`]): the browser's extension sends a list
-/// longer than the native host takes at once ([`MAX_MESSAGE`]) in parts, each with the page's
-/// referrer and cookies, and the app puts them back together into one list.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
-#[serde(default)]
-pub struct LinksPart {
-    /// The same in every part of one list, and in no other list's (random, made by the
-    /// extension): letters, digits and `-`, at most 64.
-    pub batch: String,
-    /// This part's place in the list, from 0.
-    pub index: u32,
-    /// How many parts the list came in (at most [`MAX_LINK_PARTS`]).
-    pub count: u32,
-}
-
-impl LinksPart {
-    /// A part the app can place: a batch name it takes, and a place among at most
-    /// [`MAX_LINK_PARTS`] parts.
-    pub fn valid(&self) -> bool {
-        (1..=64).contains(&self.batch.len())
-            && self
-                .batch
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b == b'-')
-            && (1..=MAX_LINK_PARTS).contains(&self.count)
-            && self.index < self.count
-    }
-}
 
 /// One cookie as the browser keeps it (`cookies.getAll`'s fields, under the extension's names
 /// too: `hostOnly`, `expirationDate`).
@@ -878,8 +832,7 @@ fn same_secret(a: &str, b: &str) -> bool {
 }
 
 /// The largest message the browser's native host takes from the extension (a download with
-/// its cookies and a form's body; a page's links longer than this come in parts under it,
-/// [`LinksPart`], as `MESSAGE_MAX` in extension/background.js); a request line carrying one,
+/// its cookies and a form's body); a request line carrying one,
 /// escaped, fits `MAX_REQUEST`.
 pub const MAX_MESSAGE: usize = 1 << 20;
 /// Largest request line accepted, and the time a client gets to send it.
@@ -1243,74 +1196,6 @@ mod tests {
         drop(rx);
         let pick = b"{\"token\":\"secret\",\"video_pick\":{\"token\":\"abc\",\"choice\":0}}\n";
         assert_eq!(exchange(port, pick), "gone\n");
-    }
-
-    /// A page's links in parts: what a part may say, and that it travels the channel whole.
-    #[test]
-    fn link_parts_are_checked() {
-        let part = |batch: &str, index, count| LinksPart {
-            batch: batch.into(),
-            index,
-            count,
-        };
-        assert!(part("6f1c2a9e-5b7d-4c3e-8a1f-0d2b4e6c8a9b", 0, 1).valid());
-        assert!(part("b", MAX_LINK_PARTS - 1, MAX_LINK_PARTS).valid());
-        for bad in [
-            part("", 0, 1),
-            part(&"x".repeat(65), 0, 1),
-            part("a b", 0, 1),
-            part("a/b", 0, 1),
-            part("b", 0, 0),
-            part("b", 2, 2),
-            part("b", 0, MAX_LINK_PARTS + 1),
-        ] {
-            assert!(!bad.valid(), "{bad:?}");
-        }
-        let cmd = Command {
-            links: vec!["https://x.test/a.zip".into()],
-            links_part: Some(part("b", 1, 3)),
-            ..Default::default()
-        };
-        let line = serde_json::to_string(&Envelope {
-            token: "t".into(),
-            id: None,
-            cmd,
-        })
-        .unwrap();
-        let back = serde_json::from_str::<Envelope>(&line).unwrap().cmd;
-        assert_eq!(back.links_part, Some(part("b", 1, 3)));
-        // A whole list (an older host's) says nothing of parts, nor of pictures on the page.
-        let whole = serde_json::to_string(&Command {
-            links: vec!["https://x.test/a.zip".into()],
-            ..Default::default()
-        })
-        .unwrap();
-        assert!(!whole.contains("links_part"), "{whole}");
-        assert!(!whole.contains("page_images"), "{whole}");
-    }
-
-    /// #1781: the pictures located on a page travel with its links, and a line without them (an
-    /// older host's) reads as none; one with them, read by an app that knows nothing of them,
-    /// is still a list of links (an unknown field is passed over).
-    #[test]
-    fn a_pages_pictures_travel_with_its_links() {
-        let cmd = Command {
-            links: vec!["https://x.test/a.zip".into(), "https://x.test/p.jpg".into()],
-            page_images: vec!["https://x.test/p.jpg".into()],
-            ..Default::default()
-        };
-        let line = serde_json::to_string(&cmd).unwrap();
-        let back: Command = serde_json::from_str(&line).unwrap();
-        assert_eq!(back.page_images, ["https://x.test/p.jpg"]);
-        assert_eq!(back.links.len(), 2);
-        let old: Command = serde_json::from_str(r#"{"links":["https://x.test/a.zip"]}"#).unwrap();
-        assert!(old.page_images.is_empty());
-        #[derive(serde::Deserialize)]
-        struct OlderApp {
-            links: Vec<String>,
-        }
-        let older: OlderApp = serde_json::from_str(&line).unwrap();
-        assert_eq!(older.links.len(), 2, "an older app lists them as links");
     }
 
     /// An add may carry the checksum its finished file must have (the command line's

@@ -3778,11 +3778,6 @@ impl App {
             self.select_download_of(address);
             return;
         }
-        // A page's links from the browser's right-click menu went to Link grabber, which this
-        // build has not: nothing to do with them.
-        if cmd.links_part.is_some() || !cmd.links.is_empty() {
-            return;
-        }
         // The browser's toolbar button: this site's downloads stay with the browser.
         if let Some(host) = cmd.exclude_site.as_deref() {
             self.settings.excluded_sites =

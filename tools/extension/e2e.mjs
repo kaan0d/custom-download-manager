@@ -26,8 +26,7 @@
 // link the browser's own request spent, answering 517 after: MDM goes on where the browser's download ended, #2358), leadon (a page going to the file by script, #374), form (POST, 303), alt (Alt+click leaves it
 // to the browser: a link, a redirect, a page's script, a bot check's page that runs its script first,
 // #1494; Firefox's own default too, #332), sites (a listed
-// site's page linking to a file on another host leaves it to the browser, #1049), manylinks
-// (Download all links on a page of 20,000 long links, in parts, to one Link grabber list), opened
+// site's page linking to a file on another host leaves it to the browser, #1049), opened
 // (a PDF or MP3 the browser would show or play), openedNames
 // (such a video under its server's name, inline or an attachment, #948), pdfs (a PDF a page shows: at a signed address, typed
 // binary/octet-stream, behind a redirect, in a frame, an embed, an object; one the page's script fetches stays the page's;
@@ -46,10 +45,6 @@
 // .m3u8 or .mpd, served as text/plain or octet-stream, #171), sniffed (#171 without yt-dlp: such
 // streams found only when asked, by the button and the media list, a text decoy never), media (the
 // toolbar button's list of the media a tab loaded: streams, files, a protected stream; #38),
-// images (its Find images on a gallery: the largest sizes listed, each once, never a CSS
-// background, filtered by size and type, the kept ones only to Link grabber, #1781), imageslinks
-// (the right-click menu's Download all links and Download selected links on that gallery: the
-// links, and the <img> pictures marked as located on the page, #1781),
 // scripted (a video a server's program sends, named after its page with its real type: the list,
 // the button, the Download video window; #695, #800), guarded (a stream another site's server
 // serves to its page's player only: looked up and downloaded with the Origin and Referer the
@@ -2576,44 +2571,6 @@ function folderExtension() {
   return dir;
 }
 
-// #1781: the lab's gallery shown (its <img> pictures and #bg1's background loaded, so the page
-// knows their sizes, as a user's would): what it shows.
-const GALLERY_SHOWN = `(() => {
-  const i = [...document.images];
-  const bg = performance.getEntriesByType("resource").some((e) => e.name.includes("/bg1.jpg"));
-  return i.every((x) => x.complete) && ["photo1", "photo2", "photo4", "thumb3"].every((id) => document.getElementById(id).naturalWidth > 0) && bg && i.length + " pictures and 6 CSS backgrounds on the page";
-})()`;
-
-// #1781: the gallery's CSS background pictures, never sent: not pictures located on the page.
-const GALLERY_BACKGROUNDS = ["/gen/192K/bg1.jpg", "/gen/16K/bg2.png", "/gen/64K/bg2@2x.png", "/gen/64K/bg6.webp"];
-
-// #1781: MDM's look-ups in Link grabber of the gallery's run `seed` (its requests, not the
-// browser's own for the pictures it showed: those say Sec-Fetch-Mode no-cors): each of `sent`,
-// and none of `left`. On Windows, Link grabber's window is seen and closed: its windows.
-async function galleryLookups(seed, sent, left) {
-  const mdmFor = async (p) => (await requests(p)).filter((e) => e.sec_fetch_mode !== "no-cors" && new URLSearchParams(e.query || "").get("seed") === String(seed));
-  await until(`MDM's look-ups of the ${sent.length} in Link grabber`, 60000, async () => {
-    for (const p of sent) if (!(await mdmFor(p)).length) return false;
-    return true;
-  }).catch(async (e) => {
-    const missing = [];
-    for (const p of sent) if (!(await mdmFor(p)).length) missing.push(p);
-    e.message += ` (none for ${missing.join(", ")})`;
-    throw e;
-  });
-  // A moment more for a look-up that shouldn't come.
-  await sleep(3000);
-  for (const p of left) {
-    const asked = await mdmFor(p);
-    if (asked.length) throw new Error(`MDM asked for ${p}, left out: ${asked.map(brief).join("; ")}`);
-  }
-  if (!WIN) return "";
-  const pid = ourApps()[0];
-  const open = await until("Link grabber", 20000, () => appWindows(pid).includes("Link grabber") && appWindows(pid));
-  appWindows(pid, "Link grabber");
-  return `; windows: ${open.join(", ")}`;
-}
-
 // ---- the survey: the video button over real sites' players (E2E_SURVEY) ----------------------
 
 // Run in each frame, its document as `this`: the largest video in it (open shadow roots too),
@@ -3499,83 +3456,6 @@ const CASES = {
       await panelSettings({ excluded_sites: was });
     }
     return "a file on 127.0.0.1 linked from a listed site's page (localhost): the browser's, MDM untouched";
-  },
-
-  // Download all links on a page of 20,000 links with long paths (E2E_MANY_LINKS: another
-  // number), about 5 MB of them, past the 1 MB a message to the host may be: sent in parts, they
-  // open in Link grabber as one list, every link once, and nothing opens the help page. Firefox's
-  // right-click menu is opened and its item chosen; Chromium's can't be opened headless, so its
-  // handler is called as the menu calls it.
-  async manylinks(t) {
-    const n = Number(process.env.E2E_MANY_LINKS || 20000);
-    const page = `${LAB}/page?files=${n}&pathlen=200&title=many`;
-    await t.session.navigate(page);
-    const log = path.join(data, "logs", "mdm.log");
-    const from = fs.existsSync(log) ? fs.statSync(log).size : 0;
-    const label = "Download all links with Mister Download Manager";
-    const help = "https://github.com/kaan0d/custom-download-manager#build";
-    // The tabs open now (the help page's, when the extension explains a failure).
-    const tabs = () =>
-      t.kind === "chromium"
-        ? t.session.inExtension(`chrome.tabs.query({}).then((ts) => ts.map((x) => x.pendingUrl || x.url || ""))`)
-        : t.session.inBrowser(`[...gBrowser.tabs].map((x) => x.linkedBrowser.currentURI.spec || "")`);
-    const started = Date.now();
-    let clicked;
-    if (t.kind === "chromium") {
-      clicked = await t.session.inExtension(`(async () => {
-        const tab = (await chrome.tabs.query({})).find((x) => x.url === ${JSON.stringify(page)});
-        if (!tab) return "no tab";
-        await menuClicked({ menuItemId: "mdm-all", pageUrl: tab.url, frameId: 0 }, tab);
-        const { status } = await chrome.storage.local.get("status");
-        return "called; status " + JSON.stringify(status && status.why) + ", badge " + JSON.stringify(await chrome.action.getBadgeText({}));
-      })()`);
-    } else {
-      const at = await t.session.evaluate(`(() => { const b = document.getElementById("blank").getBoundingClientRect(); return [b.left + 4, b.top + b.height / 2]; })()`);
-      clicked = await t.session.menu(at[0], at[1], label);
-      if (!String(clicked).startsWith("chosen")) throw new Error(`the menu: ${clicked}`);
-    }
-    // E2E_OLD_APP (a released app and its host, which know no parts): each part reaches Link
-    // grabber as a list of its own, and nothing says why (no line in its log): it opens, and no
-    // help page does.
-    if (process.env.E2E_OLD_APP) {
-      if (!WIN) throw new Skip(NO_UIA);
-      const pid = ourApps()[0];
-      const shown = await until("Link grabber", 120000, async () => (await tabs()).some((u) => u.startsWith(help)) ? ["help"] : appWindows(pid).includes("Link grabber") && appWindows(pid));
-      if (shown[0] === "help") throw new Error(`the help page opened: ${(await tabs()).join(", ")} (${clicked})`);
-      await sleep(3000);
-      if ((await tabs()).some((u) => u.startsWith(help))) throw new Error(`the help page opened: ${(await tabs()).join(", ")}`);
-      await stopApp();
-      return `an older app: Link grabber opened (${shown.join(", ")}), no help page in ${((Date.now() - started) / 1000).toFixed(1)} s (${clicked})`;
-    }
-    // The app's line once the list is whole (crates/app/src/linkparts.rs), or the help page.
-    const said = () => (fs.existsSync(log) ? fs.readFileSync(log, "utf8").slice(from) : "");
-    const whole = new RegExp(`a page's (\\d+) links came in (\\d+) parts`);
-    let got = null;
-    try {
-      got = await until("the page's links in MDM", 90000, async () => whole.exec(said()) || ((await tabs()).some((u) => u.startsWith(help)) && "help"));
-    } catch (e) {
-      e.message += ` (${clicked}; tabs: ${(await tabs()).join(", ")})`;
-      throw e;
-    }
-    const open = await tabs();
-    if (got === "help") throw new Error(`the help page opened instead: ${open.filter((u) => u.startsWith(help)).join(", ")} (${clicked})`);
-    const [, links, parts] = got.map(Number);
-    if (links !== n) throw new Error(`${links} links reached MDM, not ${n} (${parts} parts)`);
-    if (parts < 2) throw new Error(`in ${parts} part: the test's list should need more`);
-    const ms = Date.now() - started;
-    let windows = "";
-    if (WIN) {
-      const pid = ourApps()[0];
-      const shown = await until("Link grabber", 20000, () => appWindows(pid).includes("Link grabber") && appWindows(pid));
-      windows = `, windows: ${shown.join(", ")}`;
-      appWindows(pid, "Link grabber");
-    }
-    await sleep(1000);
-    const after = await tabs();
-    if (after.some((u) => u.startsWith(help))) throw new Error(`the help page opened too: ${after.join(", ")}`);
-    // Link grabber looks its links up: stopped with the app (the next case starts another).
-    await stopApp();
-    return `${links} links in ${parts} parts to Link grabber in ${(ms / 1000).toFixed(1)} s${windows}; no help page (${clicked})`;
   },
 
   // Chromium's installed URL exception for Drive's Print tab (#2322). The opened case below
@@ -4763,145 +4643,6 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
       await sleep(500);
       sweep(downloads);
     }
-  },
-
-  // #1781: the toolbar button's Find images on the lab's gallery (/page?images=1). It finds each
-  // picture at the largest size the page lists (a srcset's 1600w, a <picture>'s WebP 1200w, a 2x),
-  // a lazy loader's data-src, a link to a full size; each address once (the large photo is also
-  // shown and linked), no data: picture, no PDF, no CSS background. At least 300 x 300 with GIF
-  // off keeps four, and those four only reach Link grabber: MDM looks each up there and nothing
-  // else. E2E_SHOTS: <lang>-<scheme>-images-page.png (the tab as it opens), -images-found.png (the
-  // filters set) and -images-sent.png.
-  async images(t) {
-    const shots = process.env.E2E_SHOTS ? path.resolve(process.env.E2E_SHOTS) : "";
-    const tag = `${process.env.E2E_LANG || "en"}-${process.env.E2E_COLOR_SCHEME || "system"}`;
-    await clearLog();
-    // Addresses of this run and browser's own: Link grabber, still open with an earlier
-    // browser's list where its window isn't closed (Linux), adds an address it has only once,
-    // and looks nothing new up (Firefox's run found no look-ups after Chrome's).
-    const seed = Date.now() % 1e9;
-    await t.session.navigate(`${LAB}/page?images=1&seed=${seed}&title=Gallery`);
-    // Its pictures shown, so the page knows their sizes, as a user's would be.
-    const shown = await until("the gallery's pictures", 20000, () => t.session.evaluate(GALLERY_SHOWN));
-    const page = await t.session.evaluate("location.href");
-    const popup = await t.session.tab(`${t.session.base}popup.html?page=${encodeURIComponent(page)}`);
-    const state = () =>
-      popup.evaluate(`(() => ({
-        chips: [...document.querySelectorAll("#images-types .chip")].map((c) => [c.dataset.type, c.querySelector(".n").textContent, c.getAttribute("aria-pressed")]),
-        count: document.getElementById("images-count").textContent,
-        unsized: document.getElementById("images-unsized").hidden ? "" : document.getElementById("images-unsized").textContent,
-        send: !document.getElementById("images-send").hidden && !document.getElementById("images-send").disabled,
-        said: document.getElementById("images-said").hidden ? "" : document.getElementById("images-said").textContent,
-        bad: document.getElementById("images-said").classList.contains("bad"),
-      }))()`);
-    const numbers = (s) => (String(s).match(/\d+/g) || []).map(Number);
-    let found;
-    let kept;
-    try {
-      // The This page tab as it opens (its media list asked for first, as before #1781).
-      await until("the popup's This page tab", 15000, () => popup.evaluate(`!document.getElementById("media").hidden`));
-      await sleep(500);
-      if (shots && popup.shot) await popup.shot(path.join(shots, `${tag}-images-page.png`));
-      await until("the popup's Find images", 15000, () => popup.evaluate(`Boolean(document.getElementById("images")) && !document.getElementById("images").hidden`));
-      // Nothing looked for before the click.
-      const before = await state();
-      if (before.chips.length || before.send) throw new Error(`images listed before Find images: ${JSON.stringify(before)}`);
-      await popup.evaluate(`(document.getElementById("images-find").click(), true)`);
-      found = await until("the pictures found", 15000, async () => {
-        const s = await state();
-        return (s.chips.length || s.said) && s;
-      });
-      const types = found.chips.map(([type, n]) => `${type} ${n}`).join(", ");
-      if (types !== "JPEG 1, PNG 3, WEBP 1, GIF 1, AVIF 1") throw new Error(`the types found: ${types || found.said}`);
-      if (numbers(found.count).join(" ") !== "7 7") throw new Error(`found: ${found.count}`);
-      // At least 300 x 300: the icon and the thumbnail left out, the two the page gives no size
-      // for (the lazy one, the linked one) kept and said; then GIF off.
-      await popup.evaluate(`(() => { for (const id of ["images-w", "images-h"]) { const i = document.getElementById(id); i.value = "300"; i.dispatchEvent(new Event("input")); } return true; })()`);
-      const sized = await state();
-      if (numbers(sized.count).join(" ") !== "5 7" || numbers(sized.unsized).join(" ") !== "2") throw new Error(`at least 300 x 300: ${sized.count} / ${sized.unsized}`);
-      await popup.evaluate(`(document.querySelector('#images-types .chip[data-type="GIF"]').click(), true)`);
-      kept = await state();
-      if (numbers(kept.count).join(" ") !== "4 7" || !kept.send) throw new Error(`GIF off: ${kept.count}, send ${kept.send}`);
-      if (shots && popup.shot) {
-        await popup.evaluate(`(document.getElementById("images").scrollIntoView({ block: "nearest" }), true)`);
-        await popup.shot(path.join(shots, `${tag}-images-found.png`));
-      }
-      await popup.evaluate(`(document.getElementById("images-send").click(), true)`);
-      const sent = await until("the popup's answer", 30000, async () => {
-        const s = await state();
-        return s.said && s;
-      });
-      if (sent.bad) throw new Error(`sending: ${sent.said}`);
-      if (shots && popup.shot) {
-        await popup.evaluate(`(document.getElementById("images").scrollIntoView({ block: "nearest" }), true)`);
-        await popup.shot(path.join(shots, `${tag}-images-sent.png`));
-      }
-    } finally {
-      await popup.close();
-    }
-    // MDM's look-ups in Link grabber (its requests, not the browser's own for the pictures it
-    // showed: those say Sec-Fetch-Mode no-cors).
-    const sent = ["/gen/256K/photo1.jpg", "/gen/128K/photo2.webp", "/gen/512K/photo3.png", "/gen/64K/photo5.avif"];
-    const left = ["/gen/1K/icon.png", "/gen/8K/photo3-thumb.png", "/gen/32K/photo4@2x.gif", "/gen/8K/photo4.gif", "/gen/16K/photo1-small.jpg", "/gen/32K/photo2-600.webp", "/gen/32K/photo2.jpg", "/gen/1K/notes.pdf", ...GALLERY_BACKGROUNDS];
-    const windows = await galleryLookups(seed, sent, left);
-    return `${shown}; found ${found.chips.map(([type, n]) => `${type} ${n}`).join(", ")}; 300 x 300 without GIF: ${kept.count}; MDM looked up ${sent.map((p) => p.split("/").pop()).join(", ")} only${windows}`;
-  },
-
-  // #1781: the right-click menu's "Download all links" on the lab's gallery: its links (the large
-  // photo, photo3.png, the PDF) and, after them, its <img> pictures, found as Find images finds
-  // them (none left out by size or type; never a CSS background), marked as located on the page:
-  // MDM's log says how many of the page's links are such pictures (Link grabber hides those while
-  // "Hide images located on this web page" is ticked), and it looks every one up, and nothing
-  // else (the smaller sizes, the 1x of a 2x, the backgrounds). The large photo, shown and linked,
-  // is a link, not marked. Then "Download selected links" on a selection of the gallery's first
-  // part: its one link and the two pictures in it, marked. Firefox's right-click menu is opened
-  // and its item chosen; Chromium's can't be opened headless, so its handler is called as the
-  // menu calls it.
-  async imageslinks(t) {
-    const log = path.join(data, "logs", "mdm.log");
-    const round = async (selected) => {
-      await clearLog();
-      // Addresses of this round's own (see images).
-      const seed = Date.now() % 1e9;
-      const page = `${LAB}/page?images=1&seed=${seed}&title=Gallery`;
-      await t.session.navigate(page);
-      const shown = await until("the gallery's pictures", 20000, () => t.session.evaluate(GALLERY_SHOWN));
-      // The selection: from the gallery's first line to the large photo's link (the icon, photo1,
-      // the <picture>, photo1 again and its link).
-      if (selected) await t.session.evaluate(`(() => { const r = document.createRange(); r.setStartBefore(document.getElementById("blank")); r.setEndAfter(document.getElementById("full1")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); return s.toString().length; })()`);
-      const from = fs.existsSync(log) ? fs.statSync(log).size : 0;
-      const item = selected ? "mdm-selected" : "mdm-all";
-      let clicked;
-      if (t.kind === "chromium") {
-        clicked = await t.session.inExtension(`(async () => {
-          const tab = (await chrome.tabs.query({})).find((x) => x.url === ${JSON.stringify(page)});
-          if (!tab) return "no tab";
-          await menuClicked({ menuItemId: ${JSON.stringify(item)}, pageUrl: tab.url, frameId: 0 }, tab);
-          const { status } = await chrome.storage.local.get("status");
-          return "called; status " + JSON.stringify(status && status.why);
-        })()`);
-      } else {
-        const at = await t.session.evaluate(`(() => { const b = document.getElementById("blank").getBoundingClientRect(); return [b.left + 4, b.top + b.height / 2]; })()`);
-        clicked = await t.session.menu(at[0], at[1], selected ? "Download selected links with Mister Download Manager" : "Download all links with Mister Download Manager");
-        if (!String(clicked).startsWith("chosen")) throw new Error(`the menu: ${clicked}`);
-      }
-      const links = selected ? ["/gen/256K/photo1.jpg"] : ["/gen/256K/photo1.jpg", "/gen/512K/photo3.png", "/gen/1K/notes.pdf"];
-      const pictures = selected ? ["/gen/1K/icon.png", "/gen/128K/photo2.webp"] : ["/gen/1K/icon.png", "/gen/128K/photo2.webp", "/gen/8K/photo3-thumb.png", "/gen/32K/photo4@2x.gif", "/gen/64K/photo5.avif"];
-      const said = () => (fs.existsSync(log) ? fs.readFileSync(log, "utf8").slice(from) : "");
-      const marked = await until("MDM's line on the page's pictures", 30000, () => /a page's (\d+) links, (\d+) of them pictures located on it/.exec(said())).catch((e) => {
-        e.message += ` (${clicked})`;
-        throw e;
-      });
-      if (`${marked[1]} ${marked[2]}` !== `${links.length + pictures.length} ${pictures.length}`) throw new Error(`MDM: ${marked[0]}, not ${links.length + pictures.length} links, ${pictures.length} pictures`);
-      // The look-ups, by the round's seed: the PDF's address has none (one address in every
-      // round), so it is counted in MDM's line above but not looked for here.
-      const seeded = (list) => list.filter((x) => !x.endsWith(".pdf"));
-      const others = ["/gen/1K/icon.png", "/gen/128K/photo2.webp", "/gen/8K/photo3-thumb.png", "/gen/32K/photo4@2x.gif", "/gen/64K/photo5.avif", "/gen/512K/photo3.png"].filter((x) => !pictures.includes(x) && !links.includes(x));
-      const left = ["/gen/8K/photo4.gif", "/gen/16K/photo1-small.jpg", "/gen/32K/photo2-600.webp", "/gen/32K/photo2.jpg", ...GALLERY_BACKGROUNDS, ...others];
-      const windows = await galleryLookups(seed, seeded([...links, ...pictures]), left);
-      return `${selected ? "selected" : "all"}: ${String(clicked).split(" {")[0]}; MDM: ${marked[0]}; looked up ${links.length} links and ${pictures.length} pictures, none of the ${left.length} others${windows} (${shown})`;
-    };
-    return `${await round(false)}; ${await round(true)}`;
   },
 
   // #695, #800: a video a server's program sends (/remote_control.php, /stream.php as video/mp4,
