@@ -157,7 +157,6 @@ impl Nth {
 
 /// How many passes after it is shown a window is still kept where [`place`] put it: its new
 /// screen's scale, given as it is shown, resizes it (follow_scale), and it is centred again.
-#[cfg(windows)]
 const PLACED_AFTER_SHOWN: u32 = 4;
 
 /// Windows: the window `title` (opened at `key`'s [`place`]) put there in screen pixels, centred
@@ -168,7 +167,6 @@ const PLACED_AFTER_SHOWN: u32 = 4;
 /// Elsewhere the builder's place is kept: macOS has one coordinate space in points for every
 /// screen; a Wayland compositor places windows itself; X11 has mostly one scale for every screen
 /// (Xft.dpi).
-#[cfg(windows)]
 fn keep_placed(ctx: &egui::Context, key: egui::Id, title: &str, shown: bool) {
     // Off-screen test runs keep their windows off the screens.
     if crate::offscreen() {
@@ -267,7 +265,7 @@ pub fn follow_scale(ctx: &egui::Context, vid: ViewportId, key: egui::Id, shown: 
     let seen = ctx.data(|d| d.get_temp::<f32>(k));
     ctx.data_mut(|d| d.insert_temp(k, scale));
     let changed = seen.is_some_and(|s| s != scale);
-    if changed && !cfg!(windows) {
+    if changed && !true {
         ctx.send_viewport_cmd_to(
             vid,
             egui::ViewportCommand::InnerSize(vec2(shown[0], shown[1])),
@@ -316,19 +314,12 @@ pub fn keep_theme(
             egui::ViewportCommand::SetTheme(crate::theme::system_theme(dark)),
         );
         ctx.data_mut(|d| d.insert_temp(theme_key, dark));
-        // Immediate child windows are revealed in a second root pass. A hidden root on
-        // macOS skips its UI on a repaint alone.
-        #[cfg(target_os = "macos")]
-        if sent.is_none() && !activate {
-            ctx.request_ui_pass(egui::ViewportId::ROOT);
-        }
         // The window is revealed on the next frame: make sure there is one.
         ctx.request_repaint();
     }
     // The theme went out in an earlier frame: show the window now.
     let shown = ctx.data(|d| d.get_temp::<bool>(shown_key).unwrap_or(false));
     // Where it belongs on the screens before it is seen (#1311).
-    #[cfg(windows)]
     keep_placed(ctx, key, title, shown);
     if sent.is_some() && !shown {
         ctx.send_viewport_cmd_to(vid, egui::ViewportCommand::Visible(true));
@@ -343,7 +334,6 @@ pub fn keep_theme(
     // and never for passive notices (Download complete). Elsewhere the window manager places a
     // new window and decides on its focus; an app has no say there.
     // Looked for in a few frames at most (its title may change meanwhile: a progress window's).
-    #[cfg(windows)]
     {
         const TRIES: u32 = 30;
         let tries = ctx.data(|d| d.get_temp::<u32>(front_key).unwrap_or(0));
@@ -363,45 +353,15 @@ pub fn keep_theme(
             ctx.data_mut(|d| d.insert_temp(front_key, tries));
         }
     }
-    #[cfg(target_os = "macos")]
-    {
-        const TRIES: u32 = 30;
-        let tries = ctx.data(|d| d.get_temp::<u32>(front_key).unwrap_or(0));
-        if activate && shown && !crate::offscreen() && tries < TRIES {
-            let tries = match crate::unix::macos_bring_window_forward(title) {
-                Some(lifted) => {
-                    if lifted {
-                        tracing::info!("window {title:?} shown behind another program's: lifted");
-                    }
-                    // Lifted, it is the key window of an active MDM already. No `focus` on top:
-                    // winit's activates the whole app again, which brought the main window up.
-                    TRIES
-                }
-                None => {
-                    ctx.request_repaint();
-                    tries + 1
-                }
-            };
-            ctx.data_mut(|d| d.insert_temp(front_key, tries));
-        }
-    }
-    #[cfg(not(target_os = "macos"))]
     let _ = activate;
-    #[cfg(not(any(windows, target_os = "macos")))]
-    let _ = front_key;
     // Belt and braces, once per window and theme (until the window is found): asked every frame,
     // the window's thread waited on DWM, or on a busy window of this process while looking for
     // its own, in a stalled system (#633, #583).
-    #[cfg(windows)]
     if ctx.data(|d| d.get_temp::<bool>(caption_key)) != Some(dark)
         && crate::win32::caption_dark(title, dark)
     {
         ctx.data_mut(|d| d.insert_temp(caption_key, dark));
     }
-    #[cfg(not(windows))]
-    let _ = caption_key;
-    #[cfg(not(any(windows, target_os = "macos")))]
-    let _ = title;
 }
 
 /// Whether the window `key` is drawn again after a pass that didn't draw it: egui destroys a
@@ -419,7 +379,6 @@ pub(crate) fn window_was_gone(ctx: &egui::Context, key: egui::Id) -> bool {
 /// The dialogs later downloads wait behind (`Download File Info`, the duplicate question): they
 /// must be on the screen, even while the main window is minimized (Windows hides a window's owned
 /// windows with it, leaving the downloads waiting behind one nobody can see, #440).
-#[cfg(windows)]
 const QUEUE_GATES: [&str; 1] = ["duplicate"];
 
 /// Whether window `id` is a Download File Info: the first ("file-info") or another one open at
@@ -439,7 +398,6 @@ pub const FILE_INFO: &str = "file-info";
 /// moment, however it got that way, directly: winit believes it is still visible and ignores
 /// `Visible(true)`. The other platforms have nothing to ask: MDM's windows have no owner there,
 /// and the window manager doesn't say whether it shows a window.
-#[cfg(windows)]
 fn keep_on_screen(ctx: &egui::Context, key: egui::Id, title: &str) {
     const AFTER_SECONDS: f64 = 1.5;
     let since_key = key.with("hidden-since");
@@ -806,12 +764,8 @@ fn dialog_window<T>(
     });
     // A new scale keeps the size the user gave it.
     let rescaled = follow_scale(ctx, vid, key, now);
-    // Elsewhere follow_scale asked the window manager itself.
-    #[cfg(not(windows))]
-    let _ = rescaled;
     // Give the window IDM's modal-dialog frame (3 px borders, 26 px caption) once it exists,
     // and again at a new size (a dialog that grows: the frame is sized from the client).
-    #[cfg(windows)]
     {
         let framed = key.with("framed");
         let scale = ctx.input_for(vid, |i| i.pixels_per_point);
@@ -846,35 +800,6 @@ fn dialog_window<T>(
             }
         }
     }
-    // The main window's own (Linux, X11): said while the window is still hidden for its theme
-    // (keep_theme shows it on a later pass) when the main window is already shown, else as soon
-    // as it is (the first start's first passes come before it is mapped). Asked again on later
-    // passes until done, for a few seconds' worth of them at most (a main window in the
-    // notification area stays hidden).
-    #[cfg(target_os = "linux")]
-    if kind == Kind::OfMain && matches!(out, Outcome::Open) && !crate::offscreen() {
-        const TRIES: u32 = 120;
-        let told = key.with("of-main");
-        let tries = key.with("of-main-tries");
-        if ctx.data(|d| d.get_temp::<bool>(told)).is_none() {
-            let n = ctx.data(|d| d.get_temp::<u32>(tries).unwrap_or(0));
-            match crate::unix::belong_to_main(title) {
-                Some(done) => {
-                    ctx.data_mut(|d| d.insert_temp(told, done));
-                }
-                None if n + 1 >= TRIES => {
-                    tracing::info!(
-                        "window {title:?}: the main window isn't shown, left on its own"
-                    );
-                    ctx.data_mut(|d| d.insert_temp(told, false));
-                }
-                None => {
-                    ctx.data_mut(|d| d.insert_temp(tries, n + 1));
-                    ctx.request_repaint_after(std::time::Duration::from_millis(50));
-                }
-            }
-        }
-    }
     let activate = dialog_activates_on_open(kind);
     keep_theme(
         ctx,
@@ -891,8 +816,7 @@ fn dialog_window<T>(
     // Windows and macOS lift and focus in `keep_theme` once visible.
     let focused = key.with("focus-sent");
     let takes_focus = modal
-        || (cfg!(all(not(windows), not(target_os = "macos")))
-            && (is_file_info(id) || matches!(id, "video-page" | "torrent" | "grabber")));
+        || (false && (is_file_info(id) || matches!(id, "video-page" | "torrent" | "grabber")));
     if takes_focus && matches!(out, Outcome::Open) && !crate::offscreen() {
         let shown = ctx.data(|d| d.get_temp::<bool>(key.with("shown")).unwrap_or(false));
         if shown && !ctx.data(|d| d.get_temp::<bool>(focused).unwrap_or(false)) {
@@ -900,7 +824,6 @@ fn dialog_window<T>(
             ctx.data_mut(|d| d.insert_temp(focused, true));
         }
     }
-    #[cfg(windows)]
     if matches!(out, Outcome::Open) && (is_file_info(id) || QUEUE_GATES.contains(&id)) {
         keep_on_screen(ctx, key, title);
     }
@@ -911,7 +834,6 @@ fn dialog_window<T>(
         // still has the focus (Windows allows it then), the main window is where the person's
         // click leaves them. Not while another program is in front, and never for a dialog
         // opened over one (its own window, not the main window's).
-        #[cfg(windows)]
         if !crate::offscreen()
             && crate::win32::owned_by_main_window(title)
             && crate::win32::main_should_come_back()
@@ -937,7 +859,6 @@ fn forget_window(ctx: &egui::Context, vid: ViewportId, key: egui::Id) {
         d.remove::<u32>(key.with("of-main-tries"));
     });
     forget_place(ctx, key);
-    #[cfg(windows)]
     ctx.data_mut(|d| {
         d.remove::<[f32; 2]>(key.with("framed"));
         d.remove::<isize>(key.with("hwnd"));
@@ -953,7 +874,6 @@ fn forget_window(ctx: &egui::Context, vid: ViewportId, key: egui::Id) {
 /// window brings its owner forward with it, so the main window came up behind it. Asked once per
 /// opening, while the window is still hidden (before it takes the focus itself); a frame applied
 /// again (a new size, another monitor's scale) keeps the answer.
-#[cfg(windows)]
 fn owned_by_main(ctx: &egui::Context, key: egui::Id, main_in_front: impl FnOnce() -> bool) -> bool {
     let owned = key.with("owned");
     if let Some(known) = ctx.data(|d| d.get_temp::<bool>(owned)) {
@@ -967,7 +887,7 @@ fn owned_by_main(ctx: &egui::Context, key: egui::Id, main_in_front: impl FnOnce(
 /// Whether the windows' title bars are ours: a style theme's on Windows (#45). Elsewhere the
 /// window manager draws them, which takes no style of ours (Wayland places its own buttons).
 pub fn drawn_captions() -> bool {
-    cfg!(windows) && crate::theme::current().controls.caption != crate::palette::CaptionLook::System
+    true && crate::theme::current().controls.caption != crate::palette::CaptionLook::System
 }
 
 /// A title bar we draw (where the window's frame is ours: win32::thin_frame), `width` points
@@ -989,13 +909,11 @@ pub fn drawn_title(
     let max_at = buttons
         .iter()
         .position(|(b, _)| *b == CaptionButton::Maximize);
-    #[cfg(windows)]
     if let (Some(_), Some(h)) = (max_at, hwnd) {
         let m = crate::win32::max_button_state(h);
         crate::winui::caption::frame_maximize(m.hot, m.pressed);
     }
     let bar = crate::winui::caption::title_bar(ui, rect, title, buttons);
-    #[cfg(windows)]
     if let Some(hwnd) = hwnd {
         let ppp = ui.ctx().pixels_per_point();
         let px = |r: egui::Rect| {
@@ -1017,15 +935,12 @@ pub fn drawn_title(
             },
         );
     }
-    #[cfg(not(windows))]
-    let _ = (hwnd, max_at);
     bar.pressed
 }
 
 /// Maximize the window (`hwnd` once its frame is applied), or restore it while it is: the
 /// system's command, as the frame's own Maximize sends it (#874).
 fn toggle_maximized(ctx: &egui::Context, hwnd: Option<isize>) {
-    #[cfg(windows)]
     if let Some(h) = hwnd {
         crate::win32::toggle_maximized(h);
         return;
@@ -2646,11 +2561,7 @@ impl Complete {
                 // i18n: verb: closes this window
                 let close = btn(ui, close_at, "Close", ButtonKind::Normal);
                 // Windows: the drag handle at the trailing edge, after the snooze.
-                let (footer_y, room) = if cfg!(windows) {
-                    (191.0, 406.0)
-                } else {
-                    (191.0, 444.0)
-                };
+                let (footer_y, room) = { (191.0, 406.0) };
                 if let Some(s) = complete_footer(ui, o, footer_y, &mut self.dont_show, room) {
                     self.snooze = Some(s);
                 }
@@ -2662,7 +2573,6 @@ impl Complete {
                 // a file out to another app goes through OLE there; Linux and macOS have no such
                 // drag built yet (no drag source in their window library), so the handle isn't
                 // shown there and nothing is moved: Open folder is the way to the file.
-                #[cfg(windows)]
                 let handle = r(o, 414.0, 187.0, 27.0, 20.0);
                 let grip = ui
                     .interact(
@@ -2698,10 +2608,7 @@ impl Complete {
                 // Enter: Open, the default button (as in the other dialogs).
                 // The keys of a drag out of the grip are the drag's (Escape cancels it), not
                 // this window's (#561: the drag runs beside the window, which sees them too).
-                #[cfg(windows)]
                 let dragging = crate::win32::dragging_out();
-                #[cfg(not(windows))]
-                let dragging = false; // the grip is Windows-only
                 // A file that can't open says why (the box stays for Open folder). Looked for and
                 // handed over off the window's thread (#743): the box closes once it opened.
                 let opened = self.opening.as_ref().and_then(|a| a.answer(&self.path));
@@ -3462,7 +3369,6 @@ impl TurnOffCountdown {
     /// Shut down, sleep or hibernate now.
     pub fn execute(&self) {
         use crate::queue::TurnOff;
-        #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
             let mut cmd = std::process::Command::new("shutdown");
@@ -3484,37 +3390,6 @@ impl TurnOffCountdown {
             // No console window flashing up (CREATE_NO_WINDOW).
             cmd.creation_flags(0x0800_0000);
             run_or_tell(cmd);
-        }
-        // Linux: systemd, as the desktop's own menu does; forcing ignores the programs that ask
-        // to delay it (inhibitors).
-        #[cfg(target_os = "linux")]
-        {
-            let verb = match self.mode {
-                TurnOff::ShutDown => "poweroff",
-                TurnOff::Hibernate => "hibernate",
-                TurnOff::Sleep => "suspend",
-            };
-            let mut cmd = std::process::Command::new("systemctl");
-            cmd.arg(verb);
-            if self.force {
-                cmd.arg("--ignore-inhibitors");
-            }
-            run_or_tell(cmd);
-        }
-        // macOS: through System Events, as the Apple menu does (macOS has no separate
-        // hibernate: its sleep writes memory to disk as set up); apps can still object.
-        #[cfg(target_os = "macos")]
-        {
-            let script = match self.mode {
-                TurnOff::ShutDown => "tell application \"System Events\" to shut down",
-                TurnOff::Hibernate | TurnOff::Sleep => {
-                    "tell application \"System Events\" to sleep"
-                }
-            };
-            let mut cmd = std::process::Command::new("osascript");
-            cmd.args(["-e", script]);
-            run_or_tell(cmd);
-            let _ = self.force;
         }
     }
 }
@@ -3951,7 +3826,6 @@ impl Columns {
 /// Windows by the system's own command, as the system's title bar sends it, so a window whose
 /// title bar is ours animates down to the taskbar like any other (#874).
 pub fn minimize(ctx: &egui::Context, hwnd: Option<isize>) {
-    #[cfg(windows)]
     if let Some(h) = hwnd {
         crate::win32::minimize(h);
         return;
@@ -3968,21 +3842,6 @@ pub fn raise(ctx: &egui::Context, viewport: ViewportId) {
     ctx.send_viewport_cmd_to(viewport, egui::ViewportCommand::Minimized(false));
     // Off-screen test runs never take the focus (lib.rs `offscreen`), as the other paths here.
     if !crate::offscreen() {
-        #[cfg(target_os = "macos")]
-        {
-            // macOS: the window alone, as when it opened (`unix::macos_bring_window_forward`).
-            // Activating MDM and winit's focus brought every window of MDM forward with it: the
-            // browser's same address again put the main window in front of the browser, behind
-            // its Download File Info (#1825). A window not on screen as it is (minimized, its
-            // title not known yet) comes back as before.
-            let title = (viewport != ViewportId::ROOT)
-                .then(|| ctx.input(|i| i.raw.viewports.get(&viewport)?.title.clone()))
-                .flatten();
-            if title.is_some_and(|t| crate::unix::macos_bring_window_forward(&t).is_some()) {
-                return;
-            }
-            crate::unix::macos_activate_app();
-        }
         focus(ctx, viewport);
     }
 }
@@ -4002,7 +3861,6 @@ pub fn focus(ctx: &egui::Context, viewport: ViewportId) {
     if crate::offscreen() {
         return;
     }
-    #[cfg(windows)]
     {
         let until = std::time::Instant::now() + FOCUS_WAIT;
         ctx.data_mut(|d| {
@@ -4017,23 +3875,18 @@ pub fn focus(ctx: &egui::Context, viewport: ViewportId) {
         // restored) are carried out.
         ctx.request_repaint();
     }
-    #[cfg(not(windows))]
-    ctx.send_viewport_cmd_to(viewport, egui::ViewportCommand::Focus);
 }
 
 /// Where [`focus`] keeps the windows it was asked to bring forward (Windows), each with when to
 /// give up on it.
-#[cfg(windows)]
 const FOCUS_ASKED: &str = "dialogs-focus-asked";
 
 /// How long [`focus`] waits for a window to show (a dialog is shown a frame or two after it is
 /// made, once it has its theme; the main window once it is back from the tray).
-#[cfg(windows)]
 const FOCUS_WAIT: std::time::Duration = std::time::Duration::from_secs(3);
 
 /// The windows [`focus`] was asked for that show now, brought forward; the others asked again
 /// in the next frame until their time is up. Called at every frame (`App::logic`).
-#[cfg(windows)]
 pub fn focus_pending(ctx: &egui::Context) {
     let key = egui::Id::unique(FOCUS_ASKED);
     let asked = ctx.data(|d| d.get_temp::<Vec<(ViewportId, std::time::Instant)>>(key));
@@ -4072,11 +3925,6 @@ pub fn focus_pending(ctx: &egui::Context) {
 /// (unix::take_keyboard_on_click). Windows and macOS: the system gives a clicked window the
 /// keyboard itself.
 pub fn keyboard_to_click(ctx: &egui::Context) {
-    #[cfg(target_os = "linux")]
-    if ctx.input(|i| i.pointer.any_pressed() && !i.focused) {
-        crate::unix::take_keyboard_on_click();
-    }
-    #[cfg(not(target_os = "linux"))]
     let _ = ctx;
 }
 
@@ -4117,7 +3965,6 @@ fn tell_turn_off_failed(why: String) {
 /// drop target moved it (a copy or a link leaves it where it was: nothing to say).
 #[derive(Clone, Debug, PartialEq, Eq)]
 // Made by Windows' drag only (see drag_downloads_out).
-#[cfg_attr(not(windows), allow(dead_code))]
 pub enum DraggedOut {
     /// Moved there (the shell said where).
     Moved(PathBuf),
@@ -4128,7 +3975,6 @@ pub enum DraggedOut {
 
 /// Where downloads' files were dragged out from: the download's note says so.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(not(windows), allow(dead_code))]
 pub enum DraggedFrom {
     /// Download complete's grip (#869).
     Complete,
@@ -4137,7 +3983,6 @@ pub enum DraggedFrom {
 }
 
 /// A download's file dragged out and moved.
-#[cfg_attr(not(windows), allow(dead_code))]
 pub struct Followed {
     pub id: u64,
     /// The path it was dragged from (the download follows only while it still points there).
@@ -4160,7 +4005,6 @@ pub fn dragged_out() -> Vec<Followed> {
 /// are left out. Where a move took each one comes back to the app (`dragged_out`), however late.
 /// Windows only: dragging files out to another program goes through OLE there; Linux and macOS
 /// have no such drag yet (their window library has no drag source), so nothing starts one there.
-#[cfg(windows)]
 pub fn drag_downloads_out(
     ctx: &egui::Context,
     title: &str,
@@ -4301,17 +4145,7 @@ pub fn open_download(path: &Path, moved_away: bool) {
 /// Open a file with the system default application. On Windows, uses Win32 ShellExecuteW
 /// to respect user associations (such as 7-Zip for .zip archives) without explorer.exe failures (#811).
 fn open_file_platform(path: &Path) -> Result<(), std::io::Error> {
-    #[cfg(windows)]
-    {
-        crate::win32::open_file_shell(path)
-    }
-    // Linux and macOS: no folder to give. Their file managers start a file's program in no
-    // folder of the file's either (macOS's LaunchServices starts every app in `/`; a Linux
-    // desktop's in the launcher's own), and programs there don't write beside themselves.
-    #[cfg(not(windows))]
-    {
-        open::that_detached(path)
-    }
+    crate::win32::open_file_shell(path)
 }
 
 /// [`open_download`] for the browser popup's list (#1496): on Windows, the window showing the
@@ -4321,10 +4155,7 @@ pub fn open_download_in_front(path: &Path, moved_away: bool) {
     let path = path.to_owned();
     crate::launch::spawn("open file", move || {
         hand_over(&path, moved_away, |p| {
-            #[cfg(windows)]
             let opened = crate::win32::open_file_in_front(p);
-            #[cfg(not(windows))]
-            let opened = open_file_platform(p);
             opened.map_err(|e| e.to_string())
         });
     });
@@ -4413,7 +4244,6 @@ pub fn show_download_in_folder(path: &Path, moved_away: bool) {
 
 /// [`show_in_folder`], on the thread it runs on.
 fn show_in_folder_now(path: &Path) {
-    #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         if !path.exists() {
@@ -4441,8 +4271,6 @@ fn show_in_folder_now(path: &Path) {
             .raw_arg(format!("/select,\"{}\"", path.display()))
             .spawn();
     }
-    #[cfg(unix)]
-    crate::unix::show_in_folder(path);
 }
 
 /// "Open with": the system's chooser of programs for the downloaded file `path`, or a message
@@ -4454,19 +4282,11 @@ pub fn open_download_with(path: &Path, moved_away: bool) {
     crate::launch::spawn("open with", move || {
         hand_over(&path, moved_away, |p| {
             // Windows' own "How do you want to open this file?", as Explorer shows it (#720).
-            #[cfg(windows)]
             {
                 crate::win32::open_with_dialog(p).map_err(|hr| {
                     tracing::warn!("open with: SHOpenWithDialog failed, {hr:#010x}");
                     std::io::Error::from_raw_os_error(hr).to_string()
                 })
-            }
-            // Linux and macOS have no chooser MDM can call for a file: the desktop's opener
-            // (xdg-open, which goes through the desktop portal in a sandbox, or macOS's `open`)
-            // opens it with the program set for its type, which the user changes there.
-            #[cfg(not(windows))]
-            {
-                open::that_detached(p).map_err(|e| e.to_string())
             }
         });
     });
@@ -4512,25 +4332,12 @@ pub fn preview_download(file: &Path, link: bool) {
         } else {
             // Windows asks for the program of the file's own type (a video player), never one
             // chosen by what is in the file.
-            #[cfg(windows)]
             match crate::win32::open_file_as(&part, &ext) {
                 Ok(()) => return,
                 Err(e) => crate::i18n::fmt(
                     crate::i18n::t("{file} could not be opened: {error}"),
                     &[("file", &name), ("error", &e.to_string())],
                 ),
-            }
-            // Linux and macOS: no program can be asked for by type, and the desktop's opener
-            // would choose one by what is in the unfinished file, so without the link (a drive
-            // with no hard links: FAT32, exFAT) there is no Preview.
-            #[cfg(not(windows))]
-            {
-                let _ = &ext;
-                crate::i18n::fmt(
-                    // i18n: Preview of an unfinished download on a drive (FAT32, exFAT) where it can't be opened under its own name
-                    crate::i18n::t("{file} can't be previewed on this drive."),
-                    &[("file", &name)],
-                )
             }
         };
         // i18n: title of the message when an unfinished download can't be previewed
@@ -5511,7 +5318,6 @@ mod tests {
 
     /// Asked to bring a window forward (Windows), `focus` keeps it once, however often it is
     /// asked before the window shows, and lets it go once its time is up.
-    #[cfg(windows)]
     #[test]
     fn focus_keeps_each_window_once_until_its_time_is_up() {
         let ctx = egui::Context::default();
@@ -5541,7 +5347,6 @@ mod tests {
     /// A dialog that opened over the browser stays on its own for as long as it is open, even
     /// once it is the window in front (its frame applied again at a new size); the next opening
     /// asks again.
-    #[cfg(windows)]
     #[test]
     fn a_dialog_is_owned_or_not_once_per_opening() {
         let ctx = egui::Context::default();

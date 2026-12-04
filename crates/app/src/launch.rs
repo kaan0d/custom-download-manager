@@ -5,33 +5,9 @@
 //! window starts them here, on a thread of their own, each with a time limit, and goes on.
 
 use std::ffi::OsStr;
-use std::io::Read;
-use std::process::{Child, Command, ExitStatus, Output, Stdio};
+use std::process::{Child, ExitStatus};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
-
-/// Run `cmd` quietly on a thread of its own, waiting at most `limit` for it; when it can't
-/// start, fails or runs out of time (it is then ended), `fallback` runs, on that thread.
-/// Returns at once.
-// Windows' callers start their programs (Explorer) without waiting for them.
-#[cfg_attr(windows, allow(dead_code))]
-pub fn run_detached_with_fallback(
-    mut cmd: Command,
-    limit: Duration,
-    fallback: impl FnOnce() + Send + 'static,
-) {
-    let name = program_name(&cmd);
-    let started = std::thread::Builder::new()
-        .name("launch".into())
-        .spawn(move || {
-            if !run_within(&mut cmd, limit) {
-                fallback();
-            }
-        });
-    if let Err(e) = started {
-        tracing::warn!("{name}: no thread to run it on: {e}");
-    }
-}
 
 /// Hand `target` (a file, a folder or an address) to the system's program for it, on a thread
 /// of its own: the `open` crate waits for the launcher it starts (up to 250 ms each on Windows
@@ -193,57 +169,6 @@ where
     }
 }
 
-/// Run `cmd` quietly, waiting at most `limit` for it: true when it ran and succeeded. One that
-/// runs out of time is ended. For a thread other than the window's.
-pub fn run_within(cmd: &mut Command, limit: Duration) -> bool {
-    let child = cmd
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn();
-    match child {
-        Ok(mut child) => wait_within(&mut child, limit).is_some_and(|s| s.success()),
-        Err(e) => {
-            tracing::debug!("{}: {e}", program_name(cmd));
-            false
-        }
-    }
-}
-
-/// What `cmd` writes (its output, its exit status), waiting at most `limit` for it; None when it
-/// couldn't start or ran out of time (it is then ended). Its errors are dropped.
-// Windows reads what these ask (versions, settings) from the registry, without a program.
-#[cfg_attr(windows, allow(dead_code))]
-pub fn output_within(cmd: &mut Command, limit: Duration) -> Option<Output> {
-    let mut child = cmd
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()?;
-    // Read as it writes, so a long output can't fill the pipe and stall it; a program it
-    // started that keeps the pipe open can't hold this caller either (the reader is let go).
-    let mut pipe = child.stdout.take()?;
-    let (tx, rx) = std::sync::mpsc::channel();
-    std::thread::Builder::new()
-        .name("launch-output".into())
-        .spawn(move || {
-            let mut out = Vec::new();
-            let _ = pipe.read_to_end(&mut out);
-            let _ = tx.send(out);
-        })
-        .ok()?;
-    let start = Instant::now();
-    let status = wait_within(&mut child, limit)?;
-    let left = limit.saturating_sub(start.elapsed()) + Duration::from_millis(100);
-    let stdout = rx.recv_timeout(left).ok()?;
-    Some(Output {
-        status,
-        stdout,
-        stderr: Vec::new(),
-    })
-}
-
 /// Wait for `child` at most `limit`: its exit status, or None when it ran out of time (it is
 /// ended and reaped) or couldn't be waited for.
 pub(crate) fn wait_within(child: &mut Child, limit: Duration) -> Option<ExitStatus> {
@@ -265,138 +190,6 @@ pub(crate) fn wait_within(child: &mut Child, limit: Duration) -> Option<ExitStat
                 return None;
             }
         }
-    }
-}
-
-fn program_name(cmd: &Command) -> String {
-    cmd.get_program().to_string_lossy().into_owned()
-}
-
-#[cfg(all(test, unix))]
-mod tests {
-    use super::*;
-    use std::path::{Path, PathBuf};
-
-    /// A shell script `name` in `dir`.
-    fn script(dir: &Path, name: &str, body: &str) -> PathBuf {
-        std::fs::create_dir_all(dir).unwrap();
-        let file = dir.join(name);
-        std::fs::write(&file, format!("#!/bin/sh\n{body}\n")).unwrap();
-        file
-    }
-
-    /// The script run by `sh`: executing a file just written can fail with "text file busy"
-    /// while another test's thread starts a program (it holds the file open for a moment).
-    fn sh(file: &Path) -> Command {
-        let mut cmd = Command::new("/bin/sh");
-        cmd.arg(file);
-        cmd
-    }
-
-    fn temp(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("mdm-launch-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        d
-    }
-
-    /// Long enough for anything a test waits for to come on the slowest runner: a deadlock
-    /// breaker, never a time any check is about.
-    const STUCK: Duration = Duration::from_secs(30);
-
-    #[test]
-    fn a_hanging_program_never_holds_the_caller_and_falls_back() {
-        use std::sync::mpsc::{TryRecvError, channel};
-        let dir = temp("hang");
-        // A program that runs until the test lets it end (a minute at most), then fails: the
-        // call can only be back before it ended if it didn't wait for it.
-        let go = dir.join("go");
-        let held = script(
-            &dir,
-            "held",
-            &format!(
-                "i=0; while [ ! -e '{}' ] && [ $i -lt 1200 ]; do sleep 0.05; i=$((i+1)); done; exit 3",
-                go.display()
-            ),
-        );
-        let (tx, fell_back) = channel();
-        let (back, came_back) = channel();
-        std::thread::spawn(move || {
-            run_detached_with_fallback(sh(&held), Duration::from_secs(3600), move || {
-                let _ = tx.send(());
-            });
-            let _ = back.send(());
-        });
-        came_back
-            .recv_timeout(STUCK)
-            .expect("the caller waited for the program");
-        assert_eq!(
-            fell_back.try_recv(),
-            Err(TryRecvError::Empty),
-            "ended early"
-        );
-        std::fs::write(&go, "").unwrap();
-        fell_back
-            .recv_timeout(STUCK)
-            .expect("no fallback once it failed");
-        // A program that never ends: ended at its limit, not after its hour, and the fallback runs.
-        let hang = script(&dir, "hang", "exec sleep 3600");
-        let limit = Duration::from_millis(500);
-        let (tx, fell_back) = channel();
-        let start = Instant::now();
-        run_detached_with_fallback(sh(&hang), limit, move || {
-            let _ = tx.send(Instant::now());
-        });
-        let at = fell_back
-            .recv_timeout(STUCK)
-            .expect("not ended at its limit");
-        assert!(at - start >= limit, "ended before its limit");
-        let _ = std::fs::remove_dir_all(dir);
-    }
-
-    /// Whether `cmd` fell back, once its run was over: the fallback holds the sender, so a run
-    /// that ends without it drops the sender (`Disconnected`), however long it took. A fixed
-    /// wait said "no fallback" for a run still under way on a busy machine.
-    fn falls_back(cmd: Command) -> bool {
-        use std::sync::mpsc::{RecvTimeoutError, channel};
-        let (tx, rx) = channel();
-        run_detached_with_fallback(cmd, STUCK, move || {
-            let _ = tx.send(());
-        });
-        match rx.recv_timeout(STUCK) {
-            Ok(()) => true,
-            Err(RecvTimeoutError::Disconnected) => false,
-            Err(RecvTimeoutError::Timeout) => panic!("the run never ended"),
-        }
-    }
-
-    #[test]
-    fn a_program_that_succeeds_has_no_fallback_and_one_that_fails_has_one() {
-        let dir = temp("exit");
-        for (body, expected) in [("exit 0", false), ("exit 3", true)] {
-            let prog = script(&dir, "prog", body);
-            assert_eq!(falls_back(sh(&prog)), expected, "{body}");
-        }
-        assert!(
-            falls_back(Command::new(dir.join("no-such-program"))),
-            "missing"
-        );
-        let _ = std::fs::remove_dir_all(dir);
-    }
-
-    #[test]
-    fn output_within_reads_the_output_and_gives_up_on_a_hang() {
-        let dir = temp("output");
-        let say = script(&dir, "say", "echo blue");
-        let out = output_within(&mut sh(&say), Duration::from_secs(5)).unwrap();
-        assert!(out.status.success());
-        assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "blue");
-        // A program that runs for an hour: given up on (ended) long before. Any bound far under
-        // the hour proves it; 3 s was passed now and then on a busy machine.
-        let hang = script(&dir, "hang", "exec sleep 3600");
-        let start = Instant::now();
-        assert!(output_within(&mut sh(&hang), Duration::from_millis(300)).is_none());
-        assert!(start.elapsed() < STUCK, "{:?}", start.elapsed());
-        let _ = std::fs::remove_dir_all(dir);
     }
 }
 

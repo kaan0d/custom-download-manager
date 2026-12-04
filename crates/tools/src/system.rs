@@ -8,16 +8,7 @@
 
 use std::path::{Path, PathBuf};
 
-#[cfg(unix)]
-use std::os::unix::fs::PermissionsExt;
-
 use crate::Installed;
-
-/// The usual package-manager folders (Homebrew on Apple silicon and on Intel, then the system's):
-/// an app opened from the Dock or Finder may not inherit the shell's PATH, so helpers are looked
-/// for there too, and a helper found there gets them on its PATH for its own tools (#659).
-#[cfg(unix)]
-pub(crate) const PACKAGE_DIRS: [&str; 3] = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"];
 
 /// Folders beyond the PATH to look in, and to give a helper for its own tools:
 ///
@@ -34,24 +25,6 @@ pub(crate) const PACKAGE_DIRS: [&str; 3] = ["/opt/homebrew/bin", "/usr/local/bin
 ///   a program MDM runs just because it exists there is too easy to plant.
 pub(crate) fn extra_dirs() -> Vec<PathBuf> {
     let mut dirs = Vec::new();
-    #[cfg(unix)]
-    {
-        for p in PACKAGE_DIRS {
-            dirs.push(PathBuf::from(p));
-        }
-        if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
-            dirs.push(home.join(".local/bin"));
-            dirs.push(home.join(".cargo/bin"));
-            dirs.push(home.join(".bun/bin"));
-            dirs.push(home.join(".deno/bin"));
-            dirs.push(home.join(".local/share/flatpak/exports/bin"));
-            dirs.push(home.join(".nix-profile/bin"));
-        }
-        dirs.push(PathBuf::from("/var/lib/flatpak/exports/bin"));
-        dirs.push(PathBuf::from("/nix/var/nix/profiles/default/bin"));
-        dirs.push(PathBuf::from("/bin"));
-    }
-    #[cfg(windows)]
     {
         let local_app_data = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
         let user_profile = std::env::var_os("USERPROFILE").map(PathBuf::from);
@@ -135,17 +108,9 @@ pub(crate) fn program_name(name: &str) -> String {
     format!("{name}{}", std::env::consts::EXE_SUFFIX)
 }
 
-#[cfg(windows)]
 fn runnable(exe: &Path) -> bool {
     // metadata follows the links winget's Links folder is made of, and rejects a broken one.
     exe.metadata().is_ok_and(|m| m.is_file())
-}
-
-#[cfg(unix)]
-fn runnable(exe: &Path) -> bool {
-    // metadata follows package-manager symlinks and rejects broken ones.
-    exe.metadata()
-        .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
 }
 
 #[cfg(test)]
@@ -165,13 +130,6 @@ mod tests {
         assert_eq!(find_in("yt-dlp", [root.path().to_owned()]), None);
         let exe = root.path().join(&name);
         std::fs::write(&exe, b"not a program").unwrap();
-        #[cfg(unix)]
-        {
-            std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o644)).unwrap();
-            assert_eq!(find_in("yt-dlp", [root.path().to_owned()]), None);
-            std::fs::remove_file(&exe).unwrap();
-        }
-        #[cfg(windows)]
         {
             assert_eq!(
                 find_in("yt-dlp", [root.path().to_owned()]),
@@ -191,8 +149,6 @@ mod tests {
         let name = exe_name("yt-dlp");
         let exe = root.path().join(&name);
         std::fs::write(&exe, b"not a program").unwrap();
-        #[cfg(unix)]
-        std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
         let relative = PathBuf::from(root.path().file_name().unwrap());
         assert!(relative.is_relative() && runnable(&relative.join(&name)));
         assert_eq!(find_in("yt-dlp", [relative.clone()]), None);
@@ -213,8 +169,6 @@ mod tests {
             std::fs::create_dir(dir).unwrap();
             let exe = dir.join(exe_name("yt-dlp"));
             std::fs::write(&exe, b"not a program").unwrap();
-            #[cfg(unix)]
-            std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
         }
         assert_eq!(
             find_in("yt-dlp", dirs),

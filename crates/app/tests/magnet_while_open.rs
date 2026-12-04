@@ -10,7 +10,6 @@
 //!
 //! Windows only: the window is closed with `PostMessage(WM_CLOSE)` through PowerShell; the
 //! queue itself is the same code on every system (app.rs `torrent_waiting`).
-#![cfg(windows)]
 
 use std::path::Path;
 use std::process::{Child, Command};

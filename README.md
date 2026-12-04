@@ -1,7 +1,7 @@
 # Custom Download Manager
 
 A simplified fork of [Mister Download Manager](https://github.com/anefzaoui/misterdownloadmanager):
-a fast, segmented download manager for Windows, Linux and macOS, in Rust (egui). The goal is a
+a fast, segmented download manager for Windows, in Rust (egui). The goal is a
 smaller, friendlier app that keeps the original engine's download speed and reliability.
 
 ## Features
@@ -22,15 +22,14 @@ Browser extension in the stores (upstream listings):
 
 ## Build
 
-Requires Rust 1.98 or later (the MSVC toolchain on Windows). The engine's browser-like connection
-builds BoringSSL, which needs CMake, LLVM's libclang and, on Windows, NASM; without them build with
+Requires Windows and Rust 1.98 or later (the MSVC toolchain). The engine's browser-like connection
+builds BoringSSL, which needs CMake, LLVM's libclang and NASM; without them build with
 `--no-default-features`.
 
 ```
 cargo build --release                       # the app and browser host
 cargo build -p mdm-app --no-default-features
 tools/installer/build.ps1                   # Windows installer and portable zip, target/dist/
-tools/installer/build-linux.sh              # AppImage, tar.gz, .deb, .rpm
 ```
 
 Browser integration from a build: register the native messaging host with

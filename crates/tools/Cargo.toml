@@ -66,6 +66,3 @@ win32job = "2.0.3"
 # LZMA2 and the BCJ2 filter (no compressing, no encryption, no other codec). Windows only.
 sevenz-rust2 = { version = "0.27.0", default-features = false }
 
-# A helper's process group killed whole (#1301), safely.
-[target."cfg(unix)".dependencies]
-rustix = { version = "1.1.6", features = ["process"] }

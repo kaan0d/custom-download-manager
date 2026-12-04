@@ -1106,7 +1106,7 @@ mod tests {
             v6: Some("2001:db8::9".parse().unwrap()),
             ..Default::default()
         }));
-        if !cfg!(windows) {
+        if !true {
             assert_eq!(
                 other_family("both.other.test", v6, &v6_only),
                 OtherFamily::Unreachable("Tunnel".into())

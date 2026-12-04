@@ -98,12 +98,6 @@ struct Receipt {
     identity: Identity,
 }
 
-#[cfg(unix)]
-use crate::unix::{
-    open_torrent_file, remove_owned_torrent_file, torrent_file_identity as identity,
-    torrent_file_identity_at as identity_at, torrent_file_path,
-};
-#[cfg(windows)]
 use crate::win32::{
     open_torrent_file, remove_owned_torrent_file, torrent_file_identity as identity,
     torrent_file_identity_at as identity_at, torrent_file_path,
@@ -142,14 +136,7 @@ fn expected_path(homes: &mut HashMap<PathBuf, PathBuf>, path: &Path) -> PathBuf 
 
 /// Case-insensitive systems compare paths in lower case.
 fn fold_case(path: PathBuf) -> PathBuf {
-    #[cfg(any(windows, target_os = "macos"))]
-    {
-        PathBuf::from(path.to_string_lossy().to_lowercase())
-    }
-    #[cfg(not(any(windows, target_os = "macos")))]
-    {
-        path
-    }
+    PathBuf::from(path.to_string_lossy().to_lowercase())
 }
 
 fn outside_error() -> io::Error {
@@ -205,21 +192,7 @@ fn root_of(path: &Path) -> Option<String> {
         .components()
         .map(|c| c.as_os_str().to_string_lossy().to_lowercase())
         .collect();
-    #[cfg(windows)]
-    {
-        parts.into_iter().next()
-    }
-    #[cfg(not(windows))]
-    {
-        let at = |i: usize| parts.get(i).map(String::as_str);
-        let depth = match (at(1), at(2)) {
-            (Some("mnt" | "volumes"), _) => 3,
-            (Some("media"), _) => 4,
-            (Some("run"), Some("media")) => 5,
-            _ => 1,
-        };
-        Some(parts.into_iter().take(depth).collect::<Vec<_>>().join("/"))
-    }
+    parts.into_iter().next()
 }
 
 /// What looking at other downloads' files cost once, kept for a batch of checks: a start of
@@ -257,14 +230,7 @@ pub fn conflicts_cached(
         if canonical {
             return cache.map_or_else(|| key(path), |c| c.look(path).0);
         }
-        #[cfg(any(windows, target_os = "macos"))]
-        {
-            PathBuf::from(path.to_string_lossy().to_lowercase())
-        }
-        #[cfg(not(any(windows, target_os = "macos")))]
-        {
-            path.clone()
-        }
+        PathBuf::from(path.to_string_lossy().to_lowercase())
     };
     // Looking at a claim means opening it: leave alone those on another drive than any of the
     // paths asked about, so a sleeping USB stick or a network share is not woken for nothing.
@@ -1371,19 +1337,6 @@ mod tests {
         }
     }
 
-    #[cfg(not(windows))]
-    #[test]
-    fn direct_a_mount_is_told_from_the_main_disk_without_opening_anything() {
-        let on = |p: &str| root_of(Path::new(p));
-        assert_eq!(on("/home/a/Downloads/x"), on("/home/b/y"));
-        assert_ne!(on("/mnt/usb/x"), on("/home/a/x"));
-        assert_ne!(on("/mnt/usb/x"), on("/mnt/nas/x"));
-        assert_eq!(on("/mnt/usb/a/x"), on("/mnt/usb/b/y"));
-        assert_ne!(on("/media/me/disk1/x"), on("/media/me/disk2/x"));
-        assert_ne!(on("/run/media/me/disk1/x"), on("/home/me/x"));
-        assert_ne!(on("/Volumes/Backup/x"), on("/Users/me/x"));
-    }
-
     #[test]
     fn direct_a_move_to_another_drive_is_recorded_so_mdms_own_file_is_not_a_stranger() {
         let tmp = tempfile::tempdir().unwrap();
@@ -1563,7 +1516,6 @@ mod tests {
             conflicts(&candidates, &claimed_paths, true),
             candidates[..2]
         );
-        #[cfg(windows)]
         assert_eq!(
             conflicts(&[tmp.path().join("readme.TXT")], &claimed_paths, false).len(),
             1
@@ -2041,23 +1993,6 @@ mod tests {
         assert_eq!(own.verified(tmp.path(), &root, &root).unwrap().len(), 999);
     }
 
-    /// A pipe at a claimed path must not be opened (it would wait for a writer for ever, and
-    /// the torrent would stay busy until MDM restarted); a folder MDM made has an identity.
-    #[cfg(unix)]
-    #[test]
-    fn direct_a_pipe_at_a_path_is_not_opened_and_a_folder_has_an_identity() {
-        let tmp = tempfile::tempdir().unwrap();
-        let fifo = tmp.path().join("pipe");
-        let made = std::process::Command::new("mkfifo").arg(&fifo).status();
-        if made.is_ok_and(|s| s.success()) {
-            assert!(identity_at(&fifo).is_err());
-            // Nor does removing by identity wait on it or follow it.
-            assert!(remove_owned_torrent_file(&fifo, [0; 5]).is_err());
-        }
-        assert!(identity_at(tmp.path()).is_ok());
-        assert!(identity_at(&tmp.path().join("missing")).is_err());
-    }
-
     /// Deleting a torrent while a program still has its files open (the engine on its way out,
     /// an antivirus scanning files just made) must remove them, as it always did: on Windows
     /// the delete went through a handle that refused to share, and about one file in twenty of
@@ -2085,9 +2020,6 @@ mod tests {
 
     /// A folder link (a junction on Windows) from `link` to `target`.
     fn link_dir(target: &Path, link: &Path) {
-        #[cfg(unix)]
-        std::os::unix::fs::symlink(target, link).unwrap();
-        #[cfg(windows)]
         {
             let made = std::process::Command::new("cmd")
                 .args(["/C", "mklink", "/J"])
@@ -2122,24 +2054,6 @@ mod tests {
         std::fs::create_dir_all(&plain).unwrap();
         let expected = expected_path(&mut homes, &plain.join("g.bin"));
         assert!(open_inside(&plain.join("g.bin"), true, &expected).is_ok());
-    }
-
-    /// A link as the file's own name is never opened through, whether it is there already or
-    /// appears between the check and the open.
-    #[cfg(unix)]
-    #[test]
-    fn direct_a_link_at_the_file_name_is_not_followed() {
-        let tmp = tempfile::tempdir().unwrap();
-        let root = tmp.path().join("Set");
-        std::fs::create_dir_all(&root).unwrap();
-        let elsewhere = tmp.path().join("elsewhere.txt");
-        std::fs::write(&elsewhere, b"mine").unwrap();
-        std::os::unix::fs::symlink(&elsewhere, root.join("f.bin")).unwrap();
-        let mut homes = HashMap::new();
-        let expected = expected_path(&mut homes, &root.join("f.bin"));
-        assert!(open_inside(&root.join("f.bin"), false, &expected).is_err());
-        assert!(open_inside(&root.join("f.bin"), true, &expected).is_err());
-        assert_eq!(std::fs::read(&elsewhere).unwrap(), b"mine");
     }
 
     /// Save to is itself a link to another place (a junction to another drive, a symlinked
@@ -2177,7 +2091,6 @@ mod tests {
         let own = owner(&["Sub/a.bin", "Sub/b.bin"]);
         own.initialize(tmp.path(), &odd, &odd, &[]).unwrap();
         assert_eq!(own.prepare(tmp.path(), &odd, &odd).unwrap().len(), 2);
-        #[cfg(any(windows, target_os = "macos"))]
         {
             let upper = PathBuf::from(root.to_string_lossy().to_uppercase());
             let own = owner(&["Sub/c.bin", "Sub/d.bin"]);

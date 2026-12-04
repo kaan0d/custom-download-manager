@@ -165,17 +165,11 @@ pub fn monitor_main(m: MonitorArgs) -> eframe::Result {
 }
 
 fn alive(pid: u32) -> bool {
-    #[cfg(windows)]
-    return crate::win32::process_alive(pid);
-    #[cfg(unix)]
-    return crate::unix::process_alive(pid);
+    crate::win32::process_alive(pid)
 }
 
 fn end(pid: u32) -> bool {
-    #[cfg(windows)]
-    return crate::win32::end_process(pid);
-    #[cfg(unix)]
-    return crate::unix::end_process(pid);
+    crate::win32::end_process(pid)
 }
 
 struct Job {
@@ -212,7 +206,6 @@ struct ReportWindow {
     caption_set: bool,
     /// DWM gave the caption its light or dark (once: asked every second, it caught the window's
     /// thread in a stalled system, #633).
-    #[cfg(windows)]
     caption_dwm: bool,
     /// Brought inside the screen once it exists (scale::fit_window, #262).
     fitted: bool,
@@ -232,7 +225,6 @@ impl ReportWindow {
             told: None,
             icon: None,
             caption_set: false,
-            #[cfg(windows)]
             caption_dwm: false,
             fitted: false,
         }
@@ -430,7 +422,6 @@ impl eframe::App for ReportWindow {
             crate::scale::fit_window(ui.ctx(), egui::vec2(120.0, 120.0), Some(layout));
         }
         // And through DWM, as the main window's, once the window is there.
-        #[cfg(windows)]
         if !self.caption_dwm {
             self.caption_dwm = crate::win32::caption_dark(
                 crate::i18n::t("Custom Download Manager crash report"),

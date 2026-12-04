@@ -14,7 +14,6 @@
 
 // The watcher asks Windows' shell; elsewhere only the answers' meaning is used (macOS asks the
 // menu bar on the window's thread, which AppKit wants; Linux asks whether a tray host runs).
-#![cfg_attr(not(windows), allow(dead_code))]
 
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, TryLockError};
 use std::time::{Duration, Instant};

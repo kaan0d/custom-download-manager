@@ -51,11 +51,6 @@
 //!   and macOS write one for a browser without it, as `--register` does.
 //! - Neither registers a copy in a temporary folder (an archive run without extracting it first,
 //!   whose tool deletes the folder afterwards), nor a portable one.
-//! - `misterdownloadmanager-nmhost --safari` (macOS): the same host for Safari, started by the
-//!   app's Safari extension (tools/safari), which passes each message on; nothing to register.
-//! - `misterdownloadmanager-nmhost --package-manifests <root>` (Linux, the .deb and .rpm build):
-//!   writes the system-wide manifests under `<root>`, naming the packaged helper
-//!   (`/usr/bin/misterdownloadmanager-nmhost`). Nothing else.
 
 use std::io::{self, Read, Write};
 use std::path::PathBuf;
@@ -63,11 +58,9 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-#[cfg(windows)]
 mod win32;
 
 use mdm_ipc::browsers::HOST_NAME;
-#[cfg(windows)]
 use mdm_ipc::browsers::{
     Family, Holder, HostEntries, RegView, Repair, WINDOWS_HOST_KEYS, test_registry,
 };
@@ -78,7 +71,6 @@ use mdm_ipc::extension::{FIREFOX_ID, STORE_ID, chromium_ids, store_id};
 /// 32-bit view on 64-bit Windows, hence /reg:32 (HKCU has one view). Helium reads it too, but
 /// asks Google's address without the browser's version, and Google answers "no update": nothing
 /// is offered there (#685), the app's window opens the store's page in Helium instead.
-#[cfg(windows)]
 const CHROME_EXTERNAL_KEY: &str = r"Software\Google\Chrome\Extensions";
 
 /// A message from the extension.
@@ -771,7 +763,6 @@ fn quality_menu(
     // The choice brings its download's progress window up: the app may bring it to the front
     // (Windows only, as in `deliver`: Linux and macOS have no foreground lock for a host to
     // lift). A look-up and the questions about it open nothing.
-    #[cfg(windows)]
     if ask == MenuAsk::Pick
         && let Some(pid) = mdm_ipc::app_pid()
     {
@@ -943,7 +934,6 @@ fn recent_act(act: &mdm_ipc::RecentAct, browser: &str) -> Reply {
             format!("unknown action {:?}", clean(&act.act, 32)),
         );
     }
-    #[cfg(windows)]
     if matches!(act.act.as_str(), "open" | "folder" | "share" | "redownload")
         && let Some(pid) = mdm_ipc::app_pid()
     {
@@ -1155,23 +1145,9 @@ enum Undelivered {
 /// slow disk or an antivirus scan can take a while); the browser's download waits meanwhile.
 const START_WAIT: Duration = Duration::from_secs(20);
 
-/// Started by Safari's app extension (`--safari`): inside its sandbox, which a program started from
-/// here would inherit, so the app is started through LaunchServices (`open`) instead.
-static SAFARI: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-/// The app this helper belongs to, when it is the copy inside Safari's extension
-/// (`X.app/Contents/PlugIns/Y.appex/Contents/MacOS/this`): its bundle.
-fn bundle_of(exe: &std::path::Path) -> Option<PathBuf> {
-    exe.ancestors()
-        .find(|p| p.extension().is_some_and(|e| e == "app"))
-        .map(PathBuf::from)
-}
-
 /// Hand `cmd` to Custom Download Manager, starting it only if none is running.
 fn deliver(cmd: &mdm_ipc::Command) -> Result<(), Undelivered> {
-    // Whatever it asks may open a window: the app may bring it to the front (Windows only: Linux
-    // and macOS have no foreground lock for a host to lift).
-    #[cfg(windows)]
+    // Whatever it asks may open a window: the app may bring it to the front.
     if let Some(pid) = mdm_ipc::app_pid() {
         win32::allow_foreground(pid);
     }
@@ -1181,36 +1157,9 @@ fn deliver(cmd: &mdm_ipc::Command) -> Result<(), Undelivered> {
         Err(mdm_ipc::SendError::NotRunning(_)) => {}
     }
     let dir = exe_dir().map_err(Undelivered::NotRunning)?;
-    // Beside the app, or (an AppImage's host, copied out of its mount: unix.rs) the path
-    // written next to this copy.
-    let app = match std::fs::read_to_string(dir.join("app-path")) {
-        Ok(path) if !path.trim().is_empty() => PathBuf::from(path.trim()),
-        _ => dir.join(if cfg!(windows) {
-            "misterdownloadmanager.exe"
-        } else {
-            "misterdownloadmanager"
-        }),
-    };
-    let safari = SAFARI.load(std::sync::atomic::Ordering::Relaxed);
-    let mut child = if safari {
-        let exe = this_program().map_err(Undelivered::NotRunning)?;
-        let bundle = bundle_of(&exe)
-            .ok_or_else(|| Undelivered::NotRunning(format!("{} is in no app", exe.display())))?;
-        // -g: the app opens behind Safari, as it does for the other browsers.
-        std::process::Command::new("/usr/bin/open")
-            .arg("-g")
-            .arg(&bundle)
-            .arg("--args")
-            .arg(mdm_ipc::FROM_HOST)
-            .spawn()
-            .map_err(|e| {
-                Undelivered::NotRunning(format!("cannot start {}: {e}", bundle.display()))
-            })?
-    } else {
-        start_detached(&app)
-            .map_err(|e| Undelivered::NotRunning(format!("cannot start {}: {e}", app.display())))?
-    };
-    #[cfg(windows)]
+    let app = dir.join("misterdownloadmanager.exe");
+    let mut child = start_detached(&app)
+        .map_err(|e| Undelivered::NotRunning(format!("cannot start {}: {e}", app.display())))?;
     win32::allow_foreground(child.id());
     let started = std::time::Instant::now();
     while started.elapsed() < START_WAIT {
@@ -1221,11 +1170,7 @@ fn deliver(cmd: &mdm_ipc::Command) -> Result<(), Undelivered> {
             Err(mdm_ipc::SendError::NotRunning(_)) => {}
         }
         // It quit (another copy took over, or it failed to start): that one may answer still.
-        // (`open` returns at once, the app being another process.)
-        if !safari
-            && child.try_wait().is_ok_and(|s| s.is_some())
-            && started.elapsed() > START_WAIT / 4
-        {
+        if child.try_wait().is_ok_and(|s| s.is_some()) && started.elapsed() > START_WAIT / 4 {
             break;
         }
     }
@@ -1246,7 +1191,6 @@ fn start_detached(app: &std::path::Path) -> io::Result<std::process::Child> {
     cmd.stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
-    #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         const DETACHED_PROCESS: u32 = 0x0000_0008;
@@ -1261,11 +1205,6 @@ fn start_detached(app: &std::path::Path) -> io::Result<std::process::Child> {
             return Ok(child);
         }
         cmd.creation_flags(flags);
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        cmd.process_group(0);
     }
     cmd.spawn()
 }
@@ -1396,7 +1335,6 @@ fn our_caller(args: &[String]) -> bool {
 
 /// Windows: the manifest beside this exe that a browser of `family` reads, written when it isn't
 /// already what it should be (an installation for everyone can't write there, and needn't).
-#[cfg(windows)]
 fn own_manifest(family: Family) -> Result<PathBuf, String> {
     let program = this_program()?;
     let (name, value) = match family {
@@ -1419,7 +1357,6 @@ fn own_manifest(family: Family) -> Result<PathBuf, String> {
 /// Windows: a registry entry's path as reg.exe takes it (`HKCU\…`, `HKLM\…`) in `view`, and the
 /// switch that picks the computer's 32-bit view (#1688; the 64-bit one is reg.exe's own). In a
 /// test registry (`mdm_ipc::browsers::test_registry`), that test's keys under HKCU instead.
-#[cfg(windows)]
 fn reg_path(view: RegView, key: &str) -> (String, Option<&'static str>) {
     let place = mdm_ipc::browsers::reg_place(view, key, test_registry().as_deref());
     let root = if place.machine { "HKLM" } else { "HKCU" };
@@ -1428,7 +1365,6 @@ fn reg_path(view: RegView, key: &str) -> (String, Option<&'static str>) {
 }
 
 /// Windows: what `view`'s entry under `key` (`<key>\HOST_NAME`) says, when there is one.
-#[cfg(windows)]
 fn reg_value(view: RegView, key: &str) -> Option<String> {
     let entry = format!(r"{key}\{HOST_NAME}");
     win32::reg_string(&mdm_ipc::browsers::reg_place(
@@ -1440,7 +1376,6 @@ fn reg_value(view: RegView, key: &str) -> Option<String> {
 
 /// Windows: reg.exe's `args` (its command first) with `path` after the command, and its view's
 /// switch last.
-#[cfg(windows)]
 fn reg_at(args: &[&str], (path, switch): &(String, Option<&'static str>)) -> Result<(), String> {
     let mut all = vec![args[0], path.as_str()];
     all.extend_from_slice(&args[1..]);
@@ -1449,7 +1384,6 @@ fn reg_at(args: &[&str], (path, switch): &(String, Option<&'static str>)) -> Res
 }
 
 /// Windows: point `view`'s (HKCU, or HKLM's) entry under `key` at `manifest`.
-#[cfg(windows)]
 fn reg_point(view: RegView, key: &str, manifest: &std::path::Path) -> Result<(), String> {
     reg_at(
         &[
@@ -1469,7 +1403,6 @@ fn reg_point(view: RegView, key: &str, manifest: &std::path::Path) -> Result<(),
 /// before its 64-bit one, so an entry there naming another manifest (an older copy's, or a
 /// 32-bit program's) would be read instead of the one just written. It is removed; only MDM's
 /// own host name is ever touched.
-#[cfg(windows)]
 fn clear_32_bit(key: &str, manifest: &std::path::Path) -> Result<(), String> {
     let Some(value) = reg_value(RegView::Machine32, key) else {
         return Ok(());
@@ -1489,7 +1422,6 @@ fn clear_32_bit(key: &str, manifest: &std::path::Path) -> Result<(), String> {
 
 /// Windows: the manifests beside this exe, and the registry entries naming them, per user
 /// (HKCU) or for everyone (HKLM, where a 32-bit entry that would be read first is cleared).
-#[cfg(windows)]
 fn register(all_users: bool) -> Result<(), String> {
     portable_refused()?;
     temporary_refused()?;
@@ -1540,7 +1472,6 @@ fn register(all_users: bool) -> Result<(), String> {
 /// this copy, for this user. One that works is left alone, whichever copy it names, and none is
 /// added where there was none (`mdm_ipc::browsers::windows_repair`). The computer's entry is the
 /// one the browsers read: its 32-bit view's first (#1688).
-#[cfg(windows)]
 fn repair() -> Result<(), String> {
     portable_refused()?;
     temporary_refused()?;
@@ -1583,7 +1514,6 @@ fn repair() -> Result<(), String> {
     Ok(())
 }
 
-#[cfg(windows)]
 fn unregister(all_users: bool) -> Result<(), String> {
     let view = if all_users {
         RegView::Machine64
@@ -1619,7 +1549,6 @@ fn unregister(all_users: bool) -> Result<(), String> {
     Ok(())
 }
 
-#[cfg(windows)]
 fn reg(args: &[&str]) -> Result<(), String> {
     let out = std::process::Command::new("reg")
         .args(args)
@@ -1632,203 +1561,6 @@ fn reg(args: &[&str]) -> Result<(), String> {
     }
 }
 
-/// Linux and macOS: the folders the browsers there read host manifests from, for one user (in
-/// the home folder) or for everyone, each with whether it is Firefox's (`mdm_ipc::browsers`).
-/// With `host`, a user's folder is left out for a browser that reads a manifest for everyone
-/// naming it (the package's, #266).
-#[cfg(not(windows))]
-fn host_dirs(all_users: bool, host: Option<&std::path::Path>) -> Vec<(PathBuf, bool)> {
-    let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
-    let config = std::env::var_os("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .unwrap_or_else(|| home.join(".config"));
-    mdm_ipc::browsers::host_dirs(&home, &config, cfg!(target_os = "macos"), all_users, host)
-        .into_iter()
-        .map(|(d, f)| (d, f == mdm_ipc::browsers::Family::Gecko))
-        .collect()
-}
-
-/// Linux and macOS: the folders the browsers there read external extensions from (an
-/// `<id>.json` naming the store's update service makes the browser offer that extension at its
-/// next start), for those that are there, each with the service's address as that browser names
-/// it (`mdm_ipc::browsers::external_dirs`: Chrome's, and Helium's own, #685). Linux Chrome reads
-/// only the system's, so a per-user registration there leaves Chrome to the app's own offer
-/// (extension.rs).
-#[cfg(not(windows))]
-fn external_dirs(all_users: bool) -> Vec<(PathBuf, &'static str)> {
-    let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
-    let config = std::env::var_os("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .unwrap_or_else(|| home.join(".config"));
-    mdm_ipc::browsers::external_dirs(&home, &config, cfg!(target_os = "macos"), all_users)
-}
-
-/// Linux: this program runs from inside an AppImage's mount (`APPDIR`), which is gone once the
-/// AppImage quits: a manifest naming it would name a program that no longer exists (#253). The
-/// app registers a copy outside it instead (unix.rs).
-#[cfg(not(windows))]
-fn mount_refused() -> Result<(), String> {
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    match std::env::var_os("APPDIR").map(PathBuf::from) {
-        Some(mount) if !mount.as_os_str().is_empty() && exe.starts_with(&mount) => Err(format!(
-            "{} is inside the AppImage's mount, which is gone once it quits: register a copy \
-             outside it",
-            exe.display()
-        )),
-        _ => Ok(()),
-    }
-}
-
-#[cfg(not(windows))]
-fn register(all_users: bool) -> Result<(), String> {
-    register_as(all_users, false)
-}
-
-/// Linux and macOS, at the app's start (#818): `--register` for this user, but a manifest that
-/// works naming another copy of MDM is left alone (two copies are both legitimate; neither takes
-/// the other's at each start). A browser without one, or with one that leads nowhere (a copy
-/// moved or deleted, run from a temporary folder, an AppImage gone), gets this program's.
-#[cfg(not(windows))]
-fn repair() -> Result<(), String> {
-    register_as(false, true)
-}
-
-/// `--register` (`at_start`: `--repair`).
-#[cfg(not(windows))]
-fn register_as(all_users: bool, at_start: bool) -> Result<(), String> {
-    portable_refused()?;
-    mount_refused()?;
-    temporary_refused()?;
-    let program = this_program()?;
-    let (chromium, firefox) = (chromium_manifest(&program), firefox_manifest(&program));
-    let dirs = host_dirs(all_users, Some(&program));
-    // At a start, a manifest that works naming another copy stays.
-    let keeps = |manifest: &std::path::Path| {
-        at_start
-            && manifest.is_file()
-            && !mdm_ipc::browsers::takes_over(
-                Some(&mdm_ipc::browsers::Holder::of(manifest)),
-                &program,
-            )
-    };
-    // A browser that reads the package's manifest for everyone, naming this program, needs none
-    // in the home folder: one written there before is taken away, so uninstalling the package
-    // leaves nothing behind (#266). The browser reads a user's manifest first, so one naming
-    // another program (an earlier MDM, an AppImage's copy) would win over the package's: Set it
-    // up takes it away too (at a start, one that works stays, #818).
-    let mut covered = 0;
-    if !all_users {
-        for (dir, _) in host_dirs(false, None) {
-            if dirs.iter().any(|(d, _)| *d == dir) {
-                continue;
-            }
-            covered += 1;
-            let manifest = dir.join(format!("{HOST_NAME}.json"));
-            if keeps(&manifest) {
-                println!("kept {} (another copy's, which works)", manifest.display());
-            } else if std::fs::remove_file(&manifest).is_ok() {
-                println!(
-                    "removed {} (the browser reads the one for everyone)",
-                    manifest.display()
-                );
-            }
-        }
-    }
-    if covered > 0 {
-        println!(
-            "registered {HOST_NAME} for everyone by the package: {covered} of this user's \
-             browser folders need nothing"
-        );
-    }
-    // One browser's folder that can't be written doesn't keep the others from theirs.
-    let mut failed = Vec::new();
-    for (dir, is_firefox) in &dirs {
-        let manifest = if *is_firefox { &firefox } else { &chromium };
-        let file = dir.join(format!("{HOST_NAME}.json"));
-        if keeps(&file) {
-            println!("kept {} (another copy's, which works)", file.display());
-            continue;
-        }
-        let written = std::fs::create_dir_all(dir)
-            .map_err(|e| format!("{}: {e}", dir.display()))
-            .and_then(|()| write_json(&dir.join(format!("{HOST_NAME}.json")), manifest));
-        match written {
-            Ok(()) => println!("registered {HOST_NAME} in {}", dir.display()),
-            Err(e) => failed.push(e),
-        }
-    }
-    if dirs.is_empty() && covered == 0 {
-        println!("registered {HOST_NAME} for no browser: none found");
-    }
-    if !failed.is_empty() {
-        return Err(failed.join("; "));
-    }
-    // Linux, the .deb's or .rpm's helper for one user: no offer in the home folder, which the
-    // package manager couldn't take away with the package (#266); the app's window offers it.
-    #[cfg(target_os = "linux")]
-    let offer = all_users || program != std::path::Path::new(PACKAGED_HOST);
-    #[cfg(not(target_os = "linux"))]
-    let offer = true;
-    if let Some(id) = store_id().filter(|_| offer) {
-        for (dir, update_url) in external_dirs(all_users) {
-            std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-            write_json(
-                &dir.join(format!("{id}.json")),
-                &serde_json::json!({ "external_update_url": update_url }),
-            )?;
-            println!("offered the extension in {}", dir.display());
-        }
-    }
-    Ok(())
-}
-
-#[cfg(not(windows))]
-fn unregister(all_users: bool) -> Result<(), String> {
-    for (dir, _) in host_dirs(all_users, None) {
-        let _ = std::fs::remove_file(dir.join(format!("{HOST_NAME}.json")));
-    }
-    for (dir, _) in external_dirs(all_users) {
-        let _ = std::fs::remove_file(dir.join(format!("{STORE_ID}.json")));
-    }
-    println!("unregistered {HOST_NAME}");
-    Ok(())
-}
-
-/// Linux: where the .deb and .rpm install this program, which their manifests name.
-#[cfg(target_os = "linux")]
-const PACKAGED_HOST: &str = "/usr/bin/misterdownloadmanager-nmhost";
-
-/// Linux (the .deb and .rpm build, tools/installer/build-linux.sh): the manifests for everyone,
-/// in each folder the browsers read them from (`mdm_ipc::browsers::LINUX_SYSTEM_HOST_DIRS`),
-/// under `root`, naming the packaged helper. The package owns them, so the package manager
-/// removes them with it (#266).
-#[cfg(target_os = "linux")]
-fn package_manifests(root: Option<&str>) -> Result<(), String> {
-    let root = std::path::Path::new(root.ok_or("--package-manifests needs a folder")?);
-    let program = std::path::Path::new(PACKAGED_HOST);
-    for (dir, family) in mdm_ipc::browsers::LINUX_SYSTEM_HOST_DIRS {
-        let dir = root.join(dir.trim_start_matches('/'));
-        std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-        let manifest = match family {
-            mdm_ipc::browsers::Family::Chromium => chromium_manifest(program),
-            mdm_ipc::browsers::Family::Gecko => firefox_manifest(program),
-        };
-        let path = dir.join(format!("{HOST_NAME}.json"));
-        write_json(&path, &manifest)?;
-        println!("{}", path.display());
-    }
-    Ok(())
-}
-
-/// The system-wide manifests are packaged for Linux only (macOS's and Windows' installers
-/// register with `--register --all-users`).
-#[cfg(not(target_os = "linux"))]
-fn package_manifests(_: Option<&str>) -> Result<(), String> {
-    Err("--package-manifests: the .deb and .rpm are Linux's".into())
-}
-
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let all_users = args.iter().any(|a| a == "--all-users");
@@ -1836,13 +1568,6 @@ fn main() {
         "--register" => register(all_users),
         "--unregister" => unregister(all_users),
         "--repair" => repair(),
-        "--package-manifests" => package_manifests(args.get(1).map(String::as_str)),
-        // Safari's extension has no host manifest: its app extension (tools/safari) starts this
-        // program from inside the app, which is the only caller there is.
-        "--safari" => {
-            SAFARI.store(true, std::sync::atomic::Ordering::Relaxed);
-            serve().map_err(|e| e.to_string())
-        }
         // Browsers start the host naming the caller: serve only our own extension (the
         // manifests' allowed_origins / allowed_extensions say the same; this is a second check).
         _ if our_caller(&args) => serve().map_err(|e| e.to_string()),
@@ -1966,19 +1691,6 @@ mod tests {
         );
         let m: Message = serde_json::from_str(r#"{"recent": {"limit": 5}}"#).unwrap();
         assert_eq!(m.recent.unwrap().limit, 5);
-    }
-
-    /// Safari's copy of the helper, inside the app's extension, finds the app it opens.
-    #[test]
-    fn safari_helper_finds_its_app() {
-        let exe = std::path::Path::new(
-            "/Applications/Custom Download Manager.app/Contents/PlugIns/Custom Download Manager.appex/Contents/MacOS/misterdownloadmanager-nmhost",
-        );
-        assert_eq!(
-            bundle_of(exe),
-            Some(PathBuf::from("/Applications/Custom Download Manager.app"))
-        );
-        assert_eq!(bundle_of(std::path::Path::new("/usr/bin/nmhost")), None);
     }
 
     /// The Chrome Web Store's copy and the app folder's (unpacked) both connect, and both are

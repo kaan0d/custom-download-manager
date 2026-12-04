@@ -14,8 +14,6 @@
 //! It opens windows, which needs OpenGL or Direct3D, so it runs on request:
 //! `cargo test -p mdm-app --test disk_beside_window -- --ignored`.
 
-#![cfg(windows)]
-
 use std::path::Path;
 use std::process::{Child, Command};
 use std::time::{Duration, Instant};

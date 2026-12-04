@@ -719,24 +719,10 @@ impl Limits {
     /// paths are off, Python's (yt-dlp's) and Explorer's limit, and names of 255. Linux: 4095
     /// bytes a path (`PATH_MAX` without its NUL) and 255 a name; macOS: 1023 and 255.
     pub fn here() -> Limits {
-        if cfg!(windows) {
-            Limits {
-                path: if long_paths() { LONG_PATH } else { 259 },
-                name: 255,
-                bytes: false,
-            }
-        } else if cfg!(target_os = "macos") {
-            Limits {
-                path: 1023,
-                name: 255,
-                bytes: true,
-            }
-        } else {
-            Limits {
-                path: 4095,
-                name: 255,
-                bytes: true,
-            }
+        Limits {
+            path: if long_paths() { LONG_PATH } else { 259 },
+            name: 255,
+            bytes: false,
         }
     }
 
@@ -1428,7 +1414,6 @@ mod tests {
         assert!(path_fits(&named) && named.extension().is_some_and(|e| e == "zip"));
     }
 
-    #[cfg(windows)]
     #[test]
     fn a_folder_too_deep_for_any_name_is_refused() {
         let deeper = PathBuf::from(format!(r"C:\{}", "d".repeat(240)));

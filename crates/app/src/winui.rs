@@ -2748,9 +2748,7 @@ fn overflows(ui: &Ui, value: &str, masked: bool, width: f32) -> bool {
 fn without_alt_text<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
     // Not on macOS: Option (its Alt) is how its keyboards type letters (Option+S is "ß",
     // Option+E an accent), which a box there takes as Mac boxes do.
-    let held: Vec<egui::Event> = if cfg!(target_os = "macos") {
-        Vec::new()
-    } else {
+    let held: Vec<egui::Event> = {
         ui.input_mut(|i| {
             // A text comes right after the key that typed it, which says what was held.
             let mut with_alt = false;
@@ -4636,7 +4634,7 @@ fn alt_in(i: &egui::InputState) -> bool {
 /// letters are underlined from now on in every look (Windows' rule; the main window's menu bar
 /// does the same for its Alt). Not on macOS, whose apps have no access keys.
 fn cues_on_alt(ui: &Ui) {
-    if !cfg!(target_os = "macos") && ui.input(alt_in) {
+    if !false && ui.input(alt_in) {
         crate::chrome::show_cues(ui.ctx());
     }
 }
@@ -4648,9 +4646,6 @@ fn cues_on_alt(ui: &Ui) {
 /// app.rs), and Option, its Alt, types letters (Option+C is "ç"), which the focused box takes
 /// (`without_alt_text`): the same keys must not also press a button.
 pub fn mnemonic_pressed(ui: &Ui, letter: char) -> bool {
-    if cfg!(target_os = "macos") {
-        return false;
-    }
     let upper: String = letter.to_uppercase().collect();
     if let Some(key) = egui::Key::from_name(&upper)
         && ui.input_mut(|i| i.consume_key(egui::Modifiers::ALT, key))
@@ -5908,10 +5903,7 @@ pub fn opener_click(ui: &Ui, mut resp: Response) -> Response {
 /// `page` rows, a trackpad its own travel. A Ctrl wheel (zoom) or a Shift wheel (sideways)
 /// isn't counted.
 pub fn wheel_rows(ui: &Ui, row_h: f32, page: f32) -> f32 {
-    #[cfg(windows)]
     let lines = crate::win32::wheel_lines();
-    #[cfg(unix)]
-    let lines = crate::unix::wheel_lines();
     let notch = lines.unwrap_or(page);
     let rows = ui.input(|i| {
         i.events
@@ -5994,7 +5986,6 @@ pub fn save_dialog(title: &str, dir: &std::path::Path, name: &str) -> rfd::FileD
     // without one), then All files. Not on macOS: there the types are the only extensions a
     // name may end with (another one typed gets the download's added after it), and its Save
     // panel shows no type list; `saved_name` adds a missing extension there the same way.
-    #[cfg(not(target_os = "macos"))]
     {
         if let Some(ext) = std::path::Path::new(name)
             .extension()
@@ -7059,7 +7050,6 @@ pub fn icon_button_light(ui: &mut Ui, rc: Rect, id: &str, enabled: bool, tip: &s
 /// The flat icon button with our "to the notification area" glyph, drawn in the text ink: hides
 /// a window to the tray (#63) where the system draws the title bar (Linux, macOS). `tip` is
 /// English, translated here.
-#[cfg_attr(windows, allow(dead_code))]
 pub fn to_tray_button(ui: &mut Ui, rc: Rect, id: &str, tip: &str) -> Response {
     let resp = icon_button_light(ui, rc, id, true, tip);
     to_tray_glyph(
@@ -7120,7 +7110,6 @@ fn to_tray_glyph_sized(p: &Painter, c: Pos2, ink: Stroke, rtl: bool, size: f32) 
 /// system's decorations, whose title bars take no buttons of ours (and Wayland places them
 /// itself), so the hide button sits in the tab row there.
 pub mod caption {
-    #![cfg_attr(not(windows), allow(dead_code))]
     use super::*;
 
     crate::theme::themed! {
@@ -7513,7 +7502,7 @@ pub mod caption {
     /// accessibility tree there; only our own button (Hide) is exposed. Brave and VS Code have no
     /// such TitleBar only because Chromium's own provider replaces the window's; AccessKit's
     /// doesn't, and the system menu, Alt+Space and taskbar minimize need the styles kept.
-    const SYSTEM_SPEAKS: bool = cfg!(windows);
+    const SYSTEM_SPEAKS: bool = true;
 
     thread_local! {
         /// The next title bar's Maximize as the window's frame sees it (hot, pressed): where the
@@ -7786,7 +7775,6 @@ pub mod caption {
         pub icon: Rect,
         /// The colour along the bar's top edge (the sizing frame above the main window's bar
         /// takes it: win32::caption_colour). Only Windows draws title bars (elsewhere unread).
-        #[cfg_attr(not(windows), allow(dead_code))]
         pub top: Color32,
     }
 
@@ -9344,13 +9332,10 @@ example.org"; // values typed in, not texts to translate
         b.typed(egui::Key::S, "s", egui::Modifiers::ALT);
         // macOS: Option+letter types a letter (Option+S is "ß"), which its boxes take, and
         // presses nothing (no access keys there).
-        #[cfg(not(target_os = "macos"))]
         {
             assert_eq!(b.access, Some(('s', 1)));
             assert_eq!(b.value, text, "nothing typed");
         }
-        #[cfg(target_os = "macos")]
-        assert_eq!(b.access, Some(('s', 0)));
     }
 
     /// A dialog's "&Close" button ([`button_light`]) drawn pass after pass, one pass per entry
@@ -9409,7 +9394,7 @@ example.org"; // values typed in, not texts to translate
         let (alt, none) = (Modifiers::ALT, Modifiers::NONE);
         let ctrl_alt = Modifiers {
             ctrl: true,
-            command: !cfg!(target_os = "macos"),
+            command: !false,
             ..Modifiers::ALT
         };
         // As X11 sends them (GNOME on Xorg, logged): Alt's key and the modifiers in one pass,
@@ -9451,7 +9436,7 @@ example.org"; // values typed in, not texts to translate
             key(Key::AltLeft, false, alt),
             egui::Event::ModifiersChanged(none),
         ]];
-        let mac = cfg!(target_os = "macos");
+        let mac = false;
         assert_eq!(close_by_keys(ButtonKind::Normal, x11), (!mac, !mac), "X11");
         assert_eq!(
             close_by_keys(ButtonKind::Normal, one_pass.clone()),
@@ -9507,7 +9492,7 @@ example.org"; // values typed in, not texts to translate
         ]];
         // "&لصق" (Paste): ل is its access letter.
         let label = "&\u{644}\u{635}\u{642}";
-        let mac = cfg!(target_os = "macos");
+        let mac = false;
         assert_eq!(button_by_keys(label, ButtonKind::Normal, x11).0, !mac);
         assert!(
             !button_by_keys(label, ButtonKind::Normal, typed).0,

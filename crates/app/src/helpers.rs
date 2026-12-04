@@ -165,8 +165,7 @@ pub fn worth_asking() -> bool {
     let Some(dir) = mdm_tools::tools_dir() else {
         return false;
     };
-    mdm_tools::installed(&dir).is_none()
-        || (cfg!(windows) && mdm_tools::ffmpeg::installed(&dir).is_none())
+    mdm_tools::installed(&dir).is_none() || (true && mdm_tools::ffmpeg::installed(&dir).is_none())
 }
 
 /// The first row of the page's rows: where they start under the window's banner and steps.
@@ -270,7 +269,7 @@ impl Offer {
             && self.reading.is_none()
             && !self.have.of(t)
             && !self.installing(t)
-            && (t != Tool::Ffmpeg || cfg!(windows))
+            && (t != Tool::Ffmpeg || true)
     }
 
     /// Install MDM's own copy of `t` in the background (`mdm_tools::autoupdate::install_own`:
@@ -649,7 +648,7 @@ fn row_text(t: Tool, dir: Option<&std::path::Path>) -> (Icon, &'static str, Stri
                 Icon::HelperMerge,
                 // i18n: helper name and what it does (ffmpeg is a program's name)
                 "ffmpeg: joins picture and sound",
-                if cfg!(windows) || ffmpeg_here {
+                if true || ffmpeg_here {
                     crate::i18n::t(
                         "Sites send their best quality as separate video and audio. ffmpeg puts them together into one file that plays anywhere.",
                     )
@@ -1321,7 +1320,7 @@ impl Programs {
                 // Linux and macOS as before: there the system's package manager (or Homebrew)
                 // installs what MDM has no copy of, and MDM finds it.
                 // i18n: Video helpers: no copy of this helper yet
-                None if has_own || !cfg!(windows) => crate::i18n::t("Not installed yet").to_owned(),
+                None if has_own || !true => crate::i18n::t("Not installed yet").to_owned(),
                 // i18n: Video helpers: MDM can't download this helper on this Windows (ffmpeg on 32-bit Windows); "Use another program" is the button below
                 None => crate::i18n::t(
                     "MDM has no copy for this system: install it, or use another program",
@@ -2030,10 +2029,7 @@ mod tests {
         if !offer.have.ytdlp {
             assert!(offer.installable(Tool::YtDlp));
         }
-        assert_eq!(
-            offer.installable(Tool::Ffmpeg),
-            cfg!(windows) && !offer.have.ffmpeg
-        );
+        assert_eq!(offer.installable(Tool::Ffmpeg), true && !offer.have.ffmpeg);
         // Nothing was written in the tools folder.
         assert_eq!(std::fs::read_dir(&tools).unwrap().count(), 0);
     }

@@ -320,7 +320,7 @@ impl HotKeyCode {
     }
 
     /// Carbon `kVK_*` virtual key code (`<HIToolbox/Events.h>`).
-    #[cfg(any(target_os = "macos", test))]
+    #[cfg(test)]
     pub fn carbon_vk(self) -> u32 {
         match self {
             Self::A => 0x00,
@@ -397,7 +397,6 @@ impl HotKeyCode {
     }
 
     /// Windows `VK_*` virtual-key code (`WinUser.h`).
-    #[cfg(any(windows, test))]
     pub fn win32_vk(self) -> u32 {
         match self {
             Self::A => 0x41,
@@ -571,28 +570,20 @@ impl Shortcut {
             parts.push("Ctrl");
         }
         if self.alt {
-            parts.push(if cfg!(target_os = "macos") {
-                "Option"
-            } else {
-                "Alt"
-            });
+            parts.push("Alt");
         }
         if self.shift {
             parts.push("Shift");
         }
         if self.cmd {
-            parts.push(if cfg!(target_os = "macos") {
-                "Cmd"
-            } else {
-                "Super"
-            });
+            parts.push("Super");
         }
         parts.push(self.key.name());
         parts.join("+")
     }
 
     /// Carbon modifier mask (`cmdKey`, `shiftKey`, `optionKey`, `controlKey`).
-    #[cfg(any(target_os = "macos", test))]
+    #[cfg(test)]
     pub fn carbon_modifiers(self) -> u32 {
         const CMD_KEY: u32 = 1 << 8;
         const SHIFT_KEY: u32 = 1 << 9;
@@ -615,7 +606,6 @@ impl Shortcut {
     }
 
     /// Win32 modifier mask (`MOD_CONTROL`, `MOD_ALT`, `MOD_SHIFT`, `MOD_WIN`, `MOD_NOREPEAT`).
-    #[cfg(any(windows, test))]
     pub fn win32_modifiers(self) -> u32 {
         const MOD_ALT: u32 = 0x0001;
         const MOD_CONTROL: u32 = 0x0002;
@@ -691,21 +681,13 @@ pub fn pending_modifiers_preview(modifiers: egui::Modifiers) -> Option<String> {
         parts.push("Ctrl");
     }
     if modifiers.alt {
-        parts.push(if cfg!(target_os = "macos") {
-            "Option"
-        } else {
-            "Alt"
-        });
+        parts.push("Alt");
     }
     if modifiers.shift {
         parts.push("Shift");
     }
     if modifiers.mac_cmd {
-        parts.push(if cfg!(target_os = "macos") {
-            "Cmd"
-        } else {
-            "Super"
-        });
+        parts.push("Super");
     }
     if parts.is_empty() {
         None
@@ -722,9 +704,6 @@ pub struct GlobalHotkey {
     current: String,
     fired: Arc<AtomicBool>,
     taken: Arc<AtomicBool>,
-    #[cfg(target_os = "macos")]
-    inner: Option<crate::unix::GlobalHotKeyOs>,
-    #[cfg(windows)]
     inner: Option<crate::win32::GlobalHotKeyOs>,
 }
 
@@ -736,9 +715,6 @@ impl GlobalHotkey {
             current: String::new(),
             fired,
             taken,
-            #[cfg(target_os = "macos")]
-            inner: None,
-            #[cfg(windows)]
             inner: None,
         };
         h.apply(ctx, spec);
@@ -751,31 +727,12 @@ impl GlobalHotkey {
             .map(Shortcut::canonical)
             .unwrap_or_default();
         if self.current == normalized {
-            #[cfg(target_os = "macos")]
-            if normalized.is_empty() || self.inner.is_some() || self.taken.load(Ordering::SeqCst) {
-                return;
-            }
-            #[cfg(not(target_os = "macos"))]
             return;
         }
         self.current = normalized.clone();
         self.fired.store(false, Ordering::SeqCst);
         self.taken.store(false, Ordering::SeqCst);
 
-        #[cfg(target_os = "macos")]
-        {
-            self.inner = None;
-            if let Some(shortcut) = Shortcut::parse(&normalized) {
-                self.inner = crate::unix::GlobalHotKeyOs::register(
-                    shortcut,
-                    self.fired.clone(),
-                    self.taken.clone(),
-                    ctx.clone(),
-                );
-            }
-        }
-
-        #[cfg(windows)]
         {
             self.inner = None;
             if let Some(shortcut) = Shortcut::parse(&normalized) {
@@ -787,10 +744,6 @@ impl GlobalHotkey {
                 );
             }
         }
-
-        // Linux and Android: no global hotkey is registered there.
-        #[cfg(target_os = "linux")]
-        let _ = ctx;
     }
 
     /// Returns `true` if the global hotkey was pressed since the last check.

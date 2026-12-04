@@ -19,25 +19,23 @@
 //! yt-dlp, unpacked by its package manager, is used there when MDM has none) and doesn't compile
 //! the install (`#[cfg]` below); the unpacking is portable and tested everywhere.
 
-use std::path::{Component, Path};
+use std::path::Path;
 
 #[cfg(test)]
 use crate::make_current;
 use crate::{Error, Installed};
 
 /// Whether this system installs the folder build.
-pub(crate) const BUILD: bool = cfg!(any(windows, target_os = "macos"));
+pub(crate) const BUILD: bool = true;
 /// The folder build's program, beside its `_internal` folder: each Windows archive names it for
 /// its processor (`yt-dlp_win_arm64.zip` holds `yt-dlp_arm64.exe`, `yt-dlp_win_x86.zip`
 /// `yt-dlp_x86.exe`; checked against yt-dlp 2026.10.26's archives).
-#[cfg(all(windows, target_arch = "x86_64"))]
+#[cfg(target_arch = "x86_64")]
 pub(crate) const PROGRAM: &str = "yt-dlp.exe";
-#[cfg(all(windows, target_arch = "aarch64"))]
+#[cfg(target_arch = "aarch64")]
 pub(crate) const PROGRAM: &str = "yt-dlp_arm64.exe";
-#[cfg(all(windows, target_arch = "x86"))]
+#[cfg(target_arch = "x86")]
 pub(crate) const PROGRAM: &str = "yt-dlp_x86.exe";
-#[cfg(not(windows))]
-pub(crate) const PROGRAM: &str = "yt-dlp_macos";
 /// What the folder build keeps beside its program; the one-file build has none.
 const INTERNAL: &str = "_internal";
 
@@ -69,7 +67,6 @@ pub(crate) fn put_folder(
 
 /// [`put_folder`] without making it current: `autoupdate::settle` does, now or once the runs
 /// using yt-dlp end.
-#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
 pub(crate) fn place_folder(
     dir: &Path,
     version: &str,
@@ -139,60 +136,13 @@ fn unpack(zip: &[u8], dest: &Path) -> Result<(), Error> {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        #[cfg(unix)]
-        if entry.is_symlink() {
-            use std::io::Read;
-            let mut target = String::new();
-            entry.read_to_string(&mut target)?;
-            if !link_stays_inside(&name, Path::new(&target)) {
-                return Err(bad(format!("unsafe link in the archive: {target}")));
-            }
-            std::os::unix::fs::symlink(&target, &path)?;
-            continue;
-        }
         let mut out = std::fs::File::create(&path)?;
         std::io::copy(&mut entry, &mut out)?;
-        #[cfg(unix)]
-        if let Some(mode) = entry.unix_mode() {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode & 0o777))?;
-        }
     }
     Ok(())
 }
 
-/// Whether a link at `name` (relative to the archive's root) pointing at `target` stays within
-/// the archive.
-#[cfg_attr(not(unix), allow(dead_code))]
-fn link_stays_inside(name: &Path, target: &Path) -> bool {
-    let mut depth = name.components().count().saturating_sub(1);
-    for c in target.components() {
-        match c {
-            Component::Normal(_) => depth += 1,
-            Component::CurDir => {}
-            Component::ParentDir if depth > 0 => depth -= 1,
-            _ => return false,
-        }
-    }
-    true
-}
-
-/// macOS: take the mark off the verified files just unpacked in `folder` (recursively, links not
-/// followed). The program is the system's own, not found through `PATH`. Whatever it says, the
-/// install goes on: a file without the mark is fine, and a mark left behind makes the run fail
-/// with its own message.
-#[cfg(target_os = "macos")]
-fn clear_mark(folder: &Path) {
-    let _ = std::process::Command::new("/usr/bin/xattr")
-        .args(["-drs", "com.apple.quarantine"])
-        .arg(folder)
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status();
-}
-
 /// Elsewhere no such mark exists on these files.
-#[cfg(not(target_os = "macos"))]
 fn clear_mark(_folder: &Path) {}
 
 #[cfg(test)]
@@ -242,12 +192,6 @@ mod tests {
             b"library"
         );
         assert!(!one_file_build(&now.exe));
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let mode = std::fs::metadata(&now.exe).unwrap().permissions().mode();
-            assert_eq!(mode & 0o111, 0o111, "the program runs");
-        }
         // Nothing left to one side.
         let left: Vec<_> = std::fs::read_dir(dir.path().join("yt-dlp"))
             .unwrap()
@@ -333,82 +277,5 @@ mod tests {
         assert!(!dir.path().join("yt-dlp/escaped").exists());
         assert!(!dir.path().join("escaped").exists());
         assert!(put_folder(dir.path(), "../evil", &good(), "https://x/").is_err());
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn links_inside_are_kept_and_links_out_refuse_the_archive() {
-        let dir = tempfile::tempdir().unwrap();
-        let inside = archive(
-            &[
-                (PROGRAM, b"p", 0o755),
-                ("_internal/Versions/1/Python", b"lib", 0o644),
-            ],
-            &[("_internal/Python", "Versions/1/Python")],
-        );
-        let now = put_folder(dir.path(), "1", &inside, "https://x/").unwrap();
-        assert_eq!(
-            std::fs::read(now.exe.with_file_name("_internal/Python")).unwrap(),
-            b"lib"
-        );
-        for target in ["/etc/passwd", "../../outside", "../../../outside"] {
-            let out = archive(
-                &[(PROGRAM, b"p", 0o755), ("_internal/x", b"x", 0o644)],
-                &[("_internal/link", target)],
-            );
-            assert!(
-                put_folder(dir.path(), "2", &out, "https://x/").is_err(),
-                "{target} was accepted"
-            );
-        }
-        assert!(link_stays_inside(
-            Path::new("a/b/link"),
-            Path::new("../c/file")
-        ));
-        assert!(!link_stays_inside(
-            Path::new("link"),
-            Path::new("../outside")
-        ));
-    }
-
-    /// The mark comes off the unpacked files only (macOS, where `xattr` exists).
-    #[cfg(target_os = "macos")]
-    #[test]
-    fn the_mark_comes_off_what_was_unpacked_and_nothing_else() {
-        use std::process::Command;
-        let dir = tempfile::tempdir().unwrap();
-        let mark = |p: &Path| {
-            let status = Command::new("/usr/bin/xattr")
-                .args(["-w", "com.apple.quarantine", "0083;00000000;Test;"])
-                .arg(p)
-                .status()
-                .unwrap();
-            assert!(status.success());
-        };
-        let marked = |p: &Path| {
-            Command::new("/usr/bin/xattr")
-                .args(["-p", "com.apple.quarantine"])
-                .arg(p)
-                .output()
-                .unwrap()
-                .status
-                .success()
-        };
-        // What a marked app leaves on what it creates, and a file that must keep its mark.
-        let folder = dir.path().join("unpacked");
-        std::fs::create_dir_all(folder.join("_internal")).unwrap();
-        let (program, lib) = (folder.join(PROGRAM), folder.join("_internal/Python"));
-        std::fs::write(&program, b"p").unwrap();
-        std::fs::write(&lib, b"l").unwrap();
-        let elsewhere = dir.path().join("a download");
-        std::fs::write(&elsewhere, b"d").unwrap();
-        for p in [&program, &lib, &elsewhere] {
-            mark(p);
-            assert!(marked(p));
-        }
-        clear_mark(&folder);
-        assert!(!marked(&program));
-        assert!(!marked(&lib));
-        assert!(marked(&elsewhere), "only the helper's own folder");
     }
 }

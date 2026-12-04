@@ -83,7 +83,7 @@ pub fn cookie_browsers() -> Vec<&'static str> {
     COOKIE_BROWSERS
         .iter()
         .copied()
-        .filter(|b| *b != "safari" || cfg!(target_os = "macos"))
+        .filter(|b| *b != "safari" || false)
         .collect()
 }
 
@@ -918,9 +918,6 @@ fn cookie_file(text: &str) -> std::io::Result<CookieFile> {
     ));
     let mut open = std::fs::OpenOptions::new();
     open.write(true).create_new(true);
-    // The temporary folder is the user's own on Windows; elsewhere it may be shared.
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut open, 0o600);
     let file = CookieFile(path);
     open.open(&file.0)?.write_all(text.as_bytes())?;
     Ok(file)
@@ -1016,7 +1013,6 @@ fn nvm_nodes(home: &Path) -> Vec<PathBuf> {
     let mut versions: Vec<PathBuf> = std::fs::read_dir(home.join(".nvm/versions/node"))
         .map(|entries| entries.flatten().map(|e| e.path().join("bin")).collect())
         .unwrap_or_default();
-    #[cfg(windows)]
     if let Some(appdata) = std::env::var_os("APPDATA").map(PathBuf::from)
         && let Ok(entries) = std::fs::read_dir(appdata.join("nvm"))
     {
@@ -1087,7 +1083,6 @@ fn js_runtimes_in(
 /// so a runtime installed while MDM runs is found here when the video is looked up again.
 /// None elsewhere: a package manager's folder is on the PATH already ([`usable_dirs`]).
 fn runtime_dirs() -> Vec<PathBuf> {
-    #[cfg(windows)]
     {
         let mut dirs = crate::system::extra_dirs();
         if let Some(programs) = std::env::var_os("ProgramFiles") {
@@ -1095,8 +1090,6 @@ fn runtime_dirs() -> Vec<PathBuf> {
         }
         dirs
     }
-    #[cfg(not(windows))]
-    Vec::new()
 }
 
 /// The folders of `path` (a PATH value) a helper can walk, in their order (#508): yt-dlp looks
@@ -1115,14 +1108,6 @@ fn usable_dirs(path: &std::ffi::OsStr) -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = std::env::split_paths(path)
         .filter_map(|dir| usable_dir(&dir))
         .collect();
-    #[cfg(unix)]
-    for extra in crate::system::PACKAGE_DIRS.map(PathBuf::from) {
-        if !dirs.contains(&extra)
-            && let Some(dir) = usable_dir(&extra)
-        {
-            dirs.push(dir);
-        }
-    }
     dirs
 }
 
@@ -1131,7 +1116,6 @@ fn usable_dir(dir: &Path) -> Option<PathBuf> {
         return None;
     }
     // Only Windows refuses mount points (Redirection Guard); elsewhere a link is just followed.
-    #[cfg(windows)]
     if dir.is_absolute()
         && dir.ancestors().any(reparse_point)
         && let Ok(real) = std::fs::canonicalize(dir)
@@ -1142,7 +1126,6 @@ fn usable_dir(dir: &Path) -> Option<PathBuf> {
 }
 
 /// A junction, a link or a mounted volume's folder.
-#[cfg(windows)]
 fn reparse_point(p: &Path) -> bool {
     use std::os::windows::fs::MetadataExt;
     const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
@@ -1152,7 +1135,6 @@ fn reparse_point(p: &Path) -> bool {
 
 /// `\\?\C:\x` as `C:\x` and `\\?\UNC\server\share` as `\\server\share`, the way PATH writes
 /// them (`canonicalize` gives the long forms).
-#[cfg(windows)]
 fn without_verbatim(p: PathBuf) -> PathBuf {
     let s = p.to_string_lossy();
     if let Some(unc) = s.strip_prefix(r"\\?\UNC\") {
@@ -1173,13 +1155,7 @@ fn child_path(path: &std::ffi::OsStr) -> Option<std::ffi::OsString> {
 /// Give `cmd` the PATH of [`child_path`]: of the one it was given, else of MDM's own. Every
 /// helper starts here ([`spawn`]), and ffmpeg, started by yt-dlp, inherits it.
 fn with_usable_path(cmd: &mut Command) {
-    let is_path = |k: &std::ffi::OsStr| {
-        if cfg!(windows) {
-            k.eq_ignore_ascii_case("PATH")
-        } else {
-            k == "PATH"
-        }
-    };
+    let is_path = |k: &std::ffi::OsStr| k.eq_ignore_ascii_case("PATH");
     let path = match cmd.get_envs().find(|(k, _)| is_path(k)) {
         Some((_, Some(given))) => given.to_owned(),
         Some((_, None)) => return,
@@ -1408,7 +1384,6 @@ pub fn ytdlp_info(
 /// is a launcher whose child does the work, and ffmpeg runs under that child. Closing the job
 /// (`Spawned::kill`, or MDM ending in any way) ends them all; ending the launcher alone left the
 /// download running, holding its file and the bandwidth.
-#[cfg(windows)]
 fn new_job() -> Option<win32job::Job> {
     let mut info = win32job::ExtendedLimitInfo::new();
     info.limit_kill_on_job_close();
@@ -1419,17 +1394,9 @@ fn new_job() -> Option<win32job::Job> {
 /// starts.
 struct Running {
     ended: bool,
-    /// Linux, macOS: each helper's process group (its first process's id, [`spawn`]) with its
-    /// `stderr_done`; dropped with the helper.
-    #[cfg(unix)]
-    groups: Vec<(u32, Arc<AtomicBool>)>,
 }
 
-static RUNNING: Mutex<Running> = Mutex::new(Running {
-    ended: false,
-    #[cfg(unix)]
-    groups: Vec::new(),
-});
+static RUNNING: Mutex<Running> = Mutex::new(Running { ended: false });
 
 /// MDM ends (an Exit, the session's end, a command line's Ctrl+C or SIGTERM): every helper that
 /// runs ends with all it started, and none starts after. Windows' job objects end them with MDM
@@ -1438,29 +1405,6 @@ static RUNNING: Mutex<Running> = Mutex::new(Running {
 pub fn end_all() {
     let mut running = RUNNING.lock().unwrap_or_else(|e| e.into_inner());
     running.ended = true;
-    #[cfg(unix)]
-    for (group, stderr_done) in running.groups.drain(..) {
-        // Something still holds the helper's stderr: the group is there, its id not reused.
-        if !stderr_done.load(Ordering::Acquire) {
-            kill_group(group);
-        }
-    }
-}
-
-/// SIGKILL to the process group `group` (#1301): yt-dlp's one-file build on Linux
-/// (`yt_dlp_linux`) is a launcher whose child runs Python and downloads, its
-/// ffmpeg under it; killing the launcher alone left them downloading. A kill at once, as Windows'
-/// job does: what the stopped run left (`.part` files) is continued by the next as it is.
-#[cfg(unix)]
-fn kill_group(group: u32) {
-    if let Some(pid) = i32::try_from(group)
-        .ok()
-        .and_then(rustix::process::Pid::from_raw)
-        // Never "every process MDM may signal" (`kill(-1)`).
-        .filter(|pid| *pid != rustix::process::Pid::INIT)
-    {
-        let _ = rustix::process::kill_process_group(pid, rustix::process::Signal::KILL);
-    }
 }
 
 /// A running helper with its stderr tail.
@@ -1473,7 +1417,6 @@ pub struct Spawned {
     /// The stderr reader has read to the end (the helper and all it started closed it).
     stderr_done: Arc<std::sync::atomic::AtomicBool>,
     name: String,
-    #[cfg(windows)]
     job: Option<win32job::Job>,
     /// MDM's own helpers it runs (its program, the ffmpeg and Deno it is given), not switched to
     /// a new version while it runs (#1544). Last: let go once it has ended.
@@ -1485,22 +1428,8 @@ impl Spawned {
     /// process group (#1301: `yt_dlp_linux` is a launcher whose child downloads, as `yt-dlp.exe`
     /// is, #61). A helper dropped ends the same way, as its job closes on Windows.
     pub fn kill(&mut self) {
-        #[cfg(unix)]
-        self.kill_group();
         let _ = self.child.kill();
-        #[cfg(windows)]
         drop(self.job.take());
-    }
-
-    /// The helper's process group killed, unless all of it is known to have ended: its first
-    /// process reaped and its stderr closed by every process that held it. Until then the
-    /// group's id (that first process's) can't be another's.
-    #[cfg(unix)]
-    fn kill_group(&mut self) {
-        let closed = self.stderr_done.load(std::sync::atomic::Ordering::Acquire);
-        if !(closed && matches!(self.child.try_wait(), Ok(Some(_)))) {
-            kill_group(self.child.id());
-        }
     }
 
     /// The last stderr lines, for an error message.
@@ -1554,20 +1483,7 @@ impl Spawned {
 impl Drop for Spawned {
     /// Linux, macOS: what still runs of the helper ends, as Windows' job ends it when closed
     /// (`job`), and [`end_all`] no longer has it to end.
-    fn drop(&mut self) {
-        #[cfg(unix)]
-        {
-            self.kill_group();
-            let _ = self.child.kill();
-            let _ = self.child.try_wait();
-            let id = self.child.id();
-            RUNNING
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .groups
-                .retain(|(group, _)| *group != id);
-        }
-    }
+    fn drop(&mut self) {}
 }
 
 /// A failure's `message` with what yt-dlp said earlier about the browser's cookies, when that
@@ -1599,24 +1515,15 @@ pub fn spawn(mut cmd: Command, name: &str) -> Result<Spawned, ProcError> {
     cmd.stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
-    // A process group of its own, which `kill` and MDM's end kill whole (#1301). Not MDM's: a
-    // Ctrl+C in MDM's terminal no longer reaches it, MDM ends it instead (`end_all`).
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        cmd.process_group(0);
-    }
     // The helpers it runs, held before it starts (#1544).
     let hold = crate::autoupdate::Hold::of_command(&cmd);
     // Under the lock: `end_all` either came first (nothing starts) or finds it to end.
-    #[cfg_attr(not(unix), allow(unused_mut))]
-    let mut running = RUNNING.lock().unwrap_or_else(|e| e.into_inner());
+    let running = RUNNING.lock().unwrap_or_else(|e| e.into_inner());
     if running.ended {
         return Err(ProcError::Start(
             name.to_owned(),
@@ -1626,7 +1533,6 @@ pub fn spawn(mut cmd: Command, name: &str) -> Result<Spawned, ProcError> {
     let mut child = cmd
         .spawn()
         .map_err(|e| ProcError::Start(name.to_owned(), e))?;
-    #[cfg(windows)]
     let job = new_job().filter(|job| {
         use std::os::windows::io::AsRawHandle;
         job.assign_process(child.as_raw_handle() as isize).is_ok()
@@ -1655,8 +1561,6 @@ pub fn spawn(mut cmd: Command, name: &str) -> Result<Spawned, ProcError> {
     } else {
         stderr_done.store(true, std::sync::atomic::Ordering::Release);
     }
-    #[cfg(unix)]
-    running.groups.push((child.id(), stderr_done.clone()));
     drop(running);
     Ok(Spawned {
         child,
@@ -1664,7 +1568,6 @@ pub fn spawn(mut cmd: Command, name: &str) -> Result<Spawned, ProcError> {
         warnings,
         stderr_done,
         name: name.to_owned(),
-        #[cfg(windows)]
         job,
         _hold: hold,
     })
@@ -2404,11 +2307,7 @@ mod tests {
             cmd.get_envs()
                 .find(|(k, _)| {
                     let k = k.to_string_lossy();
-                    if cfg!(windows) {
-                        k.eq_ignore_ascii_case(var)
-                    } else {
-                        k == var
-                    }
+                    k.eq_ignore_ascii_case(var)
                 })
                 .map(|(_, v)| v.map(|v| v.to_string_lossy().into_owned()))
         };
@@ -2549,10 +2448,7 @@ mod tests {
         let bad = BrowserCookies::new("firefox", "a\nb").unwrap();
         let mut cmd = Command::new("yt-dlp");
         assert!(layers_with(&mut cmd, &[], &[], Some(&bad)).is_err());
-        assert_eq!(
-            cookie_browsers().contains(&"safari"),
-            cfg!(target_os = "macos")
-        );
+        assert!(!cookie_browsers().contains(&"safari"));
     }
 
     /// #360, #852, #1570: the computer's runtimes in yt-dlp's order (Deno, Node.js, QuickJS,
@@ -2709,13 +2605,6 @@ mod tests {
         let given = |dirs: &[&PathBuf]| {
             #[allow(unused_mut)]
             let mut all: Vec<PathBuf> = dirs.iter().map(|d| d.to_path_buf()).collect();
-            #[cfg(unix)]
-            all.extend(
-                crate::system::PACKAGE_DIRS
-                    .map(PathBuf::from)
-                    .into_iter()
-                    .filter(|d| d.is_dir()),
-            );
             std::env::join_paths(all).unwrap()
         };
 
@@ -2737,36 +2626,11 @@ mod tests {
         );
     }
 
-    /// #659: MDM opened from Finder has no Homebrew on its PATH, yet finds yt-dlp there; the
-    /// helper gets the package folders after its own, once each, so yt-dlp finds Deno and
-    /// ffmpeg where Homebrew put them.
-    #[cfg(unix)]
-    #[test]
-    fn a_helper_gets_the_package_folders_after_its_path() {
-        let root = tempfile::tempdir().unwrap();
-        let own = root.path().join("own");
-        std::fs::create_dir_all(&own).unwrap();
-        let usr_bin = PathBuf::from("/usr/bin");
-
-        let dirs = usable_dirs(&std::env::join_paths([&own]).unwrap());
-        assert_eq!(dirs[0], own, "the PATH's own folders first");
-        assert!(dirs.contains(&usr_bin), "{dirs:?}");
-        for d in crate::system::PACKAGE_DIRS.map(PathBuf::from) {
-            assert_eq!(dirs.contains(&d), d.is_dir(), "{d:?} in {dirs:?}");
-        }
-
-        // Already on the PATH: kept where it was, not added again.
-        let dirs = usable_dirs(&std::env::join_paths([&usr_bin, &own]).unwrap());
-        assert_eq!(dirs[..2], [usr_bin.clone(), own]);
-        assert_eq!(dirs.iter().filter(|d| **d == usr_bin).count(), 1);
-    }
-
     /// #508 as it happened: Windows refuses a junction to a process held to Redirection Guard
     /// ("[WinError 448] ... untrusted mount point"). A stand-in for yt-dlp (PowerShell turning
     /// the guard on for itself, then opening each PATH folder) fails on a PATH through a
     /// junction made here, and passes once started as MDM starts helpers: given the junction's
     /// real folder, in the same place.
-    #[cfg(windows)]
     #[test]
     fn a_helper_held_to_redirection_guard_walks_its_path() {
         let root = tempfile::tempdir().unwrap();
@@ -3106,7 +2970,6 @@ foreach ($d in $env:PATH.Split(';')) {
         );
     }
 
-    #[cfg(windows)]
     #[test]
     fn output_and_failures_of_a_real_process() {
         let mut ok = Command::new("cmd");
@@ -3132,16 +2995,9 @@ foreach ($d in $env:PATH.Split(';')) {
             .dir
             .clone()
             .expect("a temporary folder that can be written");
-        #[cfg(windows)]
         let cmd = {
             let mut c = Command::new("cmd");
             c.args(["/C", "cd& echo %TEMP%& echo %TMP%& echo %TMPDIR%"]);
-            c
-        };
-        #[cfg(unix)]
-        let cmd = {
-            let mut c = Command::new("/bin/sh");
-            c.args(["-c", r#"pwd -P; echo "$TEMP"; echo "$TMP"; echo "$TMPDIR""#]);
             c
         };
         let out = output(cmd, "stand-in", Duration::from_secs(10)).unwrap();
@@ -3195,7 +3051,6 @@ foreach ($d in $env:PATH.Split(';')) {
     /// holding the helper's stderr as yt-dlp's child does: once killed, the stderr closes (every
     /// process that held it has ended), long before the child's minute, and the file stops
     /// growing.
-    #[cfg(windows)]
     #[test]
     fn killing_a_helper_ends_its_children() {
         use std::sync::atomic::Ordering;
@@ -3290,50 +3145,5 @@ foreach ($d in $env:PATH.Split(';')) {
             pieces.push(piece);
         }
         assert_eq!(pieces, [&b"abcd"[..], b"efgh", b"\n"]);
-    }
-
-    /// #1301: killing a helper (Stop, MDM's end) ends what it started too, as Windows' job
-    /// downloads: a shell script starts a child that writes a line every second for a minute,
-    /// holding the helper's stderr. Killed, the stderr closes long before the child's minute
-    /// (its process group ended with the script), and the file stops growing.
-    #[cfg(unix)]
-    #[test]
-    fn killing_a_helper_ends_its_children() {
-        use std::sync::atomic::Ordering;
-        const STUCK: Duration = Duration::from_secs(30);
-        let dir = tempfile::tempdir().unwrap();
-        let marker = dir.path().join("marker.txt");
-        let child = dir.path().join("child.sh");
-        let parent = dir.path().join("parent.sh");
-        std::fs::write(
-            &child,
-            "i=0\nwhile [ $i -lt 60 ]; do echo x >> \"$1\"; sleep 1; i=$((i+1)); done\n",
-        )
-        .unwrap();
-        // The child in the background (no `exec`): the script stays, as the launcher does.
-        std::fs::write(&parent, "/bin/sh \"$1\" \"$2\" &\nsleep 60\n").unwrap();
-        let mut cmd = Command::new("/bin/sh");
-        cmd.arg(&parent).arg(&child).arg(&marker);
-        let mut s = spawn(cmd, "sh").unwrap();
-        let size = || std::fs::metadata(&marker).map_or(0, |m| m.len());
-        let start = Instant::now();
-        while size() == 0 {
-            assert!(start.elapsed() < STUCK, "the child never ran");
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        assert!(
-            !s.stderr_done.load(Ordering::Acquire),
-            "the stderr closed early"
-        );
-        s.kill();
-        let _ = s.child.wait();
-        let start = Instant::now();
-        while !s.stderr_done.load(Ordering::Acquire) {
-            assert!(start.elapsed() < STUCK, "the child outlived the helper");
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        let after_kill = size();
-        std::thread::sleep(Duration::from_millis(1500));
-        assert_eq!(size(), after_kill, "the child ended with the helper");
     }
 }

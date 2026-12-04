@@ -19,7 +19,6 @@ use std::time::{Duration, Instant};
 
 /// Why pop-ups wait now, as the system tells. A game and presentation mode are Windows' own
 /// states; macOS tells none ([`system`]).
-#[cfg_attr(not(windows), allow(dead_code))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Busy {
     /// A full-screen app or video is in front (Windows: `QUNS_BUSY`; X11: the active window is
@@ -251,16 +250,7 @@ pub fn system() -> Option<Busy> {
     if crate::offscreen() {
         return None;
     }
-    #[cfg(windows)]
-    return crate::win32::pop_ups_wait();
-    #[cfg(target_os = "linux")]
-    return crate::unix::pop_ups_wait();
-    // macOS: no public call tells whether another program is full screen or presenting. It needs
-    // none for those: a full-screen app has a Space of its own, and MDM's windows (none of which
-    // joins every Space) open on the desktop's, never over it; the locked screen covers every
-    // window. So they already wait there, and are where they were when the user goes back.
-    #[cfg(not(any(windows, target_os = "linux")))]
-    None
+    crate::win32::pop_ups_wait()
 }
 
 #[cfg(test)]

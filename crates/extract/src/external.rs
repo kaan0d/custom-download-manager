@@ -19,16 +19,11 @@ pub fn find_7zip() -> Option<PathBuf> {
 fn candidates(var: impl Fn(&str) -> Option<std::ffi::OsString>) -> Vec<PathBuf> {
     const PROGRAMS: [&str; 3] = ["ProgramFiles", "ProgramW6432", "ProgramFiles(x86)"];
     let mut candidates: Vec<PathBuf> = Vec::new();
-    if cfg!(windows) {
-        for dir in PROGRAMS.iter().filter_map(|v| var(v)) {
-            candidates.push(PathBuf::from(dir).join("7-Zip").join("7z.exe"));
-        }
+    for dir in PROGRAMS.iter().filter_map(|v| var(v)) {
+        candidates.push(PathBuf::from(dir).join("7-Zip").join("7z.exe"));
     }
-    let names: &[&str] = if cfg!(windows) {
-        &["7z.exe", "7za.exe", "NanaZipC.exe"]
-    } else {
-        &["7zz", "7z", "7za"]
-    };
+
+    let names: &[&str] = { &["7z.exe", "7za.exe", "NanaZipC.exe"] };
     if let Some(path) = var("PATH") {
         for dir in std::env::split_paths(&path) {
             for n in names {
@@ -36,18 +31,17 @@ fn candidates(var: impl Fn(&str) -> Option<std::ffi::OsString>) -> Vec<PathBuf> 
             }
         }
     }
-    if cfg!(windows) {
-        for dir in PROGRAMS.iter().filter_map(|v| var(v)) {
-            candidates.push(
-                PathBuf::from(dir)
-                    .join("PeaZip")
-                    .join("res")
-                    .join("bin")
-                    .join("7z")
-                    .join("7z.exe"),
-            );
-        }
+    for dir in PROGRAMS.iter().filter_map(|v| var(v)) {
+        candidates.push(
+            PathBuf::from(dir)
+                .join("PeaZip")
+                .join("res")
+                .join("bin")
+                .join("7z")
+                .join("7z.exe"),
+        );
     }
+
     candidates
 }
 
@@ -65,7 +59,6 @@ mod tests {
 
     /// #1525: 7-Zip's own folders first, then the PATH (NanaZip's command line there too), then
     /// the 7-Zip PeaZip brings with it, so an installed 7-Zip stays the one used.
-    #[cfg(windows)]
     #[test]
     fn seven_zip_is_looked_for_in_its_folders_the_path_then_peazip() {
         let var = |v: &str| match v {
@@ -90,25 +83,6 @@ mod tests {
             ]
         );
         // Nothing set: nowhere to look, and no panic.
-        assert!(looked_at(|_| None).is_empty());
-    }
-
-    /// Linux and macOS: the names their packages give it, on the PATH.
-    #[cfg(not(windows))]
-    #[test]
-    fn seven_zip_is_looked_for_on_the_path() {
-        let var = |v: &str| (v == "PATH").then(|| OsString::from("/usr/bin:/opt/bin"));
-        assert_eq!(
-            looked_at(var),
-            [
-                "/usr/bin/7zz",
-                "/usr/bin/7z",
-                "/usr/bin/7za",
-                "/opt/bin/7zz",
-                "/opt/bin/7z",
-                "/opt/bin/7za",
-            ]
-        );
         assert!(looked_at(|_| None).is_empty());
     }
 }

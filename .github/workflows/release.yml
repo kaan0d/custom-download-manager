@@ -1,16 +1,13 @@
 # Builds the downloads: Windows (tools/installer/build.ps1: installer, portable zip, plain zip)
 # for x64, ARM64 and 32-bit (x86), the browser extension (tools/extension/pack.ps1: the Chromium
-# zip; Firefox's add-on goes to addons.mozilla.org only), Linux for x86-64 and ARM64
-# (build-linux.sh: AppImage, tar.gz, .deb, .rpm) and, experimental and not yet tested by us,
-# macOS (build-macos.sh: a .dmg for Apple Silicon, one for Intel; named "-experimental"). Each
-# build's programs are tried on the machine that built them first (tools/installer/smoke.py): the
-# processor they are for, and a download.
+# zip; Firefox's add-on goes to addons.mozilla.org only). Each build's programs are checked on
+# the machine that built them first (tools/installer/smoke.py): the processor they are for.
 # MDM's own ffmpeg for Windows (ffmpeg.yml: built from source with only what MDM uses, tested on
 # each processor's Windows) is published with them and named in the signed ffmpeg-builds.txt.
 # - A pushed tag vX.Y.Z (matching Cargo.toml's version) publishes a GitHub release with them and
 #   SHA256SUMS.txt, its notes from CHANGELOG.md (Help -> Check for updates sees it at once). The
-#   release waits for x64 Windows and the extensions: a failed build of another processor or
-#   system leaves its files out.
+#   release waits for x64 Windows and the extensions: a failed build of another processor
+#   leaves its files out.
 # - Run by hand (Actions -> Release -> Run workflow) it only builds and keeps them as artifacts:
 #   nothing is published, and nothing is sent to addons.mozilla.org or the Chrome Web Store.
 name: Release
@@ -281,122 +278,6 @@ jobs:
           name: extension
           path: target/dist/*
 
-  linux:
-    # The oldest supported Ubuntu: the programs run on its glibc (2.35) and newer. x86-64 and
-    # ARM64, each on a runner of its own.
-    name: linux-${{ matrix.arch }}
-    needs: geo
-    # As Windows' (above).
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: x64
-            runner: ubuntu-22.04
-          - arch: arm64
-            runner: ubuntu-22.04-arm
-    runs-on: ${{ matrix.runner }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: geo-data
-          path: crates/geo/data
-
-      - name: Toolchain
-        run: rustup show active-toolchain || rustup toolchain install
-
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: release-${{ runner.os }}-${{ runner.arch }}-cargo-${{ hashFiles('Cargo.lock') }}
-          restore-keys: release-${{ runner.os }}-${{ runner.arch }}-cargo-
-
-      - name: Libraries and packaging tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libgtk-3-dev libxkbcommon-dev libwayland-dev libgl1-mesa-dev \
-            libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev rpm python3-pil zsync \
-            cmake libclang-dev
-
-      # The extension is packed with PowerShell (tools/extension/pack.ps1): on a runner without
-      # it (ARM's), PowerShell's own build for the machine, checked against its release's list.
-      - name: PowerShell
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if command -v pwsh >/dev/null; then exit 0; fi
-          v=7.4.6
-          case "$(uname -m)" in aarch64) a=arm64 ;; *) a=x64 ;; esac
-          file="powershell-$v-linux-$a.tar.gz"
-          python3 tools/installer/fetch_release.py PowerShell/PowerShell "v$v" "$file" "$RUNNER_TEMP/$file"
-          python3 tools/installer/fetch_release.py PowerShell/PowerShell "v$v" hashes.sha256 "$RUNNER_TEMP/hashes.sha256"
-          want=$(tr -d '\r' < "$RUNNER_TEMP/hashes.sha256" | awk -v f="$file" '{n=$2; sub(/^\*/, "", n)} n == f {print tolower($1)}')
-          got=$(sha256sum "$RUNNER_TEMP/$file" | cut -d' ' -f1)
-          [ -n "$want" ] && [ "$want" = "$got" ] || { echo "$file: checksum $got, the list says ${want:-nothing}" >&2; exit 1; }
-          sudo mkdir -p /opt/microsoft/powershell/7
-          sudo tar -xzf "$RUNNER_TEMP/$file" -C /opt/microsoft/powershell/7
-          sudo chmod +x /opt/microsoft/powershell/7/pwsh
-          sudo ln -sf /opt/microsoft/powershell/7/pwsh /usr/local/bin/pwsh
-          pwsh -NoProfile -Command '$PSVersionTable.PSVersion.ToString()'
-
-      - name: AppImage, tar.gz, .deb, .rpm
-        env:
-          GH_TOKEN: ${{ github.token }} # downloads the build's helpers signed in (fetch_release.py)
-        run: bash tools/installer/build-linux.sh
-
-      # The programs on the machine that built them: for this processor, and a download works.
-      - name: Smoke test
-        run: python3 tools/installer/smoke.py target/release ${{ matrix.arch }}
-
-      # x64's under the name it always had ("linux"), ARM64's with its processor.
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ${{ matrix.arch == 'x64' && 'linux' || format('linux-{0}', matrix.arch) }}
-          path: target/dist/*
-
-  macos:
-    needs: geo
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: geo-data
-          path: crates/geo/data
-
-      - name: Toolchain
-        run: rustup show active-toolchain || rustup toolchain install
-
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: release-${{ runner.os }}-cargo-${{ hashFiles('Cargo.lock') }}
-          restore-keys: release-${{ runner.os }}-cargo-
-
-      - name: Apple Silicon and Intel .dmg
-        env:
-          GH_TOKEN: ${{ github.token }} # downloads the build's helpers signed in (fetch_release.py)
-        run: bash tools/installer/build-macos.sh
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: macos
-          path: target/dist/*
-
   ffmpeg:
     # MDM's own ffmpeg (#2316): x64, ARM64 and 32-bit Windows' zips, each tested on its own
     # Windows. A failed build or test leaves them out, and the list names BtbN's builds only.
@@ -414,7 +295,7 @@ jobs:
     if: >-
       always() && startsWith(github.ref, 'refs/tags/') && needs.windows.result != 'cancelled' &&
       needs.extension.result == 'success'
-    needs: [windows, extension, linux, macos, ffmpeg]
+    needs: [windows, extension, ffmpeg]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -429,7 +310,7 @@ jobs:
       # Build provenance: a signed record that each file was built here, by this workflow, from
       # this tag. Anyone can check a download with
       #   gh attestation verify <file> --repo ${{ github.repository }}
-      # (Windows, Linux, macOS and the extension: everything the release ships but the checksums.)
+      # (Windows and the extension: everything the release ships but the checksums.)
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: dist/MisterDownloadManager-*
@@ -493,9 +374,7 @@ jobs:
           }
           # Notes: the version's section of CHANGELOG.md ("## [X.Y.Z]" up to the next "## "),
           # else GitHub's list of changes since the last tag. First, the browser add-on's stores
-          # (#1613: the release has no file for Firefox, and the stores' copies update themselves),
-          # then the invitation to try the macOS builds when they are there (Linux's files are no
-          # longer "-experimental").
+          # (#1613: the release has no file for Firefox, and the stores' copies update themselves).
           $v = "${{ github.ref_name }}".TrimStart("v")
           $log = Get-Content CHANGELOG.md -Raw -ErrorAction SilentlyContinue
           $m = [regex]::Match("$log", "(?ms)^## \[$([regex]::Escape($v))\][^\n]*\n(.*?)(?=^## |\z)")
@@ -503,13 +382,6 @@ jobs:
           $stores = "**The browser add-on:** [Add to Firefox](https://addons.mozilla.org/firefox/addon/mister-download-manager/) " +
             "(Zen, LibreWolf too) · [Add to Chrome, Edge, Brave, Opera, Vivaldi](https://chromewebstore.google.com/detail/mister-download-manager/ejoleppdfgjdndddcjoehopknmlglojp). " +
             "The stores' copy updates itself; ``-extension-chromium.zip`` is only for a Chromium browser that can't use its store.`n`n"
-          $invite = ""
-          if ($files.Name -like "*-experimental*") {
-            $invite = "**On a Mac?** The ``-experimental`` files are fresh builds for Mac " +
-              "(Apple Silicon and Intel) that we haven't tried ourselves yet. Want to be among " +
-              "the first? Give them a go and tell us how it went in an " +
-              "[issue](https://github.com/${{ github.repository }}/issues).`n`n"
-          }
           # Last, "Thanks to": everyone who opened a pull request or an issue, or commented, on
           # GitHub since the previous release (by version) was published, with their avatars and
           # @-mentions (tools/contributors.py thanks; the maintainer, Claude and bots aren't
@@ -526,9 +398,9 @@ jobs:
             # Links into the repository (docs/x.md) would resolve against the release's page:
             # point them at the tagged files.
             $notes = $m.Groups[1].Value.Trim() -replace '\]\((?![a-z]+:|#)([^)\s]+)\)', '](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/$1)'
-            Set-Content -Encoding utf8 notes.md ($stores + $invite + $notes + $thanks)
+            Set-Content -Encoding utf8 notes.md ($stores + $notes + $thanks)
             gh release create "${{ github.ref_name }}" --latest --title $title --notes-file notes.md $all
           } else {
-            Set-Content -Encoding utf8 notes.md ($stores + $invite + $thanks.Trim())
+            Set-Content -Encoding utf8 notes.md ($stores + $thanks.Trim())
             gh release create "${{ github.ref_name }}" --latest --title $title --notes-file notes.md --generate-notes $all
           }

@@ -113,12 +113,8 @@ impl Api {
 /// only).
 pub const GPU: Option<Api> = if !cfg!(gpu) {
     None
-} else if cfg!(windows) {
-    Some(Api::Direct3D)
-} else if cfg!(target_os = "macos") {
-    Some(Api::Metal)
 } else {
-    Some(Api::Vulkan)
+    Some(Api::Direct3D)
 };
 
 /// What draws when the user chose nothing (the settings' `renderer: None`): Direct3D on Windows
@@ -145,7 +141,7 @@ pub fn chosen(setting: Option<Api>) -> Api {
 /// Windows 10 and 11, draws MDM right on the cards whose OpenGL froze, crashed or drew garbage).
 /// Linux and macOS keep their plans: OpenGL is their default (#206), Mesa's software Vulkan is
 /// no better a way out than its OpenGL, and macOS has no software Metal.
-pub const WATCH_GL: bool = cfg!(windows);
+pub const WATCH_GL: bool = true;
 
 /// How long a watched start with the system's API may take to its first frame before MDM starts
 /// again the next way (a driver stuck in its first present, a window that never shows). Generous:
@@ -190,7 +186,7 @@ pub fn drew_with_llvmpipe(renderer: &str) -> bool {
 
 /// Where Mesa's llvmpipe can draw: Windows (Linux and macOS have their own software OpenGL, and
 /// their OpenGL is their default).
-pub const LLVMPIPE_HERE: bool = cfg!(windows);
+pub const LLVMPIPE_HERE: bool = true;
 
 impl Attempt {
     pub fn api(self) -> Api {
@@ -711,7 +707,6 @@ pub fn gl_failed() -> Option<Why> {
 
 /// For View → Draw with's note: why Mesa's llvmpipe can't draw here, if it can't (#476; Windows,
 /// where it draws).
-#[cfg(windows)]
 pub fn llvmpipe_failed() -> Option<Why> {
     LLVMPIPE_FAILED_WHY.lock().ok().and_then(|f| *f)
 }
@@ -1332,18 +1327,7 @@ fn drivers(way: Way) -> Option<String> {
 /// Direct3D 12 sees them); Linux's Vulkan drivers (their manifests, which a driver's update
 /// writes anew) and NVIDIA's version; macOS's own build (Metal's drivers come with macOS).
 fn system_drivers() -> Option<Vec<(String, String, bool)>> {
-    #[cfg(windows)]
-    {
-        crate::win32::graphics_drivers()
-    }
-    #[cfg(unix)]
-    {
-        crate::unix::graphics_drivers()
-    }
-    #[cfg(not(any(windows, unix)))]
-    {
-        None
-    }
+    crate::win32::graphics_drivers()
 }
 
 // ---- An OpenGL that can't draw MDM (#835, #847) ----------------------------------------------
@@ -1385,7 +1369,6 @@ pub fn forget_gl_failure() {
 
 /// Mesa's llvmpipe was just installed (#476; Windows, where it draws): a failure of another
 /// one's is forgotten, and the next start tries it.
-#[cfg(windows)]
 pub fn forget_llvmpipe_failure() {
     if let Ok(mut f) = LLVMPIPE_FAILED_WHY.lock() {
         *f = None;
@@ -1530,7 +1513,6 @@ fn crash_test() {
     }
     tracing::warn!("testing: MDM crashes while OpenGL draws");
     // WATCH_GL is Windows' only (above): no other system gets here.
-    #[cfg(windows)]
     crate::win32::crash_now();
 }
 
@@ -1572,7 +1554,7 @@ fn gl_version(gl: &eframe::glow::Context) -> GlVersion {
 /// start's plan passes over it). Known already, OpenGL draws as the last way, the others having
 /// failed, and goes on: the windows always open. `checked`: the plan's `gl_checked`.
 fn check_gl(gl: &eframe::glow::Context, checked: bool, driver: &str) {
-    let Some(why) = gl_unfit(gl_version(gl), cfg!(windows)) else {
+    let Some(why) = gl_unfit(gl_version(gl), true) else {
         return;
     };
     let known = GL_FAILED_WHY.lock().is_ok_and(|u| u.is_some());
@@ -1671,15 +1653,6 @@ enum Swaps {
 
 /// How MDM's windows swap on this system (see [`Swaps`]).
 fn swaps() -> Swaps {
-    // Linux: X11 and XWayland. Wayland, Windows and macOS keep the graphics API's own choice.
-    #[cfg(target_os = "linux")]
-    if !crate::unix::on_wayland() {
-        return if crate::unix::on_xwayland() {
-            Swaps::NoneWait
-        } else {
-            Swaps::MainOnly
-        };
-    }
     Swaps::Own
 }
 
@@ -1859,10 +1832,7 @@ fn start_again(why: &str) {
     // resumes from its last saved state; the list said them stopped at the next start before.
     crate::interrupted::note_running();
     // The AppImage file itself on Linux (this program sits in its temporary mount).
-    #[cfg(windows)]
     let program = std::env::current_exe().ok();
-    #[cfg(unix)]
-    let program = crate::unix::program();
     let started = program.and_then(|exe| {
         std::process::Command::new(exe)
             .arg(crate::restart::UPDATED)
@@ -1876,10 +1846,7 @@ fn start_again(why: &str) {
     }
     crate::crash::clean_exit();
     // The window thread may be stuck in the driver: end at once, without unwinding.
-    #[cfg(windows)]
     crate::win32::end_process(std::process::id());
-    #[cfg(unix)]
-    crate::unix::end_process(std::process::id());
     std::process::exit(1);
 }
 
@@ -1892,9 +1859,6 @@ fn pacing_known(cc: &eframe::CreationContext<'_>) {
     if swaps == Swaps::Own {
         return;
     }
-    #[cfg(target_os = "linux")]
-    let gl_vendor = cc.gl.as_deref().map(crate::unix::gl_vendor);
-    #[cfg(not(target_os = "linux"))]
     let gl_vendor: Option<String> = None;
     #[cfg(gpu)]
     let gpu_vendor = cc
@@ -2133,7 +2097,6 @@ pub fn run<A: eframe::App + 'static>(
 ) -> eframe::Result {
     // Windows: the window winit makes with the event loop (eframe's, made on this thread at the
     // first try) is made off the screens, not at the main screen's top left (win32.rs).
-    #[cfg(windows)]
     let _off_screen = crate::win32::EventTargetOffScreen::install();
     let creator = std::rc::Rc::new(std::cell::RefCell::new(Some(creator)));
     let mut result = Ok(());
@@ -2237,17 +2200,10 @@ pub fn run<A: eframe::App + 'static>(
 /// Mesa's llvmpipe loaded (#476): Windows only, where [`plan`] asks for it.
 fn load_llvmpipe() -> Result<(), String> {
     let dll = mesa_dll().ok_or("Mesa's llvmpipe isn't in the data folder")?;
-    #[cfg(windows)]
     {
         crate::win32::load_mesa(&dll)?;
         tracing::info!("Mesa's OpenGL loaded from {}", dll.display());
         Ok(())
-    }
-    // LLVMPIPE_HERE is Windows' only: mesa_dll() is None elsewhere.
-    #[cfg(not(windows))]
-    {
-        let _ = dll;
-        Err("Mesa's llvmpipe is Windows' only".into())
     }
 }
 
@@ -2307,11 +2263,6 @@ fn started(cc: &eframe::CreationContext<'_>, attempt: Attempt, why: String, gl_c
     });
     #[cfg(not(gpu))]
     let gpu: Option<String> = None;
-    // OpenGL names its card and driver too (#280: a freeze inside Intel's OpenGL driver came
-    // with "OpenGL" alone).
-    #[cfg(unix)]
-    use crate::unix::gl_driver;
-    #[cfg(windows)]
     use crate::win32::gl_driver;
     let detail = gpu
         .or_else(|| {
@@ -2527,7 +2478,6 @@ mod gpu {
         let desc = &mut setup.instance_descriptor;
         // The system's API only, and nothing from WGPU_* variables: what draws is MDM's choice.
         desc.flags = wgpu::InstanceFlags::from_build_config();
-        #[cfg(windows)]
         {
             desc.backends = wgpu::Backends::DX12;
             desc.backend_options = wgpu::BackendOptions {
@@ -2540,16 +2490,6 @@ mod gpu {
                 ..Default::default()
             };
         }
-        // Vulkan's loader still reads its own variables (VK_ICD_FILENAMES, VK_LOADER_*): the
-        // system's way to pick a driver, and the lab's to take it away (#206).
-        #[cfg(target_os = "linux")]
-        {
-            desc.backends = wgpu::Backends::VULKAN;
-        }
-        #[cfg(target_os = "macos")]
-        {
-            desc.backends = wgpu::Backends::METAL;
-        }
         setup.power_preference = wgpu::PowerPreference::LowPower;
         setup.native_adapter_selector = Some(Arc::new(move |list, surface| {
             let kinds: Vec<(wgpu::DeviceType, bool)> = list
@@ -2559,7 +2499,7 @@ mod gpu {
                     (a.get_info().device_type, fits)
                 })
                 .collect();
-            match super::choose(&kinds, adapters, cfg!(target_os = "macos")) {
+            match super::choose(&kinds, adapters, false) {
                 Some(i) => Ok(list[i].clone()),
                 None => Err(format!(
                     "no {} {} adapter among [{}]",
@@ -2940,7 +2880,6 @@ mod tests {
     /// Windows, a card without Direct3D 12 (#847): OpenGL, watched; once it failed there (no
     /// start, too old, no first frame, a freeze inside its driver), Direct3D 12 on WARP, watched;
     /// WARP failing too, OpenGL again, no longer watched.
-    #[cfg(windows)]
     #[test]
     fn windows_draws_with_warp_once_opengl_failed() {
         let (d3d, warp, gl, any) = (
@@ -3010,7 +2949,7 @@ mod tests {
     /// Windows, Mesa's llvmpipe downloaded (#476): it draws before WARP, watched, wherever
     /// Windows' own OpenGL doesn't start before it in the same start; once it failed here, WARP
     /// draws as before. Overrides as asked.
-    #[cfg(all(gpu, windows))]
+    #[cfg(gpu)]
     #[test]
     fn windows_draws_with_llvmpipe_before_warp() {
         let (d3d, warp, gl, any, mesa) = (
@@ -3087,17 +3026,6 @@ mod tests {
             gl_driver_frame(stack, None).as_deref(),
             Some("libgallium_wgl.dll")
         );
-    }
-
-    /// Linux and macOS: no OpenGL start watched, no OpenGL failure remembered (#847 is Windows').
-    #[cfg(all(gpu, not(windows)))]
-    #[test]
-    fn linux_and_macos_watch_no_opengl() {
-        let api = GPU.unwrap_or(Api::OpenGl);
-        let card = Attempt::Gpu(Adapters::Hardware);
-        assert_eq!(plan(Some(api), None, NONE).watch, [card]);
-        assert!(!plan(Some(Api::OpenGl), None, NONE).watched());
-        assert!(!plan(Some(api), None, k(true, false, false)).watched());
     }
 
     /// A freeze's window thread inside OpenGL's driver, as #847's reports show it, and not
@@ -3260,7 +3188,6 @@ mod tests {
 
     /// Windows' plans are what they were before Vulkan and Metal (#206): the same attempts for
     /// every setting, failure and override.
-    #[cfg(windows)]
     #[test]
     fn windows_plans_unchanged() {
         let d3d = Attempt::Gpu(Adapters::Hardware);

@@ -235,7 +235,6 @@ pub fn paths_refer_to_same_dir(a: &Path, b: &Path) -> bool {
     if na == nb {
         return true;
     }
-    #[cfg(windows)]
     if na
         .to_string_lossy()
         .eq_ignore_ascii_case(&nb.to_string_lossy())
@@ -254,7 +253,6 @@ pub fn path_is_at_or_inside_dir(candidate: &Path, dir: &Path) -> bool {
     if nc.starts_with(&nd) || paths_refer_to_same_dir(&nc, &nd) {
         return true;
     }
-    #[cfg(windows)]
     {
         let cl = nc.to_string_lossy().to_lowercase();
         let dl = nd.to_string_lossy().to_lowercase();
@@ -352,10 +350,7 @@ fn entry_taken(p: &Path) -> bool {
 }
 
 fn os_rename_no_replace(from: &Path, to: &Path) -> std::io::Result<()> {
-    #[cfg(windows)]
-    return crate::win32::rename_no_replace(from, to);
-    #[cfg(unix)]
-    return crate::unix::rename_no_replace(from, to);
+    crate::win32::rename_no_replace(from, to)
 }
 
 /// Re-validate `desired_stem` and resolve a collision-safe sibling path in `current_dest`'s
@@ -866,31 +861,5 @@ mod tests {
         let foreign = folder.join("leftover_from_removed_download.png");
         std::fs::write(&foreign, b"x").unwrap();
         assert!(folder_has_untracked_files(&folder, &allowed));
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn unix_fallback_never_replaces_existing_empty_folder_or_file() {
-        let dir = tempfile::tempdir().unwrap();
-        let src_dir = dir.path().join("src_folder");
-        std::fs::create_dir_all(&src_dir).unwrap();
-        std::fs::write(src_dir.join("inside.txt"), b"mine").unwrap();
-
-        let empty_target = dir.path().join("empty_folder");
-        std::fs::create_dir(&empty_target).unwrap();
-        let err = crate::unix::fallback_rename_no_replace(&src_dir, &empty_target).unwrap_err();
-        assert_eq!(err.kind(), std::io::ErrorKind::AlreadyExists);
-        assert!(src_dir.join("inside.txt").exists());
-        assert!(
-            std::fs::read_dir(&empty_target).unwrap().next().is_none(),
-            "existing empty folder must remain untouched"
-        );
-
-        let moved_dir = dir.path().join("fresh_folder");
-        crate::unix::fallback_rename_no_replace(&src_dir, &moved_dir).unwrap();
-        assert_eq!(
-            std::fs::read(moved_dir.join("inside.txt")).unwrap(),
-            b"mine"
-        );
     }
 }

@@ -1378,7 +1378,6 @@ async fn a_resume_replaces_the_file_chosen_to_be_replaced() {
 /// #1088: a file chosen to be replaced that can't be as the download completes (another program
 /// has it open without letting it be deleted) is kept, and the download saved beside it,
 /// numbered. Windows only: elsewhere an open file doesn't stop a rename over it.
-#[cfg(windows)]
 #[tokio::test]
 async fn a_file_that_cannot_be_replaced_is_kept_and_the_download_numbered() {
     use std::os::windows::fs::OpenOptionsExt;
@@ -2307,7 +2306,6 @@ async fn a_missing_folder_is_reported_and_nothing_restarts() {
     );
 }
 
-#[cfg(windows)]
 #[tokio::test]
 async fn a_path_too_long_for_windows_is_refused_before_anything_is_created() {
     let s = server("").await;
@@ -2837,7 +2835,6 @@ async fn the_finished_file_can_take_the_servers_date() {
     let meta = std::fs::metadata(&out.path).unwrap();
     let server = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_790_000_000);
     assert_eq!(meta.modified().unwrap(), server);
-    #[cfg(windows)]
     assert_eq!(meta.created().unwrap(), server);
     // Without the option the file keeps the time it was written.
     let dir = tempfile::tempdir().unwrap();

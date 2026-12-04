@@ -69,16 +69,6 @@ windows-sys.workspace = true
 [target.'cfg(all(windows, target_arch = "x86"))'.dependencies]
 rquickjs = { version = "0.14.0", default-features = false, features = ["std", "bindgen"] }
 
-[target.'cfg(unix)'.dependencies]
-# The free-space probe (src/disk.rs): statvfs and statfs, safely (already in the tree).
-rustix = { version = "1.1.6", features = ["fs"] }
-
-[target.'cfg(target_vendor = "apple")'.dependencies]
-# The free-space probe (src/disk.rs) asks for the space Finder shows, purgeable space included
-# (already in the tree through security-framework).
-core-foundation = "0.10.1"
-core-foundation-sys = "0.8.7"
-
 [dev-dependencies]
 # Counts every allocation of the memory test (tests/memory.rs): what the connections hold for
 # the disk, as allocated.

@@ -15,7 +15,6 @@
 //! The app loads `opengl32.dll` from there before OpenGL starts (renderer.rs, win32.rs).
 
 use std::path::Path;
-#[cfg(windows)]
 use std::path::PathBuf;
 
 use crate::ffmpeg::{ListError, Source};
@@ -30,7 +29,6 @@ pub const OPENGL: &str = "opengl32.dll";
 /// One build the list names (a `mesa` line). Its archive's checksum and address, and its files,
 /// are read by the install, Windows' only; the list reads the same on every system.
 #[derive(Clone, Debug, PartialEq, Eq)]
-#[cfg_attr(not(windows), allow(dead_code))]
 pub struct Build {
     /// The system and the processor, as Rust names them (`windows`, `x86_64`).
     pub(crate) os: String,
@@ -167,7 +165,6 @@ async fn offer_from(
 /// Download, check and install the build MDM's signed list names for this system into the tools
 /// folder `dir` (a click's: never by itself), counted into `progress`. The one installed already
 /// when it is that version. Windows only: Linux and macOS have their own software OpenGL.
-#[cfg(windows)]
 pub async fn install(
     dir: &Path,
     net: &mdm_engine::Options,
@@ -182,7 +179,6 @@ pub async fn install(
     install_from(dir, net, progress, &source, system).await
 }
 
-#[cfg(windows)]
 async fn install_from(
     dir: &Path,
     net: &mdm_engine::Options,
@@ -226,7 +222,6 @@ async fn install_from(
 /// The build's files, from the 7z archive at `archive`, into `root/<version>/`: each one checked
 /// against its SHA-256 in the list before it takes its name (a file that isn't the list's is
 /// removed, and nothing is installed). Its `opengl32.dll`.
-#[cfg(windows)]
 fn unpack(archive: &Path, root: &Path, build: &Build) -> Result<PathBuf, Error> {
     use sha2::Digest as _;
     use std::io::Write as _;
@@ -295,7 +290,6 @@ fn unpack(archive: &Path, root: &Path, build: &Build) -> Result<PathBuf, Error> 
 mod tests {
     use super::*;
 
-    #[cfg(windows)]
     fn sum(data: &[u8]) -> [u8; 32] {
         <sha2::Sha256 as sha2::Digest>::digest(data).into()
     }
@@ -402,7 +396,6 @@ mod tests {
     /// are installed, only the files it names, each checked; a file whose SHA-256 isn't the
     /// list's, an archive that isn't the list's, and another key's signature are refused, and
     /// nothing of them is installed.
-    #[cfg(windows)]
     #[tokio::test]
     async fn installs_only_what_a_signed_list_names() {
         const FIXTURE: &[u8] = include_bytes!("../tests/fixtures/mesa-fixture.7z");

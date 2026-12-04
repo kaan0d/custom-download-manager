@@ -627,16 +627,7 @@ pub struct VideoSpec {
 
 /// Monotonic awake time in microseconds (pauses while the computer sleeps on every OS).
 pub(crate) fn awake_us() -> u64 {
-    #[cfg(windows)]
-    {
-        crate::win32::awake_us()
-    }
-    #[cfg(not(windows))]
-    {
-        // Linux's CLOCK_MONOTONIC and macOS's mach_absolute_time already pause during sleep.
-        static EPOCH: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
-        EPOCH.get_or_init(Instant::now).elapsed().as_micros() as u64
-    }
+    crate::win32::awake_us()
 }
 
 /// A running download and its speed measurement.
@@ -1785,7 +1776,6 @@ pub fn when_text(t: chrono::NaiveDateTime) -> String {
     if english() {
         return stamp_text(t, formats.clock24);
     }
-    #[cfg(windows)]
     if let Some(s) = crate::win32::local_date_time(t) {
         return crate::i18n::ltr(&s);
     }

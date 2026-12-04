@@ -384,15 +384,11 @@ mod tests {
     /// A long-lived program in the monitor's place, so a test can end it (a real one exits only
     /// with the app).
     fn slow_program() -> &'static str {
-        if cfg!(windows) { "ping.exe" } else { "sleep" }
+        "ping.exe"
     }
 
     fn slow_program_args() -> &'static [&'static str] {
-        if cfg!(windows) {
-            &["-n", "30", "127.0.0.1"]
-        } else {
-            &["30"]
-        }
+        &["-n", "30", "127.0.0.1"]
     }
 
     /// A monitor starting is not the system refusing the socket: the missing file and the file
@@ -445,12 +441,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         // A system program that starts and exits at once; the monitor's arguments mean nothing
         // to it.
-        let exe = if cfg!(windows) {
-            "whoami.exe"
-        } else {
-            // macOS has no /bin/true: found on the PATH.
-            "true"
-        };
+        let exe = { "whoami.exe" };
         let started = Instant::now();
         let reporter =
             Reporter::start(Path::new(exe), dir.path()).expect("the monitor program starts");

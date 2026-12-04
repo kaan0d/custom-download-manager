@@ -320,11 +320,6 @@ fn unpack(
     written?;
     std::fs::rename(&part, &exe)?;
     mark_downloaded(&exe, from);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755))?;
-    }
     Ok(exe)
 }
 

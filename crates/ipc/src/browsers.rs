@@ -637,13 +637,7 @@ fn runs(path: &Path) -> bool {
     let Ok(meta) = std::fs::metadata(path) else {
         return false;
     };
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        meta.is_file() && meta.permissions().mode() & 0o111 != 0
-    }
     // Windows reads its manifests through the registry, not these folders.
-    #[cfg(not(unix))]
     meta.is_file()
 }
 
@@ -844,16 +838,6 @@ impl Holder {
         if !runs(&program) {
             return Holder::ProgramGone(program);
         }
-        // The AppImage's copy of the helper (crates/app/src/unix.rs) starts the AppImage named
-        // in `app-path` beside it when MDM isn't running.
-        #[cfg(unix)]
-        if let Ok(app) = std::fs::read(program.with_file_name("app-path")) {
-            use std::os::unix::ffi::OsStrExt;
-            let app = Path::new(std::ffi::OsStr::from_bytes(&app));
-            if !app.is_file() {
-                return Holder::ProgramGone(app.to_owned());
-            }
-        }
         Holder::Alive(program)
     }
 
@@ -929,13 +913,10 @@ fn temporary_folders() -> Vec<PathBuf> {
             dirs.push(PathBuf::from(d));
         }
     }
-    if cfg!(windows) {
-        if let Some(root) = std::env::var_os("SystemRoot") {
-            dirs.push(PathBuf::from(root).join("Temp"));
-        }
-    } else {
-        dirs.extend(["/tmp", "/var/tmp"].map(PathBuf::from));
+    if let Some(root) = std::env::var_os("SystemRoot") {
+        dirs.push(PathBuf::from(root).join("Temp"));
     }
+
     dirs.retain(|d| d.is_absolute());
     dirs
 }
@@ -945,12 +926,8 @@ fn temporary(program: &Path, temps: &[PathBuf]) -> bool {
     let program = full_path(program);
     let under = |dir: &PathBuf| {
         let dir = full_path(dir);
-        if cfg!(windows) {
-            let lower = |p: &Path| PathBuf::from(p.to_string_lossy().to_lowercase());
-            lower(&program).starts_with(lower(&dir))
-        } else {
-            program.starts_with(&dir)
-        }
+        let lower = |p: &Path| PathBuf::from(p.to_string_lossy().to_lowercase());
+        lower(&program).starts_with(lower(&dir))
     };
     let extracted = program
         .parent()
@@ -1292,108 +1269,6 @@ mod tests {
         }
     }
 
-    /// #266: a browser that reads the package's manifest for everyone, naming this helper, gets
-    /// no user folder; a manifest naming another program, or one that doesn't run, doesn't count.
-    /// Mozilla's user folder stays while a fork that reads only it is there.
-    #[cfg(unix)]
-    #[test]
-    fn a_manifest_for_everyone_covers_its_browsers() {
-        use std::os::unix::fs::PermissionsExt;
-        let t = tempfile::tempdir().unwrap();
-        let (root, home) = (t.path().join("root"), t.path().join("home"));
-        for d in [
-            ".config/google-chrome",
-            ".config/BraveSoftware/Brave-Browser",
-            ".config/opera",
-            ".mozilla",
-        ] {
-            std::fs::create_dir_all(home.join(d)).unwrap();
-        }
-        let helper = root.join("usr/bin/misterdownloadmanager-nmhost");
-        std::fs::create_dir_all(helper.parent().unwrap()).unwrap();
-        std::fs::write(&helper, "#!/bin/sh\n").unwrap();
-        std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o755)).unwrap();
-        let system = |d: &str, program: &Path| {
-            let dir = root.join(d.trim_start_matches('/'));
-            std::fs::create_dir_all(&dir).unwrap();
-            let json = serde_json::json!({ "name": "x", "path": program, "type": "stdio" });
-            std::fs::write(dir.join(HOST_MANIFEST), json.to_string()).unwrap();
-        };
-        let dirs = |host: Option<&Path>| -> Vec<PathBuf> {
-            host_dirs_in(&root, &home, &home.join(".config"), false, false, host)
-                .into_iter()
-                .map(|(d, _)| d.strip_prefix(&home).unwrap().to_owned())
-                .collect()
-        };
-        let all = |names: &[&str]| -> Vec<PathBuf> { names.iter().map(PathBuf::from).collect() };
-        let chrome = ".config/google-chrome/NativeMessagingHosts";
-        let brave = ".config/BraveSoftware/Brave-Browser/NativeMessagingHosts";
-        let opera = ".config/opera/NativeMessagingHosts";
-        let mozilla = ".mozilla/native-messaging-hosts";
-        assert_eq!(dirs(Some(&helper)), all(&[chrome, brave, opera, mozilla]));
-
-        // Chrome's for everyone: Chrome and Brave read it, Opera doesn't.
-        system(ETC_CHROME, &helper);
-        assert_eq!(dirs(Some(&helper)), all(&[opera, mozilla]));
-        // Unregistering (no helper given) still sees every user folder.
-        assert_eq!(dirs(None), all(&[chrome, brave, opera, mozilla]));
-        // Firefox's, in lib64 (Fedora's).
-        system(MOZILLA[1], &helper);
-        assert_eq!(dirs(Some(&helper)), all(&[opera]));
-        // Zen reads only Mozilla's user folder: it stays.
-        std::fs::create_dir_all(home.join(".zen")).unwrap();
-        assert_eq!(dirs(Some(&helper)), all(&[opera, mozilla]));
-        std::fs::remove_dir(home.join(".zen")).unwrap();
-
-        // Another helper (an AppImage's copy) isn't covered by the package's.
-        let other = t.path().join("copy/misterdownloadmanager-nmhost");
-        std::fs::create_dir_all(other.parent().unwrap()).unwrap();
-        std::fs::copy(&helper, &other).unwrap();
-        assert_eq!(dirs(Some(&other)), all(&[chrome, brave, opera, mozilla]));
-        // A manifest naming a helper that can't run covers nothing.
-        std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o644)).unwrap();
-        assert_eq!(dirs(Some(&helper)), all(&[chrome, brave, opera, mozilla]));
-    }
-
-    /// #685: Helium alone, on Linux, reads the package's manifest for everyone in Chromium's
-    /// folder (or Chrome's): no file of MDM's left in its own folder in the home.
-    #[cfg(unix)]
-    #[test]
-    fn a_manifest_for_everyone_covers_helium() {
-        use std::os::unix::fs::PermissionsExt;
-        let t = tempfile::tempdir().unwrap();
-        let (root, home) = (t.path().join("root"), t.path().join("home"));
-        std::fs::create_dir_all(home.join(".config/net.imput.helium")).unwrap();
-        let helper = root.join("usr/bin/misterdownloadmanager-nmhost");
-        std::fs::create_dir_all(helper.parent().unwrap()).unwrap();
-        std::fs::write(&helper, "#!/bin/sh\n").unwrap();
-        std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o755)).unwrap();
-        let dirs = || -> Vec<PathBuf> {
-            host_dirs_in(
-                &root,
-                &home,
-                &home.join(".config"),
-                false,
-                false,
-                Some(&helper),
-            )
-            .into_iter()
-            .map(|(d, _)| d.strip_prefix(&home).unwrap().to_owned())
-            .collect()
-        };
-        let own = PathBuf::from(".config/net.imput.helium/NativeMessagingHosts");
-        assert_eq!(dirs(), std::slice::from_ref(&own));
-        for etc in [ETC_CHROMIUM, ETC_CHROME] {
-            let dir = root.join(etc.trim_start_matches('/'));
-            std::fs::create_dir_all(&dir).unwrap();
-            let json = serde_json::json!({ "name": "x", "path": helper, "type": "stdio" });
-            std::fs::write(dir.join(HOST_MANIFEST), json.to_string()).unwrap();
-            assert!(dirs().is_empty(), "{etc}");
-            std::fs::remove_file(dir.join(HOST_MANIFEST)).unwrap();
-            assert_eq!(dirs(), std::slice::from_ref(&own));
-        }
-    }
-
     /// #685: the external extension folders, each with the store's address as its browser names
     /// it. One user: Chrome's only on macOS, Helium's own data folders (each channel's) on Linux
     /// and macOS, only those there, by Helium's own name for the store. Everyone: Chrome's, for
@@ -1515,11 +1390,7 @@ mod tests {
         for (name, archive) in names {
             assert_eq!(archive_folder(name), archive, "{name}");
         }
-        let (temp, home) = if cfg!(windows) {
-            (r"C:\Users\x\AppData\Local\Temp", r"C:\Users\x")
-        } else {
-            ("/tmp", "/home/x")
-        };
+        let (temp, home) = { (r"C:\Users\x\AppData\Local\Temp", r"C:\Users\x") };
         let temps = [PathBuf::from(temp)];
         let at = |p: &str| Path::new(p).join("misterdownloadmanager.exe");
         let rar = format!(r"{temp}/Rar$EXa34720.17029.rartemp/MisterDownloadManager-0.5.2-x64");
@@ -1531,29 +1402,15 @@ mod tests {
         assert!(!temporary(&at(&format!("{home}/MDM")), &temps));
         assert!(!temporary(&at(&format!("{home}/Temporary/MDM")), &temps));
         assert!(!temporary(&at(&format!("{temp}x/MDM")), &temps));
-        if cfg!(windows) {
-            let upper = r"C:\USERS\X\APPDATA\LOCAL\TEMP\mdm";
-            assert!(temporary(&at(upper), &temps), "Windows' paths ignore case");
-        }
+        let upper = r"C:\USERS\X\APPDATA\LOCAL\TEMP\mdm";
+        assert!(temporary(&at(upper), &temps), "Windows' paths ignore case");
+
         // The folder itself, read through its links and short names, as the system gives it.
         let d = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(d.path().join("copy")).unwrap();
         let exe = d.path().join("copy").join("misterdownloadmanager.exe");
         std::fs::write(&exe, b"").unwrap();
         assert!(in_temporary_folder(&exe));
-        // A temporary folder reached through a link (macOS' /tmp is /private/tmp), with a path
-        // under it that isn't there.
-        #[cfg(unix)]
-        {
-            let real = d.path().join("real");
-            std::fs::create_dir(&real).unwrap();
-            let link = d.path().join("link");
-            std::os::unix::fs::symlink(&real, &link).unwrap();
-            let gone = |dir: &Path| at(&dir.join("gone").to_string_lossy());
-            assert!(temporary(&gone(&link), std::slice::from_ref(&link)));
-            assert!(temporary(&gone(&link), std::slice::from_ref(&real)));
-            assert!(temporary(&gone(&real), &[link]));
-        }
     }
 
     fn manifest_naming(dir: &Path, program: &Path) -> PathBuf {
@@ -1566,11 +1423,6 @@ mod tests {
     fn program(path: &Path) {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, b"").unwrap();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
-        }
     }
 
     /// #818: what a registration leads to: a helper that runs, or nothing (the manifest gone
@@ -1589,26 +1441,6 @@ mod tests {
         let m = manifest_naming(d.path(), &missing);
         assert_eq!(Holder::of(&m), Holder::ProgramGone(missing));
         assert!(Holder::of(&m).dead());
-        // The AppImage's copy of the helper, whose AppImage was deleted.
-        #[cfg(unix)]
-        {
-            let copy = d
-                .path()
-                .join("browser-host")
-                .join("misterdownloadmanager-nmhost");
-            program(&copy);
-            let image = d.path().join("MDM.AppImage");
-            program(&image);
-            std::fs::write(
-                copy.with_file_name("app-path"),
-                image.as_os_str().as_encoded_bytes(),
-            )
-            .unwrap();
-            let m = manifest_naming(&d.path().join("browser-host"), &copy);
-            assert_eq!(Holder::of(&m), Holder::Alive(copy.clone()));
-            std::fs::remove_file(&image).unwrap();
-            assert_eq!(Holder::of(&m), Holder::ProgramGone(image));
-        }
     }
 
     /// #818: Windows, at a start: only an entry that leads nowhere is repaired; one that works is

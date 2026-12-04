@@ -17,7 +17,6 @@
 //!   window's frames took (each frame's logic and UI, timed as the freeze watchdog times them).
 
 // Linux and macOS: no watch hands calls in ([`call`] and what it uses are Windows' alone).
-#![cfg_attr(not(windows), allow(dead_code))]
 
 use std::cell::Cell;
 use std::sync::Mutex;
@@ -71,11 +70,7 @@ pub fn start() {
     LOGGED.store(true, Ordering::Relaxed);
     let slow = slow_ms();
     SLOW.store(slow, Ordering::Relaxed);
-    #[cfg(windows)]
     let watched = crate::win32::watch_disk();
-    // Linux and macOS: see the module's notes (strace on the test machine).
-    #[cfg(not(windows))]
-    let watched = false;
     if slow > 0 {
         tracing::warn!("disk test: every file call waits {slow} ms from the first frame on");
     }

@@ -1,16 +1,14 @@
-# Build, lint and test main and every pull request: Windows and Linux, which must pass, and the
-# experimental macOS build (its failures are reported but don't fail the run). The other processors
-# MDM is published for (Windows on ARM and Linux on ARM on GitHub's ARM runners; 32-bit Windows on
-# the x64 runner, whose 64-bit Windows runs its tests too) on main, nightly and when run by hand
+# Build, lint and test main and every pull request on x64 Windows. The other processors MDM is
+# published for (Windows on ARM on GitHub's ARM runner; 32-bit Windows on the x64 runner, whose
+# 64-bit Windows runs its tests too) on main, nightly and when run by hand
 # only: on every pull request they would add about an hour of runners, and their caches would push
 # x64's out of the repository's 10 GB. A pull request never saves their caches, as it never runs
 # them.
 #
 # A pull request runs what it affects (the `plan` job, tools/ci/affected.py, whose decision and
-# reasons are in the run's summary): Linux builds and tests every crate the change reaches through
-# the crate graph; Windows runs for the app's own files and Windows-only code; macOS for unix-only
-# code and the macOS build. A file no rule knows runs everything. Main, the nightly and a manual
-# run always run everything, every system and processor: what a scoped pull request skipped is
+# reasons are in the run's summary): Windows builds and tests every crate the change reaches through
+# the crate graph. A file no rule knows runs everything. Main, the nightly and a manual run always
+# run everything, every processor: what a scoped pull request skipped is
 # caught there, and a failed nightly opens (or adds to) one issue. `ci-ok` is the one result that
 # says the run passed: it fails when a job it needs failed, and passes when they were skipped.
 name: CI
@@ -82,9 +80,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Full runs: x64 on pull requests; with Windows on ARM, Linux on ARM and 32-bit Windows on
-        # main, nightly and by hand. Scoped pull requests: Linux, with Windows and macOS when the
-        # change concerns them.
+        # x64 Windows on pull requests; with Windows on ARM and 32-bit Windows on main, nightly
+        # and by hand.
         include: ${{ fromJSON(needs.plan.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
     continue-on-error: ${{ matrix.experimental == true }}
@@ -154,17 +151,6 @@ jobs:
           "C:\Program Files\LLVM\bin" >> $env:GITHUB_PATH
           "LIBCLANG_PATH=C:\Program Files\LLVM\bin" >> $env:GITHUB_ENV
 
-      - name: Linux libraries
-        if: runner.os == 'Linux'
-        # A slow mirror once took over 10 minutes three times in a row (#1429): each download is
-        # retried and given its own time, and the step as a whole still ends.
-        timeout-minutes: 20
-        run: |
-          echo 'Acquire::Retries "3"; Acquire::http::Timeout "30"; Acquire::https::Timeout "30";' | sudo tee /etc/apt/apt.conf.d/80-mdm-ci >/dev/null
-          sudo apt-get update
-          sudo apt-get install -y libgtk-3-dev libxkbcommon-dev libwayland-dev libgl1-mesa-dev \
-            libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev cmake libclang-dev
-
       # `--workspace`, or `-p <crate>` for each crate the pull request affects (crate names only:
       # the analyzer checks them).
       - name: Clippy
@@ -181,14 +167,6 @@ jobs:
             ~/.cargo/git
             target
           key: ${{ runner.os }}-${{ runner.arch }}${{ matrix.target }}-cargo-${{ hashFiles('Cargo.lock') }}
-
-      # Safari's extension (macOS): its native half relays to the helper from inside the
-      # sandbox Safari makes it run in. Safari itself isn't needed.
-      - name: Safari extension's relay and helper, sandboxed
-        if: runner.os == 'macOS'
-        run: |
-          cargo build --release -p mdm-nmhost
-          tools/safari/selftest.sh target/release/misterdownloadmanager-nmhost
 
   # Every run, whatever it affects: the formatting, the English catalog against the code, and the
   # analyzer's own tests (every tracked file classified, every file a crate reads mapped to it).

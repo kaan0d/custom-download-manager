@@ -43,16 +43,8 @@ pub fn source(px: u32) -> u32 {
 /// The small icon size at `dpi`, as Windows works it out (`GetSystemMetricsForDpi(SM_CXSMICON)`:
 /// 16 px at 96 DPI, rounded): what Windows' own answer is checked against, and stands for when
 /// there is none.
-#[cfg_attr(not(windows), allow(dead_code))]
 pub fn small_icon_px(dpi: u32) -> u32 {
     (16 * dpi.max(1) + 48) / 96
-}
-
-/// The size the tray icon is drawn at on macOS and Linux (module comment; Windows asks the
-/// taskbar: `win32::tray_icon_px`).
-#[cfg(not(windows))]
-pub fn fitting() -> u32 {
-    if cfg!(target_os = "macos") { 44 } else { 32 }
 }
 
 /// A square RGBA picture.
@@ -91,13 +83,11 @@ pub fn at(px: u32) -> Result<Picture, String> {
 /// taskbar it would draw for (`K`), differs from the one drawn and two questions in a row agree
 /// on it. Explorer may add the icons again as the scale changes (tray-icon adds its own picture
 /// then); waiting one question lets that happen first, so it is drawn over, not under.
-#[cfg_attr(not(windows), allow(dead_code))]
 pub struct Fit<K> {
     drawn: Option<K>,
     last: Option<K>,
 }
 
-#[cfg_attr(not(windows), allow(dead_code))]
 impl<K: Copy + PartialEq> Fit<K> {
     /// The icon as made, drawn for `drawn`.
     pub fn new(drawn: K) -> Fit<K> {
@@ -153,7 +143,6 @@ mod tests {
     }
 
     /// Windows' own answer is the one worked out here, at every scale it offers.
-    #[cfg(windows)]
     #[test]
     fn windows_agrees_on_the_small_icon_size() {
         for dpi in [96, 120, 144, 168, 192, 216, 240, 288] {
@@ -177,10 +166,7 @@ mod tests {
     /// The system's own size, a small one: on Windows what the taskbar draws (up to 64 px, 400 %).
     #[test]
     fn the_system_size_is_a_small_one() {
-        #[cfg(windows)]
         let px = crate::win32::tray_icon_px().1;
-        #[cfg(not(windows))]
-        let px = fitting();
         assert!((16..=64).contains(&px), "{px}");
         assert!(source(px) <= 64, "{px}");
     }

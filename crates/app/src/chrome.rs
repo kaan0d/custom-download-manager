@@ -456,17 +456,7 @@ pub enum PopupResult<C> {
 /// A key or key combination as written in the shortcuts list ("Ctrl+N", "Shift+Delete"), as
 /// this system shows it: macOS's symbols (⌘N, ⇧⌦), elsewhere the translated key names.
 pub fn key_label(spec: &'static str) -> String {
-    if cfg!(target_os = "macos") {
-        // Translated first ("Drag on blank space", "Home / End"...), then the Mac's symbols.
-        crate::i18n::tc("key", spec)
-            .replace("Ctrl+", "\u{2318}")
-            .replace("Shift+", "\u{21e7}")
-            .replace("Alt+", "\u{2325}")
-            .replace("Delete", "\u{2326}")
-            .replace("Enter", "\u{21a9}")
-    } else {
-        crate::i18n::tc("key", spec).to_owned()
-    }
+    crate::i18n::tc("key", spec).to_owned()
 }
 
 /// A menu label without the shortcut IDM writes into some labels ("Find (Ctrl-F)"), when the
@@ -1164,13 +1154,6 @@ fn popup_all<C: Clone>(
     // gives that window the focus, and must not count as clicking away.
     let focused = ctx.input(|i| i.viewport().focused) == Some(true)
         || ctx.data(|d| d.get_temp::<bool>(window_focus).unwrap_or(false));
-    // Away from our windows, the system may say who has it now: another program (#859). On
-    // Linux's X11 windows a menu never takes the focus, and XWayland can leave the input focus
-    // with the main window while the user is in another program, so there the window manager's
-    // active window says, whatever the focus reports. Elsewhere only a lost focus counts.
-    #[cfg(target_os = "linux")]
-    let elsewhere = !crate::unix::on_wayland() && crate::unix::active_window_is_another_program();
-    #[cfg(not(target_os = "linux"))]
     let elsewhere = !focused && another_program_in_front();
     // (first pass, last pass, the focus): focus is only *lost* if it was had, and then at once
     // when another program has it, else when no window of ours gets it back within FOCUS_GRACE
@@ -1239,16 +1222,8 @@ const FOCUS_GRACE: f64 = 0.4;
 /// window manager's active window is asked in popup() itself, whether or not the focus still
 /// says ours (XWayland can leave it with MDM); on macOS nothing knows whose window has it, so
 /// FOCUS_GRACE decides there, as before. On Windows: the foreground window.
-#[cfg(not(target_os = "linux"))]
 fn another_program_in_front() -> bool {
-    #[cfg(windows)]
-    {
-        crate::win32::foreground_is_another_program()
-    }
-    #[cfg(not(windows))]
-    {
-        false
-    }
+    crate::win32::foreground_is_another_program()
 }
 
 /// Whether an open menu still has the focus: the main window's or one of the menu's windows'.
@@ -1343,14 +1318,9 @@ pub fn popup_surface(p: &egui::Painter, rc: egui::Rect) {
 /// Japanese).
 fn menu_width(p: &egui::Painter, label: &str, font: Option<egui::FontId>) -> f32 {
     let drawn = text_width_font(p, font.unwrap_or_else(winui::segoe), label).ceil();
-    #[cfg(windows)]
     {
         let gdi = crate::win32::menu_text_width(label) as f32;
         if drawn > gdi + 1.0 { drawn } else { gdi }
-    }
-    #[cfg(not(windows))]
-    {
-        drawn
     }
 }
 
@@ -1452,7 +1422,7 @@ pub fn popup_viewport(title: &str) -> egui::ViewportBuilder {
         .with_taskbar(false)
         .with_always_on_top()
         // Hidden until styled, then shown (show_popup).
-        .with_visible(!cfg!(windows))
+        .with_visible(!true)
 }
 
 /// Call first in the pass of a borderless window titled `title` (made with [`popup_viewport`]),
@@ -1463,9 +1433,7 @@ pub fn popup_viewport(title: &str) -> egui::ViewportBuilder {
 /// the window's own pass: its frame changes, and a picture drawn before that was lost with the
 /// old frame (black until something made it draw again). True on the pass that styled it: show
 /// it then ([`show_popup`]). Elsewhere nothing to do (false).
-#[cfg_attr(not(windows), allow(unused_variables))]
 pub fn style_popup(title: &str, look: PopupLook) -> bool {
-    #[cfg(windows)]
     {
         use crate::win32::Popup;
         let kind = match look {
@@ -1481,8 +1449,6 @@ pub fn style_popup(title: &str, look: PopupLook) -> bool {
         };
         crate::win32::popup_window(title, kind)
     }
-    #[cfg(not(windows))]
-    false
 }
 
 /// The frame of a small floating window of ours ([`PopupLook::Floating`]: the drop target, the
@@ -1583,17 +1549,10 @@ fn place_menu(ctx: &egui::Context, at: Pos2, size: egui::Vec2, parent: Option<Re
 /// Whether the menu bar's menus share one window per level ([`menu_viewport`]): on X11 and
 /// XWayland, where MDM places its menus itself.
 fn bar_shares_window() -> bool {
-    #[cfg(target_os = "linux")]
-    {
-        !crate::unix::on_wayland()
-    }
     // Windows and macOS: one window per menu, as before. Native Wayland (MDM_WAYLAND=1) too: a
     // program can't move its windows there (winit 0.30 has no popup windows on Wayland), so a
     // shared window would stay where the first menu opened.
-    #[cfg(not(target_os = "linux"))]
-    {
-        false
-    }
+    false
 }
 
 /// The window menu `id`'s level `depth` is drawn in. With `bar_shared` (X11: [`bar_shares_window`])
@@ -1701,9 +1660,6 @@ fn popup_level<C: Clone>(
         .with_active(false)
         .with_position(screen.min)
         .with_inner_size(size);
-    // Linux: a menu window as X11 menus are (unix::menu_window).
-    #[cfg(target_os = "linux")]
-    let builder = crate::unix::menu_window(builder, kind);
     let open_sub = if depth == 0 {
         ctx.data(|d| d.get_temp::<usize>(sub_key))
     } else {
@@ -2072,7 +2028,6 @@ fn popup_level<C: Clone>(
             }
             y += SLOT;
         }
-        #[cfg(windows)]
         if !crate::win32::windows_11() {
             // Before Windows 11 the system draws no border around this popup (DWMWA_BORDER_COLOR
             // is Windows 11's, which keeps its own with its rounding and shadow).
@@ -2859,38 +2814,7 @@ mod tests {
         FOCUS_GRACE, FocusVerdict, MenuBarEvent, MenuEntry, MenuFocus, MenuKind, heading_into,
         item_at, menu_viewport, menu_windows_key, menubar_next,
     };
-    #[cfg(target_os = "linux")]
-    use egui::vec2;
     use egui::{Rect, pos2};
-
-    /// Regression: Linux used to return no work area, leaving a menu below the screen.
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn linux_menu_at_the_bottom_right_stays_on_the_monitor() {
-        if std::env::var_os("DISPLAY").is_none() || crate::unix::on_wayland() {
-            return;
-        }
-        let ctx = egui::Context::default();
-        let area =
-            crate::scale::work_area(&ctx, pos2(100.0, 100.0)).expect("X11 monitor work area");
-        let size = vec2(250.0, 400.0).min(area.size() * 0.5);
-        let at = area.max - vec2(5.0, 5.0);
-        let placed = super::place_menu(&ctx, at, size, None);
-        assert!(area.contains_rect(Rect::from_min_size(placed, size)));
-        assert!(placed.y < at.y, "opens above the click");
-        let parent = Rect::from_min_size(at - vec2(100.0, 50.0), vec2(100.0, 50.0));
-        let placed = super::place_menu(&ctx, at, size, Some(parent));
-        assert!(area.contains_rect(Rect::from_min_size(placed, size)));
-        // Interface scale: physical monitor coordinates must be converted into egui points.
-        ctx.set_pixels_per_point(2.0);
-        let _ = ctx.run_ui(egui::RawInput::default(), |_| {});
-        let scaled = crate::scale::work_area(&ctx, pos2(50.0, 50.0)).unwrap();
-        assert_eq!(scaled, Rect::from_min_max(area.min / 2.0, area.max / 2.0));
-        let at = scaled.max - vec2(5.0, 5.0);
-        let size = size / 2.0;
-        let placed = super::place_menu(&ctx, at, size, None);
-        assert!(scaled.contains_rect(Rect::from_min_size(placed, size)));
-    }
 
     /// #277: on X11 the menu bar's menus share one window per level, so going from title to
     /// title moves it (a compositor has no new window to fade in); elsewhere, and for every

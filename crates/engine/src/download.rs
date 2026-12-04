@@ -689,15 +689,7 @@ impl From<io::Error> for Error {
     fn from(e: io::Error) -> Self {
         // NOT_READY, BAD_NETPATH, DEV_NOT_EXIST, NETNAME_DELETED, BAD_NET_NAME,
         // DEVICE_NOT_CONNECTED: the drive or share is gone, not a disk fault.
-        #[cfg(windows)]
         if matches!(e.raw_os_error(), Some(21 | 53 | 55 | 64 | 67 | 1167)) {
-            return Error::DriveGone;
-        }
-        // ENXIO, ENODEV (both systems); ENOMEDIUM (Linux): the device is gone.
-        #[cfg(unix)]
-        if matches!(e.raw_os_error(), Some(6 | 19))
-            || (cfg!(target_os = "linux") && e.raw_os_error() == Some(123))
-        {
             return Error::DriveGone;
         }
         match e.kind() {
@@ -3568,7 +3560,6 @@ fn finish(
     // The server's date (Options::server_time), set before the rename moves the file.
     if let Some(t) = stamp {
         let times = std::fs::FileTimes::new().set_modified(t).set_accessed(t);
-        #[cfg(windows)]
         let times = {
             use std::os::windows::fs::FileTimesExt;
             times.set_created(t)
@@ -3653,7 +3644,7 @@ fn finish_part(part: &Path, to: &Path) -> io::Result<()> {
     });
     match renamed {
         // ERROR_SHARING_VIOLATION
-        Err(e) if cfg!(windows) && e.raw_os_error() == Some(32) && !to.exists() => {
+        Err(e) if true && e.raw_os_error() == Some(32) && !to.exists() => {
             if std::fs::hard_link(part, to).is_err()
                 && let Err(c) = std::fs::copy(part, to)
             {
@@ -7078,10 +7069,7 @@ fn read_at(file: &File, mut at: u64, len: usize) -> io::Result<Vec<u8>> {
     let mut buf = vec![0u8; len];
     let mut got = 0;
     while got < len {
-        #[cfg(windows)]
         let n = std::os::windows::fs::FileExt::seek_read(file, &mut buf[got..], at)?;
-        #[cfg(unix)]
-        let n = std::os::unix::fs::FileExt::read_at(file, &mut buf[got..], at)?;
         if n == 0 {
             return Err(io::ErrorKind::UnexpectedEof.into());
         }
@@ -7102,10 +7090,7 @@ fn write_batches(file: &File, mut at: u64, batches: &[Vec<u8>]) -> io::Result<()
 
 fn write_all_at(file: &File, mut at: u64, mut data: &[u8]) -> io::Result<()> {
     while !data.is_empty() {
-        #[cfg(windows)]
         let n = std::os::windows::fs::FileExt::seek_write(file, data, at)?;
-        #[cfg(unix)]
-        let n = std::os::unix::fs::FileExt::write_at(file, data, at)?;
         if n == 0 {
             return Err(io::ErrorKind::WriteZero.into());
         }
@@ -7573,7 +7558,6 @@ mod tests {
 
     /// #1682: a part file a program holds open and won't let be renamed (a video player Preview
     /// opened it in) still finishes: the file is there under its own name.
-    #[cfg(windows)]
     #[test]
     fn a_part_a_player_holds_open_still_finishes() {
         use std::os::windows::fs::OpenOptionsExt;

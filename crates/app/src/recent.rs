@@ -73,7 +73,6 @@ pub fn icon_what(key: &str) -> What {
 /// host gave MDM, so it doesn't open behind the browser (Windows; Linux and macOS have no such
 /// lock to lift).
 pub fn pass_foreground() {
-    #[cfg(windows)]
     crate::win32::pass_foreground();
 }
 

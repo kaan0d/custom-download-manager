@@ -32,10 +32,11 @@ pub const LEAD: Duration = Duration::seconds(60);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Support {
     // macOS never can (see unix::wake_support).
-    #[cfg_attr(target_os = "macos", allow(dead_code))]
     Ready,
     /// Windows' power options don't allow wake timers now (on battery: `battery`).
-    TimersOff { battery: bool },
+    TimersOff {
+        battery: bool,
+    },
     /// Windows allows wake timers on mains power only, and this computer has a battery.
     NotOnBattery,
     /// Linux: the wake alarm is the administrator's (the guide shows how to allow it).
@@ -151,7 +152,6 @@ fn test_support() -> Option<Support> {
     })
 }
 
-#[cfg(windows)]
 fn ask_support() -> Support {
     // 0 off, 1 on, 2 "important wake timers only" (Windows' own, not an app's).
     let w = crate::win32::wake_timers();
@@ -165,11 +165,6 @@ fn ask_support() -> Support {
     } else {
         Support::Ready
     }
-}
-
-#[cfg(unix)]
-fn ask_support() -> Support {
-    crate::unix::wake_support()
 }
 
 /// Why the computer is kept awake: the words the system lists it with (Windows' `powercfg
@@ -530,26 +525,12 @@ impl Holder {
 
 /// Set the system's wake for `at` (UTC), or cancel it (None).
 fn arm(at: Option<(DateTime<Utc>, &str)>) -> Result<(), String> {
-    #[cfg(windows)]
-    {
-        crate::win32::wake_at(at.map(|(t, q)| (t.timestamp(), q)))
-    }
-    #[cfg(unix)]
-    {
-        crate::unix::wake_at(at.map(|(t, _)| t.timestamp()))
-    }
+    crate::win32::wake_at(at.map(|(t, q)| (t.timestamp(), q)))
 }
 
 /// Keep the computer awake (`reason`) or let it sleep (None); false when the system refused.
 fn hold_awake(reason: Option<&str>) -> bool {
-    #[cfg(windows)]
-    {
-        crate::win32::keep_awake(reason)
-    }
-    #[cfg(unix)]
-    {
-        crate::unix::keep_awake(reason)
-    }
+    crate::win32::keep_awake(reason)
 }
 
 #[cfg(test)]

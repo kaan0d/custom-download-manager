@@ -293,13 +293,7 @@ pub fn system_theme(dark: bool) -> egui::SystemTheme {
 /// report no preference.
 /// On Windows the registry is read by `lookwatch`'s thread, never this one (#719).
 pub fn update(dark_mode_support: bool, always_dark: bool, ctx: &egui::Context) -> bool {
-    #[cfg(windows)]
     let system_dark = crate::lookwatch::system(ctx).dark;
-    #[cfg(target_os = "linux")]
-    let system_dark = crate::unix::desktop_dark(ctx)
-        .unwrap_or_else(|| ctx.system_theme() == Some(egui::Theme::Dark));
-    #[cfg(not(any(windows, target_os = "linux")))]
-    let system_dark = ctx.system_theme() == Some(egui::Theme::Dark);
     let want = wanted(dark_mode_support, always_dark, system_dark);
     DARK.swap(want, Ordering::Relaxed) != want
 }
@@ -311,15 +305,8 @@ pub fn update(dark_mode_support: bool, always_dark: bool, ctx: &egui::Context) -
 pub fn system_changed() -> bool {
     static WATCHED: AtomicU64 = AtomicU64::new(0);
     let now = crate::lookwatch::generation();
-    let watched = WATCHED.swap(now, Ordering::Relaxed) != now;
-    #[cfg(target_os = "linux")]
-    {
-        static SEEN: AtomicU64 = AtomicU64::new(0);
-        let now = crate::unix::desktop_generation();
-        (SEEN.swap(now, Ordering::Relaxed) != now) | watched
-    }
-    #[cfg(not(target_os = "linux"))]
-    watched
+
+    WATCHED.swap(now, Ordering::Relaxed) != now
 }
 
 /// Dark or not: View → Always dark, else the system's mode while Dark Mode support is on.
@@ -345,7 +332,6 @@ pub(crate) use themed;
 /// (13–20 MB), so only the interface language's are loaded, and all of them while the language
 /// picker shows every language by its own name ([`all_scripts`]). Windows: Segoe UI and Tahoma
 /// already cover Arabic, Hebrew, Armenian and Georgian.
-#[cfg(windows)]
 const SCRIPT_FONTS: &[(&str, &[&str], &[&str])] = &[
     ("han-sc", HAN_SC, &["zh-hans"]),
     ("han-tc", HAN_TC, &["zh-hant"]),
@@ -368,7 +354,6 @@ const SCRIPT_FONTS: &[(&str, &[&str], &[&str])] = &[
 /// Windows without the first (Windows 7's is `msyh.ttf`; a copy whose fonts were stripped) has
 /// one of the others, which have every Simplified character; a Japanese font has the characters
 /// Chinese shares with Japanese, in their Japanese shapes, and few of the Simplified-only ones.
-#[cfg(windows)]
 const HAN_SC: &[&str] = &[
     "msyh.ttc",
     "msyh.ttf",
@@ -377,29 +362,23 @@ const HAN_SC: &[&str] = &[
     "simhei.ttf",
 ];
 /// Traditional Chinese: Microsoft JhengHei (a single font on Windows 7), then MingLiU.
-#[cfg(windows)]
 const HAN_TC: &[&str] = &["msjh.ttc", "msjh.ttf", "mingliu.ttc"];
 /// Japanese: Yu Gothic, Meiryo, MS Gothic.
-#[cfg(windows)]
 const JAPANESE: &[&str] = &["YuGothM.ttc", "meiryo.ttc", "msgothic.ttc"];
 /// Korean: Malgun Gothic.
-#[cfg(windows)]
 const HANGUL: &[&str] = &["malgun.ttf"];
 
 /// Characters only Simplified Chinese writes this way (载链浏览动设选项这们时为发开关; the
 /// Traditional forms are [`TRADITIONAL_ONLY`]'s): a font that has them all is a Simplified
 /// Chinese font, which a Japanese or Traditional one isn't. The reporter's boxes were these
 /// (#1605).
-#[cfg_attr(not(windows), allow(dead_code))]
 const SIMPLIFIED_ONLY: &str = "\u{8F7D}\u{94FE}\u{6D4F}\u{89C8}\u{52A8}\u{8BBE}\u{9009}\u{9879}\u{8FD9}\u{4EEC}\u{65F6}\u{4E3A}\u{53D1}\u{5F00}\u{5173}";
 /// The same words' Traditional forms (載鏈瀏覽動設選項這們時為發開關).
-#[cfg_attr(not(windows), allow(dead_code))]
 const TRADITIONAL_ONLY: &str = "\u{8F09}\u{93C8}\u{700F}\u{89BD}\u{52D5}\u{8A2D}\u{9078}\u{9805}\u{9019}\u{5011}\u{6642}\u{70BA}\u{767C}\u{958B}\u{95DC}";
 
 /// What a script font loaded up front must cover to be taken ([`script_fonts_in`]), and the
 /// script's name in the log: the Chinese fonts must be the Chinese they are for. The other
 /// scripts take the first of their files egui can draw with.
-#[cfg(windows)]
 fn script_probe(key: &str) -> Option<(&'static str, &'static str)> {
     match key {
         "han-sc" => Some(("Chinese (Simplified)", SIMPLIFIED_ONLY)),
@@ -409,7 +388,6 @@ fn script_probe(key: &str) -> Option<(&'static str, &'static str)> {
 }
 
 /// Whether face `index` of `bytes` has a glyph for every character of `text`.
-#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
 fn covers(bytes: &[u8], index: u32, text: &str) -> bool {
     use skrifa::MetadataProvider as _;
     skrifa::FontRef::from_index(bytes, index).is_ok_and(|font| {
@@ -427,7 +405,6 @@ fn covers(bytes: &[u8], index: u32, text: &str) -> bool {
 /// Han character: the ones loaded up front start it ([`SCRIPT_FONTS`]), the fonts found on
 /// demand follow it ([`ScriptFallback`]), and so does DirectWrite's classic text
 /// ([`cjk_font_files_for`]).
-#[cfg(windows)]
 pub(crate) fn han_files(code: &str) -> Vec<&'static str> {
     let lists: &[&[&str]] = match code {
         "zh-hant" => &[HAN_TC, HAN_SC, JAPANESE],
@@ -444,101 +421,17 @@ pub(crate) fn han_files(code: &str) -> Vec<&'static str> {
     files
 }
 
-/// macOS's fonts, in /System/Library/Fonts: the specific ones first, then Arial Unicode for
-/// every other script the system font lacks.
-#[cfg(target_os = "macos")]
-const SCRIPT_FONTS: &[(&str, &[&str], &[&str])] = &[
-    (
-        "han",
-        &[
-            "PingFang.ttc",
-            "Hiragino Sans GB.ttc",
-            "STHeiti Light.ttc",
-            "Supplemental/Songti.ttc",
-        ],
-        &["zh-hans", "zh-hant"],
-    ),
-    ("japanese", &["ヒラギノ角ゴシック W3.ttc"], &["ja"]),
-    ("hangul", &["AppleSDGothicNeo.ttc"], &["ko"]),
-    ("khmer", &["Supplemental/Khmer Sangam MN.ttf"], &["km"]),
-    ("lao", &["Supplemental/Lao Sangam MN.ttf"], &["lo"]),
-    ("ethiopic", &["Supplemental/Kefa.ttc", "Kefa.ttc"], &["am"]),
-    (
-        "cherokee",
-        &["Supplemental/Plantagenet Cherokee.ttf"],
-        &["chr"],
-    ),
-    (
-        "unicode",
-        &["Supplemental/Arial Unicode.ttf"],
-        &[
-            "ar", "fa", "ur", "ug", "he", "hy", "ka", "as", "bn", "gu", "hi", "kn", "kok", "ml",
-            "mr", "ne", "or", "pa", "ta", "te", "th", "ja", "ko", "zh-hans", "zh-hant", "si",
-        ],
-    ),
-];
-
-/// Linux: fontconfig names the font for each language (`fc-match :lang=…`), whatever the
-/// distribution installs; these are the languages whose script needs one, as fontconfig names
-/// them (one per script is enough for the picker's list of all languages).
-#[cfg(not(any(windows, target_os = "macos")))]
-const SCRIPT_LANGS: &[(&str, &str)] = &[
-    ("ar", "ar"),
-    ("fa", "fa"),
-    ("ur", "ur"),
-    ("ug", "ug"),
-    ("he", "he"),
-    ("hy", "hy"),
-    ("ka", "ka"),
-    ("am", "am"),
-    ("chr", "chr"),
-    ("km", "km"),
-    ("lo", "lo"),
-    ("th", "th"),
-    ("ja", "ja"),
-    ("ko", "ko"),
-    ("zh-hans", "zh-cn"),
-    ("zh-hant", "zh-tw"),
-    ("hi", "hi"),
-    ("mr", "mr"),
-    ("ne", "ne"),
-    ("kok", "kok"),
-    ("as", "as"),
-    ("bn", "bn"),
-    ("gu", "gu"),
-    ("pa", "pa"),
-    ("or", "or"),
-    ("ta", "ta"),
-    ("te", "te"),
-    ("kn", "kn"),
-    ("ml", "ml"),
-    ("si", "si"),
-];
-
 /// Marks that neither the interface font nor the script fonts have (✔ ✖ ↩ ⇧ ⌘ ⌥ ⌦, and → on
 /// Linux: #185): the system's symbol fonts, last in every family's chain, in every language,
 /// each one that is there. macOS keeps ✔ and ✖ in Zapf Dingbats, not in Apple Symbols.
-#[cfg(windows)]
 const SYMBOL_FONTS: &[&str] = &["seguisym.ttf"];
-#[cfg(target_os = "macos")]
-const SYMBOL_FONTS: &[&str] = &["Apple Symbols.ttf", "ZapfDingbats.ttf"];
-/// Linux: the font fontconfig picks for those marks (glyph_tests lists every one the windows
-/// draw; a new one goes here too).
-#[cfg(not(any(windows, target_os = "macos")))]
-const SYMBOL_PATTERN: &str = ":charset=2024 2192 21a9 21e7 2318 2325 2326 2714 2716";
 
 /// The symbol fonts, in fallback order ([`SYMBOL_FONTS`], [`SYMBOL_PATTERN`]).
 fn symbol_fonts() -> Vec<egui::FontData> {
-    #[cfg(any(windows, target_os = "macos"))]
-    return SYMBOL_FONTS
+    SYMBOL_FONTS
         .iter()
         .filter_map(|f| read_font(&font_dir().join(f)).map(font_data))
-        .collect();
-    #[cfg(target_os = "linux")]
-    return fc_font(SYMBOL_PATTERN)
-        .map(|(_, bytes)| font_data(bytes))
-        .into_iter()
-        .collect();
+        .collect()
 }
 
 /// Whether egui can draw with `bytes`' face `index`: a TrueType or OpenType font, or a face of a
@@ -770,7 +663,6 @@ static FACES: std::sync::Mutex<Option<std::collections::HashMap<std::path::PathB
 
 /// The face of the font file at `path` the interface draws with ([`text_face`]): the one egui
 /// was given, read again only for a file egui wasn't given.
-#[cfg_attr(not(windows), allow(dead_code))]
 pub(crate) fn font_face_index(path: &std::path::Path) -> u32 {
     let known = FACES
         .lock()
@@ -902,39 +794,16 @@ fn only_loadable_fonts(defs: &mut egui::FontDefinitions) {
 }
 
 /// The folder the font tables name files in.
-#[cfg(any(windows, target_os = "macos"))]
 pub(crate) fn font_dir() -> std::path::PathBuf {
-    #[cfg(windows)]
-    return std::env::var_os("WINDIR")
+    std::env::var_os("WINDIR")
         .map(|w| std::path::PathBuf::from(w).join("Fonts"))
-        .unwrap_or_else(|| std::path::PathBuf::from(r"C:\Windows\Fonts"));
-    #[cfg(target_os = "macos")]
-    return std::path::PathBuf::from("/System/Library/Fonts");
+        .unwrap_or_else(|| std::path::PathBuf::from(r"C:\Windows\Fonts"))
 }
 
 /// Resolves a font file path in `dir`. On macOS 15+ (Sequoia / Tahoe), `PingFang.ttc` moved out
 /// of `/System/Library/Fonts/PingFang.ttc` into `/System/Library/AssetsV2/com_apple_MobileAsset_Font*`.
-#[cfg(any(windows, target_os = "macos"))]
 fn font_path(dir: &std::path::Path, rel: &str) -> std::path::PathBuf {
-    let direct = dir.join(rel);
-    #[cfg(target_os = "macos")]
-    if rel == "PingFang.ttc" && !direct.exists() {
-        for base in [
-            "/System/Library/AssetsV2/com_apple_MobileAsset_Font8",
-            "/System/Library/AssetsV2/com_apple_MobileAsset_Font7",
-            "/System/Library/AssetsV2/com_apple_MobileAsset_Font6",
-        ] {
-            if let Ok(entries) = std::fs::read_dir(base) {
-                for entry in entries.flatten() {
-                    let p = entry.path().join("AssetData/PingFang.ttc");
-                    if p.is_file() {
-                        return p;
-                    }
-                }
-            }
-        }
-    }
-    direct
+    dir.join(rel)
 }
 
 /// The fonts for scripts outside the interface language, loaded the first time a character
@@ -977,17 +846,14 @@ impl Reading {
 struct Later;
 
 /// One script's fonts on demand: a key, its code points, the files to try (in order).
-#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
 struct FallbackFont {
     /// Read on Windows (the Han list, [`fallback_files`]) and by the tests.
-    #[cfg_attr(not(windows), allow(dead_code))]
     key: &'static str,
     ranges: &'static [(u32, u32)],
     files: &'static [&'static str],
 }
 
 /// Windows' fonts for the scripts egui's fonts and Segoe UI don't cover.
-#[cfg(windows)]
 const FALLBACK_FONTS: &[FallbackFont] = &[
     FallbackFont {
         key: "indic",
@@ -1057,9 +923,7 @@ const FALLBACK_FONTS: &[FallbackFont] = &[
 
 /// The files to try for a character of `font`'s, in order, for an interface in `code`: the
 /// table's, and on Windows the Han list in the interface language's order ([`han_files`]).
-#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
 fn fallback_files(font: &FallbackFont, code: &str) -> Vec<&'static str> {
-    #[cfg(windows)]
     if font.key == "han" {
         return han_files(code);
     }
@@ -1067,91 +931,7 @@ fn fallback_files(font: &FallbackFont, code: &str) -> Vec<&'static str> {
     font.files.to_vec()
 }
 
-/// macOS's fonts for the same scripts; Arial Unicode for what isn't listed. Compiled everywhere,
-/// so the tests check it on every system.
-#[cfg(target_os = "macos")]
-const FALLBACK_FONTS: &[FallbackFont] = MACOS_FALLBACK_FONTS;
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-const MACOS_FALLBACK_FONTS: &[FallbackFont] = &[
-    FallbackFont {
-        key: "japanese",
-        ranges: &[(0x3040, 0x30FF), (0x31F0, 0x31FF), (0xFF66, 0xFF9F)],
-        files: &["ヒラギノ角ゴシック W3.ttc", "Hiragino Sans GB.ttc"],
-    },
-    FallbackFont {
-        key: "hangul",
-        ranges: &[
-            (0x1100, 0x11FF),
-            (0x3130, 0x318F),
-            (0xA960, 0xA97F),
-            (0xAC00, 0xD7FF),
-        ],
-        files: &["AppleSDGothicNeo.ttc"],
-    },
-    FallbackFont {
-        key: "han",
-        ranges: &[
-            (0x2E80, 0x303F),
-            (0x3100, 0x312F),
-            (0x3200, 0x4DBF),
-            (0x4E00, 0x9FFF),
-            (0xF900, 0xFAFF),
-            (0xFE30, 0xFE4F),
-            (0xFF00, 0xFFEF),
-            (0x20000, 0x3FFFF),
-        ],
-        files: &[
-            "PingFang.ttc",
-            "Hiragino Sans GB.ttc",
-            "STHeiti Light.ttc",
-            "Supplemental/Songti.ttc",
-        ],
-    },
-    FallbackFont {
-        key: "khmer",
-        ranges: &[(0x1780, 0x17FF), (0x19E0, 0x19FF)],
-        files: &["Supplemental/Khmer Sangam MN.ttf"],
-    },
-    FallbackFont {
-        key: "lao",
-        ranges: &[(0x0E80, 0x0EFF)],
-        files: &["Supplemental/Lao Sangam MN.ttf"],
-    },
-    FallbackFont {
-        key: "ethiopic",
-        ranges: &[(0x1200, 0x139F), (0x2D80, 0x2DDF), (0xAB00, 0xAB2F)],
-        files: &["Supplemental/Kefa.ttc", "Kefa.ttc"],
-    },
-    // Sinhala by name, not left to the system's cascade ([`SystemFallback`]): that is asked with
-    // a sample of the script, whose first letter (U+0D81) macOS's Sinhala fonts lack. On a Mac
-    // that has a font with it (November India, one macOS downloads on demand) the cascade names
-    // that font, which isn't among the installed ones it is then looked up in, and Sinhala names
-    // were boxes (#1592).
-    FallbackFont {
-        key: "sinhala",
-        ranges: &[(0x0D80, 0x0DFF)],
-        files: &[
-            "Supplemental/Sinhala Sangam MN.ttc",
-            "Supplemental/Sinhala MN.ttc",
-        ],
-    },
-    // Armenian, Hebrew and the Arabic script (Persian, Urdu: #533) too: the system font (SF)
-    // has none of them, and Windows' Segoe UI, which has them, isn't there. The same font an
-    // Arabic or Persian interface loads ([`SCRIPT_FONTS`]).
-    FallbackFont {
-        key: "unicode",
-        ranges: &[
-            (0x0530, 0x13FF),
-            (0x1800, 0x1FFF),
-            (0xFB1D, 0xFDFF),
-            (0xFE70, 0xFEFF),
-        ],
-        files: &["Supplemental/Arial Unicode.ttf"],
-    },
-];
-
 /// The font in `fonts` for `c`: the first that lists its code point.
-#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
 fn fallback_entry(fonts: &'static [FallbackFont], c: char) -> Option<&'static FallbackFont> {
     let cp = c as u32;
     fonts
@@ -1163,7 +943,6 @@ fn fallback_entry(fonts: &'static [FallbackFont], c: char) -> Option<&'static Fa
 /// (`"japanese"`) and Hangul (`"hangul"`). The combining tone marks Japanese and Chinese put on
 /// kana and letters (U+302A–302F, U+3099–309A) are `None`: a shaper must place them with their
 /// base, so egui keeps them (as it keeps every multi-codepoint cluster).
-#[cfg(windows)]
 pub(crate) fn cjk_script(c: char) -> Option<&'static str> {
     let cp = c as u32;
     if matches!(cp, 0x302A..=0x302F | 0x3099..=0x309A) {
@@ -1204,13 +983,11 @@ pub(crate) fn cjk_script(c: char) -> Option<&'static str> {
 /// own face first, then the fallback table's. It is the same one source the loaded script fonts
 /// use ([`SCRIPT_FONTS`]), so a Chinese, Japanese or Korean interface keeps its language's glyph
 /// variants. Empty for a character [`cjk_script`] leaves to egui.
-#[cfg(windows)]
 pub(crate) fn cjk_font_files(c: char) -> Vec<&'static str> {
     cjk_font_files_for(c, crate::i18n::code())
 }
 
 /// [`cjk_font_files`] for an interface language `code` (the production path and its tests).
-#[cfg(windows)]
 pub(crate) fn cjk_font_files_for(c: char, code: &str) -> Vec<&'static str> {
     let Some(script) = cjk_script(c) else {
         return Vec::new();
@@ -1292,7 +1069,6 @@ fn fallback_font(
             .clone())
     };
 
-    #[cfg(any(windows, target_os = "macos"))]
     {
         let Some(font) = fallback_entry(FALLBACK_FONTS, c) else {
             return Ok(None);
@@ -1308,40 +1084,6 @@ fn fallback_font(
         }
         Ok(None)
     }
-    // Linux: one font per Unicode block, the first file fontconfig names for its first
-    // character asked (a script's letters don't each need a font of their own), kept under the
-    // block's name.
-    #[cfg(not(any(windows, target_os = "macos")))]
-    {
-        static BLOCKS: Mutex<Option<HashMap<u32, Option<FallbackFile>>>> = Mutex::new(None);
-        let _ = (dir, code);
-        let block = (c as u32) >> 8;
-        let known = BLOCKS
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .as_ref()
-            .and_then(|blocks| blocks.get(&block).cloned());
-        let file = match known {
-            Some(file) => file,
-            None if !read => return Err(Later),
-            None => {
-                let found = fc_lookup(&format!(":charset={:x}", c as u32))
-                    .into_iter()
-                    .find(|f| matches!(load(f), Ok(Some(_))));
-                BLOCKS
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .get_or_insert_with(HashMap::new)
-                    .entry(block)
-                    .or_insert(found)
-                    .clone()
-            }
-        };
-        let Some(file) = file else {
-            return Ok(None);
-        };
-        Ok(load(&file)?.map(|data| (format!("fallback:{block:x}"), data)))
-    }
 }
 
 /// How a font found on demand draws: on the baseline of the family's first font (as the script
@@ -1349,7 +1091,6 @@ fn fallback_font(
 fn on_demand_tweak() -> egui::FontTweak {
     let mut tweak = egui::FontTweak::default();
     tweak.set_baseline_fallback(true);
-    #[cfg(windows)]
     {
         tweak.hinting_target =
             egui::epaint::text::HintingTarget::Smooth(egui::epaint::text::SmoothHinting {
@@ -1362,52 +1103,11 @@ fn on_demand_tweak() -> egui::FontTweak {
     tweak
 }
 
-/// `fc-match` for one pattern, asked right now (Linux, a character no loaded font has): the font
-/// files in fontconfig's order ([`fc_match`]).
-#[cfg(target_os = "linux")]
-fn fc_lookup(pattern: &str) -> Vec<FallbackFile> {
-    match fc_match(pattern).output() {
-        Ok(out) if out.status.success() => fc_candidates(&String::from_utf8_lossy(&out.stdout))
-            .into_iter()
-            .map(|path| FallbackFile { path })
-            .collect(),
-        _ => Vec::new(),
-    }
-}
-
-/// `fc-match` for `pattern`: every font that matches it, best first (`-s`), one file a line. Its
-/// best answer alone can be a font egui can't draw with, a bitmap font fontconfig prefers for a
-/// language (#931: a gzipped PCF font for Japanese). So the fonts that scale come first
-/// (`scalable=true` outranks the family and the language in fontconfig's order: Noto Sans CJK
-/// before a preferred bitmap font), and MDM takes the first it can read ([`pick_font`]: a
-/// scalable Type 1 font is no more readable than a bitmap one).
-#[cfg(target_os = "linux")]
-fn fc_match(pattern: &str) -> std::process::Command {
-    let mut command = std::process::Command::new("fc-match");
-    command
-        .args(["-s", "-f", "%{file}\\n"])
-        .arg(format!("{pattern}:scalable=true"));
-    command
-}
-
-/// The font files in `fc-match`'s answer ([`fc_match`]), in its order, each once.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-fn fc_candidates(out: &str) -> Vec<std::path::PathBuf> {
-    let mut files: Vec<std::path::PathBuf> = Vec::new();
-    for line in out.lines().map(str::trim).filter(|l| !l.is_empty()) {
-        let file = std::path::PathBuf::from(line);
-        if !files.contains(&file) {
-            files.push(file);
-        }
-    }
-    files
-}
-
 /// The first of `candidates` (fontconfig's files, best first) egui can draw with: its file and
 /// bytes. `looked` holds the files looked at already and whether each was one: a file loaded
 /// already (several languages share a font: Devanagari, the CJK collection) gives nothing new,
 /// and one that wasn't a font egui can draw with is not read again.
-#[cfg(any(target_os = "linux", test))]
+#[cfg(test)]
 fn pick_font(
     candidates: &[std::path::PathBuf],
     looked: &mut std::collections::HashMap<std::path::PathBuf, bool>,
@@ -1430,10 +1130,7 @@ fn pick_font(
 impl egui::FontProvider for ScriptFallback {
     fn font_for(&self, request: &egui::FallbackRequest<'_>) -> Option<egui::FontInsert> {
         let c = request.cluster.chars().next()?;
-        #[cfg(any(windows, target_os = "macos"))]
         let system = font_dir();
-        #[cfg(not(any(windows, target_os = "macos")))]
-        let system = std::path::PathBuf::new();
         let dir = self.dir.as_deref().unwrap_or(&system);
         let code = self.code.as_deref().unwrap_or_else(|| crate::i18n::code());
         match fallback_font(c, dir, code, !self.reading.later()) {
@@ -1462,28 +1159,23 @@ impl egui::FontProvider for ScriptFallback {
 /// their faces (a Chinese interface's Chinese glyphs). Made the first time a letter needs it:
 /// listing the system's fonts takes a moment, which a start whose text the lists cover never
 /// spends. Linux has no need: fontconfig is asked for any letter ([`fallback_font`]).
-#[cfg(any(windows, target_os = "macos"))]
 #[derive(Default)]
 struct SystemFallback {
     reading: Reading,
 }
 
 /// The system's fonts, listed the first time a letter needs them ([`SystemFallback`]).
-#[cfg(any(windows, target_os = "macos"))]
 static SYSTEM_FONTS: std::sync::OnceLock<egui_system_font_provider::SystemFontProvider> =
     std::sync::OnceLock::new();
 
 /// What the system answered for a letter in the regular families or the monospace one
 /// ([`SystemFallback`] beside the window's thread), kept: egui asks again after each font found.
-#[cfg(any(windows, target_os = "macos"))]
 type SystemAnswers = std::collections::HashMap<(char, bool), Option<egui::FontInsert>>;
 
-#[cfg(any(windows, target_os = "macos"))]
 static SYSTEM_FOUND: std::sync::Mutex<Option<SystemAnswers>> = std::sync::Mutex::new(None);
 
 /// The system's font for `request`'s letter, asked now (it lists the system's fonts the first
 /// time, and maps the font's file).
-#[cfg(any(windows, target_os = "macos"))]
 fn system_font(request: &egui::FallbackRequest<'_>) -> Option<egui::FontInsert> {
     let c = request.cluster.chars().next()?;
     let started = std::time::Instant::now();
@@ -1506,7 +1198,6 @@ fn system_font(request: &egui::FallbackRequest<'_>) -> Option<egui::FontInsert> 
     Some(font)
 }
 
-#[cfg(any(windows, target_os = "macos"))]
 impl egui::FontProvider for SystemFallback {
     fn font_for(&self, request: &egui::FallbackRequest<'_>) -> Option<egui::FontInsert> {
         if !self.reading.later() {
@@ -1567,14 +1258,6 @@ impl egui::FontProvider for EmojiFallback {
         if !egui::epaint::text::has_emoji_presentation(request.cluster) {
             return None;
         }
-        // macOS: Apple Color Emoji, as the system's cascade names it for an emoji; its file
-        // (some 180 MB) is mapped there, not read.
-        #[cfg(target_os = "macos")]
-        return SystemFallback {
-            reading: self.reading,
-        }
-        .font_for(request);
-        #[cfg(not(target_os = "macos"))]
         {
             let c = request.cluster.chars().next()?;
             match emoji_font(c, !self.reading.later()) {
@@ -1596,7 +1279,6 @@ impl egui::FontProvider for EmojiFallback {
 
 /// Whether `bytes`' face `index` has colour glyphs egui draws as they are (`COLR`, `sbix`,
 /// `CBDT`): an emoji font, not a black-and-white one with emoji shapes.
-#[cfg_attr(target_os = "macos", allow(dead_code))]
 fn colour_font(bytes: &[u8], index: u32) -> bool {
     use skrifa::raw::TableProvider as _;
     skrifa::FontRef::from_index(bytes, index)
@@ -1605,7 +1287,6 @@ fn colour_font(bytes: &[u8], index: u32) -> bool {
 
 /// The system's colour emoji font when it has `c` ([`EmojiFallback`]): found and read once, the
 /// first time an emoji needs it (`read`; else [`Later`] until it is in).
-#[cfg(not(target_os = "macos"))]
 fn emoji_font(c: char, read: bool) -> Result<Option<(String, egui::FontData)>, Later> {
     type Found = Option<(String, egui::FontData)>;
     static FOUND: std::sync::Mutex<Option<Found>> = std::sync::Mutex::new(None);
@@ -1638,7 +1319,6 @@ fn emoji_font(c: char, read: bool) -> Result<Option<(String, egui::FontData)>, L
 }
 
 /// The colour emoji font's file and bytes: [`colour_emoji_files`]' first that is one.
-#[cfg(not(target_os = "macos"))]
 fn colour_emoji_file() -> Option<(std::path::PathBuf, Vec<u8>)> {
     colour_emoji_files().into_iter().find_map(|file| {
         let bytes = read_font(&file)?;
@@ -1647,19 +1327,8 @@ fn colour_emoji_file() -> Option<(std::path::PathBuf, Vec<u8>)> {
 }
 
 /// Windows' colour emoji font: Segoe UI Emoji, in the system's fonts folder.
-#[cfg(windows)]
 fn colour_emoji_files() -> Vec<std::path::PathBuf> {
     vec![font_path(&font_dir(), "seguiemj.ttf")]
-}
-
-/// Linux and Android: the fonts fontconfig (Android's fonts.xml) names for an emoji, a colour
-/// one first where it ranks them (Noto Color Emoji where it is installed).
-#[cfg(not(any(windows, target_os = "macos")))]
-fn colour_emoji_files() -> Vec<std::path::PathBuf> {
-    // Android's look-up reads a character alone.
-    let pattern = ":charset=1f600:color=true";
-    // The emoji fonts are single-face files: the path alone names them.
-    fc_lookup(pattern).into_iter().map(|f| f.path).collect()
 }
 
 /// The fonts for text outside the interface language, in the order they are asked: the colour
@@ -1672,7 +1341,6 @@ fn on_demand_fonts(reading: Reading) -> Vec<std::sync::Arc<dyn egui::FontProvide
             reading,
             ..Default::default()
         }),
-        #[cfg(any(windows, target_os = "macos"))]
         std::sync::Arc::new(SystemFallback { reading }),
     ]
 }
@@ -1962,22 +1630,12 @@ pub fn reload_fonts(ctx: &egui::Context) {
 /// The computer's own interface font, whatever View → Font chose: Segoe UI as IDM has it on
 /// Windows, the system's own elsewhere.
 fn system_ui_font() -> Option<egui::FontData> {
-    #[cfg(windows)]
-    return read_font(&font_dir().join("segoeui.ttf")).map(font_data);
-    #[cfg(target_os = "macos")]
-    return ["SFNS.ttf", "Helvetica.ttc"]
-        .iter()
-        .find_map(|f| read_font(&font_dir().join(f)).map(font_data));
-    #[cfg(target_os = "linux")]
-    return fc_font("sans-serif").map(|(_, bytes)| font_data(bytes));
+    read_font(&font_dir().join("segoeui.ttf")).map(font_data)
 }
 
 /// The script fonts for `code` (every language's with `all`), in fallback order.
 fn script_fonts(code: &str, all: bool) -> Vec<(String, egui::FontData)> {
-    #[cfg(any(windows, target_os = "macos"))]
     let fonts = script_fonts_in(&font_dir(), code, all);
-    #[cfg(target_os = "linux")]
-    let fonts = script_fonts_in(std::path::Path::new(""), code, all);
     fonts
         .into_iter()
         .map(|(key, bytes)| (key, font_data(bytes)))
@@ -1986,7 +1644,6 @@ fn script_fonts(code: &str, all: bool) -> Vec<(String, egui::FontData)> {
 
 /// [`script_fonts`] from the fonts folder `dir` (Windows and macOS; Linux asks fontconfig).
 fn script_fonts_in(dir: &std::path::Path, code: &str, all: bool) -> Vec<(String, Vec<u8>)> {
-    #[cfg(any(windows, target_os = "macos"))]
     {
         SCRIPT_FONTS
             .iter()
@@ -1995,7 +1652,6 @@ fn script_fonts_in(dir: &std::path::Path, code: &str, all: bool) -> Vec<(String,
             // regular face is the one drawn with ([`text_face`], #1483). A Chinese one must have
             // its script's own characters (#1605: [`script_probe`]), and the log says which.
             .filter_map(|(key, files, _)| {
-                #[cfg(windows)]
                 if let Some((script, probe)) = script_probe(key) {
                     let found = files.iter().find_map(|f| {
                         let bytes = read_font(&font_path(dir, f))?;
@@ -2022,73 +1678,11 @@ fn script_fonts_in(dir: &std::path::Path, code: &str, all: bool) -> Vec<(String,
             })
             .collect()
     }
-    #[cfg(not(any(windows, target_os = "macos")))]
-    {
-        let _ = dir;
-        // Several languages share a font (Devanagari, the CJK collection): loaded once.
-        let mut looked = std::collections::HashMap::new();
-        SCRIPT_LANGS
-            .iter()
-            .filter(|(ours, _)| all || *ours == code)
-            .filter_map(|(_, fc)| pick_font(fc_files().get(&format!(":lang={fc}"))?, &mut looked))
-            .map(|(f, bytes)| (format!("fc:{}", f.display()), bytes))
-            .collect()
-    }
-}
-
-/// The font fontconfig picks for `pattern` (one of [`fc_files`]'s): the first of its answers egui
-/// can draw with, its file and bytes.
-#[cfg(target_os = "linux")]
-fn fc_font(pattern: &str) -> Option<(std::path::PathBuf, Vec<u8>)> {
-    pick_font(fc_files().get(pattern)?, &mut Default::default())
-}
-
-/// Every font file the windows may need, as fontconfig picks it: the interface font
-/// (`sans-serif`) and each script's (`:lang=…`). Each answer is an `fc-match` program; asked one
-/// after the other on the window's thread, the thirty of them held up MDM's first frame for 2 s
-/// on an idle computer and past the freeze report's 8 s on a busy one (#164). So they are asked
-/// once, all together (a third of the time), and [`prepare_fonts`] starts that while the window
-/// opens; the fonts only wait for what is still running. A font installed while MDM runs is
-/// used from its next start.
-#[cfg(target_os = "linux")]
-fn fc_files() -> &'static std::collections::HashMap<String, Vec<std::path::PathBuf>> {
-    use std::process::Stdio;
-    static FILES: std::sync::OnceLock<std::collections::HashMap<String, Vec<std::path::PathBuf>>> =
-        std::sync::OnceLock::new();
-    FILES.get_or_init(|| {
-        let running: Vec<_> = ["sans-serif", SYMBOL_PATTERN]
-            .into_iter()
-            .map(str::to_owned)
-            .chain(SCRIPT_LANGS.iter().map(|(_, fc)| format!(":lang={fc}")))
-            .filter_map(|pattern| {
-                let child = fc_match(&pattern)
-                    .stdin(Stdio::null())
-                    .stdout(Stdio::piped())
-                    .stderr(Stdio::null())
-                    .spawn()
-                    .ok()?;
-                Some((pattern, child))
-            })
-            .collect();
-        running
-            .into_iter()
-            .filter_map(|(pattern, child)| {
-                let out = child.wait_with_output().ok()?;
-                let files = fc_candidates(&String::from_utf8_lossy(&out.stdout));
-                (out.status.success() && !files.is_empty()).then_some((pattern, files))
-            })
-            .collect()
-    })
 }
 
 /// Start looking up the system's fonts while the window opens (Linux: [`fc_files`]); Windows and
 /// macOS read theirs from known files, quickly, when the fonts load.
-pub fn prepare_fonts() {
-    #[cfg(target_os = "linux")]
-    let _ = std::thread::Builder::new().name("fonts".into()).spawn(|| {
-        fc_files();
-    });
-}
+pub fn prepare_fonts() {}
 
 /// The script fonts loaded now: the interface language's, or all of them.
 static LOADED: std::sync::Mutex<Option<(String, bool)>> = std::sync::Mutex::new(None);
@@ -2112,24 +1706,16 @@ pub fn interface_fonts(ctx: &egui::Context) {
 }
 
 fn load_fonts(ctx: &egui::Context, all: bool) {
-    #[cfg(windows)]
     classic_text(ctx);
     let code = crate::i18n::code().to_owned();
     let mut loaded = LOADED.lock().unwrap();
     // Only the script fonts depend on the language: rebuild when that set changes.
     let needs = |code: &str| -> Vec<&str> {
-        #[cfg(any(windows, target_os = "macos"))]
-        return SCRIPT_FONTS
+        SCRIPT_FONTS
             .iter()
             .filter(|(_, _, langs)| all || langs.contains(&code))
             .map(|(key, ..)| *key)
-            .collect();
-        #[cfg(not(any(windows, target_os = "macos")))]
-        return SCRIPT_LANGS
-            .iter()
-            .filter(|(ours, _)| all || *ours == code)
-            .map(|(ours, _)| *ours)
-            .collect();
+            .collect()
     };
     if let Some((old, old_all)) = loaded.as_ref()
         && *old_all == all
@@ -2188,10 +1774,7 @@ fn font_definitions(code: &str, all: bool) -> egui::FontDefinitions {
     if let Some(data) = &system_data {
         defs.font_data.insert("system-ui".into(), data.clone());
     }
-    #[cfg(windows)]
     crate::winui::install_fonts(&mut defs, Some(&font_dir()));
-    #[cfg(not(windows))]
-    crate::winui::install_fonts(&mut defs, None);
     let system_ui = if system_data.is_some() {
         let mut list = vec!["system-ui".to_owned()];
         if let Some(ui) = defs.families.get(&egui::FontFamily::Proportional) {
@@ -2251,7 +1834,6 @@ fn font_definitions(code: &str, all: bool) -> egui::FontDefinitions {
             }
         }
     }
-    #[cfg(windows)]
     sharp_text(&mut defs);
     only_loadable_fonts(&mut defs);
     defs
@@ -2274,7 +1856,6 @@ fn replaced_by_chosen(family: &egui::FontFamily) -> bool {
 /// whole-pixel widths, so a letter's width and the place it is drawn for finally agree. That
 /// disagreement is what glued some letters together and pushed others apart. Set again when the
 /// interface's direction changes: a right-to-left line needs its brackets mirrored by the shaper.
-#[cfg(windows)]
 fn classic_text(ctx: &egui::Context) {
     use std::sync::atomic::{AtomicU64, Ordering};
     static DRAWN: AtomicU64 = AtomicU64::new(u64::MAX);
@@ -2313,7 +1894,6 @@ pub fn init_smooth_text(on: bool) {
 
 /// Draw the text smooth (`true`) or classic from now on, in every window. Windows only: View →
 /// Text exists only there, where DirectWrite draws the text; elsewhere egui draws it.
-#[cfg(windows)]
 pub fn set_smooth_text(ctx: &egui::Context, on: bool) {
     init_smooth_text(on);
     classic_text(ctx);
@@ -2326,7 +1906,6 @@ pub fn set_smooth_text(ctx: &egui::Context, on: bool) {
 /// allowing horizontal grid-fitting so upright strokes stay sharp. Keep whole-pixel glyph origins
 /// and the shaper's advances, so this changes neither layout nor the interface size. Linux and
 /// macOS keep egui's defaults.
-#[cfg(windows)]
 fn sharp_text(defs: &mut egui::FontDefinitions) {
     for data in defs.font_data.values_mut() {
         let data = std::sync::Arc::make_mut(data);
@@ -2581,7 +2160,7 @@ mod mode_tests {
 /// font for Japanese) is passed over for the next one, never given to egui, which stops on it.
 #[cfg(test)]
 mod font_file_tests {
-    use super::{fc_candidates, loadable_font, pick_font, read_font};
+    use super::{loadable_font, pick_font, read_font};
     use std::collections::HashMap;
 
     /// A real TrueType font, and another: egui's own (Ubuntu Light, Hack).
@@ -2686,17 +2265,7 @@ mod font_file_tests {
         let ubuntu = file("Ubuntu-Light.ttf", &real_ttf("Ubuntu-Light"));
         let hack = file("Hack-Regular.ttf", &real_ttf("Hack"));
         let gone = dir.path().join("gone.ttf");
-        let answer = [&pcf, &bdf, &pcf, &ubuntu, &hack]
-            .iter()
-            .map(|p| format!("{}\n", p.display()))
-            .collect::<String>();
-
-        // As fc-match -s prints it: one file a line (blank lines and repeats ignored).
-        let candidates = fc_candidates(&format!("\n{answer}\n"));
-        assert_eq!(
-            candidates,
-            [pcf.clone(), bdf.clone(), ubuntu.clone(), hack.clone()]
-        );
+        let candidates = [pcf.clone(), bdf.clone(), ubuntu.clone(), hack.clone()];
 
         let mut looked = HashMap::new();
         let (picked, bytes) = pick_font(&candidates, &mut looked).expect("a font");
@@ -2990,7 +2559,6 @@ mod font_file_tests {
     /// The system's collections MDM names on Windows keep the face they had: each one's first
     /// face is its regular one already (Yu Gothic Medium is YuGothM.ttc's), or the file has no
     /// regular face (the Bold and Light ones). The faces are printed: the PR's proof (#1483).
-    #[cfg(windows)]
     #[test]
     fn windows_collections_keep_their_first_face() {
         let dir = super::font_dir();
@@ -3025,7 +2593,6 @@ mod glyph_tests {
 
     /// A fonts folder holding only these files of Windows' own (copied from C:\Windows\Fonts),
     /// or None where one of them isn't installed.
-    #[cfg(windows)]
     fn fonts_folder_with(files: &[&str]) -> Option<tempfile::TempDir> {
         let dir = tempfile::tempdir().unwrap();
         for file in files {
@@ -3045,7 +2612,6 @@ mod glyph_tests {
     /// too: before, MS Gothic was the one font found for Han characters, which lacks the
     /// Simplified-only ones (载, 链, 浏, 览), and they were boxes where the system's own fallback
     /// had nothing better (Windows 7 has none). The system's fallback isn't asked here.
-    #[cfg(windows)]
     #[test]
     fn simplified_chinese_without_yahei_is_drawn_with_simsun() {
         use egui::epaint::text::{Fonts, TextOptions};
@@ -3096,7 +2662,6 @@ mod glyph_tests {
     /// before a Simplified one, wherever a Han character's font is looked for (on demand, and
     /// DirectWrite's classic text); a Traditional interface starts with its own, a Japanese one
     /// with its own, a Korean one with Malgun Gothic (which has Hanja).
-    #[cfg(windows)]
     #[test]
     fn a_chinese_interface_tries_its_own_chinese_fonts_first() {
         let han = [
@@ -3151,7 +2716,6 @@ mod glyph_tests {
 
     /// #405: a script the interface language doesn't use: Bangla in a file name, Japanese in a
     /// playlist, under an English interface. Before: nothing loaded it, so boxes.
-    #[cfg(windows)]
     #[test]
     fn text_in_other_scripts_gets_its_font_on_demand() {
         use egui::epaint::text::{Fonts, TextOptions};
@@ -3175,7 +2739,6 @@ mod glyph_tests {
     /// finds: before, those stayed boxes. egui's fonts alone have none of them (no Segoe UI here,
     /// so even Arabic and Hebrew must come from a fallback).
     /// (Linux asks fontconfig, whose answer depends on the fonts a distribution installs.)
-    #[cfg(any(windows, target_os = "macos"))]
     const NAMES: [(&str, &str); 10] = [
         (
             "Arabic",
@@ -3207,7 +2770,6 @@ mod glyph_tests {
         ("Yi", "\u{A188}\u{A320}\u{A071}\u{A0B7}"),
     ];
 
-    #[cfg(windows)]
     #[test]
     fn every_script_the_system_has_a_font_for_shows_its_letters() {
         use egui::epaint::text::{Fonts, TextOptions};
@@ -3225,7 +2787,6 @@ mod glyph_tests {
     /// The fallback's choice (#1125): MDM's lists first (Nirmala UI for Hindi, the face the
     /// classic text and the interface languages that use the script have), the system only for
     /// what the lists don't name (Thaana), and the system's font never replaces a list's.
-    #[cfg(windows)]
     #[test]
     fn the_lists_choose_first_and_the_system_after() {
         use egui::epaint::text::{Fonts, TextOptions};
@@ -3263,11 +2824,6 @@ mod glyph_tests {
     fn emoji_are_drawn_with_the_systems_colour_emoji_font() {
         use egui::epaint::text::{Fonts, TextOptions};
         use egui::{FontFamily, FontId};
-        #[cfg(not(any(windows, target_os = "macos")))]
-        if super::colour_emoji_file().is_none() {
-            eprintln!("no colour emoji font on this system: nothing to check");
-            return;
-        }
         let mut fonts = Fonts::new(TextOptions::default(), egui::FontDefinitions::default())
             .with_font_providers(super::on_demand_fonts(super::Reading::Here));
         for family in [FontFamily::Proportional, FontFamily::Monospace] {
@@ -3285,10 +2841,7 @@ mod glyph_tests {
             super::colour_font(font.data.bytes(), font.data.index),
             "not a colour font: {names:?}"
         );
-        #[cfg(windows)]
         assert_eq!(font.name, "emoji:seguiemj.ttf");
-        #[cfg(target_os = "macos")]
-        assert!(font.name.contains("Apple Color Emoji"), "{names:?}");
     }
 
     /// The emoji font answers emoji only: a mark in its text form (MDM's own check mark, an
@@ -3310,133 +2863,6 @@ mod glyph_tests {
         ));
     }
 
-    /// macOS (#1125): what Arial Unicode, the list's font for its blocks, lacks comes from the
-    /// system's cascade (Myanmar), as does a script no list names (Mongolian, Yi). Sinhala has a
-    /// font for every letter too: from the list ([`sinhala_names_get_a_font_on_macos`]).
-    #[cfg(target_os = "macos")]
-    #[test]
-    fn macos_finds_what_arial_unicode_lacks() {
-        use egui::epaint::text::{Fonts, TextOptions};
-        use egui::{FontFamily, FontId};
-        let mut fonts = Fonts::new(TextOptions::default(), egui::FontDefinitions::default())
-            .with_font_providers(super::on_demand_fonts(super::Reading::Here));
-        let id = FontId::new(13.0, FontFamily::Proportional);
-        for (script, text) in [
-            (
-                "Myanmar",
-                "\u{1019}\u{103C}\u{1014}\u{103A}\u{1019}\u{102C}",
-            ),
-            ("Sinhala", "\u{0DC3}\u{0DD2}\u{0D82}\u{0DC4}\u{0DBD}"),
-            NAMES[0],
-            NAMES[1],
-            NAMES[2],
-            NAMES[3],
-        ] {
-            // Which fonts were found says where a failure comes from: the list's
-            // (`fallback:…`) or the system's (`system:<family>…`).
-            assert!(
-                fonts.has_glyphs(&id, text),
-                "no font for {script}: {text}; found {:?}",
-                font_names(&fonts)
-            );
-        }
-    }
-
-    /// The fonts found on demand so far, by name, in the order they were found.
-    #[cfg(target_os = "macos")]
-    fn font_names(fonts: &egui::epaint::text::Fonts) -> Vec<String> {
-        fonts
-            .discovered_fonts()
-            .iter()
-            .map(|f| f.name.clone())
-            .collect()
-    }
-
-    /// Names in the Arabic script (a Persian file name, #533), Hebrew and Armenian, under an
-    /// English interface on macOS: its system font has none of them, so the fallback must name a
-    /// font for every letter. Before, macOS's list started at Devanagari, and they were boxes.
-    /// Checked on every system (the table is data); the font itself in the macOS test below.
-    const OTHER_SCRIPTS: [&str; 5] = [
-        "\u{0641}\u{0627}\u{06CC}\u{0644} \u{067E}\u{0698}\u{0648}\u{0647}\u{0634}\u{06CC} \u{06F1}\u{06F4}\u{06F0}\u{06F3}", // Persian, with Persian digits
-        "\u{06AF}\u{0632}\u{0627}\u{0631}\u{0634} \u{0686}\u{06A9}", // Persian
-        "\u{0645}\u{0644}\u{0641}",                                  // Arabic
-        "\u{05E7}\u{05D5}\u{05D1}\u{05E5}",                          // Hebrew
-        "\u{0586}\u{0561}\u{0575}\u{056C}",                          // Armenian
-    ];
-
-    #[test]
-    fn macos_names_a_font_for_the_arabic_script() {
-        for text in OTHER_SCRIPTS {
-            for c in text.chars().filter(|c| !c.is_whitespace()) {
-                let font = super::fallback_entry(super::MACOS_FALLBACK_FONTS, c)
-                    .unwrap_or_else(|| panic!("no macOS font for U+{:04X} in {text}", c as u32));
-                // The file macOS ships (/System/Library/Fonts/Supplemental), which an Arabic or
-                // Persian interface already loads.
-                assert!(
-                    font.files.contains(&"Supplemental/Arial Unicode.ttf"),
-                    "U+{:04X}: {:?}",
-                    c as u32,
-                    font.files
-                );
-            }
-        }
-    }
-
-    /// A Sinhala file name on macOS: the list names macOS's Sinhala font for every letter of the
-    /// block, before Arial Unicode (which has none of them). Left to the system's cascade, they
-    /// were boxes on a Mac with a downloaded font that has U+0D81 (`MACOS_FALLBACK_FONTS` says
-    /// why). Checked on every system (the table is data); the font itself in the macOS test below.
-    const SINHALA: &str = "\u{0DC3}\u{0DD2}\u{0D82}\u{0DC4}\u{0DBD}";
-
-    #[test]
-    fn macos_names_its_sinhala_font() {
-        for c in ('\u{0D80}'..='\u{0DFF}').chain(SINHALA.chars()) {
-            let font = super::fallback_entry(super::MACOS_FALLBACK_FONTS, c)
-                .unwrap_or_else(|| panic!("no macOS font for U+{:04X}", c as u32));
-            assert_eq!(font.key, "sinhala", "U+{:04X}", c as u32);
-        }
-        // Its neighbours keep theirs: Malayalam before it, Thai after.
-        for c in ['\u{0D7F}', '\u{0E01}'] {
-            let key = super::fallback_entry(super::MACOS_FALLBACK_FONTS, c).map(|f| f.key);
-            assert_ne!(key, Some("sinhala"), "U+{:04X}", c as u32);
-        }
-    }
-
-    /// Drawn with the list's font alone, the system's cascade not asked.
-    #[cfg(target_os = "macos")]
-    #[test]
-    fn sinhala_names_get_a_font_on_macos() {
-        use egui::epaint::text::{Fonts, TextOptions};
-        use egui::{FontFamily, FontId};
-        let mut fonts = Fonts::new(TextOptions::default(), egui::FontDefinitions::default())
-            .with_font_providers(vec![std::sync::Arc::new(super::ScriptFallback::default())]);
-        let id = FontId::new(13.0, FontFamily::Proportional);
-        assert!(
-            fonts.has_glyphs(&id, SINHALA),
-            "no font for {SINHALA}; found {:?}",
-            font_names(&fonts)
-        );
-        let names = font_names(&fonts);
-        assert!(
-            names.len() == 1 && names[0].starts_with("fallback:Supplemental/Sinhala"),
-            "{names:?}"
-        );
-    }
-
-    /// The same names drawn with macOS's own fonts: the fallback finds a file that is there and
-    /// has the letters.
-    #[cfg(target_os = "macos")]
-    #[test]
-    fn persian_names_get_a_font_on_macos() {
-        use egui::epaint::text::{Fonts, TextOptions};
-        use egui::{FontFamily, FontId};
-        let mut fonts = Fonts::new(TextOptions::default(), egui::FontDefinitions::default())
-            .with_font_providers(vec![std::sync::Arc::new(super::ScriptFallback::default())]);
-        let id = FontId::new(13.0, FontFamily::Proportional);
-        for text in OTHER_SCRIPTS {
-            assert!(fonts.has_glyphs(&id, text), "no font for {text}");
-        }
-    }
     use std::collections::{BTreeMap, BTreeSet};
     use std::path::Path;
     use unicode_segmentation::UnicodeSegmentation;
@@ -3558,15 +2984,12 @@ mod glyph_tests {
             // A Chinese interface whose own script has a file here must draw its own characters
             // (#1605: Simplified Chinese drawn as boxes, with a Japanese font standing in): not
             // skipped, and the characters only its script writes so are checked too.
-            #[cfg(windows)]
             let own = match code.as_str() {
                 "zh-hans" => Some((super::HAN_SC, super::SIMPLIFIED_ONLY)),
                 "zh-hant" => Some((super::HAN_TC, super::TRADITIONAL_ONLY)),
                 _ => None,
             }
             .filter(|(files, _)| files.iter().any(|f| super::font_dir().join(f).is_file()));
-            #[cfg(not(windows))]
-            let own: Option<(&[&str], &str)> = None;
             if let Some((_, probe)) = own {
                 needed.extend(probe.chars());
             } else if !has_script {
@@ -3632,11 +3055,6 @@ mod status_width_tests {
     #[test]
     fn finishing_fits_the_status_column() {
         let i18n = crate::i18n::i18n();
-        #[cfg(not(any(windows, target_os = "macos")))]
-        println!(
-            "interface font: {:?}",
-            super::fc_font("sans-serif").map(|(f, _)| f)
-        );
         let mut widest = (0.0f32, String::new());
         for code in ["en", "de", "fr", "ru", "ar"] {
             let lang = i18n.from_code(code).expect("a catalog");
@@ -3660,7 +3078,6 @@ mod status_width_tests {
                 // After the status icon (#2008).
                 let room = column - crate::list::CELL_PAD - crate::list::STATUS_ICON;
                 println!("{code} at {zoom}: Status {column} px");
-                #[cfg(windows)]
                 assert_eq!(
                     column,
                     crate::list::DEFAULT_WIDTHS[crate::list::STATUS],

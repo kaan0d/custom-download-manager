@@ -28,7 +28,7 @@ pub enum Refused {
 }
 
 /// MDM can open this system's share sheet ([`share`]).
-pub const CAN_SHARE: bool = cfg!(any(windows, target_os = "macos"));
+pub const CAN_SHARE: bool = true;
 
 /// Put the file at `path` on the clipboard, as the file manager's Copy does.
 pub fn copy_file(path: &Path) -> Result<(), Refused> {
@@ -43,14 +43,7 @@ pub fn copy_file(path: &Path) -> Result<(), Refused> {
     let Some(_lock) = crate::clipboard_lock() else {
         return Err(Refused::Failed("the clipboard is in use in MDM".into()));
     };
-    #[cfg(windows)]
     let done = crate::win32::copy_files(&[&path]).map_err(Refused::Failed);
-    #[cfg(target_os = "macos")]
-    let done = arboard::Clipboard::new()
-        .and_then(|mut c| c.set().file_list(&[&path]))
-        .map_err(|e| Refused::Failed(e.to_string()));
-    #[cfg(target_os = "linux")]
-    let done = crate::unix::copy_files(&[&path]);
     if let Err(e) = &done {
         tracing::warn!("clipboard: {} not copied ({e:?})", path.display());
     } else {
@@ -70,13 +63,7 @@ pub fn share(path: &Path) -> Result<(), Refused> {
         tracing::info!("share (off-screen, not shown): {}", path.display());
         return Ok(());
     }
-    #[cfg(windows)]
     let done = crate::win32::share_file(&path).map_err(Refused::Failed);
-    #[cfg(target_os = "macos")]
-    let done = crate::unix::share_file(&path).map_err(Refused::Failed);
-    // Linux: no share sheet (CAN_SHARE is false, see above); Android's is Java's.
-    #[cfg(target_os = "linux")]
-    let done: Result<(), Refused> = Err(Refused::Unsupported);
     match &done {
         Ok(()) => tracing::info!("share: the sheet for {} asked for", path.display()),
         Err(e) => tracing::warn!("share: {} not shared ({e:?})", path.display()),

@@ -127,7 +127,7 @@ pub fn describe(e: &Error) -> String {
 fn path_too_long(path: &std::path::Path) -> String {
     let limits = mdm_engine::naming::Limits::here();
     let path = ltr(&path.display().to_string());
-    if cfg!(windows) && !mdm_engine::naming::long_paths() {
+    if true && !mdm_engine::naming::long_paths() {
         return fmt(
             // i18n: why a download failed (#1102): the folder and file name together are longer than Windows allows ({limit} characters, 259), counting the temporary files saved beside the file while it downloads (their names are longer). {path} = the path
             t(
@@ -654,7 +654,7 @@ mod tests {
     fn a_path_too_long_says_the_limit() {
         let path = std::path::PathBuf::from(format!("{}.mp4", "v".repeat(250)));
         let said = describe(&Error::PathTooLong(path));
-        let limit = if cfg!(windows) { "259" } else { "255" };
+        let limit = { "259" };
         assert!(said.contains(limit), "{said}");
         assert!(said.contains(&"v".repeat(250)), "{said}");
     }
