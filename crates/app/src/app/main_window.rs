@@ -11,12 +11,12 @@ use crate::i18n::{mark, t};
 use crate::ink::{self, Look};
 use crate::model::{self, Item, Status};
 
-const HEADER_H: f32 = 60.0;
-const SCOPE_H: f32 = 132.0;
-const FOOTER_H: f32 = 34.0;
-const NAV_W: f32 = 232.0;
-const INSPECTOR_W: f32 = 320.0;
-const ROW_H: f32 = 60.0;
+const HEADER_H: f32 = 44.0;
+const SCOPE_H: f32 = 64.0;
+const FOOTER_H: f32 = 24.0;
+const NAV_W: f32 = 180.0;
+const INSPECTOR_W: f32 = 260.0;
+const ROW_H: f32 = 42.0;
 /// The seconds of total speed the trace shows.
 pub(super) const TRACE_LEN: usize = 60;
 
@@ -141,7 +141,7 @@ impl App {
         ui.painter().rect_filled(full, 0.0, ink::BG);
         // Smaller than the window may be (minimized, or on its way to its least size): nothing
         // fits, so nothing is laid out.
-        if full.width() < 900.0 || full.height() < 500.0 {
+        if full.width() < 800.0 || full.height() < 460.0 {
             return;
         }
         self.sample_trace();
@@ -153,16 +153,16 @@ impl App {
             pos2(full.left(), header.bottom()),
             vec2(full.width(), SCOPE_H),
         );
-        self.scope(ui, scope);
+        self.scope(ui, scope, &mut chosen);
         let foot = Rect::from_min_max(pos2(full.left(), full.bottom() - FOOTER_H), full.max);
         let body = Rect::from_min_max(
             pos2(full.left(), scope.bottom()),
             pos2(full.right(), foot.top()),
         );
         // Narrower side panes in a narrow window, so the list keeps room for names.
-        let roomy = full.width() >= 1280.0;
-        let nav_w = if roomy { NAV_W } else { 208.0 };
-        let inspector_w = if roomy { INSPECTOR_W } else { 288.0 };
+        let roomy = full.width() >= 1200.0;
+        let nav_w = if roomy { NAV_W } else { 164.0 };
+        let inspector_w = if roomy { INSPECTOR_W } else { 236.0 };
         let nav = Rect::from_min_size(body.min, vec2(nav_w, body.height()));
         let aside = Rect::from_min_max(pos2(body.right() - inspector_w, body.top()), body.max);
         let list = Rect::from_min_max(
@@ -220,35 +220,35 @@ impl App {
     fn header(&mut self, ui: &mut Ui, r: Rect, chosen: &mut Option<(Cmd, Option<u64>)>) {
         let p = ui.painter().clone();
         p.hline(r.x_range(), r.bottom(), Stroke::new(1.0, ink::LINE));
-        brand(&p, pos2(r.left() + 28.0, r.center().y));
+        brand(&p, pos2(r.left() + 16.0, r.center().y));
         // The search box: it filters the list, and lists the commands its words match.
         let search = Rect::from_center_size(
             r.center(),
-            vec2(460.0_f32.min(r.width() - 620.0).max(240.0), 38.0),
+            vec2(380.0_f32.min(r.width() - 520.0).max(220.0), 30.0),
         );
         // Painted here, the text box inside it: a magnifier, the words, the key that reaches it.
         let focused = ui.memory(|m| m.has_focus(ui.make_persistent_id("main-search")));
         let p = ui.painter();
         p.rect(
             search,
-            CornerRadius::same(8),
+            CornerRadius::same(6),
             ink::PANEL,
             Stroke::new(1.0, if focused { ink::AMBER } else { ink::LINE }),
             StrokeKind::Inside,
         );
-        let glass = pos2(search.left() + 20.0, search.center().y - 1.0);
-        p.circle_stroke(glass, 5.5, Stroke::new(1.5, ink::MUTE));
+        let glass = pos2(search.left() + 15.0, search.center().y - 1.0);
+        p.circle_stroke(glass, 4.5, Stroke::new(1.3, ink::MUTE));
         p.line_segment(
-            [glass + vec2(4.0, 4.0), glass + vec2(8.0, 8.0)],
+            [glass + vec2(3.3, 3.3), glass + vec2(6.5, 6.5)],
             Stroke::new(1.5, ink::MUTE),
         );
-        let key = p.layout_no_wrap("Ctrl K".to_owned(), ink::num(11.0), ink::MUTE);
+        let key = p.layout_no_wrap("Ctrl K".to_owned(), ink::num(10.0), ink::DIM);
         let cap = Rect::from_min_size(
             pos2(
-                search.right() - 12.0 - key.size().x - 12.0,
-                search.center().y - 10.0,
+                search.right() - 6.0 - key.size().x - 10.0,
+                search.center().y - 9.0,
             ),
-            vec2(key.size().x + 12.0, 20.0),
+            vec2(key.size().x + 10.0, 18.0),
         );
         p.rect(
             cap,
@@ -257,10 +257,10 @@ impl App {
             Stroke::new(1.0, ink::LINE),
             StrokeKind::Inside,
         );
-        p.galley(cap.center() - key.size() / 2.0, key, ink::MUTE);
+        p.galley(cap.center() - key.size() / 2.0, key, ink::DIM);
         let text_rect = Rect::from_min_max(
-            pos2(search.left() + 36.0, search.center().y - 8.0),
-            pos2(cap.left() - 8.0, search.center().y + 10.0),
+            pos2(search.left() + 28.0, search.center().y - 8.0),
+            pos2(cap.left() - 6.0, search.center().y + 9.0),
         );
         let field = ui
             .scope_builder(
@@ -273,7 +273,7 @@ impl App {
                             .id(ui.make_persistent_id("main-search"))
                             .frame(egui::Frame::NONE)
                             .margin(egui::Margin::ZERO)
-                            .font(ink::sans(14.0))
+                            .font(ink::sans(13.0))
                             .text_color(ink::INK)
                             // i18n: main window: the search box's hint: it finds downloads by name and runs commands
                             .hint_text(
@@ -309,20 +309,20 @@ impl App {
             if field.has_focus() && !matching.is_empty() {
                 egui::Area::new(egui::Id::unique("main-commands"))
                     .order(egui::Order::Foreground)
-                    .fixed_pos(pos2(search.left(), search.bottom() + 6.0))
+                    .fixed_pos(pos2(search.left(), search.bottom() + 4.0))
                     .show(ui.ctx(), |ui| {
                         ink::style(ui);
                         egui::Frame::new()
                             .fill(ink::RAISE)
                             .stroke(Stroke::new(1.0, ink::LINE))
                             .corner_radius(CornerRadius::same(8))
-                            .inner_margin(egui::Margin::same(6))
+                            .inner_margin(egui::Margin::same(4))
                             .show(ui, |ui| {
-                                ui.set_width(search.width() - 12.0);
+                                ui.set_width(search.width() - 8.0);
                                 // i18n: main window: the heading over the commands the search box can run
                                 ink::caps(ui, t("Commands"));
                                 for (label, c) in &matching {
-                                    if ink::nav(ui, label, None, false, search.width() - 12.0)
+                                    if ink::nav(ui, label, None, false, search.width() - 8.0)
                                         .clicked()
                                     {
                                         *chosen = Some((*c, None));
@@ -333,10 +333,10 @@ impl App {
                     });
             }
         }
-        // The speed limiter and Options at the right.
+        // Options at the right; the speed limiter is the line under the total speed.
         let right = Rect::from_min_max(
-            pos2(search.right() + 16.0, r.top()),
-            pos2(r.right() - 16.0, r.bottom()),
+            pos2(search.right() + 12.0, r.top()),
+            pos2(r.right() - 10.0, r.bottom()),
         );
         ui.scope_builder(
             egui::UiBuilder::new()
@@ -347,70 +347,79 @@ impl App {
                 if ink::button(ui, t("Options"), Look::Plain).clicked() {
                     *chosen = Some((Cmd::Options, None));
                 }
-                let on = self.settings.speed_limit_on;
-                let label = if on {
-                    crate::i18n::fmt(
-                        // i18n: main window: the speed limiter's button while it is on; {rate} = like "5 MB/s"
-                        t("Limit {rate}"),
-                        &[(
-                            "rate",
-                            &model::rate(self.settings.speed_limit_kb as f64 * 1024.0),
-                        )],
-                    )
-                } else {
-                    // i18n: main window: the speed limiter's button while it is off
-                    t("No limit").to_owned()
-                };
-                let look = if on { Look::Accent } else { Look::Plain };
-                let b = ink::button(ui, &label, look);
-                if b.clicked() {
-                    *chosen = Some((if on { Cmd::LimiterOff } else { Cmd::LimiterOn }, None));
-                }
-                if b.secondary_clicked() {
-                    *chosen = Some((Cmd::LimiterSettings, None));
-                }
             },
         );
     }
 
-    fn scope(&self, ui: &mut Ui, r: Rect) {
-        let p = ui.painter();
+    fn scope(&self, ui: &mut Ui, r: Rect, chosen: &mut Option<(Cmd, Option<u64>)>) {
+        let p = ui.painter().clone();
         p.rect_filled(r, 0.0, ink::SCOPE);
         p.hline(r.x_range(), r.bottom(), Stroke::new(1.0, ink::LINE));
-        let live = self.items.iter().any(|i| i.live.is_some());
         let total: f64 = self.items.iter().map(Item::rate).sum();
 
-        // The readout: the number big and light, its unit small beside it.
-        let left = r.left() + 28.0;
-        p.text(
-            pos2(left, r.top() + 26.0),
-            Align2::LEFT_CENTER,
-            // i18n: main window: label over all downloads' speed together
-            t("Total speed").to_uppercase(),
-            ink::semi(11.0),
-            ink::MUTE,
-        );
+        // The readout: the number, its unit small beside it, the limit under them while on.
+        let left = r.left() + 16.0;
         let text = model::rate(total);
         let (number, unit) = text.rsplit_once(' ').unwrap_or((&text, ""));
-        // At rest a plain 0, not the three decimals a slow speed gets.
         let number = if total > 0.0 { number } else { "0" };
-        let g = p.layout_no_wrap(
-            number.to_owned(),
-            ink::display(58.0),
-            if live { ink::AMBER } else { ink::INK },
-        );
-        let base = r.top() + 46.0;
+        let live = self.items.iter().any(|i| i.live.is_some());
+        let color = if live { ink::AMBER } else { ink::INK };
+        let g = p.layout_no_wrap(number.to_owned(), ink::display(30.0), color);
         let w = g.size().x;
-        p.galley(pos2(left - 2.0, base), g, ink::INK);
+        let limited = self.settings.speed_limit_on;
+        let top = r.top() + 6.0;
+        let base = top + g.size().y;
+        p.galley(pos2(left - 1.0, top), g, color);
         p.text(
-            pos2(left + w + 8.0, base + 48.0),
+            pos2(left + w + 5.0, base - 6.0),
             Align2::LEFT_BOTTOM,
             unit,
-            ink::sans(16.0),
+            ink::sans(12.0),
             ink::MUTE,
         );
+        // The speed limiter, small under it: a click turns it on or off, a right-click opens
+        // its settings.
+        let hit = p.text(
+            pos2(left, r.bottom() - 9.0),
+            Align2::LEFT_CENTER,
+            if limited {
+                limit_text(self.settings.speed_limit_kb)
+            } else {
+                // i18n: main window: the speed limiter's state while it is off
+                t("No limit").to_owned()
+            },
+            ink::num(10.5),
+            if limited { ink::amber_a(200) } else { ink::DIM },
+        );
+        let b = ui
+            .interact(
+                hit.expand(3.0),
+                egui::Id::unique("main-limiter"),
+                Sense::click(),
+            )
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
+        if b.hovered() {
+            ui.painter().hline(
+                hit.x_range(),
+                hit.bottom() + 1.0,
+                Stroke::new(1.0, ink::DIM),
+            );
+        }
+        if b.clicked() {
+            *chosen = Some((
+                if limited {
+                    Cmd::LimiterOff
+                } else {
+                    Cmd::LimiterOn
+                },
+                None,
+            ));
+        }
+        if b.secondary_clicked() {
+            *chosen = Some((Cmd::LimiterSettings, None));
+        }
 
-        // The stats on the right, three readouts side by side.
+        // How many run and wait.
         let running = self.items.iter().filter(|i| i.live.is_some()).count();
         let queued = self.queues[0]
             .items
@@ -421,70 +430,48 @@ impl App {
                     .any(|i| i.id == **id && i.status != Status::Complete && i.live.is_none())
             })
             .count();
-        let limit = if self.settings.speed_limit_on {
-            model::rate(self.settings.speed_limit_kb as f64 * 1024.0)
-        } else {
-            "∞".to_owned()
-        };
-        let stats = [
+        let stats: Vec<(&str, usize)> = [
             // i18n: main window: how many downloads run now
-            (t("Running"), running.to_string(), running > 0),
+            (t("Running"), running),
             // i18n: main window: how many downloads wait in the queue
-            (t("Queued"), queued.to_string(), false),
-            // i18n: main window: the speed limit
-            (t("Limit"), limit, self.settings.speed_limit_on),
-        ];
-        let cell = 108.0;
-        let stats_left = r.right() - 28.0 - cell * stats.len() as f32;
-        for (k, (label, value, hot)) in stats.iter().enumerate() {
+            (t("Queued"), queued),
+        ]
+        .into_iter()
+        .collect();
+        let cell = 76.0;
+        let stats_left = r.right() - 12.0 - cell * stats.len() as f32;
+        for (k, (label, n)) in stats.iter().enumerate() {
             let x = stats_left + k as f32 * cell;
             p.vline(
                 x,
-                (r.top() + 24.0)..=(r.bottom() - 24.0),
+                (r.top() + 14.0)..=(r.bottom() - 14.0),
                 Stroke::new(1.0, ink::LINE),
             );
             p.text(
-                pos2(x + 18.0, r.top() + 26.0),
+                pos2(x + 12.0, r.top() + 18.0),
                 Align2::LEFT_CENTER,
                 label.to_uppercase(),
-                ink::semi(11.0),
-                ink::MUTE,
+                ink::semi(9.5),
+                ink::DIM,
             );
-            let font = if value.chars().count() > 4 {
-                ink::display(22.0)
-            } else {
-                ink::display(40.0)
-            };
             p.text(
-                pos2(x + 18.0, r.bottom() - 22.0),
+                pos2(x + 12.0, r.bottom() - 10.0),
                 Align2::LEFT_BOTTOM,
-                value,
-                font,
-                if *hot { ink::AMBER } else { ink::INK },
+                n.to_string(),
+                ink::display(20.0),
+                ink::INK,
             );
         }
 
         // The trace, from a minute ago to now, between the readout and the stats.
         let plot = Rect::from_min_max(
-            pos2(r.left() + 300.0, r.top() + 22.0),
-            pos2(stats_left - 36.0, r.bottom() - 30.0),
+            pos2(r.left() + 190.0, r.top() + 10.0),
+            pos2(stats_left - 16.0, r.bottom() - 10.0),
         );
         if plot.width() < 80.0 {
             return;
         }
-        // A tick every 10 s along the bottom, a faint line at half and full height.
-        for k in 0..=6 {
-            let x = plot.left() + plot.width() * k as f32 / 6.0;
-            p.vline(
-                x,
-                (plot.bottom() + 3.0)..=(plot.bottom() + 7.0),
-                Stroke::new(1.0, ink::LINE),
-            );
-        }
-        for k in [0.0, 0.5] {
-            let y = plot.top() + plot.height() * k;
-            dashed(p, plot.left(), plot.right(), y);
-        }
+        dashed(&p, plot.left(), plot.right(), plot.top());
         p.hline(plot.x_range(), plot.bottom(), Stroke::new(1.0, ink::LINE));
         let most = self.trace.iter().copied().fold(0.0f32, f32::max);
         let n = self.trace.len();
@@ -496,7 +483,7 @@ impl App {
             .map(|(i, v)| {
                 let x = plot.right() - (n - 1 - i) as f32 * step;
                 let h = if most > 0.0 { v / most } else { 0.0 };
-                pos2(x, plot.bottom() - h * (plot.height() - 4.0))
+                pos2(x, plot.bottom() - h * (plot.height() - 2.0))
             })
             .collect();
         if pts.len() > 1 {
@@ -504,8 +491,8 @@ impl App {
             let mut mesh = egui::Mesh::default();
             for w in pts.windows(2) {
                 let i = mesh.vertices.len() as u32;
-                mesh.colored_vertex(w[0], ink::amber_a(70));
-                mesh.colored_vertex(w[1], ink::amber_a(70));
+                mesh.colored_vertex(w[0], ink::amber_a(60));
+                mesh.colored_vertex(w[1], ink::amber_a(60));
                 mesh.colored_vertex(pos2(w[1].x, plot.bottom()), ink::amber_a(0));
                 mesh.colored_vertex(pos2(w[0].x, plot.bottom()), ink::amber_a(0));
                 mesh.add_triangle(i, i + 1, i + 2);
@@ -513,41 +500,23 @@ impl App {
             }
             p.add(egui::Shape::mesh(mesh));
             let last = *pts.last().expect("two points");
-            p.add(egui::Shape::line(pts, Stroke::new(1.5, ink::AMBER)));
-            // Now: a dot on the line's end, with a halo while something runs.
-            if live {
-                p.circle_filled(last, 7.0, ink::amber_a(50));
-            }
-            p.circle_filled(last, 3.0, ink::AMBER);
+            p.add(egui::Shape::line(pts, Stroke::new(1.3, ink::AMBER)));
+            p.circle_filled(last, 5.0, ink::amber_a(50));
+            p.circle_filled(last, 2.5, ink::AMBER);
         }
         if most > 0.0 {
             p.text(
-                pos2(plot.left() + 6.0, plot.top() + 2.0),
-                Align2::LEFT_TOP,
+                pos2(plot.right() - 4.0, plot.top() + 2.0),
+                Align2::RIGHT_TOP,
                 crate::i18n::fmt(
                     // i18n: main window: the speed trace's top line: the fastest speed in the last minute; {rate} = like "5 MB/s"
                     t("peak {rate}"),
                     &[("rate", &model::rate(f64::from(most)))],
                 ),
-                ink::num(11.0),
+                ink::num(10.0),
                 ink::DIM,
             );
         }
-        p.text(
-            pos2(plot.left(), plot.bottom() + 16.0),
-            Align2::LEFT_CENTER,
-            "−60 s",
-            ink::num(11.0),
-            ink::DIM,
-        );
-        p.text(
-            pos2(plot.right(), plot.bottom() + 16.0),
-            Align2::RIGHT_CENTER,
-            // i18n: main window: the right end of the speed trace: this moment
-            t("now"),
-            ink::num(11.0),
-            ink::DIM,
-        );
     }
 
     fn nav(&mut self, ui: &mut Ui, r: Rect, chosen: &mut Option<(Cmd, Option<u64>)>) {
@@ -563,14 +532,15 @@ impl App {
             (View::Queue(0), t("Queue")),
         ];
         ui.scope_builder(
-            egui::UiBuilder::new().max_rect(r.shrink2(vec2(12.0, 18.0))),
+            egui::UiBuilder::new().max_rect(r.shrink2(vec2(8.0, 10.0))),
             |ui| {
+                ui.spacing_mut().item_spacing.y = 2.0;
                 ui.horizontal(|ui| {
-                    ui.add_space(14.0);
+                    ui.add_space(10.0);
                     // i18n: main window: the heading over the views
                     ink::caps(ui, t("Downloads"));
                 });
-                ui.add_space(6.0);
+                ui.add_space(4.0);
                 for (v, label) in views {
                     let n = self.items.iter().filter(|i| self.in_view(v, i)).count();
                     if matches!(v, View::Queue(_)) && n == 0 && self.view != v {
@@ -581,7 +551,7 @@ impl App {
                         label,
                         Some(&n.to_string()),
                         self.view == v,
-                        r.width() - 24.0,
+                        r.width() - 16.0,
                     )
                     .clicked()
                     {
@@ -593,7 +563,8 @@ impl App {
                 if self.queues[0].items.is_empty() {
                     return;
                 }
-                let card_h = 196.0;
+                ui.spacing_mut().item_spacing.y = 5.0;
+                let card_h = 150.0;
                 let left = ui.available_height() - card_h;
                 if left > 0.0 {
                     ui.add_space(left);
@@ -601,10 +572,10 @@ impl App {
                 egui::Frame::new()
                     .fill(ink::BG)
                     .stroke(Stroke::new(1.0, ink::LINE))
-                    .corner_radius(CornerRadius::same(8))
-                    .inner_margin(egui::Margin::same(14))
+                    .corner_radius(CornerRadius::same(6))
+                    .inner_margin(egui::Margin::same(10))
                     .show(ui, |ui| {
-                        ui.set_width(r.width() - 24.0 - 28.0);
+                        ui.set_width(r.width() - 16.0 - 20.0);
                         ink::caps(ui, t("Queue"));
                         let waiting = self.queues[0]
                             .items
@@ -627,7 +598,7 @@ impl App {
                         // i18n: main window: the queue's card: what happens once every download in it is done
                         ui.label(
                             egui::RichText::new(t("When all are done"))
-                                .font(ink::sans(12.0))
+                                .font(ink::sans(11.5))
                                 .color(ink::MUTE),
                         );
                         let sch = &self.queues[0].schedule;
@@ -651,14 +622,13 @@ impl App {
                             "queue-when-done",
                             &mut at,
                             &options,
-                            r.width() - 24.0 - 44.0,
+                            r.width() - 16.0 - 36.0,
                         ) {
                             let sch = &mut self.queues[0].schedule;
                             sch.exit_when_done = at == 1;
                             sch.turn_off = (at == 2).then_some(crate::queue::TurnOff::ShutDown);
                             self.dirty = true;
                         }
-                        ui.add_space(4.0);
                         let running = self.queues[0].running;
                         let (label, cmd) = if running {
                             // i18n: main window: the queue's card: stop the queue
@@ -671,8 +641,8 @@ impl App {
                             ui,
                             label,
                             if running { Look::Plain } else { Look::Accent },
-                            r.width() - 24.0 - 28.0,
-                            34.0,
+                            r.width() - 16.0 - 20.0,
+                            28.0,
                         )
                         .clicked()
                         {
@@ -697,13 +667,13 @@ impl App {
             View::Queue(_) => t("Queue"),
             _ => t("All downloads"),
         };
-        let inner = r.shrink2(vec2(24.0, 0.0));
-        let top = Rect::from_min_size(inner.min, vec2(inner.width(), 64.0));
+        let inner = r.shrink2(vec2(14.0, 0.0));
+        let top = Rect::from_min_size(inner.min, vec2(inner.width(), 40.0));
         ui.painter().text(
             pos2(top.left(), top.center().y),
             Align2::LEFT_CENTER,
             title,
-            ink::semi(20.0),
+            ink::semi(15.0),
             ink::INK,
         );
         ui.scope_builder(
@@ -734,7 +704,7 @@ impl App {
             },
         );
         // The columns' heads.
-        let head = Rect::from_min_size(pos2(inner.left(), top.bottom()), vec2(inner.width(), 28.0));
+        let head = Rect::from_min_size(pos2(inner.left(), top.bottom()), vec2(inner.width(), 22.0));
         let cols = columns(head);
         let p = ui.painter();
         for (x, label, align) in [
@@ -751,8 +721,8 @@ impl App {
                 pos2(x, head.center().y),
                 align,
                 label.to_uppercase(),
-                ink::semi(11.0),
-                ink::MUTE,
+                ink::semi(9.5),
+                ink::DIM,
             );
         }
         p.hline(head.x_range(), head.bottom(), Stroke::new(1.0, ink::LINE));
@@ -797,7 +767,7 @@ impl App {
                             vec2(body.width(), ROW_H),
                             Sense::click_and_drag(),
                         );
-                        let rect = rect.shrink2(vec2(12.0, 2.0));
+                        let rect = rect.shrink2(vec2(6.0, 1.0));
                         let on = self.selection.contains(row.id);
                         paint_row(ui, rect, row, on, resp.hovered());
                         if resp.clicked() {
@@ -857,16 +827,16 @@ impl App {
         ui.painter().rect_filled(r, 0.0, ink::PANEL);
         let Some(s) = sel else {
             let p = ui.painter();
-            let c = r.center() - vec2(0.0, 26.0);
-            p.circle_stroke(c, 22.0, Stroke::new(1.0, ink::LINE));
-            p.circle_stroke(c, 13.0, Stroke::new(1.0, ink::LINE));
-            p.circle_filled(c, 3.0, ink::DIM);
+            let c = r.center() - vec2(0.0, 18.0);
+            p.circle_stroke(c, 16.0, Stroke::new(1.0, ink::LINE));
+            p.circle_stroke(c, 9.0, Stroke::new(1.0, ink::LINE));
+            p.circle_filled(c, 2.5, ink::DIM);
             p.text(
-                r.center() + vec2(0.0, 20.0),
+                r.center() + vec2(0.0, 14.0),
                 Align2::CENTER_CENTER,
                 // i18n: main window: the inspector with no download selected
                 t("Select a download to see it here"),
-                ink::sans(13.0),
+                ink::sans(12.0),
                 ink::DIM,
             );
             return;
@@ -886,29 +856,28 @@ impl App {
                 &[("size", &model::size(z))],
             )
         });
-        let bar = Rect::from_min_max(pos2(r.left(), r.bottom() - 118.0), r.max);
+        let bar = Rect::from_min_max(pos2(r.left(), r.bottom() - 80.0), r.max);
         let top = Rect::from_min_max(r.min, pos2(r.right(), bar.top()));
-        ui.scope_builder(egui::UiBuilder::new().max_rect(top.shrink(20.0)), |ui| {
+        ui.scope_builder(egui::UiBuilder::new().max_rect(top.shrink(12.0)), |ui| {
+            ui.spacing_mut().item_spacing.y = 3.0;
             egui::ScrollArea::vertical()
                 .id_salt("main-inspector")
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
-                    // i18n: main window: the inspector's heading: the download chosen in the list
-                    ink::caps(ui, t("Selected"));
                     ui.add(
                         egui::Label::new(
                             egui::RichText::new(&s.name)
-                                .font(ink::semi(15.0))
+                                .font(ink::semi(13.5))
                                 .color(ink::INK),
                         )
                         .wrap(),
                     );
                     ui.label(
                         egui::RichText::new(host_of(it))
-                            .font(ink::sans(12.0))
+                            .font(ink::sans(11.5))
                             .color(ink::MUTE),
                     );
-                    ui.add_space(12.0);
+                    ui.add_space(6.0);
                     ui.horizontal(|ui| {
                         let color = if s.live { ink::AMBER } else { ink::INK };
                         let done = s.status == Status::Complete;
@@ -918,20 +887,20 @@ impl App {
                         };
                         ui.label(
                             egui::RichText::new(big)
-                                .font(ink::display(48.0))
+                                .font(ink::display(28.0))
                                 .color(color),
                         );
                         if done {
                             // i18n: main window: the inspector: beside a finished download's size
                             ui.label(
                                 egui::RichText::new(t("finished"))
-                                    .font(ink::num(13.0))
+                                    .font(ink::num(11.5))
                                     .color(ink::MUTE),
                             );
                         } else if let Some(of) = &of {
                             ui.label(
                                 egui::RichText::new(of)
-                                    .font(ink::num(13.0))
+                                    .font(ink::num(11.5))
                                     .color(ink::MUTE),
                             );
                         }
@@ -940,9 +909,9 @@ impl App {
                         && let Some(f) = s.frac
                     {
                         let (bar, _) =
-                            ui.allocate_exact_size(vec2(ui.available_width(), 6.0), Sense::hover());
+                            ui.allocate_exact_size(vec2(ui.available_width(), 4.0), Sense::hover());
                         let p = ui.painter();
-                        p.rect_filled(bar, CornerRadius::same(3), ink::RAISE);
+                        p.rect_filled(bar, CornerRadius::same(2), ink::RAISE);
                         let fill = if s.live {
                             ink::AMBER
                         } else if s.failed {
@@ -952,18 +921,18 @@ impl App {
                         };
                         p.rect_filled(
                             Rect::from_min_size(bar.min, vec2(bar.width() * f, bar.height())),
-                            CornerRadius::same(3),
+                            CornerRadius::same(2),
                             fill,
                         );
-                        ui.add_space(6.0);
+                        ui.add_space(4.0);
                     }
                     if !s.lanes.is_empty() {
-                        ui.add_space(8.0);
+                        ui.add_space(6.0);
                         // i18n: main window: the inspector: the download's connections, each with its speed
                         ink::caps(ui, t("Connections"));
                         for (k, part) in s.parts.iter().enumerate() {
                             let (rect, _) = ui.allocate_exact_size(
-                                vec2(ui.available_width(), 20.0),
+                                vec2(ui.available_width(), 14.0),
                                 Sense::hover(),
                             );
                             let p = ui.painter();
@@ -975,8 +944,8 @@ impl App {
                                 ink::DIM,
                             );
                             let bar = Rect::from_min_max(
-                                pos2(rect.left() + 22.0, rect.center().y - 3.0),
-                                pos2(rect.right() - 86.0, rect.center().y + 3.0),
+                                pos2(rect.left() + 18.0, rect.center().y - 2.0),
+                                pos2(rect.right() - 72.0, rect.center().y + 2.0),
                             );
                             p.rect_filled(bar, CornerRadius::same(2), ink::RAISE);
                             p.rect_filled(
@@ -995,28 +964,28 @@ impl App {
                                 pos2(rect.right(), rect.center().y),
                                 Align2::RIGHT_CENTER,
                                 rate,
-                                ink::num(12.0),
+                                ink::num(11.0),
                                 ink::MUTE,
                             );
                         }
                     }
-                    ui.add_space(12.0);
+                    ui.add_space(8.0);
                     let fact = |ui: &mut Ui, label: &str, value: &str, mono: bool| {
                         ui.label(
                             egui::RichText::new(label.to_uppercase())
-                                .font(ink::semi(10.5))
+                                .font(ink::semi(9.5))
                                 .color(ink::DIM),
                         );
                         let text = egui::RichText::new(crate::i18n::ltr(value))
                             .font(if mono {
-                                ink::mono(12.0)
+                                ink::mono(11.0)
                             } else {
-                                ink::sans(13.0)
+                                ink::sans(12.0)
                             })
                             .color(ink::INK);
                         ui.add(egui::Label::new(text).truncate())
                             .on_hover_text(value);
-                        ui.add_space(4.0);
+                        ui.add_space(3.0);
                     };
                     // i18n: main window: the inspector: the folder the file is saved in
                     fact(ui, t("Saved to"), &folder, false);
@@ -1031,7 +1000,8 @@ impl App {
         // The actions, always in reach at the inspector's foot.
         ui.painter()
             .hline(r.x_range(), bar.top(), Stroke::new(1.0, ink::LINE));
-        ui.scope_builder(egui::UiBuilder::new().max_rect(bar.shrink(20.0)), |ui| {
+        ui.scope_builder(egui::UiBuilder::new().max_rect(bar.shrink(12.0)), |ui| {
+            ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
             let (label, cmd) = match s.status {
                 _ if s.live => (t("Stop"), Cmd::Stop),
                 Status::Complete => (t("Open"), Cmd::Open),
@@ -1039,11 +1009,11 @@ impl App {
             };
             let w = ui.available_width();
             ui.horizontal(|ui| {
-                if ink::button_sized(ui, label, Look::Accent, (w - 8.0) / 2.0, 34.0).clicked() {
+                if ink::button_sized(ui, label, Look::Accent, (w - 6.0) / 2.0, 28.0).clicked() {
                     *chosen = Some((cmd, Some(s.id)));
                 }
                 // i18n: verb: opens the folder the download is saved in
-                if ink::button_sized(ui, t("Open folder"), Look::Plain, (w - 8.0) / 2.0, 34.0)
+                if ink::button_sized(ui, t("Open folder"), Look::Plain, (w - 6.0) / 2.0, 28.0)
                     .clicked()
                 {
                     *chosen = Some((Cmd::OpenFolder, Some(s.id)));
@@ -1051,13 +1021,13 @@ impl App {
             });
             ui.horizontal(|ui| {
                 // i18n: verb: copies the download's address
-                if ink::button_sized(ui, t("Copy address"), Look::Plain, (w - 8.0) / 2.0, 34.0)
+                if ink::button_sized(ui, t("Copy address"), Look::Plain, (w - 6.0) / 2.0, 28.0)
                     .clicked()
                 {
                     ui.ctx().copy_text(url.clone());
                 }
                 // i18n: verb: delete the selected downloads
-                if ink::button_sized(ui, t("Delete"), Look::Plain, (w - 8.0) / 2.0, 34.0).clicked()
+                if ink::button_sized(ui, t("Delete"), Look::Plain, (w - 6.0) / 2.0, 28.0).clicked()
                 {
                     *chosen = Some((Cmd::Remove, Some(s.id)));
                 }
@@ -1072,16 +1042,16 @@ impl App {
         p.hline(r.x_range(), r.top(), Stroke::new(1.0, ink::LINE));
         // A dot that says whether anything moves: amber and breathing while it does.
         let live = self.items.iter().any(|i| i.live.is_some());
-        let dot = pos2(r.left() + 28.0, r.center().y);
+        let dot = pos2(r.left() + 14.0, r.center().y);
         if live {
             let t = ui.input(|i| i.time) as f32;
             let a = (0.5 + 0.5 * (t * 2.4).sin()) * 70.0;
-            p.circle_filled(dot, 7.0, ink::amber_a(a as u8));
-            p.circle_filled(dot, 3.5, ink::AMBER);
+            p.circle_filled(dot, 5.0, ink::amber_a(a as u8));
+            p.circle_filled(dot, 2.5, ink::AMBER);
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(50));
         } else {
-            p.circle_filled(dot, 3.5, ink::DIM);
+            p.circle_filled(dot, 2.5, ink::DIM);
         }
         let mut parts = vec![crate::i18n::tn(
             shown as u64,
@@ -1096,28 +1066,28 @@ impl App {
             // i18n: main window: the footer: the queue runs
             parts.push(t("Queue running").to_owned());
         }
-        let mut x = dot.x + 16.0;
+        let mut x = dot.x + 12.0;
         for (k, part) in parts.into_iter().enumerate() {
             if k > 0 {
-                p.circle_filled(pos2(x + 8.0, r.center().y), 1.5, ink::DIM);
-                x += 16.0;
+                p.circle_filled(pos2(x + 7.0, r.center().y), 1.2, ink::DIM);
+                x += 14.0;
             }
-            let g = p.layout_no_wrap(part, ink::num(12.0), ink::MUTE);
+            let g = p.layout_no_wrap(part, ink::num(11.0), ink::MUTE);
             let w = g.size().x;
             p.galley(pos2(x, r.center().y - g.size().y / 2.0), g, ink::MUTE);
             x += w;
         }
         if let Some(free) = free {
             p.text(
-                pos2(r.right() - 28.0, r.center().y),
+                pos2(r.right() - 14.0, r.center().y),
                 Align2::RIGHT_CENTER,
                 crate::i18n::fmt(
                     // i18n: main window: the footer: room left on the download folder's disk; {size} = like "612 GB"
                     t("{size} free"),
                     &[("size", &model::size(free))],
                 ),
-                ink::num(12.0),
-                ink::MUTE,
+                ink::num(11.0),
+                ink::DIM,
             );
         }
     }
@@ -1139,9 +1109,10 @@ impl App {
                     .fill(ink::RAISE)
                     .stroke(Stroke::new(1.0, ink::LINE))
                     .corner_radius(CornerRadius::same(8))
-                    .inner_margin(egui::Margin::same(6))
+                    .inner_margin(egui::Margin::same(4))
                     .show(ui, |ui| {
-                        ui.set_min_width(240.0);
+                        ui.spacing_mut().item_spacing.y = 1.0;
+                        ui.set_min_width(200.0);
                         menu_items(ui, &entries, 0, &mut picked);
                     });
             });
@@ -1201,10 +1172,10 @@ struct Cols {
 
 fn columns(r: Rect) -> Cols {
     Cols {
-        name: r.left() + 56.0,
-        pct: r.right() - 220.0,
-        speed: r.right() - 90.0,
-        left: r.right() - 12.0,
+        name: r.left() + 42.0,
+        pct: r.right() - 180.0,
+        speed: r.right() - 76.0,
+        left: r.right() - 8.0,
     }
 }
 
@@ -1223,10 +1194,10 @@ fn paint_row(ui: &Ui, r: Rect, row: &Shown, on: bool, hover: bool) {
     }
     let cols = columns(r);
     // The file's type, a small tile.
-    let tile = Rect::from_min_size(pos2(r.left() + 10.0, r.center().y - 14.0), vec2(36.0, 28.0));
+    let tile = Rect::from_min_size(pos2(r.left() + 6.0, r.center().y - 10.0), vec2(28.0, 20.0));
     p.rect(
         tile,
-        CornerRadius::same(5),
+        CornerRadius::same(4),
         ink::RAISE,
         Stroke::new(1.0, ink::LINE),
         StrokeKind::Inside,
@@ -1235,35 +1206,35 @@ fn paint_row(ui: &Ui, r: Rect, row: &Shown, on: bool, hover: bool) {
         tile.center(),
         Align2::CENTER_CENTER,
         &row.ext,
-        ink::semi(10.0),
+        ink::semi(8.5),
         ink::MUTE,
     );
-    let name_w = cols.pct - 70.0 - cols.name;
+    let name_w = cols.pct - 50.0 - cols.name;
     let barred =
         row.live && !row.parts.is_empty() || (row.status != Status::Complete && row.frac.is_some());
     let top = if barred {
-        r.top() + 16.0
+        r.top() + 11.0
     } else {
-        r.top() + 21.0
+        r.top() + 13.0
     };
-    let font = if on { ink::semi(14.0) } else { ink::sans(14.0) };
+    let font = if on { ink::semi(13.0) } else { ink::sans(13.0) };
     let g = ink::elide(p, &row.name, font, ink::INK, name_w);
     p.galley(pos2(cols.name, top - g.size().y / 2.0), g, ink::INK);
     let color = if row.failed { ink::ERR } else { ink::MUTE };
-    let g = ink::elide(p, &row.sub, ink::sans(12.0), color, name_w);
-    p.galley(pos2(cols.name, top + 19.0 - g.size().y / 2.0), g, color);
+    let g = ink::elide(p, &row.sub, ink::sans(11.0), color, name_w);
+    p.galley(pos2(cols.name, top + 15.0 - g.size().y / 2.0), g, color);
     // A strip per connection: each part of the file and how much of it is in.
     if row.live && !row.parts.is_empty() {
-        let y = r.bottom() - 9.0;
+        let y = r.bottom() - 4.0;
         let n = row.parts.len().min(16);
-        let gap = 3.0;
+        let gap = 2.0;
         let w = ((name_w - gap * (n as f32 - 1.0)) / n as f32).max(2.0);
         for (k, part) in row.parts.iter().take(n).enumerate() {
             let x = cols.name + k as f32 * (w + gap);
-            let bar = Rect::from_min_size(pos2(x, y - 2.0), vec2(w, 4.0));
+            let bar = Rect::from_min_size(pos2(x, y - 1.5), vec2(w, 3.0));
             p.rect_filled(bar, CornerRadius::same(2), ink::RAISE);
             p.rect_filled(
-                Rect::from_min_size(bar.min, vec2(w * part, 4.0)),
+                Rect::from_min_size(bar.min, vec2(w * part, 3.0)),
                 CornerRadius::same(2),
                 ink::AMBER,
             );
@@ -1274,10 +1245,10 @@ fn paint_row(ui: &Ui, r: Rect, row: &Shown, on: bool, hover: bool) {
         && row.status != Status::Complete
         && let Some(f) = row.frac
     {
-        let bar = Rect::from_min_size(pos2(cols.name, r.bottom() - 11.0), vec2(name_w, 3.0));
+        let bar = Rect::from_min_size(pos2(cols.name, r.bottom() - 6.0), vec2(name_w, 2.0));
         p.rect_filled(bar, CornerRadius::same(2), ink::RAISE);
         p.rect_filled(
-            Rect::from_min_size(bar.min, vec2(name_w * f, 3.0)),
+            Rect::from_min_size(bar.min, vec2(name_w * f, 2.0)),
             CornerRadius::same(2),
             if row.failed { ink::ERR } else { ink::DIM },
         );
@@ -1285,21 +1256,21 @@ fn paint_row(ui: &Ui, r: Rect, row: &Shown, on: bool, hover: bool) {
     let pct_color = if row.live { ink::AMBER } else { ink::MUTE };
     if row.status == Status::Complete {
         // Finished: a check, not a percentage.
-        let c = pos2(cols.pct - 8.0, r.center().y);
+        let c = pos2(cols.pct - 6.0, r.center().y);
         p.add(egui::Shape::line(
             vec![
-                c + vec2(-6.0, 0.0),
-                c + vec2(-2.0, 4.0),
-                c + vec2(6.0, -5.0),
+                c + vec2(-4.5, 0.0),
+                c + vec2(-1.5, 3.0),
+                c + vec2(4.5, -3.5),
             ],
-            Stroke::new(1.8, ink::MUTE),
+            Stroke::new(1.5, ink::DIM),
         ));
     } else {
         p.text(
             pos2(cols.pct, r.center().y),
             Align2::RIGHT_CENTER,
             &row.pct,
-            ink::num(14.0),
+            ink::num(12.0),
             pct_color,
         );
     }
@@ -1307,14 +1278,14 @@ fn paint_row(ui: &Ui, r: Rect, row: &Shown, on: bool, hover: bool) {
         pos2(cols.speed, r.center().y),
         Align2::RIGHT_CENTER,
         &row.speed,
-        ink::num(13.0),
+        ink::num(12.0),
         ink::INK,
     );
     p.text(
         pos2(cols.left, r.center().y),
         Align2::RIGHT_CENTER,
         &row.left,
-        ink::num(13.0),
+        ink::num(12.0),
         ink::MUTE,
     );
 }
@@ -1332,7 +1303,7 @@ fn menu_items(ui: &mut Ui, entries: &[MenuEntry<Cmd>], depth: usize, picked: &mu
             | MenuEntry::Radio(label, c, enabled, checked) => {
                 let text = menu_label(label);
                 let (rect, resp) = ui.allocate_exact_size(
-                    vec2(ui.available_width(), 32.0),
+                    vec2(ui.available_width(), 26.0),
                     if *enabled {
                         Sense::click()
                     } else {
@@ -1345,16 +1316,16 @@ fn menu_items(ui: &mut Ui, entries: &[MenuEntry<Cmd>], depth: usize, picked: &mu
                 }
                 if *checked {
                     p.circle_filled(
-                        pos2(rect.left() + 12.0 + depth as f32 * 14.0, rect.center().y),
+                        pos2(rect.left() + 10.0 + depth as f32 * 12.0, rect.center().y),
                         3.0,
                         ink::AMBER,
                     );
                 }
                 p.text(
-                    pos2(rect.left() + 24.0 + depth as f32 * 14.0, rect.center().y),
+                    pos2(rect.left() + 20.0 + depth as f32 * 12.0, rect.center().y),
                     Align2::LEFT_CENTER,
                     &text,
-                    ink::sans(13.0),
+                    ink::sans(12.5),
                     if *enabled {
                         if resp.hovered() { ink::AMBER } else { ink::INK }
                     } else {
@@ -1371,7 +1342,7 @@ fn menu_items(ui: &mut Ui, entries: &[MenuEntry<Cmd>], depth: usize, picked: &mu
             MenuEntry::Sub(label, enabled, children) => {
                 ui.label(
                     egui::RichText::new(menu_label(label).to_uppercase())
-                        .font(ink::semi(10.5))
+                        .font(ink::semi(9.5))
                         .color(ink::DIM),
                 );
                 if *enabled {
@@ -1392,21 +1363,30 @@ fn menu_label(label: &str) -> String {
 
 /// The app's mark and name: an amber gauge needle in a ring, the name beside it.
 fn brand(p: &egui::Painter, at: Pos2) {
-    let c = at + vec2(9.0, 0.0);
-    p.circle_stroke(c, 9.0, Stroke::new(1.5, ink::AMBER));
-    p.line_segment([c, c + vec2(5.0, -5.0)], Stroke::new(2.0, ink::AMBER));
-    p.circle_filled(c, 2.0, ink::AMBER);
-    let g = p.layout_no_wrap("Custom".to_owned(), ink::semi(16.0), ink::INK);
+    let c = at + vec2(7.0, 0.0);
+    p.circle_stroke(c, 7.0, Stroke::new(1.3, ink::AMBER));
+    p.line_segment([c, c + vec2(4.0, -4.0)], Stroke::new(1.6, ink::AMBER));
+    p.circle_filled(c, 1.6, ink::AMBER);
+    let g = p.layout_no_wrap("Custom".to_owned(), ink::semi(13.5), ink::INK);
     let w = g.size().x;
-    let x = at.x + 28.0;
+    let x = at.x + 22.0;
     p.galley(pos2(x, at.y - g.size().y / 2.0), g, ink::INK);
     p.text(
-        pos2(x + w + 5.0, at.y),
+        pos2(x + w + 4.0, at.y),
         Align2::LEFT_CENTER,
         "Download Manager",
-        ink::sans(16.0),
+        ink::sans(13.5),
         ink::MUTE,
     );
+}
+
+/// The speed limit's words, like "Limit 5 MB/s".
+fn limit_text(kb: u64) -> String {
+    crate::i18n::fmt(
+        // i18n: main window: the speed limit while it is on; {rate} = like "5 MB/s"
+        t("Limit {rate}"),
+        &[("rate", &model::rate(kb as f64 * 1024.0))],
+    )
 }
 
 /// A dashed line across a trace, faint.
@@ -1425,7 +1405,7 @@ fn dashed(p: &egui::Painter, from: f32, to: f32, y: f32) {
 /// An empty list: a gauge at rest, its heading and a line under it, in the middle of `r`.
 fn empty_state(p: &egui::Painter, r: Rect, heading: &str, line: &str) {
     let c = pos2(r.center().x, r.top() + r.height() * 0.38);
-    let radius = 46.0;
+    let radius = 32.0;
     // The dial: 240° of arc around a gap at the bottom, a tick every 20°.
     let start = 150f32.to_radians();
     let end = 390f32.to_radians();
@@ -1440,7 +1420,7 @@ fn empty_state(p: &egui::Painter, r: Rect, heading: &str, line: &str) {
         let a = start + (end - start) * k as f32 / 12.0;
         let dir = vec2(a.cos(), a.sin());
         let major = k % 3 == 0;
-        let inner = if major { radius - 9.0 } else { radius - 5.0 };
+        let inner = if major { radius - 7.0 } else { radius - 4.0 };
         p.line_segment(
             [c + dir * inner, c + dir * (radius - 1.0)],
             Stroke::new(1.0, if major { ink::MUTE } else { ink::LINE }),
@@ -1448,20 +1428,20 @@ fn empty_state(p: &egui::Painter, r: Rect, heading: &str, line: &str) {
     }
     // The needle at rest, on zero.
     let dir = vec2(start.cos(), start.sin());
-    p.line_segment([c, c + dir * (radius - 14.0)], Stroke::new(2.0, ink::AMBER));
-    p.circle_filled(c, 4.0, ink::AMBER);
+    p.line_segment([c, c + dir * (radius - 10.0)], Stroke::new(1.6, ink::AMBER));
+    p.circle_filled(c, 3.0, ink::AMBER);
     p.text(
-        pos2(c.x, c.y + radius + 28.0),
+        pos2(c.x, c.y + radius + 20.0),
         Align2::CENTER_CENTER,
         heading,
-        ink::semi(18.0),
+        ink::semi(15.0),
         ink::INK,
     );
     p.text(
-        pos2(c.x, c.y + radius + 54.0),
+        pos2(c.x, c.y + radius + 40.0),
         Align2::CENTER_CENTER,
         line,
-        ink::sans(14.0),
+        ink::sans(12.5),
         ink::MUTE,
     );
 }

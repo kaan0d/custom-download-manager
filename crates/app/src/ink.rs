@@ -154,10 +154,10 @@ pub fn style(ui: &mut Ui) {
     }
     v.widgets.noninteractive.fg_stroke = Stroke::new(1.0, MUTE);
     let s = ui.style_mut();
-    s.spacing.button_padding = vec2(12.0, 8.0);
-    s.spacing.interact_size = vec2(36.0, 32.0);
-    s.spacing.item_spacing = vec2(8.0, 8.0);
-    s.override_font_id = Some(sans(14.0));
+    s.spacing.button_padding = vec2(10.0, 5.0);
+    s.spacing.interact_size = vec2(28.0, 26.0);
+    s.spacing.item_spacing = vec2(6.0, 5.0);
+    s.override_font_id = Some(sans(13.0));
 }
 
 /// A small upper-case label (a section's or a value's name).
@@ -172,9 +172,9 @@ pub fn caps_text(text: &str, color: Color32) -> egui::WidgetText {
         &text.to_uppercase(),
         0.0,
         egui::TextFormat {
-            font_id: semi(11.0),
+            font_id: semi(10.0),
             color,
-            extra_letter_spacing: 1.3,
+            extra_letter_spacing: 1.1,
             ..Default::default()
         },
     );
@@ -195,12 +195,12 @@ pub enum Look {
 /// A button `h` high, as wide as its words (at least `min_w`).
 pub fn button_sized(ui: &mut Ui, text: &str, look: Look, min_w: f32, h: f32) -> Response {
     let font = if look == Look::Solid {
-        semi(13.0)
+        semi(12.5)
     } else {
-        sans(13.0)
+        sans(12.5)
     };
     let galley = ui.painter().layout_no_wrap(text.to_owned(), font, INK);
-    let w = (galley.size().x + 32.0).max(min_w);
+    let w = (galley.size().x + 22.0).max(min_w);
     let (rect, resp) = ui.allocate_exact_size(vec2(w, h), Sense::click());
     let hover = resp.hovered() && ui.is_enabled();
     let (fill, stroke, color) = match look {
@@ -238,14 +238,14 @@ pub fn button_sized(ui: &mut Ui, text: &str, look: Look, min_w: f32, h: f32) -> 
     resp
 }
 
-/// A 36 px high [`button_sized`].
+/// A 28 px high [`button_sized`].
 pub fn button(ui: &mut Ui, text: &str, look: Look) -> Response {
-    button_sized(ui, text, look, 0.0, 36.0)
+    button_sized(ui, text, look, 0.0, 28.0)
 }
 
-/// An on/off switch, 38 × 22: amber when on.
+/// An on/off switch, 32 × 18: amber when on.
 pub fn toggle(ui: &mut Ui, on: &mut bool, name: &str) -> Response {
-    let (rect, mut resp) = ui.allocate_exact_size(vec2(38.0, 22.0), Sense::click());
+    let (rect, mut resp) = ui.allocate_exact_size(vec2(32.0, 18.0), Sense::click());
     if resp.clicked() {
         *on = !*on;
         resp.mark_changed();
@@ -255,17 +255,17 @@ pub fn toggle(ui: &mut Ui, on: &mut bool, name: &str) -> Response {
     let fill = if *on { AMBER } else { RAISE };
     p.rect(
         rect,
-        CornerRadius::same(11),
+        CornerRadius::same(9),
         fill,
         Stroke::new(1.0, if *on { AMBER } else { LINE }),
         StrokeKind::Inside,
     );
-    let x = egui::lerp(rect.left() + 11.0..=rect.right() - 11.0, t);
-    p.circle_filled(pos2(x, rect.center().y), 8.0, if *on { BG } else { MUTE });
+    let x = egui::lerp(rect.left() + 9.0..=rect.right() - 9.0, t);
+    p.circle_filled(pos2(x, rect.center().y), 6.5, if *on { BG } else { MUTE });
     if resp.has_focus() {
         p.rect_stroke(
             rect.expand(2.0),
-            CornerRadius::same(13),
+            CornerRadius::same(11),
             Stroke::new(2.0, AMBER),
             StrokeKind::Outside,
         );
@@ -276,12 +276,12 @@ pub fn toggle(ui: &mut Ui, on: &mut bool, name: &str) -> Response {
     resp
 }
 
-/// A text box `w` wide, 36 high; `numbers`: in the monospace face.
+/// A text box `w` wide, 28 high; `numbers`: in the monospace face.
 pub fn field(ui: &mut Ui, text: &mut String, w: f32, numbers: bool, name: &str) -> Response {
-    let font = if numbers { mono(13.0) } else { sans(14.0) };
+    let font = if numbers { mono(12.5) } else { sans(13.0) };
     // One line high, whatever room the line it sits on has.
     ui.allocate_ui_with_layout(
-        vec2(w, 36.0),
+        vec2(w, 28.0),
         egui::Layout::left_to_right(egui::Align::Center),
         |ui| field_box(ui, text, w, font, name),
     )
@@ -317,11 +317,11 @@ pub fn select(ui: &mut Ui, id: &str, chosen: &mut usize, options: &[String], w: 
     egui::ComboBox::from_id_salt(id)
         .width(w)
         .height(320.0)
-        .selected_text(egui::RichText::new(shown).font(sans(14.0)).color(INK))
+        .selected_text(egui::RichText::new(shown).font(sans(13.0)).color(INK))
         .show_ui(ui, |ui| {
             style(ui);
             for (i, o) in options.iter().enumerate() {
-                ui.selectable_value(chosen, i, egui::RichText::new(o).font(sans(14.0)));
+                ui.selectable_value(chosen, i, egui::RichText::new(o).font(sans(13.0)));
             }
         });
     *chosen != before
@@ -335,21 +335,22 @@ pub fn setting(ui: &mut Ui, label: &str, hint: Option<&str>, control: impl FnOnc
         vec2(w, 0.0),
         egui::Layout::right_to_left(egui::Align::Center),
         |ui| {
-            ui.set_min_height(48.0);
+            ui.set_min_height(32.0);
             control(ui);
-            ui.add_space(28.0);
+            ui.add_space(20.0);
             // The words laid out first, so their block sits centred on the control's line.
             let room = ui.available_width();
-            let words = ui.painter().layout(label.to_owned(), sans(14.0), INK, room);
-            let under = hint.map(|h| ui.painter().layout(h.to_owned(), sans(12.0), MUTE, room));
+            let words = ui.painter().layout(label.to_owned(), sans(13.0), INK, room);
+            let under = hint.map(|h| ui.painter().layout(h.to_owned(), sans(11.5), MUTE, room));
             let high = words.size().y + under.as_ref().map_or(0.0, |g| g.size().y + 2.0);
-            let pad = ((48.0 - high) / 2.0).max(6.0);
+            let pad = ((32.0 - high) / 2.0).max(3.0);
             ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
                 ui.set_width(room);
                 ui.add_space(pad);
                 ui.label(words);
                 if let Some(g) = under {
-                    ui.add_space(-6.0);
+                    ui.add_space(2.0);
                     ui.label(g);
                 }
                 ui.add_space(pad);
@@ -381,7 +382,7 @@ pub fn rule(ui: &mut Ui) {
 /// A navigation row (Options' sections, the main window's views): its words, a count on the
 /// right; selected, a raised fill with an amber edge.
 pub fn nav(ui: &mut Ui, text: &str, count: Option<&str>, on: bool, w: f32) -> Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(w, 38.0), Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(vec2(w, 28.0), Sense::click());
     let p = ui.painter();
     if on || resp.hovered() {
         p.rect_filled(rect, CornerRadius::same(6), RAISE);
@@ -394,18 +395,18 @@ pub fn nav(ui: &mut Ui, text: &str, count: Option<&str>, on: bool, w: f32) -> Re
         );
     }
     p.text(
-        pos2(rect.left() + 14.0, rect.center().y),
+        pos2(rect.left() + 10.0, rect.center().y),
         Align2::LEFT_CENTER,
         text,
-        if on { semi(14.0) } else { sans(14.0) },
+        if on { semi(13.0) } else { sans(13.0) },
         if on { INK } else { MUTE },
     );
     if let Some(c) = count {
         p.text(
-            pos2(rect.right() - 12.0, rect.center().y),
+            pos2(rect.right() - 8.0, rect.center().y),
             Align2::RIGHT_CENTER,
             c,
-            mono(12.0),
+            mono(11.0),
             MUTE,
         );
     }
@@ -417,7 +418,7 @@ pub fn nav(ui: &mut Ui, text: &str, count: Option<&str>, on: bool, w: f32) -> Re
 /// amber with a faint amber fill.
 pub fn choice(ui: &mut Ui, text: &str, hint: &str, on: bool) -> Response {
     let w = ui.available_width();
-    let (rect, resp) = ui.allocate_exact_size(vec2(w, 50.0), Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(vec2(w, 40.0), Sense::click());
     let p = ui.painter();
     p.rect(
         rect,
@@ -426,23 +427,23 @@ pub fn choice(ui: &mut Ui, text: &str, hint: &str, on: bool) -> Response {
         Stroke::new(1.0, if on { AMBER } else { LINE }),
         StrokeKind::Inside,
     );
-    let c = pos2(rect.left() + 22.0, rect.center().y);
-    p.circle_stroke(c, 7.0, Stroke::new(1.5, if on { AMBER } else { MUTE }));
+    let c = pos2(rect.left() + 20.0, rect.center().y);
+    p.circle_stroke(c, 6.0, Stroke::new(1.5, if on { AMBER } else { MUTE }));
     if on {
         p.circle_filled(c, 3.5, AMBER);
     }
     p.text(
-        pos2(rect.left() + 46.0, rect.top() + 17.0),
+        pos2(rect.left() + 40.0, rect.top() + 13.0),
         Align2::LEFT_CENTER,
         text,
-        semi(14.0),
+        semi(13.0),
         INK,
     );
     p.text(
-        pos2(rect.left() + 46.0, rect.top() + 35.0),
+        pos2(rect.left() + 40.0, rect.top() + 28.0),
         Align2::LEFT_CENTER,
         hint,
-        sans(12.0),
+        sans(11.5),
         MUTE,
     );
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, on, text));

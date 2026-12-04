@@ -36,8 +36,8 @@ pub const NOTIFY_MODES: [(&str, &str); 5] = [
 /// The sections, in the side bar's order.
 const SECTIONS: [&str; 2] = [mark("General"), mark("Notifications")];
 
-const SIZE: [f32; 2] = [780.0, 600.0];
-const NAV_W: f32 = 200.0;
+const SIZE: [f32; 2] = [660.0, 480.0];
+const NAV_W: f32 = 160.0;
 
 pub struct OptionsDialog {
     s: Settings,
@@ -118,31 +118,32 @@ impl OptionsDialog {
                 egui::Stroke::new(1.0, ink::LINE),
             );
             ui.scope_builder(
-                egui::UiBuilder::new().max_rect(nav.shrink2(vec2(12.0, 20.0))),
+                egui::UiBuilder::new().max_rect(nav.shrink2(vec2(8.0, 14.0))),
                 |ui| {
+                    ui.spacing_mut().item_spacing.y = 2.0;
                     ui.horizontal(|ui| {
-                        ui.add_space(14.0);
+                        ui.add_space(10.0);
                         ink::caps(ui, t("Options"));
                     });
-                    ui.add_space(8.0);
+                    ui.add_space(4.0);
                     for (i, name) in SECTIONS.iter().enumerate() {
-                        if ink::nav(ui, t(name), None, i == self.section, NAV_W - 24.0).clicked() {
+                        if ink::nav(ui, t(name), None, i == self.section, NAV_W - 16.0).clicked() {
                             self.section = i;
                         }
                     }
                 },
             );
             let body = Rect::from_min_max(
-                egui::pos2(nav.right() + 32.0, all.top() + 24.0),
-                egui::pos2(all.right() - 32.0, all.bottom() - 76.0),
+                egui::pos2(nav.right() + 20.0, all.top() + 14.0),
+                egui::pos2(all.right() - 16.0, all.bottom() - 54.0),
             );
             ui.scope_builder(egui::UiBuilder::new().max_rect(body), |ui| {
                 ui.label(
                     egui::RichText::new(t(SECTIONS[self.section]))
-                        .font(ink::semi(22.0))
+                        .font(ink::semi(16.0))
                         .color(ink::INK),
                 );
-                ui.add_space(8.0);
+                ui.add_space(2.0);
                 egui::ScrollArea::vertical()
                     .auto_shrink([false, false])
                     .show(ui, |ui| match self.section {
@@ -151,14 +152,14 @@ impl OptionsDialog {
                     });
             });
             let foot = Rect::from_min_max(
-                egui::pos2(nav.right() + 32.0, all.bottom() - 68.0),
-                all.max - vec2(32.0, 0.0),
+                egui::pos2(nav.right() + 20.0, all.bottom() - 48.0),
+                all.max - vec2(16.0, 0.0),
             );
             let (save, cancel) = ink::footer(ui, foot, |ui| {
                 // i18n: Options: the button that keeps the changes
-                let save = ink::button_sized(ui, t("Save"), Look::Solid, 96.0, 36.0);
+                let save = ink::button_sized(ui, t("Save"), Look::Solid, 80.0, 28.0);
                 ui.add_space(4.0);
-                let cancel = ink::button_sized(ui, t("Cancel"), Look::Plain, 96.0, 36.0);
+                let cancel = ink::button_sized(ui, t("Cancel"), Look::Plain, 80.0, 28.0);
                 (save.clicked(), cancel.clicked())
             });
             if modal {
@@ -244,7 +245,7 @@ impl OptionsDialog {
                         .pick_folder()
                 });
             }
-            ink::field(ui, &mut self.dir, 260.0, false, folder);
+            ink::field(ui, &mut self.dir, 220.0, false, folder);
         });
         if let Some(dir) = crate::winui::picked(ui.ctx(), "options-download-folder") {
             self.dir = dir.display().to_string();
@@ -352,7 +353,7 @@ impl OptionsDialog {
             } else {
                 Look::Plain
             };
-            let b = ink::button_sized(ui, &crate::i18n::ltr(&shown), look, 200.0, 36.0);
+            let b = ink::button_sized(ui, &crate::i18n::ltr(&shown), look, 160.0, 26.0);
             if b.clicked() {
                 *recording = !*recording;
             }
@@ -419,7 +420,7 @@ impl OptionsDialog {
                 for n in [30, 10, 5] {
                     let on = secs.trim() == n.to_string();
                     let look = if on { Look::Accent } else { Look::Plain };
-                    if ink::button_sized(ui, &n.to_string(), look, 44.0, 36.0).clicked() {
+                    if ink::button_sized(ui, &n.to_string(), look, 36.0, 26.0).clicked() {
                         *secs = n.to_string();
                     }
                 }
@@ -506,7 +507,7 @@ impl OptionsDialog {
             );
             {
                 ink::footer(ui, foot, |ui| {
-                    let close = ink::button_sized(ui, t("Close"), Look::Plain, 96.0, 36.0);
+                    let close = ink::button_sized(ui, t("Close"), Look::Plain, 80.0, 28.0);
                     // Not from a portable copy, nor one in a temporary folder: neither registers
                     // (#818).
                     let first = checks.iter().find(|c| !c.ok);
