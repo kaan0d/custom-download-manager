@@ -7,7 +7,7 @@
 #   win.sh start <label> <lang> <light|dark|system> [theme]   MDM restarted with these settings
 #                                       (system: Dark Mode support, following the desktop; theme:
 #                                       classic, native, high-contrast, metro, adwaita, breeze…)
-#   win.sh open <main|fileinfo|show name>              e.g. options, scheduler, addurl, progress,
+#   win.sh open <main|fileinfo|show name>              e.g. options, scheduler, find, progress,
 #                                       properties, about, menu:3:theme
 #   win.sh close                         every MDM window but the main one, closed as a person would
 #   win.sh theme <id>                    View → Theme → <id>, live (/show theme:<id>)

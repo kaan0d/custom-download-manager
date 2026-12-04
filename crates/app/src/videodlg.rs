@@ -121,7 +121,7 @@ pub struct VideoDialog {
     focused: bool,
     /// Download Now (true) or Later, once chosen.
     start_now: Option<bool>,
-    /// Look the page up as soon as yt-dlp is there (opened from Add URL).
+    /// Look the page up as soon as yt-dlp is there (opened for a page).
     auto_look: bool,
     /// Asking to create a missing folder.
     asking: crate::dialogs::FolderGate<()>,

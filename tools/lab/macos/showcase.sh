@@ -95,7 +95,7 @@ for mode in light dark; do
   mt key 53; sleep 0.5; mt key 53; sleep 1
   # The windows, by name, each closed (Escape) before the next; the progress window last, as
   # it stays for the screen with it and for the themes.
-  for pair in options=options:connection add-url=addurl scheduler=scheduler safari=safari-steps \
+  for pair in options=options:connection scheduler=scheduler safari=safari-steps \
               about=about speed-limiter=speedlimit progress=progress; do
     name=${pair%%=*}; show=${pair#*=}
     if w=$(opened mdm /show "$show"); then

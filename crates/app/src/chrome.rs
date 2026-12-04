@@ -3585,7 +3585,7 @@ mod tests {
                     button,
                     egui::Sense::click(),
                 );
-                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Add URL"));
+                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Options"));
                 if !ui.ctx().memory(|m| m.has_focus(button)) {
                     ui.ctx().memory_mut(|m| m.request_focus(button));
                 }
@@ -3732,9 +3732,9 @@ mod tests {
         use egui::{Key, Modifiers};
         let ctx = a11y_ctx();
         // Labels from variables: the catalog's extractor takes literal ones as texts to translate.
-        let (add, resume, torrent) = ("Add URL", "Resume", "Add Torrent");
+        let (options, resume, torrent) = ("Options", "Resume", "Add Torrent");
         let buttons = [
-            (Icon::AddUrl, add, true),
+            (Icon::Options, options, true),
             (Icon::Resume, resume, false),
             (Icon::AddTorrent, torrent, true),
         ];
@@ -3784,7 +3784,7 @@ mod tests {
         assert_eq!(
             named,
             [
-                ("Add URL".to_owned(), true, false),
+                ("Options".to_owned(), true, false),
                 ("Resume".to_owned(), true, true),
                 ("Add Torrent".to_owned(), true, false),
             ]

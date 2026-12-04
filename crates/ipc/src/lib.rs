@@ -109,7 +109,7 @@ pub struct Command {
     /// starts hidden without marking an OS session login.
     pub hidden: bool,
     /// `/show <window>` (beyond IDM): the running app opens one of its windows by name, for
-    /// screenshots and scripted checks (tools/lab/docs-shots.ps1): `addurl`, `batch`, `find`,
+    /// screenshots and scripted checks (tools/lab/docs-shots.ps1): `find`,
     /// `scheduler`, `about`, `language`, `shortcuts`, `speedlimit`, `properties`, `delete`,
     /// `progress`, `existing-files`, `video-page`, `video-helpers`, `video-subs`,
     /// `torrent-settings`, `add-trackers`, `menu` (the first download's right-click menu),

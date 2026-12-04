@@ -131,7 +131,7 @@ async fn the_window_draws_on_while_every_file_call_waits() {
             Duration::from_secs(120),
             || names.iter().all(|n| files.join(n).is_file()),
         );
-        for window in ["addurl", "find", "about", "options:connection", "tray"] {
+        for window in ["find", "about", "options:connection", "tray"] {
             second_launch(&data, &["/show", window]);
             std::thread::sleep(Duration::from_secs(3));
         }

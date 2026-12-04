@@ -31,7 +31,7 @@ set -uo pipefail
 label=${1:?usage: shots.sh <label> [--langs ...] [--modes ...] [--windows ...] [--theme ...] [--out ...]}
 shift
 langs="en"; modes="light"; theme=classic; out=""; finished_only=0; keep_list=0
-windows="main add-url=addurl batch find speed-limiter=speedlimit properties scheduler about
+windows="main find speed-limiter=speedlimit properties scheduler about
   options-general=options:general options-connection=options:connection options-save-to=options:saveto
   options-panels=options:panels options-regional=options:regional options-file-types=options:types
   options-archives=options:archives grabber language-picker=language helpers extension

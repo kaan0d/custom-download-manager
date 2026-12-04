@@ -36,7 +36,6 @@ pub enum TrayCmd {
     Click(Option<(i32, i32)>),
     /// Left double click on the icon (Windows only: the other trays send none): the window.
     DoubleClick,
-    AddUrl,
     LimiterOn,
     LimiterOff,
     Scheduler,
@@ -482,7 +481,6 @@ impl Native {
         );
         menu.append(&PredefinedMenuItem::separator()).ok();
         let mark = crate::i18n::mark;
-        add(&menu, mark("Add new download"), TrayCmd::AddUrl);
         // i18n: tray menu: a submenu of the downloads now running; choosing one shows its progress window
         let downloads_label = mark("Downloads in progress");
         let downloads = Submenu::new(crate::i18n::t(downloads_label), false);

@@ -1,4 +1,4 @@
-//! A theme's icon set (#45): files named by what MDM needs them for (`tb-add-url`, `cat-music`,
+//! A theme's icon set (#45): files named by what MDM needs them for (`tb-resume`, `cat-all`,
 //! `ft-pdf`…, the list in [`NEEDS`]), at 16 pixels and at 24 (drawn at 24 and up), pictures at
 //! 32 and 48 too (a screen at 150 % to 300 %, [`SIZES`]). A theme that
 //! has a set draws its icons where the classic look draws its own (the toolbar's outlines, the
@@ -25,7 +25,6 @@ use egui::{Color32, ImageSource};
 /// Every icon MDM can take from a theme, with what it stands for (the Themes help page lists
 /// them).
 pub const NEEDS: &[(&str, &str)] = &[
-    ("tb-add-url", "Toolbar: Add URL"),
     ("tb-add-torrent", "Toolbar: Add torrent"),
     ("tb-resume", "Toolbar: Resume"),
     ("tb-stop", "Toolbar: Stop"),
@@ -318,7 +317,6 @@ static SETS: LazyLock<Mutex<HashMap<String, Arc<Set>>>> = LazyLock::new(|| {
             "ft-video.svg", "misc-down.svg", "misc-emblem-ok.svg", "misc-remove.svg", "misc-up.svg",
             "st-checking.svg", "st-complete.svg", "st-downloading.svg", "st-error.svg",
             "st-paused.svg", "st-queued.svg", "st-seeding.svg", "tb-add-torrent.svg",
-            "tb-add-url.svg",
             "tb-delete-completed.svg", "tb-delete.svg", "tb-options.svg", "tb-resume.svg",
             "tb-scheduler.svg", "tb-start-queue.svg", "tb-stop-all.svg", "tb-stop-queue.svg",
             "tb-stop.svg", "ui-close.svg", "ui-maximize.svg", "ui-minimize.svg", "ui-restore.svg",
@@ -331,7 +329,7 @@ static SETS: LazyLock<Mutex<HashMap<String, Arc<Set>>>> = LazyLock::new(|| {
             "ft-spreadsheet.svg", "ft-text.svg", "ft-torrent.svg", "ft-video.svg", "misc-down.svg",
             "misc-emblem-ok.svg", "misc-remove.svg", "misc-up.svg", "st-checking.svg",
             "st-complete.svg", "st-downloading.svg", "st-error.svg", "st-paused.svg", "st-queued.svg",
-            "st-seeding.svg", "tb-add-torrent.svg", "tb-add-url.svg", "tb-delete-completed.svg",
+            "st-seeding.svg", "tb-add-torrent.svg", "tb-delete-completed.svg",
             "tb-delete.svg", "tb-options.svg", "tb-resume.svg", "tb-scheduler.svg",
             "tb-stop-all.svg", "tb-stop-queue.svg", "tb-stop.svg", "ui-close.svg",
             "ui-maximize.svg", "ui-minimize.svg", "ui-restore.svg", "ui-to-tray-symbolic.png"];
@@ -353,7 +351,7 @@ static SETS: LazyLock<Mutex<HashMap<String, Arc<Set>>>> = LazyLock::new(|| {
             "misc-emblem-ok-symbolic.svg", "misc-remove-symbolic.svg", "misc-up-symbolic.svg",
             "st-complete-symbolic.svg", "st-downloading-symbolic.svg", "st-error-symbolic.svg",
             "st-paused-symbolic.svg", "st-queued-symbolic.svg", "st-seeding-symbolic.svg",
-            "tb-add-torrent-symbolic.svg", "tb-add-url-symbolic.svg",
+            "tb-add-torrent-symbolic.svg",
             "tb-delete-completed-symbolic.svg", "tb-delete-symbolic.svg", "tb-options-symbolic.svg",
             "tb-resume-symbolic.svg", "tb-scheduler-symbolic.svg", "tb-start-queue-symbolic.svg",
             "tb-stop-all-symbolic.svg", "tb-stop-queue-symbolic.svg", "tb-stop-symbolic.svg",
@@ -369,7 +367,7 @@ static SETS: LazyLock<Mutex<HashMap<String, Arc<Set>>>> = LazyLock::new(|| {
             "misc-remove-symbolic.svg", "misc-up-symbolic.svg", "st-complete-symbolic.svg",
             "st-downloading-symbolic.svg", "st-error-symbolic.svg", "st-paused-symbolic.svg",
             "st-queued-symbolic.svg", "st-seeding-symbolic.svg", "tb-add-torrent-symbolic.svg",
-            "tb-add-url-symbolic.svg", "tb-delete-completed-symbolic.svg", "tb-delete-symbolic.svg",
+            "tb-delete-completed-symbolic.svg", "tb-delete-symbolic.svg",
             "tb-options-symbolic.svg", "tb-resume-symbolic.svg", "tb-scheduler-symbolic.svg",
             "tb-start-queue-symbolic.svg", "tb-stop-all-symbolic.svg", "tb-stop-queue-symbolic.svg",
             "tb-stop-symbolic.svg", "ui-close-symbolic.svg", "ui-maximize-symbolic.svg",
@@ -396,7 +394,7 @@ static SETS: LazyLock<Mutex<HashMap<String, Arc<Set>>>> = LazyLock::new(|| {
             "misc-emblem-ok-symbolic.svg", "misc-remove.svg", "misc-up-symbolic.svg",
             "st-complete-symbolic.svg", "st-downloading-symbolic.svg", "st-error-symbolic.svg",
             "st-paused-symbolic.svg", "st-queued-symbolic.svg", "st-seeding-symbolic.svg",
-            "tb-add-url-symbolic.svg", "tb-delete-completed-symbolic.svg", "tb-delete.svg",
+            "tb-delete-completed-symbolic.svg", "tb-delete.svg",
             "tb-options-symbolic.svg", "tb-resume-symbolic.svg", "tb-scheduler-symbolic.svg",
             "tb-stop-symbolic.svg", "ui-close-symbolic.svg", "ui-maximize-symbolic.svg",
             "ui-minimize-symbolic.svg", "ui-restore-symbolic.svg", "ui-to-tray-symbolic.png"];
@@ -410,7 +408,7 @@ static SETS: LazyLock<Mutex<HashMap<String, Arc<Set>>>> = LazyLock::new(|| {
             "misc-down-symbolic.svg", "misc-emblem-ok-symbolic.svg", "misc-remove.svg",
             "misc-up-symbolic.svg", "st-complete-symbolic.svg", "st-downloading-symbolic.svg",
             "st-error-symbolic.svg", "st-paused-symbolic.svg", "st-queued-symbolic.svg",
-            "st-seeding-symbolic.svg", "tb-add-torrent-symbolic.svg", "tb-add-url-symbolic.svg",
+            "st-seeding-symbolic.svg", "tb-add-torrent-symbolic.svg",
             "tb-delete-completed-symbolic.svg", "tb-delete.svg", "tb-options-symbolic.svg",
             "tb-resume-symbolic.svg", "tb-scheduler-symbolic.svg", "tb-start-queue-symbolic.svg",
             "tb-stop-all-symbolic.svg", "tb-stop-queue-symbolic.svg", "tb-stop-symbolic.svg",
@@ -434,7 +432,7 @@ static SETS: LazyLock<Mutex<HashMap<String, Arc<Set>>>> = LazyLock::new(|| {
             "ft-presentation.png", "ft-spreadsheet.png", "ft-text.png", "ft-torrent.png",
             "ft-video.png", "misc-down.png", "misc-emblem-ok.png", "misc-remove.png", "misc-up.png",
             "st-complete.png", "st-downloading.png", "st-error.png", "st-paused.png",
-            "st-queued.png", "st-seeding.png", "tb-add-torrent.png", "tb-add-url.png",
+            "st-queued.png", "st-seeding.png", "tb-add-torrent.png",
             "tb-delete-completed.png", "tb-delete.png", "tb-options.png", "tb-resume.png",
             "tb-scheduler.png", "tb-start-queue.png", "tb-stop-all.png", "tb-stop-queue.png",
             "tb-stop.png", "ui-to-tray.png"];
@@ -446,7 +444,7 @@ static SETS: LazyLock<Mutex<HashMap<String, Arc<Set>>>> = LazyLock::new(|| {
             "ft-presentation.png", "ft-spreadsheet.png", "ft-text.png", "ft-torrent.png",
             "ft-video.png", "misc-down.png", "misc-emblem-ok.png", "misc-remove.png", "misc-up.png",
             "st-complete.png", "st-downloading.png", "st-error.png", "st-paused.png",
-            "st-queued.png", "st-seeding.png", "tb-add-torrent.png", "tb-add-url.png",
+            "st-queued.png", "st-seeding.png", "tb-add-torrent.png",
             "tb-delete-completed.png", "tb-delete.png", "tb-options.png", "tb-resume.png",
             "tb-scheduler.png", "tb-start-queue.png", "tb-stop-all.png", "tb-stop-queue.png",
             "tb-stop.png", "ui-to-tray.png"];
@@ -458,7 +456,7 @@ static SETS: LazyLock<Mutex<HashMap<String, Arc<Set>>>> = LazyLock::new(|| {
             "ft-presentation.png", "ft-spreadsheet.png", "ft-text.png", "ft-torrent.png",
             "ft-video.png", "misc-down.png", "misc-emblem-ok.png", "misc-remove.png", "misc-up.png",
             "st-complete.png", "st-downloading.png", "st-error.png", "st-paused.png",
-            "st-queued.png", "st-seeding.png", "tb-add-torrent.png", "tb-add-url.png",
+            "st-queued.png", "st-seeding.png", "tb-add-torrent.png",
             "tb-delete-completed.png", "tb-delete.png", "tb-options.png", "tb-resume.png",
             "tb-scheduler.png", "tb-start-queue.png", "tb-stop-all.png", "tb-stop-queue.png",
             "tb-stop.png", "ui-to-tray.png"];
@@ -470,7 +468,7 @@ static SETS: LazyLock<Mutex<HashMap<String, Arc<Set>>>> = LazyLock::new(|| {
             "ft-presentation.png", "ft-spreadsheet.png", "ft-text.png", "ft-torrent.png",
             "ft-video.png", "misc-down.png", "misc-emblem-ok.png", "misc-remove.png", "misc-up.png",
             "st-complete.png", "st-downloading.png", "st-error.png", "st-paused.png",
-            "st-queued.png", "st-seeding.png", "tb-add-torrent.png", "tb-add-url.png",
+            "st-queued.png", "st-seeding.png", "tb-add-torrent.png",
             "tb-delete-completed.png", "tb-delete.png", "tb-options.png", "tb-resume.png",
             "tb-scheduler.png", "tb-start-queue.png", "tb-stop-all.png", "tb-stop-queue.png",
             "tb-stop.png", "ui-to-tray.png"]);
@@ -484,7 +482,7 @@ static SETS: LazyLock<Mutex<HashMap<String, Arc<Set>>>> = LazyLock::new(|| {
             "ft-presentation.png", "ft-spreadsheet.png", "ft-text.png", "ft-torrent.png",
             "ft-video.png", "misc-down.png", "misc-emblem-ok.png", "misc-remove.png", "misc-up.png",
             "st-complete.png", "st-downloading.png", "st-error.png", "st-paused.png",
-            "st-queued.png", "st-seeding.png", "tb-add-torrent.png", "tb-add-url.png",
+            "st-queued.png", "st-seeding.png", "tb-add-torrent.png",
             "tb-delete-completed.png", "tb-delete.png", "tb-options.png", "tb-resume.png",
             "tb-scheduler.png", "tb-start-queue.png", "tb-stop-all.png", "tb-stop-queue.png",
             "tb-stop.png", "ui-to-tray.png"];
@@ -496,7 +494,7 @@ static SETS: LazyLock<Mutex<HashMap<String, Arc<Set>>>> = LazyLock::new(|| {
             "ft-presentation.png", "ft-spreadsheet.png", "ft-text.png", "ft-torrent.png",
             "ft-video.png", "misc-down.png", "misc-emblem-ok.png", "misc-remove.png", "misc-up.png",
             "st-complete.png", "st-downloading.png", "st-error.png", "st-paused.png",
-            "st-queued.png", "st-seeding.png", "tb-add-torrent.png", "tb-add-url.png",
+            "st-queued.png", "st-seeding.png", "tb-add-torrent.png",
             "tb-delete-completed.png", "tb-delete.png", "tb-options.png", "tb-resume.png",
             "tb-scheduler.png", "tb-start-queue.png", "tb-stop-all.png", "tb-stop-queue.png",
             "tb-stop.png", "ui-to-tray.png"];
@@ -508,7 +506,7 @@ static SETS: LazyLock<Mutex<HashMap<String, Arc<Set>>>> = LazyLock::new(|| {
             "ft-presentation.png", "ft-spreadsheet.png", "ft-text.png", "ft-torrent.png",
             "ft-video.png", "misc-down.png", "misc-emblem-ok.png", "misc-remove.png", "misc-up.png",
             "st-complete.png", "st-downloading.png", "st-error.png", "st-paused.png",
-            "st-queued.png", "st-seeding.png", "tb-add-torrent.png", "tb-add-url.png",
+            "st-queued.png", "st-seeding.png", "tb-add-torrent.png",
             "tb-delete-completed.png", "tb-delete.png", "tb-options.png", "tb-resume.png",
             "tb-scheduler.png", "tb-start-queue.png", "tb-stop-all.png", "tb-stop-queue.png",
             "tb-stop.png", "ui-to-tray.png"];
@@ -520,7 +518,7 @@ static SETS: LazyLock<Mutex<HashMap<String, Arc<Set>>>> = LazyLock::new(|| {
             "ft-presentation.png", "ft-spreadsheet.png", "ft-text.png", "ft-torrent.png",
             "ft-video.png", "misc-down.png", "misc-emblem-ok.png", "misc-remove.png", "misc-up.png",
             "st-complete.png", "st-downloading.png", "st-error.png", "st-paused.png",
-            "st-queued.png", "st-seeding.png", "tb-add-torrent.png", "tb-add-url.png",
+            "st-queued.png", "st-seeding.png", "tb-add-torrent.png",
             "tb-delete-completed.png", "tb-delete.png", "tb-options.png", "tb-resume.png",
             "tb-scheduler.png", "tb-start-queue.png", "tb-stop-all.png", "tb-stop-queue.png",
             "tb-stop.png", "ui-to-tray.png"]);
@@ -534,7 +532,7 @@ static SETS: LazyLock<Mutex<HashMap<String, Arc<Set>>>> = LazyLock::new(|| {
             "ft-presentation.png", "ft-spreadsheet.png", "ft-text.png", "ft-torrent.png",
             "ft-video.png", "misc-down.png", "misc-emblem-ok.png", "misc-remove.png", "misc-up.png",
             "st-complete.png", "st-downloading.png", "st-error.png", "st-paused.png",
-            "st-queued.png", "st-seeding.png", "tb-add-torrent.png", "tb-add-url.png",
+            "st-queued.png", "st-seeding.png", "tb-add-torrent.png",
             "tb-delete-completed.png", "tb-delete.png", "tb-options.png", "tb-resume.png",
             "tb-scheduler.png", "tb-start-queue.png", "tb-stop-all.png", "tb-stop-queue.png",
             "tb-stop.png", "ui-to-tray.png"];
@@ -546,7 +544,7 @@ static SETS: LazyLock<Mutex<HashMap<String, Arc<Set>>>> = LazyLock::new(|| {
             "ft-presentation.png", "ft-spreadsheet.png", "ft-text.png", "ft-torrent.png",
             "ft-video.png", "misc-down.png", "misc-emblem-ok.png", "misc-remove.png", "misc-up.png",
             "st-complete.png", "st-downloading.png", "st-error.png", "st-paused.png",
-            "st-queued.png", "st-seeding.png", "tb-add-torrent.png", "tb-add-url.png",
+            "st-queued.png", "st-seeding.png", "tb-add-torrent.png",
             "tb-delete-completed.png", "tb-delete.png", "tb-options.png", "tb-resume.png",
             "tb-scheduler.png", "tb-start-queue.png", "tb-stop-all.png", "tb-stop-queue.png",
             "tb-stop.png", "ui-to-tray.png"];
@@ -558,7 +556,7 @@ static SETS: LazyLock<Mutex<HashMap<String, Arc<Set>>>> = LazyLock::new(|| {
             "ft-presentation.png", "ft-spreadsheet.png", "ft-text.png", "ft-torrent.png",
             "ft-video.png", "misc-down.png", "misc-emblem-ok.png", "misc-remove.png", "misc-up.png",
             "st-complete.png", "st-downloading.png", "st-error.png", "st-paused.png",
-            "st-queued.png", "st-seeding.png", "tb-add-torrent.png", "tb-add-url.png",
+            "st-queued.png", "st-seeding.png", "tb-add-torrent.png",
             "tb-delete-completed.png", "tb-delete.png", "tb-options.png", "tb-resume.png",
             "tb-scheduler.png", "tb-start-queue.png", "tb-stop-all.png", "tb-stop-queue.png",
             "tb-stop.png", "ui-to-tray.png"];
@@ -570,7 +568,7 @@ static SETS: LazyLock<Mutex<HashMap<String, Arc<Set>>>> = LazyLock::new(|| {
             "ft-presentation.png", "ft-spreadsheet.png", "ft-text.png", "ft-torrent.png",
             "ft-video.png", "misc-down.png", "misc-emblem-ok.png", "misc-remove.png", "misc-up.png",
             "st-complete.png", "st-downloading.png", "st-error.png", "st-paused.png",
-            "st-queued.png", "st-seeding.png", "tb-add-torrent.png", "tb-add-url.png",
+            "st-queued.png", "st-seeding.png", "tb-add-torrent.png",
             "tb-delete-completed.png", "tb-delete.png", "tb-options.png", "tb-resume.png",
             "tb-scheduler.png", "tb-start-queue.png", "tb-stop-all.png", "tb-stop-queue.png",
             "tb-stop.png", "ui-to-tray.png"]);
