@@ -3816,7 +3816,7 @@ fn tabs(ui: &mut Ui, o: Pos2, page: usize) -> Option<usize> {
         (8, crate::i18n::mark("Sounds"), 192.0, 336.0, 279.0),
         // i18n: tab title: how dates and times are written (date order, 12- or 24-hour clock)
         (9, crate::i18n::mark("Regional"), 336.0, 380.0, 350.0),
-        // i18n: tab title: extracting downloaded archives, and Link grabber
+        // i18n: tab title: testing downloaded archives
         (10, crate::i18n::mark("Archives"), 380.0, 419.0, 390.0),
     ];
     let p = ui.painter().clone();
