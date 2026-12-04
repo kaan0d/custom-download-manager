@@ -123,10 +123,6 @@ pub struct Settings {
     /// Mesa's software renderer was offered once, at a start drawn with Windows' WARP (#476,
     /// softgl.rs); View → Draw with offers it from then on.
     pub software_renderer_asked: bool,
-    /// General: offer to download (Download File Info) links of the listed file types copied
-    /// to the clipboard. On by default: without the browser extension, copying a link is the
-    /// quickest way in.
-    pub clipboard_autostart: bool,
     /// General: Minimize hides the main window, and a download's progress window, to the
     /// notification area, as closing the main window does (#63). On by default (the
     /// maintainer's choice), for existing lists too. Only where a tray shows MDM's icon.
@@ -409,7 +405,6 @@ impl Default for Settings {
             helpers_asked: false,
             extension_never_ask: false,
             software_renderer_asked: false,
-            clipboard_autostart: true,
             minimize_to_tray: true,
             tray_panel: true,
             close_to_tray: true,
@@ -652,12 +647,6 @@ impl Settings {
     /// What the site rules and the exceptions give a download from `url` (#1778).
     pub fn site_settings(&self, url: &url::Url) -> mdm_ipc::siterules::Applied {
         mdm_ipc::siterules::for_url(&self.site_rules, &self.conn_exceptions, url)
-    }
-
-    /// Should a copied link named `name` be offered? Fewer types than a browser hands over
-    /// (`mdm_ipc::capture::clipboard_type`).
-    pub fn clipboard_type(&self, name: &str) -> bool {
-        mdm_ipc::capture::clipboard_type(&self.auto_types, name)
     }
 
     /// The per-download limit new downloads start with, bytes/s.

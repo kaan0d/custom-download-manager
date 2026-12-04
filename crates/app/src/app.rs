@@ -1273,10 +1273,6 @@ pub struct App {
     /// The windows that wait while a full-screen app, a presentation or the locked screen is on
     /// (#1773, hold.rs).
     hold: crate::hold::Hold,
-    /// Links copied to the clipboard meanwhile (#1773): each with its number, offered (its
-    /// Download File Info) in turn once the user is back.
-    copied_waiting: std::collections::VecDeque<(u64, String)>,
-    copied_serial: u64,
     settings: Settings,
     speed_settings: Option<dialogs::SpeedSettings>,
     options: Option<crate::options::OptionsDialog>,
@@ -2018,8 +2014,6 @@ impl App {
             snooze: crate::finish::Snooze::from_saved(settings.complete_snoozed_until, unix_now()),
             snoozed_finished: 0,
             hold: crate::hold::Hold::new(settings.hold_popups),
-            copied_waiting: Default::default(),
-            copied_serial: 0,
             settings,
             speed_settings: None,
             options: None,
@@ -4920,48 +4914,6 @@ impl App {
         let listening = crate::win32::assistive_technology_listening();
         if listening {
             ctx.enable_accesskit();
-        }
-    }
-
-    /// Options → General → "Offer to download links copied to the clipboard": a newly copied
-    /// link to a listed file type (Options → File types) is handled as if a browser had sent
-    /// it, so Download File Info opens with it (unless that window is turned off). Only read,
-    /// never written; on by default.
-    fn watch_clipboard(&mut self, ctx: &egui::Context) {
-        // Looked at off the window's thread (clipboard.rs): the program that owns the clipboard
-        // may hang, and a read that waits for it took the window with it (#418). The watch wakes
-        // the window only for a newly copied text: an idle MDM draws no frame for it (#847).
-        let on = self.settings.clipboard_autostart;
-        crate::clipboard::watch(on);
-        let Some(text) = crate::clipboard::copied().filter(|_| on) else {
-            return;
-        };
-        // Several links (or words) are not one address: the address parser drops line breaks,
-        // and made one address of a copied list (#709). They are for Tasks → Add batch download
-        // from clipboard.
-        if text.contains(char::is_whitespace) {
-            return;
-        }
-        let Some((text, url)) = copied_address(text) else {
-            return;
-        };
-        let name = mdm_engine::naming::file_name(None, &url);
-        if mdm_engine::supported(&url) && self.settings.clipboard_type(&name) {
-            // Where a Download File Info came from, without the address (#1157).
-            tracing::info!("clipboard: a newly copied link, offered for download");
-            // Its Download File Info waits during a full-screen app, as every window that comes
-            // up by itself does (#1773), behind those already waiting.
-            if self.hold.busy().is_some() || self.hold.waiting() > 0 {
-                tracing::info!("clipboard: the link waits until the user is back");
-                self.copied_serial += 1;
-                self.copied_waiting.push_back((self.copied_serial, text));
-                return;
-            }
-            let cmd = ipc::Command {
-                url: Some(text),
-                ..Default::default()
-            };
-            self.handle_command(cmd, ctx);
         }
     }
 
@@ -10522,24 +10474,6 @@ impl App {
         self.hold.on = self.settings.hold_popups;
         self.hold.begin(now, crate::hold::system);
         self.help_dialogs(ctx);
-        // Links copied to the clipboard meanwhile, offered in turn once the user is back.
-        let ready: Vec<u64> = self
-            .copied_waiting
-            .iter()
-            .map(|(n, _)| *n)
-            .filter(|n| self.hold.lets(crate::hold::PopUp::CopiedLink(*n), now))
-            .collect();
-        for n in ready {
-            if let Some(at) = self.copied_waiting.iter().position(|(m, _)| *m == n)
-                && let Some((_, text)) = self.copied_waiting.remove(at)
-            {
-                let cmd = ipc::Command {
-                    url: Some(text),
-                    ..Default::default()
-                };
-                self.handle_command(cmd, ctx);
-            }
-        }
         // These follow a finished download by themselves: they wait during a full-screen
         // app (#1773).
         if let Some((id, d)) = &mut self.confirm_redownload {
@@ -11296,7 +11230,6 @@ impl App {
         crate::crash::step(crate::crash::Step::UpdateCheck);
         self.raise_options_when_shown(ctx);
         crate::crash::step(crate::crash::Step::Clipboard);
-        self.watch_clipboard(ctx);
         crate::crash::step(crate::crash::Step::Tray);
         self.tray(ctx);
         // The taskbar button's green bar: everything running, as one. Linux docks and the
@@ -11761,56 +11694,6 @@ fn share(cap: u64, other: f64) -> u64 {
         cap.saturating_sub(other as u64)
     };
     rest.max(half).max(1024)
-}
-
-/// The address a newly copied text is, for the clipboard watch: the text itself, or the address
-/// wrapped in a `thunder://`, `flashget://` or `qqdl://` link (#1782), so the download is
-/// offered, and stored, under the address it really comes from. `None`: not an address, or a
-/// wrapped link without an address MDM downloads inside.
-fn copied_address(text: String) -> Option<(String, url::Url)> {
-    let text = match crate::wrapped::unwrapped(&text) {
-        crate::wrapped::Wrapped::No => text,
-        crate::wrapped::Wrapped::Address(inner) => inner,
-        crate::wrapped::Wrapped::Unsupported => return None,
-    };
-    let url = url::Url::parse(&text).ok()?;
-    Some((text, url))
-}
-
-#[cfg(test)]
-mod copied_address_tests {
-    use super::copied_address;
-    use base64::Engine as _;
-
-    /// #1782: a copied wrapped link is offered as the address inside it; one with nothing MDM
-    /// downloads inside is not offered at all.
-    #[test]
-    fn a_copied_wrapped_link_is_the_address_inside() {
-        let b64 = |s: &str| base64::engine::general_purpose::STANDARD.encode(s);
-        let plain = "https://dl.example.org/pack/setup.exe";
-        let (text, url) = copied_address(plain.to_owned()).unwrap();
-        assert_eq!((text.as_str(), url.as_str()), (plain, plain));
-        for wrapped in [
-            format!("thunder://{}", b64(&format!("AA{plain}ZZ"))),
-            format!(
-                "FlashGet://{}&abc",
-                b64(&format!("[FLASHGET]{plain}[FLASHGET]"))
-            ),
-            format!("qqdl://{}", b64(plain)),
-        ] {
-            let (text, url) = copied_address(wrapped.clone()).expect(&wrapped);
-            assert_eq!((text.as_str(), url.as_str()), (plain, plain), "{wrapped}");
-        }
-        for not in [
-            format!("thunder://{}", b64("AAed2k://|file|a.iso|1|0|/ZZ")),
-            format!("qqdl://{}", b64("file:///C:/x.zip")),
-            format!("thunder://{}", b64(plain)),
-            "flashget://not base64!".to_owned(),
-            "not an address".to_owned(),
-        ] {
-            assert_eq!(copied_address(not.clone()), None, "{not}");
-        }
-    }
 }
 
 #[cfg(test)]
