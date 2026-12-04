@@ -3108,7 +3108,6 @@ impl App {
         let given = context.user_agent.as_deref().or(own);
         let mut opts = Options {
             max_connections: self.settings.connections_for(url),
-            dns: self.settings.dns(),
             global: Some(self.global.clone()),
             host_limits: Some(self.host_limits.clone()),
             ignore_mtime: self.settings.ignore_mtime,
@@ -9011,7 +9010,6 @@ impl App {
         // runs no `ui`, and the queues, the Scheduler's starts and stops, the download limits,
         // the kill switch, saving the list, the clipboard monitor, the update check, the tray and
         // the taskbar's progress all stood still until the window was restored.
-        crate::settings::share_dns(self.settings.dns());
         crate::settings::share_video_settings(&self.settings);
         crate::crash::step(crate::crash::Step::Accessibility);
         self.follow_assistive_technology(ctx);

@@ -108,9 +108,6 @@
 #. count in playlistdlg.rs
 #. in Download video: a playlist title, then how many of its videos are listed so far ({listed}) of how many ({total})
 @plural	{title}: {listed} of {total} video listed|{title}: {listed} of {total} videos listed	{title}: {listed} of {total} video listed|{title}: {listed} of {total} videos listed
-#. text in the settings
-#. Options → DNS: a server address typed isn't an IP address; {what} is what was typed
-	"{what}" isn't an IP address.	"{what}" isn't an IP address.
 #. button in standard windows
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 	&Close	&Close
@@ -133,9 +130,6 @@
 #. message or event log entry in the main window
 #. event log, at start: MDM was closed while this download was being moved to another folder; {folder} is where its file is now
 	A move was cut short when MDM closed: the download is in {folder}	A move was cut short when MDM closed: the download is in {folder}
-#. text in the settings
-#. Options → DNS: the NextDNS configuration ID typed isn't one
-	A NextDNS configuration ID is six letters and digits (0-9, a-f).	A NextDNS configuration ID is six letters and digits (0-9, a-f).
 #. text in the Download video window
 #. why "Embed chapters" (and the subtitles) are greyed in Download video: only a part of the video is downloaded, and its chapters and subtitles would be the whole video's
 	A part is saved without the video's chapters and subtitles	A part is saved without the video's chapters and subtitles
@@ -669,12 +663,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Djibouti	Djibouti
-#. text in the settings
-#. a way of asking a DNS, in its name in messages: "Cloudflare (DNS over HTTPS)"
-	DNS over HTTPS	DNS over HTTPS
-#. text in the settings
-#. a way of asking a DNS, in its name in messages: "Cloudflare (DNS over TLS)"
-	DNS over TLS	DNS over TLS
 #. text in a dialog box
 	Do you want to create it?	Do you want to create it?
 #. text in countries.rs
@@ -1751,9 +1739,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Pitcairn	Pitcairn
-#. text in the settings
-#. a way of asking a DNS, in its name in messages: "Cloudflare (plain DNS)"
-	plain DNS	plain DNS
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Poland	Poland
@@ -2703,15 +2688,9 @@
 	Tuvalu	Tuvalu
 #. text in helpers.rs
 	Two free helpers make it work. Get them now, and saving a video is one click away when you find one.	Two free helpers make it work. Get them now, and saving a video is one click away when you find one.
-#. text in the settings
-#. Options → DNS: no server address was typed
-	Type at least one server address.	Type at least one server address.
 #. text in a dialog box
 #. why Start Download is greyed in Download File Info
 	Type the file's name in Save As	Type the file's name in Save As
-#. text in the settings
-#. Options → DNS over TLS: the server's name (as its certificate shows it) is missing
-	Type the name the server's certificate shows.	Type the name the server's certificate shows.
 #. text in the Download video window
 #. why Download Now is greyed in Download video: a Part box holds something that isn't a time
 	Type the times as 1:30 or 1:02:03	Type the times as 1:30 or 1:02:03
@@ -2895,9 +2874,6 @@
 #. text in extension.rs
 #. a row of the browser extension's window when no browser was found by name
 	Your browser	Your browser
-#. text in the settings
-#. Options → DNS: the name of a DNS the user typed in, in messages: "your DNS (DNS over TLS)"
-	your DNS ({how})	your DNS ({how})
 #. text in errors.rs
 #. a download's error: the signed-in Google account may not download this Drive file
 	your Google account has no access to this file, or its owner turned off downloading	your Google account has no access to this file, or its owner turned off downloading
@@ -3064,10 +3040,6 @@
 #. error: a helper (yt-dlp, ffmpeg, Node.js) is being downloaded already, by MDM's automatic update or another copy of MDM; {name} = its name
 #. {name} = a file name (keep the braces as they are)
 	{name} is being downloaded already: try again in a moment	{name} is being downloaded already: try again in a moment
-#. text in the settings
-#. Options → DNS: this service can't be asked this way; {how} is e.g. "plain DNS"
-#. {name} = a file name (keep the braces as they are)
-	{name} isn't offered as {how}.	{name} isn't offered as {how}.
 #. message or event log entry in the main window
 #. a video's log: a newer yt-dlp is in, and the download starts again with it; {name} = yt-dlp, {version} = the new version
 #. {name} = a file name; {version} = a version number (keep the braces as they are)
