@@ -524,10 +524,9 @@ async fn links_timed_from_their_first_request() {
 }
 
 /// #1781: `image=WxH` makes a generated file a picture of that size (a BMP's header over its
-/// bytes, image/bmp unless `type` says); `/page?images=1` is a gallery of them, every picture it
-/// shows, links or sets as a CSS background whole in its file.
+/// bytes, image/bmp unless `type` says).
 #[tokio::test]
-async fn pictures_and_their_gallery() {
+async fn pictures_of_a_size() {
     let s = server("").await;
     let r = reqwest::get(s.url("/gen/256K/photo1.jpg?image=1600x1200"))
         .await
@@ -548,32 +547,6 @@ async fn pictures_and_their_gallery() {
             .unwrap();
         assert_eq!(r.status(), 400, "image={bad}");
     }
-
-    let (_, page) = text(&s, "/page?images=1").await;
-    assert!(!page.contains("<video"), "the gallery alone");
-    assert!(page.contains("<picture><source type=image/webp"));
-    assert!(page.contains("image-set(url('/gen/16K/bg2.png?image=400x300') 1x,"));
-    let mut seen = 0;
-    for part in page.split("/gen/").skip(1) {
-        let address = part.split(['"', '\'', ' ', ')']).next().unwrap();
-        let (size, rest) = address.split_once('/').unwrap();
-        let Some((_, wh)) = rest.split_once("?image=") else {
-            assert!(rest.ends_with(".pdf"), "{address}");
-            continue;
-        };
-        let (w, h) = wh.split_once('x').unwrap();
-        let size = content::parse_size(size).unwrap();
-        let need = content::bmp_len(w.parse().unwrap(), h.parse().unwrap());
-        assert!(
-            size >= need,
-            "{address}: {size} bytes, the picture takes {need}"
-        );
-        seen += 1;
-    }
-    assert_eq!(seen, 19, "every picture's address checked");
-    let (_, seeded) = text(&s, "/page?images=1&seed=7").await;
-    assert_eq!(seeded.matches("?seed=7&image=").count(), 19);
-    assert_eq!(seeded.replace("?seed=7&image=", "?image="), page);
 }
 
 async fn text(s: &LabServer, path: &str) -> (reqwest::header::HeaderMap, String) {
