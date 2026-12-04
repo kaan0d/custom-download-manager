@@ -410,15 +410,6 @@ const SLOT: f32 = 22.0;
 const SEP: f32 = 9.0;
 
 /// A menu title's access letter, lower case ("&Tasks": "t"; none marked: its first letter).
-/// The access letters of the menu bar's titles in the interface language (lowercase): what
-/// Alt and a letter opens. A shortcut of the window's own with Alt leaves these alone.
-pub fn menubar_letters() -> Vec<String> {
-    MENUS
-        .iter()
-        .map(|(l, ..)| menu_letter(crate::i18n::tc("menubar", l)))
-        .collect()
-}
-
 pub fn menu_letter(label: &str) -> String {
     let (shown, at) = plain(label);
     shown
@@ -2149,9 +2140,7 @@ pub fn pane_top() -> f32 {
     70.0
 }
 
-/// The main toolbar: `buttons` (icon, English label, enabled), `toggle` a toggle button at its
-/// trailing end (icon, English label, on: the preview pane's, #1368; after the last button when
-/// the window is too narrow), its index after the buttons', and `keys`, the button that has
+/// The main toolbar: `buttons` (icon, English label, enabled), and `keys`, the button that has
 /// the keys while the toolbar has them (Tab reaches it: #1190). With the keys, Left / Right
 /// (mirrored right to left), Home and End move along the buttons, greyed ones too (a screen
 /// reader says they are unavailable); Enter or Space presses the button; Down, Alt+Down or F4
@@ -2163,15 +2152,9 @@ pub fn toolbar(
     o: Pos2,
     width: f32,
     buttons: &[(Icon, &str, bool)],
-    toggle: Option<(Icon, &str, bool)>,
     keys: Option<usize>,
 ) -> Option<ToolbarEvent> {
-    // The toggle after the buttons, with its state: (icon, label, enabled, on).
-    let all: Vec<(Icon, &str, bool, Option<bool>)> = buttons
-        .iter()
-        .map(|(i, l, e)| (*i, *l, *e, None))
-        .chain(toggle.map(|(i, l, on)| (i, l, true, Some(on))))
-        .collect();
+    let all = buttons;
     let p = ui.painter().clone();
     let top = o.y + MENU_H;
     let c = crate::theme::colors();
@@ -2226,7 +2209,7 @@ pub fn toolbar(
     let keys = keys.map(|k| k.min(all.len().saturating_sub(1)));
     // Each button's leading x, for its drop-down menu opened from the keys.
     let mut lefts = Vec::with_capacity(all.len());
-    for (i, (icon, label, enabled, on)) in all.iter().enumerate() {
+    for (i, (icon, label, enabled)) in all.iter().enumerate() {
         let full = crate::i18n::tc("toolbar", label);
         let dropdown = is_dropdown(icon);
         // IDM's buttons are 66 px; ours grow only when a full label needs it (user
@@ -2242,11 +2225,6 @@ pub fn toolbar(
         let label = &shown;
         let ext = text_width_font(&p, font.clone(), label).round();
         let total = bw + if dropdown { 15.0 } else { 0.0 };
-        // The toggle at the band's trailing end, as Explorer's pane buttons are; right after the
-        // last button when there is no room for that.
-        if on.is_some() {
-            x = x.max(o.x + width - total);
-        }
         lefts.push(x);
         // Laid out in English from the leading edge; each part made where it is on screen (the
         // first button at the right in RTL, a drop-down's arrow after its button).
@@ -2259,13 +2237,6 @@ pub fn toolbar(
         // A button named as its whole label, greyed or not; a drop-down's arrow is its Expand
         // (its menu); a screen reader can move its focus to it (the toolbar takes the keys).
         winui::expose(&resp, egui::Role::Button, full, *enabled, None);
-        // The toggle says whether it is on (a reader: "pressed" / "not pressed").
-        if let Some(on) = on {
-            use egui::accesskit::Toggled;
-            let state = if *on { Toggled::True } else { Toggled::False };
-            ui.ctx()
-                .accesskit_node_builder(resp.id, |n| n.set_toggled(state));
-        }
         if dropdown {
             use egui::accesskit::{Action, HasPopup};
             ui.ctx().accesskit_node_builder(resp.id, |n| {
@@ -2283,18 +2254,6 @@ pub fn toolbar(
             event = Some(ToolbarEvent::Keys(i));
         }
         let past_button = |q: Pos2| winui::mx(q.x) >= x + bw;
-        // The toggle while on: pushed in, as a checked toolbar button is (a hover lights it as
-        // any button's, below).
-        if *on == Some(true) && !resp.hovered() {
-            let rc = winui::rect(Rect::from_min_size(pos2(x, band.top()), vec2(bw, 65.0)));
-            p.rect_filled(rc, 0.0, c.toolbar_pressed);
-            p.rect_stroke(
-                rc,
-                0.0,
-                egui::Stroke::new(1.0, c.toolbar_hot_border),
-                egui::StrokeKind::Inside,
-            );
-        }
         if *enabled && resp.hovered() {
             // Hover (IDM 6.42, captured 2026-10-30): the button's own width, from the band's top,
             // square. Dark: a flat #33414d. Light: Windows' hot button, #e5f3ff with a 1 px
@@ -2548,7 +2507,7 @@ pub enum TreeEvent {
     Keys(Option<usize>),
 }
 
-/// A side pane's frame beside the download list (the Categories pane, the preview pane): its
+/// A side pane's frame beside the download list (the Categories pane): its
 /// border from English x `left` to `right`, `top` to `bottom`, its caption and the line under
 /// it, and the close "x" at its end. Laid out in English; every part made where it is on screen
 /// (in RTL the caption at the right, the "x" at the left). `key` tells the panes apart. Returns
@@ -3989,48 +3948,6 @@ mod tests {
         (node.role(), node.label().unwrap_or_default().to_owned())
     }
 
-    /// #1368: the preview pane's toggle is the toolbar's last button, at its trailing end: said
-    /// as on or off, reached with the keys after the others, and Enter presses it.
-    #[test]
-    fn the_preview_toggle_ends_the_toolbar_and_says_its_state() {
-        use super::ToolbarEvent;
-        use crate::icons::Icon;
-        use egui::accesskit::Toggled;
-        use egui::{Key, Modifiers};
-        let ctx = a11y_ctx();
-        // Labels from variables: the catalog's extractor takes literal ones as texts to translate.
-        let (add, preview) = ("Add URL", "Preview");
-        let buttons = [(Icon::AddUrl, add, true)];
-        let pass = |on: bool, keys: Option<usize>, events: Vec<egui::Event>| {
-            let mut ev = None;
-            let update = a11y_pass(&ctx, events, |ui| {
-                let toggle = Some((Icon::PreviewPane, preview, on));
-                ev = super::toolbar(ui, pos2(0.0, 0.0), 900.0, &buttons, toggle, keys);
-            });
-            (ev, update)
-        };
-        for on in [true, false] {
-            let (_, update) = pass(on, None, vec![]);
-            let toggle = update
-                .nodes
-                .iter()
-                .find(|(_, n)| n.label() == Some("Preview"))
-                .map(|(_, n)| n.toggled())
-                .expect("the toggle is there");
-            let want = if on { Toggled::True } else { Toggled::False };
-            assert_eq!(toggle, Some(want));
-        }
-        // After the last button, End reaches it, Enter presses it (its index after theirs).
-        assert_eq!(
-            pass(true, Some(0), vec![key(Key::End, Modifiers::NONE)]).0,
-            Some(ToolbarEvent::Keys(1))
-        );
-        assert_eq!(
-            pass(true, Some(1), vec![key(Key::Enter, Modifiers::NONE)]).0,
-            Some(ToolbarEvent::Click(1))
-        );
-    }
-
     /// #1190: the toolbar is a toolbar of named buttons (greyed ones said so) that a screen
     /// reader can move its focus to, which gives the toolbar the keys; with them, the arrows
     /// move along the buttons, Enter presses one (not a greyed one), Down opens a drop-down's
@@ -4052,7 +3969,7 @@ mod tests {
         let pass = |keys: Option<usize>, events: Vec<egui::Event>| {
             let mut ev = None;
             let update = a11y_pass(&ctx, events, |ui| {
-                ev = super::toolbar(ui, pos2(0.0, 0.0), 900.0, &buttons, None, keys);
+                ev = super::toolbar(ui, pos2(0.0, 0.0), 900.0, &buttons, keys);
             });
             (ev, update)
         };
