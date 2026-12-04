@@ -202,9 +202,7 @@ fn keep_generations(p: &Path) {
     let Ok(current) = std::fs::read(p) else {
         return;
     };
-    // Read as it is on the disk: its keychain references aren't opened (secrets.rs), which
-    // would ask the keychain on every save, and on the window's thread at the last one.
-    if crate::secrets::prepared(|| parse_bytes(&current)).is_none() {
+    if parse_bytes(&current).is_none() {
         return;
     }
     let _ = std::fs::write(backup_path(p), &current);
@@ -270,20 +268,16 @@ fn encode(
     // windows' downloads; so turning the option off later leaves the rows already saved, and a
     // private row of this session goes from the next save.
     let keep_private = settings.keep_private_downloads;
-    // The secrets as the disk keeps them: keychain references, or sealed (secrets.rs, #44).
-    let settings = &settings.for_disk();
-    crate::secrets::prepared(|| {
-        serde_json::to_vec_pretty(&ListRef {
-            version: VERSION,
-            next_id,
-            items: items
-                .iter()
-                .filter(|i| keep_private || !i.context.private)
-                .collect(),
-            columns,
-            settings,
-            queues,
-        })
+    serde_json::to_vec_pretty(&ListRef {
+        version: VERSION,
+        next_id,
+        items: items
+            .iter()
+            .filter(|i| keep_private || !i.context.private)
+            .collect(),
+        columns,
+        settings,
+        queues,
     })
     .map_err(std::io::Error::other)
 }
@@ -297,8 +291,6 @@ fn write(p: &Path, json: &[u8]) -> std::io::Result<()> {
     keep_generations(p);
     // The list holds the saved logins: its owner's only (the folder too).
     mdm_ipc::private_write(p, json)?;
-    // On the disk now: keychain entries it no longer names can go.
-    crate::secrets::vault().after_write();
     Ok(())
 }
 

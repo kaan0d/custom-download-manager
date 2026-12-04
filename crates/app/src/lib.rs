@@ -20,7 +20,6 @@ mod droptarget;
 mod edition;
 mod errors;
 mod extension;
-mod extractq;
 mod fileclip;
 mod fileicons;
 mod find;
@@ -59,7 +58,6 @@ mod scale;
 mod scheduler;
 mod schemes;
 mod scrollbar;
-mod secrets;
 mod selection;
 mod settings;
 mod version;
@@ -384,11 +382,6 @@ pub fn main() -> std::process::ExitCode {
             .and_then(|t| t.join().ok())
             .unwrap_or(std::process::ExitCode::FAILURE);
     }
-    // The Windows uninstaller, when the user chose to remove the data too: MDM's sign-ins leave
-    // the system's keychain with it (#44).
-    if std::env::args().nth(1).as_deref() == Some("--forget-sign-ins") {
-        return secrets::forget_all();
-    }
     // The local time's offset, asked on a thread of its own from now on (#536).
     clock::start();
     // A server (#157): the app without a window.
@@ -596,9 +589,6 @@ fn app() -> eframe::Result {
     // front, where a window can be hidden (Linux: known once the window system is chosen above,
     // with the saved choice).
     let start = start_mode(at_login, from_host, can_hide());
-    // Secrets from before (sealed, or kept as they were) go to the system's keychain now; the
-    // list is saved with their references once it holds them (secrets.rs, #44).
-    let _ = loaded.settings.for_disk();
     #[cfg(unix)]
     use unix::on_a_screen;
     #[cfg(windows)]

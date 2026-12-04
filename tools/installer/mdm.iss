@@ -6,8 +6,7 @@
 ; everyone (Program Files); the wizard asks. Tasks: browser integration (native messaging host
 ; for Chrome, Edge, Brave and Firefox), .torrent files and magnet links, start with Windows, a
 ; desktop shortcut. A running MDM is asked to save and quit first (/exit). Uninstalling asks
-; whether to keep the download list and settings; removing them also removes MDM's sign-ins from
-; Windows Credential Manager (misterdownloadmanager --forget-sign-ins).
+; whether to keep the download list and settings.
 
 #ifndef AppVersion
   #define AppVersion "0.5.2"
@@ -242,7 +241,6 @@ var
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Value, Data: String;
-  Code: Integer;
 begin
   Data := ExpandConstant('{userappdata}\misterdownloadmanager');
   if CurUninstallStep = usUninstall then
@@ -260,9 +258,6 @@ begin
     RemoveData := False;
     if DirExists(Data) and not UninstallSilent() then
       RemoveData := MsgBox(CustomMessage('KeepData'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
-    { The sign-ins MDM keeps in Windows Credential Manager (only MDM's own entries). }
-    if RemoveData then
-      Exec(ExpandConstant('{app}\{#AppExe}'), '--forget-sign-ins', '', SW_HIDE, ewWaitUntilTerminated, Code);
   end;
   if (CurUninstallStep = usPostUninstall) and RemoveData then
     DelTree(Data, True, True, True);

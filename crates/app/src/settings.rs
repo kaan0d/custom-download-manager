@@ -238,10 +238,6 @@ pub struct Settings {
     /// giving it. Their numbers of connections are in `conn_exceptions`, which older versions
     /// read.
     pub site_rules: Vec<mdm_ipc::siterules::SiteRule>,
-    /// Options → Archives → Archive passwords (#37): tried in this order on an encrypted archive
-    /// before its password is asked, one a line. Kept in the keychain as the other passwords.
-    #[serde(with = "sealed")]
-    pub archive_passwords: String,
     /// Connection → DNS (#36): 0 the system's, 1 plain DNS, 2 DNS over TLS, 3 DNS over HTTPS.
     pub dns_mode: u8,
     /// A service of `mdm_engine::dns::PRESETS` by id, or "custom".
@@ -278,20 +274,6 @@ pub struct Settings {
     /// Where it listens: "" every local network address, `127.0.0.1` this computer only, or
     /// one address (`mdm_remote::addrs::chosen`).
     pub remote_listen: String,
-    /// Options → Remote → aria2 RPC... (#2171, beyond IDM): programs that speak aria2's RPC
-    /// (AriaNg, browser add-ons that send to aria2, scripts) hand downloads to MDM
-    /// (crates/aria2). Off by default.
-    pub aria2_on: bool,
-    /// Its port (aria2's own, 6800, by default).
-    pub aria2_port: u16,
-    /// The secret every call carries (`token:<secret>`): made the first time it is turned on.
-    /// In the system's keychain on disk, as the other passwords (`for_disk`), else sealed.
-    #[serde(with = "sealed")]
-    pub aria2_token: String,
-    /// Calls from the local network too, on Remote's Listen on addresses (else 127.0.0.1 only).
-    pub aria2_network: bool,
-    /// Web pages of other sites may call it (AriaNg in a browser tab), with the secret.
-    pub aria2_pages: bool,
     /// Torrents keep sharing after they finish (D-018: off; a finished torrent stops, like any
     /// download).
     pub torrent_keep_sharing: bool,
@@ -373,23 +355,6 @@ pub struct Settings {
     /// file, and MDM's arguments still win over it. Off; a settings file from before has none:
     /// off.
     pub ytdlp_config: bool,
-    /// Options → Archives (#37): extract an archive when its download completes (a Link grabber
-    /// package says so itself). Off, as a browser leaves archives alone.
-    pub extract_auto: bool,
-    /// Skip the missing 7-Zip reminder after automatic extraction. Manual Extract still explains the failure.
-    pub hide_auto_7zip_notice: bool,
-    /// Then move the archive (every volume of it) to the Recycle Bin (the Trash). Off.
-    pub extract_delete: bool,
-    /// Extract in place with HatchZip when it is installed: the archive is removed while its
-    /// files come out, so only they need room (large downloads on a nearly full disk). Off.
-    pub extract_in_place: bool,
-    /// Options → Archives → Use another program... (#1525): the 7-Zip command line program
-    /// chosen for 7z and RAR archives (PeaZip's own, a portable copy); empty: the one MDM
-    /// finds (`extractq::seven_zip_for`).
-    pub seven_zip_path: String,
-    /// Into a folder named after the archive: 0 when it holds several things at its top (smart),
-    /// 1 always, 2 never.
-    pub extract_subfolder: u8,
     /// Options → Archives (#1661): test a ZIP, 7z or RAR when its download completes (every
     /// entry read back and checked) before it counts as done. On: a broken archive is found
     /// then, not when someone opens it much later.
@@ -512,7 +477,6 @@ impl Default for Settings {
             user_agent: String::new(),
             conn_exceptions: Vec::new(),
             site_rules: Vec::new(),
-            archive_passwords: String::new(),
             dns_mode: 0,
             dns_provider: "cloudflare".into(),
             dns_servers: String::new(),
@@ -527,11 +491,6 @@ impl Default for Settings {
             remote_on: false,
             remote_port: mdm_remote::PORT,
             remote_listen: String::new(),
-            aria2_on: false,
-            aria2_port: mdm_aria2::PORT,
-            aria2_token: String::new(),
-            aria2_network: false,
-            aria2_pages: false,
             torrent_keep_sharing: false,
             torrent_associations: None,
             torrent_associations_before: false,
@@ -562,12 +521,6 @@ impl Default for Settings {
             video_cookies: String::new(),
             video_cookies_profile: String::new(),
             ytdlp_config: false,
-            extract_auto: false,
-            hide_auto_7zip_notice: false,
-            extract_delete: false,
-            extract_in_place: false,
-            seven_zip_path: String::new(),
-            extract_subfolder: 0,
             test_archives: true,
             test_archives_gb: 4,
         }
@@ -595,104 +548,11 @@ impl Settings {
         true
     }
 
-    /// The settings as the list file writes them (#44, secrets.rs): each secret's field holds
-    /// its keychain reference once the keychain holds it, else the secret sealed as before
-    /// (and the keychain is asked to take it). Serialized inside `secrets::prepared`, where these
-    /// fields go as they are. Also called at start: secrets from before go to the keychain then.
-    pub fn for_disk(&self) -> Settings {
-        let vault = crate::secrets::vault();
-        let mut pass = vault.pass();
-        let mut disk = self.clone();
-        let mut keys = std::collections::HashSet::new();
-        let mut kept = |key: String, label: &dyn Fn() -> String, secret: &str| {
-            // A key once (two logins for the same site and user get one each).
-            let mut k = key.clone();
-            let mut n = 2;
-            while !keys.insert(k.clone()) {
-                k = format!("{key}-{n}");
-                n += 1;
-            }
-            pass.secret(&k, label, secret)
-                .unwrap_or_else(|| sealed::seal(secret))
-        };
-        // Their names in the system's keychain (Credential Manager, the keyring).
-        disk.aria2_token = kept(
-            "aria2/token".into(),
-            &|| {
-                format!(
-                    "Mister Download Manager: {}",
-                    // i18n: the aria2 RPC's secret (Options → Remote → aria2 RPC) in the system's keychain (Credential Manager, the keyring): its name there
-                    crate::i18n::t("aria2 RPC secret")
-                )
-            },
-            &self.aria2_token,
-        );
-        disk.archive_passwords = kept(
-            "archives/passwords".into(),
-            &|| {
-                format!(
-                    "Mister Download Manager: {}",
-                    // i18n: the list of archive passwords in the system's keychain (Credential Manager, the keyring): its name there
-                    crate::i18n::t("archive passwords")
-                )
-            },
-            &self.archive_passwords,
-        );
-        pass.finish();
-        disk
-    }
-
-    /// Options → Archives' passwords, in the order they are tried.
-    pub fn archive_password_list(&self) -> Vec<String> {
-        password_lines(&self.archive_passwords)
-    }
-
-    /// `password` first in that list (added, or moved up): it opened an archive, or the user
-    /// asked to remember it.
-    pub fn remember_archive_password(&mut self, password: &str) {
-        if password.is_empty() || password.contains(['\n', '\r']) {
-            return;
-        }
-        let mut list = self.archive_password_list();
-        list.retain(|p| p != password);
-        list.insert(0, password.to_owned());
-        self.archive_passwords = list.join("\n");
-    }
-
     /// The largest archive tested when its download completes, in bytes (Options → Archives,
     /// at least 1 GB).
     pub fn test_limit(&self) -> u64 {
         u64::from(self.test_archives_gb.max(1)) << 30
     }
-
-    /// Options → Archives' folder choice, for mdm-extract.
-    pub fn extract_into(&self) -> mdm_extract::Subfolder {
-        match self.extract_subfolder {
-            1 => mdm_extract::Subfolder::Always,
-            2 => mdm_extract::Subfolder::Never,
-            _ => mdm_extract::Subfolder::Smart,
-        }
-    }
-}
-
-/// The passwords of a list typed one a line: blank lines out, each once, spaces kept (a password
-/// may have them).
-pub fn password_lines(text: &str) -> Vec<String> {
-    let mut seen = std::collections::HashSet::new();
-    text.lines()
-        .filter(|l| !l.trim().is_empty())
-        .filter(|l| seen.insert(l.to_string()))
-        .map(str::to_owned)
-        .collect()
-}
-
-/// FNV-1a: a stable hash (std's may change between builds), for keychain keys.
-pub(crate) fn fnv(s: &str) -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for b in s.bytes() {
-        h = (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
-    }
-    h
 }
 
 /// The most entries a drop list keeps.
@@ -1643,181 +1503,3 @@ mod tests {
     }
 }
 
-/// One secret on disk (the archive passwords, the aria2 RPC secret). In the
-/// system's keychain once it holds it: the settings then keep its reference (secrets.rs,
-/// `keychain:…`, written by [`Settings::for_disk`]). Until then, and where no keychain is used:
-/// Windows seals it with DPAPI, for this account on this computer; Linux and macOS keep it as it
-/// is, in the data folder only its owner may read (mdm_ipc::private_dir). A secret that can't be
-/// opened (the file copied to another account) reads as none: sign in again.
-pub(crate) mod sealed {
-    use serde::{Deserialize, Deserializer, Serializer};
-
-    use crate::secrets::REF;
-
-    #[cfg(windows)]
-    const SEALED: &str = "dpapi:";
-    /// Before a secret kept as it is that would read as a reference (`keychain:…`), or as one
-    /// of these.
-    const PLAIN: &str = "plain:";
-
-    pub fn serialize<S: Serializer>(v: &str, s: S) -> Result<S::Ok, S::Error> {
-        if crate::secrets::is_prepared() {
-            return s.serialize_str(v);
-        }
-        s.serialize_str(&seal(v))
-    }
-
-    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
-        Ok(open(&String::deserialize(d)?))
-    }
-
-    pub(crate) fn seal(pw: &str) -> String {
-        #[cfg(windows)]
-        if !pw.is_empty()
-            && let Some(sealed) = crate::win32::protect(pw)
-        {
-            use base64::Engine as _;
-            return format!(
-                "{SEALED}{}",
-                base64::engine::general_purpose::STANDARD.encode(sealed)
-            );
-        }
-        if pw.starts_with(REF) || escaped(pw).is_some() {
-            return format!("{PLAIN}{pw}");
-        }
-        pw.to_owned()
-    }
-
-    /// What `seal` escaped: `plain:` before a reference or another `plain:` (a plain secret from
-    /// before that starts with `plain:` alone reads as it is).
-    fn escaped(stored: &str) -> Option<&str> {
-        stored
-            .strip_prefix(PLAIN)
-            .filter(|rest| rest.starts_with(REF) || rest.starts_with(PLAIN))
-    }
-
-    pub(crate) fn open(stored: &str) -> String {
-        // Read as the disk has it (store::keep_generations only checks that a list reads).
-        if crate::secrets::is_prepared() {
-            return stored.to_owned();
-        }
-        if stored.starts_with(REF) {
-            return crate::secrets::vault().open(stored);
-        }
-        if let Some(plain) = escaped(stored) {
-            return plain.to_owned();
-        }
-        #[cfg(windows)]
-        if let Some(b64) = stored.strip_prefix(SEALED) {
-            use base64::Engine as _;
-            return base64::engine::general_purpose::STANDARD
-                .decode(b64)
-                .ok()
-                .and_then(|b| crate::win32::unprotect(&b))
-                .unwrap_or_default();
-        }
-        stored.to_owned()
-    }
-
-    #[cfg(test)]
-    mod tests {
-        #[test]
-        fn the_secrets_are_sealed_on_disk() {
-            let s = crate::settings::Settings {
-                aria2_token: "aria2-token-s3cret-long".into(),
-                archive_passwords: "zip-s3cret\nother".into(),
-                ..Default::default()
-            };
-            let json = serde_json::to_string(&s).unwrap();
-            if cfg!(windows) {
-                assert!(!json.contains("zip-s3cret") && !json.contains("aria2-token-s3cret"));
-            }
-            let back: crate::settings::Settings = serde_json::from_str(&json).unwrap();
-            assert_eq!(back.aria2_token, "aria2-token-s3cret-long");
-            assert_eq!(back.archive_password_list(), vec!["zip-s3cret", "other"]);
-            // A plain password from before still reads.
-            let old: crate::settings::Settings =
-                serde_json::from_value(serde_json::json!({ "archive_passwords": "plain" }))
-                    .unwrap();
-            assert_eq!(old.archive_passwords, "plain");
-        }
-
-        #[test]
-        fn the_close_button_keeps_mdm_running_unless_told_otherwise() {
-            let s: crate::settings::Settings =
-                serde_json::from_value(serde_json::json!({})).unwrap();
-            assert!(
-                s.close_to_tray,
-                "a list from before the option goes on hiding"
-            );
-            let s: crate::settings::Settings =
-                serde_json::from_value(serde_json::json!({ "close_to_tray": false })).unwrap();
-            assert!(!s.close_to_tray);
-        }
-
-        #[test]
-        fn allowed_certs_are_saved_per_site_port_and_fingerprint() {
-            use mdm_engine::CertProblem;
-            let mut s = crate::settings::Settings::default();
-            s.allow_cert(
-                "NAS.Local".into(),
-                8443,
-                "AA".repeat(32),
-                CertProblem::Untrusted,
-            );
-            s.allow_cert(
-                "nas.local".into(),
-                8443,
-                "BB".repeat(32),
-                CertProblem::Untrusted,
-            );
-            s.allow_cert(
-                "nas.local".into(),
-                8443,
-                "BB".repeat(32),
-                CertProblem::Expired,
-            );
-            s.allow_cert(
-                "nas.local".into(),
-                443,
-                "CC".repeat(32),
-                CertProblem::WrongName,
-            );
-            // Revoked / NotForWebsites / Other are never allowed.
-            s.allow_cert(
-                "nas.local".into(),
-                443,
-                "DD".repeat(32),
-                CertProblem::Revoked,
-            );
-            assert_eq!(s.allowed_certs.len(), 3);
-            assert_eq!(s.allowed_certs[0].port, 8443);
-            assert_eq!(s.allowed_certs[0].sha256, "bb".repeat(32));
-            assert_eq!(s.allowed_certs[0].problem, CertProblem::Untrusted);
-            assert_eq!(s.allowed_certs[1].problem, CertProblem::Expired);
-            let json = serde_json::to_string(&s).unwrap();
-            let back: crate::settings::Settings = serde_json::from_str(&json).unwrap();
-            assert_eq!(back.allowed_certs, s.allowed_certs);
-        }
-
-        /// #1964: Options → Sites → Certificates... removing the last allowed certificate
-        /// takes effect when OK merges the dialog's changes into the live settings.
-        #[test]
-        fn removing_the_last_allowed_cert_in_options_sticks() {
-            use crate::settings::Settings;
-            use mdm_engine::CertProblem;
-            let mut live = Settings::default();
-            live.allow_cert(
-                "nas.local".into(),
-                8443,
-                "ab".repeat(32),
-                CertProblem::Untrusted,
-            );
-            let from = live.clone();
-            let mut to = from.clone();
-            to.allowed_certs.clear();
-            let merged = Settings::merge_changes(&live, &from, &to);
-            assert!(merged.allowed_certs.is_empty());
-        }
-    }
-}

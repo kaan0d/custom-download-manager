@@ -22,7 +22,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use zip::result::ZipError;
 
 use crate::volumes::{MultiFile, OnDisk, VolumeKind, on_disk, volume_key};
-use crate::{Error, Format, Limits};
+use crate::{Error, Format};
 
 /// What a test found.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -188,7 +188,7 @@ fn run_7zip(
         }
     };
     // It writes nothing: there is nothing to look at while it runs.
-    let ended = crate::supervise::run(cmd, None, Some(&mut on_output), cancel, &mut || Ok(()))?;
+    let ended = crate::supervise::run(cmd, Some(&mut on_output), cancel)?;
     Ok(read_said(ended.status.code(), &ended.errors))
 }
 
@@ -375,7 +375,7 @@ fn zip_overlaps(archive: &Path, split: bool) -> Result<bool, Error> {
 /// Read every entry of the ZIP at `archive` (a split one's first part) and check it (its CRC,
 /// its compressed data), without writing it anywhere. An archive whose central directory doesn't
 /// read is damaged as a whole. It reads no more than extraction would write
-/// ([`Limits::for_archive`]): more is [`Error::TooBig`], not tested.
+/// (200 times its size or 20 GiB, whichever is more): more is [`Error::TooBig`], not tested.
 fn zip_damage(
     archive: &Path,
     cancel: Option<&AtomicBool>,
@@ -403,7 +403,7 @@ fn read_zip<R: Read + Seek>(
 ) -> Result<ZipFound, Error> {
     let len = reader.seek(std::io::SeekFrom::End(0))?;
     reader.seek(std::io::SeekFrom::Start(0))?;
-    let budget = budget.unwrap_or_else(|| Limits::for_archive(len).total);
+    let budget = budget.unwrap_or_else(|| len.saturating_mul(200).max(20 << 30));
     let mut read = 0u64;
     let mut zip = match zip::ZipArchive::new(reader) {
         Ok(z) => z,

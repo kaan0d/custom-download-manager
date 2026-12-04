@@ -58,10 +58,6 @@ pub enum PopUp {
     ArchiveTested,
     /// A damaged archive.
     ArchiveDamaged,
-    /// An archive asks for its password.
-    ArchivePassword,
-    /// An archive needs 7-Zip.
-    SevenZip,
     /// The browser extension's offer, once per start.
     Extension,
     /// A link copied to the clipboard (its number): its Download File Info.

@@ -27,10 +27,6 @@
 #. where a magnet's peers came from: the DHT; {n} = the computers it knows now; {peers} = "3 peers"
 #. {n} = a number (keep the braces as they are)
 @plural	DHT, {n} node: {peers}|DHT, {n} nodes: {peers}	DHT, {n} node: {peers}|DHT, {n} nodes: {peers}
-#. count in extracting archives (a download's log, the Archive password window)
-#. in a download's log: {n} is a number of files, {folder} where they went
-#. {n} = a number (keep the braces as they are)
-@plural	Extracted {n} file to {folder}|Extracted {n} files to {folder}	Extracted {n} file to {folder}|Extracted {n} files to {folder}
 #. count in the Add torrent window
 #. while a magnet link's file list is fetched; {n} = peers found so far (none answered yet)
 #. {n} = a number (keep the braces as they are)
@@ -76,10 +72,6 @@
 #. count in the main window
 #. {n} = a number (keep the braces as they are)
 @plural	{n} downloading|{n} downloading	{n} downloading|{n} downloading
-#. count in extracting archives (a download's log, the Archive password window)
-#. in a download's log, after extracting: entries of the archive not written (links, names that would leave the folder, entries under a file of the archive where a folder should be)
-#. {n} = a number (keep the braces as they are)
-@plural	{n} entry was left out (a link, a name leading outside the folder, or a file in its way)|{n} entries were left out (links, names leading outside the folder, or files in their way)	{n} entry was left out (a link, a name leading outside the folder, or a file in its way)|{n} entries were left out (links, names leading outside the folder, or files in their way)
 #. count in a dialog box
 #. the summary of downloads added together; after "12 downloads finished": {n} of them failed
 #. {n} = a number (keep the braces as they are)
@@ -91,10 +83,6 @@
 #. event log entry: the files ticked in a torrent's Files tab changed; {n} of them are ticked now
 #. {n} = a number (keep the braces as they are)
 @plural	{n} file chosen to download|{n} files chosen to download	{n} file chosen to download|{n} files chosen to download
-#. count in extracting archives (a download's log, the Archive password window)
-#. in a download's log, after extracting
-#. {n} = a number (keep the braces as they are)
-@plural	{n} file had the name of a file there already and was numbered|{n} files had the name of a file there already and were numbered	{n} file had the name of a file there already and was numbered|{n} files had the name of a file there already and were numbered
 #. count in preview.rs
 #. {n} = a number (keep the braces as they are)
 @plural	{n} finished|{n} finished	{n} finished|{n} finished
@@ -106,10 +94,6 @@
 #. a number of peers (computers sharing a torrent), after where they came from
 #. {n} = a number (keep the braces as they are)
 @plural	{n} peer|{n} peers	{n} peer|{n} peers
-#. count in the Options window
-#. Options → Archives: beside the Archive passwords button: how many are saved
-#. {n} = a number (keep the braces as they are)
-@plural	{n} saved|{n} saved	{n} saved|{n} saved
 #. count in the main window
 #. {n} = a number (keep the braces as they are)
 @plural	{n} selected|{n} selected	{n} selected|{n} selected
@@ -189,21 +173,9 @@
 #. why an archive wasn't tested (after "Couldn't test {name}: "); 7-Zip is a program's name, {error} its words, in English
 #. {error} = an error message (keep the braces as they are)
 	7-Zip couldn't test it ({error})	7-Zip couldn't test it ({error})
-#. window title in extracting archives (a download's log, the Archive password window)
-#. window title: 7-Zip (a program's name) must be installed
-	7-Zip needed	7-Zip needed
 #. tab in the main window
 	720p	720p
-#. text in the Options window
-#. Options → Archives: {path} is where 7-Zip's program is
-	7z and RAR archives are extracted by 7-Zip ({path}).	7z and RAR archives are extracted by 7-Zip ({path}).
-#. text in the Options window
-#. Options → Archives, when Extract in place with HatchZip (a program's name) is on: {path} is where its program is
-	7z and RAR archives are extracted by HatchZip ({path}).	7z and RAR archives are extracted by HatchZip ({path}).
-#. text in the Options window
-#. Options → Archives, when 7-Zip isn't installed
-	7z and RAR archives need 7-Zip (7-zip.org), which isn't installed.	7z and RAR archives need 7-Zip (7-zip.org), which isn't installed.
-#. text in extracting archives (a download's log, the Archive password window)
+#. text in archtest.rs
 	7z and RAR archives need 7-Zip, which isn't installed	7z and RAR archives need 7-Zip, which isn't installed
 #. text in a download's progress window
 	<< Hide details	<< Hide details
@@ -245,10 +217,6 @@
 #. text in the Options window
 #. Site rules window: in the empty list of rules, under its title
 	A rule sets the connections, User-Agent, headers or proxy for one site.	A rule sets the connections, User-Agent, headers or proxy for one site.
-#. text in the Options window
-#. Options → Remote → aria2 RPC: the secret typed is too short or has spaces; {n} = the least number of characters
-#. {n} = a number (keep the braces as they are)
-	A secret needs at least {n} characters and no spaces: the one before stays.	A secret needs at least {n} characters and no spaces: the one before stays.
 #. text in errors.rs
 #. an error: a server on this computer redirected the download to the internet, which would not go through the chosen network adapter; {adapter} its name
 	a server on this computer sent the download elsewhere, which would not go through {adapter}	a server on this computer sent the download elsewhere, which would not go through {adapter}
@@ -267,8 +235,8 @@
 #. text in the download list (sizes, speeds, status)
 #. why a video or an image gallery that isn't finished can't be moved or renamed: yt-dlp, ffmpeg or gallery-dl keep their unfinished files in its folder
 	A video or a gallery can be moved once it's finished: until then its helper programs keep their unfinished files in its folder	A video or a gallery can be moved once it's finished: until then its helper programs keep their unfinished files in its folder
-#. text in extracting archives (a download's log, the Archive password window)
-#. why an archive wasn't extracted (after "Couldn't extract {name}: ")
+#. text in archtest.rs
+#. why an archive wasn't tested (after "Couldn't test {name}: ")
 	a volume of it is missing	a volume of it is missing
 #. text in archtest.rs
 #. why a split archive (in several files, its volumes) isn't tested yet, in "{name} isn't complete ({why})": one of its files isn't downloaded yet
@@ -359,7 +327,6 @@
 #. remote control page (on a phone): label of the box where a download's address or a magnet link is typed
 	Address or magnet link	Address or magnet link
 #. text in the Options window; text in preview.rs; text in a download's Properties window
-#. Options → Remote → aria2 RPC: label before the address programs are given
 #. Options → DNS over HTTPS: label before the server's https:// address
 	Address:	Address:
 #. text in whereis.rs
@@ -412,9 +379,6 @@
 	Also attach the crash data (.dmp): it may hold addresses, cookies and passwords	Also attach the crash data (.dmp): it may hold addresses, cookies and passwords
 #. text in a dialog box
 	Also delete the file from disk	Also delete the file from disk
-#. text in the Options window
-#. Options → Remote → aria2 RPC check box: also take calls from other devices, on the addresses chosen in Remote's "Listen on"
-	Also from the local network (Remote's Listen on)	Also from the local network (Remote's Listen on)
 #. checkbox in the Options window
 	Also take files the browser would open (PDF, music, video)	Also take files the browser would open (PDF, music, video)
 #. text in requestedit.rs
@@ -425,9 +389,6 @@
 	Always dark	Always dark
 #. button in a dialog box
 	Always for this site	Always for this site
-#. text in the Options window
-#. Options → Archives: where extracted files go
-	Always into a folder named after it	Always into a folder named after it
 #. checkbox in a dialog box
 	Always turn on Speed Limiter on Mister Download Manager startup	Always turn on Speed Limiter on Mister Download Manager startup
 #. text in regional.rs; text in the Scheduler window
@@ -464,9 +425,6 @@
 #. text in the Options window
 #. Site rule: OK with a site another rule already has
 	Another rule is for this site already: change that one	Another rule is for this site already: change that one
-#. checkbox in the Options window
-#. Options → Remote → aria2 RPC check box (off by default)
-	Answer aria2 RPC calls	Answer aria2 RPC calls
 #. text in the Options window
 #. Options → DNS settings: the test's answer; {ms} milliseconds, {ip} the address found
 	Answered in {ms} ms: {ip}	Answered in {ms} ms: {ip}
@@ -478,21 +436,8 @@
 	Antigua and Barbuda	Antigua and Barbuda
 #. text in the Scheduler window
 	April	April
-#. window title in extracting archives (a download's log, the Archive password window); text in extracting archives (a download's log, the Archive password window)
-#. what a screen reader calls the Archive password window's box
-	Archive password	Archive password
-#. window title in the Options window
-#. window title: the passwords tried on encrypted archives
-	Archive passwords	Archive passwords
-#. text in the settings
-#. the list of archive passwords in the system's keychain (Credential Manager, the keyring): its name there
-	archive passwords	archive passwords
-#. button in the Options window
-#. Options → Archives: button: edit the list of passwords tried on encrypted archives
-#. the trailing ... means it opens a window: keep it
-	Archive passwords...	Archive passwords...
 #. text in the Options window; group box title in the Options window
-#. Options page title: extracting downloaded archives
+#. Options page title: testing downloaded archives
 #. Options → Archives: group box title
 #. tab title: extracting downloaded archives, and Link grabber
 	Archives	Archives
@@ -502,16 +447,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Argentina	Argentina
-#. window title in the Options window
-#. window title: Options → Remote → aria2 RPC... (aria2 is a program's name: keep it)
-	aria2 RPC	aria2 RPC
-#. text in the settings
-#. the aria2 RPC's secret (Options → Remote → aria2 RPC) in the system's keychain (Credential Manager, the keyring): its name there
-	aria2 RPC secret	aria2 RPC secret
-#. button in the Options window
-#. Options → Remote button: opens the settings of the aria2-compatible RPC server (AriaNg, browser add-ons made for aria2)
-#. the trailing ... means it opens a window: keep it
-	aria2 RPC...	aria2 RPC...
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Armenia	Armenia
@@ -660,7 +595,7 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Canada	Canada
-#. text in the Checksum window; button in a dialog box; button in extracting archives (a download's log, the Archive password window); button in the Find window; button in gallerydlg.rs; button in langpick.rs; button in the Options window; button in a download's progress window; text in remote.rs; button in softgl.rs; button in the Add torrent window; button in traypanel.rs; button in the Download video window
+#. text in the Checksum window; button in a dialog box; button in the Find window; button in gallerydlg.rs; button in langpick.rs; button in the Options window; button in a download's progress window; text in remote.rs; button in softgl.rs; button in the Add torrent window; button in traypanel.rs; button in the Download video window
 	Cancel	Cancel
 #. text in errors.rs
 	cancelled	cancelled
@@ -791,9 +726,8 @@
 #. text in the Options window
 #. Options → Sites → Cookies for video sites: the title of the window, and the tooltip of the button, that pick a browser profile's folder
 	Choose the profile's folder	Choose the profile's folder
-#. text in helpers.rs; text in the Options window
+#. text in helpers.rs
 #. file picker title; {name} = yt-dlp or ffmpeg
-#. file picker title; {name} = the program to choose (yt-dlp, ffmpeg, 7-Zip)
 #. {name} = a file name (keep the braces as they are)
 	Choose {name}	Choose {name}
 #. text in countries.rs
@@ -906,9 +840,6 @@
 #. button in crashui.rs
 #. crash report window button: copy the report's text
 	Copy report	Copy report
-#. button in the Options window
-#. Options → Remote → aria2 RPC button: copy the secret
-	Copy secret	Copy secret
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Costa Rica	Costa Rica
@@ -926,16 +857,12 @@
 #. text in helpers.rs
 #. Helpers: the last update check failed (no network...); MDM checks again later by itself
 	Couldn't check for updates: MDM tries again later	Couldn't check for updates: MDM tries again later
-#. text in extracting archives (a download's log, the Archive password window)
-#. in a download's log: {name} is the archive's file name, {why} the reason
-#. {name} = a file name (keep the braces as they are)
-	Couldn't extract {name}: {why}	Couldn't extract {name}: {why}
 #. message or event log entry in the main window
 #. a video's or gallery's log: MDM couldn't look for a newer yt-dlp (or gallery-dl); {name} = its name, {error} = why
 #. {name} = a file name; {error} = an error message (keep the braces as they are)
 	Couldn't look for a newer {name}: {error}	Couldn't look for a newer {name}: {error}
 #. text in archtest.rs
-#. in a download's log: {name} is the archive's file name, {why} the reason it wasn't tested (as after "Couldn't extract {name}: ")
+#. in a download's log: {name} is the archive's file name, {why} the reason it wasn't tested
 #. {name} = a file name (keep the braces as they are)
 	Couldn't test {name}: {why}	Couldn't test {name}: {why}
 #. checkbox in the Add torrent window
@@ -1059,7 +986,7 @@
 #. text in the Options window
 #. checkbox, Options → Downloads: Download complete and MDM's other windows that open by themselves wait while a full-screen game, app or video, a presentation or the locked screen is on, and show when the user is back
 	Don't show pop-ups while a full-screen app or presentation is running	Don't show pop-ups while a full-screen app or presentation is running
-#. checkbox in a dialog box; checkbox in extracting archives (a download's log, the Archive password window)
+#. checkbox in a dialog box
 	Don't show this dialog again	Don't show this dialog again
 #. text in the Options window
 	Don't start downloading automatically from the following addresses:	Don't start downloading automatically from the following addresses:
@@ -1293,9 +1220,6 @@
 #. text in the Options window
 	Event	Event
 #. text in the Options window
-#. Options → Remote → aria2 RPC, at the bottom: what programs can and can't do
-	Every call needs the secret. Programs can add, pause and remove downloads and see the list; they never run anything on this computer.	Every call needs the secret. Programs can add, pause and remove downloads and see the list; they never run anything on this computer.
-#. text in the Options window
 #. Options → Remote → Listen on: the default: each of the computer's private local network addresses (never one the internet reaches)
 	Every local network address	Every local network address
 #. text in the Download video window
@@ -1330,25 +1254,6 @@
 	Export...	Export...
 #. text in the Options window
 	Extend the availability of Manifest 2 Chrome extensions	Extend the availability of Manifest 2 Chrome extensions
-#. button in extracting archives (a download's log, the Archive password window)
-#. button: extract the archive with the password typed
-	Extract	Extract
-#. checkbox in the Options window
-#. Options → Archives check box (a Link grabber package has its own "Extract when done")
-	Extract archives when their download completes	Extract archives when their download completes
-#. text in the Options window
-#. Options → Archives check box, greyed: HatchZip (a program's name, hatchzip.dev its site) isn't installed
-	Extract in place with HatchZip (hatchzip.dev, not installed)	Extract in place with HatchZip (hatchzip.dev, not installed)
-#. text in the Options window
-#. Options → Archives check box: HatchZip (a program's name) removes the archive while extracting it, so only the extracted files need disk space
-	Extract in place with HatchZip: only the files need room	Extract in place with HatchZip: only the files need room
-#. text in extracting archives (a download's log, the Archive password window)
-#. the trailing ... means it is still going on: keep it
-	Extracting the archive...	Extracting the archive...
-#. message or event log entry in the main window
-#. a download's status: its archive is being extracted (#37)
-#. the trailing ... means it is still going on: keep it
-	Extracting...	Extracting...
 #. text in a dialog box
 #. label over the list of the downloads of the group that failed
 	Failed:	Failed:
@@ -1423,9 +1328,6 @@
 #. button in the Find window
 #. verb: button that starts the search
 	Find	Find
-#. text in the Options window
-#. Options → Archives: button, shown once a 7-Zip program was chosen with "Use another program...": go back to the 7-Zip MDM finds on the computer by itself
-	Find 7-Zip automatically	Find 7-Zip automatically
 #. message or event log entry in the main window; window title in the Find window
 	Find file	Find file
 #. checkbox in the Add torrent window
@@ -1534,9 +1436,6 @@
 	From a private window: kept in the list	From a private window: kept in the list
 #. message or event log entry in the main window
 	from a torrent file	from a torrent file
-#. text in aria2.rs
-#. where a download came from (its Properties): a program that speaks aria2's RPC (AriaNg, a browser add-on, a script)
-	from an aria2 program	from an aria2 program
 #. option (radio button) in the Options window
 #. Options → Sites → Cookies for video sites: read the cookies of the browser chosen in the list after it
 	From browser:	From browser:
@@ -1579,9 +1478,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Germany	Germany
-#. text in extracting archives (a download's log, the Archive password window)
-#. button: opens 7-Zip's website (7-Zip is a program's name)
-	Get 7-Zip	Get 7-Zip
 #. text in the Add torrent window
 #. still going on; {n} = the seconds it has taken so far ("s" = seconds)
 #. {n} = a number (keep the braces as they are)
@@ -1644,9 +1540,6 @@
 	Haiti	Haiti
 #. checkbox in a download's progress window; checkbox in the Scheduler window
 	Hang up modem when done	Hang up modem when done
-#. text in extracting archives (a download's log, the Archive password window)
-#. in a download's log: HatchZip (a program's name) extracted the archive in place, removing it as it went
-	HatchZip extracted it in place: the archive was removed as its files came out	HatchZip extracted it in place: the archive was removed as its files came out
 #. text in a download's progress window
 #. legend: pieces downloaded
 	Have	Have
@@ -1744,9 +1637,6 @@
 #. text in a download's progress window
 #. the torrent's identifier
 	Info hash	Info hash
-#. text in extracting archives (a download's log, the Archive password window)
-#. in the "7-Zip needed" window, under why
-	Install 7-Zip (free), then right-click the download and choose Extract.	Install 7-Zip (free), then right-click the download and choose Extract.
 #. text in helpers.rs; text in the Download video window
 #. button: download and install the ffmpeg program
 	Install ffmpeg	Install ffmpeg
@@ -1762,9 +1652,6 @@
 #. text in unix.rs
 #. Linux, after a missing library's name, on a distribution MDM doesn't know
 	Install what's missing from your distribution's packages.	Install what's missing from your distribution's packages.
-#. text in extracting archives (a download's log, the Archive password window)
-#. in the "7-Zip needed" window, under why (Linux: 7-Zip comes from the distribution's packages, named 7zip or p7zip)
-	Install your system's 7zip (or p7zip) package, then right-click the download and choose Extract.	Install your system's 7zip (or p7zip) package, then right-click the download and choose Extract.
 #. text in helpers.rs; text in the Download video window
 #. button: download and install the yt-dlp program
 	Install yt-dlp	Install yt-dlp
@@ -1774,9 +1661,6 @@
 #. text in the download list (sizes, speeds, status)
 #. status while MDM downloads and checks the video tool (yt-dlp), once, on its first use
 	Installing the video tool…	Installing the video tool…
-#. text in the Options window
-#. Options → Archives: where extracted files go
-	Into a folder named after it, when it holds several things	Into a folder named after it, when it holds several things
 #. text in a dialog box
 	Invalid address	Invalid address
 #. text in the Options window
@@ -1808,42 +1692,33 @@
 	It could not start: {error}	It could not start: {error}
 #. message or event log entry in the main window
 	it does not answer. Check that MDM runs there, on the same network.	it does not answer. Check that MDM runs there, on the same network.
-#. text in extracting archives (a download's log, the Archive password window)
-#. why an archive wasn't extracted (after "Couldn't extract {name}: ")
-	it holds too many files or folders	it holds too many files or folders
-#. text in extracting archives (a download's log, the Archive password window)
-#. why an archive wasn't extracted (after "Couldn't extract {name}: ")
+#. text in archtest.rs
+#. why an archive wasn't tested (after "Couldn't test {name}: ")
 	it is damaged, or not the archive its name says	it is damaged, or not the archive its name says
-#. text in extracting archives (a download's log, the Archive password window)
-#. why an archive wasn't extracted (after "Couldn't extract {name}: ")
-	it is not an archive MDM extracts	it is not an archive MDM extracts
+#. text in archtest.rs
+#. why an archive wasn't tested (after "Couldn't test {name}: ")
+	it is not an archive MDM tests	it is not an archive MDM tests
 #. message or event log entry in the main window
 #. Send to device: why it was not sent: the address isn't on the local network
 	it is not on the local network.	it is not on the local network.
-#. text in extracting archives (a download's log, the Archive password window)
-#. why an archive wasn't extracted (after "Couldn't extract {name}: ")
+#. text in archtest.rs
+#. why an archive wasn't tested (after "Couldn't test {name}: ")
 	it needs a password	it needs a password
 #. text in the Options window
-#. Options → Remote → aria2 RPC: on, but it has no secret yet
-	It needs a secret first.	It needs a secret first.
-#. text in the Options window
 	It shows no code now. Click Pair a device there first.	It shows no code now. Click Pair a device there first.
-#. text in extracting archives (a download's log, the Archive password window)
-#. why an archive wasn't extracted in place (after "Couldn't extract {name}: "); {folder} holds the files extracted so far
-	it stopped partway. The files extracted so far are in {folder}, the rest is still in the archive: Extract continues	it stopped partway. The files extracted so far are in {folder}, the rest is still in the archive: Extract continues
 #. text in the Add torrent window
 #. Torrent settings, under "Find peers on the local network"
 	It tells the computers on your network which torrents you have.	It tells the computers on your network which torrents you have.
 #. message or event log entry in the main window
 #. Send to device: why it was not sent: the device unpaired this computer
 	it unpaired this computer. Pair it again to send to it.	it unpaired this computer. Pair it again to send to it.
-#. text in extracting archives (a download's log, the Archive password window)
-#. why an archive wasn't extracted (after "Couldn't extract {name}: ")
+#. text in archtest.rs
+#. why an archive wasn't tested (after "Couldn't test {name}: ")
 	it was stopped	it was stopped
-#. text in extracting archives (a download's log, the Archive password window)
-#. why an archive wasn't extracted (after "Couldn't extract {name}: "); sizes like "4.00 GB"
+#. text in archtest.rs
+#. why an archive wasn't tested (after "Couldn't test {name}: "); sizes like "4.00 GB"
 #. {size} = a file size such as "4.2 MB" (keep the braces as they are)
-	it would write {size}, more than the {limit} there is room or reason for	it would write {size}, more than the {limit} there is room or reason for
+	it would read {size}, more than the {limit} there is reason for	it would read {size}, more than the {limit} there is reason for
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Italy	Italy
@@ -1852,10 +1727,6 @@
 #. text in the Options window
 #. Options → Remote → Send to devices: the device's certificate is not the one expected
 	Its certificate is not the one expected. Pair it again from its own code.	Its certificate is not the one expected. Pair it again from its own code.
-#. text in extracting archives (a download's log, the Archive password window)
-#. why an archive wasn't extracted in place (after "Couldn't extract {name}: "); HatchZip took its files out (the archive is gone), but moving them stopped: {to} holds those moved, {left} the others, {error} the system's reason
-#. {error} = an error message (keep the braces as they are)
-	its files came out, but moving them stopped ({error}). Those moved are in {to}, the others still in {left}; nothing was deleted	its files came out, but moving them stopped ({error}). Those moved are in {to}, the others still in {left}; nothing was deleted
 #. text in errors.rs
 #. {error} = an error message (keep the braces as they are)
 	its files could not be written: {error}	its files could not be written: {error}
@@ -1968,9 +1839,6 @@
 #. checkbox in the Options window
 #. Options → Remote check box (off by default)
 	Let phones and computers on the local network control MDM	Let phones and computers on the local network control MDM
-#. checkbox in the Options window
-#. Options → Remote → aria2 RPC check box: web pages of other sites may call it (AriaNg opened in a browser tab); they still need the secret
-	Let web pages use it (AriaNg in a browser tab)	Let web pages use it (AriaNg in a browser tab)
 #. text in helpers.rs
 #. Video helpers: what the JavaScript runtime is for, after its name (yt-dlp is a program's name)
 	lets yt-dlp list all of YouTube's qualities	lets yt-dlp list all of YouTube's qualities
@@ -2424,9 +2292,6 @@
 	New code	New code
 #. text in the Options window
 	New exception	New exception
-#. button in the Options window
-#. Options → Remote → aria2 RPC button: make a new random secret (programs need the new one)
-	New secret	New secret
 #. text in the Options window
 #. window title: adding a site rule
 	New site rule	New site rule
@@ -2617,21 +2482,15 @@
 #. text in the Add torrent window
 	Off: a finished torrent stops, like any download.	Off: a finished torrent stops, like any download.
 #. text in the Options window
-#. Options → Remote → aria2 RPC: it is off (the default)
-	Off: no program can send downloads this way.	Off: no program can send downloads this way.
-#. text in the Options window
 #. Options → Remote → Status: the remote control is off
 	Off: nothing on the network can reach MDM.	Off: nothing on the network can reach MDM.
 #. text in the Options window
 	Offer to download links copied to the clipboard	Offer to download links copied to the clipboard
-#. text in the Checksum window; button in a dialog box; text in extracting archives (a download's log, the Archive password window); button in langpick.rs; button in the Options window; button in a download's Properties window; button in softgl.rs; button in the Add torrent window
+#. text in the Checksum window; button in a dialog box; button in langpick.rs; button in the Options window; button in a download's Properties window; button in softgl.rs; button in the Add torrent window
 	OK	OK
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Oman	Oman
-#. text in the Options window
-#. Options → Remote → aria2 RPC: on; {address} = the address programs are given (http://127.0.0.1:6800/jsonrpc)
-	On at {address}	On at {address}
 #. text in the Scheduler window
 #. the Scheduler, under "Wake the computer to run this queue" (Windows): its power option "Allow wake timers" is off, on battery
 	On battery, Windows' power options don't allow wake timers	On battery, Windows' power options don't allow wake timers
@@ -2658,9 +2517,6 @@
 	Once it is added, this window says so. Chrome may also ask by itself at its next start.	Once it is added, this window says so. Chrome may also ask by itself at its next start.
 #. text in the Options window
 	One address per line; * stands for any text: example.com/private/*	One address per line; * stands for any text: example.com/private/*
-#. text in the Options window
-#. Archive passwords window: how the list is used
-	One password per line, tried in this order on an encrypted archive before MDM asks. The one that fits moves to the top.	One password per line, tried in this order on an encrypted archive before MDM asks. The one that fits moves to the top.
 #. text in the Download video window
 #. checkbox in Download video: download only a part of the video or sound; the From and To boxes follow it
 	Only a part	Only a part
@@ -2857,9 +2713,6 @@
 #. text in the Options window
 #. Options → Sites → Cookies for video sites: label before the browser profile's name or folder (may stay empty)
 	Profile (optional):	Profile (optional):
-#. text in the Options window
-#. Options → Remote → aria2 RPC: what it does; AriaNg and aria2 are programs' names
-	Programs made for aria2 (AriaNg, browser add-ons that send downloads to aria2, scripts) can send their downloads to MDM. Give them the address and the secret below.	Programs made for aria2 (AriaNg, browser add-ons that send downloads to aria2, scripts) can send their downloads to MDM. Give them the address and the secret below.
 #. text in a download's progress window
 	Property	Property
 #. text in errors.rs
@@ -2945,9 +2798,6 @@
 #. text in the Options window
 #. tab title: how dates and times are written (date order, 12- or 24-hour clock)
 	Regional	Regional
-#. text in extracting archives (a download's log, the Archive password window)
-#. in Archive password: check box: keep the password typed in Options → Archives → Archive passwords, to try it on the next encrypted archives
-	Remember it for other archives	Remember it for other archives
 #. text in a download's progress window
 	Remember Speed Limiter settings for this file	Remember Speed Limiter settings for this file
 #. text in a dialog box
@@ -3088,9 +2938,6 @@
 	Scheduler	Scheduler
 #. text in langpick.rs
 	Search:	Search:
-#. text in the Options window
-#. Options → Remote → aria2 RPC: label before the secret box (aria2's "RPC secret token")
-	Secret:	Secret:
 #. text in a dialog box
 #. window title when a server's HTTPS certificate is refused
 	Security Alert	Security Alert
@@ -3492,9 +3339,6 @@
 	Stopped: the speed limit changed; starting again with it	Stopped: the speed limit changed; starting again with it
 #. text in a download's progress window
 	Stops when the download finishes	Stops when the download finishes
-#. text in the Options window
-#. Options → Archives: where extracted files go
-	Straight into the archive's folder	Straight into the archive's folder
 #. text in the Scheduler window
 #. Sunday, as short as a calendar's column head (two letters in English)
 	Su	Su
@@ -3587,9 +3431,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Thailand	Thailand
-#. text in the Options window
-#. Options → Archives, in red: the program chosen with "Use another program..." isn't 7-Zip's command line program (an archiver's window was picked instead); 7z.exe is that program's file name
-	That isn't 7-Zip's command line program (7z.exe).	That isn't 7-Zip's command line program (7z.exe).
 #. text in the Download video window
 #. why Download Now is greyed in Download video: Part's times are the whole video's (untick Only a part to download it whole)
 	That's the whole video: change From or To, or untick Only a part	That's the whole video: change From or To, or untick Only a part
@@ -3598,22 +3439,12 @@
 	the .torrent file kept for it is gone	the .torrent file kept for it is gone
 #. text in a download's Properties window
 	The address must be an http(s) or ftp(s) address	The address must be an http(s) or ftp(s) address
-#. text in extracting archives (a download's log, the Archive password window)
-	The archive could not be moved to the Recycle Bin: it was kept	The archive could not be moved to the Recycle Bin: it was kept
-#. text in extracting archives (a download's log, the Archive password window)
-	The archive could not be moved to the Trash: it was kept	The archive could not be moved to the Trash: it was kept
 #. text in archtest.rs
 #. in a download's log: the archive's own structure doesn't read back (its headers, its end), or it isn't the archive its name says
 	The archive test failed: it is damaged, or not the archive its name says	The archive test failed: it is damaged, or not the archive its name says
 #. text in archtest.rs
 #. in a download's log: the archive was read back whole and checked
 	The archive test found no errors	The archive test found no errors
-#. text in extracting archives (a download's log, the Archive password window)
-#. in a download's log: the downloaded archive, after it was extracted
-	The archive was moved to the Recycle Bin	The archive was moved to the Recycle Bin
-#. text in extracting archives (a download's log, the Archive password window)
-#. in a download's log (Linux and macOS): the downloaded archive, after it was extracted
-	The archive was moved to the Trash	The archive was moved to the Trash
 #. text in the Download video window
 	The best qualities, MP3, Opus and FLAC need ffmpeg (about 7 MB).	The best qualities, MP3, Opus and FLAC need ffmpeg (about 7 MB).
 #. text in the Download video window
@@ -3713,9 +3544,6 @@
 	The downloads you add, or drop on this window, show here.	The downloads you add, or drop on this window, show here.
 #. text in errors.rs
 	the drive or network share is no longer available	the drive or network share is no longer available
-#. text in extracting archives (a download's log, the Archive password window)
-#. in a download's log, after HatchZip (a program's name) extracted in place: the entries left out (links, unsafe names) were not deleted, they are still in {folder}
-	The entries left out are still in {folder}	The entries left out are still in {folder}
 #. text in extension.rs
 	The extension is already in this app. Apple hasn't notarized this build, so Safari needs these steps to allow it.	The extension is already in this app. Apple hasn't notarized this build, so Safari needs these steps to allow it.
 #. message or event log entry in the main window
@@ -3798,9 +3626,6 @@
 #. text in torrent_ownership.rs
 #. error when a torrent's output folder path cannot be used
 	The output folder is invalid	The output folder is invalid
-#. text in extracting archives (a download's log, the Archive password window)
-#. why an archive wasn't extracted (after "Couldn't extract {name}: ")
-	the password is wrong	the password is wrong
 #. text in errors.rs
 #. why a download failed (#1102): the folder and file name together are longer than Windows allows ({limit} characters, 259), counting the temporary files saved beside the file while it downloads (their names are longer). {path} = the path
 	the path is too long for Windows: at most {limit} characters with the files saved while it downloads. Choose a shorter file name or folder ({path})	the path is too long for Windows: at most {limit} characters with the files saved while it downloads. Choose a shorter file name or folder ({path})
@@ -3941,18 +3766,9 @@
 #. message or event log entry in the main window
 #. the kind of file View → Theme → Add a theme file lists: MDM's themes (TOML, JSON), Base16 schemes (YAML) and pywal's colors.json
 	Themes and colour schemes	Themes and colour schemes
-#. text in the Options window
-#. Options → Archives check box
-	Then move the archives to the Recycle Bin	Then move the archives to the Recycle Bin
-#. text in the Options window
-#. Options → Archives check box (Linux and macOS)
-	Then move the archives to the Trash	Then move the archives to the Trash
 #. message or event log entry in the main window
 #. Send to device: why it was not sent: not enough free space on the device
 	there is not enough free space on it.	there is not enough free space on it.
-#. text in extracting archives (a download's log, the Archive password window)
-#. why an archive wasn't extracted (after "Couldn't extract {name}: "); HatchZip is a program's name
-	there isn't enough free space for its files, HatchZip says; nothing was changed	there isn't enough free space for its files, HatchZip says; nothing was changed
 #. text in relocate.rs
 #. why a download's file could not be moved to another drive (after "The file could not be moved: "); {needed} and {free} are sizes ("1.2 GB")
 	there isn't enough free space there ({needed} needed, {free} free)	there isn't enough free space there ({needed} needed, {free} free)
@@ -4170,9 +3986,6 @@
 #. text in errors.rs
 #. {name} = a file name (keep the braces as they are)
 	Try again later, or download {name} yourself and choose it in {helpers} → {other}.	Try again later, or download {name} yourself and choose it in {helpers} → {other}.
-#. text in extracting archives (a download's log, the Archive password window)
-#. the trailing ... means it is still going on: keep it
-	Trying the saved archive passwords...	Trying the saved archive passwords...
 #. text in the Scheduler window
 #. Tuesday, as short as a calendar's column head (two letters in English)
 	Tu	Tu
@@ -4317,9 +4130,8 @@
 #. {name} = a file name (keep the braces as they are)
 #. the trailing ... means it is still going on: keep it
 	Use another program for {name}...	Use another program for {name}...
-#. text in errors.rs; button in helpers.rs; text in the Options window
+#. text in errors.rs; button in helpers.rs
 #. Video helpers: button: pick a program (yt-dlp or ffmpeg) already on the computer
-#. Options → Archives: button: pick the 7-Zip command line program to extract 7z and RAR archives with (PeaZip's own 7z.exe, a portable copy), instead of the one MDM finds
 #. the trailing ... means it opens a window: keep it
 	Use another program...	Use another program...
 #. text in a dialog box; checkbox in a dialog box
@@ -4423,8 +4235,8 @@
 #. why a split archive (in several files, its volumes) isn't tested yet, in "{name} isn't complete ({why})"; {n} is the number of the volume not downloaded yet
 #. {n} = a number (keep the braces as they are)
 	volume {n} isn't there yet	volume {n} isn't there yet
-#. text in extracting archives (a download's log, the Archive password window)
-#. why an archive wasn't extracted (after "Couldn't extract {name}: "); {n} is the volume's number
+#. text in archtest.rs
+#. why an archive wasn't tested (after "Couldn't test {name}: "); {n} is the volume's number
 #. {n} = a number (keep the braces as they are)
 	volume {n} of it is missing	volume {n} of it is missing
 #. text in the Options window; text in remote.rs
@@ -4475,9 +4287,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Western Sahara	Western Sahara
-#. text in the Options window
-#. Options → Archives: a label before the list of where extracted files go
-	What an archive holds goes:	What an archive holds goes:
 #. text in crashui.rs
 #. crash report window: label of the box where the user describes what they did
 	What were you doing when it happened? (optional)	What were you doing when it happened? (optional)
@@ -4519,10 +4328,6 @@
 #. text in the Options window
 #. Allowed certificates table: short reason label
 	Wrong name	Wrong name
-#. text in extracting archives (a download's log, the Archive password window)
-#. in Archive password: {name} is the archive's file name
-#. {name} = a file name (keep the braces as they are)
-	Wrong password for {name}. Type it again:	Wrong password for {name}. Type it again:
 #. text in the main window (menus, toolbar, Categories pane)
 	x	x
 #. text in the Options window
@@ -4614,9 +4419,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Zimbabwe	Zimbabwe
-#. text in the Options window
-#. \\n starts a new line: break lines where they fit the translation
-	ZIP, 7Z, RAR, TAR, GZ and XZ; a split archive (.part1.rar, .7z.001) once\nevery volume is in. A file there already is kept: the new one is numbered.	ZIP, 7Z, RAR, TAR, GZ and XZ; a split archive (.part1.rar, .7z.001) once\nevery volume is in. A file there already is kept: the new one is numbered.
 #. text in the Options window
 	{adapter} (not connected)	{adapter} (not connected)
 #. text in the Checksum window
@@ -4771,10 +4573,6 @@
 #. Send to device: the download failed here, so its file can't be sent; {name} = its file name
 #. {name} = a file name (keep the braces as they are)
 	{name} failed here, so it was not sent.	{name} failed here, so it was not sent.
-#. text in extracting archives (a download's log, the Archive password window)
-#. in the "7-Zip needed" window: {name} is the archive's file name; 7-Zip is a program's name
-#. {name} = a file name (keep the braces as they are)
-	{name} is a 7z or RAR archive. MDM extracts those with 7-Zip, which isn't installed.	{name} is a 7z or RAR archive. MDM extracts those with 7-Zip, which isn't installed.
 #. text in errors.rs
 #. error: a helper (yt-dlp, ffmpeg, gallery-dl, Node.js) is being downloaded already, by MDM's automatic update or another copy of MDM; {name} = its name
 #. {name} = a file name (keep the braces as they are)
@@ -4787,10 +4585,6 @@
 #. in the "Damaged archive" window: {name} is the archive's first volume's file name
 #. {name} = a file name (keep the braces as they are)
 	{name} is damaged: its test found errors in one of its volumes.	{name} is damaged: its test found errors in one of its volumes.
-#. text in extracting archives (a download's log, the Archive password window)
-#. in Archive password: {name} is the archive's file name
-#. {name} = a file name (keep the braces as they are)
-	{name} is protected by a password:	{name} is protected by a password:
 #. text in the settings
 #. Options → DNS: this service can't be asked this way; {how} is e.g. "plain DNS"
 #. {name} = a file name (keep the braces as they are)
@@ -5815,9 +5609,6 @@ menu	Edit queue	Edit queue
 #. menu command in the main window
 #. View → Theme: a style theme's name (a white canvas, emerald fills, 6-point corners), a name: keep "Emerald" as written
 menu	Emerald	Emerald
-#. menu command in the main window
-#. verb: unpack the downloaded archive (zip, 7z, rar) into its folder
-menu	Extract	Extract
 #. menu command in the main window
 #. right-click → Torrent submenu: open the selected torrent's file list
 #. the trailing ... means it opens a window: keep it

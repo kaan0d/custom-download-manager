@@ -85,10 +85,6 @@ enum Sub {
     /// Remote → Send to devices... (#2141): the MDMs this one sends to, those on the network,
     /// and a pairing with one.
     SendTo(Box<SendToEdit>),
-    /// Remote → aria2 RPC... (#2171): the server aria2's programs hand downloads to.
-    Aria2,
-    /// Archives → Archive passwords...: one password per line (#37).
-    Passwords(String),
     /// Connection → Site rules... (#1778): the rules, and the one being edited.
     Rules(Box<RulesEdit>),
     /// Sites → Certificates... (#1964): the allowed HTTPS site certificates.
@@ -183,10 +179,6 @@ const TEST_SENTENCE: &str =
 /// The largest limit for the archive test that can be typed, in GB.
 pub(crate) const TEST_GB_MAX: u32 = 1024;
 
-/// Archives → Use another program... (#1525): the program picked, and whether it answered as
-/// 7-Zip's command line, once it has.
-type Checked7zip = std::sync::Arc<std::sync::Mutex<Option<(std::path::PathBuf, bool)>>>;
-
 impl DnsEdit {
     fn from(s: &Settings) -> Self {
         DnsEdit {
@@ -226,19 +218,15 @@ impl DnsEdit {
 
 /// What Options looks for on the disk as it opens (#1292: beside the window's thread).
 struct Found {
-    seven_zip: Option<std::path::PathBuf>,
-    hatch_zip: Option<std::path::PathBuf>,
     cookie_browser: usize,
 }
 
 /// Look for what Options names on the disk ([`Found`]) on a thread of its own.
 fn look_for_tools(s: &Settings) -> std::sync::mpsc::Receiver<Found> {
     let (tx, rx) = std::sync::mpsc::channel();
-    let (chosen, s) = (s.seven_zip_path.clone(), s.clone());
+    let s = s.clone();
     crate::launch::spawn("options: tools", move || {
         let _ = tx.send(Found {
-            seven_zip: crate::extractq::seven_zip_for(&chosen),
-            hatch_zip: crate::extractq::hatch_zip(),
             cookie_browser: cookie_browser_at(&s),
         });
     });
@@ -342,34 +330,16 @@ pub struct OptionsDialog {
     sub: Option<Sub>,
     /// Connection caps the engine learned, shown as "(auto)" rows under Exceptions.
     learned: Vec<(String, u32)>,
-    /// 7-Zip's program (Archives: RAR goes through it): the one chosen there, else the one
-    /// looked for when the window opens.
-    seven_zip: Option<std::path::PathBuf>,
-    /// Archives → Use another program... (#1525): the program picked, being asked beside the
-    /// window whether it is 7-Zip's command line (`extractq::is_7zip`), and its answer.
-    checking_7zip: Option<Checked7zip>,
-    /// The program last picked there didn't answer as 7-Zip: said in place of the line that
-    /// names the program, until another is picked.
-    not_7zip: bool,
-    /// HatchZip's command line program (Archives: extract in place), looked for with 7-Zip.
-    hatch_zip: Option<std::path::PathBuf>,
-    /// What the window looks for on the disk as it opens (7-Zip and HatchZip along the PATH,
-    /// the browsers whose extension reached MDM), beside the window's thread (#1292): until it
-    /// is in, 7-Zip and HatchZip aren't named and the cookies' browser is the one chosen.
+    /// What the window looks for on the disk as it opens (the browsers whose extension reached
+    /// MDM), beside the window's thread (#1292): until it is in, the cookies' browser is the one
+    /// chosen.
     found: Option<std::sync::mpsc::Receiver<Found>>,
-    /// Archives → Use MDM's own 7-Zip again: the one looked for beside the window's thread.
-    own_7zip: Option<std::sync::mpsc::Receiver<Option<std::path::PathBuf>>>,
-    /// 7-Zip was chosen in the window since it opened: what was found then doesn't replace it.
-    seven_zip_chosen: bool,
     /// The cookies' browser was chosen in the window since it opened.
     cookie_browser_chosen: bool,
     /// Remote (#141): the running remote control (its state, paired devices, pairing), the
     /// port as typed, and the paired devices list's scroll and selection.
     remote: Option<mdm_remote::Remote>,
     port: String,
-    /// Remote → aria2 RPC... (#2171): the running server (its state) and its port as typed.
-    aria2: Option<mdm_aria2::Server>,
-    aria2_port: String,
     /// Archives → Test archives ... up to {gb} GB (#1661): the number as typed.
     test_gb: String,
     device_rows: winui::RowList,
@@ -416,19 +386,6 @@ impl OptionsDialog {
     /// With the app's remote control (Remote: its state, devices and pairing).
     pub fn with_remote(mut self, remote: Option<mdm_remote::Remote>) -> Self {
         self.remote = remote;
-        self
-    }
-
-    /// With the app's aria2 RPC server (Remote → aria2 RPC...: its state).
-    pub fn with_aria2(mut self, server: Option<mdm_aria2::Server>) -> Self {
-        self.aria2 = server;
-        self
-    }
-
-    /// With Remote → aria2 RPC... open (`/show options:aria2`).
-    pub fn with_aria2_window(mut self) -> Self {
-        self.page = REMOTE_PAGE;
-        self.sub = Some(Sub::Aria2);
         self
     }
 
@@ -541,18 +498,10 @@ impl OptionsDialog {
             sound_rows: Default::default(),
             sub: None,
             learned,
-            seven_zip: None,
-            checking_7zip: None,
-            not_7zip: false,
-            hatch_zip: None,
             found: Some(look_for_tools(settings)),
-            own_7zip: None,
-            seven_zip_chosen: false,
             cookie_browser_chosen: false,
             remote: None,
             port: settings.remote_port.to_string(),
-            aria2: None,
-            aria2_port: settings.aria2_port.to_string(),
             test_gb: settings.test_archives_gb.to_string(),
             device_rows: Default::default(),
             cookie_browser: cookie_browser_chosen(settings),
@@ -571,10 +520,6 @@ impl OptionsDialog {
         match self.found.as_ref().map(|rx| rx.try_recv()) {
             Some(Ok(found)) => {
                 self.found = None;
-                if !self.seven_zip_chosen {
-                    self.seven_zip = found.seven_zip;
-                }
-                self.hatch_zip = found.hatch_zip;
                 if !self.cookie_browser_chosen {
                     self.cookie_browser = found.cookie_browser;
                 }
@@ -582,15 +527,7 @@ impl OptionsDialog {
             Some(Err(TryRecvError::Disconnected)) => self.found = None,
             Some(Err(TryRecvError::Empty)) | None => {}
         }
-        match self.own_7zip.as_ref().map(|rx| rx.try_recv()) {
-            Some(Ok(exe)) => {
-                self.own_7zip = None;
-                self.seven_zip = exe;
-            }
-            Some(Err(TryRecvError::Disconnected)) => self.own_7zip = None,
-            Some(Err(TryRecvError::Empty)) | None => {}
-        }
-        if self.found.is_some() || self.own_7zip.is_some() {
+        if self.found.is_some() {
             ctx.request_repaint_after(std::time::Duration::from_millis(50));
         }
     }
@@ -662,8 +599,6 @@ impl OptionsDialog {
                 s.capture_min_kb = self.min_kb.parse().unwrap_or(0);
                 s.limits_hours = self.hours.parse().unwrap_or(s.limits_hours).max(1);
                 s.remote_port = self.remote_port();
-                s.aria2_port = self.aria2_port();
-                s.aria2_token = self.aria2_secret();
                 s.test_archives_gb = self
                     .test_gb
                     .trim()
@@ -2075,11 +2010,10 @@ impl OptionsDialog {
         }
     }
 
-    /// Archives (ours, #37): extracting archives when their download completes, what becomes
-    /// of them, and Link grabber's ways.
+    /// Archives (ours, #1661): testing archives when their download completes.
     fn archives(&mut self, ui: &mut Ui, o: Pos2) {
         let p = ui.painter().clone();
-        // i18n: Options page title: extracting downloaded archives
+        // i18n: Options page title: testing downloaded archives
         let title = crate::i18n::mark("Archives");
         let w = winui::text_width_font(&p, winui::tahoma_bold(), title);
         header(
@@ -2092,232 +2026,9 @@ impl OptionsDialog {
             61.0,
             406.0,
         );
-        let s = &mut self.s;
         // i18n: Options → Archives: group box title
-        group(ui, o, 16.0, 92.0, 392.0, 259.0, "Archives");
-        winui::checkbox_light(
-            ui,
-            o + vec2(30.0, 110.0),
-            &mut s.extract_auto,
-            // i18n: Options → Archives check box (a Link grabber package has its own "Extract when done")
-            "Extract archives when their download completes",
-            true,
-        );
-        winui::checkbox_light(
-            ui,
-            o + vec2(30.0, 134.0),
-            &mut s.extract_delete,
-            if cfg!(windows) {
-                // i18n: Options → Archives check box
-                "Then move the archives to the Recycle Bin"
-            } else {
-                // i18n: Options → Archives check box (Linux and macOS)
-                "Then move the archives to the Trash"
-            },
-            true,
-        );
-        self.test_row(ui, o, 158.0);
-        let s = &mut self.s;
-        text(
-            &p,
-            o.x + 30.0,
-            o.y + 188.0,
-            // i18n: Options → Archives: a label before the list of where extracted files go
-            crate::i18n::t("What an archive holds goes:"),
-            LIGHT_TEXT(),
-        );
-        const INTO: [&str; 3] = [
-            // i18n: Options → Archives: where extracted files go
-            crate::i18n::mark("Into a folder named after it, when it holds several things"),
-            // i18n: Options → Archives: where extracted files go
-            crate::i18n::mark("Always into a folder named after it"),
-            // i18n: Options → Archives: where extracted files go
-            crate::i18n::mark("Straight into the archive's folder"),
-        ];
-        if let Some(i) = winui::combo_light(
-            ui,
-            r(o, 30.0, 195.0, 364.0, 21.0),
-            &INTO,
-            s.extract_subfolder.min(2) as usize,
-            true,
-            "opt-extract-into",
-        ) {
-            s.extract_subfolder = i as u8;
-        }
-        winui::paragraph(
-            &p,
-            o.x + 30.0,
-            o.y + 236.0,
-            crate::i18n::t(
-                "ZIP, 7Z, RAR, TAR, GZ and XZ; a split archive (.part1.rar, .7z.001) once\nevery volume is in. A file there already is kept: the new one is numbered.",
-            ),
-            LIGHT_TEXT(),
-            o.x + 400.0,
-            13.0,
-        );
-        // HatchZip only when asked for (in place); without it, 7z and RAR need 7-Zip.
-        let hatch = self.hatch_zip.as_ref().filter(|_| s.extract_in_place);
-        // The program picked with Use another program..., once it has answered (#1525).
-        let checked = self
-            .checking_7zip
-            .as_ref()
-            .and_then(|slot| slot.lock().unwrap().take());
-        if let Some((exe, is_7zip)) = checked {
-            self.checking_7zip = None;
-            self.not_7zip = !is_7zip;
-            if is_7zip {
-                s.seven_zip_path = exe.display().to_string();
-                self.seven_zip = Some(exe);
-                self.seven_zip_chosen = true;
-                self.own_7zip = None;
-            }
-        }
-        let (rar, ink) = match (hatch, &self.seven_zip) {
-            _ if self.not_7zip => (
-                // i18n: Options → Archives, in red: the program chosen with "Use another program..." isn't 7-Zip's command line program (an archiver's window was picked instead); 7z.exe is that program's file name
-                crate::i18n::t("That isn't 7-Zip's command line program (7z.exe).").to_owned(),
-                winui::ERROR(),
-            ),
-            (Some(path), _) => (
-                crate::i18n::fmt(
-                    // i18n: Options → Archives, when Extract in place with HatchZip (a program's name) is on: {path} is where its program is
-                    crate::i18n::t("7z and RAR archives are extracted by HatchZip ({path})."),
-                    &[("path", &crate::i18n::ltr(&path.display().to_string()))],
-                ),
-                LIGHT_TEXT(),
-            ),
-            (None, Some(path)) => (
-                crate::i18n::fmt(
-                    // i18n: Options → Archives: {path} is where 7-Zip's program is
-                    crate::i18n::t("7z and RAR archives are extracted by 7-Zip ({path})."),
-                    &[("path", &crate::i18n::ltr(&path.display().to_string()))],
-                ),
-                LIGHT_TEXT(),
-            ),
-            (None, None) => (
-                // i18n: Options → Archives, when 7-Zip isn't installed
-                crate::i18n::t(
-                    "7z and RAR archives need 7-Zip (7-zip.org), which isn't installed.",
-                )
-                .to_owned(),
-                winui::ERROR(),
-            ),
-        };
-        winui::fit(
-            ui,
-            &p,
-            o.x + 30.0,
-            o.y + 282.0,
-            &rar,
-            ink,
-            o.x + 400.0,
-            "opt-rar-tool",
-        );
-        let has_hatchzip = self.hatch_zip.is_some();
-        // Not on Android, where the APK's own 7-Zip extracts them: no other program an app may run.
-        // Its caption is long in some languages: it ends inside the group box, whole on hover.
-        winui::checkbox_light_until(
-            ui,
-            o + vec2(30.0, 300.0),
-            &mut s.extract_in_place,
-            if has_hatchzip {
-                // i18n: Options → Archives check box: HatchZip (a program's name) removes the archive while extracting it, so only the extracted files need disk space
-                "Extract in place with HatchZip: only the files need room"
-            } else {
-                // i18n: Options → Archives check box, greyed: HatchZip (a program's name, hatchzip.dev its site) isn't installed
-                "Extract in place with HatchZip (hatchzip.dev, not installed)"
-            },
-            has_hatchzip,
-            Some(o.x + 402.0),
-        );
-        // The passwords tried on an encrypted archive before it is asked (#37).
-        let (pw_x, pw_w) = winui::button_row_from_left(
-            &p,
-            &[("Archive passwords...", 30.0, 150.0)],
-            0.0,
-            389.0,
-            300.0,
-        )[0];
-        // i18n: Options → Archives: button: edit the list of passwords tried on encrypted archives
-        if winui::button_light(
-            ui,
-            r(o, pw_x, 320.0, pw_w, 21.0),
-            "Archive passwords...",
-            ButtonKind::Normal,
-            false,
-        )
-        .clicked()
-        {
-            self.sub = Some(Sub::Passwords(s.archive_passwords.clone()));
-        }
-        // Another 7-Zip than the one found (PeaZip's own, a portable copy), or back to the one
-        // found (#1525), at the row's end.
-        let own = !s.seven_zip_path.is_empty();
-        let tool_label = if own {
-            // i18n: Options → Archives: button, shown once a 7-Zip program was chosen with "Use another program...": go back to the 7-Zip MDM finds on the computer by itself
-            crate::i18n::mark("Find 7-Zip automatically")
-        } else {
-            // i18n: Options → Archives: button: pick the 7-Zip command line program to extract 7z and RAR archives with (PeaZip's own 7z.exe, a portable copy), instead of the one MDM finds
-            crate::i18n::mark("Use another program...")
-        };
-        let (tool_x, tool_w) =
-            winui::buttons_to_right(&p, 394.0, 0.0, &[(tool_label, 150.0)], 200.0)[0];
-        // Not on Android either: Android runs no program an app saved itself.
-        if winui::button_light(
-            ui,
-            r(o, tool_x, 320.0, tool_w, 21.0),
-            tool_label,
-            if self.checking_7zip.is_some() {
-                ButtonKind::Disabled
-            } else {
-                ButtonKind::Normal
-            },
-            false,
-        )
-        .clicked()
-        {
-            self.not_7zip = false;
-            if own {
-                s.seven_zip_path.clear();
-                self.seven_zip_chosen = true;
-                // Looked for along the PATH beside the window's thread (#1292).
-                let (tx, rx) = std::sync::mpsc::channel();
-                crate::launch::spawn("options: 7-Zip", move || {
-                    let _ = tx.send(crate::extractq::seven_zip_for(""));
-                });
-                self.own_7zip = Some(rx);
-            } else {
-                // i18n: file picker title; {name} = the program to choose (yt-dlp, ffmpeg, 7-Zip)
-                let title = crate::i18n::fmt(crate::i18n::t("Choose {name}"), &[("name", "7-Zip")]);
-                winui::start_pick(ui.ctx(), "options-7zip", move || {
-                    crate::winui::file_dialog(&title).pick_file()
-                });
-            }
-        }
-        if let Some(exe) = winui::picked(ui.ctx(), "options-7zip") {
-            let slot: Checked7zip = Default::default();
-            let (out, wake) = (slot.clone(), ui.ctx().clone());
-            std::thread::spawn(move || {
-                let is_7zip = crate::extractq::is_7zip(&exe);
-                *out.lock().unwrap() = Some((exe, is_7zip));
-                wake.request_repaint();
-            });
-            self.checking_7zip = Some(slot);
-        }
-        let saved = s.archive_password_list().len() as u64;
-        if saved > 0 {
-            winui::fit(
-                ui,
-                &p,
-                o.x + pw_x + pw_w + 10.0,
-                o.y + 336.0,
-                // i18n: Options → Archives: beside the Archive passwords button: how many are saved
-                &crate::i18n::tn(saved, "{n} saved", "{n} saved"),
-                LIGHT_DISABLED(),
-                o.x + tool_x - 8.0,
-                "opt-passwords-saved",
-            );
-        }
+        group(ui, o, 16.0, 92.0, 392.0, 50.0, "Archives");
+        self.test_row(ui, o, 114.0);
     }
 
     /// Archives → "Test archives when their download completes, up to {gb} GB" (#1661): the check
@@ -2765,39 +2476,6 @@ impl OptionsDialog {
             .unwrap_or(self.from.remote_port)
     }
 
-    /// aria2 RPC's port as typed, or the one saved when it isn't a port MDM takes.
-    fn aria2_port(&self) -> u16 {
-        self.aria2_port
-            .trim()
-            .parse::<u16>()
-            .ok()
-            .filter(|p| *p >= 1024)
-            .unwrap_or(self.from.aria2_port)
-    }
-
-    /// aria2 RPC's secret as typed; one too short to be safe keeps the saved one (a new one
-    /// when none was: the app makes it as the server starts).
-    fn aria2_secret(&self) -> String {
-        let typed = self.s.aria2_token.trim();
-        if typed.chars().count() >= crate::app::aria2::MIN_SECRET
-            && !typed.contains(char::is_whitespace)
-        {
-            typed.to_owned()
-        } else {
-            self.from.aria2_token.clone()
-        }
-    }
-
-    /// Whether this draft changes the aria2 RPC (what OK would restart it with): its own
-    /// settings, and Remote's Listen on while it takes the local network.
-    fn aria2_changed(&self) -> bool {
-        let (d, f) = (&self.s, &self.from);
-        (d.aria2_on, d.aria2_network, d.aria2_pages) != (f.aria2_on, f.aria2_network, f.aria2_pages)
-            || self.aria2_port() != f.aria2_port
-            || self.aria2_secret() != f.aria2_token
-            || (d.aria2_network && d.remote_listen != f.remote_listen)
-    }
-
     /// The remote control as this draft says (on, address, port).
     fn remote_config(&self) -> mdm_remote::Config {
         let mut s = self.s.clone();
@@ -3065,36 +2743,6 @@ impl OptionsDialog {
         if send_to {
             self.sub = Some(Sub::SendTo(Box::default()));
         }
-        // aria2 RPC (#2171): programs made for aria2 hand their downloads to MDM.
-        let aria2 = winui::button_light(
-            ui,
-            r(o, 16.0, 402.0, 130.0, 21.0),
-            // i18n: Options → Remote button: opens the settings of the aria2-compatible RPC server (AriaNg, browser add-ons made for aria2)
-            "aria2 RPC...",
-            ButtonKind::Normal,
-            false,
-        )
-        .clicked();
-        if aria2 {
-            self.sub = Some(Sub::Aria2);
-        }
-        let state = self.aria2_state_line();
-        let (rect, cut) = winui::label_into(
-            &p,
-            o.x + 154.0,
-            o.y + 406.0,
-            &state.0,
-            if state.1 {
-                LIGHT_TEXT()
-            } else {
-                crate::theme::colors().error_strong
-            },
-            o.x + 408.0,
-            o.x + 154.0,
-        );
-        if cut {
-            winui::full_on_hover(ui, rect, "opt-aria2-state", &state.0);
-        }
         if pair && on {
             self.pair();
         }
@@ -3120,242 +2768,6 @@ impl OptionsDialog {
             o.y + 474.0,
             13.0,
         );
-    }
-
-    /// What the aria2 RPC does now, and whether that is well (else it is drawn as an error): as
-    /// saved, or that OK changes it.
-    fn aria2_state_line(&self) -> (String, bool) {
-        use mdm_aria2::Status;
-        let changed = self.aria2_changed();
-        match self.aria2.as_ref().map(|a| a.status()) {
-            _ if changed => (
-                crate::i18n::t("The changes apply when you click OK.").to_owned(),
-                true,
-            ),
-            None | Some(Status::Off) => (
-                // i18n: Options → Remote → aria2 RPC: it is off (the default)
-                crate::i18n::t("Off: no program can send downloads this way.").to_owned(),
-                true,
-            ),
-            Some(Status::Listening(addrs)) => (
-                crate::i18n::fmt(
-                    // i18n: Options → Remote → aria2 RPC: on; {address} = the address programs are given (http://127.0.0.1:6800/jsonrpc)
-                    crate::i18n::t("On at {address}"),
-                    &[(
-                        "address",
-                        &crate::i18n::ltr(&format!(
-                            "http://127.0.0.1:{}/jsonrpc",
-                            addrs.first().map_or(0, |a| a.port())
-                        )),
-                    )],
-                ),
-                true,
-            ),
-            Some(Status::PortInUse(port)) => (
-                crate::i18n::fmt(
-                    crate::i18n::t("Port {port} is used by another program: choose another."),
-                    &[("port", &port.to_string())],
-                ),
-                false,
-            ),
-            Some(Status::NoSecret) => (
-                // i18n: Options → Remote → aria2 RPC: on, but it has no secret yet
-                crate::i18n::t("It needs a secret first.").to_owned(),
-                false,
-            ),
-            Some(Status::Failed(e)) => (
-                crate::i18n::fmt(
-                    crate::i18n::t("It could not start: {error}"),
-                    &[("error", &e)],
-                ),
-                false,
-            ),
-        }
-    }
-
-    /// Remote → aria2 RPC... (#2171): on or off, its port, the local network and web pages, and
-    /// the secret (shown, copied, made anew or typed). Changes apply with Options' OK. False
-    /// when it closes.
-    fn aria2_window(&mut self, ctx: &egui::Context) -> bool {
-        ctx.request_repaint_after(std::time::Duration::from_millis(500));
-        let out: Outcome<()> = window(
-            ctx,
-            "opt-aria2",
-            // i18n: window title: Options → Remote → aria2 RPC... (aria2 is a program's name: keep it)
-            "aria2 RPC",
-            [420.0, 412.0],
-            false,
-            LIGHT_BG(),
-            |ui, o| {
-                let p = ui.painter().clone();
-                winui::paragraph(
-                    &p,
-                    o.x + 14.0,
-                    o.y + 20.0,
-                    // i18n: Options → Remote → aria2 RPC: what it does; AriaNg and aria2 are programs' names
-                    crate::i18n::t(
-                        "Programs made for aria2 (AriaNg, browser add-ons that send downloads to aria2, scripts) can send their downloads to MDM. Give them the address and the secret below.",
-                    ),
-                    LIGHT_TEXT(),
-                    o.x + 406.0,
-                    14.0,
-                );
-                winui::checkbox_light(
-                    ui,
-                    o + vec2(14.0, 84.0),
-                    &mut self.s.aria2_on,
-                    // i18n: Options → Remote → aria2 RPC check box (off by default)
-                    "Answer aria2 RPC calls",
-                    true,
-                );
-                let on = self.s.aria2_on;
-                // Turned on without a secret yet: one is made at once, to copy before OK.
-                if on && self.s.aria2_token.trim().is_empty() {
-                    self.s.aria2_token = crate::app::aria2::new_secret();
-                }
-                let color = if on { LIGHT_TEXT() } else { LIGHT_DISABLED() };
-                text(&p, o.x + 14.0, o.y + 121.0, crate::i18n::t("Port:"), color);
-                winui::spin_box(
-                    ui,
-                    r(o, 130.0, 108.0, 80.0, 21.0),
-                    &mut self.aria2_port,
-                    1024,
-                    65535,
-                    on,
-                    "opt-aria2-port",
-                );
-                winui::checkbox_light(
-                    ui,
-                    o + vec2(14.0, 142.0),
-                    &mut self.s.aria2_network,
-                    // i18n: Options → Remote → aria2 RPC check box: also take calls from other devices, on the addresses chosen in Remote's "Listen on"
-                    "Also from the local network (Remote's Listen on)",
-                    on,
-                );
-                winui::checkbox_light(
-                    ui,
-                    o + vec2(14.0, 166.0),
-                    &mut self.s.aria2_pages,
-                    // i18n: Options → Remote → aria2 RPC check box: web pages of other sites may call it (AriaNg opened in a browser tab); they still need the secret
-                    "Let web pages use it (AriaNg in a browser tab)",
-                    on,
-                );
-                text(
-                    &p,
-                    o.x + 14.0,
-                    o.y + 203.0,
-                    // i18n: Options → Remote → aria2 RPC: label before the secret box (aria2's "RPC secret token")
-                    crate::i18n::t("Secret:"),
-                    color,
-                );
-                winui::edit_light(
-                    ui,
-                    r(o, 130.0, 190.0, 276.0, 21.0),
-                    &mut self.s.aria2_token,
-                    on,
-                    false,
-                );
-                let secret = self.aria2_secret();
-                let typed = self.s.aria2_token.trim().to_owned();
-                // i18n: Options → Remote → aria2 RPC button: copy the secret
-                if winui::button_light(
-                    ui,
-                    r(o, 130.0, 218.0, 134.0, 21.0),
-                    "Copy secret",
-                    if on && !secret.is_empty() {
-                        ButtonKind::Normal
-                    } else {
-                        ButtonKind::Disabled
-                    },
-                    false,
-                )
-                .clicked()
-                    && !secret.is_empty()
-                {
-                    crate::copy_text(ui.ctx(), secret.clone());
-                }
-                // i18n: Options → Remote → aria2 RPC button: make a new random secret (programs need the new one)
-                if winui::button_light(
-                    ui,
-                    r(o, 272.0, 218.0, 134.0, 21.0),
-                    "New secret",
-                    if on {
-                        ButtonKind::Normal
-                    } else {
-                        ButtonKind::Disabled
-                    },
-                    false,
-                )
-                .clicked()
-                {
-                    self.s.aria2_token = crate::app::aria2::new_secret();
-                }
-                text(
-                    &p,
-                    o.x + 14.0,
-                    o.y + 263.0,
-                    // i18n: Options → Remote → aria2 RPC: label before the address programs are given
-                    crate::i18n::t("Address:"),
-                    color,
-                );
-                let address = format!("http://127.0.0.1:{}/jsonrpc", self.aria2_port());
-                readonly_ltr(ui, r(o, 130.0, 250.0, 276.0, 21.0), &address);
-                let short = on && !typed.is_empty() && typed != secret;
-                let (line, ok) = if short {
-                    (
-                        crate::i18n::fmt(
-                            // i18n: Options → Remote → aria2 RPC: the secret typed is too short or has spaces; {n} = the least number of characters
-                            crate::i18n::t(
-                                "A secret needs at least {n} characters and no spaces: the one before stays.",
-                            ),
-                            &[("n", &crate::app::aria2::MIN_SECRET.to_string())],
-                        ),
-                        false,
-                    )
-                } else {
-                    self.aria2_state_line()
-                };
-                winui::paragraph(
-                    &p,
-                    o.x + 14.0,
-                    o.y + 290.0,
-                    &line,
-                    if ok {
-                        LIGHT_TEXT()
-                    } else {
-                        crate::theme::colors().error_strong
-                    },
-                    o.x + 406.0,
-                    14.0,
-                );
-                winui::paragraph(
-                    &p,
-                    o.x + 14.0,
-                    o.y + 322.0,
-                    // i18n: Options → Remote → aria2 RPC, at the bottom: what programs can and can't do
-                    crate::i18n::t(
-                        "Every call needs the secret. Programs can add, pause and remove downloads and see the list; they never run anything on this computer.",
-                    ),
-                    LIGHT_TEXT(),
-                    o.x + 406.0,
-                    14.0,
-                );
-                let close = winui::button_light(
-                    ui,
-                    r(o, 333.0, 379.0, 73.0, 21.0),
-                    "Close",
-                    ButtonKind::Normal,
-                    false,
-                )
-                .clicked();
-                if close || winui::escape_pressed(ui) {
-                    Outcome::Closed
-                } else {
-                    Outcome::Open
-                }
-            },
-        );
-        matches!(out, Outcome::Open)
     }
 
     /// Remote → Send to devices... (#2141): the paired MDMs this one sends to (Remove unpairs
@@ -4070,11 +3482,6 @@ impl OptionsDialog {
                     self.sub = Some(Sub::SendTo(edit));
                 }
             }
-            Sub::Aria2 => {
-                if self.aria2_window(ctx) {
-                    self.sub = Some(Sub::Aria2);
-                }
-            }
             Sub::Pair => {
                 if self.pair_window(ctx) {
                     self.sub = Some(Sub::Pair);
@@ -4503,47 +3910,6 @@ impl OptionsDialog {
                 );
                 if matches!(out, Outcome::Open) {
                     self.sub = Some(Sub::Certs(list));
-                }
-            }
-            Sub::Passwords(mut list) => {
-                let out = window(
-                    ctx,
-                    "opt-archive-passwords",
-                    // i18n: window title: the passwords tried on encrypted archives
-                    "Archive passwords",
-                    [420.0, 230.0 + 0.0],
-                    false,
-                    LIGHT_BG(),
-                    |ui, o| {
-                        let p = ui.painter().clone();
-                        winui::paragraph(
-                            &p,
-                            o.x + 14.0,
-                            o.y + 20.0,
-                            // i18n: Archive passwords window: how the list is used
-                            crate::i18n::t(
-                                "One password per line, tried in this order on an encrypted archive before MDM asks. The one that fits moves to the top.",
-                            ),
-                            LIGHT_TEXT(),
-                            o.x + 406.0,
-                            14.0,
-                        );
-                        multiline(
-                            ui,
-                            r(o, 14.0, 52.0, 392.0, 122.0),
-                            &mut list,
-                            "archive-passwords",
-                            true,
-                        );
-                        ok_cancel(ui, o, 252.0, 192.0, true)
-                    },
-                );
-                match out {
-                    Outcome::Open => self.sub = Some(Sub::Passwords(list)),
-                    Outcome::Done(()) => {
-                        self.s.archive_passwords = settings::password_lines(&list).join("\n");
-                    }
-                    Outcome::Closed => {}
                 }
             }
             Sub::Addresses(mut list) => {

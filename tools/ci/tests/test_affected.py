@@ -128,7 +128,7 @@ class Closure(unittest.TestCase):
 
     def test_ipc_reaches_mcp_and_nmhost(self):
         d = run("crates/ipc/src/lib.rs")
-        for c in ("mdm-mcp", "mdm-nmhost", "mdm-aria2", "mdm-app"):
+        for c in ("mdm-mcp", "mdm-nmhost", "mdm-app"):
             self.assertIn(c, d.affected)
 
     def test_mcp_alone_is_itself(self):
@@ -141,7 +141,7 @@ class Closure(unittest.TestCase):
     def test_every_crate_is_in_the_graph(self):
         names = {p["name"] for p in META["packages"]}
         self.assertEqual(set(GRAPH.deps), names)
-        self.assertGreaterEqual(len(names), 17)
+        self.assertGreaterEqual(len(names), 10)
 
 
 class Systems(unittest.TestCase):

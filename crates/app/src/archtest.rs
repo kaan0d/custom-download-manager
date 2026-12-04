@@ -3,7 +3,7 @@
 //! with Options → Archives → "Test archives when their download completes" (on, up to a size
 //! there, 4 GB at first: a test reads the whole file); right-click → Test archive tests one by
 //! hand, whatever its size. One archive at a time, on a thread of its own (mdm-extract's `check`
-//! does the work, through the 7-Zip MDM extracts with, a ZIP in process without it); the row says
+//! does the work, through an installed 7-Zip, a ZIP in process without it); the row says
 //! "Checking 45%" meanwhile, its queue takes it as still running, and its Download complete, its
 //! sound and its extraction wait for the outcome.
 //!
@@ -794,13 +794,63 @@ fn not_tested(name: &str, e: &Error) -> String {
                 &[("error", &crate::i18n::ltr(said))],
             )
         }
-        e => crate::extractq::reason(name, e),
+        e => reason(e),
     };
     crate::i18n::fmt(
-        // i18n: in a download's log: {name} is the archive's file name, {why} the reason it wasn't tested (as after "Couldn't extract {name}: ")
+        // i18n: in a download's log: {name} is the archive's file name, {why} the reason it wasn't tested
         crate::i18n::t("Couldn't test {name}: {why}"),
         &[("name", &crate::i18n::isolate(name)), ("why", &why)],
     )
+}
+
+/// Why an archive wasn't tested, the words after "Couldn't test {name}: ".
+fn reason(e: &Error) -> String {
+    match e {
+        // i18n: why an archive wasn't tested (after "Couldn't test {name}: ")
+        Error::NeedsPassword => crate::i18n::t("it needs a password").to_owned(),
+        // i18n: why an archive wasn't tested (after "Couldn't test {name}: ")
+        Error::MissingVolume(0) => crate::i18n::t("a volume of it is missing").to_owned(),
+        Error::MissingVolume(n) => crate::i18n::fmt(
+            // i18n: why an archive wasn't tested (after "Couldn't test {name}: "); {n} is the volume's number
+            crate::i18n::t("volume {n} of it is missing"),
+            &[("n", &crate::i18n::integer(u64::from(*n)))],
+        ),
+        // i18n: why an archive wasn't tested (after "Couldn't test {name}: ")
+        Error::Damaged(_) => crate::i18n::t("it is damaged, or not the archive its name says").to_owned(),
+        Error::TooBig { would, limit } => crate::i18n::fmt(
+            // i18n: why an archive wasn't tested (after "Couldn't test {name}: "); sizes like "4.00 GB"
+            crate::i18n::t("it would read {size}, more than the {limit} there is reason for"),
+            &[
+                ("size", &crate::model::size(*would)),
+                ("limit", &crate::model::size(*limit)),
+            ],
+        ),
+        // i18n: why an archive wasn't tested (after "Couldn't test {name}: "); 7-Zip is a program's name
+        Error::NoTool => {
+            crate::i18n::t("7z and RAR archives need 7-Zip, which isn't installed").to_owned()
+        }
+        // i18n: why an archive wasn't tested (after "Couldn't test {name}: ")
+        Error::Unsupported => crate::i18n::t("it is not an archive MDM tests").to_owned(),
+        // i18n: why an archive wasn't tested (after "Couldn't test {name}: ")
+        Error::Cancelled => crate::i18n::t("it was stopped").to_owned(),
+        Error::Io(e) => crate::errors::describe(&mdm_engine::Error::Io(Arc::new(
+            std::io::Error::new(e.kind(), e.to_string()),
+        ))),
+    }
+}
+
+/// Tests only: the 7-Zip program to use instead of the one installed; empty or `none`: as if
+/// 7-Zip weren't installed. Never set for users.
+const TEST_7ZIP: &str = "MDM_TEST_7ZIP";
+
+/// 7-Zip's program, which tests 7z and RAR archives: the installed one, or a test's
+/// `MDM_TEST_7ZIP`.
+fn seven_zip() -> Option<std::path::PathBuf> {
+    match std::env::var_os(TEST_7ZIP) {
+        Some(v) if v.is_empty() || v.eq_ignore_ascii_case("none") => None,
+        Some(v) => Some(std::path::PathBuf::from(v)),
+        None => mdm_extract::find_7zip(),
+    }
 }
 
 /// A by-hand test's outcome for its message box: the archive named, the outcome under it, a
@@ -819,7 +869,7 @@ fn start(job: Job, progress: Arc<AtomicU32>, ctx: &egui::Context) -> Running {
         .name("archive-test".into())
         .spawn(move || {
             let modified = std::fs::metadata(&archive).and_then(|m| m.modified()).ok();
-            let tool = crate::extractq::seven_zip();
+            let tool = seven_zip();
             let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 mdm_extract::check::test(
                     &archive,
