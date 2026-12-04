@@ -259,7 +259,6 @@ pub struct Progress {
     ttab: TTab,
     /// Files ticked or unticked in a torrent's Files tab, to report (`Action::Choose`).
     pending_choose: Option<Action>,
-    show_complete: bool,
     /// Torrent settings' "Keep sharing torrents after they finish" (the General tab says so).
     pub keep_sharing: bool,
     /// The torrent session (the app's), for a finished torrent still shared without a `Run`:
@@ -337,15 +336,13 @@ pub enum Action {
 }
 
 impl Progress {
-    /// `show_complete`: Options' "Show download complete dialog", this file's first state.
-    pub fn new(id: u64, show_complete: bool) -> Self {
+    pub fn new(id: u64) -> Self {
         Progress {
             id,
             taskbar: crate::win32::TaskbarProgress::new(),
             details: true,
             ttab: TTab::Files,
             pending_choose: None,
-            show_complete,
             keep_sharing: false,
             host: None,
             hidden: false,
@@ -368,12 +365,6 @@ impl Progress {
             live_stream: false,
             endless: false,
         }
-    }
-
-    /// Options → Downloads → Customize "Download progress" dialog → **Show minimized**
-    /// (#1966): the window waits, minimized, on the taskbar.
-    pub fn start_minimized(&mut self) {
-        self.minimized = true;
     }
 
     /// Updated by the clock too, while the main window is minimized and draws no UI.
@@ -853,11 +844,6 @@ impl Progress {
         let drop = self.status_drop();
         // The page: x 18..529, y 28..(171 + drop) (tabs_light's pane starts 20 px under its top).
         winui::tabs_light(ui, o, r(o, 18.0, 8.0, 514.0, 165.0 + drop), &light, 0);
-    }
-
-    /// Options on completion → "Show download complete dialog" for this file.
-    pub fn shows_complete(&self) -> bool {
-        self.show_complete
     }
 }
 
@@ -2275,7 +2261,7 @@ mod tests {
         let key = egui::Id::unique(("progress-pos", 7_u64));
         let want: Framed = ([548.0, 472.0], 1000, None);
         ctx.data_mut(|d| d.insert_temp(key.with("framed"), want.clone()));
-        let reopened = Progress::new(7, false);
+        let reopened = Progress::new(7);
         assert!(
             reopened.needs_frame(&ctx, key, &want),
             "an equal cached size is not evidence that this new window has a frame or HWND"
@@ -2355,7 +2341,7 @@ mod tests {
         );
         item.rename_on_complete = Some("ArchivePack".into());
 
-        let mut p = Progress::new(7, true);
+        let mut p = Progress::new(7);
         p.sync_rename_from_item(&item);
         assert_eq!(p.rename_text, "ArchivePack");
         assert!(p.rename_show_saved, "saved rename shows Saved");

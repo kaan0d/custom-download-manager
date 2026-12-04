@@ -1,0 +1,471 @@
+//! The corner panel (Options → Notifications): a small window in a corner of the screen, never
+//! one in the middle, with a card for each download it tells of. A card slides in from the
+//! screen's edge, has a × of its own, and goes once its time is up (a line along its foot runs
+//! down; the pointer over it holds the time). A running download's card shows how far it is; a
+//! finished one's offers Open and Open folder, and a grip to drag the file out into a folder or
+//! an app.
+//!
+//! A borderless window that never takes the focus ([`crate::chrome::PopupLook::Menu`]): a card
+//! that comes while you type never steals the keys.
+
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+use egui::{Align2, CornerRadius, Pos2, Rect, Stroke, StrokeKind, Vec2, ViewportId, pos2, vec2};
+
+use crate::i18n::t;
+use crate::ink::{self, Look};
+use crate::model::{self, Item};
+
+/// The panel's width, a card's heights, and the room between cards and round the panel.
+const W: f32 = 360.0;
+const RUNNING_H: f32 = 74.0;
+const DONE_H: f32 = 112.0;
+const GAP: f32 = 10.0;
+/// How long a card takes to slide in.
+const SLIDE: Duration = Duration::from_millis(220);
+/// The most cards shown at once; older ones go first.
+const MOST: usize = 4;
+
+/// What a card tells of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kind {
+    Running,
+    Finished,
+}
+
+struct Card {
+    id: u64,
+    kind: Kind,
+    born: Instant,
+    /// When it goes; none: while its download runs (Options' "Until the download finishes").
+    until: Option<Instant>,
+    /// Its whole time, for the line along its foot.
+    span: Duration,
+}
+
+/// What a card asks the app to do.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Event {
+    Open(u64),
+    OpenFolder(u64),
+    /// The card itself was clicked: the main window, with the download selected.
+    Show(u64),
+}
+
+/// The panel's cards; nothing shows while there are none.
+#[derive(Default)]
+pub struct Corner {
+    cards: Vec<Card>,
+}
+
+/// Its viewport.
+fn viewport() -> ViewportId {
+    ViewportId::from_hash_of("corner-panel")
+}
+
+/// Its window's title: never shown (it has no title bar), read out by screen readers.
+fn title() -> &'static str {
+    // i18n: the corner panel's window title (never shown; screen readers say it)
+    t("Downloads")
+}
+
+impl Corner {
+    /// A download started. `mode`: Options' `notify_mode`; `secs`: how long a card shows.
+    pub fn started(&mut self, id: u64, mode: u8, secs: u32) {
+        let until = match mode {
+            0 => None,
+            1 | 2 => Some(Duration::from_secs(u64::from(secs))),
+            _ => return,
+        };
+        self.put(id, Kind::Running, until);
+    }
+
+    /// A download finished: its card says so for `secs` (its running card turns into it).
+    pub fn finished(&mut self, id: u64, mode: u8, secs: u32) {
+        if matches!(mode, 1 | 4) {
+            self.cards.retain(|c| c.id != id);
+            return;
+        }
+        self.put(
+            id,
+            Kind::Finished,
+            Some(Duration::from_secs(u64::from(secs))),
+        );
+    }
+
+    /// The download is gone, stopped or failed: its running card goes.
+    pub fn forget(&mut self, id: u64) {
+        self.cards.retain(|c| c.id != id);
+    }
+
+    fn put(&mut self, id: u64, kind: Kind, span: Option<Duration>) {
+        let now = Instant::now();
+        let born = match self.cards.iter().position(|c| c.id == id) {
+            // A running card that turns into a finished one stays where it is, without sliding.
+            Some(at) => self.cards.remove(at).born,
+            None => now,
+        };
+        let span = span.unwrap_or_default();
+        self.cards.push(Card {
+            id,
+            kind,
+            born,
+            until: (!span.is_zero()).then(|| now + span),
+            span,
+        });
+        while self.cards.len() > MOST {
+            self.cards.remove(0);
+        }
+    }
+
+    /// The downloads its cards are of.
+    pub fn ids(&self) -> Vec<u64> {
+        self.cards.iter().map(|c| c.id).collect()
+    }
+
+    /// Draw the panel in screen corner `corner` (0 top left, 1 top right, 2 bottom left, 3
+    /// bottom right) of the screen around `near`, without the cards `held` back (a full-screen
+    /// app is on); what its cards asked this frame.
+    pub fn show(
+        &mut self,
+        ctx: &egui::Context,
+        items: &[Item],
+        held: &[u64],
+        corner: u8,
+        near: Pos2,
+    ) -> Vec<Event> {
+        let now = Instant::now();
+        self.cards.retain(|c| {
+            c.until.is_none_or(|u| now < u)
+                && items
+                    .iter()
+                    .any(|i| i.id == c.id && (c.kind == Kind::Finished || i.live.is_some()))
+        });
+        let cards: Vec<&Card> = self
+            .cards
+            .iter()
+            .filter(|c| !held.contains(&c.id))
+            .collect();
+        if cards.is_empty() {
+            return Vec::new();
+        }
+        let heights: Vec<f32> = cards.iter().map(|c| card_h(c.kind)).collect();
+        let size = vec2(
+            W,
+            heights.iter().sum::<f32>() + GAP * (heights.len() - 1) as f32,
+        );
+        let area = crate::scale::work_area(ctx, near).unwrap_or_else(|| {
+            let s = ctx
+                .input(|i| i.viewport().monitor_size)
+                .unwrap_or(vec2(1280.0, 800.0));
+            Rect::from_min_size(Pos2::ZERO, s)
+        });
+        let at = place(corner, size, area);
+        let bottom = corner >= 2;
+        let name = title();
+        let builder = crate::chrome::popup_viewport(name)
+            .with_position(at)
+            .with_inner_size(size)
+            .with_transparent(true);
+        let mut events = Vec::new();
+        let mut closed = Vec::new();
+        let mut hovered = Vec::new();
+        let mut styled = false;
+        ctx.show_viewport_immediate(viewport(), builder, |ui, _| {
+            styled = crate::chrome::style_popup(name, crate::chrome::PopupLook::Menu);
+            ink::style(ui);
+            let o = ui.max_rect().min;
+            ui.painter()
+                .rect_filled(Rect::from_min_size(o, size), 0.0, ink::BG);
+            // Newest nearest the screen's edge the panel sits against.
+            let mut y = if bottom { size.y } else { 0.0 };
+            for (card, h) in cards.iter().zip(&heights).rev() {
+                let top = if bottom { y - h } else { y };
+                y = if bottom { top - GAP } else { top + h + GAP };
+                // Slides in from the screen's side it sits on.
+                let k =
+                    (now.duration_since(card.born).as_secs_f32() / SLIDE.as_secs_f32()).min(1.0);
+                let ease = 1.0 - (1.0 - k).powi(3);
+                let from = if corner % 2 == 1 { W } else { -W };
+                let r = Rect::from_min_size(o + vec2(from * (1.0 - ease), top), vec2(W, *h));
+                let Some(item) = items.iter().find(|i| i.id == card.id) else {
+                    continue;
+                };
+                let resp = ui.interact(
+                    r,
+                    egui::Id::unique(("corner-card", card.id)),
+                    egui::Sense::click(),
+                );
+                if resp.hovered() {
+                    hovered.push(card.id);
+                }
+                if resp.clicked() {
+                    events.push(Event::Show(card.id));
+                }
+                if paint_card(ui, r, card, item, now, &mut events) {
+                    closed.push(card.id);
+                }
+            }
+        });
+        if styled {
+            crate::chrome::show_popup(ctx, viewport());
+        }
+        // The pointer over a card holds its time; a × closes it.
+        for c in &mut self.cards {
+            if hovered.contains(&c.id)
+                && let Some(u) = &mut c.until
+            {
+                *u = (*u).max(now + Duration::from_millis(1500));
+            }
+        }
+        self.cards.retain(|c| !closed.contains(&c.id));
+        ctx.request_repaint_after(Duration::from_millis(33));
+        events
+    }
+}
+
+fn card_h(kind: Kind) -> f32 {
+    match kind {
+        Kind::Running => RUNNING_H,
+        Kind::Finished => DONE_H,
+    }
+}
+
+/// The panel's top left in corner `corner` of the work area `area`.
+fn place(corner: u8, size: Vec2, area: Rect) -> Pos2 {
+    let x = if corner % 2 == 1 {
+        area.max.x - size.x - GAP * 1.6
+    } else {
+        area.min.x + GAP * 1.6
+    };
+    let y = if corner >= 2 {
+        area.max.y - size.y - GAP * 1.6
+    } else {
+        area.min.y + GAP * 1.6
+    };
+    pos2(x, y).round()
+}
+
+/// One card in `r`; true when its × was pressed.
+fn paint_card(
+    ui: &mut egui::Ui,
+    r: Rect,
+    card: &Card,
+    item: &Item,
+    now: Instant,
+    events: &mut Vec<Event>,
+) -> bool {
+    let p = ui.painter().clone();
+    p.rect(
+        r,
+        CornerRadius::same(10),
+        ink::PANEL,
+        Stroke::new(1.0, ink::LINE),
+        StrokeKind::Inside,
+    );
+    let done = card.kind == Kind::Finished;
+    // The mark: an amber ring, a check in it once finished.
+    let c = pos2(r.left() + 30.0, r.top() + 30.0);
+    p.circle_stroke(c, 13.0, Stroke::new(1.5, ink::AMBER));
+    if done {
+        p.circle_filled(c, 13.0, ink::amber_a(36));
+        p.add(egui::Shape::line(
+            vec![
+                c + vec2(-5.0, 0.5),
+                c + vec2(-1.5, 4.0),
+                c + vec2(5.5, -4.0),
+            ],
+            Stroke::new(1.8, ink::AMBER),
+        ));
+    } else {
+        // A needle round the dial as far as the file is.
+        let f = item.list_fraction().unwrap_or(0.0) as f32;
+        let a = (-90.0 + 360.0 * f).to_radians();
+        p.line_segment(
+            [c, c + vec2(a.cos(), a.sin()) * 9.0],
+            Stroke::new(1.8, ink::AMBER),
+        );
+        p.circle_filled(c, 2.0, ink::AMBER);
+    }
+    let left = r.left() + 54.0;
+    let room = r.right() - 40.0 - left;
+    let g = ink::elide(&p, &item.file_name, ink::semi(13.5), ink::INK, room);
+    p.galley(pos2(left, r.top() + 21.0 - g.size().y / 2.0), g, ink::INK);
+    let sub = if done {
+        crate::i18n::fmt(
+            // i18n: the corner panel: a finished download's line; {size} = like "1.2 GB"
+            t("Finished · {size}"),
+            &[("size", &model::size(item.size.unwrap_or(item.downloaded)))],
+        )
+    } else {
+        let pct = item
+            .list_fraction()
+            .map_or_else(String::new, |f| crate::i18n::percent(f, 0));
+        [pct, model::rate(item.rate()), item.time_left()]
+            .into_iter()
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>()
+            .join(" · ")
+    };
+    let g = ink::elide(&p, &sub, ink::num(12.0), ink::MUTE, room);
+    p.galley(pos2(left, r.top() + 40.0 - g.size().y / 2.0), g, ink::MUTE);
+
+    // Its ×.
+    let x = Rect::from_center_size(pos2(r.right() - 20.0, r.top() + 20.0), vec2(22.0, 22.0));
+    let close = ui
+        .interact(
+            x,
+            egui::Id::unique(("corner-close", card.id)),
+            egui::Sense::click(),
+        )
+        // i18n: the corner panel: the tooltip of a card's × button
+        .on_hover_text(t("Close"));
+    if close.hovered() {
+        p.rect_filled(x, CornerRadius::same(5), ink::RAISE);
+    }
+    let k = 4.0;
+    let ink_x = if close.hovered() { ink::INK } else { ink::MUTE };
+    p.line_segment(
+        [x.center() - vec2(k, k), x.center() + vec2(k, k)],
+        Stroke::new(1.4, ink_x),
+    );
+    p.line_segment(
+        [x.center() + vec2(-k, k), x.center() + vec2(k, -k)],
+        Stroke::new(1.4, ink_x),
+    );
+
+    if done {
+        let row = Rect::from_min_size(
+            pos2(left, r.top() + 58.0),
+            vec2(r.right() - 16.0 - left, 32.0),
+        );
+        ui.scope_builder(
+            egui::UiBuilder::new()
+                .max_rect(row)
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+            |ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                // i18n: verb: opens the downloaded file
+                if ink::button_sized(ui, t("Open"), Look::Accent, 72.0, 30.0).clicked() {
+                    events.push(Event::Open(card.id));
+                }
+                // i18n: verb: opens the folder the download is saved in
+                if ink::button_sized(ui, t("Open folder"), Look::Plain, 72.0, 30.0).clicked() {
+                    events.push(Event::OpenFolder(card.id));
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    drag_tile(ui, item);
+                });
+            },
+        );
+    } else if let Some(f) = item.list_fraction() {
+        let bar = Rect::from_min_size(
+            pos2(left, r.top() + 56.0),
+            vec2(r.right() - 20.0 - left, 4.0),
+        );
+        p.rect_filled(bar, CornerRadius::same(2), ink::RAISE);
+        p.rect_filled(
+            Rect::from_min_size(bar.min, vec2(bar.width() * f as f32, 4.0)),
+            CornerRadius::same(2),
+            ink::AMBER,
+        );
+    }
+
+    // Its time running down along its foot.
+    if let Some(u) = card.until
+        && !card.span.is_zero()
+    {
+        let left = u.saturating_duration_since(now).as_secs_f32() / card.span.as_secs_f32();
+        let w = (r.width() - 20.0) * left.clamp(0.0, 1.0);
+        p.hline(
+            (r.left() + 10.0)..=(r.left() + 10.0 + w),
+            r.bottom() - 2.0,
+            Stroke::new(2.0, ink::amber_a(150)),
+        );
+    }
+    close.clicked()
+}
+
+/// The grip a finished file is dragged out by, into a folder, a mail or a chat: the drop target
+/// decides, as for a file dragged in Explorer, and the download follows a move (#869).
+fn drag_tile(ui: &mut egui::Ui, item: &Item) {
+    let (rect, grip) = ui.allocate_exact_size(vec2(44.0, 30.0), crate::winui::pointer_drag());
+    // i18n: tooltip of the corner panel's grip: drag it to drop the downloaded file somewhere
+    let grip = grip.on_hover_text(t("Drag the file into a folder or an app"));
+    if grip.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
+    }
+    if grip.drag_started() {
+        let files: Vec<(u64, PathBuf)> = vec![(item.id, item.dest.clone())];
+        crate::dialogs::drag_downloads_out(
+            ui.ctx(),
+            title(),
+            files,
+            crate::dialogs::DraggedFrom::Complete,
+        );
+    }
+    let p = ui.painter();
+    p.rect(
+        rect,
+        CornerRadius::same(6),
+        if grip.hovered() { ink::RAISE } else { ink::BG },
+        Stroke::new(1.0, ink::LINE),
+        StrokeKind::Inside,
+    );
+    // Six dots of a grip, then the file's type.
+    for k in 0..6 {
+        let d = pos2(
+            rect.left() + 9.0 + (k % 2) as f32 * 4.0,
+            rect.center().y - 4.0 + (k / 2) as f32 * 4.0,
+        );
+        p.circle_filled(d, 1.1, ink::DIM);
+    }
+    let ext = std::path::Path::new(&item.file_name)
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.chars().take(4).collect::<String>().to_uppercase())
+        .unwrap_or_default();
+    p.text(
+        pos2(rect.right() - 8.0, rect.center().y),
+        Align2::RIGHT_CENTER,
+        ext,
+        ink::semi(9.5),
+        ink::MUTE,
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_panel_sits_in_its_corner_inside_the_work_area() {
+        let area = Rect::from_min_max(pos2(0.0, 0.0), pos2(1920.0, 1040.0));
+        let size = vec2(W, 200.0);
+        let br = place(3, size, area);
+        assert!(br.x + size.x < 1920.0 && br.y + size.y < 1040.0);
+        assert!(br.x > 1500.0 && br.y > 800.0);
+        let tl = place(0, size, area);
+        assert!(tl.x < 30.0 && tl.y < 30.0);
+    }
+
+    #[test]
+    fn the_modes_choose_which_cards_come() {
+        let mut c = Corner::default();
+        c.started(1, 3, 10);
+        assert!(
+            c.cards.is_empty(),
+            "only when it finishes: nothing as it starts"
+        );
+        c.finished(1, 3, 10);
+        assert_eq!(c.cards[0].kind, Kind::Finished);
+        c.started(2, 0, 10);
+        assert!(
+            c.cards.iter().any(|k| k.id == 2 && k.until.is_none()),
+            "stays while it runs"
+        );
+        c.finished(2, 4, 10);
+        assert!(!c.cards.iter().any(|k| k.id == 2), "never: its card goes");
+    }
+}
