@@ -83,7 +83,6 @@ success = "#3ecf8e"
 "selection.text" = "#171717"
 
 # Dotted tree connectors, quiet enough to read as structure rather than as ink.
-"tree.lines" = "#dedede"
 
 # Kind chips: a soft fill with the ink on it, so one text colour works on both hues.
 "chip.web" = "#d9f6e7"
@@ -96,7 +95,6 @@ success = "#3ecf8e"
 "progress.track" = "#333333"
 "focus.ring" = "#3ecf8e"
 "selection.text" = "#171717"
-"tree.lines" = "#2e2e2e"
 "chip.web" = "#12352a"
 "chip.torrent" = "#211a33"
 "chip.text" = "#e6e6e6"

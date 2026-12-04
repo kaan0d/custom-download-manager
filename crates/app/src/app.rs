@@ -1122,14 +1122,12 @@ enum Popup {
     Columns,
     /// List right-click on a row, or on blank space (None).
     Item(Option<u64>),
-    /// The Start Queue (true) / Stop Queue drop-down arrows.
-    QueueDrop(bool),
     /// The Add Torrent button's drop-down arrow.
     TorrentDrop,
     /// Right-click on the drop target.
     DropTarget,
-    /// Categories right-click: the node's view (None: the "Queues" root).
-    Node(Option<View>),
+    /// Categories right-click: the node's view.
+    Node(View),
 }
 
 // The main window in a phone's layout (Android).
@@ -1312,13 +1310,6 @@ fn tab_to(from: Option<Pane>, tree_shown: bool, back: bool) -> Pane {
     }]
 }
 
-/// Tree rows carry what they select and which branch they toggle.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Branch {
-    Leaf,
-    Queues,
-}
-
 /// A newer helper for a failing download: found and ready, none, or why it couldn't be looked for.
 type HealSlot = Arc<Mutex<Option<Result<Option<mdm_tools::Installed>, String>>>>;
 
@@ -1362,7 +1353,6 @@ pub struct App {
     a11y_lang: &'static str,
     /// Maximized as last seen (the saved size is the restored window's, not the screen's).
     maximized: Option<bool>,
-    queues_open: bool,
     add_url: Option<AddUrl>,
     /// The Download File Info windows open, one for each address (#1741), in the order they
     /// opened; at most [`FILE_INFOS_MOST`]. Each knows its number (`FileInfo::nth`).
@@ -2169,7 +2159,6 @@ impl App {
             .or_else(|| dirs::home_dir().map(|h| h.join("Downloads")))
             .unwrap_or_else(|| PathBuf::from("."));
         // The Categories pane as it was left, and the node shown (if it still exists).
-        let [.., queues_open] = settings.branches;
         let view = match settings.view {
             Some(View::Queue(q)) if q < queues.len() => View::Queue(q),
             Some(v @ (View::Unfinished | View::Finished | View::Active | View::Failed)) => v,
@@ -2188,7 +2177,6 @@ impl App {
             selection: Default::default(),
             view,
             show_categories,
-            queues_open,
             maximized: None,
             a11y_lang: "",
             ui_ctx: ctx.clone(),
@@ -9108,8 +9096,18 @@ impl App {
                 ),
                 Sep,
                 I("S&cheduler", Cmd::Scheduler, true, false),
-                Sub("Start &queue", true, self.queue_drop(true)),
-                Sub("S&top queue", true, self.queue_drop(false)),
+                I(
+                    "Start &queue",
+                    Cmd::StartQueue(0),
+                    !self.queues[0].running,
+                    false,
+                ),
+                I(
+                    "S&top queue",
+                    Cmd::StopQueue(0),
+                    self.queues[0].running,
+                    false,
+                ),
                 Sep,
                 Sub(
                     "Speed &Limiter",
@@ -9574,35 +9572,6 @@ impl App {
         Sub("&Window system", true, items)
     }
 
-    /// Start Queue / Stop Queue drop-downs (and the Downloads menu's submenus).
-    fn queue_drop(&self, start: bool) -> Vec<MenuEntry<Cmd>> {
-        let label = |q: usize| {
-            let template = if start {
-                crate::i18n::t("Start {queue}")
-            } else {
-                crate::i18n::t("Stop {queue}")
-            };
-            crate::chrome::label(&crate::i18n::fmt(
-                template,
-                // A name's "&" is text, not an access key (Tom & Jerry lost it).
-                &[(
-                    "queue",
-                    &crate::i18n::t(&self.queues[q].name).replace('&', "&&"),
-                )],
-            ))
-        };
-        (0..self.queues.len())
-            .map(|q| {
-                let running = self.queues[q].running;
-                if start {
-                    MenuEntry::Item(label(q), Cmd::StartQueue(q), !running, false)
-                } else {
-                    MenuEntry::Item(label(q), Cmd::StopQueue(q), running, false)
-                }
-            })
-            .collect()
-    }
-
     /// IDM 6.42's list menu (notes/ui-spec/menus.md "Context menus"): on a row, or on blank
     /// space (`None`: nothing selected, almost everything greyed).
     /// The list's right-click menu. With several downloads selected it acts on all of them
@@ -9676,7 +9645,6 @@ impl App {
             }
             Popup::Item(None) => (self.blank_entries(), None),
             Popup::Item(id) => (self.item_entries(id), id),
-            Popup::QueueDrop(start) => (self.queue_drop(start), None),
             Popup::TorrentDrop => (
                 vec![
                     MenuEntry::Item("Open &torrent file...", Cmd::OpenTorrentFile, true, false),
@@ -9908,65 +9876,40 @@ impl App {
     }
 
     /// The tree's right-click: Browse on the list's nodes; the queue's commands on it.
-    fn node_entries(&self, node: Option<View>) -> Vec<MenuEntry<Cmd>> {
+    fn node_entries(&self, node: View) -> Vec<MenuEntry<Cmd>> {
         use MenuEntry::{Item as I, Sep};
-        let off = |label| I(label, Cmd::None, false, false);
-        let queue = match node {
-            Some(View::Queue(q)) => Some(q),
-            None => None,
-            Some(_) => {
-                // i18n: verb: opens the download folder
-                return vec![I("Browse", Cmd::Browse, true, false)];
-            }
+        let View::Queue(q) = node else {
+            // i18n: verb: opens the download folder
+            return vec![I("Browse", Cmd::Browse, true, false)];
         };
-        let running = queue.is_some_and(|q| self.queues[q].running);
+        let running = self.queues[q].running;
         vec![
-            match queue {
-                Some(q) => I("Start now", Cmd::StartQueue(q), !running, false),
-                None => off("Start now"),
-            },
-            match queue {
-                // i18n: verb: stops the queue
-                Some(q) => I("Stop", Cmd::StopQueue(q), running, false),
-                // i18n: verb: stops the queue
-                None => off("Stop"),
-            },
+            I("Start now", Cmd::StartQueue(q), !running, false),
+            // i18n: verb: stops the queue
+            I("Stop", Cmd::StopQueue(q), running, false),
             Sep,
-            match queue {
-                Some(q) => I("Edit queue", Cmd::EditQueue(q), true, false),
-                None => off("Edit queue"),
-            },
-            match queue {
-                // i18n: command: opens this queue's schedule (when it starts and stops)
-                Some(q) => I("Schedule", Cmd::ScheduleQueue(q), true, false),
-                // i18n: command: opens this queue's schedule (when it starts and stops)
-                None => off("Schedule"),
-            },
+            I("Edit queue", Cmd::EditQueue(q), true, false),
+            // i18n: command: opens this queue's schedule (when it starts and stops)
+            I("Schedule", Cmd::ScheduleQueue(q), true, false),
         ]
     }
 
     // ---- painting --------------------------------------------------------------------------
 
-    /// The Categories tree: each row, the view it selects (None: just toggles) and its branch.
-    fn tree_rows(&self) -> Vec<(TreeRow<'static>, Option<View>, Branch)> {
+    /// The Categories tree: each row and the view it selects.
+    fn tree_rows(&self) -> Vec<(TreeRow<'static>, View)> {
         let cur = self.view;
-        let row = |level, label: &'static str, expander, icon, badge, view: Option<View>| TreeRow {
-            level,
-            label: label.into(),
-            expander,
-            selected: view == Some(cur),
-            icon,
-            badge,
-            count: None,
-        };
         let mut rows = Vec::new();
         // Silk icons: folder, folder + green arrow, folder + tick, page stacks.
-        let mut node = |label, icon, badge, view: View| {
-            rows.push((
-                row(0, label, None, icon, badge, Some(view)),
-                Some(view),
-                Branch::Leaf,
-            ));
+        let mut node = |label: &str, icon, badge, view: View| {
+            let row = TreeRow {
+                label: label.to_owned().into(),
+                selected: view == cur,
+                icon,
+                badge,
+                count: None,
+            };
+            rows.push((row, view));
         };
         node(
             "All Downloads",
@@ -9988,48 +9931,18 @@ impl App {
             Some("tick"),
             View::Finished,
         );
-        let stack = IconKey::Silk("page_white_stack");
-        rows.push((
-            row(
-                0,
-                // i18n: plural noun: the download queues
-                "Queues",
-                Some(self.queues_open),
-                IconKey::Themed("cat-queues", "folder"),
-                Some("page_white_stack"),
-                None,
-            ),
-            None,
-            Branch::Queues,
-        ));
-        if self.queues_open {
-            // Every queue, the user's too (IDM lists them all here).
-            for (q, queue) in self.queues.iter().enumerate() {
-                let view = Some(View::Queue(q));
-                rows.push((
-                    TreeRow {
-                        level: 1,
-                        label: queue.name.clone().into(),
-                        expander: None,
-                        selected: view == Some(cur),
-                        icon: stack.clone(),
-                        badge: None,
-                        count: None,
-                    },
-                    view,
-                    Branch::Leaf,
-                ));
-            }
-        }
+        // The one queue, by its name.
+        node(
+            &self.queues[0].name,
+            IconKey::Themed("cat-queues", "folder"),
+            Some("page_white_stack"),
+            View::Queue(0),
+        );
         // Each top node's downloads, as its list would show them (before column filters):
         // the pane is narrow, its children's names fill it already.
-        for (row, view, _) in &mut rows {
-            if row.level == 0
-                && let Some(v) = view
-            {
-                let n = self.items.iter().filter(|i| self.in_view(*v, i)).count();
-                row.count = (n > 0).then_some(n);
-            }
+        for (row, view) in &mut rows {
+            let n = self.items.iter().filter(|i| self.in_view(*view, i)).count();
+            row.count = (n > 0).then_some(n);
         }
         rows
     }
@@ -10130,13 +10043,6 @@ impl App {
         {
             let _ = ui;
             full
-        }
-    }
-
-    fn toggle(&mut self, b: Branch) {
-        match b {
-            Branch::Queues => self.queues_open = !self.queues_open,
-            Branch::Leaf => {}
         }
     }
 
@@ -10441,14 +10347,13 @@ impl App {
             (
                 Icon::StartQueue,
                 "Start Queue",
-                // The button acts on the main queue (the others: its arrow, the menus).
-                self.queues.first().is_some_and(|q| !q.running),
+                !self.queues[0].running,
                 Cmd::StartQueue(0),
             ),
             (
                 Icon::StopQueue,
                 "Stop Queue",
-                self.queues.first().is_some_and(|q| q.running),
+                self.queues[0].running,
                 Cmd::StopQueue(0),
             ),
         ];
@@ -10456,13 +10361,7 @@ impl App {
         let tb_keys = (self.toolbar_keys && free).then_some(self.toolbar_at);
         match chrome::toolbar(ui, o, w, &tb, tb_keys) {
             Some(ToolbarEvent::Click(k)) => chosen = Some((buttons[k].3, None)),
-            Some(ToolbarEvent::Drop(k, at)) => {
-                let kind = match buttons[k].0 {
-                    Icon::AddTorrent => Popup::TorrentDrop,
-                    icon => Popup::QueueDrop(matches!(icon, Icon::StartQueue)),
-                };
-                self.open_popup_asked(kind, at, &ctx);
-            }
+            Some(ToolbarEvent::Drop(_, at)) => self.open_popup_asked(Popup::TorrentDrop, at, &ctx),
             Some(ToolbarEvent::Keys(k)) => {
                 self.give_keys(Pane::Toolbar);
                 self.toolbar_at = k;
@@ -10504,41 +10403,26 @@ impl App {
                 self.dirty = true;
             }
             // The tree's keys while it has them (Tab reaches it, above): Up / Down through the
-            // nodes, Left / Right close and open a branch, Home / End. Not while a menu the
+            // nodes, Home / End. Not while a menu the
             // toolbar's keys just opened is.
             let free = free && self.popup.is_none();
             let mut tree_event = None;
             if free && self.tree_keys {
-                let at = rows
-                    .iter()
-                    .position(|(_, v, _)| *v == Some(self.view))
-                    .unwrap_or(0);
-                let with_view: Vec<usize> =
-                    (0..rows.len()).filter(|k| rows[*k].1.is_some()).collect();
-                let pos = with_view.iter().position(|k| *k == at).unwrap_or(0);
+                let at = rows.iter().position(|(_, v)| *v == self.view).unwrap_or(0);
                 let key = |k| ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, k));
                 let to = if key(egui::Key::ArrowDown) {
-                    with_view.get(pos + 1).copied()
+                    Some((at + 1).min(rows.len() - 1))
                 } else if key(egui::Key::ArrowUp) {
-                    pos.checked_sub(1).and_then(|p| with_view.get(p).copied())
+                    Some(at.saturating_sub(1))
                 } else if key(egui::Key::Home) {
-                    with_view.first().copied()
+                    Some(0)
                 } else if key(egui::Key::End) {
-                    with_view.last().copied()
+                    Some(rows.len() - 1)
                 } else {
                     None
                 };
                 if let Some(k) = to {
                     tree_event = Some(TreeEvent::Select(k));
-                }
-                let open = rows[at].0.expander;
-                let (left, right) = if winui::rtl() {
-                    (egui::Key::ArrowRight, egui::Key::ArrowLeft)
-                } else {
-                    (egui::Key::ArrowLeft, egui::Key::ArrowRight)
-                };
-                if (open == Some(true) && key(left)) || (open == Some(false) && key(right)) {
-                    tree_event = Some(TreeEvent::Toggle(at));
                 }
             }
             if let Some(ev) = chrome::categories(
@@ -10561,22 +10445,13 @@ impl App {
                         self.give_keys(Pane::List);
                     }
                     TreeEvent::Keys(k) => {
-                        if let Some(v) = k.and_then(|k| rows[k].1) {
-                            self.view = v;
+                        if let Some(k) = k {
+                            self.view = rows[k].1;
                         }
                     }
-                    TreeEvent::Select(k) => match rows[k].1 {
-                        Some(v) => self.view = v,
-                        None => self.toggle(rows[k].2),
-                    },
-                    TreeEvent::Toggle(k) => self.toggle(rows[k].2),
+                    TreeEvent::Select(k) => self.view = rows[k].1,
                     TreeEvent::Context(k, at) => {
-                        // Leaves and nodes with a view; "Queues" (a branch without one) has
-                        // the queue menu, all greyed.
-                        let node = rows[k].1;
-                        if node.is_some() || rows[k].2 == Branch::Queues {
-                            self.open_popup_asked(Popup::Node(node), at, &ctx);
-                        }
+                        self.open_popup_asked(Popup::Node(rows[k].1), at, &ctx);
                     }
                 }
             }
@@ -11252,13 +11127,9 @@ impl App {
             self.a11y_lang = lang;
         }
         let s = &mut self.settings;
-        let pane = (
-            self.show_categories,
-            [false, false, false, self.queues_open],
-            Some(self.view),
-        );
-        if (s.show_categories, s.branches, s.view) != pane {
-            (s.show_categories, s.branches, s.view) = pane;
+        let pane = (self.show_categories, Some(self.view));
+        if (s.show_categories, s.view) != pane {
+            (s.show_categories, s.view) = pane;
             self.dirty = true;
         }
         // Not a test instance's off-screen window, nor one zoomed for screenshots (MDM_ZOOM).
@@ -15102,17 +14973,9 @@ mod access_key_tests {
             context: "menubar",
             labels: crate::chrome::bar_titles(),
         }];
-        let views = vec![
-            None,
-            Some(View::All),
-            Some(View::Unfinished),
-            Some(View::Finished),
-            Some(View::Queue(0)),
-        ];
+        let views = vec![View::All, View::Unfinished, View::Finished, View::Queue(0)];
         let mut popups = vec![
             Popup::Columns,
-            Popup::QueueDrop(true),
-            Popup::QueueDrop(false),
             Popup::TorrentDrop,
             Popup::DropTarget,
             Popup::Item(None),

@@ -58,10 +58,8 @@ pub struct Settings {
     /// interface size: the system's own logical pixels), and maximized.
     pub window: Option<[i32; 4]>,
     pub window_maximized: bool,
-    /// The Categories pane shown, its branches open (All, Unfinished, Finished, Queues),
-    /// and the node last shown.
+    /// The Categories pane shown, and the node last shown.
     pub show_categories: bool,
-    pub branches: [bool; 4],
     /// A view this version doesn't know (a category's, from before) reads as none.
     #[serde(deserialize_with = "known_view")]
     pub view: Option<crate::app::View>,
@@ -403,7 +401,6 @@ impl Default for Settings {
             window: None,
             window_maximized: false,
             show_categories: true,
-            branches: [true, false, false, false],
             view: None,
             dark_mode_support: true,
             always_dark: false,

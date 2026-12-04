@@ -2492,8 +2492,7 @@
 	Queue processing started	Queue processing started
 #. text in the Options window
 	Queue processing stopped/finished	Queue processing stopped/finished
-#. item in the Categories tree in the main window; text in the Scheduler window
-#. plural noun: the download queues
+#. text in the Scheduler window
 	Queues	Queues
 #. text in the Download video window
 #. choice in Download video's Part: cut where the video has a keyframe, the streams copied as they are (fast; it may start a little before From)
@@ -2971,9 +2970,6 @@
 #. text in a download's progress window
 	Start positions and download progress by connections	Start positions and download progress by connections
 #. message or event log entry in the main window
-#. {queue} = a queue name such as "Main queue" (keep the braces as they are)
-	Start {queue}	Start {queue}
-#. message or event log entry in the main window
 #. event log entry, past tense: the download started (just now)
 	Started	Started
 #. text in the Options window
@@ -3027,9 +3023,6 @@
 #. checkbox in the Add torrent window
 #. Torrent settings: stop listening when nothing needs the torrent engine
 	Stop the torrent engine when no torrent is running	Stop the torrent engine when no torrent is running
-#. message or event log entry in the main window
-#. {queue} = a queue name such as "Main queue" (keep the braces as they are)
-	Stop {queue}	Stop {queue}
 #. value in a column's filter list in the download list; text in the download list (sizes, speeds, status)
 #. a download's status (state it is in, not a command)
 #. a download's status (state it is in, not a command): stopped by the user

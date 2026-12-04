@@ -211,7 +211,6 @@ pub fn derive(s: &Seeds) -> Palette {
         dark,
         focus_line_straight: false,
         access_keys_always: false,
-        tree_chevrons: dark,
         segments,
         window: bg,
         text,
@@ -347,8 +346,6 @@ pub fn derive(s: &Seeds) -> Palette {
         icon_disabled: disabled,
         icon_disabled_end: disabled,
         tree: surface,
-        tree_expander: text,
-        tree_lines: toward(surface, 0.35),
         tree_frame: toward(bg, 0.16),
         status_value: text,
         connections: Color32::TRANSPARENT,
@@ -418,12 +415,7 @@ pub fn strengthen(p: &mut Palette) {
         *c = edge;
     }
     // Grid lines and dividers clearly seen, quieter than the edges.
-    for c in [
-        &mut p.grid,
-        &mut p.list_grid,
-        &mut p.table_line,
-        &mut p.tree_lines,
-    ] {
+    for c in [&mut p.grid, &mut p.list_grid, &mut p.table_line] {
         *c = mix(p.window, p.text, 0.45);
     }
     p.focus_ring = p.accent;

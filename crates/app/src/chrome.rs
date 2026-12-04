@@ -14,9 +14,6 @@ use crate::winui::{self, text_font, text_width_font};
 /// Height of our menu bar band incl. its #f0f0f0 bottom line (IDM: non-client y −20…−1).
 pub const MENU_H: f32 = 20.0;
 
-const fn rgb(r: u8, g: u8, b: u8) -> Color32 {
-    Color32::from_rgb(r, g, b)
-}
 use crate::theme::themed;
 // The active theme's colours (crate::palette, #45).
 themed! {
@@ -47,9 +44,6 @@ themed! {
     TB_ARROW => toolbar_arrow;
     CAT_FRAME => tree_frame;
     TREE_BG => tree;
-    TREE_LINES => tree_lines;
-    /// The tree's chevrons (dark look).
-    TREE_EXPANDER => tree_expander;
 }
 
 use crate::winui::{fill, px};
@@ -2174,8 +2168,7 @@ pub fn toolbar(
     p.rect_filled(band, 0.0, WINDOW_BG());
     let mut x = o.x;
     let mut event = None;
-    let is_dropdown =
-        |icon: &Icon| matches!(icon, Icon::StartQueue | Icon::StopQueue | Icon::AddTorrent);
+    let is_dropdown = |icon: &Icon| matches!(icon, Icon::AddTorrent);
     // A toolbar wider than the window (long translations): the longest labels give way first,
     // cut with "..." and whole on hover, so every button stays on screen.
     let natural: Vec<(f32, f32)> = all
@@ -2479,10 +2472,7 @@ mod label_cap_tests {
 
 #[derive(Clone)]
 pub struct TreeRow<'a> {
-    pub level: usize,
     pub label: std::borrow::Cow<'a, str>,
-    /// None: leaf; Some(open): has an expander.
-    pub expander: Option<bool>,
     pub selected: bool,
     pub icon: IconKey,
     /// A small Silk icon overlaid at the icon's bottom-right (Finished ✓, queue stacks).
@@ -2498,7 +2488,6 @@ fn count_text(n: usize) -> String {
 
 pub enum TreeEvent {
     Select(usize),
-    Toggle(usize),
     Close,
     /// Right-click: the row whose menu opens (the selection does not move) and where.
     Context(usize, Pos2),
@@ -2598,7 +2587,7 @@ pub fn categories(
     let content_w = rows
         .iter()
         .map(|r| {
-            let text_x = if r.level == 0 { 51.0 } else { 70.0 };
+            let text_x = 33.0;
             let count = r.count.map_or(0.0, |n| {
                 5.0 + text_width_font(&p, winui::tahoma(), &count_text(n))
             });
@@ -2687,56 +2676,14 @@ pub fn categories(
     // Where the selected row is, for its menu from the keyboard (Shift+F10, the Menu key).
     let mut selected_at: Option<(usize, Pos2)> = None;
 
-    // Connector dots (#6d6d6d, every other pixel), painted first; expander boxes cover them.
-    let roots: Vec<usize> = (0..rows.len()).filter(|&k| rows[k].level == 0).collect();
-    if let (Some(&first), Some(&last)) = (roots.first(), roots.last()) {
-        let mut y = row_top(first);
-        while y <= row_top(last) + 8.0 {
-            if (y - tree.top()) as i32 % 2 == 0 {
-                winui::px_l(&tp, o.x + 19.0, y, TREE_LINES());
-            }
-            y += 1.0;
-        }
-        for &k in &roots {
-            let mut x = o.x + 19.0;
-            while x <= o.x + 29.0 {
-                winui::px_l(&tp, x, row_top(k) + 8.0, TREE_LINES());
-                x += 2.0;
-            }
-        }
-    }
-    for (k, r) in rows.iter().enumerate() {
-        if r.level == 1 {
-            let mut x = o.x + 38.0;
-            while x <= o.x + 48.0 {
-                winui::px_l(&tp, x, row_top(k) + 8.0, TREE_LINES());
-                x += 2.0;
-            }
-            let is_last = rows.get(k + 1).is_none_or(|n| n.level == 0);
-            let start = row_top(k);
-            let end = if is_last {
-                row_top(k) + 8.0
-            } else {
-                row_top(k) + 15.0
-            };
-            let mut y = start;
-            while y <= end {
-                if (y - tree.top()) as i32 % 2 == 0 {
-                    winui::px_l(&tp, o.x + 38.0, y, TREE_LINES());
-                }
-                y += 1.0;
-            }
-        }
-    }
-
     for (k, r) in rows.iter().enumerate() {
         let top = row_top(k);
         // Rows outside the viewport (icons are not clipped by `tp`).
         if top < area.top() || top >= area.bottom() {
             continue;
         }
-        let icon_x = o.x + if r.level == 0 { 30.0 } else { 49.0 };
-        let text_x = o.x + if r.level == 0 { 51.0 } else { 70.0 };
+        let icon_x = o.x + 12.0;
+        let text_x = o.x + 33.0;
         let ext = text_width_font(&p, winui::tahoma(), crate::i18n::t(&r.label));
         if r.selected {
             // The inactive selection grey behind the label, in both modes (#f0f0f0 on the white
@@ -2749,15 +2696,6 @@ pub fn categories(
                 top + 15.0,
                 winui::SELECTED_INACTIVE(),
             );
-        }
-        if let Some(open) = r.expander {
-            if crate::theme::colors().tree_chevrons {
-                winui::fill_l(&tp, o.x + 11.0, top, o.x + 26.0, top + 15.0, TREE_BG());
-                chevron(&tp, o.x, top, open, r.selected);
-            } else {
-                // Classic box; nothing opaque around it, so connectors run up to it.
-                expander_box(&tp, o.x, top, open);
-            }
         }
         // Icons placed, not mirrored.
         icons.paint_in(ui, &tp, r.icon.clone(), pos2(icon_x, top));
@@ -2820,26 +2758,13 @@ pub fn categories(
                 None => crate::i18n::t(&r.label).to_owned(),
             };
             winui::expose(&resp, egui::Role::TreeItem, &name, true, None);
-            let (expand, collapse, menu) = ui.input(|i| {
-                (
-                    i.has_accesskit_action_request(resp.id, Action::Expand),
-                    i.has_accesskit_action_request(resp.id, Action::Collapse),
-                    i.has_accesskit_action_request(resp.id, Action::ShowContextMenu),
-                )
-            });
-            let (level, selected, open) = (r.level, r.selected, r.expander);
+            let menu =
+                ui.input(|i| i.has_accesskit_action_request(resp.id, Action::ShowContextMenu));
+            let selected = r.selected;
             ui.ctx().accesskit_node_builder(resp.id, |n| {
                 n.set_selected(selected);
-                n.set_level(level + 1);
+                n.set_level(1);
                 n.add_action(Action::ShowContextMenu);
-                if let Some(open) = open {
-                    n.set_expanded(open);
-                    n.add_action(if open {
-                        Action::Collapse
-                    } else {
-                        Action::Expand
-                    });
-                }
             });
             let under = resp.rect.left_bottom() + vec2(24.0, 0.0);
             if r.selected {
@@ -2849,30 +2774,16 @@ pub fn categories(
             if winui::focus_target(ui.ctx(), resp.id) {
                 event = Some(TreeEvent::Keys(Some(k)));
             }
-            if (expand && r.expander == Some(false)) || (collapse && r.expander == Some(true)) {
-                event = Some(TreeEvent::Toggle(k));
-            }
             if menu {
                 event = Some(TreeEvent::Context(k, under));
             }
             // An assistive action moves no pointer: the frame showing its result is asked for.
-            if expand || collapse || menu {
+            if menu {
                 ui.ctx().request_repaint();
             }
         }
         if resp.clicked() {
-            let on_expander = resp.interact_pointer_pos().is_some_and(|q| {
-                let x = winui::mx(q.x);
-                x >= o.x + 11.0 && x <= o.x + 26.0
-            });
-            event = Some(if on_expander && r.expander.is_some() {
-                TreeEvent::Toggle(k)
-            } else {
-                TreeEvent::Select(k)
-            });
-        }
-        if resp.double_clicked() && r.expander.is_some() {
-            event = Some(TreeEvent::Toggle(k));
+            event = Some(TreeEvent::Select(k));
         }
         if resp.secondary_clicked()
             && let Some(at) = resp.interact_pointer_pos()
@@ -2940,145 +2851,6 @@ pub fn categories(
     ui.ctx()
         .data_mut(|d| d.insert_temp(scroll_id, (vpos, hpos)));
     event
-}
-
-/// Light mode's classic 9×9 +/- box at x 15..23, y top+4..top+12 (light-main.md grids).
-fn expander_box(p: &egui::Painter, ox: f32, top: f32, open: bool) {
-    const MINUS: [[u32; 9]; 9] = [
-        [
-            0xbabbbc, 0x919191, 0x919191, 0x919191, 0x919191, 0x919191, 0x919191, 0x919191,
-            0xbabbbc,
-        ],
-        [
-            0x919191, 0xfafbfb, 0xfafbfb, 0xfafbfb, 0xfafbfb, 0xfafbfb, 0xfafbfb, 0xfafbfb,
-            0x919191,
-        ],
-        [
-            0x919191, 0xfafbfb, 0xfafbfb, 0xfafbfb, 0xfafbfb, 0xfafbfb, 0xfafbfb, 0xfafbfb,
-            0x919191,
-        ],
-        [
-            0x919191, 0xfafbfb, 0xfafbfb, 0xfafbfb, 0xfafbfb, 0xfafbfb, 0xfafbfb, 0xfafbfb,
-            0x919191,
-        ],
-        [
-            0x919191, 0xededec, 0x4b63a7, 0x4b63a7, 0x4b63a7, 0x4b63a7, 0x4b63a7, 0xededec,
-            0x919191,
-        ],
-        [
-            0x919191, 0xededec, 0xededec, 0xededec, 0xededec, 0xededec, 0xededec, 0xededec,
-            0x919191,
-        ],
-        [
-            0x919191, 0xe3e3e3, 0xe3e3e3, 0xe3e3e3, 0xe3e3e3, 0xe3e3e3, 0xe3e3e3, 0xe3e3e3,
-            0x919191,
-        ],
-        [
-            0x919191, 0xe3e3e3, 0xe3e3e3, 0xe3e3e3, 0xe3e3e3, 0xe3e3e3, 0xe3e3e3, 0xe3e3e3,
-            0x919191,
-        ],
-        [
-            0xbabbbc, 0x919191, 0x919191, 0x919191, 0x919191, 0x919191, 0x919191, 0x919191,
-            0xbabbbc,
-        ],
-    ];
-    const PLUS: [[u32; 9]; 9] = [
-        [
-            0xbabbbc, 0x919191, 0x919191, 0x919191, 0x919191, 0x919191, 0x919191, 0x919191,
-            0xbabbbc,
-        ],
-        [
-            0x919191, 0xfcfcfc, 0xfcfcfc, 0xfcfcfc, 0xfcfcfc, 0xfcfcfc, 0xfcfcfc, 0xfcfcfc,
-            0x919191,
-        ],
-        [
-            0x919191, 0xfcfcfc, 0xfcfcfc, 0xfcfcfc, 0x294272, 0xfcfcfc, 0xfcfcfc, 0xfcfcfc,
-            0x919191,
-        ],
-        [
-            0x919191, 0xfafbfb, 0xfafbfb, 0xfafbfb, 0x294272, 0xfafbfb, 0xfafbfb, 0xfafbfb,
-            0x919191,
-        ],
-        [
-            0x919191, 0xfafbfb, 0x4b63a7, 0x4b63a7, 0x4b63a7, 0x4b63a7, 0x4b63a7, 0xfafbfb,
-            0x919191,
-        ],
-        [
-            0x919191, 0xededec, 0xededec, 0xededec, 0x294272, 0xededec, 0xededec, 0xededec,
-            0x919191,
-        ],
-        [
-            0x919191, 0xe3e3e3, 0xe3e3e3, 0xe3e3e3, 0x294272, 0xe3e3e3, 0xe3e3e3, 0xe3e3e3,
-            0x919191,
-        ],
-        [
-            0x919191, 0xe3e3e3, 0xe3e3e3, 0xe3e3e3, 0xe3e3e3, 0xe3e3e3, 0xe3e3e3, 0xe3e3e3,
-            0x919191,
-        ],
-        [
-            0xbabbbc, 0x919191, 0x919191, 0x919191, 0x919191, 0x919191, 0x919191, 0x919191,
-            0xbabbbc,
-        ],
-    ];
-    let grid = if open { &MINUS } else { &PLUS };
-    for (dy, row) in grid.iter().enumerate() {
-        for (dx, v) in row.iter().enumerate() {
-            let c = rgb((v >> 16) as u8, (v >> 8) as u8, *v as u8);
-            winui::px_l(p, ox + 15.0 + dx as f32, top + 4.0 + dy as f32, c);
-        }
-    }
-}
-
-/// Explorer dark-theme chevrons, pixel for pixel (spec "Expander chevrons").
-fn chevron(p: &egui::Painter, ox: f32, top: f32, open: bool, bright: bool) {
-    const COLLAPSED: [[u8; 6]; 9] = [
-        [0xc9, 0x95, 0x23, 0x20, 0x20, 0x20],
-        [0x8d, 0xd9, 0x97, 0x23, 0x20, 0x20],
-        [0x21, 0x8d, 0xd9, 0x97, 0x23, 0x20],
-        [0x20, 0x21, 0x8d, 0xd9, 0x97, 0x22],
-        [0x20, 0x20, 0x22, 0xbb, 0xd9, 0x4a],
-        [0x20, 0x21, 0x8d, 0xd9, 0x8d, 0x21],
-        [0x21, 0x8d, 0xd9, 0x8d, 0x21, 0x20],
-        [0x8d, 0xd9, 0x8d, 0x21, 0x20, 0x20],
-        [0xc9, 0x8d, 0x21, 0x20, 0x20, 0x20],
-    ];
-    const EXPANDED: [[u8; 9]; 6] = [
-        [0xec, 0xad, 0x23, 0x20, 0x20, 0x20, 0x21, 0xa3, 0xec],
-        [0xa3, 0xff, 0xb0, 0x23, 0x20, 0x21, 0xa4, 0xff, 0xa3],
-        [0x21, 0xa4, 0xff, 0xa8, 0x22, 0xa4, 0xff, 0xa4, 0x21],
-        [0x20, 0x21, 0xa4, 0xff, 0xdb, 0xff, 0xa4, 0x21, 0x20],
-        [0x20, 0x20, 0x21, 0xa4, 0xff, 0xa4, 0x21, 0x20, 0x20],
-        [0x20, 0x20, 0x20, 0x21, 0x53, 0x21, 0x20, 0x20, 0x20],
-    ];
-    let _ = bright;
-    // Measured over the dark tree (#20) in white: coverage, so the theme's tree and ink show.
-    let (bg, ink) = (TREE_BG(), TREE_EXPANDER());
-    let grey = |v: u8| {
-        let a = (v as f32 - 32.0) / 223.0;
-        let mix = |b: u8, i: u8| (b as f32 + (i as f32 - b as f32) * a).round() as u8;
-        rgb(
-            mix(bg.r(), ink.r()),
-            mix(bg.g(), ink.g()),
-            mix(bg.b(), ink.b()),
-        )
-    };
-    if open {
-        for (dy, row) in EXPANDED.iter().enumerate() {
-            for (dx, v) in row.iter().enumerate() {
-                if *v != 0x20 {
-                    winui::px_l(p, ox + 14.0 + dx as f32, top + 5.0 + dy as f32, grey(*v));
-                }
-            }
-        }
-    } else {
-        for (dy, row) in COLLAPSED.iter().enumerate() {
-            for (dx, v) in row.iter().enumerate() {
-                if *v != 0x20 {
-                    winui::px_l(p, ox + 16.0 + dx as f32, top + 4.0 + dy as f32, grey(*v));
-                }
-            }
-        }
-    }
 }
 
 #[cfg(test)]
@@ -3960,11 +3732,11 @@ mod tests {
         use egui::{Key, Modifiers};
         let ctx = a11y_ctx();
         // Labels from variables: the catalog's extractor takes literal ones as texts to translate.
-        let (add, resume, queue) = ("Add URL", "Resume", "Start Queue");
+        let (add, resume, torrent) = ("Add URL", "Resume", "Add Torrent");
         let buttons = [
             (Icon::AddUrl, add, true),
             (Icon::Resume, resume, false),
-            (Icon::StartQueue, queue, true),
+            (Icon::AddTorrent, torrent, true),
         ];
         let pass = |keys: Option<usize>, events: Vec<egui::Event>| {
             let mut ev = None;
@@ -4014,7 +3786,7 @@ mod tests {
             [
                 ("Add URL".to_owned(), true, false),
                 ("Resume".to_owned(), true, true),
-                ("Start Queue".to_owned(), true, false),
+                ("Add Torrent".to_owned(), true, false),
             ]
         );
         // Without the keys, the window says nothing of the toolbar.
@@ -4082,19 +3854,17 @@ mod tests {
         use super::{IconKey, ShellIcons, TreeEvent, TreeRow};
         use egui::accesskit::{Action, Role};
         let ctx = a11y_ctx();
-        let row = |label: &'static str, level, selected| TreeRow {
-            level,
+        let row = |label: &'static str, selected| TreeRow {
             label: label.into(),
-            expander: (level == 0).then_some(true),
             selected,
             icon: IconKey::Silk("folder"),
             badge: None,
             count: None,
         };
         let rows = [
-            row("All", 0, false),
-            row("Music", 1, true),
-            row("Video", 1, false),
+            row("All", false),
+            row("Unfinished", true),
+            row("Finished", false),
         ];
         let mut icons = ShellIcons;
         let mut pass = |keys: bool, events: Vec<egui::Event>| {
@@ -4122,12 +3892,12 @@ mod tests {
         // With the keys: the chosen node is said.
         assert_eq!(
             said(&pass(true, vec![]).1),
-            (Role::TreeItem, "Music".to_owned())
+            (Role::TreeItem, "Unfinished".to_owned())
         );
         // A screen reader's focus on a node, or on the tree.
-        let video = egui::Id::unique(("tree-row", 2usize)).accesskit_id();
+        let finished = egui::Id::unique(("tree-row", 2usize)).accesskit_id();
         assert!(matches!(
-            pass(false, vec![ask(video, Action::Focus)]).0,
+            pass(false, vec![ask(finished, Action::Focus)]).0,
             Some(TreeEvent::Keys(Some(2)))
         ));
         let tree = egui::Id::unique("tree-blank").accesskit_id();
