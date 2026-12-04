@@ -72,20 +72,6 @@ impl OwnRequest {
     }
 }
 
-/// A download's part in the aria2 RPC (#2171): [`Item::aria2`].
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Aria2Tag {
-    /// Its GID, when an aria2 program's add gave it one (else it is made from its id,
-    /// `mdm_ipc::aria2::gid_of`).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub gid: Option<String>,
-    /// `aria2.removeDownloadResult` / `purgeDownloadResult` cleared it from aria2's view while
-    /// it was finished or failed; shown again once it runs again.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub hidden: bool,
-}
-
 /// One row of the download list. The persisted part is everything but `live`.
 #[derive(Serialize, Deserialize)]
 pub struct Item {
@@ -162,10 +148,6 @@ pub struct Item {
     /// download completes, taken by the window, which says so. Memory only.
     #[serde(skip)]
     pub not_replaced: Option<PathBuf>,
-    /// The Link grabber package it came in (#37): its archives are extracted together once
-    /// every volume is there.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub package: Option<PackageTag>,
     /// The downloads it was added with (a playlist, a batch, Link grabber's links, #766): the
     /// first one's id. They show one summary once all are done, not a Download complete window
     /// each; cleared once it was summed up. None for a download added alone.
@@ -229,11 +211,6 @@ pub struct Item {
     /// resume after a restart asks the same way.
     #[serde(default, skip_serializing_if = "OwnRequest::is_empty")]
     pub own: OwnRequest,
-    /// Added by a program that speaks aria2's RPC (#2171, aria2.rs), or shown to one: the GID
-    /// it was given, and whether its result was cleared from aria2's view (MDM's list keeps it).
-    /// Saved with the list, so a program asks for the same GID after a restart.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub aria2: Option<Aria2Tag>,
     #[serde(skip)]
     pub live: Option<Live>,
     /// The session's temporary view while a torrent is being checked; never saved.
@@ -323,21 +300,6 @@ fn add_written(list: &mut Vec<PathBuf>, more: Vec<PathBuf>) {
             list.push(p);
         }
     }
-}
-
-/// A Link grabber package, as each of its downloads keeps it (#37).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PackageTag {
-    /// The same for every download of the package.
-    pub id: u64,
-    pub name: String,
-    /// Extract its archives when they are all downloaded.
-    pub extract: bool,
-    /// Then move them to the Recycle Bin (the Trash).
-    pub delete_after: bool,
-    /// The archives' password, typed in Link grabber: memory only, never written to disk.
-    #[serde(skip)]
-    pub password: Option<String>,
 }
 
 /// What runs a download: the engine (a file), yt-dlp (a video from a page), gallery-dl (an
@@ -1097,7 +1059,6 @@ impl Item {
             number_at_start: false,
             replace_file: None,
             not_replaced: None,
-            package: None,
             group: None,
             server: None,
             rename_on_complete: None,
@@ -1111,7 +1072,6 @@ impl Item {
             private_window: false,
             file_url: None,
             own: OwnRequest::default(),
-            aria2: None,
             live: None,
             torrent_check: None,
             snap: None,

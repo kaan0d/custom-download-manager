@@ -4325,12 +4325,8 @@ fn edit_light_with(
     resp
 }
 
-/// A light password box: dots, and no Cut or Copy in its menu.
-pub fn password_light(ui: &mut Ui, rc: Rect, value: &mut String, enabled: bool) -> Response {
-    password_light_on(ui, rc, value, enabled, LIGHT_BG())
-}
-
-/// [`password_light`] on a surface `parent` (shown inside it while disabled).
+/// A light password box (dots, and no Cut or Copy in its menu) on a surface `parent` (shown
+/// inside it while disabled).
 pub fn password_light_on(
     ui: &mut Ui,
     rc: Rect,

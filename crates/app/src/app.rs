@@ -598,8 +598,6 @@ enum Cmd {
     RefreshAddress,
     /// Right-click → Verify checksum… (beyond IDM).
     VerifyChecksum,
-    /// Right-click → Extract (beyond IDM, #37): a finished archive, into its folder.
-    Extract,
     /// Right-click → Test archive (#1661): read a finished ZIP, 7z or RAR back and check it.
     TestArchive,
     /// Downloads → Find (Ctrl-F) / Find Next (F3).
@@ -1154,9 +1152,6 @@ enum Popup {
 
 // The main window in a phone's layout (Android).
 
-// The aria2 RPC's questions (#2171), answered from the list.
-#[path = "aria2.rs"]
-pub(crate) mod aria2;
 
 /// Hidden to the tray, the window's memory is given back 2 s after it hid (its last frames done),
 /// again 2 minutes after it hid (the clock's ticks page some back in, about 5 MB in the first
@@ -1503,8 +1498,6 @@ pub struct App {
     drops: crate::droptarget::Drops,
     /// When `follow_assistive_technology` last asked (#131).
     assistive_checked: Option<Instant>,
-    /// Archives extracted when their download completes (#37).
-    extracts: crate::extractq::Extracts,
     /// Archives tested when their download completes, before it counts as done (#1661).
     tests: crate::archtest::Tests,
     /// The tests MDM's closing stopped were queued again (at the first frame).
@@ -1580,10 +1573,6 @@ pub struct App {
     pub remote: Option<mdm_remote::Remote>,
     /// Torrents a paired device sent, their files being looked up (`remote::poll_torrents`).
     pub remote_torrents: Vec<crate::remote::Lookup>,
-    /// The aria2-compatible RPC server (#2171): aria2's programs hand downloads to MDM.
-    pub aria2_server: Option<mdm_aria2::Server>,
-    /// What MDM keeps for them besides the list (aria2.rs).
-    aria2: aria2::Rpc,
     /// Send to device (#2141): the sends going on; the downloads handed over as files once they
     /// finish here (download, the paired MDM's id); what to say about those that ended.
     send_jobs: Vec<mdm_remote::Job>,
@@ -1691,8 +1680,6 @@ pub struct App {
     duplicate_cleared: bool,
     downloads: PathBuf,
     dirty: bool,
-    /// `secrets::Vault::confirmed` when last seen.
-    secrets_confirmed: u64,
     last_save: Instant,
     /// Writes the list off the window's thread.
     saver: store::Saver,
@@ -2209,11 +2196,8 @@ impl App {
         // Browser integration: a registration that leads nowhere is repaired (#818); Linux and
         // macOS, which have no installer step, register with each browser here too.
         crate::extension::repair_at_start();
-        // The remote control (#141): off unless Options → Remote turned it on. It sets a test
-        // copy to listen on 127.0.0.1 only, before the aria2 RPC listens.
-        let remote = crate::remote::start(&rt, sink.clone(), &settings);
-        // The aria2 RPC (#2171): off unless Options → Remote → aria2 RPC... turned it on.
-        let aria2_server = aria2::start(&rt, sink, &settings);
+        // The remote control (#141): off unless Options → Remote turned it on.
+        let remote = crate::remote::start(&rt, sink, &settings);
         // Started with the session where a window can't be hidden (Wayland, #226): minimized.
         if start == crate::Start::Minimized {
             tracing::info!("started with the session: minimized (a window can't be hidden here)");
@@ -2237,8 +2221,6 @@ impl App {
         // Moves MDM's end cut short (#1739): settled by their files, beside the window.
         app.settle_moves();
         app.remote = remote;
-        app.aria2_server = Some(aria2_server);
-        app.aria2_apply();
         app
     }
 
@@ -2252,7 +2234,6 @@ impl App {
         start: crate::Start,
     ) -> Self {
         let settings = loaded.settings;
-        let extracts = crate::extractq::Extracts::new(settings.hide_auto_7zip_notice);
         // Torrent settings from the start: a command at the first frame (a magnet link Windows
         // started MDM for) may start the session before the clock's first `torrent_tick`.
         let torrent_host = crate::torrents::Host::new(
@@ -2352,7 +2333,6 @@ impl App {
             scheduler: None,
             options: None,
             assistive_checked: None,
-            extracts,
             tests: Default::default(),
             tests_resumed: false,
             refetching: Vec::new(),
@@ -2400,8 +2380,6 @@ impl App {
             torrent_host,
             remote: None,
             remote_torrents: Vec::new(),
-            aria2_server: None,
-            aria2: Default::default(),
             send_jobs: Vec::new(),
             send_after: Vec::new(),
             send_notes: Vec::new(),
@@ -2455,7 +2433,6 @@ impl App {
             duplicate_cleared: false,
             downloads,
             dirty: false,
-            secrets_confirmed: 0,
             last_save: Instant::now(),
             saver: store::Saver::new(),
             theme_checked: None,
@@ -2704,14 +2681,9 @@ impl App {
                 // i18n: a download's status (state it is in, not a command): it failed
                 Status::Error => "Error",
             },
-            // Extracting an archive is still under way, as checking it is.
-            status_icon: if self.extracts.extracting(it.id) {
-                crate::icons::StatusIcon::Checking
-            } else {
-                it.status_icon()
-            },
+            status_icon: it.status_icon(),
             // Its server's checksum didn't match the file kept (#2064).
-            warned: !self.extracts.extracting(it.id) && it.checksum_warning_text(true).is_some(),
+            warned: it.checksum_warning_text(true).is_some(),
             icon: file_icon(&it.file_name),
             queued: queued.contains(&it.id),
             // A progress bar only while the download is in flight: a finished file is whole, and
@@ -2721,12 +2693,7 @@ impl App {
                 it.file_name.clone(),
                 String::new(),
                 it.size.map_or(String::new(), model::size_list),
-                if self.extracts.extracting(it.id) {
-                    // i18n: a download's status: its archive is being extracted (#37)
-                    crate::i18n::t("Extracting...").to_owned()
-                } else {
-                    it.status_text()
-                },
+                it.status_text(),
                 it.time_left(),
                 if receiving {
                     model::rate(it.rate())
@@ -2763,13 +2730,10 @@ impl App {
             ],
             // A short word and a percentage in the cell while checked or joined (#736): the
             // whole words in its tip and for a screen reader.
-            status_whole: (!self.extracts.extracting(it.id))
-                .then(|| {
-                    it.finishing(false)
-                        .or_else(|| it.damaged_text(false))
-                        .or_else(|| it.checksum_warning_text(false))
-                })
-                .flatten(),
+            status_whole: it
+                .finishing(false)
+                .or_else(|| it.damaged_text(false))
+                .or_else(|| it.checksum_warning_text(false)),
             // The limit holding it back (#1191), in the Transfer rate cell's tip.
             rate_tip: receiving
                 .then(|| self.limit_of(it, running))
@@ -3485,9 +3449,6 @@ impl App {
                     self.complete.push(Complete::of(i));
                 }
             }
-            "needs-7zip" => {
-                self.extracts.needs_7zip = Some(crate::extractq::ToolDialog::named("archive.7z"));
-            }
             "group-done" if crate::offscreen() => {
                 let of = |s: Status| -> Vec<u64> {
                     self.items
@@ -3789,15 +3750,14 @@ impl App {
                     self.open_popup(Popup::Item(Some(id)), egui::pos2(360.0, 220.0));
                 }
             }
-            // A finished archive's right-click menu (Extract, #37), for screenshots.
+            // A finished archive's right-click menu (Test archive, #1661), for screenshots.
             "context" => {
                 let archive = self
                     .items
                     .iter()
                     .rev()
                     .find(|i| {
-                        i.status == Status::Complete
-                            && crate::extractq::archive_name(&i.file_name)
+                        crate::archtest::testable(i)
                             && mdm_extract::volume_key(&i.file_name).is_none_or(|v| v.is_first())
                     })
                     .or(self.items.last())
@@ -3819,7 +3779,7 @@ impl App {
                     "archives" => 10,
                     "sounds" => 8,
                     "regional" => 9,
-                    "remote" | "pair" | "sendto" | "aria2" => 11,
+                    "remote" | "pair" | "sendto" => 11,
                     // Downloads → Customize "Download progress" dialog → Edit... (#1041).
                     "progress" => 3,
                     _ => 0,
@@ -3841,10 +3801,6 @@ impl App {
                 // Remote → Send to devices... (#2141).
                 if tab == "sendto" {
                     self.options = self.options.take().map(|o| o.with_send_to());
-                }
-                // Remote → aria2 RPC... (#2171).
-                if tab == "aria2" {
-                    self.options = self.options.take().map(|o| o.with_aria2_window());
                 }
             }
             _ => {}
@@ -4833,7 +4789,6 @@ impl App {
     /// window (#1170).
     fn remove_downloads(&mut self, ids: &[u64], files: bool) {
         let before = self.shown_ids();
-        self.extracts.forget(ids);
         self.tests.forget(ids);
         let doomed = ids
             .iter()
@@ -6259,9 +6214,8 @@ impl App {
     }
 
     /// Apply any confirmed deferred rename (`Item::rename_on_complete`) once download `id`
-    /// completes. Returns `true` when an asynchronous torrent rename is still in flight (or
-    /// queued behind a busy `torrent_host`), so archive auto-extraction waits for the final path.
-    fn apply_deferred_rename(&mut self, id: u64) -> bool {
+    /// completes.
+    fn apply_deferred_rename(&mut self, id: u64) {
         let confirmed = self
             .progress
             .iter_mut()
@@ -6279,20 +6233,19 @@ impl App {
             .find(|i| i.id == id)
             .and_then(|i| i.rename_on_complete.clone())
         else {
-            return false;
+            return;
         };
-        self.start_deferred_rename(id, desired)
+        self.start_deferred_rename(id, desired);
     }
 
     /// The rename's check first, beside the window ([`RenameCheck`]); it goes on when the answer
-    /// comes (`poll_deferred_torrent_renames`). True: under way (its archive is extracted once
-    /// it is renamed).
-    fn start_deferred_rename(&mut self, id: u64, desired: String) -> bool {
+    /// comes (`poll_deferred_torrent_renames`).
+    fn start_deferred_rename(&mut self, id: u64, desired: String) {
         if self.rename_checks.iter().any(|(r, ..)| *r == id) {
-            return true;
+            return;
         }
         let Some(item) = self.items.iter().find(|i| i.id == id) else {
-            return false;
+            return;
         };
         let (item, items) = (
             item.place_copy(),
@@ -6314,18 +6267,17 @@ impl App {
             repaint.request_repaint();
         });
         self.rename_checks.push((id, desired, rx));
-        true
     }
 
-    /// [`Self::start_deferred_rename`] once its check has come: false when it isn't renamed.
-    fn rename_checked(&mut self, id: u64, desired: String, check: RenameCheck) -> bool {
+    /// [`Self::start_deferred_rename`] once its check has come.
+    fn rename_checked(&mut self, id: u64, desired: String, check: RenameCheck) {
         let Some((from, torrent_spec)) = self
             .items
             .iter()
             .find(|i| i.id == id)
             .map(|item| (item.dest.clone(), item.torrent.clone()))
         else {
-            return false;
+            return;
         };
         let RenameCheck {
             disabled,
@@ -6338,7 +6290,7 @@ impl App {
                 item.note(crate::i18n::t(reason_key));
             }
             self.dirty = true;
-            return false;
+            return;
         }
         let Some(spec) = torrent_spec else {
             // A file or a folder of MDM's own: renamed on a thread of its own (#1103), as a disk
@@ -6355,14 +6307,14 @@ impl App {
             });
             self.renaming.push((id, rx));
             self.dirty = true;
-            return true;
+            return;
         };
         let Some((initial_to, hold)) = target else {
             if let Some(item) = self.item(id) {
                 item.rename_on_complete = None;
             }
             self.dirty = true;
-            return false;
+            return;
         };
         let (tx, rx) = std::sync::mpsc::channel();
         let known = self.session_hashes();
@@ -6385,7 +6337,6 @@ impl App {
                 }
                 self.renaming.push((id, rx));
                 self.dirty = true;
-                true
             }
             Err(hold) => {
                 drop(hold);
@@ -6395,7 +6346,6 @@ impl App {
                     self.deferred_torrent_queue.push(id);
                 }
                 self.dirty = true;
-                true
             }
         }
     }
@@ -6447,9 +6397,6 @@ impl App {
                 &[("error", &why)],
             ));
             self.dirty = true;
-        }
-        if notify_ui {
-            self.extracts.finished(id, &self.items, &self.settings);
         }
     }
 
@@ -6555,10 +6502,7 @@ impl App {
                         self.deferred_torrent_queue.push(id);
                     }
                 } else if !self.renaming.iter().any(|(rid, _)| *rid == id) {
-                    let renaming = self.apply_deferred_rename(id);
-                    if !renaming {
-                        self.extracts.finished(id, &self.items, &self.settings);
-                    }
+                    self.apply_deferred_rename(id);
                 }
             }
         }
@@ -6579,9 +6523,8 @@ impl App {
                 }
             });
         for (id, desired, check) in checked {
-            let renaming = check.is_some_and(|c| self.rename_checked(id, desired, c));
-            if !renaming {
-                self.extracts.finished(id, &self.items, &self.settings);
+            if let Some(c) = check {
+                self.rename_checked(id, desired, c);
             }
         }
 
@@ -7634,11 +7577,6 @@ impl App {
     /// is on, whatever the automation API's switch: it may list, add and act, nothing else.
     fn answer(&mut self, cmd: &ipc::Command, ctx: &egui::Context) -> String {
         use ipc::api::{ApiAnswer, ErrorAnswer, ListAnswer, line};
-        // The aria2 RPC (#2171, its own server in this process): whatever the automation
-        // API's switch, while Options → Remote → aria2 RPC... is on.
-        if let Some(ask) = &cmd.aria2 {
-            return self.aria2_answer(ask);
-        }
         // The browser's quality menu (its native host asks): whatever the automation API's
         // switch, and never for a paired device.
         if !cmd.remote
@@ -8005,7 +7943,6 @@ impl App {
                 dir: None,
                 group: None,
                 tell: false,
-                aria2: None,
             });
             return line(&AddAnswer {
                 id: None,
@@ -8396,7 +8333,7 @@ impl App {
         }
     }
 
-    /// The torrents a paired device or an aria2 program sent, whose files are known now: added
+    /// The torrents a paired device sent, whose files are known now: added
     /// with every file (into the download folder); never over files already there.
     fn poll_remote_torrents(&mut self) {
         let mut ready = Vec::new();
@@ -8414,19 +8351,11 @@ impl App {
                 dir,
                 group,
                 tell,
-                aria2,
                 ..
             } = l;
-            // An aria2 program's add (#2171): its GID follows the download, or the failure.
-            let looked = |app: &mut Self, got: Result<Option<u64>, String>| {
-                if let Some(a) = &aria2 {
-                    app.aria2_looked_up(a, got);
-                }
-            };
             let meta = match res {
                 Ok(meta) => meta,
                 Err(e) => {
-                    looked(self, Err(e.clone()));
                     tracing::warn!("remote control: a torrent could not be read: {e}");
                     if tell {
                         self.notice = Some((
@@ -8445,7 +8374,6 @@ impl App {
             };
             if self.torrent_hashes().contains(&meta.info_hash) {
                 tracing::info!("{}: this torrent is in the list already", meta.name);
-                looked(self, Err("this torrent is in MDM's list already".into()));
                 continue;
             }
             let dir = dir.unwrap_or_else(|| self.settings.save_dir(&self.downloads));
@@ -8455,32 +8383,20 @@ impl App {
                     meta.name,
                     dir.display()
                 );
-                looked(self, Err("its files are in the folder already".into()));
                 continue;
             }
-            // aria2's `select-file`: the files it names that the torrent has (all when none).
-            let files = aria2.as_ref().and_then(|a| a.files.clone()).and_then(|f| {
-                let n = meta.files.len();
-                let f: Vec<usize> = f
-                    .into_iter()
-                    .filter(|i| *i < n && !meta.files[*i].padding)
-                    .collect();
-                (!f.is_empty()).then_some(f)
-            });
-            let paused = aria2.as_ref().is_some_and(|a| a.pause);
             let id = self.add_torrent(crate::torrentdlg::TorrentAdd {
                 existing: Vec::new(),
                 meta,
                 dir,
-                files,
-                start_now: queue.is_none() && !paused,
+                files: None,
+                start_now: queue.is_none(),
                 from_magnet,
                 create_subfolder: true,
                 in_order: false,
-                queue: if paused { Some(0) } else { queue },
+                queue,
                 quiet: true,
             });
-            looked(self, Ok(id));
             if let (Some(g), Some(id)) = (group, id)
                 && let Some(i) = self.item(id)
             {
@@ -8572,8 +8488,6 @@ impl App {
         if let Some(r) = &self.remote {
             r.apply(crate::remote::config(&self.settings));
         }
-        // Options → Remote → aria2 RPC... (#2171): the same.
-        self.aria2_apply();
         self.apply_speed_limit();
         self.dirty = true;
     }
@@ -9172,20 +9086,10 @@ impl App {
                     self.properties(id);
                 }
             }
-            Cmd::Extract => {
-                // Every chosen archive (a split one once, from whichever volume).
-                for id in self.targets(target) {
-                    if let Some(i) = self.items.iter().find(|i| i.id == id) {
-                        self.extracts.offer(i, &self.items, &self.settings, true);
-                    }
-                }
-            }
             Cmd::TestArchive => {
                 // Every chosen archive (a split one once), whatever its size (#1661).
                 for id in self.targets(target) {
-                    if !self.extracts.extracting(id) {
-                        self.tests.by_hand(id, &mut self.items);
-                    }
+                    self.tests.by_hand(id, &mut self.items);
                 }
             }
             Cmd::VerifyChecksum => {
@@ -9398,8 +9302,7 @@ impl App {
                             &self.downloads,
                             self.host_limits.learned(),
                         )
-                        .with_remote(self.remote.clone())
-                        .with_aria2(self.aria2_server.clone()),
+                        .with_remote(self.remote.clone()),
                     );
                 } else {
                     dialogs::raise(ctx, dialogs::dialog_viewport("options"));
@@ -9584,26 +9487,13 @@ impl App {
             {
                 self.site_waits.worked(&site);
             }
-            let renaming = self.apply_deferred_rename(*id);
-            if !renaming {
-                // Its archive, when it is to be extracted and its last volume is in (#37).
-                self.extracts.finished(*id, &self.items, &self.settings);
-            }
+            self.apply_deferred_rename(*id);
             // Finished files leave the queue.
             for q in self.queues.iter_mut() {
                 q.items.retain(|x| x != id);
             }
         }
         self.tell_not_replaced(&finished);
-        if self.extracts.poll(&mut self.items, ctx) {
-            self.dirty = true;
-        }
-        // A password opened an archive (the package's, a saved one, or one typed with "Remember
-        // it"): first in Options → Archives' list.
-        for pw in self.extracts.take_vault() {
-            self.settings.remember_archive_password(&pw);
-            self.dirty = true;
-        }
         self.tick_queues();
         // A resting site's downloads start again when its rest is over, window shown or not.
         if let Some(end) = self.site_waits.next_end(now) {
@@ -9654,16 +9544,6 @@ impl App {
             if self.last_save.elapsed() > Duration::from_secs(30) {
                 self.dirty = true;
             }
-        }
-        // The keychain took a secret (#44): saved again, with its reference in its place.
-        let vault = crate::secrets::vault();
-        if vault.pending() {
-            ctx.request_repaint_after(Duration::from_millis(250));
-        }
-        let confirmed = vault.confirmed();
-        if confirmed != self.secrets_confirmed {
-            self.secrets_confirmed = confirmed;
-            self.dirty = true;
         }
         if self.dirty && self.last_save.elapsed() > Duration::from_secs(1) {
             let _ = self.save_now();
@@ -10825,16 +10705,9 @@ impl App {
         // Several selected: enabled when one of them can go; the others are said to stay (#333).
         let movable = chosen.iter().any(|i| can_move(i));
         let redo = it.is_some_and(|i| self.can_redownload(i.id));
-        let extractable = chosen.iter().any(|i| {
-            i.status == Status::Complete
-                && i.torrent.is_none()
-                && i.video.is_none()
-                && !i.testing
-                && crate::extractq::archive_name(&i.file_name)
-        });
         let testable = chosen
             .iter()
-            .any(|i| crate::archtest::testable(i) && !i.testing && !self.extracts.extracting(i.id));
+            .any(|i| crate::archtest::testable(i) && !i.testing);
         let torrent = it.and_then(|i| i.torrent.as_ref().map(|t| (i, t)));
         // Only what a player shows before it is complete (#1682): a video or a sound file.
         let previewable = it.is_some_and(|i| {
@@ -10875,8 +10748,6 @@ impl App {
                 false,
             ),
             I("Verify checksum...", Cmd::VerifyChecksum, sel, false),
-            // i18n: verb: unpack the downloaded archive (zip, 7z, rar) into its folder
-            I("Extract", Cmd::Extract, extractable, false),
             // i18n: verb: read the downloaded archive (zip, 7z, rar) back and check that none of its files is damaged
             I("Test archive", Cmd::TestArchive, testable, false),
             Sep,
@@ -13040,24 +12911,8 @@ impl App {
                 }
             }
         }
-        // These four follow a finished download by themselves: they wait during a full-screen
+        // These follow a finished download by themselves: they wait during a full-screen
         // app (#1773).
-        if self.extracts.needs_7zip.is_some()
-            && self.hold.lets(crate::hold::PopUp::SevenZip, now)
-            && let Some(d) = &mut self.extracts.needs_7zip
-        {
-            match d.show(ctx) {
-                Outcome::Open => {}
-                Outcome::Done(mute) => {
-                    if mute {
-                        self.settings.hide_auto_7zip_notice = true;
-                        self.dirty = true;
-                    }
-                    self.extracts.needs_7zip = None;
-                }
-                Outcome::Closed => self.extracts.needs_7zip = None,
-            }
-        }
         // A damaged archive (#1661): Redownload downloads it (every volume) again.
         if self.tests.damaged.is_some()
             && self.hold.lets(crate::hold::PopUp::ArchiveDamaged, now)
@@ -13082,16 +12937,6 @@ impl App {
             && let Some(text) = self.tests.told.take()
         {
             self.notice = Some((crate::i18n::mark("Test archive"), text));
-        }
-        if self.extracts.ask.is_some()
-            && self.hold.lets(crate::hold::PopUp::ArchivePassword, now)
-            && let Some(d) = &mut self.extracts.ask
-        {
-            match d.show(ctx) {
-                Outcome::Open => {}
-                Outcome::Closed => self.extracts.answer(None),
-                Outcome::Done(pw) => self.extracts.answer(pw),
-            }
         }
         if let Some((id, d)) = &mut self.confirm_redownload {
             match d.show(ctx) {
@@ -14073,7 +13918,6 @@ impl App {
         // the taskbar's progress all stood still until the window was restored.
         crate::settings::share_dns(self.settings.dns());
         crate::settings::share_video_settings(&self.settings);
-        crate::extractq::share_chosen_7zip(&self.settings.seven_zip_path);
         if !self.headless {
             crate::crash::step(crate::crash::Step::Accessibility);
             self.follow_assistive_technology(ctx);
@@ -14098,7 +13942,6 @@ impl App {
         self.poll(ctx);
         crate::crash::step(crate::crash::Step::RemoteTorrents);
         self.poll_remote_torrents();
-        self.aria2_tick();
         self.poll_sends();
         // What failed in any window, told here (dialogs::tell).
         if let Some((title, text)) = dialogs::told().pop() {
@@ -14417,10 +14260,6 @@ impl App {
     /// writes; an Exit waits for the list however long it takes.
     fn finish(&mut self, deadline: Option<Instant>) {
         let began = Instant::now();
-        // aria2's programs get no answer from a quitting MDM (their port is free at once).
-        if let Some(s) = &self.aria2_server {
-            s.stop();
-        }
         // Freeze active download durations at the moment exit begins so shutdown waits never add.
         let exit_us = model::awake_us();
         for item in &mut self.items {
@@ -14453,9 +14292,7 @@ impl App {
                 item.downloaded = size.saturating_sub(missing);
             }
         }
-        // An archive being extracted stops; its staging folder goes with it. One being tested
-        // stops too: it is tested again at the next start.
-        self.extracts.stop();
+        // An archive being tested stops: it is tested again at the next start.
         self.tests.stop();
         // No wake for a queue MDM won't be there to start (Linux's alarm would outlive it).
         self.wake.clear();

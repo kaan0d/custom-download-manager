@@ -1,16 +1,7 @@
-//! 7z and RAR through 7-Zip, run as its own program (#37): UnRAR's licence forbids using its
-//! code in a GPL program, so MDM never links it, and 7z's decoder isn't built in either (it cost
-//! about 1 MB). 7-Zip writes into the staging folder, held to the same limits as our own
-//! extraction while it runs ([`supervise`]); what it wrote is then checked as our own entries
-//! are ([`safe::check_tree`]) before anything is moved into place.
+//! Where 7-Zip's program is (#37): UnRAR's licence forbids using its code in a GPL program, and
+//! 7z's decoder isn't built in either, so 7z and RAR archives are tested by 7-Zip.
 
-use std::path::{Path, PathBuf};
-use std::process::Command;
-use std::sync::atomic::Ordering;
-
-use crate::Error;
-use crate::safe::{self, Writer};
-use crate::supervise::{self, Tally};
+use std::path::PathBuf;
 
 /// 7-Zip's program, the first there of [`candidates`].
 pub fn find_7zip() -> Option<PathBuf> {
@@ -24,7 +15,7 @@ pub fn find_7zip() -> Option<PathBuf> {
 /// brings with it (#1525): PeaZip's, in its install folder. Elsewhere `7zz`, `7z` or `7za` on
 /// the PATH (Linux and macOS packages name it so). NanaZip, a Store app, has no folder to look
 /// in: its command line is `NanaZipC.exe` on the PATH (an app execution alias, a file to
-/// `is_file`). Any other (a portable copy, a per-user install) is chosen in Options → Archives.
+/// `is_file`). 
 fn candidates(var: impl Fn(&str) -> Option<std::ffi::OsString>) -> Vec<PathBuf> {
     const PROGRAMS: [&str; 3] = ["ProgramFiles", "ProgramW6432", "ProgramFiles(x86)"];
     let mut candidates: Vec<PathBuf> = Vec::new();
@@ -58,75 +49,6 @@ fn candidates(var: impl Fn(&str) -> Option<std::ffi::OsString>) -> Vec<PathBuf> 
         }
     }
     candidates
-}
-
-/// 7-Zip extracts `archive` into the writer's staging folder, watched while it runs
-/// ([`supervise::run`]): a cancel stops it (or keeps it from starting), and so does more in the
-/// staging folder than the writer's limits allow, bytes or entries. Then what it wrote is checked
-/// as our own entries are, and the writer counts it (the report's bytes).
-pub fn extract(
-    tool: &Path,
-    archive: &Path,
-    w: &mut Writer,
-    password: Option<&str>,
-) -> Result<(), Error> {
-    // Full paths: 7-Zip runs in the staging folder, MDM's own and writable, never in the folder
-    // MDM was started in (its install folder from the Start menu, #834).
-    let full = |p: &Path| std::path::absolute(p).unwrap_or_else(|_| p.to_owned());
-    let (root, archive) = (full(w.root()), full(archive));
-    let mut cmd = Command::new(tool);
-    cmd.arg("x").arg("-y").arg("-bso0").arg("-bsp0");
-    // A password goes in on 7-Zip's standard input, where it asks for one when the archive is
-    // encrypted, never on its command line, which other programs can read. Without one, an
-    // empty `-p`: 7-Zip then fails at once on an encrypted archive instead of waiting for an
-    // answer.
-    if password.is_none() {
-        cmd.arg("-p");
-    }
-    cmd.arg(format!("-o{}", root.display()))
-        .arg("--")
-        .arg(&archive)
-        .current_dir(&root);
-    // The password is never logged.
-    tracing::info!("extract: {} x {}", tool.display(), archive.display());
-    let limits = w.limits();
-    let mut look = || Tally::over(&root, limits).map(|_| ());
-    let out = supervise::run(cmd, password, None, w.cancel(), &mut look).inspect_err(|e| {
-        if matches!(e, Error::TooBig { .. } | Error::TooMany) {
-            tracing::warn!("extract: 7-Zip stopped: {e}");
-        }
-    })?;
-    // Cancelled right as it ended: nothing is placed.
-    if w.cancel().is_some_and(|c| c.load(Ordering::Relaxed)) {
-        return Err(Error::Cancelled);
-    }
-    let err = out.errors.to_lowercase();
-    if !out.status.success() {
-        return Err(
-            if err.contains("wrong password") || err.contains("encrypted") {
-                if password.is_some() {
-                    Error::WrongPassword
-                } else {
-                    Error::NeedsPassword
-                }
-            } else if err.contains("missing volume") || err.contains("unexpected end of archive") {
-                Error::MissingVolume(0)
-            } else {
-                Error::Damaged(
-                    err.lines()
-                        .find(|l| !l.trim().is_empty())
-                        .unwrap_or("7-Zip failed")
-                        .trim()
-                        .to_owned(),
-                )
-            },
-        );
-    }
-    for (name, why) in safe::check_tree(w.root(), 64)? {
-        w.skip(&name, why);
-    }
-    w.wrote(Tally::of(w.root()));
-    Ok(())
 }
 
 #[cfg(test)]
