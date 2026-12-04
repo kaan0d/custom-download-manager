@@ -1,4 +1,4 @@
-//! The only Windows FFI in Mister Download Manager (D-008): IDM's dialog frame for our dialog windows, and the
+//! The only Windows FFI in Custom Download Manager (D-008): IDM's dialog frame for our dialog windows, and the
 //! shell's own small file-type icons (the ones Explorer and IDM show — Windows' artwork, not IDM's),
 //! and the drop target's OLE `IDropTarget` (`ole`).
 #![allow(unsafe_code)]
@@ -6343,7 +6343,7 @@ pub fn take_install_language() -> Option<String> {
     Some(install_language_code(&value))
 }
 
-/// What the installer's task "Open .torrent files and magnet links with Mister Download
+/// What the installer's task "Open .torrent files and magnet links with Custom Download
 /// Manager" was (tools/installer/mdm.iss writes `1` or `0` on every install): None when no
 /// installer wrote it. Only read: the app settles Torrent settings' switch from it once
 /// (`Settings::settle_torrent_handler`, #1058), and an upgrade's value is never asked again.
@@ -6377,8 +6377,8 @@ fn runs_program(command: &str, exe: &str) -> bool {
 mod torrent_handler_tests {
     #[test]
     fn an_open_command_names_its_program() {
-        let exe = r"C:\Program Files\Mister Download Manager\misterdownloadmanager.exe";
-        let ours = r#""c:\program files\mister download manager\MisterDownloadManager.exe" "%1""#;
+        let exe = r"C:\Program Files\Custom Download Manager\misterdownloadmanager.exe";
+        let ours = r#""c:\program files\custom download manager\MisterDownloadManager.exe" "%1""#;
         assert!(super::runs_program(ours, exe));
         let other = r#""C:\Program Files\qBittorrent\qbittorrent.exe" "%1""#;
         assert!(!super::runs_program(other, exe));
@@ -6656,7 +6656,7 @@ pub fn play_sound(file: &str) {
 /// the same as its Capabilities' ApplicationName (Microsoft: "ApplicationName must always match
 /// the name that is registered under RegisteredApplications"). tools/installer/mdm.iss writes
 /// the same.
-pub const REGISTERED_NAME: &str = "Mister Download Manager";
+pub const REGISTERED_NAME: &str = "Custom Download Manager";
 /// MDM's Capabilities (Default apps' list of what it can open), under HKCU or HKLM.
 const CAPABILITIES: &str = r"Software\MisterDownloadManager\Capabilities";
 /// The ProgIDs MDM's Capabilities name: Default apps wants an application-specific one for each
@@ -6745,7 +6745,7 @@ pub fn set_torrent_handlers(on: bool) {
             set(
                 CAPABILITIES,
                 Some("ApplicationDescription"),
-                // i18n: Windows' Settings → Default apps: what Mister Download Manager is
+                // i18n: Windows' Settings → Default apps: what Custom Download Manager is
                 crate::i18n::t("Downloads files, videos and torrents"),
             );
             set(CAPABILITIES, Some("ApplicationIcon"), &icon);
@@ -6928,7 +6928,7 @@ fn others(handlers: &[Handler], exe: &str) -> Vec<String> {
 mod default_apps_tests {
     use super::{Handler, default_apps_uri, others};
 
-    const MDM: &str = r"C:\Program Files\Mister Download Manager\misterdownloadmanager.exe";
+    const MDM: &str = r"C:\Program Files\Custom Download Manager\misterdownloadmanager.exe";
     const FDM: &str = r"C:\Program Files\Softdeluxe\Free Download Manager\fdm.exe";
 
     fn h(program: Option<&str>, name: Option<&str>) -> Handler {
@@ -6943,11 +6943,11 @@ mod default_apps_tests {
     fn the_settings_page_names_the_registration() {
         assert_eq!(
             default_apps_uri(false),
-            "ms-settings:defaultapps?registeredAppUser=Mister%20Download%20Manager"
+            "ms-settings:defaultapps?registeredAppUser=Custom%20Download%20Manager"
         );
         assert_eq!(
             default_apps_uri(true),
-            "ms-settings:defaultapps?registeredAppMachine=Mister%20Download%20Manager"
+            "ms-settings:defaultapps?registeredAppMachine=Custom%20Download%20Manager"
         );
     }
 
@@ -6956,7 +6956,7 @@ mod default_apps_tests {
     #[test]
     fn another_default_is_named_once() {
         let fdm = || h(Some(FDM), Some("Free Download Manager"));
-        let ours = || h(Some(&MDM.to_uppercase()), Some("Mister Download Manager"));
+        let ours = || h(Some(&MDM.to_uppercase()), Some("Custom Download Manager"));
         assert_eq!(others(&[fdm(), fdm()], MDM), ["Free Download Manager"]);
         assert_eq!(others(&[fdm(), ours()], MDM), ["Free Download Manager"]);
         assert!(others(&[ours(), ours()], MDM).is_empty());
@@ -7112,7 +7112,7 @@ fn startup_outdated(value: &str, exe: &std::path::Path) -> bool {
         .any(|a| a.eq_ignore_ascii_case(mdm_ipc::STARTUP))
 }
 
-/// Is Mister Download Manager in the user's Run key (set by Options or by the installer's
+/// Is Custom Download Manager in the user's Run key (set by Options or by the installer's
 /// "Start when Windows starts")? The registry is the truth for Options → "Launch on startup".
 pub fn run_at_startup() -> bool {
     run_value().is_some_and(|name| {
@@ -7183,7 +7183,7 @@ mod startup_tests {
     use super::{startup_command, startup_outdated};
     use std::path::Path;
 
-    const EXE: &str = r"C:\Program Files\Mister Download Manager\misterdownloadmanager.exe";
+    const EXE: &str = r"C:\Program Files\Custom Download Manager\misterdownloadmanager.exe";
 
     /// The entry Options and the installer write (#226): the program, quoted, then `/startup`.
     #[test]
@@ -7208,7 +7208,7 @@ mod startup_tests {
         assert!(startup_outdated(&format!("\"{EXE}\""), exe));
         // Written by hand: unquoted, in another case, with other slashes.
         assert!(startup_outdated(
-            r"c:\program files\mister download manager\MISTERDOWNLOADMANAGER.EXE",
+            r"c:\program files\custom download manager\MISTERDOWNLOADMANAGER.EXE",
             exe
         ));
         assert!(startup_outdated(

@@ -1,6 +1,6 @@
 // The whole browser integration in real browsers, with nothing on the screen: each browser runs
 // headless with its own new profile and loads the extension (target/extension, from pack.ps1);
-// the native messaging host (target/release) hands what it sends to a separate Mister Download
+// the native messaging host (target/release) hands what it sends to a separate Custom Download
 // Manager instance (its own data folder, MDM_DATA_DIR; off the screens, MDM_OFFSCREEN). Each case
 // checks what MDM received (the lab server's request log, the files in MDM's folders, its list
 // through the automation API, its Download video window through UI Automation) and that the
@@ -1015,7 +1015,7 @@ async function firefox(bin, profile, dl, page, ready, name = "Firefox") {
   }
 }
 
-// ---- the test instance of Mister Download Manager ----------------------------------------------
+// ---- the test instance of Custom Download Manager ----------------------------------------------
 
 let data = "";
 let downloads = "";
@@ -1114,7 +1114,7 @@ async function arrived(file, size, sub = "Compressed", ms = 45000) {
   const want = path.join(downloads, sub, file);
   let last = null;
   try {
-    return await until(`${file} in Mister Download Manager`, ms, async () => {
+    return await until(`${file} in Custom Download Manager`, ms, async () => {
       const item = (await mdmList().catch(() => [])).find((d) => d.file === file);
       last = item || last;
       if (item && item.status === "Error") throw new Error(`${file}: MDM's download failed: ${item.error}`);
@@ -1542,7 +1542,7 @@ async function videoButton(session, never) {
   if (!show) throw new Error(`no "Show" on the button: ${JSON.stringify(sent)}`);
   if (appWindows(appPid()).includes(VIDEO_WINDOW)) throw new Error("the click opened the Download video window");
   await session.mouse(show.x, show.y, "click");
-  await until("MDM's main window, shown", 10000, () => appWindows(appPid()).some((x) => /^Mister Download Manager/.test(x)));
+  await until("MDM's main window, shown", 10000, () => appWindows(appPid()).some((x) => /^Custom Download Manager/.test(x)));
   await session.mouse(5, 5);
   await sleep(300);
   b = await hover(session, v);
@@ -3068,7 +3068,7 @@ const CASES = {
 
   // #1058: a .torrent from a tracker's download.php (named by Content-Disposition, sent as
   // application/x-bittorrent) stays with the browser while Torrent settings' "Open magnet links
-  // and .torrent files with Mister Download Manager" is off, as by default, though TORRENT is in
+  // and .torrent files with Custom Download Manager" is off, as by default, though TORRENT is in
   // File types (it is in this run's list); with it on, MDM takes it (its Add torrent fetches it)
   // and the browser keeps nothing.
   async torrents(t) {
@@ -4113,7 +4113,7 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
       // The right-click menu on the player (Firefox: its menu can be driven headless).
       if (t.session.menu) {
         done.push(await named(`${kind} menu`, () => streamLookedUp(async () => {
-          const r = await t.session.menu((v.l + v.r) / 2, (v.t + v.b) / 2, "Download with Mister Download Manager");
+          const r = await t.session.menu((v.l + v.r) / 2, (v.t + v.b) / 2, "Download with Custom Download Manager");
           if (!String(r).startsWith("chosen")) throw new Error(`the right-click menu: ${r}`);
           if (process.env.E2E_DEBUG) console.error("menu:", r);
         }, manifest, page, cookie)));
@@ -4246,7 +4246,7 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
       if (theirs.length) throw new Error(`refused: ${theirs.map(brief).join("; ")}`);
       if (!mdm.length) throw new Error("no request for the file");
       const said = await until("the popup's word", 5000, () => popup.evaluate(`document.getElementById("media-said").textContent`));
-      if (!/Sent to Mister Download Manager/.test(said)) throw new Error(`the popup said "${said}"`);
+      if (!/Sent to Custom Download Manager/.test(said)) throw new Error(`the popup said "${said}"`);
       // Each stream: the Download video window, for its manifest.
       const pid = appPid();
       const opened = [];
@@ -4751,7 +4751,7 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
     try {
       await until("the test instance, in the notification area", 20000, () => mdmList().then(() => true, () => false));
       const pid = appPid();
-      const main = (titles) => titles.filter((x) => /^Mister Download Manager \d/.test(x));
+      const main = (titles) => titles.filter((x) => /^Custom Download Manager \d/.test(x));
       const progress = (titles) => titles.find((x) => /^\d+% /.test(x));
       const at = appWindows(pid);
       if (main(at).length) throw new Error(`started in the notification area, its main window shows (${at.join(", ")})`);
@@ -6023,7 +6023,7 @@ function testHost(name, browsers, nmhost) {
   const write = (kind, more) => {
     const file = path.join(work, "host", `${name}.${kind}.json`);
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, JSON.stringify({ name, description: "Mister Download Manager (test)", path: nmhost, type: "stdio", ...more }, null, 2));
+    fs.writeFileSync(file, JSON.stringify({ name, description: "Custom Download Manager (test)", path: nmhost, type: "stdio", ...more }, null, 2));
     manifests[kind] = file;
   };
   if (kinds.has("chromium")) {
@@ -6205,14 +6205,14 @@ async function run() {
     LAB = `http://127.0.0.1:${PORT}`;
     console.error(`  lab server on ${PORT}`);
     await until("the lab server", 10000, () => fetch(`${LAB}/`).then((r) => r.ok, () => false));
-    // An installed Mister Download Manager's registration is never replaced or removed.
+    // An installed Custom Download Manager's registration is never replaced or removed.
     // Linux and macOS: its manifests (files) are put back byte for byte at the end, so a lab
     // machine's (E2E_REPLACE_HOST=1) may be replaced while the run lasts. E2E_HOST_NAME never
     // touches the real name (testHost), so it runs beside an installed copy.
     const key = "HKCU\\Software\\Google\\Chrome\\NativeMessagingHosts\\com.misterdownloadmanager.host";
     const installed = WIN ? spawnSync("reg", ["query", key], { stdio: "ignore" }).status === 0 : regSnapshot().some((m) => m.bytes) && process.env.E2E_REPLACE_HOST !== "1";
     if (installed && !process.env.E2E_HOST_NAME) {
-      throw new Error("Mister Download Manager's host is already registered (an installed copy): not touching it (E2E_HOST_NAME runs beside it)");
+      throw new Error("Custom Download Manager's host is already registered (an installed copy): not touching it (E2E_HOST_NAME runs beside it)");
     }
     regBefore = regSnapshot(path.join(work, "registry", "before"));
     if (process.env.E2E_HOST_NAME) {

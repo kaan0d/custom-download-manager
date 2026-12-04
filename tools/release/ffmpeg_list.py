@@ -86,7 +86,7 @@ MESA_REPO = "pal1000/mesa-dist-win"
 # its 32-bit archive has no llvmpipe OpenGL files.
 MESA_BUILDS = [("windows", "x86_64", ["x64/opengl32.dll", "x64/libgallium_wgl.dll"])]
 HEADER = (
-    "# The ffmpeg builds Mister Download Manager installs: its own (`own` lines, built by\n"
+    "# The ffmpeg builds Custom Download Manager installs: its own (`own` lines, built by\n"
     "# tools/ffmpeg/build.sh), else BtbN's LGPL shared builds (`build` lines, what MDMs from\n"
     "# before its own take), each hashed by tools/release/ffmpeg_list.py. MDM installs one\n"
     "# only when this list carries MDM's release key's signature (ffmpeg-builds.txt.sig) and\n"

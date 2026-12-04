@@ -1,4 +1,4 @@
-# The ffmpeg builds Mister Download Manager installs: BtbN's LGPL shared builds, each
+# The ffmpeg builds Custom Download Manager installs: BtbN's LGPL shared builds, each
 # downloaded and hashed by tools/release/ffmpeg_list.py. MDM installs one only when this
 # list carries MDM's release key's signature (ffmpeg-builds.txt.sig) and the zip's
 # SHA-256 is the one below, and never takes a list older than one it has seen.

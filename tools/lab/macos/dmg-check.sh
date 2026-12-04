@@ -32,9 +32,9 @@ if hdiutil attach -nobrowse -readonly -noautoopen -mountpoint "$mnt" "$DMG" >"$O
 else
   check FAIL "the .dmg mounts ($(tail -2 "$OUT/hdiutil.txt"))"; exit 1
 fi
-src="$mnt/Mister Download Manager.app"
+src="$mnt/Custom Download Manager.app"
 [ -L "$mnt/Applications" ] && note "beside the app: a link to $(readlink "$mnt/Applications")"
-app="/Applications/Mister Download Manager.app"
+app="/Applications/Custom Download Manager.app"
 sudo rm -rf "$app"
 if ditto "$src" "$app"; then check PASS "the app copies to /Applications"; else check FAIL "the app copies to /Applications"; exit 1; fi
 hdiutil detach "$mnt" -quiet || hdiutil detach "$mnt" -force -quiet
