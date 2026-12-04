@@ -47,8 +47,7 @@ toml.workspace = true
 tokio.workspace = true
 url.workspace = true
 percent-encoding.workspace = true
-# rfd on desktops; on Android the Android app's pickers (crates/filedialog).
-rfd = { package = "mdm-filedialog", path = "../filedialog" }
+rfd = "0.18.0"
 # Line breaks between characters keep a letter and its marks together (Thai, Khmer, Indic).
 unicode-segmentation = "1.13.3"
 # The text MDM hands to the system: isolates made into marks by each letter's direction (#919).

@@ -5,9 +5,6 @@
 //! atomically, never downgrade, and keep the previous version for rollback. MDM keeps its own
 //! copies up to date by itself (`autoupdate`, #1544).
 
-/// The helpers on Android: bundled in the APK, run through its Python (android.rs).
-#[cfg(target_os = "android")]
-pub mod android;
 // Keeping MDM's own helpers up to date (#1544).
 pub mod autoupdate;
 pub mod bgutil;
@@ -106,26 +103,6 @@ pub enum Error {
     /// The same list let no build of Mesa's software renderer in (`mesa`, #476).
     #[error("MDM's list of checked software renderers: {0}")]
     MesaList(ffmpeg::ListError),
-    /// The helpers stay as the app ships them ([`freeze_helpers`]: the Google Play edition):
-    /// none is downloaded.
-    #[error("this edition's helpers come with the app and are updated with it")]
-    Frozen,
-}
-
-/// Whether the helpers stay as the app ships them ([`freeze_helpers`]).
-static FROZEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-/// From now on no helper program (yt-dlp, ffmpeg, Node.js, Deno) is downloaded or
-/// updated: the app's edition ships its own (the Google Play edition, whose store forbids
-/// downloading code from elsewhere). Every download of a helper's program fails with
-/// [`Error::Frozen`] ([`fetch_verified`], which every install and update goes through).
-pub fn freeze_helpers() {
-    FROZEN.store(true, std::sync::atomic::Ordering::SeqCst);
-}
-
-/// Whether [`freeze_helpers`] was called.
-pub fn helpers_frozen() -> bool {
-    FROZEN.load(std::sync::atomic::Ordering::SeqCst)
 }
 
 impl Error {
@@ -200,9 +177,6 @@ fn ytdlp_asset_for(os: &str, arch: &str) -> Option<&'static str> {
         ("macos", _) => Some("yt-dlp_macos.zip"),
         ("linux", "x86_64") => Some("yt-dlp_linux"),
         ("linux", "aarch64") => Some("yt-dlp_linux_aarch64"),
-        // Android: the zipapp, which the APK's own Python runs (android.rs): Android runs no
-        // program the app downloaded.
-        ("android", _) => Some("yt-dlp"),
         _ => None,
     }
 }
@@ -290,9 +264,6 @@ pub(crate) async fn fetch_verified(
     progress: Option<&update::Progress>,
 ) -> Result<(), Error> {
     use mdm_engine::verify::{Algo, Hash, Origin};
-    if helpers_frozen() {
-        return Err(Error::Frozen);
-    }
     let url = url::Url::parse(url).map_err(|e| Error::BadRelease(e.to_string()))?;
     let host = url.host_str().unwrap_or_default().to_owned();
     let opts = mdm_engine::Options {
@@ -357,15 +328,6 @@ pub fn sum_for(sums: &str, name: &str) -> Option<[u8; 32]> {
 /// The yt-dlp to use: the person's own (`chosen`), else MDM's install in `dir`
 /// (`dir/yt-dlp/current.json`), if any and still there; else the system's.
 pub fn installed(dir: &Path) -> Option<Installed> {
-    // Android: the yt-dlp the APK carries, when it carries one (the Google Play edition's,
-    // updated only with the app), before any other.
-    #[cfg(target_os = "android")]
-    if let Some(exe) = android::bundled_ytdlp() {
-        return Some(Installed {
-            version: SYSTEM.to_owned(),
-            exe,
-        });
-    }
     let own = chosen::chosen(dir, chosen::Helper::YtDlp).or_else(|| own_ytdlp(dir));
     own.or_else(|| system::installed("yt-dlp"))
 }

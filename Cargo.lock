@@ -4731,7 +4731,6 @@ dependencies = [
  "mdm-crash",
  "mdm-engine",
  "mdm-extract",
- "mdm-filedialog",
  "mdm-geo",
  "mdm-ipc",
  "mdm-labserver",
@@ -4747,6 +4746,7 @@ dependencies = [
  "rcgen",
  "regex",
  "reqwest 0.13.5",
+ "rfd",
  "roxmltree 0.20.0",
  "serde",
  "serde_json",
@@ -4878,13 +4878,6 @@ dependencies = [
  "tempfile",
  "tracing",
  "zip",
-]
-
-[[package]]
-name = "mdm-filedialog"
-version = "0.5.2"
-dependencies = [
- "rfd",
 ]
 
 [[package]]
