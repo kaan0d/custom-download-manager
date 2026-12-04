@@ -134,7 +134,7 @@ class Closure(unittest.TestCase):
     def test_every_crate_is_in_the_graph(self):
         names = {p["name"] for p in META["packages"]}
         self.assertEqual(set(GRAPH.deps), names)
-        self.assertGreaterEqual(len(names), 10)
+        self.assertGreaterEqual(len(names), 9)
 
 
 class Systems(unittest.TestCase):

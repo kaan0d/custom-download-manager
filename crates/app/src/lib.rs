@@ -1,9 +1,7 @@
 //! Custom Download Manager's app as a library: `main.rs` is the desktop program that runs it.
 
 mod app;
-mod archtest;
 mod browsericons;
-mod checksum;
 mod chrome;
 mod clipboard;
 mod clock;
@@ -54,6 +52,7 @@ mod scrollbar;
 mod selection;
 mod settings;
 mod version;
+mod volumes;
 // The offer of Mesa's software renderer (#476): Windows only, where WARP draws without a card;
 // Linux and macOS have their own software OpenGL.
 mod restart;

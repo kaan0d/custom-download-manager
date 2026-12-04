@@ -576,10 +576,6 @@ enum Cmd {
     TorrentCopyMagnet,
     /// Right-click → Refresh download address: open the source page, edit the address.
     RefreshAddress,
-    /// Right-click → Verify checksum… (beyond IDM).
-    VerifyChecksum,
-    /// Right-click → Test archive (#1661): read a finished ZIP, 7z or RAR back and check it.
-    TestArchive,
     /// Downloads → Find (Ctrl-F) / Find Next (F3).
     Find,
     FindNext,
@@ -1351,13 +1347,6 @@ pub struct App {
     drops: crate::droptarget::Drops,
     /// When `follow_assistive_technology` last asked (#131).
     assistive_checked: Option<Instant>,
-    /// Archives tested when their download completes, before it counts as done (#1661).
-    tests: crate::archtest::Tests,
-    /// The tests MDM's closing stopped were queued again (at the first frame).
-    tests_resumed: bool,
-    /// A damaged ZIP's file being made a part file again beside the window, its damaged parts to
-    /// download (`mdm_engine::repair::reopen`): the download and the answer.
-    refetching: Vec<(u64, std::sync::mpsc::Receiver<std::io::Result<u64>>)>,
     /// Deleted downloads' files, deleted beside the window (#1170).
     deleter: crate::deleter::Deleter,
     /// Finished files looked at beside the window for the duplicate check, the adds waiting.
@@ -1373,8 +1362,6 @@ pub struct App {
     video_places: crate::videoplace::VideoPlaces,
     /// File Properties windows, one per download.
     properties: Vec<crate::properties::Properties>,
-    /// Verify checksum windows, one per download.
-    checksums: Vec<crate::checksum::ChecksumDialog>,
     video_dlg: Option<crate::videodlg::VideoDialog>,
     /// The browser's quality menu's look-ups (videolookup.rs).
     lookups: crate::videolookup::Lookups,
@@ -2097,9 +2084,6 @@ impl App {
             speed_settings: None,
             options: None,
             assistive_checked: None,
-            tests: Default::default(),
-            tests_resumed: false,
-            refetching: Vec::new(),
             deleter: {
                 // A file that couldn't go is said in the notice: drawn when it is told.
                 let ctx = ctx.clone();
@@ -2118,7 +2102,6 @@ impl App {
             drops: Default::default(),
             after_stop: Vec::new(),
             properties: Vec::new(),
-            checksums: Vec::new(),
             video_dlg: None,
             lookups: Default::default(),
             torrent_dlg: None,
@@ -2480,7 +2463,6 @@ impl App {
             // whole words in its tip and for a screen reader.
             status_whole: it
                 .finishing(false)
-                .or_else(|| it.damaged_text(false))
                 .or_else(|| it.checksum_warning_text(false)),
             // The limit holding it back (#1191), in the Transfer rate cell's tip.
             rate_tip: receiving
@@ -2552,10 +2534,7 @@ impl App {
             View::All => true,
             View::Unfinished => i.status != Status::Complete,
             View::Active => i.live.is_some(),
-            // A finished archive whose test found it damaged is a failure too (not a success).
-            View::Failed => {
-                i.status == Status::Error || (i.status == Status::Complete && i.damaged)
-            }
+            View::Failed => i.status == Status::Error,
             View::Finished => i.status == Status::Complete,
             View::Queue(q) => self.queues.get(q).is_some_and(|q| q.items.contains(&i.id)),
         }
@@ -2801,8 +2780,7 @@ impl App {
         item.description = description;
         item.login = login;
         // The add's expected checksum (the command line's `--checksum`), read by the same single
-        // reader every add's is: Verify checksum… shows it, and the finished file is checked
-        // against it. An unreadable one failed the request before the add ([`answer_add`]).
+        // reader every add's is: the finished file is checked against it. An unreadable one failed the request before the add ([`answer_add`]).
         item.checksum = add_checksum(&context).ok().flatten();
         item.referer = context.referer.clone().filter(|r| !r.is_empty());
         // The page it was started from (#607), whole: Refresh download address opens it.
@@ -3349,10 +3327,6 @@ impl App {
             }
             // The Help menu's windows, for screenshots (#192). updates
             // asks GitHub, as Help → Check for updates does.
-            "checksum" if first.is_some() => self.run(Cmd::VerifyChecksum, first, ctx),
-            // Right-click → Test archive on the first download (#1661), for screenshots and
-            // checks: its outcome's message box.
-            "test-archive" if first.is_some() => self.run(Cmd::TestArchive, first, ctx),
             "speedlimit" => self.run(Cmd::LimiterSettings, None, ctx),
             "properties" if first.is_some() => self.run(Cmd::Properties, first, ctx),
             // Its Connection... window too (#1778's screenshots and checks).
@@ -3462,24 +3436,6 @@ impl App {
                 self.run(Cmd::SelectAll, None, ctx);
                 self.open_menu = None;
                 if let Some(id) = self.shown_ids().first().copied() {
-                    self.open_popup(Popup::Item(Some(id)), egui::pos2(360.0, 220.0));
-                }
-            }
-            // A finished archive's right-click menu (Test archive, #1661), for screenshots.
-            "context" => {
-                let archive = self
-                    .items
-                    .iter()
-                    .rev()
-                    .find(|i| {
-                        crate::archtest::testable(i)
-                            && mdm_extract::volume_key(&i.file_name).is_none_or(|v| v.is_first())
-                    })
-                    .or(self.items.last())
-                    .map(|i| i.id);
-                self.open_menu = None;
-                if let Some(id) = archive {
-                    self.selection.set(id);
                     self.open_popup(Popup::Item(Some(id)), egui::pos2(360.0, 220.0));
                 }
             }
@@ -4103,9 +4059,6 @@ impl App {
         // The file at its place, chosen to be replaced (#1088): replaced as it completes, on a
         // first start and on a resume alike. A place moved since doesn't replace anything.
         opts.replace_existing = item.replaces();
-        // An archive (or a name still to come from the server) keeps its last resume state as
-        // it completes: its test may find damage to download again from it (#1661).
-        opts.keep_state = crate::archtest::tested_name(&item.file_name) || item.name_from_url;
         // The page it was started from, kept with the list (the browser's request is memory
         // only): after a restart too, an expired link is renewed there (`Options::page`).
         if opts.page.is_none() {
@@ -4416,7 +4369,6 @@ impl App {
     /// window (#1170).
     fn remove_downloads(&mut self, ids: &[u64], files: bool) {
         let before = self.shown_ids();
-        self.tests.forget(ids);
         let doomed = ids
             .iter()
             .filter_map(|id| self.take_off_list(*id, files))
@@ -7318,8 +7270,6 @@ impl App {
             Status::Error if self.saved_by_hand.contains(&id) => Member::Held,
             Status::Queued | Status::Stopped => Member::Waiting,
             Status::Downloading => Member::Running,
-            // Its archive is tested before it counts as done (#1661).
-            Status::Complete if i.testing => Member::Running,
             Status::Complete => Member::Complete,
             Status::Error => {
                 let long_ago = now.checked_sub(queue::RETRY_DELAY).unwrap_or(now);
@@ -7350,10 +7300,7 @@ impl App {
         }
         // The computer is kept awake while anything downloads (#939): its own idle sleep would
         // stop them halfway.
-        let downloading = self
-            .items
-            .iter()
-            .any(|i| i.status == Status::Downloading || i.testing);
+        let downloading = self.items.iter().any(|i| i.status == Status::Downloading);
         let why = crate::wake::why_awake(downloading);
         self.wake.keep_awake(why);
     }
@@ -7684,25 +7631,6 @@ impl App {
                     self.properties(id);
                 }
             }
-            Cmd::TestArchive => {
-                // Every chosen archive (a split one once), whatever its size (#1661).
-                for id in self.targets(target) {
-                    self.tests.by_hand(id, &mut self.items);
-                }
-            }
-            Cmd::VerifyChecksum => {
-                if let Some(id) = target
-                    && !self.checksums.iter().any(|c| c.id == id)
-                    && let Some(i) = self.items.iter().find(|i| i.id == id)
-                {
-                    let file = (i.status == Status::Complete).then(|| i.dest.clone());
-                    self.checksums.push(crate::checksum::ChecksumDialog::new(
-                        id,
-                        i.checksum.as_ref(),
-                        file,
-                    ));
-                }
-            }
             Cmd::RefreshAddress => {
                 // As IDM: the page the link came from opens, so a fresh link can be taken
                 // there; Properties takes the new address and the download resumes from it.
@@ -7966,9 +7894,6 @@ impl App {
             }
             any_live |= i.live.is_some();
         }
-        // An archive is tested before its download counts as done (#1661): its finishing (its
-        // sound, Download complete, its extraction) waits for the test's outcome.
-        self.poll_tests(&mut finished, ctx);
         // A video whose helper seems out of date: a newer one first (#1544).
         failed.retain(|id| !self.heal_if_outdated(*id, ctx));
         failed.extend(self.healed(ctx));
@@ -8105,84 +8030,6 @@ impl App {
         }
         if let Some(outcome) = self.saver.outcome() {
             self.report_save(outcome);
-        }
-    }
-
-    /// Archive tests (#1661): `finished`'s downloads whose archive is to be tested wait for it
-    /// (taken out); those whose test is over are put in. A damaged ZIP whose damage is placed has
-    /// its file made a part file again beside the window, then those parts downloaded again.
-    fn poll_tests(&mut self, finished: &mut Vec<u64>, ctx: &egui::Context) {
-        if !self.tests_resumed {
-            self.tests_resumed = true;
-            self.tests.resume(&mut self.items, &self.settings);
-        }
-        // Whether an archive is complete is looked at beside the window's thread (#1292).
-        self.tests.look_beside(ctx);
-        let (tests, items, settings) = (&mut self.tests, &mut self.items, &self.settings);
-        let before = finished.len();
-        finished.retain(|id| !tests.hold(*id, items, settings));
-        if finished.len() != before {
-            self.dirty = true;
-        }
-        for done in self.tests.poll(&mut self.items, &self.settings, ctx) {
-            self.dirty = true;
-            match done {
-                crate::archtest::Done::Release(id) => finished.push(id),
-                crate::archtest::Done::Refetch {
-                    id,
-                    state,
-                    ranges,
-                    modified,
-                } => {
-                    let (tx, rx) = std::sync::mpsc::channel();
-                    let wake = ctx.clone();
-                    crate::launch::spawn("refetch", move || {
-                        let _ = tx.send(mdm_engine::repair::reopen(&state, &ranges, modified));
-                        wake.request_repaint();
-                    });
-                    self.refetching.push((id, rx));
-                }
-            }
-        }
-        let mut ready = Vec::new();
-        self.refetching.retain(|(id, rx)| match rx.try_recv() {
-            Ok(r) => {
-                ready.push((*id, r));
-                false
-            }
-            Err(std::sync::mpsc::TryRecvError::Empty) => true,
-            Err(_) => {
-                ready.push((*id, Err(std::io::Error::other("no answer"))));
-                false
-            }
-        });
-        for (id, r) in ready {
-            self.dirty = true;
-            match r {
-                // A part file again, with only its damaged parts left: resumed as any stopped
-                // download, its finishing still waiting for the test that follows.
-                Ok(missing) => {
-                    if let Some(item) = self.item(id) {
-                        item.refetched = true;
-                        item.status = Status::Stopped;
-                        let size = item.size.unwrap_or(item.downloaded);
-                        item.downloaded = size.saturating_sub(missing);
-                        item.state_here = Some((item.dest.clone(), true));
-                        item.error = None;
-                    }
-                    self.start(id, false);
-                }
-                Err(e) => {
-                    tracing::warn!("archive test: download {id}: no re-fetch: {e}");
-                    let why = crate::errors::describe(&mdm_engine::Error::Io(Arc::new(e)));
-                    if let Some(id) = self.tests.refetch_failed(id, &why, &mut self.items) {
-                        finished.push(id);
-                    }
-                }
-            }
-        }
-        if !self.refetching.is_empty() {
-            ctx.request_repaint_after(Duration::from_millis(100));
         }
     }
 
@@ -9138,9 +8985,6 @@ impl App {
         // Several selected: enabled when one of them can go; the others are said to stay (#333).
         let movable = chosen.iter().any(|i| can_move(i));
         let redo = it.is_some_and(|i| self.can_redownload(i.id));
-        let testable = chosen
-            .iter()
-            .any(|i| crate::archtest::testable(i) && !i.testing);
         let torrent = it.and_then(|i| i.torrent.as_ref().map(|t| (i, t)));
         // Only what a player shows before it is complete (#1682): a video or a sound file.
         let previewable = it.is_some_and(|i| {
@@ -9180,9 +9024,6 @@ impl App {
                 sel && !live && !done,
                 false,
             ),
-            I("Verify checksum...", Cmd::VerifyChecksum, sel, false),
-            // i18n: verb: read the downloaded archive (zip, 7z, rar) back and check that none of its files is damaged
-            I("Test archive", Cmd::TestArchive, testable, false),
             Sep,
             // i18n: verb: removes the download from the list
             I("Remove", Cmd::Remove, any_idle, false),
@@ -9214,7 +9055,7 @@ impl App {
             // i18n: noun: opens the download's Properties window
             I("Properties", Cmd::Properties, sel, false),
         ];
-        // A torrent's own actions (#39), after Verify checksum.
+        // A torrent's own actions (#39), after Refresh download address.
         if let Some((i, spec)) = torrent {
             let busy = self.torrent_host.busy(&spec.hash);
             // Running or shared now (the session has it going): Reannounce has someone to ask.
@@ -9230,7 +9071,7 @@ impl App {
                 });
             let at = entries
                 .iter()
-                .position(|e| matches!(e, I(_, Cmd::VerifyChecksum, _, _)))
+                .position(|e| matches!(e, I(_, Cmd::RefreshAddress, _, _)))
                 .map_or(entries.len(), |p| p + 1);
             entries.insert(
                 at,
@@ -10725,14 +10566,9 @@ impl App {
         item.active_ms = None;
         item.status = Status::Stopped;
         item.error = None;
-        // Its archive's test and what it found (#1661) are the old file's.
-        item.testing = false;
-        item.damaged = false;
-        item.refetched = false;
         // So is what its server's checksum said of it (#2064).
         item.checksum_warning = None;
         item.note(crate::i18n::t("Downloading again from the start"));
-        self.tests.forget(&[id]);
         self.dirty = true;
         self.deleter.delete(vec![doomed]);
         self.start(id, true);
@@ -11071,31 +10907,6 @@ impl App {
         }
         // These follow a finished download by themselves: they wait during a full-screen
         // app (#1773).
-        // A damaged archive (#1661): Redownload downloads it (every volume) again.
-        if self.tests.damaged.is_some()
-            && self.hold.lets(crate::hold::PopUp::ArchiveDamaged, now)
-            && let Some(d) = &mut self.tests.damaged
-        {
-            match d.show(ctx) {
-                Outcome::Open => {}
-                Outcome::Closed | Outcome::Done(false) => self.tests.damaged = None,
-                Outcome::Done(true) => {
-                    let ids = std::mem::take(&mut d.ids);
-                    self.tests.damaged = None;
-                    for id in ids {
-                        self.redownload(id);
-                    }
-                }
-            }
-        }
-        // Test archive's outcome, when it found no damage (one at a time).
-        if self.tests.told.is_some()
-            && self.hold.lets(crate::hold::PopUp::ArchiveTested, now)
-            && self.notice.is_none()
-            && let Some(text) = self.tests.told.take()
-        {
-            self.notice = Some((crate::i18n::mark("Test archive"), text));
-        }
         if let Some((id, d)) = &mut self.confirm_redownload {
             match d.show(ctx) {
                 Outcome::Open => {}
@@ -11176,31 +10987,6 @@ impl App {
             if let Some(item) = self.items.iter().find(|i| i.id == id) {
                 self.torrent_files =
                     crate::torrentfiles::TorrentFiles::new(item, &self.torrent_host, &self.rt, ctx);
-            }
-        }
-        let mut hashes = Vec::new();
-        self.checksums.retain_mut(|c| match c.show(ctx) {
-            Outcome::Open => true,
-            Outcome::Closed => false,
-            Outcome::Done(h) => {
-                hashes.push((c.id, h, c.matched()));
-                false
-            }
-        });
-        for (id, h, matched) in hashes {
-            if let Some(item) = self.item(id) {
-                item.note(crate::i18n::fmt(
-                    // i18n: event log entry: the user gave the checksum the file must have
-                    crate::i18n::t("Expected checksum set ({algorithm})"),
-                    &[("algorithm", h.algo.name())],
-                ));
-                // The user's own check found the file matches: its server's checksum that
-                // didn't is no longer a warning (#2064).
-                if matched {
-                    item.checksum_warning = None;
-                }
-                item.checksum = Some(h);
-                self.dirty = true;
             }
         }
         if let Some(f) = &mut self.find {
@@ -12219,19 +12005,6 @@ impl App {
                 self.apply_finished_rename(id, r, sharing_error, false);
             }
         }
-        // A damaged ZIP being made a part file again (#1661): a moment, so the list says what
-        // its file is now (a stopped download that resumes at the next start).
-        for (id, rx) in std::mem::take(&mut self.refetching) {
-            if let Ok(Ok(missing)) = rx.recv_timeout(left(Duration::from_secs(2)))
-                && let Some(item) = self.item(id)
-            {
-                item.status = Status::Stopped;
-                let size = item.size.unwrap_or(item.downloaded);
-                item.downloaded = size.saturating_sub(missing);
-            }
-        }
-        // An archive being tested stops: it is tested again at the next start.
-        self.tests.stop();
         // No wake for a queue MDM won't be there to start (Linux's alarm would outlive it).
         self.wake.clear();
         self.keep_unseen();
@@ -13580,7 +13353,7 @@ mod add_checksum_tests {
     }
 
     /// Readable (the SHA-256 of "test"), the add goes through and the download keeps it for
-    /// Verify checksum… and its end.
+    /// its end.
     #[test]
     fn a_good_checksum_is_kept_with_the_download() {
         let mut app = app();

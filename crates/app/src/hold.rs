@@ -51,10 +51,6 @@ pub enum PopUp {
     Complete(u64),
     /// Downloads complete, for a group (its id).
     Summary(u64),
-    /// Test archive's outcome, when it found no damage.
-    ArchiveTested,
-    /// A damaged archive.
-    ArchiveDamaged,
     /// The browser extension's offer, once per start.
     Extension,
     /// A link copied to the clipboard (its number): its Download File Info.

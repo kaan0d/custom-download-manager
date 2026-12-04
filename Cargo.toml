@@ -14,7 +14,6 @@ publish = false
 mdm-crash = { path = "crates/crash", default-features = false }
 # Without its browser-like connection unless asked (the app asks: its `browser-connection`).
 mdm-engine = { path = "crates/engine", default-features = false }
-mdm-extract = { path = "crates/extract" }
 mdm-geo = { path = "crates/geo" }
 mdm-ipc = { path = "crates/ipc" }
 mdm-labserver = { path = "crates/labserver" }

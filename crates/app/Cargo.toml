@@ -32,7 +32,6 @@ skrifa.workspace = true
 image.workspace = true
 craft-i18n.workspace = true
 mdm-engine.workspace = true
-mdm-extract.workspace = true
 mdm-geo.workspace = true
 mdm-ipc.workspace = true
 mdm-tools.workspace = true
