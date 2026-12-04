@@ -39,7 +39,6 @@ mod native;
 mod options;
 mod palette;
 mod playlistdlg;
-mod preview;
 mod progress;
 mod properties;
 mod queue;

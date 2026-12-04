@@ -66,9 +66,6 @@
 #. the summary of downloads added together (the Downloads complete window; the tip of the tray icon): {n} of them finished
 #. {n} = a number (keep the braces as they are)
 @plural	{n} download finished|{n} downloads finished	{n} download finished|{n} downloads finished
-#. count in preview.rs
-#. {n} = a number (keep the braces as they are)
-@plural	{n} download selected|{n} downloads selected	{n} download selected|{n} downloads selected
 #. count in the main window
 #. {n} = a number (keep the braces as they are)
 @plural	{n} downloading|{n} downloading	{n} downloading|{n} downloading
@@ -83,9 +80,6 @@
 #. event log entry: the files ticked in a torrent's Files tab changed; {n} of them are ticked now
 #. {n} = a number (keep the braces as they are)
 @plural	{n} file chosen to download|{n} files chosen to download	{n} file chosen to download|{n} files chosen to download
-#. count in preview.rs
-#. {n} = a number (keep the braces as they are)
-@plural	{n} finished|{n} finished	{n} finished|{n} finished
 #. count in the main window's messages (deleting downloads' files)
 #. the message's next line: how many more deleted files stayed on the disk
 #. {n} = a number (keep the braces as they are)
@@ -123,10 +117,6 @@
 #. the tip of MDM's notification area (tray) icon: {n} windows of MDM (Download complete...) wait while a full-screen game, app or presentation is on, and show when the user is back
 #. {n} = a number (keep the braces as they are)
 @plural	{n} window waits until you're back|{n} windows wait until you're back	{n} window waits until you're back|{n} windows wait until you're back
-#. count in preview.rs
-#. the preview pane, several downloads selected: their total size, then how many of them have no known size yet; {size} e.g. "4.20 GB"
-#. {size} = a file size such as "4.2 MB"; {n} = a number (keep the braces as they are)
-@plural	{size} and {n} of unknown size|{size} and {n} of unknown size	{size} and {n} of unknown size|{size} and {n} of unknown size
 #. count in playlistdlg.rs
 #. in Download video: a playlist title then how many videos it has ({count})
 #. {count} = a number (keep the braces as they are)
@@ -297,16 +287,13 @@
 #. message or event log entry in the main window
 #. {source} = how the download was added, e.g. "from the browser" (keep the braces as they are)
 	Added {source}	Added {source}
-#. text in preview.rs
-#. label in the preview pane: when the download was added to the list
-	Added:	Added:
 #. text in a dialog box; text in a download's progress window
 #. column title: the web address (URL)
 	Address	Address
 #. message or event log entry in the main window
 #. {host} = a server name such as "example.com" (keep the braces as they are)
 	Address changed to {host}	Address changed to {host}
-#. text in the Options window; text in preview.rs; text in a download's Properties window
+#. text in the Options window; text in a download's Properties window
 #. Options → DNS over HTTPS: label before the server's https:// address
 	Address:	Address:
 #. text in whereis.rs
@@ -1287,9 +1274,6 @@
 #. text in the Options window
 #. tab title
 	File types	File types
-#. text in preview.rs
-#. label in the preview pane: whether the downloaded file is still where it was saved
-	File:	File:
 #. text in a download's progress window; text in the Add torrent window
 #. tab title: the torrent's files
 	Files	Files
@@ -1323,9 +1307,6 @@
 #. message or event log entry in the main window
 #. adjective: the downloads that are complete
 	Finished	Finished
-#. text in preview.rs
-#. label in the preview pane: when the download finished
-	Finished:	Finished:
 #. text in a download's progress window
 #. a download's status: every byte is in, the file is being written out and given its name
 #. the trailing ... means it is still going on: keep it
@@ -1511,10 +1492,6 @@
 #. message or event log entry in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 	Hide &categories	Hide &categories
-#. message or event log entry in the main window
-#. View menu: hides the pane beside the download list that shows the selected download's picture and details
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-	Hide &preview pane	Hide &preview pane
 #. button in a download's progress window
 	Hide tab	Hide tab
 #. text in the Options window
@@ -1654,9 +1631,6 @@
 #. text in errors.rs
 #. {error} = an error message (keep the braces as they are)
 	its files could not be written: {error}	its files could not be written: {error}
-#. text in preview.rs
-#. the preview pane: neither the file nor its folder can be found now (an unplugged drive, a network folder away)
-	Its folder can't be reached now	Its folder can't be reached now
 #. text in relocate.rs
 #. why an unfinished download could not be moved (after "The file could not be moved: "): its folder isn't there now (a drive taken out); {folder} is that folder
 	its folder {folder} can't be reached	its folder {folder} can't be reached
@@ -1846,10 +1820,6 @@
 #. the software renderer's window: while MDM reads its signed list of the software renderers it may download (Mesa's llvmpipe: it draws MDM's windows where there is no graphics card)
 #. the trailing ... means it is still going on: keep it
 	Looking up Mesa's software renderer...	Looking up Mesa's software renderer...
-#. text in preview.rs
-#. the preview pane: still looking whether the file is there
-#. the trailing ... means it is still going on: keep it
-	Looking...	Looking...
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Luxembourg	Luxembourg
@@ -2066,9 +2036,6 @@
 	Move up	Move up
 #. message or event log entry in the main window
 	Move/Rename	Move/Rename
-#. text in preview.rs
-#. the preview pane: a finished download's file is no longer where it was saved
-	Moved or deleted	Moved or deleted
 #. message or event log entry in the main window
 #. event log: an unfinished download's part file was moved to another folder; it resumes there; {folder} is that folder
 	Moved to {folder}	Moved to {folder}
@@ -2178,9 +2145,6 @@
 #. text in the Scheduler window
 #. tooltip on the Scheduler's weekdays when none is ticked
 	No day is ticked: the queue will not start	No day is ticked: the queue will not start
-#. text in preview.rs
-#. the preview pane (beside the download list) when no download is selected: its title
-	No download selected	No download selected
 #. text in traypanel.rs
 #. the notification-area icon's panel (#1365) when no download is running
 	No downloads are running	No downloads are running
@@ -2273,9 +2237,6 @@
 #. text in helpers.rs
 #. Video helpers: no copy of this helper yet
 	Not installed yet	Not installed yet
-#. text in preview.rs
-#. the preview pane: the size of a download is not known yet
-	Not known yet	Not known yet
 #. button in softgl.rs
 	Not now	Not now
 #. text in helpers.rs
@@ -2693,7 +2654,7 @@
 #. group box title in the Options window
 #. the trailing ... means it is still going on: keep it
 	Save To...	Save To...
-#. text in preview.rs; text in a download's progress window; text in a download's Properties window
+#. text in a download's progress window; text in a download's Properties window
 	Save To:	Save To:
 #. text in a download's progress window
 #. status shown in green beside the Rename box once the new name is saved
@@ -2718,9 +2679,6 @@
 #. text in a dialog box
 #. window title when a server's HTTPS certificate is refused
 	Security Alert	Security Alert
-#. text in preview.rs
-#. the preview pane when no download is selected, under its title
-	Select a download to see its picture and details here.	Select a download to see its picture and details here.
 #. button in playlistdlg.rs; button in the Add torrent window; text in torrentfiles.rs
 #. button in Download video for a playlist: tick every video
 	Select all	Select all
@@ -2801,10 +2759,6 @@
 #. message or event log entry in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 	Show &categories	Show &categories
-#. message or event log entry in the main window
-#. View menu: shows a pane beside the download list with the selected download's picture and details
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-	Show &preview pane	Show &preview pane
 #. text in the Options window
 	Show a dialog and ask what to do.	Show a dialog and ask what to do.
 #. checkbox in the Options window
@@ -2911,7 +2865,7 @@
 #. text in the Download video window
 #. the video's file size is not known
 	size unknown	size unknown
-#. text in preview.rs; text in a download's Properties window
+#. text in a download's Properties window
 	Size:	Size:
 #. text in a download's progress window; text in torrentfiles.rs
 #. a torrent file the user chose not to download
@@ -3042,16 +2996,13 @@
 #. noun: label before the download's state
 #. column title: the download's state
 	Status	Status
-#. text in preview.rs; text in a download's Properties window
+#. text in a download's Properties window
 #. label before the download's state
 	Status:	Status:
 #. text in setup.rs
 #. what a screen reader says of the first start's setup window's steps; {n} = this step's number, {total} = how many, {name} = its name (Language, Video helpers, Browser extension)
 #. {n} = a number; {name} = a file name (keep the braces as they are)
 	Step {n} of {total}: {name}	Step {n} of {total}: {name}
-#. text in preview.rs
-#. the preview pane: a finished download's file is still where it was saved
-	Still there	Still there
 #. text in the Add torrent window
 	Stop	Stop
 #. text in a download's progress window
@@ -3677,9 +3628,6 @@
 #. an error, with the reason
 #. {error} = an error message (keep the braces as they are)
 	torrents could not start: {error}	torrents could not start: {error}
-#. text in preview.rs
-#. label in the preview pane: the size of the selected downloads added up
-	Total size:	Total size:
 #. text in a download's progress window
 #. column title: a server that lists the peers
 	Tracker	Tracker
@@ -3974,9 +3922,6 @@
 #. value in a column's filter list in the download list
 #. where a download comes from: Web (web or FTP server) or Torrent (BitTorrent)
 	Web	Web
-#. text in preview.rs
-#. label in the preview pane: the web page the download was found on
-	Web page:	Web page:
 #. text in the Scheduler window
 	Wednesday	Wednesday
 #. text in setup.rs
@@ -4131,9 +4076,6 @@
 #. text in traypanel.rs
 #. {size} = a file size such as "4.2 MB" (keep the braces as they are)
 	{done} of {size}	{done} of {size}
-#. text in preview.rs
-#. the preview pane: how much of a download has come; {done} and {total} sizes, e.g. "12.5 MB of 40.0 MB"
-	{done} of {total}	{done} of {total}
 #. text in deferred_rename.rs
 #. appended to an OS error when a case-only rename could not move the temporary file back to its original name; {error} = first OS error, {path} = temporary path left on disk, {rollback_error} = second OS error
 #. {error} = an error message (keep the braces as they are)
@@ -5343,9 +5285,6 @@ menu	Vulkan didn't start here: OpenGL draws	Vulkan didn't start here: OpenGL dra
 #. menu command in the main window
 #. View → Draw with: a greyed note; Vulkan draws the windows through a software renderer instead of a graphics card
 menu	Vulkan draws with a software renderer	Vulkan draws with a software renderer
-#. text in preview.rs
-#. noun: title of the side pane beside the download list that shows the selected download's picture and details (#1368)
-pane	Preview	Preview
 #. toolbar button in the main window
 toolbar	Add Torrent	Add Torrent
 #. toolbar button in the main window
@@ -5358,9 +5297,6 @@ toolbar	Delete Completed	Delete Completed
 #. toolbar button in the main window
 #. plural noun: opens the Options window (settings)
 toolbar	Options	Options
-#. toolbar button in the main window
-#. toolbar toggle button: shows or hides the preview pane (the selected download's picture and details)
-toolbar	Preview	Preview
 #. toolbar button in the main window
 #. verb: continue the selected downloads
 toolbar	Resume	Resume
