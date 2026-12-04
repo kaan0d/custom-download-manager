@@ -490,7 +490,7 @@
           ]
         },
         "checksum": {
-          "description": "The checksum the finished file must have, as the command line takes it (`sha256:…`, a\nbare hex value, …): `mdm_engine::verify::Hash` reads it.",
+          "description": "The checksum the finished file must have, as the automation API takes it (`sha256:…`, a\nbare hex value, …): `mdm_engine::verify::Hash` reads it.",
           "type": [
             "string",
             "null"

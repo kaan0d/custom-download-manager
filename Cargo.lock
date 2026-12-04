@@ -1740,17 +1740,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "ctrlc"
-version = "3.5.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "11247e6c4f83c2b15748f4873805483deaa2bbc855e773817c07a9f987f55c62"
-dependencies = [
- "dispatch2",
- "nix 0.32.0",
- "windows-sys 0.61.2",
-]
-
-[[package]]
 name = "ctutils"
 version = "0.4.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4695,7 +4684,6 @@ dependencies = [
  "egui_system_font_provider",
  "image",
  "libc",
- "mdm-cli",
  "mdm-crash",
  "mdm-engine",
  "mdm-extract",
@@ -4735,25 +4723,6 @@ dependencies = [
  "winresource",
  "x11rb 0.14.0",
  "zbus",
-]
-
-[[package]]
-name = "mdm-cli"
-version = "0.5.2"
-dependencies = [
- "anyhow",
- "clap",
- "ctrlc",
- "mdm-engine",
- "mdm-ipc",
- "mdm-tools",
- "mdm-torrent",
- "reqwest 0.13.5",
- "serde_json",
- "tempfile",
- "tokio",
- "tokio-util",
- "url",
 ]
 
 [[package]]

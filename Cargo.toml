@@ -11,7 +11,6 @@ authors = ["Ahmed Nefzaoui"]
 publish = false
 
 [workspace.dependencies]
-mdm-cli = { path = "crates/cli" }
 mdm-crash = { path = "crates/crash", default-features = false }
 # Without its browser-like connection unless asked (the app asks: its `browser-connection`).
 mdm-engine = { path = "crates/engine", default-features = false }
