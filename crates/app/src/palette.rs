@@ -98,8 +98,6 @@ macro_rules! palette {
             /// Access letters are always underlined (IDM's dark look), not only once the keyboard
             /// is in use (Windows' rule).
             pub access_keys_always: bool,
-            /// The category tree's expanders: chevrons (dark look) or classic +/- boxes.
-            pub tree_chevrons: bool,
             /// The progress window's segment bar.
             pub segments: Segments,
             $(#[doc = $doc] pub $field: Color32,)*
@@ -134,7 +132,6 @@ macro_rules! palette {
                     dark,
                     focus_line_straight: dark,
                     access_keys_always: dark,
-                    tree_chevrons: dark,
                     segments: classic_segments(dark),
                     $($field: if dark { $dark } else { $light },)*
                 }
@@ -290,8 +287,6 @@ palette! {
     icon_disabled_end: "icon.disabled.end", "A greyed icon's ink (its end)" = grey(0x9a), grey(0x9a);
     // ---- categories tree ----
     tree: "tree", "The categories tree's background" = grey(0x20), grey(0xff);
-    tree_lines: "tree.lines", "The tree's dotted connectors" = grey(0x6d), grey(0x6d);
-    tree_expander: "tree.expander", "The tree's chevrons, where the variant draws them" = grey(0xff), grey(0x1a);
     tree_frame: "tree.frame", "The categories pane's frame" = grey(0xdc), grey(0xdc);
     // ---- progress window ----
     status_value: "progress.status", "The progress window's Status value" = grey(0xff), rgb(0x00, 0x00, 0xff);
