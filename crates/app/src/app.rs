@@ -1972,18 +1972,6 @@ pub fn auth_headers(login: Option<&(String, String)>) -> HeaderMap {
     h
 }
 
-/// A login whose password is an access token (Hugging Face's, #1772): `Authorization: Bearer`.
-pub fn token_headers(login: Option<&(String, String)>) -> HeaderMap {
-    let mut h = HeaderMap::new();
-    if let Some((_, token)) = login.filter(|(_, t)| !t.trim().is_empty())
-        && let Ok(mut v) = HeaderValue::from_str(&format!("Bearer {}", token.trim()))
-    {
-        v.set_sensitive(true);
-        h.insert(AUTHORIZATION, v);
-    }
-    h
-}
-
 /// The icon for a file name's extension (empty: none).
 fn file_icon(name: &str) -> IconKey {
     match name.rsplit_once('.') {
@@ -3924,13 +3912,7 @@ impl App {
             .then(|| url_login(url))
             .flatten();
         let login = login.or(url_login.as_ref());
-        // Hugging Face (#1772): the password given for it is an access token, sent as one,
-        // to its own hosts only (a redirect to its file servers drops it).
-        let mut headers = if mdm_engine::hub::takes_token(url) {
-            token_headers(login)
-        } else {
-            auth_headers(login)
-        };
+        let mut headers = auth_headers(login);
         let post_type = context.post.as_ref().and(context.post_type.as_ref());
         let referer = context
             .referer
