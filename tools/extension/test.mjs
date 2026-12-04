@@ -5833,7 +5833,7 @@ const MP4 = (() => {
   assert.equal(await shown({ firefox: false, management: false }), null, "no management API");
   assert.equal(await shown({ firefox: true, self: new Error("refused") }), null, "getSelf refused");
   // No "management" permission for it, in any manifest.
-  for (const m of ["manifest.json", "manifest.firefox.json", "manifest.safari.json"]) {
+  for (const m of ["manifest.json", "manifest.firefox.json"]) {
     const j = JSON.parse(readText(`../../extension/${m}`));
     assert.ok(![...(j.permissions || []), ...(j.optional_permissions || [])].includes("management"), `${m} asks no "management" permission`);
   }

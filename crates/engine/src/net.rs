@@ -99,15 +99,8 @@ impl Binding {
         if self.exempt(dst) {
             return true;
         }
-        if cfg!(windows) {
-            return self
-                .windows_local()
-                .is_some_and(|l| l.is_ipv4() == dst.is_ipv4());
-        }
-        match dst {
-            IpAddr::V4(_) => self.v4.is_some(),
-            IpAddr::V6(_) => self.v6.is_some(),
-        }
+        self.windows_local()
+            .is_some_and(|l| l.is_ipv4() == dst.is_ipv4())
     }
 
     /// A connection to this computer, left unbound.
@@ -123,7 +116,6 @@ impl Binding {
     /// Bind `socket` (not yet connected) so that it can only reach `dst` through this adapter.
     fn pin(&self, socket: &socket2::Socket, dst: SocketAddr) -> std::io::Result<()> {
         // Windows: the strong host model makes the source address enough.
-        #[cfg(windows)]
         {
             let local = match dst {
                 SocketAddr::V4(_) => self.v4.map(IpAddr::V4),
@@ -131,35 +123,6 @@ impl Binding {
             }
             .ok_or_else(|| std::io::Error::other("no address of that family"))?;
             socket.bind(&SocketAddr::new(local, 0).into())
-        }
-        // Linux: the device itself (an address alone would not hold, see the module's notes).
-        #[cfg(any(target_os = "linux", target_os = "android"))]
-        {
-            let _ = dst;
-            socket.bind_device(Some(self.name.as_bytes()))
-        }
-        // macOS: the interface by index.
-        #[cfg(target_os = "macos")]
-        {
-            let index = std::num::NonZeroU32::new(self.index)
-                .ok_or_else(|| std::io::Error::other("no interface index"))?;
-            match dst {
-                SocketAddr::V4(_) => socket.bind_device_by_index_v4(Some(index)),
-                SocketAddr::V6(_) => socket.bind_device_by_index_v6(Some(index)),
-            }
-        }
-        // Elsewhere there is no way to hold a socket to an adapter that MDM knows of: refuse.
-        #[cfg(not(any(
-            windows,
-            target_os = "linux",
-            target_os = "android",
-            target_os = "macos"
-        )))]
-        {
-            let _ = (socket, dst);
-            Err(std::io::Error::other(
-                "binding to an adapter isn't supported on this system",
-            ))
         }
     }
 }
@@ -230,28 +193,7 @@ pub(crate) fn bind_route(
             label: label.clone(),
         }),
         Route::Bound(_) if to_this_computer => Ok(builder),
-        Route::Bound(b) => {
-            #[cfg(windows)]
-            {
-                Ok(builder.local_address(b.windows_local()))
-            }
-            #[cfg(any(target_os = "linux", target_os = "android", target_os = "macos"))]
-            {
-                Ok(builder.interface(&b.name))
-            }
-            #[cfg(not(any(
-                windows,
-                target_os = "linux",
-                target_os = "android",
-                target_os = "macos"
-            )))]
-            {
-                let _ = builder;
-                Err(NetError::Down {
-                    label: b.label.clone(),
-                })
-            }
-        }
+        Route::Bound(b) => Ok(builder.local_address(b.windows_local())),
     }
 }
 
@@ -473,22 +415,6 @@ pub fn source_address(dst: IpAddr) -> Option<IpAddr> {
     if let Some(f) = SOURCE.get() {
         return f(dst);
     }
-    // Linux and macOS: a UDP socket "connected" to `dst` (no packet goes out; their firewalls
-    // don't ask about it) tells the system's choice.
-    #[cfg(not(windows))]
-    {
-        let unspecified: SocketAddr = match dst {
-            IpAddr::V4(_) => (Ipv4Addr::UNSPECIFIED, 0).into(),
-            IpAddr::V6(_) => (Ipv6Addr::UNSPECIFIED, 0).into(),
-        };
-        if let Ok(ip) = std::net::UdpSocket::bind(unspecified)
-            .and_then(|s| s.connect((dst, 9)).map(|_| s))
-            .and_then(|s| s.local_addr())
-            .map(|a| a.ip())
-        {
-            return Some(ip);
-        }
-    }
     // Windows without the lookup installed (the engine alone): the first adapter's address.
     adapters().into_iter().find_map(|a| match dst {
         IpAddr::V4(_) => a.v4.first().copied().map(IpAddr::V4),
@@ -570,9 +496,6 @@ mod tests {
     #[tokio::test]
     async fn a_bound_connection_leaves_from_the_adapter() {
         // 127.0.0.2 answers on Windows and Linux; macOS only has 127.0.0.1 unless aliased.
-        if cfg!(target_os = "macos") {
-            return;
-        }
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let route = Route::Bound(Arc::new(Binding {
@@ -586,9 +509,8 @@ mod tests {
         let (conn, accepted) = tokio::join!(tcp_connect(&route, addr), listener.accept());
         let conn = conn.unwrap();
         let (_, peer) = accepted.unwrap();
-        if cfg!(windows) {
-            assert_eq!(peer.ip(), IpAddr::from([127, 0, 0, 2]));
-        }
+        assert_eq!(peer.ip(), IpAddr::from([127, 0, 0, 2]));
+
         assert_eq!(conn.peer_addr().unwrap(), addr);
         // The adapter is gone: nothing connects.
         let down = Route::Down {

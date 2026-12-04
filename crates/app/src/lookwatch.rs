@@ -20,7 +20,6 @@ const EVERY: Duration = Duration::from_secs(2);
 
 /// The longest the window waits for the system's first answer, once (as it starts): enough for a
 /// registry that answers, so the window opens in the right mode; a light one until it comes.
-#[cfg_attr(not(windows), allow(dead_code))]
 const FIRST_WAIT: Duration = Duration::from_millis(500);
 
 /// A value read again and again by a thread of its own: the window asks for the last answer
@@ -107,7 +106,6 @@ impl<T: Clone + PartialEq + Send + 'static> Watched<T> {
 
     /// [`Watched::latest`], waiting at most `within` for the first answer.
     // Windows' system look only: Linux's and macOS's come from their own watchers.
-    #[cfg_attr(not(windows), allow(dead_code))]
     pub fn first(&self, within: Duration) -> Option<(u64, T)> {
         let start = Instant::now();
         let mut s = self.shared.lock();
@@ -154,30 +152,24 @@ fn wake_window() {
 /// How many times what the watchers here read changed: the app's theme check runs in the frame
 /// such a change wakes (`theme::system_changed`), not at its next 2 s.
 pub fn generation() -> u64 {
-    #[cfg(windows)]
     let system = SYSTEM.get().map_or(0, Watched::generation);
-    #[cfg(not(windows))]
-    let system = 0;
     system + FILES.get().map_or(0, Watched::generation)
 }
 
 // ---- Windows' app mode and colours -----------------------------------------------------------
 
 /// What Windows says about the look: dark apps, and the accent and contrast colours (Native).
-#[cfg(windows)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct SystemLook {
     pub dark: bool,
     pub native: crate::native::System,
 }
 
-#[cfg(windows)]
 static SYSTEM: OnceLock<Watched<SystemLook>> = OnceLock::new();
 
 /// What Windows said last: read again at once when the registry says one of its keys changed
 /// (`win32::LookKeys`), else every 2 s. Waits only at the very first ask, at most
 /// [`FIRST_WAIT`]; light with no accent until an answer comes.
-#[cfg(windows)]
 pub fn system(ctx: &egui::Context) -> SystemLook {
     use std::sync::atomic::{AtomicBool, Ordering};
     static ASKED: AtomicBool = AtomicBool::new(false);

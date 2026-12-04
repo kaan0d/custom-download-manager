@@ -2779,7 +2779,6 @@ mod tests {
 
     /// #40: a torrent's files get the internet zone, with no address but `about:internet`
     /// (never the magnet link); padding files and files not there are left alone.
-    #[cfg(windows)]
     #[test]
     fn torrent_files_are_marked_from_the_internet() {
         let dir = tempfile::tempdir().unwrap();

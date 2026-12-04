@@ -337,7 +337,7 @@ fn own_ytdlp(dir: &Path) -> Option<Installed> {
     let i: Installed = serde_json::from_slice(&text).ok()?;
     // macOS: the one-file build earlier versions installed can't run from a downloaded app
     // (`folder`). On Windows it runs, only slower: used until the folder build replaces it.
-    if cfg!(target_os = "macos") && folder::one_file_build(&i.exe) {
+    if false && folder::one_file_build(&i.exe) {
         return None;
     }
     i.exe.is_file().then_some(i)
@@ -473,10 +473,7 @@ pub(crate) async fn install_from(
     if Sha256::digest(&program).as_slice() != expected {
         return Err(Error::BadChecksum);
     }
-    #[cfg(any(windows, target_os = "macos"))]
     let placed = folder::place_folder(dir, &release.tag, &program, &exe_url)?;
-    #[cfg(not(any(windows, target_os = "macos")))]
-    let placed = place(dir, "yt-dlp", &release.tag, asset, &program, &exe_url)?;
     tracing::info!("yt-dlp {} verified and installed", release.tag);
     let settled = Some(autoupdate::settle(&root, placed)?);
     Ok(autoupdate::Got { latest, settled })
@@ -493,39 +490,21 @@ pub(crate) fn put(
     program: &[u8],
     from: &str,
 ) -> Result<Installed, Error> {
-    let placed = place(dir, tool, version, asset, program, from)?;
-    make_current(&dir.join(tool), placed)
-}
-
-/// Install verified `program` as `version` of `tool` (`dir/<tool>/<version>/<asset>`), beside
-/// the current one: [`autoupdate::settle`] makes it current.
-#[cfg_attr(any(windows, target_os = "macos"), allow(dead_code))]
-pub(crate) fn place(
-    dir: &Path,
-    tool: &str,
-    version: &str,
-    asset: &str,
-    program: &[u8],
-    from: &str,
-) -> Result<Installed, Error> {
     if version.is_empty() || version.contains(['/', '\\', ':']) || version.starts_with('.') {
         return Err(Error::BadRelease(format!("version {version:?}")));
     }
-    let root = dir.join(tool);
-    let folder = root.join(version);
+    let folder = dir.join(tool).join(version);
     std::fs::create_dir_all(&folder)?;
     let exe = folder.join(asset);
     craft_atomic::atomic_write(&exe, program)?;
     mark_downloaded(&exe, from);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755))?;
-    }
-    Ok(Installed {
-        version: version.to_owned(),
-        exe,
-    })
+    make_current(
+        &dir.join(tool),
+        Installed {
+            version: version.to_owned(),
+            exe,
+        },
+    )
 }
 
 /// Make `now` (installed in a folder of `root`, `root/<version>/` mostly) the current version of a
@@ -593,7 +572,6 @@ pub(crate) fn remove_others(root: &Path, keep: &[String]) {
 /// Mark-of-the-Web: the program came from the internet (Windows checks it like a browser
 /// download).
 pub(crate) fn mark_downloaded(path: &Path, from: &str) {
-    #[cfg(windows)]
     {
         let mut stream = path.as_os_str().to_owned();
         stream.push(":Zone.Identifier");
@@ -602,8 +580,6 @@ pub(crate) fn mark_downloaded(path: &Path, from: &str) {
             format!("[ZoneTransfer]\r\nZoneId=3\r\nHostUrl={from}\r\n"),
         );
     }
-    #[cfg(not(windows))]
-    let _ = (path, from);
 }
 
 #[cfg(test)]
@@ -714,9 +690,6 @@ mod tests {
             "https://x/",
         )
         .unwrap();
-        // macOS installs the folder build (`folder`), with a folder beside the program.
-        #[cfg(target_os = "macos")]
-        std::fs::create_dir_all(now.exe.with_file_name("_internal")).unwrap();
         assert_eq!(installed(dir.path()).unwrap(), now);
         assert_eq!(std::fs::read(&now.exe).unwrap(), b"three");
         let root = dir.path().join("yt-dlp");

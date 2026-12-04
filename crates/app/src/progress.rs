@@ -16,11 +16,7 @@ use crate::winui::caption::CaptionButton;
 /// The drawn title bar's height (#63): Windows only, where the frame is ours
 /// (win32::progress_frame); Linux and macOS keep the system's decorations, which take no buttons
 /// of ours (Wayland even places them itself), so the hide button sits in the tab row there.
-const TITLE_H: f32 = if cfg!(windows) {
-    crate::winui::caption::CAPTION_H
-} else {
-    0.0
-};
+const TITLE_H: f32 = crate::winui::caption::CAPTION_H;
 
 /// Extra height added to the top tab pane for the deferred Rename row on Download status.
 const RENAME_DROP: f32 = 28.0;
@@ -44,7 +40,7 @@ fn window_title(frac: Option<f64>, name: &str) -> String {
 /// IDM's), Minimize, and with a tray our "hide to the notification area". None where the system
 /// draws the title bar.
 fn caption_buttons(tray: bool) -> Vec<(CaptionButton, bool)> {
-    if !cfg!(windows) {
+    if !true {
         return Vec::new();
     }
     let mut b = vec![
@@ -69,7 +65,7 @@ fn draw_caption(
     buttons: &[(CaptionButton, bool)],
     hwnd: Option<isize>,
 ) -> Option<CaptionButton> {
-    if !cfg!(windows) {
+    if !true {
         return None;
     }
     // The one drawn title bar of every window (dialogs.rs), with its hit test.
@@ -277,7 +273,6 @@ impl Glide {
 }
 
 /// A stopped, failed or finished transfer must not leave a green indicator behind.
-#[cfg(windows)]
 fn taskbar_fraction(item: &Item) -> Option<f64> {
     (item.status == Status::Downloading)
         .then(|| item.fraction())
@@ -286,7 +281,6 @@ fn taskbar_fraction(item: &Item) -> Option<f64> {
 
 pub struct Progress {
     pub id: u64,
-    #[cfg(windows)]
     taskbar: crate::win32::TaskbarProgress,
     details: bool,
     tab: Tab,
@@ -401,7 +395,6 @@ impl Progress {
     pub fn new(id: u64, show_complete: bool) -> Self {
         Progress {
             id,
-            #[cfg(windows)]
             taskbar: crate::win32::TaskbarProgress::new(),
             details: true,
             tab: Tab::Status,
@@ -453,12 +446,10 @@ impl Progress {
     }
 
     /// Updated by the clock too, while the main window is minimized and draws no UI.
-    #[cfg(windows)]
     pub fn update_taskbar(&mut self, item: Option<&Item>) {
         self.taskbar.update(item.and_then(taskbar_fraction));
     }
 
-    #[cfg(windows)]
     fn needs_frame(&self, ctx: &egui::Context, key: egui::Id, want: &Framed) -> bool {
         // Completion can remove a Progress without a closing UI pass. A fresh controller must
         // bind its new HWND even if egui still holds the preceding window's frame settings.
@@ -579,7 +570,6 @@ impl Progress {
         let vid = ViewportId::from_hash_of(("progress", self.id));
         let buttons = caption_buttons(self.tray);
         let key = egui::Id::unique(("progress-pos", self.id));
-        #[cfg(windows)]
         if crate::dialogs::window_was_gone(ctx, key.with("binding-pass")) {
             // The same lifecycle as keep_theme: a viewport can disappear without a close
             // action. Forget its HWND before choosing the new window's discovery title.
@@ -589,11 +579,8 @@ impl Progress {
         let title_now = title.clone();
         // Hidden windows need a unique native title until their HWND is bound: two downloads
         // can have the same filename and percentage. The displayed title is set before reveal.
-        #[cfg(windows)]
         let hwnd = self.taskbar.window();
-        #[cfg(not(windows))]
-        let hwnd = None;
-        let native_title = if cfg!(windows) && hwnd.is_none() {
+        let native_title = if true && hwnd.is_none() {
             format!("mdm-progress-{}", self.id)
         } else {
             title
@@ -609,7 +596,7 @@ impl Progress {
             // and gives the caption to the client, which draws it; elsewhere the window is simply
             // not resizable (its contents are laid out for one size: Show/Hide details switches
             // between two).
-            .with_resizable(cfg!(windows))
+            .with_resizable(true)
             .with_icon(crate::app_icon())
             .with_maximize_button(false);
         if let Some(p) = crate::dialogs::place(ctx, key, [548.0, 412.0 + drop]) {
@@ -646,7 +633,6 @@ impl Progress {
                         self.body(ui, o, item, snap, frac, (bar, &drawn.segments))
                     });
                     // The system menu's "Hide to the notification area" (Alt+Space).
-                    #[cfg(windows)]
                     if let Some(h) = hwnd
                         && crate::win32::take_hide_asked(h)
                     {
@@ -691,7 +677,6 @@ impl Progress {
         // Apply the frame while the window is still hidden, and again whenever the client size
         // (details), the scale (another display, the interface size) or the system menu's item
         // changes.
-        #[cfg(windows)]
         {
             let scale = ctx.input_for(vid, |i| i.pixels_per_point);
             let hide = buttons
@@ -716,7 +701,6 @@ impl Progress {
             }
         }
         let closing = matches!(action, Action::Close | Action::Cancel | Action::Hide);
-        #[cfg(windows)]
         if closing {
             self.taskbar.set_window(0);
         }
@@ -774,7 +758,6 @@ impl Progress {
         }
         // Gone (hidden keeps its place): the next window gets its thin frame again.
         if closing {
-            #[cfg(windows)]
             if let Some(h) = hwnd {
                 crate::win32::forget_caption(h);
             }
@@ -982,7 +965,7 @@ impl Progress {
         let english: Vec<&str> = tabs.iter().map(|t| t.1).collect();
         // The hide button sits here where the system draws the title bar (Linux, macOS; on
         // Windows it's in ours); the tabs end before it (long translations shorten first).
-        let tab_button = self.tray && !cfg!(windows);
+        let tab_button = self.tray && !true;
         let right = if tab_button { 500.0 } else { 525.0 };
         let light: Vec<winui::LightTab> = winui::tab_row(&p, &english, 20.0, right, 2.0, 8.0)
             .into_iter()
@@ -1351,9 +1334,9 @@ impl Progress {
             o + vec2(33.0, 96.0),
             &mut self.hang_up,
             "Hang up modem when done",
-            on && cfg!(windows),
+            on && true,
         );
-        winui::why_disabled(hang_up, on && !cfg!(windows), NO_DIAL_UP);
+        winui::why_disabled(hang_up, on && !true, NO_DIAL_UP);
         winui::checkbox(
             ui,
             o + vec2(33.0, 114.0),
@@ -2811,7 +2794,6 @@ mod tests {
         assert_eq!(live_status(None), None);
     }
 
-    #[cfg(windows)]
     #[test]
     fn reopening_after_completion_ignores_the_previous_windows_frame_cache() {
         let ctx = egui::Context::default();
@@ -2825,7 +2807,6 @@ mod tests {
         );
     }
 
-    #[cfg(windows)]
     #[test]
     fn taskbar_follows_only_a_running_download_with_a_known_size() {
         let mut item = Item::new(

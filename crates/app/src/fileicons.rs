@@ -47,15 +47,11 @@ impl What {
 /// An icon as a system gives it.
 pub enum Native {
     /// `side` × `side` RGBA pixels, alpha premultiplied or not; any size, fitted here.
-    #[cfg_attr(target_os = "linux", allow(dead_code))]
     Rgba {
         side: u32,
         rgba: Vec<u8>,
         premultiplied: bool,
     },
-    /// A file of the desktop's icon theme (SVG or PNG), drawn through egui's image loaders.
-    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-    File(std::path::PathBuf),
 }
 
 /// The system's icon for `what` at about `px` pixels (None: it has none).
@@ -64,14 +60,7 @@ pub(crate) fn system(what: &What, px: u32) -> Option<Native> {
     if std::env::var_os("MDM_SYSTEM_ICONS").is_some_and(|v| v == "0") {
         return None;
     }
-    #[cfg(windows)]
-    {
-        crate::win32::file_icon(what, px)
-    }
-    #[cfg(unix)]
-    {
-        crate::unix::file_icon(what, px)
-    }
+    crate::win32::file_icon(what, px)
 }
 
 /// The extension of `name` (after its last dot, lowercase), if it has one.
@@ -91,7 +80,6 @@ fn extension(name: &str) -> Option<String> {
 #[derive(Clone)]
 enum Shown {
     Texture(egui::TextureHandle),
-    Image(ImageSource<'static>),
     /// The system has none: the Tango icon.
     Fallback,
 }
@@ -128,7 +116,7 @@ fn shown(ctx: &egui::Context, what: &What, px: u32) -> Option<Shown> {
     c.icons
         .iter()
         .filter_map(|((w, p), s)| match s {
-            Some(s @ (Shown::Texture(_) | Shown::Image(_))) if w == what => Some((*p, s)),
+            Some(s @ Shown::Texture(_)) if w == what => Some((*p, s)),
             _ => None,
         })
         .min_by_key(|(p, _)| p.abs_diff(px))
@@ -171,14 +159,6 @@ fn to_shown(ctx: &egui::Context, what: &What, px: u32, got: Option<Native>) -> S
             let name = format!("file-icon-{what:?}-{px}");
             Shown::Texture(ctx.load_texture(name, img, egui::TextureOptions::LINEAR))
         }
-        Some(Native::File(path)) => match std::fs::read(&path) {
-            Ok(bytes) => Shown::Image(ImageSource::Bytes {
-                // The file's own name ends the address: the loaders go by its extension.
-                uri: format!("bytes://mdm/file-icon/system/{}", path.display()).into(),
-                bytes: egui::load::Bytes::Shared(bytes.into()),
-            }),
-            Err(_) => Shown::Fallback,
-        },
         _ => Shown::Fallback,
     }
 }
@@ -260,9 +240,6 @@ fn start_pictures() -> Sender<(What, u32)> {
     tx
 }
 
-/// The largest icon theme file sent as it is (a scalable icon can be a big drawing).
-const PICTURE_MAX: u64 = 96 << 10;
-
 /// A system's icon as a `data:` address at `px` pixels; None when it has none (or none usable).
 fn picture(got: Option<Native>, px: u32) -> Option<String> {
     match got? {
@@ -273,22 +250,6 @@ fn picture(got: Option<Native>, px: u32) -> Option<String> {
         } if side > 0 && rgba.len() == (side * side * 4) as usize => {
             let pixels = straight(fit(&rgba, side, premultiplied, px));
             Some(png_url(&png(&pixels, px)?))
-        }
-        Native::File(path) => {
-            if std::fs::metadata(&path).ok()?.len() > PICTURE_MAX {
-                return None;
-            }
-            let bytes = std::fs::read(&path).ok()?;
-            let svg = path
-                .extension()
-                .is_some_and(|e| e.eq_ignore_ascii_case("svg"));
-            if svg {
-                Some(data("image/svg+xml", &bytes))
-            } else if bytes.starts_with(b"\x89PNG") {
-                Some(png_url(&bytes))
-            } else {
-                None
-            }
         }
         Native::Rgba { .. } => None,
     }
@@ -369,7 +330,6 @@ pub fn paint(ui: &Ui, painter: &Painter, kind: Kind, rc: Rect) {
             let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
             painter.image(t.id(), rc, uv, Color32::WHITE);
         }
-        Some(Shown::Image(src)) => paint_source(ui, painter, src, rc),
         _ => paint_source(ui, painter, fallback(&what, px), rc),
     }
 }
@@ -724,21 +684,19 @@ mod tests {
                             small.push(format!("{what:?} at {px}: {side}"));
                         }
                     }
-                    Some(Native::File(path)) => assert!(path.is_file(), "{path:?}"),
                     None => missing.push((what.clone(), px)),
                 }
             }
         }
-        if cfg!(any(windows, target_os = "macos")) {
-            let needed: Vec<_> = missing
-                .iter()
-                .filter(|(_, px)| *px == 16 || *px == 32)
-                .collect();
-            assert!(
-                needed.is_empty(),
-                "no icon: {needed:?} (all missing: {missing:?})"
-            );
-        }
+        let needed: Vec<_> = missing
+            .iter()
+            .filter(|(_, px)| *px == 16 || *px == 32)
+            .collect();
+        assert!(
+            needed.is_empty(),
+            "no icon: {needed:?} (all missing: {missing:?})"
+        );
+
         if !missing.is_empty() || !small.is_empty() {
             eprintln!("missing: {missing:?}; smaller than asked: {small:?}");
         }

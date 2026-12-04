@@ -91,7 +91,6 @@ async fn bounded<T: Send + 'static>(
     }
 }
 
-#[cfg(windows)]
 #[allow(unsafe_code)] // Two calls; the engine's other unsafe code is in `crate::sparse`.
 mod imp {
     use std::os::windows::ffi::OsStrExt;
@@ -163,144 +162,6 @@ mod imp {
     }
 }
 
-#[cfg(unix)]
-mod imp {
-    use std::path::Path;
-
-    pub fn volume_of(dir: &Path) -> Option<super::Volume> {
-        let st = rustix::fs::statvfs(dir).ok()?;
-        let block = if st.f_frsize > 0 {
-            st.f_frsize
-        } else {
-            st.f_bsize
-        };
-        // The blocks a program may use (without the reserve kept for root).
-        let free = st.f_bavail.saturating_mul(block);
-        #[cfg(target_vendor = "apple")]
-        let free = super::free_on_apple(free, apple::important_capacity(dir), apple::is_local(dir));
-        Some(super::Volume {
-            free,
-            file_system: file_system(dir),
-        })
-    }
-
-    /// The capacity Apple's systems give "for important usage" (a download the user asked for
-    /// is one): the free space plus the purgeable space the system frees on demand, as Finder
-    /// shows it. Asked of the folder's volume only. `target_vendor` rather than `target_os =
-    /// "macos"`, as for the file system's name below: the key is on iOS (11+) too. It needs macOS
-    /// 10.13; the macOS build asks for 11.0 (build-macos.sh).
-    #[cfg(target_vendor = "apple")]
-    #[allow(unsafe_code)] // One call and its key; the engine's other unsafe code is in `crate::sparse`.
-    mod apple {
-        use std::path::Path;
-
-        use core_foundation::base::{CFType, TCFType};
-        use core_foundation::number::CFNumber;
-        use core_foundation::url::CFURL;
-        use core_foundation_sys::base::{Boolean, CFTypeRef};
-        use core_foundation_sys::error::CFErrorRef;
-        use core_foundation_sys::string::CFStringRef;
-        use core_foundation_sys::url::CFURLRef;
-
-        // Both are commented out in core-foundation-sys 0.8.
-        #[link(name = "CoreFoundation", kind = "framework")]
-        unsafe extern "C" {
-            static kCFURLVolumeAvailableCapacityForImportantUsageKey: CFStringRef;
-            fn CFURLCopyResourcePropertyForKey(
-                url: CFURLRef,
-                key: CFStringRef,
-                value: *mut CFTypeRef,
-                error: *mut CFErrorRef,
-            ) -> Boolean;
-        }
-
-        /// None when the system can't tell (the key unknown to the volume, a failed call): the
-        /// statvfs count is used then.
-        pub fn important_capacity(dir: &Path) -> Option<u64> {
-            let url = CFURL::from_path(dir, true)?;
-            let mut value: CFTypeRef = std::ptr::null();
-            // SAFETY: `url` is a live CFURL that outlives the call; the key is a constant
-            // CFString CoreFoundation exports (macOS 10.13+, iOS 11+); `value` is a writable
-            // pointer the call fills with a +1 reference or leaves null; the error output is
-            // optional and left null.
-            let ok = unsafe {
-                CFURLCopyResourcePropertyForKey(
-                    url.as_concrete_TypeRef(),
-                    kCFURLVolumeAvailableCapacityForImportantUsageKey,
-                    &mut value,
-                    std::ptr::null_mut(),
-                )
-            };
-            if ok == 0 || value.is_null() {
-                return None;
-            }
-            // SAFETY: a non-null `value` from a Copy function is ours to release: the CFType
-            // takes that reference and releases it when dropped.
-            let value = unsafe { CFType::wrap_under_create_rule(value) };
-            // A CFNumber (a 64-bit integer); anything else, or a negative count, is no answer.
-            let bytes = value.downcast::<CFNumber>()?.to_i64()?;
-            u64::try_from(bytes).ok()
-        }
-
-        /// Whether the folder's volume is on this computer (`MNT_LOCAL` in statfs's flags), not a
-        /// network share (SMB, AFP, NFS, WebDAV). False when the system can't tell.
-        pub fn is_local(dir: &Path) -> bool {
-            /// `<sys/mount.h>`: "filesystem is stored locally".
-            const MNT_LOCAL: u32 = 0x0000_1000;
-            rustix::fs::statfs(dir).is_ok_and(|st| st.f_flags & MNT_LOCAL != 0)
-        }
-    }
-
-    /// Linux tells a file system by a number; the FAT check needs `vfat`'s, the others are
-    /// named for messages.
-    #[cfg(any(target_os = "linux", target_os = "android"))]
-    fn file_system(dir: &Path) -> String {
-        let Ok(st) = rustix::fs::statfs(dir) else {
-            return String::new();
-        };
-        let name = match i128::from(st.f_type) {
-            0x4d44 => "vfat",
-            0x2011_bab0 => "exfat",
-            0xef53 => "ext4",
-            0x9123_683e => "btrfs",
-            0x5846_5342 => "xfs",
-            0x2fc1_2fc1 => "zfs",
-            0xf2f5_2010 => "f2fs",
-            0x0102_1994 => "tmpfs",
-            0x794c_7630 => "overlay",
-            0x6969 => "nfs",
-            0xff53_4d42 => "cifs",
-            0xfe53_4d42 => "smb2",
-            0x5346_544e => "ntfs",
-            0x7366_746e => "ntfs3",
-            0x6573_5546 => "fuse",
-            _ => "",
-        };
-        name.to_owned()
-    }
-
-    /// macOS names it (`apfs`, `hfs`, `msdos`, `exfat`, `smbfs`).
-    #[cfg(target_vendor = "apple")]
-    fn file_system(dir: &Path) -> String {
-        let Ok(st) = rustix::fs::statfs(dir) else {
-            return String::new();
-        };
-        let bytes: Vec<u8> = st
-            .f_fstypename
-            .iter()
-            .take_while(|&&c| c != 0)
-            .map(|&c| c as u8)
-            .collect();
-        String::from_utf8_lossy(&bytes).into_owned()
-    }
-
-    /// Other Unix systems: the space only.
-    #[cfg(not(any(target_os = "linux", target_os = "android", target_vendor = "apple")))]
-    fn file_system(_: &Path) -> String {
-        String::new()
-    }
-}
-
 /// The free space a new file may take on Apple's systems, from statvfs's count (`statvfs`), the
 /// volume's capacity "for important usage" (`important`, None when it can't tell) and whether the
 /// volume is on this computer (`local`).
@@ -309,19 +170,11 @@ mod imp {
 /// volume's notion (APFS caches and snapshots). A network volume (SMB, AFP, NFS) answers it with
 /// 0, and taking that 0 refused every download to it (#623): there, and whenever it answers 0,
 /// statvfs's count is the free space. Portable, so its tests run on every system.
-#[cfg(any(target_vendor = "apple", test))]
+#[cfg(test)]
 fn free_on_apple(statvfs: u64, important: Option<u64>, local: bool) -> u64 {
     match important {
         Some(bytes) if local && bytes > 0 => bytes,
         _ => statvfs,
-    }
-}
-
-/// Neither Windows nor Unix: no probe, the check is skipped.
-#[cfg(not(any(windows, unix)))]
-mod imp {
-    pub fn volume_of(_: &std::path::Path) -> Option<super::Volume> {
-        None
     }
 }
 
@@ -564,7 +417,6 @@ mod tests {
         );
     }
 
-    #[cfg(windows)]
     #[test]
     fn a_drive_that_isnt_there_has_no_volume() {
         let free = (b'D'..=b'Z')
@@ -575,7 +427,6 @@ mod tests {
         assert_eq!(volume_of(&Path::new(&free).join("Downloads")), None);
     }
 
-    #[cfg(windows)]
     #[test]
     fn a_share_is_probed_like_a_drive() {
         // `\\?\C:\…`, and C: as the administrative share `\\localhost\C$\…` when it is there.

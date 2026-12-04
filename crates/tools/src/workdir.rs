@@ -121,13 +121,7 @@ pub fn apply(cmd: &mut Command, folders: &Folders) {
         cmd.current_dir(dir);
     }
     for var in TEMP_VARS {
-        let given = cmd.get_envs().any(|(k, _)| {
-            if cfg!(windows) {
-                k.eq_ignore_ascii_case(var)
-            } else {
-                k == var
-            }
-        });
+        let given = cmd.get_envs().any(|(k, _)| k.eq_ignore_ascii_case(var));
         if !given {
             cmd.env(var, dir);
         }
@@ -174,7 +168,6 @@ mod tests {
     /// A folder this user may read but not write (Windows: a deny rule, as `C:\Program Files`
     /// refuses a user; elsewhere: mode 0555).
     fn read_only(dir: &Path) {
-        #[cfg(windows)]
         {
             let user = std::env::var("USERNAME").unwrap();
             let ok = Command::new("icacls")
@@ -186,26 +179,15 @@ mod tests {
                 .success();
             assert!(ok);
         }
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o555)).unwrap();
-        }
     }
 
     fn writable_again(dir: &Path) {
-        #[cfg(windows)]
         {
             let _ = Command::new("icacls")
                 .arg(dir)
                 .arg("/reset")
                 .stdout(std::process::Stdio::null())
                 .status();
-        }
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o755));
         }
     }
 

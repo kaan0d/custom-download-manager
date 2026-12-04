@@ -82,16 +82,14 @@ headers, and sessions are pooled per download and reused between segments.
 One egui window painted to fixed pixel coordinates, plus one immediate viewport per dialog.
 `app.rs` holds the state (downloads, the queue, settings, the list's selection) and turns menu,
 toolbar, key and IPC commands into actions. Each dialog is its own module and returns an
-`Outcome` (open, closed, done with a value). Windows-only calls are confined to `win32.rs` and
-their Linux and macOS counterparts to `unix.rs` (starting with the session, the browsers' host,
-sounds, show in folder, the crash handler); every other file is safe, portable Rust. Fonts come from the system:
-Windows' Fonts folder, macOS's system fonts, fontconfig on Linux (`theme.rs`). The interface language's
+`Outcome` (open, closed, done with a value). Windows API calls are confined to `win32.rs`
+(starting with the session, the browsers' host, sounds, show in folder, the crash handler); every
+other file is safe Rust. Fonts come from Windows' Fonts folder (`theme.rs`). The interface language's
 script fonts load at start; text in another script gets its font the first time it shows: from MDM's
-lists of the system's fonts for each script (the first file there that has the letter; on Windows one
-Han list in the interface language's order, `theme::han_files`, for the fonts loaded at start, those
-found later and DirectWrite's alike), then, on Windows and macOS, from the system's own fallback
-(DirectWrite's, CoreText's, through fontique: `egui_system_font_provider`) for what the lists don't
-name; Linux asks fontconfig for any letter. On Windows, Latin,
+lists of the system's fonts for each script (the first file there that has the letter; one Han list
+in the interface language's order, `theme::han_files`, for the fonts loaded at start, those found
+later and DirectWrite's alike), then from DirectWrite's own fallback (through fontique:
+`egui_system_font_provider`) for what the lists don't name. Latin,
 Greek, Cyrillic and single-codepoint CJK text is drawn by DirectWrite (`win32.rs`, through egui's glyph rasterizer hook):
 View → Text → Smooth in its natural mode, anti-aliased at the size asked for and placed at quarter
 pixels with the font's own advances; Classic (the default) in GDI-classic mode, so each letter's
@@ -111,8 +109,7 @@ light and a dark palette, metrics, control styles and an icon style (`palette.rs
 - **Derived palettes.** `derive.rs` makes a whole palette from a few seeds (background, surface,
   text, accent…), mixing every other role in OKLab and keeping WCAG contrast (4.5:1 for text, 3:1
   for edges); High contrast strengthens every edge on top. `native.rs` seeds the Native theme from
-  the system's accent and contrast (Windows' settings, the freedesktop portal on Linux, macOS's
-  accent).
+  the system's accent and contrast (Windows' settings).
 - **Control styles.** `palette::Controls` names each control's shape (text boxes, check boxes,
   buttons, progress bars, scroll bars, the focus mark, the title bar); the style themes (Metro,
   Adwaita, Breeze, Luna, Aero, Aqua, Emerald) pick theirs, and on Windows MDM then draws the
@@ -127,18 +124,14 @@ light and a dark palette, metrics, control styles and an icon style (`palette.rs
   where the classic look draws its own; a need the set lacks keeps the classic icon.
 
 Where a window puts its controls stays its layout. So do the icons
-before file names (`fileicons.rs`): the Windows shell's system image lists, macOS Finder's
-(NSWorkspace), the Linux desktop's icon theme (`xdgicons.rs`, shared-mime-info and the Icon
-Theme Specification). Each type is looked up once per pixel size, on a background thread. Tango's
+before file names (`fileicons.rs`): the Windows shell's system image lists. Each type is looked up once per pixel size, on a background thread. Tango's
 icons (bundled) stand in until the system's icon is ready, and wherever the system has none.
 
 ### Drawing
 
 The windows are drawn with OpenGL (eframe's glow) or with the system's own graphics API through
-eframe's wgpu, with that one backend only: Direct3D 12 on Windows (the default there), Vulkan on
-Linux, Metal on macOS (choices there; OpenGL stays their default until real graphics cards have
-tried them, #206). View → Draw with picks one, from the next start. One code path does it on
-every system (`crates/app/src/renderer.rs`): when the chosen one can't start, the other one is
+eframe's wgpu with its Direct3D 12 backend only (the default). View → Draw with picks one, from
+the next start (`crates/app/src/renderer.rs`): when the chosen one can't start, the other one is
 tried, so the windows always open. A watched start with the system's API leaves a marker until
 its first frame is drawn: a start that ends before it (a crash inside the driver), one whose
 first frame doesn't come within 10 seconds (MDM then starts again with OpenGL), or a graphics
@@ -174,8 +167,7 @@ changes.
 ### Data
 
 The download list and settings are saved atomically to the data folder (`downloads.json`):
-`%APPDATA%\misterdownloadmanager\` on Windows, `~/.local/share/misterdownloadmanager` on Linux,
-`~/Library/Application Support/misterdownloadmanager` on macOS, a `data` folder beside a portable
+`%APPDATA%\misterdownloadmanager\`, a `data` folder beside a portable
 copy, or `MDM_DATA_DIR` (`mdm_ipc::data_dir`). The browser host reads the same file for the
 capture rules, so a change in Options applies to the next captured download.
 
@@ -204,7 +196,7 @@ that match the search and the filter, the counts of each filter, and the system'
 file types the popup lacks (`fileicons.rs`, PNG `data:` addresses, each type once per size), the
 whole within 512 KB. The popup's buttons send `{"downloadAct": …}` (`mdm_ipc::RecentAct`): the
 app opens the file or its folder, puts the file on the clipboard or opens the share sheet
-(`fileclip.rs`, each system's own calls in `win32.rs` and `unix.rs`). Neither question starts the
+(`fileclip.rs`, the system's calls in `win32.rs`). Neither question starts the
 app. The toolbar button's count of running downloads comes from the same answers, watched while
 any runs.
 

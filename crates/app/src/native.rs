@@ -45,7 +45,6 @@ pub struct System {
 
 /// Windows' `AccentPalette` bytes: 8 colours of R G B and an unused byte, lightest first
 /// (Light3, Light2, Light1, the accent, Dark1, Dark2, Dark3, one more).
-#[cfg_attr(not(windows), allow(dead_code))]
 pub fn accent_palette_bytes(b: &[u8; 32]) -> [[u8; 3]; 7] {
     let mut out = [[0u8; 3]; 7];
     for (i, c) in out.iter_mut().enumerate() {
@@ -73,32 +72,11 @@ pub fn system(ctx: &egui::Context) -> System {
 }
 
 fn system_says(ctx: &egui::Context) -> System {
-    #[cfg(windows)]
-    {
-        crate::lookwatch::system(ctx).native
-    }
-    #[cfg(target_os = "linux")]
-    {
-        System {
-            accent: crate::unix::desktop_accent(ctx).map(Accent::from_color),
-            high_contrast: None,
-            more_contrast: crate::unix::desktop_contrast(ctx),
-        }
-    }
-    #[cfg(target_os = "macos")]
-    {
-        let _ = ctx;
-        System {
-            accent: crate::unix::mac_accent().map(Accent::from_color),
-            high_contrast: None,
-            more_contrast: false,
-        }
-    }
+    crate::lookwatch::system(ctx).native
 }
 
 /// What Windows says now: its accent from the registry, its high-contrast colours. For the
 /// thread that watches them (`lookwatch`): a registry read can wait for seconds.
-#[cfg(windows)]
 pub fn windows_now() -> System {
     let rgb = |c: [u8; 3]| Color32::from_rgb(c[0], c[1], c[2]);
     System {

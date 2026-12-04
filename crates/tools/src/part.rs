@@ -216,7 +216,6 @@ pub fn encoders(ffmpeg: &Path) -> Vec<String> {
     cmd.args(["-hide_banner", "-encoders"])
         .stdin(std::process::Stdio::null())
         .stderr(std::process::Stdio::null());
-    #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         // CREATE_NO_WINDOW: no console flashes up from the window's app.

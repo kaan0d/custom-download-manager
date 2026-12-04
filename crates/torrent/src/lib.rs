@@ -630,19 +630,12 @@ impl Bind {
             mdm_engine::Route::Any => Ok(None),
             mdm_engine::Route::Down { label } => Err(label.clone()),
             // Windows: its address (strong host model, see mdm_engine::net); IPv4 when it has one.
-            #[cfg(windows)]
             mdm_engine::Route::Bound(b) => {
                 b.v4.map(std::net::IpAddr::V4)
                     .or(b.v6.map(std::net::IpAddr::V6))
                     .map(|ip| Some(Bind::Address(ip)))
                     .ok_or_else(|| b.label.clone())
             }
-            // Linux and macOS: its device.
-            #[cfg(not(windows))]
-            mdm_engine::Route::Bound(b) => Ok(Some(Bind::Device {
-                name: b.name.clone(),
-                v4_only: b.v6.is_none(),
-            })),
         }
     }
 
@@ -2176,7 +2169,6 @@ mod tests {
     /// sends everything from that address: its listener, outgoing peer connections (TCP and uTP,
     /// #1384), the DHT, UDP and HTTP trackers. 127.0.0.2 stands for the adapter's address: Windows and Linux route
     /// all of 127.0.0.0/8 to loopback (macOS only 127.0.0.1, so not there).
-    #[cfg(not(target_os = "macos"))]
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn a_bound_session_sends_only_from_its_address() {
         let bound: std::net::IpAddr = Ipv4Addr::new(127, 0, 0, 2).into();
@@ -2293,7 +2285,6 @@ mod tests {
 
     /// #143: through a SOCKS5 proxy (Torrent settings), the proxy is reached from the bound
     /// address too, for peers and HTTP trackers alike.
-    #[cfg(not(target_os = "macos"))]
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_bound_session_reaches_its_proxy_from_its_address() {
         let bound: std::net::IpAddr = Ipv4Addr::new(127, 0, 0, 2).into();
@@ -2998,16 +2989,13 @@ mod tests {
             ("x/y.bin", "x_y.bin"),
             ("tab\there.bin", "tab_here.bin"),
         ];
-        if cfg!(windows) {
-            cases.extend([
-                ("Q:mdm-test.bin", "Q_mdm-test.bin"),
-                ("x.bin:hidden", "x.bin_hidden"),
-                ("NUL.txt", "_NUL.txt"),
-                ("trailing. ", "trailing"),
-            ]);
-        } else {
-            cases.extend([("Movie: Part 2?.mkv", "Movie: Part 2?.mkv")]);
-        }
+        cases.extend([
+            ("Q:mdm-test.bin", "Q_mdm-test.bin"),
+            ("x.bin:hidden", "x.bin_hidden"),
+            ("NUL.txt", "_NUL.txt"),
+            ("trailing. ", "trailing"),
+        ]);
+
         for (raw, plain) in cases {
             let bytes = torrent_naming(raw);
             let listed = t
@@ -3072,9 +3060,8 @@ mod tests {
             ),
             (PathBuf::from("tab_x.txt"), b"a tab in its name".to_vec()),
         ];
-        if cfg!(windows) {
-            files.push((PathBuf::from("What_ Why_.txt"), b"two questions".to_vec()));
-        }
+        files.push((PathBuf::from("What_ Why_.txt"), b"two questions".to_vec()));
+
         for (path, bytes) in &files {
             let path = src.join(path);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -3093,9 +3080,7 @@ mod tests {
         rename(b"7:a_b.mkv", b"7:a\\b.mkv");
         rename(b"3:x_y", b"3:x/y");
         rename(b"9:tab_x.txt", b"9:tab\tx.txt");
-        if cfg!(windows) {
-            rename(b"14:What_ Why_.txt", b"14:What? Why:.txt");
-        }
+        rename(b"14:What_ Why_.txt", b"14:What? Why:.txt");
 
         let seeder = Torrents::start(offline(&tmp.path().join("s1")))
             .await
@@ -4182,26 +4167,6 @@ mod tests {
     /// listings of `/proc/self/fd` in a row: one listing isn't taken at one instant, and counts
     /// a file closed and another opened while it is read.
     fn fds_under(dir: &Path) -> Option<usize> {
-        #[cfg(target_os = "linux")]
-        {
-            let dir = std::fs::canonicalize(dir).ok()?;
-            let listing = || -> Option<std::collections::HashSet<(std::ffi::OsString, std::path::PathBuf)>> {
-                Some(
-                    std::fs::read_dir("/proc/self/fd")
-                        .ok()?
-                        .filter_map(|e| {
-                            let e = e.ok()?;
-                            let to = std::fs::read_link(e.path()).ok()?;
-                            to.starts_with(&dir).then(|| (e.file_name(), to))
-                        })
-                        .collect(),
-                )
-            };
-            let first = listing()?;
-            let second = listing()?;
-            Some(first.intersection(&second).count())
-        }
-        #[cfg(not(target_os = "linux"))]
         {
             let _ = dir;
             None
@@ -6512,7 +6477,6 @@ mod tests {
     /// Windows: an open that shares nothing fails while any other handle is open. Linux: an
     /// entry of /proc/self/fd leads to it.
     fn held(path: &Path) -> Option<bool> {
-        #[cfg(windows)]
         {
             use std::os::windows::fs::OpenOptionsExt;
             Some(
@@ -6522,21 +6486,6 @@ mod tests {
                     .open(path)
                     .is_err(),
             )
-        }
-        #[cfg(target_os = "linux")]
-        {
-            let want = std::fs::canonicalize(path).ok()?;
-            Some(
-                std::fs::read_dir("/proc/self/fd")
-                    .ok()?
-                    .filter_map(|e| std::fs::read_link(e.ok()?.path()).ok())
-                    .any(|p| p == want),
-            )
-        }
-        #[cfg(not(any(windows, target_os = "linux")))]
-        {
-            let _ = path;
-            None
         }
     }
 
@@ -6704,7 +6653,6 @@ mod tests {
         assert_eq!(std::fs::read(swarm.path("notes.txt")).unwrap(), b"notes");
 
         // Finished and still shared (Keep sharing).
-        #[cfg(windows)]
         {
             use std::os::windows::fs::OpenOptionsExt;
             let mut copy = Vec::new();

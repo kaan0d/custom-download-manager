@@ -380,9 +380,6 @@
 #. message or event log entry in the main window; text in the Add torrent window
 #. said when a torrent would write a file another download in the list already uses; {file} is its path
 	Another download already claims {file}. Choose a different destination.	Another download already claims {file}. Choose a different destination.
-#. text in unix.rs
-#. the Scheduler, under "Wake the computer to run this queue" (Linux): the computer's one wake alarm is already set by something else
-	Another program has set the computer's wake alarm	Another program has set the computer's wake alarm
 #. text in the Options window
 #. Site rule: OK with a site another rule already has
 	Another rule is for this site already: change that one	Another rule is for this site already: change that one
@@ -828,9 +825,6 @@
 	Curaçao	Curaçao
 #. message or event log entry in the main window; window title in a dialog box
 	Custom Download Manager	Custom Download Manager
-#. text in unix.rs
-#. Linux, at start, on the terminal and in a message box: a library the window needs isn't installed; {libraries} = its file names (libxkbcommon-x11.so.0…), left as they are
-	Custom Download Manager can't open its window: this system lacks {libraries}.	Custom Download Manager can't open its window: this system lacks {libraries}.
 #. text in crashui.rs
 #. crash report window heading: MDM crashed and is gone
 	Custom Download Manager closed unexpectedly	Custom Download Manager closed unexpectedly
@@ -864,9 +858,6 @@
 #. Video helpers: {version} = the version of MDM's own copy
 #. {version} = a version number (keep the braces as they are)
 	Custom Download Manager's own copy, version {version}	Custom Download Manager's own copy, version {version}
-#. text in unix.rs
-#. Linux, at start, on the terminal: the libraries an X11 window needs aren't installed, so the window opens through Wayland instead, where menus can't be placed under what was clicked; {libraries} = their file names, left as they are
-	Custom Download Manager's X11 window needs {libraries}, which this system lacks: it opens on Wayland instead, where its menus may open away from their titles.	Custom Download Manager's X11 window needs {libraries}, which this system lacks: it opens on Wayland instead, where its menus may open away from their titles.
 #. text in the Options window
 	Customize "Download progress" dialog	Customize "Download progress" dialog
 #. text in the Options window
@@ -1100,9 +1091,6 @@
 #. a country's name (where a download's server is)
 	DR Congo	DR Congo
 #. text in droptarget.rs
-#. the drop target's tooltip on macOS and Linux (they hand over files only)
-	Drag .torrent files or lists of addresses here	Drag .torrent files or lists of addresses here
-#. text in droptarget.rs
 	Drag links here to download them	Drag links here to download them
 #. text in a dialog box
 #. tooltip of the handle in Download complete: drag it to drop the downloaded file somewhere
@@ -1253,9 +1241,6 @@
 #. text in a dialog box
 #. window title: the question asked when the name typed in Download File Info's Save As is a file already there
 	File already exists	File already exists
-#. text in the Options window
-#. tooltip of "Mark downloaded files as coming from the internet" on Linux
-	File managers show where the files marked this way came from. Unticked, no download is marked.	File managers show where the files marked this way came from. Unticked, no download is marked.
 #. text in the Scheduler window
 	File Name	File Name
 #. text in the Download video window
@@ -1332,9 +1317,6 @@
 #. text in the Options window
 #. Options → Regional → Videos' sound: a note under the language list
 	For videos whose sound comes in several languages (dubbed ones), and playlists. A video without it keeps its original sound.	For videos whose sound comes in several languages (dubbed ones), and playlists. A video without it keeps its original sound.
-#. text in the Add torrent window
-#. Torrent settings, under the switch that makes MDM open magnet links and .torrent files (macOS, Linux)
-	For your account only. Another app set as the default stays first.	For your account only. Another app set as the default stays first.
 #. text in the Add torrent window
 	For your Windows account only. Another app chosen in "Open with" stays first.	For your Windows account only. Another app chosen in "Open with" stays first.
 #. checkbox in a download's progress window; checkbox in the Scheduler window
@@ -1492,9 +1474,6 @@
 	Hide &categories	Hide &categories
 #. button in a download's progress window
 	Hide tab	Hide tab
-#. text in the Options window
-#. General checkbox on macOS: closing the main window also hides its Dock icon; downloads continue in the menu bar
-	Hide the Dock icon when closing the main window	Hide the Dock icon when closing the main window
 #. text in a download's progress window; text in standard windows
 #. tooltip of a button in a download's progress window: hides the window to the notification area (system tray); the download goes on
 	Hide to the notification area	Hide to the notification area
@@ -1570,9 +1549,6 @@
 #. text in helpers.rs; text in the Download video window
 #. button in Download video: download and install Node.js, the JavaScript runtime YouTube needs (Node.js is a program's name)
 	Install Node.js	Install Node.js
-#. text in unix.rs
-#. Linux, after a missing library's name, on a distribution MDM doesn't know
-	Install what's missing from your distribution's packages.	Install what's missing from your distribution's packages.
 #. text in helpers.rs; text in the Download video window
 #. button: download and install the yt-dlp program
 	Install yt-dlp	Install yt-dlp
@@ -1821,9 +1797,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Macau	Macau
-#. text in the Options window
-#. tooltip of "Mark downloaded files as coming from the internet" on macOS
-	macOS checks the files marked this way: Gatekeeper before a program first opens. Unticked, no download is marked.	macOS checks the files marked this way: Gatekeeper before a program first opens. Unticked, no download is marked.
 #. text in extension.rs
 #. a check of Test browser integration, and the browser extension's window (macOS): macOS refused to let MDM read or write a browser's folder (where the browser finds MDM's helper)
 	macOS keeps Custom Download Manager out of a browser's folder.	macOS keeps Custom Download Manager out of a browser's folder.
@@ -2123,9 +2096,6 @@
 	Niue	Niue
 #. button in a dialog box; text in a download's progress window
 	No	No
-#. text in extension.rs
-#. a check of Test browser integration (Linux, macOS): MDM found no browser it can connect to (one installed as a Flatpak isn't found)
-	No browser MDM can connect to was found	No browser MDM can connect to was found
 #. text in extension.rs
 #. a check of Test browser integration: no browser's extension has reached MDM
 	No browser's extension has connected yet	No browser's extension has connected yet
@@ -3575,9 +3545,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Timor-Leste	Timor-Leste
-#. text in unix.rs
-#. Linux, after a missing library's name: {command} = the terminal command that installs it ("sudo apt install libxkbcommon-x11-0"), left as it is
-	To install what's missing: {command}	To install what's missing: {command}
 #. text in the Download video window
 #. why Download Now is greyed in Download video: Part's To time is past the video's end
 	To is past the end of the video	To is past the end of the video
@@ -4065,9 +4032,6 @@
 #. text in a download's Properties window
 #. a kind of file, by its extension: {ext} = "ZIP", "PDF"…
 	{ext} File	{ext} File
-#. text in a dialog box
-#. Preview of an unfinished download on a drive (FAT32, exFAT) where it can't be opened under its own name
-	{file} can't be previewed on this drive.	{file} can't be previewed on this drive.
 #. text in the main window's messages (deleting downloads' files); text in torrent downloads
 #. a message: a deleted download's file stayed on the disk; {file} = its name
 #. error dialog when a torrent's files could not be deleted; {file} is the download's name, {error} why
@@ -4833,10 +4797,6 @@ extension	{file} will be deleted from your computer, and the download taken off 
 #. {time} = a time of day (keep the braces as they are)
 extension	{time} left	{time} left
 #. menu command in the main window
-#. View → Window system: MDM chooses the window system itself at each start
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-menu	&Automatic	&Automatic
-#. menu command in the main window
 #. View → Text: letters drawn the classic way, hinted to whole pixels (crisp, coarse on a dense screen)
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	&Classic	&Classic
@@ -4910,18 +4870,6 @@ menu	&System font	&System font
 #. menu command in standard windows
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	&Undo	&Undo
-#. menu command in the main window
-#. View → Window system: Wayland's own windows (the name of a Linux display system, usually kept as is)
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-menu	&Wayland	&Wayland
-#. menu command in the main window
-#. View menu: submenu choosing the window system MDM's windows use on Linux (X11 through XWayland, or Wayland)
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-menu	&Window system	&Window system
-#. menu command in the main window
-#. View → Window system: X11's windows, through XWayland in a Wayland session (names of Linux display systems, usually kept as is)
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-menu	&X11 (XWayland)	&X11 (XWayland)
 #. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 #. the trailing ... means it opens a window: keep it
@@ -5059,12 +5007,6 @@ menu	Hide drop target	Hide drop target
 #. menu command in the main window
 #. View → Theme: black and white with strong edges, for low vision
 menu	High contrast	High contrast
-#. menu command in the main window
-#. View → Window system: a greyed note; MDM's windows are Wayland's now
-menu	In use: Wayland	In use: Wayland
-#. menu command in the main window
-#. View → Window system: a greyed note; MDM's windows are X11's (through XWayland) now
-menu	In use: X11 (XWayland)	In use: X11 (XWayland)
 #. menu command in the main window
 #. View → Draw with: a greyed note under "… didn't start here"; why: another error, written in MDM's log
 menu	It couldn't start: the log says why	It couldn't start: the log says why

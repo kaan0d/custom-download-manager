@@ -83,23 +83,17 @@ class GoldenCases(unittest.TestCase):
         self.assertEqual(o["extension"], "false")
         self.assertEqual(d.codeql_languages(), ["rust"])
 
-    def test_app_ui_change_runs_app_on_linux_and_windows(self):
+    def test_app_ui_change_runs_app_on_windows(self):
         d = run("crates/app/src/dialogs.rs")
         self.assertIn("mdm-app", d.affected)
-        self.assertEqual(sorted(leg["os"] for leg in d.legs()), ["ubuntu-latest", "windows-latest"])
+        self.assertEqual(d.legs(), [{"os": "windows-latest"}])
         self.assertNotIn("mdm-engine", d.affected)
-
-    def test_unix_rs_includes_macos(self):
-        d = run("crates/app/src/unix.rs")
-        self.assertIn("macos-latest", [leg["os"] for leg in d.legs()])
-        # crates/crash/tests/in_frame.rs reads it.
-        self.assertIn("mdm-crash", d.affected)
 
     def test_cargo_lock_is_full(self):
         d = run("Cargo.lock", "crates/nmhost/src/main.rs")
         self.assertEqual(d.mode, "full")
         self.assertEqual(d.cargo_args(), "--workspace")
-        self.assertEqual(len(d.legs()), 3)
+        self.assertEqual(len(d.legs()), 1)
         o = d.outputs()
         self.assertEqual((o["extension"], o["translations"]), ("true", "true"))
         self.assertEqual(d.codeql_languages(), affected.CODEQL_LANGUAGES)
@@ -144,49 +138,11 @@ class Closure(unittest.TestCase):
 
 
 class Systems(unittest.TestCase):
-    def test_windows_gated_lines(self):
-        diff = {"crates/engine/src/net.rs": [" fn a() {}", "+#[cfg(windows)]", "+fn b() {}"]}
-        d = run("crates/engine/src/net.rs", diff=diff)
-        self.assertEqual([leg["os"] for leg in d.legs()], ["windows-latest", "ubuntu-latest"])
-
-    def test_macos_gated_lines(self):
-        diff = {"crates/tools/src/x.rs": ['+#[cfg(target_os = "macos")]', "+fn b() {}"]}
-        d = run("crates/tools/src/x.rs", diff=diff)
-        self.assertEqual([leg["os"] for leg in d.legs()], ["ubuntu-latest", "macos-latest"])
-
-    def test_a_negated_gate_runs_both(self):
-        diff = {"crates/tools/src/x.rs": ["+#[cfg(not(target_os = \"linux\"))]"]}
-        self.assertEqual(len(run("crates/tools/src/x.rs", diff=diff).legs()), 3)
-
-    def test_desktop_only_code_stays_on_linux(self):
-        diff = {"crates/app/src/x.rs": ['+#[cfg(not(target_os = "android"))]']}
-        self.assertEqual(run("crates/engine/src/x.rs", diff={"crates/engine/src/x.rs": diff["crates/app/src/x.rs"]})
-                         .legs(), [{"os": "ubuntu-latest"}])
-        diff = {"crates/engine/src/x.rs": ['+#[cfg(not(target_os = "linux"))]']}
-        self.assertEqual(len(run("crates/engine/src/x.rs", diff=diff).legs()), 3)
-
-    def test_portable_lines_stay_on_linux(self):
-        diff = {"crates/engine/src/net.rs": ["+fn b() {}", '+#[cfg(test)]']}
-        self.assertEqual(run("crates/engine/src/net.rs", diff=diff).legs(), [{"os": "ubuntu-latest"}])
-
-    def test_win32_and_installer_and_nmhost(self):
-        self.assertIn("windows", run("crates/nmhost/src/win32.rs").flags)
-        self.assertIn("windows", run("tools/installer/mdm.iss").flags)
-        self.assertNotIn("windows", run("tools/installer/build-linux.sh").flags)
-        self.assertIn("macos", run("tools/installer/build-macos.sh").flags)
-        self.assertIn("macos", run("tools/safari/selftest.sh").flags)
-
-    def test_a_gated_module_file(self):
-        # crates/app/src/lib.rs (or main.rs) declares win32 under cfg(windows); its file name is
-        # enough even with no cfg in the diff.
-        mods = affected.gated_modules(GRAPH, "crates/app")
-        self.assertIn("windows", mods.get("win32", set()))
-
     def test_full_runs_every_processor_outside_pull_requests(self):
         for event in ("push", "schedule", "workflow_dispatch", "merge_group"):
             d = run("crates/nmhost/src/main.rs", event=event)
             self.assertEqual(d.mode, "full", event)
-            self.assertEqual(len(d.legs()), 6, event)
+            self.assertEqual(len(d.legs()), 3, event)
             self.assertEqual(d.outputs()["translations"], "false", event)  # a pull request's guard
 
 
@@ -237,11 +193,11 @@ class FailsSafe(unittest.TestCase):
             self.assertEqual(json.loads(r.stdout)["cargo_args"], "-p mdm-nmhost")
             lines = dict(ln.split("=", 1) for ln in out.read_text(encoding="utf-8").splitlines())
             self.assertEqual(lines["cargo_args"], "-p mdm-nmhost")
-            self.assertIn({"os": "ubuntu-latest"}, json.loads(lines["matrix"]))
+            self.assertIn({"os": "windows-latest"}, json.loads(lines["matrix"]))
             self.assertEqual(lines["rust"], "true")
             text = summ.read_text(encoding="utf-8")
             self.assertIn("mdm-nmhost", text)
-            self.assertIn("ubuntu-latest", text)
+            self.assertIn("windows-latest", text)
 
     def test_outputs_are_single_lines(self):
         d = run("bad\nname=x")
@@ -345,8 +301,6 @@ class EveryReadIsMapped(unittest.TestCase):
     def test_the_scan_finds_the_known_reads(self):
         found = {(c, r) for c, _, r in reads()}
         for want in [("mdm-app", "i18n"), ("mdm-app", ".github/ISSUE_TEMPLATE/crash.yml"),
-                     ("mdm-app", "tools/installer/build-linux.sh"),
-                     ("mdm-crash", "crates/app/src/unix.rs"),
                      ("mdm-ipc", "docs/automation-api.schema.json"),
                      ("mdm-tools", "tools/release/ffmpeg-builds.txt"),
                      ("mdm-tools", "tools/installer/mdm.iss")]:

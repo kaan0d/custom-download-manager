@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Which CI jobs a change needs: the crates it affects, the systems to build them on, and the
+"""Which CI jobs a change needs: the crates it affects, the Windows legs to build them on, and the
 other workflows (CodeQL, the browser extension, the translations guard).
 
     python3 tools/ci/affected.py --base <sha> [--head HEAD] [--event pull_request]
@@ -13,10 +13,8 @@ request (main's pushes, the nightly, manual runs), for a root file (Cargo.lock, 
 the workflows, this analyzer), for a file no rule knows, and for any error (a missing base, git
 or cargo failing, a bug here). It never exits non-zero: a failure is a full run, said so.
 
-Pull requests: Linux runs every affected crate; Windows only when the app's own files, a
-Windows-only file or a `cfg(windows)` part of the diff changed; macOS only for unix.rs, a
-`cfg(unix)` / `cfg(target_os = "macos")` part or the macOS build scripts. Main and the nightly
-run every system and processor, which is what catches a break the scoped legs missed.
+Pull requests: x64 Windows runs every affected crate. Main and the nightly add Windows on ARM
+and 32-bit Windows, which is what catches a break the scoped leg missed.
 
 Standard library only (it runs before anything is installed). Its tests: tools/ci/tests.
 """
@@ -52,7 +50,6 @@ ROOT_FULL = [
 
 # Inputs outside a crate's own folder, and what they affect. Every rule that matches a file
 # applies (a crate's own files get their crate as well). `crates` are package names; `flags`:
-#   windows / macos - that system's leg (pull requests; full runs have every leg)
 #   extension, translations - those jobs
 #   codeql - every CodeQL language
 # A new file a crate reads (include_str!, include_bytes!, build.rs, a test reading a file) must be
@@ -68,17 +65,14 @@ class Rule:
 
 RULES = [
     # The app itself: Windows is its main system, so any change to it runs there.
-    Rule("crates/app/**", flags=("windows",), why="the app runs on Windows first"),
+    Rule("crates/app/**", why="the app runs on Windows first"),
     # Windows- and unix-only files, wherever they are.
-    Rule("**/win32.rs", flags=("windows",), why="Windows-only code"),
-    Rule("**/unix.rs", flags=("macos",), why="unix-only code (Linux and macOS)"),
+    Rule("**/win32.rs", why="Windows-only code"),
     # A crate's manifest can add a dependency for one system only.
-    Rule("crates/*/Cargo.toml", flags=("windows", "macos"), why="a crate's manifest"),
-    Rule("crates/*/build.rs", flags=("windows",), why="a build script"),
-    # The browser's native host: Windows' registry side, and the macOS leg runs Safari's relay.
-    Rule("crates/nmhost/**", flags=("windows", "macos"), why="the native host (Windows, Safari)"),
-    # crates/crash/tests/in_frame.rs reads the app's unix.rs.
-    Rule("crates/app/src/unix.rs", crates=("mdm-crash",), why="read by mdm-crash's tests"),
+    Rule("crates/*/Cargo.toml", why="a crate's manifest"),
+    Rule("crates/*/build.rs", why="a build script"),
+    # The browser's native host: Windows' registry side.
+    Rule("crates/nmhost/**", why="the native host"),
     # The app's catalogs (build.rs packs them; theme.rs' tests read them; the extension's
     # locale files are made from them; the translations guard reads them).
     Rule("i18n/*.tsv", crates=("mdm-app",), flags=("extension", "translations"),
@@ -92,15 +86,10 @@ RULES = [
     # mdm-tools' tests read the FFmpeg build list.
     Rule("tools/release/ffmpeg-builds.txt", crates=("mdm-tools",), why="include_str! in ffmpeg.rs and mesa.rs"),
     # Installers: their scripts name the files the updater looks for (mdm-tools' update.rs
-    # reads them; the app's lib.rs reads Linux's); the rest is Windows' and macOS'.
-    Rule("tools/installer/build-linux.sh", crates=("mdm-app", "mdm-tools"),
-         why="include_str! in the app's lib.rs and mdm-tools' update.rs"),
+    # reads them).
     Rule("tools/installer/build.ps1", crates=("mdm-tools",), why="include_str! in update.rs"),
     Rule("tools/installer/mdm.iss", crates=("mdm-tools",), why="include_str! in update.rs"),
-    Rule("tools/installer/build-macos.sh", crates=("mdm-app",), flags=("macos",), why="the macOS build"),
-    Rule("tools/installer/**", crates=("mdm-app",), flags=("windows",), why="the Windows installer",
-         unless=("tools/installer/build-linux.sh", "tools/installer/build-macos.sh")),
-    Rule("tools/safari/**", crates=("mdm-nmhost",), flags=("macos",), why="Safari's relay, tested on macOS"),
+    Rule("tools/installer/**", crates=("mdm-app",), why="the Windows installer"),
     # The browser extension and its tools.
     Rule("extension/**", flags=("extension",), why="the browser extension"),
     Rule("tools/extension/**", flags=("extension",), why="the extension's tools"),
@@ -137,11 +126,6 @@ INERT = [
 # Lines of a diff that change a help link: help.rs' test reads every crate's and the extension's
 # sources for links to the guide, so such a line anywhere is the app's.
 HELP_LINK = re.compile(r"misterdownloadmanager\.com/help/|open_page\(|HelpPage\(")
-# A platform gate: #[cfg(...)], cfg!(...), #[cfg_attr(...)], [target.'cfg(...)'.dependencies].
-CFG = re.compile(r"cfg(?:_attr)?!?\s*\(([^\n]*)")
-GATED_MOD = re.compile(
-    r"#\[cfg\(([^\]]*)\)\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;")
-FILE_GATE = re.compile(r"#!\[cfg\(([^\]]*)\)\]")
 # File types CodeQL's JavaScript analysis reads.
 JS_EXT = {".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".html", ".htm", ".vue"}
 CODEQL_LANGUAGES = ["rust", "javascript-typescript", "actions"]
@@ -149,12 +133,9 @@ CRATE_NAME = re.compile(r"^[A-Za-z0-9_-]+$")
 
 PR_LEGS = [
     {"os": "windows-latest"},
-    {"os": "ubuntu-latest"},
-    {"os": "macos-latest", "experimental": True},
 ]
 EXTRA_LEGS = [
     {"os": "windows-11-arm", "name": "windows-arm64"},
-    {"os": "ubuntu-24.04-arm", "name": "linux-arm64"},
     {"os": "windows-latest", "name": "windows-x86", "target": "i686-pc-windows-msvc"},
 ]
 
@@ -355,12 +336,7 @@ class Decision:
     def legs(self) -> list[dict]:
         if self.mode == "full":
             return PR_LEGS + ([] if self.event in SCOPED_EVENTS else EXTRA_LEGS)
-        legs = [{"os": "ubuntu-latest"}]
-        if "windows" in self.flags:
-            legs.insert(0, {"os": "windows-latest"})
-        if "macos" in self.flags:
-            legs.append({"os": "macos-latest", "experimental": True})
-        return legs
+        return list(PR_LEGS)
 
     def cargo_args(self) -> str:
         if self.mode == "full" or not self.affected:
@@ -417,42 +393,6 @@ class Decision:
         }
 
 
-def cfg_systems(text: str) -> set[str]:
-    """The legs a cfg's condition concerns beyond Linux's, which always runs: Windows for
-    `windows`, macOS for `unix`/`macos`/Apple, and both for a negation of a desktop system (its
-    code builds everywhere but there). `not(target_os = "android")` is every desktop's code, which
-    Linux builds and tests."""
-    out = set()
-    win = re.search(r"\bwindows\b", text)
-    mac = re.search(r"\b(unix|macos|ios|apple|darwin)\b", text)
-    linux = re.search(r"\blinux\b", text)
-    if win:
-        out.add("windows")
-    if mac:
-        out.add("macos")
-    if "not(" in text.replace(" ", "") and (win or mac or linux):
-        out |= {"windows", "macos"}
-    return out
-
-
-def gated_modules(graph: Graph, crate_dir: str) -> dict[str, set[str]]:
-    """Modules a crate declares under a platform cfg: name -> systems."""
-    out: dict[str, set[str]] = {}
-    base = ROOT / crate_dir
-    for rs in base.rglob("*.rs"):
-        if "target" in rs.relative_to(base).parts:
-            continue
-        try:
-            text = rs.read_text(encoding="utf-8", errors="replace")
-        except OSError:
-            continue
-        for m in GATED_MOD.finditer(text):
-            systems = cfg_systems(m.group(1))
-            if systems:
-                out.setdefault(m.group(2), set()).update(systems)
-    return out
-
-
 def classify(path: str, graph: Graph) -> tuple[str | None, list[Rule], bool, bool]:
     """(owning crate, matching rules, root-full, inert) for one path."""
     full = any(matches(path, p) for p in ROOT_FULL)
@@ -504,28 +444,13 @@ def analyze(files: list[str], graph: Graph, event: str = "pull_request",
         if f.startswith("crates/"):
             d.flag("codeql-rust", f)
 
-    # What the diff's lines say: platform gates and help links.
+    # What the diff's lines say: help links.
     for f, lines in (diff or {}).items():
         owner = graph.owner(f)
         changed = [ln[1:] for ln in lines if ln[:1] in "+-"]
         if f.endswith((".rs", ".js", ".mjs")) and (f.startswith("crates/") or f.startswith("extension/")):
             if any(HELP_LINK.search(ln) for ln in changed):
                 d.crate("mdm-app", f"a help link changed in {f} (help.rs checks them)")
-        systems: set[str] = set()
-        for ln in lines:
-            for m in CFG.finditer(ln[1:]):
-                systems |= cfg_systems(m.group(1))
-        if f.endswith(".rs") and owner:
-            path = ROOT / f
-            if path.exists():
-                head = path.read_text(encoding="utf-8", errors="replace")
-                for m in FILE_GATE.finditer(head):
-                    systems |= cfg_systems(m.group(1))
-            name = Path(f).stem if Path(f).name != "mod.rs" else Path(f).parent.name
-            crate_dir = next(k for k, v in graph.dirs.items() if v == owner)
-            systems |= gated_modules(graph, crate_dir).get(name, set())
-        for s in sorted(systems):
-            d.flag(s, f"{f}: a platform-gated part changed")
 
     reached = graph.dependents(set(d.changed_crates))
     for c, via in reached.items():
@@ -581,10 +506,6 @@ def summary(d: Decision) -> str:
         lines.append(f"- {flag}: {'yes' if o[flag] == 'true' else 'no'}")
     langs = d.codeql_languages()
     lines.append(f"- CodeQL: {', '.join(langs) if langs else 'no'}")
-    if d.mode != "full":
-        sys_why = [f"{s}: {'; '.join(d.flags[s][:3])}" for s in ("windows", "macos") if s in d.flags]
-        if sys_why:
-            lines += ["", "Systems beyond Linux:", *[f"- {w}" for w in sys_why]]
     if d.affected:
         lines += ["", "| crate | why |", "|---|---|"]
         for c, why in sorted(d.affected.items()):

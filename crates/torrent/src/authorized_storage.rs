@@ -249,15 +249,9 @@ impl Parts {
         let file = file.as_ref().ok_or_else(|| io::Error::other("closed"))?;
         let mut done = 0;
         while done < buf.len() {
-            #[cfg(windows)]
             let n = {
                 use std::os::windows::fs::FileExt;
                 file.seek_read(&mut buf[done..], at + done as u64)?
-            };
-            #[cfg(unix)]
-            let n = {
-                use std::os::unix::fs::FileExt;
-                file.read_at(&mut buf[done..], at + done as u64)?
             };
             if n == 0 {
                 break;
@@ -408,15 +402,9 @@ fn move_parts_into(parts: &Path, file: &File, len: u64, piece: u64) -> io::Resul
 fn read_at(file: &File, mut offset: u64, buf: &mut [u8]) -> io::Result<()> {
     let mut rest = buf;
     while !rest.is_empty() {
-        #[cfg(windows)]
         let n = {
             use std::os::windows::fs::FileExt;
             file.seek_read(rest, offset)?
-        };
-        #[cfg(unix)]
-        let n = {
-            use std::os::unix::fs::FileExt;
-            file.read_at(rest, offset)?
         };
         if n == 0 {
             return Err(io::ErrorKind::UnexpectedEof.into());
@@ -429,15 +417,9 @@ fn read_at(file: &File, mut offset: u64, buf: &mut [u8]) -> io::Result<()> {
 
 fn write_at(file: &File, mut offset: u64, mut buf: &[u8]) -> io::Result<()> {
     while !buf.is_empty() {
-        #[cfg(windows)]
         let n = {
             use std::os::windows::fs::FileExt;
             file.seek_write(buf, offset)?
-        };
-        #[cfg(unix)]
-        let n = {
-            use std::os::unix::fs::FileExt;
-            file.write_at(buf, offset)?
         };
         if n == 0 {
             return Err(io::ErrorKind::WriteZero.into());
@@ -601,7 +583,6 @@ impl FileSlot {
     /// may read, run, rename, move and delete while it is seeded (`into_read_only`). Elsewhere
     /// an open file stops none of that, and the handle stays as it is.
     fn hold_read_only(&self) -> io::Result<()> {
-        #[cfg(windows)]
         {
             let mut slot = self.file.write().map_err(|_| io::Error::other("lock"))?;
             if self.read_only.load(Ordering::Acquire) {
@@ -1153,10 +1134,9 @@ impl TorrentStorage for Storage {
             return Ok(());
         };
         slot.finished.store(true, Ordering::Release);
-        if cfg!(windows) {
-            self.open_again()?;
-            slot.hold_read_only()?;
-        }
+        self.open_again()?;
+        slot.hold_read_only()?;
+
         Ok(())
     }
 }

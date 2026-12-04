@@ -522,12 +522,7 @@ enum Cmd {
     #[cfg(gpu)]
     DrawWith(crate::renderer::Api),
     /// View → Draw with → Download Mesa's software renderer (Windows, #476): its offer.
-    #[cfg(windows)]
     SoftwareRenderer,
-    /// View → Window system → Automatic (`None`), X11 (XWayland) or Wayland (Linux, #624), from
-    /// the next start.
-    #[cfg(target_os = "linux")]
-    WindowSystem(Option<crate::settings::WindowSystemPick>),
     /// View → Interface size → a size in percent (#262).
     InterfaceSize(u16),
     /// View → Font → Choose a font file (#1489): the interface's text in a TrueType or OpenType
@@ -541,7 +536,6 @@ enum Cmd {
     /// View → Font → a text size in percent (#1489).
     InterfaceTextSize(u16),
     /// View → Text → Smooth (`true`) or Classic (Windows).
-    #[cfg(windows)]
     SmoothText(bool),
     /// View → Language: a catalog's code, or follow Windows (`None`).
     Language(Option<&'static str>),
@@ -769,7 +763,6 @@ fn place_in(
 /// finished has no file to give yet and stays out (a drag of only those carries nothing, so none
 /// starts), and so does a file a drop took where MDM couldn't follow (#869: it isn't at its
 /// path). Whether each file is still there is the drag's to see, off the window's thread (#743).
-#[cfg_attr(not(windows), allow(dead_code))]
 fn drag_carries(
     items: &[Item],
     rows: &[u64],
@@ -1140,76 +1133,6 @@ fn next_trim(done: u32) -> Duration {
     }
 }
 
-/// Minimize to the notification area off Windows (#63): how long a change to minimized must
-/// still read minimized before the window goes there. Brought back from the taskbar or the tray,
-/// the window may read minimized for a frame or two (KDE, X11 and XWayland, #1405).
-#[cfg_attr(windows, allow(dead_code))]
-const MINIMIZED_FOR: Duration = Duration::from_millis(400);
-
-/// Minimize to the notification area off Windows (#63), from the frames the app runs: Windows
-/// catches the minimize command itself (`win32::main_minimize_to_tray`). A change to minimized
-/// hides the window once it still reads minimized [`MINIMIZED_FOR`] later. A stale reading, as
-/// when the window comes back from the taskbar or the tray (#1405: the window showed and vanished
-/// again), is gone by then. Kept in the window's temporary data ([`minimize_watch`]).
-#[derive(Clone, Copy, Debug, Default)]
-#[cfg_attr(windows, allow(dead_code))]
-struct MinimizeWatch {
-    /// The last frame read minimized.
-    was: bool,
-    /// When a change to minimized was read, while it still reads minimized (None: no change
-    /// waiting, or the window already hidden for it).
-    since: Option<Instant>,
-}
-
-/// What a frame does about Minimize to the notification area ([`MinimizeWatch::frame`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(windows, allow(dead_code))]
-enum MinimizeStep {
-    Nothing,
-    /// Into the notification area now.
-    Hide,
-    /// Read it again this long from now (a frame must run then, even with nothing to draw).
-    Recheck(Duration),
-}
-
-#[cfg_attr(windows, allow(dead_code))]
-impl MinimizeWatch {
-    /// One frame: `minimized` as the window reads now, `wanted` whether Minimize goes to the
-    /// notification area now (the option on, a tray icon to come back from).
-    fn frame(&mut self, wanted: bool, minimized: bool, now: Instant) -> MinimizeStep {
-        let was = std::mem::replace(&mut self.was, minimized);
-        if !minimized || !wanted {
-            self.since = None;
-            return MinimizeStep::Nothing;
-        }
-        if !was {
-            self.since = Some(now);
-        }
-        match self.since {
-            Some(at) if now.duration_since(at) >= MINIMIZED_FOR => {
-                self.since = None;
-                MinimizeStep::Hide
-            }
-            Some(at) => MinimizeStep::Recheck(MINIMIZED_FOR - now.duration_since(at)),
-            None => MinimizeStep::Nothing,
-        }
-    }
-
-    /// The window shown again ([`App::show_window`]): a reading of minimized that is left over
-    /// from before is no change to it (AntoMay's idea in #1405). Once a frame reads it shown, a
-    /// new Minimize goes to the notification area again.
-    fn shown(&mut self) {
-        self.was = true;
-        self.since = None;
-    }
-}
-
-/// Where the main window keeps its [`MinimizeWatch`].
-#[cfg_attr(windows, allow(dead_code))]
-fn minimize_watch() -> egui::Id {
-    egui::Id::unique("main-was-minimized")
-}
-
 /// Started with the session (#226), the window waits hidden until the notification area is
 /// known: MDM's own tray icon created and a tray there to show it. A desktop's tray can come
 /// after MDM (GNOME's AppIndicator extension at sign-in answered 11.5 s after MDM's icon, on
@@ -1269,10 +1192,7 @@ fn at_login(since: Duration, icon: Option<Duration>, host: bool) -> AtLogin {
 
 /// Hand the memory the process isn't using now back to the system (#72).
 fn trim_memory() {
-    #[cfg(windows)]
     crate::win32::trim_working_set();
-    #[cfg(unix)]
-    crate::unix::trim_heap();
 }
 
 /// The parts of the main window that take the keys in turn with Tab and Shift+Tab (#1190): the
@@ -1387,11 +1307,8 @@ pub struct App {
     extension_weighed: bool,
     /// Mesa's software renderer's offer (softgl.rs, #476: Windows, where WARP draws), the list
     /// read for the start's offer, and whether this run has weighed it.
-    #[cfg(windows)]
     soft_gl: Option<crate::softgl::Offer>,
-    #[cfg(windows)]
     soft_gl_lookup: Option<crate::softgl::Lookup>,
-    #[cfg(windows)]
     soft_gl_weighed: bool,
     /// Options was asked for from outside (the extension's Button settings..., `/show`): it comes
     /// to the front once shown, or it would open behind the browser (#77).
@@ -1569,10 +1486,6 @@ pub struct App {
     /// The notification-area icon (created on the first frame), the window hidden in it, and
     /// a real exit under way (closing the window otherwise only hides it, as IDM does).
     tray: Option<crate::tray::Tray>,
-    /// Linux: the icon being made beside the window (#828: its library waits for the session
-    /// bus); `tray` once it is.
-    #[cfg(target_os = "linux")]
-    tray_setup: Option<crate::tray::Setup>,
     tray_limiter: Option<bool>,
     hotkey: Option<crate::hotkey::GlobalHotkey>,
     /// When the main window was last seen focused: a tray click steals the focus first
@@ -1629,9 +1542,7 @@ pub struct App {
     caption_set: bool,
     /// Windows: whether the main window's title bar is ours (a style theme's, #45), as applied
     /// to its frame; None until the window exists. And the window, once it is.
-    #[cfg_attr(not(windows), allow(dead_code))]
     drawn_frame: Option<bool>,
-    #[cfg_attr(not(windows), allow(dead_code))]
     main_hwnd: Option<isize>,
     list: list::ListState,
     icons: ShellIcons,
@@ -2049,13 +1960,10 @@ impl App {
         // The language (D-019): the installer's wizard says which on its first start (it always
         // leaves the value; take it so an upgrade's can't override a later choice); a portable
         // copy writes nothing to the registry. With neither, the first start asks.
-        #[cfg(windows)]
         let installer = mdm_ipc::portable_dir()
             .is_none()
             .then(crate::win32::take_install_language)
             .flatten();
-        #[cfg(not(windows))]
-        let installer: Option<String> = None;
         if !settings.language_asked
             && let Some(code) = installer.filter(|c| crate::i18n::i18n().from_code(c).is_some())
         {
@@ -2073,22 +1981,11 @@ impl App {
         // with its window in front: written again, with the argument that starts it in the
         // notification area. Only an entry for this very program (not one a copy elsewhere
         // wrote), and never by a portable copy, which writes nothing outside its folder.
-        #[cfg(windows)]
         {
             settings.launch_on_startup = crate::win32::run_at_startup();
             if settings.launch_on_startup && mdm_ipc::portable_dir().is_none() {
                 crate::win32::update_run_at_startup();
             }
-        }
-        // Linux and macOS: an entry naming a program that's gone (this one's path before an
-        // upgrade replaced it while it ran, an AppImage moved) is written again first; then the
-        // option says whether the entry is on and starts this very program (#1484).
-        #[cfg(unix)]
-        {
-            if mdm_ipc::portable_dir().is_none() {
-                crate::unix::update_run_at_startup();
-            }
-            settings.launch_on_startup = crate::unix::run_at_startup();
         }
         // Browser integration: a registration that leads nowhere is repaired (#818); Linux and
         // macOS, which have no installer step, register with each browser here too.
@@ -2191,11 +2088,8 @@ impl App {
             shown_existing: None,
             extension: None,
             extension_weighed: false,
-            #[cfg(windows)]
             soft_gl: None,
-            #[cfg(windows)]
             soft_gl_lookup: None,
-            #[cfg(windows)]
             soft_gl_weighed: false,
             raise_options: false,
             started: Instant::now(),
@@ -2289,8 +2183,6 @@ impl App {
             quota: Default::default(),
             limit_notice: None,
             tray: None,
-            #[cfg(target_os = "linux")]
-            tray_setup: None,
             tray_limiter: None,
             hotkey: None,
             tray_last_focused: None,
@@ -3242,7 +3134,6 @@ impl App {
                 }
             }
             // Mesa's software renderer's window (#476), as View → Draw with opens it.
-            #[cfg(windows)]
             "software-renderer" => self.run(Cmd::SoftwareRenderer, None, ctx),
             // The main window into the tray, as closing it does (tests and #72's measurements).
             "tray" => self.hide_to_tray(ctx),
@@ -4744,10 +4635,7 @@ impl App {
     /// download limit, file downloads' as the global limiter they wait on.
     fn apply_global_limit(&mut self) {
         let s = &self.settings;
-        #[cfg(windows)]
         let active = crate::win32::idle_seconds() < 60;
-        #[cfg(not(windows))]
-        let active = true;
         let rate = (s.global_limit_on && (!s.global_only_active || active))
             .then(|| s.global_limit_kb.max(1) * 1024);
         self.global_cap = rate;
@@ -4858,9 +4746,6 @@ impl App {
     /// The main window into the tray: downloads, queues and schedules go on. Wayland can't hide a
     /// window, so there it goes to the dock / task list instead.
     fn hide_to_tray(&mut self, ctx: &egui::Context) {
-        #[cfg(target_os = "linux")]
-        let wayland = crate::unix::on_wayland();
-        #[cfg(not(target_os = "linux"))]
         let wayland = false;
         if wayland {
             // No window state says "minimized" on Wayland, so the menus close here.
@@ -4869,19 +4754,7 @@ impl App {
             return;
         }
         ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
-        // X11: out of the window list too, when it was minimized (#1255).
-        #[cfg(target_os = "linux")]
-        crate::unix::withdraw_main_window();
         self.hidden = true;
-        #[cfg(target_os = "macos")]
-        if self.settings.hide_dock_on_close
-            && self
-                .tray
-                .as_ref()
-                .is_some_and(|t| t.icon_now() == crate::tray::Icon::There)
-        {
-            crate::unix::macos_show_in_dock(false);
-        }
         self.start_trimming();
     }
 
@@ -4898,19 +4771,9 @@ impl App {
         // Asked for (a second launch, the tray icon): no start with the session or browser to settle.
         self.tray_wait = None;
         self.trim_when_hidden = None;
-        #[cfg(target_os = "macos")]
-        if self.hidden {
-            crate::unix::macos_show_in_dock(true);
-        }
         self.hidden = false;
         // The freeze watchdog: from here a stall is seen (no longer the computer's, #1126).
         crate::crash::hidden(false);
-        // The first frames may still read it minimized: no change to minimized (#1405).
-        #[cfg(not(windows))]
-        ctx.data_mut(|d| {
-            d.get_temp_mut_or_default::<MinimizeWatch>(minimize_watch())
-                .shown();
-        });
         ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
         ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
         crate::dialogs::focus(ctx, egui::ViewportId::ROOT);
@@ -4921,24 +4784,12 @@ impl App {
     /// another application; otherwise hide it to the notification area (or minimize it).
     fn toggle_window(&mut self, ctx: &egui::Context) {
         let minimized = ctx.input(|i| i.viewport().minimized == Some(true));
-        #[cfg(target_os = "macos")]
-        let active_and_visible =
-            !self.hidden && !minimized && crate::unix::macos_is_active_and_visible();
-        #[cfg(not(target_os = "macos"))]
         let active_and_visible =
             !self.hidden && !minimized && ctx.input(|i| i.viewport().focused.unwrap_or(true));
         if !active_and_visible {
             self.show_window(ctx);
-            #[cfg(target_os = "macos")]
-            if !crate::offscreen() {
-                crate::unix::macos_activate_and_show();
-            }
         } else if self.tray.is_some() && self.tray_icon_now() != crate::tray::Icon::Gone {
             self.hide_to_tray(ctx);
-            #[cfg(target_os = "macos")]
-            if !crate::offscreen() {
-                crate::unix::macos_hide_window();
-            }
         } else {
             ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
         }
@@ -4956,7 +4807,6 @@ impl App {
     /// back. Windows' answer comes from a thread of its own and is never waited for (#747);
     /// macOS's is a second old at most, for the per-frame minimize path.
     fn tray_icon(&self) -> crate::tray::Icon {
-        #[cfg(any(target_os = "windows", target_os = "macos"))]
         if let Some(tray) = &self.tray {
             return tray.icon();
         }
@@ -4966,7 +4816,6 @@ impl App {
     /// [`tray_icon`] for the close decision: on macOS asked afresh, as an icon can disappear
     /// between the cached answer and the close, and hiding then would be a ghost window.
     fn tray_icon_now(&self) -> crate::tray::Icon {
-        #[cfg(any(target_os = "windows", target_os = "macos"))]
         if let Some(tray) = &self.tray {
             return tray.icon_now();
         }
@@ -5017,14 +4866,6 @@ impl App {
                 self.tray_wait = None;
             }
             AtLogin::Minimize => {
-                // At macOS login the Dock can reopen the app even if the menu bar is unavailable.
-                #[cfg(target_os = "macos")]
-                if !self.tray_wait_browser {
-                    crate::unix::macos_show_in_dock(true);
-                    self.tray_wait = None;
-                    tracing::info!("{why}: menu bar unavailable; window stays hidden");
-                    return;
-                }
                 tracing::info!(
                     "{why}: no notification area within {} s of the icon: minimized ({} ms on)",
                     TRAY_GRACE.as_secs(),
@@ -5032,8 +4873,6 @@ impl App {
                 );
                 self.tray_wait = None;
                 self.trim_when_hidden = None;
-                #[cfg(target_os = "macos")]
-                crate::unix::macos_show_in_dock(true);
                 self.hidden = false;
                 ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
                 ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
@@ -5048,14 +4887,6 @@ impl App {
         let wanted =
             !crate::offscreen() || std::env::var_os("MDM_TEST_TRAY").is_some_and(|v| v == "1");
         if self.tray.is_none() && self.tray_limiter.is_none() && wanted {
-            // Linux: made beside the window, which never waits for the session bus (#828); until
-            // it is, the window behaves as with no tray host.
-            #[cfg(target_os = "linux")]
-            {
-                self.tray_setup =
-                    Some(crate::tray::Setup::start(ctx, self.settings.speed_limit_on));
-            }
-            #[cfg(not(target_os = "linux"))]
             {
                 self.tray = crate::tray::Tray::new(ctx, self.settings.speed_limit_on);
                 if self.tray.is_some() {
@@ -5064,18 +4895,6 @@ impl App {
             }
             // The limiter the menu is made with (set again below once it changes).
             self.tray_limiter = Some(self.settings.speed_limit_on);
-        }
-        #[cfg(target_os = "linux")]
-        if let Some(setup) = &mut self.tray_setup {
-            match setup.poll() {
-                crate::tray::Came::Waiting => {}
-                crate::tray::Came::Up(tray) => {
-                    tracing::info!("tray icon shown");
-                    self.tray = Some(tray);
-                    self.tray_setup = None;
-                }
-                crate::tray::Came::Failed => self.tray_setup = None,
-            }
         }
         if !crate::offscreen() {
             let spec = self
@@ -5118,8 +4937,6 @@ impl App {
             ctx.request_ui_pass(egui::ViewportId::ROOT);
         }
         if let Some(t) = &self.tray {
-            #[cfg(target_os = "macos")]
-            t.set_panel(self.settings.tray_panel);
             let mut tip = match self.activity() {
                 Some(a) => format!("{}\n{a}", crate::MAIN_TITLE),
                 None => crate::MAIN_TITLE.to_owned(),
@@ -5153,15 +4970,6 @@ impl App {
                 .iter()
                 .filter(|i| i.live.is_some())
                 .map(|i| {
-                    #[cfg(target_os = "macos")]
-                    let name = {
-                        let name = crate::tray::short(&i.file_name);
-                        match i.fraction() {
-                            Some(f) => format!("{name}  {}", crate::i18n::percent(f, 0)),
-                            None => name,
-                        }
-                    };
-                    #[cfg(not(target_os = "macos"))]
                     let name = i.file_name.clone();
                     (i.id, name)
                 })
@@ -5173,7 +4981,6 @@ impl App {
         // some seconds that it has no icon of MDM's (lost, and not added back): the window comes
         // back to the taskbar, minimized. Never on no answer, or while Explorer isn't running
         // (it gives the icon back as it starts again).
-        #[cfg(windows)]
         if self.hidden && self.tray_wait.is_none() && self.tray.as_ref().is_some_and(|t| t.rescue())
         {
             tracing::info!(
@@ -5195,10 +5002,6 @@ impl App {
             tracing::info!("tray: {c:?}");
             let cmd = match c {
                 TrayCmd::Show => {
-                    #[cfg(target_os = "macos")]
-                    if !crate::offscreen() {
-                        crate::unix::macos_unhide_app();
-                    }
                     self.show_window(ctx);
                     continue;
                 }
@@ -5219,7 +5022,7 @@ impl App {
                     }
                     continue;
                 }
-                TrayCmd::Click(..) if cfg!(target_os = "macos") => continue, // AppKit opened the native menu.
+                TrayCmd::Click(..) if false => continue, // AppKit opened the native menu.
                 TrayCmd::Click(..) => {
                     let minimized = ctx.input(|i| i.viewport().minimized == Some(true));
                     // Behind other windows it still reads as shown: only hide when
@@ -5230,11 +5033,7 @@ impl App {
                     let since_focused = self.tray_last_focused.map(|t| t.elapsed());
                     // With the icon under the taskbar's ^, the flyout took the focus well
                     // before the click: Windows is asked whether anything covers the window.
-                    #[cfg(windows)]
                     let in_front = crate::win32::main_window_in_front() == Some(true);
-                    // Elsewhere focus is all there is to go by (sway, KDE's tray).
-                    #[cfg(not(windows))]
-                    let in_front = false;
                     if tray_toggle_hide(self.hidden, minimized, focus, since_focused)
                         || (!self.hidden && !minimized && in_front)
                     {
@@ -5253,21 +5052,12 @@ impl App {
                 TrayCmd::Exit => Cmd::Exit,
                 TrayCmd::ShowDownload(id) => {
                     if self.item(id).is_some_and(|i| i.live.is_some()) {
-                        #[cfg(target_os = "macos")]
-                        if !crate::offscreen() {
-                            crate::unix::macos_unhide_app();
-                        }
                         self.open_item(id);
                         ctx.request_ui_pass(egui::ViewportId::ROOT);
                     }
                     continue;
                 }
             };
-            #[cfg(target_os = "macos")]
-            if matches!(cmd, Cmd::Options | Cmd::Scheduler) {
-                crate::unix::macos_unhide_app();
-                ctx.request_ui_pass(egui::ViewportId::ROOT);
-            }
             self.run(cmd, None, ctx);
         }
         // Closing hides the window in the tray; downloads and queues go on. When the shell says it
@@ -5285,9 +5075,6 @@ impl App {
             let quitting = self.exiting;
             let keep = self.settings.close_to_tray;
             let tray = self.tray.is_some();
-            #[cfg(target_os = "macos")]
-            let dock = crate::unix::open_events::dock_reopens();
-            #[cfg(not(target_os = "macos"))]
             let dock = false;
             // The shell's answer, only when it matters (macOS: asked afresh).
             let icon = if keep && tray && !quitting && !dock {
@@ -5295,12 +5082,9 @@ impl App {
             } else {
                 crate::tray::Icon::Gone
             };
-            let taskbar = cfg!(not(target_os = "linux"));
+            let taskbar = true;
             match crate::tray::on_close(quitting, keep, tray, icon, taskbar, dock) {
                 OnClose::Hide => {
-                    #[cfg(target_os = "macos")]
-                    tracing::info!("close: hiding the main window");
-                    #[cfg(not(target_os = "macos"))]
                     tracing::info!("close: hidden to the notification area (tray icon: {icon:?})");
                     ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                     self.hide_to_tray(ctx);
@@ -5316,12 +5100,6 @@ impl App {
                 }
             }
         }
-        // Options → General → "Minimize to the notification area" (#63): Minimize hides the
-        // window there too, where a tray shows the icon. Wayland can't hide a window: there it
-        // stays minimized, in the dock, as it was.
-        #[cfg(target_os = "linux")]
-        let can_hide = !crate::unix::on_wayland();
-        #[cfg(not(target_os = "linux"))]
         let can_hide = true;
         let wanted = self.tray.is_some()
             && self.settings.minimize_to_tray
@@ -5330,48 +5108,16 @@ impl App {
             && self.tray_icon() != crate::tray::Icon::Gone;
         // Windows: the minimize command itself is caught (win32), so the window goes straight to
         // the tray, never minimized (an idle app runs no frame while minimized: it wouldn't see).
-        #[cfg(windows)]
         let minimize = crate::win32::main_minimize_to_tray(ctx, wanted);
-        // Elsewhere: on the change to minimized (brought back, the window may still read
-        // minimized for a frame or two). It is seen at the next frame the app runs; macOS doesn't
-        // report it at all while running (egui#3494), so there Minimize stays in the Dock.
-        // A change to minimized is confirmed a moment later (`MinimizeWatch`): read just as the
-        // window came back, it was stale, and hid the window again at once (#1405).
-        #[cfg(not(windows))]
-        let minimize = {
-            let minimized = ctx.input(|i| i.viewport().minimized == Some(true));
-            let step = ctx.data_mut(|d| {
-                d.get_temp_mut_or_default::<MinimizeWatch>(minimize_watch())
-                    .frame(wanted, minimized, Instant::now())
-            });
-            if let MinimizeStep::Recheck(after) = step {
-                ctx.request_repaint_after(after);
-            }
-            step == MinimizeStep::Hide
-        };
         if minimize && !self.hidden {
             tracing::info!("minimized to the notification area");
             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
-            // X11: a minimized window stays in the window list unless withdrawn (#1255).
-            #[cfg(target_os = "linux")]
-            crate::unix::withdraw_main_window();
             self.hidden = true;
             self.start_trimming();
         }
         // Hidden, the window gets no paint messages: keep the clock (queues, scheduler,
         // download limits) running.
         if self.hidden {
-            // macOS, hidden: the Dock icon shows (#1125) unless the user asked to hide it and the
-            // menu bar shows MDM's icon, the way back. A start at login begins without it (no
-            // Dock tile bouncing as the session opens) and gets it here once the menu bar answered.
-            #[cfg(target_os = "macos")]
-            if self.tray_wait.is_none() {
-                let icon_there = self
-                    .tray
-                    .as_ref()
-                    .is_some_and(|t| t.icon() == crate::tray::Icon::There);
-                crate::unix::macos_show_in_dock(!(self.settings.hide_dock_on_close && icon_there));
-            }
             ctx.request_repaint_after(Duration::from_secs(1));
             if self.trim_when_hidden.is_some_and(|t| Instant::now() >= t) {
                 trim_memory();
@@ -5393,10 +5139,7 @@ impl App {
             return;
         }
         self.assistive_checked = Some(Instant::now());
-        #[cfg(windows)]
         let listening = crate::win32::assistive_technology_listening();
-        #[cfg(not(windows))]
-        let listening = crate::unix::assistive_technology_listening();
         if listening {
             ctx.enable_accesskit();
         }
@@ -5494,15 +5237,11 @@ impl App {
             self.settings.torrent_associations = Some(assoc);
             // Not from an instance off the screens (a test's), as at start.
             if !crate::offscreen() {
-                #[cfg(windows)]
                 crate::win32::set_torrent_handlers(assoc);
-                #[cfg(unix)]
-                crate::unix::set_torrent_handlers(assoc);
             }
             // Windows: a choice recorded in Default apps for another program stays
             // first, and only the user can change it (#1091): MDM says so and opens
             // its page there. Linux and macOS: the switch made MDM the default.
-            #[cfg(windows)]
             if assoc {
                 self.tell_torrent_defaults();
             }
@@ -6707,7 +6446,6 @@ impl App {
     /// change), say which and open Settings at MDM's Default apps page, where the user picks it.
     /// An instance off the screens (a test's) never asks this computer: it takes the names in
     /// MDM_TEST_TORRENT_DEFAULTS (`;` between them), and its log says what would have opened.
-    #[cfg(windows)]
     fn tell_torrent_defaults(&mut self) {
         let others = if crate::offscreen() {
             std::env::var("MDM_TEST_TORRENT_DEFAULTS")
@@ -7573,10 +7311,7 @@ impl App {
         if new.launch_on_startup != self.settings.launch_on_startup
             && mdm_ipc::portable_dir().is_none()
         {
-            #[cfg(windows)]
             crate::win32::set_run_at_startup(new.launch_on_startup);
-            #[cfg(unix)]
-            crate::unix::set_run_at_startup(new.launch_on_startup);
         }
         self.settings = new;
         crate::regional::set(&self.settings.regional);
@@ -7847,7 +7582,6 @@ impl App {
     fn when_done(&mut self, w: crate::queue::WhenDone) {
         // Ends dial-up (RAS) connections; nothing happens without one. Windows only: macOS and
         // Linux have no dial-up command to call.
-        #[cfg(windows)]
         if w.hang_up {
             crate::launch::spawn("rasdial", move || {
                 let _ = std::process::Command::new("rasdial")
@@ -8128,7 +7862,6 @@ impl App {
                 crate::theme::set_text_size(ctx, percent);
                 self.dirty = true;
             }
-            #[cfg(windows)]
             Cmd::SmoothText(on) => {
                 crate::theme::set_smooth_text(ctx, on);
                 self.settings.smooth_text = on;
@@ -8148,17 +7881,10 @@ impl App {
                 self.settings.renderer = Some(api);
                 self.dirty = true;
             }
-            #[cfg(windows)]
             Cmd::SoftwareRenderer => {
                 if self.soft_gl.is_none() {
                     self.soft_gl = Some(crate::softgl::Offer::looking(&self.rt, ctx));
                 }
-            }
-            #[cfg(target_os = "linux")]
-            Cmd::WindowSystem(pick) => {
-                tracing::info!("windows through {pick:?} from the next start (None: automatic)");
-                self.settings.window_system = pick;
-                self.dirty = true;
             }
             Cmd::Open => {
                 if let Some(id) = target {
@@ -8860,16 +8586,6 @@ impl App {
         }
         if let Some(i) = self.items.iter().find(|i| i.id == id) {
             self.complete.push(Complete::of(i));
-            #[cfg(target_os = "macos")]
-            self.wake_completion_window();
-        }
-    }
-
-    #[cfg(target_os = "macos")]
-    fn wake_completion_window(&self) {
-        if self.hidden {
-            crate::unix::macos_unhide_app();
-            self.ui_ctx.request_ui_pass(egui::ViewportId::ROOT);
         }
     }
 
@@ -8951,8 +8667,6 @@ impl App {
                         &s.failed,
                         &self.items,
                     ));
-                    #[cfg(target_os = "macos")]
-                    self.wake_completion_window();
                 }
             }
         }
@@ -9167,18 +8881,9 @@ impl App {
         {
             menu.insert(at + 1, self.theme_menu());
             menu.insert(at + 2, self.interface_size_menu());
-            #[cfg(windows)]
             menu.insert(at + 3, self.text_menu());
             #[cfg(gpu)]
-            menu.insert(
-                at + if cfg!(windows) { 4 } else { 3 },
-                self.draw_with_menu(),
-            );
-            // Linux, a Wayland session that runs XWayland too: after Draw with (#624).
-            #[cfg(target_os = "linux")]
-            if crate::unix::window_system().both {
-                menu.insert(at + 4, self.window_system_menu());
-            }
+            menu.insert(at + { 4 }, self.draw_with_menu());
         }
         menu
     }
@@ -9303,7 +9008,6 @@ impl App {
     /// View → Text (Windows): how the letters are drawn. Smooth is DirectWrite's natural look
     /// (any size, each letter where it falls: easy to read on a dense screen); Classic is the
     /// hinted whole-pixel look of Windows' old controls. Applies at once.
-    #[cfg(windows)]
     fn text_menu(&self) -> MenuEntry<Cmd> {
         let smooth = self.settings.smooth_text;
         // i18n: View → Text: letters drawn smooth, as Windows' modern apps draw them, anti-aliased at any size
@@ -9455,7 +9159,6 @@ impl App {
     /// from the next start or didn't start here.
     #[cfg(gpu)]
     fn software_renderer_items() -> Vec<MenuEntry<Cmd>> {
-        #[cfg(windows)]
         {
             use crate::renderer;
             use MenuEntry::{Item as I, Sep};
@@ -9478,8 +9181,6 @@ impl App {
             }
             items
         }
-        #[cfg(not(windows))]
-        Vec::new()
     }
 
     /// View → Draw with's note under a way that failed here: since when it is passed over, and
@@ -9512,52 +9213,6 @@ impl App {
         };
         let retry = a.at.map(date).unwrap_or_default();
         fmt(template, &[("date", &date(a.since)), ("retry", &retry)])
-    }
-
-    /// View → Window system (Linux, a Wayland session that runs XWayland too, #624): MDM's own
-    /// choice at each start, X11 through XWayland, or Wayland's own windows; saved, so every
-    /// way MDM starts (its menu entry, the browser's helper, the session's autostart) uses it
-    /// from the next start. A greyed line says which one draws now, and when the choice waits
-    /// for the next start.
-    #[cfg(target_os = "linux")]
-    fn window_system_menu(&self) -> MenuEntry<Cmd> {
-        use crate::settings::WindowSystemPick as P;
-        use MenuEntry::{Item as I, Radio, Sep, Sub};
-        let off = |label| I(label, Cmd::None, false, false);
-        let pick = self.settings.window_system;
-        let ws = crate::unix::window_system();
-        let mut items = vec![
-            // i18n: View → Window system: MDM chooses the window system itself at each start
-            Radio("&Automatic", Cmd::WindowSystem(None), true, pick.is_none()),
-            // i18n: View → Window system: X11's windows, through XWayland in a Wayland session (names of Linux display systems, usually kept as is)
-            Radio(
-                "&X11 (XWayland)",
-                Cmd::WindowSystem(Some(P::X11)),
-                true,
-                pick == Some(P::X11),
-            ),
-            // i18n: View → Window system: Wayland's own windows (the name of a Linux display system, usually kept as is)
-            Radio(
-                "&Wayland",
-                Cmd::WindowSystem(Some(P::Wayland)),
-                true,
-                pick == Some(P::Wayland),
-            ),
-            Sep,
-            if ws.wayland {
-                // i18n: View → Window system: a greyed note; MDM's windows are Wayland's now
-                off("In use: Wayland")
-            } else {
-                // i18n: View → Window system: a greyed note; MDM's windows are X11's (through XWayland) now
-                off("In use: X11 (XWayland)")
-            },
-        ];
-        if pick.is_some_and(|p| (p == P::Wayland) != ws.wayland) {
-            // i18n: View → Draw with: a greyed note under the choices; the choice takes effect when MDM is started again
-            items.push(off("Applies the next time MDM starts"));
-        }
-        // i18n: View menu: submenu choosing the window system MDM's windows use on Linux (X11 through XWayland, or Wayland)
-        Sub("&Window system", true, items)
     }
 
     /// IDM 6.42's list menu (notes/ui-spec/menus.md "Context menus"): on a row, or on blank
@@ -9959,7 +9614,6 @@ impl App {
     /// window manager owns the title bar): the frame is switched to ours or back as the theme
     /// changes, the bar drawn at the top of `full`; returns what is left for the layout.
     fn drawn_caption(&mut self, ui: &mut Ui, full: egui::Rect) -> egui::Rect {
-        #[cfg(windows)]
         {
             use crate::winui::caption::{self, CAPTION_H, CaptionButton};
             let want =
@@ -10024,11 +9678,6 @@ impl App {
             }
             egui::Rect::from_min_max(egui::pos2(full.min.x, full.min.y + CAPTION_H), full.max)
         }
-        #[cfg(not(windows))]
-        {
-            let _ = ui;
-            full
-        }
     }
 
     fn paint(&mut self, ui: &mut Ui) {
@@ -10061,7 +9710,7 @@ impl App {
             .iter()
             .map(|(l, ..)| chrome::menu_letter(l))
             .collect();
-        let (toggled, f10, ctrl_f2, letter) = ctx.input(|i| {
+        let (toggled, f10, _ctrl_f2, letter) = ctx.input(|i| {
             let mut letter = None;
             for e in &i.events {
                 match e {
@@ -10130,22 +9779,17 @@ impl App {
             }
         } else if self.popup.is_none() && !typing {
             let mut open = None;
-            if cfg!(target_os = "macos") {
-                if ctrl_f2 {
-                    open = Some(0);
-                }
-            } else {
-                if self.alt_down {
-                    // The keyboard is in use: access letters show (light mode too).
-                    crate::chrome::show_cues(&ctx);
-                }
-                if alt_alone || f10 {
-                    open = Some(0);
-                }
-                if let Some(l) = &letter {
-                    open = labels.iter().position(|m| m == l).or(open);
-                }
+            if self.alt_down {
+                // The keyboard is in use: access letters show (light mode too).
+                crate::chrome::show_cues(&ctx);
             }
+            if alt_alone || f10 {
+                open = Some(0);
+            }
+            if let Some(l) = &letter {
+                open = labels.iter().position(|m| m == l).or(open);
+            }
+
             if let Some(i) = open {
                 self.alt_alone = false;
                 self.open_menu = chrome::menubar_next(self.open_menu, MenuBarEvent::Open(i));
@@ -10501,10 +10145,7 @@ impl App {
             }
         }
         // Enter while files are dragged out is the drag's (#561), not the list's.
-        #[cfg(windows)]
         let dragging_out = crate::win32::dragging_out();
-        #[cfg(not(windows))]
-        let dragging_out = false; // no drag out there (dialogs::drag_downloads_out)
         if let Some(i) = r.enter
             && !dragging_out
         {
@@ -10513,7 +10154,6 @@ impl App {
         // Rows dragged (#1210): the finished ones' files go out, as Explorer's do. Windows only:
         // Linux and macOS have no drag of files out of a window yet (dialogs::drag_downloads_out),
         // so a drag from a row there does nothing.
-        #[cfg(windows)]
         if r.drag_out.is_some() {
             let files = drag_carries(&self.items, &ids, |id| self.selection.contains(id));
             if !files.is_empty() {
@@ -10982,13 +10622,6 @@ impl App {
             .is_some_and(|t| t.elapsed() < Duration::from_millis(400));
         if self.tray_panel.take().is_none() && !just_closed {
             self.tray_panel = Some(crate::traypanel::Panel::new(at));
-            // macOS: hidden from the menu bar icon, the whole app is hidden and draws no window:
-            // unhidden for the panel, as for the windows a command opens (`tick`). The main
-            // window stays hidden.
-            #[cfg(target_os = "macos")]
-            if !crate::offscreen() {
-                crate::unix::macos_unhide_app();
-            }
             ctx.request_ui_pass(egui::ViewportId::ROOT);
         }
     }
@@ -11025,10 +10658,6 @@ impl App {
                 Event::OpenMain => {
                     self.tray_panel = None;
                     self.show_window(ctx);
-                    #[cfg(target_os = "macos")]
-                    if !crate::offscreen() {
-                        crate::unix::macos_activate_and_show();
-                    }
                     return;
                 }
                 Event::Close => {
@@ -11179,17 +10808,7 @@ impl App {
     /// What was dropped on the main window (its OLE target on Windows; winit's dropped files on
     /// macOS and Linux, which hand over files only).
     fn main_drops(&mut self, ctx: &egui::Context) {
-        #[cfg_attr(windows, allow(unused_mut))]
-        let mut got = self.drops.poll(ctx, crate::MAIN_TITLE);
-        #[cfg(not(windows))]
-        got.extend(ctx.input(|i| {
-            i.raw
-                .dropped_files
-                .iter()
-                .map(|f| f.path().display().to_string())
-                .filter(|p| !p.is_empty())
-                .collect::<Vec<_>>()
-        }));
+        let got = self.drops.poll(ctx, crate::MAIN_TITLE);
         if !got.is_empty() {
             self.dropped(got, ctx);
         }
@@ -11543,7 +11162,6 @@ impl App {
     /// WARP for want of a graphics card's driver, once MDM's signed list said its size (read in
     /// the background, only while the automatic update check is on); and its window, from View
     /// → Draw with too. After the first start's questions, and never on a server.
-    #[cfg(windows)]
     fn software_renderer_offer(&mut self, ctx: &egui::Context) {
         if !self.soft_gl_weighed
             && self.lang_picker.is_none()
@@ -11645,7 +11263,6 @@ impl App {
                 Outcome::Closed => self.extension = None,
             }
         }
-        #[cfg(windows)]
         self.software_renderer_offer(ctx);
     }
 
@@ -11878,18 +11495,10 @@ impl App {
             // installer value or associations: off, unless its list ticked it before.
             if self.settings.torrent_associations.is_none() {
                 let system = !crate::offscreen();
-                #[cfg(windows)]
                 let installer = (system && mdm_ipc::portable_dir().is_none())
                     .then(crate::win32::install_torrents)
                     .flatten();
-                #[cfg(not(windows))]
-                let installer: Option<bool> = None;
-                let registered = || {
-                    #[cfg(windows)]
-                    return system && crate::win32::torrent_handler_is_ours();
-                    #[cfg(unix)]
-                    return system && crate::unix::torrent_handler_is_ours();
-                };
+                let registered = || system && crate::win32::torrent_handler_is_ours();
                 if self.settings.settle_torrent_handler(installer, registered) {
                     tracing::info!(
                         "torrents: Open magnet links and .torrent files with MDM settled {}",
@@ -11905,10 +11514,7 @@ impl App {
             // The handlers follow the exe (a portable copy may have moved). Never from an
             // instance off the screens (a test's build would take this computer's associations).
             if self.settings.torrent_associations == Some(true) && !crate::offscreen() {
-                #[cfg(windows)]
                 crate::win32::set_torrent_handlers(true);
-                #[cfg(unix)]
-                crate::unix::set_torrent_handlers(true);
             }
             if self.settings.torrent_keep_sharing {
                 self.torrent_host.set_sharing(
@@ -12459,12 +12065,6 @@ fn alt_alone_released(events: &[egui::Event], down: &mut bool, alone: &mut bool)
 /// Dock brought the window back: AppKit is asked instead. Wayland tells no program its window is
 /// minimized (xdg-shell has no such state): false there, as egui says.
 fn main_minimized(ctx: &egui::Context) -> bool {
-    #[cfg(target_os = "macos")]
-    {
-        let _ = ctx;
-        crate::unix::macos_window_miniaturized(crate::MAIN_TITLE).unwrap_or(false)
-    }
-    #[cfg(not(target_os = "macos"))]
     ctx.input(|i| i.viewport().minimized == Some(true))
 }
 
@@ -12480,14 +12080,7 @@ impl eframe::App for App {
         crate::renderer::own_work_begin();
         self.tick(ctx);
         // The windows asked to the front that show now (dialogs::focus).
-        #[cfg(windows)]
         crate::dialogs::focus_pending(ctx);
-        // A window lifted over another app that closed: that app gets the keyboard back
-        // (macOS). Here, not in `ui`, which doesn't run while the main window is minimized.
-        #[cfg(target_os = "macos")]
-        if !crate::offscreen() {
-            crate::unix::macos_step_back_if_lifted();
-        }
         crate::renderer::own_work_end();
     }
 
@@ -12538,14 +12131,6 @@ impl App {
                 }
             }
         }
-        // macOS: hidden from the menu bar icon, the whole app is hidden and draws no window, so
-        // the window the command opens would never appear (the browser's Download video button
-        // did nothing). Unhide the app; the main window stays hidden.
-        #[cfg(target_os = "macos")]
-        if opens && !crate::offscreen() {
-            crate::unix::macos_unhide_app();
-        }
-        #[cfg(not(target_os = "macos"))]
         let _ = opens;
         if handled {
             ctx.request_ui_pass(egui::ViewportId::ROOT);
@@ -12617,15 +12202,12 @@ impl App {
         // macOS Dock show the same on MDM's icon (#1777); a progress window has no icon of
         // its own there.
         crate::crash::step(crate::crash::Step::Taskbar);
-        #[cfg(windows)]
         {
             crate::win32::taskbar_progress(crate::MAIN_TITLE, self.overall_progress());
             for window in &mut self.progress {
                 window.update_taskbar(self.items.iter().find(|item| item.id == window.id));
             }
         }
-        #[cfg(unix)]
-        crate::unix::dock_progress(self.overall_progress());
         if self
             .ticked
             .is_none_or(|t| t.elapsed() > Duration::from_secs(2))
@@ -12670,7 +12252,6 @@ impl App {
         // Off-screen test runs: no window of ours may become the foreground one (win32.rs). Linux
         // and macOS need no such pass: their off-screen windows open inactive (lib.rs `quiet`)
         // and nothing raises them then (dialogs::raise).
-        #[cfg(windows)]
         if crate::offscreen() {
             crate::win32::keep_from_foreground();
         }
@@ -12740,19 +12321,11 @@ impl App {
             if changed || !self.caption_set {
                 crate::crash::step(crate::crash::Step::Caption);
                 crate::theme::apply_mode(&ctx);
-                #[cfg(windows)]
                 {
                     self.caption_set =
                         crate::win32::caption_dark(crate::MAIN_TITLE, crate::theme::dark_surface());
                     // The menus Windows draws (the tray icon's, the window menu) too (#682).
                     crate::win32::menus_dark(crate::theme::dark_surface());
-                }
-                // Linux: the tray's menu is drawn by the desktop's StatusNotifierItem host (ksni
-                // sends only its items), in the desktop's theme; no app can colour it. macOS: the
-                // menu bar item's menu follows the menu bar's appearance, the system's.
-                #[cfg(not(windows))]
-                {
-                    self.caption_set = true;
                 }
             }
             if changed {
@@ -12848,17 +12421,7 @@ impl App {
 impl Drop for App {
     /// Exit, a closed window that quits: [`App::finish`].
     fn drop(&mut self) {
-        // macOS ends the program right after this when it quits MDM itself (Cmd+Q, MDM → Quit,
-        // the Dock's Quit, logging out): eframe drops the app on the way, and `main` never
-        // gets its turn to say the exit was clean (#1125).
-        #[cfg(target_os = "macos")]
-        let by_the_system = !self.exiting;
         self.finish(None);
-        #[cfg(target_os = "macos")]
-        if by_the_system {
-            tracing::info!("quit by macOS (Cmd+Q, the menu's or the Dock's Quit, logging out)");
-            crate::crash::clean_exit();
-        }
     }
 }
 
@@ -12866,7 +12429,6 @@ impl Drop for App {
 /// takes 5 s over it as one that keeps the computer from shutting down. Linux's logind gives
 /// 90 s between its SIGTERM and its SIGKILL by default, some desktops less: the same 4 s there.
 /// (macOS: lib.rs.)
-#[cfg(any(windows, target_os = "linux"))]
 const SESSION_END: Duration = Duration::from_millis(4000);
 
 /// What of [`SESSION_END`] is kept for writing the list, after the downloads' last saves.
@@ -12882,14 +12444,12 @@ impl App {
     /// what an Exit does at its end, now, within [`SESSION_END`], on the window's thread between
     /// two frames. Nobody is there to answer a question: nothing is asked. The process ends
     /// right after (lib.rs). Android: the activity is destroyed (`android::activity_ending`).
-    #[cfg(any(windows, target_os = "linux"))]
     pub fn end_session(&mut self) {
         self.end_within(SESSION_END);
     }
 
     /// [`App::end_session`] within `within` (Android's activity ends on its main thread, which
     /// must answer within 5 s: `android::activity_ending`).
-    #[cfg(any(windows, target_os = "linux"))]
     pub fn end_within(&mut self, within: Duration) {
         tracing::info!("the session is ending: stopping the downloads and saving the list");
         self.exiting = true;
@@ -12899,7 +12459,6 @@ impl App {
     /// The tray icon goes, as at an Exit: when only MDM is closed (the Restart Manager) and the
     /// session goes on, it would stay in the notification area until the pointer passed over it.
     /// Last, once all is saved: the shell may be slow to answer (#747).
-    #[cfg(windows)]
     pub fn take_down_tray(&mut self) {
         self.tray = None;
     }
@@ -14331,110 +13890,6 @@ mod trim_tests {
 }
 
 #[cfg(test)]
-mod minimize_watch_tests {
-    use super::{MINIMIZED_FOR, MinimizeStep, MinimizeWatch};
-    use std::time::{Duration, Instant};
-
-    const STEP: Duration = Duration::from_millis(16);
-
-    /// A Minimize goes to the notification area once it still reads minimized a moment later,
-    /// and only once: the frames that follow leave the hidden window alone.
-    #[test]
-    fn a_minimize_hides_once_it_lasts() {
-        let mut w = MinimizeWatch::default();
-        let t = Instant::now();
-        assert_eq!(w.frame(true, false, t), MinimizeStep::Nothing);
-        assert_eq!(
-            w.frame(true, true, t + STEP),
-            MinimizeStep::Recheck(MINIMIZED_FOR)
-        );
-        assert_eq!(
-            w.frame(true, true, t + STEP + MINIMIZED_FOR),
-            MinimizeStep::Hide
-        );
-        assert_eq!(
-            w.frame(true, true, t + STEP * 2 + MINIMIZED_FOR),
-            MinimizeStep::Nothing
-        );
-    }
-
-    /// #1405: brought back from the taskbar, the first frame read minimized (stale) and the
-    /// window vanished again. A reading of minimized that is gone by the next frame hides nothing,
-    /// and a real Minimize after it still does.
-    #[test]
-    fn a_stale_minimized_after_a_restore_hides_nothing() {
-        let mut w = MinimizeWatch::default();
-        let t = Instant::now();
-        // Minimized with no frame run meanwhile: the first frame is the one after the restore.
-        assert!(matches!(w.frame(true, true, t), MinimizeStep::Recheck(_)));
-        assert_eq!(w.frame(true, false, t + STEP), MinimizeStep::Nothing);
-        assert_eq!(
-            w.frame(true, false, t + MINIMIZED_FOR * 2),
-            MinimizeStep::Nothing
-        );
-        let later = t + Duration::from_secs(5);
-        assert!(matches!(
-            w.frame(true, true, later),
-            MinimizeStep::Recheck(_)
-        ));
-        assert_eq!(
-            w.frame(true, true, later + MINIMIZED_FOR),
-            MinimizeStep::Hide
-        );
-    }
-
-    /// #1405 (AntoMay's idea): shown again from the tray, the window's first frames may still
-    /// read minimized; that is no new Minimize. Once it reads shown, the next Minimize hides it.
-    #[test]
-    fn shown_from_the_tray_is_no_new_minimize() {
-        let mut w = MinimizeWatch::default();
-        let t = Instant::now();
-        w.frame(true, true, t);
-        assert_eq!(w.frame(true, true, t + MINIMIZED_FOR), MinimizeStep::Hide);
-        // Hidden: withdrawn, it reads not minimized.
-        assert_eq!(
-            w.frame(true, false, t + Duration::from_secs(1)),
-            MinimizeStep::Nothing
-        );
-        w.shown();
-        let back = t + Duration::from_secs(2);
-        for i in 0..40 {
-            assert_eq!(w.frame(true, true, back + STEP * i), MinimizeStep::Nothing);
-        }
-        assert_eq!(
-            w.frame(true, false, back + STEP * 40),
-            MinimizeStep::Nothing
-        );
-        let again = back + Duration::from_secs(3);
-        assert!(matches!(
-            w.frame(true, true, again),
-            MinimizeStep::Recheck(_)
-        ));
-        assert_eq!(
-            w.frame(true, true, again + MINIMIZED_FOR),
-            MinimizeStep::Hide
-        );
-    }
-
-    /// Off (the option unticked, or no tray icon): a Minimize stays in the taskbar, and turning
-    /// it on while minimized hides nothing (only a change to minimized does).
-    #[test]
-    fn off_or_turned_on_while_minimized_hides_nothing() {
-        let mut w = MinimizeWatch::default();
-        let t = Instant::now();
-        assert_eq!(w.frame(false, true, t), MinimizeStep::Nothing);
-        assert_eq!(
-            w.frame(false, true, t + MINIMIZED_FOR),
-            MinimizeStep::Nothing
-        );
-        assert_eq!(
-            w.frame(true, true, t + MINIMIZED_FOR * 3),
-            MinimizeStep::Nothing
-        );
-    }
-}
-
-#[cfg(test)]
 mod end_tests {
     use super::{EXIT_STOP_WAIT, saves_by};
     use std::time::{Duration, Instant};
@@ -14447,7 +13902,6 @@ mod end_tests {
         let began = Instant::now();
         assert_eq!(saves_by(began, None), began + EXIT_STOP_WAIT);
         assert_eq!(EXIT_STOP_WAIT, Duration::from_secs(10));
-        #[cfg(any(windows, target_os = "linux"))]
         {
             let deadline = began + super::SESSION_END;
             assert_eq!(
@@ -14776,7 +14230,6 @@ mod deferred_rename_guard_tests {
         std::fs::create_dir_all(old_gal.join("sub")).unwrap();
         let img = old_gal.join("sub").join("01.png");
         std::fs::write(&img, b"img").unwrap();
-        #[cfg(windows)]
         for f in [&from_vid, &sub_en, &img] {
             crate::win32::mark_downloaded(f, "https://videos.test/watch", None);
         }
@@ -14798,7 +14251,6 @@ mod deferred_rename_guard_tests {
             Ok(same.clone())
         );
 
-        #[cfg(windows)]
         for f in [&same, &dir.path().join("Talk 01.en.srt"), &moved_img] {
             let mut stream = f.as_os_str().to_owned();
             stream.push(":Zone.Identifier");
@@ -15382,11 +14834,7 @@ mod start_disk_tests {
 
     /// A row on a place that doesn't answer (a network share; here a loader held back).
     fn dead_place() -> PathBuf {
-        PathBuf::from(if cfg!(windows) {
-            r"\\192.0.2.1\share\x.bin"
-        } else {
-            "/mnt/gone/share/x.bin"
-        })
+        PathBuf::from(r"\\192.0.2.1\share\x.bin")
     }
 
     /// A loader that answers at once, but for `dead_place`, which waits for `gate`. States: 40 of
@@ -16470,7 +15918,6 @@ mod redownload_tests {
     /// completes: it is kept, the new copy saved beside it (the row follows that one), and the
     /// window says so, both names in it. Windows only: elsewhere an open file doesn't stop the
     /// rename over it (the program goes on reading the old copy).
-    #[cfg(windows)]
     #[test]
     fn a_finished_file_held_open_is_kept_and_the_new_copy_saved_beside_it() {
         use std::os::windows::fs::OpenOptionsExt;

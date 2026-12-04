@@ -206,28 +206,6 @@ fn source(browser: Browser, px: u32, ink: Color32) -> ImageSource<'static> {
     }
 }
 
-/// Cra has no published logo asset here: use the icon macOS associates with Cra.app.
-#[cfg(target_os = "macos")]
-fn cra(px: u32) -> Option<ImageSource<'static>> {
-    use std::cell::RefCell;
-    use std::collections::HashMap;
-    thread_local! {
-        static MADE: RefCell<HashMap<u32, Option<ImageSource<'static>>>> = RefCell::default();
-    }
-    MADE.with(|made| {
-        made.borrow_mut()
-            .entry(px)
-            .or_insert_with(|| {
-                crate::unix::cra_icon(px).map(|png| ImageSource::Bytes {
-                    uri: format!("bytes://mdm/browser/cra-{px}.png").into(),
-                    bytes: egui::load::Bytes::Shared(png.into()),
-                })
-            })
-            .clone()
-    })
-}
-
-#[cfg(not(target_os = "macos"))]
 fn cra(_px: u32) -> Option<ImageSource<'static>> {
     None
 }

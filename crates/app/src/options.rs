@@ -591,8 +591,6 @@ impl OptionsDialog {
         if portable {
             s.launch_on_startup = false;
         }
-        #[cfg(target_os = "macos")]
-        let can_hide_dock = s.close_to_tray;
         let checks = [
             (
                 94.0,
@@ -654,13 +652,6 @@ impl OptionsDialog {
                 // i18n: checkbox: a click on MDM's icon in the notification area (system tray) shows a small panel over it with the downloads now running, their progress, Pause and Cancel; unticked, the click shows or hides the main window
                 crate::i18n::mark("Show downloads when the notification area icon is clicked"),
             ),
-            #[cfg(target_os = "macos")]
-            (
-                256.0,
-                &mut s.hide_dock_on_close,
-                // i18n: General checkbox on macOS: closing the main window also hides its Dock icon; downloads continue in the menu bar
-                crate::i18n::mark("Hide the Dock icon when closing the main window"),
-            ),
         ];
         // Greyed where no tray shows MDM's icon (some Linux desktops): nothing could bring the
         // window back from there.
@@ -670,10 +661,6 @@ impl OptionsDialog {
             // extensions: an IDM-era Chrome policy with no meaning for MDM's extension (MV3):
             // shown as IDM has it, greyed (D-021).
             let enabled = !(portable && i == 0) && i != 2 && (i < 6 || tray);
-            #[cfg(target_os = "macos")]
-            let enabled = enabled && (i != 9 || can_hide_dock);
-            #[cfg(target_os = "macos")]
-            let y = y - i as f32 * 2.0;
             let check = winui::checkbox_light(ui, o + vec2(30.0, y), v, label, enabled);
             // Where a start with the session leaves the window (#226).
             if i == 0 && enabled && check.hovered() {
@@ -705,7 +692,7 @@ impl OptionsDialog {
         }
         // MDM's (#558): global keyboard shortcut (2-key or 3-key combination) to show or hide
         // the main window (Windows and macOS).
-        let hk_supported = cfg!(any(windows, target_os = "macos"));
+        let hk_supported = true;
         let hk_taken = hk_supported
             && self.hotkey_taken
             && !self.recording_hotkey
@@ -1213,20 +1200,9 @@ impl OptionsDialog {
             true,
         );
         // #813: the Mark of the Web (macOS' quarantine): like the date, what the file carries.
-        #[cfg(windows)]
         let tip = crate::i18n::t(
             // i18n: tooltip of "Mark downloaded files as coming from the internet" on Windows
             "Windows checks the files marked this way: SmartScreen before a program first runs, Office's Protected View before a document opens. Unticked, or under Windows' policy \"Do not preserve zone information in file attachments\", no download is marked.",
-        );
-        #[cfg(target_os = "macos")]
-        let tip = crate::i18n::t(
-            // i18n: tooltip of "Mark downloaded files as coming from the internet" on macOS
-            "macOS checks the files marked this way: Gatekeeper before a program first opens. Unticked, no download is marked.",
-        );
-        #[cfg(all(unix, not(target_os = "macos")))]
-        let tip = crate::i18n::t(
-            // i18n: tooltip of "Mark downloaded files as coming from the internet" on Linux
-            "File managers show where the files marked this way came from. Unticked, no download is marked.",
         );
         winui::checkbox_light(
             ui,
@@ -1890,7 +1866,7 @@ impl OptionsDialog {
         // What to expect: Chrome-family browsers on Windows lock their cookies (Chrome 127 and
         // later's app-bound encryption); yt-dlp says so when it meets it, Options says so first.
         let chromium = on && !matches!(self.s.video_cookies.as_str(), "firefox" | "safari");
-        let (note, ink) = if cfg!(windows) && chromium {
+        let (note, ink) = if true && chromium {
             (
                 // i18n: Options → Sites → Cookies for video sites, a Chrome-like browser chosen on Windows
                 crate::i18n::t(
@@ -3425,13 +3401,10 @@ pub fn play_sound(file: &str) {
     }
     // Windows opens and reads the sound's file as it starts playing it (#1292: never on the
     // window's thread). Linux and macOS hand it to a program of their own (unix.rs).
-    #[cfg(windows)]
     {
         let file = file.to_owned();
         crate::launch::spawn("sound", move || crate::win32::play_sound(&file));
     }
-    #[cfg(unix)]
-    crate::unix::play_sound(file);
 }
 
 /// A folder as the dialogs show it: the full path, as IDM's Options shows it, ending in the
@@ -4424,24 +4397,6 @@ mod tests {
                 .unwrap_or_else(|| panic!("{label} is a tab"));
             assert_eq!(tab.position_in_set(), Some(place), "{label}");
         }
-    }
-
-    #[cfg(target_os = "macos")]
-    #[test]
-    fn general_keeps_panel_and_dock_settings_separate() {
-        let ctx = context();
-        let settings = Settings::default();
-        let mut dlg = OptionsDialog::new(&settings, std::path::Path::new("."), Vec::new());
-        frame(&ctx, Vec::new(), |ui| dlg.general(ui, Pos2::ZERO));
-        click(&ctx, pos2(36.0, 244.0), |ui| dlg.general(ui, Pos2::ZERO));
-        assert!(dlg.s.hide_dock_on_close);
-        assert!(dlg.s.tray_panel);
-        click(&ctx, pos2(36.0, 228.0), |ui| dlg.general(ui, Pos2::ZERO));
-        assert!(!dlg.s.tray_panel);
-        assert!(dlg.s.hide_dock_on_close);
-        dlg.s.close_to_tray = false;
-        click(&ctx, pos2(36.0, 244.0), |ui| dlg.general(ui, Pos2::ZERO));
-        assert!(dlg.s.hide_dock_on_close, "disabled while closing quits");
     }
 
     /// #1041: Downloads → Customize "Download progress" dialog → Edit... opens its dialog, with

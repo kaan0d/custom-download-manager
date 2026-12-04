@@ -13,7 +13,6 @@
 //!
 //! Windows only: the test adapter is bound by its address there (Linux binds a device by name,
 //! which a made-up adapter doesn't have).
-#![cfg(windows)]
 
 use std::path::Path;
 use std::process::{Child, Command};

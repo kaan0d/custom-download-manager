@@ -157,10 +157,7 @@ impl Extension {
     /// The browsers installed, name and program, in the table's order: each one's program is
     /// looked for on the disk.
     fn installed() -> Browsers {
-        #[cfg(windows)]
         let found = crate::win32::browsers();
-        #[cfg(unix)]
-        let found = crate::unix::browsers();
         let mut browsers: Vec<_> = found.into_iter().map(|(n, p)| (n, Some(p))).collect();
 
         // The table's order (Chrome first, its button the accent one), others after.
@@ -490,10 +487,7 @@ impl Extension {
                     .unwrap_or_else(|| mdm_ipc::extension::INSTALL_HELP.to_owned());
                 let url = url.as_str();
                 match program {
-                    #[cfg(windows)]
                     Some(program) => crate::win32::open_in(program, url),
-                    #[cfg(unix)]
-                    Some(program) => crate::unix::open_in(program, url),
                     None => {
                         crate::launch::open(url);
                     }
@@ -615,7 +609,7 @@ fn by_hand(ui: &Ui, p: &egui::Painter, x: f32, baseline: f32) {
 
 /// Is Safari on this computer (macOS)? Its extension is in the app.
 fn safari_here() -> bool {
-    cfg!(target_os = "macos")
+    false
         && [
             "/Applications/Safari.app",
             "/System/Cryptexes/App/System/Applications/Safari.app",
@@ -775,20 +769,14 @@ pub enum Registration {
     Ready,
     /// A browser's folder (or the registry) has no manifest.
     Missing,
-    /// No browser MDM knows was found to register with (Linux and macOS find them by their
-    /// folders; Windows registers for every browser at once).
-    #[cfg_attr(windows, allow(dead_code))]
-    NoBrowser,
     /// A manifest names a helper program that isn't there or can't be run (#253).
     HelperMissing(PathBuf),
     /// The browsers are pointed at a manifest that is gone (Windows' registry), with the copy
     /// that wrote it: one run from inside a zip, whose temporary folder was deleted (#818).
-    #[cfg_attr(unix, allow(dead_code))]
     Gone(PathBuf),
     /// Windows (#1688): the computer's entry in the registry's 32-bit view (this key, under
     /// WOW6432Node), which the browsers read before the 64-bit one, leads nowhere or elsewhere
     /// than it (what it leads to): the right entry is never read.
-    #[cfg_attr(unix, allow(dead_code))]
     InTheWay(String, mdm_ipc::browsers::Holder),
     /// macOS refused to let MDM read this browser folder ("Operation not permitted", #1218):
     /// its protection of other apps' data. Other systems never say it (their folders don't
@@ -818,10 +806,7 @@ pub fn registration() -> Registration {
             return Registration::Refused(PathBuf::from(folder));
         }
     }
-    #[cfg(windows)]
-    return crate::win32::host_registration();
-    #[cfg(unix)]
-    return crate::unix::host_registration();
+    crate::win32::host_registration()
 }
 
 /// macOS kept MDM out of a browser's folder ("Operation not permitted", EPERM, #1218, #1173):
@@ -891,7 +876,7 @@ fn refused_in(error: &str, macos: bool) -> Option<Refused> {
 fn refused_now(registration: &Registration) -> Option<Refused> {
     match registration {
         Registration::Refused(folder) => Some(Refused::at(folder)),
-        _ => register_error().and_then(|e| refused_in(&e, cfg!(target_os = "macos"))),
+        _ => register_error().and_then(|e| refused_in(&e, false)),
     }
 }
 
@@ -954,7 +939,6 @@ pub(crate) fn run_host(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    #[cfg(windows)]
     crate::win32::no_console(&mut cmd);
     let mut child = cmd
         .spawn()
@@ -985,7 +969,7 @@ pub(crate) fn run_host(
 pub fn temporary_copy() -> bool {
     static TEMPORARY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *TEMPORARY.get_or_init(|| {
-        let image = std::env::var_os("APPIMAGE").filter(|i| cfg!(unix) && !i.is_empty());
+        let image = std::env::var_os("APPIMAGE").filter(|i| false && !i.is_empty());
         let program = image
             .map(PathBuf::from)
             .or_else(|| std::env::current_exe().ok());
@@ -1001,8 +985,7 @@ pub fn temporary_copy() -> bool {
 pub fn repair_at_start() {
     // An off-screen test copy repairs nothing, unless a test registry stands in for the real
     // one (#1688, `mdm_ipc::browsers::test_registry`: Windows only).
-    let test_copy =
-        crate::offscreen() && !(cfg!(windows) && mdm_ipc::browsers::test_registry().is_some());
+    let test_copy = crate::offscreen() && !(true && mdm_ipc::browsers::test_registry().is_some());
     if mdm_ipc::portable_dir().is_some() || test_copy {
         return;
     }
@@ -1014,10 +997,7 @@ pub fn repair_at_start() {
         );
         return;
     }
-    #[cfg(windows)]
     crate::win32::repair_browsers();
-    #[cfg(unix)]
-    crate::unix::register_browsers();
 }
 
 /// Set it up's runs finished so far: a window that shows the checks reads them again when this
@@ -1041,9 +1021,6 @@ pub fn set_up(ctx: &egui::Context) {
     let started = std::thread::Builder::new()
         .name("set-up".into())
         .spawn(move || {
-            #[cfg(unix)]
-            crate::unix::register_browsers_now(SET_UP_LIMIT, "--register");
-            #[cfg(windows)]
             registered_as(
                 &std::env::current_exe()
                     .map_err(|e| e.to_string())
@@ -1163,12 +1140,6 @@ pub fn checks(advanced: bool) -> Vec<Check> {
             "The browsers can find Custom Download Manager",
             Some("not-installed"),
         ),
-        Registration::NoBrowser => check(
-            false,
-            // i18n: a check of Test browser integration (Linux, macOS): MDM found no browser it can connect to (one installed as a Flatpak isn't found)
-            "No browser MDM can connect to was found",
-            Some("not-installed"),
-        ),
         Registration::HelperMissing(path) => {
             tracing::warn!("browser integration: {} is missing", path.display());
             check(
@@ -1224,9 +1195,7 @@ pub fn checks(advanced: bool) -> Vec<Check> {
         .flatten();
     // Setting it up was refused by macOS (#1173): said what it means, once (not again when the
     // read was refused already).
-    let refused = error
-        .as_deref()
-        .and_then(|e| refused_in(e, cfg!(target_os = "macos")));
+    let refused = error.as_deref().and_then(|e| refused_in(e, false));
     if let Some(refused) = refused {
         if !matches!(registration, Registration::Refused(_)) {
             out.push(refused_check(&refused));

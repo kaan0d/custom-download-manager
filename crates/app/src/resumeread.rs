@@ -200,11 +200,7 @@ mod tests {
     fn a_place_that_hangs_holds_only_its_own_rows() {
         let gate = Arc::new(Mutex::new(()));
         let held = gate.lock().unwrap();
-        let (dead, fine) = if cfg!(windows) {
-            (r"\\192.0.2.1\share\x.bin", r"C:\dl\a.bin")
-        } else {
-            ("/mnt/nas/share/x.bin", "/home/me/a.bin")
-        };
+        let (dead, fine) = { (r"\\192.0.2.1\share\x.bin", r"C:\dl\a.bin") };
         let load: Loader = {
             let gate = gate.clone();
             Arc::new(move |dest: &Path| {
@@ -263,18 +259,10 @@ mod tests {
 
     #[test]
     fn places_are_drives_shares_or_folders_near_the_root() {
-        if cfg!(windows) {
-            assert_eq!(
-                place_of(Path::new(r"\\192.0.2.1\share\deep\x.bin")),
-                PathBuf::from(r"\\192.0.2.1\share")
-            );
-            assert_eq!(place_of(Path::new(r"C:\dl\a.bin")), PathBuf::from("C:"));
-        } else {
-            assert_eq!(
-                place_of(Path::new("/mnt/nas/deep/x.bin")),
-                PathBuf::from("/mnt/nas")
-            );
-            assert_eq!(place_of(Path::new("/a.bin")), PathBuf::from("/"));
-        }
+        assert_eq!(
+            place_of(Path::new(r"\\192.0.2.1\share\deep\x.bin")),
+            PathBuf::from(r"\\192.0.2.1\share")
+        );
+        assert_eq!(place_of(Path::new(r"C:\dl\a.bin")), PathBuf::from("C:"));
     }
 }

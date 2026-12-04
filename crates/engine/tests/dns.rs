@@ -122,9 +122,6 @@ fn get(url: String, dir: &std::path::Path) -> Request {
 
 #[tokio::test]
 async fn a_bound_download_asks_and_fetches_through_the_adapter() {
-    if cfg!(target_os = "macos") {
-        return;
-    }
     let lab = LabServer::start(Config::default()).await.unwrap();
     let port = lab.url("/").parse::<url::Url>().unwrap().port().unwrap();
     let FakeDns {
@@ -149,19 +146,17 @@ async fn a_bound_download_asks_and_fetches_through_the_adapter() {
     assert!(asked.lock().unwrap().iter().any(|n| n == "files.mdm.test"));
     // Windows binds the address: every connection, the DNS's and the file's, came from it.
     // (Linux binds the device, `lo`, and the system picks 127.0.0.1 as the source.)
-    if cfg!(windows) {
-        let two = IpAddr::from([127, 0, 0, 2]);
-        let from: Vec<IpAddr> = lab.log().iter().map(|e| e.peer.ip()).collect();
-        assert!(
-            !from.is_empty() && from.iter().all(|ip| *ip == two),
-            "{from:?}"
-        );
-        let dns_from = dns_peers.lock().unwrap().clone();
-        assert!(
-            !dns_from.is_empty() && dns_from.iter().all(|ip| *ip == two),
-            "{dns_from:?}"
-        );
-    }
+    let two = IpAddr::from([127, 0, 0, 2]);
+    let from: Vec<IpAddr> = lab.log().iter().map(|e| e.peer.ip()).collect();
+    assert!(
+        !from.is_empty() && from.iter().all(|ip| *ip == two),
+        "{from:?}"
+    );
+    let dns_from = dns_peers.lock().unwrap().clone();
+    assert!(
+        !dns_from.is_empty() && dns_from.iter().all(|ip| *ip == two),
+        "{dns_from:?}"
+    );
 }
 
 #[tokio::test]

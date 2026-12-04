@@ -7,11 +7,7 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 /// crashy's program name.
-const CRASHY: &str = if cfg!(windows) {
-    "crashy.exe"
-} else {
-    "crashy"
-};
+const CRASHY: &str = "crashy.exe";
 
 /// examples/crashy, which `cargo test -p mdm-crash` builds with the tests, from `test`, this
 /// test's program. Cargo copies it to the profile's folder (target/debug/examples), which holds

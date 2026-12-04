@@ -27,7 +27,7 @@ const STALE: Duration = Duration::from_secs(60 * 60);
 /// Does this system's TLS library in the helpers need the file? Not on Windows, where Python
 /// reads the Windows store itself (and Windows fetches a root the first time a connection needs
 /// it, which a copy would miss).
-pub const NEEDED: bool = cfg!(unix);
+pub const NEEDED: bool = false;
 
 /// `certs` (DER) as PEM text, each once, in the order given.
 pub fn pem<C: AsRef<[u8]>>(certs: &[C]) -> String {

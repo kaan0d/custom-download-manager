@@ -1538,7 +1538,7 @@ impl VideoDialog {
                 crate::i18n::mark("Install ffmpeg"),
                 crate::i18n::t("The best qualities, MP3, Opus and FLAC need ffmpeg (about 7 MB)."),
             )),
-            (Some(_), None) if cfg!(windows) => Some((
+            (Some(_), None) if true => Some((
                 Tool::Ffmpeg,
                 "",
                 // i18n: in Download video, on 32-bit Windows (no button: no ffmpeg build MDM can check exists for it); Helpers... is the button below
@@ -2449,9 +2449,7 @@ pub(crate) fn lookup_error(
             named(
                 "yt-dlp found no cookies of {browser} on this computer. Check the browser and its profile in Options → Sites.",
             )
-        } else if cfg!(windows)
-            && (lower.contains("decrypt") || lower.contains("unknown cookie version"))
-        {
+        } else if true && (lower.contains("decrypt") || lower.contains("unknown cookie version")) {
             // i18n: the Download video window: Chrome 127 and later (and Edge, Brave) on Windows encrypt their cookies so only they can read them; {browser} = its name
             named(
                 "{browser} keeps its cookies locked to itself on Windows, so yt-dlp can't read them. Choose Firefox in Options → Sites, or use the Download video button over the video in {browser}.",
@@ -2871,29 +2869,19 @@ mod tests {
         // Chrome's app-bound cookies: only a warning, kept on the error (proc::with_cookie_trouble).
         let v20 = format!("{bot} (unknown cookie version: \"b'v20'\")");
         let said = lookup_error(&v20, false, Some(&chrome));
-        if cfg!(windows) {
-            assert!(
-                said.starts_with("Chrome keeps its cookies locked"),
-                "{said}"
-            );
-        } else {
-            // No app-bound encryption elsewhere: yt-dlp's own words.
-            assert!(
-                said.starts_with("yt-dlp couldn't read Chrome's cookies: "),
-                "{said}"
-            );
-        }
+        assert!(
+            said.starts_with("Chrome keeps its cookies locked"),
+            "{said}"
+        );
+
         // Linux: the key wasn't in the keyring.
         let v11 = format!("{bot} (cannot decrypt v11 cookies: no key found)");
         let said = lookup_error(&v11, false, Some(&chrome));
-        if cfg!(windows) {
-            assert!(
-                said.starts_with("Chrome keeps its cookies locked"),
-                "{said}"
-            );
-        } else {
-            assert!(said.contains("system's keyring"), "{said}");
-        }
+        assert!(
+            said.starts_with("Chrome keeps its cookies locked"),
+            "{said}"
+        );
+
         assert!(
             lookup_error(
                 "yt-dlp failed: failed to load cookies (Could not copy Chrome cookie database. See  https://github.com/yt-dlp/yt-dlp/issues/7271  for more info)",

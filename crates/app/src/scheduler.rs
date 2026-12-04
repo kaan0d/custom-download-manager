@@ -726,9 +726,9 @@ impl Scheduler {
             at(228.0, 348.0 + DY),
             &mut f.hang_up,
             "Hang up modem when done",
-            cfg!(windows),
+            true,
         );
-        winui::why_disabled(hang_up, !cfg!(windows), crate::progress::NO_DIAL_UP);
+        winui::why_disabled(hang_up, !true, crate::progress::NO_DIAL_UP);
         winui::checkbox_light(
             ui,
             at(228.0, 366.0 + DY),
@@ -852,7 +852,6 @@ impl Scheduler {
         let end = x + winui::text_width(&p, &note).ceil().min(room) + 8.0;
         if winui::link(ui, &p, o.x + end, o.y + baseline, l, "sched-wake-link") {
             match support {
-                #[cfg(windows)]
                 Support::TimersOff { .. } | Support::NotOnBattery => {
                     crate::win32::open_power_options()
                 }

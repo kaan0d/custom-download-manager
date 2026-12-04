@@ -1306,14 +1306,9 @@ impl TorrentSettings {
                     o.y + 136.0,
                     // What the switch does is the system's: Windows asks per account, macOS and
                     // Linux register MDM as the handler.
-                    if cfg!(windows) {
+                    {
                         crate::i18n::t(
                             "For your Windows account only. Another app chosen in \"Open with\" stays first.",
-                        )
-                    } else {
-                        // i18n: Torrent settings, under the switch that makes MDM open magnet links and .torrent files (macOS, Linux)
-                        crate::i18n::t(
-                            "For your account only. Another app set as the default stays first.",
                         )
                     },
                     winui::MUTED(),

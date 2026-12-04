@@ -11,7 +11,7 @@
 //! answers later still brings the icon, and closing then hides the window in it.
 
 // Only Linux makes its tray here; the state machine is tested everywhere.
-#![cfg_attr(not(target_os = "linux"), allow(dead_code))]
+#![allow(dead_code)]
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, Ordering};

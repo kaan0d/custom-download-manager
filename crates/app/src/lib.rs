@@ -61,7 +61,6 @@ mod version;
 mod restart;
 mod setup;
 mod sitewait;
-#[cfg(windows)]
 mod softgl;
 mod store;
 mod sysprogress;
@@ -75,20 +74,15 @@ mod torrentfiles;
 mod torrents;
 mod tray;
 mod traypanel;
-#[cfg(unix)]
-mod unix;
 mod videodlg;
 mod videolookup;
 mod videoplace;
 mod wake;
 mod webmark;
 mod whereis;
-#[cfg(windows)]
 mod win32;
 mod winui;
 mod wrapped;
-#[cfg(any(target_os = "linux", test))]
-mod xdgicons;
 
 /// The application's id: Wayland's app_id and X11's WM_CLASS of every window of ours
 /// ([`window_builder`]). The desktop matches a window to the desktop entry whose
@@ -115,12 +109,6 @@ pub const MAIN_TITLE: &str = concat!("Custom Download Manager ", env!("CARGO_PKG
 /// icon (AppIcon.icns, every size, tools/installer/build-macos.sh), which an icon set at run
 /// time would replace.
 pub fn app_icon() -> std::sync::Arc<egui::IconData> {
-    if cfg!(target_os = "macos") {
-        // eframe takes an empty icon as "none" (AppTitleIconSetter).
-        static NONE: std::sync::OnceLock<std::sync::Arc<egui::IconData>> =
-            std::sync::OnceLock::new();
-        return NONE.get_or_init(Default::default).clone();
-    }
     app_picture()
 }
 
@@ -204,12 +192,7 @@ pub fn clipboard_changes() -> Option<u64> {
             .map_or(0, |d| d.as_nanos() as u64);
         return Some(changed);
     }
-    #[cfg(windows)]
-    return Some(u64::from(win32::clipboard_sequence()));
-    // Linux and macOS: no such number without the clipboard's own protocol (X11's XFixes,
-    // macOS's changeCount): the watch reads the text each time, off the window's thread.
-    #[cfg(not(windows))]
-    None
+    Some(u64::from(win32::clipboard_sequence()))
 }
 
 /// How long a read or write of the clipboard waits for the one under way in this process.
@@ -325,9 +308,6 @@ fn start_mode(at_login: bool, hidden: bool, can_hide: bool) -> Start {
 
 /// Whether a window can be hidden here (Wayland can't hide one: it can only be minimized).
 fn can_hide() -> bool {
-    #[cfg(target_os = "linux")]
-    return !unix::on_wayland();
-    #[cfg(not(target_os = "linux"))]
     true
 }
 
@@ -341,11 +321,9 @@ pub fn can_start_in_tray() -> bool {
 pub fn main() -> std::process::ExitCode {
     renderer::mark_start();
     // PAC's myIpAddress from the routing table, not a UDP socket (a firewall prompt, #35).
-    #[cfg(windows)]
     mdm_engine::net::set_source_lookup(win32::source_address);
     // Whether paths may pass Windows' MAX_PATH (#1102): names are fitted to it while they may
     // not. Linux and macOS have no such switch, only their own fixed limits (naming::Limits).
-    #[cfg(windows)]
     mdm_engine::naming::set_long_paths(win32::long_paths_enabled());
     // The local time's offset, asked on a thread of its own from now on (#536).
     clock::start();
@@ -395,7 +373,6 @@ fn app() -> eframe::Result {
     // A second launch brings the running copy's window to the front: this launch, just started
     // by the user, passes its right to the foreground on (as the browser's native host does), so
     // Windows lets it come forward with no trick (#1645).
-    #[cfg(windows)]
     if !after_update && let Some(pid) = mdm_ipc::app_pid() {
         win32::allow_foreground(pid);
     }
@@ -432,7 +409,6 @@ fn app() -> eframe::Result {
     if exit && !after_update {
         return Ok(());
     }
-    #[cfg(windows)]
     win32::mark_running();
     // Started with the session (#226) or from browser native messaging host (#1333): read before
     // the command goes to the channel; the start's mode once the window system is known (below).
@@ -441,9 +417,6 @@ fn app() -> eframe::Result {
     // This launch is MDM: its fonts are looked up while the rest starts (only the instance pays
     // for them, not a launch that hands its command over).
     theme::prepare_fonts();
-    // And the file icons' themes (Linux: gsettings), off the window's thread.
-    #[cfg(target_os = "linux")]
-    unix::prepare_file_icons();
     // The command channel opens now, before the window: the browser's host that started MDM
     // waits for it, and what arrives meanwhile is handled at the first frame. Without it the
     // app still works; it just can't receive commands.
@@ -463,11 +436,6 @@ fn app() -> eframe::Result {
             ctx.request_repaint_of(egui::ViewportId::ROOT);
         }
     });
-    #[cfg(target_os = "linux")]
-    let wake_at_end = wake.clone();
-    // macOS: so do the .torrent files and magnet links Finder and the browsers hand over (#698).
-    #[cfg(target_os = "macos")]
-    unix::open_events::start(tx.clone(), wake.clone());
     let _ = mdm_ipc::serve(tx, move || wake());
 
     // Downloads run on a Tokio runtime; the UI thread only reads snapshots.
@@ -519,36 +487,10 @@ fn app() -> eframe::Result {
     // This thread is the window's: from its first frame on, it makes no file call (#1292,
     // diskwatch.rs; debug builds log any it makes).
     diskwatch::start();
-    // Linux: the session's end (logind's SIGTERM at logout or shutdown) is heard from now on,
-    // and run at the window's next frame (`Shared::logic`).
-    #[cfg(target_os = "linux")]
-    unix::on_session_end(rt.handle(), wake_at_end);
-    // Linux: the libraries the window loads when it opens (#265). Without them it can't open
-    // (winit stopped at start): MDM says what's missing, in its language, and how to install it.
-    #[cfg(target_os = "linux")]
-    {
-        i18n::set_lang(loaded.settings.language.as_deref());
-        // View → Window system's choice (#624): the same however MDM was started.
-        unix::set_window_system_pick(loaded.settings.window_system);
-        let ws = unix::window_system();
-        if !ws.missing.is_empty() {
-            crash::clean_exit();
-            unix::tell_window_failed(&unix::missing_text(&ws.missing, true));
-            std::process::exit(1);
-        }
-        if !ws.x11_missing.is_empty() {
-            let text = unix::missing_text(&ws.x11_missing, false);
-            eprintln!("{text}");
-            tracing::warn!("{text}");
-        }
-    }
     // Started with the session (#226) or from host (#1333): in the notification area, not in
     // front, where a window can be hidden (Linux: known once the window system is chosen above,
     // with the saved choice).
     let start = start_mode(at_login, from_host, can_hide());
-    #[cfg(unix)]
-    use unix::on_a_screen;
-    #[cfg(windows)]
     use win32::on_a_screen;
     let saved = loaded
         .settings
@@ -590,22 +532,12 @@ fn app() -> eframe::Result {
         renderer::overridden(&args).as_deref(),
         renderer::Known::read(),
     );
-    #[cfg(target_os = "macos")]
-    let menu_bar_only = start == Start::Session;
     let options = || eframe::NativeOptions {
         viewport: viewport.clone(),
-        // Linux: X11 (XWayland) over Wayland when both are there, so menus open where clicked.
-        #[cfg(target_os = "linux")]
-        event_loop_builder: unix::event_loop_hook(),
-        #[cfg(target_os = "macos")]
-        event_loop_builder: menu_bar_only.then(unix::login_event_loop_hook),
         ..Default::default()
     };
     let result = renderer::run(APP_ID, &plan, options, move |cc| {
-        #[cfg(windows)]
         win32::set_main_window(cc);
-        #[cfg(target_os = "linux")]
-        unix::set_main_window(cc);
         scale::start(&cc.egui_ctx, z);
         let _ = window.set(cc.egui_ctx.clone());
         clipboard::wake(&cc.egui_ctx);
@@ -633,7 +565,6 @@ fn app() -> eframe::Result {
         // does (unchecked). macOS: AppKit's terminate at logout reaches
         // eframe as winit's exit, which drops the app (`Drop` saves as an Exit does, and tells
         // the crash monitor the exit was clean: #1125); signals aren't how macOS ends a session.
-        #[cfg(windows)]
         {
             let app = std::rc::Rc::downgrade(&app);
             win32::on_session_end(move |why| end_session(&app, why));
@@ -641,20 +572,6 @@ fn app() -> eframe::Result {
             // unlocked, at the frame this asks for.
             let ctx = cc.egui_ctx.clone();
             win32::watch_session_lock(move || ctx.request_repaint());
-        }
-        #[cfg(target_os = "linux")]
-        {
-            let app = std::rc::Rc::downgrade(&app);
-            unix::on_display_lost(cc, move || {
-                match app.upgrade() {
-                    // Busy in its frame: the next one (`Shared::logic`).
-                    Some(app) if app.try_borrow_mut().is_err() => return false,
-                    Some(app) => drop(save_for_session_end(&app, unix::SessionEnd::DisplayLost)),
-                    None => crash::clean_exit(),
-                }
-                mdm_crash::logs::flush(LOG_AT_THE_END);
-                true
-            });
         }
         Shared(app)
     });
@@ -668,15 +585,6 @@ struct Shared(std::rc::Rc<std::cell::RefCell<app::App>>);
 
 impl eframe::App for Shared {
     fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
-        // Linux: the session ends (logind's SIGTERM, unix::on_session_end; or the display went
-        // away during the last frame, unix::on_display_lost): saved before this frame does
-        // anything, and the process ends, as logind would end it.
-        #[cfg(target_os = "linux")]
-        if let Some(why) = unix::session_ending() {
-            drop(save_for_session_end(&self.0, why));
-            mdm_crash::logs::flush(LOG_AT_THE_END);
-            unix::exit_now(0);
-        }
         eframe::App::logic(&mut *self.0.borrow_mut(), ctx, frame);
     }
 
@@ -689,7 +597,6 @@ impl eframe::App for Shared {
 /// system gives (Windows: 5 s before it says MDM keeps the computer from shutting down), and the
 /// crash monitor told it's a clean one. The process ends right after (the caller): the app, when
 /// it could be reached, for what's left before.
-#[cfg(any(windows, target_os = "linux"))]
 fn save_for_session_end(
     app: &std::cell::RefCell<app::App>,
     why: impl std::fmt::Debug,
@@ -713,7 +620,6 @@ fn save_for_session_end(
 
 /// Windows' session ends (win32::on_session_end): saved (`save_for_session_end`), and the
 /// process ends, as Windows would end it once answered (the Restart Manager waits for it to).
-#[cfg(windows)]
 fn end_session(app: &std::rc::Weak<std::cell::RefCell<app::App>>, why: win32::SessionEnd) {
     let app = app.upgrade();
     let mut saved = match app.as_deref() {
@@ -854,7 +760,6 @@ mod tests {
     /// with STATUS_HEAP_CORRUPTION. Windows only:
     /// Linux and macOS have no window stations, and arboard keeps their clipboard on its own
     /// thread there.
-    #[cfg(windows)]
     #[test]
     fn clipboard_uses_from_many_threads_at_once_leave_the_heap_whole() {
         use crate::win32::private_clipboard::{
@@ -982,25 +887,5 @@ mod tests {
             }
         }
         assert!(found.is_empty(), "windows without the app id: {found:?}");
-    }
-
-    /// The desktop entry the AppImage and the packages install names the class the windows
-    /// carry (#940): a taskbar or a dock matches them by it.
-    #[test]
-    fn desktop_entry_names_the_window_class() {
-        let script = include_str!("../../../tools/installer/build-linux.sh").replace(
-            "
-", "
-",
-        );
-        let entry = script
-            .split("[Desktop Entry]")
-            .nth(1)
-            .and_then(|e| e.split("\nEOF\n").next())
-            .expect("the desktop entry in build-linux.sh");
-        let class = entry
-            .lines()
-            .find_map(|l| l.strip_prefix("StartupWMClass="));
-        assert_eq!(class, Some(super::APP_ID));
     }
 }

@@ -50,7 +50,6 @@ pub fn find_plugin() -> Option<PathBuf> {
 pub fn plugin_dirs() -> Vec<PathBuf> {
     let mut dirs = Vec::new();
 
-    #[cfg(windows)]
     {
         if let Some(appdata) = std::env::var_os("APPDATA").map(PathBuf::from) {
             dirs.push(appdata.join(r"yt-dlp\plugins"));
@@ -60,18 +59,6 @@ pub fn plugin_dirs() -> Vec<PathBuf> {
             dirs.push(user.join(r"yt-dlp-plugins"));
             dirs.push(user.join(r".yt-dlp\plugins"));
         }
-    }
-
-    #[cfg(unix)]
-    {
-        if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
-            dirs.push(home.join(".config/yt-dlp/plugins"));
-            dirs.push(home.join(".config/yt-dlp-plugins"));
-            dirs.push(home.join(".yt-dlp/plugins"));
-            dirs.push(home.join("yt-dlp-plugins"));
-        }
-        dirs.push(PathBuf::from("/etc/yt-dlp/plugins"));
-        dirs.push(PathBuf::from("/etc/yt-dlp-plugins"));
     }
 
     dirs

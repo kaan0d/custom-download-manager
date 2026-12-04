@@ -433,30 +433,7 @@ mod imp {
                 label: label.clone(),
             }),
             Route::Bound(_) if to_this_computer => Ok(builder),
-            Route::Bound(b) => {
-                #[cfg(windows)]
-                {
-                    Ok(builder.local_address(b.windows_local()))
-                }
-                #[cfg(any(target_os = "linux", target_os = "android", target_os = "macos"))]
-                {
-                    Ok(builder.interface(b.name.clone()))
-                }
-                // No way to hold a socket to the adapter here: no connection rather than one
-                // around it.
-                #[cfg(not(any(
-                    windows,
-                    target_os = "linux",
-                    target_os = "android",
-                    target_os = "macos"
-                )))]
-                {
-                    let _ = builder;
-                    Err(NetError::Down {
-                        label: b.label.clone(),
-                    })
-                }
-            }
+            Route::Bound(b) => Ok(builder.local_address(b.windows_local())),
         }
     }
 

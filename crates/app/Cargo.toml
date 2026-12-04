@@ -78,60 +78,10 @@ raw-window-handle = "0.6"
 windows = { version = "0.62", default-features = false, features = ["std", "Win32_Graphics_DirectWrite", "Win32_Graphics_Dxgi", "Win32_Foundation", "Win32_UI_Shell", "Foundation", "Foundation_Collections", "ApplicationModel_DataTransfer", "Storage", "Storage_Streams"] }
 windows-collections = { version = "0.3.2", default-features = false, features = ["std"] }
 windows-future = { version = "0.3.2", default-features = false, features = ["std"] }
-
 # The notification-area icon and its menu (tray.rs).
-[target.'cfg(not(target_os = "linux"))'.dependencies]
 tray-icon = "0.26.1"
-# Windows and macOS: the system's font for a script MDM's font lists don't name (theme.rs,
-# #1125). Linux asks fontconfig for any script already (`fc-match :charset=`).
+# The system's font for a script MDM's font lists don't name (theme.rs, #1125).
 egui_system_font_provider.workspace = true
-
-# Linux: windows on Wayland and X11; the tray over D-Bus (StatusNotifierItem:
-# KDE, and GNOME with its AppIndicator extension), no GTK.
-[target.'cfg(target_os = "linux")'.dependencies]
-# View → Draw with → Vulkan (#206, renderer.rs): eframe's wgpu renderer with wgpu's Vulkan backend
-# only (Wayland and X11 windows; no GL backend: OpenGL stays eframe's glow, and the default).
-eframe = { workspace = true, features = ["wayland", "x11", "wgpu_no_default_features"] }
-wgpu = { version = "30.0", default-features = false, features = ["vulkan", "wgsl"] }
-# Choosing X11 (XWayland) over Wayland when both are there (unix.rs prefer_x11, #50); the
-# workspace's patched winit, as eframe's.
-winit = { version = "0.30.13", default-features = false, features = ["x11"] }
-tray-icon = { version = "0.26.1", default-features = false, features = ["ksni"] }
-# The desktop's light or dark preference from the freedesktop portal (unix.rs); already in the
-# tree through the tray (ksni) and AccessKit, with the same features.
-zbus = { version = "5.19.0", default-features = false, features = ["async-io", "blocking-api"] }
-# The settings daemon's theme name (XSETTINGS) when the portal can't say dark or light (unix.rs,
-# #156); already in the tree through winit. Its pure-Rust connection; RandR supplies monitor bounds for menu placement.
-x11rb = { version = "0.14.0", default-features = false, features = ["randr"] }
-# Whether a Wayland screen is scaled, for the windows' system MDM chooses (unix.rs x11_fit,
-# #624); already in the tree through winit.
-wayland-client = "0.31.15"
-# The Xlib display winit opened, for Xlib to return from a lost connection (unix.rs
-# on_display_lost); already in the tree through winit.
-raw-window-handle = "0.6"
-
-[target.'cfg(target_os = "macos")'.dependencies]
-# Finder's file icons (unix.rs file_icon); already in the tree through winit and rfd.
-objc2 = "0.6.5"
-# CFRunLoop: the window thread's waits in its run loop, told to the freeze watchdog (unix.rs
-# watch_run_loop, #1314).
-objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFCalendar", "CFDateFormatter", "CFLocale", "CFRunLoop", "CFString"] }
-# .torrent files and magnet links Finder hands over as Apple events (unix.rs open_events, #698).
-objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSString", "NSGeometry", "objc2-core-foundation", "NSAppleEventDescriptor", "NSAppleEventManager", "NSNotification", "NSURL", "NSArray"] }
-# The share sheet for a downloaded file from the browser popup's list (unix.rs share_file, #1496):
-# the sharing service picker, from a window of MDM's own at the pointer. The downloads' progress
-# on MDM's Dock icon (unix.rs dock_progress, #1777): the Dock tile, the icon and a bar on it.
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSWorkspace", "NSImage", "NSImageRep", "NSBitmapImageRep", "NSGraphicsContext", "NSGraphics", "objc2-core-foundation", "NSSharingService", "NSWindow", "NSView", "NSResponder", "NSEvent", "NSColor", "NSApplication", "NSDockTile", "NSControl", "NSImageView", "NSProgressIndicator"] }
-# View → Draw with → Metal (#206, renderer.rs): eframe's wgpu renderer with wgpu's Metal backend
-# only; OpenGL stays eframe's glow, and the default. egui-wgpu's fix for windows that jitter while
-# they are resized (Core Animation presenting with the resize), as upstream egui turns it on.
-eframe = { workspace = true, features = ["wgpu_no_default_features"] }
-wgpu = { version = "30.0", default-features = false, features = ["metal", "wgsl"] }
-egui-wgpu = { version = "0.37.0", default-features = false, features = ["macos-window-resize-jitter-fix"] }
-
-# Crash reports on Linux and macOS: thread and process ids, signals (unix.rs).
-[target.'cfg(unix)'.dependencies]
-libc = "0.2.191"
 
 [build-dependencies]
 # Packs the translation catalogs (build.rs).

@@ -108,10 +108,6 @@ pub fn keys(ctx: &egui::Context) {
 /// What a window's frame adds around its client, in screen pixels at 100 % display scale: the
 /// title bar and borders (Windows draws them at the display's scale, never the interface's).
 const FRAME: Vec2 = vec2(16.0, 40.0);
-/// Linux and macOS, where the work area isn't known here: the frame and the desktop's panels
-/// (a top bar, a dock or a taskbar) together, an estimate.
-#[cfg(not(windows))]
-const FRAME_AND_PANELS: Vec2 = vec2(32.0, 120.0);
 
 /// MDM_TEST_SCREEN=1366x768, for off-screen test runs: windows are sized for a screen that size
 /// (at 100 %, with a 40 px taskbar) instead of this computer's, to check them on a small one.
@@ -131,7 +127,6 @@ pub fn work_area(ctx: &egui::Context, at: Pos2) -> Option<Rect> {
     if crate::offscreen() {
         return None;
     }
-    #[cfg(windows)]
     {
         let ppp = ctx.pixels_per_point();
         let [l, t, r, b] =
@@ -140,17 +135,6 @@ pub fn work_area(ctx: &egui::Context, at: Pos2) -> Option<Rect> {
             pos2(l as f32, t as f32) / ppp,
             pos2(r as f32, b as f32) / ppp,
         ))
-    }
-    #[cfg(target_os = "linux")]
-    {
-        let ppp = ctx.pixels_per_point();
-        crate::unix::work_area(at * ppp)
-            .map(|area| Rect::from_min_max(area.min / ppp, area.max / ppp))
-    }
-    #[cfg(not(any(windows, target_os = "linux")))]
-    {
-        let _ = (ctx, at);
-        None
     }
 }
 
@@ -163,20 +147,11 @@ pub fn room(ctx: &egui::Context, at: Pos2) -> Option<Vec2> {
         let ppp = ctx.pixels_per_point();
         return Some(vec2(screen.x, screen.y - 40.0) / ppp - FRAME / zoom);
     }
-    #[cfg(windows)]
     {
         let ppp = ctx.pixels_per_point();
         let [l, t, r, b] =
             crate::win32::work_area((at.x * ppp).round() as i32, (at.y * ppp).round() as i32)?;
         Some(vec2((r - l) as f32, (b - t) as f32) / ppp - FRAME / zoom)
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = at;
-        let monitor = ctx
-            .input_for(egui::ViewportId::ROOT, |i| i.viewport().monitor_size)
-            .filter(|m| m.x > 0.0 && m.y > 0.0)?;
-        Some(monitor - FRAME_AND_PANELS / zoom)
     }
 }
 
@@ -221,7 +196,6 @@ pub fn keep_inside(p: Pos2, outer: Vec2, area: Rect) -> Pos2 {
 /// A monitor in screen pixels: the whole screen and its work area (without the taskbar). Used by
 /// Windows' dialogs::keep_placed only: elsewhere a new window's place is the window manager's or
 /// in points that mean the same on every screen (see there).
-#[cfg_attr(not(windows), allow(dead_code))]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Screen {
     pub rect: Rect,
@@ -230,7 +204,6 @@ pub struct Screen {
 
 /// The screen a window at `r` (screen pixels) is on, as Windows picks one: the one with most of
 /// it, else the nearest (the first of equals: the primary comes first). None without screens.
-#[cfg_attr(not(windows), allow(dead_code))]
 pub fn screen_of(r: Rect, screens: &[Screen]) -> Option<&Screen> {
     let overlap = |s: &Screen| {
         let i = s.rect.intersect(r);
@@ -258,7 +231,6 @@ pub fn screen_of(r: Rect, screens: &[Screen]) -> Option<&Screen> {
 
 /// Whether enough of a window at `r` (screen pixels) is on one screen to be seen and taken by
 /// its title bar: 50 pixels each way (all of a smaller one).
-#[cfg_attr(not(windows), allow(dead_code))]
 pub fn seen(r: Rect, screens: &[Screen]) -> bool {
     const SEEN: f32 = 50.0;
     let need = r.size().min(vec2(SEEN, SEEN));
@@ -272,7 +244,6 @@ pub fn seen(r: Rect, screens: &[Screen]) -> bool {
 /// pixels): on the main window's screen, inside its work area (the title bar first, for one
 /// larger). In pixels, whatever each screen's scale: a place in points is a place on one screen
 /// only, at its own scale (#1311).
-#[cfg_attr(not(windows), allow(dead_code))]
 pub fn centred_on(main: Rect, size: Vec2, screens: &[Screen]) -> Pos2 {
     let p = (main.center() - size / 2.0).round();
     match screen_of(main, screens) {
@@ -284,7 +255,6 @@ pub fn centred_on(main: Rect, size: Vec2, screens: &[Screen]) -> Pos2 {
 /// The safety net: a window at `r` (screen pixels) that isn't [`seen`] on any screen, its top
 /// left corner to have it inside the work area of the screen `home` is on (the main window's),
 /// else of the first screen (the primary); None when it is seen (#1311).
-#[cfg_attr(not(windows), allow(dead_code))]
 pub fn onto_screens(r: Rect, home: Option<Rect>, screens: &[Screen]) -> Option<Pos2> {
     if seen(r, screens) {
         return None;

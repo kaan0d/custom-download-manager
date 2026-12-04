@@ -1175,19 +1175,13 @@ fn part_checks(me: &Path) {
 /// Invalid argument` on Windows, `[Errno 36] File name too long` elsewhere. Said as yt-dlp says
 /// it, the path in Python's quotes.
 fn python_write(path: &str, data: &[u8]) -> Result<(), ExitCode> {
-    let units = |s: &str| {
-        if cfg!(windows) {
-            s.encode_utf16().count()
-        } else {
-            s.len()
-        }
-    };
+    let units = |s: &str| s.encode_utf16().count();
     let long_name = Path::new(path)
         .iter()
         .any(|n| units(&n.to_string_lossy()) > 255);
-    let error = if cfg!(windows) && units(path) > 259 {
+    let error = if true && units(path) > 259 {
         Some("[Errno 2] No such file or directory")
-    } else if long_name && cfg!(windows) {
+    } else if long_name && true {
         Some("[Errno 22] Invalid argument")
     } else if long_name {
         Some("[Errno 36] File name too long")
@@ -1883,7 +1877,6 @@ fn job_checks(me: &Path) {
         State::Failed(e) => assert!(e.contains("HTTP Error 500"), "{e}"),
         other => panic!("crash: {other:?}"),
     }
-    #[cfg(windows)]
     {
         let size = || std::fs::metadata(out.path().join("linger.log")).map_or(0, |m| m.len());
         std::thread::sleep(Duration::from_millis(800));
@@ -1895,8 +1888,6 @@ fn job_checks(me: &Path) {
             "the helper it left was ended with the download"
         );
     }
-    #[cfg(not(windows))]
-    let _ = out;
 
     // The chosen height isn't offered (a reroute left it out): the nearest below, said so.
     let (p, files, _o) = download_as(
@@ -3204,7 +3195,6 @@ fn recording_checks(me: &Path) {
 
     // Windows: an earlier recording another program holds (it can't be renamed): yt-dlp isn't
     // started, the error names it, and it stays as it is.
-    #[cfg(windows)]
     {
         use std::os::windows::fs::OpenOptionsExt;
         let (_tools, out, exe, ffmpeg) = folders("live", "");
@@ -3231,7 +3221,6 @@ fn recording_checks(me: &Path) {
     // Windows: another program holds the MP4 ffmpeg made (it can't be renamed, nor removed):
     // the recording is kept as the MPEG-TS it is, byte for byte, and the leftover stays. Held
     // by this program, not a child of ffmpeg's: ffmpeg runs in a job that ends all it started.
-    #[cfg(windows)]
     {
         use std::io::Read;
         use std::os::windows::fs::OpenOptionsExt;
@@ -3279,7 +3268,6 @@ fn recording_checks(me: &Path) {
 
     // Windows: another program holds the recording once its MP4 is made (it can't be
     // removed): saved all the same, the log says what is left.
-    #[cfg(windows)]
     {
         use std::os::windows::fs::OpenOptionsExt;
         let (_tools, out, exe, ffmpeg) = folders("live", "");
@@ -3314,7 +3302,6 @@ fn recording_checks(me: &Path) {
     // Windows: the MP4 is shorter than the recording, and another program holds the recording
     // (it can't be renamed aside): saved all the same, the recording left as it is, never
     // removed, and the log says it couldn't be renamed.
-    #[cfg(windows)]
     {
         use std::os::windows::fs::OpenOptionsExt;
         let (_tools, out, exe, ffmpeg) = folders("live", "");
@@ -3990,7 +3977,6 @@ fn live_ends_checks(me: &Path) {
 
     // Windows: another program holds the recording yt-dlp finished (it can't be renamed out of
     // the way): nothing changed, nothing lost, the download is that file, the log says why.
-    #[cfg(windows)]
     {
         use std::os::windows::fs::OpenOptionsExt;
         let (tools, out, exe, ffmpeg) = folders(LIVE, "live-ends-held", "", "");
@@ -4076,11 +4062,7 @@ fn long_name_checks(me: &Path) {
     let name = format!("{}.mp4", mdm_engine::naming::sanitize(TITLE));
     let units = |p: &Path| {
         let s = p.to_string_lossy();
-        if cfg!(windows) {
-            s.encode_utf16().count()
-        } else {
-            s.len()
-        }
+        s.encode_utf16().count()
     };
     let longest = |dir: &Path| -> usize {
         fn walk(d: &Path, out: &mut Vec<PathBuf>) {
@@ -4147,9 +4129,8 @@ fn long_name_checks(me: &Path) {
         if protocol == "https" {
             assert!(p.helper.is_none(), "the engine's: {:?}", p.helper);
         }
-        if cfg!(windows) {
-            assert!(units(saved) <= 259 && most <= 259, "{protocol}: {most}");
-        }
+        assert!(units(saved) <= 259 && most <= 259, "{protocol}: {most}");
+
         println!(
             "fake_ytdlp: #1102 ({protocol}): saved as {} ({} long, the longest file on the way {most})",
             saved.display(),
@@ -4180,50 +4161,49 @@ fn long_name_checks(me: &Path) {
 
     // A format id longer than the room kept for one (rare): yt-dlp can't make its file, and
     // the path is named as too long (Windows, where the path limit is).
-    if cfg!(windows) {
-        let (tools, out) = (
-            tempfile::tempdir().unwrap(),
-            tempfile::tempdir_in(&folder).unwrap(),
-        );
-        std::fs::write(
-            tools.path().join("page.json"),
-            page("rtmp", &"long-id-".repeat(10)),
-        )
-        .unwrap();
-        let dest = mdm_engine::naming::stem_destination(out.path(), &name, |_| false);
-        let stem = dest.file_stem().unwrap().to_string_lossy().into_owned();
-        let exe = fake_in(me, tools.path());
-        let job = VideoJob::start(
-            &exe,
-            "https://x.example/kira/status/1",
-            "bv*+ba/b",
-            out.path(),
-            &stem,
-            None,
-            None,
-            None,
-            &Default::default(),
-            &Subs::default(),
-            Some(engine.clone()),
-        )
-        .expect("started");
-        let end = Instant::now() + Duration::from_secs(120);
-        let p = loop {
-            let p = job.progress();
-            if p.state != State::Running {
-                break p;
-            }
-            assert!(Instant::now() < end, "still running");
-            std::thread::sleep(Duration::from_millis(50));
-        };
-        let State::Failed(error) = &p.state else {
-            panic!("{:?}", p.state);
-        };
-        assert!(error.contains("[Errno 2]"), "{error}");
-        let path = mdm_tools::video::too_long(error).expect("named as too long");
-        assert!(units(&path) > 259, "{}", path.display());
-        assert!(path.starts_with(out.path()), "{}", path.display());
-    }
+    let (tools, out) = (
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir_in(&folder).unwrap(),
+    );
+    std::fs::write(
+        tools.path().join("page.json"),
+        page("rtmp", &"long-id-".repeat(10)),
+    )
+    .unwrap();
+    let dest = mdm_engine::naming::stem_destination(out.path(), &name, |_| false);
+    let stem = dest.file_stem().unwrap().to_string_lossy().into_owned();
+    let exe = fake_in(me, tools.path());
+    let job = VideoJob::start(
+        &exe,
+        "https://x.example/kira/status/1",
+        "bv*+ba/b",
+        out.path(),
+        &stem,
+        None,
+        None,
+        None,
+        &Default::default(),
+        &Subs::default(),
+        Some(engine.clone()),
+    )
+    .expect("started");
+    let end = Instant::now() + Duration::from_secs(120);
+    let p = loop {
+        let p = job.progress();
+        if p.state != State::Running {
+            break p;
+        }
+        assert!(Instant::now() < end, "still running");
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    let State::Failed(error) = &p.state else {
+        panic!("{:?}", p.state);
+    };
+    assert!(error.contains("[Errno 2]"), "{error}");
+    let path = mdm_tools::video::too_long(error).expect("named as too long");
+    assert!(units(&path) > 259, "{}", path.display());
+    assert!(path.starts_with(out.path()), "{}", path.display());
+
     println!("fake_ytdlp: #1102's long names ok");
 }
 

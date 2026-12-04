@@ -7,8 +7,6 @@
 //! (WM_CLOSE), so it runs on request:
 //! `cargo test -p mdm-app --test close_without_tray -- --ignored`.
 
-#![cfg(windows)]
-
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus};
 use std::time::{Duration, Instant};

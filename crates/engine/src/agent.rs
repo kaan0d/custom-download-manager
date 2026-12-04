@@ -165,13 +165,7 @@ pub enum Os {
 impl Os {
     /// This computer's.
     pub fn this() -> Os {
-        if cfg!(windows) {
-            Os::Windows
-        } else if cfg!(target_vendor = "apple") {
-            Os::Mac
-        } else {
-            Os::Linux
-        }
+        Os::Windows
     }
 }
 

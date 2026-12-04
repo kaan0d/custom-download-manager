@@ -28,7 +28,6 @@ pub fn set(on: bool) {
 /// computer's value, where it is set, wins over the user's; 1 keeps none, 2 or none set keeps
 /// it.
 // Asked on Windows only (its tests run everywhere).
-#[cfg_attr(not(windows), allow(dead_code))]
 pub fn keeps_zones(machine: Option<u32>, user: Option<u32>) -> bool {
     machine.or(user) != Some(1)
 }
@@ -41,16 +40,9 @@ pub fn wanted(option: bool, system_keeps: bool) -> bool {
 /// Whether the system keeps the mark on downloads, asked now (a registry read on Windows: for a
 /// thread other than the window's).
 fn system_keeps() -> bool {
-    #[cfg(windows)]
     {
         let (machine, user) = crate::win32::zone_policy();
         keeps_zones(machine, user)
-    }
-    // macOS has no such policy for its quarantine attribute (Gatekeeper's, which only
-    // MDM's option leaves out), nor Linux for its origin attributes, which nothing enforces.
-    #[cfg(not(windows))]
-    {
-        true
     }
 }
 
@@ -94,13 +86,7 @@ pub fn mark(path: &Path, url: &str, referrer: Option<&str>) {
         return;
     }
     let (url, referrer) = (source(url), referrer.and_then(page));
-    #[cfg(windows)]
     crate::win32::mark_downloaded(path, &url, referrer.as_deref());
-    #[cfg(unix)]
-    crate::unix::mark_downloaded(path, &url, referrer.as_deref());
-    // Any other system has no mark to give.
-    #[cfg(not(any(windows, unix)))]
-    let _ = (path, url, referrer);
 }
 
 /// Tests: that `path` carries the mark of a download from `source` (`referrer`'s page): Windows'
@@ -109,7 +95,6 @@ pub fn mark(path: &Path, url: &str, referrer: Option<&str>) {
 /// is said and passed.
 #[cfg(test)]
 pub fn assert_marked(path: &Path, source: &str, referrer: Option<&str>) {
-    #[cfg(windows)]
     {
         let mut stream = path.as_os_str().to_owned();
         stream.push(":Zone.Identifier");
@@ -128,37 +113,6 @@ pub fn assert_marked(path: &Path, source: &str, referrer: Option<&str>) {
             ),
             None => assert!(!zone.contains("ReferrerUrl="), "{zone}"),
         }
-    }
-    #[cfg(target_os = "linux")]
-    {
-        let read = |name| crate::unix::xattr(path, name);
-        match read("user.xdg.origin.url") {
-            Err(e) if e.raw_os_error() == Some(libc::ENOTSUP) => {
-                eprintln!(
-                    "{}: no extended attributes here: not checked",
-                    path.display()
-                );
-            }
-            origin => {
-                assert_eq!(
-                    origin.unwrap().as_deref(),
-                    Some(source),
-                    "{}",
-                    path.display()
-                );
-                assert_eq!(read("user.xdg.referrer.url").unwrap().as_deref(), referrer);
-            }
-        }
-    }
-    #[cfg(target_os = "macos")]
-    {
-        let _ = (source, referrer);
-        let q = crate::unix::xattr(path, "com.apple.quarantine").unwrap();
-        assert!(
-            q.is_some_and(|q| q.starts_with("0081;")),
-            "{}",
-            path.display()
-        );
     }
 }
 

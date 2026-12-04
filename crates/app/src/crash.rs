@@ -107,9 +107,6 @@ static LOOP_WAIT: AtomicU64 = AtomicU64::new(0);
 static LOOP_SEEN: AtomicU64 = AtomicU64::new(0);
 /// Counts the changes to the two above, odd while one is made: the watchdog reads them as one.
 static LOOP_SEQ: AtomicU64 = AtomicU64::new(0);
-/// The run loop's observers are on (macOS, once: [`watch_loop`]).
-#[cfg(target_os = "macos")]
-static LOOP_WATCHED: AtomicBool = AtomicBool::new(false);
 
 /// Whether a system dialog runs on the window thread. macOS's Open and Save panels do: rfd hands
 /// them to the main thread, the window's, whatever thread asks for one, and AppKit runs them
@@ -117,7 +114,7 @@ static LOOP_WATCHED: AtomicBool = AtomicBool::new(false);
 /// was reported as a freeze). Windows' dialog (IFileDialog) runs on the thread that asks for it,
 /// and Linux's (the desktop portal, or zenity) is waited for on that thread too: the window thread
 /// goes on drawing, and a frame stuck meanwhile is still a freeze there.
-const DIALOG_ON_WINDOW_THREAD: bool = cfg!(target_os = "macos");
+const DIALOG_ON_WINDOW_THREAD: bool = false;
 
 thread_local! {
     /// The windows drawn this frame and last frame (ids), for the log and the report.
@@ -134,13 +131,7 @@ fn now_ms() -> u64 {
 /// entry, #226): its first minutes are the computer's ([`LOGIN_GRACE`]).
 pub fn start(data: &Path, session: Session, at_login: bool) {
     let _ = EPOCH.set(Instant::now());
-    #[cfg(windows)]
     let _ = UI_THREAD.set(crate::win32::thread_id());
-    #[cfg(unix)]
-    let _ = UI_THREAD.set(crate::unix::thread_id());
-    // macOS: the window thread's use is asked for by its Mach port instead ([`usage`]).
-    #[cfg(target_os = "macos")]
-    crate::unix::remember_window_thread();
     let Some(exe) = std::env::current_exe().ok() else {
         return;
     };
@@ -151,10 +142,7 @@ pub fn start(data: &Path, session: Session, at_login: bool) {
     if let Ok(mut s) = SESSION.lock() {
         *s = Some(session);
     }
-    #[cfg(windows)]
     let attached = crate::win32::attach_crash_handler(reporter.clone());
-    #[cfg(unix)]
-    let attached = crate::unix::attach_crash_handler(reporter.clone());
     if !attached {
         tracing::warn!("crash reports: native crashes won't be caught");
     }
@@ -179,10 +167,7 @@ pub fn renderer(detail: &str) {
 
 /// Ask the monitor for a dump of every thread now.
 fn dump_now() -> bool {
-    #[cfg(windows)]
-    return crate::win32::dump_now();
-    #[cfg(unix)]
-    return crate::unix::dump_now();
+    crate::win32::dump_now()
 }
 
 /// A panic: its message and Rust's backtrace to the monitor, then a dump; then the default hook
@@ -209,15 +194,6 @@ fn hook_panics() {
         // again as after any lost card (the second loss soon after moves it to OpenGL), and
         // this copy ends there; any other panic goes on below.
         crate::renderer::lost_panic(&p.message, &p.location);
-        // Linux: winit's calls on an X server that went away (logout) panic on the window's
-        // thread: the session's end, saved as one (MDM ends there), or, the app busy in its
-        // frame, by the app's drop as the panic unwinds; not a crash.
-        #[cfg(target_os = "linux")]
-        if crate::unix::display_lost_panic(&p.thread) {
-            crate::unix::display_lost();
-            default(info);
-            return;
-        }
         if !panic_reported(CLOSING.load(Ordering::Acquire), &p.thread) {
             default(info);
             return;
@@ -235,29 +211,10 @@ fn hook_panics() {
 /// The window thread starts a timed stretch. It runs, so it waits in no event loop now: a wait
 /// whose end went unseen ends here ([`loop_woke`]).
 fn stretch_begin(part: u8) {
-    #[cfg(target_os = "macos")]
-    watch_loop();
     loop_woke();
     PART.store(part, Ordering::Relaxed);
     STEP.store(Step::Start as u8, Ordering::Relaxed);
     FRAME_START.store(now_ms() + 1, Ordering::Release);
-}
-
-/// macOS: the run loop's observers ([`loop_waits`], [`loop_seen`]), put on at the first frame,
-/// once crash reports are on: by then winit's own observers are on the main run loop, and Core
-/// Foundation calls observers of the same order in the order they were added (CFRunLoop.c), so
-/// ours come after winit's, which run eframe's frames as the loop is about to wait: the wait is
-/// marked after them, not before. Windows and Linux run no system loop on the window thread
-/// inside a frame (their dialogs run on threads of their own, [`DIALOG_ON_WINDOW_THREAD`]), so
-/// nothing is watched there.
-#[cfg(target_os = "macos")]
-fn watch_loop() {
-    if REPORTER.get().is_none() || LOOP_WATCHED.swap(true, Ordering::AcqRel) {
-        return;
-    }
-    if !crate::unix::watch_run_loop() {
-        tracing::warn!("crash reports: the window's event loop can't be watched");
-    }
 }
 
 /// The stretch ended: no freeze (or no more of one); a slow one is logged.
@@ -471,34 +428,6 @@ fn dialog_from(start: u64, open: bool, closed: u64, on_window_thread: bool) -> O
     } else {
         Some(start.max(closed))
     }
-}
-
-/// The window thread is about to wait in the system's event loop (macOS: an observer of the main
-/// run loop's `kCFRunLoopBeforeWaiting`, unix.rs `watch_run_loop`). It waits there between
-/// frames, and inside a frame when AppKit runs a loop of its own there: a window dragged by its
-/// body (`performWindowDragWithEvent:`, the drop target's), a menu tracked, a modal panel. A
-/// thread waiting for the system's events is no frozen window, whatever stretch is open, and an
-/// endless loop, a deadlock or a stuck read never waits there. Only the window thread calls it.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-pub fn loop_waits() {
-    LOOP_SEQ.fetch_add(1, Ordering::SeqCst);
-    let now = now_ms() + 1;
-    LOOP_SEEN.store(now, Ordering::SeqCst);
-    LOOP_WAIT.store(now, Ordering::SeqCst);
-    LOOP_SEQ.fetch_add(1, Ordering::SeqCst);
-}
-
-/// The window thread is in the system's event loop's own work (macOS: an observer of every other
-/// stage of the main run loop, `kCFRunLoopEntry` to `kCFRunLoopExit`): not in a stretch of MDM's
-/// code. Seen with a stretch open, the stretch was left (#1314, #1349, #1369: three windows
-/// reported as frozen while their thread ran `[NSApplication run]`, idle or drawing a hidden
-/// window, with none of MDM's code on it), or the loop runs inside it (a drag, a menu). Only the
-/// window thread calls it.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-pub fn loop_seen() {
-    LOOP_SEQ.fetch_add(1, Ordering::SeqCst);
-    LOOP_SEEN.store(now_ms() + 1, Ordering::SeqCst);
-    LOOP_SEQ.fetch_add(1, Ordering::SeqCst);
 }
 
 /// The window thread's wait in the system's event loop ended (`kCFRunLoopAfterWaiting`), or it
@@ -870,9 +799,6 @@ fn watchdog(at_login: bool) {
             && now.saturating_sub(own) < freeze_after
         {
             noted_loop = start;
-            #[cfg(target_os = "macos")]
-            let mode = crate::unix::main_loop_mode();
-            #[cfg(not(target_os = "macos"))]
             let mode: Option<String> = None;
             tracing::info!(
                 "the window's {part} began {} s ago and is unfinished (at {}), but the window thread is in the system's event loop ({}): it waits there, or ran its work {} s ago, none of MDM's: not a freeze",
@@ -988,36 +914,19 @@ fn busy_between(before: Usage, after: Usage, wall_ms: u64) -> Busy {
 /// The window thread's use so far: by its id on Windows and Linux; on macOS, where the dump
 /// can't name it (`thread_id` is 0), by the Mach port remembered at [`start`] (#1515).
 fn usage(ui_thread: u32) -> Option<Usage> {
-    #[cfg(windows)]
-    return (ui_thread != 0)
+    (ui_thread != 0)
         .then(|| crate::win32::thread_usage(ui_thread))
-        .flatten();
-    #[cfg(target_os = "macos")]
-    return crate::unix::thread_usage(ui_thread);
-    #[cfg(all(unix, not(target_os = "macos")))]
-    return (ui_thread != 0)
-        .then(|| crate::unix::thread_usage(ui_thread))
-        .flatten();
+        .flatten()
 }
 
 /// The session's description for the monitor.
 pub fn session(language: &str, dark: bool) -> Session {
-    #[cfg(windows)]
     let os_version = crate::win32::windows_version();
-    #[cfg(unix)]
-    let os_version = crate::unix::os_version();
     Session {
         version: crate::version::VERSION.to_owned(),
         commit: crate::version::COMMIT.to_owned(),
         install: mdm_tools::update::Install::detect().label().to_owned(),
-        os: if cfg!(windows) {
-            "Windows"
-        } else if cfg!(target_os = "macos") {
-            "macOS"
-        } else {
-            "Linux"
-        }
-        .to_owned(),
+        os: { "Windows" }.to_owned(),
         os_version,
         arch: std::env::consts::ARCH.to_owned(),
         language: language.to_owned(),
@@ -1053,10 +962,7 @@ pub fn test(what: &str) {
         // system's API: MDM starts again (renderer.rs `lost_panic`) instead of a report.
         "wgpu-lost" => panic!("called `Result::unwrap()` on an `Err` value: Lost"),
         "crash" => {
-            #[cfg(windows)]
             crate::win32::crash_now();
-            #[cfg(unix)]
-            crate::unix::crash_now();
         }
         "freeze" => crash_test_freeze(),
         "spin" => crash_test_spin(12),
@@ -1304,7 +1210,6 @@ mod watchdog_tests {
         // is open is a freeze.
         assert_eq!(dialog_from(stretch, true, 0, false), Some(stretch));
         assert_eq!(dialog_from(stretch, false, closed, false), Some(stretch));
-        assert_eq!(DIALOG_ON_WINDOW_THREAD, cfg!(target_os = "macos"));
     }
 
     /// A system dialog is counted open while it runs, and closed however it ends: answered,
@@ -1376,34 +1281,6 @@ mod watchdog_tests {
         // A system dialog's modal loop is seen too: the later of the two counts.
         let own = loop_from(100_000, 110_000, 108_000, None);
         assert_eq!(dialog_from(own, false, 109_000, true), Some(109_000));
-    }
-
-    /// The window thread's place in the loop is told as it goes and read as one, and a wait ends
-    /// when the thread runs MDM's code again: a drag whose end AppKit never tells ends at the
-    /// next stretch's start.
-    #[test]
-    fn a_wait_ends_when_the_window_thread_runs_again() {
-        // Without a wait, nothing to end.
-        loop_woke();
-        assert_eq!(LOOP_WAIT.load(Ordering::SeqCst), 0);
-        // A wait shows while it goes on (other tests' frames may end it sooner: never later),
-        // and marks the loop seen.
-        let before = now_ms();
-        loop_waits();
-        let (seen, _) = loop_now().unwrap();
-        assert!(seen >= before);
-        loop_woke();
-        assert_eq!(LOOP_WAIT.load(Ordering::SeqCst), 0);
-        assert_eq!(loop_now().unwrap().1, None);
-        // The loop's other stages mark it seen.
-        let before = now_ms();
-        loop_seen();
-        assert!(loop_now().unwrap().0 >= before);
-        // A stretch's start ends a wait the loop didn't.
-        loop_waits();
-        stretch_begin(UI);
-        assert_eq!(LOOP_WAIT.load(Ordering::SeqCst), 0);
-        stretch_end();
     }
 
     /// The log names the loop AppKit runs from the run loop's mode.

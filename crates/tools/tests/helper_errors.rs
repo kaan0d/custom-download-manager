@@ -53,7 +53,6 @@ async fn ytdlp_names_the_server_and_the_failure() {
 /// ffmpeg is installed by MDM on Windows, on every processor (MDM's own build, #2316; elsewhere
 /// the system's is used, or one chosen in Helpers). Its first request is for MDM's list of
 /// checked builds, on github.com.
-#[cfg(windows)]
 #[tokio::test]
 async fn ffmpeg_names_the_server_and_the_failure() {
     let dir = tempfile::tempdir().unwrap();

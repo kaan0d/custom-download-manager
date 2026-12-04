@@ -404,10 +404,8 @@ async fn install_from(
     (os, arch): (&str, &str),
 ) -> Result<Got, Error> {
     if build_for(os, arch).is_none() {
-        return Err(Error::Missing(if cfg!(windows) {
+        return Err(Error::Missing({
             "ffmpeg build for this processor (choose your own ffmpeg in Helpers)".into()
-        } else {
-            "ffmpeg build for this system (install ffmpeg)".into()
         }));
     }
     let root = dir.join("ffmpeg");
