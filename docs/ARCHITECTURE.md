@@ -1,17 +1,16 @@
 # Architecture
 
-How Mister Download Manager's pieces fit together.
+How the app's pieces fit together.
 
 ## Crates
 
 | Path | Crate | Role |
 |---|---|---|
 | `crates/engine` | `mdm-engine` | Downloads one file over HTTP(S) or FTP(S): probe, segment planner, connection workers, resume state, per-host limits, speed limiter, checksums, proxy scripts |
-| `crates/app` | `mdm-app` | The desktop app (`misterdownloadmanager.exe`, egui): list, categories, queues, scheduler, dialogs, tray, settings |
+| `crates/app` | `mdm-app` | The desktop app (`misterdownloadmanager.exe`, egui): list, one queue, scheduler, dialogs, tray, settings |
 | `crates/cli` | `mdm-cli` | Headless downloads with progress (`get`, `resume`), videos, torrents and the automation API's commands: a library the app's program runs (`misterdownloadmanager --cli …`), and `misterdownloadmanager-cli`, a small launcher that starts it with the same arguments, terminal and exit code |
 | `crates/nmhost` | `mdm-nmhost` | The browser's native messaging host: takes captured downloads from the extension and hands them to the app |
-| `crates/ipc` | `mdm-ipc` | The single-instance channel (a token-protected local socket), the data folder, the capture rules shared by the app and the host, and the site rules (#1778: a User-Agent, headers, connections, the browser-like connection and, #1960, a proxy by site pattern) shared by the app and the command line |
-| `crates/cnl` | `mdm-cnl` | Click'n'Load 2 (#37): the listener on 127.0.0.1:9666 that reads a link site's posts into packages for Link grabber, with limits on what it takes |
+| `crates/ipc` | `mdm-ipc` | The single-instance channel (a token-protected local socket), the data folder, the capture rules shared by the app and the host, and the site rules (#1778: a User-Agent, headers, connections, the browser-like connection, by site pattern) shared by the app and the command line |
 | `crates/extract` | `mdm-extract` | Archive tests (#1661): a ZIP read back in process, 7z and RAR through an installed 7-Zip, and a ZIP's damaged entries placed in the file |
 | `crates/geo` | `mdm-geo` | Where a download's server is (#140): an IP-to-country range table built from DB-IP's Lite data (`tools/geo/build.py`), looked up on this computer only, and the countries' flags |
 | `crates/tools` | `mdm-tools` | Video pages through yt-dlp and ffmpeg (run as separate programs); while a network adapter is chosen, their connections go through a proxy of MDM's on 127.0.0.1 that binds them to it (`relay.rs`); each runs in a folder it can write, also its TEMP (`workdir.rs`) |
@@ -59,7 +58,7 @@ the overlap check, the digest; a file that changed on the server fails as `FileC
 
 A download's first request (`get`) follows redirects and the pages that lead on to a file by
 themselves (a waiting page's refresh). Sites whose links aren't the file's address have a module
-in `sites/` (Google Drive: `sites/gdrive.rs`, its shared folders' pages read there and listed by `hub.rs`; MediaFire: `sites/mediafire.rs`; Rapidgator:
+in `sites/` (Google Drive: `sites/gdrive.rs`; Gofile: `sites/gofile.rs`; MediaFire: `sites/mediafire.rs`; Rapidgator:
 `sites/rapidgator.rs`; LuluStream: `sites/lulustream.rs`): it turns the link into the file's
 address, reads the site's own pages (a confirmation form, a download button, an error page),
 names its refusals (`Error::Refused`) and,
@@ -79,33 +78,10 @@ FTP and FTPS (`ftp.rs`) go through the same planner, workers and state: a segmen
 `RETR` on a control session instead of a ranged `GET`, `SIZE` and `MDTM` stand in for the
 headers, and sessions are pooled per download and reused between segments.
 
-A folder given to Link grabber (#1774, `folder.rs`) is read with its subfolders, breadth first:
-an FTP folder by `MLSD`, else `LIST` (`ftp::Lister`, one session for every folder), a web
-server's listing page ("Index of", recognized by its title) as `page_links` reads a page. An
-entry is a name in the folder, matched by name: a link elsewhere (another host, the folder above,
-a query, a deeper path) or a name that isn't plain is no entry, and FTP's symbolic links aren't
-followed. The depth asked (at most `MAX_DEPTH`), `MAX_FOLDERS`, `MAX_FILES` and each listing's
-size bound it. The app makes each folder's files a package whose folder is the tree's under the
-download folder (`grabber.rs`); the lab server serves made-up trees, a hostile one and a huge one
-(`labserver/src/tree.rs`) over HTTP and FTP for the end-to-end tests.
-
-A Hugging Face model or dataset (or a folder of one, at a revision) and a GitHub release or tag
-given to Link grabber (#1772, `hub.rs`) are listed through the sites' public APIs: the revision is
-first made its commit, then the tree is read page by page (`Link: rel="next"`, the same API's
-only), each entry's path taken only when it is a relative path of plain names inside the folder
-asked (`hub::relative_path`: no `..`, absolute path, drive or device name), matched by its names;
-a file's address is built from the repository, the commit and those names, never taken from the
-answer. Each file keeps its size and the SHA-256 the site publishes (an LFS file's, a release
-asset's `digest`), which becomes the download's checksum. The app makes one package whose folder
-is the address's path under the download folder, each file in its own folders inside it
-(`Imported::within`), unticked; Sites Logins' password for `huggingface.co` goes as an access
-token (`Authorization: Bearer`) to Hugging Face's own hosts only. The lab server plays both APIs
-(`labserver/src/hub.rs`): pages, a gated repository, hostile paths, a wrong digest and rate limits.
-
 ## App
 
 One egui window painted to fixed pixel coordinates, plus one immediate viewport per dialog.
-`app.rs` holds the state (downloads, queues, settings, the list's selection) and turns menu,
+`app.rs` holds the state (downloads, the queue, settings, the list's selection) and turns menu,
 toolbar, key and IPC commands into actions. Each dialog is its own module and returns an
 `Outcome` (open, closed, done with a value). Windows-only calls are confined to `win32.rs` and
 their Linux and macOS counterparts to `unix.rs` (starting with the session, the browsers' host,
@@ -218,12 +194,8 @@ The extension asks the host which file types to take, checks each download again
 cancels the browser's download only after the app has accepted it; otherwise the browser keeps
 it, and the extension says why.
 
-A message to the host is at most 1 MB (`mdm_ipc::MAX_MESSAGE`; the host refuses more, and the
-browser lets a host answer no more than that either). A page's links past it go in parts, each
-measured as the widest browser writes it (`wireSize` in `background.js`) and carrying the page's
-referrer and cookies and its place (`mdm_ipc::LinksPart`); the host hands each over as it comes,
-and the app keeps them (`linkparts.rs`) until the last is in, then opens Link grabber with the
-whole list.
+A message to the host is at most 1 MB (`mdm_ipc::MAX_MESSAGE`); the host refuses more, and the
+browser lets a host answer no more than that either.
 
 The toolbar button's popup lists MDM's newest downloads (#1496). While it is open,
 `background.js` keeps one native port to the host (`connectNative`: one helper process, not one
