@@ -13,17 +13,8 @@ pub enum Pick {
     Toggle(usize),
     /// Shift+click / Shift+arrows: anchor to this row (`add`: Ctrl too, the rest stays).
     Range { to: usize, add: bool },
-    /// Ctrl+arrows: the focus moves, the selection stays.
-    Focus(usize),
-    /// A selection box being dragged: the rows it touches now (`add`: Ctrl held, the selection
-    /// from before the box stays).
-    Rows { rows: Vec<usize>, add: bool },
-    /// The selection box was let go.
-    BoxDone,
     /// Ctrl+A.
     All,
-    /// A click on blank space.
-    Clear,
 }
 
 #[derive(Default)]
@@ -78,35 +69,12 @@ impl Selection {
                 self.focus = Some(id);
                 self.anchor.get_or_insert(id);
             }
-            Pick::Focus(i) => {
-                if let Some(id) = at(i) {
-                    self.focus = Some(id);
-                }
-            }
-            Pick::Rows { rows: picked, add } => {
-                let base = self
-                    .boxing
-                    .get_or_insert_with(|| if add { self.ids.clone() } else { Vec::new() });
-                self.ids = base.clone();
-                let mut chosen: HashSet<u64> = self.ids.iter().copied().collect();
-                for id in picked.into_iter().filter_map(at) {
-                    if chosen.insert(id) {
-                        self.ids.push(id);
-                    }
-                }
-                if let Some(last) = self.ids.last().copied() {
-                    self.focus = Some(last);
-                    self.anchor = Some(last);
-                }
-            }
             Pick::All => {
                 self.ids = rows.to_vec();
                 if self.focus.is_none_or(|f| !rows.contains(&f)) {
                     self.focus = rows.first().copied();
                 }
             }
-            Pick::BoxDone => self.boxing = None,
-            Pick::Clear => self.ids.clear(),
         }
     }
 
@@ -211,15 +179,6 @@ impl Selection {
     pub fn ids(&self) -> &[u64] {
         &self.ids
     }
-
-    /// Selected rows (by index in `rows`) and the focused row, for painting.
-    pub fn rows(&self, rows: &[u64]) -> (Vec<bool>, Option<usize>) {
-        let chosen: HashSet<u64> = self.ids.iter().copied().collect();
-        (
-            rows.iter().map(|r| chosen.contains(r)).collect(),
-            self.focus.and_then(|f| rows.iter().position(|r| *r == f)),
-        )
-    }
 }
 
 #[cfg(test)]
@@ -272,60 +231,5 @@ mod tests {
         // Ctrl+click on a selected row takes it out.
         s.apply(Pick::Toggle(0), &ROWS);
         assert_eq!(s.ids_in(&ROWS), [14, 15]);
-    }
-
-    #[test]
-    fn select_all_focus_and_one() {
-        let mut s = Selection::default();
-        s.apply(Pick::All, &ROWS);
-        assert_eq!(s.ids_in(&ROWS), ROWS);
-        assert_eq!(s.focus(), Some(10));
-        assert_eq!(s.one(), None, "several selected: no single download");
-        s.apply(Pick::Focus(2), &ROWS);
-        assert_eq!(s.ids().len(), 6, "Ctrl+arrows only move the focus");
-        s.apply(Pick::Toggle(2), &ROWS);
-        s.retain(&[15, 12, 11, 10]);
-        assert_eq!(s.ids(), [15, 11, 10], "list order, hidden ones dropped");
-        s.forget(11);
-        assert!(!s.contains(11));
-        s.apply(Pick::Only(4), &ROWS);
-        assert_eq!(s.one(), Some(14));
-        s.apply(Pick::Clear, &ROWS);
-        assert!(s.ids().is_empty());
-    }
-
-    #[test]
-    fn a_box_selects_its_rows_and_shift_with_no_anchor_starts_there() {
-        let mut s = Selection::default();
-        s.apply(Pick::Range { to: 3, add: false }, &ROWS);
-        assert_eq!(s.ids(), [13]);
-        s.apply(
-            Pick::Rows {
-                rows: vec![0, 1],
-                add: true,
-            },
-            &ROWS,
-        );
-        assert_eq!(s.ids_in(&ROWS), [10, 11, 13]);
-        assert_eq!(s.rows(&ROWS).0, [true, true, false, true, false, false]);
-        // The box shrinks: rows it left go, the selection from before it stays.
-        s.apply(
-            Pick::Rows {
-                rows: vec![0],
-                add: true,
-            },
-            &ROWS,
-        );
-        assert_eq!(s.ids_in(&ROWS), [10, 13]);
-        s.apply(Pick::BoxDone, &ROWS);
-        // A new box without Ctrl starts from nothing.
-        s.apply(
-            Pick::Rows {
-                rows: vec![4],
-                add: false,
-            },
-            &ROWS,
-        );
-        assert_eq!(s.ids(), [14]);
     }
 }

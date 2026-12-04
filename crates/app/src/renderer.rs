@@ -693,24 +693,6 @@ fn set_failed(way: Option<Way>, why: Why, record: Option<Failure>) {
     }
 }
 
-/// For View → Draw with's note: why the system's API doesn't draw here, if it failed.
-#[cfg(gpu)]
-pub fn gpu_failed() -> Option<Why> {
-    GPU_FAILED.lock().ok().and_then(|f| *f)
-}
-
-/// For View → Draw with's note: why OpenGL can't draw MDM here, if it can't.
-#[cfg(gpu)]
-pub fn gl_failed() -> Option<Why> {
-    GL_FAILED_WHY.lock().ok().and_then(|f| *f)
-}
-
-/// For View → Draw with's note: why Mesa's llvmpipe can't draw here, if it can't (#476; Windows,
-/// where it draws).
-pub fn llvmpipe_failed() -> Option<Why> {
-    LLVMPIPE_FAILED_WHY.lock().ok().and_then(|f| *f)
-}
-
 /// Mesa's `opengl32.dll` in the data folder, once downloaded (`mdm_tools::mesa`, #476): None
 /// elsewhere than Windows, and before.
 pub fn mesa_dll() -> Option<PathBuf> {
@@ -870,16 +852,6 @@ fn remember(way: Way, mut f: Failure) {
     } else if let Ok(mut r) = way.record().lock() {
         *r = Some(f);
     }
-}
-
-/// The system's API chosen again (View → Draw with): its next start is tried, on the card and
-/// on its software renderer.
-#[cfg(gpu)]
-pub fn forget_failure() {
-    if let Ok(mut f) = GPU_FAILED.lock() {
-        *f = None;
-    }
-    forget(&[Way::Card, Way::Software]);
 }
 
 fn forget(ways: &[Way]) {
@@ -1242,34 +1214,6 @@ pub fn verdict(f: &Failure, now: u64, drivers: Option<&str>) -> Verdict {
     })
 }
 
-/// For View → Draw with's note: when the system's API's failure (the card's, else its software
-/// renderer's) is tried again.
-#[cfg(gpu)]
-pub fn gpu_again() -> Option<Again> {
-    again(Way::Card).or_else(|| again(Way::Software))
-}
-
-/// For View → Draw with's note: when OpenGL's failure is tried again.
-#[cfg(gpu)]
-pub fn gl_again() -> Option<Again> {
-    again(Way::OpenGl)
-}
-
-#[cfg(gpu)]
-fn again(way: Way) -> Option<Again> {
-    let f = way.record().lock().ok()?.clone()?;
-    Some(match verdict(&f, unix_now(), None) {
-        Verdict::Pass(a) => a,
-        // Its time came while MDM runs.
-        Verdict::Retry(_) => Again {
-            since: f.when,
-            at: None,
-            on_update: f.drivers.is_some(),
-            next_start: true,
-        },
-    })
-}
-
 // ---- This computer's graphics drivers ---------------------------------------------------------
 
 /// The graphics drivers (name, version, software), read once on a thread of its own.
@@ -1353,18 +1297,6 @@ pub fn gl_unfit(v: GlVersion, windows: bool) -> Option<String> {
         return Some(format!("{name} {}.{} is older than 3.0", v.major, v.minor));
     }
     None
-}
-
-/// OpenGL chosen again (View → Draw with): its next start is tried, and checked again; Mesa's
-/// llvmpipe too (it is OpenGL).
-#[cfg(gpu)]
-pub fn forget_gl_failure() {
-    for why in [&GL_FAILED_WHY, &LLVMPIPE_FAILED_WHY] {
-        if let Ok(mut f) = why.lock() {
-            *f = None;
-        }
-    }
-    forget(&[Way::OpenGl, Way::Llvmpipe]);
 }
 
 /// Mesa's llvmpipe was just installed (#476; Windows, where it draws): a failure of another

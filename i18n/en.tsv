@@ -55,9 +55,6 @@
 #. count in the download list (sizes, speeds, status)
 #. {n} = a number (keep the braces as they are)
 @plural	{n} byte|{n} bytes	{n} byte|{n} bytes
-#. count in the main window
-#. {n} = a number (keep the braces as they are)
-@plural	{n} download|{n} downloads	{n} download|{n} downloads
 #. count in a dialog box
 #. the summary of downloads added together (the Downloads complete window; the tip of the tray icon): {n} of them finished
 #. {n} = a number (keep the braces as they are)
@@ -84,9 +81,6 @@
 #. a number of peers (computers sharing a torrent), after where they came from
 #. {n} = a number (keep the braces as they are)
 @plural	{n} peer|{n} peers	{n} peer|{n} peers
-#. count in the main window
-#. {n} = a number (keep the braces as they are)
-@plural	{n} selected|{n} selected	{n} selected|{n} selected
 #. count in the main window
 #. event log entry: trackers were added to the torrent
 #. {n} = a number (keep the braces as they are)
@@ -193,7 +187,6 @@
 #. Torrent settings: other peers may connect to this computer
 	Accept incoming connections	Accept incoming connections
 #. message or event log entry in the main window
-#. title of the file dialog of View → Theme → Add a theme file
 #. title of the message when View → Theme → Add a theme file fails
 	Add a theme file	Add a theme file
 #. window title in extension.rs
@@ -256,7 +249,7 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Algeria	Algeria
-#. message or event log entry in the main window; text in standard windows
+#. text in standard windows
 	All files	All files
 #. text in helpers.rs
 	All set: on a page with a video, use Tasks → Download video from a page.	All set: on a page with a video, use Tasks → Download video from a page.
@@ -278,15 +271,10 @@
 #. text in the Options window
 #. Options → Notifications: Windows' own notification as well
 	Also send a system notification when a download finishes	Also send a system notification when a download finishes
-#. message or event log entry in the main window
-#. View menu: a check item; dark mode on, whatever the system's setting
-	Always dark	Always dark
 #. button in a dialog box
 	Always for this site	Always for this site
 #. checkbox in a dialog box
 	Always turn on Speed Limiter on Custom Download Manager startup	Always turn on Speed Limiter on Custom Download Manager startup
-#. text in regional.rs
-	AM	AM
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	American Samoa	American Samoa
@@ -464,9 +452,6 @@
 #. text in extension.rs
 #. the headline of the window that offers the browser extension
 	Catch downloads from your browser	Catch downloads from your browser
-#. text in the main window (menus, toolbar, Categories pane)
-#. title of the side pane that lists the categories
-	Categories	Categories
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Cayman Islands	Cayman Islands
@@ -523,7 +508,6 @@
 #. a country's name (where a download's server is)
 	China	China
 #. message or event log entry in the main window
-#. title of the file dialog of View → Font → Choose a font file
 #. title of the message when the font picked in View → Font can't be used
 	Choose a font file	Choose a font file
 #. text in helpers.rs
@@ -541,16 +525,11 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Christmas Island	Christmas Island
-#. button in the download list
-#. verb: clears this filter
-	Clear	Clear
 #. text in a download's progress window
 #. column title: the peer's torrent program
 	Client	Client
-#. text in the main window (menus, toolbar, Categories pane); button in crashui.rs; button in a dialog box; button in extension.rs; button in helpers.rs; button in the download list; text in the Options window; button in setup.rs; button in torrentfiles.rs; text in traypanel.rs; text in standard windows
-#. tooltip of the × that closes the Categories pane
+#. button in crashui.rs; button in a dialog box; button in extension.rs; button in helpers.rs; text in the Options window; button in setup.rs; button in torrentfiles.rs; text in traypanel.rs; text in standard windows
 #. verb: closes this window
-#. verb: closes the filter box
 #. button that closes the torrent file list window
 #. a window's title-bar button: closes the window
 	Close	Close
@@ -569,8 +548,7 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Comoros	Comoros
-#. item in the Categories tree in the download list; value in a column's filter list in the download list; text in the download list (sizes, speeds, status); text in a download's progress window
-#. a download's status (state it is in, not a command)
+#. text in the download list (sizes, speeds, status); text in a download's progress window
 #. a download's status (state it is in, not a command): finished
 	Complete	Complete
 #. text in a download's progress window
@@ -759,9 +737,6 @@
 #. a download's status, whole (the Status cell's tip, Properties, the log, Download complete): it finished, but the checksum its server announced didn't match the file, which is kept. "Check it": the user can verify the file against a checksum they trust (right-click → Verify checksum...)
 #. {algorithm} = a checksum algorithm such as "SHA-256" (keep the braces as they are)
 	Downloaded, but the server's {algorithm} checksum didn't match; the file may still be fine. Check it if it matters	Downloaded, but the server's {algorithm} checksum didn't match; the file may still be fine. Check it if it matters
-#. item in the Categories tree in the download list; value in a column's filter list in the download list
-#. a download's status (state it is in, not a command)
-	Downloading	Downloading
 #. message or event log entry in the main window
 	Downloading again from the start	Downloading again from the start
 #. text in the Download video window
@@ -787,8 +762,6 @@
 #. text in helpers.rs
 #. Helpers: a newer version of a helper is being downloaded; {percent} = how far, a number
 	Downloading the update... {percent}%	Downloading the update... {percent}%
-#. text in the download list
-	Downloads	Downloads
 #. window title in a dialog box
 #. title of the window that sums up downloads added together (a playlist, a batch) once all are done
 	Downloads complete	Downloads complete
@@ -846,8 +819,7 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Eritrea	Eritrea
-#. text in a dialog box; item in the Categories tree in the download list; value in a column's filter list in the download list; text in the download list (sizes, speeds, status); text in a download's progress window
-#. a download's status (state it is in, not a command)
+#. text in a dialog box; text in the download list (sizes, speeds, status); text in a download's progress window
 #. a download's status (state it is in, not a command): it failed
 	Error	Error
 #. text in a download's progress window
@@ -927,9 +899,6 @@
 #. text in setup.rs
 #. button of the first start's setup window, on its last step: the setup is done
 	Finish	Finish
-#. message or event log entry in the main window
-#. adjective: the downloads that are complete
-	Finished	Finished
 #. text in a download's progress window
 #. a download's status: every byte is in, the file is being written out and given its name
 #. the trailing ... means it is still going on: keep it
@@ -943,9 +912,6 @@
 #. text in the Download video window
 #. a note in Download video while FLAC is chosen: FLAC keeps the site's (already lossy) sound exactly, it can't make it better, the file is only bigger
 	FLAC keeps the sound exactly, but it can't add quality the site's sound doesn't have: the file is only bigger.	FLAC keeps the sound exactly, but it can't add quality the site's sound doesn't have: the file is only bigger.
-#. message or event log entry in the main window
-#. the kind of file View → Font → Choose a font file lists: TrueType and OpenType font files
-	Font files	Font files
 #. text in finish.rs
 #. Snooze menu of the Download complete window: show no Download complete window for this long
 	For 1 hour	For 1 hour
@@ -986,12 +952,6 @@
 #. message or event log entry in the main window
 #. where a download came from, in its log: a playlist or channel, by yt-dlp
 	from a playlist (yt-dlp)	from a playlist (yt-dlp)
-#. text in the download list (sizes, speeds, status)
-#. tooltip of the mark (a mask) before a download's status in the list: it came from a browser's private (incognito) window, and it is in memory only, gone from the list when MDM closes
-	From a private window: in memory only, gone from the list when MDM closes	From a private window: in memory only, gone from the list when MDM closes
-#. text in the download list (sizes, speeds, status)
-#. tooltip of the mark (a mask) before a download's status in the list: it came from a browser's private (incognito) window, and MDM's list keeps it after a restart (Options → General → Keep private-window downloads in the list)
-	From a private window: kept in the list	From a private window: kept in the list
 #. message or event log entry in the main window
 	from a torrent file	from a torrent file
 #. message or event log entry in the main window
@@ -1094,9 +1054,6 @@
 #. text in the queues
 #. what the computer does when the queue is done (verb: hibernate it)
 	Hibernate	Hibernate
-#. message or event log entry in the main window
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-	Hide &categories	Hide &categories
 #. button in a download's progress window
 	Hide tab	Hide tab
 #. text in a download's progress window; text in standard windows
@@ -1138,8 +1095,6 @@
 #. what to do when a helper's server couldn't be reached; {proxy} = the Options tab Proxy / Socks; {name} = yt-dlp or ffmpeg; {helpers} and {other} = the buttons Helpers and Use another program
 #. {name} = a file name (keep the braces as they are)
 	If you use a proxy, set it in Options → {proxy}. Or download {name} yourself and choose it in {helpers} → {other}.	If you use a proxy, set it in Options → {proxy}. Or download {name} yourself and choose it in {helpers} → {other}.
-#. value in a column's filter list in the download list
-	In a queue	In a queue
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	India	India
@@ -1626,15 +1581,6 @@
 #. text in traypanel.rs
 #. the notification-area icon's panel (#1365) when no download is running
 	No downloads are running	No downloads are running
-#. message or event log entry in the main window
-#. title in the empty download list (this category or queue has no downloads)
-	No downloads here	No downloads here
-#. message or event log entry in the main window
-#. title in the empty download list, when the column filters hide every download
-	No downloads match the filters	No downloads match the filters
-#. message or event log entry in the main window
-#. title in the empty download list when there are no downloads at all
-	No downloads yet	No downloads yet
 #. text in a dialog box
 	No folders yet	No folders yet
 #. text in a dialog box
@@ -1699,8 +1645,6 @@
 	Not a tracker address: {line}	Not a tracker address: {line}
 #. text in errors.rs
 	not enough disk space: {needed} needed, {free} free	not enough disk space: {needed} needed, {free} free
-#. value in a column's filter list in the download list
-	Not in a queue	Not in a queue
 #. text in helpers.rs
 #. Video helpers: no copy of this helper yet
 	Not installed yet	Not installed yet
@@ -1846,8 +1790,6 @@
 #. text in the settings
 #. a way of asking a DNS, in its name in messages: "Cloudflare (plain DNS)"
 	plain DNS	plain DNS
-#. text in regional.rs
-	PM	PM
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Poland	Poland
@@ -2087,16 +2029,6 @@
 #. text in the Options window
 #. Options → General: the global keyboard shortcut that shows or hides MDM's main window (#558)
 	Shortcut to show or hide window	Shortcut to show or hide window
-#. text in the download list
-	Show	Show
-#. message or event log entry in the main window
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-	Show &categories	Show &categories
-#. button in the download list
-	Show all	Show all
-#. message or event log entry in the main window
-#. link in the empty download list: go to the All Downloads view
-	Show all downloads	Show all downloads
 #. text in a download's progress window
 	Show details >>	Show details >>
 #. checkbox in a download's progress window
@@ -2125,21 +2057,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Sierra Leone	Sierra Leone
-#. message or event log entry in the main window
-#. View → Draw with: a greyed note under why a graphics system doesn't draw MDM; {date}: the day that was found
-	Since {date}	Since {date}
-#. message or event log entry in the main window
-#. View → Draw with: a greyed note under why a graphics system ("it": Direct3D, Vulkan, Metal or OpenGL) doesn't draw MDM; {date}: the day that was found; MDM tries it again once the graphics driver is updated
-	Since {date}: MDM tries it again after a driver update	Since {date}: MDM tries it again after a driver update
-#. message or event log entry in the main window
-#. View → Draw with: a greyed note under why a graphics system ("it": Direct3D, Vulkan, Metal or OpenGL) doesn't draw MDM; {date}: the day that was found; MDM tries that graphics system again when it next starts
-	Since {date}: MDM tries it again at its next start	Since {date}: MDM tries it again at its next start
-#. message or event log entry in the main window
-#. View → Draw with: a greyed note under why a graphics system ("it": Direct3D, Vulkan, Metal or OpenGL) doesn't draw MDM; {date}: the day that was found; {retry}: the day MDM tries it again
-	Since {date}: MDM tries it again on {retry}	Since {date}: MDM tries it again on {retry}
-#. message or event log entry in the main window
-#. View → Draw with: a greyed note under why a graphics system ("it": Direct3D, Vulkan, Metal or OpenGL) doesn't draw MDM; {date}: the day that was found; {retry}: the day MDM tries it again, unless the graphics driver is updated before
-	Since {date}: MDM tries it again on {retry}, or after a driver update	Since {date}: MDM tries it again on {retry}, or after a driver update
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Singapore	Singapore
@@ -2214,14 +2131,8 @@
 #. window title in a dialog box
 	Speed Limiter settings	Speed Limiter settings
 #. text in the download list (sizes, speeds, status)
-#. tip of a download's Transfer rate in the list: {limit} is the most this download may take ("512 KB/sec"), set with the Speed Limiter
-	Speed Limiter: at most {limit} for this download	Speed Limiter: at most {limit} for this download
-#. text in the download list (sizes, speeds, status)
 #. the status bar and the tray icon's tip while the Speed Limiter's limit for all downloads together is on: {limit} is the most they may take together ("1024 KB/sec")
 	Speed Limiter: {limit} for all downloads	Speed Limiter: {limit} for all downloads
-#. text in the download list (sizes, speeds, status)
-#. tip of a download's Transfer rate in the list: {limit} is the most all downloads together may take ("1024 KB/sec"), set in the Speed Limiter's settings
-	Speed Limiter: {limit} for all downloads together	Speed Limiter: {limit} for all downloads together
 #. text in the download list (sizes, speeds, status)
 #. the status bar and the tray icon's tip while Downloads → Speed Limiter is turned on: {limit} is the most each download may take ("512 KB/sec")
 	Speed Limiter: {limit} per download	Speed Limiter: {limit} per download
@@ -2288,8 +2199,7 @@
 #. checkbox in the Add torrent window
 #. Torrent settings: stop listening when nothing needs the torrent engine
 	Stop the torrent engine when no torrent is running	Stop the torrent engine when no torrent is running
-#. value in a column's filter list in the download list; text in the download list (sizes, speeds, status)
-#. a download's status (state it is in, not a command)
+#. text in the download list (sizes, speeds, status)
 #. a download's status (state it is in, not a command): stopped by the user
 	Stopped	Stopped
 #. message or event log entry in the main window
@@ -2388,9 +2298,6 @@
 #. text in extension.rs
 #. under "An older registry entry is in the way" (Test browser integration, Windows): the entry is in the part of the registry 32-bit programs use, which the browsers read before the right entry; it leads to another copy of MDM or to one that was deleted; then what the Set it up button does about it
 	The browsers read it before the right one, and it leads to another copy of Custom Download Manager or to one that is gone. Set it up gives your account an entry of its own, which the browsers read first.	The browsers read it before the right one, and it leads to another copy of Custom Download Manager or to one that is gone. Set it up gives your account an entry of its own, which the browsers read first.
-#. message or event log entry in the main window
-#. in the empty download list, under its title
-	The column filters hide every download in this view.	The column filters hide every download in this view.
 #. text in a dialog box
 #. {error} = an error message (keep the braces as they are)
 	The computer could not be turned off: {error}	The computer could not be turned off: {error}
@@ -2441,9 +2348,6 @@
 #. text in errors.rs
 #. error installing Mesa's software renderer: a file downloaded isn't the one named in the list of builds MDM accepts (its checksum differs), so it was thrown away
 	the downloaded software renderer isn't the build MDM's list of checked builds names, so it wasn't installed	the downloaded software renderer isn't the build MDM's list of checked builds names, so it wasn't installed
-#. message or event log entry in the main window
-#. in the empty download list, under its title
-	The downloads you add, or drop on this window, show here.	The downloads you add, or drop on this window, show here.
 #. text in errors.rs
 	the drive or network share is no longer available	the drive or network share is no longer available
 #. text in extension.rs
@@ -2638,9 +2542,6 @@
 	The trackers could not be added: {error}	The trackers could not be added: {error}
 #. text in the Options window
 	Theme	Theme
-#. message or event log entry in the main window
-#. the kind of file View → Theme → Add a theme file lists: MDM's themes (TOML, JSON), Base16 schemes (YAML) and pywal's colors.json
-	Themes and colour schemes	Themes and colour schemes
 #. text in the Options window
 	Then it slides away; the download goes on in the list	Then it slides away; the download goes on in the list
 #. text in the Options window
@@ -2655,9 +2556,6 @@
 #. text in errors.rs
 #. error when opening a .torrent file whose piece size or list of pieces doesn't fit its files (damaged, or made wrong); it isn't added
 	this .torrent file is damaged: its pieces don't match its files	this .torrent file is damaged: its pieces don't match its files
-#. message or event log entry in the main window
-#. in the empty download list, under its title
-	This category or queue holds no downloads yet.	This category or queue holds no downloads yet.
 #. text in a download's progress window
 	This character is not allowed in a file name	This character is not allowed in a file name
 #. text in whereis.rs
@@ -2784,8 +2682,7 @@
 #. text in the Options window
 #. Options → Notifications → Corner: a choice's name, for screen readers
 	Top right	Top right
-#. value in a column's filter list in the download list; text in the Add torrent window
-#. where a download comes from: Web (web or FTP server) or Torrent (BitTorrent)
+#. text in the Add torrent window
 #. noun: label before the torrent file or magnet link
 	Torrent	Torrent
 #. message or event log entry in the main window; text in the Add torrent window; window title in torrentfiles.rs
@@ -2885,9 +2782,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Ukraine	Ukraine
-#. message or event log entry in the main window
-#. adjective: the downloads that are not complete yet
-	Unfinished	Unfinished
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	United Arab Emirates	United Arab Emirates
@@ -3023,8 +2917,7 @@
 #. tooltip (why a control is greyed) in the Download video window
 #. why Download Now is greyed: a playlist's videos are still being listed
 	Wait for the list, or stop listing	Wait for the list, or stop listing
-#. value in a column's filter list in the download list; text in the download list (sizes, speeds, status); text in a download's progress window
-#. a download's status (state it is in, not a command)
+#. text in the download list (sizes, speeds, status); text in a download's progress window
 #. a download's status (state it is in, not a command): waiting in a queue for its turn
 #. a download's status (state it is in, not a command): waiting in a queue
 	Waiting	Waiting
@@ -3034,9 +2927,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Wallis and Futuna	Wallis and Futuna
-#. value in a column's filter list in the download list
-#. where a download comes from: Web (web or FTP server) or Torrent (BitTorrent)
-	Web	Web
 #. text in setup.rs
 #. title of the first start's setup window (the language, the video helpers, the browser extension)
 	Welcome to Custom Download Manager	Welcome to Custom Download Manager
@@ -3054,8 +2944,6 @@
 #. message or event log entry in the main window
 #. after ticking "Open magnet links and .torrent files with Custom Download Manager", when Windows' Default apps keeps another app; {apps}: their names. "MAGNET" as Windows' Default apps lists it
 	Windows still opens magnet links or .torrent files with {apps}, chosen in Windows' Default apps, where only you can change it. Settings opens there now: pick Custom Download Manager for MAGNET and .torrent.	Windows still opens magnet links or .torrent files with {apps}, chosen in Windows' Default apps, where only you can change it. Settings opens there now: pick Custom Download Manager for MAGNET and .torrent.
-#. text in the main window (menus, toolbar, Categories pane)
-	x	x
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Yemen	Yemen
@@ -3140,9 +3028,6 @@
 #. text in whereis.rs
 #. the tooltip of where a download's server is: {cdn} is a content delivery network's name (Cloudflare…)
 	{cdn} serves this file: the place is its server's, often near you, not the site owner's.	{cdn} serves this file: the place is its server's, often near you, not the site owner's.
-#. text in the download list
-#. {column} = a column title (keep the braces as they are)
-	{column} contains	{column} contains
 #. message or event log entry in the main window
 #. {count} = "2 downloading"; {speed} = all of them together, like "1.25 MB/sec"
 #. {count} = a number (keep the braces as they are)
@@ -3332,8 +3217,7 @@ column	Peers	Peers
 #. column title in the download list in the download list
 #. column title: one letter for Queue (the column is narrow)
 column	Q	Q
-#. column title in the main window; column title in a dialog box; column title in the download list
-#. tooltip of the narrow "Q" column's title
+#. column title in a dialog box
 column	Queue	Queue
 #. column title in the download list in the download list
 #. column title: the folder the download is saved in
@@ -3889,15 +3773,6 @@ extension	{file} will be deleted from your computer, and the download taken off 
 #. a running download's line in the Downloads tab of the toolbar button's popup (the list of Custom Download Manager's newest downloads): the time left, as a clock (minutes:seconds)
 #. {time} = a time of day (keep the braces as they are)
 extension	{time} left	{time} left
-#. menu command in the main window
-#. View → Text: letters drawn the classic way, hinted to whole pixels (crisp, coarse on a dense screen)
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-menu	&Classic	&Classic
-#. menu command in the main window
-#. header menu: opens the dialog that chooses the list's columns
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-#. the trailing ... means it opens a window: keep it
-menu	&Columns...	&Columns...
 #. menu command in standard windows
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	&Copy	&Copy
@@ -3907,88 +3782,21 @@ menu	&Delete	&Delete
 #. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	&Delete All Completed	&Delete All Completed
-#. menu command in the main window
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-menu	&Download Now	&Download Now
-#. menu command in the main window
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-menu	&Exit	&Exit
-#. menu command in the main window
-#. View menu: submenu choosing the interface's own font and text size
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-menu	&Font	&Font
-#. menu command in the main window
-#. View menu: submenu choosing how large MDM draws its windows and text (100 % to 200 %), as a browser's zoom
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-menu	&Interface size	&Interface size
-#. menu command in the main window
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-menu	&Options	&Options
 #. menu command in standard windows
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	&Paste	&Paste
-#. menu command in the main window
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-menu	&Pause All	&Pause All
-#. menu command in the main window
-#. verb: removes the selected download from the list
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-menu	&Remove	&Remove
-#. menu command in the main window
-#. header menu: put the columns back as they first were (order, widths, all shown)
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-menu	&Reset columns	&Reset columns
 #. menu command in a download's progress window
 #. right-click menu of a download window's tab row: bring back the tabs taken off with "Hide tab"
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	&Show hidden tabs	&Show hidden tabs
-#. menu command in the main window
-#. View → Text: letters drawn smooth, as Windows' modern apps draw them, anti-aliased at any size
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-menu	&Smooth	&Smooth
-#. menu command in the main window
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-menu	&Stop All	&Stop All
-#. menu command in the main window
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-menu	&Stop Download	&Stop Download
-#. menu command in the main window
-#. View → Font: the computer's own font, the default (Segoe UI on Windows)
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-menu	&System font	&System font
 #. menu command in standard windows
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	&Undo	&Undo
 #. menu command in the main window
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-#. the trailing ... means it opens a window: keep it
-menu	Add &magnet link...	Add &magnet link...
-#. menu command in the main window
-#. View → Theme: picks a theme file or a Base16 or pywal colour scheme, copies it into the themes folder and uses it
-menu	Add a theme file…	Add a theme file…
-#. menu command in the main window
 #. the trailing ... means it opens a window: keep it
 menu	Add trackers...	Add trackers...
 #. menu command in the main window
-#. View → Theme: a style theme's name (GNOME's look, the Linux desktop), a name: keep "Adwaita" as written
-menu	Adwaita	Adwaita
-#. menu command in the main window
-#. View → Theme: a style theme's name (Windows 7's glassy look), a name: keep "Aero" as written
-menu	Aero	Aero
-#. menu command in the main window
-#. View → Draw with: a greyed note under the choices; the choice takes effect when MDM is started again
-menu	Applies the next time MDM starts	Applies the next time MDM starts
-#. menu command in the main window
-#. View → Theme: a style theme's name (Mac OS X's look), a name: keep "Aqua" as written
-menu	Aqua	Aqua
-#. menu command in the main window
 menu	Arrange files	Arrange files
-#. menu command in the main window
-#. View → Theme: a style theme's name (KDE Plasma's look, the Linux desktop), a name: keep "Breeze" as written
-menu	Breeze	Breeze
-#. menu command in the main window
-#. verb: opens the download folder
-menu	Browse	Browse
 #. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	By &Description	By &Description
@@ -4026,58 +3834,15 @@ menu	By Stat&us	By Stat&us
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	By Transfer &Rate	By Transfer &Rate
 #. menu command in the main window
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-#. the trailing ... means it opens a window: keep it
-menu	C&ustomize URL List...	C&ustomize URL List...
-#. menu command in the main window
-#. View → Font: a TrueType or OpenType font file on disk to draw the interface's text in
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-#. the trailing ... means it opens a window: keep it
-menu	Choose a font &file...	Choose a font &file...
-#. menu command in the main window
-#. View → Theme: MDM's own look, the default (IDM's layout, Windows 11's controls)
-menu	Classic	Classic
-#. menu command in the main window
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-menu	Clear all &filters	Clear all &filters
-#. menu command in the main window
 menu	Copy magnet link	Copy magnet link
 #. menu command in standard windows
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	Cu&t	Cu&t
 #. menu command in the main window
-menu	Dark Mode support	Dark Mode support
-#. menu command in the main window
 menu	Delete from queue	Delete from queue
-#. menu command in the main window
-#. View → Draw with: a graphics system's name (Microsoft's), usually kept as is
-menu	Direct3D	Direct3D
-#. menu command in the main window
-#. View → Draw with: a greyed note; what draws the windows and why: Direct3D 12 through Windows' own software renderer (WARP, keep the name), because this computer's graphics card has no Direct3D 12 driver
-menu	Direct3D 12 (WARP): this graphics card has no Direct3D 12 driver	Direct3D 12 (WARP): this graphics card has no Direct3D 12 driver
-#. menu command in the main window
-#. View → Draw with: a greyed note; Direct3D failed on this computer, so OpenGL draws the windows
-menu	Direct3D didn't start here: OpenGL draws	Direct3D didn't start here: OpenGL draws
-#. menu command in the main window
-#. View → Draw with: a greyed note; Direct3D draws the windows through Windows' own software renderer (WARP) instead of a graphics card
-menu	Direct3D draws with Windows' software renderer (WARP)	Direct3D draws with Windows' software renderer (WARP)
-#. menu command in the main window
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-#. the trailing ... means it opens a window: keep it
-menu	Download &video from a page...	Download &video from a page...
 #. menu command in the main window
 #. right-click → Torrent, a choice with a check mark: download the torrent's files from their start, to watch a video while it downloads
 menu	Download in order	Download in order
-#. menu command in the main window
-#. View → Draw with: opens a window offering to download Mesa's software renderer (llvmpipe, keep the name), which draws MDM's windows with far less of the processor than Windows' own (WARP)
-#. the trailing ... means it opens a window: keep it
-menu	Download Mesa's software renderer (llvmpipe)...	Download Mesa's software renderer (llvmpipe)...
-#. menu command in the main window
-#. View menu: submenu choosing what draws MDM's windows: OpenGL, or Direct3D, Vulkan or Metal (graphics systems)
-menu	Draw with	Draw with
-#. menu command in the main window
-#. View → Theme: a style theme's name (a white canvas, emerald fills, 6-point corners), a name: keep "Emerald" as written
-menu	Emerald	Emerald
 #. menu command in the main window
 #. right-click → Torrent submenu: open the selected torrent's file list
 #. the trailing ... means it opens a window: keep it
@@ -4086,83 +3851,15 @@ menu	Files...	Files...
 #. right-click → Torrent, a choice with a check mark (with Download in order): each file's first and last pieces first, which a video player needs to start
 menu	First and last pieces first	First and last pieces first
 #. menu command in the main window
-#. View → Theme: black and white with strong edges, for low vision
-menu	High contrast	High contrast
-#. menu command in the main window
-#. View → Draw with: a greyed note under "… didn't start here"; why: another error, written in MDM's log
-menu	It couldn't start: the log says why	It couldn't start: the log says why
-#. menu command in the main window
-#. View → Draw with: a greyed note under "… didn't start here"; why: the window stayed empty, so MDM started again with OpenGL
-menu	Its first frame didn't show within 10 seconds	Its first frame didn't show within 10 seconds
-#. menu command in the main window
-#. View → Draw with: a greyed note under "… didn't start here"; why: MDM crashed or was closed while starting with it
-menu	Its last start ended before its first frame	Its last start ended before its first frame
-#. menu command in the main window
-#. View → Theme: a style theme's name (Windows XP's look), a name: keep "Luna" as written
-menu	Luna	Luna
-#. menu command in the main window
-#. View → Draw with: a graphics system's name (Apple's), usually kept as is
-menu	Metal	Metal
-#. menu command in the main window
-#. View → Draw with: a greyed note; Metal failed on this computer, so OpenGL draws the windows
-menu	Metal didn't start here: OpenGL draws	Metal didn't start here: OpenGL draws
-#. menu command in the main window
-#. View → Draw with: a greyed note; Metal draws the windows through a software renderer instead of a graphics card
-menu	Metal draws with a software renderer	Metal draws with a software renderer
-#. menu command in the main window
-#. View → Theme: a style theme's name (Windows 8's flat look); keep "Metro" unless your language writes it otherwise
-menu	Metro	Metro
-#. menu command in the main window
 menu	Move/Rename (Ctrl-M)	Move/Rename (Ctrl-M)
-#. menu command in the main window
-#. View → Theme: the system's own colours (its accent colour, its high contrast)
-menu	Native	Native
-#. menu command in the main window
-#. View → Draw with: a greyed note under "… didn't start here"; why: no graphics card here has a driver for that graphics system ("it")
-menu	No graphics card here has a driver for it	No graphics card here has a driver for it
 #. menu command in the main window
 #. verb: opens the downloaded file
 menu	Open	Open
 #. menu command in the main window
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-#. the trailing ... means it opens a window: keep it
-menu	Open &torrent file...	Open &torrent file...
-#. menu command in the main window
 menu	Open folder	Open folder
-#. menu command in the main window
-#. View → Theme: opens the folder where theme files go (TOML or JSON)
-menu	Open themes folder	Open themes folder
 #. menu command in the main window
 #. the trailing ... means it opens a window: keep it
 menu	Open with...	Open with...
-#. menu command in the main window
-#. View → Draw with: a graphics system's name, usually kept as is
-menu	OpenGL	OpenGL
-#. menu command in the main window
-#. View → Draw with: a greyed note; why MDM no longer draws with OpenGL: MDM crashed inside the graphics card's driver while OpenGL drew ("its": OpenGL's)
-menu	OpenGL crashed inside its driver here	OpenGL crashed inside its driver here
-#. menu command in the main window
-#. View → Draw with: a greyed note; why MDM no longer draws with OpenGL: it couldn't start on this computer
-menu	OpenGL didn't start here	OpenGL didn't start here
-#. menu command in the main window
-#. View → Draw with: a greyed note; why MDM no longer draws with OpenGL: its window froze inside the graphics card's driver while OpenGL drew
-menu	OpenGL froze inside the graphics driver here	OpenGL froze inside the graphics driver here
-#. menu command in the main window
-#. View → Draw with: a greyed note; this computer's OpenGL (its graphics driver) is too old, so MDM doesn't draw with it
-menu	OpenGL here is too old to draw MDM	OpenGL here is too old to draw MDM
-#. menu command in the main window
-#. View → Draw with: a greyed note; why MDM no longer draws with OpenGL: its window stayed empty for 10 seconds, so MDM started again another way
-menu	OpenGL's first frame didn't show within 10 seconds	OpenGL's first frame didn't show within 10 seconds
-#. menu command in the main window
-#. View → Draw with: a greyed note; why MDM no longer draws with OpenGL: MDM crashed or was closed while starting with it
-menu	OpenGL's last start ended before its first frame	OpenGL's last start ended before its first frame
-#. menu command in the main window
-#. View → Theme: the colours of pywal (a program making colour schemes from the wallpaper), followed as they change; a name: keep "pywal" as written
-menu	pywal	pywal
-#. menu command in the main window
-#. verb: download the file again from the start
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-menu	R&edownload	R&edownload
 #. menu command in the main window
 #. right-click → Torrent: ask the torrent's trackers for peers again now
 menu	Reannounce	Reannounce
@@ -4178,102 +3875,18 @@ menu	Refresh download address	Refresh download address
 #. verb: removes the download from the list
 menu	Remove	Remove
 #. menu command in the main window
-#. verb: removes the selected download from the list and its file from the disk
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-menu	Remove with &files	Remove with &files
-#. menu command in the main window
 #. verb: removes the download from the list and its file from the disk
 menu	Remove with files	Remove with files
 #. menu command in the main window
 menu	Resume Download	Resume Download
-#. menu command in the main window
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-#. the trailing ... means it opens a window: keep it
-menu	S&ettings...	S&ettings...
-#. menu command in the main window
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-menu	S&top queue	S&top queue
 #. menu command in the main window; menu command in standard windows
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	Select &all	Select &all
 #. menu command in the main window
-#. View → Draw with: a greyed note; Mesa's software renderer (llvmpipe, keep the name) failed on this computer, so Windows' own software renderer (WARP, keep the name) draws
-menu	Software (llvmpipe) didn't start here: WARP draws	Software (llvmpipe) didn't start here: WARP draws
-#. menu command in the main window
-#. View → Draw with: a greyed note; Mesa's software renderer (llvmpipe, keep the name) is downloaded and draws the windows from MDM's next start
-menu	Software (llvmpipe) draws from the next start	Software (llvmpipe) draws from the next start
-#. menu command in the main window
-#. View → Draw with: a greyed note; what draws the windows: Mesa's software renderer, llvmpipe (keep the name), because no graphics card here has a driver MDM can draw with
-menu	Software (llvmpipe): no graphics card here has a driver for MDM	Software (llvmpipe): no graphics card here has a driver for MDM
-#. menu command in the main window
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-menu	Speed &Limiter	Speed &Limiter
-#. menu command in the main window
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-menu	Start &queue	Start &queue
-#. menu command in the main window
-menu	Start now	Start now
-#. menu command in the main window
-#. verb: stops the queue
-menu	Stop	Stop
-#. menu command in the main window
 menu	Stop Download	Stop Download
-#. menu command in the main window
-#. View menu: submenu choosing how the text is drawn (smooth or classic)
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-menu	Te&xt	Te&xt
-#. menu command in the main window
-#. View → Draw with: a greyed note under "… didn't start here"; why: the graphics card stopped working twice (a driver update or reset)
-menu	The graphics card was lost twice in 10 minutes	The graphics card was lost twice in 10 minutes
-#. menu command in the main window
-#. View menu: submenu choosing MDM's look (colours, sizes, icons): Classic, Native…
-menu	Theme	Theme
-#. menu command in the main window (menus, toolbar, Categories pane)
-menu	Toolbar	Toolbar
 #. menu command in the main window
 #. right-click menu: the submenu of a torrent's own commands
 menu	Torrent	Torrent
-#. menu command in the main window
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-#. the trailing ... means it opens a window: keep it
-menu	Torrent setti&ngs...	Torrent setti&ngs...
-#. menu command in the main window
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-menu	Turn o&n	Turn o&n
-#. menu command in the main window
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-menu	Turn of&f	Turn of&f
-#. menu command in the main window
-#. View → Draw with: a graphics system's name (Khronos', used on Linux), usually kept as is
-menu	Vulkan	Vulkan
-#. menu command in the main window
-#. View → Draw with: a greyed note; Vulkan failed on this computer, so OpenGL draws the windows
-menu	Vulkan didn't start here: OpenGL draws	Vulkan didn't start here: OpenGL draws
-#. menu command in the main window
-#. View → Draw with: a greyed note; Vulkan draws the windows through a software renderer instead of a graphics card
-menu	Vulkan draws with a software renderer	Vulkan draws with a software renderer
-#. toolbar button in the main window
-toolbar	Add Torrent	Add Torrent
-#. toolbar button in the main window
-#. verb: delete the selected downloads
-toolbar	Delete	Delete
-#. toolbar button in the main window
-toolbar	Delete Completed	Delete Completed
-#. toolbar button in the main window
-#. plural noun: opens the Options window (settings)
-toolbar	Options	Options
-#. toolbar button in the main window
-#. verb: continue the selected downloads
-toolbar	Resume	Resume
-#. toolbar button in the main window
-toolbar	Start Queue	Start Queue
-#. toolbar button in the main window
-#. verb: stop the selected downloads
-toolbar	Stop	Stop
-#. toolbar button in the main window
-toolbar	Stop All	Stop All
-#. toolbar button in the main window
-toolbar	Stop Queue	Stop Queue
 #. unit after a number in the download list (sizes, speeds, status)
 #. {n} = a number (keep the braces as they are)
 unit	{n} GB	{n} GB

@@ -17,6 +17,8 @@ pub const MUTE: Color32 = Color32::from_rgb(175, 170, 163);
 pub const DIM: Color32 = Color32::from_rgb(117, 113, 107);
 pub const AMBER: Color32 = Color32::from_rgb(254, 168, 59);
 pub const ERR: Color32 = Color32::from_rgb(246, 110, 96);
+/// The speed trace's band, a step darker than the window.
+pub const SCOPE: Color32 = Color32::from_rgb(14, 12, 9);
 /// Text on an amber fill.
 pub const ON_AMBER: Color32 = BG;
 

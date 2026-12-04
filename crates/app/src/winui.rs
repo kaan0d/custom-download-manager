@@ -498,14 +498,6 @@ pub fn system_font() -> FontId {
     )
 }
 
-/// Arial Bold −13: the Categories close "x".
-pub fn arial_bold() -> FontId {
-    FontId::new(
-        crate::theme::font_size(crate::theme::metrics().font_ui_bold),
-        FontFamily::Name("arial-bold".into()),
-    )
-}
-
 /// Like [`text`] in any font.
 pub fn text_font(
     p: &Painter,
@@ -1572,18 +1564,6 @@ pub fn focus_target(ctx: &egui::Context, id: egui::Id) -> bool {
 
 fn keys_with_key(ctx: &egui::Context) -> egui::Id {
     egui::Id::unique(("keys-with", ctx.viewport_id()))
-}
-
-/// In such a part, the item that has the keys this pass (the download list's focused row, the
-/// tree's selected node, the toolbar's button): what a screen reader is to say has the focus,
-/// and follow as the keys move it. At the end of the pass,
-/// [`crate::chrome::tell_screen_readers`] makes it the active descendant of what has the
-/// accessibility focus (the window's own node: egui's focus is elsewhere), unless a menu opened
-/// from the keyboard is shown (#1190).
-pub fn keys_with(ctx: &egui::Context, item: egui::Id) {
-    // The key first: asking the context inside its data lock deadlocks.
-    let (key, pass) = (keys_with_key(ctx), ctx.cumulative_pass_nr());
-    ctx.data_mut(|d| d.insert_temp(key, (item, pass)));
 }
 
 /// The item [`keys_with`] named this pass, taken.
@@ -2757,7 +2737,7 @@ pub fn copy_menu(resp: &Response, text: &str) {
         &entries,
         &|_| None,
     ) {
-        PopupResult::Open | PopupResult::Neighbor(_) => {}
+        PopupResult::Open => {}
         PopupResult::Chosen(()) => {
             crate::copy_text(&ctx, text.to_owned());
             ctx.data_mut(|d| d.remove::<Pos2>(key));
@@ -2885,7 +2865,7 @@ pub fn edit_menu(resp: &Response, value: &mut String, masked: bool, multiline: b
         &entries,
         &|_| None,
     ) {
-        PopupResult::Open | PopupResult::Neighbor(_) => return,
+        PopupResult::Open => return,
         PopupResult::Dismissed => None,
         PopupResult::Chosen(c) => Some(c),
     };
@@ -3341,7 +3321,7 @@ pub fn drop_list_icons(
             *open = false;
             None
         }
-        PopupResult::Open | PopupResult::Neighbor(_) => None,
+        PopupResult::Open => None,
     }
 }
 
@@ -5292,19 +5272,6 @@ pub fn status_icon(
     paint_icon(ui, p, kind.source(ink), rc);
 }
 
-/// A result's `mark` in a download's status icon's place (#2064: a download complete with a
-/// warning), [`MARK`] points square at English `min`, in the mark's colour; on a selected row's
-/// accent fill (`on_selection`) in the selection's text colour, as a one-colour status icon is.
-pub fn status_mark(ui: &Ui, p: &Painter, mark: crate::icons::Mark, min: Pos2, on_selection: bool) {
-    let rc = rect(Rect::from_min_size(min, vec2(MARK, MARK)));
-    let ink = if on_selection {
-        SELECTION_TEXT()
-    } else {
-        mark.ink()
-    };
-    paint_icon(ui, p, mark.source(ink), rc);
-}
-
 /// An SVG icon in `rc` (on screen) through `p` (so it keeps to a list's clip), rasterized at the
 /// screen's pixel size on whole pixels, so it stays sharp at every scale.
 fn paint_icon(ui: &Ui, p: &Painter, src: egui::ImageSource<'static>, rc: Rect) {
@@ -6492,7 +6459,7 @@ pub fn combo_light_icons(
                 open = false;
                 resp.request_focus();
             }
-            PopupResult::Open | PopupResult::Neighbor(_) => {}
+            PopupResult::Open => {}
         }
         // The keys went to the list: the dialog's default button doesn't take Enter too.
         take_key(ui, egui::Key::Enter);
@@ -6580,7 +6547,7 @@ pub fn menu_button(ui: &mut Ui, rc: Rect, label: &str, items: &[&str], id: &str)
                 open = false;
                 resp.request_focus();
             }
-            PopupResult::Open | PopupResult::Neighbor(_) => {}
+            PopupResult::Open => {}
         }
         // The keys went to the menu: the window's default button doesn't take Enter too.
         take_key(ui, egui::Key::Enter);
@@ -7347,9 +7314,6 @@ pub mod caption {
         pub pressed: Option<CaptionButton>,
         pub buttons: Vec<Rect>,
         pub icon: Rect,
-        /// The colour along the bar's top edge (the sizing frame above the main window's bar
-        /// takes it: win32::caption_colour). Only Windows draws title bars (elsewhere unread).
-        pub top: Color32,
     }
 
     /// A title bar we draw ourselves (where the window's frame is ours: win32::thin_frame): the
@@ -7372,17 +7336,15 @@ pub mod caption {
         let p = ui.painter().clone();
         let st = style();
         let bar = bar_colour(active);
-        let top = match st.era {
+        match st.era {
             Some(era) => {
                 let stops = bar_stops(era, bar, crate::theme::colors().gloss, active);
                 fill_shaded(&p, rect, 0.0, &stops);
-                stops.first().map_or(bar, |s| s.1)
             }
             None => {
                 p.rect_filled(rect, 0.0, bar);
-                bar
             }
-        };
+        }
         let mut pressed = None;
         let mut rects = Vec::with_capacity(buttons.len());
         // From the window's end inwards, each as wide as its kind is.
@@ -7511,7 +7473,6 @@ pub mod caption {
             pressed,
             buttons: rects,
             icon,
-            top,
         }
     }
 

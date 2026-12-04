@@ -344,17 +344,3 @@ fn luna_button(p: &egui::Painter, rc: Rect, face: Color32) {
         egui::StrokeKind::Inside,
     );
 }
-
-/// The 17 × 17 square where a vertical and a horizontal bar meet, its top-left at English
-/// (`x`, `y`) — at the bottom-left in RTL, where the vertical bar is.
-pub fn corner(ui: &Ui, x: f32, y: f32) {
-    let x = crate::winui::at(pos2(x, y), THICK).x;
-    fill(
-        ui.painter(),
-        x,
-        y,
-        x + THICK - 1.0,
-        y + THICK - 1.0,
-        CORNER(),
-    );
-}
