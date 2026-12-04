@@ -3,8 +3,8 @@
 //! limit runs out, on Windows until a program that hands its copy over late does so, which a
 //! hung program never does. Read on the window's thread, that wait froze the window.
 //!
-//! One thread reads, for everyone: the clipboard monitor, a text box's Paste, the dialogs
-//! that open with a copied link and Add batch download from clipboard ([`Prefill`]) ask ([`ask`]) and take the answer on a later
+//! One thread reads, for everyone: the clipboard monitor, a text box's Paste and the dialogs
+//! that open with a copied link ([`Prefill`]) ask ([`ask`]) and take the answer on a later
 //! frame ([`answer`]); the window is woken when it comes. A read that never answers holds up
 //! nothing but the next read.
 //!
@@ -311,9 +311,9 @@ fn watching() {
     }
 }
 
-/// A dialog's box filled from the clipboard as it opens (Add URL, Batch download, Add torrent,
-/// Download video): asked when the dialog opens, and the text handed over once, on the frame
-/// its answer comes. The dialog fills its box then if the user hasn't typed in it.
+/// A dialog's box filled from the clipboard as it opens (Add torrent, Download video): asked
+/// when the dialog opens, and the text handed over once, on the frame its answer comes. The
+/// dialog fills its box then if the user hasn't typed in it.
 #[derive(Default)]
 pub struct Prefill(Option<(Ask, &'static Reader)>);
 
@@ -326,12 +326,6 @@ impl Prefill {
     /// Ask `reader` now (a test's).
     pub fn ask_of(reader: &'static Reader) -> Self {
         Prefill(Some((reader.ask(), reader)))
-    }
-
-    /// Whether the answer is still to come.
-    #[cfg(test)]
-    pub fn pending(&self) -> bool {
-        self.0.is_some()
     }
 
     /// The clipboard's text, on the frame it comes, once (None before and after; and when the

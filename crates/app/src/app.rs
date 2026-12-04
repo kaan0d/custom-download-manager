@@ -16,7 +16,7 @@ use crate::chrome::{
     self, IconKey, MenuBarEvent, MenuEntry, MenuKind, PopupResult, ShellIcons, ToolbarEvent,
     TreeEvent, TreeRow,
 };
-use crate::dialogs::{self, AddUrl, Complete, FileInfo, Outcome, Start};
+use crate::dialogs::{self, Complete, FileInfo, Outcome, Start};
 use crate::icons::Icon;
 use crate::list;
 use crate::model::{self, Item, Live, Status};
@@ -44,8 +44,6 @@ pub(crate) enum View {
 enum Pending {
     /// From the browser or the command line.
     Command(Box<ipc::Command>),
-    /// From Add URL.
-    Url(dialogs::NewUrl),
     /// A video from Download video from a page, or the browser's quality menu (`true`), with
     /// the menu's look-up: it goes with the new download only, never to the one already there.
     Video(Box<crate::videodlg::VideoAdd>, bool),
@@ -480,7 +478,6 @@ fn menu_answer(step: DupStep, start_now: bool) -> &'static str {
 /// Menu, toolbar and context-menu commands.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Cmd {
-    AddUrl,
     Exit,
     Stop,
     Remove,
@@ -1100,7 +1097,6 @@ impl Cmd {
     /// it (Help → Keyboard shortcuts); menus show it beside the item.
     fn hint(&self) -> Option<&'static str> {
         Some(match self {
-            Cmd::AddUrl => "Ctrl+N",
             Cmd::Find => "Ctrl+F",
             Cmd::FindNext => "F3",
             Cmd::MoveRename => "Ctrl+M",
@@ -1353,7 +1349,6 @@ pub struct App {
     a11y_lang: &'static str,
     /// Maximized as last seen (the saved size is the restored window's, not the screen's).
     maximized: Option<bool>,
-    add_url: Option<AddUrl>,
     /// The Download File Info windows open, one for each address (#1741), in the order they
     /// opened; at most [`FILE_INFOS_MOST`]. Each knows its number (`FileInfo::nth`).
     file_infos: Vec<FileInfo>,
@@ -2188,7 +2183,6 @@ impl App {
             move_rename_for: None,
             move_many_for: Vec::new(),
             list_view: view,
-            add_url: None,
             lang_picker: None,
             setup: None,
             setup_weighed: false,
@@ -2401,7 +2395,7 @@ impl App {
                 "No downloads match the filters",
                 // i18n: in the empty download list, under its title
                 "The column filters hide every download in this view.",
-                "Clear all filters",
+                Some("Clear all filters"),
                 Cmd::ClearFilters,
             )
         } else if !self.items.is_empty() {
@@ -2411,7 +2405,7 @@ impl App {
                 // i18n: in the empty download list, under its title
                 "This category or queue holds no downloads yet.",
                 // i18n: link in the empty download list: go to the All Downloads view
-                "Show all downloads",
+                Some("Show all downloads"),
                 Cmd::ShowAll,
             )
         } else {
@@ -2420,9 +2414,8 @@ impl App {
                 "No downloads yet",
                 // i18n: in the empty download list, under its title
                 "The downloads you add, or drop on this window, show here.",
-                // i18n: link in the empty download list: opens Add URL
-                "Add new download",
-                Cmd::AddUrl,
+                None,
+                Cmd::None,
             )
         };
         // The shared block (#2008), in the list's rows (`body` is English).
@@ -2433,7 +2426,7 @@ impl App {
             crate::icons::EmptyIcon::Downloads,
             title,
             why,
-            Some(action),
+            action,
             "empty-action",
         )
         .then_some(cmd)
@@ -2717,7 +2710,8 @@ impl App {
             if fi.context.referer.is_some() || fi.context.cookies.is_some() {
                 crate::i18n::mark("from the browser")
             } else {
-                crate::i18n::mark("with Add URL")
+                // i18n: how a download came: "Added {source}"; a link copied, dropped or given on the command line
+                crate::i18n::mark("from a link")
             },
         );
         self.name_guessed(id, fi.name_guessed());
@@ -2781,7 +2775,8 @@ impl App {
             if fi.context.referer.is_some() || fi.context.cookies.is_some() {
                 crate::i18n::mark("from the browser")
             } else {
-                crate::i18n::mark("with Add URL")
+                // i18n: how a download came: "Added {source}"; a link copied, dropped or given on the command line
+                crate::i18n::mark("from a link")
             },
         );
         self.number_at_start(id);
@@ -3221,7 +3216,6 @@ impl App {
         let last = self.items.last().map(|i| i.id);
         let (window, tab) = name.split_once(':').unwrap_or((name, ""));
         match window {
-            "addurl" => self.run(Cmd::AddUrl, None, ctx),
             // The running download of that file name stopped, as its own Pause does
             // (`pause:<file name>`; screenshots of a paused download beside running ones).
             "pause" => {
@@ -5250,7 +5244,6 @@ impl App {
                     }
                     continue;
                 }
-                TrayCmd::AddUrl => Cmd::AddUrl,
                 TrayCmd::LimiterOn => Cmd::LimiterOn,
                 TrayCmd::LimiterOff => Cmd::LimiterOff,
                 TrayCmd::Scheduler => Cmd::Scheduler,
@@ -5271,7 +5264,7 @@ impl App {
                 }
             };
             #[cfg(target_os = "macos")]
-            if matches!(cmd, Cmd::AddUrl | Cmd::Options | Cmd::Scheduler) {
+            if matches!(cmd, Cmd::Options | Cmd::Scheduler) {
                 crate::unix::macos_unhide_app();
                 ctx.request_ui_pass(egui::ViewportId::ROOT);
             }
@@ -7969,7 +7962,6 @@ impl App {
             .and_then(|id| self.items.iter().find(|i| i.id == id))
             .is_some_and(|i| i.moved_away);
         match cmd {
-            Cmd::AddUrl => self.add_url = Some(AddUrl::from_clipboard(&self.settings.url_history)),
             Cmd::Exit => self.quit(ctx),
             Cmd::Stop => {
                 for id in many {
@@ -9040,7 +9032,6 @@ impl App {
         #[allow(unused_mut)]
         let mut menu = match index {
             0 => vec![
-                I("&Add new download", Cmd::AddUrl, true, false),
                 I("Open &torrent file...", Cmd::OpenTorrentFile, true, false),
                 I("Add &magnet link...", Cmd::AddMagnet, true, false),
                 I("Torrent setti&ngs...", Cmd::TorrentSettings, true, false),
@@ -9655,7 +9646,6 @@ impl App {
             Popup::DropTarget => (
                 vec![
                     MenuEntry::Item("Show Custom Download Manager", Cmd::ShowMain, true, false),
-                    MenuEntry::Item("&Add new download", Cmd::AddUrl, true, false),
                     MenuEntry::Sep,
                     MenuEntry::Item("Hide drop target", Cmd::ToggleDropTarget, true, false),
                 ],
@@ -9669,8 +9659,6 @@ impl App {
     fn blank_entries(&self) -> Vec<MenuEntry<Cmd>> {
         use MenuEntry::{Item as I, Sep};
         vec![
-            I("Add &new download...", Cmd::AddUrl, true, false),
-            Sep,
             I(
                 "Select &all",
                 Cmd::SelectAll,
@@ -10322,7 +10310,6 @@ impl App {
         let can_stop_all = self.can_stop_all();
         let any_complete = self.items.iter().any(|i| i.status == Status::Complete);
         let buttons = [
-            (Icon::AddUrl, "Add URL", true, Cmd::AddUrl),
             (Icon::AddTorrent, "Add Torrent", true, Cmd::OpenTorrentFile),
             // i18n: verb: continue the selected downloads
             (Icon::Resume, "Resume", resumable, Cmd::Resume),
@@ -10583,16 +10570,12 @@ impl App {
                 PopupResult::Dismissed => self.popup = None,
             }
         }
-        // Ctrl+F finds, F3 finds the next match (Downloads menu); Ctrl+N adds a download and
-        // Ctrl+B the links in the clipboard (#709), neither in IDM. Not Ctrl+Shift+V for that: the
-        // windowing library answers the paste keys by reading the clipboard on the window's
-        // thread (#418). The full list: Help → Keyboard shortcuts (`help.rs`).
+        // Ctrl+F finds, F3 finds the next match (Downloads menu).
         if chosen.is_none() && self.popup.is_none() && self.open_menu.is_none() {
-            let (find, next, add) = ctx.input_mut(|i| {
+            let (find, next) = ctx.input_mut(|i| {
                 (
                     i.consume_key(egui::Modifiers::COMMAND, egui::Key::F),
                     i.consume_key(egui::Modifiers::NONE, egui::Key::F3),
-                    i.consume_key(egui::Modifiers::COMMAND, egui::Key::N),
                 )
             });
             // Ctrl+M as IDM; F2 as renaming in Explorer.
@@ -10606,8 +10589,6 @@ impl App {
                 chosen = Some((Cmd::Find, None));
             } else if next {
                 chosen = Some((Cmd::FindNext, None));
-            } else if add {
-                chosen = Some((Cmd::AddUrl, None));
             }
         }
         // Delete removes the selected downloads, Shift+Delete with their files (both ask first);
@@ -10639,7 +10620,7 @@ impl App {
         }
     }
 
-    /// Download File Info for an address from Add URL, the browser (`context`) or the command
+    /// Download File Info for an address from the browser (`context`), a copied link or the command
     /// line: a window of its own beside those open (#1741), up to [`FILE_INFOS_MOST`]. More
     /// wait their turn, in the order they came, each opening as a window closes (the browser
     /// has already given its own copy up, so none may be dropped). An address a window shows
@@ -10940,7 +10921,6 @@ impl App {
                 self.handle_command(*cmd, ctx);
                 self.duplicate_cleared = false;
             }
-            Pending::Url(new) => self.open_file_info(new, Default::default(), ctx),
             Pending::Video(add, from_menu) => self.add_video(*add, from_menu),
         }
     }
@@ -10950,16 +10930,6 @@ impl App {
     fn duplicate_again(&mut self, pending: Pending, ctx: &egui::Context) {
         match pending {
             Pending::Command(cmd) => self.handle_command(*cmd, ctx),
-            Pending::Url(new) => {
-                if self.duplicate_gate(&new.url, None, || {
-                    Pending::Url(dialogs::NewUrl {
-                        url: new.url.clone(),
-                        login: new.login.clone(),
-                    })
-                }) {
-                    self.open_file_info(new, Default::default(), ctx);
-                }
-            }
             Pending::Video(add, from_menu) => {
                 self.add_video_checked(*add, from_menu);
             }
@@ -11762,51 +11732,6 @@ impl App {
                     let id = *id;
                     self.confirm_redownload = None;
                     self.redownload(id);
-                }
-            }
-        }
-        if let Some(d) = &mut self.add_url {
-            let out = d.show(ctx);
-            // Every address that goes on is remembered for the Address drop list.
-            if let Outcome::Done(new) = &out {
-                crate::settings::remember(&mut self.settings.url_history, new.url.as_str());
-                self.dirty = true;
-            }
-            match out {
-                Outcome::Open => {}
-                Outcome::Closed => self.add_url = None,
-                Outcome::Done(new) if new.url.scheme() == "magnet" => {
-                    self.add_url = None;
-                    self.open_torrent_dialog(Some(new.url.to_string()), ctx);
-                }
-                // A .torrent's address (#39): Add torrent fetches it and shows what it holds.
-                Outcome::Done(new) if crate::torrents::is_torrent_url(&new.url, None, None) => {
-                    self.add_url = None;
-                    let parts =
-                        self.request_parts(&new.url, new.login.as_ref(), &Default::default());
-                    let remote = crate::torrents::Remote {
-                        url: new.url.clone(),
-                        parts,
-                    };
-                    self.open_torrent_dialog_with(Some(new.url.to_string()), Some(remote), ctx);
-                }
-                // A video's page, not a file (YouTube, Vimeo…): the video window looks it up.
-                Outcome::Done(new) if mdm_tools::pages::is_video_page(&new.url) => {
-                    self.add_url = None;
-                    self.video_dlg =
-                        Some(self.video_dialog(Some((new.url.as_str(), Default::default()))));
-                }
-                Outcome::Done(new) => {
-                    self.add_url = None;
-                    let url = new.url.clone();
-                    if self.duplicate_gate(&url, None, || {
-                        Pending::Url(dialogs::NewUrl {
-                            url: new.url.clone(),
-                            login: new.login.clone(),
-                        })
-                    }) {
-                        self.open_file_info(new, Default::default(), ctx);
-                    }
                 }
             }
         }

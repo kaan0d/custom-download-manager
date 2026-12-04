@@ -11,7 +11,7 @@
 # MDM_TEST_SOFTWARE_CARD=1 (an off-screen run that takes lavapipe for a card). Each run's
 # "drawing with" lines from MDM's log are printed under it.
 label=${1:?usage: renderers.sh <label>}
-W=main,about,options-general=options:general,options-connection=options:connection,scheduler,add-url=addurl,speed-limiter=speedlimit,find,options-panels=options:panels
+W=main,about,options-general=options:general,options-connection=options:connection,scheduler,speed-limiter=speedlimit,find,options-panels=options:panels
 out=$HOME/lab/vk/$label; rm -rf "$out"; mkdir -p "$out"
 logs() {
   grep -h -E 'drawing with|first frame drawn|failed here|software renderer counts' \

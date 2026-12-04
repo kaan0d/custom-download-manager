@@ -251,9 +251,6 @@
 #. text in playlistdlg.rs
 #. title of the question asked before a playlist adds many downloads
 	Add many downloads	Add many downloads
-#. message or event log entry in the main window; text in the tray icon's menu
-#. link in the empty download list: opens Add URL
-	Add new download	Add new download
 #. text in the Options window
 	Add the duplicate and overwrite the existing file	Add the duplicate and overwrite the existing file
 #. text in the Options window
@@ -1164,8 +1161,6 @@
 #. text in the Add torrent window
 #. Add trackers: OK with an empty box
 	Enter a tracker's address, one a line	Enter a tracker's address, one a line
-#. window title in a dialog box
-	Enter new address to download	Enter new address to download
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Equatorial Guinea	Equatorial Guinea
@@ -1364,6 +1359,9 @@
 	French Southern Territories	French Southern Territories
 #. text in the Scheduler window
 	Friday	Friday
+#. message or event log entry in the main window
+#. how a download came: "Added {source}"; a link copied, dropped or given on the command line
+	from a link	from a link
 #. message or event log entry in the main window
 	from a magnet link	from a magnet link
 #. message or event log entry in the main window
@@ -1584,8 +1582,6 @@
 #. text in the download list (sizes, speeds, status)
 #. status while MDM downloads and checks the video tool (yt-dlp), once, on its first use
 	Installing the video tool…	Installing the video tool…
-#. text in a dialog box
-	Invalid address	Invalid address
 #. text in the Options window
 #. Options → DNS over HTTPS: label before the server's IP addresses, which may be left empty
 	IP addresses (optional):	IP addresses (optional):
@@ -1791,8 +1787,7 @@
 #. text in the Add torrent window
 #. where a magnet's peers came from: computers on your own network; {peers} = "3 peers"
 	Local network: {peers}	Local network: {peers}
-#. text in a dialog box; text in a download's Properties window
-#. noun: the user name and password section
+#. text in a download's Properties window
 	Login	Login
 #. text in the Add torrent window; button in the Download video window
 	Look up	Look up
@@ -2128,8 +2123,6 @@
 	Niue	Niue
 #. button in a dialog box; text in a download's progress window
 	No	No
-#. text in a dialog box
-	No addresses yet	No addresses yet
 #. text in extension.rs
 #. a check of Test browser integration (Linux, macOS): MDM found no browser it can connect to (one installed as a Flatpak isn't found)
 	No browser MDM can connect to was found	No browser MDM can connect to was found
@@ -2396,7 +2389,7 @@
 #. text in the Download video window
 #. label in Download video before the choice to download only a part of the video or sound (from one time to another)
 	Part	Part
-#. text in a dialog box; text in a download's Properties window
+#. text in a download's Properties window
 	Password	Password
 #. text in the Add torrent window
 #. "Look up" is the button that reads the torrent: use its translation
@@ -3785,8 +3778,6 @@
 #. Video helpers: button: pick a program (yt-dlp or ffmpeg) already on the computer
 #. the trailing ... means it opens a window: keep it
 	Use another program...	Use another program...
-#. text in a dialog box; checkbox in a dialog box
-	Use authorization	Use authorization
 #. text in torrent downloads
 	Use existing torrent files	Use existing torrent files
 #. text in helpers.rs
@@ -3946,8 +3937,6 @@
 #. text in the Scheduler window
 #. the Scheduler, under "Wake the computer to run this queue" (Windows): its power option "Allow wake timers" is off
 	Windows' power options don't allow wake timers	Windows' power options don't allow wake timers
-#. message or event log entry in the main window
-	with Add URL	with Add URL
 #. group box title in the Options window
 	Write dates and times	Write dates and times
 #. text in the Options window
@@ -4844,9 +4833,6 @@ extension	{file} will be deleted from your computer, and the download taken off 
 #. {time} = a time of day (keep the braces as they are)
 extension	{time} left	{time} left
 #. menu command in the main window
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-menu	&Add new download	&Add new download
-#. menu command in the main window
 #. View → Window system: MDM chooses the window system itself at each start
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	&Automatic	&Automatic
@@ -4940,10 +4926,6 @@ menu	&X11 (XWayland)	&X11 (XWayland)
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 #. the trailing ... means it opens a window: keep it
 menu	Add &magnet link...	Add &magnet link...
-#. menu command in the main window
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-#. the trailing ... means it opens a window: keep it
-menu	Add &new download...	Add &new download...
 #. menu command in the main window
 #. View → Theme: picks a theme file or a Base16 or pywal colour scheme, copies it into the themes folder and uses it
 menu	Add a theme file…	Add a theme file…
@@ -5276,8 +5258,6 @@ menu	Vulkan didn't start here: OpenGL draws	Vulkan didn't start here: OpenGL dra
 menu	Vulkan draws with a software renderer	Vulkan draws with a software renderer
 #. toolbar button in the main window
 toolbar	Add Torrent	Add Torrent
-#. toolbar button in the main window
-toolbar	Add URL	Add URL
 #. toolbar button in the main window
 #. verb: delete the selected downloads
 toolbar	Delete	Delete

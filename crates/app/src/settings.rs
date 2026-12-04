@@ -193,9 +193,7 @@ pub struct Settings {
     /// Save to: the one folder every new download goes to (as shown; None: Downloads).
     pub download_dir: Option<String>,
     pub change_folder_on_last: bool,
-    /// The addresses typed into Add URL and the folders downloads were saved to, newest first
-    /// (the Address and Save As drop lists, as IDM's UrlHistory.txt).
-    pub url_history: Vec<String>,
+    /// The folders downloads were saved to, newest first (the Save As drop list).
     pub folder_history: Vec<String>,
     pub set_creation_date: bool,
     /// Downloads → "Mark downloaded files as coming from the internet" (#813): Windows' Mark of
@@ -445,7 +443,6 @@ impl Default for Settings {
             regional: crate::regional::Regional::default(),
             download_dir: None,
             change_folder_on_last: true,
-            url_history: Vec::new(),
             folder_history: Vec::new(),
             set_creation_date: false,
             mark_downloads: true,
