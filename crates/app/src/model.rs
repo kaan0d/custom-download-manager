@@ -83,10 +83,6 @@ pub struct Item {
     /// added before the column existed have none.
     #[serde(default)]
     pub added: Option<String>,
-    /// Active downloading time accumulated across runs, in milliseconds (#2116). `None` for
-    /// downloads not yet started or loaded from a list saved before this field existed.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub active_ms: Option<u64>,
     /// Its own speed limit, bytes/s (progress window → Speed Limiter, "Remember Speed Limiter
     /// settings for this file on download stop/resume"): used again whenever it starts.
     #[serde(default)]
@@ -587,11 +583,6 @@ pub struct VideoSpec {
     pub part: Option<mdm_tools::part::Part>,
 }
 
-/// Monotonic awake time in microseconds (pauses while the computer sleeps on every OS).
-pub(crate) fn awake_us() -> u64 {
-    crate::win32::awake_us()
-}
-
 /// A running download and its speed measurement.
 pub struct Live {
     /// Shared with what watches it beside the window: Android's notifications, which keep
@@ -602,9 +593,6 @@ pub struct Live {
     seen: u64,
     /// A video's first stream address of this run is in `Item::file_url` (#795).
     addressed: bool,
-    /// Monotonic awake-clock cursor in microseconds (`awake_us`); `None` when a completed torrent
-    /// is started only to seed. Never persisted.
-    active_at_us: Option<u64>,
 }
 
 impl Live {
@@ -614,7 +602,6 @@ impl Live {
             seen: 0,
             addressed: false,
             speed: Speed::new(Instant::now(), downloaded),
-            active_at_us: Some(awake_us()),
         }
     }
 
@@ -625,21 +612,7 @@ impl Live {
             seen: 0,
             addressed: false,
             speed: Speed::new(Instant::now(), downloaded),
-            active_at_us: None,
         }
-    }
-}
-
-/// Add whole milliseconds since `*active_at_us` to `*total`, keeping sub-ms remainder.
-fn tick_active(active_at_us: &mut Option<u64>, total: &mut Option<u64>, now_us: u64) {
-    let Some(at) = active_at_us.as_mut() else {
-        return;
-    };
-    let acc = total.get_or_insert(0);
-    let dt_ms = now_us.saturating_sub(*at) / 1_000;
-    if dt_ms > 0 {
-        *acc = acc.saturating_add(dt_ms);
-        *at = at.saturating_add(dt_ms.saturating_mul(1_000));
     }
 }
 
@@ -898,7 +871,6 @@ impl Item {
             resumable: None,
             checksum: None,
             added: Some(now_stamp()),
-            active_ms: None,
             own_limit: None,
             video: None,
             torrent: None,
@@ -1014,7 +986,6 @@ impl Item {
         let Some(live) = &mut self.live else {
             return false;
         };
-        tick_active(&mut live.active_at_us, &mut self.active_ms, awake_us());
         // Before the snapshot, not after: a live stream recording or being saved as this is read
         // can only show, in the snapshot taken next, more recorded, 0 (its run over, being
         // saved) or its file's size (saved). Read after, a save begun or ended in between would
@@ -1521,20 +1492,6 @@ impl Item {
 
     pub fn time_left(&self) -> String {
         self.seconds_left().map_or(String::new(), time)
-    }
-
-    /// Flush active download time up to `now_us` and stop counting for this session (used at exit).
-    pub fn freeze_active(&mut self, now_us: u64) {
-        if let Some(live) = &mut self.live {
-            tick_active(&mut live.active_at_us, &mut self.active_ms, now_us);
-            live.active_at_us = None;
-        }
-    }
-
-    /// Accumulated active download time in milliseconds, or `None` if never tracked.
-    pub fn active_ms(&self) -> Option<u64> {
-        self.active_ms
-            .or_else(|| self.live.as_ref()?.active_at_us.map(|_| 0))
     }
 }
 
@@ -2815,55 +2772,5 @@ mod limit_tests {
         assert_eq!(limit_rate(2048 * KB), "2048 KB/sec");
         // Below a kilobyte (a share of the limit for all): never "0 KB/sec".
         assert_eq!(limit_rate(100), "1 KB/sec");
-    }
-}
-
-#[cfg(test)]
-mod duration_tests {
-    use super::*;
-
-    #[test]
-    fn tick_active_accumulates_without_subms_drift_and_excludes_paused_gaps() {
-        let t0 = 10_000_000u64;
-        let mut cursor = Some(t0);
-        let mut total = None;
-
-        // Sub-millisecond polls carry remainder forward instead of losing time.
-        tick_active(&mut cursor, &mut total, t0 + 600);
-        assert_eq!(total, Some(0));
-        tick_active(&mut cursor, &mut total, t0 + 1_200);
-        assert_eq!(total, Some(1));
-        tick_active(&mut cursor, &mut total, t0 + 2_000_000);
-        assert_eq!(total, Some(2_000));
-
-        // Paused: cursor cleared, 10 s elapse, then resumed with a fresh cursor.
-        cursor = None;
-        let resumed = t0 + 12_000_000;
-        tick_active(&mut cursor, &mut total, resumed);
-        assert_eq!(total, Some(2_000), "paused time is never added");
-
-        cursor = Some(resumed);
-        tick_active(&mut cursor, &mut total, resumed + 3_000_000);
-        assert_eq!(total, Some(5_000), "only active time counts across resume");
-    }
-
-    #[test]
-    fn awake_clock_is_monotonic_while_awake() {
-        let a = awake_us();
-        std::thread::sleep(std::time::Duration::from_millis(20));
-        let b = awake_us();
-        assert!(b >= a + 10_000, "awake_us did not advance: {a} -> {b}");
-    }
-
-    #[test]
-    fn seeding_cursor_never_modifies_active_ms() {
-        let mut cursor = None;
-        let mut total = Some(42_000);
-        tick_active(&mut cursor, &mut total, 60_000_000);
-        assert_eq!(total, Some(42_000));
-
-        let mut unmeasured = None;
-        tick_active(&mut cursor, &mut unmeasured, 60_000_000);
-        assert_eq!(unmeasured, None);
     }
 }

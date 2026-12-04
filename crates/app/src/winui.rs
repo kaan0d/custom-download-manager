@@ -3978,14 +3978,6 @@ pub fn button_light(
     button_face(ui, rc, crate::i18n::t(label), kind, focus_rect)
 }
 
-/// How wide a light button must be for its (translated) `label`: at least `min` (Windows'
-/// 73 px), else the label and its margins, so a longer translation is never cut.
-pub fn button_width(p: &Painter, label: &str, min: f32) -> f32 {
-    (text_width(p, crate::i18n::t(label)) + 24.0)
-        .ceil()
-        .max(min)
-}
-
 /// A push button in the current theme (dark: IDM's dark buttons; light: Windows 11's), its
 /// (translated) `label` with "&" before the access letter: the letter is underlined and
 /// Alt+letter presses it. Hot and pressed as Windows 11 draws them: a pressed button's label
