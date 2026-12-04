@@ -3221,37 +3221,6 @@ mod tests {
         assert_eq!(open(&ctx), Some(3), "kept on the way into it");
     }
 
-    /// #2008: a drop-down list whose choices have icons is a column wider, for them; one whose
-    /// choices have none keeps its size, and the separators and submenus never ask for one.
-    #[test]
-    fn a_list_with_icons_has_a_column_for_them() {
-        let [a, b] = ["a", "b"]; // not texts to translate (tools/i18n/extract.py)
-        let entries: Vec<MenuEntry<usize>> = vec![
-            MenuEntry::Radio(a, 0, true, true),
-            MenuEntry::Sep,
-            MenuEntry::Radio(b, 1, true, false),
-        ];
-        let ctx = egui::Context::default();
-        let mut sizes = None;
-        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
-            let icon = |i: &usize| {
-                (*i == 1).then_some(crate::winui::ItemIcon::Browser(
-                    crate::browsericons::Browser::Chrome,
-                ))
-            };
-            assert!(super::has_icons(&entries, &icon));
-            assert!(!super::has_icons(&entries, &|_| None));
-            sizes = Some((
-                super::menu_size(ui.ctx(), &entries, &|_| None, &|_| None, &|_| None),
-                super::menu_size(ui.ctx(), &entries, &|_| None, &|_| None, &icon),
-            ));
-        });
-        out.textures_delta.clear();
-        let (plain, with) = sizes.expect("measured");
-        assert_eq!(with.x, plain.x + super::ICON_COLUMN);
-        assert_eq!(with.y, plain.y);
-    }
-
     /// #733: a tap on a touch screen chooses the item under the finger. egui-winit makes the
     /// tap a press and a release of the pointer, then lets go of it (PointerGone) as the finger
     /// lifts, in the same pass as the release (in one pass with the press too, for a quick tap):

@@ -22,8 +22,6 @@ crate::theme::themed! {
     pub TEXT_DISABLED => text_disabled;
     /// A greyed text box's text.
     pub EDIT_TEXT_DISABLED => text_disabled;
-    /// A selection's fill (rows, a chosen day, selected text): Windows' accent by default.
-    pub SELECTION => selection;
     /// Text on the selection.
     pub SELECTION_TEXT => selection_text;
 }
@@ -793,27 +791,6 @@ pub fn text_in_window(
     rc
 }
 
-/// A label that leads into a control whose box starts at English `before`: at its pen `x` (IDM's
-/// place) when it fits, else ending 5 px before the box and starting earlier, down to `min_x`;
-/// cut with "..." only past that. Returns the drawn rect and whether it was cut.
-pub fn label_into(
-    p: &Painter,
-    x: f32,
-    baseline: f32,
-    s: &str,
-    color: Color32,
-    before: f32,
-    min_x: f32,
-) -> (Rect, bool) {
-    let end = before - 5.0;
-    let w = text_width(p, s);
-    if x + w <= end {
-        return (text(p, x, baseline, s, color), false);
-    }
-    let start = (end - w).max(min_x);
-    text_fit(p, start, baseline, s, color, end)
-}
-
 /// `s` with its single line breaks joined (a space, or nothing between letters of scripts
 /// written without spaces: Chinese, Japanese, Thai…), blank lines kept as paragraph breaks.
 fn reflow(s: &str) -> String {
@@ -1062,66 +1039,6 @@ pub fn paragraph(
         text(p, x, baseline + line_h * i as f32, l, color);
     }
     lines.len()
-}
-
-/// [`paragraph`] that stays above `bottom`, the last row of the room its page gives it: the lines
-/// that fit are drawn, the last one cut with "..." when more were coming, and the whole text on
-/// hover. For a note at the bottom of a page that a longer translation outgrows.
-#[allow(clippy::too_many_arguments)]
-pub fn paragraph_until(
-    ui: &Ui,
-    p: &Painter,
-    x: f32,
-    baseline: f32,
-    s: &str,
-    color: Color32,
-    right: f32,
-    bottom: f32,
-    line_h: f32,
-) -> usize {
-    let flowed;
-    let s = if crate::i18n::code() == "en" {
-        s
-    } else {
-        flowed = reflow(s);
-        flowed.as_str()
-    };
-    let room = (right - x).max(1.0);
-    let lines = wrap_lines(p, s, room);
-    let shown = lines_until(p, &lines, lines_that_fit(baseline, bottom, line_h), room);
-    for (i, l) in shown.iter().enumerate() {
-        text(p, x, baseline + line_h * i as f32, l, color);
-    }
-    if shown.len() < lines.len() {
-        // The whole note, over any of its lines.
-        let whole = rect(Rect::from_min_max(
-            pos2(x, baseline - line_h),
-            pos2(
-                right,
-                baseline + line_h * (shown.len().saturating_sub(1)) as f32 + 4.0,
-            ),
-        ));
-        full_on_hover(ui, whole, ("note-until", x as i32, baseline as i32), s);
-    }
-    shown.len()
-}
-
-/// How many lines `line_h` apart, the first at `baseline`, end above `bottom`: a line's
-/// descender keeps clear of the edge below it. Always one, for a room of no height.
-fn lines_that_fit(baseline: f32, bottom: f32, line_h: f32) -> usize {
-    let rows = (bottom - baseline - 4.0) / line_h.max(1.0);
-    rows.floor().max(0.0) as usize + 1
-}
-
-/// The first `fits` of `lines`, the last cut with "..." when some were left out.
-fn lines_until(p: &Painter, lines: &[String], fits: usize, room: f32) -> Vec<String> {
-    let mut shown: Vec<String> = lines.iter().take(fits.max(1)).cloned().collect();
-    if lines.len() > shown.len()
-        && let Some(last) = shown.last_mut()
-    {
-        *last = ellipsize(p, &tahoma(), &format!("{last} ..."), room);
-    }
-    shown
 }
 
 /// Data shown as it is (a crash report, release notes), from English `x` to `right`, first
@@ -3492,47 +3409,6 @@ pub fn checkbox_caption_end(p: &Painter, x: f32, caption: &str) -> f32 {
     x + 16.0 + text_width(p, crate::i18n::t(caption))
 }
 
-/// `s` in one line where it is no wider than `room` px in `font`, else in two, broken where the
-/// wider of the two is narrowest: at a space, after a slash or a hyphen, or between two
-/// characters of Chinese or Japanese (a title given a second line where a control beside it
-/// needs the room). Still one line where it has no such place.
-pub fn fit_lines(p: &Painter, font: FontId, s: &str, room: f32) -> Vec<String> {
-    let width = |t: &str| text_width_font(p, font.clone(), t);
-    if width(s) <= room {
-        return vec![s.to_owned()];
-    }
-    let g: Vec<(usize, &str)> = s.grapheme_indices(true).collect();
-    let mut best: Option<(f32, String, String)> = None;
-    for k in 1..g.len() {
-        let (at, here) = g[k];
-        let before = g[k - 1].1;
-        let first = |gr: &str| gr.chars().next().unwrap_or(' ');
-        let (a, b) = if before == " " {
-            (&s[..g[k - 1].0], &s[at..])
-        } else if here != " "
-            && (before == "/"
-                || before == "-"
-                || ((cjk(first(before)) || cjk(first(here))) && !here.chars().all(no_line_start)))
-        {
-            (&s[..at], &s[at..])
-        } else {
-            continue;
-        };
-        let (a, b) = (a.trim_end(), b.trim_start());
-        if a.is_empty() || b.is_empty() {
-            continue;
-        }
-        let w = width(a).max(width(b));
-        if best.as_ref().is_none_or(|(bw, ..)| w < *bw) {
-            best = Some((w, a.to_owned(), b.to_owned()));
-        }
-    }
-    match best {
-        Some((_, a, b)) => vec![a, b],
-        None => vec![s.to_owned()],
-    }
-}
-
 /// How wide a [`combo_light`] must be for each of its translated `items` to show whole before
 /// its chevron (the widest decides, so the box keeps its size as the choice changes): at least
 /// `min` (its English width: English items fit it, so English never changes), at most `max`
@@ -3855,8 +3731,6 @@ crate::theme::themed! {
     pub FIELD => field;
     /// A list's or a box's outline.
     pub FIELD_EDGE => list_frame;
-    /// Grid lines between a list's rows, and header dividers.
-    pub GRID => grid;
     pub HEADER_LINE => header_line;
     /// Etched separators: the shadow line and the highlight beside it.
     pub ETCH_SHADOW => etch_shadow;
@@ -3910,72 +3784,6 @@ pub fn number_field(
     }
     edit_focus_line(ui, &resp, rc);
     resp
-}
-
-/// A spin box (Windows 11's number box): a whole number in `min..=max` with its up and down
-/// arrows inside the box's trailing end, one control (they were two buttons beside a box).
-/// Typing, the keys and the range as [`number_field`]; the arrows step by 1, held they repeat.
-#[allow(clippy::too_many_arguments)]
-pub fn spin_box(
-    ui: &mut Ui,
-    rc: Rect,
-    value: &mut String,
-    min: u64,
-    max: u64,
-    enabled: bool,
-    id: &str,
-) -> Response {
-    let (resp, step) = spin_frame(ui, rc, enabled, id, |ui, text| {
-        number_text(ui, text, value, min, max, enabled)
-    });
-    if step != 0 {
-        let n = value.parse::<i64>().unwrap_or(min as i64) + step as i64;
-        *value = n.clamp(min as i64, max as i64).to_string();
-    }
-    let ok = value.parse::<u64>().is_ok_and(|n| (min..=max).contains(&n));
-    if enabled && !ok {
-        error_frame(ui.painter(), rc);
-    }
-    resp
-}
-
-/// A spin box's frame and arrows round `content` (its text, drawn in the room left of the
-/// arrows: given that rect): the one look of every box with arrows (numbers, a letter, a
-/// time). Returns the content's response and the arrows' step (+1, −1, 0).
-pub fn spin_frame(
-    ui: &mut Ui,
-    rc: Rect,
-    enabled: bool,
-    id: &str,
-    content: impl FnOnce(&mut Ui, Rect) -> Response,
-) -> (Response, i32) {
-    edit_frame(ui.painter(), rc, enabled);
-    let zone = spin_zone(rc);
-    let text = if rtl() {
-        Rect::from_min_max(pos2(zone.right(), rc.top()), rc.max)
-    } else {
-        Rect::from_min_max(rc.min, pos2(zone.left(), rc.bottom()))
-    };
-    let resp = content(ui, text);
-    let step = spin_arrows(ui, zone, enabled, id);
-    edit_focus_line(ui, &resp, rc);
-    (resp, step)
-}
-
-/// The arrows' place inside a spin box (on screen): its trailing 18 px within the border (the
-/// leading ones in a right-to-left interface).
-pub fn spin_zone(rc: Rect) -> Rect {
-    if rtl() {
-        Rect::from_min_max(
-            pos2(rc.left() + 1.0, rc.top() + 1.0),
-            pos2(rc.left() + 19.0, rc.bottom() - 1.0),
-        )
-    } else {
-        Rect::from_min_max(
-            pos2(rc.right() - 19.0, rc.top() + 1.0),
-            pos2(rc.right() - 1.0, rc.bottom() - 1.0),
-        )
-    }
 }
 
 /// A plain line of text in a box drawn by its caller (a spin box's letter): the text boxes'
@@ -5350,23 +5158,12 @@ pub const MARK: f32 = 16.0;
 /// The icon before a drop-down list's item (#2008: [`combo_light_icons`],
 /// [`drop_list_icons`]): the same icon the thing has elsewhere in MDM.
 #[derive(Clone, PartialEq)]
-pub enum ItemIcon {
-    /// A browser's own logo (browsericons.rs).
-    Browser(crate::browsericons::Browser),
-}
+pub enum ItemIcon {}
 
 /// Draws `icon` in the screen rect `rc` ([`MARK`] points square) on whole pixels; `ink` colours a
 /// one-colour icon (a browser MDM has no logo for). Greyed when not `enabled`, as its label is.
-pub fn item_icon(ui: &Ui, p: &Painter, icon: &ItemIcon, rc: Rect, ink: Color32, enabled: bool) {
-    use egui::emath::GuiRounding as _;
-    let rc = rc.round_to_pixels(ui.ctx().pixels_per_point());
-    let mut p = p.clone();
-    if !enabled {
-        p.multiply_opacity(0.4);
-    }
-    match icon {
-        ItemIcon::Browser(b) => crate::browsericons::paint(ui, &p, *b, rc, ink),
-    }
+pub fn item_icon(_: &Ui, _: &Painter, icon: &ItemIcon, _: Rect, _: Color32, _: bool) {
+    match *icon {}
 }
 
 /// The drop-down an off-screen test copy opens on its next draw (`/show combo-open:<id>`, for
@@ -6167,28 +5964,6 @@ pub fn typed_match(
         .find(|&i| label(i).to_lowercase().starts_with(&needle))
 }
 
-/// A tab control's keys, as Windows has them: Ctrl+Tab / Ctrl+Page Down the next of its `n`
-/// tabs, Ctrl+Shift+Tab / Ctrl+Page Up the previous one, wrapping. For a window's main tabs
-/// (one tab control a window answers them).
-pub fn tab_keys(ui: &Ui, n: usize, current: usize) -> Option<usize> {
-    if n == 0 {
-        return None;
-    }
-    let (next, prev) = ui.input_mut(|i| {
-        let ctrl = egui::Modifiers::COMMAND;
-        let ctrl_shift = egui::Modifiers::COMMAND | egui::Modifiers::SHIFT;
-        (
-            i.consume_key(ctrl, egui::Key::Tab) || i.consume_key(ctrl, egui::Key::PageDown),
-            i.consume_key(ctrl_shift, egui::Key::Tab) || i.consume_key(ctrl, egui::Key::PageUp),
-        )
-    });
-    match (next, prev) {
-        (true, _) => Some((current + 1) % n),
-        (_, true) => Some((current + n - 1) % n),
-        _ => None,
-    }
-}
-
 /// A radio group's keys, as Windows has them: while one of the group's buttons (`group`, in
 /// order) has the focus, Up / Left and Down / Right move the focus to the previous / next
 /// enabled one, wrapping, and choose it. Returns the one chosen.
@@ -6880,67 +6655,6 @@ pub fn menu_button_width(p: &Painter, label: &str, min: f32, max: f32) -> f32 {
     (text_width(p, crate::i18n::t(label)) + 8.0 + 22.0)
         .round()
         .clamp(min, max)
-}
-
-/// A spin box's arrows in `zone` ([`spin_zone`]): up and down halves inside the box, without
-/// borders of their own, tinted under the pointer and pressed as the box's other parts are.
-/// Returns +1 / −1 for a click (held: repeats), 0 otherwise.
-pub fn spin_arrows(ui: &mut Ui, rc: Rect, enabled: bool, id: &str) -> i32 {
-    let p = ui.painter().clone();
-    let half = (rc.height() / 2.0).floor();
-    let up = Rect::from_min_size(rc.min, vec2(rc.width(), half));
-    let down = Rect::from_min_max(pos2(rc.left(), rc.top() + half), rc.max);
-    let mut step = 0;
-    for (i, part, dir) in [(0, up, 1), (1, down, -1)] {
-        let sense = if enabled {
-            pointer_only()
-        } else {
-            Sense::hover()
-        };
-        let r = ui.interact(part, widget_id(ui, ("updown-light", id, i)), sense);
-        pass_focus_on(ui, &r, enabled);
-        let name = if dir > 0 {
-            // i18n: a spin box's arrow, for screen readers: one more
-            crate::i18n::t("Increase")
-        } else {
-            // i18n: a spin box's arrow, for screen readers: one less
-            crate::i18n::t("Decrease")
-        };
-        expose(&r, egui::Role::Button, name, enabled, None);
-        let state = if !enabled {
-            State::Disabled
-        } else if r.is_pointer_button_down_on() {
-            State::Pressed
-        } else if r.hovered() {
-            State::Hot
-        } else {
-            State::Normal
-        };
-        if let Some(tint) = subtle_fill(state, crate::theme::colors()) {
-            p.rect_filled(part.shrink(1.0), crate::theme::metrics().part_radius, tint);
-        }
-        let c = part.center();
-        let arrow = if enabled {
-            LIGHT_TEXT()
-        } else {
-            CHEVRON_DISABLED()
-        };
-        let pts = if dir > 0 {
-            vec![c + vec2(-3.0, 1.5), c + vec2(3.0, 1.5), c + vec2(0.0, -1.5)]
-        } else {
-            vec![
-                c + vec2(-3.0, -1.5),
-                c + vec2(3.0, -1.5),
-                c + vec2(0.0, 1.5),
-            ]
-        };
-        p.add(egui::Shape::convex_polygon(pts, arrow, Stroke::NONE));
-        // Held, it keeps counting.
-        if auto_repeat(ui, &r) {
-            step = dir;
-        }
-    }
-    step
 }
 
 /// A flat 19 × 21 button with a 16 × 16 icon (the Scheduler's move up / down / remove), its
@@ -8083,26 +7797,6 @@ mod tests {
     }
 
     #[test]
-    fn a_note_stops_at_the_bottom_of_its_page() {
-        with_painter(|p| {
-            // Room for three lines of 13 px from 438: 438, 451, 464; 474 is the page's edge, so
-            // the fourth (477) is left out.
-            assert_eq!(lines_that_fit(438.0, 474.0, 13.0), 3);
-            assert_eq!(lines_that_fit(438.0, 481.0, 13.0), 4);
-            // A page with no room at all keeps one line, and no zero-line paragraph.
-            assert_eq!(lines_that_fit(438.0, 430.0, 13.0), 1);
-            let lines: Vec<String> = ["one", "two", "three", "four"].map(String::from).to_vec();
-            let shown = lines_until(p, &lines, 3, 300.0);
-            assert_eq!(shown.len(), 3);
-            // The left-out lines are said by the last one's "...", inside its room.
-            assert!(shown[2].ends_with("..."), "{shown:?}");
-            assert!(text_width(p, &shown[2]) <= 300.0);
-            // Every line fits: drawn as they are.
-            assert_eq!(lines_until(p, &lines, 4, 300.0), lines);
-        });
-    }
-
-    #[test]
     fn a_single_line_label_never_grows_another_row() {
         with_painter(|p| {
             // A title that fits is drawn as it is, with nothing to hover.
@@ -8290,31 +7984,6 @@ mod tests {
             // Cut: as wide as the label and the usual room.
             let cut = (text + 2.0).floor();
             assert_eq!(button_fit_width(p, label, cut, 300.0), (text + 16.0).ceil());
-        });
-    }
-
-    #[test]
-    fn a_title_takes_a_second_line_only_where_one_is_too_long() {
-        with_painter(|p| {
-            let font = tahoma_bold();
-            let s = "Proxy socks configuration page";
-            let whole = text_width_font(p, font.clone(), s);
-            // Room for it: one line, as it is.
-            assert_eq!(fit_lines(p, font.clone(), s, whole), vec![s]);
-            // Short of room: two lines, broken where the wider is narrowest.
-            let two = fit_lines(p, font.clone(), s, whole - 1.0);
-            assert_eq!(two, vec!["Proxy socks", "configuration page"]);
-            // After a slash or a hyphen, the mark kept on the first line.
-            let two = fit_lines(p, font.clone(), "Proxyserver/SOCKS-konfiguration", 10.0);
-            assert_eq!(two.concat(), "Proxyserver/SOCKS-konfiguration");
-            assert!(two[0].ends_with('/') || two[0].ends_with('-'), "{two:?}");
-            // A word with no place to break stays whole.
-            assert_eq!(
-                fit_lines(p, font.clone(), "Konfiguration", 10.0),
-                vec!["Konfiguration"]
-            );
-            // Chinese breaks between its characters.
-            assert_eq!(fit_lines(p, font, "代理服务器配置", 10.0).len(), 2);
         });
     }
 

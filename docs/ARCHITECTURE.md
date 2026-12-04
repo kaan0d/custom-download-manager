@@ -75,7 +75,7 @@ One egui window painted to fixed pixel coordinates, plus one immediate viewport 
 `app.rs` holds the state (downloads, the queue, settings, the list's selection) and turns menu,
 toolbar, key and IPC commands into actions. Each dialog is its own module and returns an
 `Outcome` (open, closed, done with a value). Windows API calls are confined to `win32.rs`
-(starting with the session, the browsers' host, sounds, show in folder, the crash handler); every
+(starting with the session, the browsers' host, show in folder, the crash handler); every
 other file is safe Rust. Fonts come from Windows' Fonts folder (`theme.rs`). The interface language's
 script fonts load at start; text in another script gets its font the first time it shows: from MDM's
 lists of the system's fonts for each script (the first file there that has the letter; one Han list

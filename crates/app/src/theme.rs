@@ -1797,6 +1797,7 @@ fn font_definitions(code: &str, all: bool) -> egui::FontDefinitions {
             }
         }
     }
+    crate::ink::install_fonts(&mut defs, &font_dir());
     // A fallback's glyphs sit on the baseline of the family's first font (Japanese next to
     // Latin digits, Georgian in a Tahoma line), not centred in its row.
     let on_baseline = |data: egui::FontData| {

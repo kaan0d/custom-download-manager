@@ -3343,32 +3343,16 @@ impl App {
                     self.open_popup(Popup::Item(Some(id)), egui::pos2(360.0, 220.0));
                 }
             }
+            // `options`, `options:notifications`, and `options:test` (Test browser integration
+            // over it).
             "options" => {
-                let tab = tab.split_once(':').map_or(tab, |(t, _)| t);
-                let page = match tab {
-                    "types" => 1,
-                    "saveto" => 2,
-                    "downloads" => 3,
-                    "connection" | "siterules" | "siterule" => 4,
-                    "logins" | "sites" => 6,
-                    "archives" => 10,
-                    "sounds" => 8,
-                    "regional" => 9,
-                    "remote" | "pair" | "sendto" => 11,
-                    // Downloads → Customize "Download progress" dialog → Edit... (#1041).
-                    "progress" => 3,
-                    _ => 0,
-                };
                 self.run(Cmd::Options, None, ctx);
-                self.options = self.options.take().map(|o| o.on_page(page));
-                self.raise_options = true;
-                // General → Download panels → Edit... (the video button's settings).
-                if tab == "panels" {
-                    self.options = self.options.take().map(|o| o.with_panels());
+                let section = usize::from(tab == "notifications");
+                self.options = self.options.take().map(|o| o.on_section(section));
+                if tab == "test" {
+                    self.options = self.options.take().map(|o| o.with_tester());
                 }
-                // A window over a page (screenshots, #192): options:test, options:account,
-                // options:progress.
-                self.options = self.options.take().map(|o| o.with_window(tab));
+                self.raise_options = true;
             }
             _ => {}
         }
@@ -7054,20 +7038,7 @@ impl App {
         self.dirty = true;
     }
 
-    /// Options → Sounds: play the sound for event `i` (complete, failed, queue started,
-    /// queue stopped/finished) when it is on.
-    fn sound(&self, i: usize) {
-        if let Some((true, file)) = self.settings.sounds.get(i)
-            && !file.is_empty()
-        {
-            crate::options::play_sound(file);
-        }
-    }
-
     fn start_queue(&mut self, q: usize) {
-        if !self.queues[q].running {
-            self.sound(2);
-        }
         self.queues[q].running = true;
         for id in &self.queues[q].items {
             self.stopped_by_hand.remove(id);
@@ -7151,7 +7122,6 @@ impl App {
 
     /// A queue ran out of work: what its card says to do then.
     fn queue_done(&mut self, q: usize) {
-        self.sound(3);
         let sch = self.queues[q].schedule.clone();
         self.when_done(sch.when_done());
     }
@@ -7641,7 +7611,6 @@ impl App {
                     self.options = Some(crate::options::OptionsDialog::new(
                         &self.settings,
                         &self.downloads,
-                        self.host_limits.learned(),
                     ));
                 } else {
                     dialogs::raise(ctx, dialogs::dialog_viewport("options"));
@@ -7749,12 +7718,6 @@ impl App {
                     crate::errors::certificate(refusal),
                 ));
             }
-        }
-        if !finished.is_empty() {
-            self.sound(0);
-        }
-        if !failed.is_empty() {
-            self.sound(1);
         }
         // Downloads added together (#766): their group is looked at until all of it is done, and
         // its summary speaks for the finished ones (no Download complete each).
@@ -8122,15 +8085,6 @@ impl App {
         self.snoozed_finished = 0;
         self.dirty = true;
         tracing::info!("download complete snoozed: {choice:?}");
-    }
-
-    /// Options, Downloads, Resume now: Download complete shows again.
-    fn resume_snooze(&mut self) {
-        self.snooze.resume();
-        self.settings.complete_snoozed_until = None;
-        self.snoozed_finished = 0;
-        self.dirty = true;
-        tracing::info!("download complete: the snooze ended by hand");
     }
 
     /// A group's summary's Show in list: the main window shown, its downloads selected (in All
@@ -10811,16 +10765,7 @@ impl App {
                 }
             }
         }
-        // Options, Downloads, Resume now (#741), clicked in the frame before.
-        if self
-            .options
-            .as_mut()
-            .is_some_and(|d| std::mem::take(&mut d.resume_snooze))
-        {
-            self.resume_snooze();
-        }
         if let Some(d) = &mut self.options {
-            d.snoozed_until = self.snooze.until(unix_now());
             match d.show(ctx, &self.downloads) {
                 Outcome::Open => {}
                 Outcome::Closed => self.options = None,
