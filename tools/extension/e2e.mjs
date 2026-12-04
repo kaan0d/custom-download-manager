@@ -76,10 +76,6 @@
 // exclude (the toolbar button's "Never take downloads from <site>" says it worked, and is switched
 // off again, #404), recent (the popup's Downloads tab: MDM's downloads with their icons, states and
 // actions, the toolbar button's count, #1496),
-// remote (Send downloads to → Another MDM, #157: paired from the popup, a link downloaded by a
-// headless MDM; E2E_REMOTE_URL for one running elsewhere, such as the Docker image: remoteServer),
-// remotelinks (Download all links and Download selected links to that other MDM: the types MDM
-// takes, 100 at most, the toolbar button's tip, a server stopped ending the batch, #1596),
 // byhand (the copy loaded here by hand says so in its popup, with its browser's store, #1613),
 // part (the button's menu's "Download a part from here...": the Download video window, its part
 // starting where the player is, #1662), calm (the button round in a feed and whole over a big
@@ -115,10 +111,9 @@
 // put back byte for byte at the end (E2E_REPLACE_HOST=1 lets it replace a copy already
 // registered there); the cases that read the app's windows (UI Automation) are skipped.
 //
-// Ports: each server this run starts (the lab server, the remote case's headless MDM,
-// Firefox's remote protocol) listens on a free port the system picks, so two runs side by side
-// never meet. E2E_PORT=<n> fixes them from one base instead: the lab server on n, the headless
-// MDM on n+2, Firefox's protocol on n+3. Two runs side by side also need their
+// Ports: each server this run starts (the lab server, Firefox's remote protocol) listens on a
+// free port the system picks, so two runs side by side never meet. E2E_PORT=<n> fixes them from
+// one base instead: the lab server on n, Firefox's protocol on n+3. Two runs side by side also need their
 // own E2E_WORK, E2E_HOST_NAME and programs (CARGO_TARGET_DIR: each run stops its own app's copies).
 //
 // Deadlines: a browser that doesn't answer a command within E2E_COMMAND_TIMEOUT seconds (30;
@@ -464,8 +459,7 @@ async function chromium(bin, profile, dl, page, ready, name = "Chromium") {
       "--no-default-browser-check",
       "--window-size=1280,900",
       ...(process.env.E2E_LANG ? [`--lang=${process.env.E2E_LANG}`] : []),
-      // The remote case's server has its own certificate (in real use the popup's "Open it" lets
-      // the person accept it once); the lab's pages are plain http.
+      // The lab's pages are plain http; a test server's own certificate is taken.
       "--ignore-certificate-errors",
       // Linux: no keyring prompt for the test profile.
       ...(WIN ? [] : ["--password-store=basic"]),
@@ -790,7 +784,7 @@ async function firefox(bin, profile, dl, page, ready, name = "Firefox") {
       }),
     );
     const bidi = new Bidi(ws, { browser: name, stop });
-    // The remote case's server certificate, as in Chromium (above).
+    // A test server's own certificate, as in Chromium (above).
     const { capabilities } = await bidi.send("session.new", { capabilities: { alwaysMatch: { acceptInsecureCerts: true } } });
     const major = Number(String(capabilities.browserVersion || "").split(".")[0]) || 0;
     // A temporary add-on (unsigned is fine), gone with the profile.
@@ -1037,11 +1031,11 @@ let ffmpeg = "";
 const appExe = exe("misterdownloadmanager");
 
 // One command to the instance over its channel (ipc.json), its one-line answer.
-function ipc(cmd, dir = data) {
+function ipc(cmd) {
   return new Promise((resolve, reject) => {
     let ep;
     try {
-      ep = JSON.parse(fs.readFileSync(path.join(dir, "ipc.json"), "utf8"));
+      ep = JSON.parse(fs.readFileSync(path.join(data, "ipc.json"), "utf8"));
     } catch (e) {
       return reject(e);
     }
@@ -1062,7 +1056,7 @@ async function mdmList() {
 }
 
 // The running copies of target/release's app (each with its crash monitor, the same program with
-// --crash-monitor): [pid, is the monitor]. A headless one (the remote case's server) isn't one.
+// --crash-monitor): [pid, is the monitor].
 function appProcesses() {
   if (!WIN) {
     // /proc: each process's program and arguments.
@@ -1071,7 +1065,7 @@ function appProcesses() {
       try {
         if (fs.readlinkSync(`/proc/${pid}/exe`).replace(/ \(deleted\)$/, "") !== appExe) continue;
         const args = fs.readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0");
-        if (!args.includes("--headless")) found.push([Number(pid), args.includes("--crash-monitor")]);
+        found.push([Number(pid), args.includes("--crash-monitor")]);
       } catch {
         // Gone, or another user's.
       }
@@ -1084,7 +1078,7 @@ function appProcesses() {
     [
       "-NoProfile",
       "-Command",
-      `Get-CimInstance Win32_Process -Filter "Name='misterdownloadmanager.exe'" | Where-Object { $_.ExecutablePath -eq '${p}' -and $_.CommandLine -notlike '*--headless*' } | ForEach-Object { "$($_.ProcessId) $($_.CommandLine -like '*--crash-monitor*')" }`,
+      `Get-CimInstance Win32_Process -Filter "Name='misterdownloadmanager.exe'" | Where-Object { $_.ExecutablePath -eq '${p}' } | ForEach-Object { "$($_.ProcessId) $($_.CommandLine -like '*--crash-monitor*')" }`,
     ],
     { encoding: "utf8" },
   ).stdout;
@@ -1155,103 +1149,6 @@ const clearLog = () =>
   });
 const brief = (e) => `${e.method} ${e.status} ${e.outcome} ${e.range || "-"}`;
 
-// ---- another Mister Download Manager (the remote case, #157) -------------------------------------
-
-// The server the remote case sends downloads to: E2E_REMOTE_URL names one already running (the
-// Docker image: E2E_REMOTE_PAIR is a command printing a pairing code, `docker exec mdm
-// misterdownloadmanager-cli pair`, and E2E_REMOTE_DOWNLOADS the folder its downloads land in, as
-// seen from here); else target/release's app runs headless here, on 127.0.0.1, with its own data
-// and download folders under target/e2e, on E2E_PORT's +2 or a free port (freePort).
-let remote = null;
-async function remoteServer() {
-  if (remote) return remote;
-  if (process.env.E2E_REMOTE_URL) {
-    const cmd = process.env.E2E_REMOTE_PAIR;
-    const downloads = process.env.E2E_REMOTE_DOWNLOADS;
-    if (!cmd || !downloads) throw new Error("E2E_REMOTE_URL needs E2E_REMOTE_PAIR and E2E_REMOTE_DOWNLOADS");
-    const code = async () => {
-      const out = spawnSync(cmd, { shell: true, encoding: "utf8" });
-      const m = [...String(out.stdout).matchAll(/code (\d{4}) (\d{4})/g)].pop();
-      if (!m) throw new Error(`no pairing code from ${cmd}: ${out.stdout}${out.stderr}`);
-      return m[1] + m[2];
-    };
-    remote = { url: process.env.E2E_REMOTE_URL, downloads, code };
-    return remote;
-  }
-  const dir = path.join(work, "remote");
-  const rdata = path.join(dir, "data");
-  const downloads = path.join(dir, "Downloads");
-  fs.mkdirSync(rdata, { recursive: true });
-  const port = BASE_PORT ? BASE_PORT + 2 : await freePort();
-  const args = ["--headless", "--data", rdata, "--downloads", downloads, "--listen", "127.0.0.1", "--port", String(port)];
-  const proc = spawn(appExe, args, { env: { ...process.env, MDM_DATA_DIR: rdata }, stdio: "ignore", windowsHide: true });
-  const code = async () => {
-    const a = JSON.parse(await ipc({ pair: true }, rdata));
-    if (!a.code) throw new Error(`no pairing code: ${JSON.stringify(a)}`);
-    return a.code;
-  };
-  remote = { url: `https://127.0.0.1:${port}/`, downloads, code, proc, data: rdata };
-  await until("the headless MDM", 20000, () => code().then(() => true, () => false));
-  return remote;
-}
-// The popup `popup` (its Settings tab) paired with the other MDM `r` as a user pairs: Another MDM
-// chosen, its address and code typed, Pair. What the status says then (it names the server).
-async function pairRemote(popup, r) {
-  await until("the popup", 10000, () => popup.evaluate(`document.readyState === "complete" && Boolean(document.getElementById("to-remote"))`).catch(() => false));
-  await sleep(300);
-  // Another MDM chosen: its address and code boxes show (the popup's script may still be
-  // starting: chosen again until they do).
-  await until("the address and code boxes", 10000, () =>
-    popup.evaluate(`(document.getElementById("remote-form").hidden && document.getElementById("to-remote").click(), !document.getElementById("remote-form").hidden)`),
-  );
-  const code = await r.code();
-  await popup.evaluate(`(() => {
-    document.getElementById("remote-url").value = ${JSON.stringify(r.url)};
-    document.getElementById("remote-code").value = ${JSON.stringify(code)};
-    document.getElementById("remote-pair").click();
-    return true; })()`);
-  // Paired: the boxes close and the status names the server.
-  const host = new URL(r.url).host;
-  const said = await until("paired", 15000, () =>
-    popup.evaluate(`(() => {
-      const bad = document.getElementById("remote-said");
-      if (!bad.hidden && bad.textContent) return "refused: " + bad.textContent;
-      const text = document.getElementById("status-text").textContent;
-      const ok = document.getElementById("remote-form").hidden && document.getElementById("status").classList.contains("ok");
-      return ok && text.includes(${JSON.stringify(host)}) ? text : ""; })()`),
-  ).catch(async (e) => {
-    e.message += ` (the popup: ${await popup.evaluate(`document.getElementById("status-text").textContent`).catch(() => "?")})`;
-    throw e;
-  });
-  if (said.startsWith("refused")) throw new Error(`pairing ${said}`);
-  return said;
-}
-
-// The page's right-click menu's Download all links (`selected`: Download selected links) as a
-// user picks it: in Chromium its handler called as the menu's click calls it (headless Chromium
-// shows no menu), in Firefox's family the real menu, opened on the page's line without a link.
-async function linksMenu(t, page, selected = false) {
-  if (t.kind === "chromium") {
-    const id = selected ? "mdm-selected" : "mdm-all";
-    return t.session.inExtension(`(async () => {
-      const tab = (await chrome.tabs.query({})).find((x) => x.url === ${JSON.stringify(page)});
-      if (!tab) return "no tab";
-      await menuClicked({ menuItemId: ${JSON.stringify(id)}, pageUrl: tab.url, frameId: 0 }, tab);
-      return "called";
-    })()`);
-  }
-  if (selected) throw new Skip("Download selected links: Chromium only here");
-  const at = await t.session.evaluate(`(() => { const b = document.getElementById("blank").getBoundingClientRect(); return [b.left + 4, b.top + b.height / 2]; })()`);
-  const clicked = await t.session.menu(at[0], at[1], "Download all links with Mister Download Manager");
-  if (!String(clicked).startsWith("chosen")) throw new Error(`the menu: ${clicked}`);
-  return clicked;
-}
-
-async function stopRemote() {
-  if (!remote || !remote.proc) return;
-  await ipc({ exit: true }, remote.data).catch(() => {});
-  await until("the headless MDM to quit", 15000, () => remote.proc.exitCode !== null).catch(() => killTree(remote.proc));
-}
 // The file `name` of `size` bytes somewhere in `dir` (a category's folder): its path.
 function findFile(dir, name, size) {
   let entries = [];
@@ -2625,20 +2522,6 @@ async function videoButtonFollowsOptions(session) {
 // ---- the cases ---------------------------------------------------------------------------------
 
 class Skip extends Error {}
-
-// A port free now: bound as port 0 on 127.0.0.1, read back and let go, for a program that can't
-// say which one it got (the headless MDM's --port takes no 0). Another program could take it in
-// between, unlike the ports the servers below bind themselves; a run then fails, never another's.
-function freePort() {
-  return new Promise((resolve, reject) => {
-    const s = net.createServer();
-    s.once("error", reject);
-    s.listen(0, "127.0.0.1", () => {
-      const { port } = s.address();
-      s.close(() => resolve(port));
-    });
-  });
-}
 
 // A promise that fails after `ms` with "timed out: <what>", unless `p` settles first.
 function within(what, ms, p) {
@@ -6258,168 +6141,6 @@ body{margin:0;font:16px system-ui}
     if (shown.length) throw new Error(`the instance the host started shows on the screen: ${shown.join(", ")}`);
     return `started by the host (pid ${pids[0]})${WIN ? ", off the screens" : ""}, stopped`;
   },
-
-  // #157: Send downloads to → Another Mister Download Manager. The popup pairs with a server (its
-  // address and a code); a link clicked then downloads there, into the server's folders, the
-  // browser's cookies not sent: neither the browser nor this computer's MDM keeps it. The popup
-  // goes back to This computer at the end.
-  async remote(t) {
-    const r = await remoteServer();
-    const s = t.session;
-    const file = `e2e-remote-${t.name}.zip`;
-    const popup = await s.tab(`${s.base}popup.html?tab=settings&keep=1`);
-    if (popup.viewport) await popup.viewport(400, 548);
-    try {
-      const said = await pairRemote(popup, r);
-      await clickLink(t, `/gen/1M/${file}`);
-      const at = await until(`${file} in the server's folder`, 45000, () => findFile(r.downloads, file, 1 << 20));
-      // The server's requests (not the browser's own first one, which it cancels): none with the
-      // browser's cookies.
-      const theirs = (await requests(`/gen/1M/${file}`)).filter((e) => e.user_agent !== t.ua);
-      if (!theirs.length) throw new Error("no request from the server");
-      if (theirs.some((e) => (e.cookie || "").length)) throw new Error(`a cookie went to the server's download: ${theirs.map((e) => e.cookie).join("; ")}`);
-      if ((await mdmList().catch(() => [])).some((d) => d.file === file)) throw new Error("this computer's MDM got it too");
-      await keptNothing(t.dl);
-      // The popup's Downloads tab (#1496): the server's downloads, with a word saying so, and
-      // none of the buttons that need the file on this computer.
-      await popup.evaluate(`(document.getElementById("tab-downloads").click(), true)`);
-      const listed = JSON.parse(
-        await until("the server's downloads in the popup", 15000, () =>
-          popup.evaluate(`(() => { const li = [...document.querySelectorAll("#dl-list li.dl")].find((x) => x.querySelector(".dl-name").dataset.full === ${JSON.stringify(file)});
-            if (!li || document.getElementById("dl-remote").hidden || li.dataset.state !== "done") return "";
-            li.querySelector(".dl-more").click();
-            const menu = [...document.querySelectorAll(".menu .menu-item")].map((b) => b.dataset.act);
-            return JSON.stringify({ note: document.getElementById("dl-remote-text").textContent, menu, open: li.querySelector(".dl-name").tagName }); })()`),
-        ),
-      );
-      if (listed.menu.some((a) => ["open", "folder", "copyFile", "share", "del", "again"].includes(a)) || listed.open !== "SPAN") {
-        throw new Error(`the server's download offers what needs the file here: ${JSON.stringify(listed)}`);
-      }
-      if (process.env.E2E_SHOTS && popup.shot) {
-        await popup.evaluate(`(document.querySelector(".menu .menu-item").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })), true)`);
-        await sleep(400);
-        await popup.shot(path.join(path.resolve(process.env.E2E_SHOTS), `${process.env.E2E_LANG || "en"}-${process.env.E2E_COLOR_SCHEME || "system"}-dl-remote.png`));
-      }
-      return `paired (${said}); ${file} downloaded by the server into ${path.relative(r.downloads, at)} (${theirs.length} request(s), no cookie), not by this computer; the popup lists it ("${listed.note}"), its menu [${listed.menu}]`;
-    } finally {
-      await popup.evaluate(`(document.getElementById("to-here").click(), true)`).catch(() => {});
-      await sleep(500);
-      await popup.close();
-    }
-  },
-
-  // #1596: with another MDM chosen, Download all links and Download selected links send the
-  // page's links there, never to this computer's: those of the file types MDM takes, 100 at most,
-  // each started there at once. The toolbar button's tip says how many went and how many were
-  // left out; with the other MDM stopped, the batch ends at its first link with the red "!" and
-  // "Server not reached", gone once this computer is chosen again. The selection's links in
-  // Chromium only (Firefox's menu is the real one: right-clicked on a link, it is that link's).
-  async remotelinks(t) {
-    const r = await remoteServer();
-    const s = t.session;
-    const popup = await s.tab(`${s.base}popup.html?tab=settings&keep=1`);
-    if (popup.viewport) await popup.viewport(400, 548);
-    // The toolbar button's badge and tip, and the other MDM's own state in the add-on's status.
-    const button = async () =>
-      JSON.parse(
-        await popup.evaluate(`(async () => {
-          const api = globalThis.browser ?? globalThis.chrome;
-          const act = api.action ?? api.browserAction;
-          const { status } = await api.storage.local.get("status");
-          return JSON.stringify({ badge: await act.getBadgeText({}), title: await act.getTitle({}), remoteWhy: (status && status.remoteWhy) || null });
-        })()`),
-      );
-    // The lab's 1 KB files the other MDM asked for (not the browser: its user agent), by path.
-    const served = async () =>
-      [...new Set((await (await fetch(`${LAB}/_log`)).json()).filter((e) => e.path.startsWith("/gen/1K/") && e.user_agent !== t.ua).map((e) => e.path))].sort();
-    // The page's links to its files (`#files`), and every link it has.
-    const linksOf = async () =>
-      JSON.parse(await s.evaluate(`JSON.stringify({ files: [...document.querySelectorAll("#files a")].map((a) => new URL(a.href).pathname), all: new Set([...document.querySelectorAll("a[href]")].map((a) => a.href)).size })`));
-    const here = async () => (await mdmList().catch(() => [])).filter((d) => d.url.includes("/gen/1K/")).length;
-    // A batch from `page` (`selected`: its first two lines selected first): the other MDM asked
-    // for exactly `want` of its files, the tip said `tip`, nothing came to this computer.
-    const batch = async (page, want, tip, selected = false) => {
-      await clearLog();
-      await s.navigate(page);
-      const links = await linksOf();
-      if (selected) {
-        await s.evaluate(`(() => { const li = document.querySelectorAll("#files li"); const g = document.createRange(); g.setStart(li[0], 0); g.setEnd(li[1], li[1].childNodes.length); getSelection().removeAllRanges(); getSelection().addRange(g); return true; })()`);
-      }
-      const mine = await here();
-      const tips = new Set();
-      await linksMenu(t, page, selected);
-      const expected = want(links);
-      const got = await until(`${page}: ${expected.length} files on the other MDM`, 60000, async () => {
-        tips.add((await button()).title);
-        const g = await served();
-        return g.length >= expected.length ? g : null;
-      }).catch(async (e) => {
-        throw new Error(`${e.message} (asked: ${(await served()).length}; tips: ${[...tips].join(" | ")})`);
-      });
-      await sleep(3000);
-      const all = await served();
-      if (JSON.stringify(all) !== JSON.stringify([...expected].sort())) throw new Error(`${page}: the other MDM asked for ${all.length} files, not the ${expected.length} expected: ${all.slice(0, 5).join(", ")}…`);
-      const said = await until(`${page}: the tip`, 5000, async () => {
-        const b = await button();
-        tips.add(b.title);
-        return [...tips].find((x) => x === tip(links));
-      }).catch(() => {
-        throw new Error(`${page}: the tip said ${[...tips].join(" | ")}, not "${tip(links)}"`);
-      });
-      const b = await button();
-      if (b.badge === "!") throw new Error(`${page}: the badge is "!" after a batch that went`);
-      if ((await here()) !== mine) throw new Error(`${page}: this computer's MDM got some too`);
-      await keptNothing(t.dl);
-      return `${all.length} asked, "${said}"`;
-    };
-    try {
-      const paired = await pairRemote(popup, r);
-      const done = [];
-      // Seven files and a page, which isn't a type MDM takes.
-      const a = `${LAB}/page?files=7&link=${encodeURIComponent("/gen/1K/notes.html")}&title=links-a`;
-      done.push(`7 files and a page: ${await batch(a, (l) => l.files, (l) => `Links sent: 7, ${l.all - 7} left out`)}`);
-      // Past the cap: the first 100 of 105.
-      const b = `${LAB}/page?files=105&pathlen=48&title=links-b`;
-      done.push(`105 files: ${await batch(b, (l) => l.files.slice(0, 100), (l) => `Links sent: 100, ${l.all - 100} left out`)}`);
-      // The selection's two (Chromium): from the first line's start to the second line's end, inside
-      // it (a range that ends where the third line starts touches it, and touching counts).
-      if (t.kind === "chromium") {
-        const c = `${LAB}/page?files=6&pathlen=56&title=links-c`;
-        done.push(`2 of 6 selected: ${await batch(c, (l) => l.files.slice(0, 2), () => "Links sent: 2", true)}`);
-      }
-      // The other MDM stopped: the batch ends at its first link, said in red, until this
-      // computer is chosen again.
-      if (remote && remote.proc) {
-        await stopRemote();
-        remote = null;
-        const d = `${LAB}/page?files=40&pathlen=64&title=links-d`;
-        await s.navigate(d);
-        const started = Date.now();
-        await linksMenu(t, d);
-        const down = await until("Server not reached", 30000, async () => {
-          const x = await button();
-          return x.badge === "!" && x.title === "Server not reached" && x.remoteWhy === "unreachable" ? x : null;
-        }).catch(async (e) => {
-          throw new Error(`${e.message} (the button: ${JSON.stringify(await button())})`);
-        });
-        const ms = Date.now() - started;
-        if (ms > 20000) throw new Error(`"Server not reached" after ${ms} ms: the batch tried more than its first link`);
-        await popup.evaluate(`(document.getElementById("to-here").click(), true)`);
-        const back = await until("this computer chosen, the red ! gone", 10000, async () => {
-          const x = await button();
-          return x.badge !== "!" && x.title !== "Server not reached" && !x.remoteWhy ? x : null;
-        }).catch(async (e) => {
-          throw new Error(`${e.message} (the button: ${JSON.stringify(await button())})`);
-        });
-        done.push(`the other MDM stopped: "${down.title}", badge "!" in ${ms} ms; this computer chosen again: "${back.title}", badge "${back.badge}"`);
-      }
-      return `paired (${paired}); ${done.join("; ")}`;
-    } finally {
-      await popup.evaluate(`(document.getElementById("to-here").click(), true)`).catch(() => {});
-      await sleep(500);
-      await popup.close();
-    }
-  },
 };
 
 // Known product bugs: a case listed here still runs, and its failure is reported as BUG (with
@@ -6722,7 +6443,6 @@ async function run() {
       if (session) session.close();
       else if (openProfile) killProfile(openProfile);
       await stopApp().catch(() => {});
-      await stopRemote().catch(() => {});
       for (const pid of ourPids()) killPid(pid);
       killTree(server);
       const lines = [];
@@ -6818,7 +6538,7 @@ async function run() {
           if (only.length && !only.includes(label)) continue;
           const at = Date.now();
           try {
-            if (snap && label !== "remote") throw new Skip("a Snap browser starts the host without the test's environment");
+            if (snap) throw new Skip("a Snap browser starts the host without the test's environment");
             await startApp();
             await clearLog();
             const detail = await fn(t);

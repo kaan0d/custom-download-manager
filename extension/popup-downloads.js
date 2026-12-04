@@ -1,7 +1,7 @@
 // The popup's Downloads tab (#1496): MDM's newest downloads, live while the popup is open, each
 // with the system's icon for its file type, what it is doing, and what can be done with it.
-// background.js gets the list (this computer's MDM through its helper, or another MDM's remote
-// control) and does what the buttons ask; popup-ui.js has the shared pieces.
+// background.js gets the list (this computer's MDM through its helper) and does what the buttons
+// ask; popup-ui.js has the shared pieces.
 "use strict";
 
 const Downloads = (() => {
@@ -19,7 +19,6 @@ const Downloads = (() => {
     search: "",
     answered: false,
     list: null,
-    remote: null,
     appState: null,
     why: null,
     share: false,
@@ -59,10 +58,9 @@ const Downloads = (() => {
     // MDM busy a moment (it answers within 3 s, or says so): the list as it was stays.
     if (!m.ok && m.appState === "busy" && s.list) return;
     s.answered = true;
-    s.remote = m.remote || null;
     if (m.ok && m.list) {
       s.list = m.list;
-      s.share = Boolean(m.list.share) && !s.remote;
+      s.share = Boolean(m.list.share);
       s.appState = s.why = null;
     } else {
       s.list = null;
@@ -86,16 +84,10 @@ const Downloads = (() => {
     pill.hidden = !running;
     pill.textContent = running ? String(running) : "";
     pill.title = running ? tx("popup_dl_running_count", running) : "";
-    // Another MDM's downloads: what needs the file here isn't offered, and the bar says why.
-    const host = s.remote ? hostOf(s.remote) : "";
-    $("dl-remote").hidden = !s.remote;
-    $("dl-remote-text").textContent = s.remote ? tx("popup_dl_remote", host) : "";
-    // The search and the filters while there is a list to search; Clear finished for this
-    // computer's; the foot's button opens MDM, or the other MDM's own page.
+    // The search and the filters while there is a list to search; Clear finished.
     document.querySelector(".dl-tools").hidden = !list;
     $("dl-clear").disabled = !list || !counts.done;
-    $("dl-clear").hidden = Boolean(s.remote) || !list;
-    $("dl-open").textContent = tx(s.remote ? "popup_dl_open_remote" : "popup_open");
+    $("dl-clear").hidden = !list;
     const downloads = list ? list.downloads || [] : [];
     drawRows(downloads);
     drawEmpty(list, downloads);
@@ -105,14 +97,6 @@ const Downloads = (() => {
     more.textContent = more.hidden ? "" : tx("popup_dl_more", downloads.length, total);
   }
 
-  function hostOf(url) {
-    try {
-      return new URL(url).host;
-    } catch {
-      return String(url);
-    }
-  }
-
   // Why the list is empty, and what to do: not answered yet, MDM not running, too old, not
   // reached, nothing yet, nothing that matches.
   function drawEmpty(list, downloads) {
@@ -120,7 +104,6 @@ const Downloads = (() => {
     const button = $("dl-empty-act");
     let look = null;
     if (!s.answered) look = { ico: "download", title: "popup_dl_loading", text: "", busy: true };
-    else if (s.remote && !list) look = { ico: "server", title: "popup_list_remote_unreachable", text: "popup_list_remote_unreachable_text", sub: [hostOf(s.remote)] };
     else if (s.appState === "off") look = { ico: "download", title: "popup_list_off", text: "popup_list_off_text", act: "popup_list_start", run: startApp };
     else if (s.appState === "old") look = { ico: "alert", title: "popup_list_old", text: "popup_list_old_text" };
     else if (s.appState === "busy") look = { ico: "download", title: "popup_list_busy", text: "" };
@@ -218,8 +201,7 @@ const Downloads = (() => {
 
   function updateRow(r, d) {
     r.d = d;
-    const local = !s.remote;
-    const a = actionsOf(d, { local, share: s.share });
+    const a = actionsOf(d, { share: s.share });
     const st = statusOf(d);
     const state = stateOf(d);
     r.li.dataset.state = state;
@@ -352,7 +334,7 @@ const Downloads = (() => {
         }
         return;
       case "Delete":
-        if (r && actionsOf(r.d, { local: !s.remote, share: s.share }).del) {
+        if (r && actionsOf(r.d, { share: s.share }).del) {
           e.preventDefault();
           act(r.d, "del");
         }
@@ -365,7 +347,7 @@ const Downloads = (() => {
 
   function openMore(r) {
     const d = r.d;
-    const a = actionsOf(d, { local: !s.remote, share: s.share });
+    const a = actionsOf(d, { share: s.share });
     const item = (on, id, label, ico, extra = {}) => (on ? [{ id, label: tx(label), icon: ico, run: () => act(r.d, id), ...extra }] : []);
     const items = [
       ...item(a.open, "open", "popup_act_open", "open"),
@@ -504,10 +486,6 @@ const Downloads = (() => {
     });
     $("dl-clear").addEventListener("click", clearDone);
     $("dl-open").addEventListener("click", async () => {
-      if (s.remote) {
-        popupExt.tabs.create({ url: s.remote });
-        return;
-      }
       await popupExt.runtime.sendMessage({ type: "open-app" }).catch(() => null);
       closeSoon();
     });

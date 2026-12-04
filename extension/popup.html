@@ -48,7 +48,6 @@
           <button type="button" class="chip" role="radio" aria-checked="false" tabindex="-1" data-filter="failed"><span data-i18n="popup_dl_failed_filter"></span><span class="n"></span></button>
         </div>
       </div>
-      <p id="dl-remote" class="note-bar" hidden><span data-icon="server"></span><span id="dl-remote-text"></span></p>
       <div class="dl-scroll" id="dl-scroll">
         <ul id="dl-list" class="dl-list" data-i18n-label="popup_tab_downloads"></ul>
         <div id="dl-empty" class="empty" hidden>
@@ -129,22 +128,6 @@
             <button id="video-reset" type="button" class="btn" data-i18n="popup_video_reset"></button>
           </div>
         </div>
-        <section id="send" class="card send" aria-labelledby="send-title">
-          <h2 id="send-title" data-i18n="popup_send_to"></h2>
-          <label class="choice"><input type="radio" name="to" id="to-here"> <span data-i18n="popup_send_here"></span></label>
-          <div id="remotes-list"></div>
-          <label class="choice"><input type="radio" name="to" id="to-remote"> <span data-i18n="popup_send_remote"></span></label>
-          <div id="remote-form" class="remote-form" hidden>
-            <input id="remote-url" class="field" type="url" dir="ltr" placeholder="https://192.168.1.10:8463/" aria-labelledby="to-remote">
-            <input id="remote-code" class="field" inputmode="numeric" maxlength="9" dir="ltr" data-i18n-placeholder="popup_remote_code" data-i18n-label="popup_remote_code">
-            <div class="actions">
-              <button id="remote-open" type="button" class="btn" data-i18n="popup_remote_open"></button>
-              <button id="remote-pair" type="button" class="btn accent" data-i18n="popup_remote_pair"></button>
-            </div>
-            <p class="note" data-i18n="popup_remote_help"></p>
-            <p id="remote-said" class="note bad" role="status" hidden></p>
-          </div>
-        </section>
         <div class="actions">
           <button id="options" type="button" class="btn" data-i18n="popup_options"></button>
           <button id="open" type="button" class="btn accent" data-i18n="popup_open"></button>

@@ -204,14 +204,6 @@ button, input { font: inherit; color: inherit; }
 #declined-why { color: var(--text-2); }
 
 /* Settings: where downloads go (#157). */
-.choice { display: flex; align-items: center; gap: 8px; min-height: 30px; cursor: pointer; }
-.choice input { margin: 0; accent-color: var(--accent); width: 16px; height: 16px; flex: none; }
-.send { padding-bottom: 8px; }
-.remote-item { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-.remote-item .choice { min-width: 0; flex: 1; }
-.remote-item .choice span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.remote-form { display: flex; flex-direction: column; gap: 6px; padding: 4px 0 0 24px; }
-[dir="rtl"] .remote-form { padding: 4px 24px 0 0; }
 .field {
   width: 100%; min-height: 30px; padding: 4px 8px;
   background: var(--field); border: 1px solid var(--control); border-bottom-color: var(--control-under); border-radius: var(--r);

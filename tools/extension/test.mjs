@@ -1269,7 +1269,7 @@ const ok = (what) => {
 // The button's qualities: an app whose rules say it looks videos up (`videoLookup`, kept with the
 // status) gets the click as a lookup, never with `video` or a top-level `url` (an older host
 // refuses such a message and does nothing), with the cookies of what yt-dlp is given; its answer
-// goes back to the page as `lookup`. Without that (an older app, another MDM chosen, an answer
+// goes back to the page as `lookup`. Without that (an older app, an answer
 // that isn't a lookup's) the page gets {fallback: true}: the click as it always was.
 {
   const ask = (listeners, m, sender) => new Promise((r) => listeners.message(m, sender, (x) => r(JSON.parse(JSON.stringify(x)))));
@@ -1307,19 +1307,6 @@ const ok = (what) => {
     assert.ok(!store.status.videoLookup, "an older app's rules");
     assert.deepEqual(await ask(listeners, { type: "video-lookup", src: "https://cdn.test/v/clip.mp4" }, sender), { fallback: true });
     assert.deepEqual(lookups(calls), []);
-  }
-  // Another MDM chosen: none of the three goes to the host, nor to the other MDM.
-  {
-    const { api, calls, listeners, store } = fakeApi({ firefox: false, rules: { videoLookup: true }, lookup: () => ({ ok: true, lookup: { state: "pending", token: "t1" } }) });
-    load(api, false);
-    await settle();
-    store.remote = { url: "https://server.test:8463/", token: "k" };
-    fetched.length = 0;
-    for (const m of [{ type: "video-lookup", src: "https://cdn.test/v/clip.mp4" }, { type: "video-poll", token: "t1" }, { type: "video-pick", token: "t1", choice: 0 }]) {
-      assert.deepEqual(await ask(listeners, m, sender), { fallback: true }, m.type);
-    }
-    assert.deepEqual(lookups(calls), []);
-    assert.deepEqual(fetched, [], "nothing to the other MDM");
   }
   // The ability kept from before, an older host or app now (MDM went back a version): its answer
   // has no `lookup`. Not kept as able, its rules asked again, the click as it was; the next click
@@ -3733,7 +3720,7 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
   assert.deepEqual([f.result, f.asked.length], [null, 1]);
   // The background's other answers.
   assert.deepEqual((await follow(pending, [{ late: true }])).result, { state: "late" });
-  assert.deepEqual((await follow(pending, [{ fallback: true }])).result, { state: "use-window", token: "t1" }, "another MDM chosen meanwhile");
+  assert.deepEqual((await follow(pending, [{ fallback: true }])).result, { state: "use-window", token: "t1" }, "the window after all");
   assert.deepEqual((await follow(pending, [{ ok: false }])).result, { state: "gone" });
   assert.equal((await follow(pending, [{ ok: false, gone: true }])).result, null, "the extension gone");
   f = await follow({ state: "pending" }, []);
@@ -5228,228 +5215,7 @@ ok("#1345 Chromium: Telegram Web's service-worker downloads stay in the browser"
   ok("#603 Chromium: an un-tokenized Colab host remains capturable");
 }
 
-// Another MDM (#157): the file types caught for it are the app's defaults, and every message
-// the pairing can end with is there.
-{
-  const capture = readText("../../crates/ipc/src/capture.rs");
-  const app = /pub const DEFAULT_AUTO_TYPES: &str = "([^"]+)"/.exec(capture)[1];
-  const ours = /const DEFAULT_TYPES =\s*"([^"]+)"/.exec(code)[1];
-  assert.equal(ours, app, "DEFAULT_TYPES is the app's DEFAULT_AUTO_TYPES");
-  const english = JSON.parse(readText("../../extension/_locales/en/messages.json"));
-  for (const why of ["address", "unreachable", "wrong_code", "no_code", "too_soon", "failed", "device_name"]) {
-    assert.ok(english[`remote_${why}`], `remote_${why}`);
-  }
-  assert.ok(english.status_remote, "status_remote");
-  ok("another MDM: the app's file types, every pairing message");
-}
-// Another MDM (#157): multiple servers, migration from a single remote, switching, forget, and 401 pruning.
-{
-  const { api, listeners, store } = fakeApi({ firefox: false });
-  load(api, false);
-  const send = (m) => new Promise((r) => listeners.message(m, { id: "ours" }, (v) => r(JSON.parse(JSON.stringify(v)))));
-
-  // 1. Migration: upgrading from a single legacy `remote` in storage.
-  store.remote = { url: "https://server-a.test:8463/", token: "token-a" };
-  delete store.remotes;
-  const state1 = await send({ type: "state" });
-  assert.equal(state1.remote, "https://server-a.test:8463/");
-  assert.deepEqual(state1.remotes, ["https://server-a.test:8463/"]);
-  assert.deepEqual(store.remotes, [{ url: "https://server-a.test:8463/", token: "token-a" }], "migrated list saved on read");
-
-  // Switching to "This computer" (remote-off) sets active remote to null, but leaves the server in remotes.
-  assert.deepEqual(await send({ type: "remote-off" }), { ok: true });
-  assert.equal(store.remote, null);
-  assert.deepEqual(store.remotes, [{ url: "https://server-a.test:8463/", token: "token-a" }]);
-  const state2 = await send({ type: "state" });
-  assert.equal(state2.remote, null);
-  assert.deepEqual(state2.remotes, ["https://server-a.test:8463/"]);
-
-  // 2. Pair a second server: both are remembered, and the new one becomes active.
-  served["https://server-b.test:8463/api/pair"] = { status: 200, body: JSON.stringify({ token: "token-b" }) };
-  const paired = await send({ type: "remote-pair", url: "https://server-b.test:8463/", code: "12345678" });
-  assert.deepEqual(paired, { ok: true });
-  assert.equal(store.remote.url, "https://server-b.test:8463/");
-  assert.deepEqual(store.remotes.map((r) => r.url), ["https://server-a.test:8463/", "https://server-b.test:8463/"]);
-
-  // 3. remote-select: switch back to server A.
-  assert.deepEqual(await send({ type: "remote-select", url: "https://server-a.test:8463/" }), { ok: true });
-  assert.equal(store.remote.url, "https://server-a.test:8463/");
-  // An address not in the list is refused.
-  assert.deepEqual(await send({ type: "remote-select", url: "https://unknown.test:8463/" }), { ok: false, why: "not-found" });
-  assert.equal(store.remote.url, "https://server-a.test:8463/");
-
-  // 4. remote-forget: the token goes only to its own server.
-  served["https://server-a.test:8463/api/forget"] = { status: 200, body: JSON.stringify({ ok: true }) };
-  served["https://server-b.test:8463/api/forget"] = { status: 200, body: JSON.stringify({ ok: true }) };
-  const beforeFetches = fetched.length;
-  assert.deepEqual(await send({ type: "remote-forget", url: "https://server-a.test:8463/" }), { ok: true });
-  assert.equal(store.remote, null, "active server A cleared on forget");
-  assert.deepEqual(store.remotes.map((r) => r.url), ["https://server-b.test:8463/"]);
-  const forgetCalls = fetched.slice(beforeFetches).filter(([u]) => u.includes("api/forget"));
-  assert.equal(forgetCalls.length, 1);
-  assert.ok(forgetCalls[0][0].startsWith("https://server-a.test:8463/"), "token went only to server A");
-  assert.equal(served["https://server-a.test:8463/api/forget"].calls?.[0]?.headers?.Authorization, "Bearer token-a");
-  assert.equal(served["https://server-b.test:8463/api/forget"].calls, undefined, "server B never received forget");
-
-  // 5. 401 pruning: a 401 from server B removes B and resets active B to null.
-  store.remotes = [
-    { url: "https://server-a.test:8463/", token: "token-a" },
-    { url: "https://server-b.test:8463/", token: "token-b" },
-  ];
-  store.remote = { url: "https://server-b.test:8463/", token: "token-b" };
-  served["https://server-b.test:8463/api/add"] = { status: 401, body: JSON.stringify({ error: "unauthorized" }) };
-  listeners.determining({ id: 81, url: "https://dl.test/file.zip", filename: "file.zip" }, () => {});
-  await settle();
-  assert.deepEqual(store.remotes.map((r) => r.url), ["https://server-a.test:8463/"], "server B pruned on 401");
-  assert.equal(store.remote, null, "active server B reset on 401");
-
-  // 6. Race: a late 401 from server A while user already switched to B prunes A but keeps active B.
-  store.remotes = [
-    { url: "https://server-a.test:8463/", token: "token-a" },
-    { url: "https://server-b.test:8463/", token: "token-b" },
-  ];
-  store.remote = { url: "https://server-a.test:8463/", token: "token-a" };
-  let serverACalled;
-  const serverACalledPromise = new Promise((resolve) => { serverACalled = resolve; });
-  let finishLate401;
-  served["https://server-a.test:8463/api/add"] = () => new Promise((resolve) => {
-    serverACalled();
-    finishLate401 = () => resolve({ status: 401, body: JSON.stringify({ error: "unauthorized" }) });
-  });
-  listeners.determining({ id: 82, url: "https://dl.test/file2.zip", filename: "file2.zip" }, () => {});
-  await serverACalledPromise;
-  assert.deepEqual(await send({ type: "remote-select", url: "https://server-b.test:8463/" }), { ok: true });
-  assert.equal(store.remote?.url, "https://server-b.test:8463/");
-  finishLate401();
-  await settle();
-  assert.deepEqual(store.remotes.map((r) => r.url), ["https://server-b.test:8463/"], "server A pruned on late 401");
-  assert.equal(store.remote?.url, "https://server-b.test:8463/", "active server B kept after late 401 from A");
-
-  // 7. Token mismatch: a late 401 with old token does not prune re-paired server A.
-  store.remotes = [{ url: "https://server-a.test:8463/", token: "token-a-old" }];
-  store.remote = { url: "https://server-a.test:8463/", token: "token-a-old" };
-  let oldCalled;
-  const oldCalledPromise = new Promise((resolve) => { oldCalled = resolve; });
-  let finishOld401;
-  served["https://server-a.test:8463/api/add"] = () => new Promise((resolve) => {
-    oldCalled();
-    finishOld401 = () => resolve({ status: 401, body: JSON.stringify({ error: "unauthorized" }) });
-  });
-  listeners.determining({ id: 83, url: "https://dl.test/file3.zip", filename: "file3.zip" }, () => {});
-  await oldCalledPromise;
-  store.remotes = [{ url: "https://server-a.test:8463/", token: "token-a-new" }];
-  store.remote = { url: "https://server-a.test:8463/", token: "token-a-new" };
-  finishOld401();
-  await settle();
-  assert.deepEqual(store.remotes, [{ url: "https://server-a.test:8463/", token: "token-a-new" }], "re-paired server A kept");
-  assert.deepEqual(store.remote, { url: "https://server-a.test:8463/", token: "token-a-new" });
-
-  ok("another MDM: multiple servers, migration, switching, forget, and 401 pruning");
-}
-// Another MDM chosen (#157): only a download becomes one there (its api/add), each once; every
-// other message is this computer's MDM's or nobody's, and no remote call. The video button's
-// "may it show here" went to api/add too: pointing at videos added the page to the other MDM's
-// list every few seconds. With and without an MDM on this computer to ask.
-for (const here of [true, false]) {
-  const clock = { t: Date.now() };
-  class FakeDate extends Date {
-    static now() {
-      return clock.t;
-    }
-  }
-  const film = "https://tube.test/watch?v=1";
-  const tab = { id: 5, index: 2, url: film, title: "A film - Tube", incognito: false };
-  const { api, calls, listeners, store } = fakeApi({ firefox: false, host: here, tabs: { 5: tab } });
-  load(api, false, { Date: FakeDate });
-  await settle();
-  const R = "https://server.test:8463/";
-  store.remotes = [{ url: R, token: "k" }];
-  store.remote = { url: R, token: "k" };
-  served = {
-    [`${R}api/add`]: { status: 200, body: JSON.stringify({ ok: true }) },
-    [`${R}api/act`]: { status: 200, body: JSON.stringify({ done: [4] }) },
-  };
-  // What reached the other MDM since `from`: [path, what was sent].
-  const remoteCalls = (from) =>
-    fetched.slice(from).filter(([u]) => u.startsWith(R)).map(([u]) => {
-      const path = u.slice(R.length);
-      const opts = ((served[u] && served[u].calls) || []).shift();
-      const body = opts ? JSON.parse(opts.body) : null;
-      return [path, path === "api/add" ? body.url : body];
-    });
-  const page = { id: "ours", frameId: 0, url: film, tab };
-  const popup = { id: "ours", url: "chrome-extension://ours/popup.html" };
-  const send = (m, sender) => new Promise((r) => listeners.message(m, sender, (v) => r(JSON.parse(JSON.stringify(v ?? null)))));
-  const table = [
-    // The video button: its question, its menu's look-ups, its other buttons; none a download.
-    ["panel", () => send({ type: "panel" }, page), []],
-    ["video-lookup", () => send({ type: "video-lookup", src: "https://cdn.test/v/clip.mp4", url: film }, page), []],
-    ["video-poll", () => send({ type: "video-poll", token: "t1" }, page), []],
-    ["video-pick", () => send({ type: "video-pick", token: "t1", choice: 0 }, page), []],
-    ["video-played", () => send({ type: "video-played", played: { duration: 60 } }, page), []],
-    ["show-download", () => send({ type: "show-download", address: "https://cdn.test/v/clip.mp4" }, page), []],
-    ["show-site", () => send({ type: "show-site" }, page), []],
-    ["options", () => send({ type: "options" }, page), []],
-    ["get-mdm", () => send({ type: "get-mdm" }, page), []],
-    ["open-post", () => send({ type: "open-post", url: "https://tube.test/p/1" }, page), []],
-    ["rules", () => send({ type: "rules" }, page), []],
-    ["bypass", () => send({ type: "bypass", url: "https://x.test/a.zip" }, page), []],
-    ["drive-frame-pointer", () => send({ type: "drive-frame-pointer" }, page), []],
-    // The popup's: its state, its switches, its media list; a download's button goes to the
-    // other MDM's own api/act.
-    ["state", () => send({ type: "state" }, popup), []],
-    ["pause", () => send({ type: "pause", paused: false }, popup), []],
-    ["exclude-site", () => send({ type: "exclude-site", host: "tube.test" }, popup), []],
-    ["include-site", () => send({ type: "include-site", host: "tube.test" }, popup), []],
-    ["site-excluded", () => send({ type: "site-excluded", host: "tube.test" }, popup), []],
-    ["open-app", () => send({ type: "open-app" }, popup), []],
-    ["open-options", () => send({ type: "open-options" }, popup), []],
-    ["media", () => send({ type: "media", tab: 5 }, popup), []],
-    ["download-act", () => send({ type: "download-act", act: "pause", id: 4 }, popup), [["api/act", { action: "pause", ids: [4] }]]],
-    // Downloads: the button's click (Download video), the browser's own download, the right-click
-    // menu's link, its player and a stream's manifest. Each one api/add, of its address.
-    ["video", () => send({ type: "video", src: "https://cdn.test/v/clip.mp4", url: film, title: "A film" }, page), [["api/add", film]]],
-    ["download", () => (listeners.determining({ id: 91, url: "https://dl.test/f.zip", filename: "f.zip" }, () => {}), settle()), [["api/add", "https://dl.test/f.zip"]]],
-    ["menu link", () => listeners.menu({ menuItemId: "mdm-link", linkUrl: "https://dl.test/g.zip", pageUrl: film }, tab), [["api/add", "https://dl.test/g.zip"]]],
-    ["menu all links", () => listeners.menu({ menuItemId: "mdm-all", pageUrl: film }, tab), [["api/add", "https://x/1.zip"], ["api/add", "https://x/2.zip"]]],
-    ["menu selected links", () => listeners.menu({ menuItemId: "mdm-selected", pageUrl: film }, tab), [["api/add", "https://x/1.zip"], ["api/add", "https://x/2.zip"]]],
-    ["menu player", () => listeners.menu({ menuItemId: "mdm-link", mediaType: "video", srcUrl: "blob:https://tube.test/1", frameId: 0, pageUrl: film }, tab), [["api/add", film]]],
-    ["menu stream", () => listeners.menu({ menuItemId: "mdm-link", linkUrl: "https://cdn.test/s/a.m3u8", pageUrl: film }, tab), [["api/add", film]]],
-  ];
-  for (const [kind, act, want] of table) {
-    const from = fetched.length;
-    await act();
-    await settle();
-    assert.deepEqual(remoteCalls(from), want, `${kind}, ${here ? "an MDM here too" : "no MDM here"}`);
-  }
-  // Regression: pointing at videos for a while (the page asks again every few seconds, each
-  // answer kept PANEL_KEEP_MS) never adds anything to the other MDM; the button shows, as this
-  // computer's Options say, or as they are at first when there's no MDM here to ask.
-  clock.t += 6000;
-  const from = fetched.length;
-  const asked = natives(calls).filter((m) => m.panel).length;
-  for (let i = 0; i < 5; i++) {
-    assert.deepEqual(await send({ type: "panel" }, page), { on: true, compact: false });
-    clock.t += 6000;
-  }
-  assert.deepEqual(remoteCalls(from), [], "the panel question never reaches the other MDM");
-  assert.equal(natives(calls).filter((m) => m.panel).length - asked, here ? 5 : 0, "asked of this computer's MDM, when there is one");
-  // A site this computer's Options keep the button off: off with another MDM chosen too.
-  if (here) {
-    const off = fakeApi({ firefox: false, panelOn: false });
-    load(off.api, false);
-    await settle();
-    Object.assign(off.store, { remotes: [{ url: R, token: "k" }], remote: { url: R, token: "k" } });
-    assert.deepEqual(await new Promise((r) => off.listeners.message({ type: "panel" }, page, (v) => r(JSON.parse(JSON.stringify(v))))), { on: false, compact: false });
-  }
-  // Only the kinds a download is may become one there, and nothing else calls the remote's
-  // api/add.
-  assert.ok(/const REMOTE_ADD = new Set\(\["file", "video", "links"\]\);/.test(code), "the whitelist");
-  assert.equal((code.match(/"api\/add"/g) || []).length, 1, "api/add sent from one place");
-  assert.equal((code.match(/remoteSend\(/g) || []).length, 2, "remoteSend called from `download` only");
-  ok(`another MDM: only downloads reach its api/add, the button's question never (${here ? "an MDM here too" : "no MDM here"})`);
-}
-// Back to this computer: the same downloads and questions as before, all to its MDM.
+// This computer: the button's question, Download video and a download, all to its MDM.
 {
   const film = "https://tube.test/watch?v=1";
   const tab = { id: 5, index: 2, url: film, title: "A film - Tube", incognito: false };
@@ -5472,149 +5238,6 @@ for (const here of [true, false]) {
   );
   assert.deepEqual(fetched.slice(from).filter(([u]) => /\/api\//.test(u)), [], "nothing to any remote control");
   ok("this computer: the button's question, Download video and a download go to its MDM");
-}
-// Another MDM: remote links capped, filtered, notice reported, early stop on unreachable, 401 unpair, and file without url.
-{
-  const film = "https://tube.test/watch?v=1";
-  const tab = { id: 5, index: 2, url: film, title: "A film - Tube", incognito: false };
-  const R = "https://server-test.test:8463/";
-
-  // 1. List over the cap: 105 capturable files + 5 non-matching links = 110 total.
-  // Exactly 100 links sent, 10 left out, and the notice reports the cut.
-  {
-    const manyLinks = [];
-    for (let i = 0; i < 105; i++) manyLinks.push(`https://x/file${i}.zip`);
-    manyLinks.push("https://x/page.html", "https://x/about", "https://x/contact", "https://x/home.php", "https://x/index");
-    const { api, calls, listeners, store } = fakeApi({ firefox: false, pageLinks: manyLinks, tabs: { 5: tab } });
-    load(api, false);
-    await settle();
-    store.remotes = [{ url: R, token: "token-test" }];
-    store.remote = { url: R, token: "token-test" };
-    served[`${R}api/add`] = { status: 200, body: JSON.stringify({ ok: true }) };
-    const from = fetched.length;
-    await listeners.menu({ menuItemId: "mdm-all", pageUrl: film }, tab);
-    await settle();
-    const adds = fetched.slice(from).filter(([u]) => u.includes("api/add"));
-    assert.equal(adds.length, 100, "capped at 100 remote links");
-    assert.equal(store.status.notice, "Links sent: 100, 10 left out");
-    assert.ok(calls.some((c) => c[0] === "badge" && c[1] === ""), "badge count left out on remote send");
-    assert.ok(calls.some((c) => c[0] === "title" && c[1] === "Links sent: 100, 10 left out"), "title shows notice");
-    // Nice to have: cookies not read for remote MDM
-    assert.equal(calls.filter((c) => c[0] === "cookies").length, 0, "cookies omitted for remote links");
-  }
-
-  // 2. Server that refuses some links: partial result.
-  {
-    const fourLinks = ["https://x/a.zip", "https://x/b.zip", "https://x/c.zip", "https://x/d.zip"];
-    const { api, calls, listeners, store } = fakeApi({ firefox: false, pageLinks: fourLinks, tabs: { 5: tab } });
-    load(api, false);
-    await settle();
-    store.remotes = [{ url: R, token: "token-test" }];
-    store.remote = { url: R, token: "token-test" };
-    served[`${R}api/add`] = (opts) => {
-      const b = JSON.parse(opts.body);
-      if (b.url.endsWith("b.zip") || b.url.endsWith("d.zip")) {
-        return { status: 400, body: JSON.stringify({ error: "duplicate" }) };
-      }
-      return { status: 200, body: JSON.stringify({ ok: true }) };
-    };
-    await listeners.menu({ menuItemId: "mdm-all", pageUrl: film }, tab);
-    await settle();
-    assert.equal(store.status.notice, "Links sent: 2, refused: 2");
-    assert.ok(calls.some((c) => c[0] === "badge" && c[1] === ""), "badge count left out on partial send");
-    assert.ok(calls.some((c) => c[0] === "title" && c[1] === "Links sent: 2, refused: 2"), "title shows notice");
-  }
-
-  // 3. Unreachable server (status 0): stops on the very first link and reports unreachable.
-  {
-    const tenLinks = [];
-    for (let i = 0; i < 10; i++) tenLinks.push(`https://x/item${i}.zip`);
-    const { api, calls, listeners, store } = fakeApi({ firefox: false, pageLinks: tenLinks, tabs: { 5: tab } });
-    const ctx = load(api, false);
-    await settle();
-    store.remotes = [{ url: R, token: "token-test" }];
-    store.remote = { url: R, token: "token-test" };
-    served[`${R}api/add`] = () => { throw new TypeError("Failed to fetch"); };
-    const from = fetched.length;
-    await listeners.menu({ menuItemId: "mdm-all", pageUrl: film }, tab);
-    await settle();
-    const adds = fetched.slice(from).filter(([u]) => u.includes("api/add"));
-    assert.equal(adds.length, 1, "stops immediately on first status 0");
-    assert.equal(store.status.remoteWhy, "unreachable");
-    assert.equal(store.status.notice, "Server not reached");
-    assert.ok(calls.some((c) => c[0] === "badge" && c[1] === "!"), "badge shows !");
-
-    // A later send that works (single or batch) clears "unreachable" and the "!" badge
-    served[`${R}api/add`] = { status: 200, body: JSON.stringify({ ok: true }) };
-    await listeners.menu({ menuItemId: "mdm-all", pageUrl: film }, tab);
-    await settle();
-    assert.equal(store.status.remoteWhy, null, "unreachable cleared by later successful send");
-    assert.ok(calls.some((c) => c[0] === "badge" && c[1] === ""), "badge ! cleared");
-
-    // Expired notice (after 10s) dropped by showStatus
-    await ctx.noteLinksNotice({ sent: 5, refused: 0, leftOut: 0 });
-    const s = await ctx.readStatus();
-    s.at = Date.now() - 11000;
-    store.status.at = Date.now() - 11000;
-    await ctx.showStatus();
-    await settle();
-    assert.equal(store.status.notice, "", "notice dropped after 10s");
-  }
-
-  // 4. 401 unpair halfway through list: stops loop and unpairs.
-  {
-    const fiveLinks = ["https://x/1.zip", "https://x/2.zip", "https://x/3.zip", "https://x/4.zip", "https://x/5.zip"];
-    const { api, listeners, store } = fakeApi({ firefox: false, pageLinks: fiveLinks, tabs: { 5: tab } });
-    load(api, false);
-    await settle();
-    store.remotes = [{ url: R, token: "token-test" }];
-    store.remote = { url: R, token: "token-test" };
-    let callsCount = 0;
-    served[`${R}api/add`] = () => {
-      callsCount++;
-      if (callsCount === 1) return { status: 200, body: JSON.stringify({ ok: true }) };
-      return { status: 401, body: JSON.stringify({ error: "unauthorized" }) };
-    };
-    await listeners.menu({ menuItemId: "mdm-all", pageUrl: film }, tab);
-    await settle();
-    assert.equal(callsCount, 2, "stops on 401 at second link");
-    assert.equal(store.remote, null, "active server cleared on 401");
-  }
-
-  // 5. File message without a url with a server chosen goes to this computer's MDM.
-  {
-    const { api, calls, store } = fakeApi({ firefox: false, tabs: { 5: tab } });
-    const ctx = load(api, false);
-    await settle();
-    store.remotes = [{ url: R, token: "token-test" }];
-    store.remote = { url: R, token: "token-test" };
-    const from = fetched.length;
-    await ctx.download("file", { file: true });
-    await settle();
-    assert.equal(fetched.slice(from).filter(([u]) => u.includes("api/add")).length, 0, "nothing to remote");
-    const nativeFiles = natives(calls).filter((m) => m.file);
-    assert.equal(nativeFiles.length, 1, "sent to this computer's MDM");
-
-    // Notice dropped at next download, singular for 1 link
-    await ctx.noteLinksNotice({ sent: 1, refused: 0, leftOut: 0 });
-    assert.equal(store.status.notice, "Links sent: 1", "holds for 1 link");
-    await ctx.noteLinksNotice({ sent: 10, refused: 0, leftOut: 0 });
-    assert.equal(store.status.notice, "Links sent: 10");
-    await ctx.download("file", { file: true });
-    await settle();
-    assert.equal(store.status.notice, "", "notice dropped at next download");
-
-    // Switching back to This computer clears remote unreachable and does not leak
-    await ctx.noteLinksNotice({ sent: 0, refused: 0, leftOut: 0, why: "unreachable" });
-    assert.equal(store.status.remoteWhy, "unreachable");
-    await ctx.remoteOff();
-    await settle();
-    assert.equal(store.status.remoteWhy, null, "remoteWhy cleared on remoteOff");
-    assert.equal(store.status.why, null, "this computer why untouched");
-  }
-
-  delete served[`${R}api/add`];
-  ok("another MDM: remote links capped, filtered, notice reported, early stop on unreachable, 401 unpair, and file without url");
 }
 // Safari has no downloads API: the extension still starts, and a link page.js holds (a file type
 // Options lists) is offered to the app as a browser's download is; the app taking it is told to
@@ -6241,7 +5864,7 @@ const MP4 = (() => {
     bar: 0.25,
     busy: false,
   });
-  // No size: how much came, a bar that can't measure; another MDM's row without `left`: from its speed.
+  // No size: how much came, a bar that can't measure; a row without `left`: from its speed.
   assert.deepEqual(st({ status: "Downloading", downloaded: 5 * MB, speed: MB }), { text: "5 MB · 1 MB/s", tone: "", bar: null, busy: true });
   assert.equal(st({ status: "Downloading", size: 10 * MB, downloaded: 4 * MB, speed: MB }).text, "4 MB of 10 MB · 1 MB/s · 0:06 left");
   assert.equal(st({ status: "Downloading", downloaded: 0, speed: 0 }).text, "Starting...");
@@ -6254,15 +5877,14 @@ const MP4 = (() => {
   assert.deepEqual(st({ status: "Complete", size: 1, exists: false }), { text: "File deleted or moved", tone: "muted" });
   assert.deepEqual(st({ status: "Error", error: "the server refused the connection" }), { text: "Failed: the server refused the connection", tone: "bad" });
   assert.deepEqual(st({ status: "Error" }), { text: "Failed", tone: "bad" });
-  // The buttons: this computer's file, another MDM's (nothing that needs the file here), running, gone, failed.
+  // The buttons: a finished file, running, gone, failed.
   const on = (a) => Object.entries(a).filter(([, v]) => v).map(([k]) => k).sort();
   const d = { status: "Complete", exists: true, url: "https://files.example.com/a.zip", redownload: true };
-  assert.deepEqual(on(ctx.actionsOf(d, { local: true, share: true })), ["again", "copyFile", "copyLink", "del", "folder", "open", "remove", "share"]);
-  assert.deepEqual(on(ctx.actionsOf(d, { local: true, share: false })), ["again", "copyFile", "copyLink", "del", "folder", "open", "remove"], "no share sheet (Linux)");
-  assert.deepEqual(on(ctx.actionsOf(d, { local: false, share: true })), ["copyLink", "remove"], "another MDM's: nothing that needs the file here");
-  assert.deepEqual(on(ctx.actionsOf({ ...d, status: "Downloading", redownload: false }, { local: true })), ["copyLink", "folder", "pause"]);
-  assert.deepEqual(on(ctx.actionsOf({ ...d, exists: false }, { local: true, share: true })), ["again", "copyLink", "folder", "remove"]);
-  assert.deepEqual(on(ctx.actionsOf({ ...d, status: "Error", redownload: false }, { local: false })), ["copyLink", "remove", "resume"]);
+  assert.deepEqual(on(ctx.actionsOf(d, { share: true })), ["again", "copyFile", "copyLink", "del", "folder", "open", "remove", "share"]);
+  assert.deepEqual(on(ctx.actionsOf(d, { share: false })), ["again", "copyFile", "copyLink", "del", "folder", "open", "remove"], "no share sheet (Linux)");
+  assert.deepEqual(on(ctx.actionsOf({ ...d, status: "Downloading", redownload: false })), ["copyLink", "folder", "pause"]);
+  assert.deepEqual(on(ctx.actionsOf({ ...d, exists: false }, { share: true })), ["again", "copyLink", "folder", "remove"]);
+  assert.deepEqual(on(ctx.actionsOf({ ...d, status: "Error", redownload: false })), ["copyLink", "del", "folder", "remove", "resume"]);
   assert.ok(!ctx.actionsOf({ ...d, url: "javascript:alert(1)" }).copyLink, "only a web, FTP or magnet address is copied");
   // A long name keeps its start and its extension.
   const fits = (n) => (text) => Array.from(text).length <= n;
@@ -6342,45 +5964,6 @@ const MP4 = (() => {
   ok("#1613 a copy loaded by hand says it won't update itself, with its store; the store's, a policy's or a sideloaded one says nothing");
 }
 
-// Another MDM's list cut to the popup's view as the app cuts its own (mdm_ipc RecentAnswer::of,
-// its test recent_view_filters_counts_and_limits: the same downloads, the same answers).
-{
-  const { api } = fakeApi({ firefox: false });
-  const ctx = load(api, false);
-  const row = (id, file, status) => ({ id, file, url: `https://files.example.com/${file}`, status });
-  const all = [
-    row(1, "Report final.pdf", "Complete"),
-    row(2, "report draft.docx", "Error"),
-    row(3, "holiday.mp4", "Downloading"),
-    row(4, "report-2.zip", "Downloading"),
-    row(5, "notes.txt", "Stopped"),
-    row(6, "report 3.pdf", "Complete"),
-  ];
-  const view = (filter, search, limit) => JSON.parse(JSON.stringify(ctx.recentView(all, { filter, search, limit }, 9)));
-  const ids = (v) => v.downloads.map((x) => x.id);
-  const every = view("all", "", 50);
-  assert.deepEqual(ids(every), [6, 5, 4, 3, 2, 1]);
-  assert.deepEqual(every.counts, { all: 6, running: 2, done: 2, failed: 1 });
-  assert.deepEqual([every.running, every.speed], [2, 9]);
-  const reports = view("done", "REPORT", 50);
-  assert.deepEqual(ids(reports), [6, 1]);
-  assert.deepEqual(reports.counts, { all: 4, running: 1, done: 2, failed: 1 });
-  assert.equal(reports.running, 2);
-  assert.deepEqual(ids(view("all", "report files.example", 50)), [6, 4, 2, 1]);
-  assert.deepEqual(ids(view("all", "report mp4", 50)), []);
-  assert.deepEqual(ids(view("running", "", 50)), [4, 3]);
-  assert.deepEqual(ids(view("failed", "", 50)), [2]);
-  assert.deepEqual(ids(view("paused", "", 2)), [6, 5]);
-  assert.deepEqual(ids(view("all", "", 0)), []);
-  const many = Array.from({ length: 500 }, (_, i) => row(i + 1, "a.bin", "Complete"));
-  const capped = ctx.recentView(many, { filter: "all", search: "", limit: 10000 });
-  assert.deepEqual([capped.downloads.length, capped.downloads[0].id], [200, 500]);
-  // The same cases as the app's own test.
-  const rust = readText("../../crates/ipc/src/api.rs");
-  assert.ok(rust.includes('row(4, "report-2.zip", "Downloading")') && rust.includes('ask("done", "REPORT", 50)'), "the app's test has the same cases");
-  ok("#1496 another MDM's list: the same view as the app's");
-}
-
 // A popup's port (as popup-downloads.js opens it): what it is sent, and what it can do.
 function popupPort(sender = { id: "ours", url: "chrome-extension://ours/popup.html" }) {
   const posted = [];
@@ -6441,7 +6024,7 @@ const until = async (what, ms, check) => {
   p.send({ type: "ask", ask: { filter: "done", search: "a", limit: 60, px: 48 } });
   await until("the popup's list", 3000, () => p.posted.length);
   const first = p.posted[0];
-  assert.deepEqual([first.type, first.ok, first.remote, first.list.downloads[0].file, first.px], ["list", true, null, "a.zip", 48]);
+  assert.deepEqual([first.type, first.ok, first.list.downloads[0].file, first.px], ["list", true, "a.zip", 48]);
   assert.equal(first.icons.zip, "data:image/png;base64,iVBORw0KGgo=");
   const asked = recents().at(-1);
   assert.deepEqual([asked.filter, asked.search, asked.limit, asked.px], ["done", "a", 60, 48]);
@@ -6486,50 +6069,9 @@ const until = async (what, ms, check) => {
   ok("#1496 MDM not running, an older helper, a button refused: said, still connected");
 }
 
-// Another MDM (#157): its remote control's list cut to the view, no icons, nothing that needs
-// the file here; pause, resume and remove go to its API.
-{
-  const { api, listeners } = fakeApi({ firefox: false, nativePort: true });
-  await api.storage.local.set({ remote: { url: "https://srv.test:8463/", token: "tok" }, remotes: [{ url: "https://srv.test:8463/", token: "tok" }] });
-  served["https://srv.test:8463/api/list"] = {
-    body: JSON.stringify({
-      downloads: [
-        { id: 1, file: "old.iso", url: "https://files.example.com/old.iso", path: "", status: "Complete", size: 9, downloaded: 9, speed: 0 },
-        { id: 2, file: "new.zip", url: "https://files.example.com/new.zip", path: "", status: "Downloading", size: 9, downloaded: 3, speed: 3 },
-      ],
-      speed: 3,
-    }),
-  };
-  let acted = null;
-  served["https://srv.test:8463/api/act"] = (opts) => {
-    acted = JSON.parse(opts.body);
-    return { body: JSON.stringify({ done: acted.ids, skipped: [] }) };
-  };
-  load(api, false);
-  await settle();
-  const p = popupPort();
-  listeners.connect(p.port);
-  p.send({ type: "ask", ask: { filter: "all", search: "", limit: 60, px: 24 } });
-  await until("the server's list", 3000, () => p.posted.length);
-  const got = p.posted.at(-1);
-  assert.deepEqual([got.ok, got.remote, got.list.downloads.map((d) => d.id), got.list.share], [true, "https://srv.test:8463/", [2, 1], false]);
-  const listCall = fetched.filter((f) => f[0] === "https://srv.test:8463/api/list");
-  assert.ok(listCall.length && listCall.every((f) => f[1] === "omit"), "no cookies to the server");
-  assert.deepEqual(await popupAsk(listeners, { type: "download-act", act: "pause", id: 2 }), { ok: true });
-  assert.deepEqual(acted, { action: "pause", ids: [2] });
-  assert.deepEqual(await popupAsk(listeners, { type: "download-act", act: "resume", id: 2 }), { ok: true });
-  assert.deepEqual(acted, { action: "start", ids: [2] });
-  assert.deepEqual(await popupAsk(listeners, { type: "download-act", act: "open", id: 1 }), { ok: false, why: "unsupported" });
-  assert.deepEqual(await popupAsk(listeners, { type: "download-act", act: "delete", id: 1 }), { ok: false, why: "unsupported" });
-  p.close();
-  delete served["https://srv.test:8463/api/list"];
-  delete served["https://srv.test:8463/api/act"];
-  ok("#1496 another MDM's list: its view, no icons, only what its remote control does");
-}
-
 // The permissions don't grow for the list: the popup copies a link and asks the app for the rest.
 {
-  const before = { chrome: ["downloads", "contextMenus", "nativeMessaging", "cookies", "storage", "webRequest", "scripting", "declarativeNetRequestWithHostAccess", "proxy"], firefox: ["downloads", "contextMenus", "nativeMessaging", "cookies", "storage", "webRequest", "webRequestBlocking", "scripting"] };
+  const before = { chrome: ["downloads", "contextMenus", "nativeMessaging", "cookies", "storage", "webRequest", "scripting", "declarativeNetRequestWithHostAccess"], firefox: ["downloads", "contextMenus", "nativeMessaging", "cookies", "storage", "webRequest", "webRequestBlocking", "scripting"] };
   assert.deepEqual(JSON.parse(readText("../../extension/manifest.json")).permissions, before.chrome);
   assert.deepEqual(JSON.parse(readText("../../extension/manifest.firefox.json")).permissions, before.firefox);
   const pack = readText("./pack.ps1");

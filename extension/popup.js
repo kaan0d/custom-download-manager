@@ -93,7 +93,7 @@ async function currentTab() {
   return tab || null;
 }
 
-// ---- the header: connected, to which MDM -----------------------------------------------------
+// ---- the header: connected or not ---------------------------------------------------------------
 
 async function show() {
   const s = await ask({ type: "state" });
@@ -105,16 +105,6 @@ async function show() {
     box.classList.add("warn");
     text.textContent = t("popup_conn_update");
     problem = t("status_update_app");
-  } else if (s.connected && s.remote) {
-    box.classList.add(s.paused ? "warn" : "ok");
-    let host = s.remote;
-    try {
-      host = new URL(s.remote).host;
-    } catch {
-      // As given.
-    }
-    text.textContent = s.paused ? t("popup_conn_paused") : t("popup_conn_remote", host);
-    box.title = s.paused ? t("status_paused") : t("status_remote", s.remote);
   } else if (s.connected) {
     box.classList.add(s.paused ? "warn" : "ok");
     text.textContent = s.paused ? t("popup_conn_paused") : s.app ? t("popup_conn", s.app) : t("popup_conn_plain");
@@ -132,13 +122,8 @@ async function show() {
   $("take").checked = !s.paused;
   showDeclined(s.connected && s.declined);
   $("take").disabled = !s.connected;
-  $("open").disabled = $("options").disabled = $("gear").disabled = !s.connected || Boolean(s.remote);
+  $("open").disabled = $("options").disabled = $("gear").disabled = !s.connected;
   $("version").textContent = s.version ? `v${s.version}` : "";
-  // Send downloads to: this computer, or another MDM (#157).
-  const remotes = Array.isArray(s.remotes) ? s.remotes : [];
-  renderRemotes(remotes, s.remote);
-  $("to-here").checked = !s.remote && $("remote-form").hidden;
-  $("to-remote").checked = (remotes.length === 0 ? Boolean(s.remote) : false) || !$("remote-form").hidden;
   const tab = await currentTab();
   let site = "";
   try {
@@ -472,94 +457,5 @@ for (const id of ["options", "gear"]) {
     window.close();
   });
 }
-
-function renderRemotes(remotes, activeUrl) {
-  const list = $("remotes-list");
-  if (!list) return;
-  list.textContent = "";
-  for (const url of remotes) {
-    const row = document.createElement("div");
-    row.className = "remote-item";
-
-    const label = document.createElement("label");
-    label.className = "choice";
-
-    const radio = document.createElement("input");
-    radio.type = "radio";
-    radio.name = "to";
-    radio.checked = url === activeUrl && $("remote-form").hidden;
-    radio.addEventListener("change", async () => {
-      $("remote-form").hidden = true;
-      await ask({ type: "remote-select", url });
-      show();
-      Downloads.ask();
-    });
-
-    const span = document.createElement("span");
-    try {
-      span.textContent = new URL(url).host;
-    } catch {
-      span.textContent = url;
-    }
-    span.title = url;
-    span.dir = "ltr";
-
-    label.append(radio, span);
-
-    const forget = document.createElement("button");
-    forget.type = "button";
-    forget.className = "icon-btn small remote-forget";
-    forget.append(icon("close", 14));
-    const forgetTitle = t("popup_remote_forget");
-    forget.title = forgetTitle;
-    forget.setAttribute("aria-label", `${forgetTitle}: ${span.textContent}`);
-    forget.addEventListener("click", async (e) => {
-      e.stopPropagation();
-      await ask({ type: "remote-forget", url });
-      show();
-      Downloads.ask();
-    });
-
-    row.append(label, forget);
-    list.append(row);
-  }
-}
-
-// Send downloads to (#157): another MDM is paired here with its address and a code it shows.
-const openRemoteForm = () => {
-  $("remote-form").hidden = false;
-  $("remote-url").focus();
-};
-$("to-remote").addEventListener("change", openRemoteForm);
-$("to-remote").addEventListener("click", openRemoteForm);
-$("to-here").addEventListener("change", async () => {
-  $("remote-form").hidden = true;
-  await ask({ type: "remote-off" });
-  show();
-  Downloads.ask();
-});
-$("remote-open").addEventListener("click", () => {
-  try {
-    const u = new URL($("remote-url").value.trim());
-    if (u.protocol === "https:") ext.tabs.create({ url: u.origin + "/" });
-  } catch {
-    $("remote-said").textContent = t("remote_address");
-    $("remote-said").hidden = false;
-  }
-});
-$("remote-pair").addEventListener("click", async () => {
-  const said = $("remote-said");
-  said.hidden = true;
-  const r = await ask({ type: "remote-pair", url: $("remote-url").value, code: $("remote-code").value });
-  if (r.ok) {
-    $("remote-form").hidden = true;
-    $("remote-code").value = "";
-    show();
-    Downloads.ask();
-    return;
-  }
-  said.textContent = t(`remote_${String(r.why || "failed").replace(/-/g, "_")}`);
-  said.hidden = false;
-});
 
 show();
