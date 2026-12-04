@@ -1,8 +1,9 @@
-# Mister Download Manager (MDM) — agent guide
+# Custom Download Manager — agent guide
 
-Mister Download Manager (MDM) is a download manager for Windows in Rust (egui + storytold
-craft-libs), laid out the way Internet Download Manager users expect. Start by reading
-[README.md](README.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Custom Download Manager is a simplified fork of Mister Download Manager (MDM): a download
+manager for Windows, Linux and macOS in Rust (egui + storytold craft-libs). The code, crates
+(`mdm-*`) and programs (`misterdownloadmanager*`) keep the upstream names; "MDM" below means
+this app. Start by reading [README.md](README.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Rules
 
@@ -22,7 +23,7 @@ craft-libs), laid out the way Internet Download Manager users expect. Start by r
 5. Every PR description shows what it changed in screenshots, as many as it takes: each changed
    window and state, before and after, light and dark, a long language (de) and right to left (ar).
    The images live on the `pr-shots` branch (`<pr>/<name>.png`, never
-   merged) and are embedded from `raw.githubusercontent.com/anefzaoui/misterdownloadmanager/pr-shots/`.
+   merged) and are embedded from `raw.githubusercontent.com/kaan0d/custom-download-manager/pr-shots/`.
    Neutral test folders in shots, no IDM artwork. A change with nothing to see shows its proof
    (tables, logs) instead and says so.
 
