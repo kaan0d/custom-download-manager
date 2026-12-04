@@ -276,7 +276,7 @@ pub fn embed(file: &Path, picture: &[u8], ffmpeg: &Path) -> Result<(), String> {
     let pic = Scratch::new(if png { "png" } else { "jpg" });
     std::fs::write(&pic.0, &picture).map_err(|e| e.to_string())?;
     let meta = Scratch::new("txt");
-    let mut cmd = crate::proc::program(ffmpeg);
+    let mut cmd = std::process::Command::new(ffmpeg);
     cmd.args(["-nostdin", "-y", "-i"]).arg(ff_file(file));
     if ext == "opus" {
         let text = ffmetadata("METADATA_BLOCK_PICTURE", &picture_block(&picture, png));
@@ -344,7 +344,7 @@ fn as_jpeg(picture: &[u8], ffmpeg: &Path) -> Result<Vec<u8>, String> {
     let from = Scratch::new("img");
     let to = Scratch::new("jpg");
     std::fs::write(&from.0, picture).map_err(|e| e.to_string())?;
-    let mut cmd = crate::proc::program(ffmpeg);
+    let mut cmd = std::process::Command::new(ffmpeg);
     cmd.args(["-nostdin", "-y", "-i"])
         .arg(ff_file(&from.0))
         .args([

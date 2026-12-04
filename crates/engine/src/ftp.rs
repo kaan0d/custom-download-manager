@@ -691,7 +691,6 @@ pub(crate) fn client_config(extra: &[Vec<u8>]) -> Result<rustls::ClientConfig, r
 }
 
 /// The system's verifier, with Mozilla's roots and `extra` also trusted.
-#[cfg(not(target_os = "android"))]
 pub(crate) fn verifier(
     extra: &[Vec<u8>],
     provider: Arc<rustls::crypto::CryptoProvider>,
@@ -703,30 +702,6 @@ pub(crate) fn verifier(
             provider,
         )?,
     ))
-}
-
-/// Android's platform verifier asks the system's trust store through Java and takes no extra
-/// roots: with `extra` (only the tests give any), Mozilla's roots and them are checked by
-/// rustls' own verifier instead.
-#[cfg(target_os = "android")]
-pub(crate) fn verifier(
-    extra: &[Vec<u8>],
-    provider: Arc<rustls::crypto::CryptoProvider>,
-) -> Result<Arc<dyn rustls::client::danger::ServerCertVerifier>, rustls::Error> {
-    if extra.is_empty() {
-        return Ok(Arc::new(rustls_platform_verifier::Verifier::new(provider)?));
-    }
-    let mut roots = rustls::RootCertStore::empty();
-    for c in crate::tls::mozilla_roots() {
-        let _ = roots.add(c);
-    }
-    for c in extra {
-        roots.add(CertificateDer::from(c.clone()))?;
-    }
-    rustls::client::WebPkiServerVerifier::builder_with_provider(Arc::new(roots), provider)
-        .build()
-        .map(|v| v as Arc<dyn rustls::client::danger::ServerCertVerifier>)
-        .map_err(|e| rustls::Error::General(e.to_string()))
 }
 
 /// The login an `Authorization: Basic` header carries.

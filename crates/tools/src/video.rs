@@ -1273,7 +1273,7 @@ fn remuxed(
     // there by another program under that name would go).
     let temp = dir.join(format!("{stem}.temp.{ext}"));
     let len: u64 = parts.iter().map(|(_, n)| n).sum();
-    let mut cmd = crate::proc::program(ffmpeg);
+    let mut cmd = std::process::Command::new(ffmpeg);
     cmd.args(["-nostdin", "-y"]);
     for (part, _) in parts {
         cmd.arg("-i").arg(ff_file(part));
@@ -1330,7 +1330,7 @@ struct Probed {
 /// [`Probed`] of `file`, in seconds. None when ffprobe can't tell, or only estimated it from the
 /// bitrate (a file whose timestamps it couldn't read: that length is a guess).
 fn probed(ffprobe: &Path, file: &Path) -> Option<Probed> {
-    let mut cmd = crate::proc::program(ffprobe);
+    let mut cmd = std::process::Command::new(ffprobe);
     cmd.args([
         "-v",
         "warning",
@@ -1365,7 +1365,7 @@ fn probed(ffprobe: &Path, file: &Path) -> Option<Probed> {
 
 /// The codecs of `file`'s audio and video streams, as ffprobe names them (`h264`, `aac_latm`).
 fn codecs_of(ffprobe: &Path, file: &Path) -> Option<Vec<String>> {
-    let mut cmd = crate::proc::program(ffprobe);
+    let mut cmd = std::process::Command::new(ffprobe);
     cmd.args([
         "-v",
         "error",

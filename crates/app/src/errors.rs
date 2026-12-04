@@ -354,10 +354,6 @@ pub fn tools(e: &mdm_tools::Error) -> String {
         ),
         E::FfmpegList(why) => ffmpeg_list(why),
         E::MesaList(why) => mesa_list(why),
-        // i18n: error: the Google Play version of MDM downloads no helper program (yt-dlp, ffmpeg...); they come with the app and are updated with it
-        E::Frozen => {
-            t("this version's helpers come with the app and are updated with it").to_owned()
-        }
     }
 }
 

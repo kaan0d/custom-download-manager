@@ -2271,6 +2271,7 @@
 #. value in a column's filter list in the download list
 	Not in a queue	Not in a queue
 #. text in helpers.rs
+#. Video helpers: no copy of this helper yet
 	Not installed yet	Not installed yet
 #. text in preview.rs
 #. the preview pane: the size of a download is not known yet
@@ -3609,8 +3610,6 @@
 #. message or event log entry in the main window; text in the download list (sizes, speeds, status)
 #. shown when Move or Rename is refused: a torrent saved straight in Save to shares that folder with other files
 	This torrent shares its destination folder	This torrent shares its destination folder
-#. text in errors.rs
-	this version's helpers come with the app and are updated with it	this version's helpers come with the app and are updated with it
 #. text in the Download video window
 #. the Download video window: the page's video is copy-protected
 	This video is protected (DRM): no tool can save it.	This video is protected (DRM): no tool can save it.
