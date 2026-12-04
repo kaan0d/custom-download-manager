@@ -5,7 +5,6 @@ use egui::{Color32, Pos2, Ui, ViewportId, vec2};
 use mdm_engine::Snapshot;
 use mdm_engine::download::ConnStatus;
 
-use crate::dialogs::display_path;
 use crate::model::{self, Item, Status, size3};
 // Laid out in English pixels: `fill` and `px` make each one where it is on screen (bars fill
 // from the right in a right-to-left interface), `text` starts at an English pen.
@@ -72,11 +71,6 @@ fn draw_caption(
     crate::dialogs::drawn_title(ui, o, width, title, buttons, hwnd)
 }
 
-/// A greyed label (the limits' captions while off).
-fn disabled() -> Color32 {
-    crate::theme::colors().progress_label_disabled
-}
-
 /// The segment / piece bar's 13 rows, top to bottom: (not here yet, here, a connection's
 /// start), from the theme (IDM's gradients in the classic look; its dark variant dims the
 /// "not here yet" rows, a bright white strip in the dark window).
@@ -85,29 +79,11 @@ fn seg_rows() -> impl Iterator<Item = (Color32, Color32, Color32)> {
     (0..13).map(|i| (s.missing[i], s.done[i], s.start[i]))
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Tab {
-    Status,
-    Limiter,
-    Completion,
-}
-
 impl Progress {
-    /// Open on a tab by its English name in lower case: a top tab ("status", "limit", "done") or
-    /// a torrent's details tab ("peers"; /show progress:peers, for the docs' screenshots and the
-    /// fit audit); any other name leaves it as it is. A top tab hidden with "Hide tab" comes back.
+    /// Open a torrent's details tab by its English name in lower case ("peers"; /show
+    /// progress:peers, for the docs' screenshots and the fit audit); any other name leaves it as
+    /// it is.
     pub fn show_tab(&mut self, name: &str) {
-        let top = match name {
-            "status" => Some(Tab::Status),
-            "limit" => Some(Tab::Limiter),
-            "done" => Some(Tab::Completion),
-            _ => None,
-        };
-        if let Some(t) = top {
-            self.hidden_tabs.retain(|h| *h != t);
-            self.tab = t;
-            return;
-        }
         let tab = match name {
             "files" => TTab::Files,
             "peers" => TTab::Peers,
@@ -130,9 +106,6 @@ enum TTab {
     Pieces,
     General,
 }
-
-/// Why "Hang up modem when done" is greyed off Windows.
-pub const NO_DIAL_UP: &str = crate::i18n::mark("This system has no dial-up connections to hang up");
 
 /// The window's frames while its bar glides ([`Glide`]): as often as the bar moves a pixel, 25 a
 /// second at most, only while its download runs and its figures move ([`glide_frame`]).
@@ -283,23 +256,7 @@ pub struct Progress {
     pub id: u64,
     taskbar: crate::win32::TaskbarProgress,
     details: bool,
-    tab: Tab,
-    /// Tabs taken off the strip with their "Hide tab" button (#326), for this window.
-    hidden_tabs: Vec<Tab>,
     ttab: TTab,
-    limiter: bool,
-    /// KBytes/sec typed on the Speed Limiter tab.
-    limit_kb: String,
-    /// The tab has been initialised from the download's current limit.
-    limit_init: bool,
-    /// A limit change to report to the app (`Action::Limit`), and whether to remember it.
-    pending_limit: Option<(Option<u64>, bool)>,
-    remember: bool,
-    /// A torrent's own upload limit on the Speed Limiter tab: on, and its KBytes/sec box.
-    up_on: bool,
-    up_kb: String,
-    /// An upload limit change to report (`Action::UploadLimit`).
-    pending_upload: Option<Option<u64>>,
     /// Files ticked or unticked in a torrent's Files tab, to report (`Action::Choose`).
     pending_choose: Option<Action>,
     show_complete: bool,
@@ -326,12 +283,6 @@ pub struct Progress {
     /// The speed limit holding the download back (set by the app each frame, #1191): its
     /// Transfer rate names it.
     pub limit: Option<crate::model::Limit>,
-    /// Options on completion, used when "Show download complete dialog" is off.
-    hang_up: bool,
-    exit: bool,
-    turn_off_on: bool,
-    turn_off: usize,
-    force: bool,
     /// The bar and the segment map between figures.
     glide: Glide,
     /// Deferred rename on Download status: initialised from `Item::rename_on_complete`, saved
@@ -370,11 +321,6 @@ pub enum Action {
     Resume,
     /// Stop the download and close the dialog.
     Cancel,
-    /// Set this download's speed limit (bytes/s, None = off).
-    /// This download's limit (None: unlimited); `true`: remember it for the file.
-    Limit(Option<u64>, bool),
-    /// A torrent's own upload limit (bytes/s, None: off), kept with it (`TorrentSpec`).
-    UploadLimit(Option<u64>),
     /// A torrent's files to download from now on (#39, its Files tab): indexes into its list,
     /// whether that is every file, and their size together.
     Choose {
@@ -397,17 +343,7 @@ impl Progress {
             id,
             taskbar: crate::win32::TaskbarProgress::new(),
             details: true,
-            tab: Tab::Status,
-            hidden_tabs: Vec::new(),
             ttab: TTab::Files,
-            limiter: false,
-            limit_kb: "10".into(),
-            limit_init: false,
-            pending_limit: None,
-            remember: false,
-            up_on: false,
-            up_kb: "50".into(),
-            pending_upload: None,
             pending_choose: None,
             show_complete,
             keep_sharing: false,
@@ -419,11 +355,6 @@ impl Progress {
             minimize_to_tray: false,
             main_shown: true,
             limit: None,
-            hang_up: false,
-            exit: false,
-            turn_off_on: false,
-            turn_off: 0,
-            force: false,
             glide: Glide::default(),
             rename_init: false,
             rename_text: String::new(),
@@ -729,19 +660,6 @@ impl Progress {
             self.minimized = false;
             self.minimized_sent = false;
         }
-        let action = match (action, self.pending_limit.take()) {
-            (Action::None, Some((limit, remember))) => Action::Limit(limit, remember),
-            (a, _) => a,
-        };
-        // An upload change waits a frame when a download one goes first (one action a frame);
-        // so does a change of files.
-        let action = match action {
-            Action::None => self
-                .pending_upload
-                .take()
-                .map_or(Action::None, Action::UploadLimit),
-            a => a,
-        };
         let action = match action {
             Action::None => self.pending_choose.take().unwrap_or(Action::None),
             a => a,
@@ -785,23 +703,8 @@ impl Progress {
             ui.ctx()
                 .request_repaint_after(wait + std::time::Duration::from_millis(15));
         }
-        let hide = self.tabs(ui, o);
-        let hide_tab = match self.tab {
-            Tab::Status => {
-                self.status_page(ui, o, item, snap, frac);
-                false
-            }
-            Tab::Limiter => self.limiter_page(ui, o, item),
-            Tab::Completion => self.completion_page(ui, o, item),
-        };
-        if hide_tab {
-            self.hide(self.tab);
-            // The strip above was drawn with the tab still on it: draw the window again at once,
-            // without showing this pass, so the tab goes in one step. A download's window
-            // otherwise waits for its next timed repaint (250 ms while it downloads) on the old page.
-            ui.ctx().request_discard("Hide tab");
-            ui.ctx().request_repaint();
-        }
+        self.tabs(ui, o);
+        self.status_page(ui, o, item, snap, frac);
 
         let lower = o + vec2(0.0, self.status_drop());
 
@@ -824,17 +727,11 @@ impl Progress {
             winui::expose_progress(ui, bar, egui::Id::unique(("progress", item.id, "bar")), f);
         }
 
-        let mut action = if hide { Action::Hide } else { Action::None };
+        let mut action = Action::None;
         let details_label = if self.details {
             crate::i18n::mark("<< Hide details")
         } else {
             crate::i18n::mark("Show details >>")
-        };
-        let other_tab = self.tab != Tab::Status;
-        let kind = if other_tab {
-            ButtonKind::Default
-        } else {
-            ButtonKind::Normal
         };
         // The site sent its page instead of the file (#701): a button opens the link in the
         // browser, which gets past the page (its download then comes back to MDM).
@@ -876,12 +773,7 @@ impl Progress {
                 ui,
                 r(lower, open_at.0, 206.0, open_at.1, 22.0),
                 open_label,
-                // The way on: the default, unless another tab's Show details is.
-                if other_tab {
-                    ButtonKind::Normal
-                } else {
-                    ButtonKind::Default
-                },
+                ButtonKind::Default,
                 false,
                 None,
             )
@@ -893,7 +785,7 @@ impl Progress {
             ui,
             r(lower, details_at.0, 206.0, details_at.1, 22.0),
             details_label,
-            kind,
+            ButtonKind::Normal,
             false,
             None,
         )
@@ -945,445 +837,28 @@ impl Progress {
         action
     }
 
-    /// Classic 3-D tabs over a raised page frame (spec "Tab strip"); with a tray, the "hide to
-    /// the notification area" button at the row's end. True when that button is pressed.
-    fn tabs(&mut self, ui: &mut Ui, o: Pos2) -> bool {
-        // The shared tab strip (the torrent tabs' too): one look in both themes, one Tab stop with
-        // the arrows, sized to the translated labels. It had two of its own (classic 3-D in dark).
-        let tabs: Vec<(Tab, &str)> = [
-            // i18n: tab title: how the download is going
-            (Tab::Status, crate::i18n::mark("Download status")),
-            // i18n: tab title: the tool that limits the download speed
-            (Tab::Limiter, crate::i18n::mark("Speed Limiter")),
-            // i18n: tab title: what happens when the download finishes
-            (Tab::Completion, crate::i18n::mark("Options on completion")),
-        ]
-        .into_iter()
-        .filter(|t| !self.hidden_tabs.contains(&t.0))
-        .collect();
+    /// The page's tab over its raised frame (spec "Tab strip").
+    fn tabs(&mut self, ui: &mut Ui, o: Pos2) {
+        // i18n: tab title: how the download is going
+        let label = crate::i18n::mark("Download status");
         let p = ui.painter().clone();
-        let english: Vec<&str> = tabs.iter().map(|t| t.1).collect();
-        // The hide button sits here where the system draws the title bar (Linux, macOS; on
-        // Windows it's in ours); the tabs end before it (long translations shorten first).
-        let tab_button = self.tray && !true;
-        let right = if tab_button { 500.0 } else { 525.0 };
-        let light: Vec<winui::LightTab> = winui::tab_row(&p, &english, 20.0, right, 2.0, 8.0)
+        let light: Vec<winui::LightTab> = winui::tab_row(&p, &[label], 20.0, 525.0, 2.0, 8.0)
             .into_iter()
-            .zip(tabs.iter())
-            .map(|((x0, x1, _), (_, label))| winui::LightTab {
+            .map(|(x0, x1, _)| winui::LightTab {
                 label,
                 sel: (x0 - 2.0, x1 + 2.0),
                 unsel: (x0, x1),
             })
             .collect();
-        let current = tabs.iter().position(|t| t.0 == self.tab).unwrap_or(0);
         let drop = self.status_drop();
         // The page: x 18..529, y 28..(171 + drop) (tabs_light's pane starts 20 px under its top).
-        if let Some(i) =
-            winui::tabs_light(ui, o, r(o, 18.0, 8.0, 514.0, 165.0 + drop), &light, current)
-            && tabs[i].0 != self.tab
-        {
-            self.tab = tabs[i].0;
-        }
-        self.tab_row_menu(ui, r(o, 18.0, 6.0, 514.0, 22.0));
-        // MDM's (#63): IDM puts this in its title bar, which here is the system's own (it takes
-        // no buttons of ours), so it sits at the tab row's end, over the page's corner.
-        tab_button
-            && winui::to_tray_button(
-                ui,
-                r(o, 507.0, 6.0, 22.0, 20.0),
-                "progress-hide",
-                // i18n: tooltip of a button in a download's progress window: hides the window to the notification area (system tray); the download goes on
-                crate::i18n::mark("Hide to the notification area"),
-            )
-            .clicked()
-    }
-
-    /// The tab row's right-click menu (#326): "Show hidden tabs" puts back the tabs hidden in
-    /// this window, greyed while none is. From the keyboard too, on the focused tab: Shift+F10
-    /// or the Menu key.
-    fn tab_row_menu(&mut self, ui: &Ui, row: egui::Rect) {
-        use crate::chrome::{MenuEntry, MenuKind, PopupResult};
-        let ctx = ui.ctx();
-        let key = egui::Id::unique(("progress-tab-menu", self.id));
-        let by_pointer = ui.input(|i| {
-            i.pointer
-                .secondary_clicked()
-                .then(|| i.pointer.interact_pos())
-                .flatten()
-                .filter(|p| row.contains(*p))
-        });
-        let by_keys = || {
-            let tab = ctx
-                .memory(|m| m.focused())
-                .and_then(|f| ctx.read_response(f))
-                .map(|r| r.rect)
-                .filter(|r| row.contains(r.center()))?;
-            ui.input_mut(|i| {
-                i.consume_key(egui::Modifiers::SHIFT, egui::Key::F10)
-                    || i.consume_key(egui::Modifiers::NONE, egui::Key::Menu)
-            })
-            // Under the tab, from its leading edge (a menu's top-right in right to left).
-            .then(|| {
-                if winui::rtl() {
-                    tab.right_bottom()
-                } else {
-                    tab.left_bottom()
-                }
-            })
-        };
-        if let Some(at) = by_pointer.or_else(by_keys) {
-            ctx.data_mut(|d| d.insert_temp(key, at));
-        }
-        let Some(at) = ctx.data(|d| d.get_temp::<Pos2>(key)) else {
-            return;
-        };
-        let entries = [MenuEntry::Item(
-            // i18n: right-click menu of a download window's tab row: bring back the tabs taken off with "Hide tab"
-            "&Show hidden tabs",
-            (),
-            !self.hidden_tabs.is_empty(),
-            false,
-        )];
-        let id = format!("progress-tab-menu-{}", self.id);
-        match crate::chrome::popup(ctx, MenuKind::Context, &id, at, &entries, &|_| None) {
-            PopupResult::Open => return,
-            PopupResult::Chosen(()) => {
-                self.show_hidden_tabs();
-                ctx.request_repaint();
-            }
-            PopupResult::Dismissed => {}
-        }
-        ctx.data_mut(|d| d.remove::<Pos2>(key));
-    }
-
-    /// Puts every tab hidden with "Hide tab" back on the strip, in its own place.
-    fn show_hidden_tabs(&mut self) {
-        self.hidden_tabs.clear();
-    }
-
-    /// Takes `tab` off the strip (its "Hide tab" button, #326) and shows Download status, which
-    /// has no such button and so always stays.
-    fn hide(&mut self, tab: Tab) {
-        if tab != Tab::Status && !self.hidden_tabs.contains(&tab) {
-            self.hidden_tabs.push(tab);
-        }
-        self.tab = Tab::Status;
-    }
-
-    /// The Speed Limiter tab, live for this download. Returns true when "Hide tab" is pressed.
-    fn limiter_page(&mut self, ui: &mut Ui, o: Pos2, item: &Item) -> bool {
-        let p = ui.painter().clone();
-        if !self.limit_init {
-            if let Some(rate) = item.torrent.as_ref().and_then(|t| t.upload_limit) {
-                self.up_on = true;
-                self.up_kb = (rate / 1024).max(1).to_string();
-            }
-            if let Some(rate) = item.live.as_ref().and_then(|l| l.dl.speed_limit()) {
-                self.limiter = true;
-                self.limit_kb = (rate / 1024).max(1).to_string();
-            }
-            // A remembered limit: the box is ticked (and the limit shows even while stopped).
-            if let Some(rate) = item.own_limit {
-                self.limiter = true;
-                self.limit_kb = (rate / 1024).max(1).to_string();
-                self.remember = true;
-            }
-            self.limit_init = true;
-        }
-        text(
-            &p,
-            o.x + 33.0,
-            o.y + 51.0,
-            crate::i18n::t("Transfer rate"),
-            winui::TEXT(),
-        );
-        let rate = if item.status == Status::Downloading && !item.past_last_byte() {
-            model::rate(item.rate())
-        } else {
-            String::new()
-        };
-        text(&p, o.x + 136.0, o.y + 51.0, &rate, winui::TEXT());
-        let was_on = self.limiter;
-        // A torrent's upload limit takes the right half (x 290): the download side's captions
-        // stop before it.
-        let torrent = item.torrent.is_some();
-        winui::checkbox_until(
-            ui,
-            o + vec2(33.0, 64.0),
-            &mut self.limiter,
-            "Use Speed Limiter",
-            true,
-            torrent.then_some(286.0),
-        );
-        let label = if self.limiter {
-            winui::TEXT()
-        } else {
-            disabled()
-        };
-        winui::fit(
-            ui,
-            &p,
-            o.x + 33.0,
-            o.y + 92.0,
-            crate::i18n::t("Maximum download speed:"),
-            label,
-            o.x + if torrent { 284.0 } else { 525.0 },
-            ("limit-label", self.id),
-        );
-        let rate_box = winui::edit_right(
-            ui,
-            r(o, 33.0, 100.0, 77.0, 23.0),
-            &mut self.limit_kb,
-            self.limiter,
-        );
-        self.limit_kb.retain(|c| c.is_ascii_digit());
-        // A typed rate applies once typed (focus leaves, Enter), not at each digit (typing 100
-        // would throttle to 1, then 10 KB/s on the way). A rate a screen reader or UI Automation
-        // sets (Set value) applies at once: there is no typing to wait for, and often no focus
-        // to leave, so it never applied.
-        let typed = rate_box.lost_focus()
-            || (rate_box.has_focus() && winui::enter_pressed(ui))
-            || winui::value_set_by_assistive(&rate_box);
-        // i18n: unit after an input box: kilobytes per second
-        text(
-            &p,
-            o.x + 118.0,
-            o.y + 113.0,
-            crate::i18n::t("KBytes/sec"),
-            label,
-        );
-        let remembered = self.remember;
-        let remember_box = winui::checkbox(ui, o + vec2(33.0, 134.0), &mut self.remember, "", true);
-        // Its caption is drawn apart (two lines, below): screen readers get it as its name.
-        let name = format!(
-            "{} {}",
-            crate::i18n::t("Remember Speed Limiter settings for this file"),
-            crate::i18n::t("on download stop/resume")
-        );
-        winui::expose(
-            &remember_box,
-            egui::Role::CheckBox,
-            &name,
-            true,
-            Some(self.remember),
-        );
-        // Its caption is two lines drawn below; a click on them ticks it too.
-        winui::caption_click(
-            ui,
-            r(o, 51.0, 127.0, 450.0, 27.0),
-            "remember-limit",
-            &mut self.remember,
-            true,
-        );
-        // An empty or zero rate isn't "unlimited" while the box is ticked: the limit stays
-        // as it was until a rate is typed.
-        let kb: u64 = self.limit_kb.parse().unwrap_or(0);
-        if (was_on != self.limiter || (self.limiter && typed) || remembered != self.remember)
-            && !(self.limiter && kb == 0)
-        {
-            let limit = self.limiter.then_some(kb * 1024);
-            self.pending_limit = Some((limit, self.remember));
-        }
-        text(
-            &p,
-            o.x + 51.0,
-            o.y + 137.0,
-            crate::i18n::t("Remember Speed Limiter settings for this file"),
-            winui::TEXT(),
-        );
-        text(
-            &p,
-            o.x + 51.0,
-            o.y + 150.0,
-            crate::i18n::t("on download stop/resume"),
-            winui::TEXT(),
-        );
-        if item.torrent.is_some() {
-            self.upload_limit(ui, &p, o);
-        }
-        hide_tab(ui, o)
-    }
-
-    /// A torrent's own upload limit, right of the download one (#39): kept with the torrent,
-    /// so it applies again whenever it runs or shares.
-    fn upload_limit(&mut self, ui: &mut Ui, p: &egui::Painter, o: Pos2) {
-        let was_on = self.up_on;
-        winui::checkbox_until(
-            ui,
-            o + vec2(290.0, 64.0),
-            &mut self.up_on,
-            // i18n: a torrent's progress window, Speed Limiter tab: a limit for what this torrent sends to others
-            "Limit uploading",
-            true,
-            Some(525.0),
-        );
-        let label = if self.up_on {
-            winui::TEXT()
-        } else {
-            disabled()
-        };
-        winui::fit(
-            ui,
-            p,
-            o.x + 290.0,
-            o.y + 92.0,
-            // i18n: a torrent's progress window, Speed Limiter tab: label above the upload speed box
-            crate::i18n::t("Maximum upload speed:"),
-            label,
-            o.x + 525.0,
-            ("upload-label", self.id),
-        );
-        let rate_box = winui::edit_right(
-            ui,
-            r(o, 290.0, 100.0, 77.0, 23.0),
-            &mut self.up_kb,
-            self.up_on,
-        );
-        self.up_kb.retain(|c| c.is_ascii_digit());
-        let typed = rate_box.lost_focus()
-            || (rate_box.has_focus() && winui::enter_pressed(ui))
-            || winui::value_set_by_assistive(&rate_box);
-        text(
-            p,
-            o.x + 375.0,
-            o.y + 113.0,
-            crate::i18n::t("KBytes/sec"),
-            label,
-        );
-        let kb: u64 = self.up_kb.parse().unwrap_or(0);
-        if (was_on != self.up_on || (self.up_on && typed)) && !(self.up_on && kb == 0) {
-            self.pending_upload = Some(self.up_on.then_some(kb * 1024));
-        }
+        winui::tabs_light(ui, o, r(o, 18.0, 8.0, 514.0, 165.0 + drop), &light, 0);
     }
 
     /// Options on completion → "Show download complete dialog" for this file.
     pub fn shows_complete(&self) -> bool {
         self.show_complete
     }
-
-    /// Options on completion's other settings, when they apply (the complete dialog is off).
-    pub fn when_done(&self) -> Option<crate::queue::WhenDone> {
-        (!self.show_complete).then(|| crate::queue::WhenDone {
-            hang_up: self.hang_up,
-            exit: self.exit,
-            turn_off: self
-                .turn_off_on
-                .then(|| crate::queue::TurnOff::ALL[self.turn_off]),
-            force: self.turn_off_on && self.force,
-        })
-    }
-
-    /// Returns true when "Hide tab" is pressed.
-    fn completion_page(&mut self, ui: &mut Ui, o: Pos2, item: &Item) -> bool {
-        let p = ui.painter().clone();
-        // The label as wide as its language makes it (half the row at most), then the path to
-        // the row's end, shortened in the middle so the file's name stays in sight (#62).
-        let (left, right) = (o.x + 33.0, o.x + 33.0 + 474.0);
-        let label = winui::fit(
-            ui,
-            &p,
-            left,
-            o.y + 45.0,
-            crate::i18n::t("Save To:"),
-            winui::TEXT(),
-            left + 237.0,
-            "save-to-label",
-        );
-        // From the label's width: its rect is mirrored in a right-to-left interface.
-        let at = (left + label.width() + 6.0).max(o.x + 90.0);
-        crate::fileicons::paint_at(
-            ui,
-            &p,
-            crate::fileicons::Kind::File(&item.file_name),
-            egui::pos2(at, o.y + 33.0),
-            16.0,
-        );
-        winui::fit_middle(
-            ui,
-            &p,
-            at + crate::fileicons::INDENT,
-            o.y + 45.0,
-            &display_path(&item.dest),
-            winui::TEXT(),
-            right,
-            "save-to-path",
-        );
-        winui::checkbox(
-            ui,
-            o + vec2(33.0, 55.0),
-            &mut self.show_complete,
-            "Show download complete dialog",
-            true,
-        );
-        winui::etched_h(&p, o.x + 33.0, o.y + 74.0, 474.0);
-        text(
-            &p,
-            o.x + 33.0,
-            o.y + 89.0,
-            crate::i18n::t(
-                "These settings are unavailable when \"Show download complete dialog\" is turned on",
-            ),
-            winui::TEXT(),
-        );
-        // Used when the complete dialog is off (it asks what to do itself).
-        let on = !self.show_complete;
-        // Dial-up is hung up through Windows' rasdial; macOS and Linux have no such command.
-        let hang_up = winui::checkbox(
-            ui,
-            o + vec2(33.0, 96.0),
-            &mut self.hang_up,
-            "Hang up modem when done",
-            on && true,
-        );
-        winui::why_disabled(hang_up, on && !true, NO_DIAL_UP);
-        winui::checkbox(
-            ui,
-            o + vec2(33.0, 114.0),
-            &mut self.exit,
-            "Exit Custom Download Manager when done",
-            on,
-        );
-        winui::checkbox_until(
-            ui,
-            o + vec2(33.0, 132.0),
-            &mut self.turn_off_on,
-            "Turn off computer when done",
-            on,
-            Some(o.x + 267.0),
-        );
-        winui::checkbox(
-            ui,
-            o + vec2(52.0, 148.0),
-            &mut self.force,
-            "Force processes to terminate",
-            on && self.turn_off_on,
-        );
-        if let Some(i) = winui::combo_light(
-            ui,
-            r(o, 267.0, 134.0, 119.0, 21.0),
-            &crate::queue::TurnOff::LABELS,
-            self.turn_off,
-            on && self.turn_off_on,
-            "progress-turn-off",
-        ) {
-            self.turn_off = i;
-        }
-        hide_tab(ui, o)
-    }
-}
-
-/// "Hide tab" anchored at the bottom-right corner of the tab pane (`135 + RENAME_DROP`).
-fn hide_tab(ui: &mut Ui, o: Pos2) -> bool {
-    // A longer translation ("Registerkarte ausblenden") widens it to the left, into the free
-    // room right of the Remember caption (which ends before x 300).
-    let rc = winui::button_rect_for(
-        ui.painter(),
-        r(o, 401.0, 135.0 + RENAME_DROP, 96.0, 21.0),
-        "Hide tab",
-        190.0,
-    );
-    winui::button(ui, rc, "Hide tab", ButtonKind::Normal, false, None).clicked()
 }
 
 /// Right end for text on the tab page (its frame is x 18..529).
@@ -2872,37 +2347,6 @@ mod tests {
     }
 
     #[test]
-    fn hide_tab_takes_the_tab_off_the_strip() {
-        let mut p = Progress::new(1, true);
-        p.tab = Tab::Limiter;
-        p.hide(Tab::Limiter);
-        assert_eq!(p.tab, Tab::Status, "back on Download status");
-        assert_eq!(p.hidden_tabs, [Tab::Limiter], "Speed Limiter off the strip");
-        p.hide(Tab::Limiter);
-        p.hide(Tab::Status);
-        assert_eq!(
-            p.hidden_tabs,
-            [Tab::Limiter],
-            "once each, never Download status"
-        );
-        p.hide(Tab::Completion);
-        assert_eq!(p.hidden_tabs, [Tab::Limiter, Tab::Completion]);
-        p.show_tab("limit");
-        assert_eq!(p.tab, Tab::Limiter, "asked for, it comes back");
-        assert_eq!(p.hidden_tabs, [Tab::Completion], "the other stays hidden");
-    }
-
-    #[test]
-    fn show_hidden_tabs_brings_them_all_back() {
-        let mut p = Progress::new(1, true);
-        p.hide(Tab::Limiter);
-        p.hide(Tab::Completion);
-        p.show_hidden_tabs();
-        assert!(p.hidden_tabs.is_empty(), "every tab back on the strip");
-        assert_eq!(p.tab, Tab::Status, "the page shown stays as it was");
-    }
-
-    #[test]
     fn syncs_saved_rename_autosaves_and_ignores_unconfirmed_typing() {
         let mut item = Item::new(
             7,
@@ -2945,16 +2389,6 @@ mod tests {
             None
         );
         assert_eq!(p.take_confirmed_rename(), None);
-    }
-
-    #[test]
-    fn switching_tabs_keeps_window_height_constant() {
-        let mut p = Progress::new(1, true);
-        assert_eq!(p.status_drop(), RENAME_DROP);
-        p.tab = Tab::Limiter;
-        assert_eq!(p.status_drop(), RENAME_DROP);
-        p.tab = Tab::Completion;
-        assert_eq!(p.status_drop(), RENAME_DROP);
     }
 
     #[test]

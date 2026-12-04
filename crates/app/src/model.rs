@@ -83,10 +83,6 @@ pub struct Item {
     /// added before the column existed have none.
     #[serde(default)]
     pub added: Option<String>,
-    /// Its own speed limit, bytes/s (progress window → Speed Limiter, "Remember Speed Limiter
-    /// settings for this file on download stop/resume"): used again whenever it starts.
-    #[serde(default)]
-    pub own_limit: Option<u64>,
     /// A video from a page, downloaded by yt-dlp (its `url` is the page).
     #[serde(default)]
     pub video: Option<VideoSpec>,
@@ -871,7 +867,6 @@ impl Item {
             resumable: None,
             checksum: None,
             added: Some(now_stamp()),
-            own_limit: None,
             video: None,
             torrent: None,
             log: Vec::new(),

@@ -714,33 +714,6 @@ pub fn ellipsize(p: &Painter, font: &FontId, s: &str, max: f32) -> String {
     cut(lo)
 }
 
-/// `s` cut with "..." in the middle to fit `max` px (Windows' DT_PATH_ELLIPSIS): for a path or
-/// an address, whose start (the folder) and end (the file's name) both matter. The end keeps
-/// three parts in five of what fits.
-pub fn ellipsize_middle(p: &Painter, font: &FontId, s: &str, max: f32) -> String {
-    if text_width_font(p, font.clone(), s) <= max {
-        return s.to_owned();
-    }
-    let chars: Vec<char> = s.chars().collect();
-    let cut = |n: usize| {
-        let head = n * 2 / 5;
-        let tail = n - head;
-        chars[..head].iter().collect::<String>()
-            + "..."
-            + &chars[chars.len() - tail..].iter().collect::<String>()
-    };
-    let (mut lo, mut hi) = (0, chars.len());
-    while lo < hi {
-        let mid = (lo + hi).div_ceil(2);
-        if text_width_font(p, font.clone(), &cut(mid)) <= max {
-            lo = mid;
-        } else {
-            hi = mid - 1;
-        }
-    }
-    cut(lo)
-}
-
 /// [`text`] on one line that never runs past `right`: cut with "..." when too long, line breaks
 /// shown as spaces. Returns the drawn rect and whether the text was cut (then show it whole with
 /// [`full_on_hover`]).
@@ -1927,27 +1900,6 @@ pub fn fit_whole(
     let (rect, cut) = text_fit(p, x, baseline, shown, color, right);
     if cut || shown != full {
         full_on_hover(ui, rect, id, full);
-    }
-    rect
-}
-
-/// [`fit`] for a path or an address: shortened in the middle ([`ellipsize_middle`]) so the
-/// file's name stays in sight, shown whole on hover when cut.
-#[allow(clippy::too_many_arguments)]
-pub fn fit_middle(
-    ui: &Ui,
-    p: &Painter,
-    x: f32,
-    baseline: f32,
-    s: &str,
-    color: Color32,
-    right: f32,
-    id: impl std::hash::Hash + std::fmt::Debug,
-) -> Rect {
-    let shown = ellipsize_middle(p, &tahoma(), s, (right - x).max(0.0));
-    let rect = text(p, x, baseline, &shown, color);
-    if shown != s {
-        full_on_hover(ui, rect, id, s);
     }
     rect
 }
@@ -3619,28 +3571,6 @@ pub fn checkbox(
     enabled: bool,
 ) -> Response {
     checkbox_until(ui, box_min, checked, caption, enabled, None)
-}
-
-/// A checkbox's caption drawn apart from it (two lines, a paragraph) in English `caption`: a
-/// click on it ticks the box too, as on a caption the box draws itself.
-pub fn caption_click(
-    ui: &mut Ui,
-    caption: Rect,
-    id: impl std::hash::Hash + std::fmt::Debug,
-    checked: &mut bool,
-    enabled: bool,
-) -> Response {
-    let sense = if enabled {
-        pointer_only()
-    } else {
-        Sense::hover()
-    };
-    let resp = ui.interact(rect(caption), widget_id(ui, ("caption", id)), sense);
-    pass_focus_on(ui, &resp, enabled);
-    if resp.clicked() {
-        *checked = !*checked;
-    }
-    resp
 }
 
 /// [`checkbox`] whose caption also stops before English x `until` (a control after it).
@@ -6580,20 +6510,6 @@ pub fn icon_button_light(ui: &mut Ui, rc: Rect, id: &str, enabled: bool, tip: &s
     resp.on_hover_text(crate::i18n::t(tip))
 }
 
-/// The flat icon button with our "to the notification area" glyph, drawn in the text ink: hides
-/// a window to the tray (#63) where the system draws the title bar (Linux, macOS). `tip` is
-/// English, translated here.
-pub fn to_tray_button(ui: &mut Ui, rc: Rect, id: &str, tip: &str) -> Response {
-    let resp = icon_button_light(ui, rc, id, true, tip);
-    to_tray_glyph(
-        ui.painter(),
-        rc.center().round(),
-        Stroke::new(1.0, LIGHT_TEXT()),
-        rtl(),
-    );
-    resp
-}
-
 /// The flat icon button with a × drawn in the text ink: closes a borderless window of ours that
 /// has no title bar (the tray icon's panel, #1365). `tip` is English, translated here.
 pub fn close_button(ui: &mut Ui, rc: Rect, id: &str, tip: &str) -> Response {
@@ -6609,18 +6525,6 @@ pub fn close_button(ui: &mut Ui, rc: Rect, id: &str, tip: &str) -> Response {
     ui.painter()
         .line_segment([pos2(a.x, b.y), pos2(b.x, a.y)], ink);
     resp
-}
-
-/// Our "minimize it away to the notification area" glyph (#63; our own drawing): Minimize's dash
-/// at its height, shortened to 6 of its 10 px on the start side, and from its end a 45° arrow
-/// (shaft about 5.7 px, open head) down towards the screen's corner where the tray is. No
-/// vertical arrow and no tray box, so it reads neither as "download" nor as "restore". Right to
-/// left it is mirrored, pointing down to the left: Windows in a right-to-left language mirrors its
-/// taskbar, the notification area at the bottom left, and our caption mirrors with it. Centred on
-/// `c` in `ink`. The title bar's hide button, and the tab-row button where the system draws the
-/// title bar.
-fn to_tray_glyph(p: &Painter, c: Pos2, ink: Stroke, rtl: bool) {
-    to_tray_glyph_sized(p, c, ink, rtl, 1.0);
 }
 
 /// [`to_tray_glyph`] `size` times as large.
@@ -7952,28 +7856,6 @@ mod tests {
             assert_eq!(shown.width(), ltr.width());
             assert_eq!(rect(shown), ltr);
         });
-    }
-
-    #[test]
-    fn a_path_is_shortened_in_the_middle_and_keeps_its_file_name() {
-        let ctx = egui::Context::default();
-        let font = FontId::proportional(11.0);
-        let path = r"C:\Users\Someone\Downloads\Video\Ştirile PRO TV - 4 Noiembrie 2026 _ Cutremur politic după alegerile din Statele Unite.mp4";
-        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
-            let p = ui.painter();
-            let width = |s: &str| text_width_font(p, font.clone(), s);
-            // Fits: as it is.
-            assert_eq!(ellipsize_middle(p, &font, "C:\\a.mp4", 400.0), "C:\\a.mp4");
-            for max in [120.0, 200.0, 300.0] {
-                let s = ellipsize_middle(p, &font, path, max);
-                assert!(width(&s) <= max, "{s} is wider than {max}");
-                assert!(s.starts_with("C:\\") && s.ends_with(".mp4"), "{s}");
-                assert!(s.contains("..."), "{s}");
-            }
-            // Nothing fits but the dots: no panic, the dots alone.
-            assert_eq!(ellipsize_middle(p, &font, path, 1.0), "...");
-        });
-        out.textures_delta.clear();
     }
 
     /// A row list drawn headless with AccessKit on: its rows' nodes (role, name, place in the

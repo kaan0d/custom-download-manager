@@ -1997,15 +1997,6 @@ impl Run {
         }
     }
 
-    /// This torrent's own upload limit: now if it is in the session, else once it is.
-    pub fn set_upload_limit(&self, rate: Option<u64>) {
-        let mut own = self.limit.lock().unwrap();
-        own.1 = rate;
-        if let Some(t) = self.session() {
-            let _ = t.set_torrent_limits(&self.hash, own.0, own.1);
-        }
-    }
-
     /// Bytes received from peers since it last started (for the global cap, which HTTP
     /// downloads share with torrents); None until it is in the session.
     pub fn fetched(&self) -> Option<u64> {
