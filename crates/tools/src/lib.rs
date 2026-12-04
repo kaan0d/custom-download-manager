@@ -30,7 +30,6 @@ pub mod partserve;
 pub mod pieces;
 pub mod playlist;
 pub mod proc;
-pub mod relay;
 pub mod resolve;
 pub mod roots;
 pub mod servers;

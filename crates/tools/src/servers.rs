@@ -22,8 +22,7 @@ pub fn reachable(host: &str) -> bool {
     let Ok(addrs) = (host, 443).to_socket_addrs() else {
         return false;
     };
-    // Through the chosen network adapter, as yt-dlp's own connections go (#35).
-    let route = crate::proc::route();
+    let route = mdm_engine::Route::Any;
     addrs
         .filter(|a| !a.ip().is_unspecified())
         .any(|a| mdm_engine::net::tcp_connect_blocking(&route, a, CONNECT).is_ok())
@@ -78,9 +77,7 @@ impl Prober {
             .build()
             .expect("a runtime for the checks");
         // The client belongs to this runtime: made, used and dropped inside it.
-        // Through the chosen network adapter, as yt-dlp's own connections go (#35); none at all
-        // while it's down.
-        let route = crate::proc::route();
+        let route = mdm_engine::Route::Any;
         let client = rt.block_on(async {
             mdm_engine::net::client_builder(
                 &Default::default(),

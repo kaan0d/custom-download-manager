@@ -2,8 +2,7 @@
 //! its own that kills it when we exit (even on a crash), or on Linux and macOS in a process group
 //! of its own that MDM's end kills ([`end_all`]), runs without a console window, gets its
 //! arguments in fixed layers (the user's extras, ours, then the fixed ones and `--` before the
-//! URL) with CR / LF / NUL refused, keeps only a short stderr tail for messages, and goes through
-//! the chosen network adapter (#35, `crate::relay`).
+//! URL) with CR / LF / NUL refused, keeps only a short stderr tail for messages.
 
 use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Read};
@@ -35,41 +34,6 @@ pub enum ProcError {
     /// (`<folder>/<stem>`) is too long there, or the folder is too deep for any.
     #[error("the path is too long for this system with the files saved beside it: {}", .0.display())]
     PathTooLong(std::path::PathBuf),
-}
-
-/// Options → Proxy / Socks → Network adapter (#35) for the helpers and the media-server checks;
-/// the app shares it as it changes ([`set_route`]).
-static ROUTE: std::sync::RwLock<mdm_engine::Route> = std::sync::RwLock::new(mdm_engine::Route::Any);
-/// Options → Connection → DNS (#36): what the relay looks the helpers' servers up with.
-static DNS: std::sync::RwLock<Option<mdm_engine::DnsChoice>> = std::sync::RwLock::new(None);
-/// The relay the helpers go through while an adapter is chosen, started when first needed.
-static RELAY: Mutex<Option<Arc<crate::relay::Relay>>> = Mutex::new(None);
-
-/// The network adapter the helpers and the media-server checks go through (the app's setting).
-/// A change closes what the relay has open (it was held to the old route).
-pub fn set_route(route: mdm_engine::Route) {
-    if *ROUTE.read().unwrap() != route {
-        *ROUTE.write().unwrap() = route;
-        if let Some(relay) = RELAY.lock().unwrap().as_ref() {
-            relay.route_changed();
-        }
-    }
-}
-
-pub fn route() -> mdm_engine::Route {
-    ROUTE.read().unwrap().clone()
-}
-
-/// The DNS the helpers' servers are looked up with while an adapter is chosen (the app's
-/// setting; the system's until set).
-pub fn set_dns(dns: mdm_engine::DnsChoice) {
-    if DNS.read().unwrap().as_ref() != Some(&dns) {
-        *DNS.write().unwrap() = Some(dns);
-    }
-}
-
-fn dns() -> mdm_engine::DnsChoice {
-    DNS.read().unwrap().clone().unwrap_or_default()
 }
 
 /// The browsers yt-dlp reads cookies from (`--cookies-from-browser`; yt-dlp's
@@ -453,228 +417,6 @@ pub fn cookie_trouble(line: &str) -> bool {
     .iter()
     .any(|k| l.contains(k))
 }
-
-/// Options -> Proxy / Socks for the helpers (#363): yt-dlp goes through the same proxy
-/// as MDM's downloads. The app shares it as it changes ([`set_proxy`]).
-static PROXY: std::sync::RwLock<mdm_engine::Proxy> =
-    std::sync::RwLock::new(mdm_engine::Proxy::None);
-
-/// The proxy every helper run goes through (the app's setting).
-pub fn set_proxy(proxy: mdm_engine::Proxy) {
-    if *PROXY.read().unwrap() != proxy {
-        *PROXY.write().unwrap() = proxy;
-    }
-}
-
-/// How the proxy for a helper's run is given to it. A login is never put on the command line,
-/// where other programs can read it (the cookies neither): only in the environment.
-#[derive(Debug, PartialEq, Eq)]
-enum ProxyGiven {
-    /// Nothing: yt-dlp keeps doing what it always did (the system's and the environment's).
-    Nothing,
-    /// `--proxy URL`.
-    Argument(String),
-    /// `HTTP_PROXY` and the like: the address with its login.
-    Environment(String),
-    /// Straight to the site, whatever the system or the environment says (a site rule's "No
-    /// proxy", #1960; "No proxy/socks" chosen on purpose, #1616): yt-dlp's `--proxy ""`, and no
-    /// proxy in the environment for anything.
-    Direct,
-}
-
-/// The proxy for `url` under `proxy`, as a helper takes it. `None` proxy and an address the
-/// setting doesn't cover (Manual with its scheme unticked; a script that says DIRECT): nothing,
-/// so the helper does what it did before. `Direct` ("No proxy/socks" chosen on purpose, #1616):
-/// direct, around the system's proxy too. A script that gives no usable answer leaves it to the
-/// system's settings, as for a download.
-fn proxy_given(proxy: &mdm_engine::Proxy, url: Option<&url::Url>) -> ProxyGiven {
-    use mdm_engine::{Proxy, pac};
-    let system = |url: Option<&url::Url>| {
-        // A helper's run with no address known yet (a page's looked-up info) asks for any.
-        let any = url::Url::parse("https://example.com/").expect("a valid address");
-        mdm_engine::net::system_proxy(url.unwrap_or(&any))
-    };
-    let plain = |p: Option<String>| p.map_or(ProxyGiven::Nothing, ProxyGiven::Argument);
-    match proxy {
-        Proxy::None => ProxyGiven::Nothing,
-        Proxy::Direct => ProxyGiven::Direct,
-        Proxy::System => plain(system(url)),
-        Proxy::Pac { script } => {
-            let first = url.and_then(|u| {
-                pac::routes(script, u)
-                    .ok()?
-                    .into_iter()
-                    .next()
-                    .map(|r| match r {
-                        pac::Route::Direct => None,
-                        pac::Route::Proxy(p) => Some(p),
-                    })
-            });
-            match first {
-                Some(Some(p)) => ProxyGiven::Argument(p),
-                Some(None) => ProxyGiven::Nothing,
-                None => plain(system(url)),
-            }
-        }
-        Proxy::Manual {
-            url: address,
-            login,
-            http,
-            https,
-        } => {
-            let https_page = url.is_none_or(|u| u.scheme() == "https");
-            if !(if https_page { *https } else { *http }) {
-                return ProxyGiven::Nothing;
-            }
-            match login {
-                None => ProxyGiven::Argument(address.clone()),
-                Some((user, pass)) => {
-                    let Ok(mut u) = url::Url::parse(address) else {
-                        return ProxyGiven::Nothing;
-                    };
-                    let _ = u.set_username(user);
-                    let _ = u.set_password(Some(pass));
-                    ProxyGiven::Environment(u.to_string())
-                }
-            }
-        }
-    }
-}
-
-/// The scheme (`http`, `https`) of `url` that Options' manual proxy, set with an address, isn't
-/// ticked for: a helper's run for it goes straight to the site.
-fn manual_skips(proxy: &mdm_engine::Proxy, url: Option<&url::Url>) -> Option<&'static str> {
-    let mdm_engine::Proxy::Manual {
-        url: address,
-        http,
-        https,
-        ..
-    } = proxy
-    else {
-        return None;
-    };
-    let https_page = url.is_none_or(|u| u.scheme() == "https");
-    let ticked = if https_page { *https } else { *http };
-    (!ticked && !address.trim().is_empty()).then_some(if https_page { "https" } else { "http" })
-}
-
-/// Give yt-dlp the proxy for `url`: returns the arguments to pass (before `--`).
-fn through_proxy(cmd: &mut Command, url: Option<&str>) -> Vec<String> {
-    let page = url.and_then(|u| url::Url::parse(u).ok());
-    let proxy = PROXY.read().unwrap().clone();
-    // Said in MDM's log once for each setting (#1448: it went straight to YouTube unsaid).
-    if let Some(scheme) = manual_skips(&proxy, page.as_ref()) {
-        static SAID: Mutex<Option<mdm_engine::Proxy>> = Mutex::new(None);
-        let mut said = SAID
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if said.as_ref() != Some(&proxy) {
-            tracing::info!(
-                "Options → Proxy / Socks: the manual proxy isn't ticked for {scheme}, so yt-dlp goes straight to {scheme} addresses"
-            );
-            *said = Some(proxy.clone());
-        }
-    }
-    give_proxy(cmd, proxy_given(&proxy, page.as_ref()))
-}
-
-/// The environment variables a helper (and what it starts) reads a proxy from.
-const PROXY_VARS: [&str; 6] = [
-    "HTTP_PROXY",
-    "HTTPS_PROXY",
-    "ALL_PROXY",
-    "http_proxy",
-    "https_proxy",
-    "all_proxy",
-];
-
-/// `given` on `cmd`: the arguments to pass (before `--`), the environment set.
-fn give_proxy(cmd: &mut Command, given: ProxyGiven) -> Vec<String> {
-    match given {
-        ProxyGiven::Nothing => Vec::new(),
-        ProxyGiven::Argument(p) => vec!["--proxy".into(), p],
-        ProxyGiven::Environment(p) => {
-            for var in PROXY_VARS {
-                cmd.env(var, &p);
-            }
-            cmd.env_remove("NO_PROXY").env_remove("no_proxy");
-            Vec::new()
-        }
-        // No proxy variable gets through, and `NO_PROXY=*` takes every host around a proxy still
-        // found: the system's, which Python reads from Windows' settings when the variables are
-        // empty, and the variables of what yt-dlp starts (ffmpeg, curl, aria2c).
-        ProxyGiven::Direct => {
-            for var in PROXY_VARS {
-                cmd.env_remove(var);
-            }
-            cmd.env("NO_PROXY", "*").env("no_proxy", "*");
-            // yt-dlp's documented "direct connection" ("Pass in an empty string").
-            vec!["--proxy".into(), String::new()]
-        }
-    }
-}
-
-/// The helpers' relay, started on first use.
-fn relay() -> Result<Arc<crate::relay::Relay>, ProcError> {
-    let mut slot = RELAY.lock().unwrap();
-    if let Some(r) = slot.as_ref() {
-        return Ok(r.clone());
-    }
-    let relay = crate::relay::Relay::start(Arc::new(|| (route(), dns())))
-        .map(Arc::new)
-        .map_err(|e| ProcError::Start("the network adapter's relay".into(), e))?;
-    *slot = Some(relay.clone());
-    Ok(relay)
-}
-
-/// yt-dlp and the chosen adapter (#35): nothing to do when there's none; refused while it is
-/// down; else every connection the helper and what it starts make goes through the relay
-/// (`crate::relay`), which holds them to the adapter. The arguments returned go before `--`.
-///
-/// - yt-dlp: `--proxy` for its own requests (and the external downloaders it passes it to), and
-///   `--geo-verification-proxy`. The ffmpeg it starts gets the proxy from it (`http_proxy`), and
-///   may only open what goes through it: HTTP(S) and the layers under them, local files, `data:`
-///   and `crypto:` (`-protocol_whitelist`). RTMP and FTP formats go to that ffmpeg, which refuses
-///   them, instead of rtmpdump or yt-dlp's own FTP, which would ignore the proxy; RTSP and MMS
-///   formats (mpv or mplayer, in older yt-dlp) stop the download (`--break-match-filters`; `?`
-///   lets an entry not yet chosen pass, a playlist's).
-/// - It, and anything it starts: `HTTP_PROXY`, `HTTPS_PROXY` and `ALL_PROXY` (curl, aria2c),
-///   with `NO_PROXY` taken away so no host is let around it.
-fn through_adapter(cmd: &mut Command, url: Option<&str>) -> Result<Vec<String>, ProcError> {
-    match route() {
-        // No adapter: Options -> Proxy / Socks (#363).
-        mdm_engine::Route::Any => Ok(through_proxy(cmd, url)),
-        mdm_engine::Route::Down { label } => Err(mdm_engine::NetError::Down { label }.into()),
-        mdm_engine::Route::Bound(_) => {
-            let url = relay()?.url();
-            for var in PROXY_VARS {
-                cmd.env(var, &url);
-            }
-            cmd.env_remove("NO_PROXY").env_remove("no_proxy");
-            Ok(vec![
-                "--proxy".into(),
-                url.clone(),
-                "--geo-verification-proxy".into(),
-                url,
-                // yt-dlp's keys are http, ftp, m3u8, dash and rtmp only: anything else
-                // ("rtsp:ffmpeg") would make ffmpeg the downloader for everything.
-                "--downloader".into(),
-                "rtmp:ffmpeg".into(),
-                "--downloader".into(),
-                "ftp:ffmpeg".into(),
-                "--downloader-args".into(),
-                format!("ffmpeg_i:-protocol_whitelist {FFMPEG_PROTOCOLS}"),
-                "--break-match-filters".into(),
-                "protocol!*=?rtsp & protocol!*=?mms".into(),
-            ])
-        }
-    }
-}
-
-/// What the ffmpeg yt-dlp starts may open while an adapter is chosen: HTTP(S) through the relay
-/// (`httpproxy`, `tls` and `tcp` are the layers under them; HLS and DASH open nothing else) and
-/// what stays on this computer.
-const FFMPEG_PROTOCOLS: &str = "file,crypto,data,http,https,tls,tcp,httpproxy";
 
 /// Text that may go into an argument list: no line breaks or NUL (they would let a page title
 /// or URL smuggle in options or split a line-based protocol).
@@ -1334,7 +1076,6 @@ pub fn ytdlp(
     url: &str,
 ) -> Result<Command, ProcError> {
     let mut cmd = helper_command(exe);
-    let route = through_adapter(&mut cmd, Some(url))?;
     let own_config = USER_CONFIG.load(Ordering::Relaxed);
     cmd.args(config_args(own_config));
     layers(&mut cmd, user, ours)?;
@@ -1345,25 +1086,20 @@ pub fn ytdlp(
     cmd.args(js_runtime_args(exe));
     certs(&mut cmd, SYSTEM_CERTS.load(Ordering::Relaxed));
     cmd.args(UTF8);
-    cmd.args(route);
     cmd.arg("--");
     cmd.arg(safe(url)?);
     Ok(cmd)
 }
 
 /// `yt-dlp` working from a looked-up page (`-J` output, maybe edited) instead of an address:
-/// the same layers, then `--load-info-json` and the file. `url` is the page's address, which
-/// the proxy is chosen for as for its look-up ([`through_proxy`]; #1448: Options' automatic
-/// configuration script was asked about no address, and yt-dlp's download went around it).
+/// the same layers, then `--load-info-json` and the file.
 pub fn ytdlp_info(
     exe: &Path,
     user: &[String],
     ours: &[String],
     info: &Path,
-    url: &str,
 ) -> Result<Command, ProcError> {
     let mut cmd = helper_command(exe);
-    let route = through_adapter(&mut cmd, Some(url))?;
     let own_config = USER_CONFIG.load(Ordering::Relaxed);
     cmd.args(config_args(own_config));
     layers(&mut cmd, user, ours)?;
@@ -1374,7 +1110,6 @@ pub fn ytdlp_info(
     cmd.args(js_runtime_args(exe));
     certs(&mut cmd, SYSTEM_CERTS.load(Ordering::Relaxed));
     cmd.args(UTF8);
-    cmd.args(route);
     cmd.arg("--load-info-json");
     cmd.arg(info);
     Ok(cmd)
@@ -2154,203 +1889,6 @@ mod tests {
             .collect()
     }
 
-    fn proxied(cmd: &Command) -> Option<String> {
-        cmd.get_envs()
-            .find(|(k, _)| k.to_string_lossy() == "HTTPS_PROXY")
-            .and_then(|(_, v)| v.map(|v| v.to_string_lossy().into_owned()))
-    }
-
-    /// #363: Options -> Proxy / Socks reaches yt-dlp: the address on the command line, a login
-    /// only in the environment, never as an argument; a manual proxy only for its ticked
-    /// schemes; "no proxy" and a script's DIRECT: nothing added, so yt-dlp's own default stays.
-    #[test]
-    fn a_helper_is_given_the_proxy_of_the_settings() {
-        use mdm_engine::Proxy;
-        let manual = |login: Option<(&str, &str)>, http, https| Proxy::Manual {
-            url: "http://127.0.0.1:10808".into(),
-            login: login.map(|(u, p)| (u.to_owned(), p.to_owned())),
-            http,
-            https,
-        };
-        let youtube = url::Url::parse("https://www.youtube.com/watch?v=x").unwrap();
-        assert_eq!(
-            proxy_given(&Proxy::None, Some(&youtube)),
-            ProxyGiven::Nothing
-        );
-        // #1616: chosen on purpose, it's direct, around the system's proxy too.
-        assert_eq!(
-            proxy_given(&Proxy::Direct, Some(&youtube)),
-            ProxyGiven::Direct
-        );
-        assert_eq!(proxy_given(&Proxy::Direct, None), ProxyGiven::Direct);
-        assert_eq!(manual_skips(&Proxy::Direct, Some(&youtube)), None);
-        assert_eq!(
-            proxy_given(&manual(None, true, true), Some(&youtube)),
-            ProxyGiven::Argument("http://127.0.0.1:10808".into())
-        );
-        assert_eq!(
-            proxy_given(&manual(None, true, false), Some(&youtube)),
-            ProxyGiven::Nothing,
-            "https unticked: this https page isn't covered"
-        );
-        // #1448: and that is said (MDM's log), for the scheme left out only.
-        assert_eq!(
-            manual_skips(&manual(None, true, false), Some(&youtube)),
-            Some("https")
-        );
-        assert_eq!(
-            manual_skips(&manual(None, true, true), Some(&youtube)),
-            None
-        );
-        let plain = url::Url::parse("http://videos.test/v").unwrap();
-        assert_eq!(
-            manual_skips(&manual(None, false, true), Some(&plain)),
-            Some("http")
-        );
-        assert_eq!(manual_skips(&Proxy::None, Some(&youtube)), None);
-        // A login: in the environment, encoded, never an argument.
-        assert_eq!(
-            proxy_given(&manual(Some(("u@me", "p:ss")), true, true), Some(&youtube)),
-            ProxyGiven::Environment("http://u%40me:p%3Ass@127.0.0.1:10808/".into())
-        );
-        let pac = |script: &str| Proxy::Pac {
-            script: std::sync::Arc::from(script),
-        };
-        assert_eq!(
-            proxy_given(
-                &pac("function FindProxyForURL(u,h){return 'PROXY 10.0.0.1:3128';}"),
-                Some(&youtube)
-            ),
-            ProxyGiven::Argument("http://10.0.0.1:3128".into())
-        );
-        assert_eq!(
-            proxy_given(
-                &pac("function FindProxyForURL(u,h){return 'DIRECT';}"),
-                Some(&youtube)
-            ),
-            ProxyGiven::Nothing
-        );
-    }
-
-    /// Held by the tests that set the settings' proxy, or build commands assuming there is none:
-    /// it is one setting for the whole program, and the tests run at the same time.
-    static GLOBAL_PROXY: Mutex<()> = Mutex::new(());
-
-    /// #363, the wiring: the setting reaches a real command line.
-    #[test]
-    fn yt_dlp_runs_through_the_settings_proxy() {
-        // The settings' proxy is global (`set_proxy`): one test sets it, others assume none.
-        let _proxy = GLOBAL_PROXY
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        use mdm_engine::Proxy;
-        let url = "https://www.youtube.com/watch?v=x";
-        let exe = std::path::Path::new("yt-dlp");
-        set_proxy(Proxy::Manual {
-            url: "http://127.0.0.1:10808".into(),
-            login: None,
-            http: true,
-            https: true,
-        });
-        let plain = args_of(&ytdlp(exe, &[], &["-J".into()], url).unwrap());
-        let at = plain.iter().position(|a| a == "--proxy").expect("--proxy");
-        assert_eq!(plain[at + 1], "http://127.0.0.1:10808");
-        assert!(at < plain.iter().position(|a| a == "--").unwrap());
-        set_proxy(Proxy::Manual {
-            url: "http://127.0.0.1:10808".into(),
-            login: Some(("me".into(), "secret".into())),
-            http: true,
-            https: true,
-        });
-        let cmd = ytdlp(exe, &[], &["-J".into()], url).unwrap();
-        assert!(!args_of(&cmd).iter().any(|a| a.contains("secret")));
-        assert_eq!(
-            proxied(&cmd).as_deref(),
-            Some("http://me:secret@127.0.0.1:10808/")
-        );
-        // #1448: a run from the looked-up page (the download, the choice of formats) asks the
-        // automatic configuration script about the page, as its look-up did: it went straight
-        // to the site when the script was asked about no address.
-        set_proxy(Proxy::Pac {
-            script: std::sync::Arc::from(
-                "function FindProxyForURL(u,h){return h=='www.youtube.com'?'PROXY 10.0.0.1:3128':'DIRECT';}",
-            ),
-        });
-        let info = std::path::Path::new("/info.json");
-        for args in [
-            args_of(&ytdlp(exe, &[], &["-J".into()], url).unwrap()),
-            args_of(&ytdlp_info(exe, &[], &[], info, url).unwrap()),
-        ] {
-            let at = args.iter().position(|a| a == "--proxy").expect("--proxy");
-            assert_eq!(args[at + 1], "http://10.0.0.1:3128");
-        }
-        let elsewhere = args_of(&ytdlp_info(exe, &[], &[], info, "https://other.test/v").unwrap());
-        assert!(!elsewhere.iter().any(|a| a == "--proxy"), "DIRECT for it");
-        set_proxy(Proxy::None);
-        let none = args_of(&ytdlp(exe, &[], &["-J".into()], url).unwrap());
-        assert!(!none.iter().any(|a| a == "--proxy"));
-    }
-
-    /// #1616: "No proxy/socks" chosen on purpose (`Proxy::Direct`) keeps yt-dlp off the
-    /// system's and the environment's proxy: its `--proxy ""` (after the person's own
-    /// arguments, so it wins), every proxy variable taken away and `NO_PROXY=*`. The untouched default (`Proxy::None`) still adds nothing.
-    #[test]
-    fn no_proxy_chosen_keeps_the_helpers_off_the_systems_proxy() {
-        let _proxy = GLOBAL_PROXY
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        use mdm_engine::Proxy;
-        let url = "https://www.youtube.com/watch?v=x";
-        let exe = std::path::Path::new("yt-dlp");
-        // A variable's name: any case on Windows, where `http_proxy` is `HTTP_PROXY`.
-        let env = |cmd: &Command, var: &str| {
-            cmd.get_envs()
-                .find(|(k, _)| {
-                    let k = k.to_string_lossy();
-                    k.eq_ignore_ascii_case(var)
-                })
-                .map(|(_, v)| v.map(|v| v.to_string_lossy().into_owned()))
-        };
-        // Back to none however this ends: the other tests assume it.
-        struct NoneAgain;
-        impl Drop for NoneAgain {
-            fn drop(&mut self) {
-                set_proxy(mdm_engine::Proxy::None);
-            }
-        }
-        let _none_again = NoneAgain;
-        set_proxy(Proxy::Direct);
-        let yt = ytdlp(
-            exe,
-            &["--proxy".into(), "http://10.0.0.1:1".into()],
-            &[],
-            url,
-        )
-        .unwrap();
-        for var in PROXY_VARS {
-            assert_eq!(env(&yt, var), Some(None), "{var} taken away");
-        }
-        assert_eq!(env(&yt, "NO_PROXY"), Some(Some("*".into())));
-        let args = args_of(&yt);
-        let at = args.iter().rposition(|a| a == "--proxy").expect("--proxy");
-        assert_eq!(args[at + 1], "", "an empty --proxy: direct");
-        let theirs = args.iter().position(|a| a == "--proxy").unwrap();
-        assert!(
-            theirs < at,
-            "after the person's own --proxy, which it outweighs"
-        );
-        assert!(at < args.iter().position(|a| a == "--").unwrap());
-        set_proxy(Proxy::None);
-        let cmd = ytdlp(exe, &[], &[], url).unwrap();
-        assert!(!args_of(&cmd).iter().any(|a| a == "--proxy"));
-        assert_eq!(
-            env(&cmd, "NO_PROXY"),
-            None,
-            "the environment's own, untouched"
-        );
-        assert_eq!(env(&cmd, "HTTPS_PROXY"), None);
-    }
-
     fn yt(chosen: Option<&BrowserCookies>, ours: &[&str]) -> Vec<String> {
         let mut cmd = Command::new("yt-dlp");
         let ours: Vec<String> = ours.iter().map(|s| s.to_string()).collect();
@@ -2934,10 +2472,6 @@ foreach ($d in $env:PATH.Split(';')) {
 
     #[test]
     fn fixed_arguments_come_last_and_the_url_after_the_separator() {
-        // The settings' proxy is global (`set_proxy`): one test sets it, others assume none.
-        let _proxy = GLOBAL_PROXY
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let cmd = ytdlp(
             Path::new("yt-dlp"),
             &["--user".into()],
@@ -3021,10 +2555,6 @@ foreach ($d in $env:PATH.Split(';')) {
     /// it tries a format with there, and Windows refused it.
     #[test]
     fn the_helpers_commands_start_in_the_helpers_folder() {
-        // The settings' proxy is global (`set_proxy`): one test sets it, others assume none.
-        let _proxy = GLOBAL_PROXY
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let dir = crate::workdir::folders()
             .dir
             .clone()
@@ -3032,7 +2562,7 @@ foreach ($d in $env:PATH.Split(';')) {
         let exe = Path::new("yt-dlp");
         let built = [
             ytdlp(exe, &[], &["-J".into()], "https://x.test/v").unwrap(),
-            ytdlp_info(exe, &[], &[], Path::new("/info.json"), "https://x.test/v").unwrap(),
+            ytdlp_info(exe, &[], &[], Path::new("/info.json")).unwrap(),
         ];
         for cmd in &built {
             let program = cmd.get_program().to_string_lossy();
