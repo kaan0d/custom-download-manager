@@ -14,27 +14,14 @@ use mdm_ipc::api::DownloadInfo;
 use crate::fileicons::{Kind, What};
 use crate::model::{Item, Status};
 
-/// One download as the automation API and the browser popup list it. `remote`: for a paired
-/// device (#141), which sees no folder of this computer's, nor a password in an address.
-/// `exists`: whether a finished one's file is still there, when known ([`OnDisk`]).
-pub fn info(i: &Item, remote: bool, exists: Option<bool>) -> DownloadInfo {
-    let url = if remote {
-        let mut u = i.url.clone();
-        let _ = u.set_password(None);
-        u.to_string()
-    } else {
-        i.url.to_string()
-    };
+/// One download as the automation API and the browser popup list it. `exists`: whether a finished one's file is still there, when known ([`OnDisk`]).
+pub fn info(i: &Item, exists: Option<bool>) -> DownloadInfo {
     let complete = i.status == Status::Complete;
     DownloadInfo {
         id: i.id,
         file: i.file_name.clone(),
-        url,
-        path: if remote {
-            String::new()
-        } else {
-            i.dest.to_string_lossy().into_owned()
-        },
+        url: i.url.to_string(),
+        path: i.dest.to_string_lossy().into_owned(),
         status: format!("{:?}", i.status),
         size: i.size,
         downloaded: i.downloaded,
@@ -213,7 +200,7 @@ mod tests {
     }
 
     /// A finished download as the popup gets it: its state, when it finished, whether its file
-    /// is there; the same row for a paired device without its folder or the address's password.
+    /// is there.
     #[test]
     fn a_download_as_listed() {
         let mut i = item("a.zip");
@@ -222,16 +209,14 @@ mod tests {
             .unwrap();
         i.status = Status::Complete;
         i.log.push((1_800_000_000, "Complete".into()));
-        let d = info(&i, false, Some(false));
+        let d = info(&i, Some(false));
         assert_eq!(d.status, "Complete");
         assert_eq!((d.exists, d.finished), (Some(false), Some(1_800_000_000)));
         assert!(d.redownload && d.kind.is_none() && d.left.is_none());
         assert!(d.url.contains("secret") && d.path.ends_with("a.zip"));
-        let r = info(&i, true, None);
-        assert!(!r.url.contains("secret") && r.path.is_empty() && r.exists.is_none());
         // Not finished: neither when, nor whether its file is there.
         i.status = Status::Stopped;
-        let d = info(&i, false, Some(true));
+        let d = info(&i, Some(true));
         assert_eq!((d.exists, d.finished), (None, None));
     }
 

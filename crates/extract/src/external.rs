@@ -15,7 +15,7 @@ pub fn find_7zip() -> Option<PathBuf> {
 /// brings with it (#1525): PeaZip's, in its install folder. Elsewhere `7zz`, `7z` or `7za` on
 /// the PATH (Linux and macOS packages name it so). NanaZip, a Store app, has no folder to look
 /// in: its command line is `NanaZipC.exe` on the PATH (an app execution alias, a file to
-/// `is_file`). 
+/// `is_file`).
 fn candidates(var: impl Fn(&str) -> Option<std::ffi::OsString>) -> Vec<PathBuf> {
     const PROGRAMS: [&str; 3] = ["ProgramFiles", "ProgramW6432", "ProgramFiles(x86)"];
     let mut candidates: Vec<PathBuf> = Vec::new();

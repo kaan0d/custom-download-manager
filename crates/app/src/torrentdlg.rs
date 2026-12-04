@@ -42,11 +42,6 @@ pub struct TorrentAdd {
     pub from_magnet: bool,
     /// Download in order (#39): the files' start first, to watch while it downloads.
     pub in_order: bool,
-    /// The queue it waits in, chosen already (a paired device's, #141); None: Download Later
-    /// asks as it does for any download.
-    pub queue: Option<usize>,
-    /// No progress window when it starts (sent from a paired device).
-    pub quiet: bool,
 }
 
 pub struct TorrentDialog {
@@ -481,8 +476,6 @@ impl TorrentDialog {
                     start_now: self.start_now.unwrap_or(true),
                     from_magnet: self.from_magnet,
                     in_order: self.in_order,
-                    queue: None,
-                    quiet: false,
                 })
             }
         }

@@ -32,7 +32,6 @@ pub enum Icon {
     PageSounds,
     PageRegional,
     PageArchives,
-    PageRemote,
     /// The first-start helpers window (ours): yt-dlp finds a page's video,
     HelperVideo,
     /// ffmpeg joins its picture and sound,
@@ -145,10 +144,6 @@ impl Icon {
                 r#"<path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/>"#,
                 r#"<path d="M12 22V12"/><path d="m3.3 7 7.703 4.734a2 2 0 0 0 1.994 0L20.7 7"/><path d="m7.5 4.27 9 5.15"/>"#,
             ),
-            // Lucide "smartphone" (Options → Remote, #141).
-            Icon::PageRemote => {
-                r#"<rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/>"#
-            }
             // A screen with a play mark.
             Icon::HelperVideo => {
                 r#"<rect x="2" y="4" width="20" height="16" rx="3"/><path d="M10 8.5v7l6-3.5z"/>"#
@@ -208,7 +203,6 @@ impl Icon {
             Icon::PageSounds => ("#8a5fd0", "#d05f9a"),
             Icon::PageRegional => ("#2f7fcf", "#3fa864"),
             Icon::PageArchives => ("#c77a12", "#8a5fd0"),
-            Icon::PageRemote => ("#3d8ee6", "#5b6fd6"),
             Icon::HelperVideo => ("#df6a9c", "#b07ad9"),
             Icon::HelperMerge => ("#3d8ee6", "#2bb3a3"),
             Icon::HelperChecked => ("#3fa864", "#2f7fcf"),
@@ -242,7 +236,6 @@ impl Icon {
             Icon::PageSounds => "page-sounds",
             Icon::PageRegional => "page-regional",
             Icon::PageArchives => "page-archives",
-            Icon::PageRemote => "page-remote",
             Icon::HelperVideo => "helper-video",
             Icon::HelperMerge => "helper-merge",
             Icon::HelperChecked => "helper-checked",

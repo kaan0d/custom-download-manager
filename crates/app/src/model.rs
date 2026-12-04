@@ -1098,9 +1098,7 @@ impl Item {
     /// session keeps its unfinished files): its part file and resume state are all it has on
     /// the disk before it is finished.
     pub fn engine_file(&self) -> bool {
-        self.video.is_none()
-            && self.gallery.is_none()
-            && self.torrent.is_none()
+        self.video.is_none() && self.gallery.is_none() && self.torrent.is_none()
     }
 
     /// Why Move/Rename (and File Properties → Move) can't take this download now, as a text

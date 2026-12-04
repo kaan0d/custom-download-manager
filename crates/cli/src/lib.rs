@@ -319,36 +319,6 @@ enum Cmd {
         #[arg(value_name = "QUEUE", conflicts_with = "queue")]
         name: Option<String>,
     },
-    /// Show a new code that pairs a phone or a browser with the running app's remote control
-    /// (#141, #157): its address, the code and a QR code to scan.
-    Pair,
-    /// Send to device (#2141, automation API): the MDMs the running app sends to, and those
-    /// found on the local network.
-    Devices,
-    /// Pair the running app with the MDM at ADDRESS (`192.168.1.20`, `https://host:8463/`) with
-    /// the code it shows (its Pair a device...), to send it downloads (#2141).
-    PairWith {
-        /// The other MDM's remote control address.
-        address: String,
-        /// The 8-digit code it shows.
-        code: String,
-    },
-    /// Send downloads (by id) or an address to a paired MDM (#2141): a finished download as its
-    /// file, another as its address.
-    Send {
-        /// The paired MDM, by its id or name (`devices` lists them).
-        device: String,
-        /// The downloads to send, by id (`status` lists them).
-        ids: Vec<u64>,
-        /// An address to send instead of (or with) downloads of the list.
-        #[arg(long)]
-        url: Option<String>,
-    },
-    /// Unpair the running app from a paired MDM, on both sides (#2141).
-    Unpair {
-        /// The paired MDM, by its id or name.
-        device: String,
-    },
     /// Turn the running app's automation API on or off (off by default).
     Api {
         /// on or off.
@@ -619,77 +589,6 @@ fn add_command_with(
         private,
         ..Default::default()
     })
-}
-
-/// `pair`: a new pairing code from the running app, printed for a person (or raw JSON with `--json`).
-fn pair(json: bool) -> anyhow::Result<()> {
-    if json {
-        return ask(mdm_ipc::Command {
-            pair: true,
-            ..Default::default()
-        });
-    }
-    let answer = mdm_ipc::request(&mdm_ipc::Command {
-        pair: true,
-        ..Default::default()
-    })
-    .map_err(|e| anyhow::anyhow!("Mister Download Manager isn't running ({e})"))?;
-    match mdm_ipc::api::parse::<mdm_ipc::api::PairAnswer>(&answer).map_err(anyhow::Error::msg)? {
-        Ok(a) => {
-            println!("{}", a.qr);
-            println!(
-                "Open {} on the phone (or scan the code above),",
-                a.urls.join("  or  ")
-            );
-            println!(
-                "then enter the code {} {} (it works once, for {} minutes).",
-                a.code.get(..4).unwrap_or_default(),
-                a.code.get(4..).unwrap_or_default(),
-                a.minutes
-            );
-            Ok(())
-        }
-        Err(e) => {
-            eprintln!("{}", e.error);
-            Err(Reported.into())
-        }
-    }
-}
-
-fn send_to(ask: mdm_ipc::SendTo) -> mdm_ipc::Command {
-    mdm_ipc::Command {
-        send_to: Some(ask),
-        ..Default::default()
-    }
-}
-
-/// `pair-with`: the running app pairs in the background; its devices are asked until the
-/// pairing is done (20 s at most), then printed.
-fn pair_with(address: String, code: String) -> anyhow::Result<()> {
-    let request = |cmd: &mdm_ipc::Command| {
-        mdm_ipc::request(cmd)
-            .map_err(|e| anyhow::anyhow!("Mister Download Manager isn't running ({e})"))
-    };
-    let first = request(&send_to(mdm_ipc::SendTo::Pair { address, code }))?;
-    if serde_json::from_str::<mdm_ipc::api::ErrorAnswer>(&first).is_ok() {
-        println!("{first}");
-        return Err(Reported.into());
-    }
-    let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
-    loop {
-        std::thread::sleep(std::time::Duration::from_millis(250));
-        let answer = request(&send_to(mdm_ipc::SendTo::Devices))?;
-        let state: Option<mdm_ipc::api::DevicesAnswer> = serde_json::from_str(&answer).ok();
-        let pairing = state.and_then(|s| s.pairing);
-        if pairing.as_deref() != Some("pairing") || std::time::Instant::now() > until {
-            println!("{answer}");
-            return if pairing.as_deref() == Some("paired") {
-                Ok(())
-            } else {
-                Err(Reported.into())
-            };
-        }
-    }
 }
 
 /// An automation API action on the running app's downloads; prints its answer.
@@ -1686,11 +1585,6 @@ async fn run(cmd: Cmd, json: bool) -> anyhow::Result<()> {
             queue: queue.or(name),
             ..Default::default()
         }),
-        Cmd::Pair => pair(json),
-        Cmd::Devices => ask(send_to(mdm_ipc::SendTo::Devices)),
-        Cmd::PairWith { address, code } => pair_with(address, code),
-        Cmd::Send { device, ids, url } => ask(send_to(mdm_ipc::SendTo::Send { device, ids, url })),
-        Cmd::Unpair { device } => ask(send_to(mdm_ipc::SendTo::Forget { device })),
         Cmd::Api { state } => ask(mdm_ipc::Command {
             api: Some(state == "on"),
             ..Default::default()
@@ -3263,48 +3157,6 @@ mod tests {
                 limit: Some(5),
             } if s == "Downloading" && q == "Main download queue" && search == "audio"
         ));
-    }
-
-    #[test]
-    fn send_to_commands_parse() {
-        let cli = Cli::try_parse_from([
-            "misterdownloadmanager-cli",
-            "send",
-            "Phone",
-            "3",
-            "4",
-            "--url",
-            "https://example.com/a.zip",
-        ])
-        .unwrap();
-        let Cmd::Send { device, ids, url } = cli.cmd else {
-            panic!("not send")
-        };
-        assert_eq!(device, "Phone");
-        assert_eq!(ids, [3, 4]);
-        assert_eq!(url.as_deref(), Some("https://example.com/a.zip"));
-        let cli = Cli::try_parse_from([
-            "misterdownloadmanager-cli",
-            "pair-with",
-            "192.168.1.20",
-            "12345678",
-        ])
-        .unwrap();
-        assert!(matches!(cli.cmd, Cmd::PairWith { .. }));
-        let line = serde_json::to_string(&send_to(mdm_ipc::SendTo::Devices)).unwrap();
-        assert!(line.contains(r#""send_to":{"do":"devices"}"#), "{line}");
-    }
-
-    #[test]
-    fn pair_command_parses() {
-        let cli = Cli::try_parse_from(["misterdownloadmanager-cli", "pair"]).unwrap();
-        assert!(matches!(cli.cmd, Cmd::Pair));
-        assert!(!cli.json);
-
-        let cli_json =
-            Cli::try_parse_from(["misterdownloadmanager-cli", "--json", "pair"]).unwrap();
-        assert!(matches!(cli_json.cmd, Cmd::Pair));
-        assert!(cli_json.json);
     }
 
     fn args(a: &[&str]) -> Vec<OsString> {

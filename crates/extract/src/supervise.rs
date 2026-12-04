@@ -40,11 +40,11 @@ pub(crate) fn run(
     }
     cmd.stdin(Stdio::null())
         .stdout(if on_output.is_some() {
-        Stdio::piped()
-    } else {
-        Stdio::null()
-    })
-    .stderr(Stdio::piped());
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .stderr(Stdio::piped());
     // No console window flashing up for it.
     #[cfg(windows)]
     {

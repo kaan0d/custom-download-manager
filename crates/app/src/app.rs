@@ -589,11 +589,6 @@ enum Cmd {
     TorrentAddTrackers,
     TorrentFiles,
     TorrentCopyMagnet,
-    /// Right-click → Send to → a paired MDM (#2141), by its id (8 hex digits, as a number):
-    /// the list may change between the menu and the click.
-    SendTo(u32),
-    /// Right-click → Send to → Pair a device... (#2141): Options → Remote → Send to devices.
-    SendToDevices,
     /// Right-click → Refresh download address: open the source page, edit the address.
     RefreshAddress,
     /// Right-click → Verify checksum… (beyond IDM).
@@ -1152,7 +1147,6 @@ enum Popup {
 
 // The main window in a phone's layout (Android).
 
-
 /// Hidden to the tray, the window's memory is given back 2 s after it hid (its last frames done),
 /// again 2 minutes after it hid (the clock's ticks page some back in, about 5 MB in the first
 /// minute, and the process takes 4 MB more once, about 2 minutes after start), then every
@@ -1569,18 +1563,6 @@ pub struct App {
     torrents_started: bool,
     /// The torrent session, started on first use (D-014).
     torrent_host: crate::torrents::Host,
-    /// The remote control (#141): paired phones and computers on the local network.
-    pub remote: Option<mdm_remote::Remote>,
-    /// Torrents a paired device sent, their files being looked up (`remote::poll_torrents`).
-    pub remote_torrents: Vec<crate::remote::Lookup>,
-    /// Send to device (#2141): the sends going on; the downloads handed over as files once they
-    /// finish here (download, the paired MDM's id); what to say about those that ended.
-    send_jobs: Vec<mdm_remote::Job>,
-    send_after: Vec<(u64, String)>,
-    send_notes: Vec<String>,
-    /// The command line's pairing (`pair-with`), and what the last one said.
-    cli_pairing: Option<mdm_remote::Pending<Result<mdm_remote::Peer, mdm_remote::client::Error>>>,
-    cli_paired: Option<String>,
     /// Free space where downloads go, and when it was last looked up (`free_space`).
     free_space: std::sync::Arc<std::sync::Mutex<(Option<Instant>, Option<u64>)>>,
     /// Whether finished downloads' files are still where they were saved, for the browser
@@ -1664,9 +1646,6 @@ pub struct App {
     tray_wait_icon: Option<Instant>,
     tray_wait_checked: Option<Instant>,
     exiting: bool,
-    /// Run without a window (`--headless`, #157): nothing is shown or asked; what arrives is
-    /// added as the remote control adds it.
-    headless: bool,
     confirm_delete: Option<dialogs::ConfirmDelete>,
     /// The Columns dialog (header right-click).
     columns_dialog: Option<dialogs::Columns>,
@@ -1946,20 +1925,19 @@ fn add_checksum(
 }
 
 /// What the browser's quality menu leaves to the Download video window (the button's click, as
-/// before it): everything in a run without a window, a Google Drive file's player (#34: the
+/// before it): a Google Drive file's player (#34: the
 /// file itself, as uploaded, which the click's command downloads), and an address not on the
 /// web (the browser's host sends none).
-fn menu_needs_window(cmd: &ipc::Command, headless: bool) -> bool {
-    headless
-        || cmd.video_lookup.as_ref().is_some_and(|ask| {
-            !(ask.address.starts_with("http://") || ask.address.starts_with("https://"))
-                || drive_file_behind_player(&ipc::Command {
-                    video_page: Some(ask.address.clone()),
-                    referer: cmd.referer.clone(),
-                    ..Default::default()
-                })
-                .is_some()
-        })
+fn menu_needs_window(cmd: &ipc::Command) -> bool {
+    cmd.video_lookup.as_ref().is_some_and(|ask| {
+        !(ask.address.starts_with("http://") || ask.address.starts_with("https://"))
+            || drive_file_behind_player(&ipc::Command {
+                video_page: Some(ask.address.clone()),
+                referer: cmd.referer.clone(),
+                ..Default::default()
+            })
+            .is_some()
+    })
 }
 
 /// Where a video just added goes ([`video_goes`]).
@@ -2104,28 +2082,13 @@ fn sort_key(it: &Item, col: usize, queued: bool, asc: bool) -> (f64, String) {
 pub(crate) const EARLY_START: bool = true;
 
 impl App {
-    /// For a run without a window (#157): downloads go to `downloads` when given (a server's
-    /// share), and nothing waits for an answer from someone at the computer.
-    pub fn headless(mut self, downloads: Option<PathBuf>) -> Self {
-        self.headless = true;
-        if let Some(d) = downloads {
-            self.downloads = d;
-        }
-        self
-    }
-
-    /// Asked to quit (File → Exit, `/exit`, the Scheduler's "Exit when done"): [`App::quit`].
-    pub fn wants_exit(&self) -> bool {
-        self.exiting
-    }
-
     /// Every way MDM is asked to quit comes here: File → Exit, the tray's Exit, `/exit` (the
     /// command line, a second launch), Update now, and a queue's or a download's "Exit when done".
     /// The close that follows quits whatever Options' "Keep running when closing the window" says
     /// (`tray::on_close`); only closing the window itself follows that setting. As the app goes
     /// (`Drop`: `finish`) the downloads stop where they are and the list and the settings are
-    /// saved, and the crash monitor is told it's a clean exit (lib.rs). A headless run stops at
-    /// its next pass (`wants_exit`). The session's end does the same at once (`end_session`).
+    /// saved, and the crash monitor is told it's a clean exit (lib.rs). The session's end does
+    /// the same at once (`end_session`).
     fn quit(&mut self, ctx: &egui::Context) {
         tracing::info!("quitting");
         self.exiting = true;
@@ -2136,7 +2099,6 @@ impl App {
         ctx: &egui::Context,
         rt: tokio::runtime::Handle,
         commands: std::sync::mpsc::Receiver<ipc::Incoming>,
-        sink: ipc::Sink,
         loaded: store::Loaded,
         start: crate::Start,
     ) -> Self {
@@ -2196,8 +2158,6 @@ impl App {
         // Browser integration: a registration that leads nowhere is repaired (#818); Linux and
         // macOS, which have no installer step, register with each browser here too.
         crate::extension::repair_at_start();
-        // The remote control (#141): off unless Options → Remote turned it on.
-        let remote = crate::remote::start(&rt, sink, &settings);
         // Started with the session where a window can't be hidden (Wayland, #226): minimized.
         if start == crate::Start::Minimized {
             tracing::info!("started with the session: minimized (a window can't be hidden here)");
@@ -2220,7 +2180,6 @@ impl App {
         );
         // Moves MDM's end cut short (#1739): settled by their files, beside the window.
         app.settle_moves();
-        app.remote = remote;
         app
     }
 
@@ -2378,13 +2337,6 @@ impl App {
             public_trackers: Default::default(),
             torrents_started: false,
             torrent_host,
-            remote: None,
-            remote_torrents: Vec::new(),
-            send_jobs: Vec::new(),
-            send_after: Vec::new(),
-            send_notes: Vec::new(),
-            cli_pairing: None,
-            cli_paired: None,
             free_space: Default::default(),
             on_disk: Default::default(),
             helper_rates: HashMap::new(),
@@ -2424,7 +2376,6 @@ impl App {
             tray_wait_icon: None,
             tray_wait_checked: None,
             exiting: false,
-            headless: false,
             confirm_delete: None,
             columns_dialog: None,
             confirm_redownload: None,
@@ -3081,8 +3032,7 @@ impl App {
         );
         if !self.settings.private_notice_shown {
             self.settings.private_notice_shown = true;
-            // A server (#157) has no screen to say it on.
-            self.private_notice = kept && !self.headless;
+            self.private_notice = kept;
         }
     }
 
@@ -3474,19 +3424,14 @@ impl App {
             "add-trackers" if first.is_some() => self.run(Cmd::TorrentAddTrackers, first, ctx),
             // The first download's Torrent → Files... (a torrent).
             "torrent-files" if first.is_some() => self.run(Cmd::TorrentFiles, first, ctx),
-            // menu:torrent opens it with its Torrent submenu open (menu:sendto, Send to). A
+            // menu:torrent opens it with its Torrent submenu open. A
             // number (menu:3) is the menu bar's, below, with downloads in the list or not.
             "menu" if first.is_some() && !tab.starts_with(|c: char| c.is_ascii_digit()) => {
                 if let Some(id) = first {
                     self.selection.set(id);
                 }
                 self.open_popup(Popup::Item(first), Pos2::new(240.0, 150.0));
-                // menu:sendto: with its Send to submenu open (#2141).
-                let wanted = if tab == "sendto" {
-                    "Send to"
-                } else {
-                    "Torrent"
-                };
+                let wanted = "Torrent";
                 let sub = self
                     .item_entries(first)
                     .iter()
@@ -3794,14 +3739,6 @@ impl App {
                 // A window over a page (screenshots, #192): options:test, options:account,
                 // options:progress.
                 self.options = self.options.take().map(|o| o.with_window(tab));
-                // Remote → Pair a device... (the docs' screenshots, #141).
-                if tab == "pair" {
-                    self.options = self.options.take().map(|o| o.with_pairing());
-                }
-                // Remote → Send to devices... (#2141).
-                if tab == "sendto" {
-                    self.options = self.options.take().map(|o| o.with_send_to());
-                }
             }
             _ => {}
         }
@@ -3811,29 +3748,6 @@ impl App {
     pub(crate) fn handle_command(&mut self, cmd: ipc::Command, ctx: &egui::Context) {
         if cmd.exit {
             self.run(Cmd::Exit, None, ctx);
-            return;
-        }
-        // A site this edition doesn't download from (edition.rs: Google Play's, YouTube),
-        // shared, opened with MDM or sent by a browser: said calmly, nothing opened.
-        if let Some(why) = [cmd.url.as_deref(), cmd.video_page.as_deref()]
-            .into_iter()
-            .flatten()
-            .find_map(crate::edition::refused)
-        {
-            tracing::info!("an address this edition doesn't download from, not added");
-            crate::dialogs::tell("Mister Download Manager", why);
-            return;
-        }
-        // Without a window (#157): an address, magnet or .torrent is added as a paired device's
-        // is (no Download File Info, no Add torrent); nothing else opens anything.
-        if self.headless {
-            if cmd.start_queue {
-                self.start_queue(0);
-            }
-            if cmd.url.is_some() {
-                let answer = self.remote_add(cmd);
-                tracing::info!("headless: added: {answer}");
-            }
             return;
         }
         // The startup entry's (#226) or browser host's (#1333): this start began in the tray
@@ -4372,14 +4286,6 @@ impl App {
         }
         // Its files are being moved (#1739): it starts once they are at their place.
         if item.move_from.is_some() {
-            return;
-        }
-        // From a site this edition doesn't download from (edition.rs), however it was added (a
-        // list, Link grabber, a batch): it doesn't start, and says why.
-        if let Some(why) = crate::edition::refused(item.url.as_str()) {
-            item.status = Status::Error;
-            item.error = Some(why);
-            self.dirty = true;
             return;
         }
         // The download limit is reached: it starts when the window has room again (a video or a
@@ -5635,10 +5541,6 @@ impl App {
         let Some((text, url)) = copied_address(text) else {
             return;
         };
-        // Not offered when this edition doesn't download from its site (edition.rs).
-        if crate::edition::refused(url.as_str()).is_some() {
-            return;
-        }
         let name = mdm_engine::naming::file_name(None, &url);
         if mdm_engine::supported(&url) && self.settings.clipboard_type(&name) {
             // Where a Download File Info came from, without the address (#1157).
@@ -5812,11 +5714,11 @@ impl App {
     /// has, as IDM's does while it waits for a new address, instead of a new row starting over.
     /// The engine checks the address gives the same file as it resumes. True when it was taken.
     /// Only the browser's own hand-off (`Command::browser_handoff`); not a private window's
-    /// download (nor a private row's: its cookies stay its own), a form's, or a paired device's.
+    /// download (nor a private row's: its cookies stay its own), nor a form's.
     fn take_fresh_address(&mut self, url: &url::Url, cmd: &ipc::Command) -> bool {
         // The browser's own hand-off (the native host's command), not what a command carries: a
         // script's add (`mdm add --cookie`) is a download of its own.
-        let from_browser = cmd.browser_handoff && !cmd.remote && !cmd.private && cmd.post.is_none();
+        let from_browser = cmd.browser_handoff && !cmd.private && cmd.post.is_none();
         if !from_browser {
             return false;
         }
@@ -6680,7 +6582,7 @@ impl App {
     /// into the main queue instead, with no queue panel either).
     fn quality_menu(&mut self, cmd: &ipc::Command) -> ipc::api::VideoLookupAnswer {
         use ipc::api::{VideoLookupAnswer, lookup};
-        if menu_needs_window(cmd, self.headless) {
+        if menu_needs_window(cmd) {
             return VideoLookupAnswer::of(lookup::USE_WINDOW);
         }
         let now = Instant::now();
@@ -7029,14 +6931,6 @@ impl App {
         }
     }
 
-    /// The info hashes of every torrent in the list (also used to prevent duplicate adds).
-    fn torrent_hashes(&self) -> std::collections::HashSet<String> {
-        self.items
-            .iter()
-            .filter_map(|i| i.torrent.as_ref().map(|t| t.hash.clone()))
-            .collect()
-    }
-
     /// Torrent settings' switch just turned on (#1091): when Windows still opens magnet links or
     /// .torrent files with another program (a choice in Default apps, which no program may
     /// change), say which and open Settings at MDM's Default apps page, where the user picks it.
@@ -7341,9 +7235,7 @@ impl App {
         }
         self.selection.set(id);
         if add.start_now {
-            self.start(id, !add.quiet);
-        } else if let Some(q) = add.queue.filter(|q| *q < self.queues.len()) {
-            self.queues[q].items.push(id);
+            self.start(id, true);
         } else {
             self.queue_later(vec![id]);
         }
@@ -7572,50 +7464,22 @@ impl App {
     /// The automation API's answer (a JSON line, shaped by `ipc::api`): `api` turns it on or
     /// off; `query: "list"` gives every download and the total speed, `action` acts on
     /// downloads ([`App::act`]) — only while it is on.
-    ///
-    /// A paired device's command (the remote control, #141) is answered while Options → Remote
-    /// is on, whatever the automation API's switch: it may list, add and act, nothing else.
     fn answer(&mut self, cmd: &ipc::Command, ctx: &egui::Context) -> String {
         use ipc::api::{ApiAnswer, ErrorAnswer, ListAnswer, line};
         // The browser's quality menu (its native host asks): whatever the automation API's
-        // switch, and never for a paired device.
-        if !cmd.remote
-            && (cmd.video_lookup.is_some() || cmd.video_poll.is_some() || cmd.video_pick.is_some())
-        {
+        // switch.
+        if cmd.video_lookup.is_some() || cmd.video_poll.is_some() || cmd.video_pick.is_some() {
             return line(&self.quality_menu(cmd));
         }
         // The browser popup's list and its buttons (#1496, its native host asks): whatever the
-        // automation API's switch, and never for a paired device.
-        if !cmd.remote
-            && let Some(ask) = &cmd.recent
-        {
+        // automation API's switch.
+        if let Some(ask) = &cmd.recent {
             return line(&self.recent_answer(ask));
         }
-        if !cmd.remote
-            && let Some(act) = &cmd.recent_act
-        {
+        if let Some(act) = &cmd.recent_act {
             return line(&self.recent_act(act));
         }
-        if cmd.pair && !cmd.remote {
-            return self.pair_answer();
-        }
-        if cmd.remote {
-            if !self.settings.remote_on {
-                return line(&ErrorAnswer {
-                    error: "the remote control is off".into(),
-                    code: Some("remote-off".into()),
-                });
-            }
-            if let Some(r) = &cmd.received {
-                return self.received(r.clone());
-            }
-            if cmd.url.is_some() || cmd.torrent_file.is_some() {
-                return self.remote_add(cmd.clone());
-            }
-        }
-        if !cmd.remote
-            && let Some(on) = cmd.api
-        {
+        if let Some(on) = cmd.api {
             self.settings.automation_api = on;
             self.dirty = true;
             return line(&ApiAnswer { api: on });
@@ -7624,19 +7488,14 @@ impl App {
         // `--checksum`): read before the automation API's switch, as an add itself is — the
         // command line's `/d` adds with the switch off. One that can't be read is answered
         // (`bad-request`) instead of being dropped; a readable one goes on with the add.
-        if !cmd.remote && cmd.url.is_some() && cmd.checksum.is_some() {
+        if cmd.url.is_some() && cmd.checksum.is_some() {
             return self.answer_add(cmd, ctx);
         }
-        if !cmd.remote && cmd.api.is_none() && !self.settings.automation_api {
+        if cmd.api.is_none() && !self.settings.automation_api {
             return line(&ErrorAnswer {
                 error: "the automation API is off (misterdownloadmanager-cli api on)".into(),
                 code: Some(ipc::api::API_OFF.into()),
             });
-        }
-        if !cmd.remote
-            && let Some(ask) = &cmd.send_to
-        {
-            return self.send_to_answer(ask.clone());
         }
         if let Some(action @ ("start_queue" | "stop_queue")) = cmd.action.as_deref() {
             let at = match cmd.queue.as_deref() {
@@ -7665,15 +7524,10 @@ impl App {
         }
         match cmd.query.as_deref() {
             Some("list") => {
-                // A paired device sees no folder of the computer's (nor whether a file is
-                // there), nor a password in an address.
                 let downloads = self
                     .items
                     .iter()
-                    .map(|i| {
-                        let seen = (!cmd.remote).then(|| self.on_disk.last(&i.dest)).flatten();
-                        crate::recent::info(i, cmd.remote, seen)
-                    })
+                    .map(|i| crate::recent::info(i, self.on_disk.last(&i.dest)))
                     .collect();
                 let speed: f64 = self
                     .items
@@ -7715,7 +7569,7 @@ impl App {
             .iter()
             .map(|i| ipc::api::DownloadInfo {
                 icon: Some(crate::recent::icon_key(i)),
-                ..crate::recent::info(i, false, None)
+                ..crate::recent::info(i, None)
             })
             .collect();
         let speed: f64 = self
@@ -7839,33 +7693,6 @@ impl App {
         }
     }
 
-    /// `{"pair": true}` (`misterdownloadmanager-cli pair`, #157): a new pairing code, the
-    /// page's addresses and a QR code for a terminal; an error while the remote control is off
-    /// or not listening.
-    pub fn pair_answer(&mut self) -> String {
-        use ipc::api::{ErrorAnswer, PairAnswer, line};
-        let mut urls = self.remote.as_ref().map(|r| r.urls()).unwrap_or_default();
-        // A container knows only its own address: the one people open, when given.
-        if let Some(public) = crate::remote::public_url()
-            && !urls.is_empty()
-        {
-            urls.insert(0, public);
-        }
-        let (Some(remote), Some(first)) = (&self.remote, urls.first()) else {
-            return line(&ErrorAnswer {
-                error: "the remote control isn't listening (Options → Remote)".into(),
-                code: Some("remote-off".into()),
-            });
-        };
-        let code = remote.start_pairing();
-        line(&PairAnswer {
-            qr: crate::remote::qr_text(&remote.pair_link(first, &code)),
-            code,
-            minutes: (mdm_remote::pairing::VALID.as_secs() / 60) as u32,
-            urls,
-        })
-    }
-
     /// Free space where downloads go (General's folder), looked up off this thread at most every
     /// 10 s (a network share can be slow to answer).
     fn free_space(&mut self) -> Option<u64> {
@@ -7903,506 +7730,6 @@ impl App {
         }
         self.handle_command(cmd.clone(), ctx);
         line(&AddAnswer::default())
-    }
-
-    /// A download a paired device sent (#141): an address added as a silent command line's is,
-    /// or a magnet link or .torrent file as Add torrent's Download Now with every file, in the
-    /// queue it chose (started now, when it chose none). No
-    /// window opens. Answered with its id, or `pending` while a torrent's files are looked up.
-    fn remote_add(&mut self, mut cmd: ipc::Command) -> String {
-        use ipc::api::{AddAnswer, ErrorAnswer, line};
-        let fail = |code: &str, error: &str| {
-            line(&ErrorAnswer {
-                error: error.into(),
-                code: Some(code.into()),
-            })
-        };
-        if let Err((code, error)) = add_checksum(&cmd) {
-            return fail(code, error);
-        }
-        let queue = match cmd.queue.as_deref() {
-            None => None,
-            Some(name) => match self.queues.iter().position(|q| q.name == name) {
-                Some(q) => Some(q),
-                None => return fail("unknown-queue", "no such queue"),
-            },
-        };
-        // Later: in the queue chosen, else the main queue; else started now.
-        let queue = cmd.later.then(|| queue.unwrap_or(0));
-        let text = cmd.url.clone().unwrap_or_default();
-        let torrent = match cmd.torrent_file.take() {
-            Some(bytes) => Some((mdm_torrent::Source::File(bytes), false)),
-            None => mdm_torrent::Source::magnet(text.trim()).map(|m| (m, true)),
-        };
-        if let Some((source, from_magnet)) = torrent {
-            let slot = self.look_up_torrent(source);
-            self.remote_torrents.push(crate::remote::Lookup {
-                slot,
-                queue,
-                from_magnet,
-                dir: None,
-                group: None,
-                tell: false,
-            });
-            return line(&AddAnswer {
-                id: None,
-                pending: true,
-            });
-        }
-        let Some(url) = url::Url::parse(text.trim())
-            .ok()
-            .filter(mdm_engine::supported)
-        else {
-            return fail("unsupported", "not an address MDM downloads");
-        };
-        // Already in the list: no one at the computer to ask, so Options' choice, with "ask"
-        // taken as "add it again" (under a numbered name).
-        if let Some(dup) = self.items.iter().find(|i| i.url == url).map(|i| i.id) {
-            match self.settings.duplicate_action {
-                2 => self.overwrite(dup),
-                3 => {
-                    return line(&AddAnswer {
-                        id: Some(dup),
-                        pending: false,
-                    });
-                }
-                _ => {}
-            }
-        }
-        let name = mdm_engine::naming::sanitize(&mdm_engine::naming::file_name(None, &url));
-        let dir = self.settings.save_dir(&self.downloads);
-        // Numbered on as it starts if the name is taken then (#743): no disk here.
-        let dest = mdm_engine::naming::guess(&dir, &name);
-        cmd.remote = false;
-        let id = self.push_item(
-            url,
-            dest,
-            String::new(),
-            None,
-            None,
-            cmd,
-            // i18n: where a download came from (its Properties): a phone or computer paired in Options → Remote
-            crate::i18n::mark("from a paired device"),
-        );
-        self.name_guessed(id, true);
-        self.number_at_start(id);
-        match queue {
-            Some(q) => self.queues[q].items.push(id),
-            None => self.start(id, false),
-        }
-        self.dirty = true;
-        line(&AddAnswer {
-            id: Some(id),
-            pending: false,
-        })
-    }
-
-    /// A torrent's files looked up on the runtime (a magnet link asks the swarm); the answer
-    /// comes in the slot.
-    fn look_up_torrent(&self, source: mdm_torrent::Source) -> crate::remote::Slot {
-        let slot: crate::remote::Slot = Default::default();
-        let (out, host, known) = (
-            slot.clone(),
-            self.torrent_host.clone(),
-            self.session_hashes(),
-        );
-        self.rt.spawn(async move {
-            let res = match host.session(known).await {
-                Ok(t) => t
-                    .metadata(&source, crate::torrentdlg::METADATA_WAIT, None)
-                    .await
-                    .map_err(|e| crate::errors::torrent(&e)),
-                Err(e) => Err(e),
-            };
-            *out.lock().unwrap() = Some(res);
-        });
-        slot
-    }
-
-    /// Right-click → Send to's entries (#2141): each paired MDM, and Pair a device... at the end.
-    fn send_to_entries(&self) -> Vec<MenuEntry<Cmd>> {
-        use MenuEntry::{Item as I, Sep};
-        let peers = self.remote.as_ref().map(|r| r.peers()).unwrap_or_default();
-        let mut out: Vec<MenuEntry<Cmd>> = peers
-            .iter()
-            .filter_map(|p| {
-                let id = u32::from_str_radix(&p.id, 16).ok()?;
-                Some(I(
-                    crate::chrome::label(&p.name.replace('&', "&&")),
-                    Cmd::SendTo(id),
-                    true,
-                    false,
-                ))
-            })
-            .collect();
-        if !out.is_empty() {
-            out.push(Sep);
-        }
-        // i18n: right-click → Send to: opens the window that pairs MDM with a phone or another computer to send downloads to
-        out.push(I(
-            "Pair a device...",
-            Cmd::SendToDevices,
-            self.remote.is_some(),
-            false,
-        ));
-        out
-    }
-
-    /// Send download `id` to `peer` (#2141): a finished one as its file; one that isn't, as its
-    /// address with what its request needs (Referer, cookies, User-Agent, name), or its magnet
-    /// link for a torrent. A video, a gallery, or an address the other MDM's edition doesn't
-    /// download (the Play edition and YouTube) is downloaded here first and handed over as a
-    /// file.
-    fn send_item(&mut self, id: u64, peer: &mdm_remote::Peer) {
-        let Some(remote) = self.remote.clone() else {
-            return;
-        };
-        let Some(item) = self.item(id) else { return };
-        let what = if let Some(spec) = &item.torrent {
-            mdm_remote::What::Address(mdm_remote::client::Send {
-                url: crate::torrents::magnet_of(&spec.hash).unwrap_or_else(|| item.url.to_string()),
-                ..Default::default()
-            })
-        } else if item.status == Status::Complete && item.live.is_none() {
-            mdm_remote::What::File {
-                path: item.dest.clone(),
-                name: item.file_name.clone(),
-                origin: file_origin(item),
-            }
-        } else if item.video.is_some()
-            || item.gallery.is_some()
-            || peer.edition.refuses(item.url.as_str()).is_some()
-        {
-            self.send_after_finish(id, &peer.id);
-            return;
-        } else {
-            mdm_remote::What::Address(send_of(item))
-        };
-        if let Some(job) = remote.send(&peer.id, what) {
-            self.send_jobs.push(job);
-        }
-    }
-
-    /// The command line's Send to device (#2141, `devices`, `pair-with`, `send`, `unpair`):
-    /// answered at once with the devices; pairing and sending go on in the background.
-    fn send_to_answer(&mut self, ask: ipc::SendTo) -> String {
-        use ipc::api::{DeviceInfo, DevicesAnswer, ErrorAnswer, line};
-        let Some(remote) = self.remote.clone() else {
-            return line(&ErrorAnswer {
-                error: "no data folder".into(),
-                code: Some("no-remote".into()),
-            });
-        };
-        let find = |device: &str| {
-            remote
-                .peers()
-                .into_iter()
-                .find(|p| p.id == device || p.name.eq_ignore_ascii_case(device))
-        };
-        let unknown = || {
-            line(&ErrorAnswer {
-                error: "no such paired device".into(),
-                code: Some("unknown-device".into()),
-            })
-        };
-        match ask {
-            ipc::SendTo::Devices => {}
-            ipc::SendTo::Pair { address, code } => {
-                self.cli_paired = Some("pairing".into());
-                self.cli_pairing = Some(remote.pair_with(&address, &code, None));
-            }
-            ipc::SendTo::Send { device, ids, url } => {
-                let Some(peer) = find(&device) else {
-                    return unknown();
-                };
-                for id in ids {
-                    self.send_item(id, &peer);
-                }
-                if let Some(url) = url {
-                    let send = mdm_remote::client::Send {
-                        url,
-                        ..Default::default()
-                    };
-                    if let Some(job) = remote.send(&peer.id, mdm_remote::What::Address(send)) {
-                        self.send_jobs.push(job);
-                    }
-                }
-            }
-            ipc::SendTo::Forget { device } => {
-                let Some(peer) = find(&device) else {
-                    return unknown();
-                };
-                remote.forget_peer(&peer.id);
-            }
-        }
-        let got = self
-            .cli_pairing
-            .as_ref()
-            .and_then(|slot| slot.lock().unwrap().take());
-        if let Some(got) = got {
-            self.cli_pairing = None;
-            self.cli_paired = Some(match got {
-                Ok(_) => "paired".into(),
-                Err(e) => format!("{e:?}"),
-            });
-        }
-        let edition = |e: mdm_remote::Edition| {
-            match e {
-                mdm_remote::Edition::Full => "full",
-                mdm_remote::Edition::Play => "play",
-                mdm_remote::Edition::Unknown => "unknown",
-            }
-            .to_owned()
-        };
-        line(&DevicesAnswer {
-            paired: remote
-                .peers()
-                .into_iter()
-                .map(|p| DeviceInfo {
-                    id: p.id,
-                    name: p.name,
-                    url: p.url,
-                    edition: edition(p.edition),
-                })
-                .collect(),
-            found: remote
-                .found()
-                .into_iter()
-                .map(|f| DeviceInfo {
-                    id: f.id,
-                    name: f.name,
-                    url: f.urls.into_iter().next().unwrap_or_default(),
-                    edition: edition(f.edition),
-                })
-                .collect(),
-            pairing: self.cli_paired.clone(),
-            sending: self.send_jobs.len() + self.send_after.len(),
-        })
-    }
-
-    /// Download `id` here, then hand its file to `peer` (#2141): started now when it waits.
-    fn send_after_finish(&mut self, id: u64, peer: &str) {
-        if !self.send_after.iter().any(|(i, p)| *i == id && p == peer) {
-            self.send_after.push((id, peer.to_owned()));
-        }
-        if self
-            .item(id)
-            .is_some_and(|i| i.live.is_none() && i.status != Status::Complete && i.can_start())
-        {
-            self.start(id, false);
-        }
-    }
-
-    /// Sends that ended (said in one message once the message window is free), and downloads
-    /// finished here whose files go now (#2141).
-    fn poll_sends(&mut self) {
-        use mdm_remote::client::Error;
-        for job in std::mem::take(&mut self.send_jobs) {
-            let got = job.result.lock().unwrap().take();
-            let Some(got) = got else {
-                self.send_jobs.push(job);
-                continue;
-            };
-            let name = match &job.what {
-                mdm_remote::What::Address(s) => s
-                    .name
-                    .clone()
-                    .filter(|n| !n.is_empty())
-                    .unwrap_or_else(|| s.url.clone()),
-                mdm_remote::What::File { name, .. } => name.clone(),
-            };
-            let device = crate::i18n::isolate(&job.peer_name);
-            let name = crate::i18n::isolate(&name);
-            let line = match got {
-                Ok(_) => crate::i18n::fmt(
-                    // i18n: Send to device: a download was sent; {name} = its file name or address, {device} = the paired phone's or computer's name
-                    crate::i18n::t("{name} was sent to {device}."),
-                    &[("name", &name), ("device", &device)],
-                ),
-                // Its edition said no to the address (it changed since): the file goes instead.
-                Err(Error::Refuses(_)) => {
-                    if let mdm_remote::What::Address(s) = &job.what
-                        && let Some(id) = self
-                            .items
-                            .iter()
-                            .find(|i| i.url.as_str() == s.url)
-                            .map(|i| i.id)
-                    {
-                        self.send_after_finish(id, &job.peer);
-                    }
-                    continue;
-                }
-                Err(e) => crate::i18n::fmt(
-                    // i18n: Send to device: a download could not be sent; {name} = its file name or address, {device} = the paired device's name, {why} = the reason
-                    crate::i18n::t("{name} could not be sent to {device}: {why}"),
-                    &[
-                        ("name", &name),
-                        ("device", &device),
-                        ("why", &send_error(&e)),
-                    ],
-                ),
-            };
-            self.send_notes.push(line);
-        }
-        // Finished here: their files go; failed here: said.
-        for (id, peer) in std::mem::take(&mut self.send_after) {
-            let state = self.item(id).map(|i| {
-                (
-                    i.status,
-                    i.live.is_some(),
-                    i.dest.clone(),
-                    i.file_name.clone(),
-                    file_origin(i),
-                )
-            });
-            match state {
-                Some((Status::Complete, false, path, name, origin)) => {
-                    let job = self
-                        .remote
-                        .as_ref()
-                        .and_then(|r| r.send(&peer, mdm_remote::What::File { path, name, origin }));
-                    if let Some(job) = job {
-                        self.send_jobs.push(job);
-                    }
-                }
-                Some((Status::Error, false, _, name, _)) => {
-                    self.send_notes.push(crate::i18n::fmt(
-                        // i18n: Send to device: the download failed here, so its file can't be sent; {name} = its file name
-                        crate::i18n::t("{name} failed here, so it was not sent."),
-                        &[("name", &crate::i18n::isolate(&name))],
-                    ));
-                }
-                Some(_) => self.send_after.push((id, peer)),
-                None => {}
-            }
-        }
-        if self.headless {
-            for n in std::mem::take(&mut self.send_notes) {
-                tracing::info!("send to device: {n}");
-            }
-        }
-        if !self.send_notes.is_empty() && self.notice.is_none() {
-            let text = std::mem::take(&mut self.send_notes).join("\n");
-            // i18n: title of the message saying what Send to device did
-            self.notice = Some((crate::i18n::mark("Send to device"), text));
-        }
-        if !self.send_jobs.is_empty() || !self.send_after.is_empty() {
-            self.ui_ctx
-                .request_repaint_after(Duration::from_millis(500));
-        }
-    }
-
-    /// A file a paired MDM hands over (#2141): the folder it goes in (the download folder), then, checked and placed there, a finished download of the list.
-    fn received(&mut self, r: ipc::Received) -> String {
-        use ipc::api::{AddAnswer, line};
-        match r {
-            ipc::Received::Where { .. } => {
-                let dir = self.settings.save_dir(&self.downloads);
-                line(&serde_json::json!({ "dir": dir }))
-            }
-            ipc::Received::Placed { path, size, from } => {
-                let Ok(url) = url::Url::from_file_path(&path) else {
-                    return line(&AddAnswer::default());
-                };
-                let id = self.push_item(
-                    url,
-                    path,
-                    String::new(),
-                    Some(size),
-                    None,
-                    ipc::Command::default(),
-                    // i18n: where a download came from (its Properties): a file a paired phone or computer handed over
-                    crate::i18n::mark("from a paired device"),
-                );
-                if let Some(i) = self.items.iter_mut().find(|i| i.id == id) {
-                    i.status = Status::Complete;
-                    i.downloaded = size;
-                    i.finished = Some(model::now_stamp());
-                    i.note(crate::i18n::fmt(
-                        // i18n: a download's event log: its file was handed over by a paired phone or computer; {device} = its name
-                        crate::i18n::t("Received from {device}"),
-                        &[("device", &crate::i18n::isolate(&from))],
-                    ));
-                }
-                self.dirty = true;
-                line(&AddAnswer {
-                    id: Some(id),
-                    pending: false,
-                })
-            }
-        }
-    }
-
-    /// The torrents a paired device sent, whose files are known now: added
-    /// with every file (into the download folder); never over files already there.
-    fn poll_remote_torrents(&mut self) {
-        let mut ready = Vec::new();
-        for l in std::mem::take(&mut self.remote_torrents) {
-            let res = l.slot.lock().unwrap().take();
-            match res {
-                Some(res) => ready.push((res, l)),
-                None => self.remote_torrents.push(l),
-            }
-        }
-        for (res, l) in ready {
-            let crate::remote::Lookup {
-                queue,
-                from_magnet,
-                dir,
-                group,
-                tell,
-                ..
-            } = l;
-            let meta = match res {
-                Ok(meta) => meta,
-                Err(e) => {
-                    tracing::warn!("remote control: a torrent could not be read: {e}");
-                    if tell {
-                        self.notice = Some((
-                            crate::i18n::mark("Mister Download Manager"),
-                            crate::i18n::fmt(
-                                // i18n: a magnet link was added whose torrent could not be found; {error} says why
-                                crate::i18n::t(
-                                    "A magnet link's files could not be looked up: {error}",
-                                ),
-                                &[("error", &e)],
-                            ),
-                        ));
-                    }
-                    continue;
-                }
-            };
-            if self.torrent_hashes().contains(&meta.info_hash) {
-                tracing::info!("{}: this torrent is in the list already", meta.name);
-                continue;
-            }
-            let dir = dir.unwrap_or_else(|| self.settings.save_dir(&self.downloads));
-            if !meta.existing_in(&dir).is_empty() {
-                tracing::warn!(
-                    "remote control: {}: its files are already in {}",
-                    meta.name,
-                    dir.display()
-                );
-                continue;
-            }
-            let id = self.add_torrent(crate::torrentdlg::TorrentAdd {
-                existing: Vec::new(),
-                meta,
-                dir,
-                files: None,
-                start_now: queue.is_none(),
-                from_magnet,
-                create_subfolder: true,
-                in_order: false,
-                queue,
-                quiet: true,
-            });
-            if let (Some(g), Some(id)) = (group, id)
-                && let Some(i) = self.item(id)
-            {
-                i.group = Some(g);
-            }
-        }
     }
 
     /// The automation API's actions on downloads by id: pause one running, start one stopped,
@@ -8484,10 +7811,6 @@ impl App {
         self.settings = new;
         crate::regional::set(&self.settings.regional);
         crate::webmark::set(self.settings.mark_downloads);
-        // Options → Remote: listening started, stopped or moved.
-        if let Some(r) = &self.remote {
-            r.apply(crate::remote::config(&self.settings));
-        }
         self.apply_speed_limit();
         self.dirty = true;
     }
@@ -9257,24 +8580,6 @@ impl App {
                     );
                 }
             }
-            Cmd::SendTo(id) => {
-                let ids: Vec<u64> = self.chosen(target).iter().map(|i| i.id).collect();
-                let peer = self.remote.as_ref().and_then(|r| {
-                    r.peers()
-                        .into_iter()
-                        .find(|p| u32::from_str_radix(&p.id, 16).ok() == Some(id))
-                });
-                if let Some(peer) = peer {
-                    for id in ids {
-                        self.send_item(id, &peer);
-                    }
-                }
-            }
-            Cmd::SendToDevices => {
-                self.run(Cmd::Options, None, ctx);
-                self.options = self.options.take().map(|o| o.with_send_to());
-                self.raise_options = true;
-            }
             Cmd::TorrentCopyMagnet => {
                 // With its trackers, from the .torrent kept for it; else the list's address.
                 let found = target.and_then(|id| self.items.iter().find(|i| i.id == id));
@@ -9296,14 +8601,11 @@ impl App {
             }
             Cmd::Options => {
                 if self.options.is_none() {
-                    self.options = Some(
-                        crate::options::OptionsDialog::new(
-                            &self.settings,
-                            &self.downloads,
-                            self.host_limits.learned(),
-                        )
-                        .with_remote(self.remote.clone()),
-                    );
+                    self.options = Some(crate::options::OptionsDialog::new(
+                        &self.settings,
+                        &self.downloads,
+                        self.host_limits.learned(),
+                    ));
                 } else {
                     dialogs::raise(ctx, dialogs::dialog_viewport("options"));
                 }
@@ -9638,10 +8940,6 @@ impl App {
     /// any other. Returns whether it waits.
     fn heal_if_outdated(&mut self, id: u64, ctx: &egui::Context) -> bool {
         use mdm_tools::autoupdate::{self as au, Tool};
-        // Not where helpers may not update from outside the store (edition.rs).
-        if !crate::edition::SELF_UPDATE {
-            return false;
-        }
         if self.heal_retry.remove(&id) || self.healing.contains_key(&id) {
             return false;
         }
@@ -9810,7 +9108,7 @@ impl App {
 
     #[cfg(target_os = "macos")]
     fn wake_completion_window(&self) {
-        if self.hidden && !self.headless {
+        if self.hidden {
             crate::unix::macos_unhide_app();
             self.ui_ctx.request_ui_pass(egui::ViewportId::ROOT);
         }
@@ -10766,9 +10064,6 @@ impl App {
                 targets,
             ),
             I("Delete from queue", Cmd::RemoveFromQueue, in_queue, false),
-            Sep,
-            // i18n: right-click menu: the submenu of the paired MDMs (a phone, another computer) a download can be sent to
-            Sub("Send to", any, self.send_to_entries()),
             Sep,
             Sub(
                 "On Double click",
@@ -12759,7 +12054,6 @@ impl App {
     #[cfg(windows)]
     fn software_renderer_offer(&mut self, ctx: &egui::Context) {
         if !self.soft_gl_weighed
-            && !self.headless
             && self.lang_picker.is_none()
             && self.setup.is_none()
             && self.settings.language_asked
@@ -13267,16 +12561,11 @@ impl App {
                 }
             }
         }
-        let peers = self.remote.as_ref().map(|r| r.peers()).unwrap_or_default();
         if let Some(v) = &mut self.video_dlg {
-            // Send to (#2141): the paired MDMs.
-            v.peers = peers.iter().map(|p| p.name.clone()).collect();
             match v.show(ctx, &self.rt) {
                 Outcome::Open => {}
                 Outcome::Closed => self.video_dlg = None,
                 Outcome::Done(out) => {
-                    let send_to = v.send_to.take().and_then(|i| peers.get(i).cloned());
-                    let first_new = self.next_id;
                     // Options' "Change the download folder to the one last selected" (#475).
                     if self.settings.change_folder_on_last
                         && self
@@ -13310,14 +12599,6 @@ impl App {
                         }
                         crate::videodlg::VideoOut::Many(add) => self.add_playlist(*add),
                     }
-                    // Sent to a paired MDM (#2141): downloaded here, each file then handed over.
-                    if let Some(peer) = send_to {
-                        for id in first_new..self.next_id {
-                            if self.item(id).is_some() {
-                                self.send_after_finish(id, &peer.id);
-                            }
-                        }
-                    }
                 }
             }
         }
@@ -13333,13 +12614,7 @@ impl App {
             d.snoozed_until = self.snooze.until(unix_now());
             match d.show(ctx, &self.downloads) {
                 Outcome::Open => {}
-                Outcome::Closed => {
-                    // Cancel: the remote control listens as before Pair a device... moved it.
-                    if let Some(r) = &self.remote {
-                        r.apply(crate::remote::config(&self.settings));
-                    }
-                    self.options = None;
-                }
+                Outcome::Closed => self.options = None,
                 Outcome::Done(new) => {
                     let new = Settings::merge_changes(&self.settings, &d.from, &new);
                     self.options = None;
@@ -13383,14 +12658,8 @@ impl App {
         // Each Download File Info window open (#1741), in the order they opened: each answers
         // for its own address.
         let mut still_open = Vec::new();
-        let peers = self.remote.as_ref().map(|r| r.peers()).unwrap_or_default();
         for mut fi in std::mem::take(&mut self.file_infos) {
             self.start_early(&mut fi);
-            // Send to (#2141): each paired MDM, and whether it takes this one as a file only.
-            fi.peers = peers
-                .iter()
-                .map(|p| (p.name.clone(), p.edition.refuses(fi.url.as_str()).is_some()))
-                .collect();
             // The downloads waiting for a window (a browser selection's arrive one by one, more
             // than may be open at once): Cancel asks whether they are cancelled too (#394).
             fi.waiting = self.file_info_waiting.len();
@@ -13424,33 +12693,7 @@ impl App {
                 self.after_stop.push((id, None));
                 fi.early = None;
             }
-            let send_to = fi.send_to.take().and_then(|i| peers.get(i).cloned());
-            let first_new = self.next_id;
-            let early = fi.early;
-            let done = matches!(out, Outcome::Done(_));
             match out {
-                // Send to (#2141): the address goes to the paired MDM instead of this one.
-                Outcome::Closed if send_to.is_some() => {
-                    if let Some(id) = fi.early {
-                        self.stop(id);
-                        self.after_stop.push((id, None));
-                    }
-                    if let (Some(peer), Some(remote)) = (&send_to, &self.remote) {
-                        let send = mdm_remote::client::Send {
-                            url: fi.url.to_string(),
-                            referer: fi.context.referer.clone(),
-                            cookies: fi.context.cookies.clone().filter(|c| !c.is_empty()),
-                            user_agent: fi.context.user_agent.clone(),
-                            name: fi
-                                .dest()
-                                .file_name()
-                                .map(|n| n.to_string_lossy().into_owned()),
-                        };
-                        if let Some(job) = remote.send(&peer.id, mdm_remote::What::Address(send)) {
-                            self.send_jobs.push(job);
-                        }
-                    }
-                }
                 Outcome::Open => still_open.push(fi),
                 Outcome::Closed => {
                     if fi.cancel_all {
@@ -13468,20 +12711,6 @@ impl App {
                     Some(id) => self.adopt_early(&fi, id, start),
                     None => self.add(&mut fi, start),
                 },
-            }
-            // Send to a paired MDM that takes it as a file only (#2141): downloaded here, then
-            // handed over.
-            if let Some(peer) = send_to
-                && done
-            {
-                let added: Vec<u64> = early
-                    .into_iter()
-                    .chain(first_new..self.next_id)
-                    .filter(|id| self.item(*id).is_some())
-                    .collect();
-                for id in added {
-                    self.send_after_finish(id, &peer.id);
-                }
             }
         }
         // Any opened meanwhile come after them.
@@ -13838,7 +13067,7 @@ impl eframe::App for App {
 }
 
 impl App {
-    /// What runs at every frame, window or not (`logic`, and a headless run's loop).
+    /// What runs at every frame, window or not (`logic`).
     pub fn tick(&mut self, ctx: &egui::Context) {
         // The freeze watchdog times this as it times `ui` (crash.rs): a command or the clock
         // that hangs is reported too, minimized or not (#202).
@@ -13918,10 +13147,8 @@ impl App {
         // the taskbar's progress all stood still until the window was restored.
         crate::settings::share_dns(self.settings.dns());
         crate::settings::share_video_settings(&self.settings);
-        if !self.headless {
-            crate::crash::step(crate::crash::Step::Accessibility);
-            self.follow_assistive_technology(ctx);
-        }
+        crate::crash::step(crate::crash::Step::Accessibility);
+        self.follow_assistive_technology(ctx);
         crate::crash::step(crate::crash::Step::Limits);
         self.limit_restart_tick();
         crate::crash::step(crate::crash::Step::Downloads);
@@ -13940,9 +13167,6 @@ impl App {
         self.apply_video_places();
         self.apply_gone_looks(ctx);
         self.poll(ctx);
-        crate::crash::step(crate::crash::Step::RemoteTorrents);
-        self.poll_remote_torrents();
-        self.poll_sends();
         // What failed in any window, told here (dialogs::tell).
         if let Some((title, text)) = dialogs::told().pop() {
             self.notice = Some((title, text));
@@ -13953,28 +13177,25 @@ impl App {
         // MDM's own helpers kept up to date (#1544), a server's too (its image doesn't hold them).
         crate::crash::step(crate::crash::Step::UpdateCheck);
         self.keeper.tick(&self.rt, self.started, Some(ctx));
-        // A server (#157) has no screen, clipboard or tray, and is updated by its image.
-        if !self.headless {
-            crate::crash::step(crate::crash::Step::UpdateCheck);
-            self.raise_options_when_shown(ctx);
-            crate::crash::step(crate::crash::Step::Clipboard);
-            self.watch_clipboard(ctx);
-            crate::crash::step(crate::crash::Step::Tray);
-            self.tray(ctx);
-            // The taskbar button's green bar: everything running, as one. Linux docks and the
-            // macOS Dock show the same on MDM's icon (#1777); a progress window has no icon of
-            // its own there.
-            crate::crash::step(crate::crash::Step::Taskbar);
-            #[cfg(windows)]
-            {
-                crate::win32::taskbar_progress(crate::MAIN_TITLE, self.overall_progress());
-                for window in &mut self.progress {
-                    window.update_taskbar(self.items.iter().find(|item| item.id == window.id));
-                }
+        crate::crash::step(crate::crash::Step::UpdateCheck);
+        self.raise_options_when_shown(ctx);
+        crate::crash::step(crate::crash::Step::Clipboard);
+        self.watch_clipboard(ctx);
+        crate::crash::step(crate::crash::Step::Tray);
+        self.tray(ctx);
+        // The taskbar button's green bar: everything running, as one. Linux docks and the
+        // macOS Dock show the same on MDM's icon (#1777); a progress window has no icon of
+        // its own there.
+        crate::crash::step(crate::crash::Step::Taskbar);
+        #[cfg(windows)]
+        {
+            crate::win32::taskbar_progress(crate::MAIN_TITLE, self.overall_progress());
+            for window in &mut self.progress {
+                window.update_taskbar(self.items.iter().find(|item| item.id == window.id));
             }
-            #[cfg(unix)]
-            crate::unix::dock_progress(self.overall_progress());
         }
+        #[cfg(unix)]
+        crate::unix::dock_progress(self.overall_progress());
         if self
             .ticked
             .is_none_or(|t| t.elapsed() > Duration::from_secs(2))
@@ -14195,7 +13416,7 @@ impl App {
 }
 
 impl Drop for App {
-    /// Exit, a closed window that quits, a headless run's end: [`App::finish`].
+    /// Exit, a closed window that quits: [`App::finish`].
     fn drop(&mut self) {
         // macOS ends the program right after this when it quits MDM itself (Cmd+Q, MDM → Quit,
         // the Dock's Quit, logging out): eframe drops the app on the way, and `main` never
@@ -14477,57 +13698,6 @@ fn copied_address(text: String) -> Option<(String, url::Url)> {
     };
     let url = url::Url::parse(&text).ok()?;
     Some((text, url))
-}
-
-/// The address a finished download's file came from, for the receiver's Mark of the Web
-/// (#2141): its file's own address (a video's stream), else its address; a web or FTP one only.
-fn file_origin(item: &Item) -> Option<String> {
-    let url = item.file_url.as_ref().unwrap_or(&item.url);
-    matches!(url.scheme(), "http" | "https" | "ftp" | "ftps").then(|| url.to_string())
-}
-
-/// A download as an address for another MDM (#2141): what its request needs goes with it, to
-/// that paired MDM only.
-fn send_of(item: &Item) -> mdm_remote::client::Send {
-    let ctx = &item.context;
-    mdm_remote::client::Send {
-        url: item.url.to_string(),
-        referer: item.referer.clone().or_else(|| ctx.referer.clone()),
-        cookies: ctx.cookies.clone().filter(|c| !c.is_empty()),
-        user_agent: item
-            .own
-            .user_agent
-            .clone()
-            .or_else(|| ctx.user_agent.clone()),
-        name: Some(item.file_name.clone()).filter(|n| !n.is_empty()),
-    }
-}
-
-/// Why a send didn't go, in the interface's language (#2141).
-fn send_error(e: &mdm_remote::client::Error) -> String {
-    use mdm_remote::client::Error;
-    let t = |s: &'static str| crate::i18n::t(s).to_owned();
-    match e {
-        // i18n: Send to device: why it was not sent: the address isn't on the local network
-        Error::NotLocal => t("it is not on the local network."),
-        // i18n: Send to device: why it was not sent: the paired device didn't answer
-        Error::Unreachable => {
-            t("it does not answer. Check that MDM runs there, on the same network.")
-        }
-        // i18n: Send to device: why it was not sent: the device's certificate is not the one it had when paired (another device may be pretending to be it)
-        Error::CertChanged => {
-            t("its certificate changed since it was paired. Pair it again if you trust it.")
-        }
-        // i18n: Send to device: why it was not sent: the device unpaired this computer
-        Error::Unpaired => t("it unpaired this computer. Pair it again to send to it."),
-        // i18n: Send to device: why it was not sent: not enough free space on the device
-        Error::NoSpace => t("there is not enough free space on it."),
-        // i18n: Send to device: why it was not sent: the file arrived damaged (its checksum differs)
-        Error::Damaged => t("the file arrived damaged. Send it again."),
-        // i18n: Send to device: why it was not sent: the pairing code was refused
-        Error::WrongCode { .. } | Error::NoCode | Error::TooSoon => t("the code was refused."),
-        Error::File(e) | Error::Refuses(e) | Error::Refused(e) => e.clone(),
-    }
 }
 
 #[cfg(test)]
@@ -14964,10 +14134,9 @@ mod referrer_tests {
         );
     }
 
-    /// The quality menu leaves a Drive file's player to the window's click (the file itself),
-    /// and everything to it in a run without a window.
+    /// The quality menu leaves a Drive file's player to the window's click (the file itself).
     #[test]
-    fn the_quality_menu_leaves_drive_and_headless_to_the_window() {
+    fn the_quality_menu_leaves_drive_to_the_window() {
         use super::{ipc, menu_needs_window};
         let page = "https://drive.google.com/file/d/1s52ek_4YTDRt_EOkx1FS53u-vJa0c4nu/view";
         let look = |address: &str, referer: Option<&str>| ipc::Command {
@@ -14979,20 +14148,18 @@ mod referrer_tests {
             startup: true,
             ..Default::default()
         };
-        assert!(menu_needs_window(&look(page, None), false));
+        assert!(menu_needs_window(&look(page, None)));
         let stream = "https://abc.c.drive.google.com/videoplayback?id=1";
-        assert!(menu_needs_window(&look(stream, Some(page)), false));
+        assert!(menu_needs_window(&look(stream, Some(page))));
         let video = look("https://www.youtube.com/watch?v=x", Some(page));
-        assert!(!menu_needs_window(&video, false));
-        assert!(menu_needs_window(&video, true), "no window to show it");
-        assert!(menu_needs_window(&look("file:///C:/v.mp4", None), false));
-        assert!(menu_needs_window(&look("", None), false));
+        assert!(!menu_needs_window(&video));
+        assert!(menu_needs_window(&look("file:///C:/v.mp4", None)));
+        assert!(menu_needs_window(&look("", None)));
         let poll = ipc::Command {
             video_poll: Some("abc".into()),
             ..Default::default()
         };
-        assert!(!menu_needs_window(&poll, false));
-        assert!(menu_needs_window(&poll, true));
+        assert!(!menu_needs_window(&poll));
     }
 }
 
