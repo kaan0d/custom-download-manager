@@ -224,7 +224,7 @@ function fakeApi({
     // The browser's language: German here.
     i18n: {
       getMessage: (key, subs = []) => {
-        if (key === "menu") return "Mit Mister Download Manager herunterladen";
+        if (key === "menu") return "Mit Custom Download Manager herunterladen";
         const m = enMessages[key];
         if (!m) return "";
         let text = m.message;
@@ -551,7 +551,7 @@ const ok = (what) => {
   ok("the app's file types decide, asked once");
 }
 
-// Mister Download Manager not installed (no host): everything stays with the browser, and the
+// Custom Download Manager not installed (no host): everything stays with the browser, and the
 // toolbar button says something is wrong.
 {
   const { api, calls, listeners, store } = fakeApi({ firefox: false, host: false });
@@ -833,7 +833,7 @@ const ok = (what) => {
   ok("#948 Chromium: a name only the address gave is sent as a guess; the rule keeps attachments");
 }
 
-// Right-click → Download with Mister Download Manager: handed over as an explicit request, so
+// Right-click → Download with Custom Download Manager: handed over as an explicit request, so
 // the host takes any link (an .html page here); a failure opens the help page's section.
 {
   const { api, calls, listeners } = fakeApi({ firefox: false });
@@ -4305,7 +4305,7 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
   load(api, false);
   await listeners.installed({ reason: "update" });
   const item = calls.find((c) => c[0] === "menu-item")[1];
-  assert.equal(item.title, "Mit Mister Download Manager herunterladen");
+  assert.equal(item.title, "Mit Custom Download Manager herunterladen");
   const dir = new URL("../../extension/_locales/", import.meta.url);
   const english = JSON.parse(readText(new URL("en/messages.json", dir)));
   for (const locale of readdirSync(dir)) {

@@ -7,7 +7,7 @@
 # the progress window, MDM's log, and MDM quit with /exit, timed: once with only the main window,
 # once with a dialog open and the main window minimized (#1651).
 #
-#   verify.sh <Mister Download Manager.app> <labserver program> <out folder>
+#   verify.sh <Custom Download Manager.app> <labserver program> <out folder>
 #
 # <out>/verify.txt is the summary, one PASS or FAIL line a check; the exit code is 1 when any
 # check failed.

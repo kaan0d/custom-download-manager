@@ -175,7 +175,7 @@ cp "$src/openh264/LICENSE" "$pack/bin/LICENSE-openh264.txt"
 cp "$src/dav1d/COPYING" "$pack/bin/LICENSE-dav1d.txt"
 cp "$src/zlib/LICENSE" "$pack/bin/LICENSE-zlib.txt"
 {
-  echo "ffmpeg $FFMPEG_VERSION for Mister Download Manager ($TARGET, MDM build $MDM_BUILD)"
+  echo "ffmpeg $FFMPEG_VERSION for Custom Download Manager ($TARGET, MDM build $MDM_BUILD)"
   echo "https://github.com/anefzaoui/misterdownloadmanager/tree/main/tools/ffmpeg"
   echo
   echo "FFmpeg is licensed under the GNU Lesser General Public License 2.1 or later"

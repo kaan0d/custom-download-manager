@@ -1,4 +1,4 @@
-// The toolbar button's popup: whether the browser reaches Mister Download Manager (and, when it
+// The toolbar button's popup: whether the browser reaches Custom Download Manager (and, when it
 // doesn't, a link to the help page's section for why), then three tabs (#1496): Downloads (MDM's
 // newest downloads, popup-downloads.js), This page (the media the tab loaded, #38, each to
 // download; leaving its site to the browser, #404) and Settings (pausing capture,

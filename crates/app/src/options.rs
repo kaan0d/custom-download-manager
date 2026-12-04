@@ -504,7 +504,7 @@ impl OptionsDialog {
         let client = [430.0, 506.0];
         let title = {
             // i18n: window title: the Options window
-            "Mister Download Manager Configuration"
+            "Custom Download Manager Configuration"
         };
         let outcome = window(ctx, "options", title, client, false, LIGHT_BG(), |ui, o| {
             // Ctrl+Tab through the pages in the tabs' order (Archives, 10, came last).
@@ -597,7 +597,7 @@ impl OptionsDialog {
             (
                 94.0,
                 &mut s.launch_on_startup,
-                crate::i18n::mark("Launch Mister Download Manager on startup"),
+                crate::i18n::mark("Launch Custom Download Manager on startup"),
             ),
             (
                 112.0,
@@ -678,7 +678,7 @@ impl OptionsDialog {
             // Where a start with the session leaves the window (#226).
             if i == 0 && enabled && check.hovered() {
                 check.on_hover_text(if crate::can_start_in_tray() {
-                    // i18n: tooltip of "Launch Mister Download Manager on startup": started with the computer, MDM's window stays hidden, its icon in the notification area (system tray)
+                    // i18n: tooltip of "Launch Custom Download Manager on startup": started with the computer, MDM's window stays hidden, its icon in the notification area (system tray)
                     crate::i18n::t("Started with the computer, it waits in the notification area")
                 } else {
                     // i18n: the same tooltip where no notification area (system tray) shows MDM's icon (some Linux desktops): its window starts minimized instead
@@ -1261,7 +1261,7 @@ impl OptionsDialog {
             o.x + 30.0,
             o.y + 432.0,
             crate::i18n::t(
-                "Mister Download Manager writes every connection straight into the final\nfile (a sparse part file next to it), so no temporary directory and no\nassembling step are needed.",
+                "Custom Download Manager writes every connection straight into the final\nfile (a sparse part file next to it), so no temporary directory and no\nassembling step are needed.",
             ),
             LIGHT_TEXT(),
             o.x + 392.0,
@@ -2264,7 +2264,7 @@ impl OptionsDialog {
             102.0,
             383.0,
             299.0,
-            "Select sounds for Mister Download Manager events",
+            "Select sounds for Custom Download Manager events",
         );
         let list_on_screen = r(o, 33.0, 112.0, 366.0, 250.0);
         list_frame(&p, list_on_screen);
@@ -3217,7 +3217,7 @@ impl OptionsDialog {
                             o.x + 14.0,
                             o.y + 22.0,
                             crate::i18n::t(
-                                "Hold Alt while clicking a link to let the browser download it instead of Mister Download Manager.",
+                                "Hold Alt while clicking a link to let the browser download it instead of Custom Download Manager.",
                             ),
                             LIGHT_TEXT(),
                             o.x + 386.0,
