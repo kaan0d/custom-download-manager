@@ -4921,9 +4921,6 @@ menu	&Stop Download	&Stop Download
 #. View → Font: the computer's own font, the default (Segoe UI on Windows)
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	&System font	&System font
-#. menu command in the main window
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-menu	&Tray icon	&Tray icon
 #. menu command in standard windows
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	&Undo	&Undo
@@ -5250,8 +5247,7 @@ menu	The graphics card was lost twice in 10 minutes	The graphics card was lost t
 #. menu command in the main window
 #. View menu: submenu choosing MDM's look (colours, sizes, icons): Classic, Native…
 menu	Theme	Theme
-#. menu command in the main window; menu command in the main window (menus, toolbar, Categories pane)
-#. noun: the toolbar (submenu of View with its settings)
+#. menu command in the main window (menus, toolbar, Categories pane)
 menu	Toolbar	Toolbar
 #. menu command in the main window
 #. right-click menu: the submenu of a torrent's own commands
