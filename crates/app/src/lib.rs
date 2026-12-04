@@ -27,6 +27,7 @@ mod hold;
 mod hotkey;
 mod i18n;
 mod icons;
+mod ink;
 mod interrupted;
 mod langpick;
 mod launch;

@@ -44,6 +44,17 @@ pub struct Settings {
     /// screen is on, and show when the user is back. On by default, for lists saved before it
     /// too.
     pub hold_popups: bool,
+    /// Options → Notifications: when the corner panel shows a download (`options::NOTIFY_MODES`: 0 until
+    /// it finishes, 1 a few seconds as it starts, 2 as it starts and as it finishes, 3 only as it
+    /// finishes, 4 never).
+    pub notify_mode: u8,
+    /// Options → Notifications: how long a card stays, seconds.
+    pub notify_secs: u32,
+    /// Options → Notifications: the screen corner the panel shows in (0 top left, 1 top right,
+    /// 2 bottom left, 3 bottom right).
+    pub notify_corner: u8,
+    /// Options → Notifications: Windows' own notification too when a download finishes.
+    pub notify_system: bool,
     /// Ask before deleting downloads ("Don't show this dialog again" clears it). Off, Delete only
     /// takes downloads off the list: deleting files from the disk always asks (#1563).
     pub confirm_delete: bool,
@@ -241,8 +252,6 @@ pub struct Settings {
     /// the keys it changed (`merge_changes`), so a list emptied there must still be a key.
     #[serde(default)]
     pub allowed_certs: Vec<mdm_engine::AllowedCert>,
-    /// Sounds: download complete, download failed, queue started, queue stopped/finished.
-    pub sounds: [(bool, String); 4],
     /// The local automation API (beyond IDM): status queries over the command channel. Off by
     /// default; `misterdownloadmanager-cli api on` turns it on.
     pub automation_api: bool,
@@ -374,6 +383,10 @@ impl Default for Settings {
             show_complete: true,
             complete_snoozed_until: None,
             hold_popups: true,
+            notify_mode: 0,
+            notify_secs: 10,
+            notify_corner: 3,
+            notify_system: false,
             confirm_delete: true,
             delete_unfinished_files: false,
             categories_width: 143,
@@ -441,7 +454,6 @@ impl Default for Settings {
             dns_fallback: false,
             ftp_passive: true,
             allowed_certs: Vec::new(),
-            sounds: Default::default(),
             automation_api: false,
             torrent_keep_sharing: false,
             torrent_associations: None,

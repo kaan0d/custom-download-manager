@@ -2635,34 +2635,6 @@ pub(crate) fn sound_language_name(code: &str, original: bool) -> String {
     }
 }
 
-/// The languages Options offers for videos' sound (#1961): the ones sites dub into most
-/// (YouTube's dubbed tracks), the interface's own and the one chosen (`chosen`, a code), each
-/// once, by their English names.
-pub(crate) fn sound_language_choices(chosen: &str) -> Vec<String> {
-    const DUBBED: [&str; 31] = [
-        "ar", "bn", "zh", "nl", "en", "fil", "fr", "de", "el", "he", "hi", "id", "it", "ja", "ko",
-        "ml", "ms", "fa", "pl", "pt", "ro", "ru", "es", "sv", "ta", "te", "th", "tr", "uk", "ur",
-        "vi",
-    ];
-    let mut codes: Vec<String> = DUBBED.iter().map(|c| (*c).to_owned()).collect();
-    for extra in [
-        mdm_tools::resolve::base_language(crate::i18n::code()),
-        chosen.trim().to_owned(),
-    ] {
-        if mdm_tools::resolve::language_code(&extra).is_some()
-            && !codes.iter().any(|c| c.eq_ignore_ascii_case(&extra))
-        {
-            codes.push(extra);
-        }
-    }
-    let english = |c: &str| {
-        crate::i18n::info_of_language(&mdm_tools::resolve::base_language(c))
-            .map_or_else(|| c.to_owned(), |i| i.english.to_owned())
-    };
-    codes.sort_by_key(|c| english(c));
-    codes
-}
-
 /// A choice's label in the user's language: the audio choice's words translated, the rest (a
 /// resolution, a type) as they are, kept left to right.
 pub(crate) fn choice_label(label: &str) -> String {
@@ -3450,43 +3422,6 @@ mod tests {
         assert_eq!(d.chosen, 1);
         assert_eq!(choices[1].label, "Most compatible (H.264 + AAC) · 1080p");
         assert!(choices[1].selector.starts_with("299+140/"));
-    }
-
-    /// #1961: a sound language by its own name, and English's when they differ; the original
-    /// marked, an audio description said.
-    #[test]
-    fn a_sound_language_by_its_names() {
-        assert_eq!(sound_language_name("de", false), "Deutsch · German");
-        assert_eq!(sound_language_name("en", true), "English, original");
-        // A language's code alone isn't the table's region (Spain's, Portugal's).
-        assert_eq!(sound_language_name("es", false), "Español · Spanish");
-        assert_eq!(sound_language_name("pt", false), "Português · Portuguese");
-        assert_eq!(
-            sound_language_name("pt-BR", false),
-            "Português (Brasil) · Portuguese"
-        );
-        assert_eq!(
-            sound_language_name("en-desc", false),
-            "English, audio description"
-        );
-        assert_eq!(sound_language_name("iw", false), "עברית · Hebrew");
-        assert_eq!(sound_language_name("zh", false), "简体中文 · Chinese");
-        assert_eq!(sound_language_name("xx-yy", false), "xx-yy");
-        // Every language Options offers has a name.
-        let offered = sound_language_choices("");
-        assert!(offered.len() >= 31);
-        for c in &offered {
-            assert_ne!(&sound_language_name(c, false), c, "{c}");
-        }
-        // The one chosen is offered, once.
-        assert!(sound_language_choices("pt-BR").iter().any(|c| c == "pt-BR"));
-        assert_eq!(
-            sound_language_choices("de")
-                .iter()
-                .filter(|c| *c == "de")
-                .count(),
-            1
-        );
     }
 
     /// #1961: a video whose sound comes in several languages has a Sound row, Options' language

@@ -20,14 +20,6 @@ pub enum Icon {
     /// only, as the handle is (dialogs.rs).
     DragOut,
     /// Options page headers (IDM draws its own artwork there; ours are Lucide outlines).
-    PageGeneral,
-    PageFileTypes,
-    PageSaveTo,
-    PageDownloads,
-    PageConnection,
-    PageLogins,
-    PageSounds,
-    PageRegional,
     /// The first-start helpers window (ours): yt-dlp finds a page's video,
     HelperVideo,
     /// ffmpeg joins its picture and sound,
@@ -88,40 +80,12 @@ impl Icon {
                 r#"<path d="M2 12h20"/><path d="m5 9-3 3 3 3"/><path d="m9 5 3-3 3 3"/>"#,
             ),
             // Lucide "globe".
-            Icon::PageGeneral => concat!(
-                r#"<circle cx="12" cy="12" r="10"/><path d="M2 12h20"/>"#,
-                r#"<path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/>"#,
-            ),
             // Lucide "file-type".
-            Icon::PageFileTypes => concat!(
-                r#"<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/>"#,
-                r#"<path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M9 13v-1h6v1"/><path d="M12 12v6"/><path d="M11 18h2"/>"#,
-            ),
             // Lucide "folder-open".
-            Icon::PageSaveTo => {
-                r#"<path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/>"#
-            }
-            Icon::PageDownloads => {
-                r#"<circle cx="12" cy="12" r="10"/><path d="M12 7v10"/><path d="m8 13 4 4 4-4"/>"#
-            }
             // Lucide "network".
-            Icon::PageConnection => concat!(
-                r#"<rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/>"#,
-                r#"<rect x="9" y="2" width="6" height="6" rx="1"/>"#,
-                r#"<path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/>"#,
-            ),
             // Lucide "key-round".
-            Icon::PageLogins => concat!(
-                r#"<path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/>"#,
-                r#"<circle cx="16.5" cy="7.5" r=".5"/>"#,
-            ),
             // Lucide "volume-2".
             // Lucide "calendar-clock".
-            Icon::PageRegional => concat!(
-                r#"<path d="M16 14v2.2l1.6 1"/><path d="M16 2v3"/><path d="M8 2v3"/>"#,
-                r#"<path d="M21 7.338V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h2.338"/>"#,
-                r#"<path d="M3 9h5.859"/><circle cx="16" cy="16" r="6"/>"#,
-            ),
             // Lucide "package".
             // A screen with a play mark.
             Icon::HelperVideo => {
@@ -142,10 +106,6 @@ impl Icon {
                 r#"<path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1"/>"#,
                 r#"<path d="M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1"/>"#,
             ),
-            Icon::PageSounds => concat!(
-                r#"<path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/>"#,
-                r#"<path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.364 18.364a9 9 0 0 0 0-12.728"/>"#,
-            ),
         }
     }
 
@@ -161,12 +121,6 @@ impl Icon {
             Icon::StopQueue => ("#a2c2f2", "#c4688f"),
             // Ours: IDM's grip has orange arrows.
             Icon::DragOut => ("#f5a623", "#d9661c"),
-            Icon::PageGeneral | Icon::PageConnection => ("#3d8ee6", "#2bb3a3"),
-            Icon::PageFileTypes | Icon::PageDownloads => ("#3fa864", "#2f7fcf"),
-            Icon::PageSaveTo => ("#e6a817", "#c77a12"),
-            Icon::PageLogins => ("#d9a514", "#9a7b2e"),
-            Icon::PageSounds => ("#8a5fd0", "#d05f9a"),
-            Icon::PageRegional => ("#2f7fcf", "#3fa864"),
             Icon::HelperVideo => ("#df6a9c", "#b07ad9"),
             Icon::HelperMerge => ("#3d8ee6", "#2bb3a3"),
             Icon::HelperChecked => ("#3fa864", "#2f7fcf"),
@@ -187,14 +141,6 @@ impl Icon {
             Icon::StartQueue => "start-queue",
             Icon::StopQueue => "stop-queue",
             Icon::DragOut => "drag-out",
-            Icon::PageGeneral => "page-general",
-            Icon::PageFileTypes => "page-file-types",
-            Icon::PageSaveTo => "page-save-to",
-            Icon::PageDownloads => "page-downloads",
-            Icon::PageConnection => "page-connection",
-            Icon::PageLogins => "page-logins",
-            Icon::PageSounds => "page-sounds",
-            Icon::PageRegional => "page-regional",
             Icon::HelperVideo => "helper-video",
             Icon::HelperMerge => "helper-merge",
             Icon::HelperChecked => "helper-checked",
@@ -357,7 +303,6 @@ pub enum Mark {
     Ok,
     Fail,
     Warn,
-    Busy,
 }
 
 impl Mark {
@@ -369,7 +314,6 @@ impl Mark {
             Mark::Ok => c.success,
             Mark::Fail => c.error,
             Mark::Warn => c.warning,
-            Mark::Busy => c.accent,
         }
     }
 
@@ -394,7 +338,6 @@ impl Mark {
                 r#"<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/>"#,
                 r#"<path d="M12 9v4"/><path d="M12 17h.01"/>"#,
             ),
-            Mark::Busy => CIRCLE_ELLIPSIS,
         }
     }
 
@@ -403,7 +346,6 @@ impl Mark {
             Mark::Ok => "mark-ok",
             Mark::Fail => "mark-fail",
             Mark::Warn => "mark-warn",
-            Mark::Busy => "mark-busy",
         }
     }
 
@@ -502,13 +444,12 @@ impl StatusIcon {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum EmptyIcon {
     Downloads,
-    Sites,
     Torrent,
 }
 
 impl EmptyIcon {
     #[cfg(test)]
-    pub const ALL: [EmptyIcon; 3] = [EmptyIcon::Downloads, EmptyIcon::Sites, EmptyIcon::Torrent];
+    pub const ALL: [EmptyIcon; 2] = [EmptyIcon::Downloads, EmptyIcon::Torrent];
 
     /// Lucide's circle-arrow-down, globe and files (v1.63.0); the toolbar's
     /// magnet (Add torrent's).
@@ -517,10 +458,6 @@ impl EmptyIcon {
             EmptyIcon::Downloads => {
                 r#"<circle cx="12" cy="12" r="10"/><path d="M12 8v8"/><path d="m8 12 4 4 4-4"/>"#
             }
-            EmptyIcon::Sites => concat!(
-                r#"<circle cx="12" cy="12" r="10"/><path d="M2 12h20"/>"#,
-                r#"<path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/>"#,
-            ),
             EmptyIcon::Torrent => Icon::AddTorrent.body(),
         }
     }
@@ -528,7 +465,6 @@ impl EmptyIcon {
     fn name(self) -> &'static str {
         match self {
             EmptyIcon::Downloads => "empty-downloads",
-            EmptyIcon::Sites => "empty-sites",
             EmptyIcon::Torrent => "empty-torrent",
         }
     }
@@ -613,7 +549,7 @@ mod tests {
         let ctx = egui::Context::default();
         egui_extras::install_image_loaders(&ctx);
         let ink = egui::Color32::from_rgb(0x0f, 0x7b, 0x0f);
-        let sources = [Mark::Ok, Mark::Fail, Mark::Warn, Mark::Busy]
+        let sources = [Mark::Ok, Mark::Fail, Mark::Warn]
             .map(|m| m.source(ink))
             .into_iter()
             .chain(StatusIcon::ALL.map(|s| s.source(ink)));

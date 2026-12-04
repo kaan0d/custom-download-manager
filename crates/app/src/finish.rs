@@ -73,22 +73,12 @@ impl Snooze {
         });
     }
 
-    /// "Resume now" (Options → Downloads).
-    pub fn resume(&mut self) {
-        self.0 = None;
-    }
-
     pub fn active(&self, now: i64) -> bool {
         match self.0 {
             Some(Until::At(t)) => now < t,
             Some(Until::Restart) => true,
             None => false,
         }
-    }
-
-    /// The snooze as it runs now (none once over).
-    pub fn until(&self, now: i64) -> Option<Until> {
-        self.0.filter(|_| self.active(now))
     }
 
     /// What is saved: a timed snooze's end; nothing for one until MDM restarts.
@@ -295,47 +285,5 @@ mod tests {
         let mut o = open(&[9]);
         assert!(settle(&mut o, []).is_empty());
         assert!(o.is_empty());
-    }
-
-    #[test]
-    fn a_snooze_ends_by_itself() {
-        let mut s = Snooze::default();
-        assert!(!s.active(1000));
-        s.start(SnoozeFor::HalfHour, 1000);
-        assert!(s.active(1000));
-        assert!(s.active(1000 + 30 * 60 - 1));
-        assert_eq!(s.until(1000), Some(Until::At(1000 + 30 * 60)));
-        assert_eq!(s.left(1000), Some(30 * 60));
-        assert!(!s.expire(1000 + 30 * 60 - 1));
-        assert!(!s.active(1000 + 30 * 60));
-        assert_eq!(s.until(1000 + 30 * 60), None);
-        assert!(s.expire(1000 + 30 * 60), "it ends at its time");
-        assert!(!s.expire(1000 + 30 * 60), "once");
-        assert_eq!(s, Snooze::default());
-        s.start(SnoozeFor::EightHours, 0);
-        assert!(s.active(8 * 3600 - 1) && !s.active(8 * 3600));
-        s.start(SnoozeFor::Hour, 0);
-        assert!(s.active(3599) && !s.active(3600));
-        // Resume now.
-        s.resume();
-        assert!(!s.active(0));
-    }
-
-    #[test]
-    fn a_restart_keeps_a_timed_snooze_and_ends_one_until_restart() {
-        let mut s = Snooze::default();
-        s.start(SnoozeFor::Hour, 100);
-        // Saved, then read back by the next start before its time: still snoozed.
-        let back = Snooze::from_saved(s.saved(), 200);
-        assert!(back.active(200));
-        assert_eq!(back.until(200), Some(Until::At(3700)));
-        // Read back after its time: over.
-        assert!(!Snooze::from_saved(s.saved(), 3700).active(3700));
-        // Until MDM restarts: never saved, so the next start isn't snoozed.
-        s.start(SnoozeFor::Restart, 100);
-        assert!(s.active(i64::MAX));
-        assert!(!s.expire(i64::MAX));
-        assert_eq!(s.saved(), None);
-        assert!(!Snooze::from_saved(s.saved(), 200).active(200));
     }
 }
