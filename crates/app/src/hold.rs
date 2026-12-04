@@ -53,8 +53,6 @@ pub enum PopUp {
     Summary(u64),
     /// The browser extension's offer, once per start.
     Extension,
-    /// A link copied to the clipboard (its number): its Download File Info.
-    CopiedLink(u64),
 }
 
 /// How often the system is asked again while something waits (and at most, while nothing does).
@@ -189,11 +187,6 @@ impl Hold {
         let asked = &self.asked;
         self.shown.retain(|p| asked.contains(p));
         self.waiting.retain(|p| asked.contains(p));
-    }
-
-    /// The user is busy now (as last asked): new pop-ups wait.
-    pub fn busy(&self) -> Option<Busy> {
-        if self.on { self.busy } else { None }
     }
 
     /// Whether `p` is waiting.
@@ -360,7 +353,6 @@ mod tests {
             pass(&mut h, at(t0, 10), Some(Busy::Presentation), &[a, b]),
             [a, b]
         );
-        assert_eq!(h.busy(), None);
         // Nothing left in line for when it is turned on again.
         h.on = true;
         assert_eq!(h.waiting(), 0);
