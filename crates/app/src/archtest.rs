@@ -54,7 +54,6 @@ pub fn testable(item: &Item) -> bool {
         && item.torrent.is_none()
         && item.video.is_none()
         && item.gallery.is_none()
-        && item.zip.is_none()
         && tested_name(&item.file_name)
 }
 

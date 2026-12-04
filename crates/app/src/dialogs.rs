@@ -1612,13 +1612,6 @@ pub struct FileInfo {
     /// Its number among the Download File Info windows open at once (#1741): its window's id,
     /// title and place in the cascade, and those of the questions it asks. The app gives it.
     pub nth: Nth,
-    /// A `.zip` address's one look at its end (#1775), once it was looked up: the address it
-    /// was for and its answer, which Preview follows (its table when that came with it).
-    zip_look: Option<(Url, ZipLook)>,
-    /// Zip preview, open over this window.
-    zip_preview: Option<crate::zippreview::ZipPreview>,
-    /// The files ticked in Zip preview: Start (or Later) adds only them, as one download.
-    pub zip_pick: Option<crate::zippreview::Chosen>,
     /// Send to (#2141): the paired MDMs, each with whether it takes this download only as a
     /// file (its edition doesn't download the address: it is downloaded here first). The app
     /// sets it each frame; none: no Send to button (and never in a phone's layout).
@@ -1648,10 +1641,6 @@ impl ProbeError {
         }
     }
 }
-
-/// [`FileInfo::zip_look`]'s answer, once it came.
-type ZipLook =
-    Arc<Mutex<Option<Result<Option<mdm_engine::remotezip::Listing>, mdm_engine::Error>>>>;
 
 pub enum Start {
     Now,
@@ -1734,9 +1723,6 @@ impl FileInfo {
             replace: None,
             picked_replaces: Default::default(),
             nth: Nth::FIRST,
-            zip_look: None,
-            zip_preview: None,
-            zip_pick: None,
             once_certs: Vec::new(),
             new_allowed_certs: Vec::new(),
             cert_ask: None,
@@ -1867,125 +1853,6 @@ impl FileInfo {
         !self.edited && !self.probed()
     }
 
-    /// A `.zip` (by Save As's name) on a web server: Preview looks inside it (#1775).
-    fn is_zip(&self) -> bool {
-        Path::new(&self.save_as)
-            .extension()
-            .is_some_and(|e| e.eq_ignore_ascii_case("zip"))
-            && matches!(self.url.scheme(), "http" | "https")
-    }
-
-    /// Once a `.zip` address is looked up, one look at its end (one request): whether its
-    /// server sends parts, so its files can be picked (Preview), and its table when it came
-    /// with it. Again for another address; nothing for another type.
-    fn follow_zip(&mut self) {
-        if !self.is_zip() {
-            self.zip_look = None;
-            self.zip_pick = None;
-            return;
-        }
-        if !self.probed() || self.zip_look.as_ref().is_some_and(|(u, _)| *u == self.url) {
-            return;
-        }
-        self.zip_pick = None;
-        let look: ZipLook = Default::default();
-        let (out, url) = (look.clone(), self.url.clone());
-        let (headers, opts, size) = (
-            self.request.headers.clone(),
-            self.request.opts.clone(),
-            self.size(),
-        );
-        self.rt.spawn(async move {
-            let got = mdm_engine::remotezip::look(&url, &headers, &opts, size).await;
-            if let Err(e) = &got {
-                tracing::info!("zip preview: no look inside: {e}");
-            }
-            *out.lock().unwrap() = Some(got);
-        });
-        self.zip_look = Some((self.url.clone(), look));
-    }
-
-    /// Preview's state for a `.zip`: enabled once its look found a server that sends parts;
-    /// else greyed, with why (still looking, the server's refusal). None for another type.
-    fn zip_preview_state(&self) -> Option<Result<(), String>> {
-        if !self.is_zip() {
-            return None;
-        }
-        let answer = self.zip_look.as_ref().map(|(_, l)| {
-            l.lock()
-                .unwrap()
-                .as_ref()
-                .map(|r| r.as_ref().map(|_| ()).map_err(crate::errors::describe))
-        });
-        Some(match answer.flatten() {
-            Some(r) => r,
-            // i18n: tooltip of Download File Info's greyed Preview button while MDM asks the server whether it can look inside the ZIP (#1775)
-            None => Err(crate::i18n::t("Looking inside the ZIP...").to_owned()),
-        })
-    }
-
-    /// Open Zip preview: with the look's table when it brought it, else it reads the table.
-    fn open_zip_preview(&mut self, ctx: &egui::Context) {
-        let listing = self
-            .zip_look
-            .as_ref()
-            .and_then(|(_, l)| {
-                l.lock()
-                    .unwrap()
-                    .as_ref()
-                    .and_then(|r| r.as_ref().ok())
-                    .cloned()
-            })
-            .flatten();
-        let archive = Path::new(&self.save_as)
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let ticked = self
-            .zip_pick
-            .as_ref()
-            .map(|c| c.files.clone())
-            .unwrap_or_default();
-        self.zip_preview = Some(crate::zippreview::ZipPreview::new(
-            self.nth.id("zip-preview"),
-            archive,
-            self.url.clone(),
-            &self.request,
-            self.size(),
-            listing,
-            ticked,
-            &self.rt,
-            ctx,
-        ));
-    }
-
-    /// `/show zip-preview:N` (#1775's shots and checks): Zip preview opened as Preview opens
-    /// it, its first `n` files ticked, once the look has answered. Whether it opened.
-    pub fn open_zip_preview_when_ready(&mut self, n: usize, ctx: &egui::Context) -> bool {
-        if self.zip_preview.is_some() || !matches!(self.zip_preview_state(), Some(Ok(()))) {
-            return false;
-        }
-        self.open_zip_preview(ctx);
-        if let Some(z) = &mut self.zip_preview {
-            z.tick_first(n);
-        }
-        true
-    }
-
-    /// Where the files picked in Zip preview go: a folder named after the archive in Save As's
-    /// folder (each file keeps its path in the archive there).
-    pub fn zip_folder(&self) -> PathBuf {
-        let dest = self.dest();
-        let name = mdm_engine::naming::sanitize(&mdm_extract::base_name(&dest));
-        let name = if name.is_empty() {
-            "zip".to_owned()
-        } else {
-            name
-        };
-        dest.parent()
-            .map_or_else(|| PathBuf::from(&name), |d| d.join(&name))
-    }
-
     pub fn size(&self) -> Option<u64> {
         self.info
             .as_ref()
@@ -2106,35 +1973,11 @@ impl FileInfo {
         }
         // The name numbered in its folder, once the disk has answered (#743).
         self.place.follow(&mut self.save_as);
-        self.follow_zip();
-        if let Some(z) = &mut self.zip_preview {
-            match z.show(ctx) {
-                Outcome::Open => {}
-                Outcome::Closed => self.zip_preview = None,
-                Outcome::Done(chosen) => {
-                    self.zip_pick = (!chosen.files.is_empty()).then_some(chosen);
-                    self.zip_preview = None;
-                }
-            }
-        }
-        let zip_state = self.zip_preview_state();
-        let mut open_zip = false;
-        // Preview has 92 px for its label in this language (#192), from 8 px after the group box
-        // (it ends at 462) to the window's edge (562): where it needs more, the window grows by it
-        // and the right column (icon, size, Preview) widens, its centre moving by half of it.
-        let preview_w = winui::button_fit_width(
-            &ctx.layer_painter(egui::LayerId::background()),
-            "Preview",
-            73.0,
-            f32::INFINITY,
-        );
-        let wide = (preview_w - 92.0).max(0.0);
-        let cx = (wide / 2.0).floor();
         // Its own names for what opens from it (drop lists, the Save dialog): several may be
         // open at once (#1741), each with its own.
         let nth = self.nth;
         let own = |base: &str| nth.id(base);
-        let lay = FileInfoLayout::desktop(wide, cx);
+        let lay = FileInfoLayout::desktop();
         let out = window_nth(
             ctx,
             FILE_INFO,
@@ -2339,7 +2182,7 @@ impl FileInfo {
                 let cancel =
                     winui::button(ui, cancel_rc, "Cancel", ButtonKind::Normal, false, Some(0));
 
-                // Right column, centred on x ≈ 516 (+ cx): file icon, size, Preview.
+                // Right column, centred on x ≈ 516: file icon, size.
                 // The shell's own 32 px icon for this file type, as IDM shows.
                 let ext = Path::new(&self.save_as)
                     .extension()
@@ -2371,47 +2214,6 @@ impl FileInfo {
                 if let Some(reason) = reason {
                     winui::copyable(ui, size_at, own("file-info-error"), &reason, true);
                 }
-                // As wide as its label in this language (#192), around the column's centre, from
-                // 8 px after the group box (it ends at 462) to the window's edge.
-                let preview_rc = lay.preview.map_or_else(
-                    || {
-                        let (px, pw) = winui::button_around(
-                            &p,
-                            "Preview",
-                            480.0 + cx,
-                            73.0,
-                            470.0,
-                            562.0 + wide,
-                        );
-                        r(o, px, 128.0, pw, 21.0)
-                    },
-                    |b| b.translate(v),
-                );
-                // A ZIP on a server that sends parts: its files to pick (#1775, Zip preview).
-                // Greyed, with why, while that is being asked and where it can't be; greyed for
-                // every other type.
-                let kind = match &zip_state {
-                    Some(Ok(())) => ButtonKind::Normal,
-                    _ => ButtonKind::Disabled,
-                };
-                let preview = winui::button(
-                    ui, preview_rc,
-                    // i18n: verb: Download File Info's button; for a ZIP, it lists the files inside it to pick those to download (#1775)
-                    "Preview", kind, false, None,
-                );
-                let tip = match &zip_state {
-                    Some(Ok(())) => crate::i18n::t(
-                        // i18n: tooltip of Download File Info's Preview button for a ZIP (#1775): it lists the files inside, to download only some of them
-                        "List the files inside the ZIP and pick those to download",
-                    )
-                    .to_owned(),
-                    Some(Err(why)) => why.clone(),
-                    // i18n: tooltip of the greyed Preview button in Download File Info
-                    None => crate::i18n::t("Preview isn't available yet").to_owned(),
-                };
-                if preview.on_hover_text(tip).clicked() && kind == ButtonKind::Normal {
-                    open_zip = true;
-                }
                 // Send to (#2141): to a paired phone or computer instead of this one, under
                 // Preview (this desktop layout only).
                 let mut send_pick = None;
@@ -2424,10 +2226,10 @@ impl FileInfo {
                     let w = winui::menu_button_width(
                         &p,
                         label,
-                        preview_rc.width(),
-                        562.0 + wide - 470.0,
+                        73.0,
+                        562.0 - 470.0,
                     );
-                    let x = (515.0 + cx - w / 2.0).clamp(470.0, 562.0 + wide - w);
+                    let x = (515.0 - w / 2.0).clamp(470.0, 562.0 - w);
                     send_pick = winui::menu_button(
                         ui,
                         r(o, x, 178.0, w, 21.0),
@@ -2436,36 +2238,6 @@ impl FileInfo {
                         &own("file-info-send-to"),
                     );
                 }
-                // The files picked in Zip preview: their number under Preview, where they go on
-                // hover.
-                if let Some(c) = &self.zip_pick {
-                    let n = crate::i18n::tn(c.files.len() as u64, "{n} file", "{n} files");
-                    let w = winui::text_width(&p, &n).min(92.0 + wide);
-                    let (at, _) = winui::text_fit(
-                        &p,
-                        o.x + 515.0 + cx - w / 2.0,
-                        o.y + 168.0,
-                        &n,
-                        winui::TEXT(),
-                        o.x + 562.0 + wide,
-                    );
-                    let whole = crate::i18n::fmt(
-                        // i18n: Download File Info, on hover over the number of files picked in Zip preview (#1775): {files} how many ("3 files"), {size} their size together, {folder} the folder they go into (named after the archive)
-                        crate::i18n::t(
-                            "Start downloads only the {files} picked in the ZIP ({size}), into {folder}",
-                        ),
-                        &[
-                            ("files", &n),
-                            ("size", &crate::model::size(c.size)),
-                            (
-                                "folder",
-                                &crate::i18n::isolate(&display_path(&self.zip_folder())),
-                            ),
-                        ],
-                    );
-                    winui::copyable(ui, at, own("file-info-zip-pick"), &whole, true);
-                }
-
                 // Escape closes an open drop list first, then the dialog.
                 let key = |k| !folders_were_open && ui.input(|i| i.key_pressed(k));
                 if cancel.clicked() || key(egui::Key::Escape) {
@@ -2488,9 +2260,6 @@ impl FileInfo {
                 }
             },
         );
-        if open_zip {
-            self.open_zip_preview(ctx);
-        }
         if let Some((reason, info)) = self.cert_ask.clone() {
             match cert_warning(ctx, &info, &reason, Some(self.nth)) {
                 Outcome::Open => {}
@@ -2594,7 +2363,7 @@ impl LabelAt {
 }
 
 /// Where Download File Info's parts are, from its client's top left: the desktop's window
-/// (IDM's, client 570 × 234 and wider for a long Preview), or on a phone one column as wide as
+/// (IDM's, client 570 × 234), or on a phone one column as wide as
 /// the screen (phone.rs).
 struct FileInfoLayout {
     client: [f32; 2],
@@ -2619,16 +2388,14 @@ struct FileInfoLayout {
     /// The size's baseline: its centre (the desktop's right column) or its start.
     size: egui::Pos2,
     size_centred: bool,
-    /// Preview (none: the desktop's, fitted to its label).
-    preview: Option<egui::Rect>,
 }
 
 impl FileInfoLayout {
-    fn desktop(wide: f32, cx: f32) -> Self {
+    fn desktop() -> Self {
         let o = Pos2::ZERO;
         let label = |x, y| LabelAt { x, y, right: true };
         FileInfoLayout {
-            client: [570.0 + wide, 234.0],
+            client: [570.0, 234.0],
             url_label: label(88.0, 18.0),
             url: r(o, 96.0, 5.0, 366.0, 23.0),
             save_label: label(88.0, 77.0),
@@ -2643,10 +2410,9 @@ impl FileInfoLayout {
             server: egui::pos2(96.0, 193.0),
             right: 462.0,
             buttons: None,
-            icon: vec2(500.0 + cx, 45.0),
-            size: egui::pos2(515.0 + cx, 103.0),
+            icon: vec2(500.0, 45.0),
+            size: egui::pos2(515.0, 103.0),
             size_centred: true,
-            preview: None,
         }
     }
 }
