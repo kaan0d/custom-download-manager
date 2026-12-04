@@ -1,5 +1,5 @@
-//! The instrument panel look: one warm dark surface, one signal colour (sodium amber), Segoe UI
-//! for words and a monospace face for numbers. Every redesigned window draws with these colours,
+//! The instrument panel look: one warm dark surface, one signal colour (sodium amber), and
+//! Bahnschrift (Windows' DIN face) for words and readouts. Every redesigned window draws with these colours,
 //! fonts and controls, so they read as one system.
 
 use egui::{
@@ -32,8 +32,9 @@ pub fn amber_a(a: u8) -> Color32 {
     Color32::from_rgba_unmultiplied(254, 168, 59, a)
 }
 
+/// Words: Bahnschrift, Windows' DIN face, at its regular weight.
 pub fn sans(size: f32) -> FontId {
-    FontId::new(size, FontFamily::Proportional)
+    FontId::new(size, FontFamily::Name(SANS.into()))
 }
 
 /// Semibold words: titles, labels, the selected row.
@@ -41,29 +42,60 @@ pub fn semi(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name(SEMI.into()))
 }
 
-/// Numbers: speeds, sizes, times, percentages (tabular figures line up).
+/// The instrument readouts: big numbers in Bahnschrift's light, condensed cut.
+pub fn display(size: f32) -> FontId {
+    FontId::new(size, FontFamily::Name(DISPLAY.into()))
+}
+
+/// Numbers in rows and columns: Bahnschrift's tabular figures at a medium weight.
+pub fn num(size: f32) -> FontId {
+    FontId::new(size, FontFamily::Name(NUM.into()))
+}
+
+/// Addresses and paths: a monospace face.
 pub fn mono(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name(MONO.into()))
 }
 
+pub const SANS: &str = "ink-sans";
 pub const SEMI: &str = "ink-semi";
+pub const DISPLAY: &str = "ink-display";
+pub const NUM: &str = "ink-num";
 pub const MONO: &str = "ink-mono";
 
-/// The families this look adds, each falling back to the interface's own fonts (scripts too):
-/// Segoe UI Semibold, and Cascadia Mono (Windows 11) or Consolas.
+/// The families this look adds, each falling back to the interface's own fonts (scripts too).
+/// Bahnschrift is a variable font: each family is one of its instances (weight, width); without
+/// it (Windows before 10) the words fall back to Segoe UI.
 pub fn install_fonts(defs: &mut egui::FontDefinitions, dir: &std::path::Path) {
+    use egui::epaint::text::{FontTweak, VariationCoords};
     let fallback = defs
         .families
         .get(&FontFamily::Proportional)
         .cloned()
         .unwrap_or_default();
     let read = |files: &[&str]| files.iter().find_map(|f| std::fs::read(dir.join(f)).ok());
-    for (family, files) in [
-        (SEMI, &["seguisb.ttf", "segoeuib.ttf"][..]),
-        (MONO, &["CascadiaMono.ttf", "consola.ttf"][..]),
-    ] {
+    let bahn = read(&["bahnschrift.ttf"]);
+    let instances: [(&str, f32, f32); 4] = [
+        (SANS, 380.0, 100.0),
+        (SEMI, 600.0, 100.0),
+        (DISPLAY, 300.0, 75.0),
+        (NUM, 450.0, 100.0),
+    ];
+    for (family, wght, wdth) in instances {
         let mut list = Vec::new();
-        if let Some(bytes) = read(files) {
+        if let Some(bytes) = &bahn {
+            let tweak = FontTweak {
+                coords: VariationCoords::new([(b"wght", wght), (b"wdth", wdth)]),
+                ..Default::default()
+            };
+            defs.font_data.insert(
+                family.into(),
+                std::sync::Arc::new(egui::FontData::from_owned(bytes.clone()).tweak(tweak)),
+            );
+            list.push(family.to_owned());
+        } else if family == SEMI
+            && let Some(bytes) = read(&["seguisb.ttf", "segoeuib.ttf"])
+        {
             defs.font_data.insert(
                 family.into(),
                 std::sync::Arc::new(egui::FontData::from_owned(bytes)),
@@ -73,6 +105,16 @@ pub fn install_fonts(defs: &mut egui::FontDefinitions, dir: &std::path::Path) {
         list.extend(fallback.iter().cloned());
         defs.families.insert(FontFamily::Name(family.into()), list);
     }
+    let mut list = Vec::new();
+    if let Some(bytes) = read(&["CascadiaMono.ttf", "consola.ttf"]) {
+        defs.font_data.insert(
+            MONO.into(),
+            std::sync::Arc::new(egui::FontData::from_owned(bytes)),
+        );
+        list.push(MONO.to_owned());
+    }
+    list.extend(fallback.iter().cloned());
+    defs.families.insert(FontFamily::Name(MONO.into()), list);
 }
 
 /// The look of egui's own widgets (text boxes, drop-down lists, scroll bars) in this system.
@@ -291,6 +333,19 @@ pub fn setting(ui: &mut Ui, label: &str, hint: Option<&str>, control: impl FnOnc
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), control);
     });
     rule(ui);
+}
+
+/// `text` on one line at most `max_w` wide, cut with an ellipsis when it is longer.
+pub fn elide(
+    p: &egui::Painter,
+    text: &str,
+    font: FontId,
+    color: Color32,
+    max_w: f32,
+) -> std::sync::Arc<egui::Galley> {
+    let mut job = LayoutJob::simple_singleline(text.to_owned(), font, color);
+    job.wrap = egui::text::TextWrapping::truncate_at_width(max_w.max(1.0));
+    p.layout_job(job)
 }
 
 /// A full-width 1 px line.

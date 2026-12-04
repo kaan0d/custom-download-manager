@@ -492,9 +492,12 @@ fn app() -> eframe::Result {
         .settings
         .window
         .filter(|_| scale::test_zoom().is_none() && !offscreen())
-        .filter(|[x, y, w, h]| *w >= 600 && *h >= 300 && on_a_screen(x + 40, y + 10));
-    let size = saved.map_or([930.0 * z, 470.0 * z], |[_, _, w, h]| [w as f32, h as f32]);
-    let min = [600.0 * z, 300.0 * z];
+        .filter(|[x, y, w, h]| *w <= 16384 && *h <= 16384 && on_a_screen(x + 40, y + 10));
+    // The main window's panes (views, list, inspector) need this much to stay readable.
+    let min = [1080.0 * z, 660.0 * z];
+    let size = saved.map_or([1280.0 * z, 800.0 * z], |[_, _, w, h]| {
+        [(w as f32).max(min[0]), (h as f32).max(min[1])]
+    });
     let mut viewport = quiet(
         window_builder()
             .with_title(MAIN_TITLE)
