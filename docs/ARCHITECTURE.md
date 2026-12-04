@@ -7,7 +7,7 @@ How the app's pieces fit together.
 | Path | Crate | Role |
 |---|---|---|
 | `crates/engine` | `mdm-engine` | Downloads one file over HTTP(S) or FTP(S): probe, segment planner, connection workers, resume state, per-host limits, speed limiter, checksums, proxy scripts |
-| `crates/app` | `mdm-app` | The desktop app (`misterdownloadmanager.exe`, egui): list, one queue, scheduler, dialogs, tray, settings |
+| `crates/app` | `mdm-app` | The desktop app (`misterdownloadmanager.exe`, egui): list, one queue, dialogs, tray, settings |
 | `crates/nmhost` | `mdm-nmhost` | The browser's native messaging host: takes captured downloads from the extension and hands them to the app |
 | `crates/ipc` | `mdm-ipc` | The single-instance channel (a token-protected local socket), the data folder, the capture rules shared by the app and the host, and the site rules (#1778: a User-Agent, headers, connections, the browser-like connection, by site pattern) used by the app |
 | `crates/extract` | `mdm-extract` | Archive tests (#1661): a ZIP read back in process, 7z and RAR through an installed 7-Zip, and a ZIP's damaged entries placed in the file |

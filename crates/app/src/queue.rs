@@ -1,7 +1,6 @@
-//! Download queues (notes/ENGINE.md §5, IDM's scheduler help): a queue downloads N files at a
-//! time in list order; a file that fails moves to the end and is retried 30 s later (or up to
-//! a retry limit); finished files leave download queues; a queue with nothing left to start or
-//! running stops.
+//! The download queue: it downloads N files at a time in list order; a file that fails moves to
+//! the end and is retried 30 s later; finished files leave the queue; a queue with nothing left
+//! to start or running stops, and then does what its card says (nothing, exit, turn off).
 
 use std::time::{Duration, Instant};
 
@@ -11,28 +10,12 @@ use serde::{Deserialize, Serialize};
 /// with 30 seconds interval".
 pub const RETRY_DELAY: Duration = Duration::from_secs(30);
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// What the queue does once it is done (the main window's Queue card).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Schedule {
-    pub start_on_startup: bool,
-    /// Daily start time (h, m, s) and the weekdays it applies to (Sunday first).
-    pub start_at: Option<(u8, u8, u8)>,
-    pub days: [bool; 7],
-    pub stop_at: Option<(u8, u8, u8)>,
-    /// "Number of retries for each file if downloading failed" (None = retry forever).
-    pub retries: Option<u32>,
-    /// "Once at" this date (year, month, day) instead of "Daily".
-    pub once: Option<(i32, u32, u32)>,
-    /// When the queue is done: open this file, hang up, exit, turn the computer off.
-    pub open_when_done: Option<String>,
-    pub hang_up: bool,
     pub exit_when_done: bool,
     pub turn_off: Option<TurnOff>,
-    /// With `turn_off`: don't let other programs delay it.
-    pub force_close: bool,
-    /// "Wake the computer to run this queue" (#142): woken shortly before `start_at`, kept
-    /// awake while the queue runs (wake.rs).
-    pub wake: bool,
 }
 
 /// What happens when a queue, or one download, is done (besides opening a file).
@@ -56,19 +39,10 @@ pub enum TurnOff {
 impl Schedule {
     pub fn when_done(&self) -> WhenDone {
         WhenDone {
-            hang_up: self.hang_up,
+            hang_up: false,
             exit: self.exit_when_done,
             turn_off: self.turn_off,
-            force: self.force_close,
-        }
-    }
-
-    /// Whether the start time applies on this day: "Once at" its date, else "Daily" on the
-    /// checked weekdays. `weekday` counts from Sunday = 0.
-    pub fn starts_on(&self, date: (i32, u32, u32), weekday: usize) -> bool {
-        match self.once {
-            Some(d) => d == date,
-            None => self.days[weekday % 7],
+            force: false,
         }
     }
 }
@@ -83,26 +57,6 @@ impl TurnOff {
         // i18n: what the computer does when the queue is done (verb: hibernate it)
         crate::i18n::mark("Hibernate"),
     ];
-}
-
-impl Default for Schedule {
-    fn default() -> Self {
-        // IDM's defaults: unchecked, 11:00:00 PM / 7:30:00 AM, all days, 10 retries when enabled.
-        Schedule {
-            start_on_startup: false,
-            start_at: None,
-            days: [true; 7],
-            stop_at: None,
-            retries: None,
-            once: None,
-            open_when_done: None,
-            hang_up: false,
-            exit_when_done: false,
-            turn_off: None,
-            force_close: false,
-            wake: false,
-        }
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -140,15 +94,14 @@ pub enum Member {
     Held,
     Running,
     Complete,
-    /// Failed `tries` times, last at `at`.
+    /// Failed, last at `at`.
     Failed {
         at: Instant,
-        tries: u32,
     },
 }
 
 /// The ids to start now: in queue order, up to `files_at_once` running at once. Failed files
-/// wait `RETRY_DELAY` and are skipped after `retries` attempts.
+/// wait `RETRY_DELAY`.
 pub fn to_start(q: &Queue, member: impl Fn(u64) -> Member, now: Instant) -> Vec<u64> {
     let running = q
         .items
@@ -163,10 +116,7 @@ pub fn to_start(q: &Queue, member: impl Fn(u64) -> Member, now: Instant) -> Vec<
         }
         let ready = match member(*id) {
             Member::Waiting => true,
-            Member::Failed { at, tries } => {
-                q.schedule.retries.is_none_or(|max| tries < max)
-                    && now.duration_since(at) >= RETRY_DELAY
-            }
+            Member::Failed { at, .. } => now.duration_since(at) >= RETRY_DELAY,
             Member::Running | Member::Complete | Member::Held => false,
         };
         if ready {
@@ -182,8 +132,7 @@ pub fn to_start(q: &Queue, member: impl Fn(u64) -> Member, now: Instant) -> Vec<
 pub fn finished(q: &Queue, member: impl Fn(u64) -> Member) -> bool {
     q.items.iter().all(|id| match member(*id) {
         Member::Complete => true,
-        Member::Failed { tries, .. } => q.schedule.retries.is_some_and(|max| tries >= max),
-        Member::Waiting | Member::Held | Member::Running => false,
+        Member::Waiting | Member::Failed { .. } | Member::Held | Member::Running => false,
     })
 }
 
@@ -192,21 +141,6 @@ pub fn requeue_failed(q: &mut Queue, id: u64) {
     if let Some(i) = q.items.iter().position(|x| *x == id) {
         let v = q.items.remove(i);
         q.items.push(v);
-    }
-}
-
-/// Did the clock pass `t` (h, m, s) between `prev` and `now` (seconds since midnight)? `day`:
-/// today's date against the date at `prev`. Only a date that moved forward crosses midnight; a
-/// clock that went back (summer time's fall-back, an NTP step, the user setting it) passed
-/// nothing, on the same date or back to an earlier one.
-pub fn crossed(t: (u8, u8, u8), prev: u32, now: u32, day: std::cmp::Ordering) -> bool {
-    use std::cmp::Ordering;
-    let s = t.0 as u32 * 3600 + t.1 as u32 * 60 + t.2 as u32;
-    match day {
-        Ordering::Less => false,
-        _ if prev <= now => prev < s && s <= now,
-        Ordering::Greater => s > prev || s <= now,
-        Ordering::Equal => false,
     }
 }
 
@@ -254,18 +188,14 @@ mod tests {
     }
 
     #[test]
-    fn failed_files_wait_and_respect_the_retry_limit() {
+    fn failed_files_wait_and_are_retried() {
         let t0 = Instant::now();
-        let failed = |tries| move |_| Member::Failed { at: t0, tries };
+        let failed = |_tries: u32| move |_| Member::Failed { at: t0 };
         assert!(
             to_start(&q(1, &[7]), failed(1), t0).is_empty(),
             "30 s delay"
         );
         assert_eq!(to_start(&q(1, &[7]), failed(1), t0 + RETRY_DELAY), vec![7]);
-        let mut limited = q(1, &[7]);
-        limited.schedule.retries = Some(2);
-        assert!(to_start(&limited, failed(2), t0 + RETRY_DELAY).is_empty());
-        assert!(finished(&limited, failed(2)));
         assert!(
             !finished(&q(1, &[7]), failed(9)),
             "no limit: keeps retrying"
@@ -273,38 +203,9 @@ mod tests {
     }
 
     #[test]
-    fn once_at_a_date_or_daily_on_checked_days() {
-        let mut s = Schedule::default();
-        s.days[0] = false; // not on Sundays
-        assert!(!s.starts_on((2026, 11, 1), 0));
-        assert!(s.starts_on((2026, 11, 2), 1));
-        s.once = Some((2026, 11, 3));
-        assert!(!s.starts_on((2026, 11, 2), 1), "only on its date");
-        assert!(s.starts_on((2026, 11, 3), 2));
-    }
-
-    #[test]
     fn failed_file_moves_to_the_end() {
         let mut qq = q(1, &[1, 2, 3]);
         requeue_failed(&mut qq, 1);
         assert_eq!(qq.items, vec![2, 3, 1]);
-    }
-
-    #[test]
-    fn schedule_time_crossing() {
-        use std::cmp::Ordering::{Equal, Greater, Less};
-        let eleven_pm = (23, 0, 0);
-        assert!(crossed(eleven_pm, 82_799, 82_800, Equal));
-        assert!(!crossed(eleven_pm, 82_800, 82_801, Equal));
-        assert!(crossed((0, 0, 5), 86_398, 6, Greater), "across midnight");
-        // A clock that went back (summer time's fall-back, an NTP step) crossed nothing.
-        assert!(
-            !crossed(eleven_pm, 10_799, 7_200, Equal),
-            "3:00 back to 2:00 is not midnight"
-        );
-        assert!(
-            !crossed(eleven_pm, 1_800, 84_600, Less),
-            "0:30 back to 23:30 the day before passed nothing"
-        );
     }
 }

@@ -51,8 +51,6 @@ pub enum PopUp {
     Complete(u64),
     /// Downloads complete, for a group (its id).
     Summary(u64),
-    /// Scheduler → Download limits: the limit is reached, downloads stopped.
-    LimitReached,
     /// Test archive's outcome, when it found no damage.
     ArchiveTested,
     /// A damaged archive.
@@ -303,7 +301,7 @@ mod tests {
     fn waiting_windows_show_one_by_one_in_the_order_they_came() {
         let t0 = Instant::now();
         let mut h = Hold::default();
-        let (a, b, c) = (PopUp::LimitReached, PopUp::Complete(7), PopUp::Summary(3));
+        let (a, b, c) = (PopUp::Extension, PopUp::Complete(7), PopUp::Summary(3));
         let busy = Some(Busy::FullScreen);
         // They come in this order, a pass apart; each pass asks them in code order (c, b, a).
         pass(&mut h, t0, busy, &[a]);
@@ -358,7 +356,7 @@ mod tests {
     fn turned_off_everything_shows_at_once_as_before() {
         let t0 = Instant::now();
         let mut h = Hold::default();
-        let (a, b) = (PopUp::Complete(1), PopUp::LimitReached);
+        let (a, b) = (PopUp::Complete(1), PopUp::Extension);
         pass(&mut h, t0, Some(Busy::Presentation), &[a]);
         assert_eq!(h.waiting(), 1);
         h.on = false;

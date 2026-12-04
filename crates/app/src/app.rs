@@ -497,8 +497,6 @@ enum Cmd {
     Redownload,
     /// Move the file or rename it (right-click, Ctrl+M).
     MoveRename,
-    EditQueue(usize),
-    ScheduleQueue(usize),
     /// The tree's right-click → Browse: open the download folder.
     Browse,
     /// List right-click → On Double click → Open (true) / Properties.
@@ -555,8 +553,6 @@ enum Cmd {
     LimiterOn,
     LimiterOff,
     LimiterSettings,
-    /// Downloads → Scheduler (also the toolbar button).
-    Scheduler,
     /// Downloads → Options (also the toolbar button).
     Options,
     /// Tasks → Download video from a page… (yt-dlp, M9).
@@ -629,8 +625,6 @@ fn stop_all_plan(
 /// Why MDM stops a running download by itself, to start it again later.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum AutoStop {
-    /// The download limit was reached (Scheduler).
-    Quota,
     /// A new speed limit for a helper program, taken only as it starts (#708).
     SpeedLimit,
 }
@@ -1341,7 +1335,6 @@ pub struct App {
     copied_serial: u64,
     settings: Settings,
     speed_settings: Option<dialogs::SpeedSettings>,
-    scheduler: Option<crate::scheduler::Scheduler>,
     options: Option<crate::options::OptionsDialog>,
     /// Downloads to finish off once stopped: Download File Info was cancelled after an early
     /// start (`None`: the download and its data go), or its file was given another place
@@ -1479,10 +1472,6 @@ pub struct App {
     global: std::sync::Arc<mdm_engine::limiter::Limiter>,
     /// Connection caps learned per host, shared by every download.
     host_limits: std::sync::Arc<mdm_engine::hosts::HostLimits>,
-    /// Scheduler → Download limits: traffic in the window, and what the limit holds back.
-    quota: crate::quota::Quota,
-    /// "Show warning before stopping downloads": the notice, while open.
-    limit_notice: Option<dialogs::LimitNotice>,
     /// The notification-area icon (created on the first frame), the window hidden in it, and
     /// a real exit under way (closing the window otherwise only hides it, as IDM does).
     tray: Option<crate::tray::Tray>,
@@ -1560,7 +1549,7 @@ pub struct App {
     /// Main download queue (0), synchronization queue (1).
     queues: Vec<Queue>,
     /// Failure time and count per download, for queue retries.
-    failures: HashMap<u64, (Instant, u32)>,
+    failures: HashMap<u64, Instant>,
     /// Sites resting after their bot check refused a download (`crate::sitewait`).
     site_waits: crate::sitewait::SiteWaits,
     /// MDM's own helpers kept up to date while it runs (#1544).
@@ -1591,11 +1580,7 @@ pub struct App {
     /// own start of it. Memory only: after a restart MDM's next start of it sets the recording
     /// aside (never over it).
     saved_by_hand: std::collections::HashSet<u64>,
-    /// Seconds since local midnight at the last scheduler tick (`None` until the clock's first
-    /// answer, #536), and the local date then (a clock that goes back is not midnight).
-    clock: Option<u32>,
-    clock_day: Option<chrono::NaiveDate>,
-    /// Scheduler → "Wake the computer to run this queue": the wake set with the system (#142).
+    /// Keeps the computer awake while downloads run (#939).
     wake: crate::wake::Waker,
     /// Commands from ipc.rs (command line, second launch, browser).
     commands: std::sync::mpsc::Receiver<ipc::Incoming>,
@@ -2038,9 +2023,6 @@ impl App {
             // (`t(&queue.name)`; a name the user typed is not in the catalog and stays).
             queues = vec![Queue::new(crate::i18n::mark("Main download queue"))];
         }
-        for q in &mut queues {
-            q.running = q.schedule.start_on_startup;
-        }
         let (next_id, items) = (loaded.next_id, loaded.items);
         let mut list = list::ListState::default();
         if let Some(cols) = loaded.columns {
@@ -2113,7 +2095,6 @@ impl App {
             copied_serial: 0,
             settings,
             speed_settings: None,
-            scheduler: None,
             options: None,
             assistive_checked: None,
             tests: Default::default(),
@@ -2180,8 +2161,6 @@ impl App {
             turn_off: None,
             global: std::sync::Arc::new(mdm_engine::limiter::Limiter::new(None)),
             host_limits: Default::default(),
-            quota: Default::default(),
-            limit_notice: None,
             tray: None,
             tray_limiter: None,
             hotkey: None,
@@ -2240,8 +2219,6 @@ impl App {
             started_with: HashMap::new(),
             stopped_by_hand: Default::default(),
             saved_by_hand: Default::default(),
-            clock: None,
-            clock_day: None,
             wake: Default::default(),
             commands,
         }
@@ -3124,15 +3101,6 @@ impl App {
             "crash-test" => crate::crash::test(tab),
             "find" => self.run(Cmd::Find, None, ctx),
             "columns" => self.run(Cmd::ColumnsDialog, None, ctx),
-            // scheduler:files opens it on its main queue's Files in the queue.
-            "scheduler" => {
-                self.run(Cmd::Scheduler, None, ctx);
-                if tab == "files"
-                    && let Some(s) = &mut self.scheduler
-                {
-                    s.show_queue(0, true);
-                }
-            }
             // Mesa's software renderer's window (#476), as View → Draw with opens it.
             "software-renderer" => self.run(Cmd::SoftwareRenderer, None, ctx),
             // The main window into the tray, as closing it does (tests and #72's measurements).
@@ -3210,10 +3178,6 @@ impl App {
             // Off-screen test copies: Downloads complete's summary of the list's finished and
             // failed downloads, as a batch's group shows it (#2008's shots of its failed lines).
             // A download's windows on the phone (agent B's screenshots and checks).
-            "limit-notice" => {
-                self.limit_notice =
-                    Some(dialogs::LimitNotice::new(100, 3, Duration::from_secs(3600)))
-            }
             "complete" => {
                 if let Some(i) = self.items.iter().find(|i| i.status == Status::Complete) {
                     self.complete.push(Complete::of(i));
@@ -4077,20 +4041,6 @@ impl App {
         if item.move_from.is_some() {
             return;
         }
-        // The download limit is reached: it starts when the window has room again (a video too, #708: their bytes count toward it).
-        if self.settings.limits_on && self.quota.blocked {
-            if !self.quota.held.contains(&id) {
-                self.quota.held.push(id);
-            }
-            if let Some(item) = self.item(id) {
-                item.status = Status::Queued;
-                item.note(crate::i18n::t(
-                    "Waiting: the download limit is reached (Scheduler)",
-                ));
-            }
-            self.dirty = true;
-            return;
-        }
         // A rename typed while it has nothing on the disk yet (one that failed at 0%, its name
         // too long for its folder, #1102): taken as it starts, not only once it completes.
         self.rename_before_start(id);
@@ -4423,23 +4373,12 @@ impl App {
             }
         }
         self.limit_restarts.retain(|x| *x != id);
-        if let Some(at) = self.quota.held.iter().position(|x| *x == id) {
-            self.quota.held.remove(at);
-            if let Some(item) = self.item(id)
-                && item.live.is_none()
-                && item.status == Status::Queued
-            {
-                item.status = Status::Stopped;
-            }
-            self.dirty = true;
-        }
     }
 
-    /// Downloads waiting to start again by themselves: for a new speed limit (#708) or room
-    /// under the download limit; and videos waiting for their place to start (videoplace.rs).
+    /// Downloads waiting to start again by themselves: for a new speed limit (#708); and videos
+    /// waiting for their place to start (videoplace.rs).
     fn restarts_pending(&self) -> Vec<u64> {
         let mut ids = self.limit_restarts.clone();
-        ids.extend(&self.quota.held);
         ids.extend(self.video_places.waiting_ids());
         ids
     }
@@ -5045,7 +4984,6 @@ impl App {
                 }
                 TrayCmd::LimiterOn => Cmd::LimiterOn,
                 TrayCmd::LimiterOff => Cmd::LimiterOff,
-                TrayCmd::Scheduler => Cmd::Scheduler,
                 TrayCmd::StartQueue => Cmd::StartQueue(0),
                 TrayCmd::StopQueue => Cmd::StopQueue(0),
                 TrayCmd::Options => Cmd::Options,
@@ -7330,58 +7268,6 @@ impl App {
         }
     }
 
-    /// Apply what the Scheduler asks for.
-    fn scheduler_action(&mut self, a: crate::scheduler::Action) {
-        use crate::scheduler::Action;
-        let index = |queues: &[Queue], name: &str| queues.iter().position(|q| q.name == name);
-        match a {
-            Action::Apply { queues, limits } => {
-                // A running queue the Scheduler deleted stops first (its downloads stay).
-                for q in 0..self.queues.len() {
-                    if self.queues[q].running
-                        && !queues.iter().any(|n| n.name == self.queues[q].name)
-                    {
-                        self.stop_queue(q);
-                    }
-                }
-                // Running state belongs to the app, not the draft.
-                let running: Vec<String> = self
-                    .queues
-                    .iter()
-                    .filter(|q| q.running)
-                    .map(|q| q.name.clone())
-                    .collect();
-                // The list showing a queue follows it to its new place (All Downloads when
-                // it is gone).
-                if let View::Queue(i) = self.view {
-                    let name = self.queues.get(i).map(|q| q.name.clone());
-                    self.view = name
-                        .and_then(|n| queues.iter().position(|q| q.name == n))
-                        .map_or(View::All, View::Queue);
-                }
-                self.queues = queues;
-                for q in &mut self.queues {
-                    q.running = running.contains(&q.name);
-                }
-                self.settings.limits_on = limits.on;
-                self.settings.limits_mb = limits.mb;
-                self.settings.limits_hours = limits.hours;
-                self.settings.limits_warn = limits.warn;
-                self.dirty = true;
-            }
-            Action::Start(name) => {
-                if let Some(q) = index(&self.queues, &name) {
-                    self.start_queue(q);
-                }
-            }
-            Action::Stop(name) => {
-                if let Some(q) = index(&self.queues, &name) {
-                    self.stop_queue(q);
-                }
-            }
-        }
-    }
-
     fn start_queue(&mut self, q: usize) {
         if !self.queues[q].running {
             self.sound(2);
@@ -7437,50 +7323,14 @@ impl App {
             Status::Complete => Member::Complete,
             Status::Error => {
                 let long_ago = now.checked_sub(queue::RETRY_DELAY).unwrap_or(now);
-                let (at, tries) = self.failures.get(&id).copied().unwrap_or((long_ago, 0));
-                Member::Failed { at, tries }
+                let at = self.failures.get(&id).copied().unwrap_or(long_ago);
+                Member::Failed { at }
             }
         }
     }
 
-    /// Scheduler times, then start what running queues allow (notes/ENGINE.md §5).
+    /// Start what running queues allow (notes/ENGINE.md §5).
     fn tick_queues(&mut self) {
-        use chrono::{Datelike, Timelike};
-        // The local time with the offset the clock's thread keeps: asking Windows here held the
-        // window for 8 s (#536). Until its first answer, schedules wait.
-        let local = crate::clock::now_known();
-        let now_s = local.map(|t| t.num_seconds_from_midnight());
-        let day = local.map(|t| t.date_naive());
-        // Only a date that moved forward is midnight crossed: a clock that went back (summer
-        // time's fall-back, an NTP step, the user setting it, to the day before as well) is not
-        // a day's worth of schedule times coming due at once.
-        let moved = match (self.clock_day, day) {
-            (Some(before), Some(now)) => now.cmp(&before),
-            _ => std::cmp::Ordering::Equal,
-        };
-        if day.is_some() {
-            self.clock_day = day;
-        }
-        let prev = std::mem::replace(&mut self.clock, now_s).or(now_s);
-        if let (Some(local), Some(now_s), Some(prev)) = (local, now_s, prev) {
-            let today = local.date_naive();
-            let weekday = today.weekday().num_days_from_sunday() as usize;
-            let date = (today.year(), today.month(), today.day());
-            for q in 0..self.queues.len() {
-                let sch = self.queues[q].schedule.clone();
-                if let Some(t) = sch.start_at
-                    && sch.starts_on(date, weekday)
-                    && queue::crossed(t, prev, now_s, moved)
-                {
-                    self.queues[q].running = true;
-                }
-                if let Some(t) = sch.stop_at
-                    && queue::crossed(t, prev, now_s, moved)
-                {
-                    self.stop_queue(q);
-                }
-            }
-        }
         let now = Instant::now();
         for q in 0..self.queues.len() {
             if !self.queues[q].running {
@@ -7498,82 +7348,20 @@ impl App {
                 self.queue_done(q);
             }
         }
-        // The next wake follows the schedules (set again when they change). The computer is
-        // kept awake while a queue that woke it runs (#142), and while anything downloads (#939):
-        // its own idle sleep would stop them halfway.
-        self.wake.sync(&self.queues);
+        // The computer is kept awake while anything downloads (#939): its own idle sleep would
+        // stop them halfway.
         let downloading = self
             .items
             .iter()
             .any(|i| i.status == Status::Downloading || i.testing);
-        let why = crate::wake::why_awake(&self.queues, downloading);
+        let why = crate::wake::why_awake(downloading);
         self.wake.keep_awake(why);
     }
 
-    /// Scheduler → Download limits: stop at the limit, go on when the window has room.
-    fn check_limits(&mut self, now: Instant) {
-        self.quota
-            .record(now, self.items.iter().map(|i| (i.id, i.downloaded)));
-        let s = &self.settings;
-        let limit = u64::from(s.limits_mb.max(1)) << 20;
-        let window = Duration::from_secs(u64::from(s.limits_hours.max(1)) * 3600);
-        let change = if s.limits_on {
-            self.quota.check(now, limit, window)
-        } else if self.quota.blocked {
-            self.quota.blocked = false;
-            Some(false)
-        } else {
-            None
-        };
-        match change {
-            Some(true) => {
-                let running: Vec<u64> = self
-                    .items
-                    .iter()
-                    .filter(|i| {
-                        i.live.is_some() && !auto_stop_spares(AutoStop::Quota, i.live_state())
-                    })
-                    .map(|i| i.id)
-                    .collect();
-                for id in running {
-                    self.stop(id);
-                    self.quota.held.push(id);
-                }
-                for id in self.quota.held.clone() {
-                    if let Some(item) = self.item(id) {
-                        item.status = Status::Queued;
-                    }
-                }
-                if self.settings.limits_warn {
-                    let wait = self.quota.room_in(now, limit, window);
-                    self.limit_notice = Some(dialogs::LimitNotice::new(
-                        self.settings.limits_mb,
-                        self.settings.limits_hours,
-                        wait,
-                    ));
-                }
-                self.dirty = true;
-            }
-            Some(false) => {
-                for id in std::mem::take(&mut self.quota.held) {
-                    if let Some(item) = self.item(id) {
-                        item.status = Status::Stopped;
-                    }
-                    self.start(id, false);
-                }
-                self.dirty = true;
-            }
-            None => {}
-        }
-    }
-
-    /// A queue ran out of work: its "when done" actions (Scheduler).
+    /// A queue ran out of work: what its card says to do then.
     fn queue_done(&mut self, q: usize) {
         self.sound(3);
         let sch = self.queues[q].schedule.clone();
-        if let Some(path) = &sch.open_when_done {
-            crate::launch::open(path);
-        }
         self.when_done(sch.when_done());
     }
 
@@ -8097,26 +7885,6 @@ impl App {
                     dialogs::raise(ctx, dialogs::dialog_viewport("options"));
                 }
             }
-            Cmd::Scheduler => {
-                if self.scheduler.is_none() {
-                    self.scheduler = Some(crate::scheduler::Scheduler::new(
-                        &self.queues,
-                        &self.settings,
-                    ));
-                } else {
-                    dialogs::raise(ctx, dialogs::dialog_viewport("scheduler"));
-                }
-            }
-            Cmd::EditQueue(_) | Cmd::ScheduleQueue(_) => {
-                let s = self.scheduler.get_or_insert_with(|| {
-                    crate::scheduler::Scheduler::new(&self.queues, &self.settings)
-                });
-                match cmd {
-                    // Edit queue: its files; Schedule: when it runs.
-                    Cmd::EditQueue(q) => s.show_queue(q, true),
-                    _ => s.show_queue(0, false),
-                }
-            }
             // A dialog already open (half filled in) stays.
             Cmd::ToggleDropTarget => {
                 self.settings.drop_target = !self.settings.drop_target;
@@ -8223,8 +7991,6 @@ impl App {
                 ));
             }
         }
-        let now = Instant::now();
-        self.check_limits(now);
         if !finished.is_empty() {
             self.sound(0);
         }
@@ -8245,9 +8011,9 @@ impl App {
                 }
             }
         }
+        let now = Instant::now();
         for id in failed {
-            let e = self.failures.entry(id).or_insert((now, 0));
-            *e = (now, e.1 + 1);
+            self.failures.insert(id, now);
             // The site's bot check refused it: the whole site rests (`crate::sitewait`), so a
             // queue doesn't go on through that site's other files as fast as they are refused.
             if let Some(site) = self
@@ -8598,11 +8364,7 @@ impl App {
         running: &std::collections::HashSet<u64>,
     ) -> crate::finish::Standing {
         use crate::finish::Standing;
-        if i.live.is_some()
-            || i.status == Status::Downloading
-            || self.quota.held.contains(&i.id)
-            || self.healing.contains_key(&i.id)
-        {
+        if i.live.is_some() || i.status == Status::Downloading || self.healing.contains_key(&i.id) {
             return Standing::Pending;
         }
         match i.status {
@@ -8800,7 +8562,6 @@ impl App {
                     false,
                 ),
                 Sep,
-                I("S&cheduler", Cmd::Scheduler, true, false),
                 I(
                     "Start &queue",
                     Cmd::StartQueue(0),
@@ -9517,7 +9278,7 @@ impl App {
 
     /// The tree's right-click: Browse on the list's nodes; the queue's commands on it.
     fn node_entries(&self, node: View) -> Vec<MenuEntry<Cmd>> {
-        use MenuEntry::{Item as I, Sep};
+        use MenuEntry::Item as I;
         let View::Queue(q) = node else {
             // i18n: verb: opens the download folder
             return vec![I("Browse", Cmd::Browse, true, false)];
@@ -9527,10 +9288,6 @@ impl App {
             I("Start now", Cmd::StartQueue(q), !running, false),
             // i18n: verb: stops the queue
             I("Stop", Cmd::StopQueue(q), running, false),
-            Sep,
-            I("Edit queue", Cmd::EditQueue(q), true, false),
-            // i18n: command: opens this queue's schedule (when it starts and stops)
-            I("Schedule", Cmd::ScheduleQueue(q), true, false),
         ]
     }
 
@@ -9970,8 +9727,6 @@ impl App {
             ),
             // i18n: plural noun: opens the Options window (settings)
             (Icon::Options, "Options", true, Cmd::Options),
-            // i18n: noun: the tool that starts and stops queues on time
-            (Icon::Scheduler, "Scheduler", true, Cmd::Scheduler),
             (
                 Icon::StartQueue,
                 "Start Queue",
@@ -11374,16 +11129,6 @@ impl App {
                 }
             }
         }
-        // The download limit's warning comes by itself: it waits during a full-screen app
-        // (#1773). Not the Turn off countdown below: the computer turns off at its end, and its
-        // Cancel must stay within reach.
-        if self.limit_notice.is_some()
-            && self.hold.lets(crate::hold::PopUp::LimitReached, now)
-            && let Some(n) = &mut self.limit_notice
-            && !matches!(n.show(ctx), Outcome::Open)
-        {
-            self.limit_notice = None;
-        }
         if let Some(t) = &mut self.turn_off {
             match t.show(ctx) {
                 Outcome::Open => {}
@@ -11656,23 +11401,6 @@ impl App {
                     self.options = None;
                     self.apply_options(new);
                 }
-            }
-        }
-        if let Some(mut s) = self.scheduler.take() {
-            let mut actions = Vec::new();
-            let open = s.show(
-                ctx,
-                &mut self.icons,
-                &self.items,
-                &self.queues,
-                self.wake.error.as_deref(),
-                &mut actions,
-            );
-            for a in actions {
-                self.scheduler_action(a);
-            }
-            if open {
-                self.scheduler = Some(s);
             }
         }
         if let Some(d) = &mut self.speed_settings {
@@ -14573,18 +14301,10 @@ mod live_save_tests {
     /// download is stopped as before.
     #[test]
     fn mdms_own_stops_spare_a_saving_and_a_speed_limit_spares_a_recording() {
-        for why in [AutoStop::Quota, AutoStop::SpeedLimit] {
-            assert!(auto_stop_spares(why, Some(LiveState::Saving)), "{why:?}");
-            assert!(!auto_stop_spares(why, None), "{why:?}");
-        }
-        assert!(auto_stop_spares(
-            AutoStop::SpeedLimit,
-            Some(LiveState::Recording)
-        ));
-        assert!(!auto_stop_spares(
-            AutoStop::Quota,
-            Some(LiveState::Recording)
-        ));
+        let why = AutoStop::SpeedLimit;
+        assert!(auto_stop_spares(why, Some(LiveState::Saving)));
+        assert!(!auto_stop_spares(why, None));
+        assert!(auto_stop_spares(why, Some(LiveState::Recording)));
     }
 
     /// A stop of a live stream being recorded saves it and remembers that it did; a stop of
@@ -14628,7 +14348,7 @@ mod live_save_tests {
         items.push(other);
         let mut app = super::start_disk_tests::app_with(items);
         let now = Instant::now();
-        app.failures.insert(1, (now, 1));
+        app.failures.insert(1, now);
         assert_eq!(
             app.site_waits.refused("host.test", now),
             crate::sitewait::RESTS[0]
@@ -14702,13 +14422,10 @@ mod live_save_tests {
         assert!(app.queues[0].running);
         assert!(app.items[0].live.is_none());
         assert_eq!(app.member_of(&app.items[0], now), Member::Held);
-        // The user's own start of it (held back by the download limit here, so that nothing
-        // downloads in the test).
-        app.settings.limits_on = true;
-        app.quota.blocked = true;
+        // The user's own start of it.
         app.start(1, false);
         assert!(!app.saved_by_hand.contains(&1));
-        assert!(app.quota.held.contains(&1));
+        app.stop(1);
     }
 }
 
@@ -15105,11 +14822,8 @@ mod start_disk_tests {
         // Stopped while it waited: it doesn't start when the answer comes.
         app.stop(id);
         assert!(!app.video_places.waiting(id));
-        // Started again; the answer then starts it (held here by the download limit, so that no
-        // yt-dlp runs: the start went on).
+        // Started again; the answer then starts it.
         app.start(id, false);
-        app.settings.limits_on = true;
-        app.quota.blocked = true;
         drop(held);
         until(&mut app, App::apply_video_places, |app| {
             !app.video_places.waiting(id)
@@ -15118,7 +14832,7 @@ mod start_disk_tests {
         assert_eq!(item.dest, dir.path().join("Talk (1).mp4"));
         assert_eq!(item.file_name, "Talk (1).mp4");
         assert!(!item.number_at_start);
-        assert!(app.quota.held.contains(&id), "its start went on");
+        app.stop(id);
     }
 
     /// Two videos of one name added together are looked at together: both may find the stem
@@ -15377,15 +15091,13 @@ mod start_disk_tests {
             get(&app, 3).live.is_some(),
             "no other row of its name: started"
         );
-        // The answer starts it (held here by the download limit: its start went on).
-        app.settings.limits_on = true;
-        app.quota.blocked = true;
+        // The answer starts it.
         drop(held);
         until(&mut app, App::apply_video_places, |app| {
             !app.video_places.waiting(2)
         });
         assert_eq!(get(&app, 2).dest, dir.path().join("a (1).bin"));
-        assert!(app.quota.held.contains(&2), "its start went on");
+        app.stop(2);
         app.stop(3);
     }
 
