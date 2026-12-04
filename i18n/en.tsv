@@ -515,9 +515,6 @@
 	Choose a JavaScript runtime (Node.js, Deno, QuickJS or Bun)	Choose a JavaScript runtime (Node.js, Deno, QuickJS or Bun)
 #. text in setup.rs
 	Choose a language	Choose a language
-#. text in a dialog box
-#. the Columns dialog: what it is for, above its list of the download list's columns
-	Choose columns to show	Choose columns to show
 #. text in helpers.rs
 #. file picker title; {name} = yt-dlp or ffmpeg
 #. {name} = a file name (keep the braces as they are)
@@ -542,9 +539,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Colombia	Colombia
-#. window title in a dialog box; text in a dialog box
-#. what a screen reader calls the Columns dialog's list of the download list's columns
-	Columns	Columns
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Comoros	Comoros
@@ -1480,14 +1474,8 @@
 #. text in the Download video window
 #. a choice in the Download video window: the best H.264 video with AAC sound, an MP4 that every video editor, TV and phone plays; keep "(H.264 + AAC)" as it is; {height} is the resolution (1080p)
 	Most compatible (H.264 + AAC) · {height}	Most compatible (H.264 + AAC) · {height}
-#. text in a dialog box
-#. button in the Columns dialog: move the selected column one place towards the end of the list
-	Move down	Move down
 #. message or event log entry in the main window
 	Move to queue	Move to queue
-#. text in a dialog box
-#. button in the Columns dialog: move the selected column one place towards the start of the list
-	Move up	Move up
 #. message or event log entry in the main window
 	Move/Rename	Move/Rename
 #. message or event log entry in the main window
@@ -1872,9 +1860,6 @@
 #. noun: label before the deferred new file or folder name in the progress window
 #. noun: label before the new file or folder name in Add torrent
 	Rename	Rename
-#. text in a dialog box
-#. button in the Columns dialog: put the columns back as they first were (order, widths, all shown)
-	Reset	Reset
 #. text in crashui.rs
 #. crash report window button: start MDM again
 	Restart MDM	Restart MDM
@@ -3198,49 +3183,6 @@
 #. an error: {what} = a helper program (yt-dlp, ffmpeg), {error} = why
 #. {error} = an error message (keep the braces as they are)
 	{what} could not be installed: {error}	{what} could not be installed: {error}
-#. column title in the download list in the download list
-#. past participle: when the download was added
-column	Added	Added
-#. column title in the download list in the download list
-#. noun: the download's description
-column	Description	Description
-#. column title in the download list in the download list
-#. column title: how long the download was active from start to finish
-column	Download duration	Download duration
-#. column title in the download list in the download list
-column	File Name	File Name
-#. column title in the download list in the download list
-column	Last Try Date	Last Try Date
-#. column title in the download list in the download list
-#. column title: how many peers a torrent is connected to now (seeders and leechers)
-column	Peers	Peers
-#. column title in the download list in the download list
-#. column title: one letter for Queue (the column is narrow)
-column	Q	Q
-#. column title in a dialog box
-column	Queue	Queue
-#. column title in the download list in the download list
-#. column title: the folder the download is saved in
-column	Save To	Save To
-#. column title in the download list in the download list
-#. column title: what a torrent has sent to peers against what it took
-column	Share ratio	Share ratio
-#. column title in the download list in the download list
-#. noun: the file's size
-column	Size	Size
-#. column title in the download list in the download list
-#. noun: where the download comes from (Web or Torrent)
-column	Source	Source
-#. column title in the download list in the download list
-#. noun: the download's state or progress
-column	Status	Status
-#. column title in the download list in the download list
-column	Time left	Time left
-#. column title in the download list in the download list
-column	Transfer rate	Transfer rate
-#. column title in the download list in the download list
-#. column title: what a torrent sends to peers, bytes per second
-column	Upload speed	Upload speed
 #. text in the browser extension
 #. in the menu under the download button over a video: the page is a list of videos (a playlist), whose videos are chosen in the app's window; keep the name Custom Download Manager as it is
 extension	A list of videos: choose them in Custom Download Manager	A list of videos: choose them in Custom Download Manager
@@ -3818,12 +3760,6 @@ menu	By &Time Left	By &Time Left
 #. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	By Date &Added	By Date &Added
-#. menu command in the main window
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-menu	By Parent &Web Page	By Parent &Web Page
-#. menu command in the main window
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-menu	By R&eferer	By R&eferer
 #. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	By Save &Path	By Save &Path

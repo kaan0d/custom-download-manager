@@ -33,9 +33,6 @@ pub(crate) enum View {
     Finished,
     /// A queue (index into `App::queues`).
     Queue(usize),
-    /// The phone's filters (phone.rs): what is downloading now, and what failed.
-    Active,
-    Failed,
 }
 
 /// What was being added when its address turned out to be in the list already.
@@ -456,7 +453,6 @@ enum Cmd {
     OpenWith,
     OpenFolder,
     /// Header right-click → Columns..., View → Customize URL List...: the Columns dialog.
-    ColumnsDialog,
     /// Downloads → Speed Limiter.
     LimiterOn,
     LimiterOff,
@@ -488,7 +484,6 @@ enum Cmd {
     Arrange(Option<usize>),
     /// Every download the list shows (Ctrl+A).
     SelectAll,
-    None,
 }
 
 /// A download's standing (a gone one counts as complete: nothing to start).
@@ -1301,7 +1296,6 @@ pub struct App {
     exiting: bool,
     confirm_delete: Option<dialogs::ConfirmDelete>,
     /// The Columns dialog (header right-click).
-    columns_dialog: Option<dialogs::Columns>,
     /// Redownload, asking first: the download and the question.
     confirm_redownload: Option<(u64, dialogs::Confirm)>,
     downloads: PathBuf,
@@ -1610,15 +1604,12 @@ pub fn auth_headers(login: Option<&(String, String)>) -> HeaderMap {
     h
 }
 
-/// Sort key for list column col: numbers where IDM sorts numerically, else text.
-/// `queued`: the download is in a queue (the Q column's mark).
-/// `asc`: sort direction, so unmeasured durations (`None`) always stay at the bottom.
-fn sort_key(it: &Item, col: usize, queued: bool, asc: bool) -> (f64, String) {
+/// Sort key for Arrange files' `col` (crate::list): numbers where they sort numerically, else
+/// text.
+fn sort_key(it: &Item, col: usize) -> (f64, String) {
     let frac = it.list_fraction().unwrap_or(0.0);
     match col {
         0 => (0.0, it.file_name.to_lowercase()),
-        // As the column shows it: in a queue or not.
-        1 => (f64::from(u8::from(queued)), String::new()),
         2 => (it.size.unwrap_or(0) as f64, String::new()),
         3 => (
             if it.status == Status::Complete {
@@ -1647,37 +1638,7 @@ fn sort_key(it: &Item, col: usize, queued: bool, asc: bool) -> (f64, String) {
         ),
         // Added: the order of addition itself (ids only grow), exact even without a time.
         list::ADDED => (it.id as f64, String::new()),
-        list::SOURCE => (f64::from(u8::from(it.torrent.is_some())), String::new()),
-        // A torrent's upload, its peers, and its share ratio (not the text: "10" would come
-        // before "9"). Anything but a torrent, and a torrent that has taken nothing, sorts as
-        // zero.
-        list::UPLOAD => (
-            it.torrent.as_ref().map_or(0.0, |t| t.up_speed),
-            String::new(),
-        ),
-        list::PEERS => (
-            it.torrent.as_ref().map_or(0.0, |t| t.peers as f64),
-            String::new(),
-        ),
-        list::RATIO => (
-            it.torrent.as_ref().map_or(0.0, |t| {
-                crate::torrents::share_ratio(t.uploaded, it.downloaded)
-            }),
-            String::new(),
-        ),
         list::SAVE_TO => (0.0, it.save_folder().display().to_string().to_lowercase()),
-        // Unmeasured downloads (`None`) always sort to the bottom in both directions.
-        list::DURATION => (
-            it.active_ms().map_or(
-                if asc {
-                    f64::INFINITY
-                } else {
-                    f64::NEG_INFINITY
-                },
-                |ms| ms as f64,
-            ),
-            String::new(),
-        ),
         _ => (0.0, it.description.to_lowercase()),
     }
 }
@@ -1810,7 +1771,7 @@ impl App {
         // The Categories pane as it was left, and the node shown (if it still exists).
         let view = match settings.view {
             Some(View::Queue(q)) if q < queues.len() => View::Queue(q),
-            Some(v @ (View::Unfinished | View::Finished | View::Active | View::Failed)) => v,
+            Some(v @ (View::Unfinished | View::Finished)) => v,
             _ => View::All,
         };
         let show_categories = settings.show_categories;
@@ -1938,7 +1899,6 @@ impl App {
             tray_wait_checked: None,
             exiting: false,
             confirm_delete: None,
-            columns_dialog: None,
             confirm_redownload: None,
             downloads,
             dirty: false,
@@ -2063,14 +2023,7 @@ impl App {
         let Some((col, asc)) = self.list.sort else {
             return shown.collect();
         };
-        let queued: std::collections::HashSet<u64> = self
-            .queues
-            .iter()
-            .flat_map(|q| q.items.iter().copied())
-            .collect();
-        let mut keyed: Vec<((f64, String), &Item)> = shown
-            .map(|i| (sort_key(i, col, queued.contains(&i.id), asc), i))
-            .collect();
+        let mut keyed: Vec<((f64, String), &Item)> = shown.map(|i| (sort_key(i, col), i)).collect();
         keyed.sort_by(|(ka, _), (kb, _)| {
             let ord = ka.0.total_cmp(&kb.0).then_with(|| ka.1.cmp(&kb.1));
             if asc { ord } else { ord.reverse() }
@@ -2083,8 +2036,6 @@ impl App {
         match view {
             View::All => true,
             View::Unfinished => i.status != Status::Complete,
-            View::Active => i.live.is_some(),
-            View::Failed => i.status == Status::Error,
             View::Finished => i.status == Status::Complete,
             View::Queue(q) => self.queues.get(q).is_some_and(|q| q.items.contains(&i.id)),
         }
@@ -2627,7 +2578,6 @@ impl App {
             }
             // MDM_CRASH_TEST=1 only (crash.rs): the crash reports' own check.
             "crash-test" => crate::crash::test(tab),
-            "columns" => self.run(Cmd::ColumnsDialog, None, ctx),
             // Mesa's software renderer's window (#476), as View → Draw with opens it.
             "software-renderer" => self.run(Cmd::SoftwareRenderer, None, ctx),
             // The main window into the tray, as closing it does (tests and #72's measurements).
@@ -5363,7 +5313,6 @@ impl App {
             self.view = View::All;
         }
         self.selection.set(id);
-        self.list.scroll_to = self.shown_ids().iter().position(|x| *x == id);
     }
 
     /// The browser's quality menu over a video (crates/nmhost, videolookup.rs): a look-up
@@ -6846,7 +6795,6 @@ impl App {
                     dialogs::show_download_in_folder(&d, moved_away);
                 }
             }
-            Cmd::ColumnsDialog => self.columns_dialog = Some(dialogs::Columns::new(&self.list)),
             Cmd::LimiterOn | Cmd::LimiterOff => {
                 self.settings.speed_limit_on = cmd == Cmd::LimiterOn;
                 self.apply_speed_limit();
@@ -6959,7 +6907,6 @@ impl App {
                 let ids = self.shown_ids();
                 self.selection.apply(crate::selection::Pick::All, &ids);
             }
-            Cmd::None => {}
         }
     }
 
@@ -7402,13 +7349,14 @@ impl App {
             .copied()
             .filter(|id| self.items.iter().any(|i| i.id == *id))
             .collect();
-        let Some(&first) = ids.first() else { return };
+        if ids.is_empty() {
+            return;
+        }
         let shown = self.shown_ids();
         if ids.iter().any(|id| !shown.contains(id)) {
             self.view = View::All;
         }
         self.selection.set_many(&ids);
-        self.list.scroll_to = self.shown_ids().iter().position(|x| *x == first);
     }
 
     /// A list that can't be saved says so, once for each reason (not every second); it was
@@ -7444,7 +7392,6 @@ impl App {
     /// View → Arrange files, also on the list's blank space.
     fn arrange_menu(&self) -> MenuEntry<Cmd> {
         use MenuEntry::{Item as I, Sub};
-        let off = |label| I(label, Cmd::None, false, false);
         Sub("Arrange files", true, {
             let sorted = self.list.sort.map(|s| s.0);
             let by = |label, col: Option<usize>| I(label, Cmd::Arrange(col), true, sorted == col);
@@ -7459,8 +7406,6 @@ impl App {
                 by("By Date &Added", Some(list::ADDED)),
                 by("By &Description", Some(7)),
                 by("By Save &Path", Some(list::SAVE_TO)),
-                off("By R&eferer"),
-                off("By Parent &Web Page"),
             ]
         })
     }
@@ -8199,7 +8144,6 @@ impl App {
         );
         item.state_here = Some((item.dest.clone(), false));
         item.downloaded = 0;
-        item.active_ms = None;
         item.status = Status::Stopped;
         item.error = None;
         // So is what its server's checksum said of it (#2064).
@@ -8495,19 +8439,6 @@ impl App {
                 Outcome::Closed => self.confirm_delete = None,
                 Outcome::Done((files, dont_show)) => {
                     self.confirmed_delete(files, dont_show);
-                }
-            }
-        }
-        if let Some(d) = &mut self.columns_dialog {
-            match d.show(ctx) {
-                Outcome::Open => {}
-                Outcome::Closed => self.columns_dialog = None,
-                Outcome::Done((order, visible, reset)) => {
-                    self.columns_dialog = None;
-                    if reset {
-                        self.list.reset_columns();
-                    }
-                    self.list.set_columns(order, visible);
                 }
             }
         }
@@ -9450,11 +9381,6 @@ impl App {
     /// writes; an Exit waits for the list however long it takes.
     fn finish(&mut self, deadline: Option<Instant>) {
         let began = Instant::now();
-        // Freeze active download durations at the moment exit begins so shutdown waits never add.
-        let exit_us = model::awake_us();
-        for item in &mut self.items {
-            item.freeze_active(exit_us);
-        }
         // The longest first: the downloads save while the rest is done.
         let stopping = self.stop_for_the_end();
         // yt-dlp and all they started end, and none starts any more (#1301: on
@@ -13606,205 +13532,5 @@ mod torrent_path_tests {
         ] {
             assert!(!super::torrent_file_path(not), "{not}");
         }
-    }
-}
-
-#[cfg(test)]
-mod duration_column_tests {
-    use super::*;
-    use mdm_labserver::{Config, Faults, LabServer};
-
-    const SIZE: u64 = 1 << 20;
-
-    fn runtime() -> &'static tokio::runtime::Runtime {
-        static RT: std::sync::OnceLock<tokio::runtime::Runtime> = std::sync::OnceLock::new();
-        RT.get_or_init(|| {
-            tokio::runtime::Builder::new_multi_thread()
-                .worker_threads(2)
-                .enable_all()
-                .build()
-                .unwrap()
-        })
-    }
-
-    fn app_with(rt: &tokio::runtime::Runtime, items: Vec<Item>) -> std::mem::ManuallyDrop<App> {
-        let loaded = store::Loaded {
-            next_id: 100,
-            items,
-            columns: None,
-            settings: Settings {
-                show_progress: false,
-                show_complete: false,
-                ..Settings::default()
-            },
-            queues: Vec::new(),
-        };
-        let (_, commands) = std::sync::mpsc::channel();
-        std::mem::ManuallyDrop::new(App::assemble(
-            &egui::Context::default(),
-            rt.handle().clone(),
-            commands,
-            loaded,
-            crate::Start::Shown,
-        ))
-    }
-
-    fn server(rt: &tokio::runtime::Runtime, faults: &str) -> LabServer {
-        rt.block_on(LabServer::start(Config {
-            faults: Faults::parse(faults).unwrap(),
-            ..Config::default()
-        }))
-        .unwrap()
-    }
-
-    fn get(app: &App, id: u64) -> &Item {
-        app.items.iter().find(|i| i.id == id).unwrap()
-    }
-
-    fn until(app: &mut App, done: impl Fn(&Item) -> bool) {
-        let ctx = egui::Context::default();
-        let end = Instant::now() + Duration::from_secs(15);
-        while !done(get(app, 1)) {
-            let i = get(app, 1);
-            assert!(
-                Instant::now() < end,
-                "timed out waiting for item: {:?} {:?} {}",
-                i.status,
-                i.error,
-                i.downloaded
-            );
-            app.poll(&ctx);
-            std::thread::sleep(Duration::from_millis(20));
-        }
-    }
-
-    /// #2116: a failed download freezes its accumulated active time and does not keep ticking.
-    #[test]
-    fn failed_download_freezes_active_duration_e2e() {
-        let rt = runtime();
-        let s = server(rt, "");
-        let dir = tempfile::tempdir().unwrap();
-        let port = s.addr().port();
-        let url = format!("http://127.0.0.1:{port}/gen/{SIZE}/bad.bin?seed=72");
-        let mut item = Item::new(1, url.parse().unwrap(), dir.path().join("bad.bin"));
-        item.checksum = Some(mdm_engine::verify::Hash {
-            algo: mdm_engine::verify::Algo::Sha256,
-            value: vec![0; 32],
-            origin: mdm_engine::verify::Origin::User,
-        });
-        let mut app = app_with(rt, vec![item]);
-        let ctx = egui::Context::default();
-
-        app.start(1, false);
-        until(&mut app, |i| i.status == Status::Error && i.live.is_none());
-        let at_fail = get(&app, 1).active_ms().expect("active time kept on error");
-        std::thread::sleep(Duration::from_millis(40));
-        app.poll(&ctx);
-        assert_eq!(get(&app, 1).active_ms(), Some(at_fail));
-    }
-
-    /// #2116: Redownload clears prior duration and measures the fresh transfer only.
-    #[test]
-    fn redownload_resets_active_duration_e2e() {
-        let rt = runtime();
-        let s = server(rt, "");
-        let dir = tempfile::tempdir().unwrap();
-        let dest = dir.path().join("again.bin");
-        std::fs::write(&dest, b"old").unwrap();
-        let port = s.addr().port();
-        let url = format!("http://127.0.0.1:{port}/gen/{SIZE}/again.bin?seed=73");
-        let mut item = Item::new(1, url.parse().unwrap(), dest);
-        item.size = Some(SIZE);
-        item.downloaded = SIZE;
-        item.status = Status::Complete;
-        item.active_ms = Some(90_000);
-        let mut app = app_with(rt, vec![item]);
-
-        app.redownload(1);
-        until(&mut app, |i| {
-            i.status == Status::Complete && i.live.is_none()
-        });
-        let after = get(&app, 1).active_ms().expect("fresh run measured");
-        assert!(
-            after < 90_000,
-            "redownload must reset previous duration, got {after} ms"
-        );
-    }
-
-    /// #2116: freezing active time at exit flushes elapsed ms and stops counting during shutdown.
-    #[test]
-    fn freeze_active_stops_counting_at_exit_e2e() {
-        let rt = runtime();
-        let s = server(rt, "");
-        s.set_faults(Faults {
-            stall_at: Some(128 << 10),
-            ..Faults::default()
-        });
-        let dir = tempfile::tempdir().unwrap();
-        let port = s.addr().port();
-        let url = format!("http://127.0.0.1:{port}/gen/{SIZE}/exit.bin?seed=74");
-        let item = Item::new(1, url.parse().unwrap(), dir.path().join("exit.bin"));
-        let mut app = app_with(rt, vec![item]);
-        let ctx = egui::Context::default();
-
-        app.start(1, false);
-        until(&mut app, |i| i.downloaded > 0);
-        let exit_us = model::awake_us();
-        app.item(1).unwrap().freeze_active(exit_us);
-        let frozen = get(&app, 1).active_ms().expect("flushed at exit");
-        std::thread::sleep(Duration::from_millis(50));
-        app.poll(&ctx);
-        assert_eq!(
-            get(&app, 1).active_ms(),
-            Some(frozen),
-            "shutdown wait after freeze_active must not increase duration"
-        );
-        app.stop(1);
-        until(&mut app, |i| i.live.is_none());
-    }
-
-    /// #2116: a completed torrent started again to seed does not increase its download duration.
-    #[test]
-    fn seeding_a_completed_torrent_does_not_increase_duration() {
-        let rt = runtime();
-        let dir = tempfile::tempdir().unwrap();
-        let mut item = Item::new(
-            1,
-            "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=seed"
-                .parse()
-                .unwrap(),
-            dir.path().join("seed"),
-        );
-        item.size = Some(1024);
-        item.downloaded = 1024;
-        item.status = Status::Complete;
-        item.active_ms = Some(42_000);
-        item.torrent = Some(crate::torrents::TorrentSpec {
-            hash: "0123456789abcdef0123456789abcdef01234567".into(),
-            files: None,
-            folder: dir.path().join("seed"),
-            create_subfolder: true,
-            ownership: None,
-            uploaded: 0,
-            seeded_secs: 0,
-            peers: 0,
-            up_speed: 0.0,
-            upload_limit: None,
-            in_order: false,
-            ends_first: true,
-            public_list: 0,
-        });
-        let mut app = app_with(rt, vec![item]);
-        let ctx = egui::Context::default();
-        // Exercise the real start_torrent path on an already-complete torrent.
-        app.start_torrent(1, false);
-        assert!(get(&app, 1).live.is_some());
-        std::thread::sleep(Duration::from_millis(40));
-        app.poll(&ctx);
-        app.item(1).unwrap().freeze_active(model::awake_us());
-        assert_eq!(get(&app, 1).active_ms(), Some(42_000));
-        app.stop(1);
-        until(&mut app, |i| i.live.is_none());
-        assert_eq!(get(&app, 1).active_ms(), Some(42_000));
     }
 }
