@@ -28,7 +28,7 @@ this app. Start by reading [README.md](README.md) and [docs/ARCHITECTURE.md](doc
 - `cargo build` / `cargo test` / `cargo clippy --all-targets` / `cargo fmt --all` — workspace.
 - `node tools/extension/e2e.mjs` — the extension in real headless browsers.
 - `cargo run -p mdm-labserver -- --faults "rate=2M"` — test server (GET / lists the faults).
-- `tools/extension/pack.ps1` — build the extension for Chromium and Firefox into
+- `tools/extension/pack.ps1` — build the Chromium extension into
   `target/extension/`; `node tools/extension/test.mjs` — its logic against fake browser APIs.
 - `tools/installer/build.ps1` — the Windows installer and portable zip into `target/dist/`.
 - Windows: if `cargo` isn't on PATH in an old shell, prefix

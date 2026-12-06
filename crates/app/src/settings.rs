@@ -150,21 +150,14 @@ pub struct Settings {
     pub video_cookies: String,
 }
 
-/// The browsers IDM 6.42 lists, plus Firefox's forks MDM tells apart (#41; capture::browser_named),
-/// all captured on.
-pub const BROWSERS: [&str; 12] = [
-    "Apple Safari",          // a product name
+/// The browsers Options lists, all captured on.
+pub const BROWSERS: [&str; 6] = [
     "Brave Browser",         // a product name
-    "Floorp",                // a product name
     "Google Chrome",         // a product name
     "Internet Explorer",     // a product name
-    "LibreWolf",             // a product name
     "Microsoft Edge",        // a product name
     "Microsoft Edge Legacy", // a product name
-    "Mozilla Firefox",       // a product name
     "Opera",                 // a product name
-    "Waterfox",              // a product name
-    "Zen Browser",           // a product name
 ];
 
 impl Settings {
@@ -565,7 +558,7 @@ mod tests {
         assert_eq!(back.torrent_associations, Some(true));
     }
 
-    /// #41: a list saved before Zen was known gets it, captured; a choice made is kept.
+    /// #41: a list saved before a browser was known gets it, captured; a choice made is kept.
     #[test]
     fn saved_browser_lists_get_new_browsers() {
         let mut s = Settings {
@@ -574,7 +567,7 @@ mod tests {
         };
         s.list_known_browsers();
         assert_eq!(s.browsers[0], ("Google Chrome".into(), false));
-        assert!(s.browsers.contains(&("Zen Browser".into(), true)));
+        assert!(s.browsers.contains(&("Opera".into(), true)));
         assert_eq!(s.browsers.len(), BROWSERS.len());
         s.list_known_browsers();
         assert_eq!(s.browsers.len(), BROWSERS.len(), "each once");

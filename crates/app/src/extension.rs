@@ -1026,14 +1026,19 @@ mod tests {
             None
         );
         // Several folders: the refused one, after another's error.
-        let two = "x: /Users/a/Library/Application Support/Zen/NativeMessagingHosts: Permission \
-             denied (os error 13); /Users/a/Library/Application Support/Mozilla/\
-             NativeMessagingHosts: Operation not permitted (os error 1)";
+        let two = concat!(
+            "x: /Users/a/Library/Application Support/Google/Chrome Beta/NativeMessagingHosts: ",
+            "Permission denied (os error 13); ",
+            "/Users/a/Library/Application Support/Google/Chrome/NativeMessagingHosts: ",
+            "Operation not permitted (os error 1)"
+        );
         let refused = refused_in(two, true).unwrap();
-        assert_eq!(refused.browser, "Mozilla Firefox");
+        assert_eq!(refused.browser, "Google Chrome");
         assert_eq!(
             refused.folder,
-            PathBuf::from("/Users/a/Library/Application Support/Mozilla/NativeMessagingHosts")
+            PathBuf::from(
+                "/Users/a/Library/Application Support/Google/Chrome/NativeMessagingHosts"
+            )
         );
         // A folder outside Application Support: not a browser's.
         assert_eq!(
@@ -1057,7 +1062,7 @@ mod tests {
         );
         assert_eq!(at("Microsoft Edge"), Some("Microsoft Edge"));
         assert_eq!(at("BraveSoftware/Brave-Browser/x"), Some("Brave"));
-        assert_eq!(at("Mozilla/NativeMessagingHosts"), Some("Mozilla Firefox"));
+        assert_eq!(at("Mozilla/NativeMessagingHosts"), None);
         assert_eq!(at("Google/ChromeX/NativeMessagingHosts"), None);
         assert_eq!(at("Something Else/NativeMessagingHosts"), None);
         assert_eq!(browser_of_folder("/home/a/.config/google-chrome"), None);

@@ -1,6 +1,6 @@
 # Builds the downloads: Windows (tools/installer/build.ps1: installer, portable zip, plain zip)
 # for x64, ARM64 and 32-bit (x86), the browser extension (tools/extension/pack.ps1: the Chromium
-# zip; Firefox's add-on goes to addons.mozilla.org only). Each build's programs are checked on
+# zip). Each build's programs are checked on
 # the machine that built them first (tools/installer/smoke.py): the processor they are for.
 # MDM's own ffmpeg for Windows (ffmpeg.yml: built from source with only what MDM uses, tested on
 # each processor's Windows) is published with them and named in the signed ffmpeg-builds.txt.
@@ -9,7 +9,7 @@
 #   release waits for x64 Windows and the extensions: a failed build of another processor
 #   leaves its files out.
 # - Run by hand (Actions -> Release -> Run workflow) it only builds and keeps them as artifacts:
-#   nothing is published, and nothing is sent to addons.mozilla.org or the Chrome Web Store.
+#   nothing is published.
 name: Release
 
 on:

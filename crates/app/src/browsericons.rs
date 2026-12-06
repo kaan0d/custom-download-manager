@@ -28,12 +28,6 @@ pub enum Browser {
     Yandex,
     Helium,
     Thorium,
-    Firefox,
-    Zen,
-    LibreWolf,
-    Floorp,
-    Waterfox,
-    Safari,
     Cra,
     /// Unknown, or no artwork to show (Arc): the neutral globe.
     Other,
@@ -58,14 +52,6 @@ const NAMES: &[(&str, Browser)] = &[
     ("yandex", Browser::Yandex),
     ("helium", Browser::Helium),
     ("thorium", Browser::Thorium),
-    ("mozilla firefox", Browser::Firefox),
-    ("firefox", Browser::Firefox),
-    ("zen", Browser::Zen),
-    ("librewolf", Browser::LibreWolf),
-    ("floorp", Browser::Floorp),
-    ("waterfox", Browser::Waterfox),
-    ("apple safari", Browser::Safari),
-    ("safari", Browser::Safari),
     ("cra", Browser::Cra),
 ];
 
@@ -122,12 +108,6 @@ impl Browser {
             Browser::OperaGx => svg!("opera-gx"),
             Browser::Helium => svg!("helium"),
             Browser::Thorium => svg!("thorium"),
-            Browser::Firefox => svg!("firefox"),
-            Browser::Zen => svg!("zen"),
-            Browser::LibreWolf => svg!("librewolf"),
-            Browser::Floorp => svg!("floorp"),
-            Browser::Waterfox => svg!("waterfox"),
-            Browser::Safari => svg!("safari"),
             Browser::Cra | Browser::Yandex | Browser::Other => None,
         }
     }
@@ -284,12 +264,6 @@ mod tests {
         Browser::Yandex,
         Browser::Helium,
         Browser::Thorium,
-        Browser::Firefox,
-        Browser::Zen,
-        Browser::LibreWolf,
-        Browser::Floorp,
-        Browser::Waterfox,
-        Browser::Safari,
         Browser::Cra,
         Browser::Other,
     ];
@@ -309,12 +283,9 @@ mod tests {
         for name in crate::settings::BROWSERS {
             assert_ne!(Browser::named(name), Browser::Other, "{name}");
         }
-        assert_eq!(Browser::named("Apple Safari"), Browser::Safari);
         assert_eq!(Browser::named("Brave Browser"), Browser::Brave);
         assert_eq!(Browser::named("Microsoft Edge Legacy"), Browser::EdgeLegacy);
         assert_eq!(Browser::named("Microsoft Edge"), Browser::Edge);
-        assert_eq!(Browser::named("Zen Browser"), Browser::Zen);
-        assert_eq!(Browser::named("Mozilla Firefox"), Browser::Firefox);
     }
 
     #[test]

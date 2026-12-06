@@ -14,13 +14,7 @@ brave.svg               github.com/alrra/browser-logos src/brave/brave.svg @5888
 vivaldi.svg             github.com/alrra/browser-logos src/vivaldi/vivaldi.svg @58881b84c4d7       MIT; logo: Vivaldi Technologies AS's trademark
 opera.svg               github.com/alrra/browser-logos src/opera/opera.svg @58881b84c4d7           MIT; logo: Opera Norway AS's trademark
 opera-gx.svg            github.com/alrra/browser-logos src/opera-gx/opera-gx.svg @58881b84c4d7     MIT; logo: Opera Norway AS's trademark
-firefox.svg             github.com/alrra/browser-logos src/firefox/firefox.svg @58881b84c4d7       MIT; logo: Mozilla Foundation's trademark
-safari.svg              github.com/alrra/browser-logos src/safari/safari.svg @58881b84c4d7         MIT; logo: Apple Inc.'s trademark
 yandex-16..128.png      github.com/alrra/browser-logos src/yandex/yandex_NxN.png @58881b84c4d7     MIT; logo: Yandex's trademark (no SVG published)
-zen.svg                 github.com/zen-browser/branding-archive Official/SVG/Zen-Dark-LightAcc.svg @fad9cfe9346a   GPL-3.0 (that repository's); logo: Zen Browser's
-librewolf.svg           codeberg.org/librewolf/branding icon/icon.svg @85a97a3a271c                no licence stated; logo: the LibreWolf project's
-floorp.svg              github.com/Floorp-Projects/Floorp-Runtime .github/assets/branding/floorp-official/content/about-logo.svg @2f9b407d6b51   that repository's (Mozilla Public License 2.0 tree); logo: Ablaze's (Floorp)
-waterfox.svg            github.com/BrowserWorks/website public/images/waterfox-icon.svg @00de5038cb8d   no licence stated; logo: BrowserWorks' (Waterfox)
 thorium.svg             github.com/Alex313031/thorium logos/NEW/thorium.svg @b2882865b505          BSD-3-Clause; logo: Alex313031's (Thorium)
 helium.svg              github.com/imputnet/helium resources/branding/product_logo.svg @344a8c152eef   GPL-3.0; logo: imput's (Helium)
 

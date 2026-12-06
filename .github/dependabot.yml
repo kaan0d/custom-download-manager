@@ -1,5 +1,4 @@
-# Dependabot: proposes updates to the workflows' actions, the Rust crates, the store tools the
-# Release workflow uses (tools/release).
+# Dependabot: proposes updates to the workflows' actions and the Rust crates.
 # Kept quiet: once a week, minor and patch updates in one pull request per ecosystem (a major
 # update comes alone), at most two or three open at a time, and a release a week old before it is
 # proposed. Security updates come grouped the same way, as soon as an advisory is published. Every
@@ -58,24 +57,5 @@ updates:
         applies-to: version-updates
         update-types: [minor, patch]
       crates-security:
-        applies-to: security-updates
-        update-types: [minor, patch]
-
-  - package-ecosystem: npm
-    directory: /tools/release
-    schedule:
-      interval: weekly
-      day: monday
-    open-pull-requests-limit: 2
-    cooldown:
-      default-days: 7
-    commit-message:
-      prefix: Dependencies
-    labels: [dependencies]
-    groups:
-      release-tools:
-        applies-to: version-updates
-        update-types: [minor, patch]
-      release-tools-security:
         applies-to: security-updates
         update-types: [minor, patch]

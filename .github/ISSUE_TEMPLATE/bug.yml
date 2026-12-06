@@ -62,7 +62,7 @@ body:
     attributes:
       label: Browser
       description: For a problem with the browser extension or the Download video button.
-      placeholder: Chrome 131, Firefox 133, Edge 131
+      placeholder: Chrome 131, Edge 131
   - type: textarea
     id: what
     attributes:

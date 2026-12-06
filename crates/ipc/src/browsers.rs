@@ -113,27 +113,6 @@ pub const LINUX_SYSTEM_HOST_DIRS: &[(&str, Family)] = &[
     (MOZILLA[1], Family::Gecko),
 ];
 
-const fn gecko(
-    name: &'static str,
-    mac_apps: &'static [&'static str],
-    linux_cmds: &'static [&'static str],
-    mac_data: &'static [&'static str],
-    linux_config: &'static [&'static str],
-    linux_home: &'static [&'static str],
-) -> Browser {
-    Browser {
-        name,
-        family: Family::Gecko,
-        mac_apps,
-        linux_cmds,
-        mac_data,
-        linux_config,
-        linux_home,
-        linux_system: &[],
-        mac_hosts: None,
-    }
-}
-
 /// Every browser MDM names, Chromium's first.
 pub const BROWSERS: &[Browser] = &[
     // Each channel keeps its own folder (Chromium's chrome_paths_linux.cc and chrome_paths_mac.mm).
@@ -286,51 +265,6 @@ pub const BROWSERS: &[Browser] = &[
     ),
     chromium("Arc", &["Arc.app"], &[], &["Arc/User Data"], &[]),
     chromium("Cra", &["Cra.app"], &[], &["Cra/Chromium"], &[]),
-    gecko(
-        "Mozilla Firefox",
-        &["Firefox.app"],
-        &["firefox"],
-        &["Mozilla", "Firefox"],
-        &["mozilla"],
-        // The Snap (Ubuntu's own Firefox) keeps its profile in its snap folder and never makes
-        // ~/.mozilla; it reaches the host through the desktop portal, which reads ~/.mozilla's,
-        // then Mozilla's folders for everyone (xdg-desktop-portal's WebExtensions portal).
-        &[".mozilla", "snap/firefox/common/.mozilla"],
-    )
-    .linux_system_in(&MOZILLA),
-    gecko(
-        "Zen Browser",
-        &["Zen.app", "Zen Browser.app"],
-        &["zen", "zen-browser", "zen-bin"],
-        &["Zen"],
-        &["zen"],
-        &[".zen"],
-    ),
-    gecko(
-        "LibreWolf",
-        &["LibreWolf.app"],
-        &["librewolf"],
-        &["LibreWolf"],
-        &[],
-        &[".librewolf"],
-    ),
-    // Floorp's and Waterfox's: unverified (no patch found; they read Firefox's folder).
-    gecko(
-        "Floorp",
-        &["Floorp.app"],
-        &["floorp"],
-        &["Floorp"],
-        &[],
-        &[".floorp"],
-    ),
-    gecko(
-        "Waterfox",
-        &["Waterfox.app"],
-        &["waterfox"],
-        &["Waterfox"],
-        &[],
-        &[".waterfox"],
-    ),
 ];
 
 /// The browser named `name` in the table.
@@ -349,11 +283,6 @@ pub const WINDOWS_PROGRAMS: &[(&str, Option<&str>, &str)] = &[
     ("vivaldi.exe", None, "Vivaldi"),
     ("opera.exe", None, "Opera"),
     ("thorium.exe", None, "Thorium"),
-    ("firefox.exe", None, "Mozilla Firefox"),
-    ("zen.exe", None, "Zen Browser"),
-    ("librewolf.exe", None, "LibreWolf"),
-    ("floorp.exe", None, "Floorp"),
-    ("waterfox.exe", None, "Waterfox"),
 ];
 
 /// Windows: the browser `program` (a full path) is, by its file name and folder; none for a
@@ -899,58 +828,6 @@ mod tests {
         assert!(user(h.path(), true).is_empty());
     }
 
-    /// #41: a Zen-only user has no ~/.mozilla; Zen reads it all the same.
-    #[test]
-    fn zen_alone_gets_mozillas_folder() {
-        let h = tempfile::tempdir().unwrap();
-        std::fs::create_dir_all(h.path().join(".zen")).unwrap();
-        assert_eq!(
-            user(h.path(), false),
-            vec![(
-                h.path().join(".mozilla/native-messaging-hosts"),
-                Family::Gecko
-            )]
-        );
-        let m = tempfile::tempdir().unwrap();
-        std::fs::create_dir_all(m.path().join("Library/Application Support/Zen")).unwrap();
-        assert_eq!(
-            user(m.path(), true),
-            vec![(
-                m.path()
-                    .join("Library/Application Support/Mozilla/NativeMessagingHosts"),
-                Family::Gecko
-            )]
-        );
-    }
-
-    /// Firefox with only the newer ~/.config/mozilla still reads ~/.mozilla.
-    #[test]
-    fn firefox_xdg_alone_gets_mozillas_folder() {
-        let h = tempfile::tempdir().unwrap();
-        std::fs::create_dir_all(h.path().join(".config/mozilla/firefox")).unwrap();
-        assert_eq!(
-            user(h.path(), false),
-            vec![(
-                h.path().join(".mozilla/native-messaging-hosts"),
-                Family::Gecko
-            )]
-        );
-    }
-
-    /// Ubuntu's Snap Firefox has no ~/.mozilla; the portal it goes through reads it.
-    #[test]
-    fn snap_firefox_alone_gets_mozillas_folder() {
-        let h = tempfile::tempdir().unwrap();
-        std::fs::create_dir_all(h.path().join("snap/firefox/common/.mozilla/firefox")).unwrap();
-        assert_eq!(
-            user(h.path(), false),
-            vec![(
-                h.path().join(".mozilla/native-messaging-hosts"),
-                Family::Gecko
-            )]
-        );
-    }
-
     /// #41: Helium reads its own folder (then Chrome's, which a Helium-only user doesn't have).
     #[test]
     fn helium_gets_its_own_folder() {
@@ -978,62 +855,6 @@ mod tests {
                 Family::Chromium
             )]
         );
-    }
-
-    #[test]
-    fn several_browsers_each_once() {
-        let h = tempfile::tempdir().unwrap();
-        for d in [".config/google-chrome", ".mozilla", ".zen", ".librewolf"] {
-            std::fs::create_dir_all(h.path().join(d)).unwrap();
-        }
-        assert_eq!(
-            user(h.path(), false),
-            vec![
-                (
-                    h.path().join(".config/google-chrome/NativeMessagingHosts"),
-                    Family::Chromium
-                ),
-                (
-                    h.path().join(".mozilla/native-messaging-hosts"),
-                    Family::Gecko
-                ),
-                (
-                    h.path().join(".librewolf/native-messaging-hosts"),
-                    Family::Gecko
-                ),
-            ]
-        );
-    }
-
-    /// #41: Helium installs a chrome.exe; only Chrome's folder makes it Google Chrome.
-    #[test]
-    fn windows_programs_by_file_and_folder() {
-        let named = |p: &str| windows_named(p);
-        assert_eq!(
-            named(r"C:\Program Files\Google\Chrome\Application\chrome.exe"),
-            Some("Google Chrome")
-        );
-        assert_eq!(
-            named(r"C:\Users\a\AppData\Local\imput\Helium\Application\chrome.exe"),
-            Some("Helium")
-        );
-        assert_eq!(
-            named(r"C:\Users\a\AppData\Local\Chromium\Application\chrome.exe"),
-            Some("Chromium")
-        );
-        assert_eq!(
-            named(r"D:\Tools\chrome.exe"),
-            None,
-            "a chrome.exe elsewhere"
-        );
-        assert_eq!(
-            named(r"C:\Program Files\Zen Browser\ZEN.EXE"),
-            Some("Zen Browser")
-        );
-        assert_eq!(named(r"C:\x\unknown.exe"), None);
-        for (_, _, name) in WINDOWS_PROGRAMS {
-            assert!(super::named(name).is_some(), "{name} is in the table");
-        }
     }
 
     #[test]

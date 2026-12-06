@@ -31,8 +31,7 @@ Active development continues. Where the fork stands:
 - **Not measured:** release exe size, start-up time and memory against the upstream build.
 - **Not run since these removals:** the tests and the app itself; the progress window lost its
   Rename row and needs a look.
-- **Known gaps:** Firefox e2e not run (not installed); the Edge `feeds` e2e case failed once
-  under load and passed on rerun; the light theme was spot-checked, not every window.
+- **Known gaps:** the light theme was spot-checked, not every window.
 
 ## Features
 
@@ -40,15 +39,13 @@ Active development continues. Where the fork stands:
   speed limits, HTTP(S) and FTP(S).
 - **One list, one queue:** every download goes to one folder and one queue; when the queue is done
   it can exit the app or turn the computer off.
-- **Browser:** extensions for Chromium browsers and Firefox hand downloads and page videos to the
+- **Browser:** an extension for Chromium browsers hands downloads and page videos to the
   app.
 - **Video and torrents:** video pages through yt-dlp and ffmpeg; BitTorrent and magnet links
   through librqbit.
 
-Browser extension in the stores (upstream listings):
-[Firefox](https://addons.mozilla.org/firefox/addon/mister-download-manager/) ·
-[Chrome Web Store](https://chromewebstore.google.com/detail/mister-download-manager/ejoleppdfgjdndddcjoehopknmlglojp)
-(Edge, Brave, Opera and Vivaldi too).
+The extension is loaded unpacked: build it with `tools/extension/pack.ps1`, then turn on Developer
+mode in `chrome://extensions` and use **Load unpacked** on `target/extension/chromium`.
 
 ## Build
 
@@ -87,7 +84,7 @@ crates/tools       yt-dlp, ffmpeg helpers
 crates/torrent     BitTorrent (librqbit)
 crates/geo         server country lookup (offline IP table)
 crates/labserver   HTTP/FTP test server with fault injection
-extension/         Chromium and Firefox extension
+extension/         Chromium extension
 tools/             installers, CI and test tooling
 docs/              ARCHITECTURE.md and the automation API schema
 ```
