@@ -851,7 +851,6 @@ impl TorrentDialog {
         // Laid out in English (`list` comes on screen); each part made where it is on screen:
         // names from the leading edge, sizes at the trailing one, folders indenting from the
         // leading edge.
-        let list = list;
         let inner = list.shrink(1.0);
         p.rect_filled(inner, 0.0, winui::FIELD());
         let head = Rect::from_min_size(inner.min, vec2(inner.width(), 20.0));

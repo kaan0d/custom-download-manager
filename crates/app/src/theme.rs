@@ -714,7 +714,7 @@ static SYSTEM_FOUND: std::sync::Mutex<Option<SystemAnswers>> = std::sync::Mutex:
 fn system_font(request: &egui::FallbackRequest<'_>) -> Option<egui::FontInsert> {
     let c = request.cluster.chars().next()?;
     let started = std::time::Instant::now();
-    let system = SYSTEM_FONTS.get_or_init(|| egui_system_font_provider::SystemFontProvider::new());
+    let system = SYSTEM_FONTS.get_or_init(egui_system_font_provider::SystemFontProvider::new);
     let found = egui::FontProvider::font_for(system, request);
     let ms = started.elapsed().as_millis();
     match &found {
