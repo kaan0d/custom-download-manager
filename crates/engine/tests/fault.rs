@@ -1,18 +1,14 @@
 //! #816: a failed request says what kind of failure it was (`mdm_engine::fault`), from real
 //! connections to servers on this computer: refused, an HTTP status, a secure connection that
-//! isn't one, no answer in time, an answer cut short, a name that isn't found (asked of a DNS
-//! server here, `support/fake_dns.rs`); and MDM's own requests go through the proxy Options sets.
+//! isn't one, no answer in time, an answer cut short; and MDM's own requests go through the proxy Options sets.
 
 use std::time::Duration;
 
 use mdm_engine::fault::{Fault, of_http};
-use mdm_engine::{Dns, DnsChoice, Options, Proxy, http_client};
+use mdm_engine::{Options, Proxy, http_client};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
-#[path = "support/fake_dns.rs"]
-mod support;
-use support::{fake_dns, silent_dns};
 
 /// A server on this computer that answers every connection with `answer` (after reading the
 /// request), then closes it; None: it reads and never answers. Its port.
@@ -142,53 +138,6 @@ async fn cut_short() {
     .await;
     let got = fault_of(&format!("http://127.0.0.1:{port}/"), &opts()).await;
     assert_eq!(got, Fault::CutShort);
-}
-
-/// Options with the DNS at `dns` (`support/fake_dns.rs`) answering every name: the lookups
-/// below never reach the system's DNS or the network.
-fn asking(dns: std::net::SocketAddr, opts: Options) -> Options {
-    Options {
-        dns: DnsChoice {
-            dns: Dns::Plain(vec![dns]),
-            fallback: false,
-            label: "the test DNS".into(),
-        },
-        ..opts
-    }
-}
-
-/// A DNS that answers "no such name" (NXDOMAIN). Asked of the system's DNS, a `.invalid` name
-/// depended on the runner's resolver: macOS's took longer than the connect timeout to give up
-/// now and then, which made a timeout of it. Not `.invalid` here: hickory answers those itself
-/// (RFC 6761) without asking the DNS.
-#[tokio::test]
-async fn no_such_host() {
-    let dns = fake_dns().await;
-    let got = fault_of("http://no-such-host.test/", &asking(dns.addr, opts())).await;
-    assert_eq!(got, Fault::NoSuchHost);
-    // The test DNS said so, not the system's.
-    let asked = dns.asked.lock().unwrap();
-    assert!(asked.iter().any(|n| n == "no-such-host.test"), "{asked:?}");
-}
-
-/// A DNS that never answers: the name isn't found, it is not a server that didn't answer (the
-/// server was never asked). The connect timeout covers the lookup too; before, it ran out first
-/// and called it `TimedOut`.
-#[tokio::test]
-async fn a_dns_that_never_answers_is_no_such_host() {
-    let dns = silent_dns().await;
-    // The lookup has nine tenths of it, the rest is the margin between the two: 1 s left a
-    // busy runner 0.1 s, and now and then the DNS wasn't even asked in its 0.9 s.
-    let opts = Options {
-        connect_timeout: Duration::from_secs(5),
-        ..opts()
-    };
-    let got = fault_of("http://no-such-host.test/", &asking(dns.addr, opts)).await;
-    assert_eq!(got, Fault::NoSuchHost);
-    assert!(
-        !dns.asked.lock().unwrap().is_empty(),
-        "the DNS wasn't asked"
-    );
 }
 
 /// MDM's own requests take Options' proxy: through one that isn't there, the request fails

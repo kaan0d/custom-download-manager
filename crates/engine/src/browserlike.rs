@@ -15,7 +15,7 @@
 //! solved still refuses, and the download fails as before (the browser can take it).
 //!
 //! Everything else stays the engine's: the proxy (`Options::proxy`), the DNS and the network
-//! adapter (`Options::dns`, `Options::route`: a connection that can't be held to the adapter
+//! adapter (`Options::route`: a connection that can't be held to the adapter
 //! isn't made), speed limits, stop and resume (`download.rs` reads its answers like reqwest's).
 //! It follows redirects itself, as `get` does, so credentials never leave the site.
 //!
@@ -373,8 +373,6 @@ mod imp {
             .dns_resolver(Arc::new(Dns(crate::dns::Resolver::new(
                 &opts.hosts,
                 port,
-                &opts.dns,
-                &opts.extra_roots,
                 route,
                 Some(opts.connect_timeout),
             )

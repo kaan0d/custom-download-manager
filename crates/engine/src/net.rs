@@ -198,15 +198,14 @@ pub(crate) fn bind_route(
 }
 
 /// A client builder for MDM's own requests to `url`'s server (release lists, the update check),
-/// with the chosen DNS and adapter as downloads have them, and the system's proxy (reqwest's
+/// with the chosen adapter as downloads have it, and the system's proxy (reqwest's
 /// default). With an adapter chosen, that proxy is looked up now and checked; one on this
 /// computer carries the requests unbound.
 pub fn client_builder(
-    dns: &crate::dns::DnsChoice,
     route: &Route,
     url: &str,
 ) -> Result<reqwest::ClientBuilder, NetError> {
-    let builder = reqwest::Client::builder().dns_resolver(crate::dns::client_resolver(dns, route));
+    let builder = reqwest::Client::builder().dns_resolver(crate::dns::client_resolver(route));
     if route.is_any() {
         return Ok(builder);
     }
@@ -421,9 +420,6 @@ pub fn source_address(dst: IpAddr) -> Option<IpAddr> {
         IpAddr::V6(_) => a.v6.first().copied().map(IpAddr::V6),
     })
 }
-
-/// How long the race and DNS connections may take to connect.
-pub(crate) const CONNECT: Duration = Duration::from_secs(10);
 
 #[cfg(test)]
 mod tests {

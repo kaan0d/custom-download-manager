@@ -94,9 +94,6 @@ pub(crate) struct Site {
     read_timeout: Duration,
     /// `Options::hosts`: fixed addresses for names.
     hosts: Vec<(String, Vec<IpAddr>)>,
-    /// `Options::dns` and the certificates it may trust besides the system's.
-    dns: crate::dns::DnsChoice,
-    extra_roots: Vec<Vec<u8>>,
     /// The network adapter its connections go through (#35).
     route: crate::net::Route,
     /// The SOCKS proxy its connections go through (#1558).
@@ -152,8 +149,6 @@ impl Site {
             connect_timeout: opts.connect_timeout,
             read_timeout: opts.read_timeout,
             hosts: opts.hosts.clone(),
-            dns: opts.dns.clone(),
-            extra_roots: opts.extra_roots.clone(),
             route: opts.route.clone(),
             socks: Socks::for_proxy(&opts.proxy),
             tls,
@@ -214,13 +209,7 @@ impl Site {
         }
         let found = tokio::time::timeout(
             self.connect_timeout,
-            crate::dns::lookup(
-                &self.dns,
-                &self.host,
-                self.port,
-                &self.extra_roots,
-                &self.route,
-            ),
+            crate::dns::lookup(&self.host, self.port, &self.route),
         )
         .await
         .map_err(|_| net(NetKind::Timeout, ""))?
@@ -251,7 +240,7 @@ impl Site {
             Target::Addr(addr)
         };
         let stream = socks
-            .connect(&self.route, &self.dns, &self.extra_roots, &target)
+            .connect(&self.route, &target)
             .await
             .map_err(|e| net(NetKind::Connect, &e.to_string()))?;
         let s = Session::connect_with_stream(stream)
@@ -266,20 +255,14 @@ impl Site {
         } else {
             s.set_mode(Mode::Passive);
         }
-        let (socks, route, dns, roots) = (
-            Arc::new(socks.clone()),
-            Arc::new(self.route.clone()),
-            Arc::new(self.dns.clone()),
-            Arc::new(self.extra_roots.clone()),
-        );
+        let (socks, route) = (Arc::new(socks.clone()), Arc::new(self.route.clone()));
         Ok(s.passive_stream_builder(move |addr| {
-            let (socks, route, dns, roots) =
-                (socks.clone(), route.clone(), dns.clone(), roots.clone());
+            let (socks, route) = (socks.clone(), route.clone());
             let data = target.with_port(addr.port());
             // On a task of its own: suppaftp wants a future it can share between threads,
             // which the proxy's handshake isn't; its handle is.
             let connecting =
-                tokio::spawn(async move { socks.connect(&route, &dns, &roots, &data).await });
+                tokio::spawn(async move { socks.connect(&route, &data).await });
             Box::pin(async move {
                 connecting
                     .await
@@ -688,8 +671,6 @@ impl Socks {
     async fn connect(
         &self,
         route: &crate::net::Route,
-        dns: &crate::dns::DnsChoice,
-        roots: &[Vec<u8>],
         target: &Target,
     ) -> std::io::Result<tokio::net::TcpStream> {
         let other = |e: String| std::io::Error::other(e);
@@ -699,7 +680,7 @@ impl Socks {
                 SocketAddr::new(IpAddr::V4(std::net::Ipv4Addr::LOCALHOST), self.port)
             }
             Err(_) => {
-                let ips = crate::dns::lookup(dns, &self.host, self.port, roots, route)
+                let ips = crate::dns::lookup(&self.host, self.port, route)
                     .await
                     .map_err(|e| other(e.to_string()))?;
                 SocketAddr::new(

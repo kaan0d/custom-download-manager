@@ -119,10 +119,6 @@ suppaftp = { version = "12.2.1", default-features = false, features = ["tokio-ru
 tokio-socks = "0.5.3"
 rustls = { version = "0.23.46", default-features = false, features = ["aws-lc-rs", "std", "tls12", "logging"] }
 rustls-platform-verifier = "0.7.1"
-# Custom DNS (#36): plain DNS, DNS over TLS and over HTTPS, with aws-lc-rs (no ring) and the
-# platform's certificate checks, the same as downloads. Not its system config: "the system's DNS"
-# stays tokio's own lookup.
-hickory-resolver = { version = "0.26.3", default-features = false, features = ["tokio", "tls-aws-lc-rs", "https-aws-lc-rs", "rustls-platform-verifier"] }
 # Network adapter binding (#35, crates/engine/src/net.rs): sockets held to a device (Linux) or
 # an interface index (macOS) need socket2's "all"; the adapter list; the system proxy resolved
 # before a bound client is built. All three are already in the tree (tokio, hyper, librqbit).

@@ -146,8 +146,6 @@ pub struct Options {
     /// 403 over the other one (#1660, a link signed for one family's address). The download's
     /// own: every client it makes follows it, and no other download does. Set by the engine.
     pub family: Vec<(String, bool)>,
-    /// Options → Connection → DNS: who answers the names (#36).
-    pub dns: crate::dns::DnsChoice,
     /// Options → Proxy / Socks → Network adapter (#35): the adapter every connection goes
     /// through, or none at all.
     pub route: crate::net::Route,
@@ -310,7 +308,6 @@ impl Default for Options {
             verify_overlap: 64,
             hosts: Vec::new(),
             family: Vec::new(),
-            dns: Default::default(),
             route: Default::default(),
             unlocker: None,
             proxy: Proxy::None,
@@ -2399,8 +2396,6 @@ fn client_with(
             dns::Resolver::new(
                 &opts.hosts,
                 port,
-                &opts.dns,
-                &opts.extra_roots,
                 route,
                 Some(opts.connect_timeout),
             )

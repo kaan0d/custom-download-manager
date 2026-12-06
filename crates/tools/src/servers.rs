@@ -80,7 +80,6 @@ impl Prober {
         let route = mdm_engine::Route::Any;
         let client = rt.block_on(async {
             mdm_engine::net::client_builder(
-                &Default::default(),
                 &route,
                 "https://www.googlevideo.com/",
             )
