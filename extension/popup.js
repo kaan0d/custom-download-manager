@@ -7,7 +7,6 @@
 const ext = globalThis.browser ?? globalThis.chrome;
 const HELP = "https://github.com/kaan0d/custom-download-manager#build";
 // The creator's GitHub Sponsors page (the app's Help → Support MDM): a plain link, in a new tab.
-const SPONSORS = "https://github.com/sponsors/anefzaoui";
 const t = (key, ...subs) => ext.i18n.getMessage(key, subs) || key;
 const $ = (id) => document.getElementById(id);
 const ask = (m) => ext.runtime.sendMessage(m).catch(() => ({ ok: false }));
@@ -24,42 +23,14 @@ for (const el of document.querySelectorAll("[data-i18n-label]")) {
 }
 for (const el of document.querySelectorAll("[data-icon]")) el.prepend(icon(el.dataset.icon));
 $("help").href = HELP;
-$("support").href = SPONSORS;
 
 // ---- its size --------------------------------------------------------------------------------
 
-// 400 pixels wide by default (popup.css), down to the 360 or so Firefox gives a popup in its
-// overflow menu, which an add-on can't tell (it then fills that width), and up to the 800 a
-// browser allows. `?w=` sets it for the pictures.
+// 400 pixels wide by default (popup.css), up to the 800 a browser allows. `?w=` sets it for the
+// pictures.
 if (/^\d{3}$/.test(query.get("w") || "")) {
   document.documentElement.style.setProperty("--popup-w", `${Math.min(800, Math.max(320, Number(query.get("w"))))}px`);
 }
-const firefox = typeof globalThis.browser === "object" && Boolean(ext.runtime.getBrowserInfo);
-function fitPanel() {
-  // Only where the popup's width isn't ours to choose: Firefox's fixed-width panel.
-  const narrow = firefox && window.innerWidth > 0 && window.innerWidth < document.body.offsetWidth - 2;
-  document.documentElement.classList.toggle("fit", narrow);
-}
-if (firefox) {
-  window.addEventListener("resize", fitPanel);
-  requestAnimationFrame(fitPanel);
-}
-
-// ---- a copy loaded by hand ---------------------------------------------------------------------
-
-// Says so, with the store's link for this browser (#1613, popup-ui.js installNote). Safari has no
-// management.getSelf, and its extension comes only inside the app: nothing there.
-async function showInstall() {
-  const safari = Boolean(ext.runtime.getManifest?.().browser_specific_settings?.safari);
-  const self = safari || !ext.management?.getSelf ? null : await ext.management.getSelf().catch(() => null);
-  const note = installNote(self, firefox);
-  $("by-hand").hidden = !note;
-  if (!note) return;
-  $("by-hand-text").textContent = note.text;
-  $("by-hand-store").textContent = note.link;
-  $("by-hand-store").href = note.href;
-}
-showInstall();
 
 // ---- tabs ------------------------------------------------------------------------------------
 

@@ -4,50 +4,14 @@
 
 /// The extension's ID loaded unpacked (the public key in extension/manifest.json).
 pub const UNPACKED_ID: &str = "oogbclbbninliongijffeeggalppliok";
-/// Its ID in the Chrome Web Store, which signs it with the store's own key
-/// (tools/extension/pack.ps1 leaves the manifest's key out of the store's copy). [`store_id`] is
-/// `None` while this is not a valid ID (a placeholder), and then nothing names it.
-pub const STORE_ID: &str = "ejoleppdfgjdndddcjoehopknmlglojp";
-/// Its IDs in Microsoft Edge Add-ons and Opera add-ons, which give their own; placeholders until
-/// listed there, never served then (`valid_id`).
-pub const OTHER_STORE_IDS: [&str; 2] = ["EDGE_ADDONS_ID_PENDING", "OPERA_ADDONS_ID_PENDING"];
-/// The Firefox add-on's page on addons.mozilla.org (listed: Firefox installs and updates it from
-/// there).
-pub const FIREFOX_PAGE: &str = "https://addons.mozilla.org/firefox/addon/mister-download-manager/";
-/// The Firefox add-on's ID (extension/manifest.firefox.json).
-pub const FIREFOX_ID: &str = "integration@misterdownloadmanager.com";
-/// Chrome's update service: an external-install entry naming it makes Chrome offer the store's
-/// extension at its next start (developer.chrome.com, "Alternative extension distribution
-/// options").
-pub const STORE_UPDATE_URL: &str = "https://clients2.google.com/service/update2/crx";
-/// Helium's name for the Chrome Web Store's update service (its proxy-extension-downloads.patch,
-/// `kChromeWebstoreUpdateURL`): an entry naming it goes through Helium's own services, while
-/// Google's address, asked directly without the browser's version, answers "no update" (#685).
-pub const HELIUM_STORE_UPDATE_URL: &str = "https://update-url-to-be-replaced.qjz9zk";
-
 /// A Chromium extension ID: 32 letters from a to p.
 pub fn valid_id(id: &str) -> bool {
     id.len() == 32 && id.bytes().all(|b| (b'a'..=b'p').contains(&b))
 }
 
-/// The store's ID, once it is a real one.
-pub fn store_id() -> Option<&'static str> {
-    valid_id(STORE_ID).then_some(STORE_ID)
-}
-
-/// The Chromium extensions the native host serves: unpacked, and each store's once listed.
+/// The Chromium extensions the native host serves: the one loaded unpacked.
 pub fn chromium_ids() -> Vec<&'static str> {
-    std::iter::once(UNPACKED_ID)
-        .chain(store_id())
-        .chain(OTHER_STORE_IDS.into_iter().filter(|id| valid_id(id)))
-        .collect()
-}
-
-/// The extension's page in the Chrome Web Store (Chrome, Edge, Brave, Opera and Vivaldi all
-/// install from it), once it is listed: the listing's own address, its name then its ID.
-pub fn store_page() -> Option<String> {
-    store_id()
-        .map(|id| format!("https://chromewebstore.google.com/detail/mister-download-manager/{id}"))
+    vec![UNPACKED_ID]
 }
 
 /// The steps that add the extension by hand (a build of its own, or a browser that can't use
@@ -107,33 +71,13 @@ pub fn seen_browsers() -> Vec<(String, String)> {
 mod tests {
     use super::*;
 
+    /// The one extension, loaded unpacked, is the only one the host serves.
     #[test]
     fn ids_are_chromium_ids() {
+        assert_eq!(chromium_ids(), [UNPACKED_ID]);
         assert!(valid_id(UNPACKED_ID));
-        assert!(!valid_id("STORE_ID_PENDING") && !valid_id("abc"));
-        // A placeholder store ID is never served, registered or linked.
-        assert_eq!(store_id().is_some(), valid_id(STORE_ID));
+        assert!(!valid_id("NOT_AN_ID") && !valid_id("abc"));
         assert!(chromium_ids().iter().all(|id| valid_id(id)));
-        assert_eq!(store_page().is_some(), store_id().is_some());
-    }
-
-    /// The store's copy and the app folder's (unpacked) both reach the host: the manifests'
-    /// allowed_origins and the host's own caller check are this list.
-    #[test]
-    fn store_and_unpacked_both_served() {
-        assert_eq!(STORE_ID, "ejoleppdfgjdndddcjoehopknmlglojp");
-        assert_eq!(UNPACKED_ID, "oogbclbbninliongijffeeggalppliok");
-        let ids = chromium_ids();
-        assert!(
-            ids.contains(&UNPACKED_ID) && ids.contains(&STORE_ID),
-            "{ids:?}"
-        );
-        assert_eq!(
-            store_page().as_deref(),
-            Some(
-                "https://chromewebstore.google.com/detail/mister-download-manager/ejoleppdfgjdndddcjoehopknmlglojp"
-            )
-        );
     }
 
     #[test]

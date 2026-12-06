@@ -200,12 +200,10 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
-      - name: Logic against fake Firefox and Chrome APIs
+      - name: Logic against a fake Chrome API
         run: node tools/extension/test.mjs
 
-      # Chrome, Edge, Brave, Opera, Vivaldi (mdm-chromium.zip), Firefox (mdm-firefox.xpi) and
-      # the Chrome Web Store's copy (mdm-chrome-store.zip).
-      - name: Pack for every browser
+      - name: Pack for Chromium browsers
         shell: pwsh
         run: ./tools/extension/pack.ps1
 
@@ -217,8 +215,6 @@ jobs:
           name: extension
           path: |
             target/extension/mdm-chromium.zip
-            target/extension/mdm-firefox.xpi
-            target/extension/mdm-chrome-store.zip
 
   # The run's one result: every job it needs passed, or was skipped as the plan said (a matrix leg
   # marked experimental fails without failing its job). A future required check names this job.

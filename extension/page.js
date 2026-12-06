@@ -3,23 +3,18 @@
 //    leaves its download alone), the key the app's help names for it. The background hears of
 //    it as the button goes down, before the browser can start a download. The link is then
 //    followed as a plain click follows it, once the background knows, in every browser (#332,
-//    #1494): the browser's own Alt+click is stopped. Chromium and Safari would save the link
+//    #1494): the browser's own Alt+click is stopped. Chromium would save the link
 //    without opening it ("download link"), which saves a bot check's page ("Just a moment...")
 //    instead of letting its script run; followed, the check runs in the tab and the download
-//    that comes after it stays the browser's. Firefox does nothing with that click (it saves
-//    the link only with browser.altClickSave set, off by default);
+//    that comes after it stays the browser's;
 //  - plain clicks on `magnet:?` links are held here when Torrent settings open torrents with MDM
 //    (message `magnet`); if MDM does not take it, the click goes on to the browser/OS (#2025);
-//  - Safari only: it has no downloads API, so background.js can't take a download from the
-//    browser. The click on a link to a file type Options lists is held here instead and offered
-//    to the app (message `link`); if the app doesn't take it, the click goes on as if never held.
 (() => {
   // One watcher per page: a copy cut off from the extension (after an update) gives way.
   const prev = globalThis.__mdmPage;
   if (prev && typeof prev === "object" && prev.alive()) return;
   if (prev && typeof prev.stop === "function") prev.stop();
   const ext = globalThis.browser ?? globalThis.chrome;
-  const SAFARI = Boolean(ext.runtime.getManifest?.().browser_specific_settings?.safari);
 
   const tell = (message) => {
     try {
@@ -41,12 +36,6 @@
   };
   ext.storage.local.get({ rules: null }).then((v) => learn(v.rules), () => {});
   ext.storage.onChanged.addListener(onStorage);
-  if (SAFARI) {
-    // Safari's background script sees no downloads, so nothing else would ask the app for
-    // Options' rules once they are old: capture turned back on would never
-    // reach the stored copy this reads. Asked here, it refreshes them when stale (onStorage).
-    tell({ type: "rules" });
-  }
 
   // The web link a person's click (or press) is on, else null.
   const linkOf = (e) => {

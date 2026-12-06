@@ -64,14 +64,7 @@ use mdm_ipc::browsers::HOST_NAME;
 use mdm_ipc::browsers::{
     Family, Holder, HostEntries, RegView, Repair, WINDOWS_HOST_KEYS, test_registry,
 };
-use mdm_ipc::extension::{FIREFOX_ID, STORE_ID, chromium_ids, store_id};
-
-/// Chrome's external extensions: an entry naming the store's extension makes Chrome offer it at
-/// its next start ("New extension added"), the user turning it on there. HKLM's is read from the
-/// 32-bit view on 64-bit Windows, hence /reg:32 (HKCU has one view). Helium reads it too, but
-/// asks Google's address without the browser's version, and Google answers "no update": nothing
-/// is offered there (#685), the app's window opens the store's page in Helium instead.
-const CHROME_EXTERNAL_KEY: &str = r"Software\Google\Chrome\Extensions";
+use mdm_ipc::extension::chromium_ids;
 
 /// A message from the extension.
 #[derive(Debug, Default, Deserialize, PartialEq)]
@@ -1210,17 +1203,6 @@ fn chromium_manifest(program: &std::path::Path) -> serde_json::Value {
     })
 }
 
-/// Firefox's manifest: the same host, allowed for our add-on ID instead of an origin.
-fn firefox_manifest(program: &std::path::Path) -> serde_json::Value {
-    serde_json::json!({
-        "name": HOST_NAME,
-        "description": "Custom Download Manager",
-        "path": program,
-        "type": "stdio",
-        "allowed_extensions": [FIREFOX_ID],
-    })
-}
-
 fn write_json(path: &std::path::Path, value: &serde_json::Value) -> Result<(), String> {
     std::fs::write(
         path,
@@ -1262,25 +1244,17 @@ fn origin(id: &str) -> String {
     format!("chrome-extension://{id}/")
 }
 
-/// Is this the caller the browsers start us for? Chromium passes the extension's origin first
-/// (unpacked or from the store); Firefox passes the manifest's path, then the add-on ID.
+/// Is this the caller the browsers start us for? Chromium passes the extension's origin first.
 fn our_caller(args: &[String]) -> bool {
     args.first()
         .is_some_and(|a| chromium_ids().iter().any(|id| *a == origin(id)))
-        || args.get(1).is_some_and(|a| a == FIREFOX_ID)
 }
 
 /// Windows: the manifest beside this exe that a browser of `family` reads, written when it isn't
 /// already what it should be (an installation for everyone can't write there, and needn't).
-fn own_manifest(family: Family) -> Result<PathBuf, String> {
+fn own_manifest(_family: Family) -> Result<PathBuf, String> {
     let program = this_program()?;
-    let (name, value) = match family {
-        Family::Chromium => (format!("{HOST_NAME}.json"), chromium_manifest(&program)),
-        Family::Gecko => (
-            format!("{HOST_NAME}.firefox.json"),
-            firefox_manifest(&program),
-        ),
-    };
+    let (name, value) = (format!("{HOST_NAME}.json"), chromium_manifest(&program));
     let path = exe_dir()?.join(name);
     let current = std::fs::read(&path)
         .ok()
@@ -1374,32 +1348,9 @@ fn register(all_users: bool) -> Result<(), String> {
             clear_32_bit(key, &manifest)?;
         }
     }
-    // Chrome offers the store's extension once it is listed (never a placeholder ID).
-    if let Some(id) = store_id() {
-        let view = if all_users {
-            RegView::Machine32
-        } else {
-            RegView::User
-        };
-        let (path, _) = reg_path(view, &format!(r"{CHROME_EXTERNAL_KEY}\{id}"));
-        reg(&[
-            "add",
-            &path,
-            "/v",
-            "update_url",
-            "/t",
-            "REG_SZ",
-            "/d",
-            mdm_ipc::extension::STORE_UPDATE_URL,
-            "/f",
-            "/reg:32",
-        ])?;
-    }
     println!(
-        "registered {HOST_NAME} for Chrome, Edge, Brave, Helium and the other Chromium browsers \
-         ({}), and for Firefox, Zen and its other forks ({})",
-        own_manifest(Family::Chromium)?.display(),
-        own_manifest(Family::Gecko)?.display()
+        "registered {HOST_NAME} for Chrome, Edge, Brave, Helium and the other Chromium browsers ({})",
+        own_manifest(Family::Chromium)?.display()
     );
     Ok(())
 }
@@ -1462,10 +1413,8 @@ fn unregister(all_users: bool) -> Result<(), String> {
         let entry = format!(r"{key}\{HOST_NAME}");
         let _ = reg_at(&["delete", "/f"], &reg_path(view, &entry));
         // #1688: and the computer's 32-bit one, when it names this copy's manifest.
-        let manifest = dir.join(match family {
-            Family::Chromium => format!("{HOST_NAME}.json"),
-            Family::Gecko => format!("{HOST_NAME}.firefox.json"),
-        });
+        let _ = family;
+        let manifest = dir.join(format!("{HOST_NAME}.json"));
         if all_users
             && reg_value(RegView::Machine32, key)
                 .is_some_and(|v| mdm_ipc::browsers::names_manifest(&v, &manifest))
@@ -1473,15 +1422,7 @@ fn unregister(all_users: bool) -> Result<(), String> {
             let _ = reg_at(&["delete", "/f"], &reg_path(RegView::Machine32, &entry));
         }
     }
-    let external = if all_users {
-        RegView::Machine32
-    } else {
-        RegView::User
-    };
-    let (path, _) = reg_path(external, &format!(r"{CHROME_EXTERNAL_KEY}\{STORE_ID}"));
-    let _ = reg(&["delete", &path, "/f", "/reg:32"]);
     let _ = std::fs::remove_file(dir.join(format!("{HOST_NAME}.json")));
-    let _ = std::fs::remove_file(dir.join(format!("{HOST_NAME}.firefox.json")));
     println!("unregistered {HOST_NAME}");
     Ok(())
 }
@@ -1630,15 +1571,12 @@ mod tests {
         assert_eq!(m.recent.unwrap().limit, 5);
     }
 
-    /// The Chrome Web Store's copy and the app folder's (unpacked) both connect, and both are
-    /// served: the manifest's allowed_origins and the host's own caller check agree.
+    /// The unpacked extension connects and is served, and no other: the manifest's
+    /// allowed_origins and the host's own caller check agree.
     #[test]
-    fn store_and_unpacked_extensions_both_allowed() {
+    fn the_unpacked_extension_is_the_one_allowed() {
         let manifest = chromium_manifest(&this_program().unwrap());
-        for id in [
-            "ejoleppdfgjdndddcjoehopknmlglojp",
-            "oogbclbbninliongijffeeggalppliok",
-        ] {
+        for id in ["oogbclbbninliongijffeeggalppliok"] {
             let o = format!("chrome-extension://{id}/");
             assert!(
                 manifest["allowed_origins"]
@@ -1684,7 +1622,6 @@ mod tests {
         for id in chromium_ids() {
             assert!(our_caller(&s(&[&format!("chrome-extension://{id}/")])));
         }
-        assert!(our_caller(&s(&[r"C:\x\host.firefox.json", FIREFOX_ID])));
         assert!(!our_caller(&s(&["chrome-extension://someoneelse/"])));
         assert!(!our_caller(&s(&[r"C:\x\host.json", "evil@example.com"])));
         assert!(!our_caller(&[]));

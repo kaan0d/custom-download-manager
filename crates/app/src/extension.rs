@@ -110,12 +110,6 @@ fn is_seen(seen: &[String], row: &str) -> bool {
     seen.iter().any(|b| b == named)
 }
 
-/// A row for a browser of Firefox's family (Firefox, Zen, LibreWolf …): it gets the add-on's
-/// page on addons.mozilla.org, not the Chrome Web Store.
-fn is_gecko(row: &str) -> bool {
-    mdm_ipc::browsers::named(row).is_some_and(|b| b.family == mdm_ipc::browsers::Family::Gecko)
-}
-
 impl Extension {
     pub fn new() -> Self {
         let (tx, rx) = std::sync::mpsc::channel();
@@ -154,7 +148,15 @@ impl Extension {
     /// looked for on the disk.
     fn installed() -> Browsers {
         let found = crate::win32::browsers();
-        let mut browsers: Vec<_> = found.into_iter().map(|(n, p)| (n, Some(p))).collect();
+        // Chromium browsers only: the extension is loaded unpacked, which Firefox can't keep.
+        let mut browsers: Vec<_> = found
+            .into_iter()
+            .filter(|(n, _)| {
+                mdm_ipc::browsers::named(n)
+                    .is_none_or(|b| b.family == mdm_ipc::browsers::Family::Chromium)
+            })
+            .map(|(n, p)| (n, Some(p)))
+            .collect();
 
         // The table's order (Chrome first, its button the accent one), others after.
         browsers.sort_by_key(|(n, _)| {
@@ -230,14 +232,6 @@ impl Extension {
                 crate::dialogs::grow_px(ui.ctx(), key, page.response.rect.height());
                 let connected = page.inner;
                 let foot = foot_of(o, W, h);
-                // The fallback, when a store can't be used (a managed browser, a store turned
-                // off): the tutorial, which adds it by hand.
-                ui.scope_builder(
-                    egui::UiBuilder::new()
-                        .max_rect(foot)
-                        .layout(egui::Layout::left_to_right(egui::Align::Center)),
-                    by_hand,
-                );
                 let (close, never) = ink::footer(ui, foot, |ui| {
                     let close = ink::button_sized(ui, "Close", Look::Solid, 72.0, 28.0).clicked();
                     // Only while no extension has reached MDM.
@@ -259,14 +253,12 @@ impl Extension {
     }
 
     /// The first start's setup page (setup.rs): the browsers' rows and where it stands, as in
-    /// this window, and the tutorial's link.
+    /// this window.
     pub fn page(&mut self, ui: &mut Ui) {
         // Where it stands, read again now and then beside the window (as `show` does).
         self.follow(Some(ui.ctx()));
         ui.ctx().request_repaint_after(LOOK_EVERY);
         self.content(ui);
-        ui.add_space(8.0);
-        by_hand(ui);
     }
 
     /// A row per browser with the button that adds the extension to it, and where it stands under
@@ -287,26 +279,15 @@ impl Extension {
             ..Status::default()
         });
 
-        // One row per browser: its name, and the button that opens the extension's page in it:
-        // Firefox's on addons.mozilla.org, the Chrome Web Store's for the others (the tutorial
-        // while STORE_ID is a placeholder, as in a build of its own).
-        let store = mdm_ipc::extension::store_page();
+        // One row per browser: its name, and the button that opens the steps that load the
+        // extension in it (Developer mode, Load unpacked).
         for (k, (name, program)) in self.browsers.iter().enumerate() {
-            let page = if is_gecko(name) {
-                Some(mdm_ipc::extension::FIREFOX_PAGE.to_owned())
-            } else {
-                store.clone()
-            };
             let shown_name = if name.is_empty() {
                 "Your browser"
             } else {
                 name.as_str()
             };
-            let label = if page.is_none() {
-                "Show me how"
-            } else {
-                "Add the extension"
-            };
+            let label = "Show me how";
             let (add, ()) = ink::line(ui, ROW, |ui| {
                 ink::trailing(
                     ui,
@@ -347,22 +328,14 @@ impl Extension {
             // label first so voice control finds it by what it shows. A row for no browser by
             // name ("Your browser") is always the only one, so its label needs no naming.
             if !name.is_empty() {
-                let spoken = if page.is_none() {
-                    format!(
-                        "Show me how to add the extension to {name}",
-                        name = name.as_str()
-                    )
-                } else {
-                    format!("Add the extension to {name}", name = name.as_str())
-                };
+                let spoken = format!(
+                    "Show me how to add the extension to {name}",
+                    name = name.as_str()
+                );
                 winui::name(&add, &spoken);
             }
             if add.clicked() {
-                // No store page: the steps that add it by hand.
-                let url = page
-                    .clone()
-                    .unwrap_or_else(|| mdm_ipc::extension::INSTALL_HELP.to_owned());
-                let url = url.as_str();
+                let url = mdm_ipc::extension::INSTALL_HELP;
                 match program {
                     Some(program) => crate::win32::open_in(program, url),
                     None => {
@@ -404,10 +377,7 @@ impl Extension {
                 ink::amber(),
             )
         } else {
-            (
-                "Once it is added, this window says so. Chrome may also ask by itself at its next start.",
-                ink::mute(),
-            )
+            ("Once it is added, this window says so.", ink::mute())
         };
         ui.label(egui::RichText::new(line).font(ink::sans(12.5)).color(color));
         connected
@@ -422,22 +392,6 @@ pub fn headline() -> &'static str {
 /// The window's subline under its headline.
 pub fn subline() -> &'static str {
     "Add the free extension: files you download in your browser come here, and videos get a Download button."
-}
-
-/// The fallback, when a store can't be used (a managed browser, a store turned off): the link to
-/// the tutorial that adds it by hand.
-fn by_hand(ui: &mut Ui) {
-    if mdm_ipc::extension::store_page().is_some()
-        && ui
-            .link(
-                egui::RichText::new("Install it by hand")
-                    .font(crate::ink::sans(12.5))
-                    .color(crate::ink::amber()),
-            )
-            .clicked()
-    {
-        crate::launch::open_page(mdm_ipc::extension::INSTALL_HELP);
-    }
 }
 
 /// The browsers whose extension reached the app, by Options' names.
@@ -944,23 +898,6 @@ mod tests {
         assert!(is_seen(&seen, "Zen Browser"));
         assert!(!is_seen(&seen, "Mozilla Firefox") && !is_seen(&seen, "Brave"));
         assert!(is_seen(&["Brave Browser".to_owned()], "Brave"));
-    }
-
-    /// Firefox's family gets the tutorial, whatever the store has.
-    #[test]
-    fn gecko_rows_are_firefoxs_family() {
-        for b in [
-            "Mozilla Firefox",
-            "Zen Browser",
-            "LibreWolf",
-            "Floorp",
-            "Waterfox",
-        ] {
-            assert!(is_gecko(b), "{b}");
-        }
-        for b in ["Google Chrome", "Helium", "Brave", "Your browser", ""] {
-            assert!(!is_gecko(b), "{b}");
-        }
     }
 
     /// Long enough for anything a test waits for to come on the slowest runner: a deadlock
