@@ -658,6 +658,16 @@ async function chromium(bin, profile, dl, page, ready, name = "Chromium") {
   }
 }
 
+// ---- the test instance of Custom Download Manager ----------------------------------------------
+
+let data = "";
+let downloads = "";
+// The yt-dlp the test instance uses (the streams case), or "" (none found).
+let ytdlp = "";
+// The ffmpeg the qualities case needs (E2E_FFMPEG, else one on PATH).
+let ffmpeg = "";
+const appExe = exe("misterdownloadmanager");
+
 // One command to the instance over its channel (ipc.json), its one-line answer.
 function ipc(cmd) {
   return new Promise((resolve, reject) => {
