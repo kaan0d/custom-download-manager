@@ -16,6 +16,10 @@ pub enum Outcome<T> {
     Closed,
 }
 
+/// The small ink dialogs: their width, their side margin and their bottom bar.
+const DIALOG_W: f32 = 400.0;
+const DIALOG_PAD: f32 = 16.0;
+const DIALOG_FOOT: f32 = 52.0;
 const MAIN_RECT: &str = "mdm-main-rect";
 const MAIN_RECT_PX: &str = "mdm-main-rect-px";
 
@@ -611,17 +615,17 @@ fn dialog_window<T>(
         // another monitor's). A window the user resizes: the size it opened with (`shown` stays
         // that), framed again at the size it has now.
         let want = shown;
-        if rescaled || ctx.data(|d| d.get_temp::<[f32; 2]>(framed)) != Some(want) {
-            if crate::win32::dialog_frame(
+        if (rescaled || ctx.data(|d| d.get_temp::<[f32; 2]>(framed)) != Some(want))
+            && crate::win32::dialog_frame(
                 title,
                 now,
                 !crate::theme::dark_surface(),
                 scale,
                 owned_by_main(ctx, key, crate::win32::main_in_front),
                 sizable,
-            ) {
-                ctx.data_mut(|d| d.insert_temp(framed, want));
-            }
+            )
+        {
+            ctx.data_mut(|d| d.insert_temp(framed, want));
         }
     }
     let activate = true;
@@ -1448,7 +1452,7 @@ impl TurnOffCountdown {
     }
 }
 
-// ---- Confirm deletion of downloads (client 374 × 120, light) ----------------------------------
+// ---- Confirm deletion of downloads (ink) ----------------------------------------------------
 
 /// "Confirm deletion of downloads": Delete / Remove / Delete All Completed. Asks whether the
 /// files go too (user, 2026-10-29: IDM's checkbox; for an unfinished download its data so far),
@@ -1489,43 +1493,41 @@ impl ConfirmDelete {
     }
 
     pub fn show(&mut self, ctx: &egui::Context) -> Outcome<(bool, bool)> {
+        use crate::i18n::t;
+        use crate::ink::{self, Look};
         let n = self.ids.len() as u64;
+        // The question and the finished files' line under the box (#1563) take what their
+        // words take: the window grows by it, from the frame before.
         let extra = grow_extra(ctx, "confirm-delete");
-        // The finished files' line under the box, while it is ticked (#1563).
         let warned = grow_extra(ctx, "confirm-delete-finished");
-        // A phone (phone.rs): the page's width, Yes and No side by side and finger-sized under
-        // "Don't show this dialog again".
-        let wide = 374.0;
-        let tall = 146.0;
+        let (w, planned) = (DIALOG_W, 34.0);
+        let height = 14.0 + planned + 10.0 + 24.0 + 8.0 + DIALOG_FOOT + extra + warned;
         question(
             ctx,
             "confirm-delete",
             "Confirm deletion of downloads",
-            [wide, tall + extra + warned],
+            [w, height],
             false,
-            winui::LIGHT_BG(),
+            ink::BG,
             |ui, o| {
-                let p = ui.painter().clone();
-                let black = winui::LIGHT_TEXT();
+                ink::style(ui);
+                let inner = w - 2.0 * DIALOG_PAD;
                 let text = if n == 1 && self.unfinished {
-                    crate::i18n::t(
-                        "The selected download is not complete. Are you sure you want to delete
-it from Custom Download Manager list of downloads?",
+                    t(
+                        "The selected download is not complete. Are you sure you want to delete it from Custom Download Manager list of downloads?",
                     )
                     .to_owned()
                 } else if n == 1 {
                     // The whole name (two similar names must stay apart): the box grows.
-                    let name = self.name.clone();
                     crate::i18n::fmt(
-                        crate::i18n::t(
+                        t(
                             "Are you sure you want to delete \"{name}\" from Custom Download Manager list of downloads?",
                         ),
                         // A file name keeps its own direction (an Arabic one reads right to left).
-                        &[("name", &crate::i18n::isolate(&name))],
+                        &[("name", &crate::i18n::isolate(&self.name))],
                     )
                 } else {
-                    // Two or more (one download has its own sentences above); the singular form
-                    // is for languages whose "one" form also counts 21, 31…
+                    // Two or more (one download has its own sentences above).
                     crate::i18n::fmt(
                         // i18n: never shown for a single download
                         &crate::i18n::tn(
@@ -1536,12 +1538,11 @@ it from Custom Download Manager list of downloads?",
                         &[("n", &crate::i18n::integer(n))],
                     )
                 };
-                let right = o.x + wide - 12.0;
-                let lines = winui::paragraph(&p, o.x + 11.0, o.y + 21.0, &text, black, right, 13.0);
-                grow_to(ui.ctx(), "confirm-delete", lines, 3);
-                let o = o + vec2(0.0, extra);
+                let top = o + vec2(DIALOG_PAD, 14.0);
+                let shown = ink::paragraph(ui, top, inner, &text, ink::sans(13.0), ink::INK);
+                grow_px(ui.ctx(), "confirm-delete", shown - planned);
                 let files = if n == 1 {
-                    crate::i18n::t("Also delete the file from disk").to_owned()
+                    t("Also delete the file from disk").to_owned()
                 } else {
                     crate::i18n::fmt(
                         // i18n: never shown for a single file
@@ -1553,9 +1554,14 @@ it from Custom Download Manager list of downloads?",
                         &[("n", &crate::i18n::integer(n))],
                     )
                 };
-                winui::checkbox_light(ui, o + vec2(24.0, 60.0), &mut self.files, &files, true);
+                let at = top + vec2(0.0, planned + extra + 10.0);
+                ui.scope_builder(
+                    egui::UiBuilder::new()
+                        .max_rect(egui::Rect::from_min_size(at, vec2(inner, 24.0))),
+                    |ui| ink::checkbox(ui, &mut self.files, &files, true),
+                );
                 // Ticked, the finished downloads' files go too: said, so none is lost by
-                // surprise (#1563); under the box, beside its caption.
+                // surprise (#1563).
                 let warn = if self.files && self.finished > 0 {
                     let text = crate::i18n::fmt(
                         // i18n: under "Also delete the files from disk", while it is ticked: how many of the downloads being deleted are finished, whose complete files are deleted from the disk too
@@ -1566,36 +1572,40 @@ it from Custom Download Manager list of downloads?",
                         ),
                         &[("n", &crate::i18n::integer(self.finished))],
                     );
-                    let lines = winui::paragraph(
-                        &p,
-                        o.x + 40.0,
-                        o.y + 88.0,
+                    ink::paragraph(
+                        ui,
+                        at + vec2(22.0, 28.0),
+                        inner - 22.0,
                         &text,
-                        winui::ERROR(),
-                        right,
-                        13.0,
-                    );
-                    lines as f32 * 13.0 + 6.0
+                        ink::sans(12.0),
+                        ink::ERR,
+                    ) + 6.0
                 } else {
                     0.0
                 };
                 grow_px(ui.ctx(), "confirm-delete-finished", warn);
-                let o = o + vec2(0.0, warn);
-                // Where Yes and No are, and the "Don't show" box's top.
-                let (yes_at, no_at, dont_y) = (
-                    r(o, 94.0, 86.0, 73.0, 21.0),
-                    r(o, 207.0, 86.0, 73.0, 21.0),
-                    120.0,
+                let foot = egui::Rect::from_min_size(
+                    o + vec2(DIALOG_PAD, height - DIALOG_FOOT),
+                    vec2(inner, DIALOG_FOOT),
                 );
-                let yes =
-                    winui::button_light(ui, yes_at, "Yes", ButtonKind::Default, false).clicked();
-                let no = winui::button_light(ui, no_at, "No", ButtonKind::Normal, false).clicked();
-                winui::checkbox_light(
-                    ui,
-                    o + vec2(24.0, dont_y),
-                    &mut self.dont_show,
-                    "Don't show this dialog again",
-                    true,
+                let (yes, no) = ink::footer(ui, foot, |ui| {
+                    let yes = ink::button_sized(ui, t("Yes"), Look::Solid, 72.0, 28.0).clicked();
+                    ui.add_space(2.0);
+                    let no = ink::button_sized(ui, t("No"), Look::Plain, 72.0, 28.0).clicked();
+                    (yes, no)
+                });
+                ui.scope_builder(
+                    egui::UiBuilder::new()
+                        .max_rect(foot)
+                        .layout(egui::Layout::left_to_right(egui::Align::Center)),
+                    |ui| {
+                        ink::checkbox(
+                            ui,
+                            &mut self.dont_show,
+                            t("Don't show this dialog again"),
+                            true,
+                        )
+                    },
                 );
                 if no || winui::escape_pressed(ui) {
                     Outcome::Closed
