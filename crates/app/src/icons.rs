@@ -147,50 +147,29 @@ const CIRCLE_X: &str =
     r#"<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>"#;
 const CIRCLE_ELLIPSIS: &str = r#"<circle cx="12" cy="12" r="10"/><path d="M17 12h.01"/><path d="M12 12h.01"/><path d="M7 12h.01"/>"#;
 
-/// A result's mark before its line or word (`winui::state_mark`): it holds, it failed, a
-/// warning, or still under way. Drawn from Lucide's outlines (circle-check, circle-x,
-/// triangle-alert, circle-ellipsis) in the theme's colour for it, so it looks the same with every
-/// font and on every system, as a font's check and cross symbols don't (#2008).
+/// A result's mark before its line or word (`winui::state_mark`): it holds or it failed. Drawn
+/// from Lucide's outlines (circle-check, circle-x) in the theme's colour for it, so it looks the
+/// same with every font and on every system, as a font's check and cross symbols don't (#2008).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Mark {
     Ok,
     Fail,
-    Warn,
 }
 
 impl Mark {
-    /// Its colour in the active theme: the success, error and warning texts' colours, or the
-    /// accent while under way.
+    /// Its colour in the active theme: the success or error text's colour.
     pub fn ink(self) -> egui::Color32 {
         let c = crate::theme::colors();
         match self {
             Mark::Ok => c.success,
             Mark::Fail => c.error,
-            Mark::Warn => c.warning,
         }
-    }
-
-    /// The mark a message line in `ink` takes (`winui::note_mark`): the error colour's, the
-    /// warning colour's or the success colour's; none for any other (a plain or greyed line).
-    pub fn of_ink(ink: egui::Color32) -> Option<Mark> {
-        let c = crate::theme::colors();
-        [Mark::Fail, Mark::Warn, Mark::Ok]
-            .into_iter()
-            .find(|m| match m {
-                Mark::Fail => ink == c.error,
-                Mark::Warn => ink == c.warning,
-                _ => ink == c.success,
-            })
     }
 
     fn body(self) -> &'static str {
         match self {
             Mark::Ok => CIRCLE_CHECK,
             Mark::Fail => CIRCLE_X,
-            Mark::Warn => concat!(
-                r#"<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/>"#,
-                r#"<path d="M12 9v4"/><path d="M12 17h.01"/>"#,
-            ),
         }
     }
 
@@ -198,7 +177,6 @@ impl Mark {
         match self {
             Mark::Ok => "mark-ok",
             Mark::Fail => "mark-fail",
-            Mark::Warn => "mark-warn",
         }
     }
 
@@ -333,7 +311,7 @@ mod tests {
         let ctx = egui::Context::default();
         egui_extras::install_image_loaders(&ctx);
         let ink = egui::Color32::from_rgb(0x0f, 0x7b, 0x0f);
-        let sources = [Mark::Ok, Mark::Fail, Mark::Warn]
+        let sources = [Mark::Ok, Mark::Fail]
             .map(|m| m.source(ink))
             .into_iter()
             .chain(StatusIcon::ALL.map(|s| s.source(ink)));
@@ -362,17 +340,5 @@ mod tests {
                 assert!(inked >= 2 * px as usize, "{uri} at {px}: {inked} pixels");
             }
         }
-    }
-
-    /// A message line's mark follows its colour: the error, warning and success colours', none
-    /// for a plain or greyed line.
-    #[test]
-    fn a_message_lines_mark_follows_its_colour() {
-        let c = crate::theme::colors();
-        assert_eq!(Mark::of_ink(c.error), Some(Mark::Fail));
-        assert_eq!(Mark::of_ink(c.warning), Some(Mark::Warn));
-        assert_eq!(Mark::of_ink(c.success), Some(Mark::Ok));
-        assert_eq!(Mark::of_ink(c.text), None);
-        assert_eq!(Mark::of_ink(c.muted), None);
     }
 }

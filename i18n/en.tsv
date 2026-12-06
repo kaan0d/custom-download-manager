@@ -407,7 +407,7 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Canada	Canada
-#. text in corner.rs; button in a dialog box; text in the Options window; text in a download's progress window; button in softgl.rs; text in the Add torrent window; button in the Add torrent window; button in traypanel.rs; text in the Download video window
+#. text in corner.rs; button in a dialog box; text in the Options window; text in a download's progress window; button in softgl.rs; text in the Add torrent window; button in traypanel.rs; text in the Download video window
 #. verb: a browser download's card: don't download the file
 	Cancel	Cancel
 #. text in errors.rs
@@ -1554,7 +1554,7 @@
 	Notifications	Notifications
 #. text in the Add torrent window
 	Off: a finished torrent stops, like any download.	Off: a finished torrent stops, like any download.
-#. button in a dialog box; button in softgl.rs; text in the Add torrent window; button in the Add torrent window
+#. button in a dialog box; button in softgl.rs; text in the Add torrent window
 	OK	OK
 #. text in countries.rs
 #. a country's name (where a download's server is)

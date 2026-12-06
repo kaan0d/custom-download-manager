@@ -336,6 +336,43 @@ fn field_box(
     resp
 }
 
+/// A text box `size` big for several lines (a list typed one a line), scrolling when it is full.
+pub fn multiline(
+    ui: &mut Ui,
+    text: &mut String,
+    size: egui::Vec2,
+    id: &str,
+    name: &str,
+) -> Response {
+    let inner = size - vec2(22.0, 14.0);
+    let resp = egui::Frame::new()
+        .fill(PANEL)
+        .stroke(Stroke::new(1.0, LINE))
+        .corner_radius(CornerRadius::same(6))
+        .inner_margin(egui::Margin::symmetric(10, 6))
+        .show(ui, |ui| {
+            egui::ScrollArea::vertical()
+                .id_salt(id)
+                .max_height(inner.y)
+                .min_scrolled_height(inner.y)
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    ui.add(
+                        egui::TextEdit::multiline(text)
+                            .frame(egui::Frame::NONE)
+                            .font(mono(12.5))
+                            .text_color(INK)
+                            .min_size(inner)
+                            .desired_width(inner.x),
+                    )
+                })
+                .inner
+        })
+        .inner;
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::MultilineTextInput, true, name));
+    resp
+}
+
 /// A drop-down list `w` wide of `options`, `chosen` the one shown; true when it changed.
 pub fn select(ui: &mut Ui, id: &str, chosen: &mut usize, options: &[String], w: f32) -> bool {
     let before = *chosen;
@@ -389,6 +426,14 @@ pub fn setting(ui: &mut Ui, label: &str, hint: Option<&str>, control: impl FnOnc
 /// The unit after a number box ("KBytes/sec").
 pub fn unit(ui: &mut Ui, text: &str) -> Response {
     ui.label(egui::RichText::new(text).font(sans(12.5)).color(MUTE))
+}
+
+/// `text` wrapped to `w` wide with its corner at `at`: its height.
+pub fn paragraph(ui: &Ui, at: egui::Pos2, w: f32, text: &str, font: FontId, color: Color32) -> f32 {
+    let g = ui.painter().layout(text.to_owned(), font, color, w);
+    let h = g.size().y;
+    ui.painter().galley(at, g, color);
+    h
 }
 
 /// `text` on one line at most `max_w` wide, cut with an ellipsis when it is longer.

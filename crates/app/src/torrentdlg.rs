@@ -16,7 +16,7 @@ use crate::torrents::Host;
 // `fill` takes English pixels (made where they are on screen), `text` an English pen.
 use crate::i18n::t;
 use crate::ink::{self, Look, Tick};
-use crate::winui::{self, ButtonKind, r};
+use crate::winui;
 
 /// How long a magnet may take to get its file list from peers.
 pub const METADATA_WAIT: Duration = Duration::from_secs(180);
@@ -30,6 +30,8 @@ const GAP: f32 = 6.0;
 const LABEL_W: f32 = 76.0;
 const SET_W: f32 = 520.0;
 const SET_H: f32 = 680.0;
+const TRACK_W: f32 = 460.0;
+const TRACK_H: f32 = 14.0 + 18.0 + 8.0 + 140.0 + 8.0 + 30.0 + FOOT;
 const LIST_H: f32 = 10.0 * ROW + 4.0;
 
 type Slot = Arc<Mutex<Option<Result<Meta, String>>>>;
@@ -1545,33 +1547,35 @@ impl TrackerBox {
         field_id: &str,
         allow_empty: bool,
     ) -> Outcome<Vec<String>> {
+        // The prompt and the note under the box are laid out at their width: a long name or a
+        // translated reason takes more lines, and the window grows by them (`dialogs::grow_px`).
+        let (more_prompt, more_note) = (
+            crate::dialogs::grow_extra(ctx, window_id),
+            crate::dialogs::grow_extra(ctx, &format!("{window_id}-note")),
+        );
+        let height = TRACK_H + more_prompt + more_note;
         window(
             ctx,
             window_id,
             title,
-            [460.0, 250.0 + 0.0],
+            [TRACK_W, height],
             false,
-            winui::BG(),
+            ink::BG,
             |ui, o| {
-                let p = ui.painter().clone();
-                winui::fit(
-                    ui,
-                    &p,
-                    o.x + 14.0,
-                    o.y + 24.0,
-                    prompt,
-                    winui::TEXT(),
-                    o.x + 460.0 - 14.0,
-                    (window_id, 1),
-                );
+                ink::style(ui);
+                let w = TRACK_W - 2.0 * PAD;
+                let prompt_h =
+                    ink::paragraph(ui, o + vec2(PAD, TOP), w, prompt, ink::sans(13.0), ink::INK);
+                crate::dialogs::grow_px(ui.ctx(), window_id, prompt_h - 18.0);
+                let box_at = o + vec2(PAD, TOP + 18.0 + more_prompt + 8.0);
                 let before = self.text.clone();
-                let field = winui::multiline_light(
-                    ui,
-                    r(o, 14.0, 32.0, 460.0 - 28.0, 140.0),
-                    &mut self.text,
-                    field_id,
-                    true,
-                );
+                let field = ui
+                    .scope_builder(
+                        egui::UiBuilder::new()
+                            .max_rect(Rect::from_min_size(box_at, vec2(w, 140.0))),
+                        |ui| ink::multiline(ui, &mut self.text, vec2(w, 140.0), field_id, field_id),
+                    )
+                    .inner;
                 // Not on a phone: the keyboard it opens would cover the page.
                 if !std::mem::replace(&mut self.focused, true) {
                     field.request_focus();
@@ -1580,23 +1584,26 @@ impl TrackerBox {
                     self.error = None;
                 }
                 let (line, color) = match &self.error {
-                    Some(e) => (e.clone(), winui::ERROR()),
-                    None => (hint.to_owned(), winui::MUTED()),
+                    Some(e) => (e.as_str(), ink::ERR),
+                    None => (hint, ink::MUTE),
                 };
-                // Two lines' room: a translated reason is long.
-                let w = 460.0;
-                let mark = crate::icons::Mark::of_ink(color);
-                let x = winui::note_mark(ui, &p, o.x + 14.0, o.y + 190.0, mark);
-                winui::paragraph(&p, x, o.y + 190.0, &line, color, o.x + w - 14.0, 14.0);
-                // A phone: OK and Cancel big across the page.
-                let (ok_at, cancel_at) = (
-                    r(o, 288.0, 218.0, 77.0, 21.0),
-                    r(o, 371.0, 218.0, 77.0, 21.0),
+                let note_h = ink::paragraph(
+                    ui,
+                    box_at + vec2(0.0, 140.0 + 8.0),
+                    w,
+                    line,
+                    ink::sans(12.0),
+                    color,
                 );
-                let ok = winui::button(ui, ok_at, "OK", ButtonKind::Default, false, None).clicked();
-                let cancel =
-                    winui::button(ui, cancel_at, "Cancel", ButtonKind::Normal, false, None)
-                        .clicked();
+                crate::dialogs::grow_px(ui.ctx(), &format!("{window_id}-note"), note_h - 30.0);
+                let foot = Rect::from_min_size(o + vec2(PAD, height - FOOT), vec2(w, FOOT));
+                let (ok, cancel) = ink::footer(ui, foot, |ui| {
+                    let ok = ink::button_sized(ui, t("OK"), Look::Solid, 80.0, 28.0).clicked();
+                    ui.add_space(2.0);
+                    let cancel =
+                        ink::button_sized(ui, t("Cancel"), Look::Plain, 80.0, 28.0).clicked();
+                    (ok, cancel)
+                });
                 // Enter is a new line in the box: only OK adds them.
                 if cancel || winui::escape_pressed(ui) {
                     Outcome::Closed
