@@ -1703,7 +1703,6 @@ fn table_sized(
         bg,
     );
     fill(p, o.x + 19.0, o.y + 275.0, o.x + 527.0, o.y + 298.0, head);
-    winui::header_shade(p, o.x + 19.0, o.x + 527.0, o.y + 298.0, false);
     for x in seps {
         winui::header_divider(p, o.x + x, o.y + 275.0, o.y + 298.0, line);
     }
@@ -2016,7 +2015,7 @@ fn connections(ui: &mut Ui, p: &egui::Painter, o: Pos2, snap: Option<&Snapshot>)
         o.y + 274.0,
         o.x + 528.0,
         o.y + 399.0,
-        // A list's background, or the theme's own for this table (Luna's greyish mauve).
+        // A list's background.
         connections_bg(),
     );
     fill(
@@ -2027,7 +2026,6 @@ fn connections(ui: &mut Ui, p: &egui::Painter, o: Pos2, snap: Option<&Snapshot>)
         o.y + 298.0,
         winui::LIST_HEADER(),
     );
-    winui::header_shade(p, o.x + 19.0, o.x + 510.0, o.y + 298.0, false);
     // Listed by connection number, like IDM (the engine reports them in arrival order).
     let mut conns: Vec<_> = snap
         .map(|s| s.connections.iter().collect())

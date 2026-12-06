@@ -6,7 +6,6 @@
 //!   which), by role. Each role has a stable key (`"button.hot"`), which theme files use.
 //! - [`Metrics`]: the sizes a control painter owns (corner radii, border and focus widths, font
 //!   sizes, row heights). Where a window puts its controls stays the window's layout.
-//! - [`IconStyle`]: how the toolbar's and Options' outline icons are inked.
 //!
 //! [`CLASSIC`] is MDM's own look (IDM's classic layout, Windows 11 controls, accent #0078D4),
 //! written out with the exact values the painters had before themes: the default, unchanged.
@@ -202,8 +201,6 @@ palette! {
     button_accent_bottom: "button.accent.bottom", "An accent button's bottom edge" = rgb(0x4f, 0xb5, 0xe4), rgb(0x00, 0x5a, 0x9e);
     button_accent_text: "button.accent.text", "An accent button's text" = grey(0x00), grey(0xff);
     button_accent_text_pressed: "button.accent.text.pressed", "An accent button's text pressed" = grey(0x1a), rgb(0xe6, 0xf0, 0xfa);
-    button_glow: "button.glow", "The glow inside a button under the pointer, where the style draws one (Luna; transparent: none)" = Color32::TRANSPARENT, Color32::TRANSPARENT;
-    gloss: "gloss", "The shine glossy parts blend toward at their top: buttons, boxes, bars and title bars (Luna, Aero, Aqua)" = grey(0xff), grey(0xff);
     // ---- check boxes and radios ----
     check: "check", "An unchecked box's or radio's inside" = grey(0x2b), grey(0xf3);
     check_hot: "check.hot", "Its inside under the pointer" = grey(0x3a), grey(0xea);
@@ -247,8 +244,6 @@ palette! {
     scroll_thumb: "scroll.thumb", "A scroll bar's thumb and arrows" = grey(0x95), grey(0x85);
     scroll_thumb_hot: "scroll.thumb.hot", "The thumb or an arrow under the pointer" = grey(0xb0), grey(0x70);
     scroll_thumb_pressed: "scroll.thumb.pressed", "The thumb or an arrow pressed or dragged" = grey(0xc8), grey(0x5c);
-    scroll_edge: "scroll.edge", "The edge of a scroll bar's arrow buttons and thumb, where the style draws them as buttons (Luna)" = grey(0x95), grey(0x85);
-    scroll_glyph: "scroll.glyph", "The arrows on a scroll bar's buttons and the thumb's grip, where the style draws buttons (Luna)" = grey(0xff), grey(0x00);
     // ---- menu bar and menus ----
     menubar: "menubar", "The menu bar" = grey(0x20), grey(0xff);
     menubar_bottom: "menubar.bottom", "The menu bar's last row" = grey(0x20), grey(0xf2);
@@ -295,14 +290,8 @@ palette! {
     caption_text_inactive: "caption.text.inactive", "Its title and glyphs while the window isn't the active one, and a greyed button's" = grey(0x8a), grey(0x8a);
     caption_hot: "caption.hot", "A caption button under the pointer (a tint over the bar)" = rgba(0xff, 0xff, 0xff, 0x0f), rgba(0x00, 0x00, 0x00, 0x09);
     caption_pressed: "caption.pressed", "A caption button pressed (a tint over the bar)" = rgba(0xff, 0xff, 0xff, 0x0a), rgba(0x00, 0x00, 0x00, 0x06);
-    caption_button: "caption.button", "A caption button at rest, where the style shows one (a tint over the bar; transparent: none)" = Color32::TRANSPARENT, Color32::TRANSPARENT;
     caption_close: "caption.close", "Close under the pointer" = rgb(0xc4, 0x2b, 0x1c), rgb(0xc4, 0x2b, 0x1c);
     caption_close_text: "caption.close.text", "Close's glyph under the pointer" = grey(0xff), grey(0xff);
-    caption_inactive: "caption.inactive", "A title bar MDM draws, while its window isn't the active one (transparent: as when active)" = Color32::TRANSPARENT, Color32::TRANSPARENT;
-    caption_button_inactive: "caption.button.inactive", "A caption button at rest while the window isn't the active one, where the style shows one (transparent: the button's own, faded into the bar)" = Color32::TRANSPARENT, Color32::TRANSPARENT;
-    caption_close_inactive: "caption.close.inactive", "Close at rest while the window isn't the active one, where the style shows its face (transparent: its own, faded into the bar)" = Color32::TRANSPARENT, Color32::TRANSPARENT;
-    caption_glyph_inactive: "caption.glyph.inactive", "The caption buttons' symbols while the window isn't the active one, where the style shows a face (transparent: their own, faded)" = Color32::TRANSPARENT, Color32::TRANSPARENT;
-    caption_edge_inactive: "caption.edge.inactive", "The caption buttons' edge while the window isn't the active one, where the style draws one (transparent: as when active)" = Color32::TRANSPARENT, Color32::TRANSPARENT;
     // ---- MDM's green: the "go" actions (Start download, Add link) ----
     go: "go", "A go action's face (Start download, Add link): MDM's green" = rgb(0x57, 0xcc, 0x5a), rgb(0x57, 0xcc, 0x5a);
     go_edge: "go.edge", "A go action's bottom edge" = rgb(0x3e, 0x9e, 0x41), rgb(0x3e, 0x9e, 0x41);
@@ -353,7 +342,6 @@ macro_rules! metrics {
 
 metrics! {
     control_radius: "radius", "Corner radius of buttons, text boxes and drop-downs" = 3.0;
-    button_radius: "radius.button", "Corner radius of a glossy push button (Luna, Aero; Aqua's are round at the ends)" = 3.0;
     part_radius: "radius.part", "Corner radius of a tinted part (an arrow zone, a spin button)" = 2.0;
     check_radius: "radius.check", "Corner radius of a check box" = 2.0;
     flyout_radius: "radius.flyout", "Corner radius of a popup in a window (a calendar, a filter box)" = 6.0;
@@ -369,7 +357,6 @@ metrics! {
     font_title: "font.title", "A window's headline (Tahoma Bold): the browser extension's, the helpers'" = 16.0;
     font_code: "font.code", "A sign-in code to type at a service's page" = 22.0;
     font_ui: "font.ui", "Menus and the main window's text (Segoe UI)" = 12.0;
-    font_ui_bold: "font.ui.bold", "Bold headings in the main window, and the title bar's title in Luna" = 13.0;
     font_small: "font.small", "egui's small text" = 11.0;
     font_body: "font.body", "egui's body text: tooltips, multi-line boxes" = 12.0;
     font_heading: "font.heading", "egui's headings" = 16.0;
@@ -379,183 +366,6 @@ metrics! {
     tooltip_margin_x: "tooltip.margin-x", "A tooltip's left and right padding" = 9.0;
     tooltip_margin_top: "tooltip.margin-top", "A tooltip's top padding" = 6.0;
     tooltip_margin_bottom: "tooltip.margin-bottom", "A tooltip's bottom padding" = 7.0;
-}
-
-/// How the outline icons (toolbar, Options pages, helpers) are inked.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
-pub enum IconStyle {
-    /// Each icon's own two-colour gradient (the classic toolbar).
-    #[default]
-    Color,
-    /// The text colour.
-    Mono,
-    /// The accent.
-    Accent,
-}
-
-impl IconStyle {
-}
-
-/// How the shared painters draw each kind of control (#45): the classic look's are Windows 11's;
-/// the style themes pick their era's. Colours and sizes still come from the palette and metrics.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Controls {
-    /// A focused text box: an accent line along its bottom (Windows 11), or its whole border in
-    /// the accent (Windows 8, XP).
-    pub field_focus: FieldFocus,
-    /// A check box: Windows 11's (the accent filled, a light tick), or a box that keeps its
-    /// inside and takes a tick in the accent (Windows 8).
-    pub check: CheckLook,
-    /// A progress bar: Windows 11's thin line, or a bordered bar filled (Windows 8).
-    pub progress: ProgressLook,
-    /// A scroll bar: Windows 11's (thin until hovered, arrows then), or arrows always shown and a
-    /// square thumb the bar's width (Windows 8, the classic bars).
-    pub scroll: ScrollLook,
-    /// The title bar: the system's, or drawn by MDM in the theme's style (Windows only).
-    pub caption: CaptionLook,
-    /// The keyboard focus around a control: Windows' dotted rectangle, GNOME's rounded ring or
-    /// KDE's frame.
-    pub focus: FocusLook,
-    /// A push button: Windows 11's, or KDE's (the edge in the accent under the pointer, the face
-    /// tinted with it pressed).
-    pub button: ButtonLook,
-    /// Column headers: flat, or Windows XP's (a shaded bottom edge, inset dividers).
-    pub header: HeaderLook,
-    /// The menus' and the menu bar's font: the system's interface font (Segoe UI on Windows),
-    /// or Tahoma, as Windows XP's menus were.
-    pub ui_font: UiFont,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum FieldFocus {
-    Line,
-    Border,
-    /// GNOME: a 2-point ring inside the box, in the accent half seen through.
-    Ring,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CheckLook {
-    Fluent,
-    Square,
-    /// GNOME: a 2-point border at rest, the accent filled with a light tick when checked.
-    Adwaita,
-    /// KDE: the edge in the accent under the pointer; checked, the accent's edge, its inside
-    /// tinted with it, a tick in the text's colour.
-    Breeze,
-    /// Windows XP: a box shaded from its top, a glow inside under the pointer, a thick tick in
-    /// the checked colour; round radios with a shaded dot.
-    Luna,
-    /// Windows 7: a quiet box with a shaded square inside, its edge in the accent under the
-    /// pointer, the tick in the check mark's colour.
-    Aero,
-    /// Mac OS X: a glossy box with round corners, filled with the accent's gel when checked.
-    Aqua,
-}
-
-/// How a push button shows the pointer and a press.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ButtonLook {
-    /// Windows 11: its face lighter under the pointer, its bottom edge flattened pressed.
-    Fluent,
-    /// KDE: its edge in the accent under the pointer and pressed, its face tinted pressed.
-    Breeze,
-    /// Windows XP: a face shaded from white at its top, a dark edge, a glow inside under the
-    /// pointer (`button.glow`) and on the default button (its border's colour).
-    Luna,
-    /// Windows 7: a glossy face, its top half lighter than the bottom, the edge in the accent
-    /// under the pointer and pressed.
-    Aero,
-    /// Mac OS X: a gel face, round at the ends, the default button in the accent's gel.
-    Aqua,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ScrollLook {
-    Overlay,
-    Classic,
-    /// Windows XP: the arrows and the thumb on buttons of their own (`scroll.thumb`, edged in
-    /// `scroll.edge`), the arrows and the thumb's grip in `scroll.glyph`.
-    Luna,
-}
-
-/// How a list's or a table's column headers are drawn.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum HeaderLook {
-    /// One colour, a divider the header's height between columns.
-    Flat,
-    /// Windows XP: three rows along the bottom shading toward `header.sep` (the button glow's
-    /// orange under the pointer), dividers inset from both ends with a light line beside them.
-    Luna,
-}
-
-/// The font of the menus and the menu bar.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum UiFont {
-    /// The system's interface font (Segoe UI on Windows).
-    System,
-    /// Tahoma (Windows XP's menus), where Windows has it; the interface font elsewhere.
-    Tahoma,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ProgressLook {
-    Line,
-    Bar,
-    /// Windows XP: blocks in the bar's colour, shaded across, on a bordered track.
-    Blocks,
-    /// Windows 7 and Mac OS X: a glossy fill on a shaded, bordered track.
-    Gloss,
-}
-
-/// A drawn title bar's look: its buttons and where the title sits.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CaptionLook {
-    /// The system draws it (Windows' own frame, the window manager's elsewhere).
-    System,
-    /// Windows 8: a flat bar in the theme's caption colour, the title centred, flat buttons.
-    Metro,
-    /// GNOME's header bar: the title centred in bold, no icon, round buttons tinted at rest.
-    Adwaita,
-    /// KDE's title bar: the icon, the title centred, round buttons that fill with the title's
-    /// colour under the pointer (Close red), their glyph then the bar's.
-    Breeze,
-    /// Windows XP: a shaded bar, the title in bold with a shadow, square buttons with a light
-    /// edge and XP's own symbols (Close always red; while the window isn't the active one,
-    /// `caption.button.inactive` and the other inactive roles where the theme sets them).
-    Luna,
-    /// Windows 7: a glassy bar, the title on a soft glow, glossy buttons hung from the bar's
-    /// top (Close wider and red).
-    Aero,
-    /// Mac OS X: a shaded grey bar, the title centred, small round gel buttons whose glyphs
-    /// show under the pointer.
-    Aqua,
-}
-
-/// How the keyboard focus is drawn around a control.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum FocusLook {
-    /// Windows: a dotted rectangle, every other pixel, in the focus ink.
-    Dotted,
-    /// GNOME: a 2-point ring in the focus ink, its corners the controls' radius.
-    Ring,
-    /// KDE: a 1-point frame in the focus ink, its corners the controls' radius.
-    Frame,
-}
-
-impl Controls {
-    pub const CLASSIC: Self = Self {
-        field_focus: FieldFocus::Line,
-        check: CheckLook::Fluent,
-        progress: ProgressLook::Line,
-        scroll: ScrollLook::Overlay,
-        caption: CaptionLook::System,
-        focus: FocusLook::Dotted,
-        button: ButtonLook::Fluent,
-        header: HeaderLook::Flat,
-        ui_font: UiFont::System,
-    };
-
 }
 
 /// A whole theme: its two variants, its sizes and its icons.
@@ -568,11 +378,8 @@ pub struct Theme {
     pub light: Palette,
     pub dark: Palette,
     pub metrics: Metrics,
-    pub icons: IconStyle,
     /// The theme's icon set (`crate::themeicons`), by name; None: the classic icons.
     pub icon_set: Option<Cow<'static, str>>,
-    /// How each kind of control is drawn.
-    pub controls: Controls,
 }
 
 impl Theme {
@@ -589,9 +396,7 @@ pub static CLASSIC: Theme = Theme {
     light: Palette::classic(false),
     dark: Palette::classic(true),
     metrics: Metrics::CLASSIC,
-    icons: IconStyle::Color,
     icon_set: None,
-    controls: Controls::CLASSIC,
 };
 
 /// A colour as `#rrggbb`, or `#rrggbbaa` when it isn't opaque.

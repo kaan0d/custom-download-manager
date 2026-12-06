@@ -91,21 +91,13 @@ combining marks, multi-codepoint clusters and missing glyphs stay with egui, as 
 ### Themes
 
 Every colour and size a control is drawn with comes from the active theme (#45). A theme is a
-light and a dark palette, metrics, control styles and an icon style (`palette.rs`):
+light and a dark palette and metrics (`palette.rs`):
 
 - **Palette roles.** `palette.rs` declares each role with a stable key (`"button.hot"`,
   `"list.row"`, `"caption"`…), a description and the classic look's light and dark values,
   written out (the classic look isn't derived). The shared painters (`winui.rs`, `chrome.rs`,
   `list.rs`, `scrollbar.rs`) read them through `theme::colors()` and `theme::metrics()` and decide
   each control's states from them; no painting code holds a colour of its own.
-- **Derived palettes.** `derive.rs` makes a whole palette from a few seeds (background, surface,
-  text, accent…), mixing every other role in OKLab and keeping WCAG contrast (4.5:1 for text, 3:1
-  for edges); High contrast strengthens every edge on top. `native.rs` seeds the Native theme from
-  the system's accent and contrast (Windows' settings).
-- **Control styles.** `palette::Controls` names each control's shape (text boxes, check boxes,
-  buttons, progress bars, scroll bars, the focus mark, the title bar); the style themes (Metro,
-  Adwaita, Breeze, Luna, Aero, Aqua, Emerald) pick theirs, and on Windows MDM then draws the
-  title bar itself (the `caption.*` roles).
 - **Theme files.** `themefile.rs` reads TOML or JSON from the data folder's `themes` (one file,
   or `<id>/theme.toml` with icons beside it). A file names only what it changes; the rest comes
   from the theme it `inherits` (a built-in's id or another file, the classic look by default),

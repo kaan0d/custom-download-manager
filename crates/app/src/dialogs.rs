@@ -572,15 +572,6 @@ fn dialog_window<T>(
     // it is used as is from here on).
     let title = nth.title(title);
     let title = title.as_str();
-    // A style theme's title bar is ours (Windows, #45): drawn above the layout, which keeps its
-    // size; the frame (win32::thin_frame) gives the caption to the client.
-    let drawn = drawn_captions();
-    let caption_h = if drawn {
-        crate::winui::caption::CAPTION_H
-    } else {
-        0.0
-    };
-    let outer = [client[0], client[1] + caption_h];
     let vid = ViewportId::from_hash_of(id);
     // A new window: nothing kept about the last one applies to it (#440).
     if window_was_gone(ctx, key.with("window-pass")) {
@@ -593,12 +584,12 @@ fn dialog_window<T>(
         let start = key.with("start-size");
         ctx.data(|d| d.get_temp::<[f32; 2]>(start))
             .unwrap_or_else(|| {
-                let s = shown_size(ctx, outer);
+                let s = shown_size(ctx, client);
                 ctx.data_mut(|d| d.insert_temp(start, s));
                 s
             })
     } else {
-        shown_size(ctx, outer)
+        shown_size(ctx, client)
     };
     // Its size now (resized by the user), as the last pass drew it.
     let now_key = key.with("size-now");
@@ -615,12 +606,12 @@ fn dialog_window<T>(
         .with_inner_size(shown)
         // The thin frame trims the sizing borders and keeps the size fixed; one the user
         // resizes keeps them.
-        .with_resizable(drawn || sizable)
+        .with_resizable(sizable)
         .with_minimize_button(minimize)
         // One the user resizes can fill the screen too.
         .with_maximize_button(sizable);
     if let Some(least) = least {
-        builder = builder.with_min_inner_size([least[0], least[1] + caption_h]);
+        builder = builder.with_min_inner_size([least[0], least[1]]);
     }
     // Every dialog carries the app icon: without one Windows draws its generic placeholder.
     builder = crate::quiet(builder.with_icon(crate::app_icon()));
@@ -646,47 +637,21 @@ fn dialog_window<T>(
                 let (shown, client) = match least {
                     Some(least) => {
                         let has = ui.max_rect().size();
-                        let shown = [has.x.max(least[0]), has.y.max(least[1] + caption_h)];
+                        let shown = [has.x.max(least[0]), has.y.max(least[1])];
                         ui.ctx().data_mut(|d| d.insert_temp(now_key, shown));
-                        (shown, [shown[0], shown[1] - caption_h])
+                        (shown, shown)
                     }
                     None => (shown, client),
                 };
                 // The window's width, laid out from the right in a right-to-left interface (the
                 // title bar; the layout under it has its own, scrolled with it).
                 let _surface = winui::Surface::enter(origin.x, origin.x + shown[0]);
-                // Our title bar's ×: like the window manager's, the window is painted in its
-                // closing pass too (#207), then closes.
-                let mut caption_close = false;
-                if drawn {
-                    use crate::winui::caption::CaptionButton;
-                    let mut buttons = vec![(CaptionButton::Close, true)];
-                    // Maximize (Restore while maximized), as the main window's.
-                    if sizable {
-                        buttons.push((CaptionButton::Maximize, true));
-                    }
-                    if minimize {
-                        buttons.push((CaptionButton::Minimize, true));
-                    }
-                    let hwnd = ui.ctx().data(|d| d.get_temp::<isize>(key.with("hwnd")));
-                    match drawn_title(ui, origin, shown[0], title, &buttons, hwnd) {
-                        Some(CaptionButton::Close) => caption_close = true,
-                        Some(CaptionButton::Minimize) => crate::dialogs::minimize(ui.ctx(), hwnd),
-                        Some(CaptionButton::Maximize) => toggle_maximized(ui.ctx(), hwnd),
-                        _ => {}
-                    }
-                }
-                // The layout under the title bar, scrolled when the window is smaller.
-                let below = egui::Rect::from_min_max(
-                    origin + egui::vec2(0.0, caption_h),
-                    ui.max_rect().max,
-                );
-                let mut rest = ui.new_child(egui::UiBuilder::new().max_rect(below));
-                let out = scroll(&mut rest, key, client, |ui, o| {
+                // The layout, scrolled when the window is smaller.
+                let mut rest = ui.new_child(egui::UiBuilder::new().max_rect(ui.max_rect()));
+                scroll(&mut rest, key, client, |ui, o| {
                     let _surface = winui::Surface::enter(o.x, o.x + client[0]);
                     body(ui, o, client)
-                });
-                if caption_close { Outcome::Closed } else { out }
+                })
             })
             .inner;
         // A drop-down list opened from the keyboard, said to screen readers (#328).
@@ -700,26 +665,12 @@ fn dialog_window<T>(
     {
         let framed = key.with("framed");
         let scale = ctx.input_for(vid, |i| i.pixels_per_point);
-        // The size and whose title bar it is: either changing frames it again, as does a new
-        // scale (the interface size, #262; another monitor's). A window the user resizes: the
-        // size it opened with (`shown` stays that), framed again at the size it has now.
-        let want = [shown[0], shown[1] + if drawn { 1e6 } else { 0.0 }];
+        // The size changing frames it again, as does a new scale (the interface size, #262;
+        // another monitor's). A window the user resizes: the size it opened with (`shown` stays
+        // that), framed again at the size it has now.
+        let want = shown;
         if rescaled || ctx.data(|d| d.get_temp::<[f32; 2]>(framed)) != Some(want) {
-            let framed_h = if !drawn {
-                None
-            } else if sizable {
-                crate::win32::sizable_thin_frame(title, now, scale)
-            } else {
-                crate::win32::thin_frame(title, shown, scale, None)
-            };
-            if drawn {
-                if let Some(h) = framed_h {
-                    ctx.data_mut(|d| {
-                        d.insert_temp(framed, want);
-                        d.insert_temp(key.with("hwnd"), h);
-                    });
-                }
-            } else if crate::win32::dialog_frame(
+            if crate::win32::dialog_frame(
                 title,
                 now,
                 !crate::theme::dark_surface(),
@@ -815,12 +766,6 @@ fn owned_by_main(ctx: &egui::Context, key: egui::Id, main_in_front: impl FnOnce(
     answer
 }
 
-/// Whether the windows' title bars are ours: a style theme's on Windows (#45). Elsewhere the
-/// window manager draws them, which takes no style of ours (Wayland places its own buttons).
-pub fn drawn_captions() -> bool {
-    true && crate::theme::current().controls.caption != crate::palette::CaptionLook::System
-}
-
 /// A title bar we draw (where the window's frame is ours: win32::thin_frame), `width` points
 /// wide at `o`, with `buttons` from the window's end; the button pressed. Where its buttons and
 /// icon are goes to the window's hit test (win32::set_caption_hits), in client pixels, each
@@ -867,18 +812,6 @@ pub fn drawn_title(
         );
     }
     bar.pressed
-}
-
-/// Maximize the window (`hwnd` once its frame is applied), or restore it while it is: the
-/// system's command, as the frame's own Maximize sends it (#874).
-fn toggle_maximized(ctx: &egui::Context, hwnd: Option<isize>) {
-    if let Some(h) = hwnd {
-        crate::win32::toggle_maximized(h);
-        return;
-    }
-    let _ = hwnd;
-    let max = ctx.input(|i| i.viewport().maximized) == Some(true);
-    ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!max));
 }
 
 /// Whether the window manager asked this window to close (its title bar's ×, Alt+F4, a

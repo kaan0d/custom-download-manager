@@ -81,22 +81,16 @@ impl Icon {
         }
     }
 
-    /// The ink's two stops, top-left to bottom-right: enabled, its gradient, one colour or
-    /// the accent as the theme's icon style says; disabled, the theme's flat grey (as IDM).
+    /// The ink's two stops, top-left to bottom-right: enabled, its gradient; disabled, the
+    /// theme's flat grey (as IDM).
     fn stops(self, enabled: bool) -> (String, String) {
-        use crate::palette::{IconStyle, to_hex};
+        use crate::palette::to_hex;
         let c = crate::theme::colors();
         if !enabled {
             return (to_hex(c.icon_disabled), to_hex(c.icon_disabled_end));
         }
-        match crate::theme::current().icons {
-            IconStyle::Color => {
-                let (a, b) = self.gradient();
-                (a.to_owned(), b.to_owned())
-            }
-            IconStyle::Mono => (to_hex(c.text), to_hex(c.text)),
-            IconStyle::Accent => (to_hex(c.accent), to_hex(c.accent)),
-        }
+        let (a, b) = self.gradient();
+        (a.to_owned(), b.to_owned())
     }
 
     /// The SVG for this icon, inked from `a` to `b`.
@@ -133,22 +127,19 @@ impl Icon {
     /// Made once per icon and ink (a theme's change makes new ones): drawing it again each frame
     /// allocates nothing.
     pub fn source(self, enabled: bool) -> ImageSource<'static> {
-        use crate::palette::IconStyle;
         use std::cell::RefCell;
         use std::collections::HashMap;
-        type Key = (Icon, bool, IconStyle, [u8; 4], [u8; 4]);
+        type Key = (Icon, bool, [u8; 4], [u8; 4]);
         thread_local! {
             static MADE: RefCell<HashMap<Key, ImageSource<'static>>> = RefCell::default();
         }
         let c = crate::theme::colors();
-        let style = crate::theme::current().icons;
-        let (x, y) = match (enabled, style) {
-            (false, _) => (c.icon_disabled, c.icon_disabled_end),
-            (true, IconStyle::Color) => (egui::Color32::TRANSPARENT, egui::Color32::TRANSPARENT),
-            (true, IconStyle::Mono) => (c.text, c.text),
-            (true, IconStyle::Accent) => (c.accent, c.accent),
+        let (x, y) = if enabled {
+            (egui::Color32::TRANSPARENT, egui::Color32::TRANSPARENT)
+        } else {
+            (c.icon_disabled, c.icon_disabled_end)
         };
-        let key = (self, enabled, style, x.to_array(), y.to_array());
+        let key = (self, enabled, x.to_array(), y.to_array());
         MADE.with(|made| {
             made.borrow_mut()
                 .entry(key)

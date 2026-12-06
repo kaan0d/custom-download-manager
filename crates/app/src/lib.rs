@@ -5,7 +5,6 @@ mod browsericons;
 mod chrome;
 mod clipboard;
 mod clock;
-mod derive;
 mod corner;
 mod countries;
 mod crash;

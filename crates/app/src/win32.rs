@@ -1323,22 +1323,6 @@ pub fn thin_frame(
     thin_frame_on(find_own_window(title)? as isize, client, scale, hide_item)
 }
 
-/// [`thin_frame`] for a dialog the user resizes (Link grabber, #714): the resizable main window's
-/// frame ([`Drawn::Sizable`]: the system's sizing frame round a client that draws its own title
-/// bar), the client made `client` points at `scale`. Call while the window is still hidden, and
-/// again when the scale changes; not when the user resized it. Returns the window, once applied.
-pub fn sizable_thin_frame(title: &str, client: [f32; 2], scale: f32) -> Option<isize> {
-    let hwnd = find_own_window(title)?;
-    // SAFETY: our own window, on its thread.
-    unsafe {
-        caption_less(hwnd, Drawn::Sizable);
-        let style = drawn_style(GetWindowLongPtrW(hwnd, GWL_STYLE) as u32, Drawn::Sizable);
-        let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
-        size_to_client(hwnd, style, ex, client_px(client, scale));
-    }
-    Some(hwnd as isize)
-}
-
 /// Reapply a frame to the bound window, even when another download has the same title.
 pub fn thin_frame_on(
     window: isize,
@@ -1709,23 +1693,6 @@ pub fn minimize(hwnd: isize) {
     use windows_sys::Win32::UI::WindowsAndMessaging::{PostMessageW, SC_MINIMIZE, WM_SYSCOMMAND};
     // SAFETY: a message posted to our own window, a system command it handles.
     unsafe { PostMessageW(hwnd as HWND, WM_SYSCOMMAND, SC_MINIMIZE as WPARAM, 0) };
-}
-
-/// Maximize our window `hwnd`, or restore it when it is maximized, as its title bar's own
-/// Maximize does (see [`minimize`]).
-pub fn toggle_maximized(hwnd: isize) {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{
-        IsZoomed, PostMessageW, SC_MAXIMIZE, SC_RESTORE, WM_SYSCOMMAND,
-    };
-    // SAFETY: a query about our own window, and a system command posted to it.
-    unsafe {
-        let cmd = if IsZoomed(hwnd as HWND) != 0 {
-            SC_RESTORE
-        } else {
-            SC_MAXIMIZE
-        };
-        PostMessageW(hwnd as HWND, WM_SYSCOMMAND, cmd as WPARAM, 0);
-    }
 }
 
 thread_local! {
