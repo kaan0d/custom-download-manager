@@ -1,35 +1,34 @@
-/* The toolbar button's popup (#1496): MDM's own look, Windows 11's controls in light and dark,
-   one blue (#0078D4), read-only things flat grey. 400 px wide by default; it reflows from the
-   360 px or so Firefox's overflow panel gives it up to the 800 px a browser allows (container
+/* The toolbar button's popup (#1496): The app's own look: warm anthracite and paper, one sodium amber. 400 px wide by default;
+   it reflows from 360 px up to the 800 px a browser allows (container
    queries on .shell), right to left, at any zoom. */
 :root {
   --popup-w: 400px;
   --popup-h: 548px;
-  --bg: #f9f9f9;
-  --surface: #ffffff;
+  --bg: #f0ece4;
+  --surface: #faf8f3;
   --hover: rgba(0, 0, 0, 0.042);
   /* A row under the pointer, opaque (the quick buttons fade the text under them into it). */
-  --row-hover: #f0f0f0;
+  --row-hover: #e8e3d9;
   --press: rgba(0, 0, 0, 0.068);
-  --field: #ffffff;
-  --text: #1b1b1b;
-  --text-2: #5d5d5d;
-  --text-3: #8a8a8a;
-  --line: #e5e5e5;
+  --field: #faf8f3;
+  --text: #201d19;
+  --text-2: #5c564e;
+  --text-3: #79736a;
+  --line: #cec8bd;
   --control: #d4d4d4;
   --control-under: #a8a8a8;
-  --accent: #0078d4;
-  --accent-hover: #1a86d9;
-  --accent-press: #2b8fdc;
-  --accent-ink: #005fb8;
+  --accent: #b05a00;
+  --accent-hover: #964a00;
+  --accent-press: #7d3e00;
+  --accent-ink: #964a00;
   --on-accent: #ffffff;
-  --accent-soft: rgba(0, 120, 212, 0.1);
+  --accent-soft: rgba(176, 90, 0, 0.1);
   --ok: #0f7b0f;
   --bad: #c42b1c;
   --bad-soft: rgba(196, 43, 28, 0.08);
   --warn: #9d5d00;
   --track: #e1e1e1;
-  --focus: #1b1b1b;
+  --focus: #201d19;
   --shadow: 0 8px 16px rgba(0, 0, 0, 0.14), 0 0 2px rgba(0, 0, 0, 0.12);
   --r: 4px;
   --r-lg: 8px;
@@ -37,20 +36,24 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #202020;
-    --surface: #2b2b2b;
+    --bg: #110f0d;
+    --surface: #191714;
     --hover: rgba(255, 255, 255, 0.06);
-    --row-hover: #2d2d2d;
+    --row-hover: #24211e;
     --press: rgba(255, 255, 255, 0.04);
-    --field: #2d2d2d;
-    --text: #ffffff;
-    --text-2: #c8c8c8;
-    --text-3: #9d9d9d;
-    --line: #3a3a3a;
+    --field: #24211e;
+    --text: #f2eee6;
+    --text-2: #afaaa3;
+    --text-3: #8d8880;
+    --line: #302d2a;
     --control: #454545;
     --control-under: #8a8a8a;
-    --accent-ink: #60cdff;
-    --accent-soft: rgba(96, 205, 255, 0.12);
+    --accent: #fea83b;
+    --accent-hover: #ffba60;
+    --accent-press: #e8962c;
+    --accent-ink: #fea83b;
+    --on-accent: #110f0d;
+    --accent-soft: rgba(254, 168, 59, 0.14);
     --ok: #6ccb5f;
     --bad: #ff99a4;
     --bad-soft: rgba(255, 153, 164, 0.1);

@@ -1289,27 +1289,27 @@
   })) root.style.setProperty(k, v, "important");
   const shadow = root.attachShadow({ mode: "closed" });
   // It sits on the video like the player's own controls: dark frosted glass that reads over any
-  // frame (bright ones too), MDM's one blue for the action, and its own colour for each thing that
+  // frame (bright ones too), the app's one amber for the action, and its own colour for each thing that
   // stops it (green done, amber the user's step, red MDM's problem, grey can't by design). Start
   // and end, never left and right: a right-to-left language mirrors it whole.
   const CSS = `
 :host { all: initial; }
 * { box-sizing: border-box; }
 .pill, .menu, .tip, .guide {
-  --go: #57cc5a; --go-hi: #47b94a; --go-ink: #08200b; --stamp: #1b7a26; --accent: #1b7a26;
-  --ok: #1b7a26; --warn: #8a5300; --err: #c42b1c; --warn-dot: #F7B500;
-  --bg: #fcfcfb; --bg2: #eef1f5; --bd: #c4ccd8; --tx: #111318; --tx2: #5f6676; --hov: rgba(87, 204, 90, .16);
+  --go: #fea83b; --go-hi: #e8962c; --go-ink: #110f0d; --stamp: #8f4a00; --accent: #8f4a00;
+  --ok: #8f4a00; --warn: #8a5300; --err: #c42b1c; --warn-dot: #F7B500;
+  --bg: #fcfcfb; --bg2: #eef1f5; --bd: #c4ccd8; --tx: #111318; --tx2: #5f6676; --hov: rgba(254, 168, 59, .18);
   /* The outer edge: 3:1 or more against the light page it sits on (white 3.9, #e8e8e8 3.2). */
   --edge: #78818f;
   --sh: 0 1px 2px rgba(17, 19, 24, .18), 0 6px 14px rgba(17, 19, 24, .18);
   --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, "Noto Sans", sans-serif;
 }
-/* A dark page (or a dark system, when the page doesn't say: wearScheme): MDM's navy board; the
-   green stays. Its edge 3:1 or more against a dark page (black 5.2, #2b2b2b 3.5). */
+/* A dark page (or a dark system, when the page doesn't say: wearScheme): anthracite board; the
+   amber stays. Its edge 3:1 or more against a dark page (black 5.2, #2b2b2b 3.5). */
 .pill.dark, .menu.dark, .tip.dark {
-  --accent: #7fe07f; --ok: #7fe07f; --warn: #ffd36b; --err: #ff99a4;
-  --bg: #0c1a33; --bg2: #081226; --bd: #2a3d63; --tx: #f2f5fb; --tx2: #b7c3da; --hov: rgba(87, 204, 90, .18);
-  --edge: #6b7fa8;
+  --accent: #fea83b; --ok: #fea83b; --warn: #ffd36b; --err: #ff99a4;
+  --bg: #191714; --bg2: #110f0d; --bd: #302d2a; --tx: #f2eee6; --tx2: #afaaa3; --hov: rgba(254, 168, 59, .18);
+  --edge: #7d776f;
   --sh: 0 2px 4px rgba(0, 0, 0, .45), 0 8px 16px rgba(0, 0, 0, .45);
 }
 [dir="rtl"] { --font: "Segoe UI", "Segoe UI Variable Text", system-ui, -apple-system, Roboto, "Noto Sans Arabic", "Noto Sans", sans-serif; }
