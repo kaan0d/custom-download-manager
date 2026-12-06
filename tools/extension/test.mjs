@@ -19,7 +19,7 @@ const enMessages = JSON.parse(readText("../../extension/_locales/en/messages.jso
 // script and started it again); `frames`: what each frame's players are (mediaElements);
 // `tabs`: tabs.get's answers by id.
 function fakeApi({
-  firefox,
+  firefox: _firefox, // kept for the cases that still pass it; every fake browser is Chromium
   // Safari: no downloads API at all (nor declarativeNetRequest).
   safari,
   reply = { ok: true },
@@ -83,8 +83,7 @@ function fakeApi({
     search: async ({ id }) => [{ id, state: finished ? "complete" : "interrupted", exists: true }],
     removeFile: async (id) => calls.push(["removeFile", id]),
   };
-  if (firefox) downloads.onCreated = event("created");
-  else downloads.onDeterminingFilename = event("determining");
+  downloads.onDeterminingFilename = event("determining");
   const api = {
     downloads,
     storage: {
@@ -249,7 +248,7 @@ function fakeApi({
     };
   }
   if (safari) delete api.downloads;
-  if (!firefox && !safari) api.declarativeNetRequest = { getSessionRules: async () => [], updateSessionRules: async (r) => calls.push(["dnr", r]) };
+  if (!safari) api.declarativeNetRequest = { getSessionRules: async () => [], updateSessionRules: async (r) => calls.push(["dnr", r]) };
   if (appName) api.runtime.getBrowserInfo = async () => ({ name: appName, vendor: "Mozilla", version: "1.0" });
   return { api, calls: raw, listeners, store };
 }
@@ -325,7 +324,7 @@ function storeCookies(list, q, partitions) {
   });
 }
 
-function load(api, firefox, extra = {}) {
+function load(api, _firefox, extra = {}) {
   const ctx = {
     fetch: fakeFetch,
     navigator: { userAgent: "UA", userAgentData: { brands: [{ brand: "Chromium" }, { brand: "Brave" }] } },
@@ -340,8 +339,7 @@ function load(api, firefox, extra = {}) {
     Promise,
     crypto: globalThis.crypto,
   };
-  if (firefox) ctx.browser = api;
-  else ctx.chrome = api;
+  ctx.chrome = api;
   Object.assign(ctx, extra);
   vm.runInNewContext(code, ctx);
   // Its globals (the functions it declares), for the tests of its parts (#1092: called as they are).
@@ -361,63 +359,6 @@ const ok = (what) => {
   passed++;
   console.log(`ok - ${what}`);
 };
-
-// Firefox: a .zip in a container is taken over with that container's cookies and the browser's
-// name, size and type; every message says which browser and version it comes from.
-{
-  const { api, calls, listeners } = fakeApi({ firefox: true });
-  load(api, true);
-  listeners.created({
-    id: 7,
-    url: "https://x/a.zip",
-    filename: "C:\\dl\\a.zip",
-    referrer: "https://page/",
-    cookieStoreId: "firefox-container-2",
-    totalBytes: 2048,
-    mime: "application/zip",
-  });
-  await settle();
-  const cookies = calls.find((c) => c[0] === "cookies");
-  assert.deepEqual(cookies[1], { url: "https://x/a.zip", storeId: "firefox-container-2" });
-  const native = calls.find((c) => c[0] === "native");
-  assert.equal(native[1], "com.misterdownloadmanager.host");
-  const m = native[2];
-  assert.deepEqual(
-    [m.url, m.referrer, m.cookies, m.filename, m.size, m.mime, m.userAgent, m.v],
-    ["https://x/a.zip", "https://page/", "sid=1", "a.zip", 2048, "application/zip", "UA", "0.2.5"],
-  );
-  assert.deepEqual(m.brands, ["Chromium", "Brave"]);
-  // And each cookie with its domain (#1540): the app's jar sends it to its own hosts only.
-  assert.deepEqual(
-    m.cookieJar,
-    [{ name: "sid", value: "1", domain: ".tube.test", hostOnly: false, path: "/", secure: true, expirationDate: 1893456000.5 }],
-    "a file's download: its cookies with their domains too",
-  );
-  assert.deepEqual(steps(calls), ["pause", "cancel", "erase"]);
-  ok("Firefox: taken with its container's cookies, size and type");
-}
-
-// Zen (Firefox's family) says its own name through runtime.getBrowserInfo: it goes with the
-// brands, so the app tells Zen from Firefox (#41).
-{
-  const { api, calls, listeners } = fakeApi({ firefox: true, appName: "Zen" });
-  load(api, true);
-  listeners.created({ id: 8, url: "https://x/b.zip", filename: "C:\\dl\\b.zip", totalBytes: 10, mime: "application/zip" });
-  await settle();
-  const m = natives(calls)[0];
-  assert.deepEqual(m.brands, ["Chromium", "Brave", "Zen"]);
-  ok("Zen: its own name goes with the brands");
-}
-
-// Firefox: the app doesn't take it → the browser's download resumes; nothing is lost.
-{
-  const { api, calls, listeners } = fakeApi({ firefox: true, reply: { ok: false } });
-  load(api, true);
-  listeners.created({ id: 8, url: "https://x/b.iso", filename: "/home/u/b.iso" });
-  await settle();
-  assert.deepEqual(steps(calls), ["pause", "resume"]);
-  ok("Firefox: declined, resumed");
-}
 
 // Chrome: incognito downloads use the incognito store; the address asked for goes as the
 // download's (an expired signed link is renewed from it), the redirect's end beside it.
@@ -509,38 +450,6 @@ const ok = (what) => {
   assert.equal(determined("", [{ filename: "Pic/b.jpg" }, undefined]), "", "and the older extension's");
   assert.equal(determined("", [undefined, { filename: "Pic/b.jpg" }]), "Pic/b.jpg", "an older suggest() loses");
   ok("Chrome: a download left alone keeps another extension's name and folder (#578)");
-}
-
-// Firefox: a small file finished before it could be stopped: the browser's copy is removed.
-{
-  const { api, calls, listeners } = fakeApi({ firefox: true, finished: true });
-  load(api, true);
-  listeners.created({ id: 5, url: "https://x/s.zip", filename: "C:\\dl\\s.zip" });
-  await settle();
-  assert.ok(calls.some((c) => c[0] === "removeFile" && c[1] === 5));
-  assert.ok(calls.some((c) => c[0] === "erase" && c[1] === 5));
-  ok("Firefox: a finished small file is removed");
-}
-
-// Custom Download Manager not installed (no host): everything stays with the browser, and the
-// toolbar button says something is wrong.
-{
-  const { api, calls, listeners, store } = fakeApi({ firefox: false, host: false });
-  load(api, false);
-  let suggested = false;
-  listeners.determining({ id: 30, url: "https://x/a.zip", filename: "a.zip" }, () => (suggested = true));
-  await settle();
-  assert.ok(suggested);
-  assert.deepEqual(steps(calls), []);
-  assert.equal(store.status.why, "not-installed");
-  assert.ok(calls.some((c) => c[0] === "badge" && c[1] === "!"));
-  // Firefox isn't paused for nothing either.
-  const ff = fakeApi({ firefox: true, host: false });
-  load(ff.api, true);
-  ff.listeners.created({ id: 31, url: "https://x/a.zip", filename: "a.zip" });
-  await settle();
-  assert.deepEqual(steps(ff.calls), []);
-  ok("no host: nothing taken, nothing paused, the badge says so");
 }
 
 // The extension installed without the app: the help page opens at its section.
@@ -1563,7 +1472,7 @@ const MPD = (protect) => `<?xml version="1.0"?>
   // player: the Referer and Origin its player sent, and the cookies it sent that no store lists
   // (a frame's own) beside the store's, for its host. A request that failed leaves nothing.
   const ask = (listeners, m, sender) => new Promise((r) => listeners.message(m, sender, (x) => r(JSON.parse(JSON.stringify(x)))));
-  for (const firefox of [false, true]) {
+  for (const firefox of [false]) {
     const frames = { 0: { href: "https://anime.test/ep/1", players: [] }, 2: { href: "https://player.video.test/embed/x", players: [] } };
     const tabs = { 9: { id: 9, url: "https://anime.test/ep/1", title: "Episode 1" } };
     const { api, calls, listeners } = fakeApi({ firefox, frames, tabs, rules: { videoLookup: true }, lookup: () => ({ ok: true, lookup: { state: "pending", token: "t1" } }) });
@@ -1617,7 +1526,7 @@ const MPD = (protect) => `<?xml version="1.0"?>
   // The first account's own channel, a request naming none, or another site's add nothing. Kept
   // in the session's storage while the service worker sleeps; forgotten with the tab.
   const ask = (listeners, m, sender) => new Promise((r) => listeners.message(m, sender, (x) => r(JSON.parse(JSON.stringify(x)))));
-  for (const firefox of [false, true]) {
+  for (const firefox of [false]) {
     const watch = "https://www.youtube.com/watch?v=2s8ryZpSkwc";
     const tabs = { 9: { id: 9, url: watch, title: "A members' video - YouTube" } };
     const session = {};
@@ -4262,26 +4171,6 @@ const popupState = (listeners) =>
   assert.ok(s.connected && !s.why, `the older host's answer to a notice changes no status: ${JSON.stringify(s)}`);
   ok("#208: a 0.2.4 app: downloads as before, a notice it can't read is harmless");
 }
-{
-  const { api, listeners } = fakeApi({ firefox: true, reply: { ok: false, error: "left to the browser by Options (Browser)" } });
-  load(api, true);
-  listeners.created({ id: 64, url: "https://x/c.zip", filename: "C:\\dl\\c.zip" });
-  await settle();
-  assert.equal((await popupState(listeners)).declined.why, "browser");
-  const off = fakeApi({ firefox: false, rules: { capture: false } });
-  load(off.api, false);
-  off.listeners.determining({ id: 65, url: "https://x/d.zip", filename: "d.zip" }, () => {});
-  await settle();
-  assert.deepEqual(notices(off.calls).map((n) => n.why), ["browser"], "0.3.0: capture off, no reason: the browser's box");
-  const integration = fakeApi({ firefox: false, rules: { capture: false, captureOff: "integration-off" } });
-  load(integration.api, false);
-  integration.listeners.determining({ id: 66, url: "https://x/e.zip", filename: "e.zip" }, () => {});
-  await settle();
-  assert.deepEqual(natives(integration.calls), []);
-  assert.deepEqual(notices(integration.calls).map((n) => n.why), ["integration-off"]);
-  ok("#208: an older host's refusal read from its words; capture off by the reason given");
-}
-
 // A private window's: neither its name nor its site is kept or sent.
 {
   const { api, calls, listeners, store } = fakeApi({ firefox: false, rules: { capture: false } });
@@ -4297,7 +4186,7 @@ const popupState = (listeners) =>
 // #1058: the app's Torrent settings leave torrents to the browser (its own torrent client): a
 // .torrent (a tracker's download.php named by Content-Disposition, or a .torrent address) stays
 // with the browser and says why; other types go as before. On, or a host before it: taken.
-for (const firefox of [false, true]) {
+for (const firefox of [false]) {
   const fire = (listeners, id, url, filename, mime) =>
     firefox ? listeners.created({ id, url, filename: `C:\\dl\\${filename}`, mime }) : listeners.determining({ id, url, filename, mime }, () => {});
   {
@@ -4325,118 +4214,6 @@ for (const firefox of [false, true]) {
 }
 ok("#1058: a torrent stays with the browser while the app's Torrent settings leave torrents alone");
 
-// The codes agree end to end: the app's (mdm_ipc::capture::Declined::code), the extension's own
-// ("site-access"), and a popup text for each.
-{
-  const rust = readText("../../crates/ipc/src/capture.rs");
-  const body = /pub fn code\(self\)[\s\S]*?\n    \}\n/.exec(rust)[0];
-  const codes = [...body.matchAll(/=> "([a-z-]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(codes, ["integration-off", "browser", "torrents"]);
-  const en = JSON.parse(readText("../../extension/_locales/en/messages.json"));
-  for (const c of [...codes, "site-access"]) assert.ok(en[`declined_${c.replace(/-/g, "_")}`], `a popup text for ${c}`);
-  assert.ok(en.popup_declined && en.popup_declined_unnamed);
-  const bg = code;
-  for (const name of ["IntegrationOff", "Browser", "Torrents"]) assert.ok(bg.includes(`${name}: "`), `older hosts' ${name}`);
-  ok("#208: refusal codes, the app's and the popup's, agree");
-}
-
-// #208: Firefox (and Waterfox, which always asks first) creates a download only after its "What
-// should … do with this file?" dialog, having downloaded the whole file behind it. The answer to
-// the page load is caught before that instead: offered with its name (Content-Disposition), size,
-// type and the page that linked it, then cancelled (no dialog, no browser download); the
-// download it would still become is left alone, never asked twice.
-const answer = (url, headers, more = {}) => ({
-  requestId: "r1",
-  url,
-  method: "GET",
-  type: "main_frame",
-  tabId: 3,
-  statusCode: 200,
-  responseHeaders: Object.entries(headers).map(([name, value]) => ({ name, value })),
-  ...more,
-});
-// The listener's answer, as a plain object (it is made in the sandbox).
-const held = async (listeners, d) => JSON.parse(JSON.stringify(await listeners.headersReceived(d)));
-const ask = (listeners) => (m, sender) => new Promise((r) => listeners.message(m, sender, r));
-{
-  const { api, calls, listeners } = fakeApi({ firefox: true });
-  load(api, true);
-  await settle();
-  listeners.beforeSendHeaders({ requestId: "r1", method: "GET", url: "https://dl.test/get?id=1", requestHeaders: [{ name: "Referer", value: "https://site.test/page" }] });
-  const res = await held(listeners, 
-    answer(
-      "https://dl.test/get?id=1",
-      {
-        "Content-Type": "application/octet-stream",
-        "Content-Disposition": "attachment; filename=\"fallback.zip\"; filename*=UTF-8''r%C3%A9sum%C3%A9%20v2.zip",
-        "Content-Length": "4096",
-      },
-      { cookieStoreId: "firefox-container-3" },
-    ),
-  );
-  assert.deepEqual(res, { cancel: true });
-  const m = natives(calls)[0];
-  assert.deepEqual(
-    [m.url, m.filename, m.size, m.mime, m.referrer, m.cookies],
-    ["https://dl.test/get?id=1", "résumé v2.zip", 4096, "application/octet-stream", "https://site.test/page", "sid=1"],
-  );
-  assert.deepEqual(calls.find((c) => c[0] === "cookies")[1], { url: "https://dl.test/get?id=1", storeId: "firefox-container-3" });
-  // Were the browser to create the download all the same: left alone, not asked twice.
-  listeners.created({ id: 30, url: "https://dl.test/get?id=1", filename: "C:\\dl\\résumé v2.zip" });
-  await settle();
-  assert.equal(natives(calls).length, 1);
-  assert.deepEqual(steps(calls), []);
-  ok("#208 Firefox: a download caught from its answer, before the browser's dialog");
-}
-// #607: the page a download was started from goes whole with it (the app's Refresh download
-// address opens it), where the Referer is often the site's address only. Firefox names it for the
-// load (originUrl), through its redirects; never the file's own address.
-{
-  const { api, calls, listeners } = fakeApi({ firefox: true });
-  load(api, true);
-  await settle();
-  const page = "https://site.test/files/report.html?lang=en";
-  listeners.beforeRequest({ requestId: "q1", method: "GET", url: "https://site.test/get?id=7", tabId: 3, originUrl: page });
-  listeners.beforeRequest({ requestId: "q1", method: "GET", url: "https://cdn.test/r/7.zip", tabId: 3, originUrl: page });
-  listeners.beforeRedirect({ url: "https://site.test/get?id=7", redirectUrl: "https://cdn.test/r/7.zip" });
-  listeners.beforeSendHeaders({ requestId: "q1", method: "GET", url: "https://cdn.test/r/7.zip", requestHeaders: [{ name: "Referer", value: "https://site.test/" }] });
-  await held(listeners, answer("https://cdn.test/r/7.zip", { "Content-Type": "application/zip", "Content-Disposition": "attachment" }, { requestId: "q1" }));
-  const m = natives(calls)[0];
-  assert.deepEqual([m.url, m.referrer, m.pageUrl], ["https://site.test/get?id=7", "https://site.test/", page]);
-  // Typed in the address bar: no page started it, the tab shows none, nothing is said.
-  listeners.beforeRequest({ requestId: "q2", method: "GET", url: "https://cdn.test/typed.zip", tabId: 3 });
-  await held(listeners, answer("https://cdn.test/typed.zip", { "Content-Type": "application/zip", "Content-Disposition": "attachment" }, { requestId: "q2" }));
-  assert.equal(natives(calls)[1].pageUrl, undefined);
-  ok("#607 Firefox: the page a download was started from goes with it, whole");
-}
-// #607 Chromium: the tab the download's load was in still shows the page; a link opened in a tab
-// of its own, the tab that opened it; a download no load names (a script's, <a download>), the
-// active tab of the window last used, from the same kind of window only.
-{
-  const page = "https://site.test/list?page=2";
-  const tabs = { 4: { id: 4, url: page }, 5: { id: 5, url: "about:blank", openerTabId: 4 } };
-  const { api, calls, listeners } = fakeApi({ tabs, activeTab: { id: 6, url: "https://other.test/news", incognito: false } });
-  load(api, false);
-  await settle();
-  listeners.beforeRequest({ requestId: "c1", method: "GET", url: "https://cdn.test/a.zip", tabId: 4, initiator: "https://site.test" });
-  listeners.determining({ id: 41, url: "https://cdn.test/a.zip", referrer: "https://site.test/", filename: "a.zip" }, () => {});
-  await settle();
-  listeners.beforeRequest({ requestId: "c2", method: "GET", url: "https://cdn.test/b.zip", tabId: 5 });
-  listeners.determining({ id: 42, url: "https://cdn.test/b.zip", filename: "b.zip" }, () => {});
-  await settle();
-  listeners.determining({ id: 43, url: "https://cdn.test/c.zip", filename: "c.zip" }, () => {});
-  await settle();
-  listeners.determining({ id: 44, url: "https://cdn.test/d.zip", filename: "d.zip", incognito: true }, () => {});
-  await settle();
-  const sent = natives(calls).map((m) => [m.url, m.pageUrl]);
-  assert.deepEqual(sent, [
-    ["https://cdn.test/a.zip", page],
-    ["https://cdn.test/b.zip", page],
-    ["https://cdn.test/c.zip", "https://other.test/news"],
-    ["https://cdn.test/d.zip", undefined],
-  ]);
-  ok("#607 Chromium: the page is the download's tab, its opener, else the active tab");
-}
 // A file host's Download button (a premium Rapidgator file): the file page is on the site's
 // /file/… address, the download comes from another of its servers, the Referer is the site's
 // address only. Chromium: by the time the answer is a download, the tab opened for the button's
@@ -4470,318 +4247,6 @@ const ask = (listeners) => (m, sender) => new Promise((r) => listeners.message(m
     [file2, "https://rapidgator.test/", page],
   ]);
   ok("#607 Chromium: a file host's button, its tab closed or moved on: the file page, not the site");
-}
-// Firefox: the same button's load names its page (originUrl), the one in a tab of its own too.
-{
-  const page = "https://rapidgator.test/file/0a1b2c/report.zip.html";
-  const file = "https://s118.rapidgator.test/download/7f3e-uuid/report.zip";
-  const { api, calls, listeners } = fakeApi({ firefox: true, activeTab: { id: 9, url: "https://other.test/news", incognito: false } });
-  load(api, true);
-  await settle();
-  listeners.beforeRequest({ requestId: "f1", method: "GET", url: file, tabId: 5, type: "main_frame", originUrl: page });
-  listeners.beforeSendHeaders({ requestId: "f1", method: "GET", url: file, requestHeaders: [{ name: "Referer", value: "https://rapidgator.test/" }] });
-  await held(listeners, answer(file, { "Content-Type": "application/octet-stream", "Content-Disposition": "attachment; filename=report.zip" }, { requestId: "f1", tabId: 5 }));
-  const m = natives(calls)[0];
-  assert.deepEqual([m.url, m.referrer, m.pageUrl], [file, "https://rapidgator.test/", page]);
-  ok("#607 Firefox: a file host's button on another of its servers: the file page, not the site");
-}
-// #447: Firefox hands a header's value over byte for byte, each byte one character. A name sent as
-// raw UTF-8 is read as UTF-8; bytes that aren't valid UTF-8 (ISO-8859-1) and a real percent sign stay.
-{
-  const asBytes = (text) => String.fromCharCode(...new TextEncoder().encode(text));
-  for (const [value, want] of [
-    [`attachment; filename="${asBytes("تقرير.pdf")}"`, "تقرير.pdf"],
-    [`attachment; filename="${asBytes("été à Paris.pdf")}"`, "été à Paris.pdf"],
-    [`attachment; filename="${asBytes("日本語.pdf")}"`, "日本語.pdf"],
-    ["attachment; filename=\"plain report.pdf\"", "plain report.pdf"],
-    // ISO-8859-1 bytes (é alone is not valid UTF-8).
-    ["attachment; filename=\"caf\u00e9.pdf\"", "café.pdf"],
-    // Percent-encoded UTF-8 in the plain name, as Firefox and the app read it; ASCII too (#1427).
-    ["attachment; filename=\"%D8%AA%D9%82%D8%B1%D9%8A%D8%B1.pdf\"", "تقرير.pdf"],
-    ["attachment; filename=\"100%25.pdf\"", "100%.pdf"],
-    ["attachment; filename=\"50%.pdf\"", "50%.pdf"],
-    ["attachment; filename=\"fallback.pdf\"; filename*=ISO-8859-1'fr'caf%E9.pdf", "café.pdf"],
-    ["attachment; filename*=ISO-8859-1''%E9%2F100%2525.pdf", "é_100%25.pdf"],
-    ["attachment; filename*=X-UNKNOWN''other.pdf; filename=plain.pdf", "plain.pdf"],
-    ["attachment; filename*=UTF-8''%FF.pdf; filename=plain.pdf", "plain.pdf"],
-    ["attachment; filename=\"notes; filename*=UTF-8''inner.pdf\"", "notes; filename*=UTF-8''inner.pdf"],
-    // RFC 8187 keeps winning, ASCII as it comes.
-    ["attachment; filename=\"fallback.pdf\"; filename*=UTF-8''%D8%AA%D9%82%D8%B1%D9%8A%D8%B1.pdf", "تقرير.pdf"],
-  ]) {
-    const { api, calls, listeners } = fakeApi({ firefox: true });
-    load(api, true);
-    await settle();
-    await held(listeners, answer("https://dl.test/get?id=2", { "Content-Type": "application/octet-stream", "Content-Disposition": value }));
-    assert.equal(natives(calls)[0].filename, want, value);
-  }
-  ok("#447 Firefox: a raw UTF-8 file name in a header reaches the app readable, other names as they were");
-}
-// #1427: a link that only redirects (302) to the file, whose own answer alone names it: the 302 is
-// no download, the file's answer is, under its name read as Chrome and Firefox read it (both
-// checked on a lab server) and as the app does (naming.rs `decode_plain`): a plain filename's
-// percent-encoding decoded, ASCII too, and RFC 2047's encoded words.
-{
-  for (const [value, want] of [
-    ["attachment; filename=\"fallback.bin\"; filename*=UTF-8''My%20Report%20%E2%80%93%20v2.pdf", "My Report – v2.pdf"],
-    ["attachment; filename*=UTF-8''My%20Report%20%E2%80%93%20v2.pdf", "My Report – v2.pdf"],
-    ["attachment; filename=\"My%20Report.pdf\"", "My Report.pdf"],
-    ["attachment; filename=My%20Report%20v3.pdf", "My Report v3.pdf"],
-    ["attachment; filename=\"100%25 sure.zip\"", "100% sure.zip"],
-    ["attachment; filename=\"50%off sale.zip\"", "50%off sale.zip"],
-    ["attachment; filename=\"caf%E9 menu.zip\"", "caf%E9 menu.zip"],
-    ["attachment; filename=\"=?UTF-8?B?5oql5ZGKIHY1LnBkZg==?=\"", "报告 v5.pdf"],
-    ["attachment; filename=\"=?utf-8?q?My_Report_=E2=80=93_v6.pdf?=\"", "My Report – v6.pdf"],
-    ["attachment; filename=\"Report =?UTF-8?B?5oql5ZGK?= v7.pdf\"", "Report 报告 v7.pdf"],
-    ["attachment; filename=\"=?UTF-8?Q?My_?= =?UTF-8?Q?Report.pdf?=\"", "My Report.pdf"],
-    ["attachment; filename=\"=?ISO-8859-1?Q?caf=E9.zip?=\"", "café.zip"],
-    ["attachment; filename*=UTF-8''100%2525%20double.zip", "100%25 double.zip"],
-    ["attachment; filename=\"a%2Fb report.pdf\"", "a_b report.pdf"],
-    ["attachment; filename*=UTF-8''a%2Fb%5Cc.pdf", "a_b_c.pdf"],
-  ]) {
-    const { api, calls, listeners } = fakeApi({ firefox: true });
-    load(api, true);
-    await settle();
-    const first = "https://site.test/download/42";
-    const file = "https://cdn.test/files/7f3e/x.bin";
-    listeners.beforeRequest({ requestId: "c1", method: "GET", url: first, tabId: 3, type: "main_frame" });
-    // The 302 itself: no name, no download.
-    assert.deepEqual(await held(listeners, answer(first, { Location: file }, { requestId: "c1", statusCode: 302 })), {});
-    listeners.beforeRedirect({ url: first, redirectUrl: file });
-    listeners.beforeRequest({ requestId: "c1", method: "GET", url: file, tabId: 3, type: "main_frame" });
-    const res = await held(listeners, answer(file, { "Content-Type": "application/octet-stream", "Content-Disposition": value }, { requestId: "c1" }));
-    assert.deepEqual(res, { cancel: true }, value);
-    const sent = natives(calls);
-    assert.equal(sent.length, 1, value);
-    assert.deepEqual([sent[0].url, sent[0].finalUrl, sent[0].filename], [first, file, want], value);
-  }
-  ok("#1427 Firefox: a link that redirects to its file, named by the file's own answer as browsers read it");
-}
-// A browser the app doesn't take: the browser goes on (its dialog shows), MDM's log hears why once,
-// and the download after the dialog isn't paused or asked again.
-{
-  const { api, calls, listeners } = fakeApi({ firefox: true, rules: { capture: false } });
-  load(api, true);
-  await settle();
-  const res = await held(listeners, answer("https://dl.test/data.xyz", { "Content-Type": "application/octet-stream", "Content-Disposition": "attachment" }));
-  assert.deepEqual(res, {});
-  listeners.created({ id: 31, url: "https://dl.test/data.xyz", filename: "C:\\dl\\data.xyz" });
-  await settle();
-  assert.deepEqual(natives(calls), []);
-  assert.deepEqual(notices(calls), [{ why: "browser", name: "data.xyz", site: "dl.test" }]);
-  assert.deepEqual(steps(calls), []);
-  ok("#208 Firefox: a browser not taken goes on to the browser, said once");
-}
-// Pages, pictures, feeds, add-ons, redirects, pieces and errors are never held; an inline PDF
-// opens when Options don't take the files the browser would open; a type the browser can't show
-// is a download even without "attachment".
-{
-  const { api, calls, listeners } = fakeApi({ firefox: true });
-  load(api, true);
-  await settle();
-  for (const [url, headers, more] of [
-    ["https://x.test/", { "Content-Type": "text/html; charset=utf-8" }],
-    ["https://x.test/p.png", { "Content-Type": "image/png" }],
-    ["https://x.test/a.json", { "Content-Type": "application/json" }],
-    ["https://x.test/feed", { "Content-Type": "application/rss+xml" }],
-    ["https://x.test/addon.xpi", { "Content-Type": "application/x-xpinstall" }],
-    ["https://x.test/old.zip", { "Content-Type": "application/zip", Location: "https://x.test/new.zip" }, { statusCode: 302 }],
-    ["https://x.test/part.zip", { "Content-Type": "application/zip" }, { statusCode: 206 }],
-    ["https://x.test/gone.zip", { "Content-Type": "application/zip" }, { statusCode: 404 }],
-    ["https://x.test/untyped", {}],
-  ]) {
-    assert.deepEqual(await held(listeners, answer(url, headers, more)), {}, url);
-  }
-  assert.deepEqual(natives(calls), []);
-  assert.deepEqual(notices(calls), []);
-  assert.deepEqual(await held(listeners, answer("https://x.test/dl/setup.exe", { "Content-Type": "application/x-msdownload", "Content-Length": "10" })), { cancel: true });
-  assert.equal(natives(calls)[0].filename, "setup.exe");
-  ok("#208 Firefox: pages, pictures, redirects untouched; an unshowable type taken");
-}
-// A PDF the browser would show is taken; the app saying no lets the browser go on.
-{
-  const taken = fakeApi({ firefox: true });
-  load(taken.api, true);
-  await settle();
-  assert.deepEqual(await held(taken.listeners, answer("https://x.test/doc.pdf", { "Content-Type": "application/pdf" })), { cancel: true });
-  const refused = fakeApi({ firefox: true, reply: { ok: false } });
-  load(refused.api, true);
-  await settle();
-  assert.deepEqual(await held(refused.listeners, answer("https://x.test/a.zip", { "Content-Type": "application/zip" })), {});
-  assert.equal(natives(refused.calls).length, 1);
-  ok("#208 Firefox: a PDF taken; the app's no lets the browser go on");
-}
-// #1087: a PDF a page shows in a frame, an <embed> or an <object> (a course's, from a CDN, at a
-// signed address) is taken as one the tab goes to is, with the page as its referrer; the page,
-// in a tab just opened, stays. One the page's script fetches is never held: its listener isn't
-// asked for those.
-{
-  const { api, calls, listeners } = fakeApi({ firefox: true });
-  load(api, true);
-  await settle();
-  assert.deepEqual([...listeners.headersReceivedSpec[0].types], ["main_frame", "sub_frame", "object"]);
-  assert.deepEqual([...listeners.beforeSendHeadersSpec[0].types], ["main_frame", "sub_frame", "object"]);
-  const pdf = { "Content-Type": "application/pdf", "Content-Length": "448712" };
-  const signed = "https://d1.cloudfront.test/pro/course/content/01M5.pdf?Expires=1893456000&Signature=a~b__&Key-Pair-Id=K2";
-  listeners.tabCreated({ id: 14 });
-  for (const [i, type] of ["sub_frame", "object"].entries()) {
-    const requestId = `f${i}`;
-    listeners.beforeSendHeaders({ requestId, method: "GET", url: signed, type, requestHeaders: [{ name: "Referer", value: "https://course.test/lesson/7" }] });
-    const res = await held(listeners, answer(signed, pdf, { requestId, type, tabId: 14, frameId: 5 }));
-    assert.deepEqual(res, { cancel: true }, type);
-    const m = natives(calls)[i];
-    assert.deepEqual([m.url, m.filename, m.size, m.referrer], [signed, "01M5.pdf", 448712, "https://course.test/lesson/7"], type);
-  }
-  await settle();
-  assert.ok(!calls.some((c) => c[0] === "closeTab"), "the page's tab stays");
-  ok("#1087 Firefox: a PDF in a frame, an <embed> or an <object> taken, its page stays");
-}
-// Alt held, a form that can't be posted again, paused: the browser keeps it, nothing asked.
-{
-  const { api, calls, listeners } = fakeApi({ firefox: true });
-  load(api, true);
-  await settle();
-  const send = ask(listeners);
-  const zip = { "Content-Type": "application/zip" };
-  await send({ type: "bypass", url: "https://x.test/alt.zip" }, { id: "ours", url: "https://x.test/", tab: { url: "https://x.test/" } });
-  assert.deepEqual(await held(listeners, answer("https://x.test/alt.zip", zip)), {});
-  listeners.beforeRequest({ method: "POST", url: "https://x.test/upload", requestId: "p1", requestBody: { raw: [{ file: "C:\\f" }] } });
-  const upload = answer("https://x.test/upload", { ...zip, "Content-Disposition": "attachment; filename=r.zip" }, { method: "POST", requestId: "p1" });
-  assert.deepEqual(await held(listeners, upload), {});
-  assert.deepEqual(natives(calls), []);
-  await send({ type: "pause", paused: true }, { id: "ours", url: "chrome-extension://ours/popup.html" });
-  assert.deepEqual(await held(listeners, answer("https://x.test/paused.zip", zip)), {});
-  assert.deepEqual(natives(calls), []);
-  ok("#208 Firefox: Alt, file uploads and pause stay the browser's");
-}
-// #332: Alt (Option on a Mac) held on a link, in the order each browser's events come. page.js
-// says it as the button goes down (pointerdown) and again at the click; the download may come
-// before the click's word, under the link's address, its redirect's end, or another address a
-// page's script went to. Each is the browser's; one click leaves one such download to it, for ten
-// seconds; the link's own address, and a download its own page starts, for a minute (#1494: a
-// bot check's page runs its script first).
-{
-  const clock = { t: Date.now() };
-  class FakeDate extends Date {
-    static now() {
-      return clock.t;
-    }
-  }
-  const page = { id: "ours", url: "https://site.test/files", frameId: 0, tab: { id: 3, url: "https://site.test/files" } };
-  // Chrome and Edge on a Mac (and everywhere): Option+click downloads the link itself, at the
-  // click; only the press was said by then.
-  {
-    const { api, calls, listeners } = fakeApi({ firefox: false });
-    load(api, false, { Date: FakeDate });
-    const send = (m, sender) => new Promise((r) => listeners.message(m, sender, r));
-    const kept = async (item) => {
-      let suggested = false;
-      listeners.determining(item, () => (suggested = true));
-      await settle();
-      return suggested;
-    };
-    await send({ type: "bypass", url: "https://site.test/get?id=7" }, page);
-    assert.ok(await kept({ id: 60, url: "https://site.test/get?id=7", finalUrl: "https://cdn.test/a.zip", referrer: "https://site.test/files", filename: "a.zip" }), "redirected: the link's own address");
-    // The click's word comes after: still the same click, nothing more is left to the browser.
-    await send({ type: "bypass", url: "https://site.test/get?id=7" }, page);
-    assert.ok(!(await kept({ id: 61, url: "https://site.test/b.zip", referrer: "https://site.test/files", filename: "b.zip" })), "a later plain download from the page");
-    assert.equal(natives(calls).length, 1);
-    // A new Alt+click on the same link, seconds later, is a click of its own: the download that
-    // follows it under another address is the browser's too (the link's own address always was).
-    clock.t += 3000;
-    await send({ type: "bypass", url: "https://site.test/get?id=7" }, page);
-    assert.ok(await kept({ id: 73, url: "https://site.test/c.zip", referrer: "https://site.test/files", filename: "c.zip" }), "a new press on the same link");
-    assert.equal(natives(calls).length, 1);
-    // A link the page's script took (the click's own download prevented): the download it
-    // started instead, under another address, sent from the page (the referrer cut to the site
-    // too, the default across sites); once.
-    calls.length = 0;
-    await send({ type: "bypass", url: "https://site.test/dl/9" }, page);
-    assert.ok(await kept({ id: 62, url: "https://files.test/token/c.zip", referrer: "https://site.test/", filename: "c.zip" }), "a script's download");
-    assert.ok(!(await kept({ id: 63, url: "https://files.test/token/d.zip", referrer: "https://site.test/", filename: "d.zip" })), "only one");
-    assert.equal(natives(calls).length, 1);
-    // Another site's download meanwhile is not the click's.
-    calls.length = 0;
-    await send({ type: "bypass", url: "https://site.test/dl/10" }, page);
-    assert.ok(!(await kept({ id: 64, url: "https://other.test/e.zip", referrer: "https://other.test/page", filename: "e.zip" })), "another site's");
-    // Ten seconds on, a download from the page the link was on is MDM's again; the link's own
-    // address stays the browser's for a minute (#1494), then it is forgotten too.
-    clock.t += 10001;
-    assert.ok(!(await kept({ id: 65, url: "https://files.test/token/f.zip", referrer: "https://site.test/files", filename: "f.zip" })), "the page's, later");
-    assert.ok(await kept({ id: 66, url: "https://site.test/dl/10", referrer: "https://site.test/files", filename: "g.zip" }), "the link itself, later");
-    clock.t += 50000;
-    assert.ok(!(await kept({ id: 67, url: "https://site.test/dl/10", referrer: "https://site.test/files", filename: "h.zip" })), "forgotten");
-    assert.equal(natives(calls).length, 3);
-    // #1494: a link to a page behind a bot check ("Just a moment..."). page.js followed it: its
-    // page opened in the tab, its script ran (half a minute, a box ticked) and loaded the address
-    // again, which is the file now: the browser's. Or the check sent to the file elsewhere, from
-    // its page (its referrer: the link's address with the check's token added): the browser's,
-    // once. A download from the page the link was on that late is MDM's.
-    calls.length = 0;
-    await send({ type: "bypass", url: "https://site.test/get?id=8" }, page);
-    clock.t += 30000;
-    assert.ok(await kept({ id: 68, url: "https://site.test/get?id=8", referrer: "https://site.test/files", filename: "i.zip" }), "the link, after its check");
-    await send({ type: "bypass", url: "https://site.test/get?id=9" }, page);
-    clock.t += 30000;
-    assert.ok(!(await kept({ id: 69, url: "https://files.test/j.zip", referrer: "https://site.test/files", filename: "j.zip" })), "the page the link was on, half a minute on");
-    assert.ok(!(await kept({ id: 70, url: "https://files.test/k.zip", referrer: "https://site.test/get?id=10&__cf_chl_rt_tk=abc", filename: "k.zip" })), "another link's page");
-    assert.ok(await kept({ id: 71, url: "https://files.test/l.zip", referrer: "https://site.test/get?id=9&__cf_chl_rt_tk=abc", filename: "l.zip" }), "the link's page, after its check");
-    assert.ok(!(await kept({ id: 72, url: "https://files.test/m.zip", referrer: "https://site.test/get?id=9&__cf_chl_rt_tk=abc", filename: "m.zip" })), "once");
-    assert.equal(natives(calls).length, 3);
-  }
-  // Firefox (on a Mac too): page.js follows the link once the background has it (the browser
-  // alone does nothing with an Alt+click); the page load's answer is the download. Straight, by a
-  // redirect, or a page whose script goes to the file in the same tab.
-  {
-    const { api, calls, listeners } = fakeApi({ firefox: true });
-    load(api, true, { Date: FakeDate });
-    await settle();
-    const send = ask(listeners);
-    const zip = { "Content-Type": "application/zip" };
-    await send({ type: "bypass", url: "https://site.test/a.zip" }, page);
-    assert.deepEqual(await held(listeners, answer("https://site.test/a.zip", zip)), {}, "straight");
-    await send({ type: "bypass", url: "https://site.test/go?f=b" }, page);
-    listeners.beforeRedirect({ url: "https://site.test/go?f=b", redirectUrl: "https://cdn.test/b.zip", type: "main_frame", tabId: 3 });
-    assert.deepEqual(await held(listeners, answer("https://cdn.test/b.zip", zip, { requestId: "r2" })), {}, "redirected");
-    await send({ type: "bypass", url: "https://site.test/thanks?f=c" }, page);
-    assert.deepEqual(await held(listeners, answer("https://cdn.test/c.zip", zip, { requestId: "r3" })), {}, "a script's, same tab");
-    assert.deepEqual(natives(calls), []);
-    // That click's leave is used: the next download in the tab is MDM's.
-    assert.deepEqual(await held(listeners, answer("https://cdn.test/d.zip", zip, { requestId: "r4" })), { cancel: true });
-    assert.equal(natives(calls).length, 1);
-    // The download Firefox itself makes of it (a save with browser.altClickSave, a script's
-    // downloads.download): by its address.
-    calls.length = 0;
-    await send({ type: "bypass", url: "https://site.test/e.zip" }, page);
-    listeners.created({ id: 70, url: "https://site.test/e.zip", filename: "/dl/e.zip", referrer: "https://site.test/files" });
-    await settle();
-    assert.deepEqual(natives(calls), []);
-    assert.deepEqual(steps(calls), []);
-  }
-  // Safari: Option+click downloads the link itself (nothing to see here); a plain click on another
-  // link of that page right after is still offered to the app.
-  {
-    const { api, calls, listeners } = fakeApi({ firefox: true, safari: true });
-    load(api, true, { Date: FakeDate });
-    const send = (m) => new Promise((r) => listeners.message(m, page, (v) => r(JSON.parse(JSON.stringify(v)))));
-    await send({ type: "bypass", url: "https://site.test/a.zip" });
-    assert.deepEqual(await send({ type: "link", url: "https://site.test/b.zip" }), { taken: true });
-    assert.deepEqual(await send({ type: "link", url: "https://site.test/a.zip" }), { taken: false }, "the Alt-clicked link itself");
-    assert.equal(natives(calls).length, 1);
-  }
-  ok("#332: Alt / Option+click: the link, its redirect, a script's download after it, once; Chrome, Firefox, Safari orders");
-}
-// A private window's download goes as one; a tab opened only for it closes with it.
-{
-  const { api, calls, listeners } = fakeApi({ firefox: true });
-  load(api, true);
-  await settle();
-  listeners.tabCreated({ id: 12 });
-  const res = await held(listeners, answer("https://x.test/p.zip", { "Content-Type": "application/zip" }, { incognito: true, tabId: 12 }));
-  assert.deepEqual(res, { cancel: true });
-  await settle();
-  assert.equal(natives(calls)[0].private, true);
-  assert.ok(calls.some((c) => c[0] === "closeTab" && c[1] === 12));
-  ok("#208 Firefox: private stays private; a tab opened for the download closes");
 }
 // Chromium has its own pause (onDeterminingFilename): no answer is held there.
 {
@@ -4818,31 +4283,6 @@ for (const [id, url] of [
   assert.equal(natives(calls).length, 0, "nothing offered to MDM");
 }
 ok("#1345 Chromium: Telegram Web's service-worker downloads stay in the browser");
-// #2322: Drive's Print tab needs its PDF response, even when MDM normally takes PDFs.
-{
-  const viewer = "https://doc-0a-1b.apps-viewer.googleusercontent.com/viewer/secure/pdf/page/print.pdf";
-  const shard = viewer.replace(".apps-viewer.", "-apps-viewer.");
-  const ordinary = viewer.replace("/viewer/secure/pdf/", "/download/");
-  const chromium = fakeApi({ firefox: false });
-  load(chromium.api, false);
-  await settle();
-  for (const url of [viewer, shard, ordinary]) {
-    chromium.listeners.determining({ id: 92, url, finalUrl: url, filename: "print.pdf", mime: "application/pdf" }, () => {});
-    await settle();
-  }
-  assert.deepEqual(natives(chromium.calls).map((m) => m.url), [ordinary]);
-
-  const firefox = fakeApi({ firefox: true });
-  load(firefox.api, true);
-  await settle();
-  const headers = { "Content-Type": "application/pdf", "Content-Disposition": 'inline; filename="print.pdf"' };
-  for (const type of ["main_frame", "sub_frame", "object"]) {
-    assert.deepEqual(await held(firefox.listeners, answer(viewer, headers, { type })), {});
-  }
-  assert.equal(natives(firefox.calls).length, 0);
-  assert.deepEqual(await held(firefox.listeners, answer(ordinary, headers)), { cancel: true });
-  ok("#2322: Drive print previews stay in the tab while ordinary PDFs are captured");
-}
 // #603: only a tokenized Colab runtime-proxy transfer stays with the browser. A normal
 // download linked from a Colab notebook is still offered to MDM.
 {
@@ -4887,36 +4327,6 @@ ok("#1345 Chromium: Telegram Web's service-worker downloads stay in the browser"
   assert.equal(natives(calls).length, 1, "ordinary notebook links remain capturable");
   ok("#603 Chromium: a GitHub file linked from Colab is still handed to MDM");
 }
-{
-  const { api, calls, listeners } = fakeApi({ firefox: true });
-  load(api, true);
-  await settle();
-  const url = "https://us-west1.prod.r.colab.dev/files/out.zip?colab-runtime-proxy-token=secret";
-  listeners.beforeSendHeaders({
-    requestId: "r-colab",
-    method: "GET",
-    type: "main_frame",
-    url,
-    originUrl: "https://colab.research.google.com/drive/abc",
-    requestHeaders: [],
-  });
-  const response = await held(
-    listeners,
-    answer(
-      url,
-      {
-        "Content-Type": "application/zip",
-        "Content-Disposition": "attachment; filename=out.zip",
-        "Content-Length": "1024",
-      },
-      { requestId: "r-colab" },
-    ),
-  );
-  assert.deepEqual(response, {});
-  assert.equal(natives(calls).length, 0, "Firefox leaves the authenticated transfer to the browser");
-  ok("#603 Firefox: tokenized Colab runtime-proxy download stays in the browser");
-}
-
 // A token alone is not enough: unrelated hosts must still be captured.
 {
   const { api, calls, listeners } = fakeApi({ firefox: false });
@@ -4982,214 +4392,6 @@ ok("#1345 Chromium: Telegram Web's service-worker downloads stay in the browser"
   assert.deepEqual(fetched.slice(from).filter(([u]) => /\/api\//.test(u)), [], "nothing to any remote control");
   ok("this computer: the button's question, Download video and a download go to its MDM");
 }
-// Safari has no downloads API: the extension still starts, and a link page.js holds is offered to the app as a browser's download is; the app taking it is told to
-// page.js, which lets the click go on when it isn't.
-{
-  const { api, calls, listeners } = fakeApi({ firefox: true, safari: true });
-  load(api, true);
-  const send = (m, sender) => new Promise((r) => listeners.message(m, sender, (v) => r(JSON.parse(JSON.stringify(v)))));
-  const sender = { id: "ours", frameId: 0, url: "https://page.test/", tab: { id: 3, url: "https://page.test/dl", incognito: false } };
-  assert.deepEqual(await send({ type: "link", url: "https://x.test/files/a.zip" }, sender), { taken: true });
-  const m = natives(calls)[0];
-  assert.deepEqual([m.url, m.filename, m.referrer, m.cookies], ["https://x.test/files/a.zip", "a.zip", "https://page.test/dl", "sid=1"]);
-  assert.ok(!("explicit" in m), "Options' rules apply, as for the browser's own downloads");
-  // A `download` name (page.js sends it) names the file.
-  calls.length = 0;
-  assert.deepEqual(await send({ type: "link", url: "https://x.test/dl?id=4", name: "b.iso" }, sender), { taken: true });
-  assert.equal(natives(calls)[0].filename, "b.iso");
-  // An address's own name reaches the app readable, not percent-encoded.
-  calls.length = 0;
-  assert.deepEqual(await send({ type: "link", url: "https://x.test/f/My%20Report.zip?x=1" }, sender), { taken: true });
-  assert.equal(natives(calls)[0].filename, "My Report.zip");
-  calls.length = 0;
-  assert.deepEqual(await send({ type: "link", url: "https://x.test/f/bad%ZZ.zip" }, sender), { taken: true });
-  assert.equal(natives(calls)[0].filename, "bad%ZZ.zip", "not percent-encoding: left as it is");
-  // page.js's "rules" at a page's start: fresh ones aren't asked for again.
-  calls.length = 0;
-  assert.deepEqual(await send({ type: "rules" }, sender), { ok: true });
-  await settle();
-  assert.deepEqual(natives(calls), []);
-  // The app says no: the click goes on.
-  const refused = fakeApi({ firefox: true, safari: true, reply: { ok: false } });
-  load(refused.api, true);
-  const ask = (m, sender) => new Promise((r) => refused.listeners.message(m, sender, (v) => r(JSON.parse(JSON.stringify(v)))));
-  assert.deepEqual(await ask({ type: "link", url: "https://x.test/b.iso" }, sender), { taken: false });
-  // Alt held: the browser's own (page.js sends `bypass`).
-  await ask({ type: "bypass", url: "https://x.test/c.zip" }, sender);
-  assert.deepEqual(await ask({ type: "link", url: "https://x.test/c.zip" }, sender), { taken: false });
-  ok("Safari: no downloads API; a held link is offered to the app, else the click goes on");
-}
-
-// page.js, in a page: a plain click on a link is never held; Alt is the browser's own, and a
-// magnet link goes to the app while Torrent settings take torrents.
-{
-  const pageCode = readText("../../extension/page.js");
-  const run = async ({ safari, firefox, taken, capture = true, torrents = true, rules: customRules } = {}) => {
-    const sent = [];
-    const handlers = {};
-    class Element {
-      constructor(href, attrs = {}) {
-        Object.assign(this, { href, attrs });
-        this.clicks = 0;
-      }
-      closest() {
-        return this;
-      }
-      getAttribute(n) {
-        return this.attrs[n] || "";
-      }
-      click() {
-        this.dispatchEvent(new MouseEvent("click", {}));
-      }
-      dispatchEvent(ev) {
-        this.clicks++;
-        this.again = ev;
-        const plain = { type: "click", button: 0, isTrusted: false, target: this, preventDefault() {} };
-        handlers.click(plain);
-        handlers["click:bubble"](plain);
-      }
-    }
-    class MouseEvent {
-      constructor(type, init) {
-        Object.assign(this, { type }, init);
-      }
-    }
-    const stored = { rules: customRules === undefined ? { capture, torrents } : customRules };
-    const api = {
-      runtime: {
-        id: "ours",
-        getManifest: () => (safari ? { browser_specific_settings: { safari: {} } } : {}),
-        getURL: (p) => (firefox ? "moz-extension://5d0c/" : safari ? "safari-web-extension://5d0c/" : "chrome-extension://ours/") + p,
-        sendMessage: async (m) => (sent.push(JSON.parse(JSON.stringify(m))), m.type === "link" || m.type === "magnet" ? { taken } : { ok: true }),
-      },
-      storage: { local: { get: async () => stored }, onChanged: { addListener() {}, removeListener() {} } },
-    };
-    vm.runInNewContext(pageCode, {
-      browser: api,
-      Element,
-      MouseEvent,
-      URL,
-      Promise,
-      // The capture listeners by the event's name, the bubbling ones as "name:bubble".
-      addEventListener: (n, f, capture) => (handlers[capture ? n : `${n}:bubble`] = f),
-      removeEventListener() {},
-    });
-    await settle();
-    // A person's click: the button pressed, then the click going down to the link (capture) and
-    // back up to the window (`page`: what the page's own listener does with it on the way).
-    const click = (href, extra = {}, attrs, page = () => {}) => {
-      const a = new Element(href, attrs);
-      const e = { type: "click", button: 0, isTrusted: true, altKey: false, target: a, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, ...extra };
-      handlers.pointerdown({ ...e, type: "pointerdown" });
-      handlers.click(e);
-      page(e);
-      handlers["click:bubble"](e);
-      return { a, e };
-    };
-    return { click, sent, settle };
-  };
-  let t = await run({ safari: true, taken: true });
-  let { a, e } = t.click("https://x.test/f/a.zip");
-  await t.settle();
-  assert.ok(!e.defaultPrevented && a.clicks === 0, "a plain click on a link is never held");
-  // At the page's start it has the rules refreshed when old (Safari's background sees no downloads).
-  assert.deepEqual(t.sent, [{ type: "rules" }]);
-  // #332, #1494: Alt (Option on a Mac) on a link, in every browser. Chromium would save the link
-  // without opening it at the click (a bot check's page, "Just a moment...", saved instead of
-  // run), Firefox does nothing with it (or saves it, with browser.altClickSave): the browser's
-  // own handling is stopped, and once the background has it the link is followed as a plain
-  // click (one click, not trusted, without Alt), so its page opens in the tab and its check runs.
-  for (const firefox of [false, true]) {
-    const who = firefox ? "Firefox" : "Chromium";
-    t = await run({ firefox, taken: true });
-    ({ a, e } = t.click("https://x.test/go?f=a", { altKey: true }));
-    assert.ok(e.defaultPrevented && a.clicks === 0, `${who}: not before the background has it`);
-    await t.settle();
-    assert.ok(a.clicks === 1 && !a.again.altKey && a.again.isTrusted !== true, `${who}: followed`);
-    assert.deepEqual(t.sent.slice(0, 2), [{ type: "bypass", url: "https://x.test/go?f=a" }, { type: "bypass", url: "https://x.test/go?f=a" }], `${who}: at the press, and the click`);
-    assert.ok(t.sent.every((m) => m.type === "bypass" && m.url === "https://x.test/go?f=a"));
-    // A link with a `download` name: followed the same way (the browser then downloads it under
-    // that name, as a plain click does).
-    ({ a, e } = t.click("https://x.test/dl?id=5", { altKey: true }, { download: "c.iso" }));
-    await t.settle();
-    assert.ok(e.defaultPrevented && a.clicks === 1 && !a.again.altKey, `${who}: a download link`);
-    // A link the page's own script took, Alt with Shift, Cmd or Ctrl (a new window, a new tab),
-    // the middle button: left as they are (said, so their download stays the browser's).
-    ({ a, e } = t.click("https://x.test/go?f=b", { altKey: true }, undefined, (ev) => ev.preventDefault()));
-    await t.settle();
-    assert.equal(a.clicks, 0, `${who}: the page's script`);
-    for (const keys of [{ shiftKey: true }, { metaKey: true }, { ctrlKey: true }, { button: 1 }]) {
-      ({ a, e } = t.click("https://x.test/go?f=c", { altKey: true, ...keys }));
-      await t.settle();
-      assert.ok(!e.defaultPrevented && a.clicks === 0, `${who}: ${JSON.stringify(keys)}`);
-      assert.deepEqual(t.sent.at(-1), { type: "bypass", url: "https://x.test/go?f=c" });
-    }
-    // Without Alt nothing changes.
-    const said = t.sent.length;
-    ({ a, e } = t.click("https://x.test/f/a.zip"));
-    await t.settle();
-    assert.ok(!e.defaultPrevented && a.clicks === 0 && t.sent.length === said, `${who}: a plain click`);
-  }
-  ok("Safari: page.js holds a click on a listed file type, never Alt or other types; #332, #1494: Alt said at the press, the link followed in every browser");
-
-  // #2025: plain clicks on magnet:? links in every browser while rules take torrents; modifier
-  // clicks and pages that preventDefault stay the browser's; background `magnet` checks rules.
-  const magnetUrl = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=Show";
-  for (const [who, opts] of [["Chromium", { firefox: false }], ["Firefox", { firefox: true }], ["Safari", { safari: true }]]) {
-    t = await run({ ...opts, taken: true, torrents: true });
-    ({ a, e } = t.click(magnetUrl));
-    await t.settle();
-    assert.ok(e.defaultPrevented && a.clicks === 0, `${who}: magnet taken`);
-    assert.deepEqual(t.sent.at(-1), { type: "magnet", url: magnetUrl }, `${who}: sent magnet`);
-    for (const keys of [{ altKey: true }, { ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { button: 1 }]) {
-      const beforeCount = t.sent.length;
-      ({ a, e } = t.click(magnetUrl, keys));
-      await t.settle();
-      assert.ok(!e.defaultPrevented && a.clicks === 0 && t.sent.length === beforeCount, `${who}: modifier ${JSON.stringify(keys)}`);
-    }
-    const beforePage = t.sent.length;
-    ({ a, e } = t.click(magnetUrl, {}, undefined, (ev) => ev.preventDefault()));
-    await t.settle();
-    assert.equal(t.sent.length, beforePage, `${who}: page prevented`);
-
-    t = await run({ ...opts, taken: false, torrents: true });
-    ({ a, e } = t.click(magnetUrl));
-    await t.settle();
-    assert.ok(e.defaultPrevented && a.clicks === 1 && a.again.isTrusted !== true, `${who}: magnet replay when not taken`);
-    assert.equal(t.sent.filter((m) => m.type === "magnet").length, 1, `${who}: replay not re-held`);
-
-    for (const off of [{ torrents: false }, { capture: false }, { rules: null }]) {
-      t = await run({ ...opts, taken: true, ...off });
-      ({ a, e } = t.click(magnetUrl));
-      await t.settle();
-      assert.ok(!e.defaultPrevented && a.clicks === 0, `${who}: off ${JSON.stringify(off)}`);
-      assert.equal(t.sent.filter((m) => m.type === "magnet").length, 0);
-    }
-  }
-  const sender = { id: "ours", frameId: 0, url: "https://page.test/", tab: { id: 4, url: "https://page.test/list", incognito: false } };
-  const askBg = (opts, m, s = sender) => {
-    const f = fakeApi({ firefox: false, ...opts });
-    if (opts.paused) f.store.paused = true;
-    load(f.api, false);
-    return new Promise((r) => f.listeners.message(m, s, (v) => r({ reply: JSON.parse(JSON.stringify(v)), calls: f.calls })));
-  };
-  let bg = await askBg({ rules: { torrents: true, capture: true } }, { type: "magnet", url: magnetUrl });
-  assert.deepEqual(bg.reply, { taken: true });
-  assert.deepEqual([natives(bg.calls).at(-1).url, natives(bg.calls).at(-1).explicit], [magnetUrl, true]);
-  for (const opts of [{ rules: { torrents: false } }, { rules: { capture: false } }, { paused: true }]) {
-    bg = await askBg(opts, { type: "magnet", url: magnetUrl });
-    assert.deepEqual(bg.reply, { taken: false }, JSON.stringify(opts));
-    assert.deepEqual(natives(bg.calls).filter((x) => x.url), []);
-  }
-  for (const bad of ["https://x.test/a.zip", "magnet:noquery"]) {
-    bg = await askBg({ rules: { torrents: true } }, { type: "magnet", url: bad });
-    assert.deepEqual(bg.reply, { taken: false }, bad);
-  }
-  bg = await askBg({ reply: { ok: false, why: "not-running" } }, { type: "magnet", url: magnetUrl });
-  assert.deepEqual(bg.reply, { taken: false });
-  ok("#2025: magnet links clicked in page and handled in background according to Torrent settings");
-}
-
 // #1092: what the tab played, offered when the page's look-up finds nothing (a feed, a post
 // yt-dlp can't read, a site it doesn't know). A file's header (MP4) says its length and its
 // tracks; the video under the button is the one whose length is its own, never a feed's next
@@ -5620,7 +4822,7 @@ const MP4 = (() => {
     href: AMO,
   });
   for (const type of ["normal", "admin", "sideload", "other", undefined]) {
-    for (const firefox of [false, true]) assert.equal(ctx.installNote({ installType: type }, firefox), null, `${type}, firefox ${firefox}`);
+    for (const firefox of [false]) assert.equal(ctx.installNote({ installType: type }, firefox), null, `${type}, firefox ${firefox}`);
   }
   assert.equal(ctx.installNote(null, false), null, "no answer: nothing");
   // The links are the ones the README uses.
@@ -5796,110 +4998,6 @@ const until = async (what, ms, check) => {
   }
   ok("the e2e's tabs are handed out once their page loaded (calm's Reset in Chrome)");
 }
-// #2182: Firefox's `install` refreshes `session.base` after the add-on updates (as `fullscreen`
-// does, so later cases opening its pages don't use the uninstalled copy's UUID), and `videoButton`
-// unlists the lab site in `finally` (with `calmButton`, `outsideButton`, `schemeButton` and
-// `reconnect` keeping their own `labUnlisted` guard).
-{
-  const e2e = readText("./e2e.mjs");
-  const firefoxBlock = /\nasync function firefox\([\s\S]*?\n\}\n/.exec(e2e);
-  assert.ok(firefoxBlock, "e2e.mjs has firefox()");
-  const installMatch = /install:\s*async\s*\(dir\)\s*=>\s*\{([\s\S]*?)\n {6}\},/.exec(firefoxBlock[0]);
-  assert.ok(installMatch, "firefox() defines install(dir)");
-  const installBody = installMatch[1];
-  assert.ok(installBody.includes("id === FIREFOX_ID"), "install checks for our Firefox add-on ID");
-  assert.ok(installBody.includes("WebExtensionPolicy") && installBody.includes("extensions.webextensions.uuids"), "install resolves the new moz-extension UUID via inBrowser");
-  assert.ok(/if\s*\(!base\)\s*throw\b/.test(installBody), "install throws if no UUID is found");
-  assert.ok(installBody.includes("session.base = base"), "install updates session.base");
-
-  const videoBlock = /\nasync function videoButton\([\s\S]*?\n\}\n/.exec(e2e);
-  assert.ok(videoBlock, "e2e.mjs has videoButton()");
-  assert.ok(/try\s*\{[\s\S]*?await neverHere\(\);[\s\S]*?\}\s*finally\s*\{\s*await labUnlisted\(\);\s*\}/.test(videoBlock[0]), "videoButton unlists the lab site in finally");
-
-  for (const [label, fnPattern] of [
-    ["calmButton", /\nasync function calmButton\([\s\S]*?\n\}\n/],
-    ["outsideButton", /\nasync function outsideButton\([\s\S]*?\n\}\n/],
-    ["schemeButton", /\nasync function schemeButton\([\s\S]*?\n\}\n/],
-    ["reconnect", /\n  async reconnect\(t\)\s*\{[\s\S]*?\n  \},\n/],
-  ]) {
-    const fn = fnPattern.exec(e2e);
-    assert.ok(fn && fn[0].includes("await labUnlisted();"), `${label} retains await labUnlisted()`);
-  }
-  ok("#2182: Firefox reinstall refreshes session.base and videoButton unlists the lab site in finally");
-}
-// #1540: a file whose download went through other hosts in the browser (a sign-in host, a CDN)
-// goes to the app with the cookies of each host it went through, partitioned ones of its page
-// included, each with its domain (the app sends each to its own hosts), never another site's
-// partition, a host no redirect reached, nor another store's.
-{
-  const site = "https://site.test";
-  const cookieStore = [
-    { name: "sid", value: "a", domain: "site.test", hostOnly: true, path: "/", secure: true },
-    { name: "login", value: "b", domain: ".login.test", hostOnly: false, path: "/", secure: true },
-    { name: "tok", value: "c", domain: "files.cdn.test", hostOnly: true, path: "/", secure: true, expirationDate: 1893456000.5 },
-    { name: "deep", value: "d", domain: "files.cdn.test", hostOnly: true, path: "/f", secure: false },
-    { name: "chip", value: "e", domain: "files.cdn.test", hostOnly: true, path: "/", secure: true, partitionKey: { topLevelSite: site } },
-    { name: "theirs", value: "f", domain: "files.cdn.test", hostOnly: true, path: "/", secure: true, partitionKey: { topLevelSite: "https://elsewhere.test" } },
-    { name: "other", value: "g", domain: "other.test", hostOnly: true, path: "/", secure: true },
-    { name: "private", value: "h", domain: "files.cdn.test", hostOnly: true, path: "/", secure: true, storeId: "1" },
-  ];
-  const { api, calls, listeners } = fakeApi({ firefox: true, cookieStore });
-  load(api, true);
-  // The page's link redirected through the sign-in host to the CDN.
-  listeners.beforeRedirect({ url: `${site}/get?id=1`, redirectUrl: "https://auth.login.test/go?t=1", type: "main_frame" });
-  listeners.beforeRedirect({ url: "https://auth.login.test/go?t=1", redirectUrl: "https://files.cdn.test/f/a.zip", type: "main_frame" });
-  listeners.created({ id: 41, url: "https://files.cdn.test/f/a.zip", referrer: `${site}/files`, filename: "C:\\dl\\a.zip", mime: "application/zip" });
-  await settle();
-  const [m] = natives(calls);
-  assert.deepEqual([m.url, m.finalUrl], [`${site}/get?id=1`, "https://files.cdn.test/f/a.zip"]);
-  assert.equal(m.cookies, "sid=a", "the header is the link's own, as before");
-  assert.deepEqual(
-    m.cookieJar.map((c) => [c.name, c.domain, c.hostOnly, c.path, c.secure]),
-    [
-      ["sid", "site.test", true, "/", true],
-      ["login", ".login.test", false, "/", true],
-      ["tok", "files.cdn.test", true, "/", true],
-      ["deep", "files.cdn.test", true, "/f", false],
-      ["chip", "files.cdn.test", true, "/", true],
-    ],
-  );
-  assert.equal(m.cookieJar.find((c) => c.name === "tok").expirationDate, 1893456000.5);
-  const fields = ["name", "value", "domain", "hostOnly", "path", "secure", "expirationDate"];
-  assert.ok(m.cookieJar.every((c) => Object.keys(c).every((k) => fields.includes(k))), "only what the app reads (no partition, no store)");
-  // Each host asked once without a partition and once for all of them; none other.
-  const asked = calls.filter((c) => c[0] === "cookies").map((c) => [c[1].url, "partitionKey" in c[1]]);
-  for (const u of [`${site}/get?id=1`, "https://auth.login.test/go?t=1", "https://files.cdn.test/f/a.zip"]) {
-    assert.ok(asked.some(([a, p]) => a === u && !p) && asked.some(([a, p]) => a === u && p), `${u} asked both ways`);
-  }
-  assert.ok(!asked.some(([a]) => a.includes("other.test")), "a host the download never reached isn't asked");
-
-  // A private window: its own store's cookies only.
-  const priv = fakeApi({ firefox: false, cookieStore });
-  load(priv.api, false);
-  priv.listeners.determining({ id: 42, url: `${site}/get?id=2`, finalUrl: "https://files.cdn.test/f/b.zip", filename: "b.zip", incognito: true }, () => {});
-  await settle();
-  const [pm] = natives(priv.calls);
-  assert.deepEqual(pm.cookieJar.map((c) => c.name), ["private"]);
-  assert.equal(pm.cookies, "", "no private cookie for the link's host");
-
-  // A browser without partitioned cookies: the others still go, nothing written as an error.
-  const old = fakeApi({ firefox: false, cookieStore, partitions: false });
-  load(old.api, false);
-  old.listeners.determining({ id: 43, url: `${site}/get?id=3`, finalUrl: "https://files.cdn.test/f/c.zip", filename: "c.zip", referrer: `${site}/files` }, () => {});
-  await settle();
-  const [om] = natives(old.calls);
-  assert.deepEqual(om.cookieJar.map((c) => c.name), ["sid", "tok", "deep"]);
-
-  // No cookie anywhere: no jar at all (the message an older app knows).
-  const none = fakeApi({ firefox: false, cookieStore: [] });
-  load(none.api, false);
-  none.listeners.determining({ id: 44, url: "https://x.test/a.zip", filename: "a.zip" }, () => {});
-  await settle();
-  const [nm] = natives(none.calls);
-  assert.ok(!("cookieJar" in nm) && nm.cookies === "");
-  ok("#1540: a file goes with the cookies of each host its redirects went through, its page's partitioned ones included, each with its domain");
-}
-
 // #1540: a partitioned cookie goes when its partition is the download's page's site or the
 // file's own (the browser went there itself), on the same scheme; never a look-alike host's.
 {

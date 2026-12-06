@@ -15,18 +15,9 @@ const HOST = "com.misterdownloadmanager.host";
 const VERSION = ext.runtime.getManifest().version;
 const HELP = "https://github.com/kaan0d/custom-download-manager#build";
 const action = ext.action ?? ext.browserAction;
-// Safari has no downloads API at all (nor proxy): it can't take a download from the browser, so
-// the links clicked in a page are handed over instead (`link`, below; page.js).
-const SAFARI = !ext.downloads;
-// Firefox has no pause before the file name (onDeterminingFilename): its own paths below.
-const FIREFOX = !SAFARI && !ext.downloads.onDeterminingFilename;
-// Brave and Opera say who they are only in the client hints, Firefox's forks (Zen, LibreWolf,
-// Floorp, Waterfox) only in runtime.getBrowserInfo, which only Firefox's family has. Both go to
-// the host as `brands` (Options lists them by name; crates/ipc capture::browser_named).
+// Brave and Opera say who they are only in the client hints; they go to the host as `brands`
+// (crates/ipc capture::browser_named).
 const BRANDS = (globalThis.navigator?.userAgentData?.brands || []).map((b) => b.brand);
-const APP_NAME = ext.runtime.getBrowserInfo
-  ? ext.runtime.getBrowserInfo().then((i) => (i && i.name) || null, () => null)
-  : Promise.resolve(null);
 
 const t = (key, ...subs) => ext.i18n.getMessage(key, subs) || key;
 
@@ -57,9 +48,7 @@ function hostProblem(error) {
 
 // `message` as it goes to the host: with the browser and the extension's version.
 async function stamped(message) {
-  const app = await APP_NAME;
-  const brands = app ? [...BRANDS, app] : BRANDS;
-  return { ...message, userAgent: navigator.userAgent, brands, v: VERSION };
+  return { ...message, userAgent: navigator.userAgent, brands: BRANDS, v: VERSION };
 }
 
 // A message to this computer's MDM, through its host. Every message says
@@ -122,7 +111,7 @@ let runningNow = 0;
 
 // One question to the helper through the native port, opened when needed; never throws.
 function hostAsk(message) {
-  if (SAFARI || !ext.runtime.connectNative) return nativeQuietly(message);
+  if (!ext.runtime.connectNative) return nativeQuietly(message);
   return new Promise(async (resolve) => {
     if (!nativePort) {
       try {
@@ -468,8 +457,6 @@ async function noteLeft(why, name, url, incognito, told) {
 // app, with the same body (it can't be sent as a GET). Kept two minutes.
 const posts = new Map();
 const BODY_LIMIT = 512 * 1024;
-// The Referer each page load was sent with, by request (Firefox, two minutes).
-const referrers = new Map();
 
 function forget(map, ms) {
   const now = Date.now();
@@ -555,16 +542,10 @@ if (ext.webRequest) {
     navigations,
     ["requestBody"],
   );
-  // The Content-Type the form went with (a multipart boundary must stay the same), and (Firefox)
-  // the page a load came from, for a download caught from its answer (`headersReceived`).
+  // The Content-Type the form went with (a multipart boundary must stay the same).
   ext.webRequest.onBeforeSendHeaders.addListener(
     (d) => {
       const header = (n) => (d.requestHeaders || []).find((h) => h.name.toLowerCase() === n);
-      if (FIREFOX) {
-        forget(referrers, 120000);
-        const ref = header("referer");
-        if (ref && ref.value) referrers.set(d.requestId, { url: ref.value, at: Date.now() });
-      }
       if (d.method !== "POST") return;
       const p = posts.get(d.url);
       const ct = header("content-type");
@@ -972,7 +953,7 @@ if (ext.webRequest && ext.webRequest.onSendHeaders) {
       SENT_TYPES,
       // Chromium shows a request's Referer, Origin and Cookie to extensions that ask for its
       // extra headers only; Firefox shows them all and knows no such option.
-      FIREFOX ? ["requestHeaders"] : ["requestHeaders", "extraHeaders"],
+      ["requestHeaders", "extraHeaders"],
     );
   } catch {
     // A browser without extraHeaders: streams go with their page as the Referer, as before.
@@ -997,7 +978,7 @@ if (ext.webRequest && ext.webRequest.onSendHeaders) {
         while (sentTo.size > SENT_TO_MAX) sentTo.delete(sentTo.keys().next().value);
       },
       { urls: ["<all_urls>"], types: ["main_frame", "sub_frame", "other"] },
-      FIREFOX ? ["requestHeaders"] : ["requestHeaders", "extraHeaders"],
+      ["requestHeaders", "extraHeaders"],
     );
   } catch {
     // A browser without extraHeaders: the stores' cookies only.
@@ -2370,8 +2351,7 @@ function noName(suggest) {
 // Content-Disposition to "attachment": an inline answer's own name (`inline; filename="Movie.mkv"`)
 // goes with it, and the browser names the file after its address (`main.mkv`). Such a download (a
 // type the rule takes, named after its address, give or take the extension the type adds) goes to
-// MDM unnamed: MDM reads the server's own name from its answer, as Firefox's way does here
-// (`answerFile`). A name of its own (an attachment's, which the rule leaves alone; a link's
+// MDM unnamed: MDM reads the server's own name from its answer. A name of its own (an attachment's, which the rule leaves alone; a link's
 // `download` name) stays the browser's.
 function addressNamed(item, url, name) {
   const mime = String(item.mime || "").toLowerCase();
@@ -2381,9 +2361,7 @@ function addressNamed(item, url, name) {
   return Boolean(own) && stem(name) === stem(own);
 }
 
-if (SAFARI) {
-  // Nothing to listen to: see `link`.
-} else if (!FIREFOX) {
+{
   // Chromium: once the final file name is known (after redirects and Content-Disposition). The
   // download waits for `suggest`, writing nothing, while the app is asked: taken, it is
   // cancelled; else it goes on as the browser's. So it is never lost or kept by both (the app
@@ -2401,31 +2379,6 @@ if (SAFARI) {
       })
       .catch(() => noName(suggest));
     return true; // suggest() comes later
-  });
-} else {
-  // Firefox names the file before the download is created and has no such pause. Most are
-  // caught earlier, from the answer to the page load (`headersReceived`, below); the others (a
-  // download started by a page's script, a type the answer didn't say) here: the download is
-  // paused at once when it may be the app's, then cancelled or resumed; one that finished
-  // meanwhile (a small file) has its file removed.
-  // A page load decided from its answer already (`headersReceived`, #208) isn't asked again.
-  ext.downloads.onCreated.addListener(async (item) => {
-    const url = item.finalUrl || item.url;
-    forget(decided, 120000);
-    if (decided.has(url) || decided.has(firstUrl(item))) return;
-    const c = await candidate(item, url).catch(() => null);
-    if (!c || c.left) return leftAlone(c, item, url);
-    const name = c.name;
-    let paused = false;
-    try {
-      await ext.downloads.pause(item.id);
-      paused = true;
-    } catch {
-      // Not pausable (no resume support), or finished already.
-    }
-    const taken = await offer(item, url, name).catch(() => false);
-    if (taken) drop(item);
-    else if (paused) ext.downloads.resume(item.id).catch(() => {});
   });
 }
 
@@ -2473,7 +2426,7 @@ async function syncOpenedRule() {
   const { why } = await readStatus();
   openedTypes = paused || (why && why !== "update-app") ? [] : openedMimes(rules);
   const dnr = ext.declarativeNetRequest;
-  if (FIREFOX || !dnr || !dnr.updateSessionRules) return;
+  if (!dnr || !dnr.updateSessionRules) return;
   const rule = {
     id: OPENED_RULE,
     priority: 1,
@@ -2503,240 +2456,6 @@ async function syncOpenedRule() {
   } catch {
     // A browser without header conditions (Chrome before 128): it opens them as before.
   }
-}
-
-// ---- Firefox: a download caught from its answer, before the browser's dialog (#208) ----------
-
-// Firefox creates a download (downloads.onCreated, above) only once it has a file to save to:
-// when it asks first ("What should Firefox do with this file?", which Waterfox always asks for
-// a new type), only after the user answered, while it downloads the whole file behind the
-// dialog. So a page load whose answer would be a download is caught as the answer arrives: the
-// load waits while the app is asked, as Chromium's download does, and is cancelled when the app
-// took it (no dialog, no browser download). Else it goes on as before, and the download it
-// becomes is left to the browser (`decided`). A file the browser would show or play (a PDF, an
-// MP3) is taken the same way when Options say so (`openedTypes`); else it opens.
-
-// What Firefox shows or plays itself: a download only when its answer says "attachment".
-const SHOWN = /^(text\/|image\/|video\/|audio\/|multipart\/|application\/(pdf|xhtml\+xml|xml|json|javascript|x-javascript|ecmascript|ogg|x-xpinstall|[\w.+-]+\+(xml|json))$)/;
-
-// The server's extended filename takes precedence when its declared charset can be read,
-// as in the engine's naming::disposition_name. A quoted parameter can itself contain ";".
-function dispositionName(cd) {
-  const params = /(?:^|;)\s*([^=;\s]+)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^;]*))/g;
-  let plain = "";
-  for (const [, key, quoted, raw] of cd.matchAll(params)) {
-    const value = (quoted === undefined ? raw : quoted.replace(/\\(.)/g, "$1")).trim();
-    if (key.toLowerCase() === "filename" && !plain) plain = value;
-    if (key.toLowerCase() !== "filename*") continue;
-    const extended = /^([^']+)'[^']*'(.+)$/.exec(value);
-    if (!extended) continue;
-    const [, charset, encoded] = extended;
-    const name = escapedSeparators(encoded);
-    if (/%(?![0-9a-f]{2})/i.test(name)) continue;
-    let decoded;
-    if (/^utf-?8$/i.test(charset)) {
-      try {
-        decoded = decodeURIComponent(name);
-      } catch {
-        continue;
-      }
-    } else if (/^(iso[-_]8859-1|latin1|us-ascii)$/i.test(charset)) {
-      decoded = name.replace(/%([0-9a-f]{2})/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
-    }
-    if (decoded?.trim()) return decoded;
-  }
-  return decodedPlain(plain);
-}
-
-// A plain `filename` as Chrome and Firefox read it (#1427), and the app (naming.rs
-// `decode_plain`): RFC 2047's encoded words (`=?UTF-8?B?…?=`) decoded, else its percent-encoding
-// whenever that decodes to UTF-8 (`My%20Report.pdf` is "My Report.pdf"), else as sent.
-function decodedPlain(name) {
-  const words = encodedWords(name);
-  if (words !== null) return words;
-  if (!name.includes("%")) return name;
-  // Byte by byte, as the app: an escape that isn't one (`50%off`) stays as it is.
-  const bytes = new TextEncoder().encode(escapedSeparators(name));
-  const out = [];
-  for (let i = 0; i < bytes.length; i++) {
-    const hex = String.fromCharCode(bytes[i + 1] || 0, bytes[i + 2] || 0);
-    if (bytes[i] === 0x25 && /^[0-9a-f]{2}$/i.test(hex)) {
-      out.push(parseInt(hex, 16));
-      i += 2;
-    } else out.push(bytes[i]);
-  }
-  try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(out));
-  } catch {
-    return name; // not UTF-8 once decoded
-  }
-}
-
-// A name's percent-encoded `/` and `\` as `_`, as Chrome and Firefox save them (naming.rs
-// `escaped_separators`): a character of the name, never a folder.
-function escapedSeparators(name) {
-  return name.replace(/%(2f|5c)/gi, "_");
-}
-
-// `name` with its RFC 2047 encoded words (`=?charset?B|Q?text?=`, UTF-8 or ISO-8859-1) decoded,
-// the space between two of them dropped; null when it has none, or one it can't read (naming.rs
-// `encoded_words`).
-function encodedWords(name) {
-  const word = /=\?([^?\s]+)\?([bq])\?([^?\s]*)\?=/gi;
-  let out = "";
-  let at = 0;
-  let any = false;
-  for (let m; (m = word.exec(name)); ) {
-    const text = wordText(m[1], m[2], m[3]);
-    if (text === null) return null;
-    const between = name.slice(at, m.index);
-    // Only space between two encoded words isn't the name's.
-    out += any && /^\s*$/.test(between) ? "" : between;
-    out += text;
-    at = m.index + m[0].length;
-    any = true;
-  }
-  return any ? out + name.slice(at) : null;
-}
-
-// An encoded word's text: its bytes base64 (B) or quoted-printable with `_` for a space (Q), in
-// UTF-8 or ISO-8859-1 (and US-ASCII); null for anything else.
-function wordText(charset, kind, text) {
-  let bytes;
-  if (kind.toLowerCase() === "b") {
-    try {
-      bytes = Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
-    } catch {
-      return null;
-    }
-  } else {
-    const out = [];
-    for (let i = 0; i < text.length; i++) {
-      if (text[i] === "_") out.push(0x20);
-      else if (text[i] === "=") {
-        const hex = text.slice(i + 1, i + 3);
-        if (!/^[0-9a-f]{2}$/i.test(hex)) return null;
-        out.push(parseInt(hex, 16));
-        i += 2;
-      } else if (text.charCodeAt(i) < 0x80) out.push(text.charCodeAt(i));
-      else return null;
-    }
-    bytes = Uint8Array.from(out);
-  }
-  // RFC 2231's language after a `*` (`UTF-8*en`) isn't the charset's.
-  const cs = charset.split("*")[0].toLowerCase();
-  if (cs === "utf-8" || cs === "utf8") {
-    try {
-      return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-    } catch {
-      return null;
-    }
-  }
-  if (["iso-8859-1", "iso_8859-1", "latin1", "us-ascii"].includes(cs)) return String.fromCharCode(...bytes);
-  return null;
-}
-
-// A response header's value as text. Firefox gives its bytes one character each (ISO-8859-1), so
-// a name sent as raw UTF-8 (`filename="تقرير.pdf"`) arrived as `ØªÙ…` (#447). It is read as UTF-8
-// when those bytes are valid UTF-8, as Firefox reads the name for its own downloads and the app
-// for its own requests; bytes that aren't (ISO-8859-1's `café`) stay as they came.
-function headerText(value) {
-  if (!/[\x80-\xff]/.test(value) || /[^\x00-\xff]/.test(value)) return value;
-  try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(value, (c) => c.charCodeAt(0)));
-  } catch {
-    return value;
-  }
-}
-
-// {name, size, mime, opened} when this answer to a page load becomes a download (or is one of
-// the files Options take though the browser would open them), else null: a page, a picture, a
-// redirect, an error, a piece of a file.
-function answerFile(d) {
-  const code = d.statusCode || 0;
-  if (code < 200 || code > 299 || code === 204 || code === 205 || code === 206) return null;
-  const headers = d.responseHeaders || [];
-  const get = (n) => ((headers.find((h) => h.name.toLowerCase() === n) || {}).value || "").trim();
-  const mime = get("content-type").split(";")[0].trim().toLowerCase();
-  const cd = get("content-disposition");
-  const attachment = /^attachment/i.test(cd);
-  const opened = !attachment && openedTypes.some((m) => mime.startsWith(m));
-  // No type: the browser guesses from the bytes (a page, mostly); a download it becomes is
-  // still seen by onCreated.
-  if (!attachment && !opened && (!mime || SHOWN.test(mime))) return null;
-  let name = dispositionName(headerText(cd));
-  if (!name) {
-    try {
-      name = decodeURIComponent(pathOf(d.url).split("/").pop() || "");
-    } catch {
-      name = pathOf(d.url).split("/").pop() || "";
-    }
-  }
-  name = name.split(/[\\/]/).pop() || "";
-  // The size the file will have: the length of an answer that isn't compressed on the way.
-  const size = get("content-encoding") ? 0 : Number(get("content-length")) || 0;
-  return { name, size, mime, opened };
-}
-
-// The page loads decided here (by their first and last addresses, two minutes): the download
-// one of them becomes after the browser's dialog is left to the browser (asked once).
-const decided = new Map();
-
-// A tab opened for the download only (a link opened in a new tab or window), closed with it.
-async function closeDownloadTab(tabId, urls) {
-  forget(newTabs, 10000);
-  if (!(tabId >= 0) || !newTabs.has(tabId)) return;
-  try {
-    const tab = await ext.tabs.get(tabId);
-    const at = tab.url || "";
-    if (at === "about:blank" || urls.includes(at)) {
-      newTabs.delete(tabId);
-      await ext.tabs.remove(tabId);
-    }
-  } catch {
-    // Closed already.
-  }
-}
-
-async function headersReceived(d) {
-  if (d.method !== "GET" && d.method !== "POST") return {};
-  const file = answerFile(d);
-  if (!file) return {};
-  const ref = referrers.get(d.requestId);
-  const item = {
-    url: d.url,
-    tabId: d.tabId,
-    filename: file.name,
-    totalBytes: file.size,
-    fileSize: file.size,
-    mime: file.mime,
-    referrer: (ref && ref.url) || "",
-    incognito: Boolean(d.incognito),
-    cookieStoreId: d.cookieStoreId,
-  };
-  const first = firstUrl(item);
-  forget(decided, 120000);
-  decided.set(d.url, { at: Date.now() });
-  decided.set(first, { at: Date.now() });
-  const c = await candidate(item, d.url).catch(() => null);
-  if (!c || c.left) {
-    // A file the browser opens stays a page: there is no download to say anything about.
-    if (!file.opened) leftAlone(c, item, d.url);
-    return {};
-  }
-  const taken = await offer(item, d.url, c.name).catch(() => false);
-  if (!taken) return {};
-  // A frame's or an <embed>'s file leaves its page where it is.
-  if (d.type === "main_frame") closeDownloadTab(d.tabId, [first, d.url]).catch(() => {});
-  return { cancel: true };
-}
-
-if (FIREFOX && ext.webRequest && ext.webRequest.onHeadersReceived) {
-  ext.webRequest.onHeadersReceived.addListener(
-    (d) => headersReceived(d).catch(() => ({})),
-    { urls: ["<all_urls>"], types: PAGE_LOADS },
-    ["blocking", "responseHeaders"],
-  );
 }
 
 // ---- right-click menus -------------------------------------------------------------------
