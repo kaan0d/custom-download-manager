@@ -14,7 +14,7 @@ How the app's pieces fit together.
 | `crates/tools` | `mdm-tools` | Video pages through yt-dlp and ffmpeg (run as separate programs); while a network adapter is chosen, their connections go through a proxy of MDM's on 127.0.0.1 that binds them to it (`relay.rs`); each runs in a folder it can write, also its TEMP (`workdir.rs`) |
 | `crates/torrent` | `mdm-torrent` | BitTorrent and magnet links through librqbit |
 | `crates/labserver` | `mdm-labserver` | An HTTP Range server with a request log and fault injection, and an FTP/FTPS server with its own faults, for tests and benchmarks |
-| `extension/` | — | The Chromium (MV3) and Firefox extension |
+| `extension/` | — | The Chromium (MV3) extension, loaded unpacked |
 | `docs/` | — | This file and the automation API's schema |
 
 Dependencies point inward: `app` and `nmhost` use `engine` and `ipc`; the engine knows
@@ -107,7 +107,7 @@ The windows are drawn with OpenGL (eframe's glow) or with the system's own graph
 eframe's wgpu with its Direct3D 12 backend only (the default). View → Draw with picks one, from
 the next start (`crates/app/src/renderer.rs`): when the chosen one can't start, the other one is
 tried, so the windows always open. A watched start with the system's API leaves a marker until
-its first frame is drawn: a start that ends before it (a crash inside the driver), one whose
+its first frame is drawn: a start that ends before it, one whose
 first frame doesn't come within 10 seconds (MDM then starts again with OpenGL), or a graphics
 card lost twice in 10 minutes is remembered with its reason, which the menu shows. A way that
 can't start within 10 minutes of a lost card isn't remembered: its driver may still be resetting
@@ -171,18 +171,15 @@ app opens the file or its folder, puts the file on the clipboard or opens the sh
 app. The toolbar button's count of running downloads comes from the same answers, watched while
 any runs.
 
-The host serves only MDM's own extension. Its IDs are in one place, `mdm_ipc::extension`
+The host serves only the app's own extension. Its ID is in one place, `mdm_ipc::extension`
 (`crates/ipc/src/extension.rs`): the unpacked copy's (`UNPACKED_ID`, from the manifest's public
-key), the Chrome Web Store's (`STORE_ID`, signed with the store's own key: `pack.ps1` leaves the
-manifest's key out of the store's copy), the Firefox add-on's (`FIREFOX_ID`) and its
-addons.mozilla.org page; the Edge and Opera stores' are placeholders, never served, until the
-extension is listed there. The host writes each browser's manifest with those IDs, and the app
-offers the store's copy (Add to Chrome, Add to Firefox) before the unpacked one.
+key). The host writes each Chromium browser's manifest with it, and the app's extension window
+shows the steps that load the unpacked folder (Developer mode, Load unpacked).
 
 ## Texts
 
 The UI is English only: its texts are plain string literals in the source. File names and page
-titles in any script are drawn (right to left too). `crates/app/assets/languages.tsv` names the
+titles in any script are drawn. `crates/app/assets/languages.tsv` names the
 sound languages of a video.
 
 ## Contributors
