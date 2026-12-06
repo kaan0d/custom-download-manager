@@ -1492,7 +1492,7 @@
 #. text in helpers.rs
 #. helper name and what it does (Node.js and YouTube are names)
 	Node.js: unlocks YouTube's qualities	Node.js: unlocks YouTube's qualities
-#. text in the Options window; text in the Download video window
+#. text in the Download video window
 #. in the Subtitles list of Download video: download no subtitles
 	None	None
 #. text in the Download video window
@@ -1655,10 +1655,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Portugal	Portugal
-#. text in the Options window
-#. Options → General: inside the shortcut box while waiting for keys (#558)
-#. the trailing ... means it is still going on: keep it
-	Press keys...	Press keys...
 #. message or event log entry in the main window
 #. title of the notice shown once, the first time a download comes from a browser's private (incognito) window
 	Private-window downloads	Private-window downloads
@@ -1870,9 +1866,6 @@
 #. event log entry on a finished torrent when re-attaching it to keep sharing failed; {error} = why
 #. {error} = an error message (keep the braces as they are)
 	Sharing stopped: {error}	Sharing stopped: {error}
-#. text in the Options window
-#. Options → General: the global keyboard shortcut that shows or hides MDM's main window (#558)
-	Shortcut to show or hide window	Shortcut to show or hide window
 #. text in a download's progress window
 	Show details >>	Show details >>
 #. text in the Options window
@@ -2410,9 +2403,6 @@
 #. error: a program chosen as yt-dlp or ffmpeg didn't answer as one; {name} = yt-dlp or ffmpeg
 #. {name} = a file name (keep the braces as they are)
 	this program isn't {name}	this program isn't {name}
-#. text in the Options window
-#. Options → General: the chosen global shortcut is already registered by another program (#558)
-	This shortcut is already in use	This shortcut is already in use
 #. text in errors.rs
 #. why a download failed: the site's bot check (Cloudflare) lets browsers through, not programs. Alt+click: the link clicked with the Alt key held, which leaves the download to the browser
 	this site lets only browsers through; Alt+click the link	this site lets only browsers through; Alt+click the link
@@ -2956,7 +2946,7 @@ extension	Add it from addons.mozilla.org	Add it from addons.mozilla.org
 extension	Add it from the Chrome Web Store	Add it from the Chrome Web Store
 #. text in the browser extension
 #. on the download button (green) over a video after the app added and started the download; a quality may follow ('· 1080p') and a 'Show' button; MDM is the app's short name, keep it; short
-extension	Added to MDM	Added to MDM
+extension	Added to CDM	Added to CDM
 #. text in the browser extension
 #. shown briefly on the download button over a video after a quality was picked: the download was added to the app's download queue, to start later
 extension	Added to the queue	Added to the queue
@@ -2996,6 +2986,9 @@ extension	Can't tell which video this is: open its own page and try there	Can't 
 #. text in the browser extension
 #. button of a question in the toolbar button's popup: don't do it
 extension	Cancel	Cancel
+#. text in the browser extension
+#. on the download button (red) over a video when the app isn't installed or didn't start; 'Get MDM' and 'Retry' buttons follow; MDM is the app's short name, keep it; short
+extension	CDM didn't answer	CDM didn't answer
 #. text in the browser extension
 #. button of the question in the Downloads tab of the toolbar button's popup (the list of Custom Download Manager's newest downloads): takes the finished downloads off the list; verb
 extension	Clear	Clear
@@ -3141,7 +3134,7 @@ extension	File type	File type
 extension	Finished downloads cleared	Finished downloads cleared
 #. text in the browser extension
 #. button on the download button over a video when the app didn't answer: opens the app's download page; MDM is the app's short name, keep it; very short
-extension	Get MDM	Get MDM
+extension	Get CDM	Get CDM
 #. text in the browser extension
 #. the extension's description in the browser's list of extensions; keep the name Custom Download Manager as it is
 extension	Hands downloads from the browser to Custom Download Manager.	Hands downloads from the browser to Custom Download Manager.
@@ -3189,9 +3182,6 @@ extension	Looking up the qualities…	Looking up the qualities…
 #. text in the browser extension
 #. in the menu under the download button over a video: the app took more than a minute to find the video's qualities, so the menu stopped waiting
 extension	Looking up took too long	Looking up took too long
-#. text in the browser extension
-#. on the download button (red) over a video when the app isn't installed or didn't start; 'Get MDM' and 'Retry' buttons follow; MDM is the app's short name, keep it; short
-extension	MDM didn't answer	MDM didn't answer
 #. text in the browser extension
 #. heading in the toolbar button's popup over the list of the videos, sounds and streams the current web page has loaded
 extension	Media on this page	Media on this page
@@ -3312,7 +3302,7 @@ extension	Search downloads	Search downloads
 #. text in the browser extension
 #. on the download button over a video right after it was clicked, while the download goes to the app; MDM is Custom Download Manager's short name, keep it as it is; short
 #. the trailing ... means it is still going on: keep it
-extension	Sending to MDM...	Sending to MDM...
+extension	Sending to CDM...	Sending to CDM...
 #. text in the browser extension
 #. shown briefly on the download button after it was clicked; keep the name Custom Download Manager as it is
 extension	Sent to Custom Download Manager	Sent to Custom Download Manager
@@ -3349,7 +3339,7 @@ extension	Start it to see your downloads here.	Start it to see your downloads he
 extension	Starting...	Starting...
 #. text in the browser extension
 #. link at the foot of the toolbar button's popup to the creator's GitHub Sponsors page (MDM is free; this is an optional donation)
-extension	Support MDM	Support MDM
+extension	Support CDM	Support CDM
 #. text in the browser extension
 #. check box in the toolbar button's popup: on, downloads go to the app; off, the browser keeps them
 extension	Take downloads from this browser	Take downloads from this browser
