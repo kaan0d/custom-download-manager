@@ -2485,12 +2485,6 @@ impl App {
                 ]));
             }
             "extension" => self.extension = Some(crate::extension::Extension::new()),
-            // The Safari row's "How to Add" steps, open (screenshots).
-            "safari-steps" => {
-                let mut offer = crate::extension::Extension::new();
-                offer.open_safari_steps();
-                self.extension = Some(offer);
-            }
             // As the right-click menu's item: its menu closes (a dialog starts once every menu
             // is closed, #615; `/show context:all` left it open, and Move/Rename waited for it).
             "move-rename" => {

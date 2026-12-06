@@ -173,9 +173,6 @@
 #. text in extension.rs
 #. button in the browser extension's window: open the extension's page in that browser
 	Add the extension	Add the extension
-#. window title in extension.rs
-#. title of the window that shows how to turn on the Safari extension
-	Add the extension to Safari	Add the extension to Safari
 #. text in extension.rs
 #. the "Add the extension" button's name for a screen reader; {name} = the browser
 #. {name} = a file name (keep the braces as they are)
@@ -308,7 +305,7 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Azerbaijan	Azerbaijan
-#. button in setup.rs
+#. text in setup.rs
 #. button of the first start's setup window: the step before
 	Back	Back
 #. text in countries.rs
@@ -488,7 +485,7 @@
 #. text in a download's progress window
 #. column title: the peer's torrent program
 	Client	Client
-#. text in corner.rs; button in crashui.rs; button in extension.rs; button in helpers.rs; text in the Options window; button in setup.rs; text in torrentfiles.rs; text in traypanel.rs; text in standard windows
+#. text in corner.rs; button in crashui.rs; text in extension.rs; button in helpers.rs; text in the Options window; text in setup.rs; text in torrentfiles.rs; text in traypanel.rs; text in standard windows
 #. the corner panel: the tooltip of a card's × button
 #. button that closes the torrent file list window
 #. a window's title-bar button: closes the window
@@ -636,7 +633,7 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Dominican Republic	Dominican Republic
-#. button in extension.rs
+#. text in extension.rs
 #. button in the browser extension's window: stop offering it at each start
 	Don't ask again	Don't ask again
 #. text in the Options window
@@ -984,13 +981,6 @@
 #. text in the Options window
 #. Options → Notifications: the seconds a card stays once its download finished
 	How long it stays after a download finishes	How long it stays after a download finishes
-#. text in extension.rs
-#. button in the browser extension's window, on Safari's row: open the steps that turn the extension on
-	How to Add	How to Add
-#. text in extension.rs
-#. the "How to Add" button's name for a screen reader; {name} = the browser (Apple Safari)
-#. {name} = a file name (keep the braces as they are)
-	How to Add the extension to {name}	How to Add the extension to {name}
 #. text in the Download video window; text in videolookup.rs
 #. link after the note that YouTube needs a JavaScript runtime: opens the help page that says how to install Node.js or Deno
 #. link in the browser's video menu, after the note that YouTube needs a JavaScript runtime: opens the help page that says how to install Node.js or Deno
@@ -1023,7 +1013,7 @@
 #. text in helpers.rs; text in the Download video window
 #. button: download and install the ffmpeg program
 	Install ffmpeg	Install ffmpeg
-#. link (opens a web page) in extension.rs
+#. text in extension.rs
 #. link in the browser extension's window: the tutorial that adds it without the browser's store
 	Install it by hand	Install it by hand
 #. text in helpers.rs; text in the Download video window
@@ -1595,12 +1585,6 @@
 	Open in browser	Open in browser
 #. text in the Add torrent window
 	Open magnet links and .torrent files with Custom Download Manager	Open magnet links and .torrent files with Custom Download Manager
-#. text in extension.rs
-#. step 2 of turning on the Safari extension; Cmd is the Command key
-	Open Safari's settings (Cmd+,).	Open Safari's settings (Cmd+,).
-#. text in extension.rs
-#. step 1 of turning on the Safari extension
-	Open Safari.	Open Safari.
 #. text in crashui.rs
 #. crash report window button: open the GitHub issue already filed (and copy the report to add it there)
 	Open the reported issue	Open the reported issue
@@ -1778,8 +1762,6 @@
 #. text in the Options window
 #. Options → Notifications: after the seconds box: the unit, seconds
 	s	s
-#. text in extension.rs
-	Safari turns "Allow unsigned extensions" off each time it quits: do steps 1 to 6 again after restarting it.	Safari turns "Allow unsigned extensions" off each time it quits: do steps 1 to 6 again after restarting it.
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Saint Barthélemy	Saint Barthélemy
@@ -1865,7 +1847,7 @@
 	Serbia	Serbia
 #. text in a download's progress window
 	Server	Server
-#. button in extension.rs; text in the Options window
+#. text in extension.rs; text in the Options window
 #. button in the browser extension's window: register MDM's helper with the browsers
 #. the button in Test browser integration that registers MDM's helper with the browsers
 	Set it up	Set it up
@@ -2086,15 +2068,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Sweden	Sweden
-#. text in extension.rs
-#. step 3 of turning on the Safari extension; the quoted tab name is what Safari's settings show in this language: use Apple's own word for it, or keep the English name when unsure
-	Switch to the "Advanced" tab (the cogwheels).	Switch to the "Advanced" tab (the cogwheels).
-#. text in extension.rs
-#. step 5 of turning on the Safari extension; the quoted tab name is what Safari's settings show in this language: use Apple's own word for it, or keep the English name when unsure
-	Switch to the "Developer" tab (the screwdriver and spanner).	Switch to the "Developer" tab (the screwdriver and spanner).
-#. text in extension.rs
-#. step 7 of turning on the Safari extension; the quoted tab name is what Safari's settings show in this language: use Apple's own word for it, or keep the English name when unsure
-	Switch to the "Extensions" tab (the puzzle piece).	Switch to the "Extensions" tab (the puzzle piece).
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Switzerland	Switzerland
@@ -2198,8 +2171,6 @@
 	the downloaded software renderer isn't the build MDM's list of checked builds names, so it wasn't installed	the downloaded software renderer isn't the build MDM's list of checked builds names, so it wasn't installed
 #. text in errors.rs
 	the drive or network share is no longer available	the drive or network share is no longer available
-#. text in extension.rs
-	The extension is already in this app. Apple hasn't notarized this build, so Safari needs these steps to allow it.	The extension is already in this app. Apple hasn't notarized this build, so Safari needs these steps to allow it.
 #. text in errors.rs
 	the file changed on the server	the file changed on the server
 #. message or event log entry in the main window
@@ -2575,18 +2546,6 @@
 #. text in the tray icon's menu
 #. verb: turn the Speed Limiter on
 	Turn on	Turn on
-#. text in extension.rs
-#. step 6 of turning on the Safari extension; the quoted switch name is what Safari's settings show in this language: use Apple's own words for it, or keep the English name when unsure
-	Turn on "Allow unsigned extensions".	Turn on "Allow unsigned extensions".
-#. text in extension.rs
-#. step 8 of turning on the Safari extension
-	Turn on "Custom Download Manager" and allow it on all websites.	Turn on "Custom Download Manager" and allow it on all websites.
-#. text in extension.rs
-#. step 4 of turning on the Safari extension; the quoted switch name is what Safari's settings show in this language: use Apple's own words for it, or keep the English name when unsure
-	Turn on "Show features for web developers".	Turn on "Show features for web developers".
-#. text in extension.rs
-#. the headline of the window that shows how to turn on the Safari extension
-	Turn on the extension in Safari	Turn on the extension in Safari
 #. text in the Add torrent window
 #. Torrent settings, under the public tracker list's address: turning the switch off doesn't take away the trackers it added to torrents
 	Turned off, the trackers already added stay.	Turned off, the trackers already added stay.
@@ -2768,8 +2727,7 @@
 #. text in corner.rs; text in a dialog box; text in a download's progress window
 #. the answer Yes to a question in a browser download's card
 	Yes	Yes
-#. button in helpers.rs
-#. the first start's helpers: download every missing helper (yt-dlp, ffmpeg, Node.js) at once (the recommended answer)
+#. text in helpers.rs
 	Yes, download them (recommended)	Yes, download them (recommended)
 #. text in extension.rs
 #. a row of the browser extension's window when no browser was found by name

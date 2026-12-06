@@ -147,12 +147,11 @@ const CIRCLE_X: &str =
     r#"<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>"#;
 const CIRCLE_ELLIPSIS: &str = r#"<circle cx="12" cy="12" r="10"/><path d="M17 12h.01"/><path d="M12 12h.01"/><path d="M7 12h.01"/>"#;
 
-/// A result's mark before its line or word (`winui::state_mark`): it holds or it failed. Drawn
+/// A result's mark before its line or word (`winui::state_mark`): it failed. Drawn
 /// from Lucide's outlines (circle-check, circle-x) in the theme's colour for it, so it looks the
 /// same with every font and on every system, as a font's check and cross symbols don't (#2008).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Mark {
-    Ok,
     Fail,
 }
 
@@ -161,21 +160,18 @@ impl Mark {
     pub fn ink(self) -> egui::Color32 {
         let c = crate::theme::colors();
         match self {
-            Mark::Ok => c.success,
             Mark::Fail => c.error,
         }
     }
 
     fn body(self) -> &'static str {
         match self {
-            Mark::Ok => CIRCLE_CHECK,
             Mark::Fail => CIRCLE_X,
         }
     }
 
     fn name(self) -> &'static str {
         match self {
-            Mark::Ok => "mark-ok",
             Mark::Fail => "mark-fail",
         }
     }
@@ -311,7 +307,7 @@ mod tests {
         let ctx = egui::Context::default();
         egui_extras::install_image_loaders(&ctx);
         let ink = egui::Color32::from_rgb(0x0f, 0x7b, 0x0f);
-        let sources = [Mark::Ok, Mark::Fail]
+        let sources = [Mark::Fail]
             .map(|m| m.source(ink))
             .into_iter()
             .chain(StatusIcon::ALL.map(|s| s.source(ink)));

@@ -9,17 +9,14 @@
 
 use egui::vec2;
 
-use crate::dialogs::Outcome;
-use crate::winui::{self, ButtonKind, r};
+use crate::dialogs::{DIALOG_FOOT, DIALOG_PAD, Outcome, foot_of};
+use crate::ink::{self, Look};
+use crate::winui;
 
-/// The window's width (the helpers' and the extension's windows were as wide).
-const W: f32 = 520.0;
-/// The banner's planned height (winui::banner).
-const BANNER: f32 = 84.0;
-/// The pages' planned height: the tallest page grows the window ([`crate::dialogs::grow_px`]).
-const PAGE: f32 = 350.0;
-/// The buttons' row under the pages, with its separator.
-const FOOTER: f32 = 50.0;
+/// The window's width.
+const W: f32 = 480.0;
+/// The page's planned height, until the window has measured it ([`crate::dialogs::content_h`]).
+const PAGE: f32 = 380.0;
 
 /// A step of the setup.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -168,9 +165,8 @@ impl Setup {
     /// ×). Either way the setup is over.
     pub fn show(&mut self, ctx: &egui::Context, rt: &tokio::runtime::Handle) -> Outcome<()> {
         let step = self.flow.step();
-        let banner = crate::dialogs::grow_extra(ctx, "setup-banner");
-        let page = PAGE + crate::dialogs::grow_extra(ctx, "setup-page");
-        let h = BANNER + banner + winui::STEPS_H + page + FOOTER;
+        // As tall as the step's words took last frame.
+        let h = 14.0 + crate::dialogs::content_h(ctx, "setup", PAGE) + 12.0 + DIALOG_FOOT;
         let out = crate::dialogs::window_of_main(
             ctx,
             "setup",
@@ -178,12 +174,9 @@ impl Setup {
             "Welcome to Custom Download Manager",
             [W, h],
             false,
-            winui::BG(),
-            |ui, o| self.body(ui, o, page, rt),
+            ink::bg(),
+            |ui, o| self.body(ui, o, h, rt),
         );
-        if let Some(ext) = &mut self.extension {
-            ext.steps_window(ctx);
-        }
         // A new step: the window's text boxes and focus start afresh on it.
         if self.flow.step() != step {
             ctx.request_repaint();
@@ -195,10 +188,11 @@ impl Setup {
         &mut self,
         ui: &mut egui::Ui,
         o: egui::Pos2,
-        page: f32,
+        h: f32,
         rt: &tokio::runtime::Handle,
     ) -> Outcome<()> {
-        let p = ui.painter().clone();
+        use crate::i18n::t;
+        ink::style(ui);
         let step = self.flow.step();
         let (headline, subline) = match step {
             Step::Helpers => match &self.helpers {
@@ -207,8 +201,6 @@ impl Setup {
             },
             Step::Extension => (crate::extension::headline(), crate::extension::subline()),
         };
-        let extra = winui::banner(ui, &p, o, W, "setup-banner", headline, subline);
-        let top = BANNER + extra;
         let names: Vec<&str> = self
             .flow
             .steps()
@@ -217,79 +209,82 @@ impl Setup {
             .collect();
         let step_of = crate::i18n::fmt(
             // i18n: what a screen reader says of the first start's setup window's steps; {n} = this step's number, {total} = how many, {name} = its name (Video helpers, Browser extension)
-            crate::i18n::t("Step {n} of {total}: {name}"),
+            t("Step {n} of {total}: {name}"),
             &[
                 ("n", &crate::i18n::integer(self.flow.at() as u64 + 1)),
                 ("total", &crate::i18n::integer(names.len() as u64)),
                 ("name", names[self.flow.at()]),
             ],
         );
-        winui::steps(ui, &p, o, W, top, &names, self.flow.at(), &step_of);
-        let page_o = o + vec2(0.0, top + winui::STEPS_H);
+        let room = egui::Rect::from_min_size(
+            o + vec2(DIALOG_PAD, 14.0),
+            vec2(W - 2.0 * DIALOG_PAD, 2000.0),
+        );
+        let at = self.flow.at();
+        let page = ui.scope_builder(egui::UiBuilder::new().max_rect(room), |ui| {
+            // The steps: a bar each, filled up to the one shown, and where it stands in words.
+            ui.horizontal(|ui| {
+                for i in 0..names.len() {
+                    let (rc, _) = ui.allocate_exact_size(vec2(22.0, 3.0), egui::Sense::hover());
+                    let fill = if i <= at { ink::amber() } else { ink::raise() };
+                    ui.painter().rect_filled(rc, 1.5, fill);
+                }
+                ui.add_space(4.0);
+                ink::caps(ui, &step_of);
+            });
+            ui.add_space(8.0);
+            ink::heading(ui, headline, subline);
+            ui.add_space(10.0);
+            match step {
+                Step::Helpers => {
+                    if let Some(offer) = &mut self.helpers {
+                        offer.page(ui, rt);
+                    }
+                }
+                Step::Extension => {
+                    if let Some(ext) = &mut self.extension {
+                        ext.page(ui);
+                    }
+                }
+            }
+        });
+        crate::dialogs::grow_px(ui.ctx(), "setup", page.response.rect.height());
 
-        // The page.
-        let need = match step {
-            Step::Helpers => match &mut self.helpers {
-                Some(offer) => offer.page(ui, page_o, W, rt),
-                None => PAGE,
-            },
-            Step::Extension => match &mut self.extension {
-                Some(ext) => ext.page(ui, page_o, W),
-                None => PAGE,
-            },
-        };
-        crate::dialogs::grow_px(ui.ctx(), "setup-page", (need - PAGE).max(0.0));
-
-        // Back, Next (Finish on the last step) and Close, as a wizard's (IDM's own Site Grabber
-        // has < Back, Next > and Close), as wide as their labels (#192).
-        let y = top + winui::STEPS_H + page;
-        winui::etched_h(&p, o.x + 16.0, o.y + y + 4.0, W - 32.0);
-        let y = y + 15.0;
+        // Back, Next (Finish on the last step) and Close, as a wizard's.
+        let foot = foot_of(o, W, h);
         let last = self.flow.is_last();
-        let forward = if last { "Finish" } else { "Next" };
-        let mut row: Vec<(&str, f32)> = vec![("Back", 80.0), (forward, 80.0)];
-        if !last {
-            row.push(("Close", 80.0));
-        }
-        let placed = winui::buttons_to_right(&p, W - 18.0, 8.0, &row, 160.0);
-        // Close stands apart from the two that move between steps.
-        let shift = if last { 0.0 } else { 10.0 };
-        let back = winui::button(
-            ui,
-            r(o, placed[0].0 - shift, y, placed[0].1, 25.0),
-            // i18n: button of the first start's setup window: the step before
-            "Back",
-            if self.flow.can_back() {
-                ButtonKind::Normal
-            } else {
-                ButtonKind::Disabled
-            },
-            false,
-            None,
-        );
-        let forward_b = winui::button(
-            ui,
-            r(o, placed[1].0 - shift, y, placed[1].1, 25.0),
-            if last {
-                // i18n: button of the first start's setup window, on its last step: the setup is done
-                "Finish"
-            } else {
-                // i18n: button of the first start's setup window: the next step
-                "Next"
-            },
-            ButtonKind::Default,
-            false,
-            None,
-        );
-        let close = (!last).then(|| {
-            winui::button(
+        let can_back = self.flow.can_back();
+        let close = !last
+            && ui
+                .scope_builder(
+                    egui::UiBuilder::new()
+                        .max_rect(foot)
+                        .layout(egui::Layout::left_to_right(egui::Align::Center)),
+                    |ui| ink::button_sized(ui, t("Close"), Look::Plain, 72.0, 28.0).clicked(),
+                )
+                .inner;
+        let (back, forward_b) = ink::footer(ui, foot, |ui| {
+            let forward_b = ink::button_sized(
                 ui,
-                r(o, placed[2].0, y, placed[2].1, 25.0),
-                "Close",
-                ButtonKind::Normal,
-                false,
-                None,
-            )
+                if last {
+                    // i18n: button of the first start's setup window, on its last step: the setup is done
+                    t("Finish")
+                } else {
+                    // i18n: button of the first start's setup window: the next step
+                    t("Next")
+                },
+                Look::Solid,
+                72.0,
+                28.0,
+            );
+            ui.add_space(2.0);
+            let back = ui
+                .add_enabled_ui(can_back, |ui| {
+                    // i18n: button of the first start's setup window: the step before
+                    ink::button_sized(ui, t("Back"), Look::Plain, 72.0, 28.0).clicked()
+                })
+                .inner;
+            (back, forward_b)
         });
         // The window opens with the focus on Next where no box has it: a screen reader says it,
         // not just the title (#1407).
@@ -297,12 +292,12 @@ impl Setup {
             forward_b.request_focus();
         }
         let next = forward_b.clicked() || winui::enter_pressed(ui);
-        if back.clicked() && self.flow.can_back() {
+        if back && can_back {
             self.flow.back();
             ui.memory_mut(|m| m.surrender_focus(forward_b.id));
             return Outcome::Open;
         }
-        if close.is_some_and(|c| c.clicked()) || winui::escape_pressed(ui) {
+        if close || winui::escape_pressed(ui) {
             return Outcome::Closed;
         }
         if next {

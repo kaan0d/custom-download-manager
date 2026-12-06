@@ -33,14 +33,6 @@ pub fn tahoma_bold() -> FontId {
     )
 }
 
-/// Tahoma Bold −16: a window's headline (the browser extension's, the helpers').
-pub fn tahoma_title() -> FontId {
-    FontId::new(
-        crate::theme::metrics().font_title,
-        FontFamily::Name("tahoma-bold".into()),
-    )
-}
-
 /// Tahoma (IDM's dialogs), Tahoma Bold and Arial Bold from Windows' fonts folder. A family
 /// whose file isn't there (macOS, Linux) is the interface font's, so drawing with it never fails.
 pub fn install_fonts(defs: &mut egui::FontDefinitions, font_dir: Option<&std::path::Path>) {
@@ -111,175 +103,6 @@ pub fn galley(p: &Painter, font: FontId, s: &str, color: Color32) -> std::sync::
         color,
         f32::INFINITY,
     ))
-}
-
-/// The banner atop a first-start window (the browser extension's offer, the video helpers):
-/// MDM's logo at the start side, a bold headline, and a muted subline that wraps. 84 px tall, and
-/// taller by what a long translation's extra lines need: that extra is returned, for the window
-/// to add to its height and to move what is below the banner down by (it is known from the frame
-/// before: [`crate::dialogs::grow_extra`] under `key`).
-#[allow(clippy::too_many_arguments)]
-pub fn banner(
-    ui: &Ui,
-    p: &Painter,
-    o: Pos2,
-    w: f32,
-    key: &str,
-    headline: &str,
-    subline: &str,
-) -> f32 {
-    const PLANNED: f32 = 84.0;
-    let extra = crate::dialogs::grow_extra(ui.ctx(), key);
-    let h = PLANNED + extra;
-    // `r` gives the rect where it is on screen (mirrored in RTL): the logo at the start side.
-    p.rect_filled(r(o, 0.0, 0.0, w, h), 0.0, FIELD());
-    fill_l(p, o.x, o.y + h, o.x + w - 1.0, o.y + h, FIELD_EDGE());
-    egui::Image::new(egui::include_image!("../assets/icons/app/mdm-48.png"))
-        .paint_at(ui, r(o, 18.0, 18.0, 48.0, 48.0));
-    // The headline on one line: cut with "..." at the far edge (a long translation), whole on
-    // hover.
-    let bold = tahoma_title();
-    let shown = ellipsize(p, &bold, headline, w - 18.0 - 80.0);
-    let drawn = text_font(p, bold, o.x + 80.0, o.y + 36.0, &shown, TEXT());
-    // The banner's words reach a screen reader too: they were only painted before (#1407).
-    readable(ui, drawn, (key, "headline"), headline);
-    if shown != headline {
-        full_on_hover(ui, drawn, (key, "headline"), headline);
-    }
-    let lines = readable_paragraph(
-        ui,
-        p,
-        o.x + 80.0,
-        o.y + 57.0,
-        subline,
-        MUTED(),
-        o.x + w - 18.0,
-        14.0,
-        (key, "subline"),
-    );
-    // As planned, two lines: the second one's baseline at 71, then 13 px of descent and margin.
-    let need = 57.0 + 14.0 * (lines.max(2) as f32 - 1.0) + 13.0;
-    crate::dialogs::grow_px(ui.ctx(), key, need - PLANNED);
-    extra
-}
-
-/// How tall [`steps`] is.
-pub const STEPS_H: f32 = 36.0;
-
-/// The steps of a window that goes through them one after the other (the first start's setup,
-/// setup.rs), on one line from English `y` under origin `o`, `w` wide: each step's number in a
-/// circle and its name, joined by lines. The steps done are the accent's circle with a tick, the
-/// current one the accent's circle with its number and its name in bold, the ones to come an
-/// outline in the muted colour: the accent button's colours (one blue, Windows 11's stepper, in
-/// both modes; a theme's own accent button where it has one, its text readable on it). A screen reader
-/// reads "Step 2 of 3: …" (`step_of`: that sentence, translated by the caller).
-#[allow(clippy::too_many_arguments)]
-pub fn steps(
-    ui: &Ui,
-    p: &Painter,
-    o: Pos2,
-    w: f32,
-    y: f32,
-    names: &[&str],
-    current: usize,
-    step_of: &str,
-) {
-    const D: f32 = 20.0;
-    const GAP: f32 = 6.0;
-    const MARGIN: f32 = 18.0;
-    let c = crate::theme::colors();
-    let n = names.len();
-    if n == 0 {
-        return;
-    }
-    let font = |k: usize| {
-        if k == current {
-            tahoma_bold()
-        } else {
-            tahoma()
-        }
-    };
-    // The names whole when they fit with a line of at least 16 px between steps; else each cut to
-    // its share.
-    let links = (n - 1) as f32;
-    let room = w - 2.0 * MARGIN - n as f32 * (D + GAP) - links * 16.0;
-    let widths: Vec<f32> = (0..n)
-        .map(|k| text_width_font(p, font(k), names[k]))
-        .collect();
-    let total: f32 = widths.iter().sum();
-    let shown: Vec<String> = (0..n)
-        .map(|k| {
-            if total <= room {
-                names[k].to_owned()
-            } else {
-                ellipsize(p, &font(k), names[k], (room / n as f32).max(24.0))
-            }
-        })
-        .collect();
-    let shown_w: Vec<f32> = (0..n)
-        .map(|k| text_width_font(p, font(k), &shown[k]))
-        .collect();
-    let used: f32 = shown_w.iter().map(|t| D + GAP + t).sum();
-    let link = if n > 1 {
-        ((w - 2.0 * MARGIN - used) / links).max(16.0)
-    } else {
-        0.0
-    };
-    let cy = y + STEPS_H / 2.0;
-    let mut x = MARGIN;
-    for k in 0..n {
-        let circle = Rect::from_min_size(pos2(o.x + x, o.y + cy - D / 2.0), vec2(D, D));
-        if k <= current {
-            p.circle_filled(circle.center(), D / 2.0, c.button_accent);
-        } else {
-            p.circle_stroke(
-                circle.center(),
-                D / 2.0 - 0.5,
-                egui::Stroke::new(1.0, c.muted),
-            );
-        }
-        if k < current {
-            // A tick, drawn: the same in every font.
-            let m = circle.center();
-            let tick = [
-                pos2(m.x - 4.5, m.y + 0.5),
-                pos2(m.x - 1.5, m.y + 3.5),
-                pos2(m.x + 4.5, m.y - 3.0),
-            ];
-            p.line(tick.to_vec(), egui::Stroke::new(1.6, c.button_accent_text));
-        } else {
-            let number = crate::i18n::integer(k as u64 + 1);
-            let color = if k == current {
-                c.button_accent_text
-            } else {
-                c.muted
-            };
-            let g = galley(p, tahoma_bold(), &number, color);
-            let at = circle.center() - g.size() / 2.0;
-            p.galley(pos2(at.x.round(), at.y.round()), g, color);
-        }
-        x += D + GAP;
-        let color = if k <= current { TEXT() } else { MUTED() };
-        let drawn = text_font(p, font(k), o.x + x, o.y + cy + 4.0, &shown[k], color);
-        if shown[k] != names[k] {
-            full_on_hover(ui, drawn, ("steps", k), names[k]);
-        }
-        x += shown_w[k];
-        if k + 1 < n {
-            let line = if k < current {
-                c.button_accent
-            } else {
-                c.list_frame
-            };
-            let (x0, x1) = (o.x + x + 8.0, o.x + x + link - 8.0);
-            if x1 > x0 {
-                let rc = Rect::from_min_max(pos2(x0, o.y + cy), pos2(x1, o.y + cy + 1.0));
-                p.rect_filled(rc, 0.0, line);
-            }
-            x += link;
-        }
-    }
-    readable(ui, r(o, 0.0, y, w, STEPS_H), "steps", step_of);
 }
 
 /// Draw `s` with its pen (its start) at English `x` and its baseline (last cap row) at
@@ -1096,26 +919,6 @@ pub fn row_list(
     ev
 }
 
-/// Text that opens or does something when clicked: link colour, underlined under the pointer.
-/// `label` is English (translated here).
-pub fn link(ui: &Ui, p: &Painter, x: f32, baseline: f32, label: &str, id: &str) -> bool {
-    let rect = text(p, x, baseline, crate::i18n::t(label), LINK());
-    let resp = ui
-        .interact(rect, ui.scope_id().with(("link", id)), Sense::click())
-        .on_hover_cursor(egui::CursorIcon::PointingHand);
-    expose(&resp, egui::Role::Link, crate::i18n::t(label), true, None);
-    // A Tab stop shows that it has the keys.
-    show_focus(ui, &resp, rect.expand(2.0));
-    if resp.hovered() {
-        let y = rect.bottom() + 0.5;
-        p.line_segment(
-            [pos2(rect.left(), y), pos2(rect.right(), y)],
-            egui::Stroke::new(1.0, LINK()),
-        );
-    }
-    resp.clicked()
-}
-
 /// A disabled control says why on hover: `reason` (English, translated here) while `disabled`.
 pub fn why_disabled(resp: Response, disabled: bool, reason: &str) -> Response {
     if disabled {
@@ -1805,29 +1608,6 @@ fn label_width(p: &Painter, label: &str, english: f32) -> f32 {
     }
 }
 
-/// [`buttons_from_left`] for a row that ends at English x `right` (the last button's right
-/// edge): it grows to the left.
-pub fn buttons_to_right(
-    p: &Painter,
-    right: f32,
-    gap: f32,
-    buttons: &[(&str, f32)],
-    max: f32,
-) -> Vec<(f32, f32)> {
-    let mut x = right + gap;
-    let mut out: Vec<(f32, f32)> = buttons
-        .iter()
-        .rev()
-        .map(|(label, min)| {
-            let w = button_fit_width(p, label, *min, max);
-            x -= gap + w;
-            (x, w)
-        })
-        .collect();
-    out.reverse();
-    out
-}
-
 /// A row of [`button`]s at their English places, `(label, English x, English width)` from left
 /// to right (IDM's rows, their gaps not all alike), laid out for their translated labels: the row
 /// keeps its right end, and starts no further left than English x `from` (what is beside it).
@@ -2012,21 +1792,13 @@ pub fn checkbox_until(
 crate::theme::themed! {
     pub LIGHT_TEXT => text;
     pub LIGHT_DISABLED => text_disabled;
-    /// A text box's or a list's inside.
-    pub FIELD => field;
-    /// A list's or a box's outline.
-    pub FIELD_EDGE => list_frame;
     /// Etched separators: the shadow line and the highlight beside it.
     pub ETCH_SHADOW => etch_shadow;
     pub ETCH_LIGHT => etch_light;
-    /// Text that opens something ([`link`]).
-    pub LINK => link;
     /// Error text.
     pub ERROR => error;
     /// Secondary text (notes, sizes, versions).
     pub MUTED => muted;
-    /// Success text (a matching checksum).
-    pub SUCCESS => success;
 }
 
 /// The number in a speed box, brought into `min..=max` (empty: `min`).
@@ -2731,24 +2503,6 @@ pub fn note_mark(
     }
 }
 
-/// `s` in `color`, ending at English `right` on `baseline`, with its `mark` before it (a helper's
-/// "Installed", a browser's "Connected"); cut with "..." past the window's near edge, as
-/// [`text_right`]. The text's rect on screen.
-pub fn marked_text_right(
-    ui: &Ui,
-    p: &Painter,
-    right: f32,
-    baseline: f32,
-    mark: crate::icons::Mark,
-    s: &str,
-    color: Color32,
-) -> Rect {
-    let near = window_edges(p).0 + MARK + 4.0;
-    let (rc, _) = text_right_within(p, right, baseline, s, color, near);
-    state_mark(ui, p, pos2(rc.left() - 4.0 - MARK, baseline - 12.0), mark);
-    rc
-}
-
 /// A download's status icon before its status (#2008: the download list's Status column, the
 /// notification area's panel, the Scheduler's files), [`MARK`] points square at English `min`:
 /// MDM's own (`crate::icons::StatusIcon`, in the state's colour). `on_selection`: drawn on a
@@ -2795,18 +2549,6 @@ pub fn readable(ui: &Ui, rc: Rect, id: impl std::hash::Hash + std::fmt::Debug, t
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &text));
 }
 
-/// A [`readable`] Label that is also a polite live region: a screen reader speaks its text as
-/// it changes, without waiting for the focus to reach it. For rare news such as a failure —
-/// never for progress or percentages, which would interrupt endlessly (#1407).
-pub fn readable_live(ui: &Ui, rc: Rect, id: impl std::hash::Hash + std::fmt::Debug, text: &str) {
-    let resp = ui.interact(rc, widget_id(ui, ("readable", id)), Sense::hover());
-    let text = text.to_owned();
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &text));
-    resp.ctx.accesskit_node_builder(resp.id, |n| {
-        n.set_live(egui::accesskit::Live::Polite);
-    });
-}
-
 /// The window's own node in the accessibility tree carries the window's title: egui leaves the
 /// root Window node unnamed, so a screen reader met `[frame] ''` where it looks for the window's
 /// name (#1407). The title is passed in, not read back from the OS window — on X11 winit's
@@ -2818,67 +2560,6 @@ pub fn name_window(ui: &Ui, title: &str) {
     let resp = ui.interact(ui.max_rect(), egui::accesskit_root_id(), Sense::hover());
     let title = title.to_owned();
     resp.widget_info(move || egui::WidgetInfo::labeled(egui::Role::Window, true, &title));
-}
-
-/// A [`paragraph`] a screen reader can read too: its lines painted, then a [`readable`] Label
-/// node over them, for text that was only painted (#1407). Returns the line count, like
-/// [`paragraph`].
-#[allow(clippy::too_many_arguments)]
-pub fn readable_paragraph(
-    ui: &Ui,
-    p: &Painter,
-    x: f32,
-    baseline: f32,
-    s: &str,
-    color: Color32,
-    right: f32,
-    line_h: f32,
-    id: impl std::hash::Hash + std::fmt::Debug,
-) -> usize {
-    readable_paragraph_impl(ui, p, x, baseline, s, color, right, line_h, id, false)
-}
-
-/// A [`readable_paragraph`] that is a polite live region, like [`readable_live`]: its text is
-/// spoken as it changes, without the focus. For rare news such as a failure only (#1407).
-#[allow(clippy::too_many_arguments)]
-pub fn readable_paragraph_live(
-    ui: &Ui,
-    p: &Painter,
-    x: f32,
-    baseline: f32,
-    s: &str,
-    color: Color32,
-    right: f32,
-    line_h: f32,
-    id: impl std::hash::Hash + std::fmt::Debug,
-) -> usize {
-    readable_paragraph_impl(ui, p, x, baseline, s, color, right, line_h, id, true)
-}
-
-#[allow(clippy::too_many_arguments)]
-fn readable_paragraph_impl(
-    ui: &Ui,
-    p: &Painter,
-    x: f32,
-    baseline: f32,
-    s: &str,
-    color: Color32,
-    right: f32,
-    line_h: f32,
-    id: impl std::hash::Hash + std::fmt::Debug,
-    live: bool,
-) -> usize {
-    let lines = paragraph(p, x, baseline, s, color, right, line_h);
-    let rc = Rect::from_min_max(
-        pos2(x, baseline - 12.0),
-        pos2(right, baseline + line_h * (lines as f32 - 1.0) + 4.0),
-    );
-    if live {
-        readable_live(ui, rc, id, s);
-    } else {
-        readable(ui, rc, id, s);
-    }
-    lines
 }
 
 pub fn expose(resp: &Response, role: egui::Role, label: &str, enabled: bool, on: Option<bool>) {
@@ -3909,30 +3590,6 @@ mod tests {
                 assert!(rc.right() <= 489.0, "past its right edge: {s:?}");
                 assert!(rc.height() <= 20.0, "more than one row: {s:?}");
             }
-        });
-    }
-
-    #[test]
-    fn a_row_of_buttons_widens_for_long_labels_only() {
-        with_painter(|p| {
-            // Short labels keep their English places (Download video's bottom row).
-            let row = [("Later", 73.0), ("Cancel", 73.0)];
-            assert_eq!(
-                buttons_to_right(p, 489.0, 8.0, &row, 160.0),
-                vec![(335.0, 73.0), (416.0, 73.0)]
-            );
-            // A long one is as wide as its text and the room inside the border, up to the most
-            // allowed; the row keeps its end and its gaps.
-            let long = "A label much longer than its English button";
-            let want = (text_width(p, long) + 16.0).ceil();
-            let row = [(long, 90.0), ("Cancel", 73.0)];
-            let placed = buttons_to_right(p, 489.0, 8.0, &row, 400.0);
-            assert_eq!(placed[0], (489.0 - 73.0 - 8.0 - want, want));
-            assert_eq!(placed[1], (416.0, 73.0));
-            assert_eq!(buttons_to_right(p, 489.0, 8.0, &row, 120.0)[0].1, 120.0);
-            // Its label then fits whole (no "...").
-            let rc = Rect::from_min_size(pos2(0.0, 0.0), vec2(want, 21.0));
-            assert!(!fit_label(p, long, rc).1);
         });
     }
 

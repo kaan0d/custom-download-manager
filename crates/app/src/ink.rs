@@ -95,6 +95,14 @@ pub fn install_fonts(defs: &mut egui::FontDefinitions, dir: &std::path::Path) {
         .unwrap_or_default();
     let read = |files: &[&str]| files.iter().find_map(|f| std::fs::read(dir.join(f)).ok());
     let bahn = read(&["bahnschrift.ttf"]);
+    // Segoe UI has what Bahnschrift lacks (the arrow of "Tasks → Download").
+    let segoe = read(&["segoeui.ttf"]).map(|bytes| {
+        defs.font_data.insert(
+            "ink-segoe".into(),
+            std::sync::Arc::new(egui::FontData::from_owned(bytes)),
+        );
+        "ink-segoe".to_owned()
+    });
     let instances: [(&str, f32, f32); 4] = [
         (SANS, 380.0, 100.0),
         (SEMI, 600.0, 100.0),
@@ -122,6 +130,7 @@ pub fn install_fonts(defs: &mut egui::FontDefinitions, dir: &std::path::Path) {
             );
             list.push(family.to_owned());
         }
+        list.extend(segoe.clone());
         list.extend(fallback.iter().cloned());
         defs.families.insert(FontFamily::Name(family.into()), list);
     }
@@ -133,6 +142,7 @@ pub fn install_fonts(defs: &mut egui::FontDefinitions, dir: &std::path::Path) {
         );
         list.push(MONO.to_owned());
     }
+    list.extend(segoe);
     list.extend(fallback.iter().cloned());
     defs.families.insert(FontFamily::Name(MONO.into()), list);
 }
@@ -473,6 +483,13 @@ pub fn elide(
     let mut job = LayoutJob::simple_singleline(text.to_owned(), font, color);
     job.wrap = egui::text::TextWrapping::truncate_at_width(max_w.max(1.0));
     p.layout_job(job)
+}
+
+/// A window's heading: a semibold title and a muted line under it, wrapped to the room.
+pub fn heading(ui: &mut Ui, title: &str, sub: &str) {
+    ui.label(egui::RichText::new(title).font(semi(15.0)).color(ink()));
+    ui.add_space(2.0);
+    ui.label(egui::RichText::new(sub).font(sans(12.5)).color(mute()));
 }
 
 /// A full-width 1 px line.

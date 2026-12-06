@@ -1214,6 +1214,15 @@ pub fn grow_px(ctx: &egui::Context, key: &str, extra: f32) {
     }
 }
 
+/// The height of content that lays itself out: what it took last frame (recorded with
+/// [`grow_px`]), `planned` before the first.
+pub(crate) fn content_h(ctx: &egui::Context, key: &str, planned: f32) -> f32 {
+    match grow_extra(ctx, key) {
+        h if h > 0.0 => h,
+        _ => planned,
+    }
+}
+
 // ---- Message (ink) --------------------------------------------------------------------------
 
 /// A notice with OK, sized to its text (crate::i18n::t("Cannot find …")): one line when it

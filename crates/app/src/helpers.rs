@@ -168,11 +168,6 @@ pub fn worth_asking() -> bool {
     mdm_tools::installed(&dir).is_none() || (true && mdm_tools::ffmpeg::installed(&dir).is_none())
 }
 
-/// The first row of the page's rows: where they start under the window's banner and steps.
-const ROWS_TOP: f32 = 12.0;
-/// A row's least height (a name and three lines of what it does).
-const ROW: f32 = 72.0;
-
 impl Offer {
     /// Runs no program: a runtime that must be asked is asked from `page`, off its thread. What
     /// is there is read beside the window's thread (#1292).
@@ -333,13 +328,13 @@ impl Offer {
         }
     }
 
-    /// The page's headline, for the setup window's banner.
+    /// The page's headline, for the setup window.
     pub fn headline(&self) -> &'static str {
         // i18n: the headline of the first start's helpers window
         crate::i18n::t("Download videos from YouTube and 1,000+ sites")
     }
 
-    /// The page's subline, for the setup window's banner.
+    /// The page's subline, under its headline.
     pub fn subline(&self) -> &'static str {
         if self.node {
             crate::i18n::t(
@@ -352,10 +347,12 @@ impl Offer {
         }
     }
 
-    /// The page, `w` wide, under English origin `o`: a row per helper (what it does, and whether
+    /// The page under the setup window's heading: a row per helper (what it does, and whether
     /// it is there, its Install button or its progress), the promise that they are official and
-    /// checked, and how it stands. Its height.
-    pub fn page(&mut self, ui: &mut Ui, o: Pos2, w: f32, rt: &tokio::runtime::Handle) -> f32 {
+    /// checked, and how it stands.
+    pub fn page(&mut self, ui: &mut Ui, rt: &tokio::runtime::Handle) {
+        use crate::i18n::t;
+        use crate::ink::{self, Look};
         // What is there, read beside the window's thread (#1292).
         self.read_in(ui.ctx());
         // The computer's runtime, asked off this thread: Node.js offered if none will do (only
@@ -374,246 +371,185 @@ impl Offer {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(150));
         }
-        let p = ui.painter().clone();
-        let (ink, muted) = (winui::TEXT(), winui::MUTED());
-        // The column of the rows' buttons and states, as wide as the widest Install in this
-        // language (#192).
         let rows = self.rows();
-        let labels: Vec<&str> = rows.iter().map(|t| install_label(*t)).collect();
-        let trail = labels
-            .iter()
-            .map(|l| winui::button_fit_width(&p, l, 110.0, 200.0))
-            .fold(110.0, f32::max);
-        let trail_x = w - 18.0 - trail;
+        let w = ui.available_width();
+        // The column of the rows' buttons and states.
+        let trail = 124.0;
         let mut pressed = None;
-        let mut y = ROWS_TOP;
-        for (k, t) in rows.iter().copied().enumerate() {
-            let (icon, name, what) = row_text(t, self.dir.as_deref());
-            icon.image(true)
-                .paint_at(ui, r(o, 22.0, y + 2.0, 32.0, 32.0));
-            let name_rc = winui::text_font(
-                &p,
-                winui::tahoma_bold(),
-                o.x + 68.0,
-                o.y + y + 11.0,
-                crate::i18n::t(name),
-                ink,
-            );
-            // Painted text a screen reader couldn't see before (#1407).
-            winui::readable(ui, name_rc, ("helpers-name", k), crate::i18n::t(name));
-            let lines = winui::readable_paragraph(
-                ui,
-                &p,
-                o.x + 68.0,
-                o.y + y + 29.0,
-                &what,
-                muted,
-                o.x + trail_x - 12.0,
-                14.0,
-                ("helpers-what", k),
-            );
+        for (k, tool) in rows.iter().copied().enumerate() {
+            let (icon, name, what) = row_text(tool, self.dir.as_deref());
+            let top = ui.cursor().min;
             // Its state, at the row's end: there, downloading, or its Install button.
-            if self.have.of(t) {
-                // i18n: the first start's video helpers: beside a helper that is there already (MDM's own copy or the system's)
-                let there = crate::i18n::t("Installed");
-                // A drawn check before it (#2008), the same on every system.
-                let rc = winui::marked_text_right(
-                    ui,
-                    &p,
-                    o.x + w - 18.0,
-                    o.y + y + 17.0,
-                    crate::icons::Mark::Ok,
-                    there,
-                    winui::SUCCESS(),
-                );
-                winui::readable(ui, rc, ("helpers-there", k), there);
-            } else if self.installing(t) {
-                let progress = self
-                    .dir
-                    .as_deref()
-                    .and_then(|d| mdm_tools::autoupdate::checking(d, t));
-                let f = progress.as_ref().and_then(|p| p.fraction());
-                winui::meter(&p, r(o, trail_x, y + 8.0, trail, 8.0), f.unwrap_or(0.0));
-                let line = match f {
-                    // The last byte is in: its signature and checksum are being checked.
-                    Some(f) if f >= 1.0 => crate::i18n::t("Checking...").to_owned(),
-                    Some(f) => format!("{}%", (f * 100.0).floor()),
-                    // i18n: the first start's video helpers: a helper's download has started, its size not known yet
-                    None => crate::i18n::t("Starting...").to_owned(),
-                };
-                let (rc, _) = winui::text_right(&p, o.x + w - 18.0, o.y + y + 34.0, &line, muted);
-                winui::readable(ui, rc, ("helpers-progress", k), &line);
-            } else if self.installable(t) {
-                let label = install_label(t);
-                let b = winui::button(
-                    ui,
-                    r(o, trail_x, y + 2.0, trail, 25.0),
-                    label,
-                    ButtonKind::Normal,
-                    false,
-                    None,
-                );
-                if b.clicked() {
-                    pressed = Some(vec![t]);
-                }
+            ui.scope_builder(
+                egui::UiBuilder::new()
+                    .max_rect(egui::Rect::from_min_size(
+                        egui::pos2(top.x + w - trail, top.y),
+                        egui::vec2(trail, 28.0),
+                    ))
+                    .layout(egui::Layout::top_down(egui::Align::Max)),
+                |ui| {
+                    if self.have.of(tool) {
+                        // i18n: the first start's video helpers: beside a helper that is there already (MDM's own copy or the system's)
+                        ink::text_line(ui, t("Installed"), ink::semi(12.5), ink::amber());
+                    } else if self.installing(tool) {
+                        let progress = self
+                            .dir
+                            .as_deref()
+                            .and_then(|d| mdm_tools::autoupdate::checking(d, tool));
+                        let f = progress.as_ref().and_then(|p| p.fraction());
+                        let (rc, _) =
+                            ui.allocate_exact_size(egui::vec2(trail, 12.0), egui::Sense::hover());
+                        ink::bar(
+                            ui.painter(),
+                            egui::Rect::from_center_size(rc.center(), egui::vec2(trail, 4.0)),
+                            Some(f.unwrap_or(0.0)),
+                            0.0,
+                        );
+                        let line = match f {
+                            // The last byte is in: its signature and checksum are being checked.
+                            Some(f) if f >= 1.0 => t("Checking...").to_owned(),
+                            Some(f) => format!("{}%", (f * 100.0).floor()),
+                            // i18n: the first start's video helpers: a helper's download has started, its size not known yet
+                            None => t("Starting...").to_owned(),
+                        };
+                        ink::text_line(ui, &line, ink::sans(12.0), ink::mute());
+                    } else if self.installable(tool)
+                        && ink::button_sized(ui, install_label(tool), Look::Plain, trail, 28.0)
+                            .clicked()
+                    {
+                        pressed = Some(vec![tool]);
+                    }
+                },
+            );
+            ui.scope_builder(
+                egui::UiBuilder::new().max_rect(egui::Rect::from_min_size(
+                    top,
+                    egui::vec2(w - trail - 12.0, 2000.0),
+                )),
+                |ui| {
+                    ui.set_min_height(36.0);
+                    helper_text(ui, icon, t(name), &what);
+                },
+            );
+            if k + 1 < rows.len() {
+                ui.add_space(4.0);
             }
-            y += row_height(lines);
         }
         // The promise, across the whole width.
+        ui.add_space(6.0);
+        ink::rule(ui);
+        ui.add_space(6.0);
         let (icon, name, what) = promise(self.node);
-        icon.image(true)
-            .paint_at(ui, r(o, 22.0, y + 2.0, 32.0, 32.0));
-        let name_rc = winui::text_font(
-            &p,
-            winui::tahoma_bold(),
-            o.x + 68.0,
-            o.y + y + 11.0,
-            crate::i18n::t(name),
-            ink,
-        );
-        winui::readable(
-            ui,
-            name_rc,
-            ("helpers-name", "promise"),
-            crate::i18n::t(name),
-        );
-        let lines = winui::readable_paragraph(
-            ui,
-            &p,
-            o.x + 68.0,
-            o.y + y + 29.0,
-            what,
-            muted,
-            o.x + w - 18.0,
-            14.0,
-            ("helpers-what", "promise"),
-        );
-        y += row_height(lines) - 8.0;
+        helper_text(ui, icon, t(name), what);
 
         // How it stands, and the one button that gets every missing helper (#1839: each has its
         // own too), only while more than one is missing.
-        winui::etched_h(&p, o.x + 16.0, o.y + y, w - 32.0);
-        y += 12.0;
+        ui.add_space(6.0);
+        ink::rule(ui);
+        ui.add_space(8.0);
         let missing: Vec<Tool> = rows
             .iter()
             .copied()
-            .filter(|t| self.installable(*t))
+            .filter(|tool| self.installable(*tool))
             .collect();
-        let all_at = (missing.len() > 1).then(|| {
-            winui::buttons_to_right(
-                &p,
-                w - 18.0,
-                8.0,
-                &[("Yes, download them (recommended)", 212.0)],
-                300.0,
-            )[0]
-        });
-        let text_end = all_at.map_or(w - 18.0, |(x, _)| x - 12.0);
-        let (line, color) = if let Some((t, why, _)) = &self.failed {
+        let all = missing.len() > 1;
+        let (line, color) = if let Some((tool, why, _)) = &self.failed {
             (
                 crate::i18n::fmt(
                     // i18n: {name} = yt-dlp, ffmpeg or Node.js; {error} = why
-                    crate::i18n::t("{name} could not be downloaded: {error}"),
-                    &[("name", display_name(*t)), ("error", why)],
+                    t("{name} could not be downloaded: {error}"),
+                    &[("name", display_name(*tool)), ("error", why)],
                 ),
-                winui::ERROR(),
+                ink::err(),
             )
         } else if running {
             (
-                crate::i18n::t("They keep downloading if you close this window.").to_owned(),
-                muted,
+                t("They keep downloading if you close this window.").to_owned(),
+                ink::mute(),
             )
         } else if self.installed_here && missing.is_empty() {
             (
-                crate::i18n::t(
-                    "All set: on a page with a video, use Tasks → Download video from a page.",
-                )
-                .to_owned(),
-                winui::SUCCESS(),
+                t("All set: on a page with a video, use Tasks → Download video from a page.")
+                    .to_owned(),
+                ink::amber(),
             )
         } else {
             (
-                crate::i18n::t("Not now? Get them later from Tasks → Download video from a page.")
-                    .to_owned(),
-                muted,
+                t("Not now? Get them later from Tasks → Download video from a page.").to_owned(),
+                ink::mute(),
             )
         };
-        // A failure is a polite live region: a screen reader speaks it as it comes, without the
-        // focus; the other lines never are (#1407, #1978).
-        let at = (o.x + 18.0, o.y + y + 13.0, o.x + text_end);
-        // A failure's line starts with its mark (#2008).
-        let mark = self.failed.is_some().then_some(crate::icons::Mark::Fail);
-        let at = (winui::note_mark(ui, &p, at.0, at.1, mark), at.1, at.2);
-        let lines = if self.failed.is_some() {
-            winui::readable_paragraph_live(
-                ui,
-                &p,
-                at.0,
-                at.1,
-                &line,
-                color,
-                at.2,
-                16.0,
-                ("helpers", "status"),
-            )
-        } else {
-            winui::readable_paragraph(
-                ui,
-                &p,
-                at.0,
-                at.1,
-                &line,
-                color,
-                at.2,
-                16.0,
-                ("helpers", "status"),
-            )
-        };
-        // What to do about the failure (#816), under it.
-        let mut more = 16.0 * lines.saturating_sub(1) as f32;
-        if let Some((_, _, advice)) = &self.failed {
-            let advice = advice.as_deref().unwrap_or(crate::i18n::t(
-                "Check your connection, then try again, or get them later from the video window.",
-            ));
-            let n = winui::readable_paragraph(
-                ui,
-                &p,
-                o.x + 18.0,
-                o.y + y + 13.0 + more + 18.0,
-                advice,
-                muted,
-                o.x + text_end,
-                16.0,
-                ("helpers", "advice"),
+        let top = ui.cursor().min;
+        let room = if all { 220.0 } else { 0.0 };
+        if all {
+            ui.scope_builder(
+                egui::UiBuilder::new()
+                    .max_rect(egui::Rect::from_min_size(
+                        egui::pos2(top.x + w - room, top.y),
+                        egui::vec2(room, 28.0),
+                    ))
+                    .layout(egui::Layout::top_down(egui::Align::Max)),
+                |ui| {
+                    // i18n: the first start's helpers: download every missing helper (yt-dlp, ffmpeg, Node.js) at once (the recommended answer)
+                    if ink::button_sized(
+                        ui,
+                        t("Yes, download them (recommended)"),
+                        Look::Accent,
+                        room,
+                        28.0,
+                    )
+                    .clicked()
+                    {
+                        pressed = Some(missing.clone());
+                    }
+                },
             );
-            more += 18.0 + 16.0 * n.saturating_sub(1) as f32;
         }
-        if let Some((x, bw)) = all_at {
-            // i18n: the first start's helpers: download every missing helper (yt-dlp, ffmpeg, Node.js) at once (the recommended answer)
-            let all = winui::button(
-                ui,
-                r(o, x, y, bw, 25.0),
-                "Yes, download them (recommended)",
-                ButtonKind::Accent,
-                false,
-                None,
-            );
-            if all.clicked() {
-                pressed = Some(missing.clone());
-            }
-        }
+        ui.scope_builder(
+            egui::UiBuilder::new().max_rect(egui::Rect::from_min_size(
+                top,
+                egui::vec2(w - room - if all { 12.0 } else { 0.0 }, 2000.0),
+            )),
+            |ui| {
+                ui.set_min_height(28.0);
+                ui.label(egui::RichText::new(line).font(ink::sans(12.5)).color(color));
+                // What to do about the failure (#816), under it.
+                if let Some((_, _, advice)) = &self.failed {
+                    let advice = advice.as_deref().unwrap_or(t(
+                        "Check your connection, then try again, or get them later from the video window.",
+                    ));
+                    ui.label(
+                        egui::RichText::new(advice)
+                            .font(ink::sans(12.0))
+                            .color(ink::mute()),
+                    );
+                }
+            },
+        );
         if let Some(tools) = pressed {
-            for t in tools {
-                self.install(t, rt, ui.ctx());
+            for tool in tools {
+                self.install(tool, rt, ui.ctx());
             }
         }
-        y + 30.0 + more
     }
 }
 
-/// A row's height for `lines` lines of what its helper does: at least [`ROW`].
-fn row_height(lines: usize) -> f32 {
-    (29.0 + 14.0 * lines.saturating_sub(1) as f32 + 22.0).max(ROW)
+/// A helper's icon beside its name and what it does, in the room there is.
+fn helper_text(ui: &mut Ui, icon: Icon, name: &str, what: &str) {
+    use crate::ink;
+    ui.horizontal_top(|ui| {
+        let (rc, _) = ui.allocate_exact_size(egui::vec2(28.0, 28.0), egui::Sense::hover());
+        icon.image(true).paint_at(ui, rc);
+        ui.add_space(4.0);
+        ui.vertical(|ui| {
+            ink::text_line(ui, name, ink::semi(13.0), ink::ink());
+            ui.label(
+                egui::RichText::new(what)
+                    .font(ink::sans(12.0))
+                    .color(ink::mute()),
+            );
+        });
+    });
 }
 
 /// A helper's name as its messages say it.
