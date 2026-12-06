@@ -2673,7 +2673,7 @@ impl App {
         // Options → General → "Ask where to save each browser download" off: start (or only
         // queue) at once. On: a corner card asks first.
         if cmd.later || cmd.silent || !self.settings.show_start_dialog {
-            let later = cmd.later || self.settings.only_add_to_queue;
+            let later = cmd.later;
             self.add_from_command(url, cmd, later);
         } else {
             self.corner.offer(
@@ -2758,8 +2758,8 @@ impl App {
         let opts = Options {
             global: Some(self.global.clone()),
             host_limits: Some(self.host_limits.clone()),
-            ignore_mtime: self.settings.ignore_mtime,
-            server_time: self.settings.set_creation_date,
+            ignore_mtime: false,
+            server_time: false,
             // The browser's own User-Agent when it handed the download over, else the automatic
             // one (the default browser's, #668).
             user_agent: context
@@ -4900,7 +4900,7 @@ impl App {
             return VideoLookupAnswer::of(lookup::USE_WINDOW);
         };
         let folder = self.settings.save_dir(&self.downloads);
-        let start_now = !self.settings.only_add_to_queue;
+        let start_now = true;
         let add = self.lookups.pick(pick, cmd.private, now).and_then(|p| {
             crate::videolookup::video_add(p, &folder, start_now, &self.settings.video_subs)
         });
@@ -7803,9 +7803,7 @@ impl App {
                 Outcome::Open => false,
                 Outcome::Closed => true,
                 Outcome::Done(add) => {
-                    if self.settings.change_folder_on_last
-                        && self.settings.keep_save_dir(&add.dir, &self.downloads)
-                    {
+                    if self.settings.keep_save_dir(&add.dir, &self.downloads) {
                         self.dirty = true;
                     }
                     self.torrent_dlg = None;
@@ -7825,10 +7823,9 @@ impl App {
                 Outcome::Closed => self.video_dlg = None,
                 Outcome::Done(out) => {
                     // Options' "Change the download folder to the one last selected" (#475).
-                    if self.settings.change_folder_on_last
-                        && self
-                            .settings
-                            .keep_save_dir(&v.save_folder(), &self.downloads)
+                    if self
+                        .settings
+                        .keep_save_dir(&v.save_folder(), &self.downloads)
                     {
                         self.dirty = true;
                     }
@@ -11060,11 +11057,7 @@ mod redownload_tests {
             next_id: 100,
             items,
             columns: None,
-            settings: Settings {
-                // No windows: the test looks at the rows.
-                show_progress: false,
-                ..Settings::default()
-            },
+            settings: Settings::default(),
             queues: Vec::new(),
         };
         let (_, commands) = std::sync::mpsc::channel();
@@ -11319,11 +11312,7 @@ mod fresh_address_tests {
             next_id: 100,
             items,
             columns: None,
-            settings: Settings {
-                // No windows: the test looks at the rows.
-                show_progress: false,
-                ..Settings::default()
-            },
+            settings: Settings::default(),
             queues: Vec::new(),
         };
         let (_, commands) = std::sync::mpsc::channel();
@@ -12254,11 +12243,7 @@ mod stop_and_keep_tests {
             next_id: 100,
             items,
             columns: None,
-            settings: Settings {
-                // No windows: the test looks at the rows.
-                show_progress: false,
-                ..Settings::default()
-            },
+            settings: Settings::default(),
             queues,
         };
         let (_, commands) = std::sync::mpsc::channel();

@@ -73,10 +73,6 @@ pub struct Settings {
     /// closing quits). On by default, for existing lists too, in every copy. Only where a tray
     /// shows MDM's icon.
     pub close_to_tray: bool,
-    /// General (macOS): "Hide the Dock icon when closing the main window": hidden to the menu
-    /// bar, MDM leaves the Dock too, while the menu bar shows its icon. Off by default (#1125:
-    /// the Dock icon is the way back when the menu bar's icon is hidden or off).
-    pub hide_dock_on_close: bool,
     /// General: "Show downloads when the notification area icon is clicked" (#1365): a click on
     /// the icon shows the downloads panel (traypanel.rs), a double click the window; unticked,
     /// the click shows the window again or hides it there, as before. Ticked for a new list; a
@@ -117,24 +113,13 @@ pub struct Settings {
     pub video_panel_scale: u16,
     /// Save to: the one folder every new download goes to (as shown; None: Downloads).
     pub download_dir: Option<String>,
-    pub change_folder_on_last: bool,
     /// The folders downloads were saved to, newest first (the Save As drop list).
     pub folder_history: Vec<String>,
-    pub set_creation_date: bool,
     /// Downloads → "Mark downloaded files as coming from the internet" (#813): Windows' Mark of
     /// the Web, macOS' quarantine, Linux's origin attributes (`webmark`).
     pub mark_downloads: bool,
     /// Downloads.
     pub show_start_dialog: bool,
-    /// Downloads → Customize "Download progress" dialog → Edit... (#1041): a download's
-    /// progress window opens when it starts. Off, it runs in the list (double-click opens it).
-    pub show_progress: bool,
-    /// The same dialog's third choice (#1966): the progress window starts minimized, on the
-    /// taskbar, and doesn't take the focus. Only when `show_progress` is on; a list from before
-    /// has neither it nor the choice: it opens normally.
-    pub show_progress_minimized: bool,
-    pub only_add_to_queue: bool,
-    pub ignore_mtime: bool,
     /// HTTPS sites whose refused certificate the user chose "Always for this site" for (#1964),
     /// pinned to `(host, port, sha256)`. Written even when empty: Options' OK applies only
     /// the keys it changed (`merge_changes`), so a list emptied there must still be a key.
@@ -280,7 +265,6 @@ impl Default for Settings {
             minimize_to_tray: true,
             tray_panel: true,
             close_to_tray: true,
-            hide_dock_on_close: false,
             keep_private_downloads: true,
             private_notice_shown: false,
             mv2_extensions: true,
@@ -292,15 +276,9 @@ impl Default for Settings {
             video_panel_full: false,
             video_panel_scale: 100,
             download_dir: None,
-            change_folder_on_last: true,
             folder_history: Vec::new(),
-            set_creation_date: false,
             mark_downloads: true,
             show_start_dialog: true,
-            show_progress: true,
-            show_progress_minimized: false,
-            only_add_to_queue: false,
-            ignore_mtime: false,
             allowed_certs: Vec::new(),
             automation_api: false,
             torrent_keep_sharing: false,
@@ -522,20 +500,6 @@ pub fn own_net() -> mdm_engine::Options {
 mod tests {
     use std::path::Path;
 
-    #[test]
-    fn older_preferences_keep_the_dock_visible() {
-        use super::Settings;
-        let old: Settings = serde_json::from_str("{}").unwrap();
-        assert!(!old.hide_dock_on_close);
-        let custom: Settings = serde_json::from_value(serde_json::json!({
-            "hide_dock_on_close": true
-        }))
-        .unwrap();
-        assert!(custom.hide_dock_on_close);
-        let saved = serde_json::to_value(&custom).unwrap();
-        assert_eq!(custom, serde_json::from_value(saved).unwrap());
-    }
-
     /// #1776: the public tracker list is off by default, its address the default list's; the
     /// default list is saved as none given, another address as typed (trimmed).
     #[test]
@@ -596,24 +560,6 @@ mod tests {
         assert_eq!(s.torrent_extra_trackers, want);
         let again: Settings = serde_json::from_value(serde_json::to_value(&s).unwrap()).unwrap();
         assert_eq!(again.torrent_extra_trackers, want);
-    }
-
-    /// #1966: a settings file from before has only the bool (shown normally, never minimized);
-    /// the choice of three is saved as it was made.
-    #[test]
-    fn the_progress_window_is_shown_normally_until_asked_to_start_minimized() {
-        use super::Settings;
-        let old: Settings =
-            serde_json::from_value(serde_json::json!({ "show_progress": false })).unwrap();
-        assert!(!old.show_progress);
-        assert!(!old.show_progress_minimized);
-        let s = Settings {
-            show_progress: true,
-            show_progress_minimized: true,
-            ..Settings::default()
-        };
-        let again: Settings = serde_json::from_value(serde_json::to_value(&s).unwrap()).unwrap();
-        assert!(again.show_progress && again.show_progress_minimized);
     }
 
     /// #475: a folder saved into is the one every download takes next time; the default stays
