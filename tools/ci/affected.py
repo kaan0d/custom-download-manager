@@ -91,25 +91,18 @@ RULES = [
 
 # Read by nothing the pull request CI builds or tests (the website and its workflows, the docs
 # already matched above, notes, the lab and screenshot scripts run by hand, the release-only
-# scripts, CDM's own ffmpeg's recipe and its tests (their own workflow, ffmpeg.yml), the
-# supply-chain scan with its own workflow on every pull request).
+# scripts).
 INERT = [
     "**/*.md",
-    "tools/contributors.py",
     "art/**",
     ".claude/**",
     ".github/dependabot.yml",
-    ".github/ISSUE_TEMPLATE/**",
     ".gitignore",
     "LICENSE",
-    "tools/bench/**",
     "tools/dev/**",
-    "tools/ffmpeg/**",
     "tools/geo/**",
     "tools/lab/**",
-    "tools/pixel/**",
     "tools/release/**",
-    "tools/security/**",
     "tools/ui-click.ps1",
 ]
 

@@ -67,7 +67,7 @@ class GoldenCases(unittest.TestCase):
     """The owner's cases: what a typical change runs."""
 
     def test_notes_only_build_no_rust(self):
-        d = run("README.md", "tools/contributors.py")
+        d = run("README.md", "art/logo.png")
         self.assertEqual(d.mode, "scoped")
         self.assertFalse(d.rust())
         self.assertEqual(d.affected, {})

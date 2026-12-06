@@ -182,14 +182,7 @@ The UI is English only: its texts are plain string literals in the source. File 
 titles in any script are drawn. `crates/app/assets/languages.tsv` names the
 sound languages of a video.
 
-## Contributors
-
-`tools/contributors.py` reads who opened pull requests and issues, and who commented, from
-GitHub's public API (the maintainer, Claude and bots left out) for each release's notes
-(`release.yml`, the people active since the release before).
-
-## Tests and benchmarks
+## Tests
 
 `cargo test` runs unit tests and end-to-end downloads against `cdm-labserver` with injected
 faults (slow, dropped and refused connections, servers without ranges, changing files).
-`tools/bench` runs the speed comparison.

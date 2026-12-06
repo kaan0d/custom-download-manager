@@ -15,18 +15,15 @@ name: CI
 
 # Pushes to main only: a pull request's branch is tested once as the pull request (a bare push:
 # ran everything twice), and a release tag's commit was already tested on main.
-# A change to the docs alone builds nothing here (the app embeds none of it; tools/contributors.py
-# feeds only the release notes).
+# A change to the docs alone builds nothing here (the app embeds none of it).
 on:
   push:
     branches: [main]
     paths-ignore:
-      - "tools/contributors.py"
       - "docs/**"
       - "**/*.md"
   pull_request:
     paths-ignore:
-      - "tools/contributors.py"
       - "docs/**"
       - "**/*.md"
   # Actions -> CI -> Run workflow: every processor, on any branch.
