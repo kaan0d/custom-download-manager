@@ -4,10 +4,27 @@ A simplified fork of [Mister Download Manager](https://github.com/anefzaoui/mist
 a fast, segmented download manager for Windows, in Rust (egui). The goal is a
 smaller, friendlier app that keeps the original engine's download speed and reliability.
 
+## Status
+
+Archived, read-only; no further development. The work reached this state:
+
+- **Engine untouched:** segments, resume, limits and FTP are the upstream code.
+- **One design:** every window uses the compact "ink" style (dark and light), with the new
+  corner panel for notifications and browser downloads. Menus only took the colours; their old
+  fonts and 22 px rows remain.
+- **English only:** all other languages, right-to-left layout and the language picker are gone.
+- **Removed:** categories, scheduler, batch and link grabber, site rules and file-type capture
+  rules (it captures everything), checksums, duplicate dialog, find, properties, themes, Linux
+  and macOS, Android, MCP server and other upstream extras.
+- **Size:** repository 77.3 MB to 13.6 MB, Rust code 207k to 185k lines, 1,930 to 605 files.
+- **Not measured:** release exe size, start-up time and memory against the upstream build.
+- **Known gaps:** Firefox e2e not run (not installed); the Edge `feeds` e2e case failed once
+  under load and passed on rerun; the light theme was spot-checked, not every window.
+
 ## Features
 
 - **Engine:** up to 32 connections per file (128 when unlocked), resume after errors and restarts,
-  per-site connection limits, speed limits, checksums, HTTP(S) and FTP(S).
+  speed limits, HTTP(S) and FTP(S).
 - **One list, one queue:** every download goes to one folder and one queue; when the queue is done
   it can exit the app or turn the computer off.
 - **Browser:** extensions for Chromium browsers and Firefox hand downloads and page videos to the
