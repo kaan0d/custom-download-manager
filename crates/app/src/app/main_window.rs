@@ -111,7 +111,11 @@ fn shown(it: &Item) -> Shown {
     };
     Shown {
         id: it.id,
-        ext: ext_of(&it.file_name),
+        // A torrent of a folder has no extension of its own.
+        ext: match ext_of(&it.file_name) {
+            e if e == "·" && it.torrent.is_some() => "TOR".into(),
+            e => e,
+        },
         name: it.file_name.clone(),
         sub,
         failed: it.status == Status::Error,
