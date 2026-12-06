@@ -754,7 +754,7 @@ impl Host {
             .ok_or_else(|| "no data folder for torrents".to_owned())?;
         let t = Torrents::start(cfg.clone())
             .await
-            .map_err(|e| format!("torrents could not start: {error}", error = e.to_string()))?;
+            .map_err(|e| format!("torrents could not start: {error}", error = e))?;
         for hash in t.hashes() {
             if known.contains(&hash) {
                 let _ = t.pause(&hash).await;
@@ -929,14 +929,14 @@ impl Host {
                     if !kept.is_empty() {
                         crate::dialogs::tell(
                             "Delete",
-                            format!("{file}: these files stayed on the disk, because CDM didn't create them or another download uses them:", file = &&name) + "\n\n"
+                            format!("{file}: these files stayed on the disk, because CDM didn't create them or another download uses them:", file = name) + "\n\n"
                                 + &file_list(kept.iter().map(|p| p.as_path())),
                         );
                     }
                 }
                 Err(error) => crate::dialogs::tell(
                     "Delete",
-                    format!("{file} could not be deleted from the disk: {error}", file = &&name),
+                    format!("{file} could not be deleted from the disk: {error}", file = name),
                 ),
             }
             if let Some(owner) = &spec.ownership {
@@ -1062,7 +1062,7 @@ fn file_list<'a>(paths: impl ExactSizeIterator<Item = &'a Path>) -> String {
     let total = paths.len();
     let mut text = String::new();
     for path in paths.take(8) {
-        text.push_str(&(&path.display().to_string()));
+        text.push_str(&path.display().to_string());
         text.push('\n');
     }
     if total > 8 {

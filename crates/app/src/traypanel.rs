@@ -270,14 +270,7 @@ fn row(item: &Item) -> Row {
 
 /// "And 3 more": the downloads running past the five listed.
 fn more(n: usize) -> String {
-    {
-        let n = n as u64;
-        if n == 1 {
-            format!("And {n} more")
-        } else {
-            format!("And {n} more")
-        }
-    }
+    format!("And {n} more")
 }
 
 /// The panel's contents at `o`: its title and ×, each download, and the button to the main
@@ -380,7 +373,7 @@ fn draw_row(
         p,
         pos2(o.x + 14.0 + crate::fileicons::INDENT, o.y + y + 12.0),
         W - 28.0 - crate::fileicons::INDENT,
-        &&row.name,
+        &row.name,
         ink::semi(13.0),
         ink::ink(),
         ("tray-panel-name", row.id),
@@ -448,7 +441,7 @@ fn draw_row(
     );
     let percent = row
         .fraction
-        .map(|f| format!(", {}", format!("{:.*}%", 0, 100.0 * f)))
+        .map(|f| format!(", {:.0}%", 100.0 * f))
         .unwrap_or_default();
     winui::expose(
         &resp,

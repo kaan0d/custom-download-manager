@@ -5893,7 +5893,7 @@ mod taskbar_tests {
                 assert_eq!(titles.borrow().len(), progress.len());
                 for ((_, item), title) in progress.iter().zip(titles.borrow().iter()) {
                     let vid = ViewportId::from_hash_of(("progress", item.id));
-                    let expected = format!("25% {}", &item.file_name);
+                    let expected = format!("25% {}", item.file_name);
                     if pass == 0 {
                         assert_eq!(*title, format!("mdm-progress-{}", item.id));
                         assert!(

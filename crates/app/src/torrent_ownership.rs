@@ -1036,7 +1036,7 @@ impl std::fmt::Display for ConsentRequired {
             .unwrap_or_default();
         f.write_str(&format!(
             "This torrent needs permission to use {file} before it can start.",
-            file = &&path
+            file = path
         ))
     }
 }

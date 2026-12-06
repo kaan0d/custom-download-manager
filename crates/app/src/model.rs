@@ -239,7 +239,6 @@ pub enum Job {
 /// and what became of what was downloaded: `kept` beside its file, for Resume to join again
 /// without downloading it, until the download is deleted with its files.
 fn merge_failure(error: &str, kept: &[PathBuf]) -> String {
-    let error = error;
     if kept.is_empty() {
         return format!("its picture and sound couldn't be joined into one file ({error})");
     }

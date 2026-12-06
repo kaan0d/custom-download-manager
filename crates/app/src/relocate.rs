@@ -62,8 +62,8 @@ fn fits(to: &Path, len: u64, disk: &Disk) -> Result<(), String> {
     match (disk.free)(dir) {
         Some(free) if free < len.saturating_add(mdm_engine::disk::MARGIN) => Err(format!(
             "there isn't enough free space there ({needed} needed, {free} free)",
-            needed = (&crate::dialogs::dialog_size(len)),
-            free = (&crate::dialogs::dialog_size(free)),
+            needed = crate::dialogs::dialog_size(len),
+            free = crate::dialogs::dialog_size(free),
         )),
         _ => Ok(()),
     }

@@ -1020,14 +1020,7 @@ impl App {
         }];
         let selected = self.selection.ids().len() as u64;
         if selected > 0 {
-            parts.push({
-                let n = selected;
-                if n == 1 {
-                    format!("{n} selected")
-                } else {
-                    format!("{n} selected")
-                }
-            });
+            parts.push(format!("{selected} selected"));
         }
         if self.queues[0].running {
             parts.push("Queue running".to_owned());

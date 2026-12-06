@@ -581,11 +581,13 @@ mod tests {
 
     #[test]
     fn unticked_browsers_and_integration_off_are_left_to_the_browser() {
-        let mut r = CaptureRules::default();
-        r.browsers = vec![
-            ("Microsoft Edge".into(), false),
-            ("Google Chrome".into(), true),
-        ];
+        let mut r = CaptureRules {
+            browsers: vec![
+                ("Microsoft Edge".into(), false),
+                ("Google Chrome".into(), true),
+            ],
+            ..CaptureRules::default()
+        };
         assert_eq!(
             r.accepts("https://example.com/a.zip", "a.zip", EDGE),
             Err(Declined::Browser)

@@ -589,8 +589,8 @@ fn not_replaced_text(old: &std::path::Path, new: &std::path::Path) -> String {
     };
     format!(
         "{file} could not be replaced: another program may have it open. The new download is saved beside it as {new}, and both files are kept.",
-        file = (&name(old)),
-        new = (&name(new))
+        file = name(old),
+        new = name(new)
     )
 }
 
@@ -1623,16 +1623,9 @@ impl App {
         }
         let speed: f64 = running.iter().map(|i| i.rate()).sum();
         Some(format!(
-            "{count}, {speed}",
-            count = {
-                let n = running.len() as u64;
-                if n == 1 {
-                    format!("{n} downloading")
-                } else {
-                    format!("{n} downloading")
-                }
-            },
-            speed = model::rate(speed)
+            "{} downloading, {}",
+            running.len(),
+            model::rate(speed)
         ))
     }
 
@@ -4297,7 +4290,7 @@ impl App {
             "Torrent settings",
             format!(
                 "Windows still opens magnet links or .torrent files with {apps}, chosen in Windows' Default apps, where only you can change it. Settings opens there now: pick Custom Download Manager for MAGNET and .torrent.",
-                apps = (&others.join(", "))
+                apps = others.join(", ")
             ),
         ));
         crate::launch::open_page(&crate::win32::default_apps_page());
@@ -4416,7 +4409,7 @@ impl App {
                     "Add torrent",
                     format!(
                         "Another download already claims {file}. Choose a different destination.",
-                        file = (&path.display().to_string())
+                        file = path.display()
                     ),
                 ));
                 return None;
@@ -4441,10 +4434,7 @@ impl App {
                 if let Err(e) = crate::torrents::save_torrent(&hash, &bytes) {
                     crate::dialogs::tell(
                         "Add torrent",
-                        format!(
-                            "The torrent could not be saved: {error}",
-                            error = e.to_string()
-                        ),
+                        format!("The torrent could not be saved: {error}", error = e),
                     );
                     wake.request_repaint();
                 }
@@ -4452,10 +4442,7 @@ impl App {
         } else if let Err(e) = crate::torrents::save_torrent(&meta.info_hash, &kept) {
             self.notice = Some((
                 "Add torrent",
-                format!(
-                    "The torrent could not be saved: {error}",
-                    error = e.to_string()
-                ),
+                format!("The torrent could not be saved: {error}", error = e),
             ));
             return None;
         }
@@ -4641,7 +4628,6 @@ impl App {
         item.size = Some(size);
         let n = files.len() as u64;
         let note = {
-            let n = n;
             if n == 1 {
                 format!("{n} file chosen to download")
             } else {
@@ -5830,7 +5816,7 @@ impl App {
             .filter(|(_, q)| !queue_of(q) && !all_done)
             .map(|(q, queue)| {
                 I(
-                    crate::chrome::label(&&queue.name.replace('&', "&&")),
+                    crate::chrome::label(&queue.name.replace('&', "&&")),
                     Cmd::AddToQueue(q),
                     true,
                     false,
@@ -6336,7 +6322,7 @@ impl App {
                     "Custom Download Manager",
                     format!(
                         "Nothing to download in {item}: drop links or a .torrent file.",
-                        item = &&s
+                        item = s
                     ),
                 ));
             }
@@ -7412,10 +7398,9 @@ fn ended(state: &mdm_engine::download::State) -> bool {
 /// The event log's line when a seeding limit stops a torrent's sharing.
 fn sharing_stopped_note(why: crate::torrents::Reached) -> String {
     match why {
-        crate::torrents::Reached::Ratio(r) => format!(
-            "Sharing stopped: the share ratio reached {ratio}",
-            ratio = format!("{:.*}", 2, r)
-        ),
+        crate::torrents::Reached::Ratio(r) => {
+            format!("Sharing stopped: the share ratio reached {r:.2}")
+        }
         crate::torrents::Reached::Time(s) => format!(
             "Sharing stopped after sharing for {time}",
             time = model::time(s as f64)

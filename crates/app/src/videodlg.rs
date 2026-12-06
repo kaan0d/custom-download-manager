@@ -825,7 +825,7 @@ impl VideoDialog {
         };
         Some(format!(
             "The file name is too long for this folder: shorten it by {count} characters",
-            count = over.to_string()
+            count = over
         ))
     }
 

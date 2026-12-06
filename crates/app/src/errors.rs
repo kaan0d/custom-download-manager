@@ -8,9 +8,9 @@ use mdm_engine::{CertProblem, CertRefusal, Error, NetKind, Refusal};
 pub fn describe(e: &Error) -> String {
     match e {
         Error::Http(h) => http(h),
-        Error::Status(s) => format!("the server answered {status}", status = (&s.to_string())),
+        Error::Status(s) => format!("the server answered {status}", status = s),
         Error::BotCheck => "this site lets only browsers through; Alt+click the link".to_owned(),
-        Error::Throttled(s, _) => format!("the server is busy ({status}); try again later", status = (&s.to_string())),
+        Error::Throttled(s, _) => format!("the server is busy ({status}); try again later", status = s),
         Error::BadRange(what) => format!("the server sent an unexpected part of the file ({detail})", detail = what),
         Error::ShortBody => "the connection closed before the part was complete".to_owned(),
         Error::FileChanged => "the file changed on the server".to_owned(),
@@ -24,8 +24,8 @@ pub fn describe(e: &Error) -> String {
         Error::TooBigForDrive { size, file_system } => format!("{size} is too big for this {file_system} drive (files up to 4 GB)", size = crate::model::size(*size)),
         Error::Cancelled => "cancelled".to_owned(),
         Error::Adapter(e) => adapter(e),
-        Error::InUse(path) => format!("already being downloaded: {path}", path = (&path.display().to_string())),
-        Error::DestinationUnavailable(path) => format!("the folder {path} is not available (drive removed or network share offline?)", path = (&path.display().to_string())),
+        Error::InUse(path) => format!("already being downloaded: {path}", path = path.display()),
+        Error::DestinationUnavailable(path) => format!("the folder {path} is not available (drive removed or network share offline?)", path = path.display()),
         Error::DriveGone => "the drive or network share is no longer available".to_owned(),
         Error::PathTooLong(path) => path_too_long(path),
         Error::GotWebPage => "the site sent a web page instead of the file (a waiting page, a captcha or a sign-in): open the link in your browser, finish there, and the download comes back to CDM"
@@ -39,7 +39,7 @@ pub fn describe(e: &Error) -> String {
             "much slower than the other connections; reconnecting".to_owned()
         }
         Error::ChecksumMismatch(algorithm) => format!("the file's {algorithm} checksum doesn't match (the data is kept; redownload it)"),
-        Error::FtpReply { code, text } => format!("the FTP server answered {code} {reply}", code = (&code.to_string()), reply = text),
+        Error::FtpReply { code, text } => format!("the FTP server answered {code} {reply}", code = code, reply = text),
         Error::Refused(r) => refusal(r),
         Error::NoCertificates => {
             "this computer has no certificates to check the server with: install the ca-certificates package, then try again".to_owned()
@@ -72,7 +72,7 @@ fn path_too_long(path: &std::path::Path) -> String {
     if true && !mdm_engine::naming::long_paths() {
         return format!(
             "the path is too long for Windows: at most {limit} characters with the files saved while it downloads. Choose a shorter file name or folder ({path})",
-            limit = (&limits.path.to_string())
+            limit = limits.path
         );
     }
     let limit = &limits.name.to_string();
@@ -153,7 +153,7 @@ pub fn torrent(e: &mdm_torrent::TorrentError) -> String {
         E::Unknown => "this torrent is not in the list".to_owned(),
         E::UnsafeName(u) => format!(
             "this torrent has a file name that isn't safe to write, so it wasn't added: {name}",
-            name = &&u.path
+            name = u.path
         ),
         E::Engine(text) => text.clone(),
     }
@@ -169,7 +169,7 @@ pub fn adapter(e: &mdm_engine::NetError) -> String {
         ),
         N::Family { label, ip } => format!(
             "{ip} can't be reached through {adapter}: it has no address of that kind (IPv4 or IPv6)",
-            ip = (&ip.to_string()),
+            ip = ip,
             adapter = label
         ),
         N::Unbound { label } => format!(
@@ -195,10 +195,7 @@ pub fn tools(e: &mdm_tools::Error) -> String {
     }
     match e {
         E::Http(e) => http(e),
-        E::Io(e) => format!(
-            "its files could not be written: {error}",
-            error = e.to_string()
-        ),
+        E::Io(e) => format!("its files could not be written: {error}", error = e),
         E::BadSignature => {
             "the release's checksum list is not signed by its publisher's key".to_owned()
         }
@@ -261,10 +258,7 @@ fn reach(host: &str, fault: mdm_engine::fault::Fault, cause: Option<&str>) -> St
     if connecting(fault)
         && let Some(proxy) = own_proxy()
     {
-        return format!(
-            "could not connect through the proxy {proxy}",
-            proxy = &&proxy
-        );
+        return format!("could not connect through the proxy {proxy}", proxy = proxy);
     }
     let text = match fault {
         F::NoSuchHost => "{host} could not be found: no connection, or a network that blocks it",

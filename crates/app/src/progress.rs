@@ -51,7 +51,6 @@ type Framed = ([f32; 2], u32, Option<String>);
 /// take a share of, only the name. The name keeps its own direction (an Arabic one doesn't pull
 /// the percentage after it).
 fn window_title(frac: Option<f64>, name: &str) -> String {
-    let name = name;
     match frac {
         Some(f) => format!("{}% {name}", (f * 100.0).floor() as u32),
         None => name.to_owned(),
@@ -645,7 +644,7 @@ impl Progress {
         // Its address (a video's stream, not its page, #795).
         let address = item.file_address().as_str();
         let (row, resp) = ui.allocate_exact_size(vec2(w, 16.0), egui::Sense::hover());
-        let g = ink::elide(&p, &address, ink::num(11.5), ink::mute(), w);
+        let g = ink::elide(&p, address, ink::num(11.5), ink::mute(), w);
         let cut = g.size().x >= w - 1.0;
         p.galley(
             pos2(row.left(), row.center().y - g.size().y / 2.0),
@@ -655,7 +654,7 @@ impl Progress {
         winui::expose(
             &resp,
             egui::Role::Label,
-            &spoken_name("Address", &address),
+            &spoken_name("Address", address),
             true,
             None,
         );

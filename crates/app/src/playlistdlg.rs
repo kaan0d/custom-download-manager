@@ -68,7 +68,7 @@ fn picks(merge: bool) -> Vec<Pick> {
     });
     for h in HEIGHTS {
         out.push(Pick {
-            label: format!("Up to {height}p", height = h.to_string()),
+            label: format!("Up to {height}p", height = h),
             selector: if merge {
                 format!("bv*[height<={h}]+ba/b[height<={h}]")
             } else {
@@ -425,7 +425,7 @@ impl PlaylistView {
                     clip,
                     pos2(x, y),
                     row.right() - 12.0 - g.size().x - x,
-                    &&e.title,
+                    &e.title,
                     ink::sans(12.5),
                     color,
                     ("playlist-title", i),

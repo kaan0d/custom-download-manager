@@ -407,17 +407,14 @@ pub enum Registration {
 /// Off-screen test copies only: MDM_TEST_SLOW_REGISTRATION=<seconds> makes it take that long
 /// first (a folder that doesn't answer).
 pub fn registration() -> Registration {
-    if crate::offscreen() {
-        if let Some(secs) = std::env::var("MDM_TEST_SLOW_REGISTRATION")
+    if crate::offscreen()
+        && let Some(secs) = std::env::var("MDM_TEST_SLOW_REGISTRATION")
             .ok()
             .and_then(|s| s.trim().parse::<f64>().ok())
             .filter(|s| s.is_finite() && *s > 0.0)
-        {
-            tracing::info!(
-                "browser integration: a slow read ({secs} s, MDM_TEST_SLOW_REGISTRATION)"
-            );
-            std::thread::sleep(Duration::from_secs_f64(secs.min(600.0)));
-        }
+    {
+        tracing::info!("browser integration: a slow read ({secs} s, MDM_TEST_SLOW_REGISTRATION)");
+        std::thread::sleep(Duration::from_secs_f64(secs.min(600.0)));
     }
     crate::win32::host_registration()
 }

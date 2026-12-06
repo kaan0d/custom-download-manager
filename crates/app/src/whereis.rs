@@ -110,7 +110,7 @@ fn place(seen: &Seen) -> Option<String> {
 fn tooltip(seen: &Seen) -> String {
     let mut lines = Vec::new();
     if let Some(ip) = seen.ip {
-        lines.push(format!("Address: {address}", address = (&ip.to_string())));
+        lines.push(format!("Address: {address}", address = ip));
     }
     if let Some(cdn) = &seen.cdn {
         lines.push(format!("{cdn} serves this file: the place is its server's, often near you, not the site owner's."));
@@ -145,10 +145,11 @@ pub fn summary(seen: Option<&Seen>) -> (String, String) {
     };
     let seen = seen.expect("a place came from it");
     let line = match seen.rtt_ms {
+        // Under a millisecond (this computer, the local network) says "about 1 ms".
         Some(ms) => format!(
-            "{words} · {}",
-            // Under a millisecond (this computer, the local network) says "about 1 ms".
-            format!("about {} ms ({})", ms.max(1), reach_word(reach(ms)))
+            "{words} · about {} ms ({})",
+            ms.max(1),
+            reach_word(reach(ms))
         ),
         None => words,
     };

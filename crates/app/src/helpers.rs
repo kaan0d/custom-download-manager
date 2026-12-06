@@ -770,10 +770,7 @@ fn downloading_own(dir: Option<&std::path::Path>, tool: Tool) -> String {
         .and_then(|d| mdm_tools::autoupdate::checking(d, tool))
         .and_then(|p| p.fraction())
     {
-        Some(f) => format!(
-            "Downloading CDM's own copy... {percent}%",
-            percent = format!("{:.0}", f * 100.0)
-        ),
+        Some(f) => format!("Downloading CDM's own copy... {:.0}%", f * 100.0),
         None => "Downloading CDM's own copy...".to_owned(),
     }
 }
@@ -1105,10 +1102,7 @@ impl Programs {
             .and_then(|d| mdm_tools::autoupdate::checking(d, tool))
         {
             return Some(match p.fraction() {
-                Some(f) => format!(
-                    "Downloading the update... {percent}%",
-                    percent = format!("{:.0}", f * 100.0)
-                ),
+                Some(f) => format!("Downloading the update... {:.0}%", f * 100.0),
                 None => "Checking for updates...".to_owned(),
             });
         }
@@ -1370,13 +1364,10 @@ impl Programs {
             _ if checking => "Checking the program...".to_owned(),
             Some(i) if mine => format!(
                 "Your own program: {path} ({version})",
-                path = (&i.exe.display().to_string()),
+                path = i.exe.display(),
                 version = i.version
             ),
-            Some(i) if i.is_system() => format!(
-                "Your system's: {path}",
-                path = (&i.exe.display().to_string())
-            ),
+            Some(i) if i.is_system() => format!("Your system's: {path}", path = i.exe.display()),
             Some(i) => format!(
                 "Custom Download Manager's own copy, version {version}",
                 version = i.version

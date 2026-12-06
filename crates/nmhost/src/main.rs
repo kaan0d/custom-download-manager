@@ -1576,17 +1576,15 @@ mod tests {
     #[test]
     fn the_unpacked_extension_is_the_one_allowed() {
         let manifest = chromium_manifest(&this_program().unwrap());
-        for id in ["oogbclbbninliongijffeeggalppliok"] {
-            let o = format!("chrome-extension://{id}/");
-            assert!(
-                manifest["allowed_origins"]
-                    .as_array()
-                    .unwrap()
-                    .contains(&serde_json::json!(o)),
-                "{manifest}"
-            );
-            assert!(our_caller(&[o]));
-        }
+        let o = "chrome-extension://oogbclbbninliongijffeeggalppliok/".to_owned();
+        assert!(
+            manifest["allowed_origins"]
+                .as_array()
+                .unwrap()
+                .contains(&serde_json::json!(o)),
+            "{manifest}"
+        );
+        assert!(our_caller(&[o]));
         assert!(!our_caller(&[
             "chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/".into()
         ]));

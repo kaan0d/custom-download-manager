@@ -2141,16 +2141,15 @@ pub fn wgpu_lost_panic(message: &str, location: &str, testing: bool) -> bool {
     lost && (in_wgpu || testing)
 }
 
-/// A panic is wgpu's own on a lost device ([`wgpu_lost_panic`]), in a session drawn with the
-/// system's API: handled as the device-lost callback handles a loss (noted; the second within 10
-/// minutes remembered as the card failing, so the next start draws with OpenGL), and MDM starts
-/// again instead of a crash report: this copy ends here. Otherwise it returns, and the panic is
-
 /// The first three minutes of a start with the session are the computer's: everything else the
 /// login starts wants the disk and the processor at the same time. A first frame late then is
 /// taken for the busy login's, once (#1205).
 pub(crate) const LOGIN_GRACE: std::time::Duration = std::time::Duration::from_secs(180);
 
+/// A panic is wgpu's own on a lost device ([`wgpu_lost_panic`]), in a session drawn with the
+/// system's API: handled as the device-lost callback handles a loss (noted; the second within 10
+/// minutes remembered as the card failing, so the next start draws with OpenGL), and MDM starts
+/// again instead of a crash report: this copy ends here. Otherwise it returns, and the panic is
 /// reported as any other.
 pub fn lost_panic(message: &str, location: &str) {
     #[cfg(gpu)]

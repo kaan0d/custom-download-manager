@@ -183,7 +183,7 @@ pub fn failures_text(failures: &[Failure]) -> Option<String> {
     let first = failures.first()?;
     let mut text = format!(
         "{file} could not be deleted from the disk: {error}",
-        file = &&first.name,
+        file = first.name,
         error = first.error
     );
     let more = failures.len() as u64 - 1;

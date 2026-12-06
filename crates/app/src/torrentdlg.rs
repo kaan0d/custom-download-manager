@@ -419,7 +419,7 @@ impl TorrentDialog {
                 if let Some(path) = scan.claimed.first() {
                     self.error = Some(format!(
                         "Another download already claims {file}. Choose a different destination.",
-                        file = (&path.display().to_string())
+                        file = path.display()
                     ));
                     ctx.request_repaint();
                     return Outcome::Open;
@@ -713,10 +713,7 @@ impl TorrentDialog {
                     None,
                     self.create_subfolder,
                 );
-                let s = format!(
-                    "Files go to: {folder}",
-                    folder = (&goes.display().to_string())
-                );
+                let s = format!("Files go to: {folder}", folder = goes.display());
                 ink::text_line(ui, &s, ink::sans(11.5), ink::mute());
             }
         });
@@ -926,7 +923,7 @@ impl TorrentDialog {
                     clip,
                     pos2(left, mid),
                     max,
-                    &name,
+                    name,
                     ink::sans(12.5),
                     look.ink,
                     ("torrent-name", n),
@@ -1237,7 +1234,7 @@ impl AddTrackers {
     pub fn show(&mut self, ctx: &egui::Context) -> Outcome<Vec<String>> {
         let prompt = format!(
             "Trackers to add to {name}, one address a line:",
-            name = &&self.name
+            name = self.name
         );
         self.box_.show(
             ctx,

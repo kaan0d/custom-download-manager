@@ -510,7 +510,8 @@ fn app() -> eframe::Result {
         viewport: viewport.clone(),
         ..Default::default()
     };
-    let result = renderer::run(APP_ID, &plan, options, move |cc| {
+
+    renderer::run(APP_ID, &plan, options, move |cc| {
         win32::set_main_window(cc);
         scale::start(&cc.egui_ctx, z);
         let _ = window.set(cc.egui_ctx.clone());
@@ -548,8 +549,7 @@ fn app() -> eframe::Result {
             win32::watch_session_lock(move || ctx.request_repaint());
         }
         Shared(app)
-    });
-    result
+    })
 }
 
 /// The app as eframe runs it, shared with the window's own messages: the session's end saves

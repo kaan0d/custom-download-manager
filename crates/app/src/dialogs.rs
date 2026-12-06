@@ -121,7 +121,6 @@ impl Nth {
 
     /// `title` in the interface language, with the number for all but the first.
     pub fn title(self, title: &str) -> String {
-        let title = title;
         if self.0 <= 1 {
             return title.to_owned();
         }
@@ -860,14 +859,14 @@ pub(crate) fn cert_detail_lines(info: &mdm_engine::CertInfo) -> Vec<(String, egu
     if let Some(issuer) = info.issuer.as_deref() {
         let cleaned = mdm_engine::naming::clean_display_text(issuer.trim(), 100);
         if !cleaned.is_empty() {
-            let issuer_line = format!("Issuer: {issuer}", issuer = &&cleaned);
+            let issuer_line = format!("Issuer: {issuer}", issuer = cleaned);
             lines.push((issuer_line, issuer_color));
         }
     }
     if let Some(cn) = info.subject_cn.as_deref() {
         let cleaned = mdm_engine::naming::clean_display_text(cn.trim(), 100);
         if !cleaned.is_empty() {
-            let cn_line = format!("CN: {cn}", cn = &&cleaned);
+            let cn_line = format!("CN: {cn}", cn = cleaned);
             lines.push((cn_line, name_color));
         }
     }
@@ -886,7 +885,7 @@ pub(crate) fn cert_detail_lines(info: &mdm_engine::CertInfo) -> Vec<(String, egu
         } else {
             clean_sans.join(", ")
         };
-        let san_line = format!("SAN: {san}", san = &&san_list);
+        let san_line = format!("SAN: {san}", san = san_list);
         lines.push((san_line, name_color));
     }
     if let Some(validity) = match (info.not_before.as_deref(), info.not_after.as_deref()) {
@@ -924,7 +923,7 @@ pub fn cert_warning(
         ink::style(ui);
         let left = o.x + DIALOG_PAD;
         let mut y = o.y + 14.0;
-        let site_line = format!("Site: {site}", site = &&site);
+        let site_line = format!("Site: {site}", site = site);
         y += ink::paragraph(
             ui,
             pos2(left, y),
@@ -2180,7 +2179,7 @@ impl ExistingFiles {
                     &p,
                     pos2(left + crate::fileicons::INDENT, y + 10.0),
                     inner - crate::fileicons::INDENT,
-                    &first,
+                    first,
                     ink::mono(12.0),
                     ink::ink(),
                     "existing-files-path",
