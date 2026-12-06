@@ -22,9 +22,15 @@ Active development continues. Where the fork stands:
 - **English only:** all other languages, right-to-left layout and the language picker are gone.
 - **Removed:** categories, scheduler, batch and link grabber, site rules and file-type capture
   rules (it captures everything), checksums, duplicate dialog, find, properties, themes, Linux
-  and macOS, Android, MCP server and other upstream extras.
+  and macOS, Android, MCP server, the global hotkey, hidden settings, proxy scripts (PAC),
+  custom DNS, the crash reporter, rename while downloading, moving unfinished downloads, the
+  translation layer, and the fine settings of video (button size, chapter splitting, sound
+  language, cookie profile, own yt-dlp config) and torrents (ports, uTP, blocklist, tracker
+  lists, upload and seeding limits).
 - **Size:** repository 77.3 MB to 13.6 MB, Rust code 207k to 185k lines, 1,930 to 605 files.
 - **Not measured:** release exe size, start-up time and memory against the upstream build.
+- **Not run since these removals:** the tests and the app itself; the progress window lost its
+  Rename row and needs a look.
 - **Known gaps:** Firefox e2e not run (not installed); the Edge `feeds` e2e case failed once
   under load and passed on rerun; the light theme was spot-checked, not every window.
 
