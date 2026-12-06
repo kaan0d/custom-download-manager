@@ -7,11 +7,8 @@
 // browser kept nothing.
 //
 //   cargo build --release -p mdm-app -p mdm-nmhost -p mdm-labserver; tools\extension\pack.ps1
-//   node tools/extension/e2e.mjs [chrome] [brave] [edge] [helium] [firefox] [waterfox] [--only=case,case]
+//   node tools/extension/e2e.mjs [chrome] [brave] [edge] [helium] [--only=case,case]
 //
-// Waterfox runs with Firefox's driver (E2E_WATERFOX: its program, when not installed in the usual
-// place). E2E_FIREFOX_ASK=1: Firefox's family asks what to do with each new type in every case
-// (Waterfox's default), not only in the ask case.
 //
 // The cases (per browser): folders (another extension's download in a folder of its own keeps
 // it, #578), link (a .zip link, throttled and not), ask (Firefox set to ask what to
@@ -133,13 +130,8 @@ const BASE_PORT = process.env.E2E_PORT ? Number(process.env.E2E_PORT) : 0;
 if (!Number.isInteger(BASE_PORT) || BASE_PORT < 0 || BASE_PORT > 65532) throw new Error(`E2E_PORT: ${process.env.E2E_PORT} isn't a port (1 to 65532)`);
 let PORT = BASE_PORT;
 let LAB = `http://127.0.0.1:${PORT}`;
-// The extension's own address in Firefox (moz-extension://UUID/), fixed in the test profile so
-// its pages (the popup) can be opened in a tab.
-const FIREFOX_ID = "integration@misterdownloadmanager.com";
 // The extensions the browsers load: pack.ps1's, or their copies for E2E_HOST_NAME (testHost).
 let chromiumExtension = path.join(root, "target", "extension", "chromium");
-let firefoxExtension = { type: "archivePath", path: path.join(root, "target", "extension", "mdm-firefox.xpi") };
-const FIREFOX_UUID = "5d0c3b8e-7a51-4c1e-9f0a-38e2c4a1d7b6";
 
 const pf = process.env.ProgramFiles || "C:\\Program Files";
 const pf86 = process.env["ProgramFiles(x86)"] || "C:\\Program Files (x86)";
@@ -152,9 +144,6 @@ const BROWSERS = WIN
       edge: ["chromium", [`${pf86}\\Microsoft\\Edge\\Application\\msedge.exe`, `${pf}\\Microsoft\\Edge\\Application\\msedge.exe`]],
       // Helium (#685): installed for the user by its setup, or its zip unpacked anywhere (E2E_HELIUM).
       helium: ["chromium", [process.env.E2E_HELIUM || "", `${local}\\imput\\Helium\\Application\\chrome.exe`].filter(Boolean)],
-      firefox: ["firefox", [`${pf}\\Mozilla Firefox\\firefox.exe`, `${pf86}\\Mozilla Firefox\\firefox.exe`]],
-      // Firefox's family: the same driver (E2E_WATERFOX: a copy unpacked elsewhere).
-      waterfox: ["firefox", [process.env.E2E_WATERFOX || "", `${pf}\\Waterfox\\waterfox.exe`].filter(Boolean)],
     }
   : // Linux (the lab's VM: tools/lab/linux-vm).
     {
@@ -163,9 +152,6 @@ const BROWSERS = WIN
       edge: ["chromium", ["/usr/bin/microsoft-edge"]],
       // Helium's .deb (helium-bin), else its tarball or AppImage unpacked anywhere (E2E_HELIUM).
       helium: ["chromium", [process.env.E2E_HELIUM || "", "/usr/bin/helium", "/opt/helium/helium"].filter(Boolean)],
-      // A .deb or tarball Firefox; else Ubuntu's Snap.
-      firefox: ["firefox", ["/usr/lib/firefox/firefox", "/opt/firefox/firefox", "/snap/bin/firefox"]],
-      waterfox: ["firefox", [process.env.E2E_WATERFOX || "", "/usr/lib/waterfox/waterfox", "/opt/waterfox/waterfox"].filter(Boolean)],
     };
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -314,39 +300,6 @@ export class Pipe extends Commands {
   }
 }
 
-// Firefox's WebDriver BiDi over its remote-debugging WebSocket (`browser` and `stop` as Pipe's).
-class Bidi extends Commands {
-  constructor(ws, { browser, stop }) {
-    super(browser, stop);
-    this.ws = ws;
-    ws.addEventListener("message", (e) => {
-      const m = JSON.parse(e.data);
-      if (!this.answer(m.id, m.type === "error" && `${m.error} ${m.message}`, m.result) && m.type === "event") {
-        for (const f of this.listeners) f(m);
-      }
-    });
-    ws.addEventListener("close", () => this.fail(new BrowserGone(`${browser} closed its remote protocol`)));
-  }
-  send(method, params = {}) {
-    return this.command(method, (id) => this.ws.send(JSON.stringify({ id, method, params })));
-  }
-}
-
-// What the button's pill looks like (in its closed shadow root, which only the browser's own
-// protocol reaches): its size and background.
-const PILL_STYLE = `function () {
-  const p = this.querySelector ? this.querySelector(".pill") : this;
-  if (!p) return null;
-  const r = p.getBoundingClientRect();
-  const s = getComputedStyle(p);
-  return JSON.stringify({ h: r.height, w: r.width, image: s.backgroundImage, color: s.backgroundColor });
-}`;
-
-// The qualities' menu the button's click opens (video.js), in the same closed shadow root: null
-// while closed; else whether it is still looking, its message, its tabs (none when the video has one
-// kind of quality only: name, selected), its rows (name, size; the selected tab's) and "Open
-// in…", each with its middle on the page (where a click lands). `reveal` ("row": the first row,
-// "open": "Open in…") scrolls that into the menu's view first (the menu scrolls past 300 px).
 const PICKS = (reveal = "") => `function () {
   const m = this.querySelector ? this.querySelector(".menu") : null;
   if (!m || !m.classList.contains("open")) return null;
@@ -706,321 +659,6 @@ async function chromium(bin, profile, dl, page, ready, name = "Chromium") {
     throw e;
   }
 }
-
-async function firefox(bin, profile, dl, page, ready, name = "Firefox") {
-  // Its remote protocol's port: E2E_PORT's +3, else 0, a free one it picks and says
-  // ("WebDriver BiDi listening on ws://127.0.0.1:<port>", on its error output).
-  const askedPort = BASE_PORT && BASE_PORT + 3;
-  const pref = (k, v) => `user_pref(${JSON.stringify(k)}, ${JSON.stringify(v)});`;
-  fs.writeFileSync(
-    path.join(profile, "user.js"),
-    [
-      pref("browser.download.dir", dl),
-      pref("browser.download.folderList", 2),
-      pref("browser.download.useDownloadDir", true),
-      // E2E_FIREFOX_ASK=1: every case with the browser asking what to do with each new type
-      // (Waterfox's default, #208); else it doesn't (Firefox's).
-      pref("browser.download.always_ask_before_handling_new_types", process.env.E2E_FIREFOX_ASK === "1"),
-      pref("browser.shell.checkDefaultBrowser", false),
-      pref("datareporting.policy.dataSubmissionEnabled", false),
-      pref("browser.aboutwelcome.enabled", false),
-      // An extension's host permissions are granted without asking (MV3 asks the user).
-      pref("extensions.originControls.grantByDefault", true),
-      // Alt+click saves the link, as in Chromium (Firefox's default ignores an Alt+click on a
-      // link: then nothing is downloaded at all, by the browser or MDM).
-      pref("browser.altClickSave", true),
-      // The extension's address, known in advance (its popup opened in a tab).
-      pref("extensions.webextensions.uuids", JSON.stringify({ [FIREFOX_ID]: FIREFOX_UUID })),
-      // E2E_COLOR_SCHEME (light or dark): the pages, the extension's popup with them, in those
-      // colours (0 dark, 1 light).
-      ...(process.env.E2E_COLOR_SCHEME ? [pref("layout.css.prefers-color-scheme.content-override", process.env.E2E_COLOR_SCHEME === "dark" ? 0 : 1)] : []),
-    ].join("\n"),
-  );
-  const proc = spawn(bin, ["-headless", "-no-remote", "-profile", profile, "--remote-debugging-port", String(askedPort), "--width=1280", "--height=900"], {
-    // Headless even where its launcher restarts it without the flag. System access (this test
-    // profile only, its protocol on 127.0.0.1): to open the extension's own pages in a tab.
-    env: { ...process.env, MOZ_HEADLESS: "1", MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1" },
-    stdio: ["ignore", "ignore", "pipe"],
-    windowsHide: true,
-  });
-  let said = "";
-  let port = askedPort;
-  proc.stderr.on("data", (d) => {
-    if (port) return;
-    said = (said + d).slice(-4000);
-    const m = /WebDriver BiDi listening on ws:\/\/[^\s/]+:(\d+)/.exec(said);
-    if (m) port = Number(m[1]);
-  });
-  const stop = () => {
-    killTree(proc);
-    killProfile(profile);
-  };
-  try {
-    await until(`${name}'s remote protocol's port`, 30000, () => port);
-    // Each try to reach it ends in 5 s (a browser stuck before its first answer).
-    const ws = await until(`${name}'s remote protocol`, 30000, () =>
-      new Promise((resolve) => {
-        const s = new WebSocket(`ws://127.0.0.1:${port}/session`);
-        const late = setTimeout(() => {
-          s.close();
-          resolve(null);
-        }, 5000);
-        s.addEventListener("open", () => {
-          clearTimeout(late);
-          resolve(s);
-        });
-        s.addEventListener("error", () => {
-          clearTimeout(late);
-          resolve(null);
-        });
-      }),
-    );
-    const bidi = new Bidi(ws, { browser: name, stop });
-    // A test server's own certificate, as in Chromium (above).
-    const { capabilities } = await bidi.send("session.new", { capabilities: { alwaysMatch: { acceptInsecureCerts: true } } });
-    const major = Number(String(capabilities.browserVersion || "").split(".")[0]) || 0;
-    // A temporary add-on (unsigned is fine), gone with the profile.
-    const { extension } = await bidi.send("webExtension.install", { extensionData: firefoxExtension });
-    await ready();
-    const { contexts } = await bidi.send("browsingContext.getTree", {});
-    const context = contexts[0].context;
-    // BiDi returns objects in its own form: the value goes through JSON instead.
-    const evaluate = async (expression) => {
-      const json = `(async () => JSON.stringify(await (${expression})))()`;
-      const r = await bidi.send("script.evaluate", { expression: json, target: { context }, awaitPromise: true, userActivation: true });
-      if (r.type === "exception") throw new Error(`evaluate: ${r.exceptionDetails.text} ${expression}`);
-      return r.result.value === undefined ? undefined : JSON.parse(r.result.value);
-    };
-    const navigate = async (url, { download = false } = {}) => {
-      if (!download) return bidi.send("browsingContext.navigate", { context, url, wait: "complete" });
-      // The navigation ends in a download (an error for BiDi): the page stays.
-      await bidi.send("browsingContext.navigate", { context, url, wait: "none" }).catch(() => {});
-      await sleep(500);
-      await until("the page", 15000, () => evaluate("document.readyState === 'complete'").catch(() => false));
-    };
-    await navigate(page);
-    // Alt held: a key source pressing it around the pointer's actions, tick for tick.
-    const mouse = async (x, y, act = "move", { alt = false } = {}) => {
-      const actions = [{ type: "pointerMove", x: Math.round(x), y: Math.round(y) }];
-      if (act === "click" || act === "down") actions.push({ type: "pointerDown", button: 0 });
-      if (act === "click" || act === "up") actions.push({ type: "pointerUp", button: 0 });
-      const sources = [{ type: "pointer", id: "mouse", actions }];
-      if (alt) {
-        const ALT = "\uE00A";
-        sources.push({
-          type: "key",
-          id: "keyboard",
-          actions: [{ type: "keyDown", value: ALT }, ...actions.slice(1).map(() => ({ type: "pause" })), { type: "keyUp", value: ALT }],
-        });
-        actions.push({ type: "pause" });
-      }
-      await bidi.send("input.performActions", { context, actions: sources });
-    };
-    // WebDriver key codes.
-    const KEYS = { ArrowDown: "\uE015", ArrowUp: "\uE013", Enter: "\uE007", Tab: "\uE004", End: "\uE010", Home: "\uE011" };
-    const key = (k) =>
-      bidi.send("input.performActions", {
-        context,
-        actions: [{ type: "key", id: "keyboard", actions: [{ type: "keyDown", value: KEYS[k] }, { type: "keyUp", value: KEYS[k] }] }],
-      });
-    // A function (PILL_STYLE, PICKS) run on the button's closed shadow root, which BiDi
-    // serializes with includeShadowTree "all": its JSON answer, parsed; null without the button.
-    const inShadow = async (fn) => {
-      const r = await bidi.send("script.evaluate", {
-        expression: `document.querySelector("mdm-video-button")`,
-        target: { context },
-        awaitPromise: false,
-        resultOwnership: "root",
-        serializationOptions: { includeShadowTree: "all", maxDomDepth: 1 },
-      });
-      const shadow = r.result && r.result.value && r.result.value.shadowRoot;
-      if (!shadow || !shadow.sharedId) return null;
-      const c = await bidi.send("script.callFunction", {
-        functionDeclaration: fn,
-        this: { sharedId: shadow.sharedId },
-        target: { context },
-        awaitPromise: false,
-      });
-      return c.result && c.result.value ? JSON.parse(c.result.value) : null;
-    };
-    const pill = (fn = PILL_STYLE) => inShadow(fn);
-    const picks = (reveal) => inShadow(PICKS(reveal));
-    // Another tab at `url` (the extension's own pages too): its `evaluate` and `close`.
-    // A web page can't be sent to an extension's page: the browser's own window (its chrome
-    // scope, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS) opens that tab instead.
-    const tab = async (url) => {
-      let c;
-      if (url.startsWith("moz-extension:")) {
-        const { contexts: windows } = await bidi.send("browsingContext.getTree", { "moz:scope": "chrome" });
-        const open = `gBrowser.addTab(${JSON.stringify(url)}, { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() }) && "opened"`;
-        await bidi.send("script.evaluate", { expression: open, target: { context: windows[0].context }, awaitPromise: false, "moz:scope": "chrome" });
-        c = await until("the extension's page in a tab", 10000, async () => {
-          const { contexts: tabs } = await bidi.send("browsingContext.getTree", {});
-          return (tabs.find((x) => x.url === url) || {}).context;
-        });
-      } else {
-        c = (await bidi.send("browsingContext.create", { type: "tab", background: true })).context;
-        await bidi.send("browsingContext.navigate", { context: c, url, wait: "complete" });
-      }
-      const ev = async (expression) => {
-        const json = `(async () => JSON.stringify(await (${expression})))()`;
-        const r = await bidi.send("script.evaluate", { expression: json, target: { context: c }, awaitPromise: true, userActivation: true });
-        if (r.type === "exception") throw new Error(`evaluate: ${r.exceptionDetails.text} ${expression}`);
-        return r.result.value === undefined ? undefined : JSON.parse(r.result.value);
-      };
-      // An extension's page is found by its address in the tree, which it has before it loaded:
-      // handed out once it has (PAGE_LOADED; a web page's navigate above already waited).
-      if (url.startsWith("moz-extension:")) await until(`${url}, loaded`, 15000, () => ev(PAGE_LOADED).catch(() => false));
-      // A click at the centre of `selector`, as a user's (the tab brought to the front first):
-      // what a browser lets an extension's page ask a permission from.
-      const click = async (selector) => {
-        // An extension's page is privileged: BiDi won't bring it to the front, the browser's
-        // window does.
-        await inBrowser(`(() => { const t = [...gBrowser.tabs].find((x) => x.linkedBrowser.currentURI.spec === ${JSON.stringify(url)}); if (t) gBrowser.selectedTab = t; return Boolean(t); })()`);
-        const r = await ev(`(() => { const b = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; })()`);
-        await bidi.send("input.performActions", {
-          context: c,
-          actions: [{ type: "pointer", id: "mouse", actions: [{ type: "pointerMove", x: Math.round(r[0]), y: Math.round(r[1]) }, { type: "pointerDown", button: 0 }, { type: "pointerUp", button: 0 }] }],
-        });
-      };
-      // A picture of its page cut to the body, as Chromium's (the tab brought to the front first).
-      const shot = async (file) => {
-        await inBrowser(`(() => { const t = [...gBrowser.tabs].find((x) => x.linkedBrowser.currentURI.spec === ${JSON.stringify(url)}); if (t) gBrowser.selectedTab = t; return Boolean(t); })()`);
-        await sleep(300);
-        const r = await ev("JSON.parse(JSON.stringify(document.body.getBoundingClientRect()))");
-        const clip = { type: "box", x: Math.max(0, r.left - r.top), y: 0, width: Math.ceil(r.width + 2 * r.top), height: Math.ceil(r.bottom + r.top) };
-        const { data } = await bidi.send("browsingContext.captureScreenshot", { context: c, clip });
-        fs.writeFileSync(file, Buffer.from(data, "base64"));
-      };
-      return { evaluate: ev, click, shot, close: () => bidi.send("browsingContext.close", { context: c }).catch(() => {}) };
-    };
-    // An expression in the browser's own window (its chrome scope): its preferences, its console,
-    // its permission prompts.
-    const inBrowser = async (expression) => {
-      const { contexts: windows } = await bidi.send("browsingContext.getTree", { "moz:scope": "chrome" });
-      const json = `(async () => JSON.stringify(await (${expression})))()`;
-      const r = await bidi.send("script.evaluate", { expression: json, target: { context: windows[0].context }, awaitPromise: true, "moz:scope": "chrome" });
-      if (r.type === "exception") throw new Error(`in the browser: ${r.exceptionDetails.text} ${expression}`);
-      return r.result.value === undefined ? undefined : JSON.parse(r.result.value);
-    };
-    // The page's right-click menu at (x, y), and its item `label` chosen (#155): a right-click,
-    // then the item activated in the browser's own window (its chrome scope). "chosen", or the
-    // items there were.
-    const menu = async (x, y, label) => {
-      await bidi.send("input.performActions", {
-        context,
-        actions: [{ type: "pointer", id: "mouse", actions: [{ type: "pointerMove", x: Math.round(x), y: Math.round(y) }, { type: "pointerDown", button: 2 }, { type: "pointerUp", button: 2 }] }],
-      });
-      const { contexts: windows } = await bidi.send("browsingContext.getTree", { "moz:scope": "chrome" });
-      const pick = `(async () => {
-        const menu = document.getElementById("contentAreaContextMenu");
-        const shown = () => [...menu.querySelectorAll("menuitem")].filter((m) => !m.hidden);
-        for (let i = 0; i < 50 && !shown().some((m) => m.label === ${JSON.stringify(label)}); i++) await new Promise((r) => setTimeout(r, 100));
-        const item = shown().find((m) => m.label === ${JSON.stringify(label)});
-        if (!item) { const all = shown().map((m) => m.label).join(" | "); menu.hidePopup(); return "not there: " + all; }
-        const at = gContextMenu ? { onVideo: gContextMenu.onVideo, mediaURL: gContextMenu.mediaURL, linkURL: gContextMenu.linkURL } : null;
-        menu.activateItem(item);
-        return "chosen " + JSON.stringify(at);
-      })()`;
-      const r = await bidi.send("script.evaluate", { expression: pick, target: { context: windows[0].context }, awaitPromise: true, "moz:scope": "chrome" });
-      if (r.type === "exception") throw new Error(`the menu: ${r.exceptionDetails.text}`);
-      return r.result.value;
-    };
-    // The tab's requests to `hosts` answered here (as in Chromium, above).
-    let respond = () => null;
-    const serve = async (hosts, answer) => {
-      respond = answer;
-      bidi.on((m) => {
-        if (m.method !== "network.beforeRequestSent" || !m.params.isBlocked) return;
-        const request = m.params.request.request;
-        const r = respond(m.params.request.url);
-        if (!r) return bidi.send("network.continueRequest", { request }).catch(() => {});
-        bidi
-          .send("network.provideResponse", {
-            request,
-            statusCode: r.status,
-            reasonPhrase: r.status === 200 ? "OK" : "Not Found",
-            headers: [{ name: "Content-Type", value: { type: "string", value: r.type } }],
-            body: { type: "string", value: r.body },
-          })
-          .catch(() => {});
-      });
-      await bidi.send("session.subscribe", { events: ["network.beforeRequestSent"], contexts: [context] });
-      const urlPatterns = hosts.flatMap((hostname) => ["http", "https"].map((protocol) => ({ type: "pattern", protocol, hostname })));
-      await bidi.send("network.addIntercept", { phases: ["beforeRequestSent"], urlPatterns, contexts: [context] });
-    };
-    const session = {
-      // Why the browser can't answer any more (it didn't answer in time, or went away), or null.
-      gone: () => bidi.failure,
-      // A BiDi command, and the tab's context (the survey case: its frames).
-      bidi: (method, params = {}) => bidi.send(method, params),
-      context,
-      extension,
-      serve,
-      // Another add-on (the folder `dir`), temporary beside ours: its ID; and removed again.
-      // `dir` a folder, or an extensionData (ours again, as an update brings it: firefoxExtension).
-      install: async (dir) => {
-        const id = (await bidi.send("webExtension.install", { extensionData: typeof dir === "string" ? { type: "path", path: dir } : dir })).extension;
-        if (id === FIREFOX_ID) {
-          const base = await inBrowser(`(() => {
-            const p = typeof WebExtensionPolicy !== "undefined" && WebExtensionPolicy.getByID(${JSON.stringify(id)});
-            if (p && p.mozExtensionHostname) return "moz-extension://" + p.mozExtensionHostname + "/";
-            const u = JSON.parse(Services.prefs.getStringPref("extensions.webextensions.uuids", "{}") || "{}")[${JSON.stringify(id)}];
-            return u ? "moz-extension://" + u + "/" : "";
-          })()`);
-          if (!base) throw new Error(`${name}'s add-on (${id}): no moz-extension UUID after install`);
-          session.base = base;
-        }
-        return id;
-      },
-      uninstall: (id) => bidi.send("webExtension.uninstall", { extension: id }),
-      inBrowser,
-      base: `moz-extension://${FIREFOX_UUID}/`,
-      major,
-      evaluate,
-      mouse,
-      menu,
-      // A PNG of what the tab shows (its viewport) in `file`.
-      screenshot: async (file) => {
-        const { data } = await bidi.send("browsingContext.captureScreenshot", { context });
-        fs.writeFileSync(file, Buffer.from(data, "base64"));
-      },
-      // A PNG of a page rectangle (CSS pixels), as Chromium's `shot`; only the cases that name it
-      // take Firefox's pictures (scheme).
-      boxShot: async (file, box) => {
-        const x = Math.max(0, Math.floor(box.l));
-        const y = Math.max(0, Math.floor(box.t));
-        const clip = { type: "box", x, y, width: Math.ceil(box.r) - x, height: Math.ceil(box.b) - y };
-        const { data } = await bidi.send("browsingContext.captureScreenshot", { context, origin: "viewport", clip });
-        fs.mkdirSync(path.dirname(file), { recursive: true });
-        fs.writeFileSync(file, Buffer.from(data, "base64"));
-      },
-      navigate,
-      key,
-      pill,
-      picks,
-      tab,
-      close: () => {
-        ws.close();
-        stop();
-      },
-    };
-    return session;
-  } catch (e) {
-    stop();
-    throw e;
-  }
-}
-
-// ---- the test instance of Custom Download Manager ----------------------------------------------
-
-let data = "";
-let downloads = "";
-// The yt-dlp the test instance uses (the streams case), or "" (none found).
-let ytdlp = "";
-// The ffmpeg the qualities case needs (E2E_FFMPEG, else one on PATH).
-let ffmpeg = "";
-const appExe = exe("misterdownloadmanager");
 
 // One command to the instance over its channel (ipc.json), its one-line answer.
 function ipc(cmd) {
@@ -5486,34 +5124,6 @@ body{margin:0;font:16px system-ui}
     await leave();
     await one("back from the player's full screen");
     done.push("one button in and out of full screen (the page's, the player's)");
-    if (firefox) {
-      // The extension updated while its button shows over the video in full screen.
-      await enter("html");
-      const v = await rect(s, "#video");
-      if (!(await hover(s, v))) throw new Error("no button before the update");
-      // Shown a while (its look-up done, the copy idle), the pointer still moving over it.
-      for (let i = 0; i < 8; i++) {
-        await s.mouse((v.l + v.r) / 2 + (i % 2), (v.t + v.b) / 2);
-        await sleep(200);
-      }
-      await s.uninstall(s.extension);
-      s.extension = await s.install(firefoxExtension);
-      await sleep(1500);
-      // E2E_SHOTS: <browser>-fullscreen-update.png, the page in full screen with the button(s).
-      if (process.env.E2E_SHOTS) {
-        const dir = path.resolve(process.env.E2E_SHOTS);
-        fs.mkdirSync(dir, { recursive: true });
-        await s.evaluate("(scrollBy(0, 120), true)");
-        await sleep(300);
-        await hover(s, await rect(s, "#video"));
-        await sleep(400);
-        await s.screenshot(path.join(dir, `${t.name}-fullscreen-update.png`));
-      }
-      await one("after the extension was updated, in full screen");
-      await leave();
-      await one("after the update, out of full screen");
-      done.push("one after the extension was updated while it showed");
-    }
     return done.join("; ");
   },
 
@@ -5761,9 +5371,6 @@ const TEST_HOST_KEYS = {
   edge: "Software\\Microsoft\\Edge\\NativeMessagingHosts",
   // Helium is built with Chromium's branding: it reads Chromium's key, then Chrome's (#685).
   helium: "Software\\Chromium\\NativeMessagingHosts",
-  // Firefox's forks read Mozilla's key too.
-  firefox: "Software\\Mozilla\\NativeMessagingHosts",
-  waterfox: "Software\\Mozilla\\NativeMessagingHosts",
 };
 function testHost(name, browsers, nmhost) {
   if (!WIN) throw new Error("E2E_HOST_NAME: Windows only");
@@ -5797,13 +5404,6 @@ function testHost(name, browsers, nmhost) {
     const id = [...hex].map((c) => String.fromCharCode(97 + parseInt(c, 16))).join("");
     write("chromium", { allowed_origins: [`chrome-extension://${id}/`] });
     chromiumExtension = dir;
-  }
-  if (kinds.has("firefox")) {
-    const dir = renamedCopy("firefox");
-    const id = JSON.parse(fs.readFileSync(path.join(dir, "manifest.json"), "utf8")).browser_specific_settings.gecko.id;
-    if (id !== FIREFOX_ID) throw new Error(`the Firefox add-on's ID is ${id}, not ${FIREFOX_ID}`);
-    write("firefox", { allowed_extensions: [id] });
-    firefoxExtension = { type: "path", path: dir };
   }
   // One key per browser family's registry place (Firefox and its forks share one).
   const entries = [...new Map(browsers.map((b) => [`HKCU\\${TEST_HOST_KEYS[b]}\\${name}`, manifests[BROWSERS[b][0]]])).entries()];
@@ -6025,7 +5625,7 @@ async function run() {
               return false;
             }
           }).then(() => sleep(300)); // its answer stored
-        session = await (kind === "firefox" ? firefox : chromium)(bin, profile, dl, `${LAB}/page?link=none`, ready, name);
+        session = await chromium(bin, profile, dl, `${LAB}/page?link=none`, ready, name);
         const t = { name, kind, session, dl, snap, last: name === names[names.length - 1], ua: await session.evaluate("navigator.userAgent") };
         // Firefox's family: whether it asks what to do with each new type (E2E_FIREFOX_ASK).
         const asks = session.inBrowser
