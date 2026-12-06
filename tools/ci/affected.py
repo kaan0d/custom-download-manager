@@ -111,7 +111,6 @@ INERT = [
     "tools/ffmpeg/**",
     "tools/geo/**",
     "tools/i18n/**",
-    "tools/icon/**",
     "tools/lab/**",
     "tools/pixel/**",
     "tools/release/**",

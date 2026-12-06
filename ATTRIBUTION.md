@@ -11,12 +11,13 @@
 | Browser logos: Chrome, Chromium, Edge, Edge Legacy, Internet Explorer, Brave, Vivaldi, Opera, Opera GX, Firefox, Safari and Yandex from browser-logos 75.0.1; Zen, LibreWolf, Floorp, Waterfox, Thorium and Helium from each browser's own repository (before each browser's name: the browser extension's window, the first start's setup, Options → General's browser list, Test browser integration and Options → Sites Logins' cookies list), unchanged | browser-logos: Cătălin Mariș and contributors, <https://github.com/alrra/browser-logos>; the others: each browser's makers, the file and commit of each in `crates/app/assets/browsers/SOURCES.txt` | browser-logos' files MIT — `crates/app/assets/browsers/LICENSE-browser-logos.txt`; the others as `SOURCES.txt` lists (GPL-3.0, MPL-2.0, BSD-3-Clause, or none stated). **The logos are trademarks of their respective owners, used only to identify the browsers.** | `crates/app/assets/browsers/` |
 | Silk icon set 1.3 (Categories tree) | Mark James, <http://www.famfamfam.com/lab/icons/silk/> | Creative Commons Attribution 2.5 — `crates/app/assets/icons/silk/readme.txt` | `crates/app/assets/icons/silk/` |
 
-The app icon (`art/Custom Download Manager.png`) was made for Mister Download Manager by its
-author, Ahmed Nefzaoui, with ChatGPT (OpenAI's image generation); every icon size is built from
-it by `tools/icon/build_icon.py`.
+The logo and app icon (`art/logo/`: top hat and mustache, drawn as SVG) are this project's own
+work, redrawn from a reference picture the maintainer chose; the icon sizes in
+`crates/app/assets/icons/app/` and `extension/icons/` are rendered from it.
 
 The README's block icons (`docs/images/icons/`: arrow, globe, gift, magnet) were made for it
-with OpenAI's GPT-5 Image Mini by `tools/readme/icons.py`, given the app icon as the style to follow.
+with OpenAI's GPT-5 Image Mini by `tools/readme/icons.py`, given the earlier app icon (a globe with a
+hat and mustache, since replaced) as the style to follow.
 
 ## Mesa's software renderer (Windows, downloaded on request)
 

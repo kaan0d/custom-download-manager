@@ -1,6 +1,5 @@
 //! The tray icon's picture at the size the shell draws it (#1161). The app icon comes in
-//! hand-made sizes (tools/icon/build_icon.py: 16 to 32 px a tighter crop, the full artwork from 48
-//! px on); the tray gets the one the notification area draws, or the nearest larger one scaled
+//! hand-made sizes (art/logo: 16 to 32 px a tighter tile, the normal one from 48 px on); the tray gets the one the notification area draws, or the nearest larger one scaled
 //! down here, never the 256 px one: Windows shrank that to 16–32 px with a poor filter, and the
 //! icon looked blocky beside the others.
 //!
