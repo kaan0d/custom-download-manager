@@ -1344,7 +1344,7 @@ impl TorrentSettings {
                 if incoming {
                     utp.on_hover_text(t(
                         // i18n: Torrent settings: the hover text of "Connect over uTP too (UDP)"
-                        "Many peers take only uTP. Without it, MDM can't reach them.",
+                        "Many peers take only uTP. Without it, CDM can't reach them.",
                     ));
                 } else {
                     utp.on_disabled_hover_text(t(

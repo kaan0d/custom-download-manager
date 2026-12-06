@@ -62,7 +62,7 @@ pub fn look_up(rt: &tokio::runtime::Handle, ctx: &egui::Context) -> Lookup {
                     tracing::info!("Mesa's software renderer isn't offered: {e}");
                     crate::errors::tools(&e)
                 }),
-            None => Err(t("MDM has no data folder").to_owned()),
+            None => Err(t("CDM has no data folder").to_owned()),
         };
         if let Ok(mut s) = out.lock() {
             *s = Some(got);
@@ -140,7 +140,7 @@ impl Offer {
                         tracing::warn!("Mesa's software renderer wasn't installed: {e}");
                         crate::errors::tools(&e)
                     }),
-                None => Err(t("MDM has no data folder").to_owned()),
+                None => Err(t("CDM has no data folder").to_owned()),
             };
             if let Ok(mut s) = out.lock() {
                 *s = Some(got);
@@ -194,7 +194,7 @@ impl Offer {
                 fmt(
                     // i18n: the software renderer's window, offered once at a start where Windows' own software renderer (WARP, keep the name) draws MDM because no graphics card has a driver for it; llvmpipe (keep the name) is Mesa's software renderer; {size} = its download's size (e.g. 66.3 MB)
                     t(
-                        "No graphics card here has a driver MDM can draw with, so Windows' software renderer (WARP) draws its windows and keeps the processor busy. Mesa's software renderer (llvmpipe) draws them with far less. Download it once ({size}, from Mesa's builds on GitHub)? MDM draws with it from its next start.",
+                        "No graphics card here has a driver CDM can draw with, so Windows' software renderer (WARP) draws its windows and keeps the processor busy. Mesa's software renderer (llvmpipe) draws them with far less. Download it once ({size}, from Mesa's builds on GitHub)? CDM draws with it from its next start.",
                     ),
                     &[("size", &size(o.size))],
                 ),
@@ -219,7 +219,7 @@ impl Offer {
             }
             State::Done => (
                 // i18n: the software renderer's window, once Mesa's llvmpipe is downloaded and checked
-                t("Mesa's software renderer is installed. MDM draws with it from its next start.")
+                t("Mesa's software renderer is installed. CDM draws with it from its next start.")
                     .to_owned(),
                 None,
             ),

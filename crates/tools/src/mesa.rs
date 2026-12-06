@@ -207,7 +207,7 @@ async fn install_from(
     let _ = std::fs::remove_file(&archive);
     let dll = unpacked.map_err(|e| Error::Io(std::io::Error::other(e)))??;
     tracing::info!(
-        "Mesa {} verified against MDM's signed list and installed",
+        "Mesa {} verified against CDM's signed list and installed",
         build.version
     );
     let new = Installed {
@@ -417,8 +417,8 @@ mod tests {
             std::fs::write(f.join(format!("{name}.sig")), by.sign(text.as_bytes())).unwrap();
             lab.url(&format!("/files/{name}"))
         };
-        let gl = sum(b"fake opengl32 for MDM's tests\n");
-        let gallium = sum(b"fake gallium for MDM's tests\n");
+        let gl = sum(b"fake opengl32 for CDM's tests\n");
+        let gallium = sum(b"fake gallium for CDM's tests\n");
         let archive = sum(FIXTURE);
         let url = lab.url("/files/mesa.7z");
         let list_of = |seq: u64, archive: &[u8; 32], gl: [u8; 32]| {
@@ -455,7 +455,7 @@ mod tests {
         let folder = got.exe.parent().unwrap();
         assert_eq!(
             std::fs::read(folder.join("opengl32.dll")).unwrap(),
-            b"fake opengl32 for MDM's tests\n"
+            b"fake opengl32 for CDM's tests\n"
         );
         assert!(folder.join("libgallium_wgl.dll").is_file());
         let mut names: Vec<String> = std::fs::read_dir(folder)

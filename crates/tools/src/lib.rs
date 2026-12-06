@@ -97,10 +97,10 @@ pub enum Error {
     #[error("{0} is being installed or updated already")]
     Busy(String),
     /// MDM's list of the ffmpeg builds it checked let none in (`ffmpeg`).
-    #[error("MDM's list of checked ffmpeg builds: {0}")]
+    #[error("CDM's list of checked ffmpeg builds: {0}")]
     FfmpegList(ffmpeg::ListError),
     /// The same list let no build of Mesa's software renderer in (`mesa`, #476).
-    #[error("MDM's list of checked software renderers: {0}")]
+    #[error("CDM's list of checked software renderers: {0}")]
     MesaList(ffmpeg::ListError),
 }
 

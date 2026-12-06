@@ -64,7 +64,7 @@ pub fn describe(e: &Error) -> String {
         Error::PathTooLong(path) => path_too_long(path),
         // i18n: why a download failed (#701): a file host answered with its own web page (a countdown before the link, a captcha, a sign-in) where the file was expected. The browser gets past it; MDM's browser extension then hands the real file back to MDM
         Error::GotWebPage => t(
-            "the site sent a web page instead of the file (a waiting page, a captcha or a sign-in): open the link in your browser, finish there, and the download comes back to MDM",
+            "the site sent a web page instead of the file (a waiting page, a captcha or a sign-in): open the link in your browser, finish there, and the download comes back to CDM",
         )
         .to_owned(),
         Error::NotTheFile { size, sent } => fmt(
@@ -165,7 +165,7 @@ pub fn certificate(refusal: &CertRefusal) -> String {
                     // i18n: why a download failed: the site's security certificate expired on {date} (YYYY-MM-DD)
                     return crate::i18n::fmt(
                         t(
-                            "the site's security certificate expired on {date}, so MDM can't be sure it's the real site (your browser warns about it too)",
+                            "the site's security certificate expired on {date}, so CDM can't be sure it's the real site (your browser warns about it too)",
                         ),
                         &[("date", date)],
                     );
@@ -174,7 +174,7 @@ pub fn certificate(refusal: &CertRefusal) -> String {
             CertProblem::Untrusted if info.self_signed => {
                 // i18n: why a download failed: the site's security certificate is self-signed
                 return t(
-                    "the site's security certificate is self-signed, so MDM can't be sure it's the real site (your browser warns about it too)",
+                    "the site's security certificate is self-signed, so CDM can't be sure it's the real site (your browser warns about it too)",
                 )
                 .to_owned();
             }
@@ -184,7 +184,7 @@ pub fn certificate(refusal: &CertRefusal) -> String {
     match refusal.problem {
         // i18n: why a download failed: the site's security certificate (what proves a secure, HTTPS, site is the one it says) is past its end date. Browsers warn about the same site
         CertProblem::Expired => t(
-            "the site's security certificate has expired, so MDM can't be sure it's the real site (your browser warns about it too)",
+            "the site's security certificate has expired, so CDM can't be sure it's the real site (your browser warns about it too)",
         ),
         // i18n: why a download failed: the site's security certificate's validity hasn't begun; usually this computer's date or time is wrong
         CertProblem::NotYetValid => t(
@@ -192,23 +192,23 @@ pub fn certificate(refusal: &CertRefusal) -> String {
         ),
         // i18n: why a download failed: the site's security certificate was signed by the site itself or by an issuer this computer doesn't trust. Browsers warn about the same site
         CertProblem::Untrusted => t(
-            "the site's security certificate isn't trusted (it's self-signed or from an unknown issuer), so MDM can't be sure it's the real site (your browser warns about it too)",
+            "the site's security certificate isn't trusted (it's self-signed or from an unknown issuer), so CDM can't be sure it's the real site (your browser warns about it too)",
         ),
         // i18n: why a download failed: the site's security certificate was made for other site names than the one in the address
         CertProblem::WrongName => t(
-            "the site's security certificate is for another site name, so MDM can't be sure it's the real site (your browser warns about it too)",
+            "the site's security certificate is for another site name, so CDM can't be sure it's the real site (your browser warns about it too)",
         ),
         CertProblem::Revoked => {
             // i18n: why a download failed: the issuer of the site's security certificate took it back
-            t("the site's security certificate was revoked by its issuer, so MDM won't trust it")
+            t("the site's security certificate was revoked by its issuer, so CDM won't trust it")
         }
         // i18n: why a download failed: the site's security certificate is made for other uses than a website (its "extended key usage" leaves out web servers)
         CertProblem::NotForWebsites => t(
-            "the site's security certificate isn't made for websites, so MDM can't be sure it's the real site",
+            "the site's security certificate isn't made for websites, so CDM can't be sure it's the real site",
         ),
         // i18n: why a download failed: the site's security certificate was refused for another reason (a bad signature, a broken certificate)
         CertProblem::Other => t(
-            "the site's security certificate was refused, so MDM can't be sure it's the real site",
+            "the site's security certificate was refused, so CDM can't be sure it's the real site",
         ),
     }
     .to_owned()
@@ -344,7 +344,7 @@ pub fn tools(e: &mdm_tools::Error) -> String {
             oldest,
         } => fmt(
             // i18n: error: a program chosen as a helper is too old; {name} = the helper, {version} = its version, {oldest} = the oldest one MDM can use
-            t("{name} {version} is too old: MDM needs {oldest} or newer"),
+            t("{name} {version} is too old: CDM needs {oldest} or newer"),
             &[("name", name), ("version", version), ("oldest", oldest)],
         ),
         E::Busy(name) => fmt(
@@ -364,32 +364,32 @@ fn mesa_list(why: &mdm_tools::ffmpeg::ListError) -> String {
     match why {
         L::Unavailable(e) => fmt(
             // i18n: error installing Mesa's software renderer (it draws MDM's windows where there is no graphics card): MDM installs only builds named in a list it publishes, signed with its key, and that list couldn't be downloaded; {error} = why
-            t("MDM's list of checked software renderers could not be downloaded: {error}"),
+            t("CDM's list of checked software renderers could not be downloaded: {error}"),
             &[("error", &tools(e))],
         ),
         L::Unsigned => t(
             // i18n: error installing Mesa's software renderer: the list of builds MDM accepts doesn't carry MDM's own signature
-            "MDM's list of checked software renderers isn't signed by MDM's key, so nothing was installed",
+            "CDM's list of checked software renderers isn't signed by CDM's key, so nothing was installed",
         )
         .to_owned(),
         L::Older { .. } => t(
             // i18n: error installing Mesa's software renderer: the list of builds MDM accepts is older than one this copy of MDM already used (it never goes back to an older list)
-            "MDM's list of checked software renderers is older than one already used, so nothing was installed",
+            "CDM's list of checked software renderers is older than one already used, so nothing was installed",
         )
         .to_owned(),
         L::Unreadable(detail) => fmt(
             // i18n: error installing Mesa's software renderer: the list of builds MDM accepts couldn't be read; {detail} = the technical detail, in English
-            t("MDM's list of checked software renderers can't be read ({detail})"),
+            t("CDM's list of checked software renderers can't be read ({detail})"),
             &[("detail", detail)],
         ),
         L::NoBuild(_) => t(
             // i18n: error installing Mesa's software renderer: the list of builds MDM accepts has none for this computer's system and processor
-            "MDM's list of checked software renderers has none for this computer",
+            "CDM's list of checked software renderers has none for this computer",
         )
         .to_owned(),
         L::NotListed => t(
             // i18n: error installing Mesa's software renderer: a file downloaded isn't the one named in the list of builds MDM accepts (its checksum differs), so it was thrown away
-            "the downloaded software renderer isn't the build MDM's list of checked builds names, so it wasn't installed",
+            "the downloaded software renderer isn't the build CDM's list of checked builds names, so it wasn't installed",
         )
         .to_owned(),
     }
@@ -401,29 +401,29 @@ fn ffmpeg_list(why: &mdm_tools::ffmpeg::ListError) -> String {
     match why {
         L::Unavailable(e) => fmt(
             // i18n: error installing ffmpeg: MDM installs only builds named in a list it publishes, signed with its key, and that list couldn't be downloaded; {error} = why
-            t("MDM's list of checked ffmpeg builds could not be downloaded: {error}"),
+            t("CDM's list of checked ffmpeg builds could not be downloaded: {error}"),
             &[("error", &tools(e))],
         ),
         L::Unsigned => t(
             // i18n: error installing ffmpeg: the list of builds MDM accepts doesn't carry MDM's own signature
-            "MDM's list of checked ffmpeg builds isn't signed by MDM's key, so ffmpeg wasn't installed",
+            "CDM's list of checked ffmpeg builds isn't signed by CDM's key, so ffmpeg wasn't installed",
         )
         .to_owned(),
         L::Older { .. } => t(
             // i18n: error installing ffmpeg: the list of builds MDM accepts is older than one this copy of MDM already used (it never goes back to an older list)
-            "MDM's list of checked ffmpeg builds is older than one already used, so ffmpeg wasn't installed",
+            "CDM's list of checked ffmpeg builds is older than one already used, so ffmpeg wasn't installed",
         )
         .to_owned(),
         L::Unreadable(detail) => fmt(
             // i18n: error installing ffmpeg: the list of builds MDM accepts couldn't be read; {detail} = the technical detail, in English
-            t("MDM's list of checked ffmpeg builds can't be read ({detail})"),
+            t("CDM's list of checked ffmpeg builds can't be read ({detail})"),
             &[("detail", detail)],
         ),
         // i18n: error installing ffmpeg: the list of builds MDM accepts has none for this computer's system and processor
-        L::NoBuild(_) => t("MDM's list of checked ffmpeg builds has none for this computer").to_owned(),
+        L::NoBuild(_) => t("CDM's list of checked ffmpeg builds has none for this computer").to_owned(),
         L::NotListed => t(
             // i18n: error installing ffmpeg: the file downloaded isn't the build named in the list of builds MDM accepts (its checksum differs), so it was thrown away
-            "the downloaded ffmpeg isn't the build MDM's list of checked builds names, so it wasn't installed",
+            "the downloaded ffmpeg isn't the build CDM's list of checked builds names, so it wasn't installed",
         )
         .to_owned(),
     }
@@ -761,14 +761,14 @@ mod tests {
         })));
         let text = tools(&gone);
         assert!(
-            text.starts_with("MDM's list of checked ffmpeg builds could not be downloaded")
+            text.starts_with("CDM's list of checked ffmpeg builds could not be downloaded")
                 && text.contains("github.com")
                 && text.contains("404"),
             "the list's download failure isn't worded as expected"
         );
         assert!(tools_advice(&gone, "ffmpeg").unwrap().contains("ffmpeg"));
         for (why, says) in [
-            (L::Unsigned, "isn't signed by MDM's key"),
+            (L::Unsigned, "isn't signed by CDM's key"),
             (
                 L::Older { got: 4, seen: 5 },
                 "is older than one already used",

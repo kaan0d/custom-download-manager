@@ -610,7 +610,7 @@ impl PublicTrackers {
                             tracing::info!("public trackers: {n} from {url}");
                         }
                         None => tracing::warn!(
-                            "public trackers: {url} sent no tracker MDM may contact; the last \
+                            "public trackers: {url} sent no tracker CDM may contact; the last \
                              list stays"
                         ),
                     });
@@ -1286,7 +1286,7 @@ impl Host {
                             crate::i18n::mark("Delete"),
                             crate::i18n::fmt(
                                 // i18n: said after Delete with files when some files stayed on the disk; {file} is the download's name; the files' paths follow it
-                                crate::i18n::t("{file}: these files stayed on the disk, because MDM didn't create them or another download uses them:"),
+                                crate::i18n::t("{file}: these files stayed on the disk, because CDM didn't create them or another download uses them:"),
                                 &[("file", &crate::i18n::isolate(&name))],
                             ) + "\n\n"
                                 + &file_list(kept.iter().map(|p| p.as_path())),
@@ -1641,7 +1641,7 @@ async fn prepare_storage_as(
                 }
                 let mut text = crate::i18n::t(
                     // i18n: question before starting/resuming a torrent that would modify files MDM did not create; Yes authorizes writes, No leaves files unchanged
-                    "MDM didn't create these files. Starting the torrent can resize them and replace their contents, including unticked files that share pieces. Use them for this torrent?",
+                    "CDM didn't create these files. Starting the torrent can resize them and replace their contents, including unticked files that share pieces. Use them for this torrent?",
                 ).to_owned();
                 text.push_str("\n\n");
                 text.push_str(&file_list(files.iter().map(|f| f.path.as_path())));

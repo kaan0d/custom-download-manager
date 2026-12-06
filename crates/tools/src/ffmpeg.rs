@@ -39,7 +39,7 @@ pub enum ListError {
     #[error("it couldn't be downloaded ({0})")]
     Unavailable(Box<Error>),
     /// Its signature isn't by MDM's release key, or it has none.
-    #[error("it isn't signed by MDM's release key")]
+    #[error("it isn't signed by CDM's release key")]
     Unsigned,
     /// An older list than one already seen: never gone back to.
     #[error("it is older than one already seen (number {got}, {seen} before)")]
@@ -156,7 +156,7 @@ pub(crate) fn parse(text: &str) -> Result<List, ListError> {
         .filter(|l| !l.is_empty() && !l.starts_with('#'));
     let head = lines.next().unwrap_or_default();
     if head.split_whitespace().ne(FORMAT.split_whitespace()) {
-        return Err(bad("not a list of ffmpeg builds this MDM reads".into()));
+        return Err(bad("not a list of ffmpeg builds this CDM reads".into()));
     }
     let mut sequence = None;
     let mut builds: Vec<Build> = Vec::new();
@@ -240,7 +240,7 @@ impl List {
         let btbn = build_for(os, arch).ok_or_else(none)?;
         if let Some(own) = self.own.iter().find(|b| b.os == os && b.arch == arch) {
             let version = own_version(&own.name, btbn).ok_or_else(|| {
-                ListError::Unreadable(format!("{} isn't MDM's build for {btbn}", own.name))
+                ListError::Unreadable(format!("{} isn't CDM's build for {btbn}", own.name))
             })?;
             if own.version != version {
                 return Err(ListError::Unreadable(format!(
@@ -824,7 +824,7 @@ mod tests {
         let files = tempfile::tempdir().unwrap();
         let f = files.path();
         let name = "mdm-ffmpeg-9.1-20261203-win32.zip";
-        zip_of(&f.join(name), "MDM's own build");
+        zip_of(&f.join(name), "CDM's own build");
         let lab = mdm_labserver::LabServer::start(mdm_labserver::Config {
             files: Some(f.to_owned()),
             ..Default::default()
@@ -853,7 +853,7 @@ mod tests {
         assert_eq!(now.version, "9.1.20261203");
         assert_eq!(
             std::fs::read_to_string(&now.exe).unwrap(),
-            "MDM's own build"
+            "CDM's own build"
         );
     }
 

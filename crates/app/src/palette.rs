@@ -185,7 +185,7 @@ palette! {
     connections: "progress.connections", "The progress window's connections table's background (transparent: a list's, the field's)" = Color32::TRANSPARENT, Color32::TRANSPARENT;
     piece: "pieces.have", "A torrent piece that is here" = rgb(0x2e, 0x9d, 0x52), rgb(0x2e, 0x9d, 0x52);
     // ---- title bars we draw ----
-    caption: "caption", "A title bar MDM draws itself" = grey(0x20), grey(0xff);
+    caption: "caption", "A title bar CDM draws itself" = grey(0x20), grey(0xff);
     caption_text: "caption.text", "Its title and glyphs" = grey(0xff), grey(0x00);
     caption_text_inactive: "caption.text.inactive", "Its title and glyphs while the window isn't the active one, and a greyed button's" = grey(0x8a), grey(0x8a);
     caption_hot: "caption.hot", "A caption button under the pointer (a tint over the bar)" = rgba(0xff, 0xff, 0xff, 0x0f), rgba(0x00, 0x00, 0x00, 0x09);
@@ -193,7 +193,7 @@ palette! {
     caption_close: "caption.close", "Close under the pointer" = rgb(0xc4, 0x2b, 0x1c), rgb(0xc4, 0x2b, 0x1c);
     caption_close_text: "caption.close.text", "Close's glyph under the pointer" = grey(0xff), grey(0xff);
     // ---- MDM's green: the "go" actions (Start download, Add link) ----
-    go: "go", "A go action's face (Start download, Add link): MDM's green" = rgb(0x57, 0xcc, 0x5a), rgb(0x57, 0xcc, 0x5a);
+    go: "go", "A go action's face (Start download, Add link): CDM's green" = rgb(0x57, 0xcc, 0x5a), rgb(0x57, 0xcc, 0x5a);
     // ---- other ----
     drop_edge: "drop-target.edge", "The drop target's edge at rest" = grey(0x8d), grey(0x8d);
     // ---- egui's own widgets (tooltips, multi-line boxes' scroll bars) ----

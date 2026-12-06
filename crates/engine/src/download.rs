@@ -471,7 +471,7 @@ pub enum Error {
     /// A web page came instead of the file (a file host's countdown or captcha, a sign-in wall,
     /// an expired link's notice, #533, #701): the browser gets past it, MDM doesn't.
     #[error(
-        "the site sent a web page instead of the file (a waiting page, a captcha or a sign-in): open the link in your browser, finish there, and the download comes back to MDM"
+        "the site sent a web page instead of the file (a waiting page, a captcha or a sign-in): open the link in your browser, finish there, and the download comes back to CDM"
     )]
     GotWebPage,
     /// The server's answer is no larger than a web page (`sent` bytes) where the browser's own

@@ -109,7 +109,7 @@ pub fn text(input: &Input, home: Option<&Path>) -> String {
                             secs(b.wall_ms)
                         ),
                         (Some(Stuck::Starved), Some(b)) => format!(
-                            ". Its thread ran only {} of {} s, and not in a wait: the computer was too busy to run MDM, or slow to load it from disk{}. Most likely not a bug in MDM.",
+                            ". Its thread ran only {} of {} s, and not in a wait: the computer was too busy to run CDM, or slow to load it from disk{}. Most likely not a bug in CDM.",
                             secs(b.cpu_ms),
                             secs(b.wall_ms),
                             b.faults
@@ -132,7 +132,7 @@ pub fn text(input: &Input, home: Option<&Path>) -> String {
                 _ => {
                     let _ = writeln!(
                         s,
-                        "A dump asked for while MDM was running (a freeze or a panic): the window thread first."
+                        "A dump asked for while CDM was running (a freeze or a panic): the window thread first."
                     );
                 }
             }
@@ -142,7 +142,7 @@ pub fn text(input: &Input, home: Option<&Path>) -> String {
             if let Some(n) = input.notes.freeze.as_ref().and_then(|f| f.busy?.pageins) {
                 let _ = writeln!(
                     s,
-                    "{n} page-ins during the freeze (pages of MDM read from disk: its code or its memory)."
+                    "{n} page-ins during the freeze (pages of CDM read from disk: its code or its memory)."
                 );
             }
             // Where the frame was when the watchdog saw the freeze: what held it, when the
@@ -171,7 +171,7 @@ pub fn text(input: &Input, home: Option<&Path>) -> String {
         Kind::Exit => {
             let _ = writeln!(
                 s,
-                "MDM ended without closing normally, and no crash was caught (it may have been ended from outside, or the system stopped it)."
+                "CDM ended without closing normally, and no crash was caught (it may have been ended from outside, or the system stopped it)."
             );
         }
     }
@@ -204,7 +204,7 @@ pub fn text(input: &Input, home: Option<&Path>) -> String {
 
     // What MDM was doing.
     if !input.log_tail.is_empty() {
-        let _ = writeln!(s, "-- What MDM was doing (its log) --");
+        let _ = writeln!(s, "-- What CDM was doing (its log) --");
         for l in &input.log_tail {
             let _ = writeln!(s, "{l}");
         }
@@ -214,7 +214,7 @@ pub fn text(input: &Input, home: Option<&Path>) -> String {
     // The system.
     let _ = writeln!(s, "-- System details --");
     if let Some(ss) = &input.notes.session {
-        let _ = writeln!(s, "MDM: {} ({})", ss.version, ss.commit);
+        let _ = writeln!(s, "CDM: {} ({})", ss.version, ss.commit);
         let _ = writeln!(s, "Installed with: {}", ss.install);
         let _ = writeln!(s, "System: {} ({})", ss.os_version, ss.arch);
         let _ = writeln!(s, "Theme: {}", if ss.dark { "dark" } else { "light" });
@@ -387,11 +387,11 @@ pub fn make(
 /// The kind in a sentence.
 pub fn description(kind: Kind, notes: &Notes) -> &'static str {
     match kind {
-        Kind::Crash => "MDM crashed",
-        Kind::Panic => "MDM hit an internal error and closed",
+        Kind::Crash => "CDM crashed",
+        Kind::Panic => "CDM hit an internal error and closed",
         Kind::Freeze if notes.recovered => "The window stopped responding (it recovered)",
         Kind::Freeze => "The window stopped responding",
-        Kind::Exit => "MDM closed unexpectedly",
+        Kind::Exit => "CDM closed unexpectedly",
     }
 }
 
@@ -931,7 +931,7 @@ mod tests {
         let t = text(&input, None);
         assert!(t.contains("Its thread ran only 0.4 of 7.5 s, and not in a wait"));
         assert!(t.contains("(12000 page faults meanwhile)"));
-        assert!(t.contains("Most likely not a bug in MDM."));
+        assert!(t.contains("Most likely not a bug in CDM."));
         // Without symbols, MDM's own module counts as ordinary code, a system one as a wait.
         let mut bare = stopped_in_own_code();
         bare.modules = vec![crate::analyze::ModuleInfo {
@@ -989,7 +989,7 @@ mod tests {
         assert!(
             t.contains(
                 "
-812 page-ins during the freeze (pages of MDM read from disk: its code or its memory).
+812 page-ins during the freeze (pages of CDM read from disk: its code or its memory).
 "
             ),
             "{t}"

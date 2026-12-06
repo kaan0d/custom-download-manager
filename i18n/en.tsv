@@ -110,7 +110,7 @@
 	A file name cannot end with a dot	A file name cannot end with a dot
 #. message or event log entry in the main window
 #. event log, at start: MDM was closed while this download was being moved to another folder; {folder} is where its file is now
-	A move was cut short when MDM closed: the download is in {folder}	A move was cut short when MDM closed: the download is in {folder}
+	A move was cut short when CDM closed: the download is in {folder}	A move was cut short when CDM closed: the download is in {folder}
 #. text in the Download video window
 #. why "Embed chapters" (and the subtitles) are greyed in Download video: only a part of the video is downloaded, and its chapters and subtitles would be the whole video's
 	A part is saved without the video's chapters and subtitles	A part is saved without the video's chapters and subtitles
@@ -220,7 +220,7 @@
 #. in the Subtitles list of Download video: every language the video's uploader gave
 	All the uploader's	All the uploader's
 #. text in helpers.rs
-	All three are open source. MDM gets them from their official releases with its own downloader and checks each file's signature before it runs. About 140 MB, once.	All three are open source. MDM gets them from their official releases with its own downloader and checks each file's signature before it runs. About 140 MB, once.
+	All three are open source. CDM gets them from their official releases with its own downloader and checks each file's signature before it runs. About 140 MB, once.	All three are open source. CDM gets them from their official releases with its own downloader and checks each file's signature before it runs. About 140 MB, once.
 #. text in errors.rs
 	already being downloaded: {path}	already being downloaded: {path}
 #. text in crashui.rs
@@ -350,7 +350,7 @@
 #. a country's name (where a download's server is)
 	Bosnia and Herzegovina	Bosnia and Herzegovina
 #. text in helpers.rs
-	Both are open source. MDM gets them from their official releases with its own downloader and checks each file's signature before it runs. About 100 MB, once.	Both are open source. MDM gets them from their official releases with its own downloader and checks each file's signature before it runs. About 100 MB, once.
+	Both are open source. CDM gets them from their official releases with its own downloader and checks each file's signature before it runs. About 100 MB, once.	Both are open source. CDM gets them from their official releases with its own downloader and checks each file's signature before it runs. About 100 MB, once.
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Botswana	Botswana
@@ -416,6 +416,49 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Cayman Islands	Cayman Islands
+#. text in torrent downloads
+#. question before starting/resuming a torrent that would modify files MDM did not create; Yes authorizes writes, No leaves files unchanged
+	CDM didn't create these files. Starting the torrent can resize them and replace their contents, including unticked files that share pieces. Use them for this torrent?	CDM didn't create these files. Starting the torrent can resize them and replace their contents, including unticked files that share pieces. Use them for this torrent?
+#. text in helpers.rs
+#. Video helpers: MDM can't download this helper on this Windows (ffmpeg on 32-bit Windows); "Use another program" is the button below
+	CDM has no copy for this system: install it, or use another program	CDM has no copy for this system: install it, or use another program
+#. text in helpers.rs
+#. Video helpers: MDM can't download Node.js on this system (an unusual processor); Node.js and Deno are program names; "Use another program" is the button below
+	CDM has no copy for this system: install Node.js or Deno, or use another program	CDM has no copy for this system: install Node.js or Deno, or use another program
+#. text in softgl.rs
+	CDM has no data folder	CDM has no data folder
+#. text in errors.rs
+#. error installing ffmpeg: the list of builds MDM accepts couldn't be read; {detail} = the technical detail, in English
+	CDM's list of checked ffmpeg builds can't be read ({detail})	CDM's list of checked ffmpeg builds can't be read ({detail})
+#. text in errors.rs
+#. error installing ffmpeg: MDM installs only builds named in a list it publishes, signed with its key, and that list couldn't be downloaded; {error} = why
+#. {error} = an error message (keep the braces as they are)
+	CDM's list of checked ffmpeg builds could not be downloaded: {error}	CDM's list of checked ffmpeg builds could not be downloaded: {error}
+#. text in errors.rs
+#. error installing ffmpeg: the list of builds MDM accepts has none for this computer's system and processor
+	CDM's list of checked ffmpeg builds has none for this computer	CDM's list of checked ffmpeg builds has none for this computer
+#. text in errors.rs
+#. error installing ffmpeg: the list of builds MDM accepts is older than one this copy of MDM already used (it never goes back to an older list)
+	CDM's list of checked ffmpeg builds is older than one already used, so ffmpeg wasn't installed	CDM's list of checked ffmpeg builds is older than one already used, so ffmpeg wasn't installed
+#. text in errors.rs
+#. error installing ffmpeg: the list of builds MDM accepts doesn't carry MDM's own signature
+	CDM's list of checked ffmpeg builds isn't signed by CDM's key, so ffmpeg wasn't installed	CDM's list of checked ffmpeg builds isn't signed by CDM's key, so ffmpeg wasn't installed
+#. text in errors.rs
+#. error installing Mesa's software renderer: the list of builds MDM accepts couldn't be read; {detail} = the technical detail, in English
+	CDM's list of checked software renderers can't be read ({detail})	CDM's list of checked software renderers can't be read ({detail})
+#. text in errors.rs
+#. error installing Mesa's software renderer (it draws MDM's windows where there is no graphics card): MDM installs only builds named in a list it publishes, signed with its key, and that list couldn't be downloaded; {error} = why
+#. {error} = an error message (keep the braces as they are)
+	CDM's list of checked software renderers could not be downloaded: {error}	CDM's list of checked software renderers could not be downloaded: {error}
+#. text in errors.rs
+#. error installing Mesa's software renderer: the list of builds MDM accepts has none for this computer's system and processor
+	CDM's list of checked software renderers has none for this computer	CDM's list of checked software renderers has none for this computer
+#. text in errors.rs
+#. error installing Mesa's software renderer: the list of builds MDM accepts is older than one this copy of MDM already used (it never goes back to an older list)
+	CDM's list of checked software renderers is older than one already used, so nothing was installed	CDM's list of checked software renderers is older than one already used, so nothing was installed
+#. text in errors.rs
+#. error installing Mesa's software renderer: the list of builds MDM accepts doesn't carry MDM's own signature
+	CDM's list of checked software renderers isn't signed by CDM's key, so nothing was installed	CDM's list of checked software renderers isn't signed by CDM's key, so nothing was installed
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Central African Republic	Central African Republic
@@ -549,7 +592,7 @@
 	could not reach {host} ({cause})	could not reach {host} ({cause})
 #. text in helpers.rs
 #. Helpers: the last update check failed (no network...); MDM checks again later by itself
-	Couldn't check for updates: MDM tries again later	Couldn't check for updates: MDM tries again later
+	Couldn't check for updates: CDM tries again later	Couldn't check for updates: CDM tries again later
 #. message or event log entry in the main window
 #. a video's log: MDM couldn't look for a newer yt-dlp; {name} = its name, {error} = why
 #. {name} = a file name; {error} = an error message (keep the braces as they are)
@@ -678,10 +721,10 @@
 #. text in helpers.rs
 #. Video helpers: MDM's own yt-dlp is being downloaded
 #. the trailing ... means it is still going on: keep it
-	Downloading MDM's own copy...	Downloading MDM's own copy...
+	Downloading CDM's own copy...	Downloading CDM's own copy...
 #. text in helpers.rs
 #. Helpers: MDM's own copy of a helper is being downloaded (where there was none, or in place of the system's); {percent} = how far, a number
-	Downloading MDM's own copy... {percent}%	Downloading MDM's own copy... {percent}%
+	Downloading CDM's own copy... {percent}%	Downloading CDM's own copy... {percent}%
 #. text in softgl.rs
 #. the software renderer's window, while it downloads; {done} and {size} = sizes (12.0 MB of 66.3 MB)
 #. {size} = a file size such as "4.2 MB" (keep the braces as they are)
@@ -697,7 +740,7 @@
 	Downloads files, videos and torrents	Downloads files, videos and torrents
 #. message or event log entry in the main window
 #. the notice shown once, the first time a download comes from a browser's private (incognito) window: it stays in MDM's list like any other, after a restart too; where to turn that off. {options} = the Options window, {general} = its General tab, {checkbox} = the checkbox "Keep private-window downloads in the list"
-	Downloads from a browser's private window stay in MDM's list like any other, also after MDM restarts; their cookies are never saved. To keep them in memory only, untick {options} → {general} → {checkbox}.	Downloads from a browser's private window stay in MDM's list like any other, also after MDM restarts; their cookies are never saved. To keep them in memory only, untick {options} → {general} → {checkbox}.
+	Downloads from a browser's private window stay in CDM's list like any other, also after CDM restarts; their cookies are never saved. To keep them in memory only, untick {options} → {general} → {checkbox}.	Downloads from a browser's private window stay in CDM's list like any other, also after CDM restarts; their cookies are never saved. To keep them in memory only, untick {options} → {general} → {checkbox}.
 #. text in the tray icon's menu; text in traypanel.rs
 #. tray menu: a submenu of the downloads now running; choosing one shows its progress window
 #. the notification-area icon's panel (#1365): its title, over the downloads now running (also the tray menu's submenu)
@@ -711,12 +754,12 @@
 #. tooltip of the corner panel's grip: drag it to drop the downloaded file somewhere
 	Drag the file into a folder or an app	Drag the file into a folder or an app
 #. message or event log entry in the main window
-	Dragged out of Download complete and moved to a place MDM couldn't learn	Dragged out of Download complete and moved to a place MDM couldn't learn
+	Dragged out of Download complete and moved to a place CDM couldn't learn	Dragged out of Download complete and moved to a place CDM couldn't learn
 #. message or event log entry in the main window
 	Dragged out of Download complete and moved to {folder}	Dragged out of Download complete and moved to {folder}
 #. message or event log entry in the main window
 #. a download's note: its file was dragged out of the download list and moved somewhere MDM can't tell (a program took it, the Recycle Bin)
-	Dragged out of the list and moved to a place MDM couldn't learn	Dragged out of the list and moved to a place MDM couldn't learn
+	Dragged out of the list and moved to a place CDM couldn't learn	Dragged out of the list and moved to a place CDM couldn't learn
 #. message or event log entry in the main window
 #. a download's note: its file was dragged out of the download list and moved to that folder
 	Dragged out of the list and moved to {folder}	Dragged out of the list and moved to {folder}
@@ -734,7 +777,7 @@
 	Embed chapters	Embed chapters
 #. text in crashui.rs
 #. crash report window button: end the frozen MDM and start it again
-	End and restart MDM	End and restart MDM
+	End and restart CDM	End and restart CDM
 #. text in the Add torrent window
 	Enter a magnet link or choose a .torrent file	Enter a magnet link or choose a .torrent file
 #. text in the Add torrent window
@@ -1083,7 +1126,7 @@
 #. text in a dialog box; text in the Add torrent window
 	KBytes/sec	KBytes/sec
 #. text in helpers.rs
-	Keep MDM's helpers up to date automatically	Keep MDM's helpers up to date automatically
+	Keep CDM's helpers up to date automatically	Keep CDM's helpers up to date automatically
 #. message or event log entry in the main window
 	Keep private-window downloads in the list	Keep private-window downloads in the list
 #. text in the Options window
@@ -1233,7 +1276,7 @@
 	Malta	Malta
 #. text in the Add torrent window
 #. Torrent settings: the hover text of "Connect over uTP too (UDP)"
-	Many peers take only uTP. Without it, MDM can't reach them.	Many peers take only uTP. Without it, MDM can't reach them.
+	Many peers take only uTP. Without it, CDM can't reach them.	Many peers take only uTP. Without it, CDM can't reach them.
 #. text in the Add torrent window
 #. Torrent settings: ask the router (UPnP) to forward the port
 	Map the port on the router (UPnP)	Map the port on the router (UPnP)
@@ -1257,49 +1300,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Mayotte	Mayotte
-#. text in torrent downloads
-#. question before starting/resuming a torrent that would modify files MDM did not create; Yes authorizes writes, No leaves files unchanged
-	MDM didn't create these files. Starting the torrent can resize them and replace their contents, including unticked files that share pieces. Use them for this torrent?	MDM didn't create these files. Starting the torrent can resize them and replace their contents, including unticked files that share pieces. Use them for this torrent?
-#. text in helpers.rs
-#. Video helpers: MDM can't download this helper on this Windows (ffmpeg on 32-bit Windows); "Use another program" is the button below
-	MDM has no copy for this system: install it, or use another program	MDM has no copy for this system: install it, or use another program
-#. text in helpers.rs
-#. Video helpers: MDM can't download Node.js on this system (an unusual processor); Node.js and Deno are program names; "Use another program" is the button below
-	MDM has no copy for this system: install Node.js or Deno, or use another program	MDM has no copy for this system: install Node.js or Deno, or use another program
-#. text in softgl.rs
-	MDM has no data folder	MDM has no data folder
-#. text in errors.rs
-#. error installing ffmpeg: the list of builds MDM accepts couldn't be read; {detail} = the technical detail, in English
-	MDM's list of checked ffmpeg builds can't be read ({detail})	MDM's list of checked ffmpeg builds can't be read ({detail})
-#. text in errors.rs
-#. error installing ffmpeg: MDM installs only builds named in a list it publishes, signed with its key, and that list couldn't be downloaded; {error} = why
-#. {error} = an error message (keep the braces as they are)
-	MDM's list of checked ffmpeg builds could not be downloaded: {error}	MDM's list of checked ffmpeg builds could not be downloaded: {error}
-#. text in errors.rs
-#. error installing ffmpeg: the list of builds MDM accepts has none for this computer's system and processor
-	MDM's list of checked ffmpeg builds has none for this computer	MDM's list of checked ffmpeg builds has none for this computer
-#. text in errors.rs
-#. error installing ffmpeg: the list of builds MDM accepts is older than one this copy of MDM already used (it never goes back to an older list)
-	MDM's list of checked ffmpeg builds is older than one already used, so ffmpeg wasn't installed	MDM's list of checked ffmpeg builds is older than one already used, so ffmpeg wasn't installed
-#. text in errors.rs
-#. error installing ffmpeg: the list of builds MDM accepts doesn't carry MDM's own signature
-	MDM's list of checked ffmpeg builds isn't signed by MDM's key, so ffmpeg wasn't installed	MDM's list of checked ffmpeg builds isn't signed by MDM's key, so ffmpeg wasn't installed
-#. text in errors.rs
-#. error installing Mesa's software renderer: the list of builds MDM accepts couldn't be read; {detail} = the technical detail, in English
-	MDM's list of checked software renderers can't be read ({detail})	MDM's list of checked software renderers can't be read ({detail})
-#. text in errors.rs
-#. error installing Mesa's software renderer (it draws MDM's windows where there is no graphics card): MDM installs only builds named in a list it publishes, signed with its key, and that list couldn't be downloaded; {error} = why
-#. {error} = an error message (keep the braces as they are)
-	MDM's list of checked software renderers could not be downloaded: {error}	MDM's list of checked software renderers could not be downloaded: {error}
-#. text in errors.rs
-#. error installing Mesa's software renderer: the list of builds MDM accepts has none for this computer's system and processor
-	MDM's list of checked software renderers has none for this computer	MDM's list of checked software renderers has none for this computer
-#. text in errors.rs
-#. error installing Mesa's software renderer: the list of builds MDM accepts is older than one this copy of MDM already used (it never goes back to an older list)
-	MDM's list of checked software renderers is older than one already used, so nothing was installed	MDM's list of checked software renderers is older than one already used, so nothing was installed
-#. text in errors.rs
-#. error installing Mesa's software renderer: the list of builds MDM accepts doesn't carry MDM's own signature
-	MDM's list of checked software renderers isn't signed by MDM's key, so nothing was installed	MDM's list of checked software renderers isn't signed by MDM's key, so nothing was installed
 #. text in whereis.rs
 #. how far a download's server is, by its round trip (60 to 150 ms)
 	medium	medium
@@ -1321,7 +1321,7 @@
 	Mesa's software renderer couldn't be installed: {reason}	Mesa's software renderer couldn't be installed: {reason}
 #. text in softgl.rs
 #. the software renderer's window, once Mesa's llvmpipe is downloaded and checked
-	Mesa's software renderer is installed. MDM draws with it from its next start.	Mesa's software renderer is installed. MDM draws with it from its next start.
+	Mesa's software renderer is installed. CDM draws with it from its next start.	Mesa's software renderer is installed. CDM draws with it from its next start.
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Mexico	Mexico
@@ -1465,7 +1465,7 @@
 #. text in softgl.rs
 #. the software renderer's window, offered once at a start where Windows' own software renderer (WARP, keep the name) draws MDM because no graphics card has a driver for it; llvmpipe (keep the name) is Mesa's software renderer; {size} = its download's size (e.g. 66.3 MB)
 #. {size} = a file size such as "4.2 MB" (keep the braces as they are)
-	No graphics card here has a driver MDM can draw with, so Windows' software renderer (WARP) draws its windows and keeps the processor busy. Mesa's software renderer (llvmpipe) draws them with far less. Download it once ({size}, from Mesa's builds on GitHub)? MDM draws with it from its next start.	No graphics card here has a driver MDM can draw with, so Windows' software renderer (WARP) draws its windows and keeps the processor busy. Mesa's software renderer (llvmpipe) draws them with far less. Download it once ({size}, from Mesa's builds on GitHub)? MDM draws with it from its next start.
+	No graphics card here has a driver CDM can draw with, so Windows' software renderer (WARP) draws its windows and keeps the processor busy. Mesa's software renderer (llvmpipe) draws them with far less. Download it once ({size}, from Mesa's builds on GitHub)? CDM draws with it from its next start.	No graphics card here has a driver CDM can draw with, so Windows' software renderer (WARP) draws its windows and keeps the processor busy. Mesa's software renderer (llvmpipe) draws them with far less. Download it once ({size}, from Mesa's builds on GitHub)? CDM draws with it from its next start.
 #. message or event log entry in the main window
 #. a video's log: MDM looked for a newer yt-dlp and the one it has is the newest; {name} = its name
 #. {name} = a file name (keep the braces as they are)
@@ -1725,7 +1725,7 @@
 	Rename	Rename
 #. text in crashui.rs
 #. crash report window button: start MDM again
-	Restart MDM	Restart MDM
+	Restart CDM	Restart CDM
 #. text in a download's progress window
 #. verb: continue the download
 	Resume	Resume
@@ -1904,7 +1904,7 @@
 #. {site} = a web site's name such as "example.com" (keep the braces as they are)
 	Site: {site}	Site: {site}
 #. text in helpers.rs
-	Sites send their best quality as separate video and audio, and ffmpeg joins them. On this system MDM uses yours: install ffmpeg with your package manager.	Sites send their best quality as separate video and audio, and ffmpeg joins them. On this system MDM uses yours: install ffmpeg with your package manager.
+	Sites send their best quality as separate video and audio, and ffmpeg joins them. On this system CDM uses yours: install ffmpeg with your package manager.	Sites send their best quality as separate video and audio, and ffmpeg joins them. On this system CDM uses yours: install ffmpeg with your package manager.
 #. text in helpers.rs
 	Sites send their best quality as separate video and audio. ffmpeg puts them together into one file that plays anywhere.	Sites send their best quality as separate video and audio. ffmpeg puts them together into one file that plays anywhere.
 #. text in a download's progress window; text in the Add torrent window
@@ -2098,7 +2098,7 @@
 #. text in the Download video window
 #. in Download video, on 32-bit Windows (no button: no ffmpeg build MDM can check exists for it); Helpers... is the button below
 #. the trailing ... means it is still going on: keep it
-	The best qualities, MP3, Opus and FLAC need ffmpeg, which MDM has no copy of for 32-bit Windows: choose your own with Helpers...	The best qualities, MP3, Opus and FLAC need ffmpeg, which MDM has no copy of for 32-bit Windows: choose your own with Helpers...
+	The best qualities, MP3, Opus and FLAC need ffmpeg, which CDM has no copy of for 32-bit Windows: choose your own with Helpers...	The best qualities, MP3, Opus and FLAC need ffmpeg, which CDM has no copy of for 32-bit Windows: choose your own with Helpers...
 #. text in the Download video window
 #. in Download video, on macOS and Linux (no button: the system installs it)
 	The best qualities, MP3, Opus and FLAC need ffmpeg: install it with your system's package manager (or Homebrew).	The best qualities, MP3, Opus and FLAC need ffmpeg: install it with your system's package manager (or Homebrew).
@@ -2150,17 +2150,17 @@
 	the download link has expired (refresh the download address)	the download link has expired (refresh the download address)
 #. message or event log entry in the main window
 #. {error} = an error message (keep the braces as they are)
-	The download list could not be saved: {error}. Changes are kept while MDM runs.	The download list could not be saved: {error}. Changes are kept while MDM runs.
+	The download list could not be saved: {error}. Changes are kept while CDM runs.	The download list could not be saved: {error}. Changes are kept while CDM runs.
 #. text in a dialog box
 	The download queue is done.	The download queue is done.
 #. text in errors.rs
 #. error installing ffmpeg: the file downloaded isn't the build named in the list of builds MDM accepts (its checksum differs), so it was thrown away
-	the downloaded ffmpeg isn't the build MDM's list of checked builds names, so it wasn't installed	the downloaded ffmpeg isn't the build MDM's list of checked builds names, so it wasn't installed
+	the downloaded ffmpeg isn't the build CDM's list of checked builds names, so it wasn't installed	the downloaded ffmpeg isn't the build CDM's list of checked builds names, so it wasn't installed
 #. text in errors.rs
 	the downloaded program doesn't match its signed checksum	the downloaded program doesn't match its signed checksum
 #. text in errors.rs
 #. error installing Mesa's software renderer: a file downloaded isn't the one named in the list of builds MDM accepts (its checksum differs), so it was thrown away
-	the downloaded software renderer isn't the build MDM's list of checked builds names, so it wasn't installed	the downloaded software renderer isn't the build MDM's list of checked builds names, so it wasn't installed
+	the downloaded software renderer isn't the build CDM's list of checked builds names, so it wasn't installed	the downloaded software renderer isn't the build CDM's list of checked builds names, so it wasn't installed
 #. text in errors.rs
 	the drive or network share is no longer available	the drive or network share is no longer available
 #. text in errors.rs
@@ -2270,7 +2270,7 @@
 	The site doesn't say how long this video is	The site doesn't say how long this video is
 #. text in errors.rs
 #. why a download failed (#701): a file host answered with its own web page (a countdown before the link, a captcha, a sign-in) where the file was expected. The browser gets past it; MDM's browser extension then hands the real file back to MDM
-	the site sent a web page instead of the file (a waiting page, a captcha or a sign-in): open the link in your browser, finish there, and the download comes back to MDM	the site sent a web page instead of the file (a waiting page, a captcha or a sign-in): open the link in your browser, finish there, and the download comes back to MDM
+	the site sent a web page instead of the file (a waiting page, a captcha or a sign-in): open the link in your browser, finish there, and the download comes back to CDM	the site sent a web page instead of the file (a waiting page, a captcha or a sign-in): open the link in your browser, finish there, and the download comes back to CDM
 #. text in the Download video window
 #. the Download video window: the site's page came cut short or the connection dropped while yt-dlp read it (asked twice already)
 	The site stopped sending the page partway through. Check the connection and look the page up again in a moment.	The site stopped sending the page partway through. Check the connection and look the page up again in a moment.
@@ -2293,31 +2293,31 @@
 #. the Download video window: the site's certificate is trusted neither by yt-dlp nor by the computer (asked again with the computer's certificates, #955); usually an antivirus or a proxy that reads secure (HTTPS) connections signs sites with a certificate of its own
 	The site's certificate isn't trusted, by yt-dlp nor by this computer: an antivirus's web filter or a proxy that reads HTTPS may be in the way. Turn its HTTPS scanning off, or add its certificate to the computer's, then look the page up again.	The site's certificate isn't trusted, by yt-dlp nor by this computer: an antivirus's web filter or a proxy that reads HTTPS may be in the way. Turn its HTTPS scanning off, or add its certificate to the computer's, then look the page up again.
 #. text in errors.rs
-	the site's security certificate expired on {date}, so MDM can't be sure it's the real site (your browser warns about it too)	the site's security certificate expired on {date}, so MDM can't be sure it's the real site (your browser warns about it too)
+	the site's security certificate expired on {date}, so CDM can't be sure it's the real site (your browser warns about it too)	the site's security certificate expired on {date}, so CDM can't be sure it's the real site (your browser warns about it too)
 #. text in errors.rs
 #. why a download failed: the site's security certificate (what proves a secure, HTTPS, site is the one it says) is past its end date. Browsers warn about the same site
-	the site's security certificate has expired, so MDM can't be sure it's the real site (your browser warns about it too)	the site's security certificate has expired, so MDM can't be sure it's the real site (your browser warns about it too)
+	the site's security certificate has expired, so CDM can't be sure it's the real site (your browser warns about it too)	the site's security certificate has expired, so CDM can't be sure it's the real site (your browser warns about it too)
 #. text in errors.rs
 #. why a download failed: the site's security certificate was made for other site names than the one in the address
-	the site's security certificate is for another site name, so MDM can't be sure it's the real site (your browser warns about it too)	the site's security certificate is for another site name, so MDM can't be sure it's the real site (your browser warns about it too)
+	the site's security certificate is for another site name, so CDM can't be sure it's the real site (your browser warns about it too)	the site's security certificate is for another site name, so CDM can't be sure it's the real site (your browser warns about it too)
 #. text in errors.rs
 #. why a download failed: the site's security certificate is self-signed
-	the site's security certificate is self-signed, so MDM can't be sure it's the real site (your browser warns about it too)	the site's security certificate is self-signed, so MDM can't be sure it's the real site (your browser warns about it too)
+	the site's security certificate is self-signed, so CDM can't be sure it's the real site (your browser warns about it too)	the site's security certificate is self-signed, so CDM can't be sure it's the real site (your browser warns about it too)
 #. text in errors.rs
 #. why a download failed: the site's security certificate is made for other uses than a website (its "extended key usage" leaves out web servers)
-	the site's security certificate isn't made for websites, so MDM can't be sure it's the real site	the site's security certificate isn't made for websites, so MDM can't be sure it's the real site
+	the site's security certificate isn't made for websites, so CDM can't be sure it's the real site	the site's security certificate isn't made for websites, so CDM can't be sure it's the real site
 #. text in errors.rs
 #. why a download failed: the site's security certificate was signed by the site itself or by an issuer this computer doesn't trust. Browsers warn about the same site
-	the site's security certificate isn't trusted (it's self-signed or from an unknown issuer), so MDM can't be sure it's the real site (your browser warns about it too)	the site's security certificate isn't trusted (it's self-signed or from an unknown issuer), so MDM can't be sure it's the real site (your browser warns about it too)
+	the site's security certificate isn't trusted (it's self-signed or from an unknown issuer), so CDM can't be sure it's the real site (your browser warns about it too)	the site's security certificate isn't trusted (it's self-signed or from an unknown issuer), so CDM can't be sure it's the real site (your browser warns about it too)
 #. text in errors.rs
 #. why a download failed: the site's security certificate's validity hasn't begun; usually this computer's date or time is wrong
 	the site's security certificate isn't valid yet: check this computer's date and time	the site's security certificate isn't valid yet: check this computer's date and time
 #. text in errors.rs
 #. why a download failed: the site's security certificate was refused for another reason (a bad signature, a broken certificate)
-	the site's security certificate was refused, so MDM can't be sure it's the real site	the site's security certificate was refused, so MDM can't be sure it's the real site
+	the site's security certificate was refused, so CDM can't be sure it's the real site	the site's security certificate was refused, so CDM can't be sure it's the real site
 #. text in errors.rs
 #. why a download failed: the issuer of the site's security certificate took it back
-	the site's security certificate was revoked by its issuer, so MDM won't trust it	the site's security certificate was revoked by its issuer, so MDM won't trust it
+	the site's security certificate was revoked by its issuer, so CDM won't trust it	the site's security certificate was revoked by its issuer, so CDM won't trust it
 #. text in crashui.rs
 #. crash report window: the symbols couldn't be downloaded; the report still works
 	The symbols couldn't be fetched: some lines of the report show addresses instead of names (the developers can still read them).	The symbols couldn't be fetched: some lines of the report show addresses instead of names (the developers can still read them).
@@ -2612,16 +2612,16 @@
 #. text in errors.rs; text in helpers.rs
 #. the trailing ... means it is still going on: keep it
 	Use another program...	Use another program...
-#. text in torrent downloads
-	Use existing torrent files	Use existing torrent files
 #. text in helpers.rs
 #. Video helpers: button: go back to the copy MDM downloads and checks itself
-	Use MDM's own copy	Use MDM's own copy
+	Use CDM's own copy	Use CDM's own copy
 #. text in helpers.rs
 #. Helpers: the "Use MDM's own copy" button's name for a screen reader; {name} = the helper (yt-dlp, ffmpeg)
 #. Helpers: the "Use MDM's own copy" button's name for a screen reader; {name} = the helper (Node.js)
 #. {name} = a file name (keep the braces as they are)
-	Use MDM's own copy of {name}	Use MDM's own copy of {name}
+	Use CDM's own copy of {name}	Use CDM's own copy of {name}
+#. text in torrent downloads
+	Use existing torrent files	Use existing torrent files
 #. text in a dialog box
 	Use them for this torrent? What matches it is kept, the rest replaced.	Use them for this torrent? What matches it is kept, the rest replaced.
 #. text in the Add torrent window
@@ -2821,10 +2821,10 @@
 #. text in a dialog box
 	{file} is no longer where it was saved (moved or deleted). Redownload, in its right-click menu, gets it again.	{file} is no longer where it was saved (moved or deleted). Redownload, in its right-click menu, gets it again.
 #. text in a dialog box
-	{file} was moved elsewhere by dragging it out of MDM, and MDM couldn't learn where. Look for it where you dropped it.	{file} was moved elsewhere by dragging it out of MDM, and MDM couldn't learn where. Look for it where you dropped it.
+	{file} was moved elsewhere by dragging it out of CDM, and CDM couldn't learn where. Look for it where you dropped it.	{file} was moved elsewhere by dragging it out of CDM, and CDM couldn't learn where. Look for it where you dropped it.
 #. text in torrent downloads
 #. said after Delete with files when some files stayed on the disk; {file} is the download's name; the files' paths follow it
-	{file}: these files stayed on the disk, because MDM didn't create them or another download uses them:	{file}: these files stayed on the disk, because MDM didn't create them or another download uses them:
+	{file}: these files stayed on the disk, because CDM didn't create them or another download uses them:	{file}: these files stayed on the disk, because CDM didn't create them or another download uses them:
 #. text in a download's progress window
 #. {have} and {total} = numbers of pieces; {size} = one piece's size
 #. {size} = a file size such as "4.2 MB" (keep the braces as they are)
@@ -2890,7 +2890,7 @@
 #. text in errors.rs
 #. error: a program chosen as a helper is too old; {name} = the helper, {version} = its version, {oldest} = the oldest one MDM can use
 #. {name} = a file name; {version} = a version number (keep the braces as they are)
-	{name} {version} is too old: MDM needs {oldest} or newer	{name} {version} is too old: MDM needs {oldest} or newer
+	{name} {version} is too old: CDM needs {oldest} or newer	{name} {version} is too old: CDM needs {oldest} or newer
 #. message or event log entry in the main window
 #. a video's log: it failed in a way that usually means yt-dlp is out of date with the site; {name} = yt-dlp, {version} = the version used
 #. {name} = a file name; {version} = a version number (keep the braces as they are)
@@ -2916,11 +2916,11 @@
 #. {rate} = a speed such as "1.2 MB/sec" (keep the braces as they are)
 	{rate} (limit: {limit})	{rate} (limit: {limit})
 #. text in helpers.rs
+#. Video helpers: the Deno an earlier version of MDM installed, still used until MDM's own Node.js replaces it (by the next update, or Use MDM's own copy); {runtime} = "Deno" and its version
+	{runtime}, CDM's earlier copy: Node.js takes its place at the next update	{runtime}, CDM's earlier copy: Node.js takes its place at the next update
+#. text in helpers.rs
 #. Video helpers: MDM's own Node.js is the JavaScript runtime; {runtime} = "Node.js" and its version
 	{runtime}, Custom Download Manager's own copy	{runtime}, Custom Download Manager's own copy
-#. text in helpers.rs
-#. Video helpers: the Deno an earlier version of MDM installed, still used until MDM's own Node.js replaces it (by the next update, or Use MDM's own copy); {runtime} = "Deno" and its version
-	{runtime}, MDM's earlier copy: Node.js takes its place at the next update	{runtime}, MDM's earlier copy: Node.js takes its place at the next update
 #. text in helpers.rs
 #. Video helpers: the JavaScript runtime the person chose; {runtime} = its name and version ("Node.js 24.11.0"), {path} = where it is
 	{runtime}, your own program: {path}	{runtime}, your own program: {path}

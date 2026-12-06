@@ -259,7 +259,7 @@ impl Holder {
                 Ok(_) => {}
                 Err(_) => {
                     tracing::warn!(
-                        "wake: the system hasn't answered within {limit:?}; MDM's hold ends with it"
+                        "wake: the system hasn't answered within {limit:?}; CDM's hold ends with it"
                     );
                     return false;
                 }

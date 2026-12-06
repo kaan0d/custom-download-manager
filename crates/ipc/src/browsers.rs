@@ -1399,9 +1399,9 @@ mod tests {
         assert!(temporary(&at(temp), &temps));
         // An archive tool's folder outside the temporary folder (WinRAR's own setting).
         assert!(temporary(&at(&format!("{home}/rt/Rar$EXa1.2")), &temps));
-        assert!(!temporary(&at(&format!("{home}/MDM")), &temps));
-        assert!(!temporary(&at(&format!("{home}/Temporary/MDM")), &temps));
-        assert!(!temporary(&at(&format!("{temp}x/MDM")), &temps));
+        assert!(!temporary(&at(&format!("{home}/CDM")), &temps));
+        assert!(!temporary(&at(&format!("{home}/Temporary/CDM")), &temps));
+        assert!(!temporary(&at(&format!("{temp}x/CDM")), &temps));
         let upper = r"C:\USERS\X\APPDATA\LOCAL\TEMP\mdm";
         assert!(temporary(&at(upper), &temps), "Windows' paths ignore case");
 

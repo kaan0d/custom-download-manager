@@ -613,10 +613,10 @@ impl ReportWindow {
         let frozen = self.job.kind == Kind::Freeze && alive && !self.recovered;
         let restart_label = if frozen {
             // i18n: crash report window button: end the frozen MDM and start it again
-            t("End and restart MDM")
+            t("End and restart CDM")
         } else {
             // i18n: crash report window button: start MDM again
-            t("Restart MDM")
+            t("Restart CDM")
         };
         let ready = made.is_some();
         let pad = Rect::from_min_max(foot.min + vec2(16.0, 0.0), foot.max - vec2(16.0, 0.0));

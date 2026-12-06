@@ -2037,7 +2037,7 @@ impl App {
             crate::i18n::fmt(
                 // i18n: the notice shown once, the first time a download comes from a browser's private (incognito) window: it stays in MDM's list like any other, after a restart too; where to turn that off. {options} = the Options window, {general} = its General tab, {checkbox} = the checkbox "Keep private-window downloads in the list"
                 crate::i18n::t(
-                    "Downloads from a browser's private window stay in MDM's list like any other, also after MDM restarts; their cookies are never saved. To keep them in memory only, untick {options} → {general} → {checkbox}.",
+                    "Downloads from a browser's private window stay in CDM's list like any other, also after CDM restarts; their cookies are never saved. To keep them in memory only, untick {options} → {general} → {checkbox}.",
                 ),
                 &[
                     ("options", crate::i18n::t("Options")),
@@ -3899,7 +3899,7 @@ impl App {
         if self.hidden && self.tray_wait.is_none() && self.tray.as_ref().is_some_and(|t| t.rescue())
         {
             tracing::info!(
-                "hidden, and the shell has no tray icon of MDM's: back in the taskbar, minimized"
+                "hidden, and the shell has no tray icon of CDM's: back in the taskbar, minimized"
             );
             self.hidden = false;
             self.trim_when_hidden = None;
@@ -4476,7 +4476,7 @@ impl App {
                 (None, true) => item.note(crate::i18n::fmt(
                     // i18n: event log, at start: MDM was closed while this download was being moved to another folder; {folder} is where its file is now
                     crate::i18n::t(
-                        "A move was cut short when MDM closed: the download is in {folder}",
+                        "A move was cut short when CDM closed: the download is in {folder}",
                     ),
                     &[("folder", &folder)],
                 )),
@@ -6168,11 +6168,11 @@ impl App {
                     item.moved_away = true;
                     item.note(match dragged_from {
                         DraggedFrom::Complete => crate::i18n::t(
-                            "Dragged out of Download complete and moved to a place MDM couldn't learn",
+                            "Dragged out of Download complete and moved to a place CDM couldn't learn",
                         ),
                         DraggedFrom::List => crate::i18n::t(
                             // i18n: a download's note: its file was dragged out of the download list and moved somewhere MDM can't tell (a program took it, the Recycle Bin)
-                            "Dragged out of the list and moved to a place MDM couldn't learn",
+                            "Dragged out of the list and moved to a place CDM couldn't learn",
                         ),
                     });
                 }
@@ -6741,7 +6741,7 @@ impl App {
                             crate::i18n::mark("Custom Download Manager"),
                             crate::i18n::fmt(
                                 crate::i18n::t(
-                                    "The download list could not be saved: {error}. Changes are kept while MDM runs.",
+                                    "The download list could not be saved: {error}. Changes are kept while CDM runs.",
                                 ),
                                 &[("error", &e)],
                             ),
@@ -7764,7 +7764,7 @@ impl App {
                 let registered = || system && crate::win32::torrent_handler_is_ours();
                 if self.settings.settle_torrent_handler(installer, registered) {
                     tracing::info!(
-                        "torrents: Open magnet links and .torrent files with MDM settled {}",
+                        "torrents: Open magnet links and .torrent files with CDM settled {}",
                         if self.settings.torrent_associations == Some(true) {
                             "on"
                         } else {

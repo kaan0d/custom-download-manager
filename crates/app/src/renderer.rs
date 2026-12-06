@@ -338,7 +338,7 @@ impl Because {
             Because::Chosen => "chosen in View → Draw with".into(),
             Because::Default => "the default here".into(),
             Because::Override => "the testing override (/renderer, MDM_RENDERER)".into(),
-            Because::OpenGlUnfit => format!("OpenGL can't draw MDM here: {}", said(Way::OpenGl)),
+            Because::OpenGlUnfit => format!("OpenGL can't draw CDM here: {}", said(Way::OpenGl)),
             Because::FailedBefore => format!("{api} failed here before: {}", said(Way::Card)),
         }
     }
@@ -1376,7 +1376,7 @@ pub fn remember_gl_crashed(module: &str, llvmpipe: bool) {
         return;
     }
     let (way, name) = gl_way(llvmpipe);
-    let details = format!("MDM crashed inside {module} as {name} drew");
+    let details = format!("CDM crashed inside {module} as {name} drew");
     tracing::warn!("{name} can't draw MDM here: {details}; passed over from the next start");
     remember_failure(way, Why::CrashedInDriver, &details);
 }
@@ -1501,7 +1501,7 @@ fn check_gl(gl: &eframe::glow::Context, checked: bool, driver: &str) {
         let _ = std::fs::remove_file(starting);
     }
     #[cfg(gpu)]
-    start_again(&format!("OpenGL can't draw MDM here: {details}"));
+    start_again(&format!("OpenGL can't draw CDM here: {details}"));
 }
 
 /// A test's failure asked for (`name`=1), honoured only by off-screen test copies.
@@ -1738,7 +1738,7 @@ fn gl_paint_failed(main: bool, error: &str, in_a_row: u32, failing_for: std::tim
         // Mesa's llvmpipe drew (#476): its own failure, and WARP draws next.
         if llvmpipe() {
             tracing::warn!(
-                "{LLVMPIPE_NAME} can't draw MDM here: {details}; passed over from the next start"
+                "{LLVMPIPE_NAME} can't draw CDM here: {details}; passed over from the next start"
             );
             remember_failure(Way::Llvmpipe, Why::LostTwice, &details);
             start_again(&why);
@@ -1810,11 +1810,11 @@ fn pacing_known(cc: &eframe::CreationContext<'_>) {
     };
     if gl && swaps == Swaps::MainOnly {
         tracing::info!(
-            "frame pacing ({vendor}, {system}): only the main window waits for the screen's refresh, while it's shown; while it isn't, MDM spaces the frames itself, {at_most} a second at most"
+            "frame pacing ({vendor}, {system}): only the main window waits for the screen's refresh, while it's shown; while it isn't, CDM spaces the frames itself, {at_most} a second at most"
         );
     } else {
         tracing::info!(
-            "frame pacing ({vendor}, {system}): frames don't wait for the screen's refresh; MDM spaces them itself, {at_most} a second at most"
+            "frame pacing ({vendor}, {system}): frames don't wait for the screen's refresh; CDM spaces them itself, {at_most} a second at most"
         );
     }
 }

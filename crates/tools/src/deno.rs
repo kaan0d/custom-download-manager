@@ -94,7 +94,7 @@ mod tests {
         .unwrap();
         // A look-up uses it: kept.
         let hold = crate::autoupdate::Hold::of([exe.as_path()]);
-        assert_eq!(hold.tools().len(), 0, "Deno is no tool MDM updates");
+        assert_eq!(hold.tools().len(), 0, "Deno is no tool CDM updates");
         assert!(hold.holds(&root));
         assert!(!remove_own(dir.path()));
         assert!(exe.is_file());

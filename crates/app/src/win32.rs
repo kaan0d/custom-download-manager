@@ -3659,7 +3659,7 @@ pub fn popup_window(title: &str, kind: Popup) -> bool {
     // the DWM attributes are read from locals during the calls.
     unsafe {
         // Done once (comctl32 5.8, which MDM links, has no GetWindowSubclass to ask by).
-        let done: Vec<u16> = "MDM.popup\0".encode_utf16().collect();
+        let done: Vec<u16> = "CDM.popup\0".encode_utf16().collect();
         if !GetPropW(hwnd, done.as_ptr()).is_null() {
             return false;
         }
@@ -6572,7 +6572,7 @@ fn others(handlers: &[Handler], exe: &str) -> Vec<String> {
 mod default_apps_tests {
     use super::{Handler, default_apps_uri, others};
 
-    const MDM: &str = r"C:\Program Files\Custom Download Manager\misterdownloadmanager.exe";
+    const CDM: &str = r"C:\Program Files\Custom Download Manager\misterdownloadmanager.exe";
     const FDM: &str = r"C:\Program Files\Softdeluxe\Free Download Manager\fdm.exe";
 
     fn h(program: Option<&str>, name: Option<&str>) -> Handler {
@@ -6600,15 +6600,15 @@ mod default_apps_tests {
     #[test]
     fn another_default_is_named_once() {
         let fdm = || h(Some(FDM), Some("Free Download Manager"));
-        let ours = || h(Some(&MDM.to_uppercase()), Some("Custom Download Manager"));
-        assert_eq!(others(&[fdm(), fdm()], MDM), ["Free Download Manager"]);
-        assert_eq!(others(&[fdm(), ours()], MDM), ["Free Download Manager"]);
-        assert!(others(&[ours(), ours()], MDM).is_empty());
-        assert!(others(&[h(None, None), h(Some(" "), None)], MDM).is_empty());
+        let ours = || h(Some(&CDM.to_uppercase()), Some("Custom Download Manager"));
+        assert_eq!(others(&[fdm(), fdm()], CDM), ["Free Download Manager"]);
+        assert_eq!(others(&[fdm(), ours()], CDM), ["Free Download Manager"]);
+        assert!(others(&[ours(), ours()], CDM).is_empty());
+        assert!(others(&[h(None, None), h(Some(" "), None)], CDM).is_empty());
         // No name from Windows: the program's file.
         let qb = h(Some(r"C:\Program Files\qBittorrent\qbittorrent.exe"), None);
         assert_eq!(
-            others(&[fdm(), qb], MDM),
+            others(&[fdm(), qb], CDM),
             ["Free Download Manager", "qbittorrent.exe"]
         );
     }
@@ -9614,7 +9614,7 @@ impl ShareAnchor {
             RegisterClassW, SW_SHOW, SetLayeredWindowAttributes, ShowWindow, WNDCLASSW,
             WS_EX_LAYERED, WS_EX_TOPMOST, WS_POPUP,
         };
-        let class: Vec<u16> = "MDM share sheet".encode_utf16().chain(Some(0)).collect();
+        let class: Vec<u16> = "CDM share sheet".encode_utf16().chain(Some(0)).collect();
         // SAFETY: a window class of plain defaults, registered once per process (a second
         // registration fails harmlessly); the window is ours, checked before use.
         unsafe {

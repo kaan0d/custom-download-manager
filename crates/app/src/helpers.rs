@@ -591,7 +591,7 @@ fn row_text(t: Tool, dir: Option<&std::path::Path>) -> (Icon, &'static str, Stri
                     .to_owned()
                 } else {
                     crate::i18n::t(
-                        "Sites send their best quality as separate video and audio, and ffmpeg joins them. On this system MDM uses yours: install ffmpeg with your package manager.",
+                        "Sites send their best quality as separate video and audio, and ffmpeg joins them. On this system CDM uses yours: install ffmpeg with your package manager.",
                     )
                     .to_owned()
                 },
@@ -617,11 +617,11 @@ fn promise(node: bool) -> (Icon, &'static str, &'static str) {
         "Free, official and checked",
         if node {
             crate::i18n::t(
-                "All three are open source. MDM gets them from their official releases with its own downloader and checks each file's signature before it runs. About 140 MB, once.",
+                "All three are open source. CDM gets them from their official releases with its own downloader and checks each file's signature before it runs. About 140 MB, once.",
             )
         } else {
             crate::i18n::t(
-                "Both are open source. MDM gets them from their official releases with its own downloader and checks each file's signature before it runs. About 100 MB, once.",
+                "Both are open source. CDM gets them from their official releases with its own downloader and checks each file's signature before it runs. About 100 MB, once.",
             )
         },
     )
@@ -781,7 +781,7 @@ impl OwnButton {
     fn label(self, t: Tool) -> &'static str {
         if self != (OwnButton::Install { first: true }) {
             // i18n: Video helpers: button: go back to the copy MDM downloads and checks itself
-            return crate::i18n::mark("Use MDM's own copy");
+            return crate::i18n::mark("Use CDM's own copy");
         }
         match t {
             // i18n: button: download and install the yt-dlp program
@@ -804,11 +804,11 @@ fn downloading_own(dir: Option<&std::path::Path>, tool: Tool) -> String {
     {
         Some(f) => fmt(
             // i18n: Helpers: MDM's own copy of a helper is being downloaded (where there was none, or in place of the system's); {percent} = how far, a number
-            t("Downloading MDM's own copy... {percent}%"),
+            t("Downloading CDM's own copy... {percent}%"),
             &[("percent", &format!("{:.0}", f * 100.0))],
         ),
         // i18n: Video helpers: MDM's own yt-dlp is being downloaded
-        None => t("Downloading MDM's own copy...").to_owned(),
+        None => t("Downloading CDM's own copy...").to_owned(),
     }
 }
 
@@ -1171,7 +1171,7 @@ impl Programs {
         }
         if state.failed.is_some() {
             // i18n: Helpers: the last update check failed (no network...); MDM checks again later by itself
-            return Some(t("Couldn't check for updates: MDM tries again later").to_owned());
+            return Some(t("Couldn't check for updates: CDM tries again later").to_owned());
         }
         match &state.latest {
             Some(latest) if mdm_tools::autoupdate::is_newer(latest, &current.version) => {
@@ -1210,7 +1210,7 @@ impl Programs {
                 ink::checkbox(
                     ui,
                     &mut auto,
-                    t("Keep MDM's helpers up to date automatically"),
+                    t("Keep CDM's helpers up to date automatically"),
                     true,
                 );
             });
@@ -1450,7 +1450,7 @@ impl Programs {
             None if has_own => crate::i18n::t("Not installed yet").to_owned(),
             // i18n: Video helpers: MDM can't download this helper on this Windows (ffmpeg on 32-bit Windows); "Use another program" is the button below
             None => crate::i18n::t(
-                "MDM has no copy for this system: install it, or use another program",
+                "CDM has no copy for this system: install it, or use another program",
             )
             .to_owned(),
         };
@@ -1500,12 +1500,12 @@ impl Programs {
                 });
                 // "Use MDM's own copy" on every row: said with its helper's name (#1407); the
                 // Install labels already carry it.
-                if own_label == "Use MDM's own copy" {
+                if own_label == "Use CDM's own copy" {
                     winui::name(
                         &own_b.inner,
                         &crate::i18n::fmt(
                             // i18n: Helpers: the "Use MDM's own copy" button's name for a screen reader; {name} = the helper (yt-dlp, ffmpeg)
-                            crate::i18n::t("Use MDM's own copy of {name}"),
+                            crate::i18n::t("Use CDM's own copy of {name}"),
                             &[("name", h.name())],
                         ),
                     );
@@ -1665,7 +1665,7 @@ impl Programs {
                 (Origin::Own, _) => crate::i18n::fmt(
                     // i18n: Video helpers: the Deno an earlier version of MDM installed, still used until MDM's own Node.js replaces it (by the next update, or Use MDM's own copy); {runtime} = "Deno" and its version
                     crate::i18n::t(
-                        "{runtime}, MDM's earlier copy: Node.js takes its place at the next update",
+                        "{runtime}, CDM's earlier copy: Node.js takes its place at the next update",
                     ),
                     &[("runtime", &named(r))],
                 ),
@@ -1675,7 +1675,7 @@ impl Programs {
         } else {
             // i18n: Video helpers: MDM can't download Node.js on this system (an unusual processor); Node.js and Deno are program names; "Use another program" is the button below
             crate::i18n::t(
-                "MDM has no copy for this system: install Node.js or Deno, or use another program",
+                "CDM has no copy for this system: install Node.js or Deno, or use another program",
             )
             .to_owned()
         };
@@ -1732,12 +1732,12 @@ impl Programs {
                     .inner;
                 // "Use MDM's own copy" on every row: said with its helper's name (#1407); the
                 // Install labels already carry it.
-                if own_label == "Use MDM's own copy" {
+                if own_label == "Use CDM's own copy" {
                     winui::name(
                         &own_b,
                         &crate::i18n::fmt(
                             // i18n: Helpers: the "Use MDM's own copy" button's name for a screen reader; {name} = the helper (Node.js)
-                            crate::i18n::t("Use MDM's own copy of {name}"),
+                            crate::i18n::t("Use CDM's own copy of {name}"),
                             &[("name", Kind::Node.label())],
                         ),
                     );
@@ -1881,7 +1881,7 @@ mod tests {
         assert_eq!(install.label(Tool::Ffmpeg), "Install ffmpeg");
         assert_eq!(install.label(Tool::Node), "Install Node.js");
         for b in [Install { first: false }, Forget, Off] {
-            assert_eq!(b.label(Tool::YtDlp), "Use MDM's own copy");
+            assert_eq!(b.label(Tool::YtDlp), "Use CDM's own copy");
         }
     }
 
@@ -1929,11 +1929,11 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(
             downloading_own(Some(dir.path()), Tool::YtDlp),
-            "Downloading MDM's own copy..."
+            "Downloading CDM's own copy..."
         );
         assert_eq!(
             downloading_own(None, Tool::Node),
-            "Downloading MDM's own copy..."
+            "Downloading CDM's own copy..."
         );
     }
 }

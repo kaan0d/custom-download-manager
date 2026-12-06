@@ -81,7 +81,7 @@ impl Guard {
                 } else {
                     let to = attempt.url().to_string();
                     attempt.error(format!(
-                        "a redirect to {to}, which MDM doesn't contact for torrents, wasn't followed"
+                        "a redirect to {to}, which CDM doesn't contact for torrents, wasn't followed"
                     ))
                 }
             }))
@@ -164,7 +164,7 @@ impl Resolve for Guard {
                 found.into_iter().filter(|a| any || judge(a.ip())).collect();
             if kept.is_empty() {
                 return Err(format!(
-                    "{host} leads only to this computer or the local network, which MDM doesn't \
+                    "{host} leads only to this computer or the local network, which CDM doesn't \
                      contact for torrents"
                 )
                 .into());

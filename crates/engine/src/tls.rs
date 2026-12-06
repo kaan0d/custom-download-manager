@@ -1005,7 +1005,7 @@ mod tests {
         configure(reqwest::Client::builder())
             .build()
             .expect("the system's verifier takes Mozilla's roots");
-        crate::ftp::client_config(&[]).expect("so does MDM's own TLS configuration");
+        crate::ftp::client_config(&[]).expect("so does CDM's own TLS configuration");
     }
 
     /// A root Mozilla trusts only for some names is left out of the fallback: its plain

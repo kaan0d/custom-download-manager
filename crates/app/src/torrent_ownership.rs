@@ -1363,7 +1363,7 @@ mod tests {
         );
         own.rebind(tmp.path(), &ours, &moved, &here).unwrap();
         own.prepare(tmp.path(), &moved, &here)
-            .expect("MDM's own moved file needs no question");
+            .expect("CDM's own moved file needs no question");
         own.delete(tmp.path(), &moved, &here, true, &[]).unwrap();
         assert!(!here.exists(), "and it is still the torrent's to delete");
     }
@@ -1383,7 +1383,7 @@ mod tests {
         assert_eq!(
             ours.iter().map(|o| o.0).collect::<Vec<_>>(),
             vec![1],
-            "only the file that is still MDM's"
+            "only the file that is still CDM's"
         );
         own.rebind(tmp.path(), &ours, &root, &root).unwrap();
         own.delete(tmp.path(), &root, &root, true, &[]).unwrap();
