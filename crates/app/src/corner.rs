@@ -292,7 +292,12 @@ impl Corner {
                 .unwrap_or(vec2(1280.0, 800.0));
             Rect::from_min_size(Pos2::ZERO, s)
         });
-        let at = place(corner, size, area);
+        // A test copy (MDM_OFFSCREEN) keeps it off the screens with its other windows.
+        let at = if crate::offscreen() {
+            Pos2::from(crate::offscreen_at())
+        } else {
+            place(corner, size, area)
+        };
         let bottom = corner >= 2;
         let name = title();
         let builder = crate::chrome::popup_viewport(name)

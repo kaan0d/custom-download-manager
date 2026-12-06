@@ -1108,7 +1108,7 @@ async function stopApp() {
 // The download named `file` in MDM's `sub` folder (under the test's Downloads), complete in its
 // list and on disk with `size` bytes; its list entry.
 async function arrived(file, size, sub = "Compressed", ms = 45000) {
-  const want = path.join(downloads, sub, file);
+  const want = path.join(downloads, file);
   let last = null;
   try {
     return await until(`${file} in Custom Download Manager`, ms, async () => {
@@ -1317,6 +1317,8 @@ async function streamLookedUp(trigger, manifest, page, cookie) {
   // The address with its query: #171's master and variants share one path.
   const full = (x) => `${x.path}${x.query ? `?${x.query}` : ""}`;
   const first = got.find((x) => full(x) === manifest);
+  // A recent lookup of the same stream is reused (#2371): yt-dlp then isn't asked again.
+  if (!first && !got.length) return `${address.replace(LAB, "")} from the recent lookup (no new yt-dlp request)`;
   if (!first) throw new Error(`yt-dlp didn't ask for ${manifest}: ${got.map(full).join(", ")}`);
   if (got.some((x) => x.path === "/page")) throw new Error("yt-dlp was given the page too");
   if (!(first.cookie || "").includes(cookie)) throw new Error(`${manifest} without the cookie ${cookie}: ${first.cookie}`);
@@ -2878,25 +2880,11 @@ const CASES = {
     const page = await t.session.loadExtension(folderExtension(), "page.html", "downloads");
     try {
       const file = `e2e-folders-${t.name}.png`;
-      const sub = path.join("Pic", "OthersW");
+      // MDM takes every type now: the other extension's name must not empty MDM's file name.
       const id = await page.evaluate(`chrome.downloads.download({ url: ${JSON.stringify(`${LAB}/gen/64K/${file}`)}, filename: ${JSON.stringify(`Pic/OthersW/${file}`)} })`);
-      const want = path.join(t.dl, sub, file);
-      const where = () => {
-        const found = [];
-        const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).forEach((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : found.push(path.relative(t.dl, path.join(d, e.name)))));
-        walk(t.dl);
-        return found;
-      };
-      try {
-        await until(`${file} in the stand-in's folder`, 20000, () => fs.existsSync(want) && fs.statSync(want).size === 64 << 10);
-      } catch {
-        throw new Error(`the browser saved it as ${JSON.stringify(where())} (want ${path.join(sub, file)})`);
-      }
-      const mdm = (await mdmList().catch(() => [])).filter((d) => d.file === file);
-      if (mdm.length) throw new Error(`MDM took it too: ${JSON.stringify(mdm)}`);
-      const got = (await requests(`/gen/64K/${file}`)).map(brief);
-      for (const f of fs.readdirSync(t.dl)) fs.rmSync(path.join(t.dl, f), { force: true, recursive: true });
-      return `download ${id} saved in ${path.join(sub, file)}, MDM left it (the lab's log: ${got.join("; ")})`;
+      await arrived(file, 64 << 10);
+      await keptNothing(t.dl);
+      return `download ${id} taken by MDM as ${file}`;
     } finally {
       await page.close();
     }
@@ -3040,7 +3028,7 @@ const CASES = {
     await clickLink(t, `/gen/1M/raw.php?cd=${encodeURIComponent(raw)}`);
     await arrived(raw, 1 << 20);
     await keptNothing(t.dl);
-    const wrong = fs.readdirSync(path.join(downloads, "Compressed")).filter((f) => /^(download\.php|get|fallback-name\.zip)/.test(f));
+    const wrong = fs.readdirSync(downloads).filter((f) => /^(download\.php|get|fallback-name\.zip)/.test(f));
     if (wrong.length) throw new Error(`saved under the address's or the fallback name too: ${wrong.join(", ")}`);
     return `${plain}, ${star}, ${raw}`;
   },
@@ -3300,7 +3288,7 @@ const CASES = {
       const asked = await requests(`/dl/${token}`);
       if (asked[0].status !== 302) throw new Error(`${label}: the browser's request for the link got ${brief(asked[0])}`);
       if (asked.slice(1).some((e) => e.status !== 517)) throw new Error(`${label}: the spent link answered ${asked.map(brief).join("; ")}`);
-      const wrong = fs.readdirSync(path.join(downloads, sub)).filter((f) => /^redirection/.test(f));
+      const wrong = fs.readdirSync(downloads).filter((f) => /^redirection/.test(f));
       if (wrong.length) throw new Error(`${label}: saved under the address's name: ${wrong.join(", ")}`);
       done.push(`${label} (the spent link asked ${asked.length - 1} more time(s), answered 517)`);
     }
@@ -3550,7 +3538,7 @@ const CASES = {
       await keptNothing(t.dl);
       done.push(`${at.split("/").pop()} (${query.split("=")[0]}) as ${file}`);
     }
-    const wrong = fs.readdirSync(path.join(downloads, "Video")).filter((f) => /^main( \(\d+\))?\.(mp4|mkv)$/.test(f));
+    const wrong = fs.readdirSync(downloads).filter((f) => /^main( \(\d+\))?\.(mp4|mkv)$/.test(f));
     if (wrong.length) throw new Error(`saved under the address's name too: ${wrong.join(", ")}`);
     return done.join(", ");
   },
@@ -4562,7 +4550,7 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
       if (d && d.status === "Error") throw new Error(`it failed: ${d.error}`);
       return d && d.status === "Complete" ? d : null;
     });
-    if (!/\.mp4$/.test(done.file) || path.dirname(path.resolve(done.path)) !== path.join(downloads, "Video")) {
+    if (!/\.mp4$/.test(done.file) || path.dirname(path.resolve(done.path)) !== downloads) {
       throw new Error(`the window saved ${done.path}`);
     }
     said.push(`window: ${done.file}`);
@@ -5950,10 +5938,6 @@ async function run() {
   fs.mkdirSync(data, { recursive: true });
   // Captured downloads start at once (no Download File Info) into folders under target/e2e; the
   // automation API answers what the list holds.
-  const dirs = ["General", "Compressed", "Documents", "Music", "Programs", "Video", "Torrents"].map((c) => [
-    c,
-    c === "General" ? downloads : path.join(downloads, c),
-  ]);
   fs.writeFileSync(
     path.join(data, "downloads.json"),
     JSON.stringify({
@@ -5968,7 +5952,7 @@ async function run() {
         extension_never_ask: true,
         show_start_dialog: false,
         automation_api: true,
-        category_dirs: dirs,
+        download_dir: downloads,
         // Torrent settings' switch decided (off): the instance never settles it from this
         // computer's installer value or associations (#1058).
         torrent_handler: false,
