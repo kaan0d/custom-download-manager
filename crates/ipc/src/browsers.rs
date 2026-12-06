@@ -137,7 +137,7 @@ pub fn manifest_program(manifest: &Path) -> Option<PathBuf> {
 }
 
 /// The native host's name, which its manifests and registry entries carry.
-pub const HOST_NAME: &str = "com.misterdownloadmanager.host";
+pub const HOST_NAME: &str = "com.customdownloadmanager.host";
 
 /// Windows: the registry keys the browsers look the native host up under (`<key>\HOST_NAME`'s
 /// default value: the manifest's path), under HKCU for one user or HKLM for everyone, each with
@@ -587,7 +587,7 @@ mod tests {
         let ours = Holder::Alive(PathBuf::from(r"I:\MDM\misterdownloadmanager-nmhost.exe"));
         let other = Holder::Alive(PathBuf::from(r"C:\Old\misterdownloadmanager-nmhost.exe"));
         let gone = Holder::ManifestGone(PathBuf::from(
-            r"C:\Gone\com.misterdownloadmanager.host.json",
+            r"C:\Gone\com.customdownloadmanager.host.json",
         ));
         let entries =
             |user: Option<&Holder>, m32: Option<&Holder>, m64: Option<&Holder>| HostEntries {
@@ -624,12 +624,12 @@ mod tests {
         assert_eq!(RegView::Machine64.shown(key), format!(r"HKLM\{key}"));
         assert_eq!(RegView::User.shown(key), format!(r"HKCU\{key}"));
         assert!(names_manifest(
-            r#" "i:\mdm\COM.misterdownloadmanager.host.json" "#,
-            Path::new(r"I:\MDM\com.misterdownloadmanager.host.json")
+            r#" "i:\mdm\COM.customdownloadmanager.host.json" "#,
+            Path::new(r"I:\MDM\com.customdownloadmanager.host.json")
         ));
         assert!(!names_manifest(
-            r"C:\Gone\com.misterdownloadmanager.host.json",
-            Path::new(r"I:\MDM\com.misterdownloadmanager.host.json")
+            r"C:\Gone\com.customdownloadmanager.host.json",
+            Path::new(r"I:\MDM\com.customdownloadmanager.host.json")
         ));
     }
 
