@@ -9,12 +9,14 @@
 
 use std::path::{Path, PathBuf};
 
-use egui::{Pos2, Ui, pos2};
+use egui::{Sense, Ui, pos2, vec2};
 use mdm_tools::playlist::{Entry, Listing, PAGE};
 use mdm_tools::resolve::ListPage;
 
 use crate::dialogs::{Confirm, Outcome};
-use crate::winui::{self, ButtonKind, r};
+use crate::i18n::t;
+use crate::ink::{self, Look, Tick};
+use crate::winui;
 
 /// Adding more than this many downloads at once is asked first.
 pub const CONFIRM_ABOVE: usize = 500;
@@ -55,7 +57,7 @@ const DEFAULT_PICK: usize = 4;
 fn picks(merge: bool) -> Vec<Pick> {
     let mut out = vec![Pick {
         // i18n: a quality in Download video for a whole playlist: each video's best
-        label: crate::i18n::t("Best quality").to_owned(),
+        label: t("Best quality").to_owned(),
         selector: if merge { "bv*+ba/b" } else { "b" }.into(),
         ext: "mp4",
     }];
@@ -63,7 +65,7 @@ fn picks(merge: bool) -> Vec<Pick> {
     // converted), as a single video's Most compatible line.
     out.push(Pick {
         // i18n: a quality in Download video for a whole playlist: each video's best H.264 video with AAC sound, an MP4 that every video editor, TV and phone plays; keep "(H.264 + AAC)" as it is
-        label: crate::i18n::t("Most compatible (H.264 + AAC)").to_owned(),
+        label: t("Most compatible (H.264 + AAC)").to_owned(),
         selector: mdm_tools::resolve::compatible_selector(merge, None),
         ext: "mp4",
     });
@@ -71,7 +73,7 @@ fn picks(merge: bool) -> Vec<Pick> {
         out.push(Pick {
             label: crate::i18n::fmt(
                 // i18n: a quality in Download video for a whole playlist: each video at this height or the nearest below; {height} is a number (1080)
-                crate::i18n::t("Up to {height}p"),
+                t("Up to {height}p"),
                 &[("height", &h.to_string())],
             ),
             selector: if merge {
@@ -84,7 +86,7 @@ fn picks(merge: bool) -> Vec<Pick> {
     }
     out.push(Pick {
         // i18n: a quality in Download video for a whole playlist: only the sound, as the site has it (not converted)
-        label: crate::i18n::t("Audio only, original").to_owned(),
+        label: t("Audio only, original").to_owned(),
         selector: "ba".into(),
         ext: "m4a",
     });
@@ -252,7 +254,7 @@ impl PlaylistView {
     }
 
     /// Take what the listing has brought since the last frame.
-    fn take(&mut self, ctx: &egui::Context) {
+    pub fn take(&mut self, ctx: &egui::Context) {
         let Some(l) = &self.listing else { return };
         let p = l.progress();
         let new = l.entries_from(self.taken);
@@ -286,12 +288,12 @@ impl PlaylistView {
                 // What was listed stays; where it stopped and why is said, never silently.
                 Some(e) if n > 0 => Some(crate::i18n::fmt(
                     // i18n: in Download video, yt-dlp stopped part-way through a playlist; {n} = how many were listed, {error} = why
-                    crate::i18n::t("Listing stopped after {n} videos: {error}"),
+                    t("Listing stopped after {n} videos: {error}"),
                     &[("n", &crate::i18n::integer(n as u64)), ("error", &e)],
                 )),
                 Some(e) => Some(e),
                 // i18n: in Download video, a playlist or channel that lists no video
-                None if n == 0 => Some(crate::i18n::t("This list has no videos").into()),
+                None if n == 0 => Some(t("This list has no videos").into()),
                 None => None,
             };
             self.listing = None;
@@ -333,39 +335,14 @@ impl PlaylistView {
         self.confirm.is_some()
     }
 
-    /// The status line, up to English x `status` (none: a helper's install has the line), then
-    /// the checklist and its buttons, between the address and Save to.
-    pub fn middle(&mut self, ui: &mut Ui, o: Pos2, status: Option<f32>) {
-        self.take(ui.ctx());
-        if let Some(right) = status {
-            self.status_line(ui, o, right);
-        }
-        self.notes(ui, o);
-        self.checklist(ui, o);
-        self.buttons(ui, o, self.entries.len());
-    }
-
-    /// Listing (a spinner, how far) or listed (the title, how many).
-    fn status_line(&self, ui: &mut Ui, o: Pos2, right: f32) {
-        let p = ui.painter().clone();
-        let line_y = o.y + 70.0;
-        if self.listing.is_some() {
-            crate::torrentdlg::spinner(ui, pos2(o.x + 18.0, line_y - 4.0), 6.0);
-        }
+    /// Listing (a spinner, how far) or listed (the title, how many), as the window's status line.
+    pub fn status_line(&self, ui: &mut Ui) {
         let status = self.status_text();
-        let x = if self.listing.is_some() { 31.0 } else { 11.0 };
-        let rc = winui::fit(
-            ui,
-            &p,
-            o.x + x,
-            line_y,
-            &status,
-            winui::TEXT(),
-            o.x + right,
-            "playlist-status",
-        );
-        // How far the listing is, or where it stopped, is read out too.
-        winui::readable(ui, rc, "playlist-status", &status);
+        if self.listing.is_some() {
+            ink::busy(ui, &status);
+        } else {
+            ink::text_line(ui, &status, ink::sans(13.0), ink::INK);
+        }
     }
 
     /// The status line's words: listing (how far) or listed (the title, how many).
@@ -373,17 +350,17 @@ impl PlaylistView {
         let n = self.entries.len();
         if self.listing.is_some() {
             match self.total {
-                Some(t) => crate::i18n::fmt(
+                Some(all) => crate::i18n::fmt(
                     // i18n: in Download video, while a playlist is listed: {n} videos listed so far, {total} in all
-                    crate::i18n::t("Listing the videos: {n} of {total}"),
+                    t("Listing the videos: {n} of {total}"),
                     &[
                         ("n", &crate::i18n::integer(n as u64)),
-                        ("total", &crate::i18n::integer(t)),
+                        ("total", &crate::i18n::integer(all)),
                     ],
                 ),
                 None => crate::i18n::fmt(
                     // i18n: in Download video, while a channel is listed: {n} videos listed so far
-                    crate::i18n::t("Listing the videos: {n}"),
+                    t("Listing the videos: {n}"),
                     &[("n", &crate::i18n::integer(n as u64))],
                 ),
             }
@@ -421,42 +398,40 @@ impl PlaylistView {
         }
     }
 
-    /// Why nothing is listed, or that the list was cut at the most MDM lists.
-    fn notes(&self, ui: &mut Ui, o: Pos2) {
-        let p = ui.painter().clone();
-        let (text, color) = if let Some(e) = &self.error {
-            (e.clone(), winui::ERROR())
+    /// Why nothing is listed (true: an error), or that the list was cut at the most MDM lists.
+    pub fn note(&self) -> Option<(String, bool)> {
+        if let Some(e) = &self.error {
+            Some((e.clone(), true))
         } else if self.capped {
             let text = crate::i18n::fmt(
                 // i18n: in Download video, a list longer than MDM lists: only its first {n} videos are shown
-                crate::i18n::t("Only the first {n} videos are listed."),
+                t("Only the first {n} videos are listed."),
                 &[(
                     "n",
                     &crate::i18n::integer(mdm_tools::playlist::MAX_ENTRIES as u64),
                 )],
             );
-            (text, winui::MUTED())
+            Some((text, false))
         } else {
-            return;
-        };
-        let rc = winui::fit(
-            ui,
-            &p,
-            o.x + 11.0,
-            o.y + 86.0,
-            &text,
-            color,
-            o.x + 489.0,
-            "playlist-note",
+            None
+        }
+    }
+
+    /// The checklist and its buttons, `h` high in all.
+    pub fn show(&mut self, ui: &mut Ui, h: f32) {
+        let (rc, _) = ui.allocate_exact_size(
+            vec2(ui.available_width(), h - 28.0 - ui.spacing().item_spacing.y),
+            Sense::hover(),
         );
-        winui::readable(ui, rc, "playlist-note", &text);
+        self.checklist(ui, rc);
+        self.buttons(ui, self.entries.len());
     }
 
     /// The checklist: only the rows in view are drawn, whatever the list's length.
-    fn checklist(&mut self, ui: &mut Ui, o: Pos2) {
+    fn checklist(&mut self, ui: &mut Ui, rc: egui::Rect) {
         let n = self.entries.len();
         // i18n: what a screen reader calls the list of a playlist's videos
-        self.rows.name = crate::i18n::t("Videos");
+        self.rows.name = t("Videos");
         let (entries, checked) = (&self.entries, &self.checked);
         // Each video after the icon of the file it will give (the quality chosen's type).
         let file = format!("video.{}", self.ext);
@@ -464,14 +439,14 @@ impl PlaylistView {
         let ev = winui::row_list(
             ui,
             "playlist-rows",
-            r(o, 11.0, 94.0, 478.0, 120.0),
+            rc,
             n,
-            17.0,
+            26.0,
             &mut self.rows,
             |ui, clip, i, row, look| {
                 let e = &entries[i];
-                let glyph = pos2(row.left() + 5.0, row.top() + 2.0);
-                let mut on = checked[i];
+                let y = row.center().y;
+                let tick = if checked[i] { Tick::On } else { Tick::Off };
                 let len = e
                     .duration
                     .map(mdm_tools::playlist::clock)
@@ -482,30 +457,37 @@ impl PlaylistView {
                     format!("{}, {len}", e.title)
                 };
                 if !e.unavailable
-                    && winui::row_check(ui, clip, glyph, &mut on, &e.title, ("playlist-row", i))
+                    && ink::row_check(
+                        ui,
+                        clip,
+                        pos2(row.left() + 8.0, y - 7.0),
+                        tick,
+                        &e.title,
+                        ("playlist-row", i),
+                    )
                 {
                     toggle = Some(i);
                 }
-                let ink = if e.unavailable {
-                    winui::TEXT_DISABLED()
-                } else {
-                    look.ink
-                };
-                let len_w = winui::text_width(clip, &len);
-                let name = crate::i18n::isolate(&e.title);
+                let color = if e.unavailable { ink::DIM } else { look.ink };
+                let g = clip.layout_no_wrap(len, ink::num(12.0), ink::MUTE);
                 let kind = crate::fileicons::Kind::File(&file);
-                crate::fileicons::paint_at(ui, clip, kind, pos2(glyph.x + 18.0, row.top()), 16.0);
-                winui::fit(
+                crate::fileicons::paint_at(ui, clip, kind, pos2(row.left() + 30.0, y - 8.0), 16.0);
+                let x = row.left() + 30.0 + crate::fileicons::INDENT;
+                ink::row_text(
                     ui,
                     clip,
-                    glyph.x + 18.0 + crate::fileicons::INDENT,
-                    row.top() + 12.0,
-                    &name,
-                    ink,
-                    row.right() - 10.0 - len_w - 10.0,
+                    pos2(x, y),
+                    row.right() - 12.0 - g.size().x - x,
+                    &crate::i18n::isolate(&e.title),
+                    ink::sans(12.5),
+                    color,
                     ("playlist-title", i),
                 );
-                winui::text_right(clip, row.right() - 6.0, row.top() + 12.0, &len, ink);
+                clip.galley(
+                    pos2(row.right() - 8.0 - g.size().x, y - g.size().y / 2.0),
+                    g,
+                    ink::MUTE,
+                );
             },
         );
         if let Some(i) = ev.space.or(ev.double_clicked) {
@@ -524,8 +506,7 @@ impl PlaylistView {
     }
 
     /// Select all, Select none; Stop listing or Load more; how many are chosen.
-    fn buttons(&mut self, ui: &mut Ui, o: Pos2, n: usize) {
-        let p = ui.painter().clone();
+    fn buttons(&mut self, ui: &mut Ui, n: usize) {
         // i18n: button in Download video for a channel: list its next videos
         let load_more = crate::i18n::mark("Load more");
         // i18n: button in Download video: go on listing a playlist from where it stopped
@@ -539,36 +520,26 @@ impl PlaylistView {
         } else {
             list_rest
         };
-        // Each as wide as its label in this language (#172), side by side from the left.
-        let [all_at, none_at, third_at] = winui::buttons_from_left(
-            &p,
-            11.0,
-            8.0,
-            &[("Select all", 90.0), ("Select none", 90.0), (third, 100.0)],
-            150.0,
-        )[..] else {
-            unreachable!("three buttons")
-        };
-        let all = winui::button(
-            ui,
-            r(o, all_at.0, 222.0, all_at.1, 21.0),
+        let chosen = crate::i18n::fmt(
+            // i18n: in Download video for a playlist: how many videos are ticked, of how many
+            t("{n} of {total} chosen"),
+            &[
+                ("n", &crate::i18n::integer(self.chosen as u64)),
+                ("total", &crate::i18n::integer(n as u64)),
+            ],
+        );
+        let (all, none, third_clicked) = ink::line(ui, 28.0, |ui| {
             // i18n: button in Download video for a playlist: tick every video
-            "Select all",
-            ButtonKind::Normal,
-            false,
-            None,
-        )
-        .clicked();
-        let none = winui::button(
-            ui,
-            r(o, none_at.0, 222.0, none_at.1, 21.0),
+            let all = ink::button(ui, t("Select all"), Look::Plain).clicked();
             // i18n: button in Download video for a playlist: untick every video
-            "Select none",
-            ButtonKind::Normal,
-            false,
-            None,
-        )
-        .clicked();
+            let none = ink::button(ui, t("Select none"), Look::Plain).clicked();
+            let show_third = self.listing.is_some() || self.more;
+            let third_clicked = show_third && ink::button(ui, t(third), Look::Plain).clicked();
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ink::text_line(ui, &chosen, ink::sans(12.0), ink::MUTE);
+            });
+            (all, none, third_clicked)
+        });
         if all || none {
             self.chosen = 0;
             for (c, e) in self.checked.iter_mut().zip(&self.entries) {
@@ -576,56 +547,27 @@ impl PlaylistView {
                 self.chosen += usize::from(*c);
             }
         }
-        if self.listing.is_some() {
-            if winui::button(
-                ui,
-                r(o, third_at.0, 222.0, third_at.1, 21.0),
-                stop,
-                ButtonKind::Normal,
-                false,
-                None,
-            )
-            .clicked()
-                && let Some(l) = self.listing.take()
-            {
+        if third_clicked {
+            if let Some(l) = self.listing.take() {
                 l.cancel();
                 // Those listed stay, and the listing can go on from there.
                 self.more = self.entries.len() < mdm_tools::playlist::MAX_ENTRIES
                     && (self.paged || self.short());
+            } else {
+                // On from the last one listed (a page stopped part-way goes on from there).
+                let next = self.entries.last().map_or(1, |e| e.index + 1);
+                self.list_from(next);
             }
-        } else if self.more
-            && winui::button(
-                ui,
-                r(o, third_at.0, 222.0, third_at.1, 21.0),
-                third,
-                ButtonKind::Normal,
-                false,
-                None,
-            )
-            .clicked()
-        {
-            // On from the last one listed (a page stopped part-way goes on from there).
-            let next = self.entries.last().map_or(1, |e| e.index + 1);
-            self.list_from(next);
         }
-        let chosen = crate::i18n::fmt(
-            // i18n: in Download video for a playlist: how many videos are ticked, of how many
-            crate::i18n::t("{n} of {total} chosen"),
-            &[
-                ("n", &crate::i18n::integer(self.chosen as u64)),
-                ("total", &crate::i18n::integer(n as u64)),
-            ],
-        );
-        winui::text_right(&p, o.x + 489.0, o.y + 236.0, &chosen, winui::MUTED());
     }
 
-    /// The Quality drop-down (where a single video has its File name).
-    pub fn quality_row(&mut self, ui: &mut Ui, rc: egui::Rect, merge: bool) {
+    /// The Quality drop-down (where a single video has its File name), `w` wide.
+    pub fn quality_row(&mut self, ui: &mut Ui, w: f32, merge: bool) {
         let picks = picks(merge);
-        let labels: Vec<&str> = picks.iter().map(|p| p.label.as_str()).collect();
-        let pick = self.pick.min(labels.len().saturating_sub(1));
-        if let Some(i) = winui::combo_light(ui, rc, &labels, pick, true, "playlist-quality") {
-            self.pick = i;
+        let labels: Vec<String> = picks.iter().map(|p| p.label.clone()).collect();
+        let mut pick = self.pick.min(labels.len().saturating_sub(1));
+        if ink::select(ui, "playlist-quality", &mut pick, &labels, w) {
+            self.pick = pick;
         }
         if let Some(p) = picks.get(self.pick.min(picks.len().saturating_sub(1))) {
             self.ext = p.ext;
@@ -641,7 +583,7 @@ impl PlaylistView {
         }
         let text = crate::i18n::fmt(
             // i18n: asked before a playlist adds many downloads at once; {n} is how many
-            crate::i18n::t("Add {n} downloads to the list? Each video gets its own row."),
+            t("Add {n} downloads to the list? Each video gets its own row."),
             &[("n", &crate::i18n::integer(self.chosen as u64))],
         );
         let title = crate::i18n::mark(

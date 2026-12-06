@@ -16,8 +16,6 @@ crate::theme::themed! {
     /// A list's column headers (the main list's): every list and table has the same (they had
     /// four: none, #f3f3f3, white).
     pub LIST_HEADER => header;
-    /// Disabled text, the one grey of every control and label (there were five).
-    pub TEXT_DISABLED => text_disabled;
     /// A greyed text box's text.
     pub EDIT_TEXT_DISABLED => text_disabled;
     /// Text on the selection.
@@ -381,20 +379,6 @@ pub fn text_font(
 ) -> Rect {
     let g = galley(p, font, s, color);
     paint_galley(p, x.round(), baseline, g, color)
-}
-
-/// Like [`text_font`] with its start at x `start` (a widget's inside, measured from its left
-/// edge): the text runs right from it.
-pub fn text_start(
-    p: &Painter,
-    font: FontId,
-    start: f32,
-    baseline: f32,
-    s: &str,
-    color: Color32,
-) -> Rect {
-    let g = galley(p, font, s, color);
-    paint_galley(p, start.round(), baseline, g, color)
 }
 
 /// Like [`text_font`] with its left at screen x `left` (text centred in a screen rect).
@@ -770,8 +754,6 @@ pub fn wrap_lines_font(p: &Painter, font: FontId, s: &str, room: f32) -> Vec<Str
 /// Where the text before a line's first input box goes in a [`sentence`].
 #[derive(Clone, Copy, Debug)]
 pub enum Lead {
-    /// Starts at this x; the box moves right when the text is too long for the room.
-    Left(f32),
     /// Ends at this x (a column of labels right-aligned to their boxes); longer text grows left.
     Right(f32),
 }
@@ -946,7 +928,6 @@ pub fn sentence_layout(
                     let (tx, base) = match x {
                         Some(x) => (x, spec.baseline),
                         None => match spec.lead {
-                            Lead::Left(l) => (l, spec.lead_baseline),
                             Lead::Right(r) => ((r - w).max(near), spec.lead_baseline),
                         },
                     };
@@ -1220,14 +1201,18 @@ pub fn row_list(
     let mut ev = RowEvents::default();
     let id = widget_id(ui, ("row-list", id));
     let p = ui.painter().clone();
-    solid(&p, rc, FIELD_EDGE());
-    p.rect_filled(rc.shrink(1.0), 0.0, FIELD());
-    // Laid out in English, made where it is on screen.
+    p.rect(
+        rc,
+        egui::CornerRadius::same(6),
+        crate::ink::PANEL,
+        Stroke::new(1.0, crate::ink::LINE),
+        egui::StrokeKind::Inside,
+    );
     let inner = rc.shrink(1.0);
     let page = (((inner.height() - 2.0) / row_h).floor() as usize).max(1);
     let max_first = n.saturating_sub(page);
     let bar = n > page;
-    let right = inner.right() - if bar { crate::scrollbar::THICK } else { 0.0 };
+    let right = inner.right() - if bar { crate::ink::SCROLL_W } else { 0.0 };
     let area = Rect::from_min_max(inner.min, pos2(right, inner.bottom()));
     let resp = ui.interact(inner, id, Sense::click());
     // Named by its owner (#95), not by a caption found near it: that is often a column title
@@ -1347,20 +1332,21 @@ pub fn row_list(
         let fill = if !in_view {
             None
         } else if selected && focused {
-            Some(ROW_SELECTED())
-        } else if selected {
-            Some(SELECTED_INACTIVE())
+            Some(crate::ink::amber_bg())
+        } else if selected || r.hovered() {
+            Some(crate::ink::RAISE)
         } else {
-            // Hot, and pressed lighter still on a dark field (subtle_fill's pressed grey was the
-            // dark field's own).
-            let c = crate::theme::colors();
-            match State::of(&r, true) {
-                State::Pressed => Some(c.row_pressed),
-                state => subtle_fill(state, c),
-            }
+            None
         };
         if let Some(f) = fill {
-            clip.rect_filled(row, 0.0, f);
+            clip.rect_filled(row, egui::CornerRadius::same(4), f);
+        }
+        if selected && in_view {
+            clip.rect_filled(
+                Rect::from_min_size(row.min + vec2(0.0, 3.0), vec2(2.0, row.height() - 6.0)),
+                egui::CornerRadius::same(1),
+                crate::ink::AMBER,
+            );
         }
         // A screen reader moving the focus to a row (#1190) selects it, as a click does, and
         // gives the list the keys.
@@ -1390,11 +1376,7 @@ pub fn row_list(
         }
         let mut look = RowLook {
             selected,
-            ink: if selected && focused {
-                SELECTION_TEXT()
-            } else {
-                TEXT()
-            },
+            ink: crate::ink::INK,
             name: String::new(),
         };
         // What the painter puts in the row (a tree's check box) belongs to the row: the row's
@@ -1420,30 +1402,23 @@ pub fn row_list(
             node.set_size_of_set(n);
             node.add_action(egui::accesskit::Action::ScrollIntoView);
         });
-        if selected && focused && in_view {
-            focus_ring(&clip, row);
-        }
     }
     if focused
         && st
             .selected
             .is_none_or(|s| s < st.first || s >= st.first + page)
     {
-        focus_ring(&p, area);
+        p.rect_stroke(
+            area,
+            egui::CornerRadius::same(5),
+            Stroke::new(1.0, crate::ink::AMBER),
+            egui::StrokeKind::Inside,
+        );
     }
     if bar {
         let track = Rect::from_min_max(pos2(right, inner.top()), inner.max);
         let mut pos = st.first as f32;
-        if crate::scrollbar::bar(
-            ui,
-            id.with("bar"),
-            track,
-            true,
-            n as f32,
-            page as f32,
-            1.0,
-            &mut pos,
-        ) {
+        if crate::ink::scroll_bar(ui, id.with("bar"), track, n as f32, page as f32, &mut pos) {
             st.first = (pos.round().max(0.0) as usize).min(max_first);
         }
     }
@@ -1468,43 +1443,6 @@ pub fn link(ui: &Ui, p: &Painter, x: f32, baseline: f32, label: &str, id: &str) 
         );
     }
     resp.clicked()
-}
-
-/// A note (`s`, translated already) from `x` to `right` on at most two lines `line_h` apart,
-/// first baseline `baseline`, with a [`link`] after it (`label`, English, translated here): on
-/// the note's line when they fit together, else the note wraps and the link ends its second
-/// line. A note longer than that is cut, and shown whole on hover. True when the link is
-/// clicked; `id` tells notes apart.
-#[allow(clippy::too_many_arguments)]
-pub fn note_with_link(
-    ui: &Ui,
-    p: &Painter,
-    x: f32,
-    baseline: f32,
-    line_h: f32,
-    s: &str,
-    color: Color32,
-    right: f32,
-    label: &str,
-    id: &str,
-) -> bool {
-    const GAP: f32 = 8.0;
-    let link_w = text_width(p, crate::i18n::t(label));
-    if text_width(p, s) + GAP + link_w <= right - x {
-        text(p, x, baseline, s, color);
-        return link(ui, p, x + text_width(p, s) + GAP, baseline, label, id);
-    }
-    let lines = wrap_lines(p, s, (right - x).max(1.0));
-    let first = lines.first().map_or("", String::as_str);
-    let first_rect = text(p, x, baseline, first, color);
-    let rest = lines.get(1..).unwrap_or_default().join(" ");
-    let second = baseline + line_h;
-    let (rest_rect, cut) = text_fit(p, x, second, &rest, color, right - GAP - link_w);
-    if cut {
-        full_on_hover(ui, first_rect.union(rest_rect), (id, "note"), s);
-    }
-    let rest_w = text_width(p, &rest).min(right - GAP - link_w - x);
-    link(ui, p, x + rest_w + GAP, second, label, id)
 }
 
 /// A disabled control says why on hover: `reason` (English, translated here) while `disabled`.
@@ -2338,14 +2276,13 @@ pub fn edit_right(ui: &mut Ui, rc: Rect, value: &mut String, enabled: bool) -> R
 // ---- control states -------------------------------------------------------------------------
 
 /// What a control shows this frame: at rest, under the pointer (hot), with the mouse button held
-/// on it (pressed), with its list or menu open, or disabled. Every control takes its look from
+/// on it (pressed), or disabled. Every control takes its look from
 /// one of these, so they all answer the pointer the same way.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum State {
     Normal,
     Hot,
     Pressed,
-    Open,
     Disabled,
 }
 
@@ -2364,26 +2301,6 @@ impl State {
             State::Normal
         }
     }
-
-    /// Shown open while `open` (a combo's list, a drop-down's menu); a press still shows.
-    pub fn open_if(self, open: bool) -> Self {
-        if open && matches!(self, State::Normal | State::Hot) {
-            State::Open
-        } else {
-            self
-        }
-    }
-}
-
-/// The fill of a part with no face of its own (a combo's arrow, a glyph button, a column
-/// header) in `state`: none at rest, a tint under the pointer, a deeper one pressed or open.
-/// Colours from `c`, a theme's variant (the active one: `crate::theme::colors()`).
-pub fn subtle_fill(state: State, c: &crate::palette::Palette) -> Option<Color32> {
-    match state {
-        State::Hot => Some(c.subtle_hot),
-        State::Pressed | State::Open => Some(c.subtle_pressed),
-        _ => None,
-    }
 }
 
 /// The blue highlight of a calendar's days and arrows (Win32's month calendar) in `state`:
@@ -2391,7 +2308,7 @@ pub fn subtle_fill(state: State, c: &crate::palette::Palette) -> Option<Color32>
 pub fn highlight_fill(state: State, c: &crate::palette::Palette) -> Option<Color32> {
     match state {
         State::Hot => Some(c.highlight_hot),
-        State::Pressed | State::Open => Some(c.highlight_pressed),
+        State::Pressed => Some(c.highlight_pressed),
         _ => None,
     }
 }
@@ -2454,26 +2371,6 @@ pub fn button_rect_for(p: &Painter, rc: Rect, label: &str, max_width: f32) -> Re
 /// every button).
 pub fn button_fit_width(p: &Painter, label: &str, min: f32, max: f32) -> f32 {
     label_width(p, label, min).clamp(min, max.max(min))
-}
-
-/// The English x where the translated `caption` of a checkbox whose glyph is at English x `x`
-/// ends ([`checkbox_light_until`]'s caption starts 16 px after its glyph): what a control after
-/// it may come up to.
-pub fn checkbox_caption_end(p: &Painter, x: f32, caption: &str) -> f32 {
-    x + 16.0 + text_width(p, crate::i18n::t(caption))
-}
-
-/// How wide a [`combo_light`] must be for each of its translated `items` to show whole before
-/// its chevron (the widest decides, so the box keeps its size as the choice changes): at least
-/// `min` (its English width: English items fit it, so English never changes), at most `max`
-/// (past it the choice ends in "..." and shows whole on hover, as before).
-pub fn combo_fit_width(p: &Painter, items: &[&str], min: f32, max: f32) -> f32 {
-    let widest = items
-        .iter()
-        .map(|item| text_width_font(p, tahoma(), crate::i18n::t(item)))
-        .fold(0.0, f32::max);
-    // combo_light's room for its label: 5 px before it, 19 px for the chevron after it.
-    (widest + 5.0 + 19.0).ceil().clamp(min, max.max(min))
 }
 
 /// The width a [`button`] `english` px wide wants for its translated `label`: the label and the
@@ -2733,13 +2630,8 @@ crate::theme::themed! {
     /// Etched separators: the shadow line and the highlight beside it.
     pub ETCH_SHADOW => etch_shadow;
     pub ETCH_LIGHT => etch_light;
-    /// A selected row in a focused list ([`row_list`]; the download list's colours), white
-    /// text on it.
-    pub ROW_SELECTED => selection;
     /// Text that opens something ([`link`]).
     pub LINK => link;
-    /// A selected row in a list without the focus.
-    pub SELECTED_INACTIVE => selection_inactive;
     /// Error text.
     pub ERROR => error;
     /// Secondary text (notes, sizes, versions).
@@ -2824,58 +2716,6 @@ fn number_text(
 /// The number in a [`number_field`], brought into `min..=max` (empty: `min`).
 pub fn number_in(value: &str, min: u64, max: u64) -> u64 {
     value.parse::<u64>().unwrap_or(min).clamp(min, max)
-}
-
-/// A time typed in a box (a video's part, #1662): `h:mm:ss`, `m:ss` or seconds
-/// ([`mdm_tools::part::parse_time`]), digits and colons only; Up / Down step it by a second,
-/// Page Up / Down by ten, within `0..=max` (the video's length, when known). Left, a time it can
-/// read is written as the window shows times (`hours`: `0:01:30` beside a video of an hour or
-/// more) and brought within `max`. `ok`: the caller's word on it (it may be fine alone and wrong
-/// beside another box, an end before the start): its frame is red while it isn't, as a number
-/// box's out of range.
-pub fn time_field(
-    ui: &mut Ui,
-    rc: Rect,
-    value: &mut String,
-    max: Option<u32>,
-    hours: bool,
-    enabled: bool,
-    ok: bool,
-) -> Response {
-    edit_frame(ui.painter(), rc, enabled);
-    let resp = field_text(ui, rc, value, enabled);
-    value.retain(|c| c.is_ascii_digit() || c == ':');
-    value.truncate(10);
-    let max = max.unwrap_or(u32::MAX);
-    if resp.has_focus() {
-        keep_keys(ui, &resp, false, true, false);
-        let step: i64 = if take_key(ui, egui::Key::ArrowUp) {
-            1
-        } else if take_key(ui, egui::Key::ArrowDown) {
-            -1
-        } else if take_key(ui, egui::Key::PageUp) {
-            10
-        } else if take_key(ui, egui::Key::PageDown) {
-            -10
-        } else {
-            0
-        };
-        if step != 0 {
-            let now = i64::from(mdm_tools::part::parse_time(value).unwrap_or(0));
-            let next = (now + step).clamp(0, i64::from(max)) as u32;
-            *value = mdm_tools::part::clock(next, hours);
-        }
-    }
-    if resp.lost_focus()
-        && let Some(t) = mdm_tools::part::parse_time(value)
-    {
-        *value = mdm_tools::part::clock(t.min(max), hours);
-    }
-    if enabled && !ok {
-        error_frame(ui.painter(), rc);
-    }
-    edit_focus_line(ui, &resp, rc);
-    resp
 }
 
 /// A multi-line text box (lists of sites, notes) that wraps its text and scrolls, with the
@@ -3106,7 +2946,7 @@ fn paint_button(p: &Painter, rc: Rect, face: &Face, shape: Shape) {
     let m = crate::theme::metrics();
     let radius = match shape {
         Shape::Small => control_radius().min((rc.height() / 3.0).floor()),
-        Shape::Push | Shape::DropDown => control_radius(),
+        Shape::Push => control_radius(),
     };
     p.rect_filled(rc, radius, face.fill);
     p.rect_stroke(
@@ -3136,7 +2976,6 @@ fn paint_button(p: &Painter, rc: Rect, face: &Face, shape: Shape) {
 enum Shape {
     Push,
     Small,
-    DropDown,
 }
 
 /// A button's colours.
@@ -3449,8 +3288,6 @@ crate::theme::themed! {
     /// An unselected tab, and the page's shadow.
     pub TAB_UNSELECTED => tab;
     pub TAB_HOT => tab_hot;
-    CHEVRON => chevron;
-    CHEVRON_DISABLED => chevron_disabled;
 }
 
 /// A Windows 11 check box's 13 × 13 box in `rc`, ticked or not, in `state`: the one look of
@@ -3586,89 +3423,6 @@ fn fluent_box_in(state: State, c: &crate::palette::Palette) -> (Option<Color32>,
     }
 }
 
-/// [`radio_light`] whose caption also stops before English x `until` (a control after it).
-pub fn radio_light_until(
-    ui: &mut Ui,
-    glyph: Pos2,
-    selected: bool,
-    caption: &str,
-    enabled: bool,
-    until: Option<f32>,
-) -> Response {
-    let caption = crate::i18n::t(caption);
-    let p = ui.painter().clone();
-    // A caption longer than its room ends in "..." at the edge, whole on hover (UI rule).
-    let (shown, cut) = fit_caption_until(&p, glyph.x + 16.0, caption, until);
-    let w = text_width(&p, &shown);
-    // `glyph` is English; the glyph and its caption (after it) are placed on screen.
-    let hit = Rect::from_min_size(glyph, vec2(16.0 + w + 2.0, 13.0));
-    let sense = if enabled {
-        Sense::click()
-    } else {
-        Sense::hover()
-    };
-    let resp = ui.interact(
-        hit,
-        widget_id(ui, ("radio-light", glyph.x as i32, glyph.y as i32)),
-        sense,
-    );
-    pass_focus_on(ui, &resp, enabled);
-    let resp = enter_is_not_a_click(ui, resp);
-    focus_on_press(&resp);
-    if resp.clicked() && !resp.has_focus() {
-        resp.request_focus();
-    }
-    // The caller updates its choice after `radio_light_until` returns, once earlier controls and
-    // the group's other buttons have already been drawn and exposed with the old one (#1692):
-    // discard this pass so the same frame lays out, paints and publishes the tree with the new
-    // choice at once (as UI Automation's SelectionItem.Select and AT-SPI's click expect).
-    if !selected && resp.clicked() && ui.ctx().current_pass_index() == 0 {
-        ui.ctx().request_discard("radio button chosen");
-    }
-    show_focus(ui, &resp, hit.expand(1.0));
-    expose(
-        &resp,
-        egui::Role::RadioButton,
-        caption,
-        enabled,
-        Some(selected || resp.clicked()),
-    );
-    let c = glyph + vec2(6.5, 6.5);
-    let state = State::of(&resp, enabled);
-    if selected {
-        p.circle_filled(c, 6.5, fluent_accent(state));
-        // Windows 11's dot grows under the pointer and shrinks while pressed.
-        let dot = match state {
-            State::Hot => 3.1,
-            State::Pressed => 2.1,
-            _ => 2.6,
-        };
-        p.circle_filled(c, dot, fluent_mark());
-    } else {
-        let (fill_c, ring) = fluent_box(state);
-        if let Some(f) = fill_c {
-            p.circle_filled(c, 6.0, f);
-        }
-        p.circle_stroke(c, 6.0, Stroke::new(1.0, ring));
-        // Pressed, Windows 11 shows the dot to come.
-        if state == State::Pressed {
-            p.circle_filled(c, 2.1, ring);
-        }
-    }
-    let color = if enabled {
-        LIGHT_TEXT()
-    } else {
-        LIGHT_DISABLED()
-    };
-    let drawn = text(&p, glyph.x + 16.0, glyph.y + 10.0, &shown, color);
-    if cut {
-        note_caption(&p, caption, drawn);
-        resp.on_hover_text(caption)
-    } else {
-        resp
-    }
-}
-
 /// A held button that repeats, as Windows' spinners and scroll-bar arrows do: true when it is
 /// pressed, then after 0.4 s every 50 ms while it stays held (redraws are asked for to keep
 /// time).
@@ -3717,8 +3471,7 @@ pub fn browser_icon(
 /// file-type icons.
 pub const MARK: f32 = 16.0;
 
-/// The icon before a drop-down list's item (#2008: [`combo_light_icons`],
-/// [`drop_list_icons`]): the same icon the thing has elsewhere in MDM.
+/// The icon before a menu item: the same icon the thing has elsewhere in MDM.
 #[derive(Clone, PartialEq)]
 pub enum ItemIcon {}
 
@@ -3727,40 +3480,6 @@ pub enum ItemIcon {}
 pub fn item_icon(_: &Ui, _: &Painter, icon: &ItemIcon, _: Rect, _: Color32, _: bool) {
     match *icon {}
 }
-
-/// The drop-down an off-screen test copy opens on its next draw (`/show combo-open:<id>`, for
-/// screenshots of a list: nothing is clicked).
-static OPEN_FOR_SHOT: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
-
-/// Opens the drop-down whose id is `id` when it is next drawn (off-screen test copies only).
-pub fn open_combo_for_shot(id: &str) {
-    if crate::offscreen() {
-        *OPEN_FOR_SHOT.lock().unwrap_or_else(|e| e.into_inner()) = Some(id.to_owned());
-    }
-}
-
-/// Whether the drop-down `id` is the one [`open_combo_for_shot`] asked for (once).
-pub fn take_open_for_shot(id: &str) -> bool {
-    let mut want = OPEN_FOR_SHOT.lock().unwrap_or_else(|e| e.into_inner());
-    if want.as_deref() == Some(id) {
-        *want = None;
-        true
-    } else {
-        false
-    }
-}
-
-/// Where a drop-down's face draws its item's icon: [`MARK`] points square, 5 points in from the
-/// left edge, centred in the box's height on a whole point. Its label starts
-/// [`ITEM_ICON_ROOM`] further in.
-fn face_icon_rect(rc: Rect) -> Rect {
-    let top = rc.top() + ((rc.height() - MARK) / 2.0).floor();
-    Rect::from_min_size(pos2(rc.left() + 5.0, top), vec2(MARK, MARK))
-}
-
-/// The room an item's icon takes on a drop-down's face before its label: the icon and a gap of
-/// 5 (the list's own icon column: chrome.rs).
-const ITEM_ICON_ROOM: f32 = MARK + 5.0;
 
 /// A result's mark before its line or word (#2008): it holds, it failed, a warning, or under way
 /// (`crate::icons::Mark`), [`MARK`] points square at English `min` (mirrored in a right-to-left
@@ -4019,65 +3738,12 @@ pub fn expose(resp: &Response, role: egui::Role, label: &str, enabled: bool, on:
     });
 }
 
-/// A drop-down list for screen readers and UI Automation, whose list (the shared popup) they
-/// can't reach: Set value picks the item of that text (as shown, or as written), Expand and
-/// Collapse open and close the list. Returns the item picked this frame.
-pub fn assistive_choice(resp: &Response, items: &[&str], open: &mut bool) -> Option<usize> {
-    use egui::accesskit::{Action, ActionData};
-    let (value, expand, collapse) = resp.ctx.input(|i| {
-        let value = i
-            .accesskit_action_requests(resp.id, Action::SetValue)
-            .find_map(|r| match &r.data {
-                Some(ActionData::Value(v)) => Some(v.to_string()),
-                _ => None,
-            });
-        (
-            value,
-            i.has_accesskit_action_request(resp.id, Action::Expand),
-            i.has_accesskit_action_request(resp.id, Action::Collapse),
-        )
-    });
-    if expand {
-        *open = true;
-    }
-    if collapse {
-        *open = false;
-    }
-    let expanded = *open;
-    resp.ctx.accesskit_node_builder(resp.id, |n| {
-        n.add_action(Action::SetValue);
-        n.add_action(if expanded {
-            Action::Collapse
-        } else {
-            Action::Expand
-        });
-        n.set_expanded(expanded);
-    });
-    let value = value?;
-    let value = value.trim();
-    items
-        .iter()
-        .position(|s| crate::i18n::t(s) == value || *s == value)
-}
-
 /// Whether a screen reader or UI Automation set this control's value this frame (AccessKit's
 /// Set value), focused or not: such a value is meant at once, where a typed one waits for Enter
 /// or the focus to leave.
 pub fn value_set_by_assistive(resp: &Response) -> bool {
     resp.ctx
         .input(|i| i.has_accesskit_action_request(resp.id, egui::accesskit::Action::SetValue))
-}
-
-/// [`expose`] for a control showing a value (a drop-down): named by its caption, the value read
-/// after it.
-pub fn expose_value(resp: &Response, role: egui::Role, value: &str, enabled: bool) {
-    let name = caption_for(&resp.ctx, resp.rect).unwrap_or_default();
-    let value = value.to_owned();
-    resp.widget_info(|| {
-        let mut info = egui::WidgetInfo::labeled(role, enabled, &name);
-        info.current_text_value = Some(value.clone());
-        info
-    });
 }
 
 /// A download's progress as a progress bar of its own (#1190, #1406): UI Automation reads it
@@ -4133,24 +3799,6 @@ mod progress_value_tests {
         assert_eq!(progress_value(-0.03), 0.0);
         assert_eq!(progress_value(1.04), 100.0);
     }
-}
-
-/// The click of a control that opens a popup, except the one ending the press that just closed
-/// that popup (it went down on the control): a click on an open list's arrow closes it, not
-/// closes and opens it again.
-pub fn opener_click(ui: &Ui, mut resp: Response) -> Response {
-    let key = crate::chrome::dismissed_at_key(ui.ctx());
-    let Some(at) = ui.data(|d| d.get_temp::<Pos2>(key)) else {
-        return resp;
-    };
-    if resp.clicked() && resp.rect.contains(at) {
-        resp.flags.remove(egui::response::Flags::CLICKED);
-        ui.data_mut(|d| d.remove::<Pos2>(key));
-    } else if !ui.input(|i| i.pointer.any_down() || i.pointer.any_released()) {
-        // Between presses: that press is over.
-        ui.data_mut(|d| d.remove::<Pos2>(key));
-    }
-    resp
 }
 
 /// The wheel's travel this frame in rows of `row_h` points, down positive (the caller checks
@@ -4759,23 +4407,6 @@ mod tab_list_tests {
     }
 }
 
-/// The 8 × 5 "v" of drop-downs, its top-left at `at`.
-pub fn chevron_light(p: &Painter, at: Pos2, enabled: bool) {
-    let c = if enabled {
-        CHEVRON()
-    } else {
-        CHEVRON_DISABLED()
-    };
-    p.line(
-        vec![
-            at + vec2(0.5, 0.5),
-            at + vec2(4.0, 4.0),
-            at + vec2(7.5, 0.5),
-        ],
-        Stroke::new(1.2, c),
-    );
-}
-
 /// The frame of a light drop-down (combo or date picker): rounded `#c8c8c8` border, `#fefefe`
 /// fill; enabled ones darken on hover and take the accent border while open.
 /// A small button's face (a spin box's halves, the icon buttons): a push button's colours in
@@ -4790,191 +4421,9 @@ pub fn button_like(p: &Painter, rc: Rect, state: State) {
     paint_button(p, rc, &face, Shape::Small);
 }
 
-pub fn dropdown_frame_light(p: &Painter, rc: Rect, state: State) {
-    // Drawn as a button (Windows 11 draws its drop-downs so): the same faces and states, in
-    // the current theme; open, the accent border and no bottom edge (its list is out).
-    let open = state == State::Open;
-    let kind = if state == State::Disabled {
-        ButtonKind::Disabled
-    } else {
-        ButtonKind::Normal
-    };
-    let face = button_colors(
-        kind,
-        if open { State::Hot } else { state },
-        crate::theme::colors(),
-    );
-    // Open: the accent all round (its bottom too: the list is out).
-    let face = if open {
-        Face {
-            border: accent(),
-            bottom: accent(),
-            ..face
-        }
-    } else {
-        face
-    };
-    paint_button(p, rc, &face, Shape::DropDown);
-}
-
 /// The accent (Windows' blue): borders of open and focused controls.
 pub fn accent() -> Color32 {
     crate::theme::colors().accent
-}
-
-/// Light drop-down list (CBS_DROPDOWNLIST): the chosen item and a chevron; a click opens the
-/// list under it. Returns the item chosen this frame.
-pub fn combo_light(
-    ui: &mut Ui,
-    rc: Rect,
-    items: &[&str],
-    selected: usize,
-    enabled: bool,
-    id: &str,
-) -> Option<usize> {
-    combo_light_icons(ui, rc, items, &[], selected, enabled, id)
-}
-
-/// [`combo_light`] whose items start with `icons` (one per item, by index; none past its end),
-/// on its face and in its list (#2008): Options' category, Download Later's queue, Sites'
-/// browser. The same icon each thing has elsewhere in MDM.
-pub fn combo_light_icons(
-    ui: &mut Ui,
-    rc: Rect,
-    items: &[&str],
-    icons: &[ItemIcon],
-    selected: usize,
-    enabled: bool,
-    id: &str,
-) -> Option<usize> {
-    let key = widget_id(ui, ("combo-light", id));
-    let sense = if enabled {
-        Sense::click()
-    } else {
-        Sense::hover()
-    };
-    let resp = ui.interact(rc, key.with("button"), sense);
-    pass_focus_on(ui, &resp, enabled);
-    let resp = opener_click(ui, resp);
-    focus_on_press(&resp);
-    keep_keys(ui, &resp, false, true, false);
-    let mut open = ui.data(|d| d.get_temp::<bool>(key).unwrap_or(false)) && enabled;
-    if enabled && take_open_for_shot(id) {
-        open = true;
-    }
-    let popup_id = format!("combo-light-{}", key.short_debug_format());
-    let mut chosen = None;
-    let last = items.len().saturating_sub(1);
-    // egui clicks a focused control on Enter too: on a closed one Enter is the dialog's default
-    // button, not an opener.
-    let enter = ui.input(|i| i.key_pressed(egui::Key::Enter));
-    if resp.clicked() && !enter {
-        open = !open;
-    }
-    // The keys, as a Windows drop-down list has them (an open list's are the popup's).
-    if resp.has_focus() && enabled && !items.is_empty() && !open {
-        let opener = ui.input_mut(|i| {
-            i.consume_key(egui::Modifiers::ALT, egui::Key::ArrowDown)
-                || i.consume_key(egui::Modifiers::NONE, egui::Key::F4)
-        });
-        if opener {
-            open = true;
-            crate::chrome::start_at(ui.ctx(), &popup_id, selected.min(last));
-        }
-        let to = if take_key(ui, egui::Key::ArrowDown) {
-            Some((selected + 1).min(last))
-        } else if take_key(ui, egui::Key::ArrowUp) {
-            Some(selected.saturating_sub(1))
-        } else if take_key(ui, egui::Key::Home) {
-            Some(0)
-        } else if take_key(ui, egui::Key::End) {
-            Some(last)
-        } else {
-            None
-        };
-        // Typing picks the item starting with it (the arrows change the choice too).
-        let typed = typed_match(ui, key.with("typed"), items.len(), Some(selected), |i| {
-            crate::i18n::t(items[i]).to_owned()
-        });
-        // Closed: the arrows change the choice itself.
-        if let Some(i) = to.or(typed).filter(|i| *i != selected) {
-            chosen = Some(i);
-        }
-    }
-    let p = ui.painter().clone();
-    dropdown_frame_light(&p, rc, State::of(&resp, enabled).open_if(open));
-    let color = if enabled {
-        LIGHT_TEXT()
-    } else {
-        LIGHT_DISABLED()
-    };
-    // Items are shown in the interface language (data such as numbers passes through as is).
-    let full = crate::i18n::t(items.get(selected).copied().unwrap_or(""));
-    expose_value(&resp, egui::Role::ComboBox, full, enabled);
-    if enabled && let Some(i) = assistive_choice(&resp, items, &mut open) {
-        chosen = Some(i).filter(|i| *i != selected);
-    }
-    // The chosen item's icon before its label.
-    let room = if let Some(icon) = icons.get(selected) {
-        item_icon(ui, &p, icon, face_icon_rect(rc), color, enabled);
-        ITEM_ICON_ROOM
-    } else {
-        0.0
-    };
-    // Cut with "..." before the chevron when too long (a translation), whole on hover.
-    let label = ellipsize(&p, &tahoma(), full, rc.width() - 5.0 - 19.0 - room);
-    let drawn = text_start(
-        &p,
-        tahoma(),
-        rc.left() + 5.0 + room,
-        rc.top() + 13.0,
-        &label,
-        color,
-    );
-    if label != full && !open {
-        full_on_hover(ui, drawn, ("combo-light-label", id), full);
-    }
-    // The chevron at the right edge.
-    chevron_light(&p, pos2(rc.right() - 13.0, rc.top() + 8.0), enabled);
-    // Over the face (drawn before it, the face hid it).
-    show_focus(ui, &resp, rc.shrink(3.0));
-    if open {
-        // The list: the shared popup (a window of its own, never clipped by the dialog, kept on
-        // the screen; the keys, the pointer), the choice marked.
-        use crate::chrome::{MenuEntry, PopupResult, label as menu_label};
-        let entries: Vec<MenuEntry<usize>> = items
-            .iter()
-            .enumerate()
-            .map(|(i, s)| {
-                let shown = crate::i18n::t(s).replace('&', "&&");
-                MenuEntry::Radio(menu_label(&shown), i, true, i == selected)
-            })
-            .collect();
-        let at = rc.left_bottom();
-        match crate::chrome::popup_icons(
-            ui.ctx(),
-            crate::chrome::MenuKind::List,
-            &popup_id,
-            at,
-            &entries,
-            &|i| icons.get(*i).cloned(),
-        ) {
-            PopupResult::Chosen(i) => {
-                open = false;
-                chosen = Some(i).filter(|i| *i != selected);
-                resp.request_focus();
-            }
-            PopupResult::Dismissed => {
-                open = false;
-                resp.request_focus();
-            }
-            PopupResult::Open => {}
-        }
-        // The keys went to the list: the dialog's default button doesn't take Enter too.
-        take_key(ui, egui::Key::Enter);
-    }
-    ui.data_mut(|d| d.insert_temp(key, open));
-    chosen
 }
 
 /// A flat 19 × 21 button with a 16 × 16 icon (the Scheduler's move up / down / remove), its
@@ -5308,18 +4757,6 @@ pub mod caption {
 mod tests {
     use super::*;
 
-    /// #2008: a drop-down's item icon sits 5 points in from its left edge, centred in its
-    /// height on a whole point, the label after it.
-    #[test]
-    fn a_drop_downs_icon_leads_its_label() {
-        let rc = Rect::from_min_size(pos2(100.0, 40.0), vec2(200.0, 21.0));
-        assert_eq!(
-            face_icon_rect(rc),
-            Rect::from_min_size(pos2(105.0, 42.0), vec2(MARK, MARK))
-        );
-        assert_eq!(ITEM_ICON_ROOM, MARK + 5.0);
-    }
-
     /// #2008: a message line's mark goes at its x, its text after it; no mark, no room taken.
     #[test]
     fn a_message_lines_text_hangs_after_its_mark() {
@@ -5593,24 +5030,6 @@ mod tests {
             // Cut: as wide as the label and the usual room.
             let cut = (text + 2.0).floor();
             assert_eq!(button_fit_width(p, label, cut, 300.0), (text + 16.0).ceil());
-        });
-    }
-
-    #[test]
-    fn a_drop_down_is_as_wide_as_its_widest_choice() {
-        with_painter(|p| {
-            // Short choices: its English width.
-            assert_eq!(
-                combo_fit_width(p, &["Sleep", "Hibernate"], 119.0, 300.0),
-                119.0
-            );
-            // A long one: it and the chevron's room, whichever is chosen.
-            let long = "A choice much longer than its English box";
-            let want = (text_width(p, long) + 24.0).ceil();
-            assert_eq!(combo_fit_width(p, &["Sleep", long], 119.0, 300.0), want);
-            // No room for it: as wide as there is (it ends in "..."), never below English.
-            assert_eq!(combo_fit_width(p, &[long], 119.0, 150.0), 150.0);
-            assert_eq!(combo_fit_width(p, &[long], 119.0, 80.0), 119.0);
         });
     }
 
@@ -6665,23 +6084,10 @@ example.org"; // values typed in, not texts to translate
 
     #[test]
     fn control_states_open_and_tint() {
-        assert_eq!(State::Hot.open_if(true), State::Open);
-        assert_eq!(State::Normal.open_if(true), State::Open);
-        assert_eq!(State::Pressed.open_if(true), State::Pressed);
-        assert_eq!(State::Disabled.open_if(true), State::Disabled);
-        assert_eq!(State::Hot.open_if(false), State::Hot);
         let (light, dark) = (
             &crate::palette::CLASSIC.light,
             &crate::palette::CLASSIC.dark,
         );
-        for c in [light, dark] {
-            assert_eq!(subtle_fill(State::Normal, c), None);
-            assert_eq!(subtle_fill(State::Disabled, c), None);
-            let grey = |s| subtle_fill(s, c).unwrap().r();
-            // Pressed (and open) is deeper than hot, on either surface.
-            assert!(grey(State::Pressed) < grey(State::Hot));
-            assert_eq!(subtle_fill(State::Open, c), subtle_fill(State::Pressed, c));
-        }
         assert!(
             highlight_fill(State::Pressed, light).unwrap().r()
                 < highlight_fill(State::Hot, light).unwrap().r()
@@ -6844,23 +6250,6 @@ example.org"; // values typed in, not texts to translate
             sentence_names("D&ownload {files} files", &["files"]),
             vec!["Download files".to_owned()]
         );
-    }
-
-    #[test]
-    fn a_long_lead_pushes_a_left_aligned_box() {
-        let line = [SentenceLine {
-            lead: Lead::Left(242.0),
-            lead_baseline: 66.0,
-            boxes: pos2(297.0, 53.0),
-            gap: 5.0,
-            baseline: 66.0,
-        }];
-        let files = [("files", vec2(39.0, 23.0))];
-        let (_, rects) = sentence_layout("Download {files} files", &line, &files, w, f32::MIN);
-        assert_eq!(rects[0].min.x, 297.0);
-        let (_, rects) =
-            sentence_layout("Herunterladen {files} Dateien", &line, &files, w, f32::MIN);
-        assert_eq!(rects[0].min.x, 242.0 + w("Herunterladen") + 3.0);
     }
 
     #[test]

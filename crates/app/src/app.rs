@@ -2338,12 +2338,6 @@ impl App {
                 });
                 self.setup_weighed = true;
             }
-            // Off-screen test copies: the drop-down `combo-open:<its id>` opens its list on its
-            // next draw (#2008's shots of the lists' icons; nothing is clicked).
-            "combo-open" if crate::offscreen() => {
-                winui::open_combo_for_shot(tab);
-                ctx.request_repaint();
-            }
             // Add torrent with its magnet box empty, as the toolbar's Add magnet link opens it.
             "add-magnet" => self.run(Cmd::AddMagnet, None, ctx),
             // Off-screen test copies: Downloads complete's summary of the list's finished and
@@ -10093,7 +10087,7 @@ mod access_key_tests {
         let mut labels = Vec::new();
         for e in entries {
             match e {
-                MenuEntry::Item(l, ..) | MenuEntry::Radio(l, ..) => labels.push(*l),
+                MenuEntry::Item(l, ..) => labels.push(*l),
                 MenuEntry::Sub(l, _, children) => {
                     labels.push(*l);
                     levels(format!("{name} > {l}"), children, out);

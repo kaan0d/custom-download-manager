@@ -1299,8 +1299,7 @@ fn menu_items(ui: &mut Ui, entries: &[MenuEntry<Cmd>], depth: usize, picked: &mu
                 ink::rule(ui);
                 ui.add_space(3.0);
             }
-            MenuEntry::Item(label, c, enabled, checked)
-            | MenuEntry::Radio(label, c, enabled, checked) => {
+            MenuEntry::Item(label, c, enabled, checked) => {
                 let text = menu_label(label);
                 let (rect, resp) = ui.allocate_exact_size(
                     vec2(ui.available_width(), 26.0),

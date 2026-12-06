@@ -5,7 +5,7 @@
 //! spec y is shifted by `MENU_H` = 20. Main-window spec "baseline" is origin + ascent (the row
 //! under the glyphs); `winui::text_font` takes the last ink row, i.e. spec baseline − 1.
 
-use egui::{Color32, Pos2, Rect, Stroke, Ui, pos2, vec2};
+use egui::{Pos2, Rect, Stroke, Ui, pos2, vec2};
 
 use crate::winui::{self, text_font, text_width_font};
 
@@ -26,7 +26,7 @@ themed! {
     TEXT_DISABLED_MENU => menu_text_disabled;
 }
 
-use crate::winui::{fill, px};
+use crate::winui::fill;
 
 // ---- menu bar --------------------------------------------------------------------------------
 
@@ -47,8 +47,6 @@ const MENUS: [(&str, f32, f32, f32); 4] = [
 pub enum MenuEntry<C> {
     /// Label (with `&` before the mnemonic letter), command, enabled, checked.
     Item(&'static str, C, bool, bool),
-    /// Like `Item`, but checked shows a bullet (Win32 radio-check items).
-    Radio(&'static str, C, bool, bool),
     /// Label, enabled, children.
     Sub(&'static str, bool, Vec<MenuEntry<C>>),
     Sep,
@@ -200,7 +198,7 @@ fn mirror_for_screen_readers<C>(
                 Rect::from_min_max(pos2(rect.min.x + 6.0, y), pos2(rect.max.x - 6.0, y + SLOT));
             y += SLOT;
             let (label, enabled, checked) = match e {
-                MenuEntry::Item(l, _, en, ch) | MenuEntry::Radio(l, _, en, ch) => (*l, *en, *ch),
+                MenuEntry::Item(l, _, en, ch) => (*l, *en, *ch),
                 MenuEntry::Sub(l, en, _) => (*l, *en, false),
                 MenuEntry::Sep => continue,
             };
@@ -208,7 +206,7 @@ fn mirror_for_screen_readers<C>(
             // Its shortcut is said with its name ("Add new download Ctrl+N"), spelled as the
             // menu draws it in its own column, where a reader cannot reach it (#1190).
             let t = match e {
-                MenuEntry::Item(_, c, ..) | MenuEntry::Radio(_, c, ..) => match hint(c) {
+                MenuEntry::Item(_, c, ..) => match hint(c) {
                     Some(keys) => format!("{} {}", without_shortcut(&t), key_label(keys)),
                     None => t,
                 },
@@ -220,7 +218,6 @@ fn mirror_for_screen_readers<C>(
                 egui::Sense::hover(),
             );
             let (role, on) = match e {
-                MenuEntry::Radio(..) => (egui::Role::MenuItemRadio, Some(checked)),
                 MenuEntry::Item(..) if checked => (egui::Role::MenuItemCheckBox, Some(true)),
                 _ => (egui::Role::MenuItem, None),
             };
@@ -339,9 +336,7 @@ fn step<C>(level: &[MenuEntry<C>], from: Option<usize>, dir: i32) -> Option<usiz
 
 fn entry_label<C>(e: &MenuEntry<C>) -> Option<(&'static str, bool)> {
     match e {
-        MenuEntry::Item(l, _, en, _) | MenuEntry::Radio(l, _, en, _) | MenuEntry::Sub(l, en, _) => {
-            Some((l, *en))
-        }
+        MenuEntry::Item(l, _, en, _) | MenuEntry::Sub(l, en, _) => Some((l, *en)),
         MenuEntry::Sep => None,
     }
 }
@@ -632,9 +627,7 @@ fn run_target<C: Clone>(
     hl1: &mut Option<usize>,
 ) -> Option<PopupResult<C>> {
     match level.get(t) {
-        Some(MenuEntry::Item(_, c, true, _) | MenuEntry::Radio(_, c, true, _)) => {
-            Some(PopupResult::Chosen(c.clone()))
-        }
+        Some(MenuEntry::Item(_, c, true, _)) => Some(PopupResult::Chosen(c.clone())),
         Some(MenuEntry::Sub(_, true, c)) if !in_sub => {
             *open_sub = Some(t);
             *hl1 = step(c, None, 1);
@@ -671,21 +664,6 @@ pub fn popup<C: Clone>(
     hint: &dyn Fn(&C) -> Option<&'static str>,
 ) -> PopupResult<C> {
     popup_with(ctx, kind, id, pos, entries, hint, &|_| None)
-}
-
-/// Like [`popup`] for a drop-down list whose choices start with a 16-point icon (#2008:
-/// categories, queues, browsers): `icon` gives an entry's, `None` for one without. The icons go
-/// in a column of their own after the check column (the chosen item's bullet stays), the labels
-/// after them.
-pub fn popup_icons<C: Clone>(
-    ctx: &egui::Context,
-    kind: MenuKind,
-    id: &str,
-    pos: Pos2,
-    entries: &[MenuEntry<C>],
-    icon: &dyn Fn(&C) -> Option<winui::ItemIcon>,
-) -> PopupResult<C> {
-    popup_all(ctx, kind, id, pos, entries, &|_| None, &|_| None, icon)
 }
 
 /// Like [`popup`], with `font` choosing the font an entry's label is drawn and measured in
@@ -923,13 +901,6 @@ pub fn dismissed_at_key(ctx: &egui::Context) -> egui::Id {
     egui::Id::unique(("popup-dismissed-at", ctx.viewport_id()))
 }
 
-/// Open a menu from the keyboard with item `i` highlighted (a drop-down list on its choice).
-pub fn start_at(ctx: &egui::Context, id: &str, i: usize) {
-    show_cues(ctx);
-    let kb = egui::Id::unique(("popup-sub", id)).with("kb");
-    ctx.data_mut(|d| d.insert_temp::<(Option<usize>, Option<usize>)>(kb, (Some(i), None)));
-}
-
 /// Open a menu with its entry `i`'s submenu open and the submenu's first entry highlighted, as
 /// the keyboard leaves it (`/show menu:torrent`, for screenshots).
 pub fn open_sub_at(ctx: &egui::Context, id: &str, i: usize) {
@@ -967,7 +938,7 @@ fn menu_size<C>(
     let widest = entries
         .iter()
         .filter_map(|e| match e {
-            MenuEntry::Item(l, c, ..) | MenuEntry::Radio(l, c, ..) => Some(match hint(c) {
+            MenuEntry::Item(l, c, ..) => Some(match hint(c) {
                 Some(k) => {
                     menu_width(
                         &painter,
@@ -1025,7 +996,7 @@ const ICON_COLUMN: f32 = 22.0;
 /// Whether any of `entries` (one level) has an icon.
 fn has_icons<C>(entries: &[MenuEntry<C>], icon: &dyn Fn(&C) -> Option<winui::ItemIcon>) -> bool {
     entries.iter().any(|e| match e {
-        MenuEntry::Item(_, c, ..) | MenuEntry::Radio(_, c, ..) => icon(c).is_some(),
+        MenuEntry::Item(_, c, ..) => icon(c).is_some(),
         _ => false,
     })
 }
@@ -1383,7 +1354,7 @@ fn popup_level<C: Clone>(
                 continue;
             }
             let (label, enabled, checked) = match e {
-                MenuEntry::Item(l, _, en, ch) | MenuEntry::Radio(l, _, en, ch) => (*l, *en, *ch),
+                MenuEntry::Item(l, _, en, ch) => (*l, *en, *ch),
                 MenuEntry::Sub(l, en, _) => (*l, *en, false),
                 MenuEntry::Sep => unreachable!(),
             };
@@ -1441,7 +1412,7 @@ fn popup_level<C: Clone>(
             };
             let (t, mn) = plain(crate::i18n::tc("menu", label));
             let keys = match e {
-                MenuEntry::Item(_, c, ..) | MenuEntry::Radio(_, c, ..) => hint(c),
+                MenuEntry::Item(_, c, ..) => hint(c),
                 _ => None,
             };
             // Its shortcut is said with its name ("Add new download Ctrl+N"), spelled as the menu
@@ -1465,7 +1436,6 @@ fn popup_level<C: Clone>(
                 winui::pointer_only(),
             );
             let (role, on) = match e {
-                MenuEntry::Radio(..) => (egui::Role::MenuItemRadio, Some(checked)),
                 MenuEntry::Item(..) if checked => (egui::Role::MenuItemCheckBox, Some(true)),
                 _ => (egui::Role::MenuItem, None),
             };
@@ -1488,7 +1458,7 @@ fn popup_level<C: Clone>(
                 || expand_sub)
                 && enabled;
             match e {
-                MenuEntry::Item(_, c, ..) | MenuEntry::Radio(_, c, ..) if invoked => {
+                MenuEntry::Item(_, c, ..) if invoked => {
                     *result = Some(c.clone());
                     ui.ctx().request_repaint_of(parent_vid);
                 }
@@ -1500,7 +1470,7 @@ fn popup_level<C: Clone>(
                 _ => {}
             }
             let label_font = match e {
-                MenuEntry::Item(_, c, ..) | MenuEntry::Radio(_, c, ..) => font(c),
+                MenuEntry::Item(_, c, ..) => font(c),
                 // View → Font's own entry stays in the computer's own font, whatever file it
                 // chose: a damaged file must not make the way back unreadable (#1489). The key
                 // is English in every language (`i18n::tc`).
@@ -1510,7 +1480,7 @@ fn popup_level<C: Clone>(
             .unwrap_or_else(winui::segoe);
             // Its icon, when the list has them: 16 points at the icon column, centred in the
             // slot (#2008); greyed with its label.
-            if let MenuEntry::Item(_, c, ..) | MenuEntry::Radio(_, c, ..) = e
+            if let MenuEntry::Item(_, c, ..) = e
                 && let Some(ic) = icon(c)
             {
                 let rc =
@@ -1543,22 +1513,7 @@ fn popup_level<C: Clone>(
                 fill(&painter, x0, y + 16.0, x1, y + 16.0, color);
             }
             // The check box column: x 12..21 from the left edge.
-            if checked && matches!(e, MenuEntry::Radio(..)) {
-                // Measured 4×4 bullet at rel x 15..18, slot rows 9..12 (ink over #2c).
-                const BULLET: [[u8; 4]; 4] = [
-                    [0x54, 0xca, 0xd7, 0x54],
-                    [0xd7, 0xff, 0xff, 0xca],
-                    [0xca, 0xff, 0xff, 0xd7],
-                    [0x54, 0xd7, 0xca, 0x54],
-                ];
-                for (dy, row) in BULLET.iter().enumerate() {
-                    for (dx, v) in row.iter().enumerate() {
-                        let a = ((*v as f32 - 44.0) / (255.0 - 44.0) * 255.0).round() as u8;
-                        let c = Color32::from_rgba_unmultiplied(glyph.r(), glyph.g(), glyph.b(), a);
-                        px(&painter, o.x + 15.0 + dx as f32, y + 9.0 + dy as f32, c);
-                    }
-                }
-            } else if checked {
+            if checked {
                 painter.line(
                     vec![
                         pos2(o.x + 12.5, y + 11.5),
@@ -1592,7 +1547,7 @@ fn popup_level<C: Clone>(
                         sub_at = Some((i, y - o.y));
                     }
                 }
-                MenuEntry::Item(_, c, ..) | MenuEntry::Radio(_, c, ..) => {
+                MenuEntry::Item(_, c, ..) => {
                     // The pointer on another item of the root closes an open submenu at once
                     // (#579), unless it is crossing the item on its way into the submenu
                     // (diagonally): then after Windows' menu delay, if it rests there.

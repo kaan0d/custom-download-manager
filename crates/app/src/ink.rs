@@ -216,7 +216,13 @@ pub fn button_sized(ui: &mut Ui, text: &str, look: Look, min_w: f32, h: f32) -> 
             ON_AMBER,
         ),
     };
-    let color = if ui.is_enabled() { color } else { DIM };
+    let (fill, stroke, color) = if ui.is_enabled() {
+        (fill, stroke, color)
+    } else if look == Look::Solid {
+        (PANEL, LINE, DIM)
+    } else {
+        (fill, stroke, DIM)
+    };
     let p = ui.painter();
     p.rect(
         rect,
@@ -278,30 +284,50 @@ pub fn toggle(ui: &mut Ui, on: &mut bool, name: &str) -> Response {
 
 /// A text box `w` wide, 28 high; `numbers`: in the monospace face.
 pub fn field(ui: &mut Ui, text: &mut String, w: f32, numbers: bool, name: &str) -> Response {
+    field_marked(ui, text, w, numbers, name, false)
+}
+
+/// [`field`] with a red frame when `bad`.
+pub fn field_marked(
+    ui: &mut Ui,
+    text: &mut String,
+    w: f32,
+    numbers: bool,
+    name: &str,
+    bad: bool,
+) -> Response {
     let font = if numbers { mono(12.5) } else { sans(13.0) };
     // One line high, whatever room the line it sits on has.
     ui.allocate_ui_with_layout(
         vec2(w, 28.0),
         egui::Layout::left_to_right(egui::Align::Center),
-        |ui| field_box(ui, text, w, font, name),
+        |ui| field_box(ui, text, w, font, name, bad),
     )
     .inner
 }
 
 /// [`field`]'s framed box.
-fn field_box(ui: &mut Ui, text: &mut String, w: f32, font: FontId, name: &str) -> Response {
+fn field_box(
+    ui: &mut Ui,
+    text: &mut String,
+    w: f32,
+    font: FontId,
+    name: &str,
+    bad: bool,
+) -> Response {
     let resp = egui::Frame::new()
         .fill(PANEL)
-        .stroke(Stroke::new(1.0, LINE))
+        .stroke(Stroke::new(1.0, if bad { ERR } else { LINE }))
         .corner_radius(CornerRadius::same(6))
         // The text box is already as tall as a control (`interact_size`): 2 px round it.
-        .inner_margin(egui::Margin::symmetric(10, 2))
+        .inner_margin(egui::Margin::symmetric(10, 0))
         .show(ui, |ui| {
             ui.add(
                 egui::TextEdit::singleline(text)
                     .frame(egui::Frame::NONE)
                     .font(font)
                     .text_color(INK)
+                    .align(egui::Align2::LEFT_CENTER)
                     .desired_width(w - 20.0),
             )
         })
@@ -462,4 +488,297 @@ pub fn footer<R>(ui: &mut Ui, r: egui::Rect, buttons: impl FnOnce(&mut Ui) -> R)
         buttons,
     )
     .inner
+}
+
+/// A slim scroll bar's width: the list's rows end before it.
+pub const SCROLL_W: f32 = 10.0;
+
+/// A slim vertical scroll bar over `track`, in rows: `total` of them, `page` in view, `pos` the
+/// first shown. True when dragged or clicked to a new `pos`.
+pub fn scroll_bar(
+    ui: &mut Ui,
+    id: egui::Id,
+    track: egui::Rect,
+    total: f32,
+    page: f32,
+    pos: &mut f32,
+) -> bool {
+    let (max, len) = ((total - page).max(0.0), track.height());
+    let thumb = (len * page / total.max(1.0)).clamp(20.0_f32.min(len), len);
+    let travel = len - thumb;
+    let resp = ui.interact(track, id, Sense::click_and_drag());
+    let mut changed = false;
+    if (resp.dragged() || resp.clicked())
+        && let Some(q) = resp.interact_pointer_pos()
+        && travel > 0.0
+        && max > 0.0
+    {
+        let to = ((q.y - track.top() - thumb / 2.0).clamp(0.0, travel) / travel * max).round();
+        changed = to != *pos;
+        *pos = to;
+    }
+    let top = track.top() + if max > 0.0 { travel * *pos / max } else { 0.0 };
+    let hot = resp.hovered() || resp.dragged();
+    ui.painter().rect_filled(
+        egui::Rect::from_min_size(pos2(track.center().x - 2.0, top), vec2(4.0, thumb)),
+        CornerRadius::same(2),
+        if hot { MUTE } else { DIM },
+    );
+    changed
+}
+
+/// A turning amber arc on a faint ring: something is being fetched.
+pub fn spinner(ui: &Ui, center: egui::Pos2, radius: f32) {
+    let start = ui.input(|i| i.time) as f32 * 5.0;
+    let n = 24;
+    let arc: Vec<egui::Pos2> = (0..=n)
+        .map(|k| {
+            let a = start + k as f32 / n as f32 * std::f32::consts::PI * 1.5;
+            pos2(center.x + radius * a.cos(), center.y + radius * a.sin())
+        })
+        .collect();
+    let p = ui.painter();
+    p.circle_stroke(center, radius, Stroke::new(2.0, LINE));
+    p.line(arc, Stroke::new(2.0, AMBER));
+    ui.ctx().request_repaint();
+}
+
+/// Whether a check box is chosen.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Tick {
+    Off,
+    On,
+}
+
+/// A 14 px check box in `rc`: amber when chosen.
+fn tick_glyph(p: &egui::Painter, rc: egui::Rect, tick: Tick, hot: bool, enabled: bool) {
+    let on = tick != Tick::Off;
+    let (fill, stroke) = match (on, enabled) {
+        (true, true) => (AMBER, AMBER),
+        (true, false) => (DIM, DIM),
+        (false, _) => (PANEL, if hot { MUTE } else { LINE }),
+    };
+    p.rect(
+        rc,
+        CornerRadius::same(4),
+        fill,
+        Stroke::new(1.0, stroke),
+        StrokeKind::Inside,
+    );
+    let mark = Stroke::new(1.8, ON_AMBER);
+    match tick {
+        Tick::On => {
+            p.line(
+                vec![
+                    pos2(rc.left() + 3.5, rc.center().y + 0.5),
+                    pos2(rc.left() + 6.0, rc.bottom() - 4.0),
+                    pos2(rc.right() - 3.0, rc.top() + 4.0),
+                ],
+                mark,
+            );
+        }
+        Tick::Off => {}
+    }
+}
+
+/// A check box in a list's row, its 14 px box at `at`, clicked by the pointer only (the list's
+/// own keys tick the selected row). True when clicked.
+pub fn row_check(
+    ui: &Ui,
+    p: &egui::Painter,
+    at: egui::Pos2,
+    tick: Tick,
+    label: &str,
+    id: impl std::hash::Hash + std::fmt::Debug,
+) -> bool {
+    let rc = egui::Rect::from_min_size(at, vec2(14.0, 14.0));
+    let resp = ui.interact(
+        rc.expand(3.0),
+        ui.scope_id().with(("row-check", id)),
+        crate::winui::pointer_only(),
+    );
+    crate::winui::expose(
+        &resp,
+        egui::Role::CheckBox,
+        label,
+        true,
+        Some(tick == Tick::On),
+    );
+    tick_glyph(p, rc, tick, resp.hovered(), true);
+    resp.clicked()
+}
+
+/// A labelled check box; `enabled` false greys it (it still says why on hover, if the caller asks).
+pub fn checkbox(ui: &mut Ui, on: &mut bool, text: &str, enabled: bool) -> Response {
+    let g =
+        ui.painter()
+            .layout_no_wrap(text.to_owned(), sans(12.5), if enabled { INK } else { DIM });
+    let (rect, mut resp) = ui.allocate_exact_size(vec2(22.0 + g.size().x, 24.0), Sense::click());
+    if enabled && resp.clicked() {
+        *on = !*on;
+        resp.mark_changed();
+    }
+    let p = ui.painter();
+    let box_rc =
+        egui::Rect::from_min_size(pos2(rect.left(), rect.center().y - 7.0), vec2(14.0, 14.0));
+    let tick = if *on { Tick::On } else { Tick::Off };
+    tick_glyph(p, box_rc, tick, enabled && resp.hovered(), enabled);
+    p.galley(
+        pos2(rect.left() + 22.0, rect.center().y - g.size().y / 2.0),
+        g,
+        INK,
+    );
+    if resp.has_focus() {
+        p.rect_stroke(
+            rect,
+            CornerRadius::same(4),
+            Stroke::new(1.5, AMBER),
+            StrokeKind::Outside,
+        );
+    }
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, enabled, *on, text));
+    resp
+}
+
+/// A labelled radio button, amber ringed when chosen.
+pub fn radio(ui: &mut Ui, on: bool, text: &str, enabled: bool) -> Response {
+    let g =
+        ui.painter()
+            .layout_no_wrap(text.to_owned(), sans(12.5), if enabled { INK } else { DIM });
+    let (rect, resp) = ui.allocate_exact_size(vec2(22.0 + g.size().x, 24.0), Sense::click());
+    let p = ui.painter();
+    let c = pos2(rect.left() + 7.0, rect.center().y);
+    let ring = if !enabled {
+        DIM
+    } else if on {
+        AMBER
+    } else if resp.hovered() {
+        MUTE
+    } else {
+        LINE
+    };
+    p.circle_stroke(c, 6.5, Stroke::new(1.5, ring));
+    if on {
+        p.circle_filled(c, 3.5, if enabled { AMBER } else { DIM });
+    }
+    p.galley(
+        pos2(rect.left() + 22.0, rect.center().y - g.size().y / 2.0),
+        g,
+        INK,
+    );
+    if resp.has_focus() {
+        p.rect_stroke(
+            rect,
+            CornerRadius::same(4),
+            Stroke::new(1.5, AMBER),
+            StrokeKind::Outside,
+        );
+    }
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, enabled, on, text));
+    resp
+}
+
+/// A line `h` high that centres what is put in it, left to right.
+pub fn line<R>(ui: &mut Ui, h: f32, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let w = ui.available_width();
+    ui.allocate_ui_with_layout(
+        vec2(w, h),
+        egui::Layout::left_to_right(egui::Align::Center),
+        add,
+    )
+    .inner
+}
+
+/// A [`line`] that starts with `label` in a column `label_w` wide.
+pub fn labelled<R>(
+    ui: &mut Ui,
+    label: &str,
+    label_w: f32,
+    grey: bool,
+    add: impl FnOnce(&mut Ui) -> R,
+) -> R {
+    line(ui, 28.0, |ui| {
+        let color = if grey { DIM } else { MUTE };
+        let g = elide(ui.painter(), label, sans(12.5), color, label_w - 6.0);
+        let (rect, _) = ui.allocate_exact_size(vec2(label_w, 28.0), Sense::hover());
+        ui.painter().galley(
+            pos2(rect.left(), rect.center().y - g.size().y / 2.0),
+            g,
+            color,
+        );
+        add(ui)
+    })
+}
+
+/// `control` at the end of the line and `main` in the room left of it (given its width); both
+/// centred. Their answers.
+pub fn trailing<A, B>(
+    ui: &mut Ui,
+    control: impl FnOnce(&mut Ui) -> A,
+    main: impl FnOnce(&mut Ui, f32) -> B,
+) -> (A, B) {
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        let a = control(ui);
+        let w = ui.available_width();
+        let b = ui
+            .with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                main(ui, w)
+            })
+            .inner;
+        (a, b)
+    })
+    .inner
+}
+
+/// One line of `text`, cut with an ellipsis at the room there is (the whole of it on hover).
+pub fn text_line(ui: &mut Ui, text: &str, font: FontId, color: Color32) -> Response {
+    let w = ui.available_width();
+    let whole = ui
+        .painter()
+        .layout_no_wrap(text.to_owned(), font.clone(), color);
+    let cut = whole.size().x > w;
+    let g = if cut {
+        elide(ui.painter(), text, font, color, w)
+    } else {
+        whole
+    };
+    let (rect, resp) = ui.allocate_exact_size(vec2(g.size().x.min(w), g.size().y), Sense::hover());
+    ui.painter().galley(rect.min, g, color);
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text));
+    if cut { resp.on_hover_text(text) } else { resp }
+}
+
+/// A spinner and `text` after it: something is being fetched.
+pub fn busy(ui: &mut Ui, text: &str) {
+    let (rect, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
+    spinner(ui, rect.center(), 6.0);
+    text_line(ui, text, sans(13.0), INK);
+}
+
+/// A row's text starting at `at` (its left, its middle line), cut with an ellipsis past `max_w`;
+/// the whole of it on hover when cut.
+#[allow(clippy::too_many_arguments)]
+pub fn row_text(
+    ui: &Ui,
+    p: &egui::Painter,
+    at: egui::Pos2,
+    max_w: f32,
+    text: &str,
+    font: FontId,
+    color: Color32,
+    id: impl std::hash::Hash + std::fmt::Debug,
+) {
+    let whole = p.layout_no_wrap(text.to_owned(), font.clone(), color);
+    let cut = whole.size().x > max_w;
+    let g = if cut {
+        elide(p, text, font, color, max_w)
+    } else {
+        whole
+    };
+    let rect = egui::Rect::from_min_size(pos2(at.x, at.y - g.size().y / 2.0), g.size());
+    p.galley(rect.min, g, color);
+    if cut {
+        ui.interact(rect, ui.scope_id().with(("cut", id)), Sense::hover())
+            .on_hover_text(text);
+    }
 }

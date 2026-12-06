@@ -375,7 +375,7 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	British Indian Ocean Territory	British Indian Ocean Territory
-#. text in the Options window
+#. text in the Options window; text in the Download video window
 #. verb: choose a folder
 	Browse	Browse
 #. text in setup.rs
@@ -407,7 +407,7 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Canada	Canada
-#. text in corner.rs; button in a dialog box; text in the Options window; text in a download's progress window; button in softgl.rs; button in the Add torrent window; button in traypanel.rs; button in the Download video window
+#. text in corner.rs; button in a dialog box; text in the Options window; text in a download's progress window; button in softgl.rs; button in the Add torrent window; button in traypanel.rs; text in the Download video window
 #. verb: a browser download's card: don't download the file
 	Cancel	Cancel
 #. text in errors.rs
@@ -656,7 +656,7 @@
 #. text in the Add torrent window
 #. Add torrent, a checkbox: download the files from their start, to watch a video while it downloads
 	Download in order	Download in order
-#. button in the Add torrent window; button in the Download video window
+#. button in the Add torrent window; text in the Download video window
 	Download Now	Download Now
 #. window title in the Download video window
 	Download video from a page	Download video from a page
@@ -736,7 +736,7 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	El Salvador	El Salvador
-#. checkbox in the Download video window; text in the Download video window
+#. text in the Download video window
 #. checkbox in Download video: the chapters a video's page lists (YouTube's, for one) go into the video file, where players show them and skip between them
 	Embed chapters	Embed chapters
 #. text in crashui.rs
@@ -861,6 +861,9 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	French Southern Territories	French Southern Territories
+#. text in the Download video window
+#. in Download video after "Only a part": names the box where the part's start time is typed (1:30, 1:02:03)
+	from	from
 #. message or event log entry in the main window
 	from a magnet link	from a magnet link
 #. message or event log entry in the main window
@@ -874,9 +877,6 @@
 	from the browser	from the browser
 #. message or event log entry in the main window
 	from the command line	from the command line
-#. text in the Download video window
-#. in Download video after "Only a part": {from} and {to} are boxes where times are typed (1:30, 1:02:03), drawn where they stand in the translation
-	from {from} to {to}	from {from} to {to}
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Gabon	Gabon
@@ -961,9 +961,9 @@
 #. window title in helpers.rs
 #. window title: where MDM takes its helper programs (yt-dlp, ffmpeg) from
 	Helpers	Helpers
-#. text in errors.rs; button in the Download video window
+#. text in errors.rs; text in the Download video window
 #. button in Download video: where MDM takes yt-dlp and ffmpeg from
-#. the trailing ... means it opens a window: keep it
+#. the trailing ... means it is still going on: keep it
 	Helpers...	Helpers...
 #. text in a download's progress window; text in standard windows
 #. tooltip of a button in a download's progress window: hides the window to the notification area (system tray); the download goes on
@@ -1186,9 +1186,9 @@
 #. text in the Add torrent window
 #. where a magnet's peers came from: computers on your own network; {peers} = "3 peers"
 	Local network: {peers}	Local network: {peers}
-#. text in the Add torrent window; button in the Download video window
+#. text in the Add torrent window; text in the Download video window
 	Look up	Look up
-#. tooltip (why a control is greyed) in the Download video window
+#. text in the Download video window
 #. why Download Now is greyed: the page address was changed after the look-up
 	Look up the new address first	Look up the new address first
 #. text in helpers.rs
@@ -1697,7 +1697,7 @@
 #. text in the Download video window
 #. checkbox in Download video: the picture the site shows for the video (its thumbnail) goes into an audio-only download (MP3, M4A, Opus, FLAC) as its cover, which music players show
 	Put the video's thumbnail in the audio file as its cover	Put the video's thumbnail in the audio file as its cover
-#. checkbox in the Download video window
+#. text in the Download video window
 #. checkbox in Download video: subtitles go inside the video file instead of a separate .srt file beside it
 	Put them into the video	Put them into the video
 #. text in countries.rs
@@ -1839,10 +1839,10 @@
 #. text in a dialog box
 #. window title when a server's HTTPS certificate is refused
 	Security Alert	Security Alert
-#. button in playlistdlg.rs; button in the Add torrent window; text in torrentfiles.rs
+#. text in playlistdlg.rs; button in the Add torrent window; text in torrentfiles.rs
 #. button in Download video for a playlist: tick every video
 	Select all	Select all
-#. button in playlistdlg.rs; button in the Add torrent window
+#. text in playlistdlg.rs; button in the Add torrent window
 #. button in Download video for a playlist: untick every video
 	Select none	Select none
 #. text in the Add torrent window
@@ -2493,6 +2493,9 @@
 #. a country's name (where a download's server is)
 	Timor-Leste	Timor-Leste
 #. text in the Download video window
+#. in Download video after the part's start time: names the box where its end time is typed
+	to	to
+#. text in the Download video window
 #. why Download Now is greyed in Download video: Part's To time is past the video's end
 	To is past the end of the video	To is past the end of the video
 #. text in the Download video window
@@ -2729,7 +2732,7 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Virgin Islands (U.S.)	Virgin Islands (U.S.)
-#. tooltip (why a control is greyed) in the Download video window
+#. text in the Download video window
 #. why Download Now is greyed: a playlist's videos are still being listed
 	Wait for the list, or stop listing	Wait for the list, or stop listing
 #. text in the download list (sizes, speeds, status); text in a download's progress window
