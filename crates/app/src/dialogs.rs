@@ -2093,35 +2093,42 @@ impl Confirm {
     }
 
     pub fn show(&mut self, ctx: &egui::Context) -> Outcome<()> {
-        let text = self.text.clone();
+        use crate::i18n::t;
+        use crate::ink::{self, Look};
         let key = format!("confirm-{}", self.title);
+        // The words are laid out at their width: more lines than planned grow the window.
+        let (w, planned) = (DIALOG_W, 34.0);
         let extra = grow_extra(ctx, &key);
+        let height = 14.0 + planned + 14.0 + DIALOG_FOOT + extra;
         question(
             ctx,
             &key,
             self.title,
-            [400.0, 96.0 + extra + 0.0],
+            [w, height],
             false,
-            winui::BG(),
+            ink::BG,
             |ui, o| {
-                let p = ui.painter().clone();
-                let lines = winui::paragraph(
-                    &p,
-                    o.x + 11.0,
-                    o.y + 22.0,
-                    &text,
-                    winui::TEXT(),
-                    o.x + 389.0,
-                    13.0,
+                ink::style(ui);
+                let inner = w - 2.0 * DIALOG_PAD;
+                let shown = ink::paragraph(
+                    ui,
+                    o + vec2(DIALOG_PAD, 14.0),
+                    inner,
+                    &self.text,
+                    ink::sans(13.0),
+                    ink::INK,
                 );
-                grow_to(ui.ctx(), &key, lines, 3);
-                let o = o + vec2(0.0, extra);
-                // A phone: the two big across the page.
-                let (yes_at, no_at) =
-                    (r(o, 234.0, 64.0, 73.0, 21.0), r(o, 316.0, 64.0, 73.0, 21.0));
-                let yes =
-                    winui::button(ui, yes_at, "Yes", ButtonKind::Default, false, None).clicked();
-                let no = winui::button(ui, no_at, "No", ButtonKind::Normal, false, None).clicked();
+                grow_px(ui.ctx(), &key, shown - planned);
+                let foot = egui::Rect::from_min_size(
+                    o + vec2(DIALOG_PAD, height - DIALOG_FOOT),
+                    vec2(inner, DIALOG_FOOT),
+                );
+                let (yes, no) = ink::footer(ui, foot, |ui| {
+                    let yes = ink::button_sized(ui, t("Yes"), Look::Solid, 72.0, 28.0).clicked();
+                    ui.add_space(2.0);
+                    let no = ink::button_sized(ui, t("No"), Look::Plain, 72.0, 28.0).clicked();
+                    (yes, no)
+                });
                 if no || winui::escape_pressed(ui) {
                     Outcome::Closed
                 } else if yes || winui::enter_pressed(ui) {
