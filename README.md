@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="art/logo/logo-white.svg">
+    <img src="art/logo/logo.svg" alt="Custom Download Manager logo: a top hat over a mustache" width="128">
+  </picture>
+</p>
+
 # Custom Download Manager
 
 A simplified fork of [Mister Download Manager](https://github.com/anefzaoui/misterdownloadmanager):
