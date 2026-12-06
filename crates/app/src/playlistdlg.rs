@@ -14,7 +14,6 @@ use mdm_tools::playlist::{Entry, Listing, PAGE};
 use mdm_tools::resolve::ListPage;
 
 use crate::dialogs::{Confirm, Outcome};
-use crate::i18n::t;
 use crate::ink::{self, Look, Tick};
 use crate::winui;
 
@@ -56,26 +55,20 @@ const DEFAULT_PICK: usize = 4;
 
 fn picks(merge: bool) -> Vec<Pick> {
     let mut out = vec![Pick {
-        // i18n: a quality in Download video for a whole playlist: each video's best
-        label: t("Best quality").to_owned(),
+        label: "Best quality".to_owned(),
         selector: if merge { "bv*+ba/b" } else { "b" }.into(),
         ext: "mp4",
     }];
     // #1439: each video's best H.264 picture with AAC sound, picked as they are (never
     // converted), as a single video's Most compatible line.
     out.push(Pick {
-        // i18n: a quality in Download video for a whole playlist: each video's best H.264 video with AAC sound, an MP4 that every video editor, TV and phone plays; keep "(H.264 + AAC)" as it is
-        label: t("Most compatible (H.264 + AAC)").to_owned(),
+        label: "Most compatible (H.264 + AAC)".to_owned(),
         selector: mdm_tools::resolve::compatible_selector(merge, None),
         ext: "mp4",
     });
     for h in HEIGHTS {
         out.push(Pick {
-            label: crate::i18n::fmt(
-                // i18n: a quality in Download video for a whole playlist: each video at this height or the nearest below; {height} is a number (1080)
-                t("Up to {height}p"),
-                &[("height", &h.to_string())],
-            ),
+            label: format!("Up to {height}p", height = h.to_string()),
             selector: if merge {
                 format!("bv*[height<={h}]+ba/b[height<={h}]")
             } else {
@@ -85,8 +78,7 @@ fn picks(merge: bool) -> Vec<Pick> {
         });
     }
     out.push(Pick {
-        // i18n: a quality in Download video for a whole playlist: only the sound, as the site has it (not converted)
-        label: t("Audio only, original").to_owned(),
+        label: "Audio only, original".to_owned(),
         selector: "ba".into(),
         ext: "m4a",
     });
@@ -286,14 +278,13 @@ impl PlaylistView {
                 };
             self.error = match p.error {
                 // What was listed stays; where it stopped and why is said, never silently.
-                Some(e) if n > 0 => Some(crate::i18n::fmt(
-                    // i18n: in Download video, yt-dlp stopped part-way through a playlist; {n} = how many were listed, {error} = why
-                    t("Listing stopped after {n} videos: {error}"),
-                    &[("n", &crate::i18n::integer(n as u64)), ("error", &e)],
+                Some(e) if n > 0 => Some(format!(
+                    "Listing stopped after {n} videos: {error}",
+                    n = (n as u64),
+                    error = e
                 )),
                 Some(e) => Some(e),
-                // i18n: in Download video, a playlist or channel that lists no video
-                None if n == 0 => Some(t("This list has no videos").into()),
+                None if n == 0 => Some("This list has no videos".into()),
                 None => None,
             };
             self.listing = None;
@@ -350,51 +341,30 @@ impl PlaylistView {
         let n = self.entries.len();
         if self.listing.is_some() {
             match self.total {
-                Some(all) => crate::i18n::fmt(
-                    // i18n: in Download video, while a playlist is listed: {n} videos listed so far, {total} in all
-                    t("Listing the videos: {n} of {total}"),
-                    &[
-                        ("n", &crate::i18n::integer(n as u64)),
-                        ("total", &crate::i18n::integer(all)),
-                    ],
+                Some(all) => format!(
+                    "Listing the videos: {n} of {total}",
+                    n = (n as u64),
+                    total = all
                 ),
-                None => crate::i18n::fmt(
-                    // i18n: in Download video, while a channel is listed: {n} videos listed so far
-                    t("Listing the videos: {n}"),
-                    &[("n", &crate::i18n::integer(n as u64))],
-                ),
+                None => format!("Listing the videos: {n}", n = (n as u64)),
             }
         } else if let Some(t) = self.total.filter(|_| self.short()) {
             // Stopped short (Stop listing, a failure, a channel's pages): never shown as whole.
             // The form follows {total}; the numbers are written as the interface writes them.
-            // i18n: in Download video: a playlist title, then how many of its videos are listed so far ({listed}) of how many ({total})
-            let count = crate::i18n::tn(
-                t,
-                "{title}: {listed} of {total} video listed",
-                "{title}: {listed} of {total} videos listed",
-            );
-            crate::i18n::fmt(
-                &count,
-                &[
-                    ("title", &crate::i18n::isolate(&self.title)),
-                    ("listed", &crate::i18n::integer(n as u64)),
-                    ("total", &crate::i18n::integer(t)),
-                ],
-            )
+            let title = &self.title;
+            let listed = n as u64;
+            if t == 1 {
+                format!("{title}: {listed} of {t} video listed")
+            } else {
+                format!("{title}: {listed} of {t} videos listed")
+            }
         } else {
-            // i18n: in Download video: a playlist title then how many videos it has ({count})
-            let count = crate::i18n::tn(
-                n as u64,
-                "{title}: {count} video",
-                "{title}: {count} videos",
-            );
-            crate::i18n::fmt(
-                &count,
-                &[
-                    ("title", &crate::i18n::isolate(&self.title)),
-                    ("count", &crate::i18n::integer(n as u64)),
-                ],
-            )
+            let title = &self.title;
+            if n == 1 {
+                format!("{title}: {n} video")
+            } else {
+                format!("{title}: {n} videos")
+            }
         }
     }
 
@@ -403,13 +373,9 @@ impl PlaylistView {
         if let Some(e) = &self.error {
             Some((e.clone(), true))
         } else if self.capped {
-            let text = crate::i18n::fmt(
-                // i18n: in Download video, a list longer than MDM lists: only its first {n} videos are shown
-                t("Only the first {n} videos are listed."),
-                &[(
-                    "n",
-                    &crate::i18n::integer(mdm_tools::playlist::MAX_ENTRIES as u64),
-                )],
+            let text = format!(
+                "Only the first {n} videos are listed.",
+                n = (mdm_tools::playlist::MAX_ENTRIES as u64),
             );
             Some((text, false))
         } else {
@@ -430,8 +396,7 @@ impl PlaylistView {
     /// The checklist: only the rows in view are drawn, whatever the list's length.
     fn checklist(&mut self, ui: &mut Ui, rc: egui::Rect) {
         let n = self.entries.len();
-        // i18n: what a screen reader calls the list of a playlist's videos
-        self.rows.name = t("Videos");
+        self.rows.name = "Videos";
         let (entries, checked) = (&self.entries, &self.checked);
         // Each video after the icon of the file it will give (the quality chosen's type).
         let file = format!("video.{}", self.ext);
@@ -478,7 +443,7 @@ impl PlaylistView {
                     clip,
                     pos2(x, y),
                     row.right() - 12.0 - g.size().x - x,
-                    &crate::i18n::isolate(&e.title),
+                    &&e.title,
                     ink::sans(12.5),
                     color,
                     ("playlist-title", i),
@@ -507,12 +472,9 @@ impl PlaylistView {
 
     /// Select all, Select none; Stop listing or Load more; how many are chosen.
     fn buttons(&mut self, ui: &mut Ui, n: usize) {
-        // i18n: button in Download video for a channel: list its next videos
-        let load_more = crate::i18n::mark("Load more");
-        // i18n: button in Download video: go on listing a playlist from where it stopped
-        let list_rest = crate::i18n::mark("List the rest");
-        // i18n: button in Download video: stop listing a playlist's videos (those listed stay)
-        let stop = crate::i18n::mark("Stop listing");
+        let load_more = "Load more";
+        let list_rest = "List the rest";
+        let stop = "Stop listing";
         let third = if self.listing.is_some() {
             stop
         } else if self.paged {
@@ -520,21 +482,16 @@ impl PlaylistView {
         } else {
             list_rest
         };
-        let chosen = crate::i18n::fmt(
-            // i18n: in Download video for a playlist: how many videos are ticked, of how many
-            t("{n} of {total} chosen"),
-            &[
-                ("n", &crate::i18n::integer(self.chosen as u64)),
-                ("total", &crate::i18n::integer(n as u64)),
-            ],
+        let chosen = format!(
+            "{n} of {total} chosen",
+            n = (self.chosen as u64),
+            total = (n as u64)
         );
         let (all, none, third_clicked) = ink::line(ui, 28.0, |ui| {
-            // i18n: button in Download video for a playlist: tick every video
-            let all = ink::button(ui, t("Select all"), Look::Plain).clicked();
-            // i18n: button in Download video for a playlist: untick every video
-            let none = ink::button(ui, t("Select none"), Look::Plain).clicked();
+            let all = ink::button(ui, "Select all", Look::Plain).clicked();
+            let none = ink::button(ui, "Select none", Look::Plain).clicked();
             let show_third = self.listing.is_some() || self.more;
-            let third_clicked = show_third && ink::button(ui, t(third), Look::Plain).clicked();
+            let third_clicked = show_third && ink::button(ui, third, Look::Plain).clicked();
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ink::text_line(ui, &chosen, ink::sans(12.0), ink::mute());
             });
@@ -581,15 +538,11 @@ impl PlaylistView {
         if self.chosen <= CONFIRM_ABOVE {
             return false;
         }
-        let text = crate::i18n::fmt(
-            // i18n: asked before a playlist adds many downloads at once; {n} is how many
-            t("Add {n} downloads to the list? Each video gets its own row."),
-            &[("n", &crate::i18n::integer(self.chosen as u64))],
+        let text = format!(
+            "Add {n} downloads to the list? Each video gets its own row.",
+            n = (self.chosen as u64)
         );
-        let title = crate::i18n::mark(
-            // i18n: title of the question asked before a playlist adds many downloads
-            "Add many downloads",
-        );
+        let title = "Add many downloads";
         self.confirm = Some((Confirm::new(title, text), start_now));
         true
     }

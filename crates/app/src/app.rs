@@ -596,25 +596,17 @@ fn not_replaced_text(old: &std::path::Path, new: &std::path::Path) -> String {
             |n| n.to_string_lossy().into_owned(),
         )
     };
-    crate::i18n::fmt(
-        // i18n: a message after a download (Redownload) was to replace the file it had: {file} = that file's name, still there; {new} = the name the new copy was saved under, in the same folder
-        crate::i18n::t(
-            "{file} could not be replaced: another program may have it open. The new download is saved beside it as {new}, and both files are kept.",
-        ),
-        &[
-            ("file", &crate::i18n::isolate(&name(old))),
-            ("new", &crate::i18n::isolate(&name(new))),
-        ],
+    format!(
+        "{file} could not be replaced: another program may have it open. The new download is saved beside it as {new}, and both files are kept.",
+        file = (&name(old)),
+        new = (&name(new))
     )
 }
 
 /// What is said when a download can't move, or stays while the others of a selection move: why
 /// ([`Item::move_refused`]).
 fn cant_move_notice(why: &str) -> (&'static str, String) {
-    (
-        crate::i18n::mark("Move/Rename"),
-        crate::i18n::t(why).to_owned(),
-    )
+    ("Move/Rename", why.to_owned())
 }
 
 /// Where one download of a selection goes in `dir`: a name free there (on disk, what
@@ -798,35 +790,22 @@ fn deferred_rename_disabled_reason_with(
     items: &[Item],
 ) -> Option<&'static str> {
     if torrent_shares_folder(item) {
-        return Some(crate::i18n::mark(
-            // i18n: shown when Move or Rename is refused: a torrent saved straight in Save to shares that folder with other files
-            "This torrent shares its destination folder",
-        ));
+        return Some("This torrent shares its destination folder");
     }
     if crate::deferred_rename::is_folder_target(item) {
         if is_protected_or_shared_folder_with(item.id, &item.dest, downloads, settings, items) {
-            // i18n: tooltip on the disabled Rename box when the folder holds another download or is a save/category folder
-            return Some(crate::i18n::mark(
-                "This folder is shared with another download or save folder",
-            ));
+            return Some("This folder is shared with another download or save folder");
         }
         if folder_has_untracked_item_files(item) {
-            // i18n: tooltip on the disabled Rename box when the folder already holds files this download did not write
-            return Some(crate::i18n::mark(
-                "This folder holds files from outside this download",
-            ));
+            return Some("This folder holds files from outside this download");
         }
         return None;
     }
     if crate::deferred_rename::is_split_archive_volume(item, items) {
-        // i18n: tooltip on the disabled Rename box when the file is one part of a split archive (.part1.rar, .7z.001…)
-        return Some(crate::i18n::mark(
-            "Split archive volumes keep their names for extraction",
-        ));
+        return Some("Split archive volumes keep their names for extraction");
     }
     if item.torrent.is_some() {
-        // i18n: tooltip on the disabled Rename box for a single-file torrent
-        return Some(crate::i18n::mark("A single-file torrent keeps its name"));
+        return Some("A single-file torrent keeps its name");
     }
     None
 }
@@ -1349,16 +1328,15 @@ pub struct RequestParts {
 fn public_list_note(added: Option<usize>) -> Option<String> {
     match added {
         Some(0) => None,
-        Some(n) => Some(crate::i18n::tn(
-            n as u64,
-            // i18n: event log entry: trackers from the public tracker list (Torrent settings) were added to a torrent
-            "{n} tracker added from the public list",
-            "{n} trackers added from the public list",
-        )),
-        // i18n: event log entry: the torrent is private (only its own trackers may be asked), so the public tracker list wasn't added
-        None => Some(
-            crate::i18n::t("A private torrent: the public tracker list isn't added").to_owned(),
-        ),
+        Some(n) => Some({
+            let n = n as u64;
+            if n == 1 {
+                format!("{n} tracker added from the public list")
+            } else {
+                format!("{n} trackers added from the public list")
+            }
+        }),
+        None => Some("A private torrent: the public tracker list isn't added".to_owned()),
     }
 }
 
@@ -1366,16 +1344,15 @@ fn public_list_note(added: Option<usize>) -> Option<String> {
 fn extra_trackers_note(added: Option<usize>) -> Option<String> {
     match added {
         Some(0) => None,
-        Some(n) => Some(crate::i18n::tn(
-            n as u64,
-            // i18n: event log entry: user's own trackers (Torrent settings) were added to a new torrent
-            "{n} tracker added from Torrent settings",
-            "{n} trackers added from Torrent settings",
-        )),
-        // i18n: event log entry: the torrent is private (only its own trackers may be asked), so user's own trackers weren't added
-        None => {
-            Some(crate::i18n::t("A private torrent: your own trackers aren't added").to_owned())
-        }
+        Some(n) => Some({
+            let n = n as u64;
+            if n == 1 {
+                format!("{n} tracker added from Torrent settings")
+            } else {
+                format!("{n} trackers added from Torrent settings")
+            }
+        }),
+        None => Some("A private torrent: your own trackers aren't added".to_owned()),
     }
 }
 
@@ -1691,7 +1668,7 @@ impl App {
         if queues.is_empty() {
             // The built-in queues' names are saved in English and translated where shown
             // (`t(&queue.name)`; a name the user typed is not in the catalog and stays).
-            queues = vec![Queue::new(crate::i18n::mark("Main download queue"))];
+            queues = vec![Queue::new("Main download queue")];
         }
         let (next_id, items) = (loaded.next_id, loaded.items);
         let mut list = list::ListState::default();
@@ -1878,16 +1855,17 @@ impl App {
             return None;
         }
         let speed: f64 = running.iter().map(|i| i.rate()).sum();
-        Some(crate::i18n::fmt(
-            // i18n: {count} = "2 downloading"; {speed} = all of them together, like "1.25 MB/sec"
-            crate::i18n::t("{count}, {speed}"),
-            &[
-                (
-                    "count",
-                    &crate::i18n::tn(running.len() as u64, "{n} downloading", "{n} downloading"),
-                ),
-                ("speed", &model::rate(speed)),
-            ],
+        Some(format!(
+            "{count}, {speed}",
+            count = {
+                let n = running.len() as u64;
+                if n == 1 {
+                    format!("{n} downloading")
+                } else {
+                    format!("{n} downloading")
+                }
+            },
+            speed = model::rate(speed)
         ))
     }
 
@@ -1981,10 +1959,7 @@ impl App {
         let id = self.next_id;
         self.next_id += 1;
         let mut item = Item::new(id, url, dest);
-        item.note(crate::i18n::fmt(
-            crate::i18n::t("Added {source}"),
-            &[("source", crate::i18n::t(source))],
-        ));
+        item.note(format!("Added {source}"));
         item.size = size;
         item.description = description;
         item.login = login;
@@ -2030,21 +2005,12 @@ impl App {
         }
         self.private_notice = false;
         self.notice = Some((
-            // i18n: title of the notice shown once, the first time a download comes from a browser's private (incognito) window
-            crate::i18n::mark("Private-window downloads"),
-            crate::i18n::fmt(
-                // i18n: the notice shown once, the first time a download comes from a browser's private (incognito) window: it stays in MDM's list like any other, after a restart too; where to turn that off. {options} = the Options window, {general} = its General tab, {checkbox} = the checkbox "Keep private-window downloads in the list"
-                crate::i18n::t(
-                    "Downloads from a browser's private window stay in CDM's list like any other, also after CDM restarts; their cookies are never saved. To keep them in memory only, untick {options} → {general} → {checkbox}.",
-                ),
-                &[
-                    ("options", crate::i18n::t("Options")),
-                    ("general", crate::i18n::t("General")),
-                    (
-                        "checkbox",
-                        crate::i18n::t("Keep private-window downloads in the list"),
-                    ),
-                ],
+            "Private-window downloads",
+            format!(
+                "Downloads from a browser's private window stay in CDM's list like any other, also after CDM restarts; their cookies are never saved. To keep them in memory only, untick {options} → {general} → {checkbox}.",
+                options = "Options",
+                general = "General",
+                checkbox = "Keep private-window downloads in the list",
             ),
         ));
     }
@@ -2156,13 +2122,10 @@ impl App {
                 && let Some(report) = self.torrent_resync.remove(&hash)
             {
                 if report {
-                    i.note(crate::i18n::fmt(
-                        // i18n: event log entry after Recheck: {have} and {total} are sizes ("1.2 GB of 4 GB there")
-                        crate::i18n::t("Checked: {have} of {total} there"),
-                        &[
-                            ("have", &model::size(st.done)),
-                            ("total", &model::size(st.total)),
-                        ],
+                    i.note(format!(
+                        "Checked: {have} of {total} there",
+                        have = model::size(st.done),
+                        total = model::size(st.total)
                     ));
                 }
                 if i.live.is_none() {
@@ -2708,9 +2671,9 @@ impl App {
             .unwrap_or_else(|| self.settings.save_dir(&self.downloads));
         let dest = mdm_engine::naming::guess(&dir, &name);
         let source = if cmd.referer.is_some() || cmd.cookies.is_some() {
-            crate::i18n::mark("from the browser")
+            "from the browser"
         } else {
-            crate::i18n::mark("from the command line")
+            "from the command line"
         };
         let size = cmd.size;
         let id = self.push_item(url, dest, String::new(), size, None, cmd, source);
@@ -3159,11 +3122,9 @@ impl App {
             Download::resume_or_start(state, request, opts, None, item.downloaded)
         };
         item.note(if item.downloaded > 0 || (resumes && !fresh) {
-            // i18n: event log entry, past tense: the download resumed (just now)
-            crate::i18n::t("Resumed")
+            "Resumed"
         } else {
-            // i18n: event log entry, past tense: the download started (just now)
-            crate::i18n::t("Started")
+            "Started"
         });
         item.live = Some(Live::new(model::Job::File(dl), item.downloaded));
         item.status = Status::Downloading;
@@ -3264,11 +3225,7 @@ impl App {
                     continue;
                 }
                 l.dl.cancel();
-                i.note(
-                    // i18n: event log entry: a video download stopped to start again at the new speed limit (its helper program takes a limit only as it starts)
-                    crate::i18n::t("Stopped: the speed limit changed; starting again with it")
-                        .to_owned(),
-                );
+                i.note("Stopped: the speed limit changed; starting again with it".to_owned());
             }
             if !self.limit_restarts.contains(&id) {
                 self.limit_restarts.push(id);
@@ -3829,12 +3786,14 @@ impl App {
             let waiting = self.hold.waiting();
             if waiting > 0 {
                 tip.push('\n');
-                // i18n: the tip of MDM's notification area (tray) icon: {n} windows of MDM (Download complete...) wait while a full-screen game, app or presentation is on, and show when the user is back
-                let line = crate::i18n::tn(
-                    waiting as u64,
-                    "{n} window waits until you're back",
-                    "{n} windows wait until you're back",
-                );
+                let line = {
+                    let n = waiting as u64;
+                    if n == 1 {
+                        format!("{n} window waits until you're back")
+                    } else {
+                        format!("{n} windows wait until you're back")
+                    }
+                };
                 tip.push_str(&line);
             }
             t.set_tooltip(&tip);
@@ -4139,10 +4098,9 @@ impl App {
         let Some(item) = self.item(id) else {
             return false;
         };
-        item.note(crate::i18n::fmt(
-            // i18n: event log: the browser's new download of the same file gave a download that waited for a new address (its link had expired) its address, and it goes on from there; {host} = the new address's server
-            crate::i18n::t("New address from the browser ({host}): going on from it"),
-            &[("host", &crate::i18n::ltr(url.host_str().unwrap_or("?")))],
+        item.note(format!(
+            "New address from the browser ({host}): going on from it",
+            host = (url.host_str().unwrap_or("?"))
         ));
         // The browser's request for the new address goes with it from now on, as a new
         // download's does (`push_item`).
@@ -4168,9 +4126,8 @@ impl App {
         let Some(item) = self.item(id) else { return };
         if torrent_shares_folder(item) {
             self.notice = Some((
-                crate::i18n::mark("Move/Rename"),
-                // i18n: shown when Move or Rename is refused: a torrent saved straight in Save to shares that folder with other files
-                crate::i18n::t("This torrent shares its destination folder").to_owned(),
+                "Move/Rename",
+                "This torrent shares its destination folder".to_owned(),
             ));
             return;
         }
@@ -4221,7 +4178,7 @@ impl App {
         let (tx, rx) = std::sync::mpsc::channel();
         let from = item.dest.clone();
         let to = target.clone();
-        item.note(crate::i18n::t("Moving the file..."));
+        item.note("Moving the file...");
         std::thread::spawn(move || {
             // The files that are still MDM's own, found before they move: a copy to another
             // drive gives each another volume and index, and only those are recorded again.
@@ -4300,17 +4257,13 @@ impl App {
         // there now is a drive away, not one still to be made.
         let had_data = item.downloaded > 0 || item.last_try.is_some();
         self.state_reads.forget(id);
-        let folder = crate::i18n::ltr(&dir.display().to_string());
+        let folder = &dir.display().to_string();
         let Some(item) = self.item(id) else { return };
         item.move_from = Some(old.clone());
         take_place(item, target.clone());
         // What was read of its state at start was at its old place.
         item.state_here = None;
-        item.note(crate::i18n::fmt(
-            // i18n: event log: an unfinished download's part file is being moved to another folder; {folder} is that folder
-            crate::i18n::t("Moving to {folder}"),
-            &[("folder", &folder)],
-        ));
+        item.note(format!("Moving to {folder}"));
         let written = match self.save_now() {
             Ok(w) => w,
             Err(e) => {
@@ -4321,11 +4274,8 @@ impl App {
                 }
                 self.dirty = true;
                 self.notice = Some((
-                    crate::i18n::mark("Move/Rename"),
-                    crate::i18n::fmt(
-                        crate::i18n::t("The file could not be moved: {error}"),
-                        &[("error", &e)],
-                    ),
+                    "Move/Rename",
+                    format!("The file could not be moved: {error}", error = e),
                 ));
                 return;
             }
@@ -4410,34 +4360,21 @@ impl App {
             if item.dest != m.at {
                 take_place(item, m.at.clone());
             }
-            let folder = crate::i18n::ltr(
-                &m.at
-                    .parent()
+            let folder =
+                m.at.parent()
                     .map(|d| d.display().to_string())
-                    .unwrap_or_default(),
-            );
+                    .unwrap_or_default();
             match (m.error, m.settled) {
                 (Some(e), _) => {
-                    item.note(crate::i18n::t("The file could not be moved"));
+                    item.note("The file could not be moved");
                     self.notice = Some((
-                        crate::i18n::mark("Move/Rename"),
-                        crate::i18n::fmt(
-                            crate::i18n::t("The file could not be moved: {error}"),
-                            &[("error", &e)],
-                        ),
+                        "Move/Rename",
+                        format!("The file could not be moved: {error}", error = e),
                     ));
                 }
-                (None, false) => item.note(crate::i18n::fmt(
-                    // i18n: event log: an unfinished download's part file was moved to another folder; it resumes there; {folder} is that folder
-                    crate::i18n::t("Moved to {folder}"),
-                    &[("folder", &folder)],
-                )),
-                (None, true) => item.note(crate::i18n::fmt(
-                    // i18n: event log, at start: MDM was closed while this download was being moved to another folder; {folder} is where its file is now
-                    crate::i18n::t(
-                        "A move was cut short when CDM closed: the download is in {folder}",
-                    ),
-                    &[("folder", &folder)],
+                (None, false) => item.note(format!("Moved to {folder}")),
+                (None, true) => item.note(format!(
+                    "A move was cut short when CDM closed: the download is in {folder}"
                 )),
             }
             self.dirty = true;
@@ -4465,14 +4402,11 @@ impl App {
                 }
                 Err(e) => {
                     if let Some(item) = self.item(id) {
-                        item.note(crate::i18n::t("The file could not be moved"));
+                        item.note("The file could not be moved");
                     }
                     self.notice = Some((
-                        crate::i18n::mark("Move/Rename"),
-                        crate::i18n::fmt(
-                            crate::i18n::t("The file could not be moved: {error}"),
-                            &[("error", &e)],
-                        ),
+                        "Move/Rename",
+                        format!("The file could not be moved: {error}", error = e),
                     ));
                 }
             }
@@ -4576,7 +4510,7 @@ impl App {
         if let Some(reason_key) = disabled {
             if let Some(item) = self.item(id) {
                 item.rename_on_complete = None;
-                item.note(crate::i18n::t(reason_key));
+                item.note(reason_key);
             }
             self.dirty = true;
             return;
@@ -4658,16 +4592,13 @@ impl App {
                 self.dirty = true;
             }
             Err(e) => {
-                let msg = crate::i18n::fmt(
-                    crate::i18n::t("The file could not be moved: {error}"),
-                    &[("error", &e)],
-                );
+                let msg = format!("The file could not be moved: {error}", error = e);
                 if let Some(item) = self.item(id) {
                     item.rename_on_complete = None;
                     item.note(msg.clone());
                 }
                 if notify_ui {
-                    self.notice = Some((crate::i18n::mark("Move/Rename"), msg));
+                    self.notice = Some(("Move/Rename", msg));
                 }
                 self.dirty = true;
             }
@@ -4675,11 +4606,7 @@ impl App {
         if let Some(why) = sharing_error
             && let Some(item) = self.item(id)
         {
-            item.note(crate::i18n::fmt(
-                // i18n: event log entry on a finished torrent when re-attaching it to keep sharing failed; {error} = why
-                crate::i18n::t("Sharing stopped: {error}"),
-                &[("error", &why)],
-            ));
+            item.note(format!("Sharing stopped: {error}", error = why));
             self.dirty = true;
         }
     }
@@ -4820,7 +4747,7 @@ impl App {
             add.size,
             None,
             add.context,
-            crate::i18n::mark("from a page (yt-dlp)"),
+            "from a page (yt-dlp)",
         );
         let goes = if add.start_now {
             VideoGoes::Start
@@ -4948,8 +4875,7 @@ impl App {
                 None,
                 None,
                 add.context.clone(),
-                // i18n: where a download came from, in its log: a playlist or channel, by yt-dlp
-                crate::i18n::mark("from a playlist (yt-dlp)"),
+                "from a playlist (yt-dlp)",
             );
             // push_item adds at the end: no search through the list for each one.
             if let Some(item) = self.items.last_mut() {
@@ -5041,10 +4967,7 @@ impl App {
         let Some(tool) = tool else {
             item.status = Status::Error;
             item.error = Some(
-                crate::i18n::t(
-                    "yt-dlp is not installed (Tasks → Download video from a page installs it)",
-                )
-                .into(),
+                "yt-dlp is not installed (Tasks → Download video from a page installs it)".into(),
             );
             self.dirty = true;
             return;
@@ -5080,9 +5003,10 @@ impl App {
         );
         match started {
             Ok(job) => {
-                item.note(crate::i18n::fmt(
-                    crate::i18n::t("Started with yt-dlp {version} ({format})"),
-                    &[("version", &tool.version), ("format", &spec.selector)],
+                item.note(format!(
+                    "Started with yt-dlp {version} ({format})",
+                    version = tool.version,
+                    format = spec.selector
                 ));
                 let url = item.url.clone();
                 item.live = Some(Live::new(model::Job::Video { job, url }, item.downloaded));
@@ -5140,13 +5064,10 @@ impl App {
             others.join(", ")
         );
         self.notice = Some((
-            crate::i18n::mark("Torrent settings"),
-            crate::i18n::fmt(
-                // i18n: after ticking "Open magnet links and .torrent files with Custom Download Manager", when Windows' Default apps keeps another app; {apps}: their names. "MAGNET" as Windows' Default apps lists it
-                crate::i18n::t(
-                    "Windows still opens magnet links or .torrent files with {apps}, chosen in Windows' Default apps, where only you can change it. Settings opens there now: pick Custom Download Manager for MAGNET and .torrent.",
-                ),
-                &[("apps", &crate::i18n::isolate(&others.join(", ")))],
+            "Torrent settings",
+            format!(
+                "Windows still opens magnet links or .torrent files with {apps}, chosen in Windows' Default apps, where only you can change it. Settings opens there now: pick Custom Download Manager for MAGNET and .torrent.",
+                apps = (&others.join(", "))
             ),
         ));
         crate::launch::open_page(&crate::win32::default_apps_page());
@@ -5246,11 +5167,8 @@ impl App {
         let ownership = crate::torrent_ownership::Ownership::new(meta);
         if self.torrent_host.busy(&meta.info_hash) {
             self.notice = Some((
-                crate::i18n::mark("Add torrent"),
-                crate::i18n::t(
-                    // i18n: said when a torrent is added again while an action on the same torrent is still running
-                    "This torrent is busy. Wait for its current operation to finish before adding it again.",
-                )
+                "Add torrent",
+                "This torrent is busy. Wait for its current operation to finish before adding it again."
                 .to_owned(),
             ));
             return None;
@@ -5265,13 +5183,10 @@ impl App {
             .first()
             {
                 self.notice = Some((
-                    crate::i18n::mark("Add torrent"),
-                    crate::i18n::fmt(
-                        crate::i18n::t(
-                            // i18n: said when a torrent would write a file another download in the list already uses; {file} is its path
-                            "Another download already claims {file}. Choose a different destination.",
-                        ),
-                        &[("file", &crate::i18n::isolate(&path.display().to_string()))],
+                    "Add torrent",
+                    format!(
+                        "Another download already claims {file}. Choose a different destination.",
+                        file = (&path.display().to_string())
                     ),
                 ));
                 return None;
@@ -5323,10 +5238,10 @@ impl App {
             crate::torrents::kept_files().change(&meta.info_hash, move || {
                 if let Err(e) = crate::torrents::save_torrent(&hash, &bytes) {
                     crate::dialogs::tell(
-                        crate::i18n::mark("Add torrent"),
-                        crate::i18n::fmt(
-                            crate::i18n::t("The torrent could not be saved: {error}"),
-                            &[("error", &e.to_string())],
+                        "Add torrent",
+                        format!(
+                            "The torrent could not be saved: {error}",
+                            error = e.to_string()
                         ),
                     );
                     wake.request_repaint();
@@ -5334,10 +5249,10 @@ impl App {
             });
         } else if let Err(e) = crate::torrents::save_torrent(&meta.info_hash, &kept) {
             self.notice = Some((
-                crate::i18n::mark("Add torrent"),
-                crate::i18n::fmt(
-                    crate::i18n::t("The torrent could not be saved: {error}"),
-                    &[("error", &e.to_string())],
+                "Add torrent",
+                format!(
+                    "The torrent could not be saved: {error}",
+                    error = e.to_string()
                 ),
             ));
             return None;
@@ -5377,9 +5292,9 @@ impl App {
             None,
             Default::default(),
             if add.from_magnet {
-                crate::i18n::mark("from a magnet link")
+                "from a magnet link"
             } else {
-                crate::i18n::mark("from a torrent file")
+                "from a torrent file"
             },
         );
         if let Some(item) = self.item(id) {
@@ -5466,11 +5381,9 @@ impl App {
         }
         let run = crate::torrents::Run::start(&host, &rt, item, known, limit, share, protected);
         item.note(if item.downloaded > 0 {
-            // i18n: event log entry, past tense: the download resumed (just now)
-            crate::i18n::t("Resumed")
+            "Resumed"
         } else {
-            // i18n: event log entry, past tense: the download started (just now)
-            crate::i18n::t("Started")
+            "Started"
         });
         item.live = Some(if already_complete {
             Live::seeding(model::Job::Torrent(run), item.downloaded)
@@ -5564,12 +5477,14 @@ impl App {
         }
         item.size = Some(size);
         let n = files.len() as u64;
-        // i18n: event log entry: the files ticked in a torrent's Files tab changed; {n} of them are ticked now
-        let note = crate::i18n::tn(
-            n,
-            "{n} file chosen to download",
-            "{n} files chosen to download",
-        );
+        let note = {
+            let n = n;
+            if n == 1 {
+                format!("{n} file chosen to download")
+            } else {
+                format!("{n} files chosen to download")
+            }
+        };
         item.note(note);
         self.dirty = true;
         self.torrent_act(
@@ -5596,20 +5511,19 @@ impl App {
             let note = match (&o.act, o.res) {
                 (_, Ok(Done::Rechecking)) => {
                     self.torrent_resync.insert(o.hash.clone(), true);
-                    // i18n: event log entry: a torrent's files are being read and checked again (Recheck)
-                    crate::i18n::t("Checking every piece again").to_owned()
+                    "Checking every piece again".to_owned()
                 }
-                (_, Ok(Done::Reannounced)) => {
-                    // i18n: event log entry: the torrent's trackers were asked for peers again (Reannounce)
-                    crate::i18n::t("Asked the trackers for peers again").to_owned()
-                }
+                (_, Ok(Done::Reannounced)) => "Asked the trackers for peers again".to_owned(),
                 (_, Ok(Done::TrackersAdded(0))) => {
-                    // i18n: event log entry: Add trackers changed nothing, the torrent had them all
-                    crate::i18n::t("No tracker added: it has them already").to_owned()
+                    "No tracker added: it has them already".to_owned()
                 }
                 (_, Ok(Done::TrackersAdded(n))) => {
-                    // i18n: event log entry: trackers were added to the torrent
-                    crate::i18n::tn(n as u64, "{n} tracker added", "{n} trackers added")
+                    let n = n as u64;
+                    if n == 1 {
+                        format!("{n} tracker added")
+                    } else {
+                        format!("{n} trackers added")
+                    }
                 }
                 (_, Ok(Done::PublicListAdded(added))) => match public_list_note(added) {
                     Some(note) => note,
@@ -5619,23 +5533,14 @@ impl App {
                     self.torrent_resync.insert(o.hash.clone(), false);
                     continue;
                 }
-                (act, Err(e)) => crate::i18n::fmt(
-                    match act {
-                        // i18n: event log entry: Recheck failed, with the reason
-                        Act::Recheck => crate::i18n::t("Recheck failed: {error}"),
-                        // i18n: event log entry: Reannounce failed, with the reason
-                        Act::Reannounce => crate::i18n::t("Reannounce failed: {error}"),
-                        // i18n: event log entry: Add trackers failed, with the reason
-                        Act::AddTrackers(_) | Act::AddPublicList(_) => {
-                            crate::i18n::t("The trackers could not be added: {error}")
-                        }
-                        // i18n: event log entry: the files chosen in the Files tab could not be applied, with the reason
-                        Act::Choose { .. } => {
-                            crate::i18n::t("The files could not be chosen: {error}")
-                        }
-                    },
-                    &[("error", &e)],
-                ),
+                (act, Err(e)) => match act {
+                    Act::Recheck => format!("Recheck failed: {e}"),
+                    Act::Reannounce => format!("Reannounce failed: {e}"),
+                    Act::AddTrackers(_) | Act::AddPublicList(_) => {
+                        format!("The trackers could not be added: {e}")
+                    }
+                    Act::Choose { .. } => format!("The files could not be chosen: {e}"),
+                },
             };
             item.note(note);
             self.dirty = true;
@@ -6111,28 +6016,21 @@ impl App {
                     tracing::info!("drag out: download {id} moved with its file");
                     take_place(item, to.clone());
                     let folder = to.parent().unwrap_or(to).display().to_string();
-                    let note = match dragged_from {
+                    item.note(match dragged_from {
                         DraggedFrom::Complete => {
-                            crate::i18n::t("Dragged out of Download complete and moved to {folder}")
+                            format!("Dragged out of Download complete and moved to {folder}")
                         }
-                        DraggedFrom::List => crate::i18n::t(
-                            // i18n: a download's note: its file was dragged out of the download list and moved to that folder
-                            "Dragged out of the list and moved to {folder}",
-                        ),
-                    };
-                    item.note(crate::i18n::fmt(note, &[("folder", &folder)]));
+                        DraggedFrom::List => {
+                            format!("Dragged out of the list and moved to {folder}")
+                        }
+                    });
                 }
                 dialogs::DraggedOut::MovedAway => {
                     tracing::info!("drag out: download {id}'s file moved where MDM can't follow");
                     item.moved_away = true;
                     item.note(match dragged_from {
-                        DraggedFrom::Complete => crate::i18n::t(
-                            "Dragged out of Download complete and moved to a place CDM couldn't learn",
-                        ),
-                        DraggedFrom::List => crate::i18n::t(
-                            // i18n: a download's note: its file was dragged out of the download list and moved somewhere MDM can't tell (a program took it, the Recycle Bin)
-                            "Dragged out of the list and moved to a place CDM couldn't learn",
-                        ),
+                        DraggedFrom::Complete => "Dragged out of Download complete and moved to a place CDM couldn't learn",
+                        DraggedFrom::List => "Dragged out of the list and moved to a place CDM couldn't learn",
                     });
                 }
             }
@@ -6261,8 +6159,7 @@ impl App {
                         .filter(|i| i.live.is_none() && i.status != Status::Complete)
                     {
                         if !item.waits_for_address {
-                            // i18n: event log: after Refresh download address, the download waits for the browser's next download of the same file, whose address it takes
-                            item.note(crate::i18n::t("Waiting for a new address from the browser"));
+                            item.note("Waiting for a new address from the browser");
                         }
                         item.waits_for_address = true;
                         self.dirty = true;
@@ -6348,8 +6245,8 @@ impl App {
                 }
             }
             Cmd::OpenTorrentFile => {
-                let kind = crate::i18n::t("Torrent files").to_owned();
-                let title = crate::i18n::t("Open torrent file").to_owned();
+                let kind = "Torrent files".to_owned();
+                let title = "Open torrent file".to_owned();
                 winui::start_pick(ctx, "app-torrent-file", move || {
                     crate::winui::file_dialog(&title)
                         .add_filter(kind, &["torrent"])
@@ -6371,14 +6268,11 @@ impl App {
                     && self.can_redownload(id)
                     && let Some(item) = self.items.iter().find(|i| i.id == id)
                 {
-                    let text = crate::i18n::fmt(
-                        crate::i18n::t(
-                            "Download \"{name}\" again from the start? A finished file is replaced when the new download completes.",
-                        ),
-                        &[("name", &item.file_name)],
+                    let text = format!(
+                        "Download \"{name}\" again from the start? A finished file is replaced when the new download completes.",
+                        name = item.file_name
                     );
-                    // i18n: window title, verb: download the file again from the start
-                    let title = crate::i18n::mark("Redownload");
+                    let title = "Redownload";
                     self.confirm_redownload = Some((id, dialogs::Confirm::new(title, text)));
                 }
             }
@@ -6593,12 +6487,10 @@ impl App {
             "download {id}: {} {used} may be out of date for it: looking for a newer one",
             tool.name()
         );
-        item.note(crate::i18n::fmt(
-            // i18n: a video's log: it failed in a way that usually means yt-dlp is out of date with the site; {name} = yt-dlp, {version} = the version used
-            crate::i18n::t(
-                "{name} {version} may be out of date for this site: looking for a newer version",
-            ),
-            &[("name", tool.name()), ("version", &used)],
+        item.note(format!(
+            "{name} {version} may be out of date for this site: looking for a newer version",
+            name = tool.name(),
+            version = used
         ));
         let error = item.error.take();
         item.status = Status::Downloading;
@@ -6633,10 +6525,9 @@ impl App {
             }
             match res {
                 Ok(Some(newer)) => {
-                    item.note(crate::i18n::fmt(
-                        // i18n: a video's log: a newer yt-dlp is in, and the download starts again with it; {name} = yt-dlp, {version} = the new version
-                        crate::i18n::t("{name} {version} is in: trying again with it"),
-                        &[("name", name), ("version", &newer.version)],
+                    item.note(format!(
+                        "{name} {version} is in: trying again with it",
+                        version = newer.version
                     ));
                     tracing::info!("download {id}: trying again with {name} {}", newer.version);
                     self.heal_retry.insert(id);
@@ -6644,16 +6535,10 @@ impl App {
                 }
                 other => {
                     item.note(match other {
-                        Err(why) => crate::i18n::fmt(
-                            // i18n: a video's log: MDM couldn't look for a newer yt-dlp; {name} = its name, {error} = why
-                            crate::i18n::t("Couldn't look for a newer {name}: {error}"),
-                            &[("name", name), ("error", &why)],
-                        ),
-                        _ => crate::i18n::fmt(
-                            // i18n: a video's log: MDM looked for a newer yt-dlp and the one it has is the newest; {name} = its name
-                            crate::i18n::t("No newer {name} than this one"),
-                            &[("name", name)],
-                        ),
+                        Err(why) => {
+                            format!("Couldn't look for a newer {name}: {error}", error = why)
+                        }
+                        _ => format!("No newer {name} than this one"),
                     });
                     item.status = Status::Error;
                     item.error = h.error;
@@ -6697,12 +6582,10 @@ impl App {
                 Err(e) => {
                     if self.save_failed.as_ref() != Some(&e) {
                         self.notice = Some((
-                            crate::i18n::mark("Custom Download Manager"),
-                            crate::i18n::fmt(
-                                crate::i18n::t(
-                                    "The download list could not be saved: {error}. Changes are kept while CDM runs.",
-                                ),
-                                &[("error", &e)],
+                            "Custom Download Manager",
+                            format!(
+                                "The download list could not be saved: {error}. Changes are kept while CDM runs.",
+                                error = e
                             ),
                         ));
                     }
@@ -6798,7 +6681,7 @@ impl App {
             .filter(|(_, q)| !queue_of(q) && !all_done)
             .map(|(q, queue)| {
                 I(
-                    crate::chrome::label(&crate::i18n::t(&queue.name).replace('&', "&&")),
+                    crate::chrome::label(&&queue.name.replace('&', "&&")),
                     Cmd::AddToQueue(q),
                     true,
                     false,
@@ -6810,7 +6693,6 @@ impl App {
         let redo = it.is_some_and(|i| self.can_redownload(i.id));
         let torrent = it.and_then(|i| i.torrent.as_ref().map(|t| (i, t)));
         let mut entries = vec![
-            // i18n: verb: opens the downloaded file
             I("Open", Cmd::Open, done, false),
             I("Open with...", Cmd::OpenWith, done, false),
             // A torrent's folder is there while it downloads (#354).
@@ -6823,7 +6705,6 @@ impl App {
             Sep,
             I("Move/Rename (Ctrl-M)", Cmd::MoveRename, movable, false),
             Sep,
-            // i18n: verb: download the file again from the start
             I("Redownload", Cmd::Redownload, redo, false),
             Sep,
             I("Resume Download", Cmd::Resume, any_resumable, false),
@@ -6836,16 +6717,14 @@ impl App {
                 false,
             ),
             Sep,
-            // i18n: verb: removes the download from the list
             I("Remove", Cmd::Remove, any_idle, false),
-            // i18n: verb: removes the download from the list and its file from the disk
             I("Remove with files", Cmd::RemoveWithFiles, any_idle, false),
             Sep,
             Sub(
                 if in_queue {
-                    crate::i18n::mark("Move to queue")
+                    "Move to queue"
                 } else {
-                    crate::i18n::mark("Add to queue")
+                    "Add to queue"
                 },
                 any,
                 targets,
@@ -6874,32 +6753,26 @@ impl App {
             entries.insert(
                 at,
                 Sub(
-                    // i18n: right-click menu: the submenu of a torrent's own commands
                     "Torrent",
                     true,
                     vec![
-                        // i18n: right-click → Torrent submenu: open the selected torrent's file list
                         I("Files...", Cmd::TorrentFiles, true, false),
                         Sep,
-                        // i18n: right-click → Torrent: read every piece of the torrent's files again and check it
                         I(
                             "Recheck files",
                             Cmd::TorrentRecheck,
                             !busy && i.status != Status::Queued,
                             false,
                         ),
-                        // i18n: right-click → Torrent: ask the torrent's trackers for peers again now
                         I("Reannounce", Cmd::TorrentReannounce, !busy && going, false),
                         I("Add trackers...", Cmd::TorrentAddTrackers, !busy, false),
                         Sep,
-                        // i18n: right-click → Torrent, a choice with a check mark: download the torrent's files from their start, to watch a video while it downloads
                         I(
                             "Download in order",
                             Cmd::TorrentInOrder,
                             true,
                             spec.in_order,
                         ),
-                        // i18n: right-click → Torrent, a choice with a check mark (with Download in order): each file's first and last pieces first, which a video player needs to start
                         I(
                             "First and last pieces first",
                             Cmd::TorrentEndsFirst,
@@ -7311,12 +7184,10 @@ impl App {
             } else {
                 // A file MDM can't download (a picture, a program).
                 self.notice = Some((
-                    crate::i18n::mark("Custom Download Manager"),
-                    crate::i18n::fmt(
-                        crate::i18n::t(
-                            "Nothing to download in {item}: drop links or a .torrent file.",
-                        ),
-                        &[("item", &crate::i18n::isolate(&s))],
+                    "Custom Download Manager",
+                    format!(
+                        "Nothing to download in {item}: drop links or a .torrent file.",
+                        item = &&s
                     ),
                 ));
             }
@@ -7385,7 +7256,7 @@ impl App {
         item.error = None;
         // So is what its server's checksum said of it (#2064).
         item.checksum_warning = None;
-        item.note(crate::i18n::t("Downloading again from the start"));
+        item.note("Downloading again from the start");
         self.dirty = true;
         self.deleter.delete(vec![doomed]);
         self.start(id, true);
@@ -7409,10 +7280,7 @@ impl App {
             texts.push(text);
         }
         if !texts.is_empty() {
-            self.notice = Some((
-                crate::i18n::mark("Custom Download Manager"),
-                texts.join("\n\n"),
-            ));
+            self.notice = Some(("Custom Download Manager", texts.join("\n\n")));
         }
     }
 
@@ -7428,7 +7296,7 @@ impl App {
             self.notice = Some(cant_move_notice(why));
             return;
         }
-        let title = crate::i18n::t("Move/Rename").to_owned();
+        let title = "Move/Rename".to_owned();
         let from = item
             .dest
             .parent()
@@ -7455,8 +7323,7 @@ impl App {
             return;
         };
         let dir = dir.unwrap_or_else(|| self.settings.save_dir(&self.downloads));
-        // i18n: title of the system Save As box opened from a browser download's corner card
-        let title = crate::i18n::t("Save As").to_owned();
+        let title = "Save As".to_owned();
         self.offer_save_for = Some(serial);
         winui::start_pick(&self.ui_ctx, "app-offer-save-as", move || {
             // Off-screen test runs have no Save As box to answer: that folder, the same name.
@@ -7483,7 +7350,7 @@ impl App {
             }
             return;
         };
-        let title = crate::i18n::t("Move/Rename").to_owned();
+        let title = "Move/Rename".to_owned();
         let from = first
             .dest
             .parent()
@@ -8521,15 +8388,13 @@ fn ended(state: &mdm_engine::download::State) -> bool {
 /// The event log's line when a seeding limit stops a torrent's sharing.
 fn sharing_stopped_note(why: crate::torrents::Reached) -> String {
     match why {
-        crate::torrents::Reached::Ratio(r) => crate::i18n::fmt(
-            // i18n: event log entry, past tense: a finished torrent stopped being shared to others because its share ratio (sent ÷ received) reached the limit set in Torrent settings; {ratio} = e.g. 2.00
-            crate::i18n::t("Sharing stopped: the share ratio reached {ratio}"),
-            &[("ratio", &crate::i18n::decimal(r, 2))],
+        crate::torrents::Reached::Ratio(r) => format!(
+            "Sharing stopped: the share ratio reached {ratio}",
+            ratio = format!("{:.*}", 2, r)
         ),
-        crate::torrents::Reached::Time(s) => crate::i18n::fmt(
-            // i18n: event log entry, past tense: a finished torrent stopped being shared to others after the time set in Torrent settings; {time} = e.g. 1 hour(s) 15 min
-            crate::i18n::t("Sharing stopped after sharing for {time}"),
-            &[("time", &model::time(s as f64))],
+        crate::torrents::Reached::Time(s) => format!(
+            "Sharing stopped after sharing for {time}",
+            time = model::time(s as f64)
         ),
     }
 }
@@ -9882,7 +9747,6 @@ mod deferred_rename_guard_tests {
                 &Settings::default(),
                 &[],
             ),
-            // i18n: shown when Move or Rename is refused: a torrent saved straight in Save to shares that folder with other files
             Some("This torrent shares its destination folder")
         );
         let mut owner = item.place_copy();

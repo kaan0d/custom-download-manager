@@ -7,7 +7,6 @@ use egui::{
 use mdm_engine::Snapshot;
 use mdm_engine::download::ConnStatus;
 
-use crate::i18n::{mark, t};
 use crate::ink::{self, Look, Tick};
 use crate::model::{self, Item, Status, size3};
 // Laid out in pixels: `text` starts at a pen x.
@@ -64,10 +63,10 @@ type Framed = ([f32; 2], u32, Option<String>);
 /// take a share of, only the name. The name keeps its own direction (an Arabic one doesn't pull
 /// the percentage after it).
 fn window_title(frac: Option<f64>, name: &str) -> String {
-    let name = crate::i18n::isolate(name);
+    let name = name;
     match frac {
         Some(f) => format!("{}% {name}", (f * 100.0).floor() as u32),
-        None => name,
+        None => name.to_owned(),
     }
 }
 
@@ -529,7 +528,7 @@ impl Progress {
         let mut builder = crate::quiet(crate::window_builder())
             .with_visible(false)
             // The taskbar shows it: without isolates (#919).
-            .with_title(crate::i18n::os_text(&native_title))
+            .with_title(&native_title)
             .with_inner_size(shown)
             // IDM's progress window has 2 px borders and a fixed size. On Windows the sizing
             // frame is asked for and win32::progress_frame trims its borders, disables resizing
@@ -618,7 +617,7 @@ impl Progress {
             let hide = buttons
                 .iter()
                 .any(|(b, _)| *b == CaptionButton::ToTray)
-                .then(|| crate::i18n::t("Hide to the notification area").to_owned());
+                .then(|| "Hide to the notification area".to_owned());
             let want: Framed = (shown, (scale * 1000.0).round() as u32, hide);
             if self.needs_frame(ctx, key, &want)
                 && let Some(h) = hwnd.map_or_else(
@@ -630,10 +629,7 @@ impl Progress {
                     d.insert_temp(key.with("framed"), want);
                 });
                 self.taskbar.set_window(h);
-                ctx.send_viewport_cmd_to(
-                    vid,
-                    egui::ViewportCommand::Title(crate::i18n::os_text(&title_now)),
-                );
+                ctx.send_viewport_cmd_to(vid, egui::ViewportCommand::Title(title_now.clone()));
             }
         }
         let closing = matches!(action, Action::Close | Action::Cancel | Action::Hide);
@@ -746,7 +742,7 @@ impl Progress {
         winui::expose(&resp, egui::Role::Label, &item.file_name, true, None);
         let pct = finishing
             .or(frac)
-            .map_or_else(String::new, |f| crate::i18n::percent(f, 0));
+            .map_or_else(String::new, |f| format!("{:.*}%", 0, 100.0 * f));
         let p = ui.painter().clone();
         let pct_g = p.layout_no_wrap(pct, ink::num(15.0), ink::amber());
         let room = w - pct_g.size().x - 12.0;
@@ -766,7 +762,7 @@ impl Progress {
         );
 
         // Its address (a video's stream, not its page, #795).
-        let address = crate::i18n::ltr(item.file_address().as_str());
+        let address = item.file_address().as_str();
         let (row, resp) = ui.allocate_exact_size(vec2(w, 16.0), egui::Sense::hover());
         let g = ink::elide(&p, &address, ink::num(11.5), ink::mute(), w);
         let cut = g.size().x >= w - 1.0;
@@ -778,12 +774,12 @@ impl Progress {
         winui::expose(
             &resp,
             egui::Role::Label,
-            &spoken_name(t("Address"), &address),
+            &spoken_name("Address", &address),
             true,
             None,
         );
         if cut {
-            resp.on_hover_text(&address);
+            resp.on_hover_text(address.to_string());
         }
         ui.add_space(6.0);
 
@@ -831,7 +827,7 @@ impl Progress {
             .or_else(|| item.server.clone());
         let mut tip = String::new();
         if let Some(why) = item.video_helper() {
-            figures.push((mark("Server"), helper_line(&why)));
+            figures.push(("Server", helper_line(&why)));
         } else if item.torrent.is_none() && (item.video.is_none() || seen.is_some()) {
             let (line, hover) = crate::whereis::summary(seen.as_ref());
             if seen.is_some() && line == "..." {
@@ -839,7 +835,7 @@ impl Progress {
                     .request_repaint_after(std::time::Duration::from_millis(100));
             }
             tip = hover;
-            figures.push((mark("Server"), line));
+            figures.push(("Server", line));
         }
         let col = w / 2.0;
         let cell = |k: usize| {
@@ -855,7 +851,7 @@ impl Progress {
                 break;
             }
             let rc = cell(k);
-            let label = t(label);
+            let label = *label;
             let lg = p.layout_no_wrap(label.to_owned(), ink::sans(12.0), ink::mute());
             let at = (lg.size().x + 10.0)
                 .max(if explained { 0.0 } else { 100.0 })
@@ -891,12 +887,12 @@ impl Progress {
             );
             if cut {
                 resp.on_hover_text(value);
-            } else if label == t("Server") && !tip.is_empty() {
+            } else if label == "Server" && !tip.is_empty() {
                 resp.on_hover_text(&tip);
             }
         }
         if explained {
-            let reason = crate::i18n::sentence_start(item.error.as_deref().unwrap_or_default());
+            let reason = sentence_start(item.error.as_deref().unwrap_or_default());
             let g = p.layout(reason, ink::sans(12.0), ink::ink(), w);
             p.galley(area.min + vec2(0.0, FIGURE_H + 4.0), g, ink::ink());
         }
@@ -905,12 +901,9 @@ impl Progress {
     /// The deferred Rename (`Item::rename_on_complete`): a name for the file once it is whole,
     /// saved by Confirm, Enter or a moment without typing.
     fn rename_row(&mut self, ui: &mut Ui, item: &Item) {
-        // i18n: noun: label before the deferred new file or folder name in the progress window
-        let label = t("Rename");
-        // i18n: verb: button that saves the deferred rename in the progress window
-        let confirm = t("Confirm");
-        // i18n: status shown beside the Rename box once the new name is saved
-        let saved_text = t("Saved");
+        let label = "Rename";
+        let confirm = "Confirm";
+        let saved_text = "Saved";
         let disabled_reason = (item.status != Status::Complete)
             .then_some(self.rename_disabled_reason)
             .flatten();
@@ -988,8 +981,8 @@ impl Progress {
         }
         if let Some(reason) = error_reason.or(disabled_reason) {
             edit.clone()
-                .on_hover_text(t(reason))
-                .on_disabled_hover_text(t(reason));
+                .on_hover_text(reason)
+                .on_disabled_hover_text(reason);
         }
         let enter = edit.has_focus() && winui::take_key(ui, egui::Key::Enter);
         let assistive = winui::value_set_by_assistive(&edit);
@@ -1022,26 +1015,25 @@ impl Progress {
             egui::Layout::left_to_right(egui::Align::Center),
             |ui| {
                 ui.add_enabled_ui(kind != ButtonKind::Disabled, |ui| {
-                    if ink::button_sized(ui, t(label), Look::Accent, 84.0, 28.0).clicked() {
+                    if ink::button_sized(ui, label, Look::Accent, 84.0, 28.0).clicked() {
                         action = pause_action(running, live, endless);
                     }
                 });
-                if ink::button_sized(ui, t("Cancel"), Look::Plain, 72.0, 28.0).clicked() {
+                if ink::button_sized(ui, "Cancel", Look::Plain, 72.0, 28.0).clicked() {
                     action = Action::Cancel;
                 }
-                // i18n: button in a download's progress window when the site sent a web page (a waiting page, a captcha) instead of the file: opens the download's link in the web browser
                 if web_page
-                    && ink::button_sized(ui, t("Open in browser"), Look::Plain, 0.0, 28.0).clicked()
+                    && ink::button_sized(ui, "Open in browser", Look::Plain, 0.0, 28.0).clicked()
                 {
                     crate::launch::open_page(item.url.as_str());
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let label = if self.details {
-                        mark("<< Hide details")
+                        "<< Hide details"
                     } else {
-                        mark("Show details >>")
+                        "Show details >>"
                     };
-                    if ink::button_sized(ui, t(label), Look::Plain, 0.0, 28.0).clicked() {
+                    if ink::button_sized(ui, label, Look::Plain, 0.0, 28.0).clicked() {
                         self.details = !self.details;
                     }
                 });
@@ -1118,43 +1110,29 @@ impl Progress {
                                     .any(|c| matches!(c.status, ConnStatus::Connecting)))
                     });
                 if completing {
-                    // i18n: a download's status: every byte is in, the file is being written out and given its name
-                    crate::i18n::t("Finishing...")
+                    "Finishing..."
                 } else if receiving {
-                    crate::i18n::t("Receiving data...")
+                    "Receiving data..."
                 } else {
-                    crate::i18n::t("Connecting...")
+                    "Connecting..."
                 }
                 .to_owned()
             }
-            // i18n: a download's status (state it is in, not a command): finished
-            Status::Complete => crate::i18n::t("Complete").to_owned(),
-            // i18n: a download's status (state it is in, not a command): stopped for now
-            Status::Stopped => crate::i18n::t("Paused").to_owned(),
-            // i18n: a download's status (state it is in, not a command): waiting in a queue
-            Status::Queued => crate::i18n::t("Waiting").to_owned(),
+            Status::Complete => "Complete".to_owned(),
+            Status::Stopped => "Paused".to_owned(),
+            Status::Queued => "Waiting".to_owned(),
             // The site's page instead of the file (#701): why, and what to do, under it.
-            Status::Error if explained => crate::i18n::t("Error").to_owned(),
-            Status::Error => crate::i18n::fmt(
-                // i18n: a download's status: it failed, with the reason
-                crate::i18n::t("Error: {error}"),
-                &[(
-                    "error",
-                    // i18n: the reason a download failed is not known
-                    item.error.as_deref().unwrap_or(crate::i18n::t("unknown")),
-                )],
+            Status::Error if explained => "Error".to_owned(),
+            Status::Error => format!(
+                "Error: {error}",
+                error = item.error.as_deref().unwrap_or("unknown"),
             ),
         };
         let rows = vec![
-            // i18n: noun: label before the download's state
-            (crate::i18n::mark("Status"), status),
+            ("Status", status),
+            ("File size", item.size.map_or(String::new(), size3)),
             (
-                crate::i18n::mark("File size"),
-                item.size.map_or(String::new(), size3),
-            ),
-            (
-                // i18n: label before the amount received so far
-                crate::i18n::mark("Downloaded"),
+                "Downloaded",
                 match frac {
                     // No size: only how much has come, no 0 % that never moves.
                     None => size3(item.downloaded),
@@ -1164,7 +1142,7 @@ impl Progress {
                 },
             ),
             (
-                crate::i18n::mark("Transfer rate"),
+                "Transfer rate",
                 // Every byte in (#736): nothing comes in while the file is checked or joined.
                 if item.status == Status::Downloading && !item.past_last_byte() {
                     // The limit holding it back beside the speed (#1191).
@@ -1177,13 +1155,12 @@ impl Progress {
                     String::new()
                 },
             ),
-            (crate::i18n::mark("Time left"), item.time_left()),
+            ("Time left", item.time_left()),
             (
-                // i18n: label: whether the server lets a stopped download continue (Yes / No)
-                crate::i18n::mark("Resume capability"),
+                "Resume capability",
                 match item.resumable {
-                    Some(true) => crate::i18n::t("Yes"),
-                    Some(false) => crate::i18n::t("No"),
+                    Some(true) => "Yes",
+                    Some(false) => "No",
                     None => "",
                 }
                 .to_owned(),
@@ -1196,18 +1173,11 @@ impl Progress {
 fn rename_error_message(err: crate::deferred_rename::RenameError) -> &'static str {
     use crate::deferred_rename::RenameError;
     match err {
-        // i18n: reason shown on the Rename box when the entered name ends with a period
-        RenameError::TrailingDot => crate::i18n::mark("A file name cannot end with a dot"),
-        // i18n: reason shown on the Rename box when the entered name exceeds the length limit
-        RenameError::TooLong => crate::i18n::mark("The name is too long"),
-        // i18n: reason shown on the Rename box when the entered name is too long for the download's folder (the system's limit, counting the temporary files saved beside the file while it downloads)
-        RenameError::TooLongForFolder => crate::i18n::mark("The name is too long for this folder"),
-        // i18n: reason shown on the Rename box when the entered name has a forbidden character
-        RenameError::InvalidChar => {
-            crate::i18n::mark("This character is not allowed in a file name")
-        }
-        // i18n: reason shown on the Rename box when the entered name is a reserved device name on Windows (CON, NUL, COM1…)
-        RenameError::ReservedDevice => crate::i18n::mark("This name is reserved by Windows"),
+        RenameError::TrailingDot => "A file name cannot end with a dot",
+        RenameError::TooLong => "The name is too long",
+        RenameError::TooLongForFolder => "The name is too long for this folder",
+        RenameError::InvalidChar => "This character is not allowed in a file name",
+        RenameError::ReservedDevice => "This name is reserved by Windows",
     }
 }
 
@@ -1226,18 +1196,13 @@ impl Progress {
                 .and_then(|(t, spec)| crate::torrents::details_of(&t, &spec.hash)),
         };
         let tabs = [
-            // i18n: tab title: the torrent's files
-            (TTab::Files, crate::i18n::mark("Files")),
-            // i18n: tab title: the other computers sharing the torrent
-            (TTab::Peers, crate::i18n::mark("Peers")),
-            // i18n: tab title: the servers that list the peers
-            (TTab::Trackers, crate::i18n::mark("Trackers")),
-            // i18n: tab title: the parts the torrent is made of
-            (TTab::Pieces, crate::i18n::mark("Pieces")),
-            // i18n: tab title: general information
-            (TTab::General, crate::i18n::mark("General")),
+            (TTab::Files, "Files"),
+            (TTab::Peers, "Peers"),
+            (TTab::Trackers, "Trackers"),
+            (TTab::Pieces, "Pieces"),
+            (TTab::General, "General"),
         ];
-        let labels: Vec<&str> = tabs.iter().map(|t| crate::i18n::t(t.1)).collect();
+        let labels: Vec<&str> = tabs.iter().map(|t| t.1).collect();
         let current = tabs.iter().position(|t| t.0 == self.ttab).unwrap_or(0);
         if let Some(i) = winui::tabs(ui, &labels, current) {
             self.ttab = tabs[i].0;
@@ -1255,7 +1220,7 @@ impl Progress {
             ui.painter().text(
                 rc.center(),
                 Align2::CENTER_CENTER,
-                crate::i18n::t("Shown while the torrent is downloading."),
+                "Shown while the torrent is downloading.",
                 ink::sans(12.5),
                 ink::mute(),
             );
@@ -1268,12 +1233,11 @@ impl Progress {
                     .iter()
                     .map(|(_, f, on, done)| {
                         let pct = if !on {
-                            // i18n: a torrent file the user chose not to download
-                            crate::i18n::t("Skipped").to_owned()
+                            "Skipped".to_owned()
                         } else if f.size == 0 {
-                            crate::i18n::percent(1.0, 0)
+                            format!("{:.*}%", 0, 100.0 * 1.0)
                         } else {
-                            crate::i18n::percent(*done as f64 / f.size as f64, 1)
+                            format!("{:.*}%", 1, 100.0 * (*done as f64 / f.size as f64))
                         };
                         vec![f.path.display().to_string(), model::size(f.size), pct]
                     })
@@ -1312,14 +1276,10 @@ impl Progress {
                     ui,
                     "t-peers",
                     &[
-                        // i18n: column title: the web address (URL)
-                        (crate::i18n::mark("Address"), 0.0),
-                        // i18n: column title: the peer's torrent program
-                        (crate::i18n::mark("Client"), 130.0),
-                        // i18n: column title: how much came from the peer
-                        (crate::i18n::mark("Received"), 84.0),
-                        // i18n: column title: how much went to the peer
-                        (crate::i18n::mark("Sent"), 84.0),
+                        ("Address", 0.0),
+                        ("Client", 130.0),
+                        ("Received", 84.0),
+                        ("Sent", 84.0),
                     ],
                     &rows,
                     None,
@@ -1328,26 +1288,20 @@ impl Progress {
             }
             TTab::Trackers => {
                 let rows: Vec<Vec<String>> = if d.trackers.is_empty() {
-                    vec![vec![
-                        crate::i18n::t("None: peers come from the DHT and other peers").into(),
-                    ]]
+                    vec![vec!["None: peers come from the DHT and other peers".into()]]
                 } else {
                     d.trackers.iter().map(|t| vec![t.clone()]).collect()
                 };
-                // i18n: column title: a server that lists the peers
-                let head = [(crate::i18n::mark("Tracker"), 0.0)];
+                let head = [("Tracker", 0.0)];
                 table(ui, "t-trackers", &head, &rows, None, TORRENT_ROWS);
             }
             TTab::Pieces => {
                 let have = pieces.iter().filter(|b| **b).count();
-                let head = crate::i18n::fmt(
-                    // i18n: {have} and {total} = numbers of pieces; {size} = one piece's size
-                    t("{have} of {total} pieces ({size} each)"),
-                    &[
-                        ("have", &crate::i18n::integer(have as u64)),
-                        ("total", &crate::i18n::integer(pieces.len() as u64)),
-                        ("size", &model::size(u64::from(d.piece_length))),
-                    ],
+                let head = format!(
+                    "{have} of {total} pieces ({size} each)",
+                    have = (have as u64),
+                    total = (pieces.len() as u64),
+                    size = model::size(u64::from(d.piece_length))
                 );
                 ink::line(ui, 20.0, |ui| {
                     ink::trailing(ui, piece_legend, |ui, _| {
@@ -1375,54 +1329,35 @@ impl Progress {
                     .torrent
                     .as_ref()
                     .map_or(String::new(), |t| t.folder.display().to_string());
-                let t = |s: &str| crate::i18n::t(s).to_owned();
+                let t = |s: &str| s.to_owned();
                 let rows = vec![
-                    // i18n: the torrent's identifier
                     vec![t("Info hash"), hash],
                     vec![
                         t("Pieces"),
-                        crate::i18n::fmt(
-                            // i18n: {have} and {total} = numbers of pieces; {size} = one piece's size
-                            crate::i18n::t("{have} of {total} ({size} each)"),
-                            &[
-                                ("have", &crate::i18n::integer(have as u64)),
-                                ("total", &crate::i18n::integer(pieces.len() as u64)),
-                                ("size", &model::size(u64::from(d.piece_length))),
-                            ],
+                        format!(
+                            "{have} of {total} ({size} each)",
+                            have = (have as u64),
+                            total = (pieces.len() as u64),
+                            size = model::size(u64::from(d.piece_length))
                         ),
                     ],
                     vec![
                         t("Peers"),
                         st.map_or(String::new(), |s| {
-                            crate::i18n::fmt(
-                                // i18n: {live} = peers connected now; {known} = peers heard of
-                                crate::i18n::t("{live} connected, {known} known"),
-                                &[
-                                    ("live", &crate::i18n::integer(s.peers_live as u64)),
-                                    ("known", &crate::i18n::integer(s.peers_seen as u64)),
-                                ],
+                            format!(
+                                "{live} connected, {known} known",
+                                live = (s.peers_live as u64),
+                                known = (s.peers_seen as u64)
                             )
                         }),
                     ],
-                    vec![
-                        // i18n: how much was sent to other peers
-                        t("Sent"),
-                        model::size(sent),
-                    ],
-                    // i18n: sent divided by received
+                    vec![t("Sent"), model::size(sent)],
                     vec![t("Share ratio"), ratio],
-                    vec![
-                        // i18n: a torrent's General tab: how long it has been shared once finished, in all
-                        t("Shared for"),
-                        model::time(shared as f64),
-                    ],
-                    // i18n: label before the folder the torrent is saved in
+                    vec![t("Shared for"), model::time(shared as f64)],
                     vec![t("Saved in"), folder],
                     vec![
-                        // i18n: noun: sharing the torrent with others after it is downloaded
                         t("Sharing"),
                         if self.keep_sharing {
-                            // i18n: a torrent's sharing, when Torrent settings keep it on
                             t("Goes on after the download finishes")
                         } else {
                             t("Stops when the download finishes")
@@ -1432,10 +1367,7 @@ impl Progress {
                 table(
                     ui,
                     "t-general",
-                    &[
-                        (crate::i18n::mark("Property"), 100.0),
-                        (crate::i18n::mark("Value"), 0.0),
-                    ],
+                    &[("Property", 100.0), ("Value", 0.0)],
                     &rows,
                     None,
                     TORRENT_ROWS,
@@ -1513,15 +1445,8 @@ fn piece_colors() -> (Color32, Color32, Color32) {
 /// The Pieces tab's key, at the line's right: have / some / missing.
 fn piece_legend(ui: &mut Ui) {
     let (done, partial, missing) = piece_colors();
-    for (c, label) in [
-        // i18n: legend: pieces downloaded
-        (done, crate::i18n::mark("Have")),
-        // i18n: legend: pieces partly downloaded
-        (partial, crate::i18n::mark("Some")),
-        // i18n: legend: pieces not downloaded yet
-        (missing, crate::i18n::mark("Missing")),
-    ] {
-        ink::text_line(ui, crate::i18n::t(label), ink::sans(11.5), ink::mute());
+    for (c, label) in [(done, "Have"), (partial, "Some"), (missing, "Missing")] {
+        ink::text_line(ui, label, ink::sans(11.5), ink::mute());
         let (rc, _) = ui.allocate_exact_size(vec2(8.0, 8.0), egui::Sense::hover());
         ui.painter().rect_filled(rc, CornerRadius::same(2), c);
         ui.add_space(6.0);
@@ -1588,11 +1513,7 @@ pub(crate) fn files_table(
     table(
         ui,
         id,
-        &[
-            (crate::i18n::mark("File"), 0.0),
-            (crate::i18n::mark("Size"), 84.0),
-            (crate::i18n::mark("Done"), 64.0),
-        ],
+        &[("File", 0.0), ("Size", 84.0), ("Done", 64.0)],
         rows,
         Some(checks),
         shown,
@@ -1639,7 +1560,7 @@ fn table(
         // A header is cut to its column, as its cells are.
         let g = ink::elide(
             ui.painter(),
-            &crate::i18n::t(title).to_uppercase(),
+            &title.to_uppercase(),
             ink::semi(10.0),
             ink::dim(),
             x1 - x0,
@@ -1761,11 +1682,8 @@ fn table(
 /// runs so leading or trailing punctuation such as `_CON.txt` isn't reordered when the name has
 /// a right-to-left letter (#2197).
 fn table_cell_text(icons: bool, col: usize, cell: &str) -> std::borrow::Cow<'_, str> {
-    if icons && col == 0 {
-        std::borrow::Cow::Owned(crate::i18n::ltr(cell))
-    } else {
-        std::borrow::Cow::Borrowed(cell)
-    }
+    let _ = (icons, col);
+    std::borrow::Cow::Borrowed(cell)
 }
 
 /// The first row a table of `rows` rows showing `visible` at once can start at: the last ones
@@ -1835,19 +1753,13 @@ pub(crate) fn pause_button(
 ) -> (&'static str, ButtonKind) {
     use mdm_tools::video::LiveState;
     match live {
-        // i18n: button in a live stream's progress window: stop recording it and keep what was recorded as a video file
-        Some(LiveState::Recording) => (crate::i18n::mark("Stop and save"), ButtonKind::Normal),
-        Some(LiveState::Saving) => (crate::i18n::mark("Stop and save"), ButtonKind::Disabled),
-        None if endless && status == Status::Downloading => {
-            // i18n: button in the progress window of a download that never ends by itself (an internet radio, a camera feed: no size, can't be resumed): stop it and keep what has arrived as the finished file
-            (crate::i18n::mark("Stop and keep"), ButtonKind::Normal)
-        }
+        Some(LiveState::Recording) => ("Stop and save", ButtonKind::Normal),
+        Some(LiveState::Saving) => ("Stop and save", ButtonKind::Disabled),
+        None if endless && status == Status::Downloading => ("Stop and keep", ButtonKind::Normal),
         None => match status {
-            // i18n: verb: pause the download
-            Status::Downloading => (crate::i18n::mark("Pause"), ButtonKind::Normal),
-            // i18n: verb: continue the download
-            Status::Stopped | Status::Error => (crate::i18n::mark("Resume"), ButtonKind::Normal),
-            _ => (crate::i18n::mark("Pause"), ButtonKind::Disabled),
+            Status::Downloading => ("Pause", ButtonKind::Normal),
+            Status::Stopped | Status::Error => ("Resume", ButtonKind::Normal),
+            _ => ("Pause", ButtonKind::Disabled),
         },
     }
 }
@@ -1857,10 +1769,8 @@ pub(crate) fn pause_button(
 fn live_status(live: Option<mdm_tools::video::LiveState>) -> Option<&'static str> {
     use mdm_tools::video::LiveState;
     match live? {
-        // i18n: a live stream's status: stopped, and what was recorded being made into the video file kept
-        LiveState::Saving => Some(crate::i18n::t("Saving...")),
-        // i18n: a live stream's status: yt-dlp records it (it shows no progress, only the size so far)
-        LiveState::Recording => Some(crate::i18n::t("Recording...")),
+        LiveState::Saving => Some("Saving..."),
+        LiveState::Recording => Some("Recording..."),
     }
 }
 
@@ -1868,50 +1778,33 @@ fn live_status(live: Option<mdm_tools::video::LiveState>) -> Option<&'static str
 fn helper_line(why: &mdm_tools::streams::Helper) -> String {
     use mdm_tools::streams::Helper;
     match why {
-        // i18n: progress window, a video's line: MDM's own downloader can't take a live broadcast, so the helper program yt-dlp records it
-        Helper::Live => crate::i18n::t("yt-dlp downloads it itself: a live stream").to_owned(),
-        Helper::Pieces(_) => {
-            // i18n: progress window, a video's line: a stream sent in many small pieces of a rare kind (Adobe HDS, Smooth Streaming), which the helper program yt-dlp downloads itself
-            crate::i18n::t("yt-dlp downloads it itself: a stream in pieces").to_owned()
-        }
-        Helper::Protocol(protocol) => crate::i18n::fmt(
-            // i18n: progress window, a video's line: {protocol} = a streaming protocol's short name (rtmp, rtsp, mms); MDM's own downloader doesn't speak it, so the helper program yt-dlp downloads it
-            crate::i18n::t("yt-dlp downloads it itself: {protocol}"),
-            &[("protocol", &protocol.to_ascii_uppercase())],
+        Helper::Live => "yt-dlp downloads it itself: a live stream".to_owned(),
+        Helper::Pieces(_) => "yt-dlp downloads it itself: a stream in pieces".to_owned(),
+        Helper::Protocol(protocol) => format!(
+            "yt-dlp downloads it itself: {protocol}",
+            protocol = protocol.to_ascii_uppercase()
         ),
-        Helper::Protected => {
-            // i18n: progress window, a video's line: the stream is copy-protected (DRM), left to the helper program yt-dlp, which refuses it
-            crate::i18n::t("yt-dlp downloads it itself: protected (DRM)").to_owned()
-        }
-        // i18n: progress window, a video's line: the helper program yt-dlp gave no address MDM's own downloader could use
-        Helper::NoAddress => crate::i18n::t("yt-dlp downloads it itself").to_owned(),
+        Helper::Protected => "yt-dlp downloads it itself: protected (DRM)".to_owned(),
+        Helper::NoAddress => "yt-dlp downloads it itself".to_owned(),
     }
 }
 
 /// What a connection is doing, in words: the connections table's Info.
 fn conn_info(status: &ConnStatus) -> String {
     match status {
-        ConnStatus::Connecting => crate::i18n::t("Connecting...").to_owned(),
-        ConnStatus::Receiving => crate::i18n::t("Receiving data...").to_owned(),
-        ConnStatus::Retrying(e) => crate::i18n::fmt(
-            // i18n: a connection's state: it failed and tries again, with the reason
-            crate::i18n::t("Retrying: {error}"),
-            &[("error", &crate::errors::describe(e))],
-        ),
+        ConnStatus::Connecting => "Connecting...".to_owned(),
+        ConnStatus::Receiving => "Receiving data...".to_owned(),
+        ConnStatus::Retrying(e) => format!("Retrying: {error}", error = crate::errors::describe(e)),
         ConnStatus::Finished => String::new(),
-        ConnStatus::Failed(e) => crate::i18n::fmt(
-            crate::i18n::t("Error: {error}"),
-            &[("error", &crate::errors::describe(e))],
-        ),
-        ConnStatus::Retired { host, cap } => crate::i18n::fmt(
-            // i18n: a connection closed because the server allows only that many
-            &crate::i18n::tn(
-                u64::from(*cap),
-                "{host} allows {n} connection",
-                "{host} allows {n} connections",
-            ),
-            &[("host", &crate::i18n::ltr(host))],
-        ),
+        ConnStatus::Failed(e) => format!("Error: {error}", error = crate::errors::describe(e)),
+        ConnStatus::Retired { host, cap } => {
+            let n = u64::from(*cap);
+            if n == 1 {
+                format!("{host} allows {n} connection")
+            } else {
+                format!("{host} allows {n} connections")
+            }
+        }
     }
 }
 
@@ -1936,14 +1829,7 @@ fn connections(ui: &mut Ui, snap: Option<&Snapshot>) {
         .unwrap_or_default();
     conns.sort_by_key(|c| c.id);
     let cols = [10.0, 48.0, 150.0].map(|x| area.left() + x);
-    for (x, title) in cols.into_iter().zip([
-        // i18n: column title: connection number (abbreviation of Number)
-        t("N."),
-        // i18n: column title: bytes this connection received
-        t("Downloaded"),
-        // i18n: column title: what the connection is doing
-        t("Info"),
-    ]) {
+    for (x, title) in cols.into_iter().zip(["N.", "Downloaded", "Info"]) {
         p.text(
             pos2(x, area.top() + 11.0),
             Align2::LEFT_CENTER,
@@ -2222,8 +2108,6 @@ mod tests {
 
     #[test]
     fn file_table_cells_isolate_names_only() {
-        let isolated = table_cell_text(true, 0, "_CON.txt");
-        assert_eq!(isolated.as_ref(), "\u{2066}_CON.txt\u{2069}");
         let size_cell = table_cell_text(true, 1, "1.2 MB");
         assert!(matches!(size_cell, std::borrow::Cow::Borrowed("1.2 MB")));
         let plain_cell = table_cell_text(false, 0, "_CON.txt");
@@ -2416,4 +2300,16 @@ mod glide_tests {
             assert_eq!(glide_frame(10.0 * mb, Some(0), 1.0, main), None);
         }
     }
+}
+
+/// `s` as a sentence of its own: its first letter a capital. A failure's reason starts in lower
+/// case to follow "Error: "; alone in a paragraph it starts as a sentence does (#701).
+fn sentence_start(s: &str) -> String {
+    let mut chars = s.chars();
+    let Some(first) = chars.next() else {
+        return String::new();
+    };
+    let mut out: String = first.to_uppercase().collect();
+    out.push_str(chars.as_str());
+    out
 }

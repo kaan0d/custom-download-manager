@@ -4,7 +4,6 @@
 use egui::{Rect, Ui, vec2};
 
 use crate::dialogs::{Outcome, window};
-use crate::i18n::{mark, t};
 use crate::ink::{self, Look};
 use crate::settings::Settings;
 
@@ -12,29 +11,23 @@ use crate::settings::Settings;
 /// each with a line under it.
 pub const NOTIFY_MODES: [(&str, &str); 5] = [
     (
-        mark("Until the download finishes"),
-        mark("Then it stays a few seconds with Open and Open folder"),
+        "Until the download finishes",
+        "Then it stays a few seconds with Open and Open folder",
     ),
     (
-        mark("For a few seconds when it starts"),
-        mark("Then it slides away; the download goes on in the list"),
+        "For a few seconds when it starts",
+        "Then it slides away; the download goes on in the list",
     ),
     (
-        mark("When it starts and when it finishes"),
-        mark("A few seconds each time"),
+        "When it starts and when it finishes",
+        "A few seconds each time",
     ),
-    (
-        mark("Only when it finishes"),
-        mark("Nothing while it downloads"),
-    ),
-    (
-        mark("Never"),
-        mark("Downloads show only in the main window"),
-    ),
+    ("Only when it finishes", "Nothing while it downloads"),
+    ("Never", "Downloads show only in the main window"),
 ];
 
 /// The sections, in the side bar's order.
-const SECTIONS: [&str; 2] = [mark("General"), mark("Notifications")];
+const SECTIONS: [&str; 2] = ["General", "Notifications"];
 
 const SIZE: [f32; 2] = [660.0, 590.0];
 const NAV_W: f32 = 160.0;
@@ -79,8 +72,7 @@ impl OptionsDialog {
 
     /// `Done(settings)` on Save.
     pub fn show(&mut self, ctx: &egui::Context, downloads: &std::path::Path) -> Outcome<Settings> {
-        // i18n: window title: the Options window
-        let title = t("Options");
+        let title = "Options";
         let modal = self.tester.is_some();
         let outcome = window(ctx, "options", title, SIZE, false, ink::bg(), |ui, o| {
             ink::style(ui);
@@ -98,11 +90,11 @@ impl OptionsDialog {
                     ui.spacing_mut().item_spacing.y = 2.0;
                     ui.horizontal(|ui| {
                         ui.add_space(10.0);
-                        ink::caps(ui, t("Options"));
+                        ink::caps(ui, "Options");
                     });
                     ui.add_space(4.0);
                     for (i, name) in SECTIONS.iter().enumerate() {
-                        if ink::nav(ui, t(name), None, i == self.section, NAV_W - 16.0).clicked() {
+                        if ink::nav(ui, name, None, i == self.section, NAV_W - 16.0).clicked() {
                             self.section = i;
                         }
                     }
@@ -114,7 +106,7 @@ impl OptionsDialog {
             );
             ui.scope_builder(egui::UiBuilder::new().max_rect(body), |ui| {
                 ui.label(
-                    egui::RichText::new(t(SECTIONS[self.section]))
+                    egui::RichText::new(SECTIONS[self.section])
                         .font(ink::semi(16.0))
                         .color(ink::ink()),
                 );
@@ -131,10 +123,9 @@ impl OptionsDialog {
                 all.max - vec2(16.0, 0.0),
             );
             let (save, cancel) = ink::footer(ui, foot, |ui| {
-                // i18n: Options: the button that keeps the changes
-                let save = ink::button_sized(ui, t("Save"), Look::Solid, 80.0, 28.0);
+                let save = ink::button_sized(ui, "Save", Look::Solid, 80.0, 28.0);
                 ui.add_space(4.0);
-                let cancel = ink::button_sized(ui, t("Cancel"), Look::Plain, 80.0, 28.0);
+                let cancel = ink::button_sized(ui, "Cancel", Look::Plain, 80.0, 28.0);
                 (save.clicked(), cancel.clicked())
             });
             if modal {
@@ -175,11 +166,8 @@ impl OptionsDialog {
         }
         ink::setting(
             ui,
-            t("Launch Custom Download Manager on startup"),
-            // i18n: Options → General: under "Launch … on startup": started with the computer, MDM's window stays hidden, its icon in the notification area (system tray)
-            Some(t(
-                "Started with the computer, it waits in the notification area",
-            )),
+            "Launch Custom Download Manager on startup",
+            Some("Started with the computer, it waits in the notification area"),
             |ui| {
                 ui.add_enabled_ui(!portable, |ui| {
                     ink::toggle(ui, &mut s.launch_on_startup, "startup");
@@ -187,32 +175,21 @@ impl OptionsDialog {
             },
         );
         let toggles: [(&str, &mut bool); 3] = [
+            ("Keep running when closing the window", &mut s.close_to_tray),
+            ("Minimize to the notification area", &mut s.minimize_to_tray),
             (
-                // i18n: Options → General: closing keeps MDM running, in the notification area, instead of quitting
-                mark("Keep running when closing the window"),
-                &mut s.close_to_tray,
-            ),
-            (
-                // i18n: Options → General: the Minimize button hides MDM's windows to the notification area (system tray) instead of the taskbar
-                mark("Minimize to the notification area"),
-                &mut s.minimize_to_tray,
-            ),
-            (
-                // i18n: Options → General: a click on MDM's icon in the notification area shows a small panel with the downloads now running; off, the click shows or hides the main window
-                mark("Show downloads when the notification area icon is clicked"),
+                "Show downloads when the notification area icon is clicked",
                 &mut s.tray_panel,
             ),
         ];
         for (label, on) in toggles {
-            ink::setting(ui, t(label), None, |ui| {
+            ink::setting(ui, label, None, |ui| {
                 ink::toggle(ui, on, label);
             });
         }
-        // i18n: Options → General: the folder downloads are saved in
-        let folder = t("Download folder");
+        let folder = "Download folder";
         ink::setting(ui, folder, None, |ui| {
-            // i18n: verb: choose a folder
-            if ink::button(ui, t("Browse"), Look::Plain).clicked() {
+            if ink::button(ui, "Browse", Look::Plain).clicked() {
                 let (title, from) = (folder.to_owned(), self.dir.clone());
                 crate::winui::start_pick(ui.ctx(), "options-download-folder", move || {
                     crate::winui::file_dialog(&title)
@@ -232,31 +209,22 @@ impl OptionsDialog {
         let mut test = false;
         ink::setting(
             ui,
-            // i18n: Options → General: the browser extension hands every download to MDM
-            t("Take downloads from the browser"),
-            // i18n: Options → General: under "Take downloads from the browser"
-            Some(t(
+            "Take downloads from the browser",
+            Some(
                 "Every file the browser downloads comes here. Hold Alt while clicking a link to let the browser download it instead.",
-            )),
+            ),
             |ui| {
                 ink::toggle(ui, &mut s.advanced_integration, "browser");
-                // i18n: Options → General: the button that opens Test browser integration
-                test = ink::button(ui, t("Test…"), Look::Plain).clicked();
+                test = ink::button(ui, "Test…", Look::Plain).clicked();
             },
         );
         if test {
             self.tester = Some(crate::extension::Tester::new(self.s.advanced_integration));
         }
         let s = &mut self.s;
-        ink::setting(
-            ui,
-            // i18n: Options → General: a browser download first shows the small corner card to choose where it goes
-            t("Ask where to save each browser download"),
-            None,
-            |ui| {
-                ink::toggle(ui, &mut s.show_start_dialog, "ask");
-            },
-        );
+        ink::setting(ui, "Ask where to save each browser download", None, |ui| {
+            ink::toggle(ui, &mut s.show_start_dialog, "ask");
+        });
         let s = &mut self.s;
         // Theme: dark (always), light (never dark) or as Windows has it.
         let mut theme = if s.always_dark {
@@ -267,14 +235,11 @@ impl OptionsDialog {
             1
         };
         let themes = [
-            // i18n: Options → General → Theme: always dark
-            t("Dark").to_owned(),
-            // i18n: Options → General → Theme: always light
-            t("Light").to_owned(),
-            // i18n: Options → General → Theme: as Windows is set
-            t("As the system").to_owned(),
+            "Dark".to_owned(),
+            "Light".to_owned(),
+            "As the system".to_owned(),
         ];
-        ink::setting(ui, t("Theme"), None, |ui| {
+        ink::setting(ui, "Theme", None, |ui| {
             if ink::select(ui, "opt-theme", &mut theme, &themes, 200.0) {
                 s.always_dark = theme == 0;
                 s.dark_mode_support = theme == 2;
@@ -285,18 +250,15 @@ impl OptionsDialog {
     fn notifications(&mut self, ui: &mut Ui) {
         let s = &mut self.s;
         ui.label(
-            egui::RichText::new(t(
-                "A small panel in a corner of the screen, never a window in the middle. Each download has its own card with a close button.",
-            ))
+            egui::RichText::new("A small panel in a corner of the screen, never a window in the middle. Each download has its own card with a close button.")
             .font(ink::sans(13.0))
             .color(ink::mute()),
         );
         ui.add_space(12.0);
-        // i18n: Options → Notifications: the heading over the five choices of when the corner panel shows
-        ink::caps(ui, t("Show the panel"));
+        ink::caps(ui, "Show the panel");
         ui.add_space(4.0);
         for (i, (label, hint)) in NOTIFY_MODES.iter().enumerate() {
-            if ink::choice(ui, t(label), t(hint), usize::from(s.notify_mode) == i).clicked() {
+            if ink::choice(ui, label, hint, usize::from(s.notify_mode) == i).clicked() {
                 s.notify_mode = i as u8;
             }
             ui.add_space(2.0);
@@ -304,16 +266,13 @@ impl OptionsDialog {
         ui.add_space(8.0);
         if s.notify_mode != 4 {
             let label = if s.notify_mode == 1 {
-                // i18n: Options → Notifications: the seconds a card shows when a download starts
-                t("How long it shows")
+                "How long it shows"
             } else {
-                // i18n: Options → Notifications: the seconds a card stays once its download finished
-                t("How long it stays after a download finishes")
+                "How long it stays after a download finishes"
             };
             let secs = &mut self.secs;
             ink::setting(ui, label, None, |ui| {
-                // i18n: Options → Notifications: after the seconds box: the unit, seconds
-                ui.label(egui::RichText::new(t("s")).color(ink::mute()));
+                ui.label(egui::RichText::new("s").color(ink::mute()));
                 ink::field(ui, secs, 64.0, true, label);
                 for n in [30, 10, 5] {
                     let on = secs.trim() == n.to_string();
@@ -324,12 +283,10 @@ impl OptionsDialog {
                 }
             });
         }
-        // i18n: Options → Notifications: the screen corner the panel shows in
-        ink::setting(ui, t("Corner"), None, |ui| corner(ui, &mut s.notify_corner));
+        ink::setting(ui, "Corner", None, |ui| corner(ui, &mut s.notify_corner));
         ink::setting(
             ui,
-            // i18n: Options → Notifications: the panel and the windows that come by themselves wait while a full-screen game, video or presentation is on (#1773)
-            t("Don't show it while a full-screen app or presentation is running"),
+            "Don't show it while a full-screen app or presentation is running",
             None,
             |ui| {
                 ink::toggle(ui, &mut s.hold_popups, "full-screen");
@@ -352,8 +309,7 @@ impl OptionsDialog {
             + crate::dialogs::grow_extra(ctx, "opt-test-how");
         let mut set_up = false;
         let size = [520.0, h];
-        // i18n: window title: General → Test browser integration's window
-        let title = t("Test browser integration");
+        let title = "Test browser integration";
         let out = window(
             ctx,
             "options-test",
@@ -367,7 +323,7 @@ impl OptionsDialog {
                 ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
                     let mut how_h = 0.0;
                     if checking {
-                        ui.label(egui::RichText::new(t("Checking...")).color(ink::mute()));
+                        ui.label(egui::RichText::new("Checking...").color(ink::mute()));
                     }
                     for c in &checks {
                         ui.horizontal(|ui| {
@@ -381,7 +337,7 @@ impl OptionsDialog {
                         });
                         if let Some(d) = &c.detail {
                             ui.label(
-                                egui::RichText::new(crate::i18n::ltr(d))
+                                egui::RichText::new(d)
                                     .font(ink::mono(12.0))
                                     .color(ink::mute()),
                             );
@@ -403,15 +359,14 @@ impl OptionsDialog {
                 );
                 {
                     ink::footer(ui, foot, |ui| {
-                        let close = ink::button_sized(ui, t("Close"), Look::Plain, 80.0, 28.0);
+                        let close = ink::button_sized(ui, "Close", Look::Plain, 80.0, 28.0);
                         // Not from a portable copy, nor one in a temporary folder: neither registers
                         // (#818).
                         let first = checks.iter().find(|c| !c.ok);
                         if first.is_some_and(|c| c.why == Some("not-installed"))
-                        && mdm_ipc::portable_dir().is_none()
-                        && !crate::extension::temporary_copy()
-                        // i18n: the button in Test browser integration that registers MDM's helper with the browsers
-                        && ink::button(ui, t("Set it up"), Look::Accent).clicked()
+                            && mdm_ipc::portable_dir().is_none()
+                            && !crate::extension::temporary_copy()
+                            && ink::button(ui, "Set it up", Look::Accent).clicked()
                         {
                             set_up = true;
                         }
@@ -448,16 +403,7 @@ fn corner(ui: &mut Ui, at: &mut u8) {
         egui::Stroke::new(1.0, ink::edge()),
         egui::StrokeKind::Inside,
     );
-    let names = [
-        // i18n: Options → Notifications → Corner: a choice's name, for screen readers
-        t("Top left"),
-        // i18n: Options → Notifications → Corner: a choice's name, for screen readers
-        t("Top right"),
-        // i18n: Options → Notifications → Corner: a choice's name, for screen readers
-        t("Bottom left"),
-        // i18n: Options → Notifications → Corner: a choice's name, for screen readers
-        t("Bottom right"),
-    ];
+    let names = ["Top left", "Top right", "Bottom left", "Bottom right"];
     for (i, name) in names.into_iter().enumerate() {
         let (x, y) = ((i % 2) as f32, (i / 2) as f32);
         let cell = Rect::from_min_size(

@@ -79,14 +79,11 @@ impl Prober {
         // The client belongs to this runtime: made, used and dropped inside it.
         let route = mdm_engine::Route::Any;
         let client = rt.block_on(async {
-            mdm_engine::net::client_builder(
-                &route,
-                "https://www.googlevideo.com/",
-            )
-            .ok()?
-            .timeout(Duration::from_secs(8))
-            .build()
-            .ok()
+            mdm_engine::net::client_builder(&route, "https://www.googlevideo.com/")
+                .ok()?
+                .timeout(Duration::from_secs(8))
+                .build()
+                .ok()
         });
         Prober { client, rt }
     }

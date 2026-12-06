@@ -181,23 +181,22 @@ fn delete_batch(batch: Vec<Doomed>, remove: &dyn Fn(&Path) -> io::Result<()>) ->
 /// What is said of a batch's failures: one message however many there were, the first named.
 pub fn failures_text(failures: &[Failure]) -> Option<String> {
     let first = failures.first()?;
-    let mut text = crate::i18n::fmt(
-        // i18n: a message: a deleted download's file stayed on the disk; {file} = its name
-        crate::i18n::t("{file} could not be deleted from the disk: {error}"),
-        &[
-            ("file", &crate::i18n::isolate(&first.name)),
-            ("error", &first.error),
-        ],
+    let mut text = format!(
+        "{file} could not be deleted from the disk: {error}",
+        file = &&first.name,
+        error = first.error
     );
     let more = failures.len() as u64 - 1;
     if more > 0 {
         text.push('\n');
-        text += &crate::i18n::tn(
-            // i18n: the message's next line: how many more deleted files stayed on the disk
-            more,
-            "{n} more file could not be deleted either.",
-            "{n} more files could not be deleted either.",
-        );
+        text += &{
+            let n = more;
+            if n == 1 {
+                format!("{n} more file could not be deleted either.")
+            } else {
+                format!("{n} more files could not be deleted either.")
+            }
+        };
     }
     Some(text)
 }
@@ -227,7 +226,7 @@ impl Deleter {
             |p| std::fs::remove_file(p),
             move |failures| {
                 if let Some(text) = failures_text(&failures) {
-                    crate::dialogs::tell(crate::i18n::mark("Delete"), text);
+                    crate::dialogs::tell("Delete", text);
                     wake();
                 }
             },

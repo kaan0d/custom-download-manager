@@ -812,7 +812,7 @@ fn own_window(title: &str, known: Option<HWND>) -> Option<HWND> {
         return Some(h);
     }
     // As the window was given it (dialogs.rs, progress.rs): without isolates (#919).
-    let title: Vec<u16> = crate::i18n::os_text(title).encode_utf16().collect();
+    let title: Vec<u16> = title.encode_utf16().collect();
     let mut f = Find {
         pid: unsafe { GetCurrentProcessId() },
         buf: vec![0; title.len() + 2],
@@ -2547,12 +2547,8 @@ mod find_own_window_tests {
     /// by, isolates and all.
     #[test]
     fn a_window_titled_without_isolates_is_found() {
-        let title = format!(
-            "71% {} {}",
-            crate::i18n::isolate("mdm isolate test.zip"),
-            std::process::id()
-        );
-        let given = crate::i18n::os_text(&title);
+        let title = format!("71% {} {}", "mdm isolate test.zip", std::process::id());
+        let given = title.clone();
         assert!(
             !given
                 .chars()
@@ -5897,10 +5893,7 @@ mod taskbar_tests {
                 assert_eq!(titles.borrow().len(), progress.len());
                 for ((_, item), title) in progress.iter().zip(titles.borrow().iter()) {
                     let vid = ViewportId::from_hash_of(("progress", item.id));
-                    let expected = crate::i18n::os_text(&format!(
-                        "25% {}",
-                        crate::i18n::isolate(&item.file_name)
-                    ));
+                    let expected = format!("25% {}", &item.file_name);
                     if pass == 0 {
                         assert_eq!(*title, format!("mdm-progress-{}", item.id));
                         assert!(
@@ -6389,8 +6382,7 @@ pub fn set_torrent_handlers(on: bool) {
             set(
                 CAPABILITIES,
                 Some("ApplicationDescription"),
-                // i18n: Windows' Settings → Default apps: what Custom Download Manager is
-                crate::i18n::t("Downloads files, videos and torrents"),
+                "Downloads files, videos and torrents",
             );
             set(CAPABILITIES, Some("ApplicationIcon"), &icon);
             set(

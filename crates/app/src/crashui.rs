@@ -107,9 +107,7 @@ pub fn monitor_main(m: MonitorArgs) -> eframe::Result {
     let zoom = crate::scale::startup();
     let builder = crate::quiet(
         crate::window_builder()
-            .with_title(crate::i18n::os_text(crate::i18n::t(
-                "Custom Download Manager crash report",
-            )))
+            .with_title("Custom Download Manager crash report")
             .with_inner_size([CLIENT[0] * zoom, CLIENT[1] * zoom])
             .with_resizable(false)
             .with_maximize_button(false)
@@ -412,7 +410,7 @@ impl eframe::App for ReportWindow {
         // And through DWM, as the main window's, once the window is there.
         if !self.caption_dwm {
             self.caption_dwm = crate::win32::caption_dark(
-                crate::i18n::t("Custom Download Manager crash report"),
+                "Custom Download Manager crash report",
                 crate::theme::dark_surface(),
             );
         }
@@ -423,7 +421,7 @@ impl eframe::App for ReportWindow {
         }
         // MDM's state is checked now and then (a frozen one may recover or be ended).
         ui.ctx().request_repaint_after(Duration::from_secs(1));
-        winui::name_window(ui, crate::i18n::t("Custom Download Manager crash report"));
+        winui::name_window(ui, "Custom Download Manager crash report");
         egui::CentralPanel::no_frame()
             .frame(egui::Frame::new().fill(ink::bg()))
             .show(ui, |ui| {
@@ -438,21 +436,16 @@ impl eframe::App for ReportWindow {
 impl ReportWindow {
     fn heading(&self, alive: bool) -> &'static str {
         match self.job.kind {
-            // i18n: crash report window heading: the window of MDM stopped answering, then answered again
             Kind::Freeze if self.recovered => {
-                crate::i18n::t("Custom Download Manager stopped responding for a while")
+                "Custom Download Manager stopped responding for a while"
             }
-            // i18n: crash report window heading: MDM's window doesn't answer (frozen)
-            Kind::Freeze => crate::i18n::t("Custom Download Manager stopped responding"),
-            // i18n: crash report window heading: an internal error, MDM still running
-            Kind::Panic if alive => crate::i18n::t("Custom Download Manager hit an internal error"),
-            // i18n: crash report window heading: MDM crashed and is gone
-            _ => crate::i18n::t("Custom Download Manager closed unexpectedly"),
+            Kind::Freeze => "Custom Download Manager stopped responding",
+            Kind::Panic if alive => "Custom Download Manager hit an internal error",
+            _ => "Custom Download Manager closed unexpectedly",
         }
     }
 
     fn body(&mut self, ui: &mut Ui, o: Pos2) {
-        use crate::i18n::t;
         ink::style(ui);
         let alive = self.app_alive();
         let (made, fetching, no_symbols, searching, found) = {
@@ -468,27 +461,22 @@ impl ReportWindow {
 
         // What is happening behind it.
         let status: Option<String> = if let Some((done, total)) = fetching {
-            let mb = |b: u64| crate::i18n::decimal(b as f64 / 1_048_576.0, 1);
-            Some(crate::i18n::fmt(
-                // i18n: crash report window: downloading the symbols that turn addresses into function names; {done} and {total} are megabytes
-                t("Making the report readable: fetching the symbols ({done} of {total} MB)…"),
-                &[
-                    ("done", &mb(done)),
-                    ("total", &total.map_or_else(|| "?".to_owned(), mb)),
-                ],
+            let mb = |b: u64| format!("{:.*}", 1, b as f64 / 1_048_576.0);
+            Some(format!(
+                "Making the report readable: fetching the symbols ({done} of {total} MB)…",
+                done = mb(done),
+                total = total.map_or_else(|| "?".to_owned(), mb)
             ))
         } else if let Some(f) = &found {
-            Some(crate::i18n::fmt(
-                // i18n: crash report window: the same problem has an issue on GitHub already; {number} and {title} are the issue's
-                t("Already reported as issue #{number}: {title}"),
-                &[("number", &f.number.to_string()), ("title", &f.title)],
+            Some(format!(
+                "Already reported as issue #{number}: {title}",
+                number = f.number.to_string(),
+                title = f.title
             ))
         } else if searching {
-            // i18n: crash report window: looking on GitHub for an issue about the same problem
-            Some(t("Looking for this problem on GitHub…").to_owned())
+            Some("Looking for this problem on GitHub…".to_owned())
         } else if no_symbols.is_some() {
-            // i18n: crash report window: the symbols couldn't be downloaded; the report still works
-            Some(t("The symbols couldn't be fetched: some lines of the report show addresses instead of names (the developers can still read them).").to_owned())
+            Some("The symbols couldn't be fetched: some lines of the report show addresses instead of names (the developers can still read them).".to_owned())
         } else {
             None
         };
@@ -523,29 +511,26 @@ impl ReportWindow {
                     ink::heading(
                         ui,
                         self.heading(alive),
-                        // i18n: crash report window: what the report is and what Send does
-                        t("A report was saved. Sending it to the developers on GitHub helps them fix this; you can read everything it holds below first. Nothing is sent by itself: Send opens the report form in your browser, filled in, for you to check and submit."),
+                        "A report was saved. Sending it to the developers on GitHub helps them fix this; you can read everything it holds below first. Nothing is sent by itself: Send opens the report form in your browser, filled in, for you to check and submit.",
                     );
                 });
             });
 
             // What the user was doing.
             ui.add_space(12.0);
-            // i18n: crash report window: label of the box where the user describes what they did
-            ink::caps(ui, t("What were you doing when it happened? (optional)"));
+            ink::caps(ui, "What were you doing when it happened? (optional)");
             ui.add_space(4.0);
             ink::multiline(
                 ui,
                 &mut self.what,
                 vec2(CLIENT[0] - 32.0, 64.0),
                 "crash-what",
-                t("What were you doing when it happened? (optional)"),
+                "What were you doing when it happened? (optional)",
             );
 
             // The report.
             ui.add_space(10.0);
-            // i18n: crash report window: label above the report's text
-            ink::caps(ui, t("The report"));
+            ink::caps(ui, "The report");
             ui.add_space(4.0);
             let h = (o.y + CLIENT[1] - reserve - ui.cursor().min.y).max(80.0);
             egui::Frame::new()
@@ -573,9 +558,8 @@ impl ReportWindow {
                                 });
                         }
                         None => {
-                            // i18n: crash report window: shown while the crash dump is being read
                             ui.label(
-                                egui::RichText::new(t("Reading the crash data…"))
+                                egui::RichText::new("Reading the crash data…")
                                     .font(ink::sans(12.5))
                                     .color(ink::mute()),
                             );
@@ -591,11 +575,10 @@ impl ReportWindow {
                 ink::text_line(ui, &s, ink::sans(12.0), ink::mute());
             }
             if dump {
-                // i18n: crash report window: checkbox; the .dmp file holds what MDM had in memory
                 ink::checkbox(
                     ui,
                     &mut self.attach,
-                    t("Also attach the crash data (.dmp): it may hold addresses, cookies and passwords"),
+                    "Also attach the crash data (.dmp): it may hold addresses, cookies and passwords",
                     true,
                 );
             }
@@ -603,25 +586,21 @@ impl ReportWindow {
 
         // The buttons, left to right: Send, Copy, Open folder, Restart, Close.
         let send_label = if found.is_some() {
-            // i18n: crash report window button: open the GitHub issue already filed (and copy the report to add it there)
-            t("Open the reported issue")
+            "Open the reported issue"
         } else {
-            // i18n: crash report window button: open GitHub's crash report form filled in
-            t("Send on GitHub")
+            "Send on GitHub"
         };
         // A frozen MDM can be ended; a gone one started again.
         let frozen = self.job.kind == Kind::Freeze && alive && !self.recovered;
         let restart_label = if frozen {
-            // i18n: crash report window button: end the frozen MDM and start it again
-            t("End and restart CDM")
+            "End and restart CDM"
         } else {
-            // i18n: crash report window button: start MDM again
-            t("Restart CDM")
+            "Restart CDM"
         };
         let ready = made.is_some();
         let pad = Rect::from_min_max(foot.min + vec2(16.0, 0.0), foot.max - vec2(16.0, 0.0));
         let (close, restart, folder, copy, send) = ink::footer(ui, pad, |ui| {
-            let close = ink::button_sized(ui, t("Close"), Look::Plain, 0.0, 28.0).clicked();
+            let close = ink::button_sized(ui, "Close", Look::Plain, 0.0, 28.0).clicked();
             // Once the report is read: a freeze or a crash inside OpenGL's driver is noted then
             // (`note_gl_failure`), so the start this asks for draws another way, not into the
             // same crash (an old computer reads a dump for seconds).
@@ -631,12 +610,10 @@ impl ReportWindow {
                         ink::button_sized(ui, restart_label, Look::Plain, 0.0, 28.0).clicked()
                     })
                     .inner;
-            // i18n: crash report window button: show the report's file in its folder
-            let folder = ink::button_sized(ui, t("Open folder"), Look::Plain, 0.0, 28.0).clicked();
+            let folder = ink::button_sized(ui, "Open folder", Look::Plain, 0.0, 28.0).clicked();
             let copy = ui
                 .add_enabled_ui(ready, |ui| {
-                    // i18n: crash report window button: copy the report's text
-                    ink::button_sized(ui, t("Copy report"), Look::Plain, 0.0, 28.0).clicked()
+                    ink::button_sized(ui, "Copy report", Look::Plain, 0.0, 28.0).clicked()
                 })
                 .inner;
             let send = ui
@@ -658,12 +635,9 @@ impl ReportWindow {
             if let Some(f) = &found {
                 crate::copy_text(ui.ctx(), full.clone());
                 crate::launch::open(&f.html_url);
-                // i18n: crash report window: after opening the existing issue
                 self.told = Some(
-                    crate::i18n::t(
-                        "The report is on your clipboard: paste it in a comment on the issue.",
-                    )
-                    .to_owned(),
+                    "The report is on your clipboard: paste it in a comment on the issue."
+                        .to_owned(),
                 );
             } else {
                 let url = github::new_issue_url(
@@ -678,8 +652,7 @@ impl ReportWindow {
                 );
                 crate::launch::open(url);
                 crate::dialogs::show_in_folder(&made.path);
-                // i18n: crash report window: after Send opened the browser
-                self.told = Some(crate::i18n::t("The form opened in your browser. Drag the report's file (and the .dmp, if you chose to) into it, then submit.").to_owned());
+                self.told = Some("The form opened in your browser. Drag the report's file (and the .dmp, if you chose to) into it, then submit.".to_owned());
             }
             if self.attach
                 && let Some(d) = &made.dump
@@ -690,8 +663,7 @@ impl ReportWindow {
         }
         if copy {
             crate::copy_text(ui.ctx(), full);
-            // i18n: crash report window: after Copy report
-            self.told = Some(crate::i18n::t("The report is on your clipboard.").to_owned());
+            self.told = Some("The report is on your clipboard.".to_owned());
         }
         if folder {
             crate::dialogs::show_in_folder(&made.path);

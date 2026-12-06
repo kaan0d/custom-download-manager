@@ -385,8 +385,8 @@ mod tests {
             ips(&["2001:db8::1"])
         );
         // A resolver keeps only the hosts it was given, whatever their case.
-        let r = Resolver::new(&[], 80, &Route::Any, None)
-            .kept_to(&[("Kept.CDM.test".into(), true)]);
+        let r =
+            Resolver::new(&[], 80, &Route::Any, None).kept_to(&[("Kept.CDM.test".into(), true)]);
         assert_eq!(r.family.get("kept.mdm.test"), Some(&true));
         assert_eq!(r.family.get("other.mdm.test"), None);
     }

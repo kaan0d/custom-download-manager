@@ -127,7 +127,7 @@ pub enum PopupResult<C> {
 /// A key or key combination as written in the shortcuts list ("Ctrl+N", "Shift+Delete"), as
 /// this system shows it: macOS's symbols (⌘N, ⇧⌦), elsewhere the translated key names.
 pub fn key_label(spec: &'static str) -> String {
-    crate::i18n::tc("key", spec).to_owned()
+    spec.to_owned()
 }
 
 /// A menu label without the shortcut IDM writes into some labels ("Find (Ctrl-F)"), when the
@@ -224,7 +224,7 @@ fn mirror_for_screen_readers<C>(
                 MenuEntry::Sub(l, en, _) => (*l, *en, false),
                 MenuEntry::Sep => continue,
             };
-            let (t, _) = plain(crate::i18n::tc("menu", label));
+            let (t, _) = plain(label);
             // Its shortcut is said with its name ("Add new download Ctrl+N"), spelled as the
             // menu draws it in its own column, where a reader cannot reach it (#1190).
             let t = match e {
@@ -552,9 +552,8 @@ fn keyboard<C: Clone>(
         // its place, which no item has.
         let letter_target = |letter: &str| {
             level.iter().position(|e| {
-                entry_label(e).is_some_and(|(l, en)| {
-                    en && access_key(crate::i18n::tc("menu", l)).is_some_and(|k| k == letter)
-                })
+                entry_label(e)
+                    .is_some_and(|(l, en)| en && access_key(l).is_some_and(|k| k == letter))
             })
         };
         let key = match press {
@@ -962,14 +961,11 @@ fn menu_size<C>(
         .filter_map(|e| match e {
             MenuEntry::Item(l, c, ..) => Some(match hint(c) {
                 Some(k) => {
-                    menu_width(
-                        &painter,
-                        without_shortcut(&plain(crate::i18n::tc("menu", l)).0),
-                        font(c),
-                    ) + 28.0
+                    menu_width(&painter, without_shortcut(&plain(l).0), font(c))
+                        + 28.0
                         + text_width_font(&painter, winui::segoe(), &key_label(k)).ceil()
                 }
-                None => menu_width(&painter, &plain(crate::i18n::tc("menu", l)).0, font(c)),
+                None => menu_width(&painter, &plain(l).0, font(c)),
             }),
             // View → Font's own entry is drawn in the system font (#1489), so measure it in that
             // font too: a narrow chosen font would otherwise leave View a little too narrow for
@@ -980,11 +976,7 @@ fn menu_size<C>(
                 } else {
                     None
                 };
-                Some(menu_width(
-                    &painter,
-                    &plain(crate::i18n::tc("menu", l)).0,
-                    font,
-                ))
+                Some(menu_width(&painter, &plain(l).0, font))
             }
             MenuEntry::Sep => None,
         })
@@ -1038,7 +1030,7 @@ pub enum PopupLook {
 /// makes it a plain popup ([`style_popup`]) and [`show_popup`] shows it then.
 pub fn popup_viewport(title: &str) -> egui::ViewportBuilder {
     crate::window_builder()
-        .with_title(crate::i18n::os_text(title))
+        .with_title(title)
         .with_decorations(false)
         .with_resizable(false)
         .with_taskbar(false)
@@ -1211,7 +1203,7 @@ fn menu_frame_name(kind: MenuKind, id: &str) -> Option<String> {
         return None;
     }
     let i: usize = id.strip_prefix("menu-")?.parse().ok()?;
-    let title = crate::i18n::tc("menubar", MENUS.get(i)?.0);
+    let title = MENUS.get(i)?.0;
     Some(plain(title).0)
 }
 
@@ -1422,7 +1414,7 @@ fn popup_level<C: Clone>(
             } else {
                 TEXT_DISABLED_MENU()
             };
-            let (t, mn) = plain(crate::i18n::tc("menu", label));
+            let (t, mn) = plain(label);
             let keys = match e {
                 MenuEntry::Item(_, c, ..) => hint(c),
                 _ => None,
@@ -1485,7 +1477,7 @@ fn popup_level<C: Clone>(
                 MenuEntry::Item(_, c, ..) => font(c),
                 // View → Font's own entry stays in the computer's own font, whatever file it
                 // chose: a damaged file must not make the way back unreadable (#1489). The key
-                // is English in every language (`i18n::tc`).
+                // is English.
                 MenuEntry::Sub(l, ..) if *l == "&Font" => Some(winui::system_font()),
                 _ => None,
             }
@@ -1690,7 +1682,6 @@ mod tests {
     #[test]
     fn the_drawn_menu_windows_are_known_and_hidden() {
         let ctx = egui::Context::default();
-        // Not texts to translate: bound first, so tools/i18n/extract.py sees no literal label.
         let [one, two, sub] = ["one", "two", "sub"];
         let entries: Vec<MenuEntry<u8>> = vec![
             MenuEntry::Item(one, 0, true, false),
@@ -1833,7 +1824,6 @@ mod tests {
     /// Crossing an item on the way into the submenu keeps it.
     #[test]
     fn the_pointer_on_another_item_closes_the_submenu_at_once() {
-        // Labels through names, so tools/i18n/extract.py doesn't take them for texts to translate.
         let [rss, show_drop, import, file, exit] = [
             "RSS feeds...",
             "Show drop target",
@@ -1920,7 +1910,7 @@ mod tests {
     /// the item was looked for under a pointer that was gone, and none was chosen.
     #[test]
     fn a_tap_chooses_the_item_under_the_finger() {
-        let [a, b, c] = ["a", "b", "c"]; // not texts to translate (tools/i18n/extract.py)
+        let [a, b, c] = ["a", "b", "c"];
         let entries: Vec<MenuEntry<u8>> = vec![
             MenuEntry::Item(a, 0, true, false),
             MenuEntry::Sep,
@@ -2008,7 +1998,7 @@ mod tests {
     /// window stayed on top of every window until MDM quit.
     #[test]
     fn a_system_dialog_waits_for_the_menu_to_close() {
-        let [a, b] = ["a", "b"]; // not texts to translate (tools/i18n/extract.py)
+        let [a, b] = ["a", "b"];
         let entries: Vec<MenuEntry<u8>> = vec![
             MenuEntry::Item(a, 0, true, false),
             MenuEntry::Item(b, 1, true, false),
@@ -2081,7 +2071,7 @@ mod tests {
     /// #579: the entry under the pointer, separators and padding none.
     #[test]
     fn the_item_under_the_pointer() {
-        let [a, b, c] = ["a", "b", "c"]; // not texts to translate (tools/i18n/extract.py)
+        let [a, b, c] = ["a", "b", "c"];
         let entries: Vec<MenuEntry<u8>> = vec![
             MenuEntry::Item(a, 0, true, false),
             MenuEntry::Sep,

@@ -22,7 +22,6 @@ mdm-torrent = { path = "crates/torrent" }
 
 # storytold craft-libs (D-003), pinned by commit.
 craft-atomic = { git = "https://github.com/storytold/craft-libs", rev = "3eb5b528b08211844bc5c95c5a4fd169894d52ff" }
-craft-i18n = { git = "https://github.com/storytold/craft-libs", rev = "3eb5b528b08211844bc5c95c5a4fd169894d52ff" }
 
 # UI: egui 0.37 on storytold's egui/winit forks, the same commits craft-libs uses (see [patch]).
 # "clipboard": text boxes cut, copy and paste with the system clipboard (without it egui keeps

@@ -9,7 +9,6 @@ use mdm_engine::{Options, Proxy, http_client};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
-
 /// A server on this computer that answers every connection with `answer` (after reading the
 /// request), then closes it; None: it reads and never answers. Its port.
 async fn serve(answer: Option<&'static [u8]>) -> u16 {

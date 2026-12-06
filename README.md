@@ -67,7 +67,6 @@ cargo run -p mdm-app                                     # the app
 cargo run -p mdm-labserver -- --faults "rate=2M"         # local test server
 cargo test                                               # tests
 cargo clippy --all-targets
-python tools/i18n/extract.py                             # refresh i18n/en.tsv
 node tools/extension/test.mjs                            # extension logic tests
 ```
 
@@ -84,8 +83,7 @@ crates/crash       crash and freeze reports
 crates/geo         server country lookup (offline IP table)
 crates/labserver   HTTP/FTP test server with fault injection
 extension/         Chromium and Firefox extension
-i18n/              en.tsv (every interface text), video sound-language names
-tools/             installers, i18n, CI and test tooling
+tools/             installers, CI and test tooling
 docs/              ARCHITECTURE.md and the automation API schema
 ```
 

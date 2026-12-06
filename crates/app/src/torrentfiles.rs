@@ -29,8 +29,8 @@ enum FileLoad {
 impl FileLoad {
     fn status(&self) -> Option<&'static str> {
         match self {
-            Self::Loading(_) => Some(crate::i18n::t("Loading torrent files...")),
-            Self::Unavailable => Some(crate::i18n::t("Torrent files could not be read.")),
+            Self::Loading(_) => Some("Loading torrent files..."),
+            Self::Unavailable => Some("Torrent files could not be read."),
             Self::Ready => None,
         }
     }
@@ -118,7 +118,14 @@ impl TorrentFiles {
                 self.heading = format!(
                     "{}  ({}, {})",
                     self.heading,
-                    crate::i18n::tn(rows.len() as u64, "{n} file", "{n} files"),
+                    {
+                        let n = rows.len() as u64;
+                        if n == 1 {
+                            format!("{n} file")
+                        } else {
+                            format!("{n} files")
+                        }
+                    },
                     crate::model::size(total)
                 );
                 self.rows = rows;
@@ -139,7 +146,6 @@ impl TorrentFiles {
         let outcome = dialogs::window(
             ctx,
             &format!("torrent-files-{}", self.id),
-            // i18n: title of the separate window listing a torrent's files
             "Torrent files",
             [WIDTH, HEIGHT],
             false,
@@ -184,16 +190,17 @@ impl TorrentFiles {
                                 f.path.display().to_string(),
                                 crate::model::size(f.size),
                                 if !on {
-                                    // i18n: status of a torrent file the user chose not to download
-                                    crate::i18n::t("Skipped").into()
+                                    "Skipped".into()
                                 } else {
-                                    crate::i18n::percent(
-                                        if f.size == 0 {
-                                            1.0
-                                        } else {
-                                            *done as f64 / f.size as f64
-                                        },
+                                    format!(
+                                        "{:.*}%",
                                         1,
+                                        100.0
+                                            * (if f.size == 0 {
+                                                1.0
+                                            } else {
+                                                *done as f64 / f.size as f64
+                                            })
                                     )
                                 },
                             ]
@@ -214,9 +221,7 @@ impl TorrentFiles {
                         }
                     }
                     double = events.double;
-                    // i18n: check or uncheck all file rows in the torrent file list
-                    select_all =
-                        ink::checkbox(ui, &mut all, crate::i18n::t("Select all"), true).changed();
+                    select_all = ink::checkbox(ui, &mut all, "Select all", true).changed();
                 });
                 if self.load.status().is_none() {
                     if select_all {
@@ -236,15 +241,7 @@ impl TorrentFiles {
                 }
                 let ready = self.load.status().is_none();
                 let (open, folder, close) = ink::footer(ui, foot, |ui| {
-                    let close = ink::button_sized(
-                        ui,
-                        // i18n: button that closes the torrent file list window
-                        crate::i18n::t("Close"),
-                        Look::Solid,
-                        72.0,
-                        28.0,
-                    )
-                    .clicked();
+                    let close = ink::button_sized(ui, "Close", Look::Solid, 72.0, 28.0).clicked();
                     (false, false, close)
                 });
                 let (open_b, folder_b) = ui
@@ -258,26 +255,14 @@ impl TorrentFiles {
                                 .add_enabled_ui(
                                     ready && self.complete && self.rows.len() == 1,
                                     |ui| {
-                                        ink::button_sized(
-                                            ui,
-                                            crate::i18n::t("Open"),
-                                            Look::Plain,
-                                            72.0,
-                                            28.0,
-                                        )
-                                        .clicked()
+                                        ink::button_sized(ui, "Open", Look::Plain, 72.0, 28.0)
+                                            .clicked()
                                     },
                                 )
                                 .inner;
-                            let folder = ink::button_sized(
-                                ui,
-                                // i18n: button that opens the torrent's containing folder in the file manager
-                                crate::i18n::t("Open folder"),
-                                Look::Plain,
-                                96.0,
-                                28.0,
-                            )
-                            .clicked();
+                            let folder =
+                                ink::button_sized(ui, "Open folder", Look::Plain, 96.0, 28.0)
+                                    .clicked();
                             (open, folder)
                         },
                     )

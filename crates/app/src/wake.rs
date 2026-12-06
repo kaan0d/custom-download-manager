@@ -17,10 +17,7 @@ pub enum Awake {
 impl Awake {
     fn reason(self) -> String {
         match self {
-            Awake::Downloads => {
-                // i18n: why the computer isn't going to sleep, in the system's list of programs that keep it awake (Windows' power requests, Linux's inhibitors)
-                crate::i18n::t("Custom Download Manager is downloading").to_owned()
-            }
+            Awake::Downloads => "Custom Download Manager is downloading".to_owned(),
         }
     }
 }
@@ -346,7 +343,7 @@ mod tests {
             ..Waker::default()
         };
         // The translations are read once, on the first text (the app has read them long before).
-        let _ = crate::i18n::t("Custom Download Manager is running the queue \"{queue}\"");
+        let _ = "Custom Download Manager is running the queue \"{queue}\"";
         let system = System {
             calls: calls_rx,
             answers: answers_tx,
@@ -496,7 +493,7 @@ mod tests {
     fn downloads_keep_the_computer_awake() {
         assert_eq!(why_awake(false), None);
         assert_eq!(why_awake(true), Some(Awake::Downloads));
-        let _ = crate::i18n::t("Custom Download Manager is downloading");
+        let _ = "Custom Download Manager is downloading";
         assert_eq!(
             Awake::Downloads.reason(),
             "Custom Download Manager is downloading"

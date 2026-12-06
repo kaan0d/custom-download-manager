@@ -14,7 +14,6 @@ use mdm_torrent::{Lookup, LookupStatus, Meta, Source};
 use crate::dialogs::{Outcome, window};
 use crate::torrents::Host;
 // `fill` takes English pixels (made where they are on screen), `text` an English pen.
-use crate::i18n::t;
 use crate::ink::{self, Look, Tick};
 use crate::winui;
 
@@ -108,85 +107,79 @@ const HINT_AFTER: u64 = 30;
 /// What a magnet's lookup shows while it waits (#92): what is happening now, where the peers
 /// came from, and after `HINT_AFTER` seconds, what may be wrong.
 fn lookup_lines(s: &LookupStatus, secs: u64) -> (String, String, Option<&'static str>) {
-    use crate::i18n::{fmt, t, tn};
     let now = if s.connected > 0 {
-        tn(
-            s.connected as u64,
-            // i18n: while a magnet link's file list is fetched; {n} = peers that answered
-            "Connected to {n} peer, getting the file list...",
-            "Connected to {n} peers, getting the file list...",
-        )
+        {
+            let n = s.connected as u64;
+            if n == 1 {
+                format!("Connected to {n} peer, getting the file list...")
+            } else {
+                format!("Connected to {n} peers, getting the file list...")
+            }
+        }
     } else if s.peers > 0 {
-        tn(
-            s.peers as u64,
-            // i18n: while a magnet link's file list is fetched; {n} = peers found so far (none answered yet)
-            "Found {n} peer, connecting...",
-            "Found {n} peers, connecting...",
-        )
+        {
+            let n = s.peers as u64;
+            if n == 1 {
+                format!("Found {n} peer, connecting...")
+            } else {
+                format!("Found {n} peers, connecting...")
+            }
+        }
     } else {
-        // i18n: while a magnet link's file list is fetched, before any peer is found
-        t("Looking for peers...").to_owned()
+        "Looking for peers...".to_owned()
     };
-    // i18n: a number of peers (computers sharing a torrent), after where they came from
-    let peers = |n: usize| tn(n as u64, "{n} peer", "{n} peers");
+    let peers = |n: usize| {
+        let n = n as u64;
+        if n == 1 {
+            format!("{n} peer")
+        } else {
+            format!("{n} peers")
+        }
+    };
     let mut parts = vec![if s.trackers > 0 {
-        fmt(
-            &tn(
-                s.trackers as u64,
-                // i18n: where a magnet's peers came from: {n} = trackers asked; {peers} = "3 peers"
-                "{n} tracker: {peers}",
-                "{n} trackers: {peers}",
-            ),
-            &[("peers", &peers(s.from_trackers))],
-        )
+        {
+            let n = s.trackers as u64;
+            if n == 1 {
+                format!("{n} tracker: {peers}", peers = peers(s.from_trackers))
+            } else {
+                format!("{n} trackers: {peers}", peers = peers(s.from_trackers))
+            }
+        }
     } else {
-        // i18n: the magnet link names no tracker (a server that lists a torrent's peers)
-        t("No trackers").to_owned()
+        "No trackers".to_owned()
     }];
     parts.push(if s.dht {
-        fmt(
-            &tn(
-                s.dht_nodes as u64,
-                // i18n: where a magnet's peers came from: the DHT; {n} = the computers it knows now; {peers} = "3 peers"
-                "DHT, {n} node: {peers}",
-                "DHT, {n} nodes: {peers}",
-            ),
-            &[("peers", &peers(s.from_dht))],
-        )
+        {
+            let n = s.dht_nodes as u64;
+            if n == 1 {
+                format!("DHT, {n} node: {peers}", peers = peers(s.from_dht))
+            } else {
+                format!("DHT, {n} nodes: {peers}", peers = peers(s.from_dht))
+            }
+        }
     } else {
-        // i18n: the DHT (finding peers without trackers) is turned off in Torrent settings
-        t("DHT off").to_owned()
+        "DHT off".to_owned()
     });
     if s.from_lsd > 0 {
-        parts.push(fmt(
-            // i18n: where a magnet's peers came from: computers on your own network; {peers} = "3 peers"
-            t("Local network: {peers}"),
-            &[("peers", &peers(s.from_lsd))],
-        ));
+        parts.push(format!("Local network: {peers}", peers = peers(s.from_lsd)));
     }
     let sources = parts.join("   ·   ");
     let hint = if secs < HINT_AFTER || s.connected > 0 {
         None
     } else if s.peers > 0 {
-        // i18n: a magnet link's lookup, after 30 seconds: peers are known but none answered
-        Some(t(
+        Some(
             "Peers were found, but none answered yet. A firewall or a VPN may be blocking the connections.",
-        ))
+        )
     } else if !s.dht && s.trackers == 0 {
-        // i18n: a magnet link's lookup, after 30 seconds: it can't find any peer at all
-        Some(t(
-            "This magnet link names no trackers and the DHT is off, so no peer can be found.",
-        ))
+        Some("This magnet link names no trackers and the DHT is off, so no peer can be found.")
     } else if s.dht && s.dht_nodes == 0 {
-        // i18n: a magnet link's lookup, after 30 seconds: the DHT got no answer from anyone
-        Some(t(
+        Some(
             "The DHT reached no one. A firewall, a VPN or the network may be blocking UDP, which the DHT and most trackers use.",
-        ))
+        )
     } else {
-        // i18n: a magnet link's lookup, after 30 seconds without a peer
-        Some(t(
+        Some(
             "No peers yet. Few people may share this torrent, or a firewall, a VPN or the network may be blocking BitTorrent.",
-        ))
+        )
     };
     (now, sources, hint)
 }
@@ -280,7 +273,7 @@ impl TorrentDialog {
                     },
                 },
             });
-        let not_found = crate::i18n::t("Enter a magnet link or choose a .torrent file").to_owned();
+        let not_found = "Enter a magnet link or choose a .torrent file".to_owned();
         let slot: Slot = Arc::new(Mutex::new(None));
         let progress = Arc::new(Lookup::default());
         let (out, host, known, ctx, watch) = (
@@ -358,8 +351,7 @@ impl TorrentDialog {
             self.started = None;
             match res {
                 Ok(meta) if self.known.contains(&meta.info_hash) => {
-                    self.error =
-                        Some(crate::i18n::t("This torrent is already in the download list").into());
+                    self.error = Some("This torrent is already in the download list".into());
                 }
                 Ok(meta) => {
                     self.chosen = meta.files.iter().map(|f| !f.padding).collect();
@@ -425,12 +417,9 @@ impl TorrentDialog {
             Outcome::Done(()) => {
                 let scan = self.scanned.lock().unwrap();
                 if let Some(path) = scan.claimed.first() {
-                    self.error = Some(crate::i18n::fmt(
-                        crate::i18n::t(
-                            // i18n: said when a torrent would write a file another download in the list already uses; {file} is its path
-                            "Another download already claims {file}. Choose a different destination.",
-                        ),
-                        &[("file", &crate::i18n::isolate(&path.display().to_string()))],
+                    self.error = Some(format!(
+                        "Another download already claims {file}. Choose a different destination.",
+                        file = (&path.display().to_string())
                     ));
                     ctx.request_repaint();
                     return Outcome::Open;
@@ -513,26 +502,20 @@ impl TorrentDialog {
         } else {
             Look::Plain
         };
-        // i18n: noun: label before the torrent file or magnet link
-        let label = t("Torrent");
+        let label = "Torrent";
         let (look, browse, enter) = ink::labelled(ui, label, LABEL_W, false, |ui| {
             let ((look, browse), edit) = ink::trailing(
                 ui,
                 |ui| {
                     let look = ui
                         .add_enabled_ui(can_look || busy, |ui| {
-                            // i18n: button: stop looking the torrent up
-                            let text = if busy {
-                                crate::i18n::mark("Stop")
-                            } else {
-                                crate::i18n::mark("Look up")
-                            };
+                            let text = if busy { "Stop" } else { "Look up" };
                             ink::button_sized(ui, text, accent, 80.0, 28.0).clicked()
                         })
                         .inner;
                     let browse = ui
                         .add_enabled_ui(!busy, |ui| {
-                            ink::button_sized(ui, t("Browse"), Look::Plain, 72.0, 28.0).clicked()
+                            ink::button_sized(ui, "Browse", Look::Plain, 72.0, 28.0).clicked()
                         })
                         .inner;
                     (look, browse)
@@ -557,9 +540,8 @@ impl TorrentDialog {
             (look, browse, edit)
         });
         if browse && !busy {
-            // i18n: the kind of file the Open dialog lists
-            let kind = t("Torrent files").to_owned();
-            let title = t("Open torrent file").to_owned();
+            let kind = "Torrent files".to_owned();
+            let title = "Open torrent file".to_owned();
             winui::start_pick(ui.ctx(), "torrent-file", move || {
                 crate::winui::file_dialog(&title)
                     .add_filter(kind, &["torrent"])
@@ -594,30 +576,27 @@ impl TorrentDialog {
             if self.lookup.is_some() {
                 let secs = self.started.map_or(0, |s| s.elapsed().as_secs());
                 let msg = if self.from_magnet {
-                    crate::i18n::fmt(
-                        // i18n: still going on; {n} = the seconds it has taken so far ("s" = seconds)
-                        t("Getting the file list from peers...  {n} s"),
-                        &[("n", &crate::i18n::integer(secs))],
-                    )
+                    format!("Getting the file list from peers...  {n} s", n = secs)
                 } else {
-                    t("Reading the torrent...").to_owned()
+                    "Reading the torrent...".to_owned()
                 };
                 ink::busy(ui, &msg);
             } else if let Some(e) = shown_err {
                 ink::text_line(ui, e, ink::sans(12.5), ink::err());
             } else if let Some(m) = &self.meta {
                 let shown = m.files.iter().filter(|f| !f.padding).count();
-                let summary = crate::i18n::fmt(
-                    // i18n: the torrent's name, then {files} = "3 files" and {size} = its total size
-                    t("{name}  ({files}, {size})"),
-                    &[
-                        ("name", &m.name),
-                        (
-                            "files",
-                            &crate::i18n::tn(shown as u64, "{n} file", "{n} files"),
-                        ),
-                        ("size", &crate::dialogs::dialog_size(m.total())),
-                    ],
+                let summary = format!(
+                    "{name}  ({files}, {size})",
+                    name = m.name,
+                    files = {
+                        let n = shown as u64;
+                        if n == 1 {
+                            format!("{n} file")
+                        } else {
+                            format!("{n} files")
+                        }
+                    },
+                    size = crate::dialogs::dialog_size(m.total())
                 );
                 let kind = if shown > 1 {
                     crate::fileicons::Kind::Folder
@@ -640,26 +619,27 @@ impl TorrentDialog {
                 ui,
                 |ui| {
                     if has {
-                        let s = crate::i18n::fmt(
-                            // i18n: the files chosen: {files} = "3 files", {size} = their total size
-                            t("Selected: {files}, {size}"),
-                            &[
-                                (
-                                    "files",
-                                    &crate::i18n::tn(count as u64, "{n} file", "{n} files"),
-                                ),
-                                ("size", &crate::dialogs::dialog_size(bytes)),
-                            ],
+                        let s = format!(
+                            "Selected: {files}, {size}",
+                            files = {
+                                let n = count as u64;
+                                if n == 1 {
+                                    format!("{n} file")
+                                } else {
+                                    format!("{n} files")
+                                }
+                            },
+                            size = crate::dialogs::dialog_size(bytes)
                         );
                         ink::text_line(ui, &s, ink::sans(12.0), ink::mute());
                     }
                 },
                 |ui, _| {
                     ui.add_enabled_ui(has, |ui| {
-                        let all = ink::button_sized(ui, t("Select all"), Look::Plain, 84.0, 28.0)
-                            .clicked();
-                        let none = ink::button_sized(ui, t("Select none"), Look::Plain, 84.0, 28.0)
-                            .clicked();
+                        let all =
+                            ink::button_sized(ui, "Select all", Look::Plain, 84.0, 28.0).clicked();
+                        let none =
+                            ink::button_sized(ui, "Select none", Look::Plain, 84.0, 28.0).clicked();
                         (all, none)
                     })
                     .inner
@@ -679,11 +659,11 @@ impl TorrentDialog {
     fn folder_rows(&mut self, ui: &mut Ui) {
         let has = self.meta.is_some();
         let busy = self.lookup.is_some();
-        let label = t("Save to");
+        let label = "Save to";
         let (browse, edited) = ink::labelled(ui, label, LABEL_W, false, |ui| {
             ink::trailing(
                 ui,
-                |ui| ink::button_sized(ui, t("Browse"), Look::Plain, 72.0, 28.0).clicked(),
+                |ui| ink::button_sized(ui, "Browse", Look::Plain, 72.0, 28.0).clicked(),
                 |ui, w| ink::field(ui, &mut self.folder, w, false, label).changed(),
             )
         });
@@ -706,8 +686,7 @@ impl TorrentDialog {
             ink::checkbox(
                 ui,
                 &mut create_subfolder,
-                // i18n: Add torrent: keep a multi-file torrent inside its own outer folder; untick to use Save to directly
-                t("Create a folder for this torrent"),
+                "Create a folder for this torrent",
                 has && self.rename.is_dir && !busy,
             )
         });
@@ -734,10 +713,9 @@ impl TorrentDialog {
                     None,
                     self.create_subfolder,
                 );
-                let s = crate::i18n::fmt(
-                    // i18n: {folder} = the folder the torrent's files are saved in
-                    t("Files go to: {folder}"),
-                    &[("folder", &crate::i18n::ltr(&goes.display().to_string()))],
+                let s = format!(
+                    "Files go to: {folder}",
+                    folder = (&goes.display().to_string())
                 );
                 ink::text_line(ui, &s, ink::sans(11.5), ink::mute());
             }
@@ -755,16 +733,15 @@ impl TorrentDialog {
             && !busy
             && (!self.can_rename() || self.rename.candidate_error().is_none());
         let (now, later, cancel) = ink::footer(ui, foot, |ui| {
-            let cancel = ink::button_sized(ui, t("Cancel"), Look::Plain, 72.0, 28.0).clicked();
+            let cancel = ink::button_sized(ui, "Cancel", Look::Plain, 72.0, 28.0).clicked();
             let later = ui
                 .add_enabled_ui(ready, |ui| {
-                    // i18n: button: add it now, start downloading later
-                    ink::button_sized(ui, t("Later"), Look::Plain, 72.0, 28.0).clicked()
+                    ink::button_sized(ui, "Later", Look::Plain, 72.0, 28.0).clicked()
                 })
                 .inner;
             let now = ui
                 .add_enabled_ui(ready, |ui| {
-                    ink::button_sized(ui, t("Download Now"), Look::Solid, 112.0, 28.0).clicked()
+                    ink::button_sized(ui, "Download Now", Look::Solid, 112.0, 28.0).clicked()
                 })
                 .inner;
             (now, later, cancel)
@@ -776,13 +753,7 @@ impl TorrentDialog {
                 .max_rect(foot)
                 .layout(egui::Layout::left_to_right(egui::Align::Center)),
             |ui| {
-                ink::checkbox(
-                    ui,
-                    &mut self.in_order,
-                    // i18n: Add torrent, a checkbox: download the files from their start, to watch a video while it downloads
-                    t("Download in order"),
-                    has,
-                );
+                ink::checkbox(ui, &mut self.in_order, "Download in order", has);
             },
         );
         let now = now || (ready && winui::enter_pressed(ui));
@@ -833,16 +804,14 @@ impl TorrentDialog {
         p.text(
             pos2(head.left() + 6.0 + 30.0, head.center().y),
             egui::Align2::LEFT_CENTER,
-            // i18n: column title: file name
-            title(t("Name")),
+            title("Name"),
             ink::semi(10.0),
             ink::dim(),
         );
         p.text(
             pos2(head.right() - 14.0, head.center().y),
             egui::Align2::RIGHT_CENTER,
-            // i18n: column title: file size
-            title(t("Size")),
+            title("Size"),
             ink::semi(10.0),
             ink::dim(),
         );
@@ -857,7 +826,7 @@ impl TorrentDialog {
                 Self::say(
                     ui,
                     list,
-                    &[(t("Reading the file list..."), ink::mute())],
+                    &[("Reading the file list...", ink::mute())],
                     list.height() / 2.0 + 6.0,
                 );
                 return;
@@ -880,13 +849,9 @@ impl TorrentDialog {
                 ui,
                 list,
                 &[
-                    // i18n: Add torrent: the title in the empty list of files, before a torrent is read
-                    (crate::i18n::mark("No torrent yet"), ink::ink()),
-                    // i18n: "Look up" is the button that reads the torrent: use its translation
+                    ("No torrent yet", ink::ink()),
                     (
-                        crate::i18n::mark(
-                            "Paste a magnet link or choose a .torrent file, then Look up.",
-                        ),
+                        "Paste a magnet link or choose a .torrent file, then Look up.",
                         ink::mute(),
                     ),
                 ],
@@ -900,7 +865,7 @@ impl TorrentDialog {
             self.create_subfolder || !self.rename.is_dir,
         );
         // What a screen reader calls the tree (its rows carry each file's name).
-        self.rows.name = t("Files");
+        self.rows.name = "Files";
         // The shared row list over the body: a click selects, the box, Space or a double-click
         // on a file ticks, a double-click or the arrow opens a folder, Right / Left open and
         // close the selected one.
@@ -954,7 +919,7 @@ impl TorrentDialog {
                 let size_w = size_g.size().x;
                 let left = glyph.x + 22.0 + crate::fileicons::INDENT;
                 // A name keeps its own direction (cut inside its isolate), whole on hover.
-                let name = crate::i18n::isolate(&node.name);
+                let name = &node.name;
                 let max = row.right() - 10.0 - size_w - 12.0 - left;
                 ink::row_text(
                     ui,
@@ -1197,10 +1162,9 @@ impl TorrentSettings {
                 let foot =
                     Rect::from_min_size(o + vec2(PAD, SET_H - FOOT), vec2(SET_W - 2.0 * PAD, FOOT));
                 let (ok, cancel) = ink::footer(ui, foot, |ui| {
-                    let ok = ink::button_sized(ui, t("OK"), Look::Solid, 80.0, 28.0).clicked();
+                    let ok = ink::button_sized(ui, "OK", Look::Solid, 80.0, 28.0).clicked();
                     ui.add_space(2.0);
-                    let cancel =
-                        ink::button_sized(ui, t("Cancel"), Look::Plain, 80.0, 28.0).clicked();
+                    let cancel = ink::button_sized(ui, "Cancel", Look::Plain, 80.0, 28.0).clicked();
                     (ok, cancel)
                 });
                 open_own = ui
@@ -1208,10 +1172,7 @@ impl TorrentSettings {
                         egui::UiBuilder::new()
                             .max_rect(foot)
                             .layout(egui::Layout::left_to_right(egui::Align::Center)),
-                        |ui| {
-                            // i18n: Torrent settings: button opening the Own trackers window
-                            ink::button(ui, t("Own trackers..."), Look::Plain).clicked()
-                        },
+                        |ui| ink::button(ui, "Own trackers...", Look::Plain).clicked(),
                     )
                     .inner;
                 if modal {
@@ -1232,14 +1193,9 @@ impl TorrentSettings {
             match box_.show(
                 ctx,
                 "own-trackers",
-                // i18n: Own trackers window title
-                crate::i18n::t("Own trackers"),
-                // i18n: Own trackers: above the multi-line box
-                crate::i18n::t("Your own trackers for new public torrents, one address a line:"),
-                // i18n: Own trackers: under the box
-                crate::i18n::t(
-                    "Never added to private torrents. Existing torrents stay as they are.",
-                ),
+                "Own trackers",
+                "Your own trackers for new public torrents, one address a line:",
+                "Never added to private torrents. Existing torrents stay as they are.",
                 "torrent-extra-trackers",
                 true,
             ) {
@@ -1260,8 +1216,8 @@ impl TorrentSettings {
         let share = self.share;
         ink::setting(
             ui,
-            t("Keep sharing torrents after they finish"),
-            Some(t("Off: a finished torrent stops, like any download.")),
+            "Keep sharing torrents after they finish",
+            Some("Off: a finished torrent stops, like any download."),
             |ui| {
                 ink::toggle(ui, &mut self.share, "share");
             },
@@ -1269,8 +1225,7 @@ impl TorrentSettings {
         // Seeding limits (#39): only while sharing is on; off by default.
         limit_row(
             ui,
-            // i18n: Torrent settings, under "Keep sharing": stop sharing a finished torrent once its share ratio (sent ÷ received) reaches the number in the box after it
-            t("Stop sharing at a share ratio of"),
+            "Stop sharing at a share ratio of",
             "",
             share,
             &mut self.stop_ratio_on,
@@ -1280,10 +1235,8 @@ impl TorrentSettings {
         );
         limit_row(
             ui,
-            // i18n: Torrent settings, under "Keep sharing": or stop sharing a finished torrent after sharing it for the number of minutes in the box after it
-            t("Stop sharing after sharing for"),
-            // i18n: Torrent settings: the unit after the minutes box
-            t("minutes"),
+            "Stop sharing after sharing for",
+            "minutes",
             share,
             &mut self.stop_min_on,
             &mut self.stop_min,
@@ -1292,93 +1245,55 @@ impl TorrentSettings {
         );
         ink::setting(
             ui,
-            t("Open magnet links and .torrent files with Custom Download Manager"),
-            Some(t(
-                "For your Windows account only. Another app chosen in \"Open with\" stays first.",
-            )),
+            "Open magnet links and .torrent files with Custom Download Manager",
+            Some("For your Windows account only. Another app chosen in \"Open with\" stays first."),
             |ui| {
                 ink::toggle(ui, &mut self.assoc, "associations");
             },
         );
         let n = &mut self.net;
         let incoming = n.incoming;
-        ink::setting(
-            ui,
-            // i18n: Torrent settings: other peers may connect to this computer
-            t("Accept incoming connections"),
-            None,
-            |ui| {
-                ink::toggle(ui, &mut n.incoming, "incoming");
-                ui.add_enabled_ui(incoming, |ui| {
-                    ink::field(ui, &mut self.port, 70.0, true, "port");
-                });
-                self.port.retain(|c| c.is_ascii_digit());
-                self.port.truncate(5);
-                // i18n: Torrent settings: the port to listen on (empty: any)
-                ink::unit(ui, t("Port:"));
-            },
-        );
-        ink::setting(
-            ui,
-            // i18n: Torrent settings: ask the router (UPnP) to forward the port
-            t("Map the port on the router (UPnP)"),
-            None,
-            |ui| {
-                ui.add_enabled_ui(incoming, |ui| ink::toggle(ui, &mut n.upnp, "upnp"));
-            },
-        );
+        ink::setting(ui, "Accept incoming connections", None, |ui| {
+            ink::toggle(ui, &mut n.incoming, "incoming");
+            ui.add_enabled_ui(incoming, |ui| {
+                ink::field(ui, &mut self.port, 70.0, true, "port");
+            });
+            self.port.retain(|c| c.is_ascii_digit());
+            self.port.truncate(5);
+            ink::unit(ui, "Port:");
+        });
+        ink::setting(ui, "Map the port on the router (UPnP)", None, |ui| {
+            ui.add_enabled_ui(incoming, |ui| ink::toggle(ui, &mut n.upnp, "upnp"));
+        });
         // uTP rides on the listening port: librqbit's uTP socket is the listener's, so with
         // incoming connections off there is none. Greyed, it shows what the engine does then
         // (off), and the choice is kept for when it can apply again.
         let mut off = false;
+        ink::setting(ui, "Connect over uTP too (UDP)", None, |ui| {
+            let on = if incoming { &mut n.utp } else { &mut off };
+            let utp = ui
+                .add_enabled_ui(incoming, |ui| ink::toggle(ui, on, "utp"))
+                .inner;
+            if incoming {
+                utp.on_hover_text("Many peers take only uTP. Without it, CDM can't reach them.");
+            } else {
+                utp.on_disabled_hover_text("uTP uses the port for incoming connections: turn on Accept incoming connections");
+            }
+        });
+        ink::setting(ui, "Find peers through the DHT", None, |ui| {
+            ink::toggle(ui, &mut n.dht, "dht");
+        });
         ink::setting(
             ui,
-            // i18n: Torrent settings: uTP, BitTorrent over UDP, which many peers use (more peers, often faster)
-            t("Connect over uTP too (UDP)"),
-            None,
-            |ui| {
-                let on = if incoming { &mut n.utp } else { &mut off };
-                let utp = ui
-                    .add_enabled_ui(incoming, |ui| ink::toggle(ui, on, "utp"))
-                    .inner;
-                if incoming {
-                    utp.on_hover_text(t(
-                        // i18n: Torrent settings: the hover text of "Connect over uTP too (UDP)"
-                        "Many peers take only uTP. Without it, CDM can't reach them.",
-                    ));
-                } else {
-                    utp.on_disabled_hover_text(t(
-                        // i18n: why "Connect over uTP too" is greyed in Torrent settings: incoming connections are off
-                        "uTP uses the port for incoming connections: turn on Accept incoming connections",
-                    ));
-                }
-            },
-        );
-        ink::setting(
-            ui,
-            // i18n: Torrent settings: the DHT, the network peers use to find each other
-            t("Find peers through the DHT"),
-            None,
-            |ui| {
-                ink::toggle(ui, &mut n.dht, "dht");
-            },
-        );
-        ink::setting(
-            ui,
-            // i18n: Torrent settings: local peer discovery
-            t("Find peers on the local network"),
-            // i18n: Torrent settings, under "Find peers on the local network"
-            Some(t(
-                "It tells the computers on your network which torrents you have.",
-            )),
+            "Find peers on the local network",
+            Some("It tells the computers on your network which torrents you have."),
             |ui| {
                 ink::toggle(ui, &mut n.lsd, "lsd");
             },
         );
         ink::setting(
             ui,
-            // i18n: Torrent settings: stop listening when nothing needs the torrent engine
-            t("Stop the torrent engine when no torrent is running"),
+            "Stop the torrent engine when no torrent is running",
             None,
             |ui| {
                 ink::toggle(ui, &mut n.stop_idle, "stop-idle");
@@ -1386,9 +1301,8 @@ impl TorrentSettings {
         );
         limit_row(
             ui,
-            // i18n: Torrent settings: an upload speed limit for all torrents together, followed by a box with the speed and "KBytes/sec"
-            t("Limit uploading for all torrents to"),
-            t("KBytes/sec"),
+            "Limit uploading for all torrents to",
+            "KBytes/sec",
             true,
             &mut self.upload_on,
             &mut self.upload_kb,
@@ -1396,14 +1310,12 @@ impl TorrentSettings {
             7,
         );
         ui.add_space(4.0);
-        // i18n: Torrent settings: the address of an IP blocklist (empty: none)
-        let blocklist = t("Block the addresses in this list (P2P or eMule format):");
+        let blocklist = "Block the addresses in this list (P2P or eMule format):";
         ui.label(egui::RichText::new(blocklist).font(ink::sans(13.0)));
         ink::field(ui, &mut n.blocklist, ui.available_width(), true, blocklist);
         hint(
             ui,
-            // i18n: Torrent settings, under the blocklist's address
-            t("Fetched again every 7 days. Changes apply when no torrent is running."),
+            "Fetched again every 7 days. Changes apply when no torrent is running.",
         );
         ui.add_space(2.0);
         ink::rule(ui);
@@ -1411,8 +1323,7 @@ impl TorrentSettings {
         let listed = n.public_trackers;
         ink::setting(
             ui,
-            // i18n: Torrent settings: add the trackers of a public tracker list (its address in the box below) to torrents that aren't private, so they find more peers
-            t("Add the trackers of this public list to public torrents:"),
+            "Add the trackers of this public list to public torrents:",
             None,
             |ui| {
                 ink::toggle(ui, &mut n.public_trackers, "public-trackers");
@@ -1427,16 +1338,8 @@ impl TorrentSettings {
                 "public list",
             );
         });
-        hint(
-            ui,
-            // i18n: Torrent settings, under the public tracker list's address
-            t("Fetched once a day. Never added to private torrents."),
-        );
-        hint(
-            ui,
-            // i18n: Torrent settings, under the public tracker list's address: turning the switch off doesn't take away the trackers it added to torrents
-            t("Turned off, the trackers already added stay."),
-        );
+        hint(ui, "Fetched once a day. Never added to private torrents.");
+        hint(ui, "Turned off, the trackers already added stay.");
     }
 }
 
@@ -1485,21 +1388,13 @@ fn parse_tracker_lines(text: &str) -> Result<Vec<String>, String> {
             .ok()
             .filter(|u| matches!(u.scheme(), "http" | "https" | "udp") && u.host().is_some());
         if tracker.is_none() {
-            return Err(crate::i18n::fmt(
-                // i18n: Add trackers: a line that isn't a tracker's address (http, https or udp)
-                crate::i18n::t("Not a tracker address: {line}"),
-                &[("line", &crate::i18n::ltr(line))],
-            ));
+            return Err(format!("Not a tracker address: {line}"));
         }
         // The rule every torrent's trackers follow (#40), told here rather than dropped
         // out of sight.
         if !mdm_torrent::trackers::allowed(line, false) {
-            return Err(crate::i18n::fmt(
-                // i18n: Add trackers: MDM never contacts a tracker on this computer or the local network
-                crate::i18n::t(
-                    "A tracker on this computer or the local network is never contacted: {line}",
-                ),
-                &[("line", &crate::i18n::ltr(line))],
+            return Err(format!(
+                "A tracker on this computer or the local network is never contacted: {line}"
             ));
         }
         if !out.iter().any(|o| o == line) {
@@ -1530,8 +1425,7 @@ impl TrackerBox {
     fn addresses(&self, allow_empty: bool) -> Result<Vec<String>, String> {
         let out = parse_tracker_lines(&self.text)?;
         if !allow_empty && out.is_empty() {
-            // i18n: Add trackers: OK with an empty box
-            return Err(crate::i18n::t("Enter a tracker's address, one a line").to_owned());
+            return Err("Enter a tracker's address, one a line".to_owned());
         }
         Ok(out)
     }
@@ -1604,10 +1498,9 @@ impl TrackerBox {
                 crate::dialogs::grow_px(ui.ctx(), &format!("{window_id}-note"), note_h - 30.0);
                 let foot = Rect::from_min_size(o + vec2(PAD, height - FOOT), vec2(w, FOOT));
                 let (ok, cancel) = ink::footer(ui, foot, |ui| {
-                    let ok = ink::button_sized(ui, t("OK"), Look::Solid, 80.0, 28.0).clicked();
+                    let ok = ink::button_sized(ui, "OK", Look::Solid, 80.0, 28.0).clicked();
                     ui.add_space(2.0);
-                    let cancel =
-                        ink::button_sized(ui, t("Cancel"), Look::Plain, 80.0, 28.0).clicked();
+                    let cancel = ink::button_sized(ui, "Cancel", Look::Plain, 80.0, 28.0).clicked();
                     (ok, cancel)
                 });
                 // Enter is a new line in the box: only OK adds them.
@@ -1653,19 +1546,16 @@ impl AddTrackers {
     }
 
     pub fn show(&mut self, ctx: &egui::Context) -> Outcome<Vec<String>> {
-        let prompt = crate::i18n::fmt(
-            // i18n: Add trackers: above the box; {name} is the torrent's name
-            crate::i18n::t("Trackers to add to {name}, one address a line:"),
-            &[("name", &crate::i18n::isolate(&self.name))],
+        let prompt = format!(
+            "Trackers to add to {name}, one address a line:",
+            name = &&self.name
         );
         self.box_.show(
             ctx,
             "add-trackers",
-            // i18n: Add trackers window title
-            crate::i18n::t("Add trackers"),
+            "Add trackers",
             &prompt,
-            // i18n: Add trackers: under the box
-            crate::i18n::t("Kept with the torrent, after the trackers it has."),
+            "Kept with the torrent, after the trackers it has.",
             "add-trackers",
             false,
         )

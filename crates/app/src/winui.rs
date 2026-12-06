@@ -53,7 +53,7 @@ pub fn install_fonts(defs: &mut egui::FontDefinitions, font_dir: Option<&std::pa
 // Every window is laid out to IDM's pixels: `r` gives a rect from spec numbers (x, y, w, h)
 // relative to the window's origin. Text helpers take the pen x: the start of the text, drawn
 // left to right; a text with a right-to-left script in it (a file name) is laid out by its first
-// strong letter, and data goes into sentences as isolates (`i18n::ltr`, `i18n::isolate`).
+// strong letter.
 // - The pixel painters (`fill`, `px`, `solid`) paint where they are told.
 
 /// A widget's id: `key` within its window. Ids are made from a widget's label and place, so the
@@ -614,7 +614,7 @@ pub fn row_list(
 /// A disabled control says why on hover: `reason` (English, translated here) while `disabled`.
 pub fn why_disabled(resp: Response, disabled: bool, reason: &str) -> Response {
     if disabled {
-        resp.on_hover_text(crate::i18n::t(reason))
+        resp.on_hover_text(reason)
     } else {
         resp
     }
@@ -1094,7 +1094,7 @@ pub fn wheel_steps(ui: &Ui, id: egui::Id, row_h: f32, page: f32) -> isize {
 /// A system file or folder dialog titled `title`, for [`start_pick`]: the system draws the title,
 /// so it goes without isolates (#919).
 pub fn file_dialog(title: &str) -> rfd::FileDialog {
-    rfd::FileDialog::new().set_title(crate::i18n::os_text(title))
+    rfd::FileDialog::new().set_title(title)
 }
 
 /// A system file or folder dialog's answer, from its thread.
@@ -1560,14 +1560,10 @@ pub mod caption {
         /// Its accessible name, English (translated where shown).
         fn name(self) -> &'static str {
             match self {
-                // i18n: a window's title-bar button: closes the window
-                CaptionButton::Close => crate::i18n::mark("Close"),
-                // i18n: a window's title-bar button: makes the window fill the screen
-                CaptionButton::Maximize => crate::i18n::mark("Maximize"),
-                // i18n: a window's title-bar button: minimizes the window
-                CaptionButton::Minimize => crate::i18n::mark("Minimize"),
-                // i18n: tooltip of a button in a download's progress window: hides the window to the notification area (system tray); the download goes on
-                CaptionButton::ToTray => crate::i18n::mark("Hide to the notification area"),
+                CaptionButton::Close => "Close",
+                CaptionButton::Maximize => "Maximize",
+                CaptionButton::Minimize => "Minimize",
+                CaptionButton::ToTray => "Hide to the notification area",
             }
         }
 
@@ -1658,7 +1654,7 @@ pub mod caption {
             Sense::hover()
         };
         let resp = ui.interact(rc, widget_id(ui, ("caption-button", b.name())), sense);
-        let name = crate::i18n::t(b.name());
+        let name = b.name();
         if b == CaptionButton::ToTray || !SYSTEM_SPEAKS {
             expose(&resp, egui::Role::Button, name, enabled, None);
         } else {
@@ -2190,7 +2186,6 @@ mod tests {
     #[test]
     fn a_menu_letter_of_another_script_runs_its_item() {
         use crate::chrome::{MenuEntry, PopupResult};
-        // Labels through names, so tools/i18n/extract.py doesn't take them for texts to translate.
         let [first, second] = ["\u{644}\u{635}&\u{642}", "&\u{644}\u{635}\u{642}"];
         let entries: Vec<MenuEntry<u8>> = vec![
             MenuEntry::Item(first, 0, true, false),

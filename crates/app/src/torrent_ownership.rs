@@ -140,10 +140,7 @@ fn fold_case(path: PathBuf) -> PathBuf {
 }
 
 fn outside_error() -> io::Error {
-    io::Error::other(crate::i18n::t(
-        // i18n: a torrent's folder is a link or junction leading outside its destination
-        "A torrent file's folder points outside its destination",
-    ))
+    io::Error::other("A torrent file's folder points outside its destination")
 }
 
 /// Open or make the file at `path` without following a link, and check the handle itself is
@@ -273,10 +270,9 @@ impl Ownership {
                     .is_none_or(|f| f.padding || (count != 1 && f.path != claim.path))
             })
         {
-            return Err(io::Error::other(crate::i18n::t(
-                // i18n: error when the saved record of a torrent's files differs from the .torrent file
+            return Err(io::Error::other(
                 "The torrent ownership record does not match its file list",
-            )));
+            ));
         }
         Ok(())
     }
@@ -488,10 +484,7 @@ impl Ownership {
 
     fn check_token(&self) -> io::Result<()> {
         if self.token.len() != 64 || !self.token.bytes().all(|c| c.is_ascii_hexdigit()) {
-            return Err(io::Error::other(crate::i18n::t(
-                // i18n: error when the saved record of a torrent's files cannot be read as one
-                "The torrent ownership record is invalid",
-            )));
+            return Err(io::Error::other("The torrent ownership record is invalid"));
         }
         Ok(())
     }
@@ -591,10 +584,7 @@ impl Ownership {
             // deletion-protected entries. The engine opens every non-padding file.
             for claim in &self.files {
                 mdm_torrent::check_relative_path(&claim.path).map_err(|_| {
-                    io::Error::other(crate::i18n::t(
-                        // i18n: unsafe path found in a saved torrent ownership record
-                        "The torrent ownership record contains an unsafe path",
-                    ))
+                    io::Error::other("The torrent ownership record contains an unsafe path")
                 })?;
                 let path = if self.files.len() == 1 {
                     dest.to_owned()
@@ -813,12 +803,9 @@ impl Ownership {
             return std::fs::create_dir_all(path);
         }
         if path != root {
-            let parent = path.parent().ok_or_else(|| {
-                io::Error::other(crate::i18n::t(
-                    // i18n: error when a torrent's output folder path cannot be used
-                    "The output folder is invalid",
-                ))
-            })?;
+            let parent = path
+                .parent()
+                .ok_or_else(|| io::Error::other("The output folder is invalid"))?;
             Self::mkdirs(root, parent, made)?;
         } else if let Some(parent) = root.parent() {
             std::fs::create_dir_all(parent)?;
@@ -954,10 +941,7 @@ impl Ownership {
                 continue;
             }
             mdm_torrent::check_relative_path(&receipt.path).map_err(|_| {
-                io::Error::other(crate::i18n::t(
-                    // i18n: error when the saved record of a torrent's files holds a path that leaves its folder
-                    "The torrent ownership record contains an unsafe path",
-                ))
+                io::Error::other("The torrent ownership record contains an unsafe path")
             })?;
             let path = if self.files.len() == 1 {
                 dest.to_owned()
@@ -1050,12 +1034,9 @@ impl std::fmt::Display for ConsentRequired {
             .first()
             .map(|file| file.path.display().to_string())
             .unwrap_or_default();
-        f.write_str(&crate::i18n::fmt(
-            crate::i18n::t(
-                // i18n: torrent start needs explicit write permission; {file} is the first existing file without a matching grant
-                "This torrent needs permission to use {file} before it can start.",
-            ),
-            &[("file", &crate::i18n::isolate(&path))],
+        f.write_str(&format!(
+            "This torrent needs permission to use {file} before it can start.",
+            file = &&path
         ))
     }
 }

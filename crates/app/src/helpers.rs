@@ -330,20 +330,15 @@ impl Offer {
 
     /// The page's headline, for the setup window.
     pub fn headline(&self) -> &'static str {
-        // i18n: the headline of the first start's helpers window
-        crate::i18n::t("Download videos from YouTube and 1,000+ sites")
+        "Download videos from YouTube and 1,000+ sites"
     }
 
     /// The page's subline, under its headline.
     pub fn subline(&self) -> &'static str {
         if self.node {
-            crate::i18n::t(
-                "Three free helpers make it work. Get them now, and saving a video is one click away when you find one.",
-            )
+            "Three free helpers make it work. Get them now, and saving a video is one click away when you find one."
         } else {
-            crate::i18n::t(
-                "Two free helpers make it work. Get them now, and saving a video is one click away when you find one.",
-            )
+            "Two free helpers make it work. Get them now, and saving a video is one click away when you find one."
         }
     }
 
@@ -351,7 +346,6 @@ impl Offer {
     /// it is there, its Install button or its progress), the promise that they are official and
     /// checked, and how it stands.
     pub fn page(&mut self, ui: &mut Ui, rt: &tokio::runtime::Handle) {
-        use crate::i18n::t;
         use crate::ink::{self, Look};
         // What is there, read beside the window's thread (#1292).
         self.read_in(ui.ctx());
@@ -389,8 +383,7 @@ impl Offer {
                     .layout(egui::Layout::top_down(egui::Align::Max)),
                 |ui| {
                     if self.have.of(tool) {
-                        // i18n: the first start's video helpers: beside a helper that is there already (MDM's own copy or the system's)
-                        ink::text_line(ui, t("Installed"), ink::semi(12.5), ink::amber());
+                        ink::text_line(ui, "Installed", ink::semi(12.5), ink::amber());
                     } else if self.installing(tool) {
                         let progress = self
                             .dir
@@ -407,10 +400,9 @@ impl Offer {
                         );
                         let line = match f {
                             // The last byte is in: its signature and checksum are being checked.
-                            Some(f) if f >= 1.0 => t("Checking...").to_owned(),
+                            Some(f) if f >= 1.0 => "Checking...".to_owned(),
                             Some(f) => format!("{}%", (f * 100.0).floor()),
-                            // i18n: the first start's video helpers: a helper's download has started, its size not known yet
-                            None => t("Starting...").to_owned(),
+                            None => "Starting...".to_owned(),
                         };
                         ink::text_line(ui, &line, ink::sans(12.0), ink::mute());
                     } else if self.installable(tool)
@@ -428,7 +420,7 @@ impl Offer {
                 )),
                 |ui| {
                     ui.set_min_height(36.0);
-                    helper_text(ui, icon, t(name), &what);
+                    helper_text(ui, icon, name, &what);
                 },
             );
             if k + 1 < rows.len() {
@@ -440,7 +432,7 @@ impl Offer {
         ink::rule(ui);
         ui.add_space(6.0);
         let (icon, name, what) = promise(self.node);
-        helper_text(ui, icon, t(name), what);
+        helper_text(ui, icon, name, what);
 
         // How it stands, and the one button that gets every missing helper (#1839: each has its
         // own too), only while more than one is missing.
@@ -455,27 +447,27 @@ impl Offer {
         let all = missing.len() > 1;
         let (line, color) = if let Some((tool, why, _)) = &self.failed {
             (
-                crate::i18n::fmt(
-                    // i18n: {name} = yt-dlp, ffmpeg or Node.js; {error} = why
-                    t("{name} could not be downloaded: {error}"),
-                    &[("name", display_name(*tool)), ("error", why)],
+                format!(
+                    "{name} could not be downloaded: {error}",
+                    name = display_name(*tool),
+                    error = why
                 ),
                 ink::err(),
             )
         } else if running {
             (
-                t("They keep downloading if you close this window.").to_owned(),
+                "They keep downloading if you close this window.".to_owned(),
                 ink::mute(),
             )
         } else if self.installed_here && missing.is_empty() {
             (
-                t("All set: on a page with a video, use Tasks → Download video from a page.")
+                "All set: on a page with a video, use Tasks → Download video from a page."
                     .to_owned(),
                 ink::amber(),
             )
         } else {
             (
-                t("Not now? Get them later from Tasks → Download video from a page.").to_owned(),
+                "Not now? Get them later from Tasks → Download video from a page.".to_owned(),
                 ink::mute(),
             )
         };
@@ -490,10 +482,9 @@ impl Offer {
                     ))
                     .layout(egui::Layout::top_down(egui::Align::Max)),
                 |ui| {
-                    // i18n: the first start's helpers: download every missing helper (yt-dlp, ffmpeg, Node.js) at once (the recommended answer)
                     if ink::button_sized(
                         ui,
-                        t("Yes, download them (recommended)"),
+                        "Yes, download them (recommended)",
                         Look::Accent,
                         room,
                         28.0,
@@ -515,9 +506,7 @@ impl Offer {
                 ui.label(egui::RichText::new(line).font(ink::sans(12.5)).color(color));
                 // What to do about the failure (#816), under it.
                 if let Some((_, _, advice)) = &self.failed {
-                    let advice = advice.as_deref().unwrap_or(t(
-                        "Check your connection, then try again, or get them later from the video window.",
-                    ));
+                    let advice = advice.as_deref().unwrap_or("Check your connection, then try again, or get them later from the video window.");
                     ui.label(
                         egui::RichText::new(advice)
                             .font(ink::sans(12.0))
@@ -571,39 +560,28 @@ fn row_text(t: Tool, dir: Option<&std::path::Path>) -> (Icon, &'static str, Stri
     match t {
         Tool::YtDlp => (
             Icon::Video,
-            // i18n: helper name and what it does (yt-dlp is a program's name)
             "yt-dlp: finds the video",
-            crate::i18n::t(
-                "Reads a page and lists every quality the site offers, up to 4K, from YouTube, Vimeo and over a thousand other sites.",
-            )
+            "Reads a page and lists every quality the site offers, up to 4K, from YouTube, Vimeo and over a thousand other sites."
             .to_owned(),
         ),
         Tool::Ffmpeg => {
             let ffmpeg_here = dir.and_then(mdm_tools::ffmpeg::installed).is_some();
             (
                 Icon::Merge,
-                // i18n: helper name and what it does (ffmpeg is a program's name)
                 "ffmpeg: joins picture and sound",
                 if true || ffmpeg_here {
-                    crate::i18n::t(
-                        "Sites send their best quality as separate video and audio. ffmpeg puts them together into one file that plays anywhere.",
-                    )
+                    "Sites send their best quality as separate video and audio. ffmpeg puts them together into one file that plays anywhere."
                     .to_owned()
                 } else {
-                    crate::i18n::t(
-                        "Sites send their best quality as separate video and audio, and ffmpeg joins them. On this system CDM uses yours: install ffmpeg with your package manager.",
-                    )
+                    "Sites send their best quality as separate video and audio, and ffmpeg joins them. On this system CDM uses yours: install ffmpeg with your package manager."
                     .to_owned()
                 },
             )
         }
         Tool::Node => (
             Icon::Script,
-            // i18n: helper name and what it does (Node.js and YouTube are names)
             "Node.js: unlocks YouTube's qualities",
-            crate::i18n::t(
-                "YouTube makes yt-dlp run a piece of JavaScript before it lists its videos, and this computer has nothing to run it with. Node.js does.",
-            )
+            "YouTube makes yt-dlp run a piece of JavaScript before it lists its videos, and this computer has nothing to run it with. Node.js does."
             .to_owned(),
         ),
     }
@@ -613,16 +591,11 @@ fn row_text(t: Tool, dir: Option<&std::path::Path>) -> (Icon, &'static str, Stri
 fn promise(node: bool) -> (Icon, &'static str, &'static str) {
     (
         Icon::Checked,
-        // i18n: a promise in the helpers window: the helpers are free, official and checked
         "Free, official and checked",
         if node {
-            crate::i18n::t(
-                "All three are open source. CDM gets them from their official releases with its own downloader and checks each file's signature before it runs. About 140 MB, once.",
-            )
+            "All three are open source. CDM gets them from their official releases with its own downloader and checks each file's signature before it runs. About 140 MB, once."
         } else {
-            crate::i18n::t(
-                "Both are open source. CDM gets them from their official releases with its own downloader and checks each file's signature before it runs. About 100 MB, once.",
-            )
+            "Both are open source. CDM gets them from their official releases with its own downloader and checks each file's signature before it runs. About 100 MB, once."
         },
     )
 }
@@ -780,16 +753,12 @@ impl OwnButton {
     /// nothing yet, else "Use MDM's own copy".
     fn label(self, t: Tool) -> &'static str {
         if self != (OwnButton::Install { first: true }) {
-            // i18n: Video helpers: button: go back to the copy MDM downloads and checks itself
-            return crate::i18n::mark("Use CDM's own copy");
+            return "Use CDM's own copy";
         }
         match t {
-            // i18n: button: download and install the yt-dlp program
-            Tool::YtDlp => crate::i18n::mark("Install yt-dlp"),
-            // i18n: button: download and install the ffmpeg program
-            Tool::Ffmpeg => crate::i18n::mark("Install ffmpeg"),
-            // i18n: button in Download video: download and install Node.js, the JavaScript runtime YouTube needs (Node.js is a program's name)
-            Tool::Node => crate::i18n::mark("Install Node.js"),
+            Tool::YtDlp => "Install yt-dlp",
+            Tool::Ffmpeg => "Install ffmpeg",
+            Tool::Node => "Install Node.js",
         }
     }
 }
@@ -797,18 +766,15 @@ impl OwnButton {
 /// A row's status while MDM's own copy of `t` downloads (#1801): how far, once its size is known,
 /// as an update says it.
 fn downloading_own(dir: Option<&std::path::Path>, tool: Tool) -> String {
-    use crate::i18n::{fmt, t};
     match dir
         .and_then(|d| mdm_tools::autoupdate::checking(d, tool))
         .and_then(|p| p.fraction())
     {
-        Some(f) => fmt(
-            // i18n: Helpers: MDM's own copy of a helper is being downloaded (where there was none, or in place of the system's); {percent} = how far, a number
-            t("Downloading CDM's own copy... {percent}%"),
-            &[("percent", &format!("{:.0}", f * 100.0))],
+        Some(f) => format!(
+            "Downloading CDM's own copy... {percent}%",
+            percent = format!("{:.0}", f * 100.0)
         ),
-        // i18n: Video helpers: MDM's own yt-dlp is being downloaded
-        None => t("Downloading CDM's own copy...").to_owned(),
+        None => "Downloading CDM's own copy...".to_owned(),
     }
 }
 
@@ -991,10 +957,10 @@ impl Programs {
                 wake.request_repaint();
                 if let Err(e) = res {
                     failed.get_or_insert_with(|| {
-                        // i18n: Helpers: an update check failed; {name} = yt-dlp, ffmpeg or node, {error} = why
-                        crate::i18n::fmt(
-                            crate::i18n::t("{name}: {error}"),
-                            &[("name", t.name()), ("error", &crate::errors::tools(&e))],
+                        format!(
+                            "{name}: {error}",
+                            name = t.name(),
+                            error = crate::errors::tools(&e)
                         )
                     });
                 }
@@ -1120,7 +1086,6 @@ impl Programs {
         window(
             ctx,
             key,
-            // i18n: window title: where MDM takes its helper programs (yt-dlp, ffmpeg) from
             "Helpers",
             [PW, h],
             false,
@@ -1132,7 +1097,6 @@ impl Programs {
     /// How MDM's own copy of `t` stands, for its row's first line: an update under way, one
     /// waiting, one done lately, one found, up to date. None before its first check.
     fn update_status(&self, tool: Tool) -> Option<String> {
-        use crate::i18n::{fmt, t};
         let own = &self.own[tool as usize];
         let current = own.current.as_ref()?;
         if let Some(p) = self
@@ -1141,20 +1105,17 @@ impl Programs {
             .and_then(|d| mdm_tools::autoupdate::checking(d, tool))
         {
             return Some(match p.fraction() {
-                Some(f) => fmt(
-                    // i18n: Helpers: a newer version of a helper is being downloaded; {percent} = how far, a number
-                    t("Downloading the update... {percent}%"),
-                    &[("percent", &format!("{:.0}", f * 100.0))],
+                Some(f) => format!(
+                    "Downloading the update... {percent}%",
+                    percent = format!("{:.0}", f * 100.0)
                 ),
-                // i18n: Helpers: MDM is asking whether a newer version of a helper exists
-                None => t("Checking for updates...").to_owned(),
+                None => "Checking for updates...".to_owned(),
             });
         }
         if let Some(s) = &own.staged {
-            return Some(fmt(
-                // i18n: Helpers: a newer version is downloaded and checked, and is used as soon as the downloads using this helper end; {version} = its version
-                t("Version {version} is ready: used once its downloads end"),
-                &[("version", &s.version)],
+            return Some(format!(
+                "Version {version} is ready: used once its downloads end",
+                version = s.version
             ));
         }
         let state = self.updates.of(tool);
@@ -1163,33 +1124,22 @@ impl Programs {
             && u.to == current.version
             && (0..UPDATED_SHOWN).contains(&(now - u.at))
         {
-            return Some(fmt(
-                // i18n: Helpers: MDM updated its own copy of a helper lately; {version} = the new version
-                t("Updated to {version}"),
-                &[("version", &u.to)],
-            ));
+            return Some(format!("Updated to {version}", version = u.to));
         }
         if state.failed.is_some() {
-            // i18n: Helpers: the last update check failed (no network...); MDM checks again later by itself
-            return Some(t("Couldn't check for updates: CDM tries again later").to_owned());
+            return Some("Couldn't check for updates: CDM tries again later".to_owned());
         }
         match &state.latest {
             Some(latest) if mdm_tools::autoupdate::is_newer(latest, &current.version) => {
-                Some(fmt(
-                    // i18n: Helpers: a newer version of a helper exists ("Update" downloads it); {version} = its version
-                    t("Version {version} available"),
-                    &[("version", latest)],
-                ))
+                Some(format!("Version {version} available", version = latest))
             }
-            // i18n: Helpers: MDM's own copy of a helper is the newest version
-            Some(_) => Some(t("Up to date").to_owned()),
+            Some(_) => Some("Up to date".to_owned()),
             None => None,
         }
     }
 
     fn body(&mut self, ui: &mut Ui, o: Pos2, h: f32, rt: &tokio::runtime::Handle) -> Outcome<()> {
         use crate::dialogs::{DIALOG_PAD, foot_of};
-        use crate::i18n::t;
         use crate::ink::{self, Look};
         ink::style(ui);
         let mut acts: Vec<Act> = Vec::new();
@@ -1206,11 +1156,10 @@ impl Programs {
             ui.add_space(8.0);
             let mut auto = self.updates.auto;
             ui.add_enabled_ui(self.dir.is_some(), |ui| {
-                // i18n: Helpers: checkbox: MDM checks for and installs newer versions of its own yt-dlp, ffmpeg and Node.js by itself
                 ink::checkbox(
                     ui,
                     &mut auto,
-                    t("Keep CDM's helpers up to date automatically"),
+                    "Keep CDM's helpers up to date automatically",
                     true,
                 );
             });
@@ -1250,15 +1199,13 @@ impl Programs {
             );
         }
         let (close, check) = ink::footer(ui, foot, |ui| {
-            let close = ink::button_sized(ui, t("Close"), Look::Solid, 72.0, 28.0).clicked();
+            let close = ink::button_sized(ui, "Close", Look::Solid, 72.0, 28.0).clicked();
             ui.add_space(2.0);
             let check = ui
                 .add_enabled_ui(
                     !(own.is_empty() || self.busy() || self.any_update_running()),
                     |ui| {
-                        // i18n: Helpers: button: look for newer versions of MDM's own helpers now, and install them
-                        ink::button_sized(ui, t("Check for updates"), Look::Plain, 0.0, 28.0)
-                            .clicked()
+                        ink::button_sized(ui, "Check for updates", Look::Plain, 0.0, 28.0).clicked()
                     },
                 )
                 .inner;
@@ -1291,18 +1238,14 @@ impl Programs {
                 }
             }
             Act::Choose(h) => {
-                // i18n: file picker title; {name} = yt-dlp or ffmpeg
-                let choose =
-                    crate::i18n::fmt(crate::i18n::t("Choose {name}"), &[("name", h.name())]);
+                let choose = format!("Choose {name}", name = h.name());
                 winui::start_pick(ctx, &format!("helper-{}", h.name()), move || {
                     crate::winui::file_dialog(&choose).pick_file()
                 });
             }
             Act::ChooseRuntime => {
-                // i18n: file picker title: choose a JavaScript runtime's program (node.exe, deno.exe, qjs.exe, bun.exe)
                 let choose =
-                    crate::i18n::t("Choose a JavaScript runtime (Node.js, Deno, QuickJS or Bun)")
-                        .to_owned();
+                    "Choose a JavaScript runtime (Node.js, Deno, QuickJS or Bun)".to_owned();
                 winui::start_pick(ctx, "helper-js-runtime", move || {
                     crate::winui::file_dialog(&choose).pick_file()
                 });
@@ -1424,40 +1367,28 @@ impl Programs {
         let own_button = OwnButton::of(mine, found.map(mdm_tools::Installed::is_system), has_own);
         let status = match found {
             _ if downloading => downloading_own(self.dir.as_deref(), tool_of(h)),
-            _ if checking => {
-                // i18n: Video helpers: a program just chosen is being checked
-                crate::i18n::t("Checking the program...").to_owned()
+            _ if checking => "Checking the program...".to_owned(),
+            Some(i) if mine => format!(
+                "Your own program: {path} ({version})",
+                path = (&i.exe.display().to_string()),
+                version = i.version
+            ),
+            Some(i) if i.is_system() => format!(
+                "Your system's: {path}",
+                path = (&i.exe.display().to_string())
+            ),
+            Some(i) => format!(
+                "Custom Download Manager's own copy, version {version}",
+                version = i.version
+            ),
+            None if has_own => "Not installed yet".to_owned(),
+            None => {
+                "CDM has no copy for this system: install it, or use another program".to_owned()
             }
-            Some(i) if mine => crate::i18n::fmt(
-                // i18n: Video helpers: {path} = the program the person chose, {version} = its version
-                crate::i18n::t("Your own program: {path} ({version})"),
-                &[
-                    ("path", &crate::i18n::ltr(&i.exe.display().to_string())),
-                    ("version", &i.version),
-                ],
-            ),
-            Some(i) if i.is_system() => crate::i18n::fmt(
-                // i18n: Video helpers: {path} = the system's yt-dlp or ffmpeg
-                crate::i18n::t("Your system's: {path}"),
-                &[("path", &crate::i18n::ltr(&i.exe.display().to_string()))],
-            ),
-            Some(i) => crate::i18n::fmt(
-                // i18n: Video helpers: {version} = the version of MDM's own copy
-                crate::i18n::t("Custom Download Manager's own copy, version {version}"),
-                &[("version", &i.version)],
-            ),
-            // i18n: Video helpers: no copy of this helper yet
-            None if has_own => crate::i18n::t("Not installed yet").to_owned(),
-            // i18n: Video helpers: MDM can't download this helper on this Windows (ffmpeg on 32-bit Windows); "Use another program" is the button below
-            None => crate::i18n::t(
-                "CDM has no copy for this system: install it, or use another program",
-            )
-            .to_owned(),
         };
         // Its updates: MDM's own copy's, or the person's to make (#1544).
         let updates = if found.is_some_and(|i| mine || i.is_system()) {
-            // i18n: Helpers: a program the person chose, or the system's copy: MDM doesn't update it, the person (or their package manager) does
-            Some(crate::i18n::t("Updated by you").to_owned())
+            Some("Updated by you".to_owned())
         } else {
             self.update_status(tool_of(h))
         };
@@ -1473,41 +1404,26 @@ impl Programs {
             acts,
             |ui, acts| {
                 let other = ui.add_enabled_ui(!busy, |ui| {
-                    // i18n: Video helpers: button: pick a program (yt-dlp or ffmpeg) already on the computer
-                    ink::button_sized(
-                        ui,
-                        crate::i18n::t("Use another program..."),
-                        Look::Plain,
-                        0.0,
-                        26.0,
-                    )
+                    ink::button_sized(ui, "Use another program...", Look::Plain, 0.0, 26.0)
                 });
                 // The same label on every row: said with its helper's name (#1407), the visible
                 // label first so voice control finds it by what it shows.
                 winui::name(
                     &other.inner,
-                    &crate::i18n::fmt(
-                        // i18n: Helpers: the "Use another program..." button's name for a screen reader; {name} = the helper (yt-dlp, ffmpeg)
-                        crate::i18n::t("Use another program for {name}..."),
-                        &[("name", h.name())],
-                    ),
+                    &format!("Use another program for {name}...", name = h.name()),
                 );
                 if other.inner.clicked() {
                     acts.push(Act::Choose(h));
                 }
                 let own_b = ui.add_enabled_ui(own_button != OwnButton::Off && !busy, |ui| {
-                    ink::button_sized(ui, crate::i18n::t(own_label), Look::Plain, 0.0, 26.0)
+                    ink::button_sized(ui, own_label, Look::Plain, 0.0, 26.0)
                 });
                 // "Use MDM's own copy" on every row: said with its helper's name (#1407); the
                 // Install labels already carry it.
                 if own_label == "Use CDM's own copy" {
                     winui::name(
                         &own_b.inner,
-                        &crate::i18n::fmt(
-                            // i18n: Helpers: the "Use MDM's own copy" button's name for a screen reader; {name} = the helper (yt-dlp, ffmpeg)
-                            crate::i18n::t("Use CDM's own copy of {name}"),
-                            &[("name", h.name())],
-                        ),
+                        &format!("Use CDM's own copy of {name}", name = h.name()),
                     );
                 }
                 if own_b.inner.clicked() {
@@ -1530,8 +1446,7 @@ impl Programs {
         if own.current.is_none() {
             return;
         }
-        // i18n: Helpers: button: check for a newer version of this helper now and install it
-        let update_label = crate::i18n::t("Update");
+        let update_label = "Update";
         // "Update" and "Go back to ..." repeat on every row: a screen reader says each
         // with its helper's name (#1407); the runtime's is "Node.js", not "node".
         let for_tool = match t {
@@ -1548,23 +1463,12 @@ impl Programs {
                 ink::button_sized(ui, update_label, Look::Plain, 0.0, 24.0)
             })
             .inner;
-        winui::name(
-            &resp,
-            &crate::i18n::fmt(
-                // i18n: Helpers: the Update button's name for a screen reader; {name} = the helper (yt-dlp, ffmpeg, Node.js)
-                crate::i18n::t("Update {name}"),
-                &[("name", for_tool)],
-            ),
-        );
+        winui::name(&resp, &format!("Update {name}", name = for_tool));
         if resp.clicked() {
             acts.push(Act::Update(t));
         }
         if let Some(prev) = &own.previous {
-            let label = crate::i18n::fmt(
-                // i18n: Helpers: button: use the previous version of a helper again (if the new one misbehaves); {version} = that version
-                crate::i18n::t("Go back to {version}"),
-                &[("version", &prev.version)],
-            );
+            let label = format!("Go back to {version}", version = prev.version);
             ui.add_space(4.0);
             let resp = ui
                 .add_enabled_ui(!busy, |ui| {
@@ -1573,10 +1477,10 @@ impl Programs {
                 .inner;
             winui::name(
                 &resp,
-                &crate::i18n::fmt(
-                    // i18n: Helpers: the "Go back" button's name for a screen reader; {version} = the earlier version, {name} = the helper (yt-dlp, ffmpeg, Node.js)
-                    crate::i18n::t("Go back to {version} of {name}"),
-                    &[("version", &prev.version), ("name", for_tool)],
+                &format!(
+                    "Go back to {version} of {name}",
+                    version = prev.version,
+                    name = for_tool
                 ),
             );
             if resp.clicked() {
@@ -1612,8 +1516,7 @@ impl Programs {
     fn runtime_row(&self, ui: &mut Ui, _k: usize, acts: &mut Vec<Act>) {
         use crate::ink::{self, Look};
         use mdm_tools::jsruntime::{Kind, Origin};
-        // i18n: Video helpers: the row of the JavaScript runtime (Node.js, Deno...) yt-dlp needs for YouTube's videos
-        let title = crate::i18n::t("JavaScript runtime (for YouTube)");
+        let title = "JavaScript runtime (for YouTube)";
         let runtime = self.runtime.clone();
         // MDM's own Node.js, the one in use.
         let own_node = runtime
@@ -1622,11 +1525,9 @@ impl Programs {
         // What it is for, in one line after its name; for MDM's own copy, Update and Go back at
         // the line's end instead, and how its updates stand after its version below.
         let updates = own_node.then(|| self.update_status(Tool::Node)).flatten();
-        // i18n: Video helpers: what the JavaScript runtime is for, after its name (yt-dlp is a program's name)
-        let what = crate::i18n::t("lets yt-dlp list all of YouTube's qualities");
+        let what = "lets yt-dlp list all of YouTube's qualities";
         let available = mdm_tools::jsruntime::available();
-        let path_of =
-            |r: &mdm_tools::jsruntime::Runtime| crate::i18n::ltr(&r.exe.display().to_string());
+        let path_of = |r: &mdm_tools::jsruntime::Runtime| r.exe.display().to_string();
         let named = |r: &mdm_tools::jsruntime::Runtime| match &r.version {
             Some(v) => format!("{} {v}", r.kind.label()),
             None => r.kind.label().to_owned(),
@@ -1635,49 +1536,41 @@ impl Programs {
         let status = if self.installing_runtime.is_some() {
             downloading_own(self.dir.as_deref(), Tool::Node)
         } else if looking {
-            // i18n: Video helpers: MDM is asking the JavaScript runtimes on the computer (Node.js, Deno...) for their versions, to see which one yt-dlp can use
-            crate::i18n::t("Looking for a JavaScript runtime on this computer...").to_owned()
+            "Looking for a JavaScript runtime on this computer...".to_owned()
         } else if self.checking_runtime.is_some() {
-            crate::i18n::t("Checking the program...").to_owned()
+            "Checking the program...".to_owned()
         } else if let Some(r) = &runtime {
             match (r.from, r.kind) {
-                (Origin::Chosen, _) => crate::i18n::fmt(
-                    // i18n: Video helpers: the JavaScript runtime the person chose; {runtime} = its name and version ("Node.js 24.11.0"), {path} = where it is
-                    crate::i18n::t("{runtime}, your own program: {path}"),
-                    &[("runtime", &named(r)), ("path", &path_of(r))],
+                (Origin::Chosen, _) => format!(
+                    "{runtime}, your own program: {path}",
+                    runtime = named(r),
+                    path = path_of(r)
                 ),
-                (Origin::System, _) => crate::i18n::fmt(
-                    // i18n: Video helpers: the computer's own JavaScript runtime, used as it is (MDM needn't download one); {runtime} = its name and version ("Node.js 24.11.0", "Deno 2.5.6"), {path} = where it is
-                    crate::i18n::t("{runtime}, your system's, nothing to download: {path}"),
-                    &[("runtime", &named(r)), ("path", &path_of(r))],
+                (Origin::System, _) => format!(
+                    "{runtime}, your system's, nothing to download: {path}",
+                    runtime = named(r),
+                    path = path_of(r)
                 ),
                 (Origin::Own, Kind::Node) => {
-                    let own = crate::i18n::fmt(
-                        // i18n: Video helpers: MDM's own Node.js is the JavaScript runtime; {runtime} = "Node.js" and its version
-                        crate::i18n::t("{runtime}, Custom Download Manager's own copy"),
-                        &[("runtime", &named(r))],
+                    let own = format!(
+                        "{runtime}, Custom Download Manager's own copy",
+                        runtime = named(r)
                     );
                     match &updates {
                         Some(u) => format!("{own} · {u}"),
                         None => own,
                     }
                 }
-                (Origin::Own, _) => crate::i18n::fmt(
-                    // i18n: Video helpers: the Deno an earlier version of MDM installed, still used until MDM's own Node.js replaces it (by the next update, or Use MDM's own copy); {runtime} = "Deno" and its version
-                    crate::i18n::t(
-                        "{runtime}, CDM's earlier copy: Node.js takes its place at the next update",
-                    ),
-                    &[("runtime", &named(r))],
+                (Origin::Own, _) => format!(
+                    "{runtime}, CDM's earlier copy: Node.js takes its place at the next update",
+                    runtime = named(r)
                 ),
             }
         } else if available {
-            crate::i18n::t("Not installed yet").to_owned()
+            "Not installed yet".to_owned()
         } else {
-            // i18n: Video helpers: MDM can't download Node.js on this system (an unusual processor); Node.js and Deno are program names; "Use another program" is the button below
-            crate::i18n::t(
-                "CDM has no copy for this system: install Node.js or Deno, or use another program",
-            )
-            .to_owned()
+            "CDM has no copy for this system: install Node.js or Deno, or use another program"
+                .to_owned()
         };
         let chosen = runtime.as_ref().is_some_and(|r| r.from == Origin::Chosen);
         // MDM's own copy, as the helpers' rows bring it: back from a chosen runtime, or
@@ -1706,28 +1599,18 @@ impl Programs {
             |ui, acts| {
                 let other = ui
                     .add_enabled_ui(!busy, |ui| {
-                        ink::button_sized(
-                            ui,
-                            crate::i18n::t("Use another program..."),
-                            Look::Plain,
-                            0.0,
-                            26.0,
-                        )
+                        ink::button_sized(ui, "Use another program...", Look::Plain, 0.0, 26.0)
                     })
                     .inner;
                 // The same label on every row: said with what it chooses (#1407), the visible
                 // label first so voice control finds it by what it shows.
-                winui::name(
-                    &other,
-                    // i18n: Helpers: the "Use another program..." button's name for a screen reader, on the JavaScript runtime's row (Node.js, Deno, QuickJS or Bun)
-                    crate::i18n::t("Use another program as the JavaScript runtime..."),
-                );
+                winui::name(&other, "Use another program as the JavaScript runtime...");
                 if other.clicked() {
                     acts.push(Act::ChooseRuntime);
                 }
                 let own_b = ui
                     .add_enabled_ui(own_possible && !busy, |ui| {
-                        ink::button_sized(ui, crate::i18n::t(own_label), Look::Plain, 0.0, 26.0)
+                        ink::button_sized(ui, own_label, Look::Plain, 0.0, 26.0)
                     })
                     .inner;
                 // "Use MDM's own copy" on every row: said with its helper's name (#1407); the
@@ -1735,11 +1618,7 @@ impl Programs {
                 if own_label == "Use CDM's own copy" {
                     winui::name(
                         &own_b,
-                        &crate::i18n::fmt(
-                            // i18n: Helpers: the "Use MDM's own copy" button's name for a screen reader; {name} = the helper (Node.js)
-                            crate::i18n::t("Use CDM's own copy of {name}"),
-                            &[("name", Kind::Node.label())],
-                        ),
+                        &format!("Use CDM's own copy of {name}", name = Kind::Node.label()),
                     );
                 }
                 if own_b.clicked() {

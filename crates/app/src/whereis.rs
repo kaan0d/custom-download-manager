@@ -53,12 +53,9 @@ pub fn reach(ms: u32) -> Reach {
 
 fn reach_word(r: Reach) -> &'static str {
     match r {
-        // i18n: how far a download's server is, by its round trip (under 60 ms)
-        Reach::Near => crate::i18n::t("near"),
-        // i18n: how far a download's server is, by its round trip (60 to 150 ms)
-        Reach::Medium => crate::i18n::t("medium"),
-        // i18n: how far a download's server is, by its round trip (over 150 ms)
-        Reach::Far => crate::i18n::t("far"),
+        Reach::Near => "near",
+        Reach::Medium => "medium",
+        Reach::Far => "far",
     }
 }
 
@@ -83,8 +80,7 @@ fn is_local(ip: IpAddr) -> bool {
 /// The place's words, or None while the table loads.
 fn place(seen: &Seen) -> Option<String> {
     let Some(ip) = seen.ip else {
-        // i18n: where a download's server is: not known (no address seen)
-        return Some(crate::i18n::t("unknown").to_owned());
+        return Some("unknown".to_owned());
     };
     if !mdm_geo::ready() {
         mdm_geo::prepare();
@@ -95,22 +91,14 @@ fn place(seen: &Seen) -> Option<String> {
         Some(c) => crate::countries::name(c.code())
             .unwrap_or(c.code())
             .to_owned(),
-        // i18n: where a download's server is: on this very computer (no country)
-        None if is_this_computer(ip) => crate::i18n::t("this computer").to_owned(),
-        // i18n: where a download's server is: another computer on the local network (no country)
-        None if is_local(ip) => crate::i18n::t("the local network").to_owned(),
-        // i18n: where a download's server is: an address the location table doesn't place
-        None => crate::i18n::t("unknown").to_owned(),
+        None if is_this_computer(ip) => "this computer".to_owned(),
+        None if is_local(ip) => "the local network".to_owned(),
+        None => "unknown".to_owned(),
     };
     let words = if seen.proxied {
         match &country {
-            Some(_) => crate::i18n::fmt(
-                // i18n: where a download's server is, when a proxy carries it: {country} is the proxy's country
-                crate::i18n::t("through a proxy in {country}"),
-                &[("country", &name)],
-            ),
-            // i18n: where a download's server is, when a proxy carries it (the proxy's place not known)
-            None => crate::i18n::t("through a proxy").to_owned(),
+            Some(_) => format!("through a proxy in {country}", country = name),
+            None => "through a proxy".to_owned(),
         }
     } else {
         name
@@ -122,37 +110,21 @@ fn place(seen: &Seen) -> Option<String> {
 fn tooltip(seen: &Seen) -> String {
     let mut lines = Vec::new();
     if let Some(ip) = seen.ip {
-        lines.push(crate::i18n::fmt(
-            // i18n: the tooltip of where a download's server is: its IP address
-            crate::i18n::t("Address: {address}"),
-            &[("address", &crate::i18n::ltr(&ip.to_string()))],
-        ));
+        lines.push(format!("Address: {address}", address = (&ip.to_string())));
     }
     if let Some(cdn) = &seen.cdn {
-        lines.push(crate::i18n::fmt(
-            // i18n: the tooltip of where a download's server is: {cdn} is a content delivery network's name (Cloudflare…)
-            crate::i18n::t(
-                "{cdn} serves this file: the place is its server's, often near you, not the site owner's.",
-            ),
-            &[("cdn", cdn)],
-        ));
+        lines.push(format!("{cdn} serves this file: the place is its server's, often near you, not the site owner's."));
     }
     if seen.proxied {
         lines.push(
-            // i18n: the tooltip of where a download's server is, when a proxy carries the download
-            crate::i18n::t(
-                "A proxy carries this download: the place and the time are the proxy's, not the server's.",
-            )
+            "A proxy carries this download: the place and the time are the proxy's, not the server's."
             .to_owned(),
         );
     }
     if seen.rtt_ms.is_some() {
         lines.push(
-            // i18n: the tooltip of where a download's server is: how the time shown is measured
-            crate::i18n::t(
-                "The time is a round trip, measured as this download's own connections opened.",
-            )
-            .to_owned(),
+            "The time is a round trip, measured as this download's own connections opened."
+                .to_owned(),
         );
     }
     // The data's licence (CC BY 4.0) asks for this credit where its results show.
@@ -175,15 +147,8 @@ pub fn summary(seen: Option<&Seen>) -> (String, String) {
     let line = match seen.rtt_ms {
         Some(ms) => format!(
             "{words} · {}",
-            crate::i18n::fmt(
-                // i18n: a download's server's round trip: {ms} a number of milliseconds, {reach} near, medium or far
-                crate::i18n::t("about {ms} ms ({reach})"),
-                // Under a millisecond (this computer, the local network) says "about 1 ms".
-                &[
-                    ("ms", &ms.max(1).to_string()),
-                    ("reach", reach_word(reach(ms)))
-                ],
-            )
+            // Under a millisecond (this computer, the local network) says "about 1 ms".
+            format!("about {} ms ({})", ms.max(1), reach_word(reach(ms)))
         ),
         None => words,
     };

@@ -2393,13 +2393,8 @@ fn client_with(
         // Each connection's opening timed (#140): the download's own, no extra probe.
         .connector_layer(crate::server::Timed(seen.clone()))
         .dns_resolver(Arc::new(
-            dns::Resolver::new(
-                &opts.hosts,
-                port,
-                route,
-                Some(opts.connect_timeout),
-            )
-            .kept_to(&opts.family),
+            dns::Resolver::new(&opts.hosts, port, route, Some(opts.connect_timeout))
+                .kept_to(&opts.family),
         ))
         .http1_only()
         .user_agent(&opts.user_agent)

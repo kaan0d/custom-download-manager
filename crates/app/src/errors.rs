@@ -1,120 +1,62 @@
 //! Why a download failed, in the interface language (every visible text goes through the
 //! catalog; D-019). The engine's own English (`Display`) stays for the command line and the
 //! event log. Every engine error is named here, so a new one can't reach the list untranslated.
-//! Data inside a message (status codes, paths, sizes) goes in as isolates (crate::i18n::fmt).
 
 use mdm_engine::{CertProblem, CertRefusal, Error, NetKind, Refusal};
-
-use crate::i18n::{fmt, ltr, t};
 
 /// The sentence the list, the progress window and Properties show for `e`.
 pub fn describe(e: &Error) -> String {
     match e {
         Error::Http(h) => http(h),
-        Error::Status(s) => fmt(
-            t("the server answered {status}"),
-            &[("status", &ltr(&s.to_string()))],
-        ),
-        // i18n: why a download failed: the site's bot check (Cloudflare) lets browsers through, not programs. Alt+click: the link clicked with the Alt key held, which leaves the download to the browser
-        Error::BotCheck => t("this site lets only browsers through; Alt+click the link").to_owned(),
-        Error::Throttled(s, _) => fmt(
-            t("the server is busy ({status}); try again later"),
-            &[("status", &ltr(&s.to_string()))],
-        ),
-        Error::BadRange(what) => fmt(
-            t("the server sent an unexpected part of the file ({detail})"),
-            &[("detail", &ltr(what))],
-        ),
-        Error::ShortBody => t("the connection closed before the part was complete").to_owned(),
-        Error::FileChanged => t("the file changed on the server").to_owned(),
+        Error::Status(s) => format!("the server answered {status}", status = (&s.to_string())),
+        Error::BotCheck => "this site lets only browsers through; Alt+click the link".to_owned(),
+        Error::Throttled(s, _) => format!("the server is busy ({status}); try again later", status = (&s.to_string())),
+        Error::BadRange(what) => format!("the server sent an unexpected part of the file ({detail})", detail = what),
+        Error::ShortBody => "the connection closed before the part was complete".to_owned(),
+        Error::FileChanged => "the file changed on the server".to_owned(),
         Error::NoRanges => {
-            t("the server can't send parts of the file, so it can't be resumed").to_owned()
+            "the server can't send parts of the file, so it can't be resumed".to_owned()
         }
-        Error::BadState(what) => fmt(t("cannot resume: {detail}"), &[("detail", &ltr(what))]),
-        Error::Io(io) => fmt(
-            t("disk error: {error}"),
-            &[("error", &os_text(&io.to_string()))],
-        ),
-        Error::NoSpace { needed, free } => fmt(
-            t("not enough disk space: {needed} needed, {free} free"),
-            &[
-                ("needed", &crate::model::size(*needed)),
-                ("free", &crate::model::size(*free)),
-            ],
-        ),
-        Error::DiskFull => t("the disk is full").to_owned(),
-        Error::TooBigForDrive { size, file_system } => fmt(
-            t("{size} is too big for this {file_system} drive (files up to 4 GB)"),
-            &[
-                ("size", &crate::model::size(*size)),
-                ("file_system", &ltr(file_system)),
-            ],
-        ),
-        Error::Cancelled => t("cancelled").to_owned(),
+        Error::BadState(what) => format!("cannot resume: {what}"),
+        Error::Io(io) => format!("disk error: {error}", error = os_text(&io.to_string())),
+        Error::NoSpace { needed, free } => format!("not enough disk space: {needed} needed, {free} free", needed = crate::model::size(*needed), free = crate::model::size(*free)),
+        Error::DiskFull => "the disk is full".to_owned(),
+        Error::TooBigForDrive { size, file_system } => format!("{size} is too big for this {file_system} drive (files up to 4 GB)", size = crate::model::size(*size)),
+        Error::Cancelled => "cancelled".to_owned(),
         Error::Adapter(e) => adapter(e),
-        Error::InUse(path) => fmt(
-            t("already being downloaded: {path}"),
-            &[("path", &ltr(&path.display().to_string()))],
-        ),
-        Error::DestinationUnavailable(path) => fmt(
-            t("the folder {path} is not available (drive removed or network share offline?)"),
-            &[("path", &ltr(&path.display().to_string()))],
-        ),
-        Error::DriveGone => t("the drive or network share is no longer available").to_owned(),
+        Error::InUse(path) => format!("already being downloaded: {path}", path = (&path.display().to_string())),
+        Error::DestinationUnavailable(path) => format!("the folder {path} is not available (drive removed or network share offline?)", path = (&path.display().to_string())),
+        Error::DriveGone => "the drive or network share is no longer available".to_owned(),
         Error::PathTooLong(path) => path_too_long(path),
-        // i18n: why a download failed (#701): a file host answered with its own web page (a countdown before the link, a captcha, a sign-in) where the file was expected. The browser gets past it; MDM's browser extension then hands the real file back to MDM
-        Error::GotWebPage => t(
-            "the site sent a web page instead of the file (a waiting page, a captcha or a sign-in): open the link in your browser, finish there, and the download comes back to CDM",
-        )
+        Error::GotWebPage => "the site sent a web page instead of the file (a waiting page, a captcha or a sign-in): open the link in your browser, finish there, and the download comes back to CDM"
         .to_owned(),
-        Error::NotTheFile { size, sent } => fmt(
-            // i18n: why a download failed (#1460): the browser's own download of the link was a file of {size} (such as 117.65 MB), but when MDM asked the server for it, it sent only {sent} (such as 4.65 KB): an error or a notice, not the file. Some links work only once, or only in the browser. Alt+click: the link clicked with the Alt key held, which leaves the download to the browser
-            t(
-                "the server sent only {sent} where the browser's file is {size} (a link that works once, or only in the browser): Alt+click the link to let the browser download it",
-            ),
-            &[
-                ("sent", &crate::model::size(*sent)),
-                ("size", &crate::model::size(*size)),
-            ],
-        ),
-        Error::RangesUnavailable => t("the server did not send the requested part").to_owned(),
+        Error::NotTheFile { size, sent } => format!("the server sent only {sent} where the browser's file is {size} (a link that works once, or only in the browser): Alt+click the link to let the browser download it", sent = crate::model::size(*sent), size = crate::model::size(*size)),
+        Error::RangesUnavailable => "the server did not send the requested part".to_owned(),
         Error::LinkExpired => {
-            t("the download link has expired (refresh the download address)").to_owned()
+            "the download link has expired (refresh the download address)".to_owned()
         }
         Error::SlowConnection => {
-            t("much slower than the other connections; reconnecting").to_owned()
+            "much slower than the other connections; reconnecting".to_owned()
         }
-        Error::ChecksumMismatch(algorithm) => fmt(
-            t("the file's {algorithm} checksum doesn't match (the data is kept; redownload it)"),
-            &[("algorithm", &ltr(algorithm))],
-        ),
-        Error::FtpReply { code, text } => fmt(
-            // i18n: {code} is the FTP server's reply number (such as 550), {reply} the words it sent with it (left as sent)
-            t("the FTP server answered {code} {reply}"),
-            &[("code", &ltr(&code.to_string())), ("reply", &ltr(text))],
-        ),
+        Error::ChecksumMismatch(algorithm) => format!("the file's {algorithm} checksum doesn't match (the data is kept; redownload it)"),
+        Error::FtpReply { code, text } => format!("the FTP server answered {code} {reply}", code = (&code.to_string()), reply = text),
         Error::Refused(r) => refusal(r),
         Error::NoCertificates => {
-            // i18n: a download's error on a computer (a minimal Linux) without the certificates that secure connections check servers with; "ca-certificates" is the package's name, left as is
-            t("this computer has no certificates to check the server with: install the ca-certificates package, then try again").to_owned()
+            "this computer has no certificates to check the server with: install the ca-certificates package, then try again".to_owned()
         }
         Error::Certificate(refusal) => certificate(refusal),
         Error::Net { kind, cause } => {
             let what = match kind {
-                NetKind::Connect => t("cannot connect to the server"),
-                NetKind::Timeout => t("the server did not answer in time"),
-                NetKind::Lost => t("the connection was lost while receiving data"),
-                // i18n: an FTPS (or other TLS) connection could not be secured
-                NetKind::Tls => t("the secure connection failed"),
+                NetKind::Connect => "cannot connect to the server",
+                NetKind::Timeout => "the server did not answer in time",
+                NetKind::Lost => "the connection was lost while receiving data",
+                NetKind::Tls => "the secure connection failed",
             };
             let cause = os_text(cause);
             if cause.is_empty() {
                 what.to_owned()
             } else {
-                fmt(
-                    t("{problem} ({cause})"),
-                    &[("problem", what), ("cause", &cause)],
-                )
+                format!("{problem} ({cause})", problem = what)
             }
         }
     }
@@ -126,32 +68,21 @@ pub fn describe(e: &Error) -> String {
 /// video's streams and yt-dlp's own.
 fn path_too_long(path: &std::path::Path) -> String {
     let limits = mdm_engine::naming::Limits::here();
-    let path = ltr(&path.display().to_string());
+    let path = &path.display().to_string();
     if true && !mdm_engine::naming::long_paths() {
-        return fmt(
-            // i18n: why a download failed (#1102): the folder and file name together are longer than Windows allows ({limit} characters, 259), counting the temporary files saved beside the file while it downloads (their names are longer). {path} = the path
-            t(
-                "the path is too long for Windows: at most {limit} characters with the files saved while it downloads. Choose a shorter file name or folder ({path})",
-            ),
-            &[("limit", &ltr(&limits.path.to_string())), ("path", &path)],
+        return format!(
+            "the path is too long for Windows: at most {limit} characters with the files saved while it downloads. Choose a shorter file name or folder ({path})",
+            limit = (&limits.path.to_string())
         );
     }
-    let limit = ltr(&limits.name.to_string());
+    let limit = &limits.name.to_string();
     if limits.bytes {
-        fmt(
-            // i18n: why a download failed on Linux or macOS (#1102): the file name is longer than the system allows ({limit} bytes, 255; a letter can take several bytes), counting the temporary files saved beside the file while it downloads. {path} = the path
-            t(
-                "the file name is too long: at most {limit} bytes with the files saved while it downloads. Choose a shorter name ({path})",
-            ),
-            &[("limit", &limit), ("path", &path)],
+        format!(
+            "the file name is too long: at most {limit} bytes with the files saved while it downloads. Choose a shorter name ({path})"
         )
     } else {
-        fmt(
-            // i18n: why a download failed (#1102): the file name is longer than Windows allows ({limit} characters, 255), counting the temporary files saved beside the file while it downloads. {path} = the path
-            t(
-                "the file name is too long: at most {limit} characters with the files saved while it downloads. Choose a shorter name ({path})",
-            ),
-            &[("limit", &limit), ("path", &path)],
+        format!(
+            "the file name is too long: at most {limit} characters with the files saved while it downloads. Choose a shorter name ({path})"
         )
     }
 }
@@ -162,54 +93,28 @@ pub fn certificate(refusal: &CertRefusal) -> String {
         match refusal.problem {
             CertProblem::Expired => {
                 if let Some(date) = &info.expired_since {
-                    // i18n: why a download failed: the site's security certificate expired on {date} (YYYY-MM-DD)
-                    return crate::i18n::fmt(
-                        t(
-                            "the site's security certificate expired on {date}, so CDM can't be sure it's the real site (your browser warns about it too)",
-                        ),
-                        &[("date", date)],
+                    return format!(
+                        "the site's security certificate expired on {date}, so CDM can't be sure it's the real site (your browser warns about it too)"
                     );
                 }
             }
             CertProblem::Untrusted if info.self_signed => {
-                // i18n: why a download failed: the site's security certificate is self-signed
-                return t(
-                    "the site's security certificate is self-signed, so CDM can't be sure it's the real site (your browser warns about it too)",
-                )
+                return "the site's security certificate is self-signed, so CDM can't be sure it's the real site (your browser warns about it too)"
                 .to_owned();
             }
             _ => {}
         }
     }
     match refusal.problem {
-        // i18n: why a download failed: the site's security certificate (what proves a secure, HTTPS, site is the one it says) is past its end date. Browsers warn about the same site
-        CertProblem::Expired => t(
-            "the site's security certificate has expired, so CDM can't be sure it's the real site (your browser warns about it too)",
-        ),
-        // i18n: why a download failed: the site's security certificate's validity hasn't begun; usually this computer's date or time is wrong
-        CertProblem::NotYetValid => t(
-            "the site's security certificate isn't valid yet: check this computer's date and time",
-        ),
-        // i18n: why a download failed: the site's security certificate was signed by the site itself or by an issuer this computer doesn't trust. Browsers warn about the same site
-        CertProblem::Untrusted => t(
-            "the site's security certificate isn't trusted (it's self-signed or from an unknown issuer), so CDM can't be sure it's the real site (your browser warns about it too)",
-        ),
-        // i18n: why a download failed: the site's security certificate was made for other site names than the one in the address
-        CertProblem::WrongName => t(
-            "the site's security certificate is for another site name, so CDM can't be sure it's the real site (your browser warns about it too)",
-        ),
+        CertProblem::Expired => "the site's security certificate has expired, so CDM can't be sure it's the real site (your browser warns about it too)",
+        CertProblem::NotYetValid => "the site's security certificate isn't valid yet: check this computer's date and time",
+        CertProblem::Untrusted => "the site's security certificate isn't trusted (it's self-signed or from an unknown issuer), so CDM can't be sure it's the real site (your browser warns about it too)",
+        CertProblem::WrongName => "the site's security certificate is for another site name, so CDM can't be sure it's the real site (your browser warns about it too)",
         CertProblem::Revoked => {
-            // i18n: why a download failed: the issuer of the site's security certificate took it back
-            t("the site's security certificate was revoked by its issuer, so CDM won't trust it")
+            "the site's security certificate was revoked by its issuer, so CDM won't trust it"
         }
-        // i18n: why a download failed: the site's security certificate is made for other uses than a website (its "extended key usage" leaves out web servers)
-        CertProblem::NotForWebsites => t(
-            "the site's security certificate isn't made for websites, so CDM can't be sure it's the real site",
-        ),
-        // i18n: why a download failed: the site's security certificate was refused for another reason (a bad signature, a broken certificate)
-        CertProblem::Other => t(
-            "the site's security certificate was refused, so CDM can't be sure it's the real site",
-        ),
+        CertProblem::NotForWebsites => "the site's security certificate isn't made for websites, so CDM can't be sure it's the real site",
+        CertProblem::Other => "the site's security certificate was refused, so CDM can't be sure it's the real site",
     }
     .to_owned()
 }
@@ -217,39 +122,20 @@ pub fn certificate(refusal: &CertRefusal) -> String {
 /// A site's refusal to give the file (Google Drive, #34), with what to do about it.
 fn refusal(r: &Refusal) -> String {
     match r {
-        Refusal::Drive { message } => fmt(
-            // i18n: a download's error; {message} = Google Drive's own explanation, in the language Google chose (often: too many people downloaded the file lately)
-            t(
-                "Google Drive won't give this file now: {message} (signing in to Google in your browser often helps; otherwise, try again later)",
-            ),
-            &[("message", &ltr(message))],
-        ),
+        Refusal::Drive { message } => format!("Google Drive won't give this file now: {message} (signing in to Google in your browser often helps; otherwise, try again later)"),
         Refusal::SignIn => {
-            // i18n: a download's error: a Google Drive file that isn't shared with everyone
-            t("this Google Drive file needs you to sign in: sign in to Google in your browser, then download it from there")
+            "this Google Drive file needs you to sign in: sign in to Google in your browser, then download it from there"
                 .to_owned()
         }
         Refusal::NoAccess => {
-            // i18n: a download's error: the signed-in Google account may not download this Drive file
-            t("your Google account has no access to this file, or its owner turned off downloading")
+            "your Google account has no access to this file, or its owner turned off downloading"
                 .to_owned()
         }
         Refusal::Folder => {
-            // i18n: a download's error: the address is a Google Drive folder, which isn't one file
-            t("this is a Google Drive folder, not a file").to_owned()
+            "this is a Google Drive folder, not a file".to_owned()
         }
-        Refusal::NeedsBrowser { site } => fmt(
-            // i18n: a download's error: the address is a site's web page that needs a browser, not the file; {site} = the site's name (gofile)
-            t(
-                "this {site} link is a web page, not the file: open it in your browser and download from there",
-            ),
-            &[("site", &ltr(site))],
-        ),
-        Refusal::NotTaken { site } => fmt(
-            // i18n: a download's error: a video site kept answering MDM's request for the file with its download page again; {site} = the site's name (LuluStream)
-            t("{site} didn't give the file this time: try again in a moment"),
-            &[("site", &ltr(site))],
-        ),
+        Refusal::NeedsBrowser { site } => format!("this {site} link is a web page, not the file: open it in your browser and download from there"),
+        Refusal::NotTaken { site } => format!("{site} didn't give the file this time: try again in a moment"),
         Refusal::Service { service, fault } => format!("{service}: {fault}"),
     }
 }
@@ -259,17 +145,15 @@ fn refusal(r: &Refusal) -> String {
 pub fn torrent(e: &mdm_torrent::TorrentError) -> String {
     use mdm_torrent::TorrentError as E;
     match e {
-        E::NotATorrent => t("this is not a magnet link or a .torrent file").to_owned(),
+        E::NotATorrent => "this is not a magnet link or a .torrent file".to_owned(),
         E::BadPieces => {
-            // i18n: error when opening a .torrent file whose piece size or list of pieces doesn't fit its files (damaged, or made wrong); it isn't added
-            t("this .torrent file is damaged: its pieces don't match its files").to_owned()
+            "this .torrent file is damaged: its pieces don't match its files".to_owned()
         }
-        E::MetadataTimeout => t("no peer sent the torrent's file list in time").to_owned(),
-        E::Unknown => t("this torrent is not in the list").to_owned(),
-        // i18n: error when adding a torrent; {name} = a file's path inside the torrent
-        E::UnsafeName(u) => fmt(
-            t("this torrent has a file name that isn't safe to write, so it wasn't added: {name}"),
-            &[("name", &ltr(&u.path))],
+        E::MetadataTimeout => "no peer sent the torrent's file list in time".to_owned(),
+        E::Unknown => "this torrent is not in the list".to_owned(),
+        E::UnsafeName(u) => format!(
+            "this torrent has a file name that isn't safe to write, so it wasn't added: {name}",
+            name = &&u.path
         ),
         E::Engine(text) => text.clone(),
     }
@@ -279,29 +163,22 @@ pub fn torrent(e: &mdm_torrent::TorrentError) -> String {
 pub fn adapter(e: &mdm_engine::NetError) -> String {
     use mdm_engine::NetError as N;
     match e {
-        N::Down { label } => fmt(
-            // i18n: an error: the network adapter chosen in Options (a VPN's, usually) is off or gone; {adapter} its name
-            t("the network adapter {adapter} is not connected"),
-            &[("adapter", label)],
+        N::Down { label } => format!(
+            "the network adapter {adapter} is not connected",
+            adapter = label
         ),
-        N::Family { label, ip } => fmt(
-            // i18n: an error: the server's address is IPv6 (or IPv4) and the chosen network adapter has none of that kind; {ip} the address, {adapter} the adapter's name
-            t(
-                "{ip} can't be reached through {adapter}: it has no address of that kind (IPv4 or IPv6)",
-            ),
-            &[("ip", &ltr(&ip.to_string())), ("adapter", label)],
+        N::Family { label, ip } => format!(
+            "{ip} can't be reached through {adapter}: it has no address of that kind (IPv4 or IPv6)",
+            ip = (&ip.to_string()),
+            adapter = label
         ),
-        N::Unbound { label } => fmt(
-            // i18n: an error: a server on this computer redirected the download to the internet, which would not go through the chosen network adapter; {adapter} its name
-            t(
-                "a server on this computer sent the download elsewhere, which would not go through {adapter}",
-            ),
-            &[("adapter", label)],
+        N::Unbound { label } => format!(
+            "a server on this computer sent the download elsewhere, which would not go through {adapter}",
+            adapter = label
         ),
-        N::NotSupported { label, what } => fmt(
-            // i18n: an error: {what} (e.g. "ftps://", "Video pages (yt-dlp)") can't be held to the chosen network adapter yet, so it isn't sent; {adapter} its name
-            t("{what} can't go through a chosen network adapter ({adapter}) yet"),
-            &[("what", &ltr(what)), ("adapter", label)],
+        N::NotSupported { label, what } => format!(
+            "{what} can't go through a chosen network adapter ({adapter}) yet",
+            adapter = label
         ),
     }
 }
@@ -318,40 +195,25 @@ pub fn tools(e: &mdm_tools::Error) -> String {
     }
     match e {
         E::Http(e) => http(e),
-        // i18n: error installing yt-dlp or ffmpeg; {error} = the system's reason
-        E::Io(e) => fmt(
-            t("its files could not be written: {error}"),
-            &[("error", &e.to_string())],
+        E::Io(e) => format!(
+            "its files could not be written: {error}",
+            error = e.to_string()
         ),
         E::BadSignature => {
-            t("the release's checksum list is not signed by its publisher's key").to_owned()
+            "the release's checksum list is not signed by its publisher's key".to_owned()
         }
-        E::BadChecksum => t("the downloaded program doesn't match its signed checksum").to_owned(),
-        // i18n: error installing yt-dlp or ffmpeg; {what} = what its release lacks (a file name, or e.g. "LGPL Windows build")
-        E::Missing(what) => fmt(t("the release has no {what}"), &[("what", &ltr(what))]),
-        // i18n: error installing yt-dlp or ffmpeg; {detail} = the technical detail, in English
-        E::BadRelease(detail) => fmt(
-            t("its release information is not as expected: {detail}"),
-            &[("detail", detail)],
-        ),
+        E::BadChecksum => "the downloaded program doesn't match its signed checksum".to_owned(),
+        E::Missing(what) => format!("the release has no {what}"),
+        E::BadRelease(detail) => format!("its release information is not as expected: {detail}"),
         E::Download { error, .. } => describe(error),
         E::Adapter(e) => adapter(e),
-        // i18n: error: a program chosen as yt-dlp or ffmpeg didn't answer as one; {name} = yt-dlp or ffmpeg
-        E::NotTheProgram(name) => fmt(t("this program isn't {name}"), &[("name", name)]),
+        E::NotTheProgram(name) => format!("this program isn't {name}"),
         E::TooOld {
             name,
             version,
             oldest,
-        } => fmt(
-            // i18n: error: a program chosen as a helper is too old; {name} = the helper, {version} = its version, {oldest} = the oldest one MDM can use
-            t("{name} {version} is too old: CDM needs {oldest} or newer"),
-            &[("name", name), ("version", version), ("oldest", oldest)],
-        ),
-        E::Busy(name) => fmt(
-            // i18n: error: a helper (yt-dlp, ffmpeg, Node.js) is being downloaded already, by MDM's automatic update or another copy of MDM; {name} = its name
-            t("{name} is being downloaded already: try again in a moment"),
-            &[("name", name)],
-        ),
+        } => format!("{name} {version} is too old: CDM needs {oldest} or newer"),
+        E::Busy(name) => format!("{name} is being downloaded already: try again in a moment"),
         E::FfmpegList(why) => ffmpeg_list(why),
         E::MesaList(why) => mesa_list(why),
     }
@@ -362,35 +224,15 @@ pub fn tools(e: &mdm_tools::Error) -> String {
 fn mesa_list(why: &mdm_tools::ffmpeg::ListError) -> String {
     use mdm_tools::ffmpeg::ListError as L;
     match why {
-        L::Unavailable(e) => fmt(
-            // i18n: error installing Mesa's software renderer (it draws MDM's windows where there is no graphics card): MDM installs only builds named in a list it publishes, signed with its key, and that list couldn't be downloaded; {error} = why
-            t("CDM's list of checked software renderers could not be downloaded: {error}"),
-            &[("error", &tools(e))],
-        ),
-        L::Unsigned => t(
-            // i18n: error installing Mesa's software renderer: the list of builds MDM accepts doesn't carry MDM's own signature
-            "CDM's list of checked software renderers isn't signed by CDM's key, so nothing was installed",
-        )
+        L::Unavailable(e) => format!("CDM's list of checked software renderers could not be downloaded: {error}", error = tools(e)),
+        L::Unsigned => "CDM's list of checked software renderers isn't signed by CDM's key, so nothing was installed"
         .to_owned(),
-        L::Older { .. } => t(
-            // i18n: error installing Mesa's software renderer: the list of builds MDM accepts is older than one this copy of MDM already used (it never goes back to an older list)
-            "CDM's list of checked software renderers is older than one already used, so nothing was installed",
-        )
+        L::Older { .. } => "CDM's list of checked software renderers is older than one already used, so nothing was installed"
         .to_owned(),
-        L::Unreadable(detail) => fmt(
-            // i18n: error installing Mesa's software renderer: the list of builds MDM accepts couldn't be read; {detail} = the technical detail, in English
-            t("CDM's list of checked software renderers can't be read ({detail})"),
-            &[("detail", detail)],
-        ),
-        L::NoBuild(_) => t(
-            // i18n: error installing Mesa's software renderer: the list of builds MDM accepts has none for this computer's system and processor
-            "CDM's list of checked software renderers has none for this computer",
-        )
+        L::Unreadable(detail) => format!("CDM's list of checked software renderers can't be read ({detail})"),
+        L::NoBuild(_) => "CDM's list of checked software renderers has none for this computer"
         .to_owned(),
-        L::NotListed => t(
-            // i18n: error installing Mesa's software renderer: a file downloaded isn't the one named in the list of builds MDM accepts (its checksum differs), so it was thrown away
-            "the downloaded software renderer isn't the build CDM's list of checked builds names, so it wasn't installed",
-        )
+        L::NotListed => "the downloaded software renderer isn't the build CDM's list of checked builds names, so it wasn't installed"
         .to_owned(),
     }
 }
@@ -399,32 +241,14 @@ fn mesa_list(why: &mdm_tools::ffmpeg::ListError) -> String {
 fn ffmpeg_list(why: &mdm_tools::ffmpeg::ListError) -> String {
     use mdm_tools::ffmpeg::ListError as L;
     match why {
-        L::Unavailable(e) => fmt(
-            // i18n: error installing ffmpeg: MDM installs only builds named in a list it publishes, signed with its key, and that list couldn't be downloaded; {error} = why
-            t("CDM's list of checked ffmpeg builds could not be downloaded: {error}"),
-            &[("error", &tools(e))],
-        ),
-        L::Unsigned => t(
-            // i18n: error installing ffmpeg: the list of builds MDM accepts doesn't carry MDM's own signature
-            "CDM's list of checked ffmpeg builds isn't signed by CDM's key, so ffmpeg wasn't installed",
-        )
+        L::Unavailable(e) => format!("CDM's list of checked ffmpeg builds could not be downloaded: {error}", error = tools(e)),
+        L::Unsigned => "CDM's list of checked ffmpeg builds isn't signed by CDM's key, so ffmpeg wasn't installed"
         .to_owned(),
-        L::Older { .. } => t(
-            // i18n: error installing ffmpeg: the list of builds MDM accepts is older than one this copy of MDM already used (it never goes back to an older list)
-            "CDM's list of checked ffmpeg builds is older than one already used, so ffmpeg wasn't installed",
-        )
+        L::Older { .. } => "CDM's list of checked ffmpeg builds is older than one already used, so ffmpeg wasn't installed"
         .to_owned(),
-        L::Unreadable(detail) => fmt(
-            // i18n: error installing ffmpeg: the list of builds MDM accepts couldn't be read; {detail} = the technical detail, in English
-            t("CDM's list of checked ffmpeg builds can't be read ({detail})"),
-            &[("detail", detail)],
-        ),
-        // i18n: error installing ffmpeg: the list of builds MDM accepts has none for this computer's system and processor
-        L::NoBuild(_) => t("CDM's list of checked ffmpeg builds has none for this computer").to_owned(),
-        L::NotListed => t(
-            // i18n: error installing ffmpeg: the file downloaded isn't the build named in the list of builds MDM accepts (its checksum differs), so it was thrown away
-            "the downloaded ffmpeg isn't the build CDM's list of checked builds names, so it wasn't installed",
-        )
+        L::Unreadable(detail) => format!("CDM's list of checked ffmpeg builds can't be read ({detail})"),
+        L::NoBuild(_) => "CDM's list of checked ffmpeg builds has none for this computer".to_owned(),
+        L::NotListed => "the downloaded ffmpeg isn't the build CDM's list of checked builds names, so it wasn't installed"
         .to_owned(),
     }
 }
@@ -437,45 +261,30 @@ fn reach(host: &str, fault: mdm_engine::fault::Fault, cause: Option<&str>) -> St
     if connecting(fault)
         && let Some(proxy) = own_proxy()
     {
-        return fmt(
-            // i18n: a helper (yt-dlp, ffmpeg) couldn't be downloaded: the proxy set in Options ({proxy}, its address) didn't let MDM connect
-            t("could not connect through the proxy {proxy}"),
-            &[("proxy", &ltr(&proxy))],
+        return format!(
+            "could not connect through the proxy {proxy}",
+            proxy = &&proxy
         );
     }
     let text = match fault {
-        // i18n: a helper (yt-dlp, ffmpeg) couldn't be downloaded: its server's name ({host}, such as api.github.com) wasn't found
-        F::NoSuchHost => t("{host} could not be found: no connection, or a network that blocks it"),
-        // i18n: a helper (yt-dlp, ffmpeg) couldn't be downloaded: its server ({host}) or something on the way refused the connection
-        F::Refused => t("{host} refused the connection: a firewall, or a network that blocks it"),
-        // i18n: a helper (yt-dlp, ffmpeg) couldn't be downloaded: the connection to its server ({host}) was cut as it opened
-        F::Reset => t("the connection to {host} was cut: a firewall, or a network that blocks it"),
-        // i18n: a helper (yt-dlp, ffmpeg) couldn't be downloaded: there is no way to its server ({host}); the network may be down
-        F::Unreachable => t("{host} could not be reached: check the connection"),
-        // i18n: a helper (yt-dlp, ffmpeg) couldn't be downloaded: its server ({host}) didn't answer in time
-        F::TimedOut => t("{host} did not answer in time"),
-        // i18n: a helper (yt-dlp, ffmpeg) couldn't be downloaded: the secure connection to its server ({host}) failed, usually because an antivirus or a proxy reads secure (HTTPS) connections with a certificate of its own
-        F::Secure => t(
-            "the secure connection to {host} failed: an antivirus's web filter or a proxy may be reading HTTPS",
-        ),
-        // i18n: a helper (yt-dlp, ffmpeg) couldn't be downloaded: its server ({host}, such as api.github.com) turned the request away ({status}, such as "403 Forbidden"), usually for too many requests from the same network
-        F::Status(403 | 429) => {
-            t("{host} refused the request ({status}): too many requests from your network for now")
+        F::NoSuchHost => "{host} could not be found: no connection, or a network that blocks it",
+        F::Refused => "{host} refused the connection: a firewall, or a network that blocks it",
+        F::Reset => "the connection to {host} was cut: a firewall, or a network that blocks it",
+        F::Unreachable => "{host} could not be reached: check the connection",
+        F::TimedOut => "{host} did not answer in time",
+        F::Secure => {
+            "the secure connection to {host} failed: an antivirus's web filter or a proxy may be reading HTTPS"
         }
-        // i18n: a helper (yt-dlp, ffmpeg) couldn't be downloaded: its server ({host}) answered with an HTTP error ({status}, such as "404 Not Found")
-        F::Status(_) => t("{host} answered {status}"),
-        // i18n: a helper (yt-dlp, ffmpeg) couldn't be downloaded: the connection to its server ({host}) closed before all of it came
-        F::CutShort => t("the download from {host} was cut short"),
+        F::Status(403 | 429) => {
+            "{host} refused the request ({status}): too many requests from your network for now"
+        }
+        F::Status(_) => "{host} answered {status}",
+        F::CutShort => "the download from {host} was cut short",
         F::Other => match cause {
             Some(cause) => {
-                return fmt(
-                    // i18n: a helper (yt-dlp, ffmpeg) couldn't be downloaded: its server ({host}) couldn't be reached, for the system's reason {cause}
-                    t("could not reach {host} ({cause})"),
-                    &[("host", &ltr(host)), ("cause", cause)],
-                );
+                return format!("could not reach {host} ({cause})");
             }
-            // i18n: a helper (yt-dlp, ffmpeg) couldn't be downloaded: its server ({host}) couldn't be reached
-            None => t("could not reach {host}"),
+            None => "could not reach {host}",
         },
     };
     let status = match fault {
@@ -484,7 +293,7 @@ fn reach(host: &str, fault: mdm_engine::fault::Fault, cause: Option<&str>) -> St
         }
         _ => String::new(),
     };
-    fmt(text, &[("host", &ltr(host)), ("status", &ltr(&status))])
+    text.replace("{host}", host).replace("{status}", &status)
 }
 
 /// Whether `fault` is a connection that didn't open (through a proxy, the proxy's).
@@ -544,33 +353,26 @@ pub fn tools_advice(e: &mdm_tools::Error, name: &str) -> Option<String> {
         _ => e.network()?.1,
     };
     let text = match fault {
-        // i18n: what to do when the proxy set in Options didn't let a helper's download connect; {proxy} = the Options tab Proxy / Socks; {name} = yt-dlp or ffmpeg; {helpers} and {other} = the buttons Helpers and Use another program
-        f if connecting(f) && own_proxy().is_some() => t(
-            "Check the proxy in Options → {proxy}, or download {name} yourself and choose it in {helpers} → {other}.",
-        ),
-        // i18n: what to do when a helper couldn't be downloaded because its server limits requests; {name} = yt-dlp or ffmpeg; {helpers} and {other} = the buttons Helpers and Use another program
-        F::Status(403 | 429) => t(
-            "Try again in an hour, or download {name} yourself and choose it in {helpers} → {other}.",
-        ),
-        // i18n: what to do when a helper's download failed on the way; {name} = yt-dlp or ffmpeg; {helpers} and {other} = the buttons Helpers and Use another program
-        F::Status(_) | F::CutShort => {
-            t("Try again later, or download {name} yourself and choose it in {helpers} → {other}.")
+        f if connecting(f) && own_proxy().is_some() => {
+            "Check the proxy in Options → {proxy}, or download {name} yourself and choose it in {helpers} → {other}."
         }
-        // i18n: what to do when a helper's server couldn't be reached; {proxy} = the Options tab Proxy / Socks; {name} = yt-dlp or ffmpeg; {helpers} and {other} = the buttons Helpers and Use another program
-        _ => t(
-            "If you use a proxy, set it in Options → {proxy}. Or download {name} yourself and choose it in {helpers} → {other}.",
-        ),
+        F::Status(403 | 429) => {
+            "Try again in an hour, or download {name} yourself and choose it in {helpers} → {other}."
+        }
+        F::Status(_) | F::CutShort => {
+            "Try again later, or download {name} yourself and choose it in {helpers} → {other}."
+        }
+        _ => {
+            "If you use a proxy, set it in Options → {proxy}. Or download {name} yourself and choose it in {helpers} → {other}."
+        }
     };
-    let label = |s: &str| t(s).trim_end_matches(['.', '…']).to_owned();
-    Some(fmt(
-        text,
-        &[
-            ("name", name),
-            ("proxy", &label("Proxy / Socks")),
-            ("helpers", &label("Helpers...")),
-            ("other", &label("Use another program...")),
-        ],
-    ))
+    let label = |s: &str| s.trim_end_matches(['.', '…']).to_owned();
+    Some(
+        text.replace("{name}", name)
+            .replace("{proxy}", &label("Proxy / Socks"))
+            .replace("{helpers}", &label("Helpers..."))
+            .replace("{other}", &label("Use another program...")),
+    )
 }
 
 /// [`tools`], then [`tools_advice`] when there is some: one text for a window that has room for
@@ -578,11 +380,7 @@ pub fn tools_advice(e: &mdm_tools::Error, name: &str) -> Option<String> {
 pub fn tools_and_advice(e: &mdm_tools::Error, name: &str) -> String {
     let problem = tools(e);
     match tools_advice(e, name) {
-        Some(advice) => fmt(
-            // i18n: why a helper couldn't be downloaded ({problem}), then what to do about it ({advice}, whole sentences)
-            t("{problem}. {advice}"),
-            &[("problem", &problem), ("advice", &advice)],
-        ),
+        Some(advice) => format!("{problem}. {advice}"),
         None => problem,
     }
 }
@@ -591,15 +389,15 @@ pub fn tools_and_advice(e: &mdm_tools::Error, name: &str) -> String {
 /// (Windows words it in its display language) but not the address, which the window shows.
 fn http(e: &reqwest::Error) -> String {
     let what = if e.is_timeout() {
-        t("the server did not answer in time")
+        "the server did not answer in time"
     } else if e.is_connect() {
-        t("cannot connect to the server")
+        "cannot connect to the server"
     } else if e.is_body() || e.is_decode() {
-        t("the connection was lost while receiving data")
+        "the connection was lost while receiving data"
     } else if e.is_redirect() {
-        t("too many redirects")
+        "too many redirects"
     } else {
-        t("network error")
+        "network error"
     };
     let mut cause = None;
     let mut source = std::error::Error::source(e);
@@ -608,10 +406,9 @@ fn http(e: &reqwest::Error) -> String {
         source = s.source();
     }
     match cause.map(|c| os_text(&c)) {
-        Some(c) if !c.is_empty() && !c.contains("://") => fmt(
-            t("{problem} ({cause})"),
-            &[("problem", what), ("cause", &c)],
-        ),
+        Some(c) if !c.is_empty() && !c.contains("://") => {
+            format!("{problem} ({cause})", problem = what, cause = c)
+        }
         _ => what.to_owned(),
     }
 }

@@ -205,7 +205,7 @@ impl Tray {
     /// The icon's tip: the app's name, and while downloads run how many and how fast.
     pub fn set_tooltip(&self, tip: &str) {
         // The shell draws it: without isolates (#919).
-        let tip = crate::i18n::os_text(tip);
+        let tip = tip.to_owned();
         let tip = tip.as_str();
         let mut last = self.tip.borrow_mut();
         let due = last
@@ -284,31 +284,24 @@ impl Native {
         let menu = Menu::new();
         let mut items = Vec::new();
         let mut add = |m: &Menu, label: &'static str, cmd: TrayCmd| {
-            let item = MenuItem::new(crate::i18n::t(label), true, None);
+            let item = MenuItem::new(label, true, None);
             items.push((item.id().clone(), cmd));
             m.append(&item).ok();
             item
         };
-        add(
-            &menu,
-            crate::i18n::mark("Open Custom Download Manager"),
-            TrayCmd::Show,
-        );
+        add(&menu, "Open Custom Download Manager", TrayCmd::Show);
         menu.append(&PredefinedMenuItem::separator()).ok();
-        let mark = crate::i18n::mark;
-        // i18n: tray menu: a submenu of the downloads now running; choosing one shows its progress window
+        let mark = |s: &'static str| s;
         let downloads_label = mark("Downloads in progress");
-        let downloads = Submenu::new(crate::i18n::t(downloads_label), false);
+        let downloads = Submenu::new(downloads_label, false);
         menu.append(&downloads).ok();
         menu.append(&PredefinedMenuItem::separator()).ok();
         let limiter_label = mark("Speed Limiter");
-        let limiter_menu = Submenu::new(crate::i18n::t(limiter_label), true);
-        // i18n: verb: turn the Speed Limiter on
+        let limiter_menu = Submenu::new(limiter_label, true);
         let on_label = mark("Turn on");
-        // i18n: verb: turn the Speed Limiter off
         let off_label = mark("Turn off");
-        let limiter_on = CheckMenuItem::new(crate::i18n::t(on_label), true, limiter, None);
-        let limiter_off = CheckMenuItem::new(crate::i18n::t(off_label), true, !limiter, None);
+        let limiter_on = CheckMenuItem::new(on_label, true, limiter, None);
+        let limiter_off = CheckMenuItem::new(off_label, true, !limiter, None);
         limiter_menu.append(&limiter_on).ok();
         limiter_menu.append(&limiter_off).ok();
         menu.append(&limiter_menu).ok();
@@ -318,10 +311,8 @@ impl Native {
             TrayCmd::StartQueue,
         );
         let stop_queue = add(&menu, mark("Stop main download queue"), TrayCmd::StopQueue);
-        // i18n: plural noun: opens the Options window (settings)
         add(&menu, mark("Options"), TrayCmd::Options);
         menu.append(&PredefinedMenuItem::separator()).ok();
-        // i18n: verb: quit the app
         add(&menu, mark("Exit"), TrayCmd::Exit);
         drop(add);
         items.push((limiter_on.id().clone(), TrayCmd::LimiterOn));

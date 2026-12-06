@@ -98,10 +98,6 @@ class GoldenCases(unittest.TestCase):
         self.assertEqual(o["extension"], "true")
         self.assertEqual(d.codeql_languages(), affected.CODEQL_LANGUAGES)
 
-    def test_a_catalog_runs_the_app(self):
-        d = run("i18n/en.tsv")
-        self.assertIn("mdm-app", d.changed_crates)
-
     def test_an_unknown_path_is_full(self):
         d = run("somewhere-new/thing.txt")
         self.assertEqual(d.mode, "full")
@@ -227,7 +223,6 @@ CONTENT_COVERED: set[tuple[str, str]] = set()
 # Folders a crate reads only some files of: (source, folder) -> the files' glob, and a word the
 # source must still contain for that to hold.
 NARROWED = {
-    ("crates/app/src/theme.rs", "i18n"): ("i18n/*.tsv", ".tsv"),
 }
 # Names the scan finds that aren't the repository's file: (source, path) -> why.
 NOT_READS: dict[tuple[str, str], str] = {}
@@ -296,7 +291,7 @@ class EveryReadIsMapped(unittest.TestCase):
 
     def test_the_scan_finds_the_known_reads(self):
         found = {(c, r) for c, _, r in reads()}
-        for want in [("mdm-app", "i18n"), ("mdm-app", ".github/ISSUE_TEMPLATE/crash.yml"),
+        for want in [("mdm-app", ".github/ISSUE_TEMPLATE/crash.yml"),
                      ("mdm-ipc", "docs/automation-api.schema.json"),
                      ("mdm-tools", "tools/release/ffmpeg-builds.txt"),
                      ("mdm-tools", "tools/installer/mdm.iss")]:

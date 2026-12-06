@@ -16,7 +16,6 @@ use std::sync::Once;
 use egui::Ui;
 use mdm_torrent::Meta;
 
-use crate::i18n::t;
 use crate::ink;
 
 #[derive(Default)]
@@ -45,8 +44,7 @@ pub fn split_file_name(name: &str) -> (String, String) {
 impl TorrentRenamePlugin {
     /// Translated label for the Rename row in Add torrent.
     pub fn label() -> &'static str {
-        // i18n: noun: label before the new file or folder name in Add torrent
-        crate::i18n::t("Rename")
+        "Rename"
     }
 
     pub fn clear(&mut self) {
@@ -231,16 +229,8 @@ impl TorrentRenamePlugin {
                     // Greyed out / disabled when downloading a directory.
                     let ext = ui
                         .add_enabled_ui(ext_enabled, |ui| {
-                            // i18n: name of the file extension box in Add torrent
-                            ink::field_marked(
-                                ui,
-                                &mut self.ext,
-                                96.0,
-                                false,
-                                t("Extension"),
-                                ext_bad,
-                            )
-                            .changed()
+                            ink::field_marked(ui, &mut self.ext, 96.0, false, "Extension", ext_bad)
+                                .changed()
                         })
                         .inner;
                     // Dot between main name and extension (not translated: the extension dot).

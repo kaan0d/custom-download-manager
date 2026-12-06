@@ -261,8 +261,7 @@ impl Site {
             let data = target.with_port(addr.port());
             // On a task of its own: suppaftp wants a future it can share between threads,
             // which the proxy's handshake isn't; its handle is.
-            let connecting =
-                tokio::spawn(async move { socks.connect(&route, &data).await });
+            let connecting = tokio::spawn(async move { socks.connect(&route, &data).await });
             Box::pin(async move {
                 connecting
                     .await

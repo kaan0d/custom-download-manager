@@ -154,7 +154,7 @@ pub fn share_ratio(sent: u64, done: u64) -> f64 {
 /// [`share_ratio`] as the interface writes it, in the list and the progress window's General tab:
 /// two decimals, `0.00` while it has nothing.
 pub fn share_ratio_text(sent: u64, done: u64) -> String {
-    crate::i18n::decimal(share_ratio(sent, done), 2)
+    format!("{:.*}", 2, share_ratio(sent, done))
 }
 
 /// Adds up what each torrent sent, run after run: librqbit's count starts at 0 again each time
@@ -192,9 +192,8 @@ pub fn torrent_file(hash: &str) -> Option<PathBuf> {
 }
 
 pub fn save_torrent(hash: &str, bytes: &[u8]) -> std::io::Result<()> {
-    let path = torrent_file(hash)
-        // i18n: an error: the app has no folder for its own data
-        .ok_or_else(|| std::io::Error::other(crate::i18n::t("no data folder").to_owned()))?;
+    let path =
+        torrent_file(hash).ok_or_else(|| std::io::Error::other("no data folder".to_owned()))?;
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
@@ -323,11 +322,8 @@ pub async fn read_kept(hash: &str) -> Result<Vec<u8>, String> {
         let h = hash.to_owned();
         let _ = tokio::task::spawn_blocking(move || kept_files().settle(&h)).await;
     }
-    let file = torrent_file(hash).ok_or_else(|| crate::i18n::t("no data folder").to_owned())?;
-    std::fs::read(&file).map_err(|_| {
-        // i18n: an error: the copy of the .torrent file the app keeps is missing
-        crate::i18n::t("the .torrent file kept for it is gone").to_owned()
-    })
+    let file = torrent_file(hash).ok_or_else(|| "no data folder".to_owned())?;
+    std::fs::read(&file).map_err(|_| "the .torrent file kept for it is gone".to_owned())
 }
 
 /// A magnet link for a torrent in the list, with its trackers, from the .torrent kept for it.
@@ -372,7 +368,7 @@ pub async fn fetch_torrent(remote: Remote) -> Result<Vec<u8>, String> {
 /// temporary file, resume state and part file are removed.
 pub async fn fetch_small(remote: Remote, max: u64) -> Result<Option<Vec<u8>>, String> {
     use mdm_engine::download::{Destination, Download, Request};
-    let dir = state_dir().ok_or(crate::i18n::t("no data folder"))?;
+    let dir = state_dir().ok_or("no data folder")?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let path = dir.join(format!(
         "fetched-{}.part-of-mdm",
@@ -904,7 +900,7 @@ impl Host {
         let (initializing, token) = (self.initializing.clone(), owner.token.clone());
         rt.spawn_blocking(move || {
             let result = state_dir()
-                .ok_or_else(|| crate::i18n::t("no data folder").to_owned())
+                .ok_or_else(|| "no data folder".to_owned())
                 .and_then(|data| {
                     owner
                         .initialize(&data, &folder, &dest, &existing)
@@ -1097,18 +1093,16 @@ impl Host {
         if let Some(t) = cell.as_ref() {
             return Ok(t.clone());
         }
-        state_dir().ok_or(crate::i18n::t("no data folder for torrents"))?;
-        let cfg = self.wanted.lock().unwrap().clone().ok_or_else(|| {
-            // i18n: an error: the app has no folder for its torrent data
-            crate::i18n::t("no data folder for torrents").to_owned()
-        })?;
-        let t = Torrents::start(cfg.clone()).await.map_err(|e| {
-            crate::i18n::fmt(
-                // i18n: an error, with the reason
-                crate::i18n::t("torrents could not start: {error}"),
-                &[("error", &e.to_string())],
-            )
-        })?;
+        state_dir().ok_or("no data folder for torrents")?;
+        let cfg = self
+            .wanted
+            .lock()
+            .unwrap()
+            .clone()
+            .ok_or_else(|| "no data folder for torrents".to_owned())?;
+        let t = Torrents::start(cfg.clone())
+            .await
+            .map_err(|e| format!("torrents could not start: {error}", error = e.to_string()))?;
         for hash in t.hashes() {
             if known.contains(&hash) {
                 let _ = t.pause(&hash).await;
@@ -1272,7 +1266,7 @@ impl Host {
                     host.ownership_ready(owner).await?;
                 }
                 let session = host.cell.lock().await.clone();
-                let data = data.ok_or_else(|| crate::i18n::t("no data folder").to_owned())?;
+                let data = data.ok_or_else(|| "no data folder".to_owned())?;
                 forget_torrent(session, file, spec.clone(), dest, files, protected, data).await
             }
             .await;
@@ -1283,23 +1277,15 @@ impl Host {
                     }
                     if !kept.is_empty() {
                         crate::dialogs::tell(
-                            crate::i18n::mark("Delete"),
-                            crate::i18n::fmt(
-                                // i18n: said after Delete with files when some files stayed on the disk; {file} is the download's name; the files' paths follow it
-                                crate::i18n::t("{file}: these files stayed on the disk, because CDM didn't create them or another download uses them:"),
-                                &[("file", &crate::i18n::isolate(&name))],
-                            ) + "\n\n"
+                            "Delete",
+                            format!("{file}: these files stayed on the disk, because CDM didn't create them or another download uses them:", file = &&name) + "\n\n"
                                 + &file_list(kept.iter().map(|p| p.as_path())),
                         );
                     }
                 }
                 Err(error) => crate::dialogs::tell(
-                    crate::i18n::mark("Delete"),
-                    crate::i18n::fmt(
-                        // i18n: error dialog when a torrent's files could not be deleted; {file} is the download's name, {error} why
-                        crate::i18n::t("{file} could not be deleted from the disk: {error}"),
-                        &[("file", &crate::i18n::isolate(&name)), ("error", &error)],
-                    ),
+                    "Delete",
+                    format!("{file} could not be deleted from the disk: {error}", file = &&name),
                 ),
             }
             if let Some(owner) = &spec.ownership {
@@ -1334,18 +1320,14 @@ async fn forget_torrent(
     tokio::task::spawn_blocking(move || {
         let mut kept = Vec::new();
         if files {
-            let file = file.as_ref().ok_or_else(|| {
-                crate::i18n::t("the .torrent file kept for it is gone").to_owned()
-            })?;
+            let file = file
+                .as_ref()
+                .ok_or_else(|| "the .torrent file kept for it is gone".to_owned())?;
             let bytes = mdm_torrent::read_file(file).map_err(|e| e.to_string())?;
             let meta =
                 mdm_torrent::librqbit::torrent_from_bytes(&bytes).map_err(|e| e.to_string())?;
             if !meta.info_hash.as_string().eq_ignore_ascii_case(&spec.hash) {
-                return Err(
-                    // i18n: error when deleting a torrent: the .torrent file MDM kept is another torrent's
-                    crate::i18n::t("The saved .torrent file does not match this download")
-                        .to_owned(),
-                );
+                return Err("The saved .torrent file does not match this download".to_owned());
             }
             let listed = mdm_torrent::files_from_bytes(&bytes).map_err(|e| e.to_string())?;
             let single = listed.iter().filter(|f| !f.padding).count() == 1;
@@ -1378,11 +1360,10 @@ async fn forget_torrent(
                         .map_err(|e| e.to_string())?;
                 }
                 None => {
-                    return Err(crate::i18n::t(
-                        // i18n: error when deleting a torrent added by an older MDM that saved no record of its files: they stay on the disk
-                        "The files were kept because this older download has no ownership record",
-                    )
-                    .to_owned());
+                    return Err(
+                        "The files were kept because this older download has no ownership record"
+                            .to_owned(),
+                    );
                 }
             }
         }
@@ -1430,19 +1411,17 @@ fn file_list<'a>(paths: impl ExactSizeIterator<Item = &'a Path>) -> String {
     let total = paths.len();
     let mut text = String::new();
     for path in paths.take(8) {
-        text.push_str(&crate::i18n::isolate(&path.display().to_string()));
+        text.push_str(&(&path.display().to_string()));
         text.push('\n');
     }
     if total > 8 {
-        text.push_str(&crate::i18n::fmt(
-            // i18n: number of additional files in a list of files
-            &crate::i18n::tn(
-                (total - 8) as u64,
-                "And {n} other file.",
-                "And {n} other files.",
-            ),
-            &[("n", &crate::i18n::integer((total - 8) as u64))],
-        ));
+        text.push_str(&{
+            if ((total - 8) as u64) == 1 {
+                format!("And {n} other file.", n = ((total - 8) as u64))
+            } else {
+                format!("And {n} other files.", n = ((total - 8) as u64))
+            }
+        });
     }
     text
 }
@@ -1508,14 +1487,10 @@ async fn prepare_storage_as(
     if let Some(owner) = &spec.ownership {
         host.ownership_ready(owner).await?;
     }
-    let data = state_dir().ok_or_else(|| crate::i18n::t("no data folder").to_owned())?;
-    let path =
-        torrent_file(&spec.hash).ok_or_else(|| crate::i18n::t("no data folder").to_owned())?;
+    let data = state_dir().ok_or_else(|| "no data folder".to_owned())?;
+    let path = torrent_file(&spec.hash).ok_or_else(|| "no data folder".to_owned())?;
     let bytes = tokio::task::spawn_blocking(move || mdm_torrent::read_file(&path)).await
-        .map_err(|e| e.to_string())?.map_err(|_| crate::i18n::t(
-            // i18n: starting an old torrent whose cached metadata was lost; re-adding can restore it without deleting data
-            "The saved .torrent file is missing or unreadable. Add the torrent again to recover its metadata; keep its existing files.",
-        ).to_owned())?;
+        .map_err(|e| e.to_string())?.map_err(|_| "The saved .torrent file is missing or unreadable. Add the torrent again to recover its metadata; keep its existing files.".to_owned())?;
     let owner = match &spec.ownership {
         Some(owner) => owner.clone(),
         None => crate::torrent_ownership::Ownership::recover(&bytes, &spec.hash)
@@ -1537,11 +1512,7 @@ async fn prepare_storage_as(
     .await
     .map_err(|e| e.to_string())?;
     if !collision.is_empty() {
-        return Err(crate::i18n::t(
-            // i18n: starting a torrent whose destination another listed download claims
-            "Another download already claims this torrent's destination",
-        )
-        .to_owned());
+        return Err("Another download already claims this torrent's destination".to_owned());
     }
     // Added before ownership records, with the folder MDM made for it (or one file): what is
     // there, MDM's own engine wrote, so resuming or sharing it after an update asks nothing.
@@ -1634,33 +1605,19 @@ async fn prepare_storage_as(
                 let files =
                     crate::torrent_ownership::take_consent(error).map_err(|e| e.to_string())?;
                 if !ask {
-                    return Err(crate::i18n::t(
-                        // i18n: the user refused write permission for existing files when starting a torrent
-                        "The torrent was not started because permission to use existing files was declined.",
-                    ).to_owned());
+                    return Err("The torrent was not started because permission to use existing files was declined.".to_owned());
                 }
-                let mut text = crate::i18n::t(
-                    // i18n: question before starting/resuming a torrent that would modify files MDM did not create; Yes authorizes writes, No leaves files unchanged
-                    "CDM didn't create these files. Starting the torrent can resize them and replace their contents, including unticked files that share pieces. Use them for this torrent?",
-                ).to_owned();
+                let mut text = "CDM didn't create these files. Starting the torrent can resize them and replace their contents, including unticked files that share pieces. Use them for this torrent?".to_owned();
                 text.push_str("\n\n");
                 text.push_str(&file_list(files.iter().map(|f| f.path.as_path())));
-                if !crate::dialogs::confirm(crate::i18n::mark("Use existing torrent files"), text)
-                    .await
-                {
-                    return Err(crate::i18n::t(
-                        // i18n: the user refused write permission for existing files when starting a torrent
-                        "The torrent was not started because permission to use existing files was declined.",
-                    ).to_owned());
+                if !crate::dialogs::confirm("Use existing torrent files", text).await {
+                    return Err("The torrent was not started because permission to use existing files was declined.".to_owned());
                 }
                 fresh = files;
             }
         }
     }
-    Err(crate::i18n::t(
-        // i18n: files kept appearing while the user was confirming a torrent start; stop rather than repeat questions indefinitely
-        "The destination keeps changing. Stop changes to its files and try starting the torrent again.",
-    ).to_owned())
+    Err("The destination keeps changing. Stop changes to its files and try starting the torrent again.".to_owned())
 }
 
 enum RunState {
@@ -1915,8 +1872,7 @@ impl Run {
                 return s;
             }
             s.state = State::Failed;
-            // i18n: an error: the torrent is gone from the torrent session
-            s.error = Some(crate::i18n::t("the torrent is no longer there").into());
+            s.error = Some("the torrent is no longer there".into());
             return s;
         };
         s.downloaded = st.done;

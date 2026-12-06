@@ -1,5 +1,5 @@
 """Write crates/app/src/countries.rs: the English name of each country of the IP table (#140),
-through crate::i18n, so each name is translated like every other text.
+as plain English text.
 
   python tools/geo/countries.py <flag-icons>/country.json
 
@@ -47,7 +47,6 @@ def main():
         "",
         "/// The name of the country with ISO 3166-1 code `code` (upper case), or None.",
         "pub fn name(code: &str) -> Option<&'static str> {",
-        "    use crate::i18n::t;",
         "    Some(match code {",
     ]
     for code in codes:
@@ -55,8 +54,7 @@ def main():
         if not name:
             sys.exit(f"no name for {code}")
         name = name.replace('"', '\\"')
-        lines.append("        // i18n: a country's name (where a download's server is)")
-        lines.append(f'        "{code}" => t("{name}"),')
+        lines.append(f'        "{code}" => "{name}",')
     lines += ["        _ => return None,", "    })", "}", ""]
     out = os.path.join(ROOT, "crates", "app", "src", "countries.rs")
     open(out, "w", encoding="utf-8", newline="\n").write("\n".join(lines))

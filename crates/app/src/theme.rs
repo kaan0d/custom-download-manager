@@ -1845,7 +1845,7 @@ mod glyph_tests {
     const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
 
     /// Drawn as nothing on purpose: bidi controls and isolates, joiners, the soft hyphen, the
-    /// BOM (craft-i18n's isolates around data, the translations' own marks).
+    /// BOM.
     fn invisible(c: char) -> bool {
         matches!(c, '\u{00ad}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}'
             | '\u{2060}'..='\u{2069}' | '\u{feff}' | '\u{fe00}'..='\u{fe0f}')
@@ -1864,17 +1864,6 @@ mod glyph_tests {
                 out.insert(c);
             }
         }
-    }
-
-    /// A catalog's texts: the translations (and the English sources, which a missing row shows).
-    fn catalog(code: &str) -> String {
-        let file = Path::new(ROOT).join("i18n").join(format!("{code}.tsv"));
-        let text = std::fs::read_to_string(&file).unwrap();
-        text.lines()
-            .filter(|l| !l.starts_with('#') && !l.starts_with('@'))
-            .flat_map(|l| l.split('\t').skip(1))
-            .collect::<Vec<_>>()
-            .join("\n")
     }
 
     /// The marks the code draws itself, beside the catalogs' ("\u{2714} {}", "→"): every
@@ -1920,8 +1909,7 @@ mod glyph_tests {
 
     #[test]
     fn every_mark_is_drawn() {
-        let mut needed = literals();
-        marks(&catalog("en"), &mut needed);
+        let needed = literals();
         let families = [
             egui::FontFamily::Name("tahoma".into()),
             egui::FontFamily::Name("tahoma-bold".into()),

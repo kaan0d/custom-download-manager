@@ -29,7 +29,6 @@ the PR.
 cargo fmt --all
 cargo clippy --all-targets -- -D warnings
 cargo test -p <every crate the diff touches>
-python tools/i18n/extract.py            # after any new user-visible text
 node tools/extension/test.mjs           # any change under extension/
 ```
 

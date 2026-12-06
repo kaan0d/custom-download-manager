@@ -501,8 +501,7 @@ fn menu_choice(v: &Video, c: &Choice) -> VideoChoice {
 fn notice(v: &Video) -> Option<VideoNotice> {
     v.needs_js_runtime.then(|| VideoNotice {
         text: crate::videodlg::js_runtime_note().to_owned(),
-        // i18n: link in the browser's video menu, after the note that YouTube needs a JavaScript runtime: opens the help page that says how to install Node.js or Deno
-        link: crate::i18n::t("How to install one").to_owned(),
+        link: "How to install one".to_owned(),
         url: crate::videodlg::JS_RUNTIME_HELP.to_owned(),
     })
 }

@@ -17,7 +17,6 @@ use std::sync::{Arc, Mutex};
 use egui::Pos2;
 
 use crate::dialogs::{Outcome, question};
-use crate::i18n::{fmt, t};
 use crate::ink::{self, Look};
 use crate::winui;
 
@@ -62,7 +61,7 @@ pub fn look_up(rt: &tokio::runtime::Handle, ctx: &egui::Context) -> Lookup {
                     tracing::info!("Mesa's software renderer isn't offered: {e}");
                     crate::errors::tools(&e)
                 }),
-            None => Err(t("CDM has no data folder").to_owned()),
+            None => Err("CDM has no data folder".to_owned()),
         };
         if let Ok(mut s) = out.lock() {
             *s = Some(got);
@@ -140,7 +139,7 @@ impl Offer {
                         tracing::warn!("Mesa's software renderer wasn't installed: {e}");
                         crate::errors::tools(&e)
                     }),
-                None => Err(t("CDM has no data folder").to_owned()),
+                None => Err("CDM has no data folder".to_owned()),
             };
             if let Ok(mut s) = out.lock() {
                 *s = Some(got);
@@ -186,17 +185,13 @@ impl Offer {
         if let Some(n) = next {
             self.state = n;
         }
-        let size = |b: u64| crate::i18n::ltr(&crate::model::size(b));
+        let size = |b: u64| crate::model::size(b);
         let (text, busy) = match &self.state {
-            // i18n: the software renderer's window: while MDM reads its signed list of the software renderers it may download (Mesa's llvmpipe: it draws MDM's windows where there is no graphics card)
-            State::Looking(_) => (t("Looking up Mesa's software renderer...").to_owned(), None),
+            State::Looking(_) => ("Looking up Mesa's software renderer...".to_owned(), None),
             State::Offered(o) => (
-                fmt(
-                    // i18n: the software renderer's window, offered once at a start where Windows' own software renderer (WARP, keep the name) draws MDM because no graphics card has a driver for it; llvmpipe (keep the name) is Mesa's software renderer; {size} = its download's size (e.g. 66.3 MB)
-                    t(
-                        "No graphics card here has a driver CDM can draw with, so Windows' software renderer (WARP) draws its windows and keeps the processor busy. Mesa's software renderer (llvmpipe) draws them with far less. Download it once ({size}, from Mesa's builds on GitHub)? CDM draws with it from its next start.",
-                    ),
-                    &[("size", &size(o.size))],
+                format!(
+                    "No graphics card here has a driver CDM can draw with, so Windows' software renderer (WARP) draws its windows and keeps the processor busy. Mesa's software renderer (llvmpipe) draws them with far less. Download it once ({size}, from Mesa's builds on GitHub)? CDM draws with it from its next start.",
+                    size = size(o.size)
                 ),
                 None,
             ),
@@ -206,28 +201,25 @@ impl Offer {
                 let got = progress.got.load(Ordering::Relaxed);
                 let total = progress.total.load(Ordering::Relaxed).max(offered.size);
                 let text = if got >= total && total > 0 {
-                    // i18n: the software renderer's window: the download is done, and its files are being checked and unpacked
-                    t("Checking and unpacking Mesa's software renderer...").to_owned()
+                    "Checking and unpacking Mesa's software renderer...".to_owned()
                 } else {
-                    fmt(
-                        // i18n: the software renderer's window, while it downloads; {done} and {size} = sizes (12.0 MB of 66.3 MB)
-                        t("Downloading Mesa's software renderer: {done} of {size}"),
-                        &[("done", &size(got)), ("size", &size(total))],
+                    format!(
+                        "Downloading Mesa's software renderer: {done} of {size}",
+                        done = size(got),
+                        size = size(total)
                     )
                 };
                 (text, Some(progress.fraction()))
             }
             State::Done => (
-                // i18n: the software renderer's window, once Mesa's llvmpipe is downloaded and checked
-                t("Mesa's software renderer is installed. CDM draws with it from its next start.")
+                "Mesa's software renderer is installed. CDM draws with it from its next start."
                     .to_owned(),
                 None,
             ),
             State::Failed(why) => (
-                fmt(
-                    // i18n: the software renderer's window: the download or its check failed; {reason} = why, a sentence's part
-                    t("Mesa's software renderer couldn't be installed: {reason}"),
-                    &[("reason", why)],
+                format!(
+                    "Mesa's software renderer couldn't be installed: {reason}",
+                    reason = why
                 ),
                 None,
             ),
@@ -242,7 +234,6 @@ impl Offer {
         let out: Outcome<()> = question(
             ctx,
             id,
-            // i18n: the window's title: Mesa's software renderer, offered where no graphics card draws MDM's windows
             "Software renderer",
             [w, height],
             false,
@@ -275,10 +266,9 @@ impl Offer {
                 let foot = crate::dialogs::foot_of(o, w, height);
                 ink::footer(ui, foot, |ui| match state {
                     State::Offered(_) => {
-                        let not_now = ink::button_sized(ui, t("Not now"), Look::Plain, 80.0, 28.0);
+                        let not_now = ink::button_sized(ui, "Not now", Look::Plain, 80.0, 28.0);
                         ui.add_space(2.0);
-                        let download =
-                            ink::button_sized(ui, t("Download"), Look::Solid, 80.0, 28.0);
+                        let download = ink::button_sized(ui, "Download", Look::Solid, 80.0, 28.0);
                         if download.clicked() || winui::enter_pressed(ui) {
                             pressed = Some(true);
                         }
@@ -287,14 +277,14 @@ impl Offer {
                         }
                     }
                     State::Looking(_) | State::Downloading { .. } => {
-                        if ink::button_sized(ui, t("Cancel"), Look::Plain, 80.0, 28.0).clicked()
+                        if ink::button_sized(ui, "Cancel", Look::Plain, 80.0, 28.0).clicked()
                             || winui::escape_pressed(ui)
                         {
                             pressed = Some(false);
                         }
                     }
                     State::Done | State::Failed(_) => {
-                        if ink::button_sized(ui, t("OK"), Look::Solid, 80.0, 28.0).clicked()
+                        if ink::button_sized(ui, "OK", Look::Solid, 80.0, 28.0).clicked()
                             || winui::enter_pressed(ui)
                             || winui::escape_pressed(ui)
                         {

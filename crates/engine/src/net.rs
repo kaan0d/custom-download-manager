@@ -201,10 +201,7 @@ pub(crate) fn bind_route(
 /// with the chosen adapter as downloads have it, and the system's proxy (reqwest's
 /// default). With an adapter chosen, that proxy is looked up now and checked; one on this
 /// computer carries the requests unbound.
-pub fn client_builder(
-    route: &Route,
-    url: &str,
-) -> Result<reqwest::ClientBuilder, NetError> {
+pub fn client_builder(route: &Route, url: &str) -> Result<reqwest::ClientBuilder, NetError> {
     let builder = reqwest::Client::builder().dns_resolver(crate::dns::client_resolver(route));
     if route.is_any() {
         return Ok(builder);

@@ -185,11 +185,9 @@ offers the store's copy (Add to Chrome, Add to Firefox) before the unpacked one.
 
 ## Texts
 
-The UI is English only. Every text it shows goes through `crate::i18n`, the one entry point, and
-`tools/i18n/extract.py` rebuilds `i18n/en.tsv` from the source, with a note on each text (what it
-is, where it shows, its placeholders); CI fails a change that leaves it stale. File names and
-page titles in any script are drawn (right to left too, as isolates). `i18n/languages.tsv` only
-names the sound languages of a video.
+The UI is English only: its texts are plain string literals in the source. File names and page
+titles in any script are drawn (right to left too). `crates/app/assets/languages.tsv` names the
+sound languages of a video.
 
 ## Contributors
 

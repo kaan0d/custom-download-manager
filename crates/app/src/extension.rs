@@ -200,7 +200,6 @@ impl Extension {
     /// Open until closed; Done when "Don't ask again" was pressed.
     pub fn show(&mut self, ctx: &egui::Context) -> Outcome<()> {
         use crate::dialogs::{DIALOG_FOOT, DIALOG_PAD, foot_of};
-        use crate::i18n::t;
         use crate::ink::{self, Look};
         // The host marks the extension seen when a browser starts it: look again now and then
         // (each browser's own, as each adds it), beside the window.
@@ -213,7 +212,6 @@ impl Extension {
         window(
             ctx,
             key,
-            // i18n: title of the window that offers the browser extension
             "Add Custom Download Manager to your browser",
             [W, h],
             false,
@@ -241,14 +239,11 @@ impl Extension {
                     by_hand,
                 );
                 let (close, never) = ink::footer(ui, foot, |ui| {
-                    let close =
-                        ink::button_sized(ui, t("Close"), Look::Solid, 72.0, 28.0).clicked();
+                    let close = ink::button_sized(ui, "Close", Look::Solid, 72.0, 28.0).clicked();
                     // Only while no extension has reached MDM.
                     let never = !connected && {
                         ui.add_space(2.0);
-                        // i18n: button in the browser extension's window: stop offering it at each start
-                        ink::button_sized(ui, t("Don't ask again"), Look::Plain, 0.0, 28.0)
-                            .clicked()
+                        ink::button_sized(ui, "Don't ask again", Look::Plain, 0.0, 28.0).clicked()
                     };
                     (close, never)
                 });
@@ -278,7 +273,6 @@ impl Extension {
     /// them: this window's, or the first start's setup (setup.rs). Whether a browser's extension
     /// has reached MDM.
     fn content(&mut self, ui: &mut Ui) -> bool {
-        use crate::i18n::t;
         use crate::ink::{self, Look};
         // What was read last (beside the window); before the first answer, nothing said wrong.
         let status = self.shown.clone();
@@ -304,17 +298,14 @@ impl Extension {
                 store.clone()
             };
             let shown_name = if name.is_empty() {
-                // i18n: a row of the browser extension's window when no browser was found by name
-                t("Your browser")
+                "Your browser"
             } else {
                 name.as_str()
             };
             let label = if page.is_none() {
-                // i18n: button in the browser extension's window: open the tutorial that adds the extension
-                t("Show me how")
+                "Show me how"
             } else {
-                // i18n: button in the browser extension's window: open the extension's page in that browser
-                t("Add the extension")
+                "Add the extension"
             };
             let (add, ()) = ink::line(ui, ROW, |ui| {
                 ink::trailing(
@@ -330,8 +321,7 @@ impl Extension {
                         // This browser's extension is there already: said, before its button.
                         if is_seen(&seen, name) {
                             ui.add_space(8.0);
-                            // i18n: in the browser extension's window, beside a browser whose extension reached MDM
-                            ink::text_line(ui, t("Connected"), ink::semi(12.5), ink::amber());
+                            ink::text_line(ui, "Connected", ink::semi(12.5), ink::amber());
                         }
                         add
                     },
@@ -358,17 +348,12 @@ impl Extension {
             // name ("Your browser") is always the only one, so its label needs no naming.
             if !name.is_empty() {
                 let spoken = if page.is_none() {
-                    crate::i18n::fmt(
-                        // i18n: the "Show me how" button's name for a screen reader; {name} = the browser
-                        t("Show me how to add the extension to {name}"),
-                        &[("name", name.as_str())],
+                    format!(
+                        "Show me how to add the extension to {name}",
+                        name = name.as_str()
                     )
                 } else {
-                    crate::i18n::fmt(
-                        // i18n: the "Add the extension" button's name for a screen reader; {name} = the browser
-                        t("Add the extension to {name}"),
-                        &[("name", name.as_str())],
-                    )
+                    format!("Add the extension to {name}", name = name.as_str())
                 };
                 winui::name(&add, &spoken);
             }
@@ -397,9 +382,7 @@ impl Extension {
             // macOS kept MDM out of a browser's folder (#1218, #1173): what to allow, and where.
             let why = match &refused {
                 Some(refused) => format!("{} {}", refused_line(refused), refused_how()),
-                None => t(
-                    "Browser integration isn't set up on this computer, so no browser can reach Custom Download Manager yet.",
-                )
+                None => "Browser integration isn't set up on this computer, so no browser can reach Custom Download Manager yet."
                 .to_owned(),
             };
             ui.label(
@@ -408,25 +391,21 @@ impl Extension {
                     .color(ink::err()),
             );
             ui.add_space(6.0);
-            // i18n: button in the browser extension's window: register MDM's helper with the browsers
-            if ink::button(ui, t("Set it up"), Look::Accent).clicked() {
+            if ink::button(ui, "Set it up", Look::Accent).clicked() {
                 set_up(ui.ctx());
             }
             return connected;
         }
         let (line, color) = if !known {
-            // i18n: in the browser extension's window, while it reads whether the browsers can reach MDM (a moment, usually)
-            (t("Checking..."), ink::mute())
+            ("Checking...", ink::mute())
         } else if connected {
             (
-                t("Connected: downloads from your browser now come here."),
+                "Connected: downloads from your browser now come here.",
                 ink::amber(),
             )
         } else {
             (
-                t(
-                    "Once it is added, this window says so. Chrome may also ask by itself at its next start.",
-                ),
+                "Once it is added, this window says so. Chrome may also ask by itself at its next start.",
                 ink::mute(),
             )
         };
@@ -437,15 +416,12 @@ impl Extension {
 
 /// The window's headline (and the setup page's, setup.rs).
 pub fn headline() -> &'static str {
-    // i18n: the headline of the window that offers the browser extension
-    crate::i18n::t("Catch downloads from your browser")
+    "Catch downloads from your browser"
 }
 
 /// The window's subline under its headline.
 pub fn subline() -> &'static str {
-    crate::i18n::t(
-        "Add the free extension: files you download in your browser come here, and videos get a Download button.",
-    )
+    "Add the free extension: files you download in your browser come here, and videos get a Download button."
 }
 
 /// The fallback, when a store can't be used (a managed browser, a store turned off): the link to
@@ -454,12 +430,9 @@ fn by_hand(ui: &mut Ui) {
     if mdm_ipc::extension::store_page().is_some()
         && ui
             .link(
-                egui::RichText::new(
-                    // i18n: link in the browser extension's window: the tutorial that adds it without the browser's store
-                    crate::i18n::t("Install it by hand"),
-                )
-                .font(crate::ink::sans(12.5))
-                .color(crate::ink::amber()),
+                egui::RichText::new("Install it by hand")
+                    .font(crate::ink::sans(12.5))
+                    .color(crate::ink::amber()),
             )
             .clicked()
     {
@@ -596,13 +569,11 @@ fn refused_now(registration: &Registration) -> Option<Refused> {
 /// What macOS refusing a folder means, in a line: "macOS keeps MDM out of Google Chrome's folder".
 fn refused_line(refused: &Refused) -> String {
     if refused.browser.is_empty() {
-        // i18n: a check of Test browser integration, and the browser extension's window (macOS): macOS refused to let MDM read or write a browser's folder (where the browser finds MDM's helper)
-        crate::i18n::t("macOS keeps Custom Download Manager out of a browser's folder.").to_owned()
+        "macOS keeps Custom Download Manager out of a browser's folder.".to_owned()
     } else {
-        crate::i18n::fmt(
-            // i18n: a check of Test browser integration, and the browser extension's window (macOS): macOS refused to let MDM read or write {browser}'s folder (where the browser finds MDM's helper); {browser} is a browser's name
-            crate::i18n::t("macOS keeps Custom Download Manager out of {browser}'s folder."),
-            &[("browser", &refused.browser)],
+        format!(
+            "macOS keeps Custom Download Manager out of {browser}'s folder.",
+            browser = refused.browser
         )
     }
 }
@@ -612,10 +583,7 @@ fn refused_line(refused: &Refused) -> String {
 /// apps", Apple's Platform Support guide; the prompt macOS shows is "… would like to access data
 /// from other apps").
 fn refused_how() -> &'static str {
-    // i18n: under "macOS keeps Custom Download Manager out of …'s folder" (Test browser integration, the browser extension's window): how to allow it. The quoted words and System Settings → Privacy & Security → Full Disk Access are macOS's own: use Apple's words in this language, or keep the English ones when unsure
-    crate::i18n::t(
-        "If macOS asks whether it may access data from other apps, allow it. Or turn on Custom Download Manager in System Settings → Privacy & Security → Full Disk Access. Then press Set it up.",
-    )
+    "If macOS asks whether it may access data from other apps, allow it. Or turn on Custom Download Manager in System Settings → Privacy & Security → Full Disk Access. Then press Set it up."
 }
 
 /// Why the last registration failed (at a start, or Set it up's), in the native host's words;
@@ -817,7 +785,7 @@ impl Tester {
 pub fn checks(advanced: bool) -> Vec<Check> {
     let check = |ok: bool, text: &str, why: Option<&'static str>| Check {
         ok,
-        text: crate::i18n::t(text).to_owned(),
+        text: text.to_owned(),
         why: (!ok).then_some(why).flatten(),
         detail: None,
         how: None,
@@ -826,13 +794,11 @@ pub fn checks(advanced: bool) -> Vec<Check> {
     let mut out = vec![
         check(
             advanced,
-            // i18n: a check of Test browser integration (Options → General)
             "Advanced browser integration is on",
             Some("options"),
         ),
         check(
             mdm_ipc::portable_dir().is_none(),
-            // i18n: a check of Test browser integration: a portable copy can't be connected
             "This is the installed copy, not a portable one",
             Some("not-installed"),
         ),
@@ -840,7 +806,6 @@ pub fn checks(advanced: bool) -> Vec<Check> {
     if temporary_copy() {
         out.push(check(
             false,
-            // i18n: a check of Test browser integration: MDM was started from inside a zip (or from the temporary folder), which is deleted after it quits, so it can't be connected to the browsers
             "This copy runs from a temporary folder that will be deleted",
             Some("not-installed"),
         ));
@@ -849,7 +814,6 @@ pub fn checks(advanced: bool) -> Vec<Check> {
     out.push(match &registration {
         Registration::Ready | Registration::Missing => check(
             registration == Registration::Ready,
-            // i18n: a check of Test browser integration: the browsers find MDM's helper program
             "The browsers can find Custom Download Manager",
             Some("not-installed"),
         ),
@@ -857,7 +821,6 @@ pub fn checks(advanced: bool) -> Vec<Check> {
             tracing::warn!("browser integration: {} is missing", path.display());
             check(
                 false,
-                // i18n: a check of Test browser integration: the browsers are set up, but the small helper program they start (misterdownloadmanager-nmhost) is gone
                 "The helper program the browsers start is missing",
                 Some("not-installed"),
             )
@@ -867,8 +830,7 @@ pub fn checks(advanced: bool) -> Vec<Check> {
             let folder = manifest.parent().unwrap_or(manifest);
             Check {
                 ok: false,
-                // i18n: a check of Test browser integration: the browsers are pointed at a copy of MDM that was deleted (often one started from inside a zip); that copy's folder shows on the line under it
-                text: crate::i18n::t("The browsers are set up for a copy that is gone:").to_owned(),
+                text: "The browsers are set up for a copy that is gone:".to_owned(),
                 why: Some("not-installed"),
                 detail: Some(folder.display().to_string()),
                 how: None,
@@ -881,15 +843,11 @@ pub fn checks(advanced: bool) -> Vec<Check> {
                 read;
             Check {
                 ok: false,
-                // i18n: a check of Test browser integration (Windows), one short line: an older registry entry for MDM's helper is in the way of the right one; the entry and where it leads show on the line under it
-                text: crate::i18n::t("An older registry entry is in the way:").to_owned(),
+                text: "An older registry entry is in the way:".to_owned(),
                 why: Some("not-installed"),
                 detail: Some(format!("{entry} → {}", leads.display())),
                 how: Some(
-                    // i18n: under "An older registry entry is in the way" (Test browser integration, Windows): the entry is in the part of the registry 32-bit programs use, which the browsers read before the right entry; it leads to another copy of MDM or to one that was deleted; then what the Set it up button does about it
-                    crate::i18n::t(
-                        "The browsers read it before the right one, and it leads to another copy of Custom Download Manager or to one that is gone. Set it up gives your account an entry of its own, which the browsers read first.",
-                    )
+                    "The browsers read it before the right one, and it leads to another copy of Custom Download Manager or to one that is gone. Set it up gives your account an entry of its own, which the browsers read first."
                     .to_owned(),
                 ),
                 browser: None,
@@ -916,11 +874,7 @@ pub fn checks(advanced: bool) -> Vec<Check> {
     } else if let Some(error) = error {
         out.push(Check {
             ok: false,
-            text: crate::i18n::fmt(
-                // i18n: a check of Test browser integration: setting it up failed; {error} is the system's own message, in English
-                crate::i18n::t("Setting it up failed: {error}"),
-                &[("error", &error)],
-            ),
+            text: format!("Setting it up failed: {error}"),
             why: Some("not-installed"),
             detail: None,
             how: None,
@@ -931,7 +885,6 @@ pub fn checks(advanced: bool) -> Vec<Check> {
     if seen.is_empty() {
         out.push(check(
             false,
-            // i18n: a check of Test browser integration: no browser's extension has reached MDM
             "No browser's extension has connected yet",
             None,
         ));
@@ -941,21 +894,16 @@ pub fn checks(advanced: bool) -> Vec<Check> {
         // for).
         let logo = Some(browser.clone());
         let name = if browser.is_empty() {
-            crate::i18n::t("Your browser").to_owned()
+            "Your browser".to_owned()
         } else {
             browser
         };
         let text = if version.is_empty() {
-            crate::i18n::fmt(
-                // i18n: a check of Test browser integration: {browser} is a browser's name
-                crate::i18n::t("{browser}: the extension connected"),
-                &[("browser", &name)],
-            )
+            format!("{browser}: the extension connected", browser = name)
         } else {
-            crate::i18n::fmt(
-                // i18n: a check of Test browser integration: {browser} is a browser's name, {version} the extension's version number
-                crate::i18n::t("{browser}: the extension {version} connected"),
-                &[("browser", &name), ("version", &version)],
+            format!(
+                "{browser}: the extension {version} connected",
+                browser = name
             )
         };
         out.push(Check {

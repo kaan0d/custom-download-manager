@@ -30,7 +30,6 @@ egui-winit.workspace = true
 egui_extras.workspace = true
 skrifa.workspace = true
 image.workspace = true
-craft-i18n.workspace = true
 mdm-engine.workspace = true
 mdm-geo.workspace = true
 mdm-ipc.workspace = true
@@ -48,7 +47,6 @@ rfd = "0.18.0"
 # Line breaks between characters keep a letter and its marks together (Thai, Khmer, Indic).
 unicode-segmentation = "1.13.3"
 # The text MDM hands to the system: isolates made into marks by each letter's direction (#919).
-unicode-bidi = "0.3.18"
 # Crash and freeze reports: the monitor, minidumps, symbolicated stacks, release logs.
 mdm-crash.workspace = true
 tracing.workspace = true

@@ -7,7 +7,6 @@ use egui::{Align2, CornerRadius, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, pos2
 
 use super::{App, Cmd, Popup, View};
 use crate::chrome::MenuEntry;
-use crate::i18n::{mark, t};
 use crate::ink::{self, Look};
 use crate::model::{self, Item, Status};
 
@@ -22,16 +21,16 @@ pub(super) const TRACE_LEN: usize = 60;
 
 /// What the search box runs when its words match: the commands the old menus had.
 const COMMANDS: [(&str, Cmd); 10] = [
-    (mark("Open torrent file..."), Cmd::OpenTorrentFile),
-    (mark("Add magnet link..."), Cmd::AddMagnet),
-    (mark("Download video from a page..."), Cmd::VideoPage),
-    (mark("Torrent settings..."), Cmd::TorrentSettings),
-    (mark("Speed limiter settings..."), Cmd::LimiterSettings),
-    (mark("Options"), Cmd::Options),
-    (mark("Stop all"), Cmd::StopAll),
-    (mark("Delete completed"), Cmd::DeleteCompleted),
-    (mark("Select all"), Cmd::SelectAll),
-    (mark("Exit"), Cmd::Exit),
+    ("Open torrent file...", Cmd::OpenTorrentFile),
+    ("Add magnet link...", Cmd::AddMagnet),
+    ("Download video from a page...", Cmd::VideoPage),
+    ("Torrent settings...", Cmd::TorrentSettings),
+    ("Speed limiter settings...", Cmd::LimiterSettings),
+    ("Options", Cmd::Options),
+    ("Stop all", Cmd::StopAll),
+    ("Delete completed", Cmd::DeleteCompleted),
+    ("Select all", Cmd::SelectAll),
+    ("Exit", Cmd::Exit),
 ];
 
 /// A download as a row and the inspector show it, read once a frame.
@@ -64,7 +63,7 @@ fn ext_of(name: &str) -> String {
 
 fn host_of(it: &Item) -> String {
     if it.torrent.is_some() {
-        return t("Torrent").to_owned();
+        return "Torrent".to_owned();
     }
     it.url.host_str().unwrap_or_default().to_owned()
 }
@@ -92,19 +91,17 @@ fn shown(it: &Item) -> Shown {
         Status::Complete => format!("{} · {}", host_of(it), size.unwrap_or_default()),
         _ => {
             let got = match &size {
-                Some(s) => crate::i18n::fmt(
-                    // i18n: main window: a download's line under its name: {done} of {size} come in
-                    t("{done} of {size}"),
-                    &[("done", &model::size(it.downloaded)), ("size", s)],
+                Some(s) => format!(
+                    "{done} of {size}",
+                    done = model::size(it.downloaded),
+                    size = s
                 ),
                 None => model::size(it.downloaded),
             };
             let state = match it.status {
                 _ if live => host_of(it),
-                // i18n: main window: a download that waits to start (in a queue, or added for later)
-                Status::Queued => t("Waiting").to_owned(),
-                // i18n: main window: a download stopped before it finished
-                _ => t("Paused").to_owned(),
+                Status::Queued => "Waiting".to_owned(),
+                _ => "Paused".to_owned(),
             };
             format!("{state} · {got}")
         }
@@ -123,7 +120,7 @@ fn shown(it: &Item) -> Shown {
         live,
         pct: it
             .list_fraction()
-            .map_or("—".into(), |f| crate::i18n::percent(f, 0)),
+            .map_or("—".into(), |f| format!("{:.*}%", 0, 100.0 * f)),
         frac: it.list_fraction().map(|f| f.clamp(0.0, 1.0) as f32),
         speed: if live {
             model::rate(it.rate())
@@ -279,9 +276,8 @@ impl App {
                             .margin(egui::Margin::ZERO)
                             .font(ink::sans(13.0))
                             .text_color(ink::ink())
-                            // i18n: main window: the search box's hint: it finds downloads by name and runs commands
                             .hint_text(
-                                egui::RichText::new(t("Find a download or run a command"))
+                                egui::RichText::new("Find a download or run a command")
                                     .color(ink::dim()),
                             )
                             .desired_width(text_rect.width()),
@@ -299,7 +295,7 @@ impl App {
             let words = self.search.trim().to_lowercase();
             let matching: Vec<(String, Cmd)> = COMMANDS
                 .iter()
-                .map(|(l, c)| (t(l).to_owned(), *c))
+                .map(|(l, c)| (l.to_string(), *c))
                 .filter(|(l, _)| words.is_empty() || l.to_lowercase().contains(&words))
                 .collect();
             let enter = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
@@ -323,8 +319,7 @@ impl App {
                             .inner_margin(egui::Margin::same(4))
                             .show(ui, |ui| {
                                 ui.set_width(search.width() - 8.0);
-                                // i18n: main window: the heading over the commands the search box can run
-                                ink::caps(ui, t("Commands"));
+                                ink::caps(ui, "Commands");
                                 for (label, c) in &matching {
                                     if ink::nav(ui, label, None, false, search.width() - 8.0)
                                         .clicked()
@@ -347,8 +342,7 @@ impl App {
                 .max_rect(right)
                 .layout(egui::Layout::right_to_left(egui::Align::Center)),
             |ui| {
-                // i18n: plural noun: opens the Options window (settings)
-                if ink::button(ui, t("Options"), Look::Plain).clicked() {
+                if ink::button(ui, "Options", Look::Plain).clicked() {
                     *chosen = Some((Cmd::Options, None));
                 }
             },
@@ -389,8 +383,7 @@ impl App {
             if limited {
                 limit_text(self.settings.speed_limit_kb)
             } else {
-                // i18n: main window: the speed limiter's state while it is off
-                t("No limit").to_owned()
+                "No limit".to_owned()
             },
             ink::num(10.5),
             if limited {
@@ -438,14 +431,9 @@ impl App {
                     .any(|i| i.id == **id && i.status != Status::Complete && i.live.is_none())
             })
             .count();
-        let stats: Vec<(&str, usize)> = [
-            // i18n: main window: how many downloads run now
-            (t("Running"), running),
-            // i18n: main window: how many downloads wait in the queue
-            (t("Queued"), queued),
-        ]
-        .into_iter()
-        .collect();
+        let stats: Vec<(&str, usize)> = [("Running", running), ("Queued", queued)]
+            .into_iter()
+            .collect();
         let cell = 76.0;
         let stats_left = r.right() - 12.0 - cell * stats.len() as f32;
         for (k, (label, n)) in stats.iter().enumerate() {
@@ -516,11 +504,7 @@ impl App {
             p.text(
                 pos2(plot.right() - 4.0, plot.top() + 2.0),
                 Align2::RIGHT_TOP,
-                crate::i18n::fmt(
-                    // i18n: main window: the speed trace's top line: the fastest speed in the last minute; {rate} = like "5 MB/s"
-                    t("peak {rate}"),
-                    &[("rate", &model::rate(f64::from(most)))],
-                ),
+                format!("peak {rate}", rate = model::rate(f64::from(most))),
                 ink::num(10.0),
                 ink::dim(),
             );
@@ -530,14 +514,10 @@ impl App {
     fn nav(&mut self, ui: &mut Ui, r: Rect, chosen: &mut Option<(Cmd, Option<u64>)>) {
         ui.painter().rect_filled(r, 0.0, ink::panel());
         let views = [
-            // i18n: main window: a view: every download
-            (View::All, t("All downloads")),
-            // i18n: main window: a view: downloads not finished yet
-            (View::Unfinished, t("Unfinished")),
-            // i18n: main window: a view: finished downloads
-            (View::Finished, t("Finished")),
-            // i18n: main window: a view and its card: the downloads that wait their turn
-            (View::Queue(0), t("Queue")),
+            (View::All, "All downloads"),
+            (View::Unfinished, "Unfinished"),
+            (View::Finished, "Finished"),
+            (View::Queue(0), "Queue"),
         ];
         ui.scope_builder(
             egui::UiBuilder::new().max_rect(r.shrink2(vec2(8.0, 10.0))),
@@ -545,8 +525,7 @@ impl App {
                 ui.spacing_mut().item_spacing.y = 2.0;
                 ui.horizontal(|ui| {
                     ui.add_space(10.0);
-                    // i18n: main window: the heading over the views
-                    ink::caps(ui, t("Downloads"));
+                    ink::caps(ui, "Downloads");
                 });
                 ui.add_space(4.0);
                 for (v, label) in views {
@@ -584,7 +563,7 @@ impl App {
                     .inner_margin(egui::Margin::same(10))
                     .show(ui, |ui| {
                         ui.set_width(r.width() - 16.0 - 20.0);
-                        ink::caps(ui, t("Queue"));
+                        ink::caps(ui, "Queue");
                         let waiting = self.queues[0]
                             .items
                             .iter()
@@ -595,17 +574,18 @@ impl App {
                             })
                             .count() as u64;
                         ui.label(
-                            egui::RichText::new(crate::i18n::tn(
-                                waiting,
-                                // i18n: main window: the queue's card: how many files wait in it
-                                "{n} file waiting",
-                                "{n} files waiting",
-                            ))
+                            egui::RichText::new({
+                                let n = waiting;
+                                if n == 1 {
+                                    format!("{n} file waiting")
+                                } else {
+                                    format!("{n} files waiting")
+                                }
+                            })
                             .color(ink::ink()),
                         );
-                        // i18n: main window: the queue's card: what happens once every download in it is done
                         ui.label(
-                            egui::RichText::new(t("When all are done"))
+                            egui::RichText::new("When all are done")
                                 .font(ink::sans(11.5))
                                 .color(ink::mute()),
                         );
@@ -618,12 +598,9 @@ impl App {
                             0
                         };
                         let options = [
-                            // i18n: main window: the queue's card: when all are done, do nothing
-                            t("Nothing").to_owned(),
-                            // i18n: main window: the queue's card: when all are done, quit the app
-                            t("Exit Custom Download Manager").to_owned(),
-                            // i18n: main window: the queue's card: when all are done, shut the computer down
-                            t("Turn off the computer").to_owned(),
+                            "Nothing".to_owned(),
+                            "Exit Custom Download Manager".to_owned(),
+                            "Turn off the computer".to_owned(),
                         ];
                         if ink::select(
                             ui,
@@ -639,11 +616,9 @@ impl App {
                         }
                         let running = self.queues[0].running;
                         let (label, cmd) = if running {
-                            // i18n: main window: the queue's card: stop the queue
-                            (t("Stop queue"), Cmd::StopQueue(0))
+                            ("Stop queue", Cmd::StopQueue(0))
                         } else {
-                            // i18n: main window: the queue's card: start the queue
-                            (t("Start queue"), Cmd::StartQueue(0))
+                            ("Start queue", Cmd::StartQueue(0))
                         };
                         if ink::button_sized(
                             ui,
@@ -670,10 +645,10 @@ impl App {
         chosen: &mut Option<(Cmd, Option<u64>)>,
     ) {
         let title = match self.view {
-            View::Unfinished => t("Unfinished"),
-            View::Finished => t("Finished"),
-            View::Queue(_) => t("Queue"),
-            _ => t("All downloads"),
+            View::Unfinished => "Unfinished",
+            View::Finished => "Finished",
+            View::Queue(_) => "Queue",
+            _ => "All downloads",
         };
         let inner = r.shrink2(vec2(14.0, 0.0));
         let top = Rect::from_min_size(inner.min, vec2(inner.width(), 40.0));
@@ -691,8 +666,7 @@ impl App {
             |ui| {
                 let can_stop = self.can_stop_all();
                 ui.add_enabled_ui(can_stop, |ui| {
-                    // i18n: main window: stop every running download
-                    if ink::button(ui, t("Stop all"), Look::Plain).clicked() {
+                    if ink::button(ui, "Stop all", Look::Plain).clicked() {
                         *chosen = Some((Cmd::StopAll, None));
                     }
                 });
@@ -703,8 +677,7 @@ impl App {
                     .map(|i| i.id)
                     .collect();
                 ui.add_enabled_ui(!resumable.is_empty(), |ui| {
-                    // i18n: main window: start every download that can start
-                    if ink::button(ui, t("Resume all"), Look::Plain).clicked() {
+                    if ink::button(ui, "Resume all", Look::Plain).clicked() {
                         self.selection.set_many(&resumable);
                         *chosen = Some((Cmd::Resume, None));
                     }
@@ -716,14 +689,10 @@ impl App {
         let cols = columns(head);
         let p = ui.painter();
         for (x, label, align) in [
-            // i18n: main window: column head: the file's name
-            (cols.name, t("File"), Align2::LEFT_CENTER),
-            // i18n: main window: column head: how much is done, a percentage
-            (cols.pct, t("Done"), Align2::RIGHT_CENTER),
-            // i18n: main window: column head: the speed
-            (cols.speed, t("Speed"), Align2::RIGHT_CENTER),
-            // i18n: main window: column head: the time left
-            (cols.left, t("Left"), Align2::RIGHT_CENTER),
+            (cols.name, "File", Align2::LEFT_CENTER),
+            (cols.pct, "Done", Align2::RIGHT_CENTER),
+            (cols.speed, "Speed", Align2::RIGHT_CENTER),
+            (cols.left, "Left", Align2::RIGHT_CENTER),
         ] {
             p.text(
                 pos2(x, head.center().y),
@@ -742,18 +711,14 @@ impl App {
                     ui.painter(),
                     body,
                     if searching {
-                        // i18n: main window: the search box matches no download (heading)
-                        t("Nothing matches")
+                        "Nothing matches"
                     } else {
-                        // i18n: main window: the list is empty (heading)
-                        t("No downloads yet")
+                        "No downloads yet"
                     },
                     if searching {
-                        // i18n: main window: the search box matches no download
-                        t("No download's name has these words.")
+                        "No download's name has these words."
                     } else {
-                        // i18n: main window: the list is empty
-                        t("Downloads you start in the browser land here.")
+                        "Downloads you start in the browser land here."
                     },
                 );
                 if ui
@@ -842,8 +807,7 @@ impl App {
             p.text(
                 r.center() + vec2(0.0, 14.0),
                 Align2::CENTER_CENTER,
-                // i18n: main window: the inspector with no download selected
-                t("Select a download to see it here"),
+                "Select a download to see it here",
                 ink::sans(12.0),
                 ink::dim(),
             );
@@ -857,13 +821,7 @@ impl App {
             it.web_page().map(str::to_owned),
             it.save_folder().display().to_string(),
         );
-        let of = it.size.map(|z| {
-            crate::i18n::fmt(
-                // i18n: main window: the inspector: under the percentage: the whole file's size
-                t("of {size}"),
-                &[("size", &model::size(z))],
-            )
-        });
+        let of = it.size.map(|z| format!("of {size}", size = model::size(z)));
         let bar = Rect::from_min_max(pos2(r.left(), r.bottom() - 80.0), r.max);
         let top = Rect::from_min_max(r.min, pos2(r.right(), bar.top()));
         ui.scope_builder(egui::UiBuilder::new().max_rect(top.shrink(12.0)), |ui| {
@@ -899,9 +857,8 @@ impl App {
                                 .color(color),
                         );
                         if done {
-                            // i18n: main window: the inspector: beside a finished download's size
                             ui.label(
-                                egui::RichText::new(t("finished"))
+                                egui::RichText::new("finished")
                                     .font(ink::num(11.5))
                                     .color(ink::mute()),
                             );
@@ -936,8 +893,7 @@ impl App {
                     }
                     if !s.lanes.is_empty() {
                         ui.add_space(6.0);
-                        // i18n: main window: the inspector: the download's connections, each with its speed
-                        ink::caps(ui, t("Connections"));
+                        ink::caps(ui, "Connections");
                         for (k, part) in s.parts.iter().enumerate() {
                             let (rect, _) = ui.allocate_exact_size(
                                 vec2(ui.available_width(), 14.0),
@@ -984,7 +940,7 @@ impl App {
                                 .font(ink::semi(9.5))
                                 .color(ink::dim()),
                         );
-                        let text = egui::RichText::new(crate::i18n::ltr(value))
+                        let text = egui::RichText::new(value)
                             .font(if mono {
                                 ink::mono(11.0)
                             } else {
@@ -995,13 +951,10 @@ impl App {
                             .on_hover_text(value);
                         ui.add_space(3.0);
                     };
-                    // i18n: main window: the inspector: the folder the file is saved in
-                    fact(ui, t("Saved to"), &folder, false);
-                    // i18n: main window: the inspector: the download's address
-                    fact(ui, t("Address"), &url, true);
+                    fact(ui, "Saved to", &folder, false);
+                    fact(ui, "Address", &url, true);
                     if let Some(page) = &page {
-                        // i18n: main window: the inspector: the page the download was started from
-                        fact(ui, t("From page"), page, true);
+                        fact(ui, "From page", page, true);
                     }
                 });
         });
@@ -1011,32 +964,28 @@ impl App {
         ui.scope_builder(egui::UiBuilder::new().max_rect(bar.shrink(12.0)), |ui| {
             ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
             let (label, cmd) = match s.status {
-                _ if s.live => (t("Stop"), Cmd::Stop),
-                Status::Complete => (t("Open"), Cmd::Open),
-                _ => (t("Resume"), Cmd::Resume),
+                _ if s.live => ("Stop", Cmd::Stop),
+                Status::Complete => ("Open", Cmd::Open),
+                _ => ("Resume", Cmd::Resume),
             };
             let w = ui.available_width();
             ui.horizontal(|ui| {
                 if ink::button_sized(ui, label, Look::Accent, (w - 6.0) / 2.0, 28.0).clicked() {
                     *chosen = Some((cmd, Some(s.id)));
                 }
-                // i18n: verb: opens the folder the download is saved in
-                if ink::button_sized(ui, t("Open folder"), Look::Plain, (w - 6.0) / 2.0, 28.0)
+                if ink::button_sized(ui, "Open folder", Look::Plain, (w - 6.0) / 2.0, 28.0)
                     .clicked()
                 {
                     *chosen = Some((Cmd::OpenFolder, Some(s.id)));
                 }
             });
             ui.horizontal(|ui| {
-                // i18n: verb: copies the download's address
-                if ink::button_sized(ui, t("Copy address"), Look::Plain, (w - 6.0) / 2.0, 28.0)
+                if ink::button_sized(ui, "Copy address", Look::Plain, (w - 6.0) / 2.0, 28.0)
                     .clicked()
                 {
                     ui.ctx().copy_text(url.clone());
                 }
-                // i18n: verb: delete the selected downloads
-                if ink::button_sized(ui, t("Delete"), Look::Plain, (w - 6.0) / 2.0, 28.0).clicked()
-                {
+                if ink::button_sized(ui, "Delete", Look::Plain, (w - 6.0) / 2.0, 28.0).clicked() {
                     *chosen = Some((Cmd::Remove, Some(s.id)));
                 }
             });
@@ -1061,18 +1010,27 @@ impl App {
         } else {
             p.circle_filled(dot, 2.5, ink::dim());
         }
-        let mut parts = vec![crate::i18n::tn(
-            shown as u64,
-            "{n} download",
-            "{n} downloads",
-        )];
+        let mut parts = vec![{
+            let n = shown as u64;
+            if n == 1 {
+                format!("{n} download")
+            } else {
+                format!("{n} downloads")
+            }
+        }];
         let selected = self.selection.ids().len() as u64;
         if selected > 0 {
-            parts.push(crate::i18n::tn(selected, "{n} selected", "{n} selected"));
+            parts.push({
+                let n = selected;
+                if n == 1 {
+                    format!("{n} selected")
+                } else {
+                    format!("{n} selected")
+                }
+            });
         }
         if self.queues[0].running {
-            // i18n: main window: the footer: the queue runs
-            parts.push(t("Queue running").to_owned());
+            parts.push("Queue running".to_owned());
         }
         let mut x = dot.x + 12.0;
         for (k, part) in parts.into_iter().enumerate() {
@@ -1089,11 +1047,7 @@ impl App {
             p.text(
                 pos2(r.right() - 14.0, r.center().y),
                 Align2::RIGHT_CENTER,
-                crate::i18n::fmt(
-                    // i18n: main window: the footer: room left on the download folder's disk; {size} = like "612 GB"
-                    t("{size} free"),
-                    &[("size", &model::size(free))],
-                ),
+                format!("{size} free", size = model::size(free)),
                 ink::num(11.0),
                 ink::dim(),
             );
@@ -1366,7 +1320,7 @@ fn menu_items(ui: &mut Ui, entries: &[MenuEntry<Cmd>], depth: usize, picked: &mu
 
 /// A menu label translated, its access key's `&` gone (`&&` is an `&`).
 fn menu_label(label: &str) -> String {
-    t(label)
+    label
         .replace("&&", "\u{1}")
         .replace('&', "")
         .replace('\u{1}', "&")
@@ -1393,11 +1347,7 @@ fn brand(p: &egui::Painter, at: Pos2) {
 
 /// The speed limit's words, like "Limit 5 MB/s".
 fn limit_text(kb: u64) -> String {
-    crate::i18n::fmt(
-        // i18n: main window: the speed limit while it is on; {rate} = like "5 MB/s"
-        t("Limit {rate}"),
-        &[("rate", &model::rate(kb as f64 * 1024.0))],
-    )
+    format!("Limit {rate}", rate = model::rate(kb as f64 * 1024.0))
 }
 
 /// A dashed line across a trace, faint.

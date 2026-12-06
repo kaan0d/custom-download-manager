@@ -249,26 +249,18 @@ pub enum Job {
 /// and what became of what was downloaded: `kept` beside its file, for Resume to join again
 /// without downloading it, until the download is deleted with its files.
 fn merge_failure(error: &str, kept: &[PathBuf]) -> String {
-    let error = crate::i18n::ltr(error);
+    let error = error;
     if kept.is_empty() {
-        return crate::i18n::fmt(
-            // i18n: why a video download failed: ffmpeg couldn't join its picture and sound into one file; {error} = ffmpeg's reason, in English
-            crate::i18n::t("its picture and sound couldn't be joined into one file ({error})"),
-            &[("error", &error)],
-        );
+        return format!("its picture and sound couldn't be joined into one file ({error})");
     }
     let files = kept
         .iter()
         .filter_map(|f| f.file_name())
-        .map(|n| crate::i18n::isolate(&n.to_string_lossy()))
+        .map(|n| n.to_string_lossy())
         .collect::<Vec<_>>()
         .join(", ");
-    crate::i18n::fmt(
-        // i18n: why a video download failed: ffmpeg couldn't join its picture and sound into one file; {error} = ffmpeg's reason, in English; {files} = the downloaded parts' file names, kept in the download folder; "Also delete the file from disk" is the Delete box's choice
-        crate::i18n::t(
-            "its picture and sound couldn't be joined into one file ({error}). What was downloaded stays in the folder for Resume to join again ({files}); deleting the download with \"Also delete the file from disk\" removes it",
-        ),
-        &[("error", &error), ("files", &files)],
+    format!(
+        "its picture and sound couldn't be joined into one file ({error}). What was downloaded stays in the folder for Resume to join again ({files}); deleting the download with \"Also delete the file from disk\" removes it"
     )
 }
 
@@ -419,15 +411,11 @@ impl Stage {
     /// figures say it).
     pub fn label(self) -> Option<&'static str> {
         match self {
-            // i18n: status while MDM downloads and checks the video tool (yt-dlp), once, on its first use
-            Stage::InstallingTool => Some(crate::i18n::t("Installing the video tool…")),
-            // i18n: a video download's status while the video tool reads its page, before any byte comes
-            Stage::GettingVideo => Some(crate::i18n::t("Getting the video…")),
+            Stage::InstallingTool => Some("Installing the video tool…"),
+            Stage::GettingVideo => Some("Getting the video…"),
             Stage::Downloading => None,
-            // i18n: a video download's status while its picture and sound are joined into one file
-            Stage::Merging => Some(crate::i18n::t("Merging…")),
-            // i18n: a video download's status once every byte is in, during the video tool's last steps
-            Stage::Finishing => Some(crate::i18n::t("Finishing…")),
+            Stage::Merging => Some("Merging…"),
+            Stage::Finishing => Some("Finishing…"),
         }
     }
 }
@@ -517,26 +505,17 @@ pub fn sub_notice(p: &mdm_tools::video::SubProblem, site: &str) -> String {
     use mdm_tools::video::SubReason;
     let language = p.name.as_str();
     if p.beside {
-        return crate::i18n::fmt(
-            // i18n: after a video download: {language} = a language's name; its subtitles were to go inside the video, but came on a second try, so they're a separate file beside it
-            crate::i18n::t(
-                "Subtitles in {language} came on a second try: they're beside the video, not in it.",
-            ),
-            &[("language", language)],
+        return format!(
+            "Subtitles in {language} came on a second try: they're beside the video, not in it."
         );
     }
     match &p.reason {
-        SubReason::TooManyRequests => crate::i18n::fmt(
-            // i18n: after a video download: {language} = a language's name, {site} = a web site's name (youtube.com); the site refused because it was asked too often
-            crate::i18n::t(
-                "Subtitles in {language} couldn't be downloaded: {site} refused (too many requests).",
-            ),
-            &[("language", language), ("site", site)],
+        SubReason::TooManyRequests => format!(
+            "Subtitles in {language} couldn't be downloaded: {site} refused (too many requests)."
         ),
-        SubReason::Other(why) => crate::i18n::fmt(
-            // i18n: after a video download: {language} = a language's name, {reason} = the helper program's own (English) words
-            crate::i18n::t("Subtitles in {language} couldn't be downloaded: {reason}"),
-            &[("language", language), ("reason", why)],
+        SubReason::Other(why) => format!(
+            "Subtitles in {language} couldn't be downloaded: {reason}",
+            reason = why
         ),
     }
 }
@@ -912,36 +891,25 @@ impl Item {
     /// it resumes from where it was). The same answer greys the commands and says why.
     pub fn move_refused(&self) -> Option<&'static str> {
         if self.live.is_some() {
-            // i18n: tooltip of the greyed Move button in File Properties
-            return Some(crate::i18n::mark("Pause the download first"));
+            return Some("Pause the download first");
         }
         if self.move_from.is_some() {
-            // i18n: why a download can't be moved or renamed now: it is being moved already
-            return Some(crate::i18n::mark("The download is being moved"));
+            return Some("The download is being moved");
         }
         if self
             .torrent
             .as_ref()
             .is_some_and(|t| t.shares_folder(&self.dest))
         {
-            // i18n: shown when Move or Rename is refused: a torrent saved straight in Save to shares that folder with other files
-            return Some(crate::i18n::mark(
-                "This torrent shares its destination folder",
-            ));
+            return Some("This torrent shares its destination folder");
         }
         if self.status == Status::Complete || self.downloaded == 0 || self.engine_file() {
             return None;
         }
         Some(if self.torrent.is_some() {
-            // i18n: why a torrent that isn't finished can't be moved or renamed: the torrent engine writes its pieces into the files where they are
-            crate::i18n::mark(
-                "A torrent can be moved once it's finished: until then the torrent engine writes its pieces where they are",
-            )
+            "A torrent can be moved once it's finished: until then the torrent engine writes its pieces where they are"
         } else {
-            // i18n: why a video that isn't finished can't be moved or renamed: yt-dlp and ffmpeg keep their unfinished files in its folder
-            crate::i18n::mark(
-                "A video can be moved once it's finished: until then its helper programs keep their unfinished files in its folder",
-            )
+            "A video can be moved once it's finished: until then its helper programs keep their unfinished files in its folder"
         })
     }
     /// This row's resume state is at its place. `downloaded` can't say: after a crash the list
@@ -1339,7 +1307,7 @@ impl Item {
         } else {
             0.0
         };
-        Some(checking(&crate::i18n::percent(ratio.min(1.0), 0)))
+        Some(checking(&format!("{:.*}%", 0, 100.0 * ratio.min(1.0))))
     }
 
     /// After the last byte, while the file is checked against its checksum or a video's
@@ -1355,7 +1323,7 @@ impl Item {
         }
         let percent = s
             .finishing
-            .map(|f| crate::i18n::percent(f.clamp(0.0, 1.0), 0));
+            .map(|f| format!("{:.*}%", 0, 100.0 * f.clamp(0.0, 1.0)));
         let verifying = s.state == State::Verifying;
         Some(match (short, percent) {
             (true, percent) => {
@@ -1366,24 +1334,10 @@ impl Item {
                     merging(percent)
                 }
             }
-            (false, Some(percent)) => crate::i18n::fmt(
-                if verifying {
-                    // i18n: a download's status while the finished file is checked against its checksum; {percent} how much is checked, e.g. "45%"
-                    crate::i18n::t("Verifying... ({percent})")
-                } else {
-                    // i18n: a video's status while its picture and sound are joined into one file (ffmpeg); {percent} how far, e.g. "45%"
-                    crate::i18n::t("Merging... ({percent})")
-                },
-                &[("percent", &percent)],
-            ),
-            (false, None) if verifying => {
-                // i18n: a download's status while the finished file is checked against its checksum
-                crate::i18n::t("Verifying...").to_owned()
-            }
-            (false, None) => {
-                // i18n: a video's status while its picture and sound are joined into one file (ffmpeg)
-                crate::i18n::t("Merging...").to_owned()
-            }
+            (false, Some(percent)) if verifying => format!("Verifying... ({percent})"),
+            (false, Some(percent)) => format!("Merging... ({percent})"),
+            (false, None) if verifying => "Verifying...".to_owned(),
+            (false, None) => "Merging...".to_owned(),
         })
     }
 
@@ -1396,15 +1350,11 @@ impl Item {
             return None;
         }
         Some(if short {
-            // i18n: a download's status: it finished, but the checksum its server announced didn't match its file (the file is kept). Short: the list's Status column is narrow
-            crate::i18n::t("Checksum warning").to_owned()
+            "Checksum warning".to_owned()
         } else {
-            crate::i18n::fmt(
-                crate::i18n::t(
-                    // i18n: a download's status, whole (the Status cell's tip, Properties, the log, Download complete): it finished, but the checksum its server announced didn't match the file, which is kept. "Check it": the user can verify the file against a checksum they trust (right-click → Verify checksum...)
-                    "Downloaded, but the server's {algorithm} checksum didn't match; the file may still be fine. Check it if it matters",
-                ),
-                &[("algorithm", algo.name())],
+            format!(
+                "Downloaded, but the server's {algorithm} checksum didn't match; the file may still be fine. Check it if it matters",
+                algorithm = algo.name()
             )
         })
     }
@@ -1444,8 +1394,7 @@ impl Item {
 
     pub fn status_text(&self) -> String {
         if self.move_from.is_some() {
-            // i18n: a download's status: its unfinished file is being moved to another folder
-            return crate::i18n::t("Moving...").into();
+            return "Moving...".into();
         }
         if let Some(checking) = self.torrent_checking() {
             return checking;
@@ -1457,19 +1406,15 @@ impl Item {
             return warning;
         }
         match self.status {
-            // i18n: a download's status (state it is in, not a command): finished
-            Status::Complete => crate::i18n::t("Complete").into(),
-            // i18n: a download's status (state it is in, not a command): it failed
-            Status::Error => crate::i18n::t("Error").into(),
+            Status::Complete => "Complete".into(),
+            Status::Error => "Error".into(),
             // Where IDM leaves the cell blank (nothing yet, or no size to take a share of), it
             // says what the download is doing.
-            // i18n: a download's status (state it is in, not a command): waiting in a queue for its turn
-            Status::Queued if self.downloaded == 0 => crate::i18n::t("Waiting").into(),
+            Status::Queued if self.downloaded == 0 => "Waiting".into(),
             _ => match (self.list_fraction(), self.status) {
                 (Some(f), _) => percent(f),
-                // i18n: a download's status (state it is in, not a command): stopped by the user
-                (_, Status::Stopped) => crate::i18n::t("Stopped").into(),
-                (_, Status::Queued) => crate::i18n::t("Waiting").into(),
+                (_, Status::Stopped) => "Stopped".into(),
+                (_, Status::Queued) => "Waiting".into(),
                 // No size to take a share of: how much has come (it looked idle).
                 (_, Status::Downloading) if self.list_downloaded() > 0 => {
                     size_list(self.list_downloaded())
@@ -1519,21 +1464,13 @@ fn every_byte_in(s: &mdm_engine::Snapshot) -> bool {
 /// The list's Status column while a torrent's files or a finished file are checked (against
 /// the torrent's hashes, against a checksum): one short word and how far (#736).
 pub fn checking(percent: &str) -> String {
-    crate::i18n::fmt(
-        // i18n: the list's Status column while a torrent's files or a finished file are checked (against the torrent's hashes or a checksum); {percent} how much is checked, e.g. "42%". One short word: the column is narrow
-        crate::i18n::t("Checking {percent}"),
-        &[("percent", percent)],
-    )
+    format!("Checking {percent}")
 }
 
 /// The list's Status column while a video's picture and sound are joined: one short word and
 /// how far (#736).
 pub fn merging(percent: &str) -> String {
-    crate::i18n::fmt(
-        // i18n: the list's Status column while a video's picture and sound are joined into one file (ffmpeg); {percent} how far, e.g. "45%". One short word: the column is narrow
-        crate::i18n::t("Merging {percent}"),
-        &[("percent", percent)],
-    )
+    format!("Merging {percent}")
 }
 
 /// The "Last Try Date" and "Added" columns as stored, e.g. `Oct 28 21:44:12 2026` (the list's
@@ -1551,7 +1488,7 @@ pub fn stamp_time(stored: &str) -> Option<chrono::NaiveDateTime> {
 
 /// `13.38%`, as IDM writes it.
 pub fn percent(ratio: f64) -> String {
-    crate::i18n::percent(ratio, 2)
+    format!("{:.*}%", 2, 100.0 * ratio)
 }
 
 /// A size's or speed's unit: the largest whose number stays under 1024 as it is shown.
@@ -1683,13 +1620,10 @@ impl Limit {
     /// [`rate`]): `512.000 KB/sec (limit: 512 KB/sec)`.
     pub fn after(self, shown: &str) -> String {
         let limit = limit_rate(self.rate());
-        let template = match self {
-            // i18n: the progress window's Transfer rate row while a speed limit applies: {rate} is the download's speed now ("512.000 KB/sec"), {limit} the most this download may take ("512 KB/sec"). The row is narrow: keep it short
-            Limit::One(_) => crate::i18n::t("{rate} (limit: {limit})"),
-            // i18n: the progress window's Transfer rate row while the limit for all downloads together applies: {rate} is this download's speed now ("512.000 KB/sec"), {limit} the most all downloads together may take ("1024 KB/sec"). The row is narrow: keep it short
-            Limit::All(_) => crate::i18n::t("{rate} (limit for all downloads: {limit})"),
-        };
-        crate::i18n::fmt(template, &[("rate", shown), ("limit", &limit)])
+        match self {
+            Limit::One(_) => format!("{shown} (limit: {limit})"),
+            Limit::All(_) => format!("{shown} (limit for all downloads: {limit})"),
+        }
     }
 }
 
@@ -1697,23 +1631,14 @@ impl Limit {
 /// runs: the limit for one download (`one`, Downloads → Speed Limiter → Turn on) and the limit
 /// for all downloads together (`all`, while it applies), bytes/s. None while both are off.
 pub fn limiter_hint(one: Option<u64>, all: Option<u64>) -> Option<String> {
-    let t = crate::i18n::t;
     Some(match (one, all) {
         (None, None) => return None,
-        (Some(one), None) => crate::i18n::fmt(
-            // i18n: the status bar and the tray icon's tip while Downloads → Speed Limiter is turned on: {limit} is the most each download may take ("512 KB/sec")
-            t("Speed Limiter: {limit} per download"),
-            &[("limit", &limit_rate(one))],
-        ),
-        (None, Some(all)) => crate::i18n::fmt(
-            // i18n: the status bar and the tray icon's tip while the Speed Limiter's limit for all downloads together is on: {limit} is the most they may take together ("1024 KB/sec")
-            t("Speed Limiter: {limit} for all downloads"),
-            &[("limit", &limit_rate(all))],
-        ),
-        (Some(one), Some(all)) => crate::i18n::fmt(
-            // i18n: the status bar and the tray icon's tip while both Speed Limiter limits are on: {one} is the most each download may take ("512 KB/sec"), {all} the most all of them together may take ("1024 KB/sec")
-            t("Speed Limiter: {one} per download, {all} for all"),
-            &[("one", &limit_rate(one)), ("all", &limit_rate(all))],
+        (Some(one), None) => format!("Speed Limiter: {} per download", limit_rate(one)),
+        (None, Some(all)) => format!("Speed Limiter: {} for all downloads", limit_rate(all)),
+        (Some(one), Some(all)) => format!(
+            "Speed Limiter: {} per download, {} for all",
+            limit_rate(one),
+            limit_rate(all)
         ),
     })
 }

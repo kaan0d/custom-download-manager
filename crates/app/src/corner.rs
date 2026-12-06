@@ -17,7 +17,6 @@ use std::time::{Duration, Instant};
 use egui::{Align2, CornerRadius, Pos2, Rect, Stroke, StrokeKind, Vec2, ViewportId, pos2, vec2};
 use url::Url;
 
-use crate::i18n::t;
 use crate::ink::{self, Look};
 use crate::model::{self, Item};
 
@@ -115,8 +114,7 @@ fn viewport() -> ViewportId {
 
 /// Its window's title: never shown (it has no title bar), read out by screen readers.
 fn title() -> &'static str {
-    // i18n: the corner panel's window title (never shown; screen readers say it)
-    t("Downloads")
+    "Downloads"
 }
 
 impl Corner {
@@ -470,15 +468,14 @@ fn paint_card(
     let g = ink::elide(&p, &item.file_name, ink::semi(13.5), ink::ink(), room);
     p.galley(pos2(left, r.top() + 21.0 - g.size().y / 2.0), g, ink::ink());
     let sub = if done {
-        crate::i18n::fmt(
-            // i18n: the corner panel: a finished download's line; {size} = like "1.2 GB"
-            t("Finished · {size}"),
-            &[("size", &model::size(item.size.unwrap_or(item.downloaded)))],
+        format!(
+            "Finished · {size}",
+            size = model::size(item.size.unwrap_or(item.downloaded))
         )
     } else {
         let pct = item
             .list_fraction()
-            .map_or_else(String::new, |f| crate::i18n::percent(f, 0));
+            .map_or_else(String::new, |f| format!("{:.*}%", 0, 100.0 * f));
         [pct, model::rate(item.rate()), item.time_left()]
             .into_iter()
             .filter(|s| !s.is_empty())
@@ -505,12 +502,10 @@ fn paint_card(
                 .layout(egui::Layout::left_to_right(egui::Align::Center)),
             |ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
-                // i18n: verb: opens the downloaded file
-                if ink::button_sized(ui, t("Open"), Look::Accent, 72.0, 30.0).clicked() {
+                if ink::button_sized(ui, "Open", Look::Accent, 72.0, 30.0).clicked() {
                     events.push(Event::Open(card.id));
                 }
-                // i18n: verb: opens the folder the download is saved in
-                if ink::button_sized(ui, t("Open folder"), Look::Plain, 72.0, 30.0).clicked() {
+                if ink::button_sized(ui, "Open folder", Look::Plain, 72.0, 30.0).clicked() {
                     events.push(Event::OpenFolder(card.id));
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -586,11 +581,9 @@ fn paint_offer(
     let room = r.right() - 40.0 - left;
     let g = ink::elide(&p, &o.name, ink::semi(13.5), ink::ink(), room);
     p.galley(pos2(left, r.top() + 21.0 - g.size().y / 2.0), g, ink::ink());
-    let size = o.size.map_or_else(
-        // i18n: the corner panel: a browser download's size when the browser didn't say
-        || t("Size unknown").to_owned(),
-        model::size,
-    );
+    let size = o
+        .size
+        .map_or_else(|| "Size unknown".to_owned(), model::size);
     // A folder chosen with Save as takes the site's place: where it will go matters more.
     let place = match &o.dest {
         Some(d) => d
@@ -601,15 +594,14 @@ fn paint_offer(
     };
     let asking = o.asking && others > 0;
     let sub = if asking {
-        crate::i18n::fmt(
-            &crate::i18n::tn(
-                others as u64,
-                // i18n: the corner panel: Cancel pressed on a browser download with others waiting; {n} = a number
-                "Cancel {n} more waiting download too?",
+        if (others as u64) == 1 {
+            format!("Cancel {n} more waiting download too?", n = (others as u64))
+        } else {
+            format!(
                 "Cancel {n} more waiting downloads too?",
-            ),
-            &[("n", &crate::i18n::integer(others as u64))],
-        )
+                n = (others as u64)
+            )
+        }
     } else {
         [size, place]
             .into_iter()
@@ -636,26 +628,21 @@ fn paint_offer(
         |ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
             if asking {
-                // i18n: the answer Yes to a question in a browser download's card
-                if ink::button_sized(ui, t("Yes"), Look::Solid, 72.0, 28.0).clicked() {
+                if ink::button_sized(ui, "Yes", Look::Solid, 72.0, 28.0).clicked() {
                     events.push(Event::DeclineAll(o.serial));
                 }
-                // i18n: the answer No to a question in a browser download's card
-                if ink::button_sized(ui, t("No"), Look::Plain, 72.0, 28.0).clicked() {
+                if ink::button_sized(ui, "No", Look::Plain, 72.0, 28.0).clicked() {
                     events.push(Event::Decline(o.serial));
                 }
                 return;
             }
-            // i18n: verb: a browser download's card: download the file now
-            if ink::button_sized(ui, t("Download"), Look::Solid, 84.0, 28.0).clicked() {
+            if ink::button_sized(ui, "Download", Look::Solid, 84.0, 28.0).clicked() {
                 events.push(Event::Accept(o.serial));
             }
-            // i18n: a browser download's card: choose the file's name and folder first
-            if ink::button_sized(ui, t("Save as…"), Look::Plain, 72.0, 28.0).clicked() {
+            if ink::button_sized(ui, "Save as…", Look::Plain, 72.0, 28.0).clicked() {
                 events.push(Event::SaveAs(o.serial));
             }
-            // i18n: verb: a browser download's card: don't download the file
-            if ink::button_sized(ui, t("Cancel"), Look::Plain, 72.0, 28.0).clicked() {
+            if ink::button_sized(ui, "Cancel", Look::Plain, 72.0, 28.0).clicked() {
                 cancel = true;
             }
         },
@@ -677,8 +664,7 @@ fn paint_offer(
 /// decides, as for a file dragged in Explorer, and the download follows a move (#869).
 fn drag_tile(ui: &mut egui::Ui, item: &Item) {
     let (rect, grip) = ui.allocate_exact_size(vec2(44.0, 30.0), crate::winui::pointer_drag());
-    // i18n: tooltip of the corner panel's grip: drag it to drop the downloaded file somewhere
-    let grip = grip.on_hover_text(t("Drag the file into a folder or an app"));
+    let grip = grip.on_hover_text("Drag the file into a folder or an app");
     if grip.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
     }

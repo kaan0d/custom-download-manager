@@ -42,8 +42,7 @@ pub const BEAT: Duration = Duration::from_millis(500);
 /// The panel's name: its window's title, which screen readers announce it by (never shown: it
 /// has no title bar; Windows finds it by this name to style it, `chrome::style_popup`).
 fn title() -> &'static str {
-    // i18n: the notification-area icon's panel (#1365): its title, over the downloads now running (also the tray menu's submenu)
-    crate::i18n::t("Downloads in progress")
+    "Downloads in progress"
 }
 
 /// Its viewport.
@@ -245,10 +244,7 @@ pub fn place(at: Option<Pos2>, size: Vec2, area: Option<Rect>, screen: Option<Ve
 fn row(item: &Item) -> Row {
     let done = model::size3(item.downloaded);
     let mut parts = vec![match item.size.filter(|s| *s > 0) {
-        Some(size) => crate::i18n::fmt(
-            crate::i18n::t("{done} of {size}"),
-            &[("done", &done), ("size", &model::size3(size))],
-        ),
+        Some(size) => format!("{done} of {size}", size = model::size3(size)),
         None => done,
     }];
     if item.live.is_some() {
@@ -274,8 +270,14 @@ fn row(item: &Item) -> Row {
 
 /// "And 3 more": the downloads running past the five listed.
 fn more(n: usize) -> String {
-    // i18n: the notification-area icon's panel (#1365), under the downloads it lists: how many others are running; {n} a number
-    crate::i18n::tn(n as u64, "And {n} more", "And {n} more")
+    {
+        let n = n as u64;
+        if n == 1 {
+            format!("And {n} more")
+        } else {
+            format!("And {n} more")
+        }
+    }
 }
 
 /// The panel's contents at `o`: its title and ×, each download, and the button to the main
@@ -318,8 +320,7 @@ fn draw(ui: &mut egui::Ui, p: &egui::Painter, o: Pos2, rows: &[Row], events: &mu
         );
     }
     let note = if rows.is_empty() {
-        // i18n: the notification-area icon's panel (#1365) when no download is running
-        Some(crate::i18n::t("No downloads are running").to_owned())
+        Some("No downloads are running".to_owned())
     } else if rows.len() > MOST {
         Some(more(rows.len() - MOST))
     } else {
@@ -339,8 +340,7 @@ fn draw(ui: &mut egui::Ui, p: &egui::Painter, o: Pos2, rows: &[Row], events: &mu
         );
         y += NOTE;
     }
-    // i18n: the notification-area icon's panel (#1365): its button that opens the main window (also the tray menu's first item)
-    let open = crate::i18n::t(crate::i18n::mark("Open Custom Download Manager"));
+    let open = "Open Custom Download Manager";
     ui.scope_builder(
         egui::UiBuilder::new()
             .max_rect(Rect::from_min_size(
@@ -380,7 +380,7 @@ fn draw_row(
         p,
         pos2(o.x + 14.0 + crate::fileicons::INDENT, o.y + y + 12.0),
         W - 28.0 - crate::fileicons::INDENT,
-        &crate::i18n::isolate(&row.name),
+        &&row.name,
         ink::semi(13.0),
         ink::ink(),
         ("tray-panel-name", row.id),
@@ -407,14 +407,12 @@ fn draw_row(
                 ))
                 .layout(egui::Layout::right_to_left(egui::Align::Center)),
             |ui| {
-                if ink::button_sized(ui, crate::i18n::t("Cancel"), Look::Plain, 64.0, 26.0)
-                    .clicked()
-                {
+                if ink::button_sized(ui, "Cancel", Look::Plain, 64.0, 26.0).clicked() {
                     events.push(Event::Cancel(row.id));
                 }
                 let pause = ui
                     .add_enabled_ui(kind != winui::ButtonKind::Disabled, |ui| {
-                        ink::button_sized(ui, crate::i18n::t(label), Look::Plain, 64.0, 26.0)
+                        ink::button_sized(ui, label, Look::Plain, 64.0, 26.0)
                     })
                     .inner;
                 if pause.clicked() {
@@ -450,7 +448,7 @@ fn draw_row(
     );
     let percent = row
         .fraction
-        .map(|f| format!(", {}", crate::i18n::percent(f, 0)))
+        .map(|f| format!(", {}", format!("{:.*}%", 0, 100.0 * f)))
         .unwrap_or_default();
     winui::expose(
         &resp,

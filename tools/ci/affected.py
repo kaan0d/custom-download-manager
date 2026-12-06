@@ -73,8 +73,6 @@ RULES = [
     Rule("crates/*/build.rs", why="a build script"),
     # The browser's native host: Windows' registry side.
     Rule("crates/nmhost/**", why="the native host"),
-    # The app's text list and language names (build.rs reads the names; theme.rs' tests read the list).
-    Rule("i18n/*.tsv", crates=("mdm-app",), why="the app's text lists"),
     # include_str! of the crash report's issue template.
     Rule(".github/ISSUE_TEMPLATE/crash.yml", crates=("mdm-app",), why="include_str! in crashui.rs"),
     Rule("docs/automation-api.schema.json", crates=("mdm-ipc",), why="mdm-ipc's tests read the schema"),
@@ -110,7 +108,6 @@ INERT = [
     "tools/dev/**",
     "tools/ffmpeg/**",
     "tools/geo/**",
-    "tools/i18n/**",
     "tools/lab/**",
     "tools/pixel/**",
     "tools/release/**",

@@ -46,12 +46,12 @@ fn main() {
     }
 }
 
-/// `i18n/languages.tsv` as `(code, English name, own name)` rows: `OUT_DIR/languages.rs`, for
+/// `assets/languages.tsv` as `(code, English name, own name)` rows: `OUT_DIR/languages.rs`, for
 /// naming a video's sound languages.
 fn languages() {
-    let table = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../i18n/languages.tsv");
+    let table = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/languages.tsv");
     println!("cargo:rerun-if-changed={}", table.display());
-    let text = std::fs::read_to_string(&table).expect("i18n/languages.tsv");
+    let text = std::fs::read_to_string(&table).expect("assets/languages.tsv");
     let mut header: Vec<&str> = Vec::new();
     let mut rows = Vec::new();
     for line in text.lines() {
@@ -63,7 +63,7 @@ fn languages() {
             continue;
         }
         let cols: Vec<&str> = line.split('\t').collect();
-        assert_eq!(cols.len(), header.len(), "i18n/languages.tsv: {line}");
+        assert_eq!(cols.len(), header.len(), "assets/languages.tsv: {line}");
         let col = |name: &str| cols[header.iter().position(|h| *h == name).expect(name)];
         rows.push(format!(
             "    ({:?}, {:?}, {:?}),",

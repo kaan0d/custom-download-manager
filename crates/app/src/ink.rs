@@ -496,10 +496,7 @@ pub fn heading(ui: &mut Ui, title: &str, sub: &str) {
 pub fn close_x(ui: &mut Ui, center: egui::Pos2, id: egui::Id) -> Response {
     let p = ui.painter().clone();
     let x = egui::Rect::from_center_size(center, vec2(22.0, 22.0));
-    let close = ui
-        .interact(x, id, Sense::click())
-        // i18n: the tooltip of a card's or panel's × button
-        .on_hover_text(crate::i18n::t("Close"));
+    let close = ui.interact(x, id, Sense::click()).on_hover_text("Close");
     if close.hovered() {
         p.rect_filled(x, CornerRadius::same(5), raise());
     }

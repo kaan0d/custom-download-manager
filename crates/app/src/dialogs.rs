@@ -121,18 +121,11 @@ impl Nth {
 
     /// `title` in the interface language, with the number for all but the first.
     pub fn title(self, title: &str) -> String {
-        let title = crate::i18n::t(title);
+        let title = title;
         if self.0 <= 1 {
             return title.to_owned();
         }
-        crate::i18n::fmt(
-            // i18n: the title of another window of a kind while the first is open (several Download File Info windows, one per link): {title} the window's own title, {n} its number, "Download File Info (2)"
-            crate::i18n::t("{title} ({n})"),
-            &[
-                ("title", title),
-                ("n", &crate::i18n::integer(self.0 as u64)),
-            ],
-        )
+        format!("{title} ({n})", n = (self.0 as u64))
     }
 
     /// Its steps from the first one's place ([`cascade_offset`]).
@@ -563,7 +556,7 @@ fn dialog_window<T>(
     // Hidden until `keep_theme` has given it its theme (see there).
     let mut builder = crate::window_builder()
         .with_visible(false)
-        .with_title(crate::i18n::os_text(title))
+        .with_title(title)
         .with_inner_size(shown)
         // The thin frame trims the sizing borders and keeps the size fixed; one the user
         // resizes keeps them.
@@ -868,22 +861,14 @@ pub(crate) fn cert_detail_lines(info: &mdm_engine::CertInfo) -> Vec<(String, egu
     if let Some(issuer) = info.issuer.as_deref() {
         let cleaned = mdm_engine::naming::clean_display_text(issuer.trim(), 100);
         if !cleaned.is_empty() {
-            let issuer_line = crate::i18n::fmt(
-                // i18n: Certificate warning: the certificate's issuer (CA or signer)
-                crate::i18n::t("Issuer: {issuer}"),
-                &[("issuer", &crate::i18n::ltr(&cleaned))],
-            );
+            let issuer_line = format!("Issuer: {issuer}", issuer = &&cleaned);
             lines.push((issuer_line, issuer_color));
         }
     }
     if let Some(cn) = info.subject_cn.as_deref() {
         let cleaned = mdm_engine::naming::clean_display_text(cn.trim(), 100);
         if !cleaned.is_empty() {
-            let cn_line = crate::i18n::fmt(
-                // i18n: Certificate warning: the certificate's subject Common Name (CN)
-                crate::i18n::t("CN: {cn}"),
-                &[("cn", &crate::i18n::ltr(&cleaned))],
-            );
+            let cn_line = format!("CN: {cn}", cn = &&cleaned);
             lines.push((cn_line, name_color));
         }
     }
@@ -897,41 +882,18 @@ pub(crate) fn cert_detail_lines(info: &mdm_engine::CertInfo) -> Vec<(String, egu
         const MAX_SANS: usize = 6;
         let san_list = if clean_sans.len() > MAX_SANS {
             let shown = clean_sans[..MAX_SANS].join(", ");
-            let more = crate::i18n::fmt(
-                // i18n: Certificate warning: appended to truncated SAN list; {n} = remaining names count
-                crate::i18n::t("(+{n} more)"),
-                &[(
-                    "n",
-                    &crate::i18n::integer((clean_sans.len() - MAX_SANS) as u64),
-                )],
-            );
+            let more = format!("(+{n} more)", n = ((clean_sans.len() - MAX_SANS) as u64),);
             format!("{shown} {more}")
         } else {
             clean_sans.join(", ")
         };
-        let san_line = crate::i18n::fmt(
-            // i18n: Certificate warning: Subject Alternative Names (SAN) on the certificate
-            crate::i18n::t("SAN: {san}"),
-            &[("san", &crate::i18n::ltr(&san_list))],
-        );
+        let san_line = format!("SAN: {san}", san = &&san_list);
         lines.push((san_line, name_color));
     }
     if let Some(validity) = match (info.not_before.as_deref(), info.not_after.as_deref()) {
-        (Some(from), Some(to)) => Some(crate::i18n::fmt(
-            // i18n: Certificate warning: certificate validity date range; {from} and {to} are YYYY-MM-DD
-            crate::i18n::t("Validity: {from} – {to}"),
-            &[("from", from), ("to", to)],
-        )),
-        (None, Some(to)) => Some(crate::i18n::fmt(
-            // i18n: Certificate warning: certificate expiry date when start date is unavailable; {to} is YYYY-MM-DD
-            crate::i18n::t("Validity: until {to}"),
-            &[("to", to)],
-        )),
-        (Some(from), None) => Some(crate::i18n::fmt(
-            // i18n: Certificate warning: certificate start date when end date is unavailable; {from} is YYYY-MM-DD
-            crate::i18n::t("Validity: from {from}"),
-            &[("from", from)],
-        )),
+        (Some(from), Some(to)) => Some(format!("Validity: {from} – {to}")),
+        (None, Some(to)) => Some(format!("Validity: until {to}")),
+        (Some(from), None) => Some(format!("Validity: from {from}")),
         (None, None) => None,
     } {
         lines.push((validity, validity_color));
@@ -948,15 +910,13 @@ pub fn cert_warning(
     reason: &str,
     nth: Option<Nth>,
 ) -> Outcome<CertChoice> {
-    use crate::i18n::t;
     use crate::ink::{self, Look};
     let base_id = "cert-warning";
     let grow = nth.map_or_else(|| base_id.to_owned(), |n| n.id(base_id));
     let extra = grow_extra(ctx, &grow);
     let site = site_label(&info.host, info.port);
     let fp = format_fingerprint(&info.sha256);
-    // i18n: window title when a server's HTTPS certificate is refused
-    let title = t("Security Alert");
+    let title = "Security Alert";
     // The words take what they take: the window is as tall as they are, from the frame before.
     let (w, planned) = (460.0, 150.0);
     let inner = w - 2.0 * DIALOG_PAD;
@@ -965,11 +925,7 @@ pub fn cert_warning(
         ink::style(ui);
         let left = o.x + DIALOG_PAD;
         let mut y = o.y + 14.0;
-        let site_line = crate::i18n::fmt(
-            // i18n: Certificate warning: the site whose certificate was refused; {site} = host or host:port
-            t("Site: {site}"),
-            &[("site", &crate::i18n::ltr(&site))],
-        );
+        let site_line = format!("Site: {site}", site = &&site);
         y += ink::paragraph(
             ui,
             pos2(left, y),
@@ -989,11 +945,7 @@ pub fn cert_warning(
         for (line, color) in cert_detail_lines(info) {
             y += ink::paragraph(ui, pos2(left, y), inner, &line, ink::sans(12.0), color) + 2.0;
         }
-        let fp_line = crate::i18n::fmt(
-            // i18n: Certificate warning: the certificate's SHA-256 fingerprint
-            t("Certificate (SHA-256): {fingerprint}"),
-            &[("fingerprint", &fp)],
-        );
+        let fp_line = format!("Certificate (SHA-256): {fingerprint}", fingerprint = fp);
         y += 4.0;
         let fp_h = ink::paragraph(
             ui,
@@ -1006,35 +958,17 @@ pub fn cert_warning(
         let fp_rect = egui::Rect::from_min_size(pos2(left, y), vec2(inner, fp_h));
         winui::copyable(ui, fp_rect, egui::Id::unique((&grow, "fp")), &fp, true);
         y += fp_h + 10.0;
-        let ask = t(
-            // i18n: Certificate warning: question before Continue once / Always for this site / Cancel
-            "Continue anyway?",
-        );
+        let ask = "Continue anyway?";
         y += ink::paragraph(ui, pos2(left, y), inner, ask, ink::semi(13.0), ink::ink());
         grow_px(ctx, &grow, y - o.y - 14.0 - planned);
 
         let (once, always, cancel) = ink::footer(ui, foot_of(o, w, height), |ui| {
-            let cancel = ink::button_sized(ui, t("Cancel"), Look::Solid, 72.0, 28.0).clicked();
+            let cancel = ink::button_sized(ui, "Cancel", Look::Solid, 72.0, 28.0).clicked();
             ui.add_space(2.0);
-            let always = ink::button_sized(
-                ui,
-                // i18n: Certificate warning button: remember this certificate's fingerprint for this site
-                t("Always for this site"),
-                Look::Plain,
-                0.0,
-                28.0,
-            )
-            .clicked();
+            let always =
+                ink::button_sized(ui, "Always for this site", Look::Plain, 0.0, 28.0).clicked();
             ui.add_space(2.0);
-            let once = ink::button_sized(
-                ui,
-                // i18n: Certificate warning button: allow this certificate for this download only
-                t("Continue once"),
-                Look::Plain,
-                0.0,
-                28.0,
-            )
-            .clicked();
+            let once = ink::button_sized(ui, "Continue once", Look::Plain, 0.0, 28.0).clicked();
             (once, always, cancel)
         });
 
@@ -1105,7 +1039,6 @@ impl SpeedSettings {
     }
 
     pub fn show(&mut self, ctx: &egui::Context) -> Outcome<SpeedChoice> {
-        use crate::i18n::t;
         use crate::ink::{self, Look};
         // The note is laid out at its width: a longer one grows the window.
         let (w, planned) = (DIALOG_W + 120.0, 45.0);
@@ -1127,18 +1060,16 @@ impl SpeedSettings {
                 );
                 ui.scope_builder(egui::UiBuilder::new().max_rect(body), |ui| {
                     ui.spacing_mut().item_spacing.y = 2.0;
-                    let one = t("Maximum download speed for one file");
+                    let one = "Maximum download speed for one file";
                     ink::setting(ui, one, None, |ui| {
-                        ink::unit(ui, t("KBytes/sec"));
+                        ink::unit(ui, "KBytes/sec");
                         speed_box(ui, &mut self.kb, true, one);
                     });
                     let note = ink::paragraph(
                         ui,
                         ui.next_widget_position() + vec2(0.0, 4.0),
                         inner,
-                        t(
-                            "Note: Internet servers may break connection when the speed is too limited! Thus it's not recommended to use Speed Limiter to download from servers that do not support \"resume\" feature.",
-                        ),
+                        "Note: Internet servers may break connection when the speed is too limited! Thus it's not recommended to use Speed Limiter to download from servers that do not support \"resume\" feature.",
                         ink::sans(11.5),
                         ink::mute(),
                     );
@@ -1146,21 +1077,21 @@ impl SpeedSettings {
                     ui.add_space(planned + extra + 8.0);
                     ink::setting(
                         ui,
-                        t("Always turn on Speed Limiter on Custom Download Manager startup"),
+                        "Always turn on Speed Limiter on Custom Download Manager startup",
                         None,
                         |ui| {
                             ink::toggle(ui, &mut self.on_startup, "startup");
                         },
                     );
                     // Beyond IDM: a limit for all downloads together.
-                    let all = t("Limit all downloads together to");
+                    let all = "Limit all downloads together to";
                     let on = self.global_on;
                     ink::setting(ui, all, None, |ui| {
                         ink::toggle(ui, &mut self.global_on, all);
-                        ink::unit(ui, t("KBytes/sec"));
+                        ink::unit(ui, "KBytes/sec");
                         speed_box(ui, &mut self.global_kb, on, all);
                     });
-                    let only = t("Only while I'm using the computer");
+                    let only = "Only while I'm using the computer";
                     ink::setting(ui, only, None, |ui| {
                         ui.add_enabled_ui(on, |ui| ink::toggle(ui, &mut self.only_active, only));
                     });
@@ -1170,10 +1101,9 @@ impl SpeedSettings {
                     vec2(inner, DIALOG_FOOT),
                 );
                 let (ok, cancel) = ink::footer(ui, foot, |ui| {
-                    let ok = ink::button_sized(ui, t("OK"), Look::Solid, 80.0, 28.0).clicked();
+                    let ok = ink::button_sized(ui, "OK", Look::Solid, 80.0, 28.0).clicked();
                     ui.add_space(2.0);
-                    let cancel =
-                        ink::button_sized(ui, t("Cancel"), Look::Plain, 80.0, 28.0).clicked();
+                    let cancel = ink::button_sized(ui, "Cancel", Look::Plain, 80.0, 28.0).clicked();
                     (ok, cancel)
                 });
                 if cancel || winui::escape_pressed(ui) {
@@ -1225,10 +1155,9 @@ pub(crate) fn content_h(ctx: &egui::Context, key: &str, planned: f32) -> f32 {
 
 // ---- Message (ink) --------------------------------------------------------------------------
 
-/// A notice with OK, sized to its text (crate::i18n::t("Cannot find …")): one line when it
+/// A notice with OK, sized to its text ("Cannot find …"): one line when it
 /// fits, wrapped and taller when it doesn't (a long path or reason is never cut off).
 pub fn message(ctx: &egui::Context, id: &str, title: &str, text: &str) -> Outcome<()> {
-    use crate::i18n::t;
     use crate::ink::{self, Look};
     let (w, planned) = (DIALOG_W, 17.0);
     let extra = grow_extra(ctx, id);
@@ -1245,7 +1174,7 @@ pub fn message(ctx: &egui::Context, id: &str, title: &str, text: &str) -> Outcom
         );
         grow_px(ui.ctx(), id, shown - planned);
         let ok = ink::footer(ui, foot_of(o, w, height), |ui| {
-            ink::button_sized(ui, t("OK"), Look::Solid, 72.0, 28.0).clicked()
+            ink::button_sized(ui, "OK", Look::Solid, 72.0, 28.0).clicked()
         });
         let keys =
             ui.input(|i| i.key_pressed(egui::Key::Enter) || i.key_pressed(egui::Key::Escape));
@@ -1279,7 +1208,6 @@ impl TurnOffCountdown {
 
     /// `Done` when the time is up or "Turn off now" was pressed; `Closed` on Cancel.
     pub fn show(&mut self, ctx: &egui::Context) -> Outcome<()> {
-        use crate::i18n::t;
         use crate::ink::{self, Look};
         use crate::queue::TurnOff;
         let left = self
@@ -1287,18 +1215,12 @@ impl TurnOffCountdown {
             .saturating_duration_since(std::time::Instant::now());
         ctx.request_repaint_after(std::time::Duration::from_millis(250));
         // Whole sentences: the verb's form and place differ between languages.
-        let sentence = match self.mode {
-            TurnOff::ShutDown => t("The computer will shut down in {n} seconds."),
-            TurnOff::Sleep => t("The computer will go to sleep in {n} seconds."),
-            TurnOff::Hibernate => t("The computer will hibernate in {n} seconds."),
+        let n = left.as_secs() + u64::from(left.subsec_millis() > 0);
+        let line = match self.mode {
+            TurnOff::ShutDown => format!("The computer will shut down in {n} seconds."),
+            TurnOff::Sleep => format!("The computer will go to sleep in {n} seconds."),
+            TurnOff::Hibernate => format!("The computer will hibernate in {n} seconds."),
         };
-        let line = crate::i18n::fmt(
-            sentence,
-            &[(
-                "n",
-                &crate::i18n::integer(left.as_secs() + u64::from(left.subsec_millis() > 0)),
-            )],
-        );
         let key = "turn-off";
         let (w, planned) = (DIALOG_W, 34.0);
         let extra = grow_extra(ctx, key);
@@ -1312,7 +1234,7 @@ impl TurnOffCountdown {
             ink::bg(),
             |ui, o| {
                 ink::style(ui);
-                let text = format!("{}\n{line}", t("The download queue is done."));
+                let text = format!("{}\n{line}", "The download queue is done.");
                 let shown = ink::paragraph(
                     ui,
                     o + vec2(DIALOG_PAD, 14.0),
@@ -1324,11 +1246,10 @@ impl TurnOffCountdown {
                 grow_px(ui.ctx(), key, shown - planned);
                 // Enter: Cancel, the default button.
                 let (cancel, now) = ink::footer(ui, foot_of(o, w, height), |ui| {
-                    let cancel =
-                        ink::button_sized(ui, t("Cancel"), Look::Solid, 72.0, 28.0).clicked();
+                    let cancel = ink::button_sized(ui, "Cancel", Look::Solid, 72.0, 28.0).clicked();
                     ui.add_space(2.0);
                     let now =
-                        ink::button_sized(ui, t("Turn off now"), Look::Plain, 72.0, 28.0).clicked();
+                        ink::button_sized(ui, "Turn off now", Look::Plain, 72.0, 28.0).clicked();
                     (cancel, now)
                 });
                 if cancel || winui::escape_pressed(ui) || winui::enter_pressed(ui) {
@@ -1353,8 +1274,7 @@ impl TurnOffCountdown {
                 TurnOff::Hibernate => cmd.arg("/h"),
                 TurnOff::Sleep => {
                     if !crate::win32::sleep() {
-                        // i18n: why the computer could not be put to sleep (fills {error})
-                        tell_turn_off_failed(crate::i18n::t("Windows refused").to_owned());
+                        tell_turn_off_failed("Windows refused".to_owned());
                     }
                     return;
                 }
@@ -1407,7 +1327,6 @@ impl ConfirmDelete {
     }
 
     pub fn show(&mut self, ctx: &egui::Context) -> Outcome<(bool, bool)> {
-        use crate::i18n::t;
         use crate::ink::{self, Look};
         let n = self.ids.len() as u64;
         // The question and the finished files' line under the box (#1563) take what their
@@ -1427,46 +1346,37 @@ impl ConfirmDelete {
                 ink::style(ui);
                 let inner = w - 2.0 * DIALOG_PAD;
                 let text = if n == 1 && self.unfinished {
-                    t(
-                        "The selected download is not complete. Are you sure you want to delete it from Custom Download Manager list of downloads?",
-                    )
+                    "The selected download is not complete. Are you sure you want to delete it from Custom Download Manager list of downloads?"
                     .to_owned()
                 } else if n == 1 {
                     // The whole name (two similar names must stay apart): the box grows.
-                    crate::i18n::fmt(
-                        t(
-                            "Are you sure you want to delete \"{name}\" from Custom Download Manager list of downloads?",
-                        ),
-                        // A file name keeps its own direction (an Arabic one reads right to left).
-                        &[("name", &crate::i18n::isolate(&self.name))],
+                    format!(
+                        "Are you sure you want to delete \"{}\" from Custom Download Manager list of downloads?",
+                        self.name
                     )
                 } else {
                     // Two or more (one download has its own sentences above).
-                    crate::i18n::fmt(
-                        // i18n: never shown for a single download
-                        &crate::i18n::tn(
-                            n,
-                            "Are you sure you want to delete {n} download from Custom Download Manager list of downloads?",
-                            "Are you sure you want to delete these {n} downloads from Custom Download Manager list of downloads?",
-                        ),
-                        &[("n", &crate::i18n::integer(n))],
-                    )
+                    if (n) == 1 {
+                        format!(
+                            "Are you sure you want to delete {n} download from Custom Download Manager list of downloads?"
+                        )
+                    } else {
+                        format!(
+                            "Are you sure you want to delete these {n} downloads from Custom Download Manager list of downloads?"
+                        )
+                    }
                 };
                 let top = o + vec2(DIALOG_PAD, 14.0);
                 let shown = ink::paragraph(ui, top, inner, &text, ink::sans(13.0), ink::ink());
                 grow_px(ui.ctx(), "confirm-delete", shown - planned);
                 let files = if n == 1 {
-                    t("Also delete the file from disk").to_owned()
+                    "Also delete the file from disk".to_owned()
                 } else {
-                    crate::i18n::fmt(
-                        // i18n: never shown for a single file
-                        &crate::i18n::tn(
-                            n,
-                            "Also delete the {n} file from disk",
-                            "Also delete the {n} files from disk",
-                        ),
-                        &[("n", &crate::i18n::integer(n))],
-                    )
+                    if (n) == 1 {
+                        format!("Also delete the {n} file from disk")
+                    } else {
+                        format!("Also delete the {n} files from disk")
+                    }
                 };
                 let at = top + vec2(0.0, planned + extra + 10.0);
                 ui.scope_builder(
@@ -1477,15 +1387,13 @@ impl ConfirmDelete {
                 // Ticked, the finished downloads' files go too: said, so none is lost by
                 // surprise (#1563).
                 let warn = if self.files && self.finished > 0 {
-                    let text = crate::i18n::fmt(
-                        // i18n: under "Also delete the files from disk", while it is ticked: how many of the downloads being deleted are finished, whose complete files are deleted from the disk too
-                        &crate::i18n::tn(
-                            self.finished,
-                            "This also deletes {n} finished file.",
-                            "This also deletes {n} finished files.",
-                        ),
-                        &[("n", &crate::i18n::integer(self.finished))],
-                    );
+                    let text = {
+                        if (self.finished) == 1 {
+                            format!("This also deletes {n} finished file.", n = self.finished)
+                        } else {
+                            format!("This also deletes {n} finished files.", n = self.finished)
+                        }
+                    };
                     ink::paragraph(
                         ui,
                         at + vec2(22.0, 28.0),
@@ -1503,9 +1411,9 @@ impl ConfirmDelete {
                     vec2(inner, DIALOG_FOOT),
                 );
                 let (yes, no) = ink::footer(ui, foot, |ui| {
-                    let yes = ink::button_sized(ui, t("Yes"), Look::Solid, 72.0, 28.0).clicked();
+                    let yes = ink::button_sized(ui, "Yes", Look::Solid, 72.0, 28.0).clicked();
                     ui.add_space(2.0);
-                    let no = ink::button_sized(ui, t("No"), Look::Plain, 72.0, 28.0).clicked();
+                    let no = ink::button_sized(ui, "No", Look::Plain, 72.0, 28.0).clicked();
                     (yes, no)
                 });
                 ui.scope_builder(
@@ -1516,7 +1424,7 @@ impl ConfirmDelete {
                         ink::checkbox(
                             ui,
                             &mut self.dont_show,
-                            t("Don't show this dialog again"),
+                            "Don't show this dialog again",
                             true,
                         )
                     },
@@ -1663,12 +1571,8 @@ fn run_or_tell(mut cmd: std::process::Command) {
 
 fn tell_turn_off_failed(why: String) {
     tell(
-        // i18n: title of the message when shutting down / sleep / hibernate failed
-        crate::i18n::mark("Turn off computer"),
-        crate::i18n::fmt(
-            crate::i18n::t("The computer could not be turned off: {error}"),
-            &[("error", &why)],
-        ),
+        "Turn off computer",
+        format!("The computer could not be turned off: {error}", error = why),
     );
 }
 
@@ -1778,7 +1682,6 @@ pub fn next_confirmation() -> Option<Confirmation> {
     QUESTIONS.lock().unwrap().pop_front()
 }
 pub fn show_confirmation(ctx: &egui::Context, ask: &Confirmation) -> Outcome<bool> {
-    use crate::i18n::t;
     use crate::ink::{self, Look};
     let id = "torrent-file-permission";
     let (w, planned) = (DIALOG_W, 51.0);
@@ -1804,9 +1707,9 @@ pub fn show_confirmation(ctx: &egui::Context, ask: &Confirmation) -> Outcome<boo
             grow_px(ui.ctx(), id, shown - planned);
             // No is the default.
             let (yes, no) = ink::footer(ui, foot_of(o, w, height), |ui| {
-                let no = ink::button_sized(ui, t("No"), Look::Solid, 72.0, 28.0).clicked();
+                let no = ink::button_sized(ui, "No", Look::Solid, 72.0, 28.0).clicked();
                 ui.add_space(2.0);
-                let yes = ink::button_sized(ui, t("Yes"), Look::Plain, 72.0, 28.0).clicked();
+                let yes = ink::button_sized(ui, "Yes", Look::Plain, 72.0, 28.0).clicked();
                 (yes, no)
             });
             if yes {
@@ -1877,12 +1780,10 @@ pub fn open_download_now(path: &Path, moved_away: bool) -> bool {
 /// Why a download's file isn't where MDM saved it, when it was dragged out of Download complete
 /// (#869) or the list (#1210) to a place MDM couldn't learn.
 fn moved_away_text(path: &Path) -> String {
-    let name = crate::i18n::isolate(&path.file_name().unwrap_or_default().to_string_lossy());
-    crate::i18n::fmt(
-        crate::i18n::t(
-            "{file} was moved elsewhere by dragging it out of CDM, and CDM couldn't learn where. Look for it where you dropped it.",
-        ),
-        &[("file", &name)],
+    let name = &path.file_name().unwrap_or_default().to_string_lossy();
+    format!(
+        "{file} was moved elsewhere by dragging it out of CDM, and CDM couldn't learn where. Look for it where you dropped it.",
+        file = name
     )
 }
 
@@ -1898,28 +1799,26 @@ fn hand_over(
     moved_away: bool,
     hand: impl FnOnce(&Path) -> Result<(), String>,
 ) -> bool {
-    let name = crate::i18n::isolate(&path.file_name().unwrap_or_default().to_string_lossy());
+    let name = &path.file_name().unwrap_or_default().to_string_lossy();
     let failed = if !path.exists() && moved_away {
         moved_away_text(path)
     } else if !path.exists() {
-        crate::i18n::fmt(
-            crate::i18n::t(
-                "{file} is no longer where it was saved (moved or deleted). Redownload, in its right-click menu, gets it again.",
-            ),
-            &[("file", &name)],
+        format!(
+            "{file} is no longer where it was saved (moved or deleted). Redownload, in its right-click menu, gets it again.",
+            file = name
         )
     } else if let Err(e) = hand(path) {
         // The phone's message offers Share and Open folder for it instead (minor 24).
         *OPEN_FAILED.lock().unwrap_or_else(|e| e.into_inner()) = Some(path.to_owned());
-        crate::i18n::fmt(
-            crate::i18n::t("{file} could not be opened: {error}"),
-            &[("file", &name), ("error", &e)],
+        format!(
+            "{file} could not be opened: {error}",
+            file = name,
+            error = e
         )
     } else {
         return true;
     };
-    // i18n: title of the message when a downloaded file can't be opened
-    tell(crate::i18n::mark("Open"), failed);
+    tell("Open", failed);
     false
 }
 
@@ -1938,8 +1837,7 @@ pub fn show_download_in_folder(path: &Path, moved_away: bool) {
     let path = path.to_owned();
     crate::launch::spawn("show in folder", move || {
         if moved_away && !path.exists() {
-            // i18n: title of the message when the folder of a downloaded file can't be shown
-            tell(crate::i18n::mark("Open folder"), moved_away_text(&path));
+            tell("Open folder", moved_away_text(&path));
             return;
         }
         show_in_folder_now(&path)
@@ -2034,7 +1932,6 @@ impl Confirm {
     }
 
     pub fn show(&mut self, ctx: &egui::Context) -> Outcome<()> {
-        use crate::i18n::t;
         use crate::ink::{self, Look};
         let key = format!("confirm-{}", self.title);
         // The words are laid out at their width: more lines than planned grow the window.
@@ -2065,9 +1962,9 @@ impl Confirm {
                     vec2(inner, DIALOG_FOOT),
                 );
                 let (yes, no) = ink::footer(ui, foot, |ui| {
-                    let yes = ink::button_sized(ui, t("Yes"), Look::Solid, 72.0, 28.0).clicked();
+                    let yes = ink::button_sized(ui, "Yes", Look::Solid, 72.0, 28.0).clicked();
                     ui.add_space(2.0);
-                    let no = ink::button_sized(ui, t("No"), Look::Plain, 72.0, 28.0).clicked();
+                    let no = ink::button_sized(ui, "No", Look::Plain, 72.0, 28.0).clicked();
                     (yes, no)
                 });
                 if no || winui::escape_pressed(ui) {
@@ -2105,7 +2002,6 @@ impl CreateFolder {
 
     /// `Done` once the folder exists (created on Yes); `Closed` on No, Escape or the close box.
     pub fn show(&mut self, ctx: &egui::Context) -> Outcome<()> {
-        use crate::i18n::t;
         use crate::ink::{self, Look};
         let folder = self.folder.display().to_string();
         let (w, inner) = (DIALOG_W, DIALOG_W - 2.0 * DIALOG_PAD);
@@ -2132,7 +2028,7 @@ impl CreateFolder {
                     ui,
                     pos2(left, o.y + 14.0),
                     inner,
-                    t("This folder does not exist:"),
+                    "This folder does not exist:",
                     ink::sans(13.0),
                     ink::ink(),
                 );
@@ -2150,7 +2046,7 @@ impl CreateFolder {
                     ui,
                     pos2(left, o.y + 14.0 + 17.0 + 24.0),
                     inner,
-                    t("Do you want to create it?"),
+                    "Do you want to create it?",
                     ink::sans(13.0),
                     ink::ink(),
                 );
@@ -2167,9 +2063,9 @@ impl CreateFolder {
                     );
                 }
                 let (yes, no) = ink::footer(ui, foot_of(o, w, height), |ui| {
-                    let yes = ink::button_sized(ui, t("Yes"), Look::Solid, 72.0, 28.0).clicked();
+                    let yes = ink::button_sized(ui, "Yes", Look::Solid, 72.0, 28.0).clicked();
                     ui.add_space(2.0);
-                    let no = ink::button_sized(ui, t("No"), Look::Plain, 72.0, 28.0).clicked();
+                    let no = ink::button_sized(ui, "No", Look::Plain, 72.0, 28.0).clicked();
                     (yes, no)
                 });
                 self.answer(ui, yes || winui::enter_pressed(ui), no)
@@ -2186,9 +2082,9 @@ impl CreateFolder {
             self.making = None;
         }
         if let Some(Err(e)) = &made {
-            self.error = Some(crate::i18n::fmt(
-                crate::i18n::t("The folder could not be created: {error}"),
-                &[("error", e)],
+            self.error = Some(format!(
+                "The folder could not be created: {error}",
+                error = e
             ));
         }
         if no || winui::escape_pressed(ui) {
@@ -2235,17 +2131,16 @@ impl ExistingFiles {
 
     /// `Done` on Yes; `Closed` on No, Escape or the close box.
     pub fn show(&mut self, ctx: &egui::Context) -> Outcome<()> {
-        use crate::i18n::t;
         use crate::ink::{self, Look};
-        let first = crate::i18n::ltr(&self.first);
+        let first = &self.first;
         // On its own line under the path, so a long path never cuts it off.
         let more = (self.count > 1).then(|| {
-            // i18n: "files already there" question, under the first path: {n} = how many more
-            crate::i18n::tn(
-                (self.count - 1) as u64,
-                "and {n} other file",
-                "and {n} other files",
-            )
+            let n = (self.count - 1) as u64;
+            if n == 1 {
+                format!("and {n} other file")
+            } else {
+                format!("and {n} other files")
+            }
         });
         // What the words take beyond one line each grows the window.
         let key = "existing-files";
@@ -2269,7 +2164,7 @@ impl ExistingFiles {
                     ui,
                     pos2(left, y),
                     inner,
-                    t("Some of the torrent's files are already in this folder:"),
+                    "Some of the torrent's files are already in this folder:",
                     ink::sans(13.0),
                     ink::ink(),
                 );
@@ -2309,7 +2204,7 @@ impl ExistingFiles {
                     ui,
                     pos2(left, y),
                     inner,
-                    t("Use them for this torrent? What matches it is kept, the rest replaced."),
+                    "Use them for this torrent? What matches it is kept, the rest replaced.",
                     ink::sans(13.0),
                     ink::ink(),
                 );
@@ -2317,16 +2212,16 @@ impl ExistingFiles {
                     ui,
                     pos2(left, y + 2.0),
                     inner,
-                    t("No goes back, to choose another folder."),
+                    "No goes back, to choose another folder.",
                     ink::sans(12.0),
                     ink::mute(),
                 );
                 grow_px(ui.ctx(), key, y - o.y - 14.0 - planned);
                 // No is the default: a file the user didn't mean to give up stays as it is.
                 let (yes, no) = ink::footer(ui, foot_of(o, w, height), |ui| {
-                    let no = ink::button_sized(ui, t("No"), Look::Solid, 72.0, 28.0).clicked();
+                    let no = ink::button_sized(ui, "No", Look::Solid, 72.0, 28.0).clicked();
                     ui.add_space(2.0);
-                    let yes = ink::button_sized(ui, t("Yes"), Look::Plain, 72.0, 28.0).clicked();
+                    let yes = ink::button_sized(ui, "Yes", Look::Plain, 72.0, 28.0).clicked();
                     (yes, no)
                 });
                 if yes {
@@ -2533,12 +2428,9 @@ fn ensure_folder_with<T>(
             (!look.there).then(|| CreateFolder {
                 nth,
                 // Making it was tried: the question says why it failed from the start.
-                error: look.error.map(|e| {
-                    crate::i18n::fmt(
-                        crate::i18n::t("The folder could not be created: {error}"),
-                        &[("error", &e)],
-                    )
-                }),
+                error: look
+                    .error
+                    .map(|e| format!("The folder could not be created: {error}", error = e)),
                 ..CreateFolder::new(folder.to_owned())
             })
         },

@@ -16,7 +16,7 @@ name: CI
 # Pushes to main only: a pull request's branch is tested once as the pull request (a bare push:
 # ran everything twice), and a release tag's commit was already tested on main.
 # A change to the docs alone builds nothing here (the app embeds none of it; tools/contributors.py
-# feeds only the release notes). The app's own text lists, i18n/*.tsv, build the app (the analyzer decides the rest).
+# feeds only the release notes).
 on:
   push:
     branches: [main]
@@ -183,12 +183,6 @@ jobs:
 
       - name: Format
         run: cargo fmt --all --check
-
-      # A text added to the code without running tools/i18n/extract.py fails here.
-      - name: English catalog matches the code
-        run: |
-          python3 tools/i18n/extract.py
-          git diff --exit-code -- i18n/en.tsv
 
       - name: The CI analyzer's tests
         run: python3 -I -m unittest discover -s tools/ci/tests -v

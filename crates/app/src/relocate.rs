@@ -76,24 +76,11 @@ fn make_folder(to: &Path) -> Result<(), String> {
 fn fits(to: &Path, len: u64, disk: &Disk) -> Result<(), String> {
     let dir = to.parent().unwrap_or(Path::new("."));
     match (disk.free)(dir) {
-        Some(free) if free < len.saturating_add(mdm_engine::disk::MARGIN) => {
-            Err(crate::i18n::fmt(
-                // i18n: why a download's file could not be moved to another drive (after "The file could not be moved: "); {needed} and {free} are sizes ("1.2 GB")
-                crate::i18n::t(
-                    "there isn't enough free space there ({needed} needed, {free} free)",
-                ),
-                &[
-                    (
-                        "needed",
-                        &crate::i18n::ltr(&crate::dialogs::dialog_size(len)),
-                    ),
-                    (
-                        "free",
-                        &crate::i18n::ltr(&crate::dialogs::dialog_size(free)),
-                    ),
-                ],
-            ))
-        }
+        Some(free) if free < len.saturating_add(mdm_engine::disk::MARGIN) => Err(format!(
+            "there isn't enough free space there ({needed} needed, {free} free)",
+            needed = (&crate::dialogs::dialog_size(len)),
+            free = (&crate::dialogs::dialog_size(free)),
+        )),
         _ => Ok(()),
     }
 }
@@ -136,10 +123,9 @@ pub fn move_unfinished(old: &Path, new: &Path, had_data: bool, disk: &Disk) -> R
         if !had_data {
             return make_folder(new);
         }
-        return Err(crate::i18n::fmt(
-            // i18n: why an unfinished download could not be moved (after "The file could not be moved: "): its folder isn't there now (a drive taken out); {folder} is that folder
-            crate::i18n::t("its folder {folder} can't be reached"),
-            &[("folder", &crate::i18n::ltr(&dir.display().to_string()))],
+        return Err(format!(
+            "its folder {folder} can't be reached",
+            folder = (&dir.display().to_string())
         ));
     }
     // Its new name was free when it was chosen; something written there since stays untouched.
@@ -147,13 +133,9 @@ pub fn move_unfinished(old: &Path, new: &Path, had_data: bool, disk: &Disk) -> R
         .into_iter()
         .find(|p| p.exists())
     {
-        return Err(crate::i18n::fmt(
-            // i18n: why a download could not be moved (after "The file could not be moved: "): a file of that name came into the new folder meanwhile; {file} is its name
-            crate::i18n::t("{file} is already there"),
-            &[(
-                "file",
-                &crate::i18n::isolate(&there.file_name().unwrap_or_default().to_string_lossy()),
-            )],
+        return Err(format!(
+            "{file} is already there",
+            file = (&there.file_name().unwrap_or_default().to_string_lossy()),
         ));
     }
     make_folder(new)?;

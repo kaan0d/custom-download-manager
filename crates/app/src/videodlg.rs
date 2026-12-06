@@ -12,7 +12,6 @@ use mdm_tools::resolve::{Choice, Looked, SoundLanguage, SubChoice, Video};
 use mdm_tools::video::{ALL_UPLOADERS, InfoSlot, Preloaded, Subs};
 
 use crate::dialogs::{Outcome, window};
-use crate::i18n::t;
 use crate::ink::{self, Look};
 use crate::winui;
 
@@ -404,7 +403,7 @@ impl VideoDialog {
         self.rows = Default::default();
         self.error = choices
             .is_empty()
-            .then(|| crate::i18n::t("No video this can download on that page").into());
+            .then(|| "No video this can download on that page".into());
         self.subs = mdm_tools::resolve::sub_choices(&v, "en");
         self.sub_pick = pick_for(&self.subs, &self.pref);
         // Part's times (#1662): the whole video, From where the browser's player was when asked.
@@ -683,10 +682,10 @@ impl VideoDialog {
                 Err(e) => {
                     tracing::info!("{} install failed: {e}", tool.name());
                     self.install_failed = Some(tool);
-                    self.error = Some(crate::i18n::fmt(
-                        // i18n: an error: {what} = a helper program (yt-dlp, ffmpeg), {error} = why
-                        crate::i18n::t("{what} could not be installed: {error}"),
-                        &[("what", tool.name()), ("error", &e)],
+                    self.error = Some(format!(
+                        "{what} could not be installed: {error}",
+                        what = tool.name(),
+                        error = e
                     ));
                 }
                 // With a JavaScript runtime YouTube lists its qualities: the page is looked up
@@ -854,12 +853,9 @@ impl VideoDialog {
             Some(room) => limits.len(&stem).saturating_sub(room).max(1),
             None => limits.len(&stem),
         };
-        Some(crate::i18n::fmt(
-            // i18n: why Download Now is greyed in Download video (and the File name box is red): the name, with the temporary files saved beside it while it downloads, is longer than the system allows in this folder; {count} = how many characters to remove
-            crate::i18n::t(
-                "The file name is too long for this folder: shorten it by {count} characters",
-            ),
-            &[("count", &over.to_string())],
+        Some(format!(
+            "The file name is too long for this folder: shorten it by {count} characters",
+            count = over.to_string()
         ))
     }
 
@@ -1001,13 +997,13 @@ impl VideoDialog {
         let page_ok =
             url::Url::parse(self.page.trim()).is_ok_and(|u| matches!(u.scheme(), "http" | "https"));
         let can_look = page_ok && !busy && ytdlp.is_some();
-        let label = t("Page address");
+        let label = "Page address";
         let (button, enter) = ink::labelled(ui, label, LABEL_W, false, |ui| {
             ink::trailing(
                 ui,
                 |ui| {
                     ui.add_enabled_ui(can_look, |ui| {
-                        ink::button_sized(ui, t("Look up"), Look::Accent, 80.0, 28.0).clicked()
+                        ink::button_sized(ui, "Look up", Look::Accent, 80.0, 28.0).clicked()
                     })
                     .inner
                 },
@@ -1068,7 +1064,7 @@ impl VideoDialog {
                 ui,
                 |ui| {
                     let (tool, label, _) = install?;
-                    ink::button_sized(ui, t(label), Look::Plain, 80.0, 28.0)
+                    ink::button_sized(ui, label, Look::Plain, 80.0, 28.0)
                         .clicked()
                         .then_some(tool)
                 },
@@ -1077,26 +1073,22 @@ impl VideoDialog {
                         ink::busy(
                             ui,
                             match tool {
-                                Tool::YtDlp => t("Downloading and verifying yt-dlp..."),
-                                Tool::Ffmpeg => {
-                                    t("Downloading and verifying ffmpeg (about 7 MB)...")
-                                }
-                                // i18n: in Download video: MDM downloads Node.js (a program's name) and checks it against its signed checksums
+                                Tool::YtDlp => "Downloading and verifying yt-dlp...",
+                                Tool::Ffmpeg => "Downloading and verifying ffmpeg (about 7 MB)...",
                                 Tool::JsRuntime => {
-                                    t("Downloading and verifying Node.js (40 to 60 MB)...")
+                                    "Downloading and verifying Node.js (40 to 60 MB)..."
                                 }
                             },
                         );
                     } else if self.lookup.is_some() {
-                        ink::busy(ui, t("Looking the page up..."));
+                        ink::busy(ui, "Looking the page up...");
                     } else if let Some(list) = &self.list {
                         list.status_line(ui);
                     } else if runtime_note {
                         ink::trailing(
                             ui,
                             |ui| {
-                                // i18n: link after the note that YouTube needs a JavaScript runtime: opens the help page that says how to install Node.js or Deno
-                                if ui.link(t("How to install one")).clicked() {
+                                if ui.link("How to install one").clicked() {
                                     crate::launch::open_page(JS_RUNTIME_HELP);
                                 }
                             },
@@ -1142,10 +1134,7 @@ impl VideoDialog {
                     .is_some_and(|c| c.selector == mdm_tools::resolve::FLAC)
             {
                 // The honest word on FLAC (#70): the site's sound is compressed with losses already.
-                // i18n: a note in Download video while FLAC is chosen: FLAC keeps the site's (already lossy) sound exactly, it can't make it better, the file is only bigger
-                let note = t(
-                    "FLAC keeps the sound exactly, but it can't add quality the site's sound doesn't have: the file is only bigger.",
-                );
+                let note = "FLAC keeps the sound exactly, but it can't add quality the site's sound doesn't have: the file is only bigger.";
                 ink::text_line(ui, note, ink::sans(11.5), ink::mute());
             }
         });
@@ -1161,8 +1150,7 @@ impl VideoDialog {
         let mut picked = None;
         let choices = self.video.as_ref().map_or(&[][..], |(_, c)| c.as_slice());
         self.rows.selected = Some(self.chosen).filter(|c| *c < choices.len());
-        // i18n: what a screen reader calls the list of a video's formats (1080p, 720p, audio only…)
-        self.rows.name = t("Quality");
+        self.rows.name = "Quality";
         let ev = winui::row_list(
             ui,
             "video-choices",
@@ -1234,12 +1222,11 @@ impl VideoDialog {
 
     /// Save to, File name (Quality for a list), Sound, Subtitles, Part and the checkboxes.
     fn fields(&mut self, ui: &mut Ui, ffmpeg: bool) {
-        let label = t("Save to");
+        let label = "Save to";
         let (browse, _) = ink::labelled(ui, label, LABEL_W, false, |ui| {
             ink::trailing(
                 ui,
-                // i18n: verb: choose a folder
-                |ui| ink::button_sized(ui, t("Browse"), Look::Plain, 0.0, 28.0).clicked(),
+                |ui| ink::button_sized(ui, "Browse", Look::Plain, 0.0, 28.0).clicked(),
                 |ui, w| {
                     ink::field(ui, &mut self.folder, w, false, label);
                 },
@@ -1256,22 +1243,15 @@ impl VideoDialog {
         }
         if let Some(list) = &mut self.list {
             // One quality for every video; their names are their titles (no subtitles).
-            // i18n: label before the quality chosen for all of a playlist's videos
-            ink::labelled(ui, t("Quality"), LABEL_W, false, |ui| {
+            ink::labelled(ui, "Quality", LABEL_W, false, |ui| {
                 list.quality_row(ui, ui.available_width(), ffmpeg);
             });
         } else {
             let problem = self.name_problem();
-            ink::labelled(ui, t("File name"), LABEL_W, false, |ui| {
+            ink::labelled(ui, "File name", LABEL_W, false, |ui| {
                 let w = ui.available_width();
-                let name = ink::field_marked(
-                    ui,
-                    &mut self.name,
-                    w,
-                    false,
-                    t("File name"),
-                    problem.is_some(),
-                );
+                let name =
+                    ink::field_marked(ui, &mut self.name, w, false, "File name", problem.is_some());
                 // Checked as it is typed: a name too long is red and says why, before Download Now.
                 if let Some(problem) = problem {
                     name.on_hover_text(problem);
@@ -1279,8 +1259,7 @@ impl VideoDialog {
             });
             // The Sound row (#1961), for a video whose sound comes in several languages.
             if self.has_sound_row() {
-                // i18n: label in Download video before the list of the languages a video's sound comes in (its original and the dubbed ones)
-                ink::labelled(ui, t("Sound"), LABEL_W, false, |ui| {
+                ink::labelled(ui, "Sound", LABEL_W, false, |ui| {
                     self.sound_language_row(ui)
                 });
             }
@@ -1312,27 +1291,24 @@ impl VideoDialog {
         let name_problem = self.name_problem();
         let ready = chosen && !busy && !stale && part_problem.is_none() && name_problem.is_none();
         let why: Option<String> = if stale {
-            // i18n: why Download Now is greyed: the page address was changed after the look-up
-            Some(t("Look up the new address first").to_owned())
+            Some("Look up the new address first".to_owned())
         } else if listing {
-            // i18n: why Download Now is greyed: a playlist's videos are still being listed
-            Some(t("Wait for the list, or stop listing").to_owned())
+            Some("Wait for the list, or stop listing".to_owned())
         } else if let Some(problem) = part_problem.filter(|_| chosen && !busy) {
-            Some(t(part_problem_text(problem)).to_owned())
+            Some(part_problem_text(problem).to_owned())
         } else {
             name_problem.filter(|_| chosen && !busy)
         };
         let (now, later, cancel) = ink::footer(ui, foot, |ui| {
-            let cancel = ink::button_sized(ui, t("Cancel"), Look::Plain, 72.0, 28.0).clicked();
+            let cancel = ink::button_sized(ui, "Cancel", Look::Plain, 72.0, 28.0).clicked();
             let later = ui
                 .add_enabled_ui(ready, |ui| {
-                    // i18n: button: add it now, start downloading later
-                    ink::button_sized(ui, t("Later"), Look::Plain, 72.0, 28.0).clicked()
+                    ink::button_sized(ui, "Later", Look::Plain, 72.0, 28.0).clicked()
                 })
                 .inner;
             let now = ui
                 .add_enabled_ui(ready, |ui| {
-                    let b = ink::button_sized(ui, t("Download Now"), Look::Solid, 112.0, 28.0);
+                    let b = ink::button_sized(ui, "Download Now", Look::Solid, 112.0, 28.0);
                     match &why {
                         Some(why) => b.on_disabled_hover_text(why),
                         None => b,
@@ -1348,8 +1324,7 @@ impl VideoDialog {
                 .max_rect(foot)
                 .layout(egui::Layout::left_to_right(egui::Align::Center)),
             |ui| {
-                // i18n: button in Download video: where MDM takes yt-dlp and ffmpeg from
-                if ink::button(ui, t("Helpers..."), Look::Plain).clicked() {
+                if ink::button(ui, "Helpers...", Look::Plain).clicked() {
                     self.open_helpers();
                 }
             },
@@ -1393,13 +1368,10 @@ impl VideoDialog {
         match (ytdlp, ffmpeg) {
             (None, _) => Some((
                 Tool::YtDlp,
-                // i18n: button: download and install the yt-dlp program
-                crate::i18n::mark("Install yt-dlp"),
+                "Install yt-dlp",
                 // A phone downloads yt-dlp's Python zipapp (about 3 MB, run by the APK's Python);
                 // a computer its whole program.
-                crate::i18n::t(
-                    "Video lookups use yt-dlp (about 23 MB, checked against its signature).",
-                ),
+                "Video lookups use yt-dlp (about 23 MB, checked against its signature).",
             )),
             // #1448, #1470, #1570: YouTube said yt-dlp had no JavaScript runtime, and MDM has a
             // Node.js of its own to offer for this system (looked up again once it is installed).
@@ -1413,37 +1385,25 @@ impl VideoDialog {
                         .and_then(mdm_tools::node::installed)
                         .is_none() =>
             {
-                Some((
-                    Tool::JsRuntime,
-                    // i18n: button in Download video: download and install Node.js, the JavaScript runtime YouTube needs (Node.js is a program's name)
-                    crate::i18n::mark("Install Node.js"),
-                    js_runtime_note(),
-                ))
+                Some((Tool::JsRuntime, "Install Node.js", js_runtime_note()))
             }
             // MDM installs ffmpeg on Windows only (its own build, #2316: x64, ARM64 and 32-bit);
             // elsewhere the system's package manager has it, and the note says so instead of a
             // button. The second note is for a Windows processor MDM has no build for.
             (Some(_), None) if mdm_tools::ffmpeg::available() => Some((
                 Tool::Ffmpeg,
-                // i18n: button: download and install the ffmpeg program
-                crate::i18n::mark("Install ffmpeg"),
-                crate::i18n::t("The best qualities, MP3, Opus and FLAC need ffmpeg (about 7 MB)."),
+                "Install ffmpeg",
+                "The best qualities, MP3, Opus and FLAC need ffmpeg (about 7 MB).",
             )),
             (Some(_), None) if true => Some((
                 Tool::Ffmpeg,
                 "",
-                // i18n: in Download video, on 32-bit Windows (no button: no ffmpeg build MDM can check exists for it); Helpers... is the button below
-                crate::i18n::t(
-                    "The best qualities, MP3, Opus and FLAC need ffmpeg, which CDM has no copy of for 32-bit Windows: choose your own with Helpers...",
-                ),
+                "The best qualities, MP3, Opus and FLAC need ffmpeg, which CDM has no copy of for 32-bit Windows: choose your own with Helpers...",
             )),
             (Some(_), None) => Some((
                 Tool::Ffmpeg,
                 "",
-                // i18n: in Download video, on macOS and Linux (no button: the system installs it)
-                crate::i18n::t(
-                    "The best qualities, MP3, Opus and FLAC need ffmpeg: install it with your system's package manager (or Homebrew).",
-                ),
+                "The best qualities, MP3, Opus and FLAC need ffmpeg: install it with your system's package manager (or Homebrew).",
             )),
             _ => None,
         }
@@ -1476,48 +1436,23 @@ impl VideoDialog {
         let mut split_on = self.split_chapters && can_split;
         ink::line(ui, SMALL, |ui| {
             ui.add_space(CONTROL_X);
-            let resp = ink::checkbox(
-                ui,
-                &mut on,
-                // i18n: checkbox in Download video: the chapters a video's page lists (YouTube's, for one) go into the video file, where players show them and skip between them
-                t("Embed chapters"),
-                can,
-            );
-            let resp = winui::why_disabled(
-                resp,
-                !ffmpeg,
-                // i18n: why "Embed chapters" is greyed: ffmpeg (a helper program) is not installed
-                "This needs ffmpeg",
-            );
+            let resp = ink::checkbox(ui, &mut on, "Embed chapters", can);
+            let resp = winui::why_disabled(resp, !ffmpeg, "This needs ffmpeg");
             let resp = winui::why_disabled(
                 resp,
                 ffmpeg && converts,
-                // i18n: why "Embed chapters" is greyed in Download video: the choice is a sound converted to MP3, Opus or FLAC, which MDM saves without chapters
                 "MP3, Opus and FLAC files are saved without chapters",
             );
             winui::why_disabled(
                 resp,
                 ffmpeg && !converts && part,
-                // i18n: why "Embed chapters" (and the subtitles) are greyed in Download video: only a part of the video is downloaded, and its chapters and subtitles would be the whole video's
                 "A part is saved without the video's chapters and subtitles",
             );
-            let split = ink::checkbox(
-                ui,
-                &mut split_on,
-                // i18n: checkbox in Download video: split the video into one file per chapter (the whole video is kept too)
-                t("Split into chapters"),
-                can_split,
-            );
-            let split = winui::why_disabled(
-                split,
-                !ffmpeg,
-                // i18n: why "Split into chapters" is greyed: ffmpeg (a helper program) is not installed
-                "This needs ffmpeg",
-            );
+            let split = ink::checkbox(ui, &mut split_on, "Split into chapters", can_split);
+            let split = winui::why_disabled(split, !ffmpeg, "This needs ffmpeg");
             winui::why_disabled(
                 split,
                 ffmpeg && part,
-                // i18n: why "Embed chapters" (and the subtitles) are greyed in Download video: only a part of the video is downloaded, and its chapters and subtitles would be the whole video's
                 "A part is saved without the video's chapters and subtitles",
             );
         });
@@ -1542,31 +1477,17 @@ impl VideoDialog {
         let looked = self.video.as_ref().is_some_and(|(_, c)| !c.is_empty());
         let can = ffmpeg && self.list.is_none() && looked && length.is_some();
         let mut on = self.part_on && can;
-        // i18n: label in Download video before the choice to download only a part of the video or sound (from one time to another)
-        ink::labelled(ui, t("Part"), LABEL_W, !can, |ui| {
-            let tick = ink::checkbox(
-                ui,
-                &mut on,
-                // i18n: checkbox in Download video: download only a part of the video or sound; the From and To boxes follow it
-                t("Only a part"),
-                can,
-            );
-            let tick = winui::why_disabled(
-                tick,
-                !ffmpeg,
-                // i18n: why Part is greyed in Download video: ffmpeg (a helper program) is not installed
-                "This needs ffmpeg",
-            );
+        ink::labelled(ui, "Part", LABEL_W, !can, |ui| {
+            let tick = ink::checkbox(ui, &mut on, "Only a part", can);
+            let tick = winui::why_disabled(tick, !ffmpeg, "This needs ffmpeg");
             let tick = winui::why_disabled(
                 tick,
                 ffmpeg && self.list.is_some(),
-                // i18n: why Part is greyed in Download video: the page is a playlist, whose videos are downloaded whole
                 "A playlist's videos are downloaded whole",
             );
             winui::why_disabled(
                 tick,
                 ffmpeg && self.list.is_none() && looked && length.is_none(),
-                // i18n: why Part is greyed in Download video: the site doesn't say how long the video is (a live stream, for one)
                 "The site doesn't say how long this video is",
             );
             if can && on != self.part_on {
@@ -1585,10 +1506,8 @@ impl VideoDialog {
             };
             let whole = problem == Some(Problem::Whole);
             let shade = if active { ink::mute() } else { ink::dim() };
-            // i18n: in Download video after "Only a part": names the box where the part's start time is typed (1:30, 1:02:03)
-            let from = t("from");
-            // i18n: in Download video after the part's start time: names the box where its end time is typed
-            let to = t("to");
+            let from = "from";
+            let to = "to";
             let word = |s: &str| egui::RichText::new(s).font(ink::sans(12.5)).color(shade);
             ui.label(word(from));
             time_box(
@@ -1616,37 +1535,20 @@ impl VideoDialog {
                 && let Some(bytes) = part.estimate(c.size, duration)
             {
                 let size = crate::dialogs::dialog_size(bytes);
-                ink::text_line(
-                    ui,
-                    &crate::i18n::fmt(
-                        // i18n: in Download video beside the part's From and To: the part's size, estimated from the whole video's; {size} is "12.3 MB"
-                        t("about {size}"),
-                        &[("size", &size)],
-                    ),
-                    ink::sans(12.0),
-                    ink::mute(),
-                );
+                ink::text_line(ui, &format!("about {size}"), ink::sans(12.0), ink::mute());
             }
         });
         let active = can && self.part_on;
         // Quick or exact, under the box's caption.
         ink::line(ui, SMALL, |ui| {
             ui.add_space(CONTROL_X);
-            // i18n: choice in Download video's Part: cut where the video has a keyframe, the streams copied as they are (fast; it may start a little before From)
-            let quick = ink::radio(ui, !self.part_exact, t("Quick cut, at keyframes"), active);
-            let quick = quick.on_hover_text(t(
-                // i18n: tooltip of "Quick cut, at keyframes" in Download video: what it does
-                "Fast: the streams are copied as they are, so the part may start a little before From",
-            ));
+            let quick = ink::radio(ui, !self.part_exact, "Quick cut, at keyframes", active);
+            let quick = quick.on_hover_text("Fast: the streams are copied as they are, so the part may start a little before From");
             if quick.clicked() && active {
                 self.part_exact = false;
             }
-            // i18n: choice in Download video's Part: the part is encoded again so it starts and ends exactly at From and To (slower)
-            let exact = ink::radio(ui, self.part_exact, t("Exact cut, encoded again"), active);
-            let exact = exact.on_hover_text(t(
-                // i18n: tooltip of "Exact cut, encoded again" in Download video: what it does
-                "Starts and ends exactly at From and To: ffmpeg encodes the part again, which takes longer",
-            ));
+            let exact = ink::radio(ui, self.part_exact, "Exact cut, encoded again", active);
+            let exact = exact.on_hover_text("Starts and ends exactly at From and To: ffmpeg encodes the part again, which takes longer");
             if exact.clicked() && active {
                 self.part_exact = true;
             }
@@ -1700,26 +1602,18 @@ impl VideoDialog {
             let resp = ink::checkbox(
                 ui,
                 &mut on,
-                // i18n: checkbox in Download video: the picture the site shows for the video (its thumbnail) goes into an audio-only download (MP3, M4A, Opus, FLAC) as its cover, which music players show
-                t("Put the video's thumbnail in the audio file as its cover"),
+                "Put the video's thumbnail in the audio file as its cover",
                 can,
             );
-            let resp = winui::why_disabled(
-                resp,
-                !ffmpeg,
-                // i18n: why the thumbnail-as-cover checkbox is greyed: ffmpeg (a helper program) is not installed
-                "This needs ffmpeg",
-            );
+            let resp = winui::why_disabled(resp, !ffmpeg, "This needs ffmpeg");
             let resp = winui::why_disabled(
                 resp,
                 ffmpeg && !sound,
-                // i18n: why the thumbnail-as-cover checkbox is greyed in Download video: the choice is a video, which is saved as it is
                 "Only an audio file gets a cover: a video is saved as it is",
             );
             winui::why_disabled(
                 resp,
                 ffmpeg && sound && !holds,
-                // i18n: why the thumbnail-as-cover checkbox is greyed in Download video: the choice is the site's sound in a WebM file, which can't hold a picture
                 "A WebM file can't hold a cover: choose M4A, MP3, Opus or FLAC",
             );
         });
@@ -1761,31 +1655,18 @@ impl VideoDialog {
             .as_ref()
             .is_some_and(mdm_tools::resolve::holds_subtitles);
         let mut embed = self.embed;
-        // i18n: label before the list of a video's subtitle languages
-        ink::labelled(ui, t("Subtitles"), LABEL_W, !on, |ui| {
+        ink::labelled(ui, "Subtitles", LABEL_W, !on, |ui| {
             ui.add_enabled_ui(on, |ui| {
                 ink::select(ui, "video-subs", &mut pick, &items, 200.0);
             });
             let chosen = on && pick > 0;
             let can = chosen && ffmpeg && holds;
             let mut shown = embed && can;
-            let resp = ink::checkbox(
-                ui,
-                &mut shown,
-                // i18n: checkbox in Download video: subtitles go inside the video file instead of a separate .srt file beside it
-                t("Put them into the video"),
-                can,
-            );
-            let resp = winui::why_disabled(
-                resp,
-                chosen && !ffmpeg,
-                // i18n: why "Put them into the video" is greyed: ffmpeg (a helper program) is not installed
-                "This needs ffmpeg",
-            );
+            let resp = ink::checkbox(ui, &mut shown, "Put them into the video", can);
+            let resp = winui::why_disabled(resp, chosen && !ffmpeg, "This needs ffmpeg");
             winui::why_disabled(
                 resp,
                 chosen && ffmpeg && !holds,
-                // i18n: why "Put them into the video" is greyed: the chosen file type can't hold subtitles
                 "Only MP4 and MKV videos can hold subtitles",
             );
             if can {
@@ -1853,16 +1734,10 @@ fn time_box(
 fn part_problem_text(problem: mdm_tools::part::Problem) -> &'static str {
     use mdm_tools::part::Problem;
     match problem {
-        // i18n: why Download Now is greyed in Download video: a Part box holds something that isn't a time
-        Problem::NotATime => crate::i18n::mark("Type the times as 1:30 or 1:02:03"),
-        // i18n: why Download Now is greyed in Download video: Part's To time isn't after its From time
-        Problem::Backwards => crate::i18n::mark("To must come after From"),
-        // i18n: why Download Now is greyed in Download video: Part's To time is past the video's end
-        Problem::PastEnd(_) => crate::i18n::mark("To is past the end of the video"),
-        Problem::Whole => {
-            // i18n: why Download Now is greyed in Download video: Part's times are the whole video's (untick Only a part to download it whole)
-            crate::i18n::mark("That's the whole video: change From or To, or untick Only a part")
-        }
+        Problem::NotATime => "Type the times as 1:30 or 1:02:03",
+        Problem::Backwards => "To must come after From",
+        Problem::PastEnd(_) => "To is past the end of the video",
+        Problem::Whole => "That's the whole video: change From or To, or untick Only a part",
     }
 }
 
@@ -1875,23 +1750,16 @@ fn all_offered(subs: &[SubChoice]) -> bool {
 /// None, All the uploader's, then each language, the automatic ones marked.
 fn sub_items(subs: &[SubChoice], looked_up: bool) -> Vec<String> {
     let mut out = vec![if looked_up && subs.is_empty() {
-        // i18n: in the Subtitles list of Download video: the video has no subtitles
-        crate::i18n::mark("None on this page").to_owned()
+        "None on this page".to_owned()
     } else {
-        // i18n: in the Subtitles list of Download video: download no subtitles
-        crate::i18n::mark("None").to_owned()
+        "None".to_owned()
     }];
     if all_offered(subs) {
-        // i18n: in the Subtitles list of Download video: every language the video's uploader gave
-        out.push(crate::i18n::mark("All the uploader's").to_owned());
+        out.push("All the uploader's".to_owned());
     }
     for s in subs {
         out.push(if s.automatic {
-            crate::i18n::fmt(
-                // i18n: in the Subtitles list of Download video: {language} = a language's name; the site made these subtitles automatically (speech recognition)
-                crate::i18n::t("{language}, automatic"),
-                &[("language", &s.name)],
-            )
+            format!("{language}, automatic", language = s.name)
         } else {
             s.name.clone()
         });
@@ -1982,10 +1850,7 @@ pub(crate) const JS_RUNTIME_HELP: &str = "https://nodejs.org/en/download";
 /// #852: what a YouTube look-up yt-dlp made without a JavaScript runtime says: in the Download
 /// video window, and in the browser's quality menu.
 pub(crate) fn js_runtime_note() -> &'static str {
-    // i18n: in Download video and the browser's video menu: yt-dlp had no JavaScript runtime, so YouTube listed only some qualities (often only the sound); Node.js and Deno are program names
-    crate::i18n::t(
-        "YouTube needs a JavaScript runtime to list its video qualities: install Node.js or Deno, then look it up again",
-    )
+    "YouTube needs a JavaScript runtime to list its video qualities: install Node.js or Deno, then look it up again"
 }
 
 /// The title of the page the browser played video `v` on (`mdm_ipc::Command::video_title`,
@@ -2156,10 +2021,7 @@ pub(crate) fn private_auth_error(e: &str) -> Option<String> {
     .iter()
     .any(|s| lower.contains(s))
     .then(|| {
-        let hint = crate::i18n::t(
-            // i18n: a private-window video's authentication failure: only cookies supplied by that private window may be used, even after restarting MDM
-            "Private-window downloads do not use Cookies for video sites from Options. Open the page in a private window, sign in there, and use its Download video button again.",
-        );
+        let hint = "Private-window downloads do not use Cookies for video sites from Options. Open the page in a private window, sign in there, and use its Download video button again.";
         format!("{e}\n\n{hint}")
     })
 }
@@ -2293,22 +2155,19 @@ pub(crate) fn lookup_error(
 ) -> String {
     let lower = e.to_ascii_lowercase();
     let browser = store.map_or("?", |b| browser_label(&b.browser));
-    let named = |text: &str| crate::i18n::fmt(crate::i18n::t(text), &[("browser", browser)]);
+    let named = |text: &str| text.replace("{browser}", browser);
     // The browser's cookies yt-dlp couldn't read come first: the site's "sign in" that follows
     // is only their result.
     if store.is_some() && mdm_tools::proc::cookie_trouble(&lower) {
         return if lower.contains("could not copy chrome cookie database") {
-            // i18n: the Download video window: yt-dlp couldn't read the cookies of the browser chosen in Options (Chrome, Edge...), which holds them while it runs; {browser} = its name
             named(
                 "yt-dlp can't read {browser}'s cookies while {browser} is open. Close {browser} and look the page up again, or choose Firefox in Options → Sites.",
             )
         } else if lower.contains("could not find") {
-            // i18n: the Download video window: the browser chosen in Options has no cookies on this computer (not installed, or another profile); {browser} = its name
             named(
                 "yt-dlp found no cookies of {browser} on this computer. Check the browser and its profile in Options → Sites.",
             )
         } else if true && (lower.contains("decrypt") || lower.contains("unknown cookie version")) {
-            // i18n: the Download video window: Chrome 127 and later (and Edge, Brave) on Windows encrypt their cookies so only they can read them; {browser} = its name
             named(
                 "{browser} keeps its cookies locked to itself on Windows, so yt-dlp can't read them. Choose Firefox in Options → Sites, or use the Download video button over the video in {browser}.",
             )
@@ -2316,66 +2175,54 @@ pub(crate) fn lookup_error(
             .iter()
             .any(|k| lower.contains(k))
         {
-            // i18n: the Download video window (Linux, macOS): the key to the browser's cookies is in the system's keyring (GNOME Keyring, KWallet, the macOS keychain), which didn't give it; {browser} = its name
             named(
                 "yt-dlp couldn't get the key to {browser}'s cookies from the system's keyring. Unlock the keyring and look the page up again.",
             )
         } else {
-            crate::i18n::fmt(
-                // i18n: the Download video window: yt-dlp couldn't read the cookies of the browser chosen in Options; {browser} = its name, {error} = yt-dlp's words
-                crate::i18n::t("yt-dlp couldn't read {browser}'s cookies: {error}"),
-                &[("browser", browser), ("error", e)],
+            format!(
+                "yt-dlp couldn't read {browser}'s cookies: {error}",
+                error = e
             )
         };
     }
     // A site's bot check turned yt-dlp away (#317).
     let plain = if lower.contains("anti-bot") {
         if store.is_some() {
-            // i18n: the Download video window: the site's bot check (Cloudflare) turned yt-dlp away though it had the cookies of the browser chosen in Options; {browser} = its name
             return named(
                 "The site's bot check (Cloudflare) refused yt-dlp, even with {browser}'s cookies. Use the Download video button over the video in {browser}, or try the page again later.",
             );
         }
         if sent {
-            // i18n: the Download video window: the site's bot check (Cloudflare) turned yt-dlp away though the browser's extension passed the page's cookies
             "The site's bot check (Cloudflare) refused yt-dlp, even with your browser's cookies for this page. Try again later, or from another browser."
         } else {
-            // i18n: the Download video window: the site's bot check (Cloudflare) turned yt-dlp away and no browser cookies were used
             "The site's bot check (Cloudflare) refused yt-dlp. If the page opens in your browser, choose that browser in Options → Sites → Cookies for video sites and look the page up again, or use the Download video button over the video."
         }
     } else if mdm_tools::proc::untrusted_certificate(e) {
-        // i18n: the Download video window: the site's certificate is trusted neither by yt-dlp nor by the computer (asked again with the computer's certificates, #955); usually an antivirus or a proxy that reads secure (HTTPS) connections signs sites with a certificate of its own
         "The site's certificate isn't trusted, by yt-dlp nor by this computer: an antivirus's web filter or a proxy that reads HTTPS may be in the way. Turn its HTTPS scanning off, or add its certificate to the computer's, then look the page up again."
     } else if lower.contains("drm") {
-        // i18n: the Download video window: the page's video is copy-protected
         "This video is protected (DRM): no tool can save it."
     } else if lower.contains("unsupported url")
     // A phone: the page sent yt-dlp to the site's sign-in page (its address says so), which
     // has no video: it is the sign-in that is missing (MDM's browser signs in, videophone.rs).
     {
-        // i18n: the Download video window: yt-dlp found no video on the page
         "No video found on this page. Play the video, then use the Download video button over it."
     } else if mdm_tools::proc::cut_short(e) {
-        // i18n: the Download video window: the site's page came cut short or the connection dropped while yt-dlp read it (asked twice already)
         "The site stopped sending the page partway through. Check the connection and look the page up again in a moment."
     } else if asks_sign_in(&lower) {
         if store.is_some() {
-            // i18n: the Download video window: the site asked for a sign-in although yt-dlp had the cookies of the browser chosen in Options; {browser} = its name
             return named(
                 "The site wants you signed in, even with {browser}'s cookies. Sign in to it in {browser}, then look the page up again.",
             );
         }
         if sent {
-            // i18n: the Download video window: the site asked for a sign-in although the browser's extension passed the page's cookies
             "The site wants you signed in, even with your browser's cookies for this page. Sign in to it in your browser, then try again."
         } else {
-            // i18n: the Download video window: the video needs the user to be signed in
             "This video needs you to be signed in. Use the Download video button over it in your browser, which passes your sign-in on, or choose your browser in Options → Sites → Cookies for video sites."
         }
     } else {
         return plain_tool_error(e);
     };
-    crate::i18n::t(plain).to_owned()
+    plain.to_owned()
 }
 
 /// A look-up's error that asks for the viewer to be signed in (yt-dlp's words, any case).
@@ -2417,22 +2264,14 @@ pub(crate) fn plain_tool_error(e: &str) -> String {
 /// streams it downloads, or an estimate marked as one ("~532 MB", "about 532 MB"; #801).
 pub(crate) fn choice_size(c: &Choice) -> (String, String) {
     let Some(bytes) = c.size else {
-        // i18n: the video's file size is not known
-        let unknown = crate::i18n::t("size unknown").to_owned();
+        let unknown = "size unknown".to_owned();
         return (unknown.clone(), unknown);
     };
     let size = crate::dialogs::dialog_size(bytes);
     if !c.approx {
         return (size.clone(), size);
     }
-    (
-        crate::i18n::ltr(&format!("~{size}")),
-        crate::i18n::fmt(
-            // i18n: a file size that is only an estimate, as a screen reader says it in the Download video window's list of qualities; {size} is "532 MB"
-            crate::i18n::t("about {size}"),
-            &[("size", &size)],
-        ),
-    )
+    (format!("~{size}"), format!("about {size}"))
 }
 
 /// A sound language's name (#1961): in its own words, then in English when they differ and the
@@ -2457,11 +2296,11 @@ pub(crate) fn sound_language_name(code: &str, original: bool) -> String {
     // A region the table names when the code has it (`pt-br`), else the language alone, its
     // region left out (the table's `es` is Spain's; a site's `es` may be Latin America's).
     let alone = |s: &str| s.split(" (").next().unwrap_or(s).trim().to_owned();
-    let named = crate::i18n::info(&lang)
+    let named = crate::languages::info(&lang)
         .filter(|_| lang.contains('-'))
         .map(|i| (i.native.to_owned(), alone(i.english)))
         .or_else(|| {
-            crate::i18n::info_of_language(&base).map(|i| (alone(i.native), alone(i.english)))
+            crate::languages::info_of_language(&base).map(|i| (alone(i.native), alone(i.english)))
         });
     let name = match named {
         Some((native, english)) if english != alone(&native) && base != "en" => {
@@ -2471,20 +2310,12 @@ pub(crate) fn sound_language_name(code: &str, original: bool) -> String {
         None => code.trim().to_owned(),
     };
     let name = if described {
-        crate::i18n::fmt(
-            // i18n: in Download video's Sound list: a language's sound track that describes the picture for people who can't see it; {language} is the language's name
-            crate::i18n::t("{language}, audio description"),
-            &[("language", &name)],
-        )
+        format!("{language}, audio description", language = name)
     } else {
         name
     };
     if original {
-        crate::i18n::fmt(
-            // i18n: in Download video's Sound list and the browser's video menu: the video's own sound, the language it was made in (the others are dubbed); {language} is the language's name
-            crate::i18n::t("{language}, original"),
-            &[("language", &name)],
-        )
+        format!("{language}, original", language = name)
     } else {
         name
     }
@@ -2495,26 +2326,14 @@ pub(crate) fn sound_language_name(code: &str, original: bool) -> String {
 pub(crate) fn choice_label(label: &str) -> String {
     if let Some(rest) = label.strip_prefix(mdm_tools::resolve::COMPATIBLE) {
         let height = rest.trim_start_matches([' ', '·']).trim();
-        return crate::i18n::fmt(
-            // i18n: a choice in the Download video window: the best H.264 video with AAC sound, an MP4 that every video editor, TV and phone plays; keep "(H.264 + AAC)" as it is; {height} is the resolution (1080p)
-            crate::i18n::t("Most compatible (H.264 + AAC) · {height}"),
-            &[("height", &crate::i18n::ltr(height))],
-        );
+        return format!("Most compatible (H.264 + AAC) · {height}");
     }
     if let Some(kind) = label.strip_prefix(mdm_tools::resolve::AUDIO_ORIGINAL) {
-        return crate::i18n::fmt(
-            // i18n: a choice in the Download video window: only the sound, the site's own file as it is (not converted); {type} is WEBM, M4A…
-            crate::i18n::t("Audio only, original {type}"),
-            &[("type", &crate::i18n::ltr(kind.trim()))],
-        );
+        return format!("Audio only, original {type}", type = kind.trim());
     }
     match label.strip_prefix(mdm_tools::resolve::AUDIO_ONLY) {
-        Some(kind) => crate::i18n::fmt(
-            // i18n: a choice in the Download video window: only the sound; {type} is MP3, M4A…
-            crate::i18n::t("Audio only {type}"),
-            &[("type", &crate::i18n::ltr(kind.trim()))],
-        ),
-        None => crate::i18n::ltr(label),
+        Some(kind) => format!("Audio only {type}", type = kind.trim()),
+        None => label.to_owned(),
     }
 }
 

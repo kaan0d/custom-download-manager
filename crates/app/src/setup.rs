@@ -29,10 +29,8 @@ impl Step {
     /// The step's name over its page (translated where shown).
     fn name(self) -> &'static str {
         match self {
-            // i18n: a step of the first start's setup window: yt-dlp, ffmpeg and Node.js, the programs that download videos
-            Step::Helpers => crate::i18n::mark("Video helpers"),
-            // i18n: a step of the first start's setup window: the extension that hands the browser's downloads to MDM
-            Step::Extension => crate::i18n::mark("Browser extension"),
+            Step::Helpers => "Video helpers",
+            Step::Extension => "Browser extension",
         }
     }
 
@@ -170,7 +168,6 @@ impl Setup {
         let out = crate::dialogs::window_of_main(
             ctx,
             "setup",
-            // i18n: title of the first start's setup window (the video helpers, the browser extension)
             "Welcome to Custom Download Manager",
             [W, h],
             false,
@@ -191,7 +188,6 @@ impl Setup {
         h: f32,
         rt: &tokio::runtime::Handle,
     ) -> Outcome<()> {
-        use crate::i18n::t;
         ink::style(ui);
         let step = self.flow.step();
         let (headline, subline) = match step {
@@ -201,20 +197,12 @@ impl Setup {
             },
             Step::Extension => (crate::extension::headline(), crate::extension::subline()),
         };
-        let names: Vec<&str> = self
-            .flow
-            .steps()
-            .iter()
-            .map(|s| crate::i18n::t(s.name()))
-            .collect();
-        let step_of = crate::i18n::fmt(
-            // i18n: what a screen reader says of the first start's setup window's steps; {n} = this step's number, {total} = how many, {name} = its name (Video helpers, Browser extension)
-            t("Step {n} of {total}: {name}"),
-            &[
-                ("n", &crate::i18n::integer(self.flow.at() as u64 + 1)),
-                ("total", &crate::i18n::integer(names.len() as u64)),
-                ("name", names[self.flow.at()]),
-            ],
+        let names: Vec<&str> = self.flow.steps().iter().map(|s| s.name()).collect();
+        let step_of = format!(
+            "Step {n} of {total}: {name}",
+            n = (self.flow.at() as u64 + 1),
+            total = (names.len() as u64),
+            name = names[self.flow.at()]
         );
         let room = egui::Rect::from_min_size(
             o + vec2(DIALOG_PAD, 14.0),
@@ -260,19 +248,13 @@ impl Setup {
                     egui::UiBuilder::new()
                         .max_rect(foot)
                         .layout(egui::Layout::left_to_right(egui::Align::Center)),
-                    |ui| ink::button_sized(ui, t("Close"), Look::Plain, 72.0, 28.0).clicked(),
+                    |ui| ink::button_sized(ui, "Close", Look::Plain, 72.0, 28.0).clicked(),
                 )
                 .inner;
         let (back, forward_b) = ink::footer(ui, foot, |ui| {
             let forward_b = ink::button_sized(
                 ui,
-                if last {
-                    // i18n: button of the first start's setup window, on its last step: the setup is done
-                    t("Finish")
-                } else {
-                    // i18n: button of the first start's setup window: the next step
-                    t("Next")
-                },
+                if last { "Finish" } else { "Next" },
                 Look::Solid,
                 72.0,
                 28.0,
@@ -280,8 +262,7 @@ impl Setup {
             ui.add_space(2.0);
             let back = ui
                 .add_enabled_ui(can_back, |ui| {
-                    // i18n: button of the first start's setup window: the step before
-                    ink::button_sized(ui, t("Back"), Look::Plain, 72.0, 28.0).clicked()
+                    ink::button_sized(ui, "Back", Look::Plain, 72.0, 28.0).clicked()
                 })
                 .inner;
             (back, forward_b)
