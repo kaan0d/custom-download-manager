@@ -910,8 +910,8 @@ pub fn row_list(
     p.rect(
         rc,
         egui::CornerRadius::same(6),
-        crate::ink::PANEL,
-        Stroke::new(1.0, crate::ink::LINE),
+        crate::ink::panel(),
+        Stroke::new(1.0, crate::ink::edge()),
         egui::StrokeKind::Inside,
     );
     let inner = rc.shrink(1.0);
@@ -1040,7 +1040,7 @@ pub fn row_list(
         } else if selected && focused {
             Some(crate::ink::amber_bg())
         } else if selected || r.hovered() {
-            Some(crate::ink::RAISE)
+            Some(crate::ink::raise())
         } else {
             None
         };
@@ -1051,7 +1051,7 @@ pub fn row_list(
             clip.rect_filled(
                 Rect::from_min_size(row.min + vec2(0.0, 3.0), vec2(2.0, row.height() - 6.0)),
                 egui::CornerRadius::same(1),
-                crate::ink::AMBER,
+                crate::ink::amber(),
             );
         }
         // A screen reader moving the focus to a row (#1190) selects it, as a click does, and
@@ -1081,7 +1081,7 @@ pub fn row_list(
             ev.context = Some((i, at));
         }
         let mut look = RowLook {
-            ink: crate::ink::INK,
+            ink: crate::ink::ink(),
             name: String::new(),
         };
         // What the painter puts in the row (a tree's check box) belongs to the row: the row's
@@ -1116,7 +1116,7 @@ pub fn row_list(
         p.rect_stroke(
             area,
             egui::CornerRadius::same(5),
-            Stroke::new(1.0, crate::ink::AMBER),
+            Stroke::new(1.0, crate::ink::amber()),
             egui::StrokeKind::Inside,
         );
     }
@@ -3334,7 +3334,7 @@ pub fn tabs(ui: &mut Ui, labels: &[&str], selected: usize) -> Option<usize> {
     p.hline(
         rc.x_range(),
         rc.bottom() - 0.5,
-        Stroke::new(1.0, crate::ink::LINE),
+        Stroke::new(1.0, crate::ink::edge()),
     );
     let mut x = rc.left();
     let mut clicked = None;
@@ -3360,9 +3360,9 @@ pub fn tabs(ui: &mut Ui, labels: &[&str], selected: usize) -> Option<usize> {
                 crate::ink::sans(12.5)
             },
             if sel {
-                crate::ink::INK
+                crate::ink::ink()
             } else {
-                crate::ink::MUTE
+                crate::ink::mute()
             },
         );
         let hit = Rect::from_min_size(pos2(x, rc.top()), vec2(g.size().x + 24.0, rc.height()));
@@ -3403,9 +3403,9 @@ pub fn tabs(ui: &mut Ui, labels: &[&str], selected: usize) -> Option<usize> {
             }
         }
         let color = if sel || resp.hovered() {
-            crate::ink::INK
+            crate::ink::ink()
         } else {
-            crate::ink::MUTE
+            crate::ink::mute()
         };
         p.galley(
             pos2(hit.left() + 12.0, hit.center().y - g.size().y / 2.0),
@@ -3416,14 +3416,14 @@ pub fn tabs(ui: &mut Ui, labels: &[&str], selected: usize) -> Option<usize> {
             p.hline(
                 hit.shrink2(vec2(8.0, 0.0)).x_range(),
                 rc.bottom() - 1.0,
-                Stroke::new(2.0, crate::ink::AMBER),
+                Stroke::new(2.0, crate::ink::amber()),
             );
         }
         if resp.has_focus() {
             p.rect_stroke(
                 hit.shrink(2.0),
                 egui::CornerRadius::same(4),
-                Stroke::new(1.0, crate::ink::AMBER),
+                Stroke::new(1.0, crate::ink::amber()),
                 egui::StrokeKind::Inside,
             );
         }

@@ -341,7 +341,7 @@ impl PlaylistView {
         if self.listing.is_some() {
             ink::busy(ui, &status);
         } else {
-            ink::text_line(ui, &status, ink::sans(13.0), ink::INK);
+            ink::text_line(ui, &status, ink::sans(13.0), ink::ink());
         }
     }
 
@@ -468,8 +468,8 @@ impl PlaylistView {
                 {
                     toggle = Some(i);
                 }
-                let color = if e.unavailable { ink::DIM } else { look.ink };
-                let g = clip.layout_no_wrap(len, ink::num(12.0), ink::MUTE);
+                let color = if e.unavailable { ink::dim() } else { look.ink };
+                let g = clip.layout_no_wrap(len, ink::num(12.0), ink::mute());
                 let kind = crate::fileicons::Kind::File(&file);
                 crate::fileicons::paint_at(ui, clip, kind, pos2(row.left() + 30.0, y - 8.0), 16.0);
                 let x = row.left() + 30.0 + crate::fileicons::INDENT;
@@ -486,7 +486,7 @@ impl PlaylistView {
                 clip.galley(
                     pos2(row.right() - 8.0 - g.size().x, y - g.size().y / 2.0),
                     g,
-                    ink::MUTE,
+                    ink::mute(),
                 );
             },
         );
@@ -536,7 +536,7 @@ impl PlaylistView {
             let show_third = self.listing.is_some() || self.more;
             let third_clicked = show_third && ink::button(ui, t(third), Look::Plain).clicked();
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ink::text_line(ui, &chosen, ink::sans(12.0), ink::MUTE);
+                ink::text_line(ui, &chosen, ink::sans(12.0), ink::mute());
             });
             (all, none, third_clicked)
         });

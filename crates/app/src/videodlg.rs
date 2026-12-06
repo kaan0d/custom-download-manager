@@ -714,7 +714,7 @@ impl VideoDialog {
             "Download video from a page",
             [WIDTH, self.height()],
             false,
-            ink::BG,
+            ink::bg(),
             |ui, o| self.body(ui, o, rt),
         );
         // Helpers... open: on Close, the helpers are read again (another program, or MDM's own).
@@ -972,7 +972,7 @@ impl VideoDialog {
         ink::style(ui);
         let size = vec2(WIDTH, self.height());
         ui.painter()
-            .rect_filled(Rect::from_min_size(o, size), 0.0, ink::BG);
+            .rect_filled(Rect::from_min_size(o, size), 0.0, ink::bg());
         let (dir, ytdlp, ffmpeg) = self.tools.get_or_insert_with(tools).clone();
         let inner = Rect::from_min_size(
             o + vec2(PAD, TOP),
@@ -1101,15 +1101,15 @@ impl VideoDialog {
                                 }
                             },
                             |ui, _| {
-                                ink::text_line(ui, js_runtime_note(), ink::sans(12.5), ink::ERR);
+                                ink::text_line(ui, js_runtime_note(), ink::sans(12.5), ink::err());
                             },
                         );
                     } else if let Some(msg) = merge_note {
-                        ink::text_line(ui, msg, ink::sans(12.5), ink::MUTE);
+                        ink::text_line(ui, msg, ink::sans(12.5), ink::mute());
                     } else if let Some((v, _)) = &self.video {
-                        ink::text_line(ui, &v.title, ink::sans(13.0), ink::INK);
+                        ink::text_line(ui, &v.title, ink::sans(13.0), ink::ink());
                     } else if let Some((_, _, msg)) = offer {
-                        ink::text_line(ui, msg, ink::sans(12.5), ink::MUTE);
+                        ink::text_line(ui, msg, ink::sans(12.5), ink::mute());
                     }
                 },
             )
@@ -1130,10 +1130,10 @@ impl VideoDialog {
     fn note(&self, ui: &mut Ui) {
         ink::line(ui, NOTE_H, |ui| {
             if let Some((text, bad)) = self.list.as_ref().and_then(|l| l.note()) {
-                let color = if bad { ink::ERR } else { ink::MUTE };
+                let color = if bad { ink::err() } else { ink::mute() };
                 ink::text_line(ui, &text, ink::sans(11.5), color);
             } else if let Some(e) = self.error.as_ref().filter(|_| !self.error_in_list()) {
-                ink::text_line(ui, e, ink::sans(11.5), ink::ERR);
+                ink::text_line(ui, e, ink::sans(11.5), ink::err());
             } else if !self.runtime_note()
                 && self
                     .video
@@ -1146,7 +1146,7 @@ impl VideoDialog {
                 let note = t(
                     "FLAC keeps the sound exactly, but it can't add quality the site's sound doesn't have: the file is only bigger.",
                 );
-                ink::text_line(ui, note, ink::sans(11.5), ink::MUTE);
+                ink::text_line(ui, note, ink::sans(11.5), ink::mute());
             }
         });
     }
@@ -1189,7 +1189,7 @@ impl VideoDialog {
                 // Read as the format and its size (#95: the choices were blank to a screen reader
                 // and alike to UI Automation), as drawn.
                 look.name = format!("{label}, {said}");
-                let g = clip.layout_no_wrap(size, ink::num(12.0), ink::MUTE);
+                let g = clip.layout_no_wrap(size, ink::num(12.0), ink::mute());
                 let x = row.left() + 8.0 + crate::fileicons::INDENT;
                 ink::row_text(
                     ui,
@@ -1204,7 +1204,7 @@ impl VideoDialog {
                 clip.galley(
                     pos2(row.right() - 8.0 - g.size().x, y - g.size().y / 2.0),
                     g,
-                    ink::MUTE,
+                    ink::mute(),
                 );
             },
         );
@@ -1227,8 +1227,8 @@ impl VideoDialog {
             && let Some(e) = &self.error
         {
             let p = ui.painter().with_clip_rect(rc);
-            let g = p.layout(e.clone(), ink::sans(12.5), ink::ERR, rc.width() - 24.0);
-            p.galley(rc.min + vec2(12.0, 12.0), g, ink::ERR);
+            let g = p.layout(e.clone(), ink::sans(12.5), ink::err(), rc.width() - 24.0);
+            p.galley(rc.min + vec2(12.0, 12.0), g, ink::err());
         }
     }
 
@@ -1584,7 +1584,7 @@ impl VideoDialog {
                 _ => true,
             };
             let whole = problem == Some(Problem::Whole);
-            let shade = if active { ink::MUTE } else { ink::DIM };
+            let shade = if active { ink::mute() } else { ink::dim() };
             // i18n: in Download video after "Only a part": names the box where the part's start time is typed (1:30, 1:02:03)
             let from = t("from");
             // i18n: in Download video after the part's start time: names the box where its end time is typed
@@ -1624,7 +1624,7 @@ impl VideoDialog {
                         &[("size", &size)],
                     ),
                     ink::sans(12.0),
-                    ink::MUTE,
+                    ink::mute(),
                 );
             }
         });

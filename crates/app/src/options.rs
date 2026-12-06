@@ -36,7 +36,7 @@ pub const NOTIFY_MODES: [(&str, &str); 5] = [
 /// The sections, in the side bar's order.
 const SECTIONS: [&str; 2] = [mark("General"), mark("Notifications")];
 
-const SIZE: [f32; 2] = [660.0, 480.0];
+const SIZE: [f32; 2] = [660.0, 590.0];
 const NAV_W: f32 = 160.0;
 
 pub struct OptionsDialog {
@@ -107,15 +107,15 @@ impl OptionsDialog {
         // i18n: window title: the Options window
         let title = t("Options");
         let modal = self.tester.is_some();
-        let outcome = window(ctx, "options", title, SIZE, false, ink::BG, |ui, o| {
+        let outcome = window(ctx, "options", title, SIZE, false, ink::bg(), |ui, o| {
             ink::style(ui);
             let all = Rect::from_min_size(o, SIZE.into());
             let nav = Rect::from_min_size(o, vec2(NAV_W, SIZE[1]));
-            ui.painter().rect_filled(nav, 0.0, ink::PANEL);
+            ui.painter().rect_filled(nav, 0.0, ink::panel());
             ui.painter().vline(
                 nav.right(),
                 nav.y_range(),
-                egui::Stroke::new(1.0, ink::LINE),
+                egui::Stroke::new(1.0, ink::edge()),
             );
             ui.scope_builder(
                 egui::UiBuilder::new().max_rect(nav.shrink2(vec2(8.0, 14.0))),
@@ -141,7 +141,7 @@ impl OptionsDialog {
                 ui.label(
                     egui::RichText::new(t(SECTIONS[self.section]))
                         .font(ink::semi(16.0))
-                        .color(ink::INK),
+                        .color(ink::ink()),
                 );
                 ui.add_space(2.0);
                 egui::ScrollArea::vertical()
@@ -377,7 +377,7 @@ impl OptionsDialog {
                 "A small panel in a corner of the screen, never a window in the middle. Each download has its own card with a close button.",
             ))
             .font(ink::sans(13.0))
-            .color(ink::MUTE),
+            .color(ink::mute()),
         );
         ui.add_space(12.0);
         // i18n: Options → Notifications: the heading over the five choices of when the corner panel shows
@@ -401,7 +401,7 @@ impl OptionsDialog {
             let secs = &mut self.secs;
             ink::setting(ui, label, None, |ui| {
                 // i18n: Options → Notifications: after the seconds box: the unit, seconds
-                ui.label(egui::RichText::new(t("s")).color(ink::MUTE));
+                ui.label(egui::RichText::new(t("s")).color(ink::mute()));
                 ink::field(ui, secs, 64.0, true, label);
                 for n in [30, 10, 5] {
                     let on = secs.trim() == n.to_string();
@@ -442,71 +442,79 @@ impl OptionsDialog {
         let size = [520.0, h];
         // i18n: window title: General → Test browser integration's window
         let title = t("Test browser integration");
-        let out = window(ctx, "options-test", title, size, false, ink::BG, |ui, o| {
-            ink::style(ui);
-            let rect = Rect::from_min_size(o, size.into()).shrink(24.0);
-            ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
-                let mut how_h = 0.0;
-                if checking {
-                    ui.label(egui::RichText::new(t("Checking...")).color(ink::MUTE));
-                }
-                for c in &checks {
-                    ui.horizontal(|ui| {
-                        let (mark, color) = if c.ok {
-                            ("✓", ink::AMBER)
-                        } else {
-                            ("✕", ink::ERR)
-                        };
-                        ui.label(egui::RichText::new(mark).font(ink::mono(14.0)).color(color));
-                        ui.label(egui::RichText::new(&c.text).color(ink::INK));
-                    });
-                    if let Some(d) = &c.detail {
-                        ui.label(
-                            egui::RichText::new(crate::i18n::ltr(d))
-                                .font(ink::mono(12.0))
-                                .color(ink::MUTE),
-                        );
+        let out = window(
+            ctx,
+            "options-test",
+            title,
+            size,
+            false,
+            ink::bg(),
+            |ui, o| {
+                ink::style(ui);
+                let rect = Rect::from_min_size(o, size.into()).shrink(24.0);
+                ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+                    let mut how_h = 0.0;
+                    if checking {
+                        ui.label(egui::RichText::new(t("Checking...")).color(ink::mute()));
                     }
-                    if let Some(how) = &c.how {
-                        let r = ui.label(
-                            egui::RichText::new(how)
-                                .font(ink::sans(12.0))
-                                .color(ink::MUTE),
-                        );
-                        how_h += r.rect.height();
+                    for c in &checks {
+                        ui.horizontal(|ui| {
+                            let (mark, color) = if c.ok {
+                                ("✓", ink::amber())
+                            } else {
+                                ("✕", ink::err())
+                            };
+                            ui.label(egui::RichText::new(mark).font(ink::mono(14.0)).color(color));
+                            ui.label(egui::RichText::new(&c.text).color(ink::ink()));
+                        });
+                        if let Some(d) = &c.detail {
+                            ui.label(
+                                egui::RichText::new(crate::i18n::ltr(d))
+                                    .font(ink::mono(12.0))
+                                    .color(ink::mute()),
+                            );
+                        }
+                        if let Some(how) = &c.how {
+                            let r = ui.label(
+                                egui::RichText::new(how)
+                                    .font(ink::sans(12.0))
+                                    .color(ink::mute()),
+                            );
+                            how_h += r.rect.height();
+                        }
                     }
-                }
-                crate::dialogs::grow_px(ui.ctx(), "opt-test-how", how_h);
-            });
-            let foot = Rect::from_min_max(
-                egui::pos2(o.x + 24.0, o.y + h - 66.0),
-                egui::pos2(o.x + size[0] - 24.0, o.y + h),
-            );
-            {
-                ink::footer(ui, foot, |ui| {
-                    let close = ink::button_sized(ui, t("Close"), Look::Plain, 80.0, 28.0);
-                    // Not from a portable copy, nor one in a temporary folder: neither registers
-                    // (#818).
-                    let first = checks.iter().find(|c| !c.ok);
-                    if first.is_some_and(|c| c.why == Some("not-installed"))
+                    crate::dialogs::grow_px(ui.ctx(), "opt-test-how", how_h);
+                });
+                let foot = Rect::from_min_max(
+                    egui::pos2(o.x + 24.0, o.y + h - 66.0),
+                    egui::pos2(o.x + size[0] - 24.0, o.y + h),
+                );
+                {
+                    ink::footer(ui, foot, |ui| {
+                        let close = ink::button_sized(ui, t("Close"), Look::Plain, 80.0, 28.0);
+                        // Not from a portable copy, nor one in a temporary folder: neither registers
+                        // (#818).
+                        let first = checks.iter().find(|c| !c.ok);
+                        if first.is_some_and(|c| c.why == Some("not-installed"))
                         && mdm_ipc::portable_dir().is_none()
                         && !crate::extension::temporary_copy()
                         // i18n: the button in Test browser integration that registers MDM's helper with the browsers
                         && ink::button(ui, t("Set it up"), Look::Accent).clicked()
-                    {
-                        set_up = true;
-                    }
-                    if close.clicked()
-                        || crate::winui::enter_pressed(ui)
-                        || crate::winui::escape_pressed(ui)
-                    {
-                        Outcome::<()>::Closed
-                    } else {
-                        Outcome::Open
-                    }
-                })
-            }
-        });
+                        {
+                            set_up = true;
+                        }
+                        if close.clicked()
+                            || crate::winui::enter_pressed(ui)
+                            || crate::winui::escape_pressed(ui)
+                        {
+                            Outcome::<()>::Closed
+                        } else {
+                            Outcome::Open
+                        }
+                    })
+                }
+            },
+        );
         // Set it up runs on a thread of its own; the checks are read again once it's done.
         if set_up {
             crate::extension::set_up(ctx);
@@ -524,8 +532,8 @@ fn corner(ui: &mut Ui, at: &mut u8) {
     p.rect(
         rect,
         egui::CornerRadius::same(6),
-        ink::PANEL,
-        egui::Stroke::new(1.0, ink::LINE),
+        ink::panel(),
+        egui::Stroke::new(1.0, ink::edge()),
         egui::StrokeKind::Inside,
     );
     let names = [
@@ -551,11 +559,11 @@ fn corner(ui: &mut Ui, at: &mut u8) {
         );
         let on = usize::from(*at) == i;
         let fill = if on {
-            ink::AMBER
+            ink::amber()
         } else if r.hovered() {
-            ink::RAISE
+            ink::raise()
         } else {
-            ink::BG
+            ink::bg()
         };
         p.rect_filled(cell.shrink(2.0), egui::CornerRadius::same(3), fill);
         r.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, on, name));

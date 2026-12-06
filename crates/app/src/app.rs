@@ -8337,7 +8337,7 @@ impl App {
         crate::crash::step(crate::crash::Step::MainWindow);
         winui::name_window(ui, crate::MAIN_TITLE);
         egui::CentralPanel::no_frame()
-            .frame(egui::Frame::new().fill(crate::ink::BG))
+            .frame(egui::Frame::new().fill(crate::ink::bg()))
             .show(ui, |ui| self.paint_ink(ui));
         // A menu opened from the keyboard, said to screen readers (#328).
         chrome::tell_screen_readers(&ctx);

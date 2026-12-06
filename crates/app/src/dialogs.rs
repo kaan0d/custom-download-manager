@@ -1142,7 +1142,7 @@ impl SpeedSettings {
             "Speed Limiter settings",
             [w, height],
             false,
-            ink::BG,
+            ink::bg(),
             |ui, o| {
                 ink::style(ui);
                 let inner = w - 2.0 * DIALOG_PAD;
@@ -1165,7 +1165,7 @@ impl SpeedSettings {
                             "Note: Internet servers may break connection when the speed is too limited! Thus it's not recommended to use Speed Limiter to download from servers that do not support \"resume\" feature.",
                         ),
                         ink::sans(11.5),
-                        ink::MUTE,
+                        ink::mute(),
                     );
                     grow_px(ui.ctx(), "speed-settings", note - planned);
                     ui.add_space(planned + extra + 8.0);
@@ -1474,7 +1474,7 @@ impl ConfirmDelete {
             "Confirm deletion of downloads",
             [w, height],
             false,
-            ink::BG,
+            ink::bg(),
             |ui, o| {
                 ink::style(ui);
                 let inner = w - 2.0 * DIALOG_PAD;
@@ -1505,7 +1505,7 @@ impl ConfirmDelete {
                     )
                 };
                 let top = o + vec2(DIALOG_PAD, 14.0);
-                let shown = ink::paragraph(ui, top, inner, &text, ink::sans(13.0), ink::INK);
+                let shown = ink::paragraph(ui, top, inner, &text, ink::sans(13.0), ink::ink());
                 grow_px(ui.ctx(), "confirm-delete", shown - planned);
                 let files = if n == 1 {
                     t("Also delete the file from disk").to_owned()
@@ -1544,7 +1544,7 @@ impl ConfirmDelete {
                         inner - 22.0,
                         &text,
                         ink::sans(12.0),
-                        ink::ERR,
+                        ink::err(),
                     ) + 6.0
                 } else {
                     0.0
@@ -2106,7 +2106,7 @@ impl Confirm {
             self.title,
             [w, height],
             false,
-            ink::BG,
+            ink::bg(),
             |ui, o| {
                 ink::style(ui);
                 let inner = w - 2.0 * DIALOG_PAD;
@@ -2116,7 +2116,7 @@ impl Confirm {
                     inner,
                     &self.text,
                     ink::sans(13.0),
-                    ink::INK,
+                    ink::ink(),
                 );
                 grow_px(ui.ctx(), &key, shown - planned);
                 let foot = egui::Rect::from_min_size(

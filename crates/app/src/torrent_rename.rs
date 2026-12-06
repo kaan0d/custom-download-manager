@@ -245,9 +245,9 @@ impl TorrentRenamePlugin {
                         .inner;
                     // Dot between main name and extension (not translated: the extension dot).
                     ui.label(egui::RichText::new(".").color(if ext_enabled {
-                        ink::INK
+                        ink::ink()
                     } else {
-                        ink::DIM
+                        ink::dim()
                     }));
                     ext
                 },

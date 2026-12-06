@@ -315,7 +315,7 @@ impl Corner {
             ink::style(ui);
             let o = ui.max_rect().min;
             ui.painter()
-                .rect_filled(Rect::from_min_size(o, size), 0.0, ink::BG);
+                .rect_filled(Rect::from_min_size(o, size), 0.0, ink::bg());
             // Newest nearest the screen's edge the panel sits against.
             let mut y = if bottom { size.y } else { 0.0 };
             for (slot, h) in slots.iter().zip(&heights).rev() {
@@ -437,14 +437,14 @@ fn paint_card(
     p.rect(
         r,
         CornerRadius::same(10),
-        ink::PANEL,
-        Stroke::new(1.0, ink::LINE),
+        ink::panel(),
+        Stroke::new(1.0, ink::edge()),
         StrokeKind::Inside,
     );
     let done = card.kind == Kind::Finished;
     // The mark: an amber ring, a check in it once finished.
     let c = pos2(r.left() + 30.0, r.top() + 30.0);
-    p.circle_stroke(c, 13.0, Stroke::new(1.5, ink::AMBER));
+    p.circle_stroke(c, 13.0, Stroke::new(1.5, ink::amber()));
     if done {
         p.circle_filled(c, 13.0, ink::amber_a(36));
         p.add(egui::Shape::line(
@@ -453,7 +453,7 @@ fn paint_card(
                 c + vec2(-1.5, 4.0),
                 c + vec2(5.5, -4.0),
             ],
-            Stroke::new(1.8, ink::AMBER),
+            Stroke::new(1.8, ink::amber()),
         ));
     } else {
         // A needle round the dial as far as the file is.
@@ -461,14 +461,14 @@ fn paint_card(
         let a = (-90.0 + 360.0 * f).to_radians();
         p.line_segment(
             [c, c + vec2(a.cos(), a.sin()) * 9.0],
-            Stroke::new(1.8, ink::AMBER),
+            Stroke::new(1.8, ink::amber()),
         );
-        p.circle_filled(c, 2.0, ink::AMBER);
+        p.circle_filled(c, 2.0, ink::amber());
     }
     let left = r.left() + 54.0;
     let room = r.right() - 40.0 - left;
-    let g = ink::elide(&p, &item.file_name, ink::semi(13.5), ink::INK, room);
-    p.galley(pos2(left, r.top() + 21.0 - g.size().y / 2.0), g, ink::INK);
+    let g = ink::elide(&p, &item.file_name, ink::semi(13.5), ink::ink(), room);
+    p.galley(pos2(left, r.top() + 21.0 - g.size().y / 2.0), g, ink::ink());
     let sub = if done {
         crate::i18n::fmt(
             // i18n: the corner panel: a finished download's line; {size} = like "1.2 GB"
@@ -485,8 +485,12 @@ fn paint_card(
             .collect::<Vec<_>>()
             .join(" · ")
     };
-    let g = ink::elide(&p, &sub, ink::num(12.0), ink::MUTE, room);
-    p.galley(pos2(left, r.top() + 40.0 - g.size().y / 2.0), g, ink::MUTE);
+    let g = ink::elide(&p, &sub, ink::num(12.0), ink::mute(), room);
+    p.galley(
+        pos2(left, r.top() + 40.0 - g.size().y / 2.0),
+        g,
+        ink::mute(),
+    );
 
     let close = close_x(ui, r, egui::Id::unique(("corner-close", card.id)));
 
@@ -519,11 +523,11 @@ fn paint_card(
             pos2(left, r.top() + 56.0),
             vec2(r.right() - 20.0 - left, 4.0),
         );
-        p.rect_filled(bar, CornerRadius::same(2), ink::RAISE);
+        p.rect_filled(bar, CornerRadius::same(2), ink::raise());
         p.rect_filled(
             Rect::from_min_size(bar.min, vec2(bar.width() * f as f32, 4.0)),
             CornerRadius::same(2),
-            ink::AMBER,
+            ink::amber(),
         );
     }
 
@@ -540,10 +544,14 @@ fn close_x(ui: &mut egui::Ui, r: Rect, id: egui::Id) -> egui::Response {
         // i18n: the corner panel: the tooltip of a card's × button
         .on_hover_text(t("Close"));
     if close.hovered() {
-        p.rect_filled(x, CornerRadius::same(5), ink::RAISE);
+        p.rect_filled(x, CornerRadius::same(5), ink::raise());
     }
     let k = 4.0;
-    let ink_x = if close.hovered() { ink::INK } else { ink::MUTE };
+    let ink_x = if close.hovered() {
+        ink::ink()
+    } else {
+        ink::mute()
+    };
     p.line_segment(
         [x.center() - vec2(k, k), x.center() + vec2(k, k)],
         Stroke::new(1.4, ink_x),
@@ -584,14 +592,14 @@ fn paint_offer(
     p.rect(
         r,
         CornerRadius::same(10),
-        ink::PANEL,
-        Stroke::new(1.0, ink::LINE),
+        ink::panel(),
+        Stroke::new(1.0, ink::edge()),
         StrokeKind::Inside,
     );
     // The mark: an amber ring with an arrow down into it.
     let c = pos2(r.left() + 30.0, r.top() + 30.0);
-    let arrow = Stroke::new(1.8, ink::AMBER);
-    p.circle_stroke(c, 13.0, Stroke::new(1.5, ink::AMBER));
+    let arrow = Stroke::new(1.8, ink::amber());
+    p.circle_stroke(c, 13.0, Stroke::new(1.5, ink::amber()));
     p.line_segment([c + vec2(0.0, -5.5), c + vec2(0.0, 4.0)], arrow);
     p.add(egui::Shape::line(
         vec![c + vec2(-4.5, 0.0), c + vec2(0.0, 4.5), c + vec2(4.5, 0.0)],
@@ -599,8 +607,8 @@ fn paint_offer(
     ));
     let left = r.left() + 54.0;
     let room = r.right() - 40.0 - left;
-    let g = ink::elide(&p, &o.name, ink::semi(13.5), ink::INK, room);
-    p.galley(pos2(left, r.top() + 21.0 - g.size().y / 2.0), g, ink::INK);
+    let g = ink::elide(&p, &o.name, ink::semi(13.5), ink::ink(), room);
+    p.galley(pos2(left, r.top() + 21.0 - g.size().y / 2.0), g, ink::ink());
     let size = o.size.map_or_else(
         // i18n: the corner panel: a browser download's size when the browser didn't say
         || t("Size unknown").to_owned(),
@@ -632,8 +640,12 @@ fn paint_offer(
             .collect::<Vec<_>>()
             .join(" · ")
     };
-    let g = ink::elide(&p, &sub, ink::num(12.0), ink::MUTE, room);
-    p.galley(pos2(left, r.top() + 40.0 - g.size().y / 2.0), g, ink::MUTE);
+    let g = ink::elide(&p, &sub, ink::num(12.0), ink::mute(), room);
+    p.galley(
+        pos2(left, r.top() + 40.0 - g.size().y / 2.0),
+        g,
+        ink::mute(),
+    );
     let close = close_x(ui, r, egui::Id::unique(("corner-offer-close", o.serial))).clicked();
     let mut cancel = close;
     let row = Rect::from_min_size(
@@ -706,8 +718,12 @@ fn drag_tile(ui: &mut egui::Ui, item: &Item) {
     p.rect(
         rect,
         CornerRadius::same(6),
-        if grip.hovered() { ink::RAISE } else { ink::BG },
-        Stroke::new(1.0, ink::LINE),
+        if grip.hovered() {
+            ink::raise()
+        } else {
+            ink::bg()
+        },
+        Stroke::new(1.0, ink::edge()),
         StrokeKind::Inside,
     );
     // Six dots of a grip, then the file's type.
@@ -716,7 +732,7 @@ fn drag_tile(ui: &mut egui::Ui, item: &Item) {
             rect.left() + 9.0 + (k % 2) as f32 * 4.0,
             rect.center().y - 4.0 + (k / 2) as f32 * 4.0,
         );
-        p.circle_filled(d, 1.1, ink::DIM);
+        p.circle_filled(d, 1.1, ink::dim());
     }
     let ext = std::path::Path::new(&item.file_name)
         .extension()
@@ -728,7 +744,7 @@ fn drag_tile(ui: &mut egui::Ui, item: &Item) {
         Align2::RIGHT_CENTER,
         ext,
         ink::semi(9.5),
-        ink::MUTE,
+        ink::mute(),
     );
 }
 

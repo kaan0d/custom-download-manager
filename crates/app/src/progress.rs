@@ -558,7 +558,7 @@ impl Progress {
                 return Action::Hide;
             }
             let action = egui::CentralPanel::no_frame()
-                .frame(egui::Frame::new().fill(ink::BG))
+                .frame(egui::Frame::new().fill(ink::bg()))
                 .show(ui, |ui| {
                     let o = ui.max_rect().min;
                     let caption = draw_caption(ui, o, shown[0], &title_now, &buttons, hwnd);
@@ -710,7 +710,7 @@ impl Progress {
         ink::style(ui);
         let size = body_size(item, self.details);
         let area = Rect::from_min_size(o, size.into());
-        ui.painter().rect_filled(area, 0.0, ink::BG);
+        ui.painter().rect_filled(area, 0.0, ink::bg());
         let inner = Rect::from_min_max(area.min + vec2(PAD, TOP), area.max - vec2(PAD, 0.0));
         let mut action = Action::None;
         ui.scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| {
@@ -748,13 +748,13 @@ impl Progress {
             .or(frac)
             .map_or_else(String::new, |f| crate::i18n::percent(f, 0));
         let p = ui.painter().clone();
-        let pct_g = p.layout_no_wrap(pct, ink::num(15.0), ink::AMBER);
+        let pct_g = p.layout_no_wrap(pct, ink::num(15.0), ink::amber());
         let room = w - pct_g.size().x - 12.0;
-        let name = ink::elide(&p, &item.file_name, ink::semi(15.0), ink::INK, room);
+        let name = ink::elide(&p, &item.file_name, ink::semi(15.0), ink::ink(), room);
         p.galley(
             pos2(row.left(), row.center().y - name.size().y / 2.0),
             name,
-            ink::INK,
+            ink::ink(),
         );
         p.galley(
             pos2(
@@ -762,18 +762,18 @@ impl Progress {
                 row.center().y - pct_g.size().y / 2.0,
             ),
             pct_g,
-            ink::AMBER,
+            ink::amber(),
         );
 
         // Its address (a video's stream, not its page, #795).
         let address = crate::i18n::ltr(item.file_address().as_str());
         let (row, resp) = ui.allocate_exact_size(vec2(w, 16.0), egui::Sense::hover());
-        let g = ink::elide(&p, &address, ink::num(11.5), ink::MUTE, w);
+        let g = ink::elide(&p, &address, ink::num(11.5), ink::mute(), w);
         let cut = g.size().x >= w - 1.0;
         p.galley(
             pos2(row.left(), row.center().y - g.size().y / 2.0),
             g,
-            ink::MUTE,
+            ink::mute(),
         );
         winui::expose(
             &resp,
@@ -793,11 +793,11 @@ impl Progress {
         let fill = finishing
             .map_or(drawn.0 as f32, |f| f as f32)
             .clamp(0.0, 1.0);
-        p.rect_filled(bar, CornerRadius::same(3), ink::RAISE);
+        p.rect_filled(bar, CornerRadius::same(3), ink::raise());
         p.rect_filled(
             Rect::from_min_size(bar.min, vec2(bar.width() * fill, bar.height())),
             CornerRadius::same(3),
-            ink::AMBER,
+            ink::amber(),
         );
         // The same bar for a screen reader (#1406): the value it fills towards; none when its size
         // isn't known or it is finished.
@@ -856,19 +856,19 @@ impl Progress {
             }
             let rc = cell(k);
             let label = t(label);
-            let lg = p.layout_no_wrap(label.to_owned(), ink::sans(12.0), ink::MUTE);
+            let lg = p.layout_no_wrap(label.to_owned(), ink::sans(12.0), ink::mute());
             let at = (lg.size().x + 10.0)
                 .max(if explained { 0.0 } else { 100.0 })
                 .min(rc.width() / 2.0);
             p.galley(
                 pos2(rc.left(), rc.center().y - lg.size().y / 2.0),
                 lg,
-                ink::MUTE,
+                ink::mute(),
             );
             let color = match (k, item.status) {
-                (0, Status::Error) => ink::ERR,
-                (0, Status::Downloading) => ink::AMBER,
-                _ => ink::INK,
+                (0, Status::Error) => ink::err(),
+                (0, Status::Downloading) => ink::amber(),
+                _ => ink::ink(),
             };
             let g = ink::elide(&p, value, ink::num(12.5), color, rc.width() - at);
             let cut = g.size().x >= rc.width() - at - 1.0;
@@ -897,8 +897,8 @@ impl Progress {
         }
         if explained {
             let reason = crate::i18n::sentence_start(item.error.as_deref().unwrap_or_default());
-            let g = p.layout(reason, ink::sans(12.0), ink::INK, w);
-            p.galley(area.min + vec2(0.0, FIGURE_H + 4.0), g, ink::INK);
+            let g = p.layout(reason, ink::sans(12.0), ink::ink(), w);
+            p.galley(area.min + vec2(0.0, FIGURE_H + 4.0), g, ink::ink());
         }
     }
 
@@ -946,7 +946,7 @@ impl Progress {
                 ui.label(
                     egui::RichText::new(label)
                         .font(ink::sans(12.0))
-                        .color(ink::MUTE),
+                        .color(ink::mute()),
                 );
                 let button_w = (text_w(ui, confirm) + 22.0).max(64.0);
                 let saved_w = if self.rename_show_saved && enabled {
@@ -965,7 +965,7 @@ impl Progress {
                     ui.label(
                         egui::RichText::new(saved_text)
                             .font(ink::sans(12.0))
-                            .color(ink::AMBER),
+                            .color(ink::amber()),
                     );
                 }
             },
@@ -982,7 +982,7 @@ impl Progress {
             ui.painter().rect_stroke(
                 edit.rect,
                 CornerRadius::same(6),
-                Stroke::new(1.0, ink::ERR),
+                Stroke::new(1.0, ink::err()),
                 StrokeKind::Inside,
             );
         }
@@ -1057,7 +1057,7 @@ fn segment_strip(ui: &mut Ui, item: &Item, segments: &[(u64, f64)]) {
     let w = ui.available_width();
     let (rect, _) = ui.allocate_exact_size(vec2(w, 8.0), egui::Sense::hover());
     let p = ui.painter();
-    p.rect_filled(rect, CornerRadius::same(2), ink::RAISE);
+    p.rect_filled(rect, CornerRadius::same(2), ink::raise());
     let Some(total) = item.size.filter(|t| *t > 0) else {
         return;
     };
@@ -1071,7 +1071,7 @@ fn segment_strip(ui: &mut Ui, item: &Item, segments: &[(u64, f64)]) {
             );
         }
         let at = rect.left() + (start as f64 / total as f64 * f64::from(w)) as f32;
-        p.vline(at, rect.y_range(), Stroke::new(1.0, ink::INK));
+        p.vline(at, rect.y_range(), Stroke::new(1.0, ink::ink()));
     }
 }
 
@@ -1257,7 +1257,7 @@ impl Progress {
                 Align2::CENTER_CENTER,
                 crate::i18n::t("Shown while the torrent is downloading."),
                 ink::sans(12.5),
-                ink::MUTE,
+                ink::mute(),
             );
             return;
         };
@@ -1351,7 +1351,7 @@ impl Progress {
                 );
                 ink::line(ui, 20.0, |ui| {
                     ink::trailing(ui, piece_legend, |ui, _| {
-                        ink::text_line(ui, &head, ink::sans(12.5), ink::INK);
+                        ink::text_line(ui, &head, ink::sans(12.5), ink::ink());
                     });
                 });
                 ui.add_space(6.0);
@@ -1462,8 +1462,8 @@ fn frame(ui: &Ui, rc: egui::Rect) {
     ui.painter().rect(
         rc,
         CornerRadius::same(6),
-        ink::PANEL,
-        Stroke::new(1.0, ink::LINE),
+        ink::panel(),
+        Stroke::new(1.0, ink::edge()),
         StrokeKind::Inside,
     );
 }
@@ -1472,7 +1472,7 @@ fn frame(ui: &Ui, rc: egui::Rect) {
 fn piece_bar(ui: &mut Ui, pieces: &[bool]) {
     let (rc, _) = ui.allocate_exact_size(vec2(ui.available_width(), 10.0), egui::Sense::hover());
     let p = ui.painter();
-    p.rect_filled(rc, CornerRadius::same(3), ink::LINE);
+    p.rect_filled(rc, CornerRadius::same(3), ink::edge());
     let cols = rc.width().floor() as usize;
     if pieces.is_empty() || cols == 0 {
         return;
@@ -1498,7 +1498,7 @@ fn piece_bar(ui: &mut Ui, pieces: &[bool]) {
                     pos2(rc.left() + e as f32 + 1.0, rc.bottom()),
                 ),
                 CornerRadius::same(3),
-                ink::AMBER,
+                ink::amber(),
             );
         }
         c = e + 1;
@@ -1507,7 +1507,7 @@ fn piece_bar(ui: &mut Ui, pieces: &[bool]) {
 
 /// The colours of pieces there, partly there (a square standing for several), missing.
 fn piece_colors() -> (Color32, Color32, Color32) {
-    (ink::AMBER, ink::amber_a(110), ink::LINE)
+    (ink::amber(), ink::amber_a(110), ink::edge())
 }
 
 /// The Pieces tab's key, at the line's right: have / some / missing.
@@ -1521,7 +1521,7 @@ fn piece_legend(ui: &mut Ui) {
         // i18n: legend: pieces not downloaded yet
         (missing, crate::i18n::mark("Missing")),
     ] {
-        ink::text_line(ui, crate::i18n::t(label), ink::sans(11.5), ink::MUTE);
+        ink::text_line(ui, crate::i18n::t(label), ink::sans(11.5), ink::mute());
         let (rc, _) = ui.allocate_exact_size(vec2(8.0, 8.0), egui::Sense::hover());
         ui.painter().rect_filled(rc, CornerRadius::same(2), c);
         ui.add_space(6.0);
@@ -1641,7 +1641,7 @@ fn table(
             ui.painter(),
             &crate::i18n::t(title).to_uppercase(),
             ink::semi(10.0),
-            ink::DIM,
+            ink::dim(),
             x1 - x0,
         );
         // The first header stands over the names, after the boxes and icons of a file list.
@@ -1653,11 +1653,14 @@ fn table(
         ui.painter().galley(
             pos2(x0 + dx, head.center().y - g.size().y / 2.0),
             g,
-            ink::DIM,
+            ink::dim(),
         );
     }
-    ui.painter()
-        .hline(inner.x_range(), head.bottom(), Stroke::new(1.0, ink::LINE));
+    ui.painter().hline(
+        inner.x_range(),
+        head.bottom(),
+        Stroke::new(1.0, ink::edge()),
+    );
     // Per window: each progress window scrolls its own tables.
     let key = egui::Id::unique(("torrent-table", id, ui.ctx().viewport_id()));
     let body = egui::Rect::from_min_max(
@@ -1704,9 +1707,9 @@ fn table(
             }
             let shown_text = table_cell_text(checks.is_some(), c, cell);
             let color = if label_col && c == 0 {
-                ink::MUTE
+                ink::mute()
             } else {
-                ink::INK
+                ink::ink()
             };
             let whole = clip.layout_no_wrap(shown_text.to_string(), ink::sans(12.5), color);
             let room = (x1 - x).max(0.0);
@@ -1935,8 +1938,8 @@ fn connections(ui: &mut Ui, snap: Option<&Snapshot>) {
     p.rect(
         area,
         CornerRadius::same(6),
-        ink::PANEL,
-        Stroke::new(1.0, ink::LINE),
+        ink::panel(),
+        Stroke::new(1.0, ink::edge()),
         StrokeKind::Inside,
     );
     // Listed by connection number (the engine reports them in arrival order).
@@ -1958,11 +1961,11 @@ fn connections(ui: &mut Ui, snap: Option<&Snapshot>) {
             Align2::LEFT_CENTER,
             title.to_uppercase(),
             ink::sans(10.5),
-            ink::DIM,
+            ink::dim(),
         );
     }
     let list = Rect::from_min_max(area.min + vec2(0.0, 22.0), area.max);
-    p.hline(area.x_range(), list.top(), Stroke::new(1.0, ink::LINE));
+    p.hline(area.x_range(), list.top(), Stroke::new(1.0, ink::edge()));
     ui.scope_builder(egui::UiBuilder::new().max_rect(list), |ui| {
         egui::ScrollArea::vertical()
             .id_salt(("conn-scroll", ui.ctx().viewport_id()))
@@ -1979,19 +1982,20 @@ fn connections(ui: &mut Ui, snap: Option<&Snapshot>) {
                         Align2::LEFT_CENTER,
                         (c.id + 1).to_string(),
                         ink::num(12.0),
-                        ink::MUTE,
+                        ink::mute(),
                     );
                     p.text(
                         pos2(cols[1], y),
                         Align2::LEFT_CENTER,
                         size3(c.downloaded),
                         ink::num(12.0),
-                        ink::INK,
+                        ink::ink(),
                     );
                     let info = conn_info(&c.status);
-                    let g = ink::elide(p, &info, ink::num(12.0), ink::MUTE, row.right() - cols[2]);
+                    let g =
+                        ink::elide(p, &info, ink::num(12.0), ink::mute(), row.right() - cols[2]);
                     let cut = g.size().x >= row.right() - cols[2] - 1.0;
-                    p.galley(pos2(cols[2], y - g.size().y / 2.0), g, ink::MUTE);
+                    p.galley(pos2(cols[2], y - g.size().y / 2.0), g, ink::mute());
                     if cut {
                         resp.on_hover_text(&info);
                     }
@@ -2003,7 +2007,7 @@ fn connections(ui: &mut Ui, snap: Option<&Snapshot>) {
 /// The width of `s` in the window's own face.
 fn text_w(ui: &Ui, s: &str) -> f32 {
     ui.painter()
-        .layout_no_wrap(s.to_owned(), ink::sans(12.5), ink::INK)
+        .layout_no_wrap(s.to_owned(), ink::sans(12.5), ink::ink())
         .size()
         .x
 }

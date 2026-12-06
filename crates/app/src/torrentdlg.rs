@@ -381,7 +381,7 @@ impl TorrentDialog {
             "Add torrent",
             [WIDTH, HEIGHT],
             false,
-            ink::BG,
+            ink::bg(),
             |ui, o| self.body(ui, o, rt),
         );
         let folder = crate::dialogs::resolve_path(&self.folder);
@@ -487,7 +487,7 @@ impl TorrentDialog {
         ink::style(ui);
         let size = vec2(WIDTH, HEIGHT);
         ui.painter()
-            .rect_filled(Rect::from_min_size(o, size), 0.0, ink::BG);
+            .rect_filled(Rect::from_min_size(o, size), 0.0, ink::bg());
         let inner = Rect::from_min_size(
             o + vec2(PAD, TOP),
             vec2(WIDTH - 2.0 * PAD, HEIGHT - TOP - FOOT),
@@ -604,7 +604,7 @@ impl TorrentDialog {
                 };
                 ink::busy(ui, &msg);
             } else if let Some(e) = shown_err {
-                ink::text_line(ui, e, ink::sans(12.5), ink::ERR);
+                ink::text_line(ui, e, ink::sans(12.5), ink::err());
             } else if let Some(m) = &self.meta {
                 let shown = m.files.iter().filter(|f| !f.padding).count();
                 let summary = crate::i18n::fmt(
@@ -626,7 +626,7 @@ impl TorrentDialog {
                 };
                 let (rect, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
                 crate::fileicons::paint_at(ui, ui.painter(), kind, rect.min, 16.0);
-                ink::text_line(ui, &summary, ink::sans(12.5), ink::INK);
+                ink::text_line(ui, &summary, ink::sans(12.5), ink::ink());
             }
         });
     }
@@ -651,7 +651,7 @@ impl TorrentDialog {
                                 ("size", &crate::dialogs::dialog_size(bytes)),
                             ],
                         );
-                        ink::text_line(ui, &s, ink::sans(12.0), ink::MUTE);
+                        ink::text_line(ui, &s, ink::sans(12.0), ink::mute());
                     }
                 },
                 |ui, _| {
@@ -739,7 +739,7 @@ impl TorrentDialog {
                     t("Files go to: {folder}"),
                     &[("folder", &crate::i18n::ltr(&goes.display().to_string()))],
                 );
-                ink::text_line(ui, &s, ink::sans(11.5), ink::MUTE);
+                ink::text_line(ui, &s, ink::sans(11.5), ink::mute());
             }
         });
     }
@@ -836,7 +836,7 @@ impl TorrentDialog {
             // i18n: column title: file name
             title(t("Name")),
             ink::semi(10.0),
-            ink::DIM,
+            ink::dim(),
         );
         p.text(
             pos2(head.right() - 14.0, head.center().y),
@@ -844,7 +844,7 @@ impl TorrentDialog {
             // i18n: column title: file size
             title(t("Size")),
             ink::semi(10.0),
-            ink::DIM,
+            ink::dim(),
         );
         let (list, _) = ui.allocate_exact_size(vec2(ui.available_width(), LIST_H), Sense::hover());
 
@@ -857,7 +857,7 @@ impl TorrentDialog {
                 Self::say(
                     ui,
                     list,
-                    &[(t("Reading the file list..."), ink::MUTE)],
+                    &[(t("Reading the file list..."), ink::mute())],
                     list.height() / 2.0 + 6.0,
                 );
                 return;
@@ -867,9 +867,9 @@ impl TorrentDialog {
             ink::spinner(ui, pos2(c.x, c.y - 44.0), 12.0);
             let secs = self.started.map_or(0, |s| s.elapsed().as_secs());
             let (now, sources, hint) = lookup_lines(&progress.status(), secs);
-            let mut lines = vec![(now.as_str(), ink::INK), (sources.as_str(), ink::MUTE)];
+            let mut lines = vec![(now.as_str(), ink::ink()), (sources.as_str(), ink::mute())];
             if let Some(hint) = hint {
-                lines.push((hint, ink::MUTE));
+                lines.push((hint, ink::mute()));
             }
             Self::say(ui, list, &lines, list.height() / 2.0 - 22.0);
             return;
@@ -881,13 +881,13 @@ impl TorrentDialog {
                 list,
                 &[
                     // i18n: Add torrent: the title in the empty list of files, before a torrent is read
-                    (crate::i18n::mark("No torrent yet"), ink::INK),
+                    (crate::i18n::mark("No torrent yet"), ink::ink()),
                     // i18n: "Look up" is the button that reads the torrent: use its translation
                     (
                         crate::i18n::mark(
                             "Paste a magnet link or choose a .torrent file, then Look up.",
                         ),
-                        ink::MUTE,
+                        ink::mute(),
                     ),
                 ],
                 list.height() / 2.0 - 20.0,
@@ -950,7 +950,7 @@ impl TorrentDialog {
                     crate::fileicons::Kind::File(&node.name)
                 };
                 crate::fileicons::paint_at(ui, clip, kind, pos2(glyph.x + 22.0, mid - 8.0), 16.0);
-                let size_g = clip.layout_no_wrap(size, ink::num(11.5), ink::MUTE);
+                let size_g = clip.layout_no_wrap(size, ink::num(11.5), ink::mute());
                 let size_w = size_g.size().x;
                 let left = glyph.x + 22.0 + crate::fileicons::INDENT;
                 // A name keeps its own direction (cut inside its isolate), whole on hover.
@@ -966,7 +966,7 @@ impl TorrentDialog {
                     look.ink,
                     ("torrent-name", n),
                 );
-                let size_color = if is_dir { ink::MUTE } else { ink::INK };
+                let size_color = if is_dir { ink::mute() } else { ink::ink() };
                 clip.galley(
                     pos2(row.right() - 10.0 - size_w, mid - size_g.size().y / 2.0),
                     size_g,
@@ -1019,8 +1019,8 @@ impl TorrentDialog {
         p.rect(
             rc,
             egui::CornerRadius::same(6),
-            ink::PANEL,
-            egui::Stroke::new(1.0, ink::LINE),
+            ink::panel(),
+            egui::Stroke::new(1.0, ink::edge()),
             egui::StrokeKind::Inside,
         );
     }
@@ -1186,7 +1186,7 @@ impl TorrentSettings {
             "Torrent settings",
             [SET_W, SET_H],
             false,
-            ink::BG,
+            ink::bg(),
             |ui, o| {
                 ink::style(ui);
                 if modal {
@@ -1445,7 +1445,7 @@ fn hint(ui: &mut Ui, text: &str) {
     ui.label(
         egui::RichText::new(text)
             .font(ink::sans(11.5))
-            .color(ink::MUTE),
+            .color(ink::mute()),
     );
 }
 
@@ -1560,12 +1560,18 @@ impl TrackerBox {
             title,
             [TRACK_W, height],
             false,
-            ink::BG,
+            ink::bg(),
             |ui, o| {
                 ink::style(ui);
                 let w = TRACK_W - 2.0 * PAD;
-                let prompt_h =
-                    ink::paragraph(ui, o + vec2(PAD, TOP), w, prompt, ink::sans(13.0), ink::INK);
+                let prompt_h = ink::paragraph(
+                    ui,
+                    o + vec2(PAD, TOP),
+                    w,
+                    prompt,
+                    ink::sans(13.0),
+                    ink::ink(),
+                );
                 crate::dialogs::grow_px(ui.ctx(), window_id, prompt_h - 18.0);
                 let box_at = o + vec2(PAD, TOP + 18.0 + more_prompt + 8.0);
                 let before = self.text.clone();
@@ -1584,8 +1590,8 @@ impl TrackerBox {
                     self.error = None;
                 }
                 let (line, color) = match &self.error {
-                    Some(e) => (e.as_str(), ink::ERR),
-                    None => (hint, ink::MUTE),
+                    Some(e) => (e.as_str(), ink::err()),
+                    None => (hint, ink::mute()),
                 };
                 let note_h = ink::paragraph(
                     ui,

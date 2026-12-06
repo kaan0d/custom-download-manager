@@ -143,11 +143,14 @@ impl TorrentFiles {
             "Torrent files",
             [WIDTH, HEIGHT],
             false,
-            ink::BG,
+            ink::bg(),
             |ui, o| {
                 ink::style(ui);
-                ui.painter()
-                    .rect_filled(Rect::from_min_size(o, vec2(WIDTH, HEIGHT)), 0.0, ink::BG);
+                ui.painter().rect_filled(
+                    Rect::from_min_size(o, vec2(WIDTH, HEIGHT)),
+                    0.0,
+                    ink::bg(),
+                );
                 let inner = Rect::from_min_size(
                     o + vec2(PAD, TOP),
                     vec2(WIDTH - 2.0 * PAD, HEIGHT - TOP - FOOT),
@@ -164,12 +167,12 @@ impl TorrentFiles {
                     ui.spacing_mut().item_spacing = vec2(8.0, GAP);
                     let heading = self.heading.clone();
                     let resp = ink::line(ui, 24.0, |ui| {
-                        ink::text_line(ui, &heading, ink::semi(14.0), ink::INK)
+                        ink::text_line(ui, &heading, ink::semi(14.0), ink::ink())
                     });
                     winui::copyable(ui, resp.rect, "torrent-files-heading", &self.heading, false);
                     if let Some(status) = self.load.status() {
                         ink::line(ui, 24.0, |ui| {
-                            ink::text_line(ui, status, ink::sans(12.5), ink::MUTE)
+                            ink::text_line(ui, status, ink::sans(12.5), ink::mute())
                         });
                         return;
                     }

@@ -7,29 +7,49 @@ use egui::{
     pos2, text::LayoutJob, vec2,
 };
 
-/// The palette (OKLCH, hue 70: warm anthracite; the amber at 68).
-pub const BG: Color32 = Color32::from_rgb(17, 15, 13);
-pub const PANEL: Color32 = Color32::from_rgb(25, 23, 20);
-pub const RAISE: Color32 = Color32::from_rgb(36, 33, 30);
-pub const LINE: Color32 = Color32::from_rgb(48, 45, 42);
-pub const INK: Color32 = Color32::from_rgb(242, 238, 230);
-pub const MUTE: Color32 = Color32::from_rgb(175, 170, 163);
-pub const DIM: Color32 = Color32::from_rgb(117, 113, 107);
-pub const AMBER: Color32 = Color32::from_rgb(254, 168, 59);
-pub const ERR: Color32 = Color32::from_rgb(246, 110, 96);
-/// The speed trace's band, a step darker than the window.
-pub const SCOPE: Color32 = Color32::from_rgb(14, 12, 9);
-/// Text on an amber fill.
-pub const ON_AMBER: Color32 = BG;
+/// The palette (OKLCH, hue 70: warm anthracite; the amber at 68), and its light twin: warm
+/// paper and ink, with a deeper amber so it still reads on a light ground.
+macro_rules! colors {
+    ($($f:ident: $dark:expr, $light:expr;)*) => {$(
+        pub fn $f() -> Color32 {
+            let (d, l): ((u8, u8, u8), (u8, u8, u8)) = ($dark, $light);
+            let (r, g, b) = if crate::theme::dark() { d } else { l };
+            Color32::from_rgb(r, g, b)
+        }
+    )*};
+}
+colors! {
+    bg: (17, 15, 13), (240, 236, 228);
+    panel: (25, 23, 20), (250, 248, 243);
+    raise: (36, 33, 30), (228, 223, 213);
+    edge: (48, 45, 42), (206, 200, 189);
+    ink: (242, 238, 230), (32, 29, 25);
+    mute: (175, 170, 163), (92, 86, 78);
+    dim: (117, 113, 107), (121, 115, 106);
+    amber: (254, 168, 59), (176, 90, 0);
+    err: (246, 110, 96), (186, 48, 36);
+    // The speed trace's band, a step darker than the window.
+    scope: (14, 12, 9), (230, 225, 215);
+    // Text on an amber fill.
+    on_amber: (17, 15, 13), (255, 250, 240);
+    // The solid button's hover fill.
+    amber_hot: (255, 186, 96), (150, 74, 0);
+}
+
+fn amber_rgb() -> [u8; 3] {
+    let a = amber();
+    [a.r(), a.g(), a.b()]
+}
 
 /// Amber at 14 %: a selected row's or an accent button's fill.
 pub fn amber_bg() -> Color32 {
-    Color32::from_rgba_unmultiplied(254, 168, 59, 36)
+    amber_a(if crate::theme::dark() { 36 } else { 40 })
 }
 
 /// Amber at `a` (0–255), for fills under a line.
 pub fn amber_a(a: u8) -> Color32 {
-    Color32::from_rgba_unmultiplied(254, 168, 59, a)
+    let [r, g, b] = amber_rgb();
+    Color32::from_rgba_unmultiplied(r, g, b, a)
 }
 
 /// Words: Bahnschrift, Windows' DIN face, at its regular weight.
@@ -120,39 +140,39 @@ pub fn install_fonts(defs: &mut egui::FontDefinitions, dir: &std::path::Path) {
 /// The look of egui's own widgets (text boxes, drop-down lists, scroll bars) in this system.
 pub fn style(ui: &mut Ui) {
     let v = &mut ui.style_mut().visuals;
-    v.dark_mode = true;
-    v.override_text_color = Some(INK);
-    v.extreme_bg_color = PANEL;
-    v.faint_bg_color = PANEL;
-    v.panel_fill = BG;
-    v.window_fill = BG;
-    v.window_stroke = Stroke::new(1.0, LINE);
+    v.dark_mode = crate::theme::dark();
+    v.override_text_color = Some(ink());
+    v.extreme_bg_color = panel();
+    v.faint_bg_color = panel();
+    v.panel_fill = bg();
+    v.window_fill = bg();
+    v.window_stroke = Stroke::new(1.0, edge());
     v.selection.bg_fill = amber_a(90);
-    v.selection.stroke = Stroke::new(1.0, AMBER);
-    v.text_cursor.stroke = Stroke::new(1.5, AMBER);
-    v.hyperlink_color = AMBER;
+    v.selection.stroke = Stroke::new(1.0, amber());
+    v.text_cursor.stroke = Stroke::new(1.5, amber());
+    v.hyperlink_color = amber();
     v.menu_corner_radius = CornerRadius::same(8);
     v.window_corner_radius = CornerRadius::same(8);
     v.popup_shadow = egui::Shadow {
         offset: [0, 12],
         blur: 32,
         spread: 0,
-        color: Color32::from_black_alpha(140),
+        color: Color32::from_black_alpha(if crate::theme::dark() { 140 } else { 50 }),
     };
     for (w, fill, stroke) in [
-        (&mut v.widgets.noninteractive, BG, LINE),
-        (&mut v.widgets.inactive, PANEL, LINE),
-        (&mut v.widgets.hovered, RAISE, MUTE),
-        (&mut v.widgets.active, RAISE, AMBER),
-        (&mut v.widgets.open, RAISE, AMBER),
+        (&mut v.widgets.noninteractive, bg(), edge()),
+        (&mut v.widgets.inactive, panel(), edge()),
+        (&mut v.widgets.hovered, raise(), mute()),
+        (&mut v.widgets.active, raise(), amber()),
+        (&mut v.widgets.open, raise(), amber()),
     ] {
         w.bg_fill = fill;
         w.weak_bg_fill = fill;
         w.bg_stroke = Stroke::new(1.0, stroke);
-        w.fg_stroke = Stroke::new(1.0, INK);
+        w.fg_stroke = Stroke::new(1.0, ink());
         w.corner_radius = CornerRadius::same(6);
     }
-    v.widgets.noninteractive.fg_stroke = Stroke::new(1.0, MUTE);
+    v.widgets.noninteractive.fg_stroke = Stroke::new(1.0, mute());
     let s = ui.style_mut();
     s.spacing.button_padding = vec2(10.0, 5.0);
     s.spacing.interact_size = vec2(28.0, 26.0);
@@ -162,7 +182,7 @@ pub fn style(ui: &mut Ui) {
 
 /// A small upper-case label (a section's or a value's name).
 pub fn caps(ui: &mut Ui, text: &str) -> Response {
-    ui.label(caps_text(text, MUTE))
+    ui.label(caps_text(text, mute()))
 }
 
 /// [`caps`] as a widget text, in `color`.
@@ -199,29 +219,29 @@ pub fn button_sized(ui: &mut Ui, text: &str, look: Look, min_w: f32, h: f32) -> 
     } else {
         sans(12.5)
     };
-    let galley = ui.painter().layout_no_wrap(text.to_owned(), font, INK);
+    let galley = ui.painter().layout_no_wrap(text.to_owned(), font, ink());
     let w = (galley.size().x + 22.0).max(min_w);
     let (rect, resp) = ui.allocate_exact_size(vec2(w, h), Sense::click());
     let hover = resp.hovered() && ui.is_enabled();
     let (fill, stroke, color) = match look {
-        Look::Plain => (if hover { RAISE } else { PANEL }, LINE, INK),
-        Look::Accent => (if hover { amber_a(60) } else { amber_bg() }, AMBER, AMBER),
+        Look::Plain => (if hover { raise() } else { panel() }, edge(), ink()),
+        Look::Accent => (
+            if hover { amber_a(60) } else { amber_bg() },
+            amber(),
+            amber(),
+        ),
         Look::Solid => (
-            if hover {
-                Color32::from_rgb(255, 186, 96)
-            } else {
-                AMBER
-            },
-            AMBER,
-            ON_AMBER,
+            if hover { amber_hot() } else { amber() },
+            amber(),
+            on_amber(),
         ),
     };
     let (fill, stroke, color) = if ui.is_enabled() {
         (fill, stroke, color)
     } else if look == Look::Solid {
-        (PANEL, LINE, DIM)
+        (panel(), edge(), dim())
     } else {
-        (fill, stroke, DIM)
+        (fill, stroke, dim())
     };
     let p = ui.painter();
     p.rect(
@@ -236,7 +256,7 @@ pub fn button_sized(ui: &mut Ui, text: &str, look: Look, min_w: f32, h: f32) -> 
         p.rect_stroke(
             rect.expand(2.0),
             CornerRadius::same(8),
-            Stroke::new(2.0, AMBER),
+            Stroke::new(2.0, amber()),
             StrokeKind::Outside,
         );
     }
@@ -258,21 +278,25 @@ pub fn toggle(ui: &mut Ui, on: &mut bool, name: &str) -> Response {
     }
     let t = ui.ctx().animate_bool_with_time(resp.id, *on, 0.12);
     let p = ui.painter();
-    let fill = if *on { AMBER } else { RAISE };
+    let fill = if *on { amber() } else { raise() };
     p.rect(
         rect,
         CornerRadius::same(9),
         fill,
-        Stroke::new(1.0, if *on { AMBER } else { LINE }),
+        Stroke::new(1.0, if *on { amber() } else { edge() }),
         StrokeKind::Inside,
     );
     let x = egui::lerp(rect.left() + 9.0..=rect.right() - 9.0, t);
-    p.circle_filled(pos2(x, rect.center().y), 6.5, if *on { BG } else { MUTE });
+    p.circle_filled(
+        pos2(x, rect.center().y),
+        6.5,
+        if *on { bg() } else { mute() },
+    );
     if resp.has_focus() {
         p.rect_stroke(
             rect.expand(2.0),
             CornerRadius::same(11),
-            Stroke::new(2.0, AMBER),
+            Stroke::new(2.0, amber()),
             StrokeKind::Outside,
         );
     }
@@ -316,8 +340,8 @@ fn field_box(
     bad: bool,
 ) -> Response {
     let resp = egui::Frame::new()
-        .fill(PANEL)
-        .stroke(Stroke::new(1.0, if bad { ERR } else { LINE }))
+        .fill(panel())
+        .stroke(Stroke::new(1.0, if bad { err() } else { edge() }))
         .corner_radius(CornerRadius::same(6))
         // The text box is already as tall as a control (`interact_size`): 2 px round it.
         .inner_margin(egui::Margin::symmetric(10, 0))
@@ -326,7 +350,7 @@ fn field_box(
                 egui::TextEdit::singleline(text)
                     .frame(egui::Frame::NONE)
                     .font(font)
-                    .text_color(INK)
+                    .text_color(ink())
                     .align(egui::Align2::LEFT_CENTER)
                     .desired_width(w - 20.0),
             )
@@ -346,8 +370,8 @@ pub fn multiline(
 ) -> Response {
     let inner = size - vec2(22.0, 14.0);
     let resp = egui::Frame::new()
-        .fill(PANEL)
-        .stroke(Stroke::new(1.0, LINE))
+        .fill(panel())
+        .stroke(Stroke::new(1.0, edge()))
         .corner_radius(CornerRadius::same(6))
         .inner_margin(egui::Margin::symmetric(10, 6))
         .show(ui, |ui| {
@@ -361,7 +385,7 @@ pub fn multiline(
                         egui::TextEdit::multiline(text)
                             .frame(egui::Frame::NONE)
                             .font(mono(12.5))
-                            .text_color(INK)
+                            .text_color(ink())
                             .min_size(inner)
                             .desired_width(inner.x),
                     )
@@ -380,7 +404,7 @@ pub fn select(ui: &mut Ui, id: &str, chosen: &mut usize, options: &[String], w: 
     egui::ComboBox::from_id_salt(id)
         .width(w)
         .height(320.0)
-        .selected_text(egui::RichText::new(shown).font(sans(13.0)).color(INK))
+        .selected_text(egui::RichText::new(shown).font(sans(13.0)).color(ink()))
         .show_ui(ui, |ui| {
             style(ui);
             for (i, o) in options.iter().enumerate() {
@@ -403,8 +427,10 @@ pub fn setting(ui: &mut Ui, label: &str, hint: Option<&str>, control: impl FnOnc
             ui.add_space(20.0);
             // The words laid out first, so their block sits centred on the control's line.
             let room = ui.available_width();
-            let words = ui.painter().layout(label.to_owned(), sans(13.0), INK, room);
-            let under = hint.map(|h| ui.painter().layout(h.to_owned(), sans(11.5), MUTE, room));
+            let words = ui
+                .painter()
+                .layout(label.to_owned(), sans(13.0), ink(), room);
+            let under = hint.map(|h| ui.painter().layout(h.to_owned(), sans(11.5), mute(), room));
             let high = words.size().y + under.as_ref().map_or(0.0, |g| g.size().y + 2.0);
             let pad = ((32.0 - high) / 2.0).max(3.0);
             ui.vertical(|ui| {
@@ -425,7 +451,7 @@ pub fn setting(ui: &mut Ui, label: &str, hint: Option<&str>, control: impl FnOnc
 
 /// The unit after a number box ("KBytes/sec").
 pub fn unit(ui: &mut Ui, text: &str) -> Response {
-    ui.label(egui::RichText::new(text).font(sans(12.5)).color(MUTE))
+    ui.label(egui::RichText::new(text).font(sans(12.5)).color(mute()))
 }
 
 /// `text` wrapped to `w` wide with its corner at `at`: its height.
@@ -452,7 +478,7 @@ pub fn elide(
 /// A full-width 1 px line.
 pub fn rule(ui: &mut Ui) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
-    ui.painter().rect_filled(rect, 0.0, LINE);
+    ui.painter().rect_filled(rect, 0.0, edge());
 }
 
 /// A navigation row (Options' sections, the main window's views): its words, a count on the
@@ -461,13 +487,13 @@ pub fn nav(ui: &mut Ui, text: &str, count: Option<&str>, on: bool, w: f32) -> Re
     let (rect, resp) = ui.allocate_exact_size(vec2(w, 28.0), Sense::click());
     let p = ui.painter();
     if on || resp.hovered() {
-        p.rect_filled(rect, CornerRadius::same(6), RAISE);
+        p.rect_filled(rect, CornerRadius::same(6), raise());
     }
     if on {
         p.rect_filled(
             egui::Rect::from_min_size(rect.min, vec2(2.0, rect.height())),
             CornerRadius::same(1),
-            AMBER,
+            amber(),
         );
     }
     p.text(
@@ -475,7 +501,7 @@ pub fn nav(ui: &mut Ui, text: &str, count: Option<&str>, on: bool, w: f32) -> Re
         Align2::LEFT_CENTER,
         text,
         if on { semi(13.0) } else { sans(13.0) },
-        if on { INK } else { MUTE },
+        if on { ink() } else { mute() },
     );
     if let Some(c) = count {
         p.text(
@@ -483,7 +509,7 @@ pub fn nav(ui: &mut Ui, text: &str, count: Option<&str>, on: bool, w: f32) -> Re
             Align2::RIGHT_CENTER,
             c,
             mono(11.0),
-            MUTE,
+            mute(),
         );
     }
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, text));
@@ -500,27 +526,27 @@ pub fn choice(ui: &mut Ui, text: &str, hint: &str, on: bool) -> Response {
         rect,
         CornerRadius::same(6),
         if on { amber_bg() } else { Color32::TRANSPARENT },
-        Stroke::new(1.0, if on { AMBER } else { LINE }),
+        Stroke::new(1.0, if on { amber() } else { edge() }),
         StrokeKind::Inside,
     );
     let c = pos2(rect.left() + 20.0, rect.center().y);
-    p.circle_stroke(c, 6.0, Stroke::new(1.5, if on { AMBER } else { MUTE }));
+    p.circle_stroke(c, 6.0, Stroke::new(1.5, if on { amber() } else { mute() }));
     if on {
-        p.circle_filled(c, 3.5, AMBER);
+        p.circle_filled(c, 3.5, amber());
     }
     p.text(
         pos2(rect.left() + 40.0, rect.top() + 13.0),
         Align2::LEFT_CENTER,
         text,
         semi(13.0),
-        INK,
+        ink(),
     );
     p.text(
         pos2(rect.left() + 40.0, rect.top() + 28.0),
         Align2::LEFT_CENTER,
         hint,
         sans(11.5),
-        MUTE,
+        mute(),
     );
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, on, text));
     resp
@@ -530,7 +556,7 @@ pub fn choice(ui: &mut Ui, text: &str, hint: &str, on: bool) -> Response {
 /// centred in its height.
 pub fn footer<R>(ui: &mut Ui, r: egui::Rect, buttons: impl FnOnce(&mut Ui) -> R) -> R {
     ui.painter()
-        .hline(r.x_range(), r.top(), Stroke::new(1.0, LINE));
+        .hline(r.x_range(), r.top(), Stroke::new(1.0, edge()));
     ui.scope_builder(
         egui::UiBuilder::new()
             .max_rect(r)
@@ -572,7 +598,7 @@ pub fn scroll_bar(
     ui.painter().rect_filled(
         egui::Rect::from_min_size(pos2(track.center().x - 2.0, top), vec2(4.0, thumb)),
         CornerRadius::same(2),
-        if hot { MUTE } else { DIM },
+        if hot { mute() } else { dim() },
     );
     changed
 }
@@ -588,8 +614,8 @@ pub fn spinner(ui: &Ui, center: egui::Pos2, radius: f32) {
         })
         .collect();
     let p = ui.painter();
-    p.circle_stroke(center, radius, Stroke::new(2.0, LINE));
-    p.line(arc, Stroke::new(2.0, AMBER));
+    p.circle_stroke(center, radius, Stroke::new(2.0, edge()));
+    p.line(arc, Stroke::new(2.0, amber()));
     ui.ctx().request_repaint();
 }
 
@@ -605,9 +631,9 @@ pub enum Tick {
 fn tick_glyph(p: &egui::Painter, rc: egui::Rect, tick: Tick, hot: bool, enabled: bool) {
     let on = tick != Tick::Off;
     let (fill, stroke) = match (on, enabled) {
-        (true, true) => (AMBER, AMBER),
-        (true, false) => (DIM, DIM),
-        (false, _) => (PANEL, if hot { MUTE } else { LINE }),
+        (true, true) => (amber(), amber()),
+        (true, false) => (dim(), dim()),
+        (false, _) => (panel(), if hot { mute() } else { edge() }),
     };
     p.rect(
         rc,
@@ -616,7 +642,7 @@ fn tick_glyph(p: &egui::Painter, rc: egui::Rect, tick: Tick, hot: bool, enabled:
         Stroke::new(1.0, stroke),
         StrokeKind::Inside,
     );
-    let mark = Stroke::new(1.8, ON_AMBER);
+    let mark = Stroke::new(1.8, on_amber());
     match tick {
         Tick::On => {
             p.line(
@@ -650,7 +676,7 @@ pub fn tree_arrow(p: &egui::Painter, at: egui::Pos2, open: bool) {
             pos2(at.x - 2.0, at.y + 3.5),
         ]
     };
-    p.line(pts, Stroke::new(1.5, MUTE));
+    p.line(pts, Stroke::new(1.5, mute()));
 }
 
 /// A check box in a list's row, its 14 px box at `at`, clicked by the pointer only (the list's
@@ -682,9 +708,11 @@ pub fn row_check(
 
 /// A labelled check box; `enabled` false greys it (it still says why on hover, if the caller asks).
 pub fn checkbox(ui: &mut Ui, on: &mut bool, text: &str, enabled: bool) -> Response {
-    let g =
-        ui.painter()
-            .layout_no_wrap(text.to_owned(), sans(12.5), if enabled { INK } else { DIM });
+    let g = ui.painter().layout_no_wrap(
+        text.to_owned(),
+        sans(12.5),
+        if enabled { ink() } else { dim() },
+    );
     let (rect, mut resp) = ui.allocate_exact_size(vec2(22.0 + g.size().x, 24.0), Sense::click());
     if enabled && resp.clicked() {
         *on = !*on;
@@ -698,13 +726,13 @@ pub fn checkbox(ui: &mut Ui, on: &mut bool, text: &str, enabled: bool) -> Respon
     p.galley(
         pos2(rect.left() + 22.0, rect.center().y - g.size().y / 2.0),
         g,
-        INK,
+        ink(),
     );
     if resp.has_focus() {
         p.rect_stroke(
             rect,
             CornerRadius::same(4),
-            Stroke::new(1.5, AMBER),
+            Stroke::new(1.5, amber()),
             StrokeKind::Outside,
         );
     }
@@ -714,35 +742,37 @@ pub fn checkbox(ui: &mut Ui, on: &mut bool, text: &str, enabled: bool) -> Respon
 
 /// A labelled radio button, amber ringed when chosen.
 pub fn radio(ui: &mut Ui, on: bool, text: &str, enabled: bool) -> Response {
-    let g =
-        ui.painter()
-            .layout_no_wrap(text.to_owned(), sans(12.5), if enabled { INK } else { DIM });
+    let g = ui.painter().layout_no_wrap(
+        text.to_owned(),
+        sans(12.5),
+        if enabled { ink() } else { dim() },
+    );
     let (rect, resp) = ui.allocate_exact_size(vec2(22.0 + g.size().x, 24.0), Sense::click());
     let p = ui.painter();
     let c = pos2(rect.left() + 7.0, rect.center().y);
     let ring = if !enabled {
-        DIM
+        dim()
     } else if on {
-        AMBER
+        amber()
     } else if resp.hovered() {
-        MUTE
+        mute()
     } else {
-        LINE
+        edge()
     };
     p.circle_stroke(c, 6.5, Stroke::new(1.5, ring));
     if on {
-        p.circle_filled(c, 3.5, if enabled { AMBER } else { DIM });
+        p.circle_filled(c, 3.5, if enabled { amber() } else { dim() });
     }
     p.galley(
         pos2(rect.left() + 22.0, rect.center().y - g.size().y / 2.0),
         g,
-        INK,
+        ink(),
     );
     if resp.has_focus() {
         p.rect_stroke(
             rect,
             CornerRadius::same(4),
-            Stroke::new(1.5, AMBER),
+            Stroke::new(1.5, amber()),
             StrokeKind::Outside,
         );
     }
@@ -770,7 +800,7 @@ pub fn labelled<R>(
     add: impl FnOnce(&mut Ui) -> R,
 ) -> R {
     line(ui, 28.0, |ui| {
-        let color = if grey { DIM } else { MUTE };
+        let color = if grey { dim() } else { mute() };
         let g = elide(ui.painter(), label, sans(12.5), color, label_w - 6.0);
         let (rect, _) = ui.allocate_exact_size(vec2(label_w, 28.0), Sense::hover());
         ui.painter().galley(
@@ -824,7 +854,7 @@ pub fn text_line(ui: &mut Ui, text: &str, font: FontId, color: Color32) -> Respo
 pub fn busy(ui: &mut Ui, text: &str) {
     let (rect, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
     spinner(ui, rect.center(), 6.0);
-    text_line(ui, text, sans(13.0), INK);
+    text_line(ui, text, sans(13.0), ink());
 }
 
 /// A row's text starting at `at` (its left, its middle line), cut with an ellipsis past `max_w`;
