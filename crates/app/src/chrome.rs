@@ -9,21 +9,43 @@ use egui::{Pos2, Rect, Stroke, Ui, pos2, vec2};
 
 use crate::winui::{self, text_font, text_width_font};
 
-use crate::theme::themed;
-// The active theme's colours (crate::palette, #45).
-themed! {
-    POPUP_BG => menu;
-    // The native menu window's frame (Windows draws menus in their own window), and every
-    // in-window popup's (popup_surface).
-    POPUP_BORDER => menu_border;
-    POPUP_SEP => menu_sep;
-    /// Light: #f0f0f0, rounded, captured 2026-10-30.
-    POPUP_HOVER => menu_hot;
-    POPUP_ITEM => menu_item;
-    TEXT => menu_text;
-    /// Bullets and submenu arrows (light: dark cores #1a1a1a / #282828).
-    GLYPH => menu_glyph;
-    TEXT_DISABLED_MENU => menu_text_disabled;
+// Menus and popups in the ink palette: the panel colour, the raised one under the pointer.
+use crate::ink;
+use egui::Color32;
+#[allow(non_snake_case)]
+fn POPUP_BG() -> Color32 {
+    ink::panel()
+}
+/// The native menu window's frame (Windows draws menus in their own window), and every
+/// in-window popup's.
+#[allow(non_snake_case)]
+fn POPUP_BORDER() -> Color32 {
+    ink::edge()
+}
+#[allow(non_snake_case)]
+fn POPUP_SEP() -> Color32 {
+    ink::edge()
+}
+#[allow(non_snake_case)]
+fn POPUP_HOVER() -> Color32 {
+    ink::raise()
+}
+#[allow(non_snake_case)]
+fn POPUP_ITEM() -> Color32 {
+    ink::panel()
+}
+#[allow(non_snake_case)]
+fn TEXT() -> Color32 {
+    ink::ink()
+}
+/// Bullets and submenu arrows.
+#[allow(non_snake_case)]
+fn GLYPH() -> Color32 {
+    ink::ink()
+}
+#[allow(non_snake_case)]
+fn TEXT_DISABLED_MENU() -> Color32 {
+    ink::dim()
 }
 
 use crate::winui::fill;

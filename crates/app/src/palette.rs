@@ -174,14 +174,6 @@ palette! {
     // ---- menu bar and menus ----
     menubar: "menubar", "The menu bar" = grey(0x20), grey(0xff);
     menubar_line: "menubar.line", "The line under the menu bar" = grey(0x20), grey(0xf0);
-    menu: "menu", "A menu's background" = grey(0x2b), grey(0xf9);
-    menu_item: "menu.item", "A menu item" = grey(0x2c), grey(0xf9);
-    menu_hot: "menu.hot", "A menu item under the pointer" = grey(0x35), grey(0xf0);
-    menu_border: "menu.border", "A menu's and a popup's frame" = grey(0x3e), grey(0xe5);
-    menu_sep: "menu.sep", "A menu's separators" = grey(0x3e), grey(0xd7);
-    menu_text: "menu.text", "A menu's text" = grey(0xff), grey(0x00);
-    menu_glyph: "menu.glyph", "Bullets, ticks and submenu arrows" = grey(0xff), grey(0x1a);
-    menu_text_disabled: "menu.text.disabled", "A greyed menu item" = grey(0x6d), grey(0x9f);
     // ---- toolbar ----
     toolbar_line: "toolbar.line", "The toolbar's top line" = grey(0x4a), grey(0xa0);
     toolbar_line_light: "toolbar.line.light", "The highlight under it" = grey(0x39), grey(0xff);
