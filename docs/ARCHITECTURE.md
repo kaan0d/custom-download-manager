@@ -98,14 +98,6 @@ light and a dark palette and metrics (`palette.rs`):
   written out (the classic look isn't derived). The shared painters (`winui.rs`, `chrome.rs`,
   `list.rs`, `scrollbar.rs`) read them through `theme::colors()` and `theme::metrics()` and decide
   each control's states from them; no painting code holds a colour of its own.
-- **Theme files.** `themefile.rs` reads TOML or JSON from the data folder's `themes` (one file,
-  or `<id>/theme.toml` with icons beside it). A file names only what it changes; the rest comes
-  from the theme it `inherits` (a built-in's id or another file, the classic look by default),
-  down a chain in which a cycle is refused. Unknown keys are warnings, not errors. The built-in
-  style themes are such files too, carried in the program (`crates/app/assets/themes`).
-- **Icon sets.** `themeicons.rs` draws a theme's icons (named by what they're for: `tb-add-url`,
-  `cat-music`…, SVG or PNG at 16, 24, 32 and 48 px, `-symbolic` ones inked in the text colour)
-  where the classic look draws its own; a need the set lacks keeps the classic icon.
 
 Where a window puts its controls stays its layout. So do the icons
 before file names (`fileicons.rs`): the Windows shell's system image lists. Each type is looked up once per pixel size, on a background thread. Tango's

@@ -368,7 +368,7 @@ metrics! {
     tooltip_margin_bottom: "tooltip.margin-bottom", "A tooltip's bottom padding" = 7.0;
 }
 
-/// A whole theme: its two variants, its sizes and its icons.
+/// A whole theme: its two variants and its sizes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Theme {
     /// Built-in: its fixed id; from a file: the file's name without its extension.
@@ -378,8 +378,6 @@ pub struct Theme {
     pub light: Palette,
     pub dark: Palette,
     pub metrics: Metrics,
-    /// The theme's icon set (`crate::themeicons`), by name; None: the classic icons.
-    pub icon_set: Option<Cow<'static, str>>,
 }
 
 impl Theme {
@@ -396,7 +394,6 @@ pub static CLASSIC: Theme = Theme {
     light: Palette::classic(false),
     dark: Palette::classic(true),
     metrics: Metrics::CLASSIC,
-    icon_set: None,
 };
 
 /// A colour as `#rrggbb`, or `#rrggbbaa` when it isn't opaque.

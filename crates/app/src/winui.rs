@@ -4467,9 +4467,8 @@ pub fn marked_text_right(
 
 /// A download's status icon before its status (#2008: the download list's Status column, the
 /// notification area's panel, the Scheduler's files), [`MARK`] points square at English `min`:
-/// the active theme's own `st-*` icon where its set has one, else MDM's
-/// (`crate::icons::StatusIcon`, in the state's colour). `on_selection`: drawn on a selected
-/// row's accent fill, where a one-colour icon takes the selection's text colour.
+/// MDM's own (`crate::icons::StatusIcon`, in the state's colour). `on_selection`: drawn on a
+/// selected row's accent fill.
 pub fn status_icon(
     ui: &Ui,
     p: &Painter,
@@ -4478,14 +4477,6 @@ pub fn status_icon(
     on_selection: bool,
 ) {
     let rc = rect(Rect::from_min_size(min, vec2(MARK, MARK)));
-    let theme_ink = if on_selection {
-        SELECTION_TEXT()
-    } else {
-        crate::themeicons::ink(true)
-    };
-    if crate::themeicons::paint_inked(ui, p, kind.need(), rc, theme_ink, true) {
-        return;
-    }
     let ink = if on_selection {
         SELECTION_TEXT()
     } else {
@@ -5768,39 +5759,9 @@ pub mod caption {
             }
         }
 
-        /// The theme icon set's name for its glyph (`crate::themeicons`).
-        fn need(self, maximized: bool) -> &'static str {
-            match self {
-                CaptionButton::Close => "ui-close",
-                CaptionButton::Maximize if maximized => "ui-restore",
-                CaptionButton::Maximize => "ui-maximize",
-                CaptionButton::Minimize => "ui-minimize",
-                CaptionButton::ToTray => "ui-to-tray",
-            }
-        }
-
-        /// Its glyph: the theme's icon set's where it has one, else Segoe Fluent's shapes drawn
-        /// as our own vectors, 10 px across and 1 px wide (Restore's
-        /// two squares while maximized).
-        fn glyph(self, ui: &Ui, p: &Painter, c: Pos2, ink: Color32, maximized: bool) {
-            let px = 16.0 * ui.ctx().pixels_per_point();
-            if let Some((src, tint)) =
-                crate::themeicons::source(self.need(maximized), px, ink, true)
-            {
-                let rc = Rect::from_center_size(c, vec2(16.0, 16.0));
-                let img = egui::Image::new(src);
-                if let Ok(egui::load::TexturePoll::Ready { texture }) =
-                    img.load_for_size(ui.ctx(), rc.size())
-                {
-                    p.image(
-                        texture.id,
-                        rc,
-                        Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                        tint,
-                    );
-                    return;
-                }
-            }
+        /// Its glyph: Segoe Fluent's shapes drawn as our own vectors, 10 px across and 1 px
+        /// wide (Restore's two squares while maximized).
+        fn glyph(self, p: &Painter, c: Pos2, ink: Color32, maximized: bool) {
             let s = Stroke::new(1.0, ink);
             let v = |x: f32, y: f32| c + vec2(x, y);
             if self == CaptionButton::Maximize && maximized {
@@ -5920,7 +5881,7 @@ pub mod caption {
         } else {
             CAPTION_INK()
         };
-        b.glyph(ui, p, rc.center().round(), ink, maximized);
+        b.glyph(p, rc.center().round(), ink, maximized);
         show_focus(ui, &resp, rc.shrink(3.0));
         let clicked = resp.clicked();
         if b == CaptionButton::ToTray {

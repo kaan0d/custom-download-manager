@@ -57,7 +57,6 @@ mod softgl;
 mod store;
 mod sysprogress;
 mod theme;
-mod themeicons;
 mod torrent_ownership;
 mod torrent_rename;
 mod torrentdlg;

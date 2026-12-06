@@ -101,25 +101,8 @@ impl Icon {
         )
     }
 
-    /// The theme icon set's name for this icon (`crate::themeicons`), for the ones a set can
-    /// replace: the toolbar's.
-    fn need(self) -> Option<&'static str> {
-        Some(match self {
-            Icon::AddTorrent => "tb-add-torrent",
-            _ => return None,
-        })
-    }
-
-    /// The icon, enabled or greyed: the theme's own where its icon set has one (a one-colour
-    /// icon in the text colour), else the classic outline.
+    /// The icon, enabled or greyed.
     pub fn image(self, enabled: bool) -> Image<'static> {
-        let ink = crate::themeicons::ink(enabled);
-        if let Some((src, tint)) = self
-            .need()
-            .and_then(|need| crate::themeicons::source(need, 32.0, ink, enabled))
-        {
-            return Image::new(src).tint(tint);
-        }
         Image::new(self.source(enabled))
     }
 
@@ -266,7 +249,7 @@ impl StatusIcon {
         StatusIcon::Checking,
     ];
 
-    /// The theme icon set's name for it (`crate::themeicons::NEEDS`).
+    /// Its name, as its icon is cached under.
     pub fn need(self) -> &'static str {
         match self {
             StatusIcon::Complete => "st-complete",
@@ -498,18 +481,6 @@ mod tests {
                     assert!(inked >= px as usize, "{uri} at {px}: {inked} pixels");
                 }
             }
-        }
-    }
-
-    /// Each status names a need theme authors can draw (themeicons::NEEDS lists it).
-    #[test]
-    fn every_status_icon_is_a_theme_need() {
-        for s in StatusIcon::ALL {
-            assert!(
-                crate::themeicons::NEEDS.iter().any(|(n, _)| *n == s.need()),
-                "{}",
-                s.need()
-            );
         }
     }
 }
