@@ -4,10 +4,13 @@ use std::{
     sync::mpsc::{self, Receiver, TryRecvError},
 };
 
+use egui::{Rect, vec2};
+
 use crate::{
     dialogs::{self, Outcome},
+    ink::{self, Look},
     model::{Item, Status},
-    winui::{self, ButtonKind, LIGHT_BG, r},
+    winui,
 };
 
 type FileRow = (usize, mdm_torrent::FileEntry, bool, u64);
@@ -45,9 +48,13 @@ pub struct TorrentFiles {
 }
 
 /// Rows the list shows at once.
-const SHOWN: usize = 15;
-/// The progress window's table sits at y 273; this window's starts near the top.
-const TABLE_DY: f32 = 36.0 - 273.0;
+const SHOWN: usize = 12;
+const WIDTH: f32 = 560.0;
+const PAD: f32 = 16.0;
+const TOP: f32 = 14.0;
+const FOOT: f32 = 52.0;
+const GAP: f32 = 6.0;
+const HEIGHT: f32 = TOP + 24.0 + GAP + 288.0 + GAP + 24.0 + FOOT;
 
 impl TorrentFiles {
     pub fn new(
@@ -134,195 +141,168 @@ impl TorrentFiles {
             &format!("torrent-files-{}", self.id),
             // i18n: title of the separate window listing a torrent's files
             "Torrent files",
-            [548.0, 430.0 + 0.0],
+            [WIDTH, HEIGHT],
             false,
-            LIGHT_BG(),
+            ink::BG,
             |ui, o| {
-                let p = ui.painter().clone();
-                let (head_rect, head_cut) = winui::text_fit(
-                    &p,
-                    o.x + 18.0,
-                    o.y + 24.0,
-                    &self.heading,
-                    winui::TEXT(),
-                    o.x + 528.0,
+                ink::style(ui);
+                ui.painter()
+                    .rect_filled(Rect::from_min_size(o, vec2(WIDTH, HEIGHT)), 0.0, ink::BG);
+                let inner = Rect::from_min_size(
+                    o + vec2(PAD, TOP),
+                    vec2(WIDTH - 2.0 * PAD, HEIGHT - TOP - FOOT),
                 );
-                winui::copyable(
-                    ui,
-                    head_rect,
-                    "torrent-files-heading",
-                    &self.heading,
-                    head_cut,
+                let foot = Rect::from_min_size(
+                    o + vec2(PAD, HEIGHT - FOOT),
+                    vec2(WIDTH - 2.0 * PAD, FOOT),
                 );
-                if let Some(status) = self.load.status() {
-                    winui::text_fit(
-                        &p,
-                        o.x + 18.0,
-                        o.y + 62.0,
-                        status,
-                        winui::TEXT(),
-                        o.x + 528.0,
-                    );
-                    let close_at = r(o, 458.0, 407.0, 72.0, 22.0);
-                    let close =
-                        winui::button(ui, close_at, "Close", ButtonKind::Normal, false, None)
-                            .clicked();
-                    return if close || winui::escape_pressed(ui) {
-                        Outcome::Closed
-                    } else {
-                        Outcome::Open
-                    };
-                }
-                let table_o = o + egui::vec2(0.0, TABLE_DY);
-                let body_top = table_o.y + 299.0;
-                let body_bottom = body_top + crate::progress::table_body_height(SHOWN);
                 let mut all = self.rows.iter().all(|r| r.2);
-                // i18n: check or uncheck all file rows in the torrent file list
-                let response = winui::checkbox(
-                    ui,
-                    egui::pos2(o.x + 20.0, body_bottom + 12.0),
-                    &mut all,
-                    crate::i18n::t("Select all"),
-                    true,
-                );
-                if response.changed() {
-                    for row in &mut self.rows {
-                        row.2 = all;
+                let mut select_all = false;
+                let before: Vec<bool> = self.rows.iter().map(|r| r.2).collect();
+                let mut double = None;
+                ui.scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| {
+                    ui.spacing_mut().item_spacing = vec2(8.0, GAP);
+                    let heading = self.heading.clone();
+                    let resp = ink::line(ui, 24.0, |ui| {
+                        ink::text_line(ui, &heading, ink::semi(14.0), ink::INK)
+                    });
+                    winui::copyable(ui, resp.rect, "torrent-files-heading", &self.heading, false);
+                    if let Some(status) = self.load.status() {
+                        ink::line(ui, 24.0, |ui| {
+                            ink::text_line(ui, status, ink::sans(12.5), ink::MUTE)
+                        });
+                        return;
                     }
-                    if !all && let Some(last) = self.rows.last_mut() {
-                        last.2 = true;
+                    let table_rows: Vec<Vec<String>> = self
+                        .rows
+                        .iter()
+                        .map(|(_, f, on, done)| {
+                            vec![
+                                f.path.display().to_string(),
+                                crate::model::size(f.size),
+                                if !on {
+                                    // i18n: status of a torrent file the user chose not to download
+                                    crate::i18n::t("Skipped").into()
+                                } else {
+                                    crate::i18n::percent(
+                                        if f.size == 0 {
+                                            1.0
+                                        } else {
+                                            *done as f64 / f.size as f64
+                                        },
+                                        1,
+                                    )
+                                },
+                            ]
+                        })
+                        .collect();
+                    let ticks: Vec<bool> = self.rows.iter().map(|r| r.2).collect();
+                    let events = crate::progress::files_table(
+                        ui,
+                        "torrent-files",
+                        &table_rows,
+                        &ticks,
+                        SHOWN,
+                    );
+                    if let Some(row) = events.clicked {
+                        self.rows[row].2 = !self.rows[row].2;
+                        if !self.rows.iter().any(|row| row.2) {
+                            self.rows[row].2 = true;
+                        }
                     }
-                }
-                let table_rows: Vec<Vec<String>> = self
-                    .rows
-                    .iter()
-                    .map(|(_, f, on, done)| {
-                        vec![
-                            f.path.display().to_string(),
-                            crate::model::size(f.size),
-                            if !on {
-                                // i18n: status of a torrent file the user chose not to download
-                                crate::i18n::t("Skipped").into()
-                            } else {
-                                crate::i18n::percent(
-                                    if f.size == 0 {
-                                        1.0
-                                    } else {
-                                        *done as f64 / f.size as f64
-                                    },
-                                    1,
-                                )
-                            },
-                        ]
-                    })
-                    .collect();
-                let ticks: Vec<bool> = self.rows.iter().map(|r| r.2).collect();
-                if let Some(row) = crate::progress::files_table(
-                    ui,
-                    &p,
-                    table_o,
-                    "torrent-files",
-                    &table_rows,
-                    &ticks,
-                    SHOWN,
-                ) {
-                    self.rows[row].2 = !self.rows[row].2;
-                    if !self.rows.iter().any(|row| row.2) {
-                        self.rows[row].2 = true;
-                    }
-                }
-                let double = ui.input(|i| {
-                    i.pointer
-                        .button_double_clicked(egui::PointerButton::Primary)
-                        .then(|| i.pointer.interact_pos())
-                        .flatten()
+                    double = events.double;
+                    // i18n: check or uncheck all file rows in the torrent file list
+                    select_all =
+                        ink::checkbox(ui, &mut all, crate::i18n::t("Select all"), true).changed();
                 });
-                if self.complete
-                    && let Some(pos) = double
-                {
-                    let viewport = ui.ctx().viewport_id();
-                    let table_id = egui::Id::unique(("torrent-table", "torrent-files", viewport));
-                    let first = ui
-                        .ctx()
-                        .data(|d| d.get_temp::<usize>(table_id))
-                        .unwrap_or(0);
-                    let row = ((pos.y - body_top) / 17.0).floor() as isize + first as isize;
-                    // Past the row's check box and short of the scroll bar.
-                    let on_a_name = pos.x >= o.x + 42.0 && pos.x < o.x + 511.0;
-                    if on_a_name
-                        && pos.y >= body_top
-                        && pos.y < body_bottom
-                        && row >= 0
-                        && let Some((_, file, _, _)) = self.rows.get(row as usize)
+                if self.load.status().is_none() {
+                    if select_all {
+                        for row in &mut self.rows {
+                            row.2 = all;
+                        }
+                        if !all && let Some(last) = self.rows.last_mut() {
+                            last.2 = true;
+                        }
+                    }
+                    if self.complete
+                        && let Some(row) = double
+                        && let Some((_, file, _, _)) = self.rows.get(row)
                     {
                         dialogs::open_file(&self.base.join(&file.path));
                     }
                 }
-                // A phone: big buttons across the page (drawn to fit, as the table is).
-                let (open_r, folder_r, close_r) = {
-                    let (open_at, folder_at, close_at) = (18.0, 380.0, 458.0);
-                    (
-                        r(o, open_at, 407.0, 75.0, 22.0),
-                        r(o, folder_at, 407.0, 75.0, 22.0),
-                        r(o, close_at, 407.0, 72.0, 22.0),
+                let ready = self.load.status().is_none();
+                let (open, folder, close) = ink::footer(ui, foot, |ui| {
+                    let close = ink::button_sized(
+                        ui,
+                        // i18n: button that closes the torrent file list window
+                        crate::i18n::t("Close"),
+                        Look::Solid,
+                        72.0,
+                        28.0,
                     )
-                };
-                let open = winui::button(
-                    ui,
-                    open_r,
-                    "Open",
-                    // Nothing says which of several files: those open by a double click.
-                    if self.complete && self.rows.len() == 1 {
-                        ButtonKind::Normal
-                    } else {
-                        ButtonKind::Disabled
-                    },
-                    false,
-                    None,
-                )
-                .clicked();
-                if open
+                    .clicked();
+                    (false, false, close)
+                });
+                let (open_b, folder_b) = ui
+                    .scope_builder(
+                        egui::UiBuilder::new()
+                            .max_rect(foot)
+                            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+                        |ui| {
+                            // Nothing says which of several files: those open by a double click.
+                            let open = ui
+                                .add_enabled_ui(
+                                    ready && self.complete && self.rows.len() == 1,
+                                    |ui| {
+                                        ink::button_sized(
+                                            ui,
+                                            crate::i18n::t("Open"),
+                                            Look::Plain,
+                                            72.0,
+                                            28.0,
+                                        )
+                                        .clicked()
+                                    },
+                                )
+                                .inner;
+                            let folder = ink::button_sized(
+                                ui,
+                                // i18n: button that opens the torrent's containing folder in the file manager
+                                crate::i18n::t("Open folder"),
+                                Look::Plain,
+                                96.0,
+                                28.0,
+                            )
+                            .clicked();
+                            (open, folder)
+                        },
+                    )
+                    .inner;
+                let _ = (open, folder);
+                if open_b
                     && self.complete
                     && self.rows.len() == 1
                     && let Some((_, f, _, _)) = self.rows.first()
                 {
                     dialogs::open_file(&self.base.join(&f.path));
                 }
-                if winui::button(
-                    ui,
-                    folder_r,
-                    // i18n: button that opens the torrent's containing folder in the file manager
-                    "Open folder",
-                    ButtonKind::Normal,
-                    false,
-                    None,
-                )
-                .clicked()
-                {
+                if folder_b {
                     dialogs::show_in_folder(&self.base);
                 }
-                let close = winui::button(
-                    ui,
-                    close_r,
-                    // i18n: button that closes the torrent file list window
-                    "Close",
-                    ButtonKind::Normal,
-                    false,
-                    None,
-                )
-                .clicked();
                 if winui::escape_pressed(ui) || close {
                     Outcome::Closed
-                } else if response.changed()
-                    || !ticks.iter().zip(&self.rows).all(|(a, b)| *a == b.2)
-                {
-                    let chosen = self.rows.iter().filter(|r| r.2);
-                    let files = chosen.clone().map(|r| r.0).collect::<Vec<_>>();
-                    let all = files.len() == self.rows.len();
-                    let size = chosen.map(|r| r.1.size).sum();
-                    changed = Some((files, all, size));
-                    Outcome::Open
                 } else {
+                    if ready {
+                        let after: Vec<bool> = self.rows.iter().map(|r| r.2).collect();
+                        if after != before {
+                            let chosen = self.rows.iter().filter(|r| r.2);
+                            let files = chosen.clone().map(|r| r.0).collect::<Vec<_>>();
+                            let all = files.len() == self.rows.len();
+                            let size = chosen.map(|r| r.1.size).sum();
+                            changed = Some((files, all, size));
+                        }
+                    }
                     Outcome::Open
                 }
             },

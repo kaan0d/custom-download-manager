@@ -487,7 +487,7 @@
 #. text in a download's progress window
 #. column title: the peer's torrent program
 	Client	Client
-#. text in corner.rs; button in crashui.rs; button in extension.rs; button in helpers.rs; text in the Options window; button in setup.rs; button in torrentfiles.rs; text in traypanel.rs; text in standard windows
+#. text in corner.rs; button in crashui.rs; button in extension.rs; button in helpers.rs; text in the Options window; button in setup.rs; text in torrentfiles.rs; text in traypanel.rs; text in standard windows
 #. the corner panel: the tooltip of a card's × button
 #. button that closes the torrent file list window
 #. a window's title-bar button: closes the window
@@ -779,7 +779,6 @@
 #. verb: quit the app
 	Exit	Exit
 #. text in torrent_rename.rs
-#. name of the file extension box in Add torrent
 	Extension	Extension
 #. text in countries.rs
 #. a country's name (where a download's server is)
@@ -1579,14 +1578,14 @@
 	Only when it finishes	Only when it finishes
 #. checkbox in a dialog box
 	Only while I'm using the computer	Only while I'm using the computer
-#. text in corner.rs; text in a dialog box; button in torrentfiles.rs
+#. text in corner.rs; text in a dialog box; text in torrentfiles.rs
 #. verb: opens the downloaded file
 #. title of the message when a downloaded file can't be opened
 	Open	Open
 #. text in the tray icon's menu; text in traypanel.rs
 #. the notification-area icon's panel (#1365): its button that opens the main window (also the tray menu's first item)
 	Open Custom Download Manager	Open Custom Download Manager
-#. text in corner.rs; button in crashui.rs; text in a dialog box; button in torrentfiles.rs
+#. text in corner.rs; button in crashui.rs; text in a dialog box; text in torrentfiles.rs
 #. verb: opens the folder the download is saved in
 #. crash report window button: show the report's file in its folder
 #. title of the message when the folder of a downloaded file can't be shown
@@ -1843,6 +1842,7 @@
 	Security Alert	Security Alert
 #. text in playlistdlg.rs; text in the Add torrent window; text in torrentfiles.rs
 #. button in Download video for a playlist: tick every video
+#. check or uncheck all file rows in the torrent file list
 	Select all	Select all
 #. text in playlistdlg.rs; text in the Add torrent window
 #. button in Download video for a playlist: untick every video

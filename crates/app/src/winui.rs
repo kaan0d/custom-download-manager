@@ -13,9 +13,6 @@ crate::theme::themed! {
     /// Dialog background (light: light-dialogs.md).
     pub BG => window;
     pub TEXT => text;
-    /// A list's column headers (the main list's): every list and table has the same (they had
-    /// four: none, #f3f3f3, white).
-    pub LIST_HEADER => header;
     /// A greyed text box's text.
     pub EDIT_TEXT_DISABLED => text_disabled;
     /// Text on the selection.
@@ -1553,9 +1550,6 @@ pub fn px(p: &Painter, x: f32, y: f32, c: Color32) {
 fn hline(p: &Painter, x0: f32, x1: f32, y: f32, c: Color32) {
     fill(p, x0, y, x1, y, c);
 }
-fn vline(p: &Painter, x: f32, y0: f32, y1: f32, c: Color32) {
-    fill(p, x, y0, x, y1, c);
-}
 
 /// The rounding of a control's corners (buttons, text boxes, drop-downs), in both modes.
 pub fn control_radius() -> f32 {
@@ -2590,7 +2584,6 @@ crate::theme::themed! {
     pub FIELD => field;
     /// A list's or a box's outline.
     pub FIELD_EDGE => list_frame;
-    pub HEADER_LINE => header_line;
     /// Etched separators: the shadow line and the highlight beside it.
     pub ETCH_SHADOW => etch_shadow;
     pub ETCH_LIGHT => etch_light;
@@ -3246,42 +3239,7 @@ pub fn checkbox_light_until(
     }
 }
 
-crate::theme::themed! {
-    /// Tab page body.
-    pub LIGHT_PAGE => tab_page;
-    /// An unselected tab, and the page's shadow.
-    pub TAB_UNSELECTED => tab;
-    pub TAB_HOT => tab_hot;
-}
-
-/// A Windows 11 check box's 13 × 13 box in `rc`, ticked or not, in `state`: the one look of
-/// check boxes and of the check lists (Options → Browsers, Sounds).
-/// A check box in a list's row ([`row_list`]): its 13 × 13 box at English `at`, ticked by a
-/// click (hot and pressed as any check box), not a Tab stop of its own (the list is: Space
-/// ticks the selected row). `id` names the item, so the box stays its own while the list
-/// scrolls. True when clicked.
-pub fn row_check(
-    ui: &Ui,
-    p: &Painter,
-    at: Pos2,
-    on: &mut bool,
-    label: &str,
-    id: impl std::hash::Hash + std::fmt::Debug,
-) -> bool {
-    let rc = Rect::from_min_size(at, vec2(13.0, 13.0));
-    let resp = ui.interact(
-        rc.expand(2.0),
-        widget_id(ui, ("row-check", id)),
-        pointer_only(),
-    );
-    if resp.clicked() {
-        *on = !*on;
-    }
-    // Named by its row's item, ticked or not (#95).
-    expose(&resp, egui::Role::CheckBox, label, true, Some(*on));
-    check_box_glyph(p, rc, *on, State::of(&resp, true));
-    resp.clicked()
-}
+crate::theme::themed! {}
 
 pub fn check_box_glyph(p: &Painter, rc: Rect, checked: bool, state: State) {
     if checked {
@@ -3983,161 +3941,56 @@ pub fn fill_l(p: &Painter, x0: f32, y0: f32, x1: f32, y1: f32, c: Color32) {
     fill(p, a.min(b), y0, a.max(b), y1, c);
 }
 
-/// A divider between two column headers at English pixel column `x`, header rows `top..=bottom`,
-/// in `line`: the header's whole height.
-pub fn header_divider(p: &Painter, x: f32, top: f32, bottom: f32, line: Color32) {
-    fill_l(p, x, top, x, bottom, line);
-}
-
-/// One tab of a light tab control: its x range (inclusive, from the client origin) when
-/// selected and when not (Windows draws the selected tab wider).
-pub struct LightTab {
-    pub label: &'static str,
-    pub sel: (f32, f32),
-    pub unsel: (f32, f32),
-}
-
-/// A translated row of tabs, sized to their labels as Windows sizes them: each `pad` px either
-/// side of its (translated) label, from English x `start`, `gap` px apart. A row longer than
-/// `right` caps the widest tabs to share the room and cuts their labels with "...".
-/// (x0, x1, label shown) per tab, English x.
-pub fn tab_row(
-    p: &Painter,
-    labels: &[&str],
-    start: f32,
-    right: f32,
-    gap: f32,
-    pad: f32,
-) -> Vec<(f32, f32, String)> {
-    let widths: Vec<f32> = labels
-        .iter()
-        .map(|s| text_width(p, s).ceil() + 2.0 * pad)
-        .collect();
-    let room = right - start - gap * labels.len().saturating_sub(1) as f32;
-    let cap = width_cap(&widths, room);
-    let mut x0 = start;
-    labels
-        .iter()
-        .zip(widths)
-        .map(|(s, w)| {
-            let w = w.min(cap);
-            let shown = ellipsize(p, &tahoma(), s, w - 2.0 * pad);
-            let tab = (x0, x0 + w, shown);
-            x0 += w + gap;
-            tab
-        })
-        .collect()
-}
-
-/// The largest whole width `c` with Σ min(wᵢ, c) ≤ `room` (infinite when everything fits): the
-/// narrow ones keep their width, the wide ones share what is left.
-pub fn width_cap(widths: &[f32], room: f32) -> f32 {
-    let mut sorted = widths.to_vec();
-    sorted.sort_by(f32::total_cmp);
-    let mut used = 0.0;
-    for (k, w) in sorted.iter().enumerate() {
-        let rest = (sorted.len() - k) as f32;
-        if used + w * rest > room {
-            return ((room - used) / rest).floor();
-        }
-        used += w;
-    }
-    f32::INFINITY
-}
-
-#[cfg(test)]
-mod tab_row_tests {
-    #[test]
-    fn the_widest_share_what_is_left() {
-        assert_eq!(super::width_cap(&[50.0, 60.0], 200.0), f32::INFINITY);
-        // 40 keeps its width; 100 and 120 share the remaining 120.
-        assert_eq!(super::width_cap(&[100.0, 40.0, 120.0], 160.0), 60.0);
-    }
-}
-
-/// Light tab control in `rc` (client rect of the whole control): the pane and the tabs.
-/// Returns the tab clicked this frame.
-pub fn tabs_light(
-    ui: &mut Ui,
-    o: Pos2,
-    rc: Rect,
-    tabs: &[LightTab],
-    selected: usize,
-) -> Option<usize> {
+/// A strip of tabs the width of the room, 28 high: each its label with room either side, the
+/// chosen one in amber with a line under it. Returns the tab chosen this frame.
+pub fn tabs(ui: &mut Ui, labels: &[&str], selected: usize) -> Option<usize> {
+    let (rc, _) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::hover());
     let p = ui.painter().clone();
-    let border = HEADER_LINE();
-    let shadow = TAB_UNSELECTED();
-    // Pane: x rc.left ..= right − 3, y top + 20 ..= bottom − 2, then a 2 px / 1 px shadow.
-    let (l, t, rr, b) = (
-        rc.left(),
-        rc.top() + 20.0,
-        rc.right() - 3.0,
-        rc.bottom() - 2.0,
+    p.hline(
+        rc.x_range(),
+        rc.bottom() - 0.5,
+        Stroke::new(1.0, crate::ink::LINE),
     );
-    fill(&p, l, t, rr, b, LIGHT_PAGE());
-    hline(&p, l, rr, t, border);
-    hline(&p, l, rr, b, border);
-    vline(&p, l, t, b, border);
-    vline(&p, rr, t, b, border);
-    fill(&p, rr + 1.0, t, rr + 2.0, b + 1.0, shadow);
-    hline(&p, l, rr + 2.0, b + 1.0, shadow);
-    // (selected range, unselected range, label x, label shown), from the client origin.
-    type Placed = ((f32, f32), (f32, f32), f32, String);
-    let placed: Vec<Placed> = if tabs.iter().all(|t| crate::i18n::t(t.label) == t.label) {
-        tabs.iter()
-            .map(|t| (t.sel, t.unsel, t.sel.0 + 8.0, t.label.to_owned()))
-            .collect()
-    } else {
-        // A translation: tabs sized to their labels from the first tab's place, within the pane
-        // (the selected one 2 px wider each side).
-        let labels: Vec<&str> = tabs.iter().map(|t| crate::i18n::t(t.label)).collect();
-        let (start, left) = tabs.first().map_or((0.0, 0.0), |t| (t.unsel.0, t.sel.0));
-        tab_row(&p, &labels, start, left + rc.width() - 3.0 - 2.0, 2.0, 8.0)
-            .into_iter()
-            .map(|(x0, x1, shown)| {
-                let lx = x0 + ((x1 - x0 - text_width(&p, &shown)) / 2.0).floor();
-                ((x0 - 2.0, x1 + 2.0), (x0, x1), lx, shown)
-            })
-            .collect()
-    };
+    let mut x = rc.left();
     let mut clicked = None;
     // The strip as a tab list in the accessibility tree, the tabs its children: UI Automation
     // and AT-SPI read a tab's "of n" from its container, never from the tab itself — so the
     // count is the strip's, as the download list carries its rows' (list.rs, #1407).
     let mut strip_ui = ui.new_child(
         egui::UiBuilder::new()
-            .max_rect(Rect::from_min_max(rc.min, pos2(rc.right(), t)))
+            .max_rect(rc)
             .accessibility_role(egui::accesskit::Role::TabList),
     );
     ui.ctx().accesskit_node_builder(strip_ui.unique_id(), |n| {
-        n.set_size_of_set(tabs.len());
+        n.set_size_of_set(labels.len());
     });
     let ui = &mut strip_ui;
-    let mut draw = |i: usize, tab: &LightTab, sel: bool| {
-        let (sel_x, unsel_x, label_x, shown) = &placed[i];
-        let (x0, x1) = if sel { *sel_x } else { *unsel_x };
-        // English pixel columns; the tabs run from the leading edge.
-        let (a, b) = ((o.x + x0), (o.x + x1));
-        let (x0, x1) = (a.min(b), a.max(b));
-        let y0 = if sel { rc.top() } else { rc.top() + 2.0 };
-        let hit = Rect::from_min_max(pos2(x0, y0), pos2(x1 + 1.0, t));
-        // Keyed by the control's place and the tab's index: its x changes when it is chosen,
-        // and the focus must stay on it.
+    for (i, label) in labels.iter().enumerate() {
+        let sel = i == selected;
+        let g = p.layout_no_wrap(
+            (*label).to_owned(),
+            if sel {
+                crate::ink::semi(12.5)
+            } else {
+                crate::ink::sans(12.5)
+            },
+            if sel {
+                crate::ink::INK
+            } else {
+                crate::ink::MUTE
+            },
+        );
+        let hit = Rect::from_min_size(pos2(x, rc.top()), vec2(g.size().x + 24.0, rc.height()));
+        x = hit.right();
+        // Keyed by the control's place and the tab's index, as its place is what it is.
         // One Tab stop, the chosen tab (Windows' tab control); the arrows choose.
         let sense = if sel { Sense::click() } else { pointer_only() };
-        let id_of =
-            |ui: &Ui, k: usize| widget_id(ui, ("tab-light", rc.min.x as i32, rc.min.y as i32, k));
+        let id_of = |ui: &Ui, k: usize| widget_id(ui, ("tab", rc.min.x as i32, rc.min.y as i32, k));
         let resp = ui.interact(hit, id_of(ui, i), sense);
         focus_on_press(&resp);
-        expose(
-            &resp,
-            egui::Role::Tab,
-            crate::i18n::t(tab.label),
-            true,
-            Some(sel),
-        );
+        expose(&resp, egui::Role::Tab, label, true, Some(sel));
         // "tab i of n", as a Windows tab control says it (#1407).
-        position_in_set(&resp, i, tabs.len());
+        position_in_set(&resp, i, labels.len());
         let resp = enter_is_not_a_click(ui, resp);
         if resp.clicked() && !sel {
             clicked = Some(i);
@@ -4145,7 +3998,7 @@ pub fn tabs_light(
         if sel {
             keep_keys(ui, &resp, true, false, false);
             if resp.has_focus() {
-                let last = tabs.len().saturating_sub(1) as isize;
+                let last = labels.len().saturating_sub(1) as isize;
                 let to = if take_key(ui, egui::Key::ArrowRight) {
                     Some(i as isize + 1)
                 } else if take_key(ui, egui::Key::ArrowLeft) {
@@ -4164,41 +4017,31 @@ pub fn tabs_light(
                 }
             }
         }
-        let face = if sel {
-            LIGHT_PAGE()
-        } else if resp.hovered() {
-            TAB_HOT()
+        let color = if sel || resp.hovered() {
+            crate::ink::INK
         } else {
-            shadow
+            crate::ink::MUTE
         };
-        fill(&p, x0, y0, x1, t, face);
-        hline(&p, x0 + 1.0, x1 - 1.0, y0, border);
-        vline(&p, x0, y0 + 1.0, t, border);
-        vline(&p, x1, y0 + 1.0, t, border);
+        p.galley(
+            pos2(hit.left() + 12.0, hit.center().y - g.size().y / 2.0),
+            g,
+            color,
+        );
         if sel {
-            // Open at the bottom: the pane's top line stops at the tab.
-            hline(&p, x0 + 1.0, x1 - 1.0, t, LIGHT_PAGE());
-        } else {
-            hline(&p, x0, x1, t, border);
+            p.hline(
+                hit.shrink2(vec2(8.0, 0.0)).x_range(),
+                rc.bottom() - 1.0,
+                Stroke::new(2.0, crate::ink::AMBER),
+            );
         }
-        let base = if sel {
-            rc.top() + 13.0
-        } else {
-            rc.top() + 15.0
-        };
-        let full = crate::i18n::t(tab.label);
-        let drawn = text(&p, o.x + label_x, base, shown, LIGHT_TEXT());
-        // Over the tab's face (drawn before it, the face hid it).
-        show_focus(ui, &resp, hit.shrink(2.0));
-        if shown != full {
-            full_on_hover(ui, drawn, ("tab-light-label", i), full);
+        if resp.has_focus() {
+            p.rect_stroke(
+                hit.shrink(2.0),
+                egui::CornerRadius::same(4),
+                Stroke::new(1.0, crate::ink::AMBER),
+                egui::StrokeKind::Inside,
+            );
         }
-    };
-    for (i, tab) in tabs.iter().enumerate().filter(|(i, _)| *i != selected) {
-        draw(i, tab, false);
-    }
-    if let Some(tab) = tabs.get(selected) {
-        draw(selected, tab, true);
     }
     clicked
 }
@@ -4215,20 +4058,12 @@ mod tab_list_tests {
         ctx.set_fonts(defs);
         ctx.enable_accesskit();
         let labels = ["One", "Two", "Three", "Four"];
-        let tabs: Vec<LightTab> = (0..count)
-            .map(|i| LightTab {
-                label: labels[i],
-                sel: (i as f32 * 60.0, i as f32 * 60.0 + 62.0),
-                unsel: (i as f32 * 60.0 + 2.0, i as f32 * 60.0 + 60.0),
-            })
-            .collect();
         let input = egui::RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(500.0, 400.0))),
             ..Default::default()
         };
         let mut out = ctx.run_ui(input, |ui| {
-            let rc = Rect::from_min_size(pos2(10.0, 10.0), egui::vec2(400.0, 300.0));
-            tabs_light(ui, pos2(10.0, 10.0), rc, &tabs, selected);
+            tabs(ui, &labels[..count], selected);
         });
         out.textures_delta.clear();
         out.platform_output

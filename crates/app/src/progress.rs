@@ -8,10 +8,10 @@ use mdm_engine::Snapshot;
 use mdm_engine::download::ConnStatus;
 
 use crate::i18n::{mark, t};
-use crate::ink::{self, Look};
+use crate::ink::{self, Look, Tick};
 use crate::model::{self, Item, Status, size3};
 // Laid out in pixels: `text` starts at a pen x.
-use crate::winui::{self, ButtonKind, fill_l as fill, r, text};
+use crate::winui::{self, ButtonKind};
 
 use crate::winui::caption::CaptionButton;
 
@@ -46,7 +46,9 @@ fn body_size(item: &Item, details: bool) -> [f32; 2] {
         + 28.0
         + TOP;
     if item.torrent.is_some() {
-        [548.0, if details { 424.0 } else { top }]
+        // Its tabs, the piece map and a table.
+        let tables = 8.0 + 28.0 + 6.0 + 10.0 + 6.0 + table_height(TORRENT_ROWS);
+        [548.0, if details { top + tables } else { top }]
     } else {
         // The connections: a header and a few rows.
         let conns = 8.0 + 22.0 + CONN_ROWS as f32 * 20.0 + 4.0;
@@ -103,14 +105,6 @@ fn draw_caption(
     }
     // The one drawn title bar of every window (dialogs.rs), with its hit test.
     crate::dialogs::drawn_title(ui, o, width, title, buttons, hwnd)
-}
-
-/// The segment / piece bar's 13 rows, top to bottom: (not here yet, here, a connection's
-/// start), from the theme (IDM's gradients in the classic look; its dark variant dims the
-/// "not here yet" rows, a bright white strip in the dark window).
-fn seg_rows() -> impl Iterator<Item = (Color32, Color32, Color32)> {
-    let s = &crate::theme::colors().segments;
-    (0..13).map(|i| (s.missing[i], s.done[i], s.start[i]))
 }
 
 impl Progress {
@@ -722,15 +716,15 @@ impl Progress {
         ui.scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| {
             ui.spacing_mut().item_spacing = vec2(8.0, 0.0);
             action = self.status(ui, item, snap, frac, drawn);
-            if self.details && item.torrent.is_none() {
+            if self.details {
                 ui.add_space(8.0);
-                connections(ui, snap);
+                if item.torrent.is_some() {
+                    self.torrent_details(ui, item);
+                } else {
+                    connections(ui, snap);
+                }
             }
         });
-        if self.details && item.torrent.is_some() {
-            let p = ui.painter().clone();
-            self.torrent_details(ui, &p, o + vec2(0.0, torrent_drop(item)), item);
-        }
         action
     }
 
@@ -1217,16 +1211,9 @@ fn rename_error_message(err: crate::deferred_rename::RenameError) -> &'static st
     }
 }
 
-/// How much lower a torrent's details sit than a download's (and how much taller its window
-/// is): its tab strip, where the connections caption is, would touch the buttons above.
-fn torrent_drop(item: &Item) -> f32 {
-    if item.torrent.is_some() { 6.0 } else { 0.0 }
-}
-
 impl Progress {
-    /// A torrent's details: a tab strip where the connections caption is, the piece map in
-    /// the segment bar, and the tab's table below.
-    fn torrent_details(&mut self, ui: &mut Ui, p: &egui::Painter, o: Pos2, item: &Item) {
+    /// A torrent's details: a tab strip, the piece map, and the tab's table below.
+    fn torrent_details(&mut self, ui: &mut Ui, item: &Item) {
         let d = match item.live.as_ref().map(|l| &*l.dl) {
             Some(crate::model::Job::Torrent(run)) => Some(run.details()),
             // Finished and still shared (no Run): the session has it all the same, so the
@@ -1250,34 +1237,27 @@ impl Progress {
             // i18n: tab title: general information
             (TTab::General, crate::i18n::mark("General")),
         ];
-        // The usual tab control (the Scheduler's and Options' look): tabs sized to their
-        // labels from the leading edge, the page under them holding the piece map and the
-        // table.
-        let english: Vec<&str> = tabs.iter().map(|t| t.1).collect();
-        let light: Vec<winui::LightTab> = winui::tab_row(p, &english, 16.0, 530.0, 2.0, 8.0)
-            .into_iter()
-            .zip(tabs.iter())
-            .map(|((x0, x1, _), (_, label))| winui::LightTab {
-                label,
-                sel: (x0 - 2.0, x1 + 2.0),
-                unsel: (x0, x1),
-            })
-            .collect();
+        let labels: Vec<&str> = tabs.iter().map(|t| crate::i18n::t(t.1)).collect();
         let current = tabs.iter().position(|t| t.0 == self.ttab).unwrap_or(0);
-        if let Some(i) = winui::tabs_light(ui, o, r(o, 14.0, 226.0, 521.0, 180.0), &light, current)
-        {
+        if let Some(i) = winui::tabs(ui, &labels, current) {
             self.ttab = tabs[i].0;
         }
+        ui.add_space(6.0);
         let pieces = d.as_ref().map(|d| d.pieces.as_slice()).unwrap_or(&[]);
-        piece_bar(p, o, pieces);
+        piece_bar(ui, pieces);
+        ui.add_space(6.0);
         let Some(d) = &d else {
-            table(ui, p, o, "t-none", &[(25.0, "")], &[], &[], false, None);
-            text(
-                p,
-                o.x + 25.0,
-                o.y + 312.0,
+            let (rc, _) = ui.allocate_exact_size(
+                vec2(ui.available_width(), table_height(TORRENT_ROWS)),
+                egui::Sense::hover(),
+            );
+            frame(ui, rc);
+            ui.painter().text(
+                rc.center(),
+                Align2::CENTER_CENTER,
                 crate::i18n::t("Shown while the torrent is downloading."),
-                winui::TEXT(),
+                ink::sans(12.5),
+                ink::MUTE,
             );
             return;
         };
@@ -1299,7 +1279,7 @@ impl Progress {
                     })
                     .collect();
                 let ticks: Vec<bool> = d.files.iter().map(|f| f.2).collect();
-                let clicked = files_table(ui, p, o, "t-files", &rows, &ticks, 6);
+                let clicked = files_table(ui, "t-files", &rows, &ticks, TORRENT_ROWS).clicked;
                 // A box ticked or unticked (#39): the torrent downloads those files from now
                 // on; the last one ticked can't be unticked (a torrent of nothing).
                 if let Some(row) = clicked {
@@ -1330,23 +1310,20 @@ impl Progress {
                     .collect();
                 table(
                     ui,
-                    p,
-                    o,
                     "t-peers",
                     &[
                         // i18n: column title: the web address (URL)
-                        (25.0, crate::i18n::mark("Address")),
+                        (crate::i18n::mark("Address"), 0.0),
                         // i18n: column title: the peer's torrent program
-                        (190.0, crate::i18n::mark("Client")),
+                        (crate::i18n::mark("Client"), 130.0),
                         // i18n: column title: how much came from the peer
-                        (340.0, crate::i18n::mark("Received")),
+                        (crate::i18n::mark("Received"), 84.0),
                         // i18n: column title: how much went to the peer
-                        (425.0, crate::i18n::mark("Sent")),
+                        (crate::i18n::mark("Sent"), 84.0),
                     ],
-                    &[185.0, 335.0, 420.0],
                     &rows,
-                    false,
                     None,
+                    TORRENT_ROWS,
                 );
             }
             TTab::Trackers => {
@@ -1358,33 +1335,27 @@ impl Progress {
                     d.trackers.iter().map(|t| vec![t.clone()]).collect()
                 };
                 // i18n: column title: a server that lists the peers
-                let head = [(25.0, crate::i18n::mark("Tracker"))];
-                table(ui, p, o, "t-trackers", &head, &[], &rows, false, None);
+                let head = [(crate::i18n::mark("Tracker"), 0.0)];
+                table(ui, "t-trackers", &head, &rows, None, TORRENT_ROWS);
             }
             TTab::Pieces => {
                 let have = pieces.iter().filter(|b| **b).count();
                 let head = crate::i18n::fmt(
                     // i18n: {have} and {total} = numbers of pieces; {size} = one piece's size
-                    crate::i18n::t("{have} of {total} pieces ({size} each)"),
+                    t("{have} of {total} pieces ({size} each)"),
                     &[
                         ("have", &crate::i18n::integer(have as u64)),
                         ("total", &crate::i18n::integer(pieces.len() as u64)),
                         ("size", &model::size(u64::from(d.piece_length))),
                     ],
                 );
-                table(
-                    ui,
-                    p,
-                    o,
-                    "t-pieces",
-                    &[(25.0, head.as_str())],
-                    &[],
-                    &[],
-                    false,
-                    None,
-                );
-                piece_legend(p, o);
-                piece_grid(p, o, pieces);
+                ink::line(ui, 20.0, |ui| {
+                    ink::trailing(ui, piece_legend, |ui, _| {
+                        ink::text_line(ui, &head, ink::sans(12.5), ink::INK);
+                    });
+                });
+                ui.add_space(6.0);
+                piece_grid(ui, pieces);
             }
             TTab::General => {
                 let st = d.stats.as_ref();
@@ -1460,98 +1431,117 @@ impl Progress {
                 ];
                 table(
                     ui,
-                    p,
-                    o,
                     "t-general",
                     &[
-                        (25.0, crate::i18n::mark("Property")),
-                        (130.0, crate::i18n::mark("Value")),
+                        (crate::i18n::mark("Property"), 100.0),
+                        (crate::i18n::mark("Value"), 0.0),
                     ],
-                    &[125.0],
                     &rows,
-                    false,
                     None,
+                    TORRENT_ROWS,
                 );
             }
         }
     }
 }
 
-/// The segment bar as a piece map: a column is filled when the pieces under it are there.
-fn piece_bar(p: &egui::Painter, o: Pos2, pieces: &[bool]) {
-    let (x0, y0) = (o.x + 17.0, o.y + 249.0);
-    let border = crate::theme::colors().segment_border;
-    fill(p, x0, y0, x0 + 512.0, y0, border);
-    fill(p, x0, y0 + 14.0, x0 + 512.0, y0 + 14.0, border);
-    fill(p, x0, y0, x0, y0 + 14.0, border);
-    fill(p, x0 + 512.0, y0, x0 + 512.0, y0 + 14.0, border);
-    let ix = o.x + 18.0;
-    // Runs of equal columns, painted as one rectangle per row.
+/// The torrent window's tables show this many rows.
+const TORRENT_ROWS: usize = 5;
+
+/// A table's row, and the header above them.
+const TABLE_ROW: f32 = 22.0;
+const TABLE_HEAD: f32 = 22.0;
+
+/// The height of a [`table`] showing `shown` rows.
+pub(crate) fn table_height(shown: usize) -> f32 {
+    TABLE_HEAD + TABLE_ROW * shown as f32 + 2.0
+}
+
+/// A box for a table, the piece map or a note.
+fn frame(ui: &Ui, rc: egui::Rect) {
+    ui.painter().rect(
+        rc,
+        CornerRadius::same(6),
+        ink::PANEL,
+        Stroke::new(1.0, ink::LINE),
+        StrokeKind::Inside,
+    );
+}
+
+/// The piece map as a bar: a column is filled when the pieces under it are there.
+fn piece_bar(ui: &mut Ui, pieces: &[bool]) {
+    let (rc, _) = ui.allocate_exact_size(vec2(ui.available_width(), 10.0), egui::Sense::hover());
+    let p = ui.painter();
+    p.rect_filled(rc, CornerRadius::same(3), ink::LINE);
+    let cols = rc.width().floor() as usize;
+    if pieces.is_empty() || cols == 0 {
+        return;
+    }
+    let clip = p.with_clip_rect(rc);
     let have = |c: usize| {
-        if pieces.is_empty() {
-            return false;
-        }
-        let a = c * pieces.len() / 511;
-        let b = ((c + 1) * pieces.len() / 511).max(a + 1).min(pieces.len());
+        let a = c * pieces.len() / cols;
+        let b = ((c + 1) * pieces.len() / cols).max(a + 1).min(pieces.len());
         pieces[a..b].iter().all(|x| *x)
     };
+    // Runs of equal columns, painted as one rectangle each.
     let mut c = 0usize;
-    while c < 511 {
+    while c < cols {
         let on = have(c);
         let mut e = c;
-        while e + 1 < 511 && have(e + 1) == on {
+        while e + 1 < cols && have(e + 1) == on {
             e += 1;
         }
-        for (row, cols) in seg_rows().enumerate() {
-            let v = if on { cols.1 } else { cols.0 };
-            let y = y0 + 1.0 + row as f32;
-            fill(p, ix + c as f32, y, ix + e as f32, y, v);
+        if on {
+            clip.rect_filled(
+                egui::Rect::from_min_max(
+                    pos2(rc.left() + c as f32, rc.top()),
+                    pos2(rc.left() + e as f32 + 1.0, rc.bottom()),
+                ),
+                CornerRadius::same(3),
+                ink::AMBER,
+            );
         }
         c = e + 1;
     }
 }
 
-/// The Pieces tab's key, at the header's right: have / some / missing.
-fn piece_legend(p: &egui::Painter, o: Pos2) {
-    let (done, partial, missing) = piece_colors();
-    let mut x = o.x + 505.0;
-    for (c, label) in [
-        // i18n: legend: pieces not downloaded yet
-        (missing, crate::i18n::mark("Missing")),
-        // i18n: legend: pieces partly downloaded
-        (partial, crate::i18n::mark("Some")),
-        // i18n: legend: pieces downloaded
-        (done, crate::i18n::mark("Have")),
-    ] {
-        let label = crate::i18n::t(label);
-        x -= winui::text_width(p, label);
-        text(p, x, o.y + 290.0, label, winui::TEXT());
-        x -= 10.0;
-        p.rect_filled(
-            egui::Rect::from_min_size(egui::pos2(x, o.y + 282.0), egui::vec2(7.0, 7.0)),
-            1.0,
-            c,
-        );
-        x -= 14.0;
-    }
+/// The colours of pieces there, partly there (a square standing for several), missing.
+fn piece_colors() -> (Color32, Color32, Color32) {
+    (ink::AMBER, ink::amber_a(110), ink::LINE)
 }
 
-/// Pieces there, partly there (a square standing for several), missing.
-fn piece_colors() -> (Color32, Color32, Color32) {
-    let c = crate::theme::colors();
-    (c.piece, c.piece_partial, c.piece_missing)
+/// The Pieces tab's key, at the line's right: have / some / missing.
+fn piece_legend(ui: &mut Ui) {
+    let (done, partial, missing) = piece_colors();
+    for (c, label) in [
+        // i18n: legend: pieces downloaded
+        (done, crate::i18n::mark("Have")),
+        // i18n: legend: pieces partly downloaded
+        (partial, crate::i18n::mark("Some")),
+        // i18n: legend: pieces not downloaded yet
+        (missing, crate::i18n::mark("Missing")),
+    ] {
+        ink::text_line(ui, crate::i18n::t(label), ink::sans(11.5), ink::MUTE);
+        let (rc, _) = ui.allocate_exact_size(vec2(8.0, 8.0), egui::Sense::hover());
+        ui.painter().rect_filled(rc, CornerRadius::same(2), c);
+        ui.add_space(6.0);
+    }
 }
 
 /// The Pieces tab: one square per piece (or per group of pieces when there are many).
-fn piece_grid(p: &egui::Painter, o: Pos2, pieces: &[bool]) {
+fn piece_grid(ui: &mut Ui, pieces: &[bool]) {
+    let h = table_height(TORRENT_ROWS) - 26.0;
+    let (rc, _) = ui.allocate_exact_size(vec2(ui.available_width(), h), egui::Sense::hover());
+    frame(ui, rc);
     if pieces.is_empty() {
         return;
     }
-    let (left, top, w, h) = (o.x + 22.0, o.y + 302.0, 498.0, 94.0);
-    let cols = (w / 7.0) as usize;
-    let rows = (h / 7.0) as usize;
+    let area = rc.shrink(10.0);
+    let cols = ((area.width() + 2.0) / 8.0) as usize;
+    let rows = ((area.height() + 2.0) / 8.0) as usize;
     let cells = (cols * rows).min(pieces.len());
     let (done, partial, missing) = piece_colors();
+    let p = ui.painter();
     for k in 0..cells {
         let a = k * pieces.len() / cells;
         let b = ((k + 1) * pieces.len() / cells)
@@ -1565,68 +1555,203 @@ fn piece_grid(p: &egui::Painter, o: Pos2, pieces: &[bool]) {
         } else {
             missing
         };
-        let (x, y) = (
-            left + (k % cols) as f32 * 7.0,
-            top + (k / cols) as f32 * 7.0,
+        let at = pos2(
+            area.left() + (k % cols) as f32 * 8.0,
+            area.top() + (k / cols) as f32 * 8.0,
         );
         p.rect_filled(
-            egui::Rect::from_min_size(egui::pos2(x, y), egui::vec2(6.0, 6.0)),
-            1.0,
+            egui::Rect::from_min_size(at, vec2(6.0, 6.0)),
+            CornerRadius::same(1),
             c,
         );
     }
 }
 
-/// The Files tab's table of a torrent's files, ticked or not: the progress window's (`shown`: 6
-/// rows) and the Files window's (torrentfiles.rs, taller). The row whose box was clicked.
+/// What a [`table`] reports this frame.
+#[derive(Default)]
+pub(crate) struct TableEvents {
+    /// The row whose check box was clicked.
+    pub clicked: Option<usize>,
+    /// The row a name was double-clicked in.
+    pub double: Option<usize>,
+}
+
+/// The Files tab's table of a torrent's files, ticked or not: the progress window's and the
+/// Files window's (torrentfiles.rs, taller).
 pub(crate) fn files_table(
     ui: &mut Ui,
-    p: &egui::Painter,
-    o: Pos2,
     id: &str,
     rows: &[Vec<String>],
     checks: &[bool],
     shown: usize,
-) -> Option<usize> {
-    table_sized(
+) -> TableEvents {
+    table(
         ui,
-        p,
-        o,
         id,
         &[
-            (25.0, crate::i18n::mark("File")),
-            (335.0, crate::i18n::mark("Size")),
-            (430.0, crate::i18n::mark("Done")),
+            (crate::i18n::mark("File"), 0.0),
+            (crate::i18n::mark("Size"), 84.0),
+            (crate::i18n::mark("Done"), 64.0),
         ],
-        &[330.0, 425.0],
         rows,
-        true,
         Some(checks),
         shown,
     )
 }
 
-/// The height of a [`table_sized`] of `shown` rows' body (the progress window's 6: 100 px).
-pub(crate) fn table_body_height(shown: usize) -> f32 {
-    17.0 * shown as f32 - 2.0
-}
-
-/// A table in the connections table's frame: headers at x, column lines at `seps`, rows of
-/// text cut to their column (whole on hover), scrolled by the wheel. `checks`: a check box
-/// before each row's icon, ticked or not (the Files tab); the row whose box was clicked.
-#[allow(clippy::too_many_arguments)]
+/// A table of `rows` in the room the line has: headers over its columns (`width` 0: the one
+/// that takes the room left), rows of text cut to their column (whole on hover) and scrolled
+/// by the wheel or a slim bar. A first column of a set width is a label column. `checks`: a
+/// check box and a file's icon before each row's first cell (the Files tab).
 fn table(
     ui: &mut Ui,
-    p: &egui::Painter,
-    o: Pos2,
     id: &str,
-    heads: &[(f32, &str)],
-    seps: &[f32],
+    cols: &[(&str, f32)],
     rows: &[Vec<String>],
-    icons: bool,
     checks: Option<&[bool]>,
-) -> Option<usize> {
-    table_sized(ui, p, o, id, heads, seps, rows, icons, checks, 6)
+    shown: usize,
+) -> TableEvents {
+    let mut out = TableEvents::default();
+    let (outer, _) = ui.allocate_exact_size(
+        vec2(ui.available_width(), table_height(shown)),
+        egui::Sense::hover(),
+    );
+    frame(ui, outer);
+    let inner = outer.shrink(1.0);
+    let bar = rows.len() > shown;
+    let right = inner.right() - if bar { ink::SCROLL_W } else { 0.0 };
+    // Columns of a set width, the one of none taking what is left.
+    let gap = 8.0;
+    let fixed: f32 = cols.iter().map(|c| c.1).sum();
+    let flex = (right - inner.left() - 20.0 - fixed - gap * (cols.len() - 1) as f32).max(40.0);
+    let mut x = inner.left() + 10.0;
+    let spans: Vec<(f32, f32)> = cols
+        .iter()
+        .map(|c| {
+            let w = if c.1 == 0.0 { flex } else { c.1 };
+            let span = (x, x + w);
+            x += w + gap;
+            span
+        })
+        .collect();
+    let head = egui::Rect::from_min_size(inner.min, vec2(inner.width(), TABLE_HEAD));
+    for ((title, _), (x0, x1)) in cols.iter().zip(&spans) {
+        // A header is cut to its column, as its cells are.
+        let g = ink::elide(
+            ui.painter(),
+            &crate::i18n::t(title).to_uppercase(),
+            ink::semi(10.0),
+            ink::DIM,
+            x1 - x0,
+        );
+        // The first header stands over the names, after the boxes and icons of a file list.
+        let dx = if checks.is_some() && *x0 == spans[0].0 {
+            44.0
+        } else {
+            0.0
+        };
+        ui.painter().galley(
+            pos2(x0 + dx, head.center().y - g.size().y / 2.0),
+            g,
+            ink::DIM,
+        );
+    }
+    ui.painter()
+        .hline(inner.x_range(), head.bottom(), Stroke::new(1.0, ink::LINE));
+    // Per window: each progress window scrolls its own tables.
+    let key = egui::Id::unique(("torrent-table", id, ui.ctx().viewport_id()));
+    let body = egui::Rect::from_min_max(
+        pos2(inner.left(), head.bottom() + 1.0),
+        pos2(right, inner.bottom()),
+    );
+    let first = first_row(ui, key, body, rows.len(), shown);
+    let clip = ui.painter().with_clip_rect(body);
+    let label_col = cols.first().is_some_and(|c| c.1 > 0.0);
+    for (k, row) in rows.iter().skip(first).take(shown + 1).enumerate() {
+        let top = body.top() + TABLE_ROW * k as f32;
+        let mid = top + TABLE_ROW / 2.0;
+        for (c, cell) in row.iter().enumerate() {
+            let Some(&(x0, x1)) = spans.get(c) else { break };
+            let mut x = x0;
+            // A table of files (the Files tab): each name after its type's icon, and its
+            // check box first when files can be chosen (#39). Only rows wholly shown take a
+            // click (the one cut off under the frame doesn't).
+            if checks.is_some() && c == 0 {
+                if let Some(&ticked) = checks.and_then(|t| t.get(first + k)) {
+                    let tick = if ticked { Tick::On } else { Tick::Off };
+                    if k < shown
+                        && ink::row_check(
+                            ui,
+                            &clip,
+                            pos2(x, mid - 7.0),
+                            tick,
+                            cell,
+                            (id, first + k),
+                        )
+                    {
+                        out.clicked = Some(first + k);
+                    }
+                }
+                x += 22.0;
+                crate::fileicons::paint_at(
+                    ui,
+                    &clip,
+                    crate::fileicons::Kind::File(cell),
+                    pos2(x, mid - 8.0),
+                    16.0,
+                );
+                x += crate::fileicons::INDENT;
+            }
+            let shown_text = table_cell_text(checks.is_some(), c, cell);
+            let color = if label_col && c == 0 {
+                ink::MUTE
+            } else {
+                ink::INK
+            };
+            let whole = clip.layout_no_wrap(shown_text.to_string(), ink::sans(12.5), color);
+            let room = (x1 - x).max(0.0);
+            let cut = whole.size().x > room;
+            let g = if cut {
+                ink::elide(&clip, &shown_text, ink::sans(12.5), color, room)
+            } else {
+                whole
+            };
+            let rect = egui::Rect::from_min_size(pos2(x, mid - g.size().y / 2.0), g.size());
+            clip.galley(rect.min, g, color);
+            // Cells hold info hashes, folders, trackers, peers: copyable (whole on hover).
+            winui::copyable(ui, rect.intersect(body), (id, first + k, c), cell, cut);
+        }
+    }
+    if bar {
+        let track = egui::Rect::from_min_max(pos2(right, body.top()), inner.max);
+        let mut pos = first as f32;
+        if ink::scroll_bar(
+            ui,
+            key.with("bar"),
+            track,
+            rows.len() as f32,
+            shown as f32,
+            &mut pos,
+        ) {
+            let first = (pos.round().max(0.0) as usize).min(last_first_row(rows.len(), shown));
+            ui.ctx().data_mut(|d| d.insert_temp(key, first));
+        }
+    }
+    // A name double-clicked: past the check box, short of the scroll bar.
+    let double = ui.input(|i| {
+        i.pointer
+            .button_double_clicked(egui::PointerButton::Primary)
+            .then(|| i.pointer.interact_pos())
+            .flatten()
+    });
+    if let Some(pos) = double
+        && body.contains(pos)
+        && pos.x >= body.left() + if checks.is_some() { 32.0 } else { 0.0 }
+    {
+        let row = first + ((pos.y - body.top()) / TABLE_ROW) as usize;
+        out.double = Some(row).filter(|r| *r < rows.len());
+    }
+    out
 }
 
 /// A table cell's display text: file names and paths in column 0 are isolated as left-to-right
@@ -1638,91 +1763,6 @@ fn table_cell_text(icons: bool, col: usize, cell: &str) -> std::borrow::Cow<'_, 
     } else {
         std::borrow::Cow::Borrowed(cell)
     }
-}
-
-/// [`table`] showing `shown` rows: it grows down from the same top.
-#[allow(clippy::too_many_arguments)]
-fn table_sized(
-    ui: &mut Ui,
-    p: &egui::Painter,
-    o: Pos2,
-    id: &str,
-    heads: &[(f32, &str)],
-    seps: &[f32],
-    rows: &[Vec<String>],
-    icons: bool,
-    checks: Option<&[bool]>,
-    shown: usize,
-) -> Option<usize> {
-    let mut clicked = None;
-    let body_h = table_body_height(shown);
-    let outer = r(o, 17.0, 273.0, 513.0, body_h + 28.0);
-    winui::solid(p, outer, winui::FIELD_EDGE());
-    let (bg, head, line) = (
-        winui::FIELD(),
-        winui::LIST_HEADER(),
-        crate::theme::colors().header_sep,
-    );
-    fill(
-        p,
-        o.x + 18.0,
-        o.y + 274.0,
-        o.x + 528.0,
-        o.y + 299.0 + body_h,
-        bg,
-    );
-    fill(p, o.x + 19.0, o.y + 275.0, o.x + 527.0, o.y + 298.0, head);
-    for x in seps {
-        winui::header_divider(p, o.x + x, o.y + 275.0, o.y + 298.0, line);
-    }
-    for (x, h) in heads {
-        text(p, o.x + x, o.y + 290.0, crate::i18n::t(h), winui::TEXT());
-    }
-    let visible = shown;
-    // Per window: each progress window scrolls its own tables.
-    let key = egui::Id::unique(("torrent-table", id, ui.ctx().viewport_id()));
-    let body = r(o, 19.0, 299.0, 508.0, body_h);
-    let first = first_row(ui, key, body, rows.len(), visible);
-    let clip = p.with_clip_rect(body);
-    let right_of = |c: usize| seps.get(c).map_or(o.x + 520.0, |x| o.x + x - 4.0);
-    for (k, row) in rows.iter().skip(first).take(visible + 1).enumerate() {
-        let top = o.y + 299.0 + 17.0 * k as f32;
-        for (c, cell) in row.iter().enumerate() {
-            let mut x = heads.get(c).map_or(o.x + 25.0, |h| o.x + h.0);
-            // A table of files (the Files tab): each name after its type's icon, and its
-            // check box first when files can be chosen (#39). Only rows wholly shown take a
-            // click (the one cut off under the frame doesn't).
-            if icons
-                && c == 0
-                && let Some(&ticked) = checks.and_then(|t| t.get(first + k))
-            {
-                let mut on = ticked;
-                let at = egui::pos2(x - 4.0, top + 2.0);
-                if k < visible && winui::row_check(ui, &clip, at, &mut on, cell, (id, first + k)) {
-                    clicked = Some(first + k);
-                }
-                x += 17.0;
-            }
-            if icons && c == 0 {
-                crate::fileicons::paint_at(
-                    ui,
-                    &clip,
-                    crate::fileicons::Kind::File(cell),
-                    egui::pos2(x - 4.0, top),
-                    16.0,
-                );
-                x += crate::fileicons::INDENT - 4.0;
-            }
-            let shown = table_cell_text(icons, c, cell);
-            let (rect, cut) =
-                winui::text_fit(&clip, x, top + 12.0, &shown, winui::TEXT(), right_of(c));
-            // Cells hold info hashes, folders, trackers, peers: copyable (whole on hover).
-            winui::copyable(ui, rect.intersect(body), (id, first + k, c), cell, cut);
-        }
-    }
-    let track = r(o, 511.0, 275.0, 17.0, body_h + 24.0);
-    rows_bar(ui, key, track, rows.len(), visible, first);
-    clicked
 }
 
 /// The first row a table of `rows` rows showing `visible` at once can start at: the last ones
@@ -1747,36 +1787,6 @@ fn first_row(ui: &Ui, key: egui::Id, body: egui::Rect, rows: usize, visible: usi
         ui.ctx().data_mut(|d| d.insert_temp(key, first));
     }
     first
-}
-
-/// A table's scroll bar over `track` (the main list's, `scrollbar::bar`) when its rows don't
-/// all fit: dragged, clicked or its arrows pressed, it moves the table's first row
-/// ([`first_row`]).
-fn rows_bar(
-    ui: &mut Ui,
-    key: egui::Id,
-    track: egui::Rect,
-    rows: usize,
-    visible: usize,
-    first: usize,
-) {
-    if rows <= visible {
-        return;
-    }
-    let mut pos = first as f32;
-    if crate::scrollbar::bar(
-        ui,
-        key.with("bar"),
-        track,
-        true,
-        rows as f32,
-        visible as f32,
-        1.0,
-        &mut pos,
-    ) {
-        let first = (pos.round().max(0.0) as usize).min(last_first_row(rows, visible));
-        ui.ctx().data_mut(|d| d.insert_temp(key, first));
-    }
 }
 
 /// How far the check or the merge after the last byte has come (#736), when it is under way
