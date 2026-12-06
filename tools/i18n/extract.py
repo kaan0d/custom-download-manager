@@ -1,9 +1,8 @@
-"""Collect every translatable English text of the app into i18n/en.tsv (M16, D-019).
+"""Collect every text of the interface into i18n/en.tsv (M16, D-019), the list of what the app says.
 
     python tools/i18n/extract.py [--check]
 
-Rows are craft-i18n catalog rows (context, source, translation); in en.tsv the translation is
-the source itself. Found:
+Rows are (context, source, text); the text is the source itself. Found:
   * explicit `t("…")`, `tc("ctx", "…")`, `tn(n, "one", "other")` (an `@plural` row);
   * labels given to widgets that translate them: `button`, `button_light`, `checkbox`,
     `checkbox_light`, `radio_light`, dialog titles (`window(ctx, id, "Title", …)`, `question(…)`), light tabs
@@ -18,11 +17,9 @@ the source itself. Found:
     `(Icon::…, "Label", …)` ("toolbar"), list column titles (`TITLES`, "column"), the menu bar
     (`MENUS`, "menubar") and unit templates ("unit": `{n} MB` …).
 
-Each row is preceded by a translator note (`#. …` lines, comments to the catalog parser): what
-the text is (button, menu command, column title…), where it appears, what its placeholders
-hold, and any note written in the code as a `// i18n: …` comment on the line above the text or
-at the end of its line (part of speech, what it refers to). The translation tool sends the
-notes with the text.
+Each row is preceded by a note (`#. …` lines): what the text is (button, menu command, column
+title…), where it appears, what its placeholders hold, and any note written in the code as a
+`// i18n: …` comment on the line above the text or at the end of its line.
 `--check` fails when en.tsv is out of date (CI), or when the helper detection stops finding the
 labels of its self-test.
 """
@@ -458,9 +455,8 @@ def describe(texts, info):
 def render(rows, plurals):
     lines = [
         "# Custom Download Manager: every English text of the interface (tools/i18n/extract.py).",
-        "# context\tsource\ttranslation; a catalog for another language has the same rows.",
-        "# A '#.' line is the translator note for the row under it.",
-        "@id\tlanguage.name\tEnglish",
+        "# context\tsource\ttext",
+        "# A '#.' line is the note for the row under it.",
     ]
     for one, other in sorted(plurals):
         for note in describe([one, other], plurals[(one, other)]):
@@ -474,10 +470,8 @@ def render(rows, plurals):
 
 
 def plural_problems(plurals):
-    """craft-i18n rejects a plural whose forms are empty or hold different placeholders (every
-    translated form must hold `other`'s), so such a row could never be translated. Write the
-    singular sentence for exactly one as its own `t()` and give `tn()` `{n}` in both forms:
-    Russian and others use the "one" form for 21, 31…"""
+    """A plural whose forms are empty or hold different placeholders is a mistake: give `tn()`
+    `{n}` in both forms."""
     out = []
     for one, other in sorted(plurals):
         a, b = (set(re.findall(r"\{(\w+)\}", s)) for s in (one, other))

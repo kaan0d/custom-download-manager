@@ -1,7 +1,6 @@
 # Custom Download Manager: every English text of the interface (tools/i18n/extract.py).
-# context	source	translation; a catalog for another language has the same rows.
-# A '#.' line is the translator note for the row under it.
-@id	language.name	English
+# context	source	text
+# A '#.' line is the note for the row under it.
 #. count in a dialog box
 #. never shown for a single file
 #. {n} = a number (keep the braces as they are)
