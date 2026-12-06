@@ -242,20 +242,11 @@ pub fn is_torrent(url: &str, name: &str, mime: Option<&str>) -> bool {
 }
 
 /// The browser by the names Options lists, from its User-Agent and, for those that say who
-/// they are only there, its `brands`: `navigator.userAgentData`'s (Brave, Opera), and for
-/// Firefox's forks the name `runtime.getBrowserInfo` gives (Zen, LibreWolf, Floorp, Waterfox;
-/// extension/background.js). Helium names itself Google Chrome on purpose.
+/// they are only there, its `brands`: `navigator.userAgentData`'s (Brave, Opera). Helium names
+/// itself Google Chrome on purpose.
 pub fn browser_named(user_agent: &str, brands: &[String]) -> &'static str {
     let brand = |b: &str| brands.iter().any(|x| x == b);
-    if brand("Zen") {
-        "Zen Browser"
-    } else if brand("LibreWolf") {
-        "LibreWolf"
-    } else if brand("Floorp") {
-        "Floorp"
-    } else if brand("Waterfox") {
-        "Waterfox"
-    } else if brand("Brave") {
+    if brand("Brave") {
         "Brave Browser"
     } else if brand("Opera") || brand("Opera GX") {
         "Opera"
@@ -272,12 +263,8 @@ pub fn browser_of(user_agent: &str) -> &'static str {
         "Microsoft Edge"
     } else if user_agent.contains("OPR/") || user_agent.contains("Opera") {
         "Opera"
-    } else if user_agent.contains("Firefox/") {
-        "Mozilla Firefox"
     } else if user_agent.contains("Chrome/") {
         "Google Chrome"
-    } else if user_agent.contains("Safari/") {
-        "Apple Safari"
     } else {
         ""
     }
@@ -361,8 +348,6 @@ mod tests {
 
     const CHROME_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36";
     const EDGE_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36 Edg/141.0.0.0";
-    const FIREFOX_UA: &str =
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:145.0) Gecko/20100101 Firefox/145.0";
     const CHROME: &str = "Google Chrome";
     const EDGE: &str = "Microsoft Edge";
     const FIREFOX: &str = "Mozilla Firefox";
@@ -386,7 +371,6 @@ mod tests {
     fn browsers_by_name() {
         assert_eq!(browser_named(CHROME_UA, &[]), CHROME);
         assert_eq!(browser_named(EDGE_UA, &[]), EDGE);
-        assert_eq!(browser_named(FIREFOX_UA, &[]), FIREFOX);
         let brands = |b: &[&str]| b.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         assert_eq!(
             browser_named(CHROME_UA, &brands(&["Not.A/Brand", "Chromium", "Brave"])),
@@ -397,13 +381,6 @@ mod tests {
             CHROME
         );
         assert_eq!(browser_named(CHROME_UA, &brands(&["Opera"])), "Opera");
-        // #41: Firefox's forks by runtime.getBrowserInfo's name; Firefox itself by its UA.
-        assert_eq!(browser_named(FIREFOX_UA, &brands(&["Zen"])), "Zen Browser");
-        assert_eq!(
-            browser_named(FIREFOX_UA, &brands(&["LibreWolf"])),
-            "LibreWolf"
-        );
-        assert_eq!(browser_named(FIREFOX_UA, &brands(&["Firefox"])), FIREFOX);
         // Helium's brands are Chrome's (spoofed on purpose).
         assert_eq!(
             browser_named(
