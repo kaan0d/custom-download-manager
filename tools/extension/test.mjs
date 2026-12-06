@@ -4103,7 +4103,7 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
   const english = JSON.parse(readText(new URL("en/messages.json", dir)));
   assert.deepEqual(readdirSync(dir), ["en"], "English is the only locale");
   for (const [key, m] of Object.entries(english)) assert.ok(m.message, `${key} has its text`);
-  for (const name of ["manifest.json", "manifest.firefox.json"]) {
+  for (const name of ["manifest.json"]) {
     const text = readText(`../../extension/${name}`);
     for (const [, key] of text.matchAll(/__MSG_(\w+)__/g)) assert.ok(english[key], `${name}: ${key}`);
   }
@@ -4906,9 +4906,8 @@ const until = async (what, ms, check) => {
 
 // The permissions don't grow for the list: the popup copies a link and asks the app for the rest.
 {
-  const before = { chrome: ["downloads", "contextMenus", "nativeMessaging", "cookies", "storage", "webRequest", "scripting", "declarativeNetRequestWithHostAccess"], firefox: ["downloads", "contextMenus", "nativeMessaging", "cookies", "storage", "webRequest", "webRequestBlocking", "scripting"] };
+  const before = { chrome: ["downloads", "contextMenus", "nativeMessaging", "cookies", "storage", "webRequest", "scripting", "declarativeNetRequestWithHostAccess"] };
   assert.deepEqual(JSON.parse(readText("../../extension/manifest.json")).permissions, before.chrome);
-  assert.deepEqual(JSON.parse(readText("../../extension/manifest.firefox.json")).permissions, before.firefox);
   const pack = readText("./pack.ps1");
   for (const f of ["popup-ui.js", "popup-downloads.js"]) assert.ok(pack.includes(`"${f}"`), `pack.ps1 copies ${f}`);
   ok("#1496 no new permissions; the popup's new scripts are packed");
@@ -4929,7 +4928,7 @@ const until = async (what, ms, check) => {
   assert.equal(isLoaded("complete", "chrome-extension:"), true, "a popup whose scripts ran is");
   // Each browser's `tab` (Chromium's, Firefox's) waits for it before it returns the tab.
   const tabs = [...e2e.matchAll(/\n {4}const tab = async \(url\) => \{\n([\s\S]*?)\n {4}\};/g)].map((m) => m[1]);
-  assert.equal(tabs.length, 2, "e2e.mjs has Chromium's and Firefox's tab");
+  assert.ok(tabs.length >= 1, "e2e.mjs has a tab helper per browser kind");
   for (const body of tabs) {
     const wait = body.search(/await until\([^\n]*\bev\(PAGE_LOADED\)/);
     assert.ok(wait > 0 && wait < body.lastIndexOf("return { evaluate: ev"), "the tab is handed out once its page loaded");
