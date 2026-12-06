@@ -27,7 +27,7 @@ crate::theme::themed! {
 /// Tahoma −11 ("MS Shell Dlg 2", 8 pt): every dialog body text.
 pub fn tahoma() -> FontId {
     FontId::new(
-        crate::theme::font_size(crate::theme::metrics().font_dialog),
+        crate::theme::metrics().font_dialog,
         FontFamily::Name("tahoma".into()),
     )
 }
@@ -35,7 +35,7 @@ pub fn tahoma() -> FontId {
 /// Tahoma Bold −13: the Options pages' header titles.
 pub fn tahoma_bold() -> FontId {
     FontId::new(
-        crate::theme::font_size(crate::theme::metrics().font_dialog_bold),
+        crate::theme::metrics().font_dialog_bold,
         FontFamily::Name("tahoma-bold".into()),
     )
 }
@@ -43,7 +43,7 @@ pub fn tahoma_bold() -> FontId {
 /// Tahoma Bold −16: a window's headline (the browser extension's, the helpers').
 pub fn tahoma_title() -> FontId {
     FontId::new(
-        crate::theme::font_size(crate::theme::metrics().font_title),
+        crate::theme::metrics().font_title,
         FontFamily::Name("tahoma-bold".into()),
     )
 }
@@ -75,115 +75,20 @@ pub fn install_fonts(defs: &mut egui::FontDefinitions, font_dir: Option<&std::pa
     }
 }
 
-// ---- right to left (D-019) -----------------------------------------------------------------
+// ---- layout --------------------------------------------------------------------------------
 //
-// Every window is laid out to IDM's English pixels. In a right-to-left interface (Arabic,
-// Persian, Hebrew, Urdu, Uyghur) each window's client area is a mirrored *surface*: what is made
-// for it is made at its mirrored place, so it is drawn and hit-tested there.
-//
-// - `r` and the rect helpers (`rect`) give a rect where it is on screen: `x → L + R − x − w`.
-//   Everything that takes a `Rect` takes such a rect, and puts its insides by their leading
-//   (start) and trailing (end) edges (`lead`, `trail`, `fwd`).
-// - Text helpers take an English pen x: the *start* of the text. In RTL the text box is placed
-//   with its start at the mirrored edge — right-aligned there; a right-aligned text
-//   (`text_right`) ends left-aligned; a centred one stays centred. Text itself is never
-//   mirrored, and is laid out in the interface's direction (`direction`), so a mixed line reads in
-//   order; data goes in as isolates (`i18n::ltr`, `i18n::isolate`).
-// - Points given to widgets (a check box's glyph) are English points.
-// - The pixel painters (`fill`, `px`, `solid`) paint where they are told; `fill_l` takes English
-//   pixels.
+// Every window is laid out to IDM's pixels: `r` gives a rect from spec numbers (x, y, w, h)
+// relative to the window's origin. Text helpers take the pen x: the start of the text, drawn
+// left to right; a text with a right-to-left script in it (a file name) is laid out by its first
+// strong letter, and data goes into sentences as isolates (`i18n::ltr`, `i18n::isolate`).
+// - The pixel painters (`fill`, `px`, `solid`) paint where they are told.
 
-thread_local! {
-    /// The surfaces being laid out (left and right edge of each), innermost last; only in a
-    /// right-to-left interface.
-    static SURFACES: std::cell::RefCell<Vec<(f32, f32)>> = const { std::cell::RefCell::new(Vec::new()) };
-}
-
-/// A surface laid out while this lives: a window's client area from `left` to `right`, mirrored
-/// in a right-to-left interface (see above). A left-to-right one needs nothing.
-#[must_use]
-pub struct Surface(());
-
-impl Surface {
-    pub fn enter(left: f32, right: f32) -> Self {
-        Self::enter_if(crate::i18n::rtl(), left, right)
-    }
-
-    /// [`Surface::enter`] with the direction given (tests; a surface that is never mirrored).
-    pub fn enter_if(rtl: bool, left: f32, right: f32) -> Self {
-        SURFACES.with(|s| {
-            s.borrow_mut().push(if rtl {
-                (left, right)
-            } else {
-                (f32::NAN, f32::NAN)
-            })
-        });
-        Self(())
-    }
-}
-
-impl Drop for Surface {
-    fn drop(&mut self) {
-        SURFACES.with(|s| s.borrow_mut().pop());
-    }
-}
-
-/// The mirrored surface being laid out: its left + right edge.
-fn axis() -> Option<f32> {
-    SURFACES.with(|s| {
-        s.borrow()
-            .last()
-            .filter(|(l, _)| !l.is_nan())
-            .map(|(l, r)| l + r)
-    })
-}
-
-/// Is the surface being laid out mirrored (a right-to-left interface)?
-pub fn rtl() -> bool {
-    axis().is_some()
-}
-
-/// The screen x of an English edge x (a rect's side, a text's pen).
-pub fn mx(x: f32) -> f32 {
-    axis().map_or(x, |a| a - x)
-}
-
-/// The screen column of an English pixel column (inclusive pixel coordinates).
-pub fn mcol(x: f32) -> f32 {
-    axis().map_or(x, |a| a - 1.0 - x)
-}
-
-/// The screen rect of an English rect.
-pub fn rect(rc: Rect) -> Rect {
-    match axis() {
-        Some(a) => Rect::from_min_max(pos2(a - rc.max.x, rc.min.y), pos2(a - rc.min.x, rc.max.y)),
-        None => rc,
-    }
-}
-
-/// The screen point of an English point that starts something `w` wide (its top-left in English
-/// is its top-right in RTL): the top-left of the screen rect.
-pub fn at(p: Pos2, w: f32) -> Pos2 {
-    rect(Rect::from_min_size(p, vec2(w, 0.0))).min
-}
-
-/// A screen rect's leading (start) edge: left, or right in RTL.
-pub fn lead(rc: Rect) -> f32 {
-    if rtl() { rc.right() } else { rc.left() }
-}
-
-/// The reading direction along x: +1, or −1 in RTL.
-pub fn fwd() -> f32 {
-    if rtl() { -1.0 } else { 1.0 }
-}
-
-/// `caption` as it fits from its English pen `x` to the far edge of what the painter may draw on
-/// (the window, or the box it sits in), keeping a 6 px margin, and ending 5 px before English x
+/// `caption` as it fits from its pen `x` to the far edge of what the painter may draw on
+/// (the window, or the box it sits in), keeping a 6 px margin, and ending 5 px before x
 /// `until` (a control after the caption): whole, or cut with "..." (true).
 fn fit_caption_until(p: &Painter, x: f32, caption: &str, until: Option<f32>) -> (String, bool) {
     let clip = p.clip_rect();
-    // The far edge in English coordinates: the screen's left edge when mirrored.
-    let edge = if rtl() { mx(clip.left()) } else { clip.right() };
+    let edge = clip.right();
     let end = until.map_or(edge - 6.0, |u| (u - 5.0).min(edge - 6.0));
     let room = end - x;
     if text_width(p, caption) <= room {
@@ -200,26 +105,19 @@ fn widget_id(ui: &Ui, key: impl std::hash::Hash + std::fmt::Debug) -> egui::Id {
     egui::Id::unique((ui.ctx().viewport_id(), key))
 }
 
-/// Pixel rect from spec numbers (x, y, w, h) relative to `origin`, where it is on screen.
+/// Pixel rect from spec numbers (x, y, w, h) relative to `origin`.
 pub fn r(origin: Pos2, x: f32, y: f32, w: f32, h: f32) -> Rect {
-    rect(Rect::from_min_size(origin + vec2(x, y), vec2(w, h)))
+    Rect::from_min_size(origin + vec2(x, y), vec2(w, h))
 }
 
-/// The paragraph direction of interface text: the interface's.
-pub fn direction() -> egui::epaint::text::TextDirection {
-    use egui::epaint::text::TextDirection;
-    if crate::i18n::rtl() {
-        TextDirection::RightToLeft
-    } else {
-        TextDirection::LeftToRight
-    }
-}
-
-/// `s` laid out on one line in the interface's direction.
+/// `s` laid out on one line (its direction from its first strong letter, as a file name's).
 pub fn galley(p: &Painter, font: FontId, s: &str, color: Color32) -> std::sync::Arc<egui::Galley> {
-    let mut job = egui::text::LayoutJob::simple(s.to_owned(), font, color, f32::INFINITY);
-    job.direction = direction();
-    p.layout_job(job)
+    p.layout_job(egui::text::LayoutJob::simple(
+        s.to_owned(),
+        font,
+        color,
+        f32::INFINITY,
+    ))
 }
 
 /// The banner atop a first-start window (the browser extension's offer, the video helpers):
@@ -337,10 +235,7 @@ pub fn steps(
     let cy = y + STEPS_H / 2.0;
     let mut x = MARGIN;
     for k in 0..n {
-        let circle = rect(Rect::from_min_size(
-            pos2(o.x + x, o.y + cy - D / 2.0),
-            vec2(D, D),
-        ));
+        let circle = Rect::from_min_size(pos2(o.x + x, o.y + cy - D / 2.0), vec2(D, D));
         if k <= current {
             p.circle_filled(circle.center(), D / 2.0, c.button_accent);
         } else {
@@ -385,10 +280,7 @@ pub fn steps(
             };
             let (x0, x1) = (o.x + x + 8.0, o.x + x + link - 8.0);
             if x1 > x0 {
-                let rc = rect(Rect::from_min_max(
-                    pos2(x0, o.y + cy),
-                    pos2(x1, o.y + cy + 1.0),
-                ));
+                let rc = Rect::from_min_max(pos2(x0, o.y + cy), pos2(x1, o.y + cy + 1.0));
                 p.rect_filled(rc, 0.0, line);
             }
             x += link;
@@ -430,8 +322,7 @@ fn caption_for(ctx: &egui::Context, control: Rect) -> Option<String> {
     if pass != ctx.cumulative_pass_nr() {
         return None;
     }
-    // In English (a right-to-left window has its captions at the right).
-    let (c, b) = (rect(control), rect(at));
+    let (c, b) = (control, at);
     let same_row = b.right() <= c.left() + 4.0 && b.bottom() > c.top() && b.top() < c.bottom();
     let above = b.bottom() <= c.top() + 3.0 && b.bottom() >= c.top() - 24.0 && b.left() < c.right();
     if !(same_row || above) {
@@ -466,7 +357,7 @@ fn name_from_caption(resp: &Response) {
 
 /// Segoe UI −12: menu bar, toolbar labels.
 pub fn segoe() -> FontId {
-    FontId::proportional(crate::theme::font_size(crate::theme::metrics().font_ui))
+    FontId::proportional(crate::theme::metrics().font_ui)
 }
 
 /// The computer's own interface font (Segoe UI on Windows), whatever View → Font chose: the
@@ -474,7 +365,7 @@ pub fn segoe() -> FontId {
 /// (#1489).
 pub fn system_font() -> FontId {
     FontId::new(
-        crate::theme::font_size(crate::theme::metrics().font_ui),
+        crate::theme::metrics().font_ui,
         FontFamily::Name("system-ui".into()),
     )
 }
@@ -489,17 +380,11 @@ pub fn text_font(
     color: Color32,
 ) -> Rect {
     let g = galley(p, font, s, color);
-    // The text's box in English, then on screen (its start at the mirrored edge in RTL).
-    let left = rect(Rect::from_min_size(
-        pos2(x.round(), 0.0),
-        vec2(g.size().x, 0.0),
-    ))
-    .left();
-    paint_galley(p, left, baseline, g, color)
+    paint_galley(p, x.round(), baseline, g, color)
 }
 
-/// Like [`text_font`] with its start at screen x `start` (a widget's inside, measured from its
-/// leading edge): the text runs right from it, or left in RTL.
+/// Like [`text_font`] with its start at x `start` (a widget's inside, measured from its left
+/// edge): the text runs right from it.
 pub fn text_start(
     p: &Painter,
     font: FontId,
@@ -509,8 +394,7 @@ pub fn text_start(
     color: Color32,
 ) -> Rect {
     let g = galley(p, font, s, color);
-    let left = if rtl() { start - g.size().x } else { start };
-    paint_galley(p, left.round(), baseline, g, color)
+    paint_galley(p, start.round(), baseline, g, color)
 }
 
 /// Like [`text_font`] with its left at screen x `left` (text centred in a screen rect).
@@ -543,117 +427,18 @@ fn paint_galley(
     let size = g.size();
     let left = left.round();
     let drawn = Rect::from_min_size(pos2(left, top), size);
-    fit_audit(p, drawn, g.text());
     p.galley(pos2(left, top), g, color);
     drawn
 }
 
-/// `MDM_FIT_AUDIT=<file>` (a check for translations, beyond IDM): every distinct text drawn past
-/// the edge of what its painter may show (the window, a box), and every two texts drawn over each
-/// other in one window, are appended to the file, so a run through the windows in each language
-/// lists what doesn't fit. Off otherwise (one env lookup).
-fn fit_audit(p: &Painter, drawn: Rect, text: &str) {
-    use std::collections::{HashMap, HashSet};
-    use std::io::Write;
-    use std::sync::{Mutex, OnceLock};
-    /// What one window (viewport) has drawn in its current pass: (layer, visible rect, text).
-    type Pass = (u64, Vec<(egui::LayerId, Rect, String)>);
-    /// The audit file, the lines already in it, and each window's texts this pass.
-    type Audit = Mutex<(
-        std::fs::File,
-        HashSet<String>,
-        HashMap<egui::ViewportId, Pass>,
-    )>;
-    static AUDIT: OnceLock<Option<Audit>> = OnceLock::new();
-    let Some(audit) = AUDIT.get_or_init(|| {
-        let path = std::env::var_os("MDM_FIT_AUDIT")?;
-        let file = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(path)
-            .ok()?;
-        Some(Mutex::new((file, Default::default(), Default::default())))
-    }) else {
-        return;
-    };
-    let mut audit = audit.lock().unwrap();
-    let (file, seen, passes) = &mut *audit;
-    let lang = crate::i18n::code();
-    let clip = p.clip_rect();
-    if (drawn.left() < clip.left() - 1.0 || drawn.right() > clip.right() + 1.0)
-        && seen.insert(text.to_owned())
-    {
-        let _ = writeln!(
-            file,
-            "{}\t{:.0}..{:.0} in {:.0}..{:.0}\t{}", // not translated: a check's log line
-            lang,
-            drawn.left(),
-            drawn.right(),
-            clip.left(),
-            clip.right(),
-            text.replace('\n', " / ")
-        );
-    }
-    // Over another text: what shows of each (inside its clip) crosses by more than 2 px across
-    // and half a row down (rows a line apart may cross by their padding). The same text twice
-    // (an embossed disabled label) is one text.
-    let ctx = p.ctx();
-    let viewport = ctx.viewport_id();
-    let pass_nr = ctx.cumulative_pass_nr_for(viewport);
-    let pass = passes.entry(viewport).or_insert((pass_nr, Vec::new()));
-    if pass.0 != pass_nr {
-        *pass = (pass_nr, Vec::new());
-    }
-    let shown = drawn.intersect(clip);
-    if shown.width() <= 0.0 || shown.height() <= 0.0 {
-        return;
-    }
-    for (layer, other, other_text) in &pass.1 {
-        let both = shown.intersect(*other);
-        if *layer == p.layer_id()
-            && other_text != text
-            && both.width() > 2.0
-            && both.height() > 0.5 * shown.height().min(other.height())
-        {
-            let line = format!(
-                "{lang}\toverlap\t{} | {}", // not translated: a check's log line
-                other_text.replace('\n', " / "),
-                text.replace('\n', " / ")
-            );
-            if seen.insert(line.clone()) {
-                let _ = writeln!(file, "{line}");
-            }
-        }
-    }
-    pass.1.push((p.layer_id(), shown, text.to_owned()));
-}
-
-/// The screen x range of the `n`-th character of `s` drawn in `drawn` (a mnemonic's underline):
-/// by the width of what comes before it in a left-to-right interface (as Windows does), by the
-/// glyph itself in RTL, where the letters before it are to its right.
+/// The x range of the `n`-th character of `s` drawn in `drawn` (a mnemonic's underline): by the
+/// width of what comes before it (as Windows does).
 pub fn char_span(p: &Painter, font: &FontId, s: &str, n: usize, drawn: Rect) -> (f32, f32) {
     let before: String = s.chars().take(n).collect();
     let ch: String = s.chars().skip(n).take(1).collect();
     let cw = text_width_font(p, font.clone(), &ch);
-    if !crate::i18n::rtl() {
-        let x0 = drawn.left() + text_width_font(p, font.clone(), &before);
-        return (x0, x0 + cw - 1.0);
-    }
-    // The glyph itself, in the form it takes in the word (a joined Arabic letter is narrower
-    // than alone); the row keeps its glyphs in reading order.
-    let g = galley(p, font.clone(), s, TEXT());
-    let c = ch.chars().next();
-    let glyph = g.rows.first().and_then(|r| {
-        let k = before.chars().filter(|b| Some(*b) == c).count();
-        r.row.glyphs.iter().filter(|gl| Some(gl.chr) == c).nth(k)
-    });
-    match glyph {
-        Some(gl) => {
-            let x0 = drawn.left() + gl.pos.x;
-            (x0, x0 + gl.advance_width.round().max(1.0) - 1.0)
-        }
-        None => (drawn.left(), drawn.left() + cw - 1.0),
-    }
+    let x0 = drawn.left() + text_width_font(p, font.clone(), &before);
+    (x0, x0 + cw - 1.0)
 }
 
 pub fn text_width(p: &Painter, s: &str) -> f32 {
@@ -721,49 +506,6 @@ pub fn text_fit(
     (text(p, x, baseline, &shown, color), cut)
 }
 
-/// `s` with its single line breaks joined (a space, or nothing between letters of scripts
-/// written without spaces: Chinese, Japanese, Thai…), blank lines kept as paragraph breaks.
-fn reflow(s: &str) -> String {
-    let spaceless = |c: char| {
-        matches!(c as u32,
-            0x0E00..=0x0EFF   // Thai, Lao
-            | 0x1780..=0x17FF // Khmer
-            | 0x3040..=0x30FF // Hiragana, Katakana
-            | 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xF900..=0xFAFF // Han
-            | 0x3000..=0x303F | 0xFF00..=0xFFEF) // CJK punctuation, full-width forms
-    };
-    s.split("\n\n")
-        .map(|para| {
-            let mut out = String::new();
-            for (k, line) in para.split('\n').enumerate() {
-                let line = line.trim();
-                if k > 0 && !out.is_empty() && !line.is_empty() {
-                    let before = out.chars().last().is_some_and(spaceless);
-                    let after = line.chars().next().is_some_and(spaceless);
-                    if !(before && after) {
-                        out.push(' ');
-                    }
-                }
-                out.push_str(line);
-            }
-            out
-        })
-        .collect::<Vec<_>>()
-        .join("\n\n")
-}
-
-#[cfg(test)]
-mod reflow_tests {
-    #[test]
-    fn hard_breaks_flow_again() {
-        assert_eq!(
-            super::reflow("one two\nthree\n\nnew"),
-            "one two three\n\nnew"
-        );
-        assert_eq!(super::reflow("日本語の\n文章"), "日本語の文章");
-    }
-}
-
 /// Chinese and Japanese (Han, kana, their punctuation and full-width forms): broken between any
 /// two characters.
 fn cjk(c: char) -> bool {
@@ -796,20 +538,17 @@ pub fn progress_bar(p: &Painter, rc: Rect, fraction: Option<f32>, time: f64) {
     // The track is a 1 px line through the middle, as Windows 11 draws it.
     let mid = rc.center().y;
     p.rect_filled(
-        rect(Rect::from_min_max(
-            pos2(rc.left(), mid - 0.5),
-            pos2(rc.right(), mid + 0.5),
-        )),
+        Rect::from_min_max(pos2(rc.left(), mid - 0.5), pos2(rc.right(), mid + 0.5)),
         0.5,
         track,
     );
     if to > from {
         let w = rc.width();
         p.rect_filled(
-            rect(Rect::from_min_max(
+            Rect::from_min_max(
                 pos2(rc.left() + from * w, rc.top()),
                 pos2(rc.left() + to * w, rc.bottom()),
-            )),
+            ),
             r,
             accent,
         );
@@ -851,7 +590,7 @@ pub fn scroll_text(
     let max_top = (total - visible).max(0.0);
     let mut top: f32 = ui.data(|d| d.get_temp(id)).unwrap_or(0.0);
     // The wheel scrolls the system's lines a notch (three unless changed), as text boxes do.
-    let area_resp = ui.interact(rect(area), id.with("area"), pointer_only());
+    let area_resp = ui.interact(area, id.with("area"), pointer_only());
     if area_resp.hovered() {
         top += wheel_rows(ui, line_h, visible);
     }
@@ -882,7 +621,7 @@ pub fn scroll_text(
     {
         ui.ctx().request_repaint();
     }
-    let clip = p.with_clip_rect(rect(area.shrink(2.0)));
+    let clip = p.with_clip_rect(area.shrink(2.0));
     data_paragraph(
         &clip,
         area.left() + PAD,
@@ -893,10 +632,10 @@ pub fn scroll_text(
         line_h,
     );
     if bar {
-        let track = rect(Rect::from_min_max(
+        let track = Rect::from_min_max(
             pos2(area.right() - 1.0 - scrollbar::THICK, area.top() + 1.0),
             pos2(area.right() - 1.0, area.bottom() - 1.0),
-        ));
+        );
         if scrollbar::bar(
             ui,
             id.with("bar"),
@@ -927,15 +666,6 @@ pub fn paragraph(
     right: f32,
     line_h: f32,
 ) -> usize {
-    // IDM's English is hard-wrapped; a translation's copy of those breaks is flowed again (a
-    // blank line still starts a new paragraph). English keeps its own lines.
-    let flowed;
-    let s = if crate::i18n::code() == "en" {
-        s
-    } else {
-        flowed = reflow(s);
-        flowed.as_str()
-    };
     let lines = wrap_lines(p, s, (right - x).max(1.0));
     for (i, l) in lines.iter().enumerate() {
         text(p, x, baseline + line_h * i as f32, l, color);
@@ -943,11 +673,9 @@ pub fn paragraph(
     lines.len()
 }
 
-/// Data shown as it is (a crash report, release notes), from English `x` to `right`, first
-/// baseline at `baseline`, `line_h` apart; returns the lines drawn. Its line breaks are its own
-/// in every language (a line longer than the room wraps, as in [`paragraph`]), and it reads left
-/// to right from the left edge of its room, inside a right-to-left window too: data keeps its
-/// direction there (the RTL notes above).
+/// Data shown as it is (a crash report, release notes), from `x` to `right`, first baseline at
+/// `baseline`, `line_h` apart; returns the lines drawn. Its line breaks are its own (a line
+/// longer than the room wraps, as in [`paragraph`]), and it reads left to right.
 pub fn data_paragraph(
     p: &Painter,
     x: f32,
@@ -958,7 +686,7 @@ pub fn data_paragraph(
     line_h: f32,
 ) -> usize {
     let lines = wrap_lines(p, s, (right - x).max(1.0));
-    let left = data_left(x, right);
+    let left = x.round();
     for (i, l) in lines.iter().enumerate() {
         let mut job = egui::text::LayoutJob::simple(l.clone(), tahoma(), color, f32::INFINITY);
         job.direction = egui::epaint::text::TextDirection::LeftToRight;
@@ -971,14 +699,6 @@ pub fn data_paragraph(
         );
     }
     lines.len()
-}
-
-/// Where data from English `x` to `right` starts on screen: its room's left edge (the mirror of
-/// its English right edge in RTL).
-fn data_left(x: f32, right: f32) -> f32 {
-    rect(Rect::from_min_max(pos2(x, 0.0), pos2(right, 0.0)))
-        .left()
-        .round()
 }
 
 /// `s` broken into the lines it shows in `room` px: at its own line breaks, and where a line is
@@ -1277,8 +997,7 @@ pub fn sentence_layout(
 /// translation's order, so a translator can move a box. `lines` place each line as the
 /// English has it (one entry per `\n`-separated line); `slots` name the boxes and their sizes.
 /// Returns each box's rect on screen, in `slots` order, for the caller to draw its edit there.
-/// `draw` gets English pens (draw with [`text`]); `lines` are English too: in RTL the sentence
-/// runs from the right, its first piece at the mirrored lead. Nothing starts or ends outside the
+/// `draw` gets the pens (draw with [`text`]). Nothing starts or ends outside the
 /// window: a text that would run past its far edge is cut with "..." and shown whole on hover.
 pub fn sentence(
     ui: &Ui,
@@ -1295,24 +1014,17 @@ pub fn sentence(
         draw(p, *x, *baseline, &shown);
         if shown != *s {
             let w = text_width(p, &shown);
-            let at = rect(Rect::from_min_max(
-                pos2(*x, baseline - 11.0),
-                pos2(x + w, baseline + 3.0),
-            ));
+            let at = Rect::from_min_max(pos2(*x, baseline - 11.0), pos2(x + w, baseline + 3.0));
             full_on_hover(ui, at, ("sentence", template, i), s);
         }
     }
-    rects.into_iter().map(rect).collect()
+    rects
 }
 
-/// The English x of the window's near and far edges, 6 px in: where a text may start and end.
+/// The x of the window's near and far edges, 6 px in: where a text may start and end.
 fn window_edges(p: &Painter) -> (f32, f32) {
     let clip = p.clip_rect();
-    if rtl() {
-        (mx(clip.right()) + 6.0, mx(clip.left()) - 6.0)
-    } else {
-        (clip.left() + 6.0, clip.right() - 6.0)
-    }
+    (clip.left() + 6.0, clip.right() - 6.0)
 }
 
 /// A tooltip with the whole of a cut text while the pointer is over it (as Windows shows
@@ -1511,13 +1223,13 @@ pub fn row_list(
     solid(&p, rc, FIELD_EDGE());
     p.rect_filled(rc.shrink(1.0), 0.0, FIELD());
     // Laid out in English, made where it is on screen.
-    let inner = rect(rc).shrink(1.0);
+    let inner = rc.shrink(1.0);
     let page = (((inner.height() - 2.0) / row_h).floor() as usize).max(1);
     let max_first = n.saturating_sub(page);
     let bar = n > page;
     let right = inner.right() - if bar { crate::scrollbar::THICK } else { 0.0 };
     let area = Rect::from_min_max(inner.min, pos2(right, inner.bottom()));
-    let resp = ui.interact(rect(inner), id, Sense::click());
+    let resp = ui.interact(inner, id, Sense::click());
     // Named by its owner (#95), not by a caption found near it: that is often a column title
     // ("Size"), and a wrong name is worse than none.
     expose(&resp, egui::Role::ListBox, st.name, true, None);
@@ -1525,7 +1237,7 @@ pub fn row_list(
     keep_keys(ui, &resp, true, true, false);
     let focused = resp.has_focus();
     // The wheel: whole rows, the rest kept for the next turn of it.
-    if ui.rect_contains_pointer(rect(inner)) {
+    if ui.rect_contains_pointer(inner) {
         st.wheel += wheel_rows(ui, row_h, page as f32);
         let whole = st.wheel.trunc();
         st.wheel -= whole;
@@ -1604,17 +1316,17 @@ pub fn row_list(
     }
     st.first = st.first.min(max_first);
     ev.focused = focused;
-    let clip = p.with_clip_rect(rect(area));
+    let clip = p.with_clip_rect(area);
     // The rows (and what their painters put in them: a tree's check boxes) are the list's
     // children in the accessibility tree, not its siblings (#102): a screen reader then says
     // "4 of 12", and UI Automation's Selection finds them under the list.
     let mut rows_ui = ui.new_child(
         egui::UiBuilder::new()
-            .max_rect(rect(inner))
+            .max_rect(inner)
             .accessibility_parent(resp.id),
     );
     // Rows out of view lie above or below it, clipped: nothing of them shows or takes a click.
-    rows_ui.set_clip_rect(rect(area).intersect(ui.clip_rect()));
+    rows_ui.set_clip_rect(area.intersect(ui.clip_rect()));
     let shown = st.first..n.min(st.first + page);
     // While the list has the keys, its selected row is what a screen reader says has the focus,
     // and follows as the keys move it (#1190: it said only "list").
@@ -1630,7 +1342,7 @@ pub fn row_list(
         let in_view = shown.contains(&i);
         let top = inner.top() + 1.0 + row_h * (i as f32 - st.first as f32);
         let row = Rect::from_min_max(pos2(inner.left(), top), pos2(right, top + row_h));
-        let r = rows_ui.interact(rect(row), id.with(i), pointer_only());
+        let r = rows_ui.interact(row, id.with(i), pointer_only());
         let selected = st.selected == Some(i);
         let fill = if !in_view {
             None
@@ -1648,7 +1360,7 @@ pub fn row_list(
             }
         };
         if let Some(f) = fill {
-            clip.rect_filled(rect(row), 0.0, f);
+            clip.rect_filled(row, 0.0, f);
         }
         // A screen reader moving the focus to a row (#1190) selects it, as a click does, and
         // gives the list the keys.
@@ -1691,7 +1403,7 @@ pub fn row_list(
         ui.ctx().accesskit_node_builder(r.id, |_| {});
         let mut row_ui = rows_ui.new_child(
             egui::UiBuilder::new()
-                .max_rect(rect(row))
+                .max_rect(row)
                 .accessibility_parent(r.id),
         );
         paint(&mut row_ui, &clip, i, row, &mut look);
@@ -1709,7 +1421,7 @@ pub fn row_list(
             node.add_action(egui::accesskit::Action::ScrollIntoView);
         });
         if selected && focused && in_view {
-            focus_ring(&clip, rect(row));
+            focus_ring(&clip, row);
         }
     }
     if focused
@@ -1717,7 +1429,7 @@ pub fn row_list(
             .selected
             .is_none_or(|s| s < st.first || s >= st.first + page)
     {
-        focus_ring(&p, rect(area));
+        focus_ring(&p, area);
     }
     if bar {
         let track = Rect::from_min_max(pos2(right, inner.top()), inner.max);
@@ -1725,7 +1437,7 @@ pub fn row_list(
         if crate::scrollbar::bar(
             ui,
             id.with("bar"),
-            rect(track),
+            track,
             true,
             n as f32,
             page as f32,
@@ -2072,25 +1784,16 @@ fn edit_text(
     } else {
         EDIT_TEXT_DISABLED()
     };
-    edit_text_with(ui, rc, value, enabled, masked, inset, color, start_align())
-}
-
-/// Text aligned to its start: left, right in RTL.
-pub fn start_align() -> egui::Align {
-    if rtl() {
-        egui::Align::RIGHT
-    } else {
-        egui::Align::LEFT
-    }
-}
-
-/// Text aligned to its end (numbers in a box): right, left in RTL.
-pub fn end_align() -> egui::Align {
-    if rtl() {
-        egui::Align::LEFT
-    } else {
-        egui::Align::RIGHT
-    }
+    edit_text_with(
+        ui,
+        rc,
+        value,
+        enabled,
+        masked,
+        inset,
+        color,
+        egui::Align::LEFT,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2617,7 +2320,16 @@ pub fn edit_right(ui: &mut Ui, rc: Rect, value: &mut String, enabled: bool) -> R
     } else {
         EDIT_TEXT_DISABLED()
     };
-    let resp = edit_text_with(ui, rc, value, enabled, false, 5.0, color, end_align());
+    let resp = edit_text_with(
+        ui,
+        rc,
+        value,
+        enabled,
+        false,
+        5.0,
+        color,
+        egui::Align::RIGHT,
+    );
     // Its focus shows as every text box's does.
     edit_focus_line(ui, &resp, rc);
     resp
@@ -2732,13 +2444,8 @@ pub fn button(
 /// hover, as on every button. (A row of buttons: [`buttons_from_left`], [`buttons_to_right`].)
 pub fn button_rect_for(p: &Painter, rc: Rect, label: &str, max_width: f32) -> Rect {
     let w = button_fit_width(p, label, rc.width(), max_width);
-    // Widened in English, where its right edge stays; on screen in RTL its left edge stays and
-    // it widens to the right, into the room before it (`rect` is its own inverse).
-    let english = rect(rc);
-    rect(Rect::from_min_max(
-        pos2(english.right() - w, english.top()),
-        english.max,
-    ))
+    // Widened to the left, where its right edge stays.
+    Rect::from_min_max(pos2(rc.right() - w, rc.top()), rc.max)
 }
 
 /// How wide a [`button`] must be for its translated `label` to show whole, with the room it
@@ -3074,7 +2781,7 @@ pub fn field_text(ui: &mut Ui, rc: Rect, value: &mut String, enabled: bool) -> R
     } else {
         LIGHT_DISABLED()
     };
-    edit_text_with(ui, rc, value, enabled, false, 5.0, color, start_align())
+    edit_text_with(ui, rc, value, enabled, false, 5.0, color, egui::Align::LEFT)
 }
 
 /// A number box's text and keys: digits only, no longer than `max` has; Up / Down step it by 1,
@@ -3244,7 +2951,7 @@ pub fn multiline_light(
     off = out.state.clamped_offset().y;
     let (total, page) = (out.content_size.y, inner.height());
     let line = ui.fonts_mut(|f| f.row_height(&tahoma()));
-    if ui.rect_contains_pointer(rect(rc)) {
+    if ui.rect_contains_pointer(rc) {
         off += wheel_rows(ui, line, (page / line).floor().max(1.0)) * line;
     }
     if total > page && enabled {
@@ -3695,9 +3402,7 @@ pub fn checkbox_light_until(
     let (shown, cut) = fit_caption_until(&p, glyph.x + 16.0, caption, until);
     let w = text_width(&p, &shown);
     // `glyph` is English; the glyph and its caption (after it) are placed on screen.
-    let english = glyph;
-    let hit = rect(Rect::from_min_size(english, vec2(16.0 + w + 2.0, 13.0)));
-    let glyph = at(english, 13.0);
+    let hit = Rect::from_min_size(glyph, vec2(16.0 + w + 2.0, 13.0));
     let sense = if enabled {
         Sense::click()
     } else {
@@ -3729,7 +3434,7 @@ pub fn checkbox_light_until(
     } else {
         LIGHT_DISABLED()
     };
-    let drawn = text(&p, english.x + 16.0, glyph.y + 10.0, &shown, color);
+    let drawn = text(&p, glyph.x + 16.0, glyph.y + 10.0, &shown, color);
     if cut {
         note_caption(&p, caption, drawn);
         resp.on_hover_text(caption)
@@ -3762,7 +3467,7 @@ pub fn row_check(
     label: &str,
     id: impl std::hash::Hash + std::fmt::Debug,
 ) -> bool {
-    let rc = rect(Rect::from_min_size(at, vec2(13.0, 13.0)));
+    let rc = Rect::from_min_size(at, vec2(13.0, 13.0));
     let resp = ui.interact(
         rc.expand(2.0),
         widget_id(ui, ("row-check", id)),
@@ -3827,7 +3532,7 @@ pub fn check_box_mixed(p: &Painter, rc: Rect, state: State) {
 pub fn row_check_mixed(p: &Painter, glyph: Pos2) {
     check_box_mixed(
         p,
-        rect(Rect::from_min_size(glyph, vec2(13.0, 13.0))),
+        Rect::from_min_size(glyph, vec2(13.0, 13.0)),
         State::Normal,
     );
 }
@@ -3845,7 +3550,7 @@ pub fn tree_expander(p: &Painter, at: Pos2, open: bool) {
             pos2(at.x + 2.0, at.y + 8.0),
         ]
     };
-    let pts = pts.into_iter().map(|q| pos2(mx(q.x), q.y)).collect();
+    let pts = pts.into_iter().map(|q| pos2(q.x, q.y)).collect();
     p.add(egui::Shape::convex_polygon(pts, c, Stroke::NONE));
 }
 
@@ -3896,9 +3601,7 @@ pub fn radio_light_until(
     let (shown, cut) = fit_caption_until(&p, glyph.x + 16.0, caption, until);
     let w = text_width(&p, &shown);
     // `glyph` is English; the glyph and its caption (after it) are placed on screen.
-    let english = glyph;
-    let hit = rect(Rect::from_min_size(english, vec2(16.0 + w + 2.0, 13.0)));
-    let glyph = at(english, 13.0);
+    let hit = Rect::from_min_size(glyph, vec2(16.0 + w + 2.0, 13.0));
     let sense = if enabled {
         Sense::click()
     } else {
@@ -3957,7 +3660,7 @@ pub fn radio_light_until(
     } else {
         LIGHT_DISABLED()
     };
-    let drawn = text(&p, english.x + 16.0, glyph.y + 10.0, &shown, color);
+    let drawn = text(&p, glyph.x + 16.0, glyph.y + 10.0, &shown, color);
     if cut {
         note_caption(&p, caption, drawn);
         resp.on_hover_text(caption)
@@ -4007,7 +3710,7 @@ pub fn browser_icon(
     ink: Color32,
 ) {
     let browser = crate::browsericons::Browser::of(name, program);
-    crate::browsericons::paint(ui, p, browser, rect(rc), ink);
+    crate::browsericons::paint(ui, p, browser, rc, ink);
 }
 
 /// The side of a [`state_mark`] and a [`status_icon`], in points: a 16-point icon, as a list's
@@ -4048,13 +3751,11 @@ pub fn take_open_for_shot(id: &str) -> bool {
 }
 
 /// Where a drop-down's face draws its item's icon: [`MARK`] points square, 5 points in from the
-/// leading edge, centred in the box's height on a whole point. Its label starts
+/// left edge, centred in the box's height on a whole point. Its label starts
 /// [`ITEM_ICON_ROOM`] further in.
 fn face_icon_rect(rc: Rect) -> Rect {
     let top = rc.top() + ((rc.height() - MARK) / 2.0).floor();
-    let start = lead(rc) + 5.0 * fwd();
-    let left = if rtl() { start - MARK } else { start };
-    Rect::from_min_size(pos2(left, top), vec2(MARK, MARK))
+    Rect::from_min_size(pos2(rc.left() + 5.0, top), vec2(MARK, MARK))
 }
 
 /// The room an item's icon takes on a drop-down's face before its label: the icon and a gap of
@@ -4067,7 +3768,7 @@ const ITEM_ICON_ROOM: f32 = MARK + 5.0;
 /// the same with every font and on every system. Its top sits 12 points above the baseline of
 /// the text it leads.
 pub fn state_mark(ui: &Ui, p: &Painter, min: Pos2, mark: crate::icons::Mark) {
-    let rc = rect(Rect::from_min_size(min, vec2(MARK, MARK)));
+    let rc = Rect::from_min_size(min, vec2(MARK, MARK));
     paint_icon(ui, p, mark.source(mark.ink()), rc);
 }
 
@@ -4150,13 +3851,7 @@ pub fn empty_state(
     match action {
         Some(action) => {
             let aw = text_width(&p, crate::i18n::t(action));
-            // On screen already: the link is placed in English (mirrored back in RTL).
-            let x = if rtl() {
-                mx(cx + aw / 2.0)
-            } else {
-                cx - aw / 2.0
-            };
-            link(ui, &p, x, y - 16.0 + 27.0, action, id)
+            link(ui, &p, cx - aw / 2.0, y - 16.0 + 27.0, action, id)
         }
         None => false,
     }
@@ -4176,9 +3871,7 @@ pub fn marked_text_right(
 ) -> Rect {
     let near = window_edges(p).0 + MARK + 4.0;
     let (rc, _) = text_right_within(p, right, baseline, s, color, near);
-    // The text's start in English: its screen rect's leading edge, mirrored back.
-    let start = if rtl() { mx(rc.right()) } else { rc.left() };
-    state_mark(ui, p, pos2(start - 4.0 - MARK, baseline - 12.0), mark);
+    state_mark(ui, p, pos2(rc.left() - 4.0 - MARK, baseline - 12.0), mark);
     rc
 }
 
@@ -4193,7 +3886,7 @@ pub fn status_icon(
     min: Pos2,
     on_selection: bool,
 ) {
-    let rc = rect(Rect::from_min_size(min, vec2(MARK, MARK)));
+    let rc = Rect::from_min_size(min, vec2(MARK, MARK));
     let ink = if on_selection {
         SELECTION_TEXT()
     } else {
@@ -4302,10 +3995,10 @@ fn readable_paragraph_impl(
     live: bool,
 ) -> usize {
     let lines = paragraph(p, x, baseline, s, color, right, line_h);
-    let rc = rect(Rect::from_min_max(
+    let rc = Rect::from_min_max(
         pos2(x, baseline - 12.0),
         pos2(right, baseline + line_h * (lines as f32 - 1.0) + 4.0),
-    ));
+    );
     if live {
         readable_live(ui, rc, id, s);
     } else {
@@ -4769,7 +4462,7 @@ pub fn radio_keys(ui: &Ui, group: &[Response]) -> Option<usize> {
 /// Etched horizontal separator in English rect `x, y, w × 2`: `#a0a0a0` over `#ffffff`, the
 /// white line 1 px longer so it covers the far end.
 pub fn etched_h(p: &Painter, x: f32, y: f32, w: f32) {
-    let x = rect(Rect::from_min_size(pos2(x, y), vec2(w, 2.0))).left();
+    let x = Rect::from_min_size(pos2(x, y), vec2(w, 2.0)).left();
     hline(p, x, x + w - 2.0, y, ETCH_SHADOW());
     px(p, x + w - 1.0, y, ETCH_LIGHT());
     hline(p, x, x + w - 1.0, y + 1.0, ETCH_LIGHT());
@@ -4777,7 +4470,7 @@ pub fn etched_h(p: &Painter, x: f32, y: f32, w: f32) {
 
 /// [`fill`] in English pixels (inclusive): on screen in a mirrored surface.
 pub fn fill_l(p: &Painter, x0: f32, y0: f32, x1: f32, y1: f32, c: Color32) {
-    let (a, b) = (mcol(x0), mcol(x1));
+    let (a, b) = (x0, x1);
     fill(p, a.min(b), y0, a.max(b), y1, c);
 }
 
@@ -4915,7 +4608,7 @@ pub fn tabs_light(
         let (sel_x, unsel_x, label_x, shown) = &placed[i];
         let (x0, x1) = if sel { *sel_x } else { *unsel_x };
         // English pixel columns; the tabs run from the leading edge.
-        let (a, b) = (mcol(o.x + x0), mcol(o.x + x1));
+        let (a, b) = ((o.x + x0), (o.x + x1));
         let (x0, x1) = (a.min(b), a.max(b));
         let y0 = if sel { rc.top() } else { rc.top() + 2.0 };
         let hit = Rect::from_min_max(pos2(x0, y0), pos2(x1 + 1.0, t));
@@ -4944,11 +4637,10 @@ pub fn tabs_light(
             keep_keys(ui, &resp, true, false, false);
             if resp.has_focus() {
                 let last = tabs.len().saturating_sub(1) as isize;
-                let fwd = if rtl() { -1 } else { 1 };
                 let to = if take_key(ui, egui::Key::ArrowRight) {
-                    Some(i as isize + fwd)
+                    Some(i as isize + 1)
                 } else if take_key(ui, egui::Key::ArrowLeft) {
-                    Some(i as isize - fwd)
+                    Some(i as isize - 1)
                 } else if take_key(ui, egui::Key::Home) {
                     Some(0)
                 } else if take_key(ui, egui::Key::End) {
@@ -5234,7 +4926,7 @@ pub fn combo_light_icons(
     let drawn = text_start(
         &p,
         tahoma(),
-        lead(rc) + (5.0 + room) * fwd(),
+        rc.left() + 5.0 + room,
         rc.top() + 13.0,
         &label,
         color,
@@ -5242,13 +4934,8 @@ pub fn combo_light_icons(
     if label != full && !open {
         full_on_hover(ui, drawn, ("combo-light-label", id), full);
     }
-    // The chevron at the trailing edge.
-    let chevron_x = if rtl() {
-        rc.left() + 5.0
-    } else {
-        rc.right() - 13.0
-    };
-    chevron_light(&p, pos2(chevron_x, rc.top() + 8.0), enabled);
+    // The chevron at the right edge.
+    chevron_light(&p, pos2(rc.right() - 13.0, rc.top() + 8.0), enabled);
     // Over the face (drawn before it, the face hid it).
     show_focus(ui, &resp, rc.shrink(3.0));
     if open {
@@ -5263,11 +4950,7 @@ pub fn combo_light_icons(
                 MenuEntry::Radio(menu_label(&shown), i, true, i == selected)
             })
             .collect();
-        let at = if rtl() {
-            rc.right_bottom()
-        } else {
-            rc.left_bottom()
-        };
+        let at = rc.left_bottom();
         match crate::chrome::popup_icons(
             ui.ctx(),
             crate::chrome::MenuKind::List,
@@ -5335,13 +5018,12 @@ pub fn close_button(ui: &mut Ui, rc: Rect, id: &str, tip: &str) -> Response {
     resp
 }
 
-/// The hide-to-tray symbol, as Minimize's dash with an arrow to the end side.
-fn to_tray_glyph(p: &Painter, c: Pos2, ink: Stroke, rtl: bool) {
-    let s = if rtl { -1.0 } else { 1.0 };
-    let at = |x: f32, y: f32| c + vec2(s * x, y);
+/// The hide-to-tray symbol, as Minimize's dash with an arrow to the right.
+fn to_tray_glyph(p: &Painter, c: Pos2, ink: Stroke) {
+    let at = |x: f32, y: f32| c + vec2(x, y);
     // The dash, where Minimize's is (y + 0.5 keeps a 1 px line on the pixel grid).
     p.line_segment([at(-5.0, 0.5), at(1.0, 0.5)], ink);
-    // The arrow from the dash's end, down to the end side at 45°, and its open head; the head's
+    // The arrow from the dash's end, down to the right at 45°, and its open head; the head's
     // strokes on half pixels, so they stay one pixel wide at 100 %.
     p.line_segment([at(1.0, 0.5), at(4.5, 4.0)], ink);
     p.add(egui::Shape::line(
@@ -5452,7 +5134,7 @@ pub mod caption {
                     p.line_segment([v(-5.0, -5.0), v(5.0, 5.0)], s);
                     p.line_segment([v(-5.0, 5.0), v(5.0, -5.0)], s);
                 }
-                CaptionButton::ToTray => to_tray_glyph(p, c, s, rtl()),
+                CaptionButton::ToTray => to_tray_glyph(p, c, s),
             }
         }
     }
@@ -5553,7 +5235,7 @@ pub mod caption {
 
     /// A title bar we draw ourselves (where the window's frame is ours: win32::thin_frame): the
     /// window's icon and `title`, then `buttons` (each with its enabled state) from the window's end
-    /// inwards, mirrored right to left. The title is exposed as the bar's label. The rest of the bar
+    /// inwards. The title is exposed as the bar's label. The rest of the bar
     /// is the caption the system drags, snaps and opens the system menu from (win32's hit test):
     /// egui only gets the buttons.
     pub fn title_bar(
@@ -5567,7 +5249,6 @@ pub mod caption {
         static ALWAYS_ACTIVE: std::sync::LazyLock<bool> =
             std::sync::LazyLock::new(|| std::env::var_os("MDM_TEST_ACTIVE").is_some());
         let active = *ALWAYS_ACTIVE || ui.ctx().input(|i| i.viewport().focused) != Some(false);
-        let rtl = rtl();
         let p = ui.painter().clone();
         p.rect_filled(rect, 0.0, CAPTION_BG());
         let mut pressed = None;
@@ -5576,11 +5257,7 @@ pub mod caption {
         let mut from_end = 0.0;
         for (b, enabled) in buttons {
             let bw = CAPTION_BUTTON_W;
-            let x0 = if rtl {
-                rect.left() + from_end
-            } else {
-                rect.right() - from_end - bw
-            };
+            let x0 = rect.right() - from_end - bw;
             from_end += bw;
             let rc = Rect::from_min_size(pos2(x0, rect.top()), vec2(bw, rect.height()));
             if caption_button(ui, rc, *b, *enabled, active) {
@@ -5592,11 +5269,7 @@ pub mod caption {
         FRAME_MAX.with(|c| c.set((false, false)));
         let buttons_w = from_end;
         let icon_w = CAPTION_ICON_W;
-        let icon_c = if rtl {
-            pos2(rect.right() - 16.0, rect.center().y)
-        } else {
-            pos2(rect.left() + 16.0, rect.center().y)
-        };
+        let icon_c = pos2(rect.left() + 16.0, rect.center().y);
         egui::Image::new(egui::include_image!("../assets/icons/app/mdm-32.png"))
             .paint_at(ui, Rect::from_center_size(icon_c.round(), vec2(16.0, 16.0)));
         let font = segoe();
@@ -5607,13 +5280,9 @@ pub mod caption {
         } else {
             caption_ink_inactive()
         };
-        let (anchor, x) = if rtl {
-            (egui::Align2::RIGHT_CENTER, rect.right() - icon_w)
-        } else {
-            (egui::Align2::LEFT_CENTER, rect.left() + icon_w)
-        };
         let galley = p.layout_no_wrap(shown.clone(), font.clone(), ink);
-        let drawn = anchor.anchor_size(pos2(x, rect.center().y), galley.size());
+        let drawn = egui::Align2::LEFT_CENTER
+            .anchor_size(pos2(rect.left() + icon_w, rect.center().y), galley.size());
         p.galley(drawn.min, galley, ink);
         let label = ui.interact(drawn, widget_id(ui, "caption-title"), Sense::hover());
         // The window's own name says the title to screen readers (where the system speaks for
@@ -5626,11 +5295,7 @@ pub mod caption {
         if shown != title {
             label.on_hover_text(title);
         }
-        let icon = if rtl {
-            Rect::from_min_max(pos2(rect.right() - CAPTION_ICON_W, rect.top()), rect.max)
-        } else {
-            Rect::from_min_size(rect.min, vec2(CAPTION_ICON_W, rect.height()))
-        };
+        let icon = Rect::from_min_size(rect.min, vec2(CAPTION_ICON_W, rect.height()));
         TitleBar {
             pressed,
             buttons: rects,
@@ -5643,21 +5308,14 @@ pub mod caption {
 mod tests {
     use super::*;
 
-    /// #2008: a drop-down's item icon sits 5 points in from its leading edge, centred in its
-    /// height on a whole point, the label after it; at the right in a right-to-left interface.
+    /// #2008: a drop-down's item icon sits 5 points in from its left edge, centred in its
+    /// height on a whole point, the label after it.
     #[test]
     fn a_drop_downs_icon_leads_its_label() {
         let rc = Rect::from_min_size(pos2(100.0, 40.0), vec2(200.0, 21.0));
-        let ltr = face_icon_rect(rc);
         assert_eq!(
-            ltr,
+            face_icon_rect(rc),
             Rect::from_min_size(pos2(105.0, 42.0), vec2(MARK, MARK))
-        );
-        let _rtl = Surface::enter_if(true, 0.0, 400.0);
-        let rtl = face_icon_rect(rc);
-        assert_eq!(
-            rtl,
-            Rect::from_min_size(pos2(279.0, 42.0), vec2(MARK, MARK))
         );
         assert_eq!(ITEM_ICON_ROOM, MARK + 5.0);
     }
@@ -5730,29 +5388,6 @@ mod tests {
         waited("closed after the panic", &mut || {
             crate::crash::dialogs_open() == 0
         });
-    }
-
-    /// `r` already gives the screen rect (mirrored in RTL); `rect` around it mirrors it back,
-    /// so the thing stays at its English place in Arabic (#170: the browser offer window's logo
-    /// over its subline). No window does that.
-    #[test]
-    fn no_rect_is_mirrored_twice() {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-        let twice = ["rect(r(", "rect(winui::r("];
-        let mut found = Vec::new();
-        for entry in std::fs::read_dir(dir).unwrap() {
-            let path = entry.unwrap().path();
-            let Ok(src) = std::fs::read_to_string(&path) else {
-                continue;
-            };
-            for (n, line) in src.lines().enumerate() {
-                let code = line.split("//").next().unwrap_or_default();
-                if twice.iter().any(|t| code.contains(t)) && !code.contains("\"rect(") {
-                    found.push(format!("{}:{}", path.display(), n + 1));
-                }
-            }
-        }
-        assert!(found.is_empty(), "rect(r(...)) mirrors twice: {found:?}");
     }
 
     /// `f` with a painter whose Tahoma is the interface font (as on macOS and Linux).
@@ -6007,31 +5642,6 @@ mod tests {
                 data_paragraph(p, 24.0, 100.0, report, TEXT(), 400.0, 14.0),
                 5
             );
-        });
-    }
-
-    #[test]
-    fn data_starts_at_the_left_of_its_room_in_rtl_too() {
-        assert_eq!(data_left(24.0, 400.0), 24.0);
-        // English 24..400 in a 600 px window, mirrored: on screen 200..576, read from 200.
-        let _s = Surface::enter_if(true, 0.0, 600.0);
-        assert_eq!(data_left(24.0, 400.0), 200.0);
-    }
-
-    #[test]
-    fn a_widened_button_grows_into_the_room_before_it_in_rtl_too() {
-        with_painter(|p| {
-            let long = "A label much longer than its English button";
-            let english = Rect::from_min_size(pos2(401.0, 135.0), vec2(96.0, 21.0));
-            let ltr = button_rect_for(p, english, long, 300.0);
-            assert_eq!(ltr.right(), 497.0);
-            assert!(ltr.left() < 401.0);
-            // Mirrored: the button is at the window's left, and grows to the right (inwards).
-            let _s = Surface::enter_if(true, 0.0, 600.0);
-            let shown = button_rect_for(p, rect(english), long, 300.0);
-            assert_eq!(shown.left(), 600.0 - 497.0);
-            assert_eq!(shown.width(), ltr.width());
-            assert_eq!(rect(shown), ltr);
         });
     }
 
@@ -6455,8 +6065,6 @@ mod tests {
         /// A dialog's access letter after the box (a button's "&Start"): Alt+it presses it; how
         /// many times it has.
         access: Option<(char, u32)>,
-        /// Drawn on a right-to-left surface (the box's text starts at its right).
-        rtl: bool,
         /// Where the last pass drew the box's text on screen (its left and right ends).
         text_span: Option<(f32, f32)>,
     }
@@ -6482,7 +6090,6 @@ mod tests {
                 t: 0.0,
                 lines,
                 access: None,
-                rtl: false,
                 text_span: None,
             };
             run.pass(Vec::new());
@@ -6499,9 +6106,7 @@ mod tests {
             };
             let (rc, value, id, lines) = (self.rc, &mut self.value, &mut self.id, self.lines);
             let access = &mut self.access;
-            let rtl = self.rtl;
             let mut out = self.ctx.run_ui(raw, |ui| {
-                let _s = Surface::enter_if(rtl, 0.0, 600.0);
                 *id = Some(if lines {
                     multiline_light(ui, rc, value, "t1084", true).id
                 } else {
@@ -6615,67 +6220,53 @@ mod tests {
         }
     }
 
-    /// #1403: a one-line box whose text is longer than the box follows its caret, in a
-    /// left-to-right interface and in a right-to-left one alike (there, its text aligned right,
-    /// it never scrolled: End, typing at the end and a drag past the edge went on out of sight).
-    /// A text that fits keeps to the box's start (the right, in a right-to-left interface).
+    /// #1403: a one-line box whose text is longer than the box follows its caret. A text that
+    /// fits keeps to the box's start.
     #[test]
-    fn a_long_line_scrolls_to_its_caret_in_both_directions() {
+    fn a_long_line_scrolls_to_its_caret() {
         use egui::PointerButton::Primary;
         // A value typed in, not a text to translate.
         let text = "https://downloads.example.com/archive/2026/november/collections/a-very-long-folder-name/img*.jpg";
         let n = text.chars().count();
-        for rtl in [false, true] {
+        {
             let mut b = TextBoxRun::new(text);
-            b.rtl = rtl;
             b.pass(Vec::new());
             let rc = b.rc;
             let (left, right) = (rc.left() + 5.0, rc.right() - 5.0);
             let mid = baseline_in(rc.top(), rc.height()) - 4.0;
             // Unfocused, it shows its start; it runs past the box's end.
             let (l, r) = b.text_span.expect("drawn");
-            assert_eq!(l, left, "rtl {rtl}");
-            assert!(r > rc.right(), "rtl {rtl}");
+            assert_eq!(l, left);
+            assert!(r > rc.right());
             b.click(pos2(rc.center().x, mid), Primary);
             let clicked = b.selection();
-            assert!(clicked.0 > 0 && clicked.0 < n, "rtl {rtl}: {clicked:?}");
+            assert!(clicked.0 > 0 && clicked.0 < n, "{clicked:?}");
             // End: the caret at the end, the text's end in sight at the box's end.
             b.typed(egui::Key::End, "", Default::default());
-            assert_eq!(b.selection(), (n, n), "rtl {rtl}");
+            assert_eq!(b.selection(), (n, n));
             let (l, r) = b.text_span.unwrap();
-            assert!(
-                l < rc.left() && (r - right).abs() < 1.0,
-                "rtl {rtl}: {l} {r}"
-            );
+            assert!(l < rc.left() && (r - right).abs() < 1.0, "{l} {r}");
             // Typed at the end: added there, still in sight.
             b.typed(egui::Key::X, "X", Default::default());
-            assert!(b.value.ends_with("jpgX"), "rtl {rtl}");
-            assert!((b.text_span.unwrap().1 - right).abs() < 1.0, "rtl {rtl}");
+            assert!(b.value.ends_with("jpgX"));
+            assert!((b.text_span.unwrap().1 - right).abs() < 1.0);
             // A click at the box's end puts the caret where the text there is: the end.
             b.click(pos2(right - 1.0, mid), Primary);
-            assert_eq!(b.selection(), (n + 1, n + 1), "rtl {rtl}");
+            assert_eq!(b.selection(), (n + 1, n + 1));
             // Home: back to the start.
             b.typed(egui::Key::Home, "", Default::default());
-            assert_eq!(b.selection(), (0, 0), "rtl {rtl}");
-            assert_eq!(b.text_span.unwrap().0, left, "rtl {rtl}");
+            assert_eq!(b.selection(), (0, 0));
+            assert_eq!(b.text_span.unwrap().0, left);
             // A drag past the box's end selects on, the text scrolling under it.
             b.drag(pos2(rc.center().x, mid), pos2(rc.right() + 60.0, mid));
             let (lo, hi) = b.selection();
-            assert!(lo > 0 && hi > clicked.1, "rtl {rtl}: {lo} {hi}");
-            assert!(b.text_span.unwrap().0 < left, "rtl {rtl}: scrolled");
+            assert!(lo > 0 && hi > clicked.1, "{lo} {hi}");
+            assert!(b.text_span.unwrap().0 < left, "scrolled");
         }
-        // A short text keeps to the box's start: the left, or the right in a right-to-left one.
-        for rtl in [false, true] {
-            let mut b = TextBoxRun::new("https://example.com/a*.zip");
-            b.rtl = rtl;
-            b.pass(Vec::new());
-            let (l, r) = b.text_span.unwrap();
-            if rtl {
-                assert!((r - (b.rc.right() - 5.0)).abs() < 1.0, "{l} {r}");
-            } else {
-                assert_eq!(l, b.rc.left() + 5.0);
-            }
-        }
+        // A short text keeps to the box's start.
+        let mut b = TextBoxRun::new("https://example.com/a*.zip");
+        b.pass(Vec::new());
+        assert_eq!(b.text_span.unwrap().0, b.rc.left() + 5.0);
     }
 
     /// #1084: a right-click on a text box's selection keeps it, and its menu's Copy copies it, as
@@ -7244,20 +6835,6 @@ example.org"; // values typed in, not texts to translate
     }
 
     #[test]
-    fn real_translations_name_their_boxes_in_their_own_words() {
-        // Box first, as the Japanese catalog runs it.
-        assert_eq!(
-            sentence_names("{files}個のファイルを同時にダウンロード", &["files"]),
-            vec!["個のファイルを同時にダウンロード".to_owned()]
-        );
-        // Right to left, the words in the sentence's own logical order.
-        assert_eq!(
-            sentence_names("تنزيل {files} ملفا في الوقت نفسه", &["files"]),
-            vec!["تنزيل ملفا في الوقت نفسه".to_owned()]
-        );
-    }
-
-    #[test]
     fn a_leftover_placeholder_and_an_accelerator_letter_drop_out_of_a_name() {
         assert_eq!(
             sentence_names("Download {files} {n} files", &["files"]),
@@ -7284,94 +6861,6 @@ example.org"; // values typed in, not texts to translate
         let (_, rects) =
             sentence_layout("Herunterladen {files} Dateien", &line, &files, w, f32::MIN);
         assert_eq!(rects[0].min.x, 242.0 + w("Herunterladen") + 3.0);
-    }
-
-    /// A 400 px client area at x 100..500.
-    fn mirrored() -> Surface {
-        Surface::enter_if(true, 100.0, 500.0)
-    }
-
-    #[test]
-    fn a_left_to_right_surface_changes_nothing() {
-        let _s = Surface::enter_if(false, 100.0, 500.0);
-        assert!(!rtl());
-        let o = pos2(100.0, 50.0);
-        assert_eq!(
-            r(o, 10.0, 5.0, 30.0, 8.0),
-            Rect::from_min_size(pos2(110.0, 55.0), vec2(30.0, 8.0))
-        );
-        assert_eq!((mx(110.0), mcol(110.0), fwd()), (110.0, 110.0, 1.0));
-        assert_eq!(at(pos2(110.0, 7.0), 13.0), pos2(110.0, 7.0));
-    }
-
-    #[test]
-    fn rects_are_made_at_their_mirrored_place() {
-        let _s = mirrored();
-        assert!(rtl());
-        let o = pos2(100.0, 50.0);
-        // x → L + R − x − w: 10 px from the left edge, 30 wide → ends 10 px from the right.
-        let rc = r(o, 10.0, 5.0, 30.0, 8.0);
-        assert_eq!(rc, Rect::from_min_size(pos2(460.0, 55.0), vec2(30.0, 8.0)));
-        // Made twice is where it was: `rect` turns a screen rect back into its English one.
-        assert_eq!(
-            rect(rc),
-            Rect::from_min_size(pos2(110.0, 55.0), vec2(30.0, 8.0))
-        );
-        // An edge, a pixel column, a point that starts something 13 wide.
-        assert_eq!(mx(110.0), 490.0);
-        assert_eq!(mcol(110.0), 489.0);
-        assert_eq!(at(pos2(110.0, 7.0), 13.0), pos2(477.0, 7.0));
-        // Leading edge and reading direction.
-        assert_eq!(lead(rc), rc.right());
-        assert_eq!(fwd(), -1.0);
-        assert_eq!(start_align(), egui::Align::RIGHT);
-        assert_eq!(end_align(), egui::Align::LEFT);
-    }
-
-    #[test]
-    fn surfaces_nest_and_end() {
-        {
-            let _outer = mirrored();
-            {
-                // A popup's own surface, then a time picker's left-to-right inside.
-                let _popup = Surface::enter_if(true, 0.0, 200.0);
-                assert_eq!(mx(20.0), 180.0);
-                let _ltr = Surface::enter_if(false, 0.0, 0.0);
-                assert!(!rtl());
-                assert_eq!(mx(20.0), 20.0);
-            }
-            assert_eq!(mx(110.0), 490.0);
-        }
-        assert!(!rtl());
-        assert_eq!(mx(110.0), 110.0);
-    }
-
-    #[test]
-    fn a_sentence_runs_from_the_right() {
-        // Download limits as English places them, then mirrored: the lead text starts at the
-        // right (its pen is mirrored by `text`), the boxes follow to its left.
-        let (texts, rects) = sentence_layout(
-            "Download no more than {mb} MBytes\nevery {hours} hours",
-            &limits_lines(),
-            &BOXES,
-            w,
-            f32::MIN,
-        );
-        let _s = Surface::enter_if(true, 0.0, 400.0);
-        let shown: Vec<Rect> = rects.into_iter().map(rect).collect();
-        assert_eq!(
-            shown[0],
-            Rect::from_min_size(pos2(400.0 - 178.0 - 36.0, 330.0), vec2(36.0, 20.0))
-        );
-        // The lead's English box ends at 170: on screen it starts there from the right, right of
-        // the box.
-        let lead = &texts[0];
-        let lead_box = rect(Rect::from_min_size(
-            pos2(lead.0, 0.0),
-            vec2(w(&lead.2), 1.0),
-        ));
-        assert_eq!(lead_box.left(), 400.0 - 170.0);
-        assert!(lead_box.left() > shown[0].right());
     }
 
     #[test]

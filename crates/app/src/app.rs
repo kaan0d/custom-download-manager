@@ -445,8 +445,6 @@ enum Cmd {
     RemoveFromQueue,
     /// View → Draw with → Download Mesa's software renderer (Windows, #476): its offer.
     SoftwareRenderer,
-    /// View → Language: a catalog's code, or follow Windows (`None`).
-    Language(Option<&'static str>),
     Open,
     OpenWith,
     OpenFolder,
@@ -1074,8 +1072,6 @@ pub struct App {
     move_many_for: Vec<u64>,
     /// The app's context, to reach its windows from anywhere (bring one to the front).
     ui_ctx: egui::Context,
-    /// The language screen readers were last told.
-    a11y_lang: &'static str,
     /// Maximized as last seen (the saved size is the restored window's, not the screen's).
     maximized: Option<bool>,
     /// Certificates allowed for one download only ("Continue once", #1964).
@@ -1633,22 +1629,8 @@ impl App {
         if settings.limiter_on_startup {
             settings.speed_limit_on = true;
         }
-        // The language (D-019): the installer's wizard says which on its first start (it always
-        // leaves the value; take it so an upgrade's can't override a later choice); a portable
-        // copy writes nothing to the registry. With neither, the first start asks.
-        let installer = mdm_ipc::portable_dir()
-            .is_none()
-            .then(crate::win32::take_install_language)
-            .flatten();
-        if !settings.language_asked
-            && let Some(code) = installer.filter(|c| crate::i18n::i18n().from_code(c).is_some())
-        {
-            // Windows' own language is kept as "follow Windows".
-            settings.language = (code != crate::i18n::system_code()).then_some(code);
-            settings.language_asked = true;
-        }
-        crate::i18n::set_lang(settings.language.as_deref());
-        crate::theme::language_fonts(ctx);
+        // Screen readers speak English.
+        ctx.set_language(Some("en".to_owned()));
         crate::webmark::set(settings.mark_downloads);
         // "Launch on startup" is whatever the Run key says (the installer may have set it); on
         // Linux and macOS, the autostart entry / LaunchAgent.
@@ -1739,7 +1721,6 @@ impl App {
             selection: Default::default(),
             view,
             maximized: None,
-            a11y_lang: "",
             ui_ctx: ctx.clone(),
             move_rename_for: None,
             offer_save_for: None,
@@ -6057,23 +6038,11 @@ impl App {
         {
             crate::win32::set_run_at_startup(new.launch_on_startup);
         }
-        let language = (new.language != self.settings.language).then(|| {
-            new.language.as_deref().and_then(|c| {
-                crate::i18n::languages()
-                    .into_iter()
-                    .find(|(_, code, _)| *code == c)
-                    .map(|(_, code, _)| code)
-            })
-        });
         let theme = new.always_dark != self.settings.always_dark
             || new.dark_mode_support != self.settings.dark_mode_support;
         self.settings = new;
         if theme {
             self.theme_checked = None;
-        }
-        if let Some(code) = language {
-            let ctx = self.ui_ctx.clone();
-            self.run(Cmd::Language(code), None, &ctx);
         }
         crate::webmark::set(self.settings.mark_downloads);
         self.apply_speed_limit();
@@ -6315,17 +6284,6 @@ impl App {
                     }
                 }
                 self.dirty = true;
-            }
-            Cmd::Language(code) => {
-                self.settings.language = code.map(str::to_owned);
-                self.settings.language_asked = true;
-                crate::i18n::set_lang(code);
-                crate::theme::language_fonts(ctx);
-                if let Some(tray) = &self.tray {
-                    tray.relabel();
-                }
-                self.dirty = true;
-                ctx.request_repaint();
             }
             #[cfg(gpu)]
             Cmd::SoftwareRenderer => {
@@ -7327,12 +7285,6 @@ impl App {
     /// The window's place and size, the Categories pane and the node shown, kept in the
     /// settings as they change (so they come back at the next start).
     fn remember_layout(&mut self, ctx: &egui::Context) {
-        // Screen readers speak in the interface's language (its voice for Arabic, Japanese...).
-        let lang = crate::i18n::code();
-        if self.a11y_lang != lang {
-            ctx.set_language(Some(lang.to_owned()));
-            self.a11y_lang = lang;
-        }
         let s = &mut self.settings;
         if s.view != Some(self.view) {
             s.view = Some(self.view);
@@ -7638,18 +7590,16 @@ impl App {
     }
 
     /// The first start's setup (#1839, setup.rs): weighed once per run, shown while it is open.
-    /// It is due while the language or the helpers were never asked; its steps are what this
-    /// start needs. Whether it is finished or closed, the language and the helpers count as asked
-    /// from then on, and the browser extension's own window waits for a later start.
+    /// It is due while the helpers were never asked; its steps are what this start needs.
+    /// Whether it is finished or closed, the helpers count as asked from then on, and the browser extension's own window waits for a later start.
     fn first_start_setup(&mut self, ctx: &egui::Context) {
         if !self.setup_weighed {
             if self.hidden || ctx.input(|i| i.viewport().minimized == Some(true)) {
                 return;
             }
             self.setup_weighed = true;
-            if crate::setup::due(self.settings.language_asked, self.settings.helpers_asked) {
+            if crate::setup::due(self.settings.helpers_asked) {
                 let need = crate::setup::Need {
-                    language: !self.settings.language_asked,
                     helpers: !self.settings.helpers_asked && crate::helpers::worth_asking(),
                     extension: !self.extension_weighed
                         && crate::extension::worth_asking(&self.settings),
@@ -7670,12 +7620,6 @@ impl App {
             return;
         };
         let out = setup.show(ctx, &self.rt);
-        // A language picked: every window in it at once, as View → Language does. Keeping the
-        // system's own language (preselected) follows the system from then on.
-        if let Some(code) = setup.take_language() {
-            let code = code.filter(|c| *c != crate::i18n::system_code());
-            self.run(Cmd::Language(code), None, ctx);
-        }
         if !matches!(out, Outcome::Open) {
             self.setup = None;
             self.setup_done();
@@ -7684,7 +7628,6 @@ impl App {
 
     /// The setup is over (finished, closed, or nothing to ask): not asked again.
     fn setup_done(&mut self) {
-        self.settings.language_asked = true;
         self.settings.helpers_asked = true;
         self.dirty = true;
     }
@@ -7694,11 +7637,7 @@ impl App {
     /// the background, only while the automatic update check is on); and its window, from View
     /// → Draw with too. After the first start's questions, and never on a server.
     fn software_renderer_offer(&mut self, ctx: &egui::Context) {
-        if !self.soft_gl_weighed
-            && self.setup.is_none()
-            && self.settings.language_asked
-            && self.settings.helpers_asked
-        {
+        if !self.soft_gl_weighed && self.setup.is_none() && self.settings.helpers_asked {
             self.soft_gl_weighed = true;
             if crate::softgl::worth_offering(&self.settings) {
                 self.soft_gl_lookup = Some(crate::softgl::look_up(&self.rt, ctx));
@@ -7742,11 +7681,7 @@ impl App {
         }
         // Then the browser extension, once per start until a browser has it (extension.rs): at
         // a start with no setup (the setup has it as a step).
-        if self.setup.is_none()
-            && self.settings.language_asked
-            && self.settings.helpers_asked
-            && !self.extension_weighed
-        {
+        if self.setup.is_none() && self.settings.helpers_asked && !self.extension_weighed {
             self.extension_weighed = true;
             if crate::extension::worth_asking(&self.settings) {
                 self.extension = Some(crate::extension::Extension::new());
@@ -10147,10 +10082,9 @@ mod access_key_tests {
     use super::*;
     use crate::chrome::{MenuEntry, access_key};
 
-    /// One level of a menu: where it is, the catalog context of its labels, and the labels.
+    /// One level of a menu: where it is, and the labels.
     struct Level {
         name: String,
-        context: &'static str,
         labels: Vec<&'static str>,
     }
 
@@ -10167,11 +10101,7 @@ mod access_key_tests {
                 MenuEntry::Sep => {}
             }
         }
-        out.push(Level {
-            name,
-            context: "menu",
-            labels,
-        });
+        out.push(Level { name, labels });
     }
 
     /// The window's state with three downloads to build the menus of: one unfinished (in the
@@ -10235,54 +10165,33 @@ mod access_key_tests {
         out
     }
 
-    /// An access key, and the labels that have it: as shown, and in English.
-    type Clash = (String, Vec<(&'static str, &'static str)>);
+    /// An access key, and the labels that have it.
+    type Clash = (String, Vec<&'static str>);
 
-    /// The access keys of `level` that more than one of its labels have, in `lang` (English:
-    /// None), each with those labels.
-    fn clashes(level: &Level, lang: Option<crate::i18n::Lang>) -> Vec<Clash> {
+    /// The access keys of `level` that more than one of its labels have, each with those labels.
+    fn clashes(level: &Level) -> Vec<Clash> {
         let mut by_key: Vec<Clash> = Vec::new();
         for l in &level.labels {
-            let shown = match lang {
-                Some(lang) => crate::i18n::i18n().tc(lang, level.context, l),
-                None => l,
-            };
-            let Some(key) = access_key(shown) else {
+            let Some(key) = access_key(l) else {
                 continue;
             };
             match by_key.iter_mut().find(|(k, _)| *k == key) {
-                Some((_, labels)) => labels.push((shown, l)),
-                None => by_key.push((key, vec![(shown, l)])),
+                Some((_, labels)) => labels.push(l),
+                None => by_key.push((key, vec![l])),
             }
         }
         by_key.retain(|(_, labels)| labels.len() > 1);
         by_key
     }
 
-    /// #926: two items of one menu with the same access key, and the key ran only the first. In
-    /// English, and in every catalog where two of them keep the English letter (written in
-    /// brackets after the text, `(&A)`, or underlined in it): there the clash is the English
-    /// one's. A letter a translation chose itself is its translators' to keep apart.
+    /// #926: two items of one menu with the same access key, and the key ran only the first.
     #[test]
     fn no_two_items_of_a_menu_share_an_access_key() {
         let menus = every_menu();
         let mut found = Vec::new();
         for level in &menus {
-            for (key, labels) in clashes(level, None) {
-                found.push(format!("en, {}: {key} in {labels:?}", level.name));
-            }
-        }
-        for (lang, code, _) in crate::i18n::languages() {
-            for level in &menus {
-                for (key, labels) in clashes(level, Some(lang)) {
-                    let english = labels
-                        .iter()
-                        .filter(|(_, source)| access_key(source).as_ref() == Some(&key))
-                        .count();
-                    if english > 1 {
-                        found.push(format!("{code}, {}: {key} in {labels:?}", level.name));
-                    }
-                }
+            for (key, labels) in clashes(level) {
+                found.push(format!("{}: {key} in {labels:?}", level.name));
             }
         }
         found.sort();
@@ -11086,10 +10995,10 @@ mod start_disk_tests {
     }
 
     #[test]
-    fn session_start_waits_for_an_open_window_before_asking_about_language() {
+    fn session_start_waits_for_an_open_window_before_asking_about_setup() {
         let mut app = app_with_start(vec![], crate::Start::Session);
         let ctx = egui::Context::default();
-        assert!(!app.settings.language_asked);
+        assert!(!app.settings.helpers_asked);
 
         let mut frame = ctx.run_ui(egui::RawInput::default(), |ui| {
             app.first_start_setup(ui.ctx());
@@ -11124,7 +11033,7 @@ mod start_disk_tests {
         assert!(app.setup_weighed);
         assert!(
             app.setup.is_some(),
-            "opening the window must offer language setup"
+            "opening the window must offer the setup"
         );
     }
 

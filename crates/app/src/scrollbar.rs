@@ -54,8 +54,7 @@ const CAP: [[u8; 6]; 4] = [
 /// A scroll bar over `track` (its full 17 px band). Units are whatever the caller scrolls in:
 /// items for vertical lists (Win32 list views), pixels for horizontal. `page` is how many
 /// units are fully visible, `total` the content size, `line` one arrow click. Returns true
-/// when `pos` changed. A horizontal bar in a right-to-left surface runs from the right: the
-/// start of the content (0) puts the thumb at the right end.
+/// when `pos` changed.
 #[allow(clippy::too_many_arguments)]
 pub fn bar(
     ui: &mut Ui,
@@ -93,13 +92,10 @@ pub fn bar(
     };
 
     let resp = ui.interact(track, id, crate::winui::pointer_drag());
-    let from_right = !vertical && crate::winui::rtl();
     // Along-the-bar coordinate of a point.
     let along = |q: Pos2| {
         if vertical {
             q.y - track.top()
-        } else if from_right {
-            track.right() - q.x
         } else {
             q.x - track.left()
         }
@@ -166,8 +162,6 @@ pub fn bar(
     let at = |u: f32, v: f32| {
         if vertical {
             pos2(track.left() + v, track.top() + u)
-        } else if from_right {
-            pos2(track.right() - 1.0 - u, track.top() + v)
         } else {
             pos2(track.left() + u, track.top() + v)
         }

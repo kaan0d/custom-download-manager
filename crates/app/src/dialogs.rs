@@ -76,16 +76,14 @@ pub fn forget_place(ctx: &egui::Context, key: egui::Id) {
 }
 
 /// How far each window of a kind opens from the one numbered before it ([`Nth`]), in points: a
-/// title bar and its frame, down and towards the window's far side (left in a right-to-left
-/// interface), as the system cascades windows. Never fully over the one before.
+/// title bar and its frame, down and to the right, as the system cascades windows. Never fully over the one before.
 const CASCADE_STEP: f32 = 28.0;
 
 /// Where window `key` opens from the centre of the main window: its cascade step ([`Nth`],
 /// given by `dialog_window` before it is placed) times [`CASCADE_STEP`]; nothing for the first.
 fn cascade_offset(ctx: &egui::Context, key: egui::Id) -> egui::Vec2 {
     let k = ctx.data(|d| d.get_temp::<usize>(key.with("cascade")).unwrap_or(0)) as f32;
-    let along = if crate::i18n::rtl() { -1.0 } else { 1.0 };
-    vec2(along * CASCADE_STEP * k, CASCADE_STEP * k)
+    vec2(CASCADE_STEP * k, CASCADE_STEP * k)
 }
 
 /// One of several windows of a kind open at once (#1741: a Download File Info for each link),
@@ -583,26 +581,19 @@ fn dialog_window<T>(
         let out = egui::CentralPanel::no_frame()
             .frame(egui::Frame::new().fill(bg))
             .show(ui, |ui| {
-                let origin = ui.max_rect().min;
                 // A window the user resizes is laid out at the size it has, never under its least.
-                let (shown, client) = match least {
+                let client = match least {
                     Some(least) => {
                         let has = ui.max_rect().size();
                         let shown = [has.x.max(least[0]), has.y.max(least[1])];
                         ui.ctx().data_mut(|d| d.insert_temp(now_key, shown));
-                        (shown, shown)
+                        shown
                     }
-                    None => (shown, client),
+                    None => client,
                 };
-                // The window's width, laid out from the right in a right-to-left interface (the
-                // title bar; the layout under it has its own, scrolled with it).
-                let _surface = winui::Surface::enter(origin.x, origin.x + shown[0]);
                 // The layout, scrolled when the window is smaller.
                 let mut rest = ui.new_child(egui::UiBuilder::new().max_rect(ui.max_rect()));
-                scroll(&mut rest, key, client, |ui, o| {
-                    let _surface = winui::Surface::enter(o.x, o.x + client[0]);
-                    body(ui, o, client)
-                })
+                scroll(&mut rest, key, client, |ui, o| body(ui, o, client))
             })
             .inner;
         // A drop-down list opened from the keyboard, said to screen readers (#328).

@@ -217,7 +217,6 @@ pub fn text(input: &Input, home: Option<&Path>) -> String {
         let _ = writeln!(s, "MDM: {} ({})", ss.version, ss.commit);
         let _ = writeln!(s, "Installed with: {}", ss.install);
         let _ = writeln!(s, "System: {} ({})", ss.os_version, ss.arch);
-        let _ = writeln!(s, "Language: {}", ss.language);
         let _ = writeln!(s, "Theme: {}", if ss.dark { "dark" } else { "light" });
         let _ = writeln!(s, "Program: {}", ss.exe);
         if let Ok(now) = chrono::DateTime::parse_from_rfc3339(&input.time) {

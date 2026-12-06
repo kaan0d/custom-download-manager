@@ -677,13 +677,13 @@ impl SafariSteps {
                     // and the step as one label over the step's whole line.
                     winui::readable(
                         ui,
-                        winui::rect(egui::Rect::from_min_max(
+                        egui::Rect::from_min_max(
                             egui::pos2(o.x + 22.0, o.y + y),
                             egui::pos2(
                                 o.x + W - 18.0,
                                 o.y + y + 12.0 + 14.0 * (lines.max(1) as f32 - 1.0) + 4.0,
                             ),
-                        )),
+                        ),
                         ("safari", "step", k),
                         &format!("{}. {}", k + 1, crate::i18n::t(step)),
                     );

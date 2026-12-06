@@ -99,7 +99,7 @@ fn a_magnet_handed_over_while_add_torrent_is_open_opens_after_it() {
     // No update check, no first-start questions, English titles; the torrent engine stays on
     // this computer (the magnets name no tracker, so their look-ups just wait).
     let settings = serde_json::json!({
-        "update_check": false, "helpers_asked": true, "language_asked": true, "language": "en",
+        "update_check": false, "helpers_asked": true,
         "extension_never_ask": true,
         "torrent_dht": false, "torrent_lsd": false, "torrent_upnp": false,
         "torrent_incoming": false,

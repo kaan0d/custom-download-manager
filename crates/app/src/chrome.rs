@@ -656,8 +656,7 @@ pub enum MenuKind {
     List,
 }
 
-/// Show a popup menu with its top-left at `pos` (main-window client coordinates, on screen) —
-/// its top-right in a right-to-left interface, where menus open to the left.
+/// Show a popup menu with its top-left at `pos` (main-window client coordinates, on screen).
 ///
 /// Like a Win32 menu, each level is its own borderless top-level window (an immediate egui
 /// viewport): it can extend past the main window, flips to stay on the monitor, never takes
@@ -1133,8 +1132,7 @@ pub fn hide_menu_windows(ctx: &egui::Context) {
 
 /// Place a menu of `size` at screen point `at`, flipped to stay inside the monitor's work area:
 /// up (or left) of the point, or for a submenu (`parent`: the parent menu's screen rect) to the
-/// parent's left side. In a right-to-left interface `at` is the menu's top-right: it opens to
-/// the left, and flips to the right (a submenu to the parent's right side). All in points: the
+/// parent's left side. All in points: the
 /// work area too (it was taken in pixels, which differ at a display or interface scale other
 /// than 100 %, #262).
 fn place_menu(ctx: &egui::Context, at: Pos2, size: egui::Vec2, parent: Option<Rect>) -> Pos2 {
@@ -1144,15 +1142,7 @@ fn place_menu(ctx: &egui::Context, at: Pos2, size: egui::Vec2, parent: Option<Re
     if let Some(area) = crate::scale::work_area(ctx, at) {
         let (l, t, r, b) = (area.min.x, area.min.y, area.max.x, area.max.y);
         let mut p = at;
-        if crate::i18n::rtl() {
-            p.x = at.x - size.x;
-            if p.x < l {
-                p.x = match parent {
-                    Some(pr) => pr.right() - 4.0,
-                    None => at.x,
-                };
-            }
-        } else if p.x + size.x > r {
+        if p.x + size.x > r {
             p.x = match parent {
                 Some(pr) => pr.left() - size.x + 4.0,
                 None => at.x - size.x,
@@ -1164,15 +1154,9 @@ fn place_menu(ctx: &egui::Context, at: Pos2, size: egui::Vec2, parent: Option<Re
                 None => at.y - size.y,
             };
         }
-        if crate::i18n::rtl() {
-            p.x = p.x.min(r - size.x);
-        }
         return pos2(p.x.max(l), p.y.max(t));
     }
     let _ = parent;
-    if crate::i18n::rtl() {
-        return pos2(at.x - size.x, at.y);
-    }
     at
 }
 
@@ -1343,10 +1327,6 @@ fn popup_level<C: Clone>(
         #[cfg(test)]
         ui.ctx()
             .data_mut(|d| d.insert_temp(sub_key.with(("origin", depth)), o));
-        // Right to left: text right-aligned, check marks and bullets on the right, the submenu
-        // arrow on the left pointing left.
-        let _surface = winui::Surface::enter(o.x, o.x + w);
-        let rtl = winui::rtl();
         // Body; Windows 11 rounds the window and draws the border and shadow (style_popup).
         fill(
             &painter,
@@ -1533,10 +1513,8 @@ fn popup_level<C: Clone>(
             if let MenuEntry::Item(_, c, ..) | MenuEntry::Radio(_, c, ..) = e
                 && let Some(ic) = icon(c)
             {
-                let rc = winui::rect(Rect::from_min_size(
-                    pos2(o.x + 38.0, y + 3.0),
-                    vec2(winui::MARK, winui::MARK),
-                ));
+                let rc =
+                    Rect::from_min_size(pos2(o.x + 38.0, y + 3.0), vec2(winui::MARK, winui::MARK));
                 winui::item_icon(ui, &painter, &ic, rc, color, enabled);
             }
             let drawn = text_font(
@@ -1564,9 +1542,7 @@ fn popup_level<C: Clone>(
                 let (x0, x1) = winui::char_span(&painter, &label_font, t_visual, m, drawn);
                 fill(&painter, x0, y + 16.0, x1, y + 16.0, color);
             }
-            // The check box column: x 12..21 from the leading edge (the glyphs keep their
-            // shape).
-            let gx = |x: f32| if rtl { x + w - 33.0 } else { x };
+            // The check box column: x 12..21 from the left edge.
             if checked && matches!(e, MenuEntry::Radio(..)) {
                 // Measured 4×4 bullet at rel x 15..18, slot rows 9..12 (ink over #2c).
                 const BULLET: [[u8; 4]; 4] = [
@@ -1579,15 +1555,15 @@ fn popup_level<C: Clone>(
                     for (dx, v) in row.iter().enumerate() {
                         let a = ((*v as f32 - 44.0) / (255.0 - 44.0) * 255.0).round() as u8;
                         let c = Color32::from_rgba_unmultiplied(glyph.r(), glyph.g(), glyph.b(), a);
-                        px(&painter, gx(o.x + 15.0 + dx as f32), y + 9.0 + dy as f32, c);
+                        px(&painter, o.x + 15.0 + dx as f32, y + 9.0 + dy as f32, c);
                     }
                 }
             } else if checked {
                 painter.line(
                     vec![
-                        pos2(gx(o.x + 12.5), y + 11.5),
-                        pos2(gx(o.x + 15.5), y + 14.5),
-                        pos2(gx(o.x + 20.5), y + 8.5),
+                        pos2(o.x + 12.5, y + 11.5),
+                        pos2(o.x + 15.5, y + 14.5),
+                        pos2(o.x + 20.5, y + 8.5),
                     ],
                     Stroke::new(1.3, glyph),
                 );
@@ -1597,9 +1573,9 @@ fn popup_level<C: Clone>(
                     // At the trailing edge, pointing where the submenu opens.
                     painter.line(
                         vec![
-                            pos2(winui::mx(o.x + w - 20.5), y + 7.5),
-                            pos2(winui::mx(o.x + w - 16.5), y + 11.5),
-                            pos2(winui::mx(o.x + w - 20.5), y + 15.5),
+                            pos2(o.x + w - 20.5, y + 7.5),
+                            pos2(o.x + w - 16.5, y + 11.5),
+                            pos2(o.x + w - 20.5, y + 15.5),
                         ],
                         Stroke::new(1.2, glyph),
                     );
@@ -1676,14 +1652,8 @@ fn popup_level<C: Clone>(
     if let Some((i, slot_y)) = sub_at
         && let MenuEntry::Sub(_, _, children) = &entries[i]
     {
-        // The submenu's top-left: parent right − 6, slot top − 3 (as measured); in RTL its
-        // top-right at parent left + 6.
-        let x = if crate::i18n::rtl() {
-            screen.min.x + 6.0
-        } else {
-            screen.max.x - 6.0
-        };
-        let at = pos2(x, screen.min.y + slot_y - 3.0);
+        // The submenu's top-left: parent right − 6, slot top − 3 (as measured).
+        let at = pos2(screen.max.x - 6.0, screen.min.y + slot_y - 3.0);
         popup_level(
             ctx,
             kind,
@@ -1871,7 +1841,7 @@ mod tests {
     /// #579: Tasks with Export's submenu open to the right (menu 200 wide, Export's slot at
     /// y 190..212). The pointer going on down or up the menu is not heading into the submenu, so
     /// the next item closes it at once; crossing the item below diagonally towards the submenu
-    /// keeps it, as does going there on the left side of a right-to-left menu.
+    /// keeps it.
     #[test]
     fn a_submenu_stays_open_only_while_the_pointer_heads_into_it() {
         let sub = Rect::from_min_max(pos2(194.0, 187.0), pos2(330.0, 236.0));
@@ -1883,10 +1853,10 @@ mod tests {
         // Diagonally across Import, towards the submenu.
         assert!(heading_into(left_export, pos2(150.0, 214.0), sub));
         assert!(heading_into(left_export, pos2(185.0, 230.0), sub));
-        // Right to left: the submenu on the left.
-        let rtl = Rect::from_min_max(pos2(-130.0, 187.0), pos2(6.0, 236.0));
-        assert!(heading_into(pos2(80.0, 205.0), pos2(50.0, 214.0), rtl));
-        assert!(!heading_into(pos2(80.0, 205.0), pos2(82.0, 216.0), rtl));
+        // A submenu opened on the left (no room on the right).
+        let behind = Rect::from_min_max(pos2(-130.0, 187.0), pos2(6.0, 236.0));
+        assert!(heading_into(pos2(80.0, 205.0), pos2(50.0, 214.0), behind));
+        assert!(!heading_into(pos2(80.0, 205.0), pos2(82.0, 216.0), behind));
     }
 
     /// #579, the menu itself (egui without a window system: each level drawn in the main

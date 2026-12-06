@@ -102,9 +102,8 @@ fn data(dir: &Path, name: &str, close_to_tray: bool) -> PathBuf {
     let data = dir.join(name);
     std::fs::create_dir_all(&data).unwrap();
     let settings = serde_json::json!({
-        "update_check": false, "helpers_asked": true, "language_asked": true,
+        "update_check": false, "helpers_asked": true,
         "extension_never_ask": true, "close_to_tray": close_to_tray,
-        "language": "en",
         "torrent_dht": false, "torrent_lsd": false, "torrent_upnp": false,
         "torrent_incoming": false,
     });

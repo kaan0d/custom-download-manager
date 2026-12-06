@@ -94,7 +94,7 @@ fn start(data: &Path) -> Child {
     let downloads = data.join("downloads");
     std::fs::create_dir_all(&downloads).unwrap();
     let settings = serde_json::json!({
-        "language": "en", "update_check": false, "helpers_asked": true, "language_asked": true,
+       "update_check": false, "helpers_asked": true,
         "extension_never_ask": true, "minimize_to_tray": false, "clipboard_autostart": false,
         "torrent_dht": false, "torrent_lsd": false, "torrent_upnp": false,
         "torrent_incoming": false,

@@ -1,15 +1,11 @@
-//! The first start's setup in one window (#1839): the interface language, the video helpers
-//! (yt-dlp, ffmpeg and a JavaScript runtime) and the browser extension, as the steps of one
-//! window with Back, Next and the steps on top, instead of a window each, one after the other.
-//! A step this start doesn't need is left out (the installer chose the language; the helpers are
-//! there), every step can be passed with Next without doing anything, and nothing is downloaded
-//! until one of the helpers' Install buttons is pressed. Closing the window or Finish ends the
-//! setup for good: the app marks the language and the helpers asked (settings.rs), as the
-//! separate windows did. The extension's own window still offers it at later starts, until a
-//! browser has it (extension.rs).
-//!
-//! Choosing a language lays the window out in it at once (right to left for Arabic, Hebrew,
-//! Persian and Urdu), and every other window with it: the app applies it as View → Language does.
+//! The first start's setup in one window (#1839): the video helpers (yt-dlp, ffmpeg and a
+//! JavaScript runtime) and the browser extension, as the steps of one window with Back, Next and
+//! the steps on top, instead of a window each, one after the other. A step this start doesn't
+//! need is left out (the helpers are there), every step can be passed with Next without doing
+//! anything, and nothing is downloaded until one of the helpers' Install buttons is pressed.
+//! Closing the window or Finish ends the setup for good: the app marks the helpers asked
+//! (settings.rs), as the separate windows did. The extension's own window still offers it at
+//! later starts, until a browser has it (extension.rs).
 
 use egui::vec2;
 
@@ -28,7 +24,6 @@ const FOOTER: f32 = 50.0;
 /// A step of the setup.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
-    Language,
     Helpers,
     Extension,
 }
@@ -37,8 +32,6 @@ impl Step {
     /// The step's name over its page (translated where shown).
     fn name(self) -> &'static str {
         match self {
-            // i18n: window title (the interface language)
-            Step::Language => crate::i18n::mark("Language"),
             // i18n: a step of the first start's setup window: yt-dlp, ffmpeg and Node.js, the programs that download videos
             Step::Helpers => crate::i18n::mark("Video helpers"),
             // i18n: a step of the first start's setup window: the extension that hands the browser's downloads to MDM
@@ -49,7 +42,6 @@ impl Step {
     /// The step `/show setup:<name>` opens at (screenshots, tests).
     pub fn named(name: &str) -> Option<Step> {
         match name {
-            "language" => Some(Step::Language),
             "helpers" => Some(Step::Helpers),
             "extension" => Some(Step::Extension),
             _ => None,
@@ -57,11 +49,10 @@ impl Step {
     }
 }
 
-/// What this start still needs, as the app finds it: the language not chosen yet (no
-/// installer said), the helpers never offered and one missing, the extension worth offering.
+/// What this start still needs, as the app finds it: the helpers never offered and one missing,
+/// the extension worth offering.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Need {
-    pub language: bool,
     pub helpers: bool,
     pub extension: bool,
 }
@@ -69,17 +60,16 @@ pub struct Need {
 impl Need {
     /// Every step (`/show setup`).
     pub const ALL: Need = Need {
-        language: true,
         helpers: true,
         extension: true,
     };
 }
 
-/// Whether the setup is due at this start: the language or the helpers were never asked (a
-/// first start, or one that ended before the setup did). A setup finished or closed once never
-/// comes back; the extension alone is offered by its own window (extension.rs).
-pub fn due(language_asked: bool, helpers_asked: bool) -> bool {
-    !language_asked || !helpers_asked
+/// Whether the setup is due at this start: the helpers were never asked (a first start, or one
+/// that ended before the setup did). A setup finished or closed once never comes back; the
+/// extension alone is offered by its own window (extension.rs).
+pub fn due(helpers_asked: bool) -> bool {
+    !helpers_asked
 }
 
 /// The steps the setup goes through and the one shown: the window's logic, apart from drawing.
@@ -94,7 +84,6 @@ impl Flow {
     /// window then).
     pub fn new(need: Need) -> Option<Flow> {
         let steps: Vec<Step> = [
-            (need.language, Step::Language),
             (need.helpers, Step::Helpers),
             (need.extension, Step::Extension),
         ]
@@ -154,34 +143,18 @@ impl Flow {
 /// The setup's window.
 pub struct Setup {
     flow: Flow,
-    /// The language list (made only when the step is there).
-    picker: Option<crate::langpick::Picker>,
-    /// The language in use, as the setup last set it (the one the list preselects at first:
-    /// the system's, which is the one in use then).
-    shown: Option<&'static str>,
-    /// A language the person chose in this frame, for the app to apply ([`Setup::take_language`]).
-    chosen: Option<Option<&'static str>>,
     helpers: Option<crate::helpers::Offer>,
     extension: Option<crate::extension::Extension>,
-    /// Every script's font is loaded for the language list: let go once it is gone.
-    all_fonts: bool,
 }
 
 impl Setup {
     /// The setup for `need`; None when it needs no step.
     pub fn new(need: Need) -> Option<Setup> {
         let flow = Flow::new(need)?;
-        let picker = need
-            .language
-            .then(|| crate::langpick::Picker::new(true, None));
         Some(Setup {
-            shown: picker.as_ref().and_then(|p| p.selected()),
-            picker,
-            chosen: None,
             helpers: need.helpers.then(crate::helpers::Offer::new),
             extension: need.extension.then(crate::extension::Extension::new),
             flow,
-            all_fonts: false,
         })
     }
 
@@ -189,11 +162,6 @@ impl Setup {
     pub fn at(mut self, step: Step) -> Setup {
         self.flow.go_to(step);
         self
-    }
-
-    /// The language chosen since the last call, for the app to apply: `Some(code)`.
-    pub fn take_language(&mut self) -> Option<Option<&'static str>> {
-        self.chosen.take()
     }
 
     /// Open while shown; Done on Finish, Closed when closed before (Close, Escape, the window's
@@ -206,7 +174,7 @@ impl Setup {
         let out = crate::dialogs::window_of_main(
             ctx,
             "setup",
-            // i18n: title of the first start's setup window (the language, the video helpers, the browser extension)
+            // i18n: title of the first start's setup window (the video helpers, the browser extension)
             "Welcome to Custom Download Manager",
             [W, h],
             false,
@@ -216,13 +184,6 @@ impl Setup {
         if let Some(ext) = &mut self.extension {
             ext.steps_window(ctx);
         }
-        // The language list let every script's font load: back to the interface's alone once it
-        // is gone.
-        let listing = self.flow.step() == Step::Language && matches!(out, Outcome::Open);
-        if self.all_fonts && !listing {
-            crate::theme::interface_fonts(ctx);
-        }
-        self.all_fonts = listing;
         // A new step: the window's text boxes and focus start afresh on it.
         if self.flow.step() != step {
             ctx.request_repaint();
@@ -240,13 +201,6 @@ impl Setup {
         let p = ui.painter().clone();
         let step = self.flow.step();
         let (headline, subline) = match step {
-            Step::Language => (
-                crate::i18n::t("Choose a language"),
-                // i18n: the first start's setup window, under "Choose a language"
-                crate::i18n::t(
-                    "Custom Download Manager shows every window in it. View → Language changes it later.",
-                ),
-            ),
             Step::Helpers => match &self.helpers {
                 Some(h) => (h.headline(), h.subline()),
                 None => ("", ""),
@@ -262,7 +216,7 @@ impl Setup {
             .map(|s| crate::i18n::t(s.name()))
             .collect();
         let step_of = crate::i18n::fmt(
-            // i18n: what a screen reader says of the first start's setup window's steps; {n} = this step's number, {total} = how many, {name} = its name (Language, Video helpers, Browser extension)
+            // i18n: what a screen reader says of the first start's setup window's steps; {n} = this step's number, {total} = how many, {name} = its name (Video helpers, Browser extension)
             crate::i18n::t("Step {n} of {total}: {name}"),
             &[
                 ("n", &crate::i18n::integer(self.flow.at() as u64 + 1)),
@@ -274,21 +228,7 @@ impl Setup {
         let page_o = o + vec2(0.0, top + winui::STEPS_H);
 
         // The page.
-        let mut next = false;
         let need = match step {
-            Step::Language => {
-                let picker = self
-                    .picker
-                    .get_or_insert_with(|| crate::langpick::Picker::new(true, None));
-                let picked = picker.list(ui, page_o, [18.0, 6.0, W - 36.0, page - 18.0]);
-                // A row the person picked: the window, and every other, in that language now.
-                if picked.moved && picker.selected() != self.shown {
-                    self.shown = picker.selected();
-                    self.chosen = Some(self.shown);
-                }
-                next |= picked.chosen && !picked.none_match;
-                PAGE
-            }
             Step::Helpers => match &mut self.helpers {
                 Some(offer) => offer.page(ui, page_o, W, rt),
                 None => PAGE,
@@ -301,7 +241,7 @@ impl Setup {
         crate::dialogs::grow_px(ui.ctx(), "setup-page", (need - PAGE).max(0.0));
 
         // Back, Next (Finish on the last step) and Close, as a wizard's (IDM's own Site Grabber
-        // has < Back, Next > and Close), as wide as their labels in this language (#192).
+        // has < Back, Next > and Close), as wide as their labels (#192).
         let y = top + winui::STEPS_H + page;
         winui::etched_h(&p, o.x + 16.0, o.y + y + 4.0, W - 32.0);
         let y = y + 15.0;
@@ -351,12 +291,12 @@ impl Setup {
                 None,
             )
         });
-        // The window opens with the focus on Next where no box has it (the language's search box
-        // takes it there): a screen reader says it, not just the title (#1407).
-        if ui.memory(|m| m.focused().is_none()) && step != Step::Language {
+        // The window opens with the focus on Next where no box has it: a screen reader says it,
+        // not just the title (#1407).
+        if ui.memory(|m| m.focused().is_none()) {
             forward_b.request_focus();
         }
-        next |= forward_b.clicked() || winui::enter_pressed(ui);
+        let next = forward_b.clicked() || winui::enter_pressed(ui);
         if back.clicked() && self.flow.can_back() {
             self.flow.back();
             ui.memory_mut(|m| m.surrender_focus(forward_b.id));
@@ -366,15 +306,6 @@ impl Setup {
             return Outcome::Closed;
         }
         if next {
-            // Leaving the language: the one selected is the one used (a search may have selected
-            // a row the person didn't click).
-            if step == Step::Language
-                && let Some(picker) = &self.picker
-                && picker.selected() != self.shown
-            {
-                self.shown = picker.selected();
-                self.chosen = Some(self.shown);
-            }
             if self.flow.next() {
                 return Outcome::Done(());
             }
@@ -388,19 +319,14 @@ impl Setup {
 mod tests {
     use super::*;
 
-    /// A first start with nothing chosen yet: the three steps in order; Next goes through them,
+    /// A first start with nothing chosen yet: the two steps in order; Next goes through them,
     /// Finish on the last ends the setup, and nothing in the flow downloads or applies anything.
     #[test]
     fn next_goes_through_every_step_then_finishes() {
         let mut flow = Flow::new(Need::ALL).unwrap();
-        assert_eq!(
-            flow.steps(),
-            [Step::Language, Step::Helpers, Step::Extension]
-        );
-        assert_eq!(flow.step(), Step::Language);
-        assert!(!flow.can_back() && !flow.is_last());
-        assert!(!flow.next());
+        assert_eq!(flow.steps(), [Step::Helpers, Step::Extension]);
         assert_eq!(flow.step(), Step::Helpers);
+        assert!(!flow.can_back() && !flow.is_last());
         assert!(!flow.next());
         assert_eq!(flow.step(), Step::Extension);
         assert!(flow.is_last());
@@ -412,79 +338,55 @@ mod tests {
     fn back_returns_to_the_step_before() {
         let mut flow = Flow::new(Need::ALL).unwrap();
         flow.back();
-        assert_eq!(flow.step(), Step::Language, "no step before the first");
-        flow.next();
+        assert_eq!(flow.step(), Step::Helpers, "no step before the first");
         flow.next();
         assert_eq!(flow.step(), Step::Extension);
-        flow.back();
-        assert_eq!(flow.step(), Step::Helpers);
         assert!(flow.can_back());
         flow.back();
-        assert_eq!(flow.step(), Step::Language);
+        assert_eq!(flow.step(), Step::Helpers);
         assert!(!flow.can_back());
         assert!(!flow.next());
-        assert_eq!(flow.step(), Step::Helpers);
+        assert_eq!(flow.step(), Step::Extension);
     }
 
     /// Every step can be passed: Next alone, from the first to Finish, takes as many presses as
     /// there are steps, whatever was needed.
     #[test]
     fn every_step_can_be_skipped() {
-        for language in [false, true] {
-            for helpers in [false, true] {
-                for extension in [false, true] {
-                    let need = Need {
-                        language,
-                        helpers,
-                        extension,
-                    };
-                    let Some(mut flow) = Flow::new(need) else {
-                        continue;
-                    };
-                    let n = flow.steps().len();
-                    let presses = (1..).find(|_| flow.next()).unwrap();
-                    assert_eq!(presses, n, "{need:?}");
-                }
+        for helpers in [false, true] {
+            for extension in [false, true] {
+                let need = Need { helpers, extension };
+                let Some(mut flow) = Flow::new(need) else {
+                    continue;
+                };
+                let n = flow.steps().len();
+                let presses = (1..).find(|_| flow.next()).unwrap();
+                assert_eq!(presses, n, "{need:?}");
             }
         }
     }
 
-    /// Only what this start needs is a step: the installer chose the language (Windows), or the
-    /// helpers are there already; the order stays.
+    /// Only what this start needs is a step: the helpers are there already, or the extension
+    /// isn't worth offering; the order stays.
     #[test]
     fn only_the_steps_needed_are_shown() {
-        let flow = Flow::new(Need {
-            language: false,
-            ..Need::ALL
-        })
-        .unwrap();
-        assert_eq!(flow.steps(), [Step::Helpers, Step::Extension]);
         let flow = Flow::new(Need {
             helpers: false,
             ..Need::ALL
         })
         .unwrap();
-        assert_eq!(flow.steps(), [Step::Language, Step::Extension]);
-        let flow = Flow::new(Need {
-            language: true,
-            ..Need::default()
-        })
-        .unwrap();
-        assert_eq!(flow.steps(), [Step::Language]);
+        assert_eq!(flow.steps(), [Step::Extension]);
         // One step: no Back, and its Next is Finish.
         assert!(!flow.can_back() && flow.is_last());
         // Nothing needed: no window at all.
         assert_eq!(Flow::new(Need::default()), None);
     }
 
-    /// A setup finished or closed once (both asked) never comes back; one that a start ended
-    /// before it did (the language chosen, the helpers not yet offered) comes back for the rest.
+    /// A setup finished or closed once (the helpers asked) never comes back.
     #[test]
     fn a_finished_setup_never_comes_back() {
-        assert!(!due(true, true));
-        assert!(due(false, false));
-        assert!(due(true, false));
-        assert!(due(false, true));
+        assert!(!due(true));
+        assert!(due(false));
     }
 
     /// `/show setup:<step>` opens at that step when it is one of the setup's; another name or a
@@ -501,6 +403,6 @@ mod tests {
         })
         .unwrap();
         flow.go_to(Step::Helpers);
-        assert_eq!(flow.step(), Step::Language);
+        assert_eq!(flow.step(), Step::Extension);
     }
 }

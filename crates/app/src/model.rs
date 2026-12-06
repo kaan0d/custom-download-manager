@@ -1549,20 +1549,9 @@ pub fn stamp_time(stored: &str) -> Option<chrono::NaiveDateTime> {
     chrono::NaiveDateTime::parse_from_str(stored.trim(), STAMP).ok()
 }
 
-/// Whether numbers are written IDM's way (English): `7.05 MB`, `13.38%`, `1 min 22 sec`.
-/// Every other language writes them as its region does (digits, decimal mark, unit names; D-019).
-fn english() -> bool {
-    crate::i18n::code() == "en"
-}
-
-/// `13.38%` (IDM), or the interface language's percentage (`13,38 %`).
+/// `13.38%`, as IDM writes it.
 pub fn percent(ratio: f64) -> String {
     crate::i18n::percent(ratio, 2)
-}
-
-/// `{n} MB`-style unit text in the interface language (catalog context `unit`).
-fn unit(n: f64, decimals: usize, template: &str) -> String {
-    crate::i18n::i18n().measure(crate::i18n::lang(), n, decimals, template)
 }
 
 /// A size's or speed's unit: the largest whose number stays under 1024 as it is shown.
@@ -1598,25 +1587,16 @@ fn measure(v: f64, decimals: usize) -> Measure {
 /// `7.05 MB`, `412.20 KB`, `1.97 GB` — IDM shows two decimals.
 pub fn size(b: u64) -> String {
     let k = 1024.0;
-    if !english() {
-        let v = b as f64;
-        return match measure(v, 2) {
-            Measure::Gb => unit(v / (k * k * k), 2, "{n} GB"),
-            Measure::Mb => unit(v / (k * k), 2, "{n} MB"),
-            Measure::Kb => unit(v / k, 2, "{n} KB"),
-            Measure::Bytes => crate::i18n::tn(b, "{n} byte", "{n} bytes"),
-        };
-    }
     let b = b as f64;
     match measure(b, 2) {
-        Measure::Gb => format!("{:.2} GB", b / (k * k * k)), // not translated: English path
-        Measure::Mb => format!("{:.2} MB", b / (k * k)),     // not translated: English path
-        Measure::Kb => format!("{:.2} KB", b / k),           // not translated: English path
-        Measure::Bytes => bytes_text(b),                     // not translated: English path
+        Measure::Gb => format!("{:.2} GB", b / (k * k * k)),
+        Measure::Mb => format!("{:.2} MB", b / (k * k)),
+        Measure::Kb => format!("{:.2} KB", b / k),
+        Measure::Bytes => bytes_text(b),
     }
 }
 
-/// `1 Byte`, `2 Bytes`, `0 Bytes` - the English path's words below a kilobyte.
+/// `1 Byte`, `2 Bytes`, `0 Bytes` - IDM's words below a kilobyte.
 fn bytes_text(n: f64) -> String {
     if n == 1.0 {
         "1 Byte".to_owned()
@@ -1629,18 +1609,10 @@ fn bytes_text(n: f64) -> String {
 pub fn size3(b: u64) -> String {
     let v = b as f64;
     let k = 1024.0;
-    let measure = measure(v, 3);
-    if !english() {
-        return match measure {
-            Measure::Gb => unit(v / (k * k * k), 3, "{n} GB"),
-            Measure::Mb => unit(v / (k * k), 3, "{n} MB"),
-            Measure::Kb | Measure::Bytes => unit(v / k, 3, "{n} KB"),
-        };
-    }
-    match measure {
-        Measure::Gb => format!("{:.3} GB", v / (k * k * k)), // not translated: English path
-        Measure::Mb => format!("{:.3} MB", v / (k * k)),     // not translated: English path
-        Measure::Kb | Measure::Bytes => format!("{:.3} KB", v / k), // not translated: English path
+    match measure(v, 3) {
+        Measure::Gb => format!("{:.3} GB", v / (k * k * k)),
+        Measure::Mb => format!("{:.3} MB", v / (k * k)),
+        Measure::Kb | Measure::Bytes => format!("{:.3} KB", v / k),
     }
 }
 
@@ -1649,29 +1621,17 @@ pub fn size3(b: u64) -> String {
 pub fn rate(bps: f64) -> String {
     let bps = if bps > 0.0 { bps } else { 0.0 };
     let mb = shown(bps, 1024.0, 3) >= 1024.0;
-    if !english() {
-        return if mb {
-            unit(bps / (1024.0 * 1024.0), 3, "{n} MB/sec")
-        } else {
-            unit(bps / 1024.0, 3, "{n} KB/sec")
-        };
-    }
     if mb {
-        format!("{:.3} MB/sec", bps / (1024.0 * 1024.0)) // not translated: English path
+        format!("{:.3} MB/sec", bps / (1024.0 * 1024.0))
     } else {
-        format!("{:.3} KB/sec", bps / 1024.0) // not translated: English path
+        format!("{:.3} KB/sec", bps / 1024.0)
     }
 }
 
 /// A speed limit as the user typed it, in whole KBytes/sec: `512 KB/sec`, `2048 KB/sec` (the
 /// Speed Limiter's boxes take KBytes/sec).
 pub fn limit_rate(bps: u64) -> String {
-    let kb = (bps / 1024).max(1);
-    if english() {
-        format!("{kb} KB/sec") // not translated: English path
-    } else {
-        unit(kb as f64, 0, "{n} KB/sec")
-    }
+    format!("{} KB/sec", (bps / 1024).max(1))
 }
 
 /// The speed limit that holds a running download back (#1191): what its Transfer rate says
@@ -1760,30 +1720,16 @@ pub fn limiter_hint(one: Option<u64>, all: Option<u64>) -> Option<String> {
 
 /// The list's Size column: IDM puts two spaces before the unit (`200.00  MB`).
 pub fn size_list(b: u64) -> String {
-    if english() {
-        size(b).replacen(' ', "  ", 1)
-    } else {
-        size(b)
-    }
+    size(b).replacen(' ', "  ", 1)
 }
 
 /// `14 sec`, `1 min 22 sec`, `2 hour(s) 5 min`.
 pub fn time(secs: f64) -> String {
     let s = secs.round() as u64;
-    if !english() {
-        let n = crate::i18n::integer;
-        let (h, m, sec) = (n(s / 3600), n((s % 3600) / 60), n(s % 60));
-        let t = crate::i18n::t;
-        return match s {
-            0..60 => crate::i18n::fmt(t("{s} sec"), &[("s", &sec)]),
-            60..3600 => crate::i18n::fmt(t("{m} min {s} sec"), &[("m", &m), ("s", &sec)]),
-            _ => crate::i18n::fmt(t("{h} hour(s) {m} min"), &[("h", &h), ("m", &m)]),
-        };
-    }
     match s {
-        0..60 => format!("{s} sec"), // not translated: English path
-        60..3600 => format!("{} min {} sec", s / 60, s % 60), // not translated: English path
-        _ => format!("{} hour(s) {} min", s / 3600, (s % 3600) / 60), // not translated: English path
+        0..60 => format!("{s} sec"),
+        60..3600 => format!("{} min {} sec", s / 60, s % 60),
+        _ => format!("{} hour(s) {} min", s / 3600, (s % 3600) / 60),
     }
 }
 

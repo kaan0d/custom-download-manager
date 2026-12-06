@@ -34,7 +34,6 @@ pub struct Session {
     /// The system's own version text ("Windows 11 Pro 24H2 (26100)").
     pub os_version: String,
     pub arch: String,
-    pub language: String,
     pub dark: bool,
     pub pid: u32,
     /// The program's path (shown with the home folder as ~).

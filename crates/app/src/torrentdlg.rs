@@ -851,11 +851,11 @@ impl TorrentDialog {
         // Laid out in English (`list` comes on screen); each part made where it is on screen:
         // names from the leading edge, sizes at the trailing one, folders indenting from the
         // leading edge.
-        let list = winui::rect(list);
+        let list = list;
         let inner = list.shrink(1.0);
-        p.rect_filled(winui::rect(inner), 0.0, winui::FIELD());
+        p.rect_filled(inner, 0.0, winui::FIELD());
         let head = Rect::from_min_size(inner.min, vec2(inner.width(), 20.0));
-        p.rect_filled(winui::rect(head), 0.0, LIST_HEAD());
+        p.rect_filled(head, 0.0, LIST_HEAD());
         fill(
             &p,
             head.left(),
@@ -923,7 +923,7 @@ impl TorrentDialog {
             winui::empty_state(
                 ui,
                 &p,
-                winui::rect(body),
+                body,
                 crate::icons::EmptyIcon::Torrent,
                 // i18n: Add torrent: the title in the empty list of files, before a torrent is read
                 crate::i18n::mark("No torrent yet"),
@@ -950,7 +950,7 @@ impl TorrentDialog {
         let ev = winui::row_list(
             ui,
             "torrent-tree",
-            winui::rect(body.expand(1.0)),
+            body.expand(1.0),
             rows.len(),
             ROW,
             &mut self.rows,
@@ -963,7 +963,7 @@ impl TorrentDialog {
                 if is_dir {
                     let arrow = Rect::from_min_size(pos2(x, top), vec2(14.0, ROW));
                     let ar = ui.interact(
-                        winui::rect(arrow),
+                        arrow,
                         egui::Id::unique(("torrent-arrow", n)),
                         winui::pointer_only(),
                     );

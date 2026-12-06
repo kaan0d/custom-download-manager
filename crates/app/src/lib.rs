@@ -27,7 +27,6 @@ mod i18n;
 mod icons;
 mod ink;
 mod interrupted;
-mod langpick;
 mod launch;
 mod list;
 mod lookwatch;
@@ -460,10 +459,7 @@ fn app() -> eframe::Result {
     if let Some(data) = mdm_ipc::data_dir() {
         crash::start(
             &data,
-            crash::session(
-                loaded.settings.language.as_deref().unwrap_or("system"),
-                loaded.settings.dark_mode_support,
-            ),
+            crash::session(loaded.settings.dark_mode_support),
             at_login,
         );
     }

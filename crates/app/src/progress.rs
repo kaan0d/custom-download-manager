@@ -10,8 +10,7 @@ use mdm_engine::download::ConnStatus;
 use crate::i18n::{mark, t};
 use crate::ink::{self, Look};
 use crate::model::{self, Item, Status, size3};
-// Laid out in English pixels: `fill` and `px` make each one where it is on screen (bars fill
-// from the right in a right-to-left interface), `text` starts at an English pen.
+// Laid out in pixels: `text` starts at a pen x.
 use crate::winui::{self, ButtonKind, fill_l as fill, r, text};
 
 use crate::winui::caption::CaptionButton;
@@ -568,15 +567,11 @@ impl Progress {
                 .frame(egui::Frame::new().fill(ink::BG))
                 .show(ui, |ui| {
                     let o = ui.max_rect().min;
-                    // The window's width, laid out from the right in a right-to-left
-                    // interface (the title bar; the layout under it has its own).
-                    let _surface = winui::Surface::enter(o.x, o.x + shown[0]);
                     let caption = draw_caption(ui, o, shown[0], &title_now, &buttons, hwnd);
                     // The layout under the title bar, scrolled when the window is smaller.
                     let below = egui::Rect::from_min_max(o + vec2(0.0, TITLE_H), ui.max_rect().max);
                     let mut rest = ui.new_child(egui::UiBuilder::new().max_rect(below));
                     let action = crate::dialogs::scroll(&mut rest, key, body, |ui, o| {
-                        let _surface = winui::Surface::enter(o.x, o.x + body[0]);
                         self.body(ui, o, item, snap, frac, (bar, &drawn.segments))
                     });
                     // The system menu's "Hide to the notification area" (Alt+Space).
@@ -1169,14 +1164,9 @@ impl Progress {
                 match frac {
                     // No size: only how much has come, no 0 % that never moves.
                     None => size3(item.downloaded),
-                    Some(frac) if crate::i18n::code() == "en" => {
-                        format!("{} ( {:.2} % )", size3(item.downloaded), frac * 100.0) // not translated: English path (IDM's spacing)
+                    Some(frac) => {
+                        format!("{} ( {:.2} % )", size3(item.downloaded), frac * 100.0) // IDM's spacing
                     }
-                    Some(frac) => format!(
-                        "{} ( {} )",
-                        size3(item.downloaded),
-                        crate::i18n::percent(frac, 2)
-                    ),
                 },
             ),
             (
@@ -1538,10 +1528,7 @@ fn piece_legend(p: &egui::Painter, o: Pos2) {
         text(p, x, o.y + 290.0, label, winui::TEXT());
         x -= 10.0;
         p.rect_filled(
-            winui::rect(egui::Rect::from_min_size(
-                egui::pos2(x, o.y + 282.0),
-                egui::vec2(7.0, 7.0),
-            )),
+            egui::Rect::from_min_size(egui::pos2(x, o.y + 282.0), egui::vec2(7.0, 7.0)),
             1.0,
             c,
         );
@@ -1583,10 +1570,7 @@ fn piece_grid(p: &egui::Painter, o: Pos2, pieces: &[bool]) {
             top + (k / cols) as f32 * 7.0,
         );
         p.rect_filled(
-            winui::rect(egui::Rect::from_min_size(
-                egui::pos2(x, y),
-                egui::vec2(6.0, 6.0),
-            )),
+            egui::Rect::from_min_size(egui::pos2(x, y), egui::vec2(6.0, 6.0)),
             1.0,
             c,
         );
@@ -1646,8 +1630,8 @@ fn table(
 }
 
 /// A table cell's display text: file names and paths in column 0 are isolated as left-to-right
-/// runs so leading or trailing punctuation such as `_CON.txt` isn't reordered in right-to-left
-/// layouts (#2197).
+/// runs so leading or trailing punctuation such as `_CON.txt` isn't reordered when the name has
+/// a right-to-left letter (#2197).
 fn table_cell_text(icons: bool, col: usize, cell: &str) -> std::borrow::Cow<'_, str> {
     if icons && col == 0 {
         std::borrow::Cow::Owned(crate::i18n::ltr(cell))
@@ -2259,47 +2243,9 @@ mod tests {
     }
 
     #[test]
-    fn file_table_cells_keep_left_to_right_order_in_rtl() {
-        fn shown_rtl(text: &str) -> String {
-            use unicode_bidi::{BidiInfo, Level};
-            let info = BidiInfo::new(text, Some(Level::rtl()));
-            let para = &info.paragraphs[0];
-            info.reorder_line(para, para.range.clone())
-                .chars()
-                .filter(|c| !matches!(*c, '\u{2066}'..='\u{2069}'))
-                .collect()
-        }
-
-        assert_eq!(shown_rtl("_CON.txt"), "CON.txt_");
-
+    fn file_table_cells_isolate_names_only() {
         let isolated = table_cell_text(true, 0, "_CON.txt");
         assert_eq!(isolated.as_ref(), "\u{2066}_CON.txt\u{2069}");
-        assert_eq!(shown_rtl(&isolated), "_CON.txt");
-
-        for case in [
-            "_file_.bin",
-            "What_ Why_.txt",
-            r"Season 1\x_y\f.bin",
-            "123_456.txt",
-            "(1) name.mkv",
-        ] {
-            let shown = table_cell_text(true, 0, case);
-            assert_eq!(shown_rtl(&shown), case, "{case:?}");
-        }
-
-        let arabic = shown_rtl(&table_cell_text(true, 0, "_ملف.txt"));
-        assert!(
-            arabic.starts_with('_') && arabic.ends_with(".txt"),
-            "{arabic:?}"
-        );
-
-        let cut = table_cell_text(true, 0, "_CON_long.txt")
-            .chars()
-            .take(5)
-            .collect::<String>()
-            + "...";
-        assert_eq!(shown_rtl(&cut), "_CON...");
-
         let size_cell = table_cell_text(true, 1, "1.2 MB");
         assert!(matches!(size_cell, std::borrow::Cow::Borrowed("1.2 MB")));
         let plain_cell = table_cell_text(false, 0, "_CON.txt");

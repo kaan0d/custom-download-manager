@@ -410,7 +410,7 @@ impl VideoDialog {
         self.error = choices
             .is_empty()
             .then(|| crate::i18n::t("No video this can download on that page").into());
-        self.subs = mdm_tools::resolve::sub_choices(&v, crate::i18n::code());
+        self.subs = mdm_tools::resolve::sub_choices(&v, "en");
         self.sub_pick = pick_for(&self.subs, &self.pref);
         // Part's times (#1662): the whole video, From where the browser's player was when asked.
         let length = mdm_tools::part::length(v.duration);
@@ -1767,11 +1767,6 @@ impl VideoDialog {
         winui::name(&to, &names[1]);
         // Its size, about: its share of the choice's (#1662).
         let ends = boxes[1].max.x.max(boxes[0].max.x);
-        let ends = if winui::rtl() {
-            winui::mx(boxes[1].min.x.min(boxes[0].min.x))
-        } else {
-            ends
-        };
         if let (true, Ok(Some(part))) = (active, self.part())
             && let Some(c) = self.video.as_ref().and_then(|(_, c)| c.get(self.chosen))
             && let Some(bytes) = part.estimate(c.size, duration)
@@ -2113,7 +2108,7 @@ pub(crate) fn subs_for_choice(c: &Choice, chosen: &Subs) -> Subs {
 /// the last video's choice (`pref`, settings.video_subs) where this video has that language
 /// ([`pick_for`]), else none. The browser's quality menu adds its choice with these.
 pub(crate) fn default_subs(v: &Video, c: &Choice, pref: &Subs) -> Subs {
-    let subs = mdm_tools::resolve::sub_choices(v, crate::i18n::code());
+    let subs = mdm_tools::resolve::sub_choices(v, "en");
     subs_for_choice(c, &subs_at(&subs, pick_for(&subs, pref), pref.embed))
 }
 
@@ -2606,10 +2601,7 @@ pub(crate) fn sound_language_name(code: &str, original: bool) -> String {
             crate::i18n::info_of_language(&base).map(|i| (alone(i.native), alone(i.english)))
         });
     let name = match named {
-        Some((native, english))
-            if english != alone(&native)
-                && mdm_tools::resolve::base_language(crate::i18n::code()) != base =>
-        {
+        Some((native, english)) if english != alone(&native) && base != "en" => {
             format!("{native} · {english}")
         }
         Some((native, _)) => native,
@@ -3023,7 +3015,7 @@ mod tests {
                     // yt-dlp's title is the page's own, which no browser title replaces.
                     assert_eq!(page_title(&context, &v, page), None);
                     d.video = Some((v.clone(), choices.clone()));
-                    d.subs = mdm_tools::resolve::sub_choices(&v, crate::i18n::code());
+                    d.subs = mdm_tools::resolve::sub_choices(&v, "en");
                     d.sub_pick = pick_for(&d.subs, &d.pref);
                     for (i, c) in choices.iter().enumerate() {
                         d.chosen = i;

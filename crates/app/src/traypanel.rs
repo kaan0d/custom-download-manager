@@ -166,7 +166,6 @@ impl Panel {
             styled = crate::chrome::style_popup(name, crate::chrome::PopupLook::Floating);
             crate::dialogs::keyboard_to_click(ui.ctx());
             let o = ui.max_rect().min;
-            let _surface = winui::Surface::enter(o.x, o.x + W);
             let p = ui.painter().clone();
             crate::chrome::floating_frame(&p, Rect::from_min_size(o, size), false);
             draw(ui, &p, o, &rows, &mut events);
@@ -208,18 +207,11 @@ fn height(rows: usize) -> f32 {
 /// below the click when there is no room above it (macOS's menu bar, a panel at the top).
 ///
 /// Where the tray gave no place for the click (a StatusNotifierItem host may send 0, 0): in the
-/// work area's corner at the bottom on the reading side's end, where Windows' own flyouts open
-/// for its taskbar; with no work area either, at the top on that side under a top bar (GNOME's
+/// work area's corner at the bottom right, where Windows' own flyouts open
+/// for its taskbar; with no work area either, at the top right under a top bar (GNOME's
 /// tray and macOS's menu bar are at the top right), on the screen `screen` (its size). Native
 /// Wayland places windows itself: there it goes where the compositor puts it.
 pub fn place(at: Option<Pos2>, size: Vec2, area: Option<Rect>, screen: Option<Vec2>) -> Pos2 {
-    let end = |left: f32, right: f32| {
-        if crate::i18n::rtl() {
-            left + GAP
-        } else {
-            right - size.x - GAP
-        }
-    };
     match (at, area) {
         (Some(at), Some(a)) => {
             crate::scale::keep_inside(pos2(at.x - size.x / 2.0, at.y - size.y - GAP), size, a)
@@ -237,12 +229,12 @@ pub fn place(at: Option<Pos2>, size: Vec2, area: Option<Rect>, screen: Option<Ve
             }
             pos2(wanted.x, if wanted.y < 0.0 { at.y + GAP } else { wanted.y })
         }
-        (None, Some(a)) => pos2(end(a.min.x, a.max.x), a.max.y - size.y - GAP),
+        (None, Some(a)) => pos2(a.max.x - size.x - GAP, a.max.y - size.y - GAP),
         (None, None) => {
             let right = screen
                 .filter(|s| s.x > size.x)
                 .map_or(size.x + GAP, |s| s.x);
-            pos2(end(0.0, right), TOP_BAR)
+            pos2(right - size.x - GAP, TOP_BAR)
         }
     }
     .round()

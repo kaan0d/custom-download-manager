@@ -57,11 +57,6 @@ pub struct Settings {
     /// General: start with Windows. IDM's default is on; ours is off until the user asks
     /// (a download manager shouldn't register itself silently).
     pub launch_on_startup: bool,
-    /// View → Language: a catalog's code (`ar`, `pt-br`…); `None` follows Windows.
-    pub language: Option<String>,
-    /// The language has been chosen once (in the installer's wizard or the first start's
-    /// picker); until then the first start asks (langpick.rs).
-    pub language_asked: bool,
     /// The video helpers (yt-dlp, ffmpeg) have been offered once, at a start (helpers.rs).
     pub helpers_asked: bool,
     /// The browser extension is offered at each start until a browser has it, unless "Don't ask
@@ -283,8 +278,6 @@ impl Default for Settings {
             always_dark: false,
             renderer: None,
             launch_on_startup: false,
-            language: None,
-            language_asked: false,
             helpers_asked: false,
             extension_never_ask: false,
             software_renderer_asked: false,

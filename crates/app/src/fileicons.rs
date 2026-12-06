@@ -328,10 +328,9 @@ fn paint_source(ui: &Ui, painter: &Painter, src: ImageSource<'static>, rc: Rect)
     }
 }
 
-/// [`paint`] at English point `min` (a list's layout), `side` points square: placed where that
-/// is on screen, so in a right-to-left window the icon is at the row's start there too.
+/// [`paint`] at point `min` (a list's layout), `side` points square.
 pub fn paint_at(ui: &Ui, painter: &Painter, kind: Kind, min: egui::Pos2, side: f32) {
-    let rc = crate::winui::rect(Rect::from_min_size(min, egui::vec2(side, side)));
+    let rc = Rect::from_min_size(min, egui::vec2(side, side));
     paint(ui, painter, kind, rc);
 }
 

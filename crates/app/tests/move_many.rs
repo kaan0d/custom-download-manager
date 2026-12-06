@@ -89,7 +89,7 @@ fn a_selection_moves_to_one_folder() {
         item(6, "partial.bin", "Stopped", 300, &dl),
     ];
     let settings = serde_json::json!({
-        "language": "en", "update_check": false, "helpers_asked": true, "language_asked": true,
+       "update_check": false, "helpers_asked": true,
         "extension_never_ask": true, "clipboard_autostart": false,
     });
     std::fs::write(

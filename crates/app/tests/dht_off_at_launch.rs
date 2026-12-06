@@ -57,7 +57,7 @@ fn a_magnet_mdm_was_started_for_keeps_the_dht_off() {
     let dir = tempfile::tempdir().unwrap();
     let data = dir.path();
     let settings = serde_json::json!({
-        "update_check": false, "helpers_asked": true, "language_asked": true, "language": "en",
+        "update_check": false, "helpers_asked": true,
         "extension_never_ask": true,
         "torrent_dht": false, "torrent_lsd": false, "torrent_upnp": false,
         "torrent_incoming": false, "net_adapter": "Lab adapter",

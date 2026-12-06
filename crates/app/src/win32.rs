@@ -6099,23 +6099,6 @@ fn reg_string(key: &str, name: &str) -> Option<String> {
     )
 }
 
-/// The language the installer's wizard ran in (tools/installer/mdm.iss writes it on every
-/// install), taken once: read, then deleted. A languages.tsv code (`pt-br`); Inno's language
-/// names have `_` for `-`.
-pub fn take_install_language() -> Option<String> {
-    use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, RegDeleteKeyValueW};
-    const KEY: &str = r"Software\MisterDownloadManager";
-    const NAME: &str = "InstallLanguage";
-    let value = reg_string(KEY, NAME)?;
-    let w = |s: &str| -> Vec<u16> { s.encode_utf16().chain(Some(0)).collect() };
-    let (key, name) = (w(KEY), w(NAME));
-    // SAFETY: NUL-terminated key and value names.
-    unsafe {
-        RegDeleteKeyValueW(HKEY_CURRENT_USER, key.as_ptr(), name.as_ptr());
-    }
-    Some(install_language_code(&value))
-}
-
 /// What the installer's task "Open .torrent files and magnet links with Custom Download
 /// Manager" was (tools/installer/mdm.iss writes `1` or `0` on every install): None when no
 /// installer wrote it. Only read: the app settles Torrent settings' switch from it once
@@ -6156,24 +6139,6 @@ mod torrent_handler_tests {
         let other = r#""C:\Program Files\qBittorrent\qbittorrent.exe" "%1""#;
         assert!(!super::runs_program(other, exe));
         assert!(!super::runs_program(ours, ""));
-    }
-}
-
-/// An Inno language name (`lang_pt_br`, tools/installer/languages.py) as a languages.tsv code.
-fn install_language_code(inno: &str) -> String {
-    inno.strip_prefix("lang_").unwrap_or(inno).replace('_', "-")
-}
-
-#[cfg(test)]
-mod install_language_tests {
-    #[test]
-    fn inno_names_become_codes() {
-        assert_eq!(super::install_language_code("lang_pt_br"), "pt-br");
-        assert_eq!(super::install_language_code("lang_or"), "or");
-        assert_eq!(
-            super::install_language_code("lang_ca_es_valencia"),
-            "ca-es-valencia"
-        );
     }
 }
 
@@ -8462,12 +8427,9 @@ pub fn keep_awake(reason: Option<&str>) -> bool {
 /// letters on whole pixels (crisp, and coarse on a large, dense screen).
 ///
 /// `None` from DirectWrite's factory or a font's file keeps egui's rasterizer. A cluster it isn't
-/// for ([`classic_char`]) is left to egui too, which shapes it. The rasterizer is told the
-/// interface's direction: a bracket in a right-to-left line is mirrored by the shaper, so those
-/// stay with egui there.
+/// for ([`classic_char`]) is left to egui too, which shapes it.
 pub fn text_rasterizer(
     font_dir: std::path::PathBuf,
-    rtl: bool,
 ) -> Option<egui::epaint::text::GlyphRasterizer> {
     let glyphs = classic_text::Glyphs::new(font_dir)
         .map_err(|e| tracing::warn!("text: DirectWrite unavailable, egui draws the text ({e})"))
@@ -8477,7 +8439,7 @@ pub fn text_rasterizer(
         egui::epaint::text::GlyphRasterizer::new(
             "mdm::win32::classic_text",
             move |req: &egui::epaint::text::GlyphRasterizerRequest<'_>| {
-                glyphs.lock().ok()?.glyph(req, rtl)
+                glyphs.lock().ok()?.glyph(req)
             },
         )
         .with_priority(egui::epaint::text::FontPriority::Highest),
@@ -8488,17 +8450,8 @@ pub fn text_rasterizer(
 /// Greek and Cyrillic letters, digits and punctuation, and the CJK characters (the family's own
 /// face, usually the chosen file, draws them when it has them, and the interface language's
 /// script font draws the rest). Scripts whose letters change shape (Arabic, Indic, ...) and the
-/// invisible marks are left to egui and its shaper; so are the brackets of a right-to-left line,
-/// which the shaper mirrors.
-fn classic_char(c: char, rtl: bool) -> bool {
-    if rtl
-        && matches!(
-            c,
-            '(' | ')' | '[' | ']' | '{' | '}' | '<' | '>' | '«' | '»' | '‹' | '›'
-        )
-    {
-        return false;
-    }
+/// invisible marks are left to egui and its shaper.
+fn classic_char(c: char) -> bool {
     matches!(c,
         ' '..='~'
         | '\u{A0}'..='\u{AC}' // Latin-1, without the soft hyphen
@@ -8687,14 +8640,10 @@ mod classic_text {
             None
         }
 
-        pub fn glyph(
-            &mut self,
-            req: &GlyphRasterizerRequest<'_>,
-            rtl: bool,
-        ) -> Option<RasterizedGlyph> {
+        pub fn glyph(&mut self, req: &GlyphRasterizerRequest<'_>) -> Option<RasterizedGlyph> {
             let mut chars = req.cluster.chars();
             let ch = chars.next()?;
-            if chars.next().is_some() || !super::classic_char(ch, rtl) {
+            if chars.next().is_some() || !super::classic_char(ch) {
                 return None;
             }
             if req.font_size_px.is_nan() || req.font_size_px < 1.0 {
@@ -9148,7 +9097,7 @@ mod classic_text_tests {
             for size in [11.0, 12.0, 13.2, 15.0, 16.5, 18.0, 24.0] {
                 for ch in "downloadefaultakeDRsum".chars() {
                     let text = ch.to_string();
-                    let glyph = g.glyph(&req(&text, &family, size), false).unwrap();
+                    let glyph = g.glyph(&req(&text, &family, size)).unwrap();
                     assert_eq!(glyph.advance_px.fract(), 0.0, "{ch} at {size}");
                     assert!(glyph.advance_px >= 1.0, "{ch} at {size}");
                     let right = glyph.bitmap.offset_px.x + glyph.bitmap.image.size[0] as f32;
@@ -9184,7 +9133,7 @@ mod classic_text_tests {
             for size in [11.0, 12.0, 13.2] {
                 let text = ch.to_string();
                 let glyph = g
-                    .glyph(&req(&text, &FontFamily::Proportional, size), false)
+                    .glyph(&req(&text, &FontFamily::Proportional, size))
                     .unwrap_or_else(|| panic!("{ch} at {size} not drawn"));
                 assert_eq!(glyph.advance_px.fract(), 0.0, "{ch} at {size}");
                 assert!(glyph.advance_px >= 1.0, "{ch} at {size}");
@@ -9205,7 +9154,7 @@ mod classic_text_tests {
             "\u{304B}\u{3099}", // か + voiced mark
             "\u{4E2D}\u{302A}", // 中 + tone mark
         ] {
-            assert!(g.glyph(&req(not, &f, 12.0), false).is_none(), "{not:?}");
+            assert!(g.glyph(&req(not, &f, 12.0)).is_none(), "{not:?}");
         }
     }
 
@@ -9244,18 +9193,14 @@ mod classic_text_tests {
         }
     }
 
-    /// #837: the interface language's own face leads its Han text; kana and Hangul keep their
-    /// script's face whatever the interface language. A language parameter, so no global race.
+    /// #837: Han text starts with the Simplified Chinese face; kana and Hangul keep their
+    /// script's face.
     #[test]
-    fn cjk_faces_follow_the_interface_language() {
-        use crate::theme::cjk_font_files_for;
-        assert_eq!(cjk_font_files_for('\u{4E2D}', "zh-hans")[0], "msyh.ttc");
-        assert_eq!(cjk_font_files_for('\u{4E2D}', "zh-hant")[0], "msjh.ttc");
-        assert_eq!(cjk_font_files_for('\u{4E2D}', "ja")[0], "YuGothM.ttc");
-        assert_eq!(cjk_font_files_for('\u{4E2D}', "ko")[0], "malgun.ttf");
-        assert_eq!(cjk_font_files_for('\u{4E2D}', "en")[0], "msyh.ttc");
-        assert_eq!(cjk_font_files_for('\u{304B}', "ko")[0], "YuGothM.ttc");
-        assert_eq!(cjk_font_files_for('\u{D55C}', "zh-hans")[0], "malgun.ttf");
+    fn cjk_faces_follow_the_script() {
+        use crate::theme::cjk_font_files;
+        assert_eq!(cjk_font_files('\u{4E2D}')[0], "msyh.ttc");
+        assert_eq!(cjk_font_files('\u{304B}')[0], "YuGothM.ttc");
+        assert_eq!(cjk_font_files('\u{D55C}')[0], "malgun.ttf");
     }
 
     /// #837: a supplementary Han character no face has returns to egui instead of drawing tofu.
@@ -9263,7 +9208,7 @@ mod classic_text_tests {
     fn an_unassigned_supplementary_han_falls_back_to_egui() {
         let mut g = glyphs();
         assert!(
-            g.glyph(&req("\u{3FFFF}", &FontFamily::Proportional, 12.0), false)
+            g.glyph(&req("\u{3FFFF}", &FontFamily::Proportional, 12.0))
                 .is_none()
         );
     }
@@ -9271,9 +9216,7 @@ mod classic_text_tests {
     #[test]
     fn a_space_keeps_its_advance() {
         let mut g = glyphs();
-        let s = g
-            .glyph(&req(" ", &FontFamily::Proportional, 12.0), false)
-            .unwrap();
+        let s = g.glyph(&req(" ", &FontFamily::Proportional, 12.0)).unwrap();
         assert!(s.advance_px > 0.0);
     }
 
@@ -9289,14 +9232,12 @@ mod classic_text_tests {
             "e\u{301}",
             "\u{1F600}",
         ] {
-            assert!(g.glyph(&req(not, &f, 12.0), false).is_none(), "{not:?}");
+            assert!(g.glyph(&req(not, &f, 12.0)).is_none(), "{not:?}");
         }
-        // A bracket is mirrored by the shaper in a right-to-left line, only.
-        assert!(g.glyph(&req("(", &f, 12.0), false).is_some());
-        assert!(g.glyph(&req("(", &f, 12.0), true).is_none());
+        assert!(g.glyph(&req("(", &f, 12.0)).is_some());
         // A family it isn't told about stays with egui.
         let other = FontFamily::Name("other".into());
-        assert!(g.glyph(&req("a", &other, 12.0), false).is_none());
+        assert!(g.glyph(&req("a", &other, 12.0)).is_none());
     }
 }
 

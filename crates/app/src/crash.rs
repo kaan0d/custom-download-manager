@@ -920,7 +920,7 @@ fn usage(ui_thread: u32) -> Option<Usage> {
 }
 
 /// The session's description for the monitor.
-pub fn session(language: &str, dark: bool) -> Session {
+pub fn session(dark: bool) -> Session {
     let os_version = crate::win32::windows_version();
     Session {
         version: crate::version::VERSION.to_owned(),
@@ -929,7 +929,6 @@ pub fn session(language: &str, dark: bool) -> Session {
         os: { "Windows" }.to_owned(),
         os_version,
         arch: std::env::consts::ARCH.to_owned(),
-        language: language.to_owned(),
         dark,
         pid: std::process::id(),
         exe: std::env::current_exe()

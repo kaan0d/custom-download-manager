@@ -144,20 +144,11 @@ struct Native {
     /// "Downloads in progress": one entry per running download, rebuilt when they change.
     downloads: Submenu,
     download_ids: Arc<Mutex<Vec<(MenuId, u64)>>>,
-    /// Every entry with its English text, to translate again when the language changes.
-    labels: Vec<(Entry, &'static str)>,
     /// The thread that asks the shell about the icon and sets its tip (#747: never the window's).
     watch: watch::Watch,
     /// The last answer the window took from it, for a frame where the watcher is busy writing
     /// the next.
     seen: std::cell::Cell<Option<watch::Seen>>,
-}
-
-/// A menu entry whose text is translated.
-enum Entry {
-    Item(MenuItem),
-    Check(CheckMenuItem),
-    Sub(Submenu),
 }
 
 impl Tray {
@@ -201,11 +192,6 @@ impl Tray {
     /// The commands since the last call.
     pub fn poll(&self) -> Vec<TrayCmd> {
         self.rx.try_iter().collect()
-    }
-
-    /// Translate the menu again (the interface language changed).
-    pub fn relabel(&self) {
-        self.at(Native::relabel);
     }
 
     /// Keep Start / Stop main download queue in step with the queue (the menu is only told
@@ -297,13 +283,10 @@ impl Native {
     fn new(ctx: &egui::Context, limiter: bool, tx: Sender<TrayCmd>) -> Option<Native> {
         let menu = Menu::new();
         let mut items = Vec::new();
-        let mut labels = Vec::new();
-        // Labels are translated here and again by `relabel` when the language changes.
         let mut add = |m: &Menu, label: &'static str, cmd: TrayCmd| {
             let item = MenuItem::new(crate::i18n::t(label), true, None);
             items.push((item.id().clone(), cmd));
             m.append(&item).ok();
-            labels.push((Entry::Item(item.clone()), label));
             item
         };
         add(
@@ -442,10 +425,6 @@ impl Native {
                 menu_ctx.request_repaint();
             }
         }));
-        labels.push((Entry::Sub(limiter_menu), limiter_label));
-        labels.push((Entry::Sub(downloads.clone()), downloads_label));
-        labels.push((Entry::Check(limiter_on.clone()), on_label));
-        labels.push((Entry::Check(limiter_off.clone()), off_label));
         Some(Native {
             _tray: tray,
             limiter_on,
@@ -454,22 +433,9 @@ impl Native {
             stop_queue,
             downloads,
             download_ids,
-            labels,
             watch,
             seen: Default::default(),
         })
-    }
-
-    /// Translate the menu again (the interface language changed).
-    fn relabel(&self) {
-        for (entry, source) in &self.labels {
-            let text = crate::i18n::t(source);
-            match entry {
-                Entry::Item(i) => i.set_text(text),
-                Entry::Check(i) => i.set_text(text),
-                Entry::Sub(i) => i.set_text(text),
-            }
-        }
     }
 
     /// Start / Stop main download queue, as the queue runs.

@@ -76,7 +76,7 @@ async fn the_window_draws_on_while_every_file_call_waits() {
     std::fs::create_dir_all(&files).unwrap();
     // No update check, no first-start questions; the torrent engine stays on this computer.
     let settings = serde_json::json!({
-        "language": "en", "update_check": false, "helpers_asked": true, "language_asked": true,
+       "update_check": false, "helpers_asked": true,
         "extension_never_ask": true, "clipboard_autostart": false,
         "torrent_dht": false, "torrent_lsd": false, "torrent_upnp": false,
         "torrent_incoming": false,

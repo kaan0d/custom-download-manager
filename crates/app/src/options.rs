@@ -297,27 +297,13 @@ impl OptionsDialog {
             t("Dark").to_owned(),
             // i18n: Options → General → Theme: always light
             t("Light").to_owned(),
-            // i18n: Options → General → Theme and Language: as Windows is set
+            // i18n: Options → General → Theme: as Windows is set
             t("As the system").to_owned(),
         ];
         ink::setting(ui, t("Theme"), None, |ui| {
             if ink::select(ui, "opt-theme", &mut theme, &themes, 200.0) {
                 s.always_dark = theme == 0;
                 s.dark_mode_support = theme == 2;
-            }
-        });
-        let langs = crate::i18n::languages();
-        let mut names = vec![t("As the system").to_owned()];
-        names.extend(langs.iter().map(|(_, _, name)| (*name).to_owned()));
-        let mut at = s
-            .language
-            .as_deref()
-            .and_then(|c| langs.iter().position(|(_, code, _)| *code == c))
-            .map_or(0, |i| i + 1);
-        ink::setting(ui, t("Language"), None, |ui| {
-            if ink::select(ui, "opt-language", &mut at, &names, 200.0) {
-                s.language = at.checked_sub(1).map(|i| langs[i].1.to_owned());
-                s.language_asked = true;
             }
         });
     }

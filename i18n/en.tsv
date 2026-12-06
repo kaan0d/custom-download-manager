@@ -282,7 +282,7 @@
 #. a country's name (where a download's server is)
 	Aruba	Aruba
 #. text in the Options window
-#. Options → General → Theme and Language: as Windows is set
+#. Options → General → Theme: as Windows is set
 	As the system	As the system
 #. text in the Options window
 #. Options → General: a browser download first shows the small corner card to choose where it goes
@@ -478,8 +478,6 @@
 #. text in helpers.rs
 #. file picker title: choose a JavaScript runtime's program (node.exe, deno.exe, qjs.exe, bun.exe)
 	Choose a JavaScript runtime (Node.js, Deno, QuickJS or Bun)	Choose a JavaScript runtime (Node.js, Deno, QuickJS or Bun)
-#. text in setup.rs
-	Choose a language	Choose a language
 #. text in helpers.rs
 #. file picker title; {name} = yt-dlp or ffmpeg
 #. {name} = a file name (keep the braces as they are)
@@ -594,9 +592,6 @@
 #. text in wake.rs
 #. {queue} = a queue name such as "Main queue" (keep the braces as they are)
 	Custom Download Manager is running the queue "{queue}"	Custom Download Manager is running the queue "{queue}"
-#. text in setup.rs
-#. the first start's setup window, under "Choose a language"
-	Custom Download Manager shows every window in it. View → Language changes it later.	Custom Download Manager shows every window in it. View → Language changes it later.
 #. text in crashui.rs
 #. crash report window heading: MDM's window doesn't answer (frozen)
 	Custom Download Manager stopped responding	Custom Download Manager stopped responding
@@ -1128,9 +1123,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Kyrgyzstan	Kyrgyzstan
-#. text in langpick.rs; text in the Options window; text in setup.rs
-#. window title (the interface language)
-	Language	Language
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Laos	Laos
@@ -1489,8 +1481,6 @@
 #. the software renderer's window, offered once at a start where Windows' own software renderer (WARP, keep the name) draws MDM because no graphics card has a driver for it; llvmpipe (keep the name) is Mesa's software renderer; {size} = its download's size (e.g. 66.3 MB)
 #. {size} = a file size such as "4.2 MB" (keep the braces as they are)
 	No graphics card here has a driver MDM can draw with, so Windows' software renderer (WARP) draws its windows and keeps the processor busy. Mesa's software renderer (llvmpipe) draws them with far less. Download it once ({size}, from Mesa's builds on GitHub)? MDM draws with it from its next start.	No graphics card here has a driver MDM can draw with, so Windows' software renderer (WARP) draws its windows and keeps the processor busy. Mesa's software renderer (llvmpipe) draws them with far less. Download it once ({size}, from Mesa's builds on GitHub)? MDM draws with it from its next start.
-#. text in langpick.rs
-	No language matches.	No language matches.
 #. message or event log entry in the main window
 #. a video's log: MDM looked for a newer yt-dlp and the one it has is the newest; {name} = its name
 #. {name} = a file name (keep the braces as they are)
@@ -1847,8 +1837,6 @@
 #. a live stream's status: stopped, and what was recorded being made into the video file kept
 #. the trailing ... means it is still going on: keep it
 	Saving...	Saving...
-#. text in langpick.rs
-	Search:	Search:
 #. text in a dialog box
 #. window title when a server's HTTPS certificate is refused
 	Security Alert	Security Alert
@@ -2040,7 +2028,7 @@
 #. noun: label before the download's state
 	Status	Status
 #. text in setup.rs
-#. what a screen reader says of the first start's setup window's steps; {n} = this step's number, {total} = how many, {name} = its name (Language, Video helpers, Browser extension)
+#. what a screen reader says of the first start's setup window's steps; {n} = this step's number, {total} = how many, {name} = its name (Video helpers, Browser extension)
 #. {n} = a number; {name} = a file name (keep the braces as they are)
 	Step {n} of {total}: {name}	Step {n} of {total}: {name}
 #. text in the Add torrent window
@@ -2113,12 +2101,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Syria	Syria
-#. text in langpick.rs
-#. the language list's first row: follow the system's language, whichever system it is
-	System default	System default
-#. text in langpick.rs
-#. the language list's first row: follow the system's language (Windows', macOS', Linux's or Android's), named after it
-	System default ({language})	System default ({language})
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Taiwan	Taiwan
@@ -2762,7 +2744,7 @@
 #. a country's name (where a download's server is)
 	Wallis and Futuna	Wallis and Futuna
 #. text in setup.rs
-#. title of the first start's setup window (the language, the video helpers, the browser extension)
+#. title of the first start's setup window (the video helpers, the browser extension)
 	Welcome to Custom Download Manager	Welcome to Custom Download Manager
 #. text in countries.rs
 #. a country's name (where a download's server is)
@@ -2923,9 +2905,6 @@
 #. text in errors.rs
 #. {host} = a server name such as "example.com" (keep the braces as they are)
 	{host} refused the request ({status}): too many requests from your network for now	{host} refused the request ({status}): too many requests from your network for now
-#. text in the download list (sizes, speeds, status)
-#. {h} = hours; {m} = minutes (keep the braces as they are)
-	{h} hour(s) {m} min	{h} hour(s) {m} min
 #. text in errors.rs
 #. an error: the server's address is IPv6 (or IPv4) and the chosen network adapter has none of that kind; {ip} the address, {adapter} the adapter's name
 	{ip} can't be reached through {adapter}: it has no address of that kind (IPv4 or IPv6)	{ip} can't be reached through {adapter}: it has no address of that kind (IPv4 or IPv6)
@@ -2941,9 +2920,6 @@
 #. text in a download's progress window
 #. {live} = peers connected now; {known} = peers heard of
 	{live} connected, {known} known	{live} connected, {known} known
-#. text in the download list (sizes, speeds, status)
-#. {m} = minutes; {s} = seconds (keep the braces as they are)
-	{m} min {s} sec	{m} min {s} sec
 #. text in the Add torrent window
 #. the torrent's name, then {files} = "3 files" and {size} = its total size
 #. {name} = a file name; {size} = a file size such as "4.2 MB" (keep the braces as they are)
@@ -3007,9 +2983,6 @@
 #. text in errors.rs
 #. {size} = a file size such as "4.2 MB" (keep the braces as they are)
 	{size} is too big for this {file_system} drive (files up to 4 GB)	{size} is too big for this {file_system} drive (files up to 4 GB)
-#. text in the download list (sizes, speeds, status)
-#. {s} = seconds (keep the braces as they are)
-	{s} sec	{s} sec
 #. text in a dialog box
 #. the title of another window of a kind while the first is open (several Download File Info windows, one per link): {title} the window's own title, {n} its number, "Download File Info (2)"
 #. {n} = a number (keep the braces as they are)

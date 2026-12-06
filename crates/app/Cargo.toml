@@ -52,9 +52,6 @@ unicode-bidi = "0.3.18"
 # Crash and freeze reports: the monitor, minidumps, symbolicated stacks, release logs.
 mdm-crash.workspace = true
 tracing.workspace = true
-# Unpacks the translation catalogs (i18n.rs, packed by build.rs); already in the tree through
-# reqwest's brotli support.
-brotli-decompressor = "6.2.0"
 # The system clipboard.
 arboard.workspace = true
 
@@ -81,10 +78,6 @@ windows-future = { version = "0.3.2", default-features = false, features = ["std
 tray-icon = "0.26.1"
 # The system's font for a script MDM's font lists don't name (theme.rs, #1125).
 egui_system_font_provider.workspace = true
-
-[build-dependencies]
-# Packs the translation catalogs (build.rs).
-brotli = "9.1.1"
 
 [target.'cfg(windows)'.build-dependencies]
 # Embeds the exe icon and version info (build.rs).

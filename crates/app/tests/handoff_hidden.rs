@@ -70,7 +70,7 @@ fn hand_overs_while(away: &str) {
     // (the magnet names no tracker, so its look-up just waits). Minimize stays a minimize (not
     // the notification area), for `/show minimized`.
     let settings = serde_json::json!({
-        "update_check": false, "helpers_asked": true, "language_asked": true,
+        "update_check": false, "helpers_asked": true,
         "extension_never_ask": true, "minimize_to_tray": false,
         "torrent_dht": false, "torrent_lsd": false, "torrent_upnp": false,
         "torrent_incoming": false,
@@ -143,7 +143,6 @@ fn browser_hand_over_when_started_from_host() {
     let settings = serde_json::json!({
         "update_check": false,
         "helpers_asked": true,
-        "language_asked": true,
         "extension_never_ask": true,
         "minimize_to_tray": false,
         "torrent_dht": false,

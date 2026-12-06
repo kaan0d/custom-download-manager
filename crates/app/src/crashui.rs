@@ -83,9 +83,7 @@ pub fn monitor_main(m: MonitorArgs) -> eframe::Result {
     };
     tracing::warn!("crash monitor: {} report", kind.word());
 
-    // The window speaks MDM's language and follows its theme. The language first: the title
-    // below is translated before the window exists, and Windows' caption is found by it
-    // (`win32::caption_dark` in `update`).
+    // The window follows MDM's theme.
     let settings = crate::store::load().settings;
     // The window waits while a full-screen app, a presentation or the locked screen is on, as
     // MDM's other windows that come up by themselves do (#1773); the dump is written already.
@@ -99,7 +97,6 @@ pub fn monitor_main(m: MonitorArgs) -> eframe::Result {
             std::thread::sleep(crate::hold::LOOK_EVERY);
         }
     }
-    crate::i18n::set_lang(settings.language.as_deref());
     // The window is made before the zoom applies, so its size is given zoomed (MDM_ZOOM).
     let zoom = crate::scale::startup();
     let builder = crate::quiet(
@@ -138,7 +135,6 @@ pub fn monitor_main(m: MonitorArgs) -> eframe::Result {
     crate::renderer::run("misterdownloadmanager-crash", &plan, options, move |cc| {
         crate::scale::start(&cc.egui_ctx, zoom);
         crate::theme::apply(&cc.egui_ctx);
-        crate::theme::language_fonts(&cc.egui_ctx);
         crate::theme::update(
             settings.dark_mode_support,
             settings.always_dark,
@@ -427,7 +423,6 @@ impl eframe::App for ReportWindow {
             .show(ui, |ui| {
                 let id = egui::Id::unique("crash-report");
                 crate::scale::pane(ui, id, egui::vec2(CLIENT[0], CLIENT[1]), |ui, o| {
-                    let _surface = winui::Surface::enter(o.x, o.x + CLIENT[0]);
                     self.body(ui, o);
                 });
             });

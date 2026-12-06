@@ -137,28 +137,6 @@ macro_rules! themed {
 }
 pub(crate) use themed;
 
-/// The system's fonts for the scripts the UI font lacks (D-019; nothing bundled): a key, the
-/// files to try (in the fonts folder), the interface languages that need it. CJK fonts are large
-/// (13–20 MB), so only the interface language's are loaded, and all of them while the language
-/// picker shows every language by its own name ([`all_scripts`]). Windows: Segoe UI and Tahoma
-/// already cover Arabic, Hebrew, Armenian and Georgian.
-const SCRIPT_FONTS: &[(&str, &[&str], &[&str])] = &[
-    ("han-sc", HAN_SC, &["zh-hans"]),
-    ("han-tc", HAN_TC, &["zh-hant"]),
-    ("japanese", JAPANESE, &["ja"]),
-    ("hangul", HANGUL, &["ko"]),
-    (
-        "indic",
-        &["Nirmala.ttc", "Nirmala.ttf"],
-        &[
-            "as", "bn", "gu", "hi", "kn", "kok", "ml", "mr", "ne", "or", "pa", "ta", "te", "si",
-        ],
-    ),
-    ("southeast-asian", &["LeelawUI.ttf"], &["km", "lo", "th"]),
-    ("ethiopic", &["ebrima.ttf"], &["am"]),
-    ("cherokee", &["gadugi.ttf"], &["chr"]),
-];
-
 /// Windows' Simplified Chinese fonts, best first (#1605): Microsoft YaHei (a collection since
 /// Windows 8, a single font on Windows 7), DengXian (Windows 10 and later), SimSun, SimHei. A
 /// Windows without the first (Windows 7's is `msyh.ttf`; a copy whose fonts were stripped) has
@@ -175,28 +153,6 @@ const HAN_SC: &[&str] = &[
 const HAN_TC: &[&str] = &["msjh.ttc", "msjh.ttf", "mingliu.ttc"];
 /// Japanese: Yu Gothic, Meiryo, MS Gothic.
 const JAPANESE: &[&str] = &["YuGothM.ttc", "meiryo.ttc", "msgothic.ttc"];
-/// Korean: Malgun Gothic.
-const HANGUL: &[&str] = &["malgun.ttf"];
-
-/// Characters only Simplified Chinese writes this way (载链浏览动设选项这们时为发开关; the
-/// Traditional forms are [`TRADITIONAL_ONLY`]'s): a font that has them all is a Simplified
-/// Chinese font, which a Japanese or Traditional one isn't. The reporter's boxes were these
-/// (#1605).
-const SIMPLIFIED_ONLY: &str = "\u{8F7D}\u{94FE}\u{6D4F}\u{89C8}\u{52A8}\u{8BBE}\u{9009}\u{9879}\u{8FD9}\u{4EEC}\u{65F6}\u{4E3A}\u{53D1}\u{5F00}\u{5173}";
-/// The same words' Traditional forms (載鏈瀏覽動設選項這們時為發開關).
-const TRADITIONAL_ONLY: &str = "\u{8F09}\u{93C8}\u{700F}\u{89BD}\u{52D5}\u{8A2D}\u{9078}\u{9805}\u{9019}\u{5011}\u{6642}\u{70BA}\u{767C}\u{958B}\u{95DC}";
-
-/// What a script font loaded up front must cover to be taken ([`script_fonts_in`]), and the
-/// script's name in the log: the Chinese fonts must be the Chinese they are for. The other
-/// scripts take the first of their files egui can draw with.
-fn script_probe(key: &str) -> Option<(&'static str, &'static str)> {
-    match key {
-        "han-sc" => Some(("Chinese (Simplified)", SIMPLIFIED_ONLY)),
-        "han-tc" => Some(("Chinese (Traditional)", TRADITIONAL_ONLY)),
-        _ => None,
-    }
-}
-
 /// Whether face `index` of `bytes` has a glyph for every character of `text`.
 fn covers(bytes: &[u8], index: u32, text: &str) -> bool {
     use skrifa::MetadataProvider as _;
@@ -207,23 +163,12 @@ fn covers(bytes: &[u8], index: u32, text: &str) -> bool {
 }
 
 /// The font files for Chinese and Japanese characters (Han), in the order they are tried
-/// (#1605), for an interface in `code`: its own script's first, then the other Chinese, then
-/// the Japanese; so a Chinese interface never draws a character Chinese shares with Japanese in
-/// a Japanese face while a Chinese font is there. A Simplified Chinese interface, and any whose
-/// language isn't Chinese, Japanese or Korean, starts with the Simplified fonts; a Korean one
-/// with its own font (Malgun Gothic has Hanja). One list for every way MDM finds a font for a
-/// Han character: the ones loaded up front start it ([`SCRIPT_FONTS`]), the fonts found on
-/// demand follow it ([`ScriptFallback`]), and so does DirectWrite's classic text
-/// ([`cjk_font_files_for`]).
-pub(crate) fn han_files(code: &str) -> Vec<&'static str> {
-    let lists: &[&[&str]] = match code {
-        "zh-hant" => &[HAN_TC, HAN_SC, JAPANESE],
-        "ja" => &[JAPANESE, HAN_SC, HAN_TC],
-        "ko" => &[HANGUL, HAN_SC, HAN_TC, JAPANESE],
-        _ => &[HAN_SC, HAN_TC, JAPANESE],
-    };
+/// (#1605): the Simplified Chinese fonts, then the Traditional ones, then the Japanese. One list
+/// for every way MDM finds a font for a Han character: the fonts found on demand
+/// ([`ScriptFallback`]) and DirectWrite's classic text ([`cjk_font_files`]).
+pub(crate) fn han_files() -> Vec<&'static str> {
     let mut files = Vec::new();
-    for file in lists.iter().copied().flatten() {
+    for file in [HAN_SC, HAN_TC, JAPANESE].into_iter().flatten() {
         if !files.contains(file) {
             files.push(*file);
         }
@@ -232,8 +177,7 @@ pub(crate) fn han_files(code: &str) -> Vec<&'static str> {
 }
 
 /// Marks that neither the interface font nor the script fonts have (✔ ✖ ↩ ⇧ ⌘ ⌥ ⌦, and → on
-/// Linux: #185): the system's symbol fonts, last in every family's chain, in every language,
-/// each one that is there. macOS keeps ✔ and ✖ in Zapf Dingbats, not in Apple Symbols.
+/// Linux: #185): the system's symbol fonts, last in every family's chain, each one that is there. macOS keeps ✔ and ✖ in Zapf Dingbats, not in Apple Symbols.
 const SYMBOL_FONTS: &[&str] = &["seguisym.ttf"];
 
 /// The symbol fonts, in fallback order ([`SYMBOL_FONTS`], [`SYMBOL_PATTERN`]).
@@ -427,19 +371,16 @@ fn font_path(dir: &std::path::Path, rel: &str) -> std::path::PathBuf {
     dir.join(rel)
 }
 
-/// The fonts for scripts outside the interface language, loaded the first time a character
-/// needs one (#405): a file or video named in Bangla, Japanese, Thai... The interface language's
-/// own script fonts are loaded up front ([`SCRIPT_FONTS`], kept small for #72); anything else
-/// comes from the system on demand, only when text in that script is shown.
+/// The fonts for scripts the interface font lacks, loaded the first time a character needs one
+/// (#405): a file or video named in Bangla, Japanese, Thai... They come from the system on
+/// demand, only when text in that script is shown (kept small for #72).
 ///
 /// Windows and macOS: the blocks below name the system's font for each script. Linux: fontconfig
 /// is asked for a font that has the character (`:charset=`), one question per Unicode block.
-/// The fonts folder and the interface language are the system's and the app's, unless a test
-/// names its own.
+/// The fonts folder is the system's, unless a test names its own.
 #[derive(Default)]
 struct ScriptFallback {
     dir: Option<std::path::PathBuf>,
-    code: Option<String>,
     reading: Reading,
 }
 
@@ -537,18 +478,17 @@ const FALLBACK_FONTS: &[FallbackFont] = &[
             (0xFFE0, 0xFFEF),
             (0x20000, 0x3FFFF),
         ],
-        // In the interface language's order ([`fallback_files`], [`han_files`]).
+        // [`han_files`]'s order ([`fallback_files`]).
         files: &[],
     },
 ];
 
-/// The files to try for a character of `font`'s, in order, for an interface in `code`: the
-/// table's, and on Windows the Han list in the interface language's order ([`han_files`]).
-fn fallback_files(font: &FallbackFont, code: &str) -> Vec<&'static str> {
+/// The files to try for a character of `font`'s, in order: the table's, and for Han the list of
+/// [`han_files`].
+fn fallback_files(font: &FallbackFont) -> Vec<&'static str> {
     if font.key == "han" {
-        return han_files(code);
+        return han_files();
     }
-    let _ = code;
     font.files.to_vec()
 }
 
@@ -600,39 +540,15 @@ pub(crate) fn cjk_script(c: char) -> Option<&'static str> {
     None
 }
 
-/// The system font files to try for a CJK character, in order (Windows): the interface language's
-/// own face first, then the fallback table's. It is the same one source the loaded script fonts
-/// use ([`SCRIPT_FONTS`]), so a Chinese, Japanese or Korean interface keeps its language's glyph
-/// variants. Empty for a character [`cjk_script`] leaves to egui.
+/// The system font files to try for a CJK character, in order (Windows): the Han list for Han,
+/// else the fallback table's for its script. Empty for a character [`cjk_script`] leaves to egui.
 pub(crate) fn cjk_font_files(c: char) -> Vec<&'static str> {
-    cjk_font_files_for(c, crate::i18n::code())
-}
-
-/// [`cjk_font_files`] for an interface language `code` (the production path and its tests).
-pub(crate) fn cjk_font_files_for(c: char, code: &str) -> Vec<&'static str> {
-    let Some(script) = cjk_script(c) else {
-        return Vec::new();
-    };
-    // Chinese and Japanese characters: the one Han list, in the language's order (#1605).
-    if script == "han" {
-        return han_files(code);
+    match cjk_script(c) {
+        None => Vec::new(),
+        // Chinese and Japanese characters: the one Han list (#1605).
+        Some("han") => han_files(),
+        Some(_) => fallback_entry(FALLBACK_FONTS, c).map_or_else(Vec::new, |e| e.files.to_vec()),
     }
-    let own = script;
-    let mut files = Vec::new();
-    let mut add = |list: &'static [&'static str]| {
-        for file in list {
-            if !files.contains(file) {
-                files.push(*file);
-            }
-        }
-    };
-    if let Some((_, own_files, _)) = SCRIPT_FONTS.iter().find(|(key, ..)| *key == own) {
-        add(own_files);
-    }
-    if let Some(entry) = fallback_entry(FALLBACK_FONTS, c) {
-        add(entry.files);
-    }
-    files
 }
 
 /// Identifies a fallback face. On Android, regional faces can share a single file.
@@ -641,8 +557,8 @@ struct FallbackFile {
     path: std::path::PathBuf,
 }
 
-/// Windows and macOS: the first file of the character's list (in the fonts folder `dir`, in the
-/// interface language `code`'s order: [`fallback_files`]) whose face has it, named
+/// Windows and macOS: the first file of the character's list (in the fonts folder `dir`:
+/// [`fallback_files`]) whose face has it, named
 /// `fallback:<file>`; so a character one file lacks comes from the next (#1605: MS Gothic, the
 /// last of the Han list, was the one font of the Han characters on a Windows without the first
 /// ones, and lacks the Simplified-only ones). None when no file of the list has it: the system's
@@ -651,7 +567,6 @@ struct FallbackFile {
 fn fallback_font(
     c: char,
     dir: &std::path::Path,
-    code: &str,
     read: bool,
 ) -> Result<Option<(String, egui::FontData)>, Later> {
     use std::collections::HashMap;
@@ -695,7 +610,7 @@ fn fallback_font(
             return Ok(None);
         };
         let text = c.to_string();
-        for file in fallback_files(font, code) {
+        for file in fallback_files(font) {
             if let Some(data) = load(&FallbackFile {
                 path: font_path(dir, file),
             })? && covers(data.bytes(), data.index, &text)
@@ -753,17 +668,16 @@ impl egui::FontProvider for ScriptFallback {
         let c = request.cluster.chars().next()?;
         let system = font_dir();
         let dir = self.dir.as_deref().unwrap_or(&system);
-        let code = self.code.as_deref().unwrap_or_else(|| crate::i18n::code());
-        match fallback_font(c, dir, code, !self.reading.later()) {
+        match fallback_font(c, dir, !self.reading.later()) {
             Ok(found) => {
                 let (key, data) = found?;
                 Some(egui::FontInsert::new(&key, data, Vec::new()))
             }
             // Read beside the window's thread; egui asks again once it is in.
             Err(Later) => {
-                let (dir, code) = (dir.to_owned(), code.to_owned());
-                beside::run(format!("list U+{:04X} {code}", c as u32), move || {
-                    let _ = fallback_font(c, &dir, &code, true);
+                let dir = dir.to_owned();
+                beside::run(format!("list U+{:04X}", c as u32), move || {
+                    let _ = fallback_font(c, &dir, true);
                 });
                 None
             }
@@ -800,10 +714,7 @@ static SYSTEM_FOUND: std::sync::Mutex<Option<SystemAnswers>> = std::sync::Mutex:
 fn system_font(request: &egui::FallbackRequest<'_>) -> Option<egui::FontInsert> {
     let c = request.cluster.chars().next()?;
     let started = std::time::Instant::now();
-    let system = SYSTEM_FONTS.get_or_init(|| {
-        // The interface language picks among a script's fonts (Chinese or Japanese faces).
-        egui_system_font_provider::SystemFontProvider::new().with_locale(Some(crate::i18n::code()))
-    });
+    let system = SYSTEM_FONTS.get_or_init(|| egui_system_font_provider::SystemFontProvider::new());
     let found = egui::FontProvider::font_for(system, request);
     let ms = started.elapsed().as_millis();
     match &found {
@@ -836,7 +747,7 @@ impl egui::FontProvider for SystemFallback {
         }
         // Asked only once MDM's lists are known to have no font for it: while a list's file is
         // still being read, egui asks again after it, and the lists come first.
-        if fallback_font(c, &font_dir(), crate::i18n::code(), false).is_err() {
+        if fallback_font(c, &font_dir(), false).is_err() {
             return None;
         }
         beside::run(format!("system U+{:04X} {mono}", c as u32), move || {
@@ -1080,123 +991,15 @@ fn system_ui_font() -> Option<egui::FontData> {
     read_font(&font_dir().join("segoeui.ttf")).map(font_data)
 }
 
-/// The script fonts for `code` (every language's with `all`), in fallback order.
-fn script_fonts(code: &str, all: bool) -> Vec<(String, egui::FontData)> {
-    let fonts = script_fonts_in(&font_dir(), code, all);
-    fonts
-        .into_iter()
-        .map(|(key, bytes)| (key, font_data(bytes)))
-        .collect()
-}
-
-/// [`script_fonts`] from the fonts folder `dir` (Windows and macOS; Linux asks fontconfig).
-fn script_fonts_in(dir: &std::path::Path, code: &str, all: bool) -> Vec<(String, Vec<u8>)> {
-    {
-        SCRIPT_FONTS
-            .iter()
-            .filter(|(_, _, langs)| all || langs.contains(&code))
-            // The first file there is used (older systems name some differently); a .ttc's
-            // regular face is the one drawn with ([`text_face`], #1483). A Chinese one must have
-            // its script's own characters (#1605: [`script_probe`]), and the log says which.
-            .filter_map(|(key, files, _)| {
-                if let Some((script, probe)) = script_probe(key) {
-                    let found = files.iter().find_map(|f| {
-                        let bytes = read_font(&font_path(dir, f))?;
-                        let face = text_face(&bytes);
-                        covers(&bytes, face, probe).then_some((*f, face, bytes))
-                    });
-                    return match found {
-                        Some((file, face, bytes)) => {
-                            tracing::info!("fonts: {script} from {file} face {face}");
-                            Some(((*key).to_owned(), bytes))
-                        }
-                        None => {
-                            tracing::warn!(
-                                "fonts: no {script} font with its characters in {} (looked for {}): its text comes from other fonts, or shows as boxes",
-                                dir.display(),
-                                files.join(", ")
-                            );
-                            None
-                        }
-                    };
-                }
-                let bytes = files.iter().find_map(|f| read_font(&font_path(dir, f)))?;
-                Some(((*key).to_owned(), bytes))
-            })
-            .collect()
-    }
-}
-
 /// Start looking up the system's fonts while the window opens (Linux: [`fc_files`]); Windows and
 /// macOS read theirs from known files, quickly, when the fonts load.
 pub fn prepare_fonts() {}
 
-/// The script fonts loaded now: the interface language's, or all of them.
-static LOADED: std::sync::Mutex<Option<(String, bool)>> = std::sync::Mutex::new(None);
-
-/// Load the fonts the interface language needs (after it changed).
-pub fn language_fonts(ctx: &egui::Context) {
-    let all = LOADED.lock().unwrap().as_ref().is_some_and(|l| l.1);
-    load_fonts(ctx, all);
-}
-
-/// Load every script font, for a list of all languages by their own names, until
-/// [`interface_fonts`] lets them go.
-pub fn all_scripts(ctx: &egui::Context) {
-    load_fonts(ctx, true);
-}
-
-/// Back to the interface language's script fonts only, once no list of every language shows
-/// (#72: CJK fonts alone are 13–20 MB each; the language picker had kept them all loaded).
-pub fn interface_fonts(ctx: &egui::Context) {
-    load_fonts(ctx, false);
-}
-
-fn load_fonts(ctx: &egui::Context, all: bool) {
-    classic_text(ctx);
-    let code = crate::i18n::code().to_owned();
-    let mut loaded = LOADED.lock().unwrap();
-    // Only the script fonts depend on the language: rebuild when that set changes.
-    let needs = |code: &str| -> Vec<&str> {
-        SCRIPT_FONTS
-            .iter()
-            .filter(|(_, _, langs)| all || langs.contains(&code))
-            .map(|(key, ..)| *key)
-            .collect()
-    };
-    if let Some((old, old_all)) = loaded.as_ref()
-        && *old_all == all
-        && needs(old) == needs(&code)
-    {
-        *loaded = Some((code, all));
-        return;
-    }
-    // Every font file is read again (a CJK font alone is 13-20 MB): beside the window's thread
-    // once it draws (#1292), with the fonts it has until they are in; the newest asked wins.
-    if beside::started() {
-        static ASKED: AtomicU64 = AtomicU64::new(0);
-        let asked = ASKED.fetch_add(1, Ordering::AcqRel) + 1;
-        let (ctx, code_now) = (ctx.clone(), code.clone());
-        beside::run(format!("fonts {asked}"), move || {
-            let defs = font_definitions(&code_now, all);
-            if ASKED.load(Ordering::Acquire) == asked {
-                ctx.set_fonts(defs);
-                text_styles(&ctx);
-            }
-        });
-    } else {
-        ctx.set_fonts(font_definitions(&code, all));
-    }
-    text_styles(ctx);
-    *loaded = Some((code, all));
-}
-
 /// IDM draws with Segoe UI 9 pt (12 px at 100 %): the system's own copy, nothing bundled
 /// (elsewhere the system's interface font, [`system_ui_font`]; else egui's default font). View →
 /// Font's file, when one is chosen, leads every family in its place. Every family falls back to
-/// the system's font (Tahoma has no Armenian or Georgian), then to the script fonts for `code`
-/// (all with `all`).
-fn font_definitions(code: &str, all: bool) -> egui::FontDefinitions {
+/// the system's font (Tahoma has no Armenian or Georgian), then to the symbol fonts.
+fn font_definitions() -> egui::FontDefinitions {
     let mut defs = egui::FontDefinitions::default();
     let system_data = system_ui_font().map(std::sync::Arc::new);
     if let Some(data) = &system_data {
@@ -1243,10 +1046,6 @@ fn font_definitions(code: &str, all: bool) -> egui::FontDefinitions {
         );
         fallbacks.push("segoe-ui-fallback".into());
     }
-    for (key, data) in script_fonts(code, all) {
-        defs.font_data.insert(key.clone(), on_baseline(data));
-        fallbacks.push(key);
-    }
     for (k, data) in symbol_fonts().into_iter().enumerate() {
         let key = format!("symbols-{k}");
         defs.font_data.insert(key.clone(), on_baseline(data));
@@ -1272,29 +1071,13 @@ fn font_definitions(code: &str, all: bool) -> egui::FontDefinitions {
 /// Latin, Greek and Cyrillic text drawn the way Windows' classic controls draw it (#262, #323,
 /// #334), by DirectWrite ([`crate::win32::text_rasterizer`]): the fonts' shapes and, with them,
 /// whole-pixel widths, so a letter's width and the place it is drawn for finally agree. That
-/// disagreement is what glued some letters together and pushed others apart. Set again when the
-/// interface's direction changes: a right-to-left line needs its brackets mirrored by the shaper.
+/// disagreement is what glued some letters together and pushed others apart.
 fn classic_text(ctx: &egui::Context) {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static DRAWN: AtomicU64 = AtomicU64::new(u64::MAX);
-    let rtl = crate::i18n::rtl();
-    // A CJK face depends on the interface language (its glyph variants), and the glyph atlas
-    // keeps what was rasterized: a change of CJK language installs the rasterizer again.
-    let lang = match crate::i18n::code() {
-        "zh-hans" => 1,
-        "zh-hant" => 2,
-        "ja" => 3,
-        "ko" => 4,
-        _ => 0,
-    };
-    let now = u64::from(rtl) | (lang << 2);
-    if DRAWN.swap(now, Ordering::Relaxed) != now {
-        ctx.set_glyph_rasterizers(
-            crate::win32::text_rasterizer(font_dir(), rtl)
-                .into_iter()
-                .collect(),
-        );
-    }
+    ctx.set_glyph_rasterizers(
+        crate::win32::text_rasterizer(font_dir())
+            .into_iter()
+            .collect(),
+    );
 }
 
 /// The text [`classic_text`] leaves to egui (Arabic, Hebrew, Indic, Thai, CJK; marks clustered
@@ -1323,52 +1106,21 @@ fn text_styles(ctx: &egui::Context) {
     ctx.all_styles_mut(|s| {
         use egui::{FontId, TextStyle};
         s.text_styles = [
-            (
-                TextStyle::Small,
-                FontId::proportional(font_size(m.font_small)),
-            ),
-            (
-                TextStyle::Body,
-                FontId::proportional(font_size(m.font_body)),
-            ),
-            (
-                TextStyle::Button,
-                FontId::proportional(font_size(m.font_body)),
-            ),
-            (
-                TextStyle::Monospace,
-                FontId::monospace(font_size(m.font_body)),
-            ),
-            (
-                TextStyle::Heading,
-                FontId::proportional(font_size(m.font_heading)),
-            ),
+            (TextStyle::Small, FontId::proportional(m.font_small)),
+            (TextStyle::Body, FontId::proportional(m.font_body)),
+            (TextStyle::Button, FontId::proportional(m.font_body)),
+            (TextStyle::Monospace, FontId::monospace(m.font_body)),
+            (TextStyle::Heading, FontId::proportional(m.font_heading)),
         ]
         .into();
     });
 }
 
-/// The size a role is drawn at: View → Font draws it at that percent of the role's size
-/// (#1489), and in a Chinese, Japanese or Korean interface the result is no smaller than the
-/// theme's `font.cjk` (their glyphs are denser than Latin's at the same size, #837). Other
-/// languages keep the scaled size exactly. The text changes; the layout's measurements don't.
-pub fn font_size(size: f32) -> f32 {
-    font_size_for(crate::i18n::code(), size, metrics().font_cjk)
-}
-
-/// [`font_size`] for an interface language `code` and a theme's CJK floor (also the production
-/// path, so the test covers what the UI calls).
-fn font_size_for(code: &str, size: f32, cjk: f32) -> f32 {
-    if crate::i18n::cjk_code(code) {
-        size.max(cjk)
-    } else {
-        size
-    }
-}
-
 pub fn apply(ctx: &egui::Context) {
     add_script_fallback(ctx);
-    load_fonts(ctx, false);
+    classic_text(ctx);
+    ctx.set_fonts(font_definitions());
+    text_styles(ctx);
     // A press held for a while is still a click when let go over the control, as in Windows
     // (egui gives it up after 0.8 s).
     ctx.options_mut(|o| {
@@ -1440,7 +1192,7 @@ pub fn apply_theme(ctx: &egui::Context) {
 
 #[cfg(test)]
 mod mode_tests {
-    use super::{font_size_for, wanted};
+    use super::wanted;
 
     /// #60: Always dark wins whatever the system says; otherwise Dark Mode support follows it.
     #[test]
@@ -1452,24 +1204,6 @@ mod mode_tests {
             assert_eq!(wanted(true, false, system), system, "following the system");
             assert!(!wanted(false, false, system), "support off: light");
         }
-    }
-
-    /// #837: Chinese, Japanese and Korean text keeps the theme's floor; English and the other
-    /// languages keep their measured size. A role already larger keeps it.
-    #[test]
-    fn cjk_text_keeps_the_themes_floor() {
-        assert_eq!(crate::palette::Metrics::CLASSIC.font_cjk, 12.0);
-        for code in ["zh-hans", "zh-hant", "ja", "ko"] {
-            assert_eq!(font_size_for(code, 11.0, 12.0), 12.0, "{code}");
-            assert_eq!(font_size_for(code, 13.0, 12.0), 13.0, "{code}");
-        }
-        for code in ["en", "de", "ar", "ru", "th"] {
-            assert_eq!(font_size_for(code, 11.0, 12.0), 11.0, "{code}");
-        }
-        // A theme that asks for a larger floor gets it; one that asks for less than the role
-        // doesn't shrink the role.
-        assert_eq!(font_size_for("zh-hans", 11.0, 14.0), 14.0);
-        assert_eq!(font_size_for("zh-hans", 16.0, 14.0), 16.0);
     }
 }
 
@@ -1857,7 +1591,7 @@ mod font_file_tests {
 }
 
 /// Every mark a window draws (punctuation, arrows, ✔, quotation marks…: what isn't a letter or a
-/// digit) has a glyph in every language's font chain, so none comes out as an empty box (#185:
+/// digit) has a glyph in the font chain, so none comes out as an empty box (#185:
 /// "✔ Connected" in the browser offer window; "→" on Linux).
 #[cfg(test)]
 mod glyph_tests {
@@ -1878,9 +1612,8 @@ mod glyph_tests {
     }
 
     /// #1605: a Windows whose Chinese fonts are SimSun alone (no Microsoft YaHei: Windows 7 has
-    /// it as msyh.ttf, a stripped copy has none), beside MS Gothic. A Simplified Chinese
-    /// interface draws its words with SimSun, the characters Chinese shares with Japanese (下)
-    /// too: before, MS Gothic was the one font found for Han characters, which lacks the
+    /// it as msyh.ttf, a stripped copy has none), beside MS Gothic. Simplified Chinese text is
+    /// drawn with SimSun, the characters Chinese shares with Japanese (下) too: before, MS Gothic was the one font found for Han characters, which lacks the
     /// Simplified-only ones (载, 链, 浏, 览), and they were boxes where the system's own fallback
     /// had nothing better (Windows 7 has none). The system's fallback isn't asked here.
     #[test]
@@ -1893,7 +1626,6 @@ mod glyph_tests {
         let words = "\u{4E0B}\u{8F7D}\u{94FE}\u{63A5}\u{6D4F}\u{89C8}\u{5668}"; // 下载链接浏览器
         let provider = super::ScriptFallback {
             dir: Some(dir.path().to_owned()),
-            code: Some("zh-hans".into()),
             reading: super::Reading::Here,
         };
         let mut fonts = Fonts::new(TextOptions::default(), egui::FontDefinitions::default())
@@ -1909,32 +1641,22 @@ mod glyph_tests {
         };
         assert_eq!(found(&fonts), ["fallback:simsun.ttc"], "下 from SimSun");
         assert!(fonts.has_glyphs(&id, words), "{words}");
-        assert!(fonts.has_glyphs(&id, super::SIMPLIFIED_ONLY));
+        // 载链浏览动设选项: characters only Simplified Chinese writes this way.
+        assert!(fonts.has_glyphs(
+            &id,
+            "\u{8F7D}\u{94FE}\u{6D4F}\u{89C8}\u{52A8}\u{8BBE}\u{9009}\u{9879}"
+        ));
         assert_eq!(
             found(&fonts),
             ["fallback:simsun.ttc"],
             "all of it from SimSun"
         );
-        // Loaded up front for the interface too: SimSun, which has the Simplified-only ones.
-        let up_front = super::script_fonts_in(dir.path(), "zh-hans", false);
-        let keys: Vec<&str> = up_front.iter().map(|(k, _)| k.as_str()).collect();
-        assert_eq!(keys, ["han-sc"]);
-        let bytes = &up_front[0].1;
-        assert!(super::covers(bytes, super::text_face(bytes), words));
-        // Traditional Chinese has no font of its own here: none is loaded for it up front (MS
-        // Gothic lacks its own characters), and its words come on demand from SimSun.
-        assert!(super::script_fonts_in(dir.path(), "zh-hant", false).is_empty());
-        // MS Gothic alone: still nothing Japanese passes for Chinese up front.
-        let japanese_only = fonts_folder_with(&["msgothic.ttc"]).unwrap();
-        assert!(super::script_fonts_in(japanese_only.path(), "zh-hans", false).is_empty());
     }
 
-    /// #1605: for a Simplified Chinese interface, no Traditional Chinese or Japanese font comes
-    /// before a Simplified one, wherever a Han character's font is looked for (on demand, and
-    /// DirectWrite's classic text); a Traditional interface starts with its own, a Japanese one
-    /// with its own, a Korean one with Malgun Gothic (which has Hanja).
+    /// #1605: no Traditional Chinese or Japanese font comes before a Simplified one, wherever a
+    /// Han character's font is looked for (on demand, and DirectWrite's classic text).
     #[test]
-    fn a_chinese_interface_tries_its_own_chinese_fonts_first() {
+    fn han_text_tries_the_simplified_chinese_fonts_first() {
         let han = [
             '\u{4E0B}',  // 下, Chinese and Japanese alike
             '\u{8F7D}',  // 载, Simplified only
@@ -1943,45 +1665,27 @@ mod glyph_tests {
             '\u{FF01}',  // fullwidth !
             '\u{20000}', // extension B
         ];
-        for (code, own, first) in [
-            ("zh-hans", super::HAN_SC, "msyh.ttc"),
-            ("zh-hant", super::HAN_TC, "msjh.ttc"),
-            ("ja", super::JAPANESE, "YuGothM.ttc"),
-            ("ko", super::HANGUL, "malgun.ttf"),
-        ] {
-            for c in han {
-                let entry = super::fallback_entry(super::FALLBACK_FONTS, c).unwrap();
-                let lists = [
-                    super::fallback_files(entry, code),
-                    super::cjk_font_files_for(c, code),
-                ];
-                for files in lists {
-                    assert_eq!(files[0], first, "{code} U+{:04X}: {files:?}", c as u32);
-                    let others = files.iter().position(|f| !own.contains(f)).unwrap();
-                    assert!(
-                        files[others..].iter().all(|f| !own.contains(f)),
-                        "{code} U+{:04X}: {files:?}",
-                        c as u32
-                    );
-                    assert_eq!(others, own.len(), "{code}: {files:?}");
-                }
+        // Every Simplified file, then the Traditional ones, then the Japanese ones.
+        let rank = |f: &&str| {
+            if super::HAN_SC.contains(f) {
+                0
+            } else if super::HAN_TC.contains(f) {
+                1
+            } else {
+                2
             }
-        }
-        // Simplified Chinese, and every language that isn't Chinese, Japanese or Korean: every
-        // Simplified file, then the Traditional ones, then the Japanese ones.
-        for code in ["zh-hans", "en", "de", "ar"] {
-            let files = super::han_files(code);
-            let rank = |f: &&str| {
-                if super::HAN_SC.contains(f) {
-                    0
-                } else if super::HAN_TC.contains(f) {
-                    1
-                } else {
-                    2
-                }
-            };
-            assert!(files.is_sorted_by_key(rank), "{code}: {files:?}");
-            assert_eq!(files.len(), 11, "{code}: {files:?}");
+        };
+        for c in han {
+            let entry = super::fallback_entry(super::FALLBACK_FONTS, c).unwrap();
+            for files in [super::fallback_files(entry), super::cjk_font_files(c)] {
+                assert_eq!(files[0], "msyh.ttc", "U+{:04X}: {files:?}", c as u32);
+                assert!(
+                    files.is_sorted_by_key(rank),
+                    "U+{:04X}: {files:?}",
+                    c as u32
+                );
+                assert_eq!(files.len(), 11, "U+{:04X}: {files:?}", c as u32);
+            }
         }
     }
 
@@ -2204,90 +1908,46 @@ mod glyph_tests {
                 // Only what isn't plain ASCII: every font has that.
                 let mut found = BTreeSet::new();
                 marks(&s, &mut found);
-                out.extend(found.into_iter().filter(|c| !c.is_ascii()));
+                out.extend(
+                    found
+                        .into_iter()
+                        .filter(|c| !c.is_ascii() && super::cjk_script(*c).is_none()),
+                );
             }
         }
         out
     }
 
-    fn languages() -> Vec<String> {
-        let file = Path::new(ROOT).join("i18n/languages.tsv");
-        std::fs::read_to_string(file)
-            .unwrap()
-            .lines()
-            .filter(|l| !l.starts_with('#') && !l.trim().is_empty())
-            .filter_map(|l| l.split('\t').next().map(str::to_owned))
-            .collect()
-    }
-
     #[test]
-    fn every_language_draws_its_marks() {
-        let code_marks = literals();
+    fn every_mark_is_drawn() {
+        let mut needed = literals();
+        marks(&catalog("en"), &mut needed);
         let families = [
             egui::FontFamily::Name("tahoma".into()),
             egui::FontFamily::Name("tahoma-bold".into()),
             egui::FontFamily::Proportional,
         ];
+        let ctx = egui::Context::default();
+        ctx.set_fonts(super::font_definitions());
+        super::text_styles(&ctx);
+        let mut out = ctx.run_ui(Default::default(), |_| {});
+        out.textures_delta.clear();
         let mut missing: BTreeMap<String, BTreeSet<char>> = BTreeMap::new();
-        let mut skipped = Vec::new();
-        for code in languages() {
-            let text = catalog(&code);
-            let mut needed = code_marks.clone();
-            marks(&text, &mut needed);
-            let ctx = egui::Context::default();
-            ctx.set_fonts(super::font_definitions(&code, false));
-            super::text_styles(&ctx);
-            let mut out = ctx.run_ui(Default::default(), |_| {});
-            out.textures_delta.clear();
-            // A computer without the language's script font draws none of it (a CI image without
-            // CJK fonts): nothing to check there.
-            let letters: Vec<char> = text
-                .chars()
-                .filter(|c| c.is_alphabetic() && !c.is_ascii())
-                .take(200)
-                .collect();
-            let has_script = ctx.fonts_mut(|f| {
-                let id = egui::FontId::new(11.0, families[0].clone());
-                letters.is_empty()
-                    || letters.iter().filter(|c| f.has_glyph(&id, **c)).count() * 10
-                        >= letters.len() * 9
+        for family in &families {
+            let id = egui::FontId::new(11.0, family.clone());
+            let lacks: Vec<char> = ctx.fonts_mut(|f| {
+                needed
+                    .iter()
+                    .copied()
+                    .filter(|c| !f.has_glyph(&id, *c))
+                    .collect()
             });
-            // A Chinese interface whose own script has a file here must draw its own characters
-            // (#1605: Simplified Chinese drawn as boxes, with a Japanese font standing in): not
-            // skipped, and the characters only its script writes so are checked too.
-            let own = match code.as_str() {
-                "zh-hans" => Some((super::HAN_SC, super::SIMPLIFIED_ONLY)),
-                "zh-hant" => Some((super::HAN_TC, super::TRADITIONAL_ONLY)),
-                _ => None,
+            if !lacks.is_empty() {
+                missing
+                    .entry(format!("{family:?}"))
+                    .or_default()
+                    .extend(lacks);
             }
-            .filter(|(files, _)| files.iter().any(|f| super::font_dir().join(f).is_file()));
-            if let Some((_, probe)) = own {
-                needed.extend(probe.chars());
-            } else if !has_script {
-                skipped.push(code);
-                continue;
-            }
-            for family in &families {
-                let id = egui::FontId::new(11.0, family.clone());
-                let lacks: Vec<char> = ctx.fonts_mut(|f| {
-                    needed
-                        .iter()
-                        .copied()
-                        .filter(|c| !f.has_glyph(&id, *c))
-                        .collect()
-                });
-                if !lacks.is_empty() {
-                    missing
-                        .entry(format!("{code} ({family:?})"))
-                        .or_default()
-                        .extend(lacks);
-                }
-            }
-        }
-        if !skipped.is_empty() {
-            eprintln!(
-                "no font for these languages' script on this computer, not checked: {skipped:?}"
-            );
         }
         let report: Vec<String> = missing
             .iter()
