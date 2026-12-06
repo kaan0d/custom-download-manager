@@ -52,7 +52,7 @@ struct Card {
 struct OfferCard {
     serial: u64,
     url: Url,
-    cmd: mdm_ipc::Command,
+    cmd: cdm_ipc::Command,
     name: String,
     size: Option<u64>,
     site: String,
@@ -169,7 +169,7 @@ impl Corner {
     /// The browser handed over `url` (`cmd`): a card asks whether to download it. `mode`, `secs`:
     /// as for [`Corner::started`]; a card that asks has no time limit while "until the download
     /// finishes" is chosen. The same address again adds no second card.
-    pub fn offer(&mut self, url: Url, cmd: mdm_ipc::Command, mode: u8, secs: u32) {
+    pub fn offer(&mut self, url: Url, cmd: cdm_ipc::Command, mode: u8, secs: u32) {
         if self.offers.iter().any(|o| o.url == url) {
             return;
         }
@@ -183,7 +183,7 @@ impl Corner {
         self.serial += 1;
         self.offers.push(OfferCard {
             serial: self.serial,
-            name: mdm_engine::naming::sanitize(&name),
+            name: cdm_engine::naming::sanitize(&name),
             size: cmd.size,
             site: crate::freshlink::site(&url).unwrap_or_default(),
             born: now,
@@ -211,20 +211,20 @@ impl Corner {
     pub fn set_dest(&mut self, serial: u64, path: PathBuf) {
         if let Some(o) = self.offers.iter_mut().find(|o| o.serial == serial) {
             if let Some(n) = path.file_name() {
-                o.name = mdm_engine::naming::sanitize(&n.to_string_lossy());
+                o.name = cdm_engine::naming::sanitize(&n.to_string_lossy());
             }
             o.dest = Some(path);
         }
     }
 
     /// The offer answered: its address and the browser's request.
-    pub fn take(&mut self, serial: u64) -> Option<(Url, mdm_ipc::Command)> {
+    pub fn take(&mut self, serial: u64) -> Option<(Url, cdm_ipc::Command)> {
         let at = self.offers.iter().position(|o| o.serial == serial)?;
         Some(answered(self.offers.remove(at)))
     }
 
     /// Every offer still open (the app quits): none is lost.
-    pub fn take_all(&mut self) -> Vec<(Url, mdm_ipc::Command)> {
+    pub fn take_all(&mut self) -> Vec<(Url, cdm_ipc::Command)> {
         self.offers.drain(..).map(answered).collect()
     }
 
@@ -290,7 +290,7 @@ impl Corner {
                 .unwrap_or(vec2(1280.0, 800.0));
             Rect::from_min_size(Pos2::ZERO, s)
         });
-        // A test copy (MDM_OFFSCREEN) keeps it off the screens with its other windows.
+        // A test copy (CDM_OFFSCREEN) keeps it off the screens with its other windows.
         let at = if crate::offscreen() {
             Pos2::from(crate::offscreen_at())
         } else {
@@ -391,7 +391,7 @@ impl Corner {
 }
 
 /// An answered offer's address and request, with the file name and folder Save as chose.
-fn answered(o: OfferCard) -> (Url, mdm_ipc::Command) {
+fn answered(o: OfferCard) -> (Url, cdm_ipc::Command) {
     let mut cmd = o.cmd;
     if let Some(d) = o.dest {
         cmd.dir = d.parent().map(|p| p.to_string_lossy().into_owned());
@@ -749,7 +749,7 @@ mod tests {
     fn save_as_sets_the_name_and_folder_the_download_goes_to() {
         let mut c = Corner::default();
         let url = Url::parse("https://example.com/a.zip").unwrap();
-        c.offer(url, mdm_ipc::Command::default(), 1, 10);
+        c.offer(url, cdm_ipc::Command::default(), 1, 10);
         let serial = c.serial;
         c.set_dest(serial, PathBuf::from("C:/Test/Docs/b.zip"));
         let (dir, name) = c.save_start(serial).unwrap();
@@ -764,7 +764,7 @@ mod tests {
     fn an_offer_without_save_as_keeps_the_apps_choice() {
         let mut c = Corner::default();
         let url = Url::parse("https://example.com/a.zip").unwrap();
-        c.offer(url, mdm_ipc::Command::default(), 1, 10);
+        c.offer(url, cdm_ipc::Command::default(), 1, 10);
         let (_, cmd) = c.take_all().remove(0);
         assert!(cmd.dir.is_none() && cmd.name.is_none());
     }

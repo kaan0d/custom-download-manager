@@ -1,7 +1,7 @@
 //! The video's thumbnail as an audio file's cover (#1962): once a sound alone is saved (the site's
-//! own M4A, or an MP3, Opus or FLAC made of it), MDM brings in the picture the site gives for the
+//! own M4A, or an MP3, Opus or FLAC made of it), CDM brings in the picture the site gives for the
 //! video, with its own connections (the network settings of the download, as every download),
-//! and MDM's ffmpeg puts it into the file. The sound is copied as it is, never encoded again.
+//! and CDM's ffmpeg puts it into the file. The sound is copied as it is, never encoded again.
 //!
 //! - MP3, M4A and FLAC take it as an attached picture (ID3's front cover, M4A's `covr`, FLAC's
 //!   picture block).
@@ -174,7 +174,7 @@ fn ffmetadata(key: &str, value: &str) -> String {
 
 /// The first of `urls` that brings a picture, through `opts` (the download's proxy, DNS and
 /// network adapter): its bytes. Why none did, else.
-pub async fn fetch(urls: &[String], opts: &mdm_engine::Options) -> Result<Vec<u8>, String> {
+pub async fn fetch(urls: &[String], opts: &cdm_engine::Options) -> Result<Vec<u8>, String> {
     let mut why = String::from("the site names no picture of the video");
     for u in urls.iter().take(TRIES) {
         match tokio::time::timeout(FETCH_TIMEOUT, fetch_one(u, opts)).await {
@@ -193,9 +193,9 @@ fn host_of(u: &str) -> String {
         .unwrap_or_default()
 }
 
-async fn fetch_one(u: &str, opts: &mdm_engine::Options) -> Result<Vec<u8>, String> {
+async fn fetch_one(u: &str, opts: &cdm_engine::Options) -> Result<Vec<u8>, String> {
     let url = url::Url::parse(u).map_err(|e| e.to_string())?;
-    let client = mdm_engine::http_client(opts, &url).map_err(|e| e.to_string())?;
+    let client = cdm_engine::http_client(opts, &url).map_err(|e| e.to_string())?;
     let mut resp = client
         .get(url.clone())
         .send()
@@ -217,7 +217,7 @@ async fn fetch_one(u: &str, opts: &mdm_engine::Options) -> Result<Vec<u8>, Strin
     }
 }
 
-/// A file of MDM's in the helpers' folder, removed when dropped.
+/// A file of CDM's in the helpers' folder, removed when dropped.
 struct Scratch(PathBuf);
 
 impl Scratch {
@@ -225,7 +225,7 @@ impl Scratch {
         use std::sync::atomic::{AtomicU64, Ordering};
         static N: AtomicU64 = AtomicU64::new(0);
         Scratch(crate::workdir::temp_dir().join(format!(
-            "mdm-cover-{}-{}.{ext}",
+            "cdm-cover-{}-{}.{ext}",
             std::process::id(),
             N.fetch_add(1, Ordering::Relaxed)
         )))

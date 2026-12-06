@@ -149,7 +149,7 @@ const CIRCLE_ELLIPSIS: &str = r#"<circle cx="12" cy="12" r="10"/><path d="M17 12
 
 /// A download's state, for the small icon before its Status text (the download list, the
 /// notification area's panel, the Scheduler's files): a theme's own `st-*` icon where its set
-/// has one, else MDM's own, a Lucide outline in the state's colour (`winui::status_icon`).
+/// has one, else CDM's own, a Lucide outline in the state's colour (`winui::status_icon`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum StatusIcon {
     Complete,
@@ -191,7 +191,7 @@ impl StatusIcon {
         }
     }
 
-    /// MDM's own icon's colour in the active theme: done in the success colour, failed in the
+    /// CDM's own icon's colour in the active theme: done in the success colour, failed in the
     /// error colour (as the failed row's text), under way in the accent, stopped and waiting in
     /// the secondary text's grey.
     pub fn ink(self) -> egui::Color32 {
@@ -224,7 +224,7 @@ impl StatusIcon {
         }
     }
 
-    /// MDM's own icon inked in `ink` (made once per state and ink).
+    /// CDM's own icon inked in `ink` (made once per state and ink).
     pub fn source(self, ink: egui::Color32) -> ImageSource<'static> {
         outline(self.need(), self.body(), ink)
     }

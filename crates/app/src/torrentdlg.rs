@@ -8,8 +8,8 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use cdm_torrent::{Lookup, LookupStatus, Meta, Source};
 use egui::{Color32, Pos2, Rect, Sense, Ui, pos2, vec2};
-use mdm_torrent::{Lookup, LookupStatus, Meta, Source};
 
 use crate::dialogs::{Outcome, window};
 use crate::torrents::Host;
@@ -87,7 +87,7 @@ pub struct TorrentDialog {
     asking_files: crate::dialogs::FilesGate<()>,
     scanned: Arc<Mutex<DestinationScan>>,
     /// A .torrent on the web (#39, Add URL or the browser): the request it is fetched with
-    /// (the browser's cookies). One typed in the box goes as MDM's own downloads do.
+    /// (the browser's cookies). One typed in the box goes as CDM's own downloads do.
     remote: Option<crate::torrents::Remote>,
     /// Rename row (`Rename`: main name + extension).
     rename: crate::torrent_rename::TorrentRenamePlugin,
@@ -294,15 +294,15 @@ impl TorrentDialog {
                         return;
                     }
                 },
-                // At most mdm_torrent::MAX_TORRENT_FILE (#40): a bigger file isn't a torrent.
+                // At most cdm_torrent::MAX_TORRENT_FILE (#40): a bigger file isn't a torrent.
                 (None, None) => match tokio::task::spawn_blocking(move || {
-                    mdm_torrent::read_file(std::path::Path::new(&path))
+                    cdm_torrent::read_file(std::path::Path::new(&path))
                 })
                 .await
                 {
                     Ok(Ok(bytes)) => Source::File(bytes),
                     Ok(Err(e)) if e.kind() == std::io::ErrorKind::InvalidData => {
-                        let e = crate::errors::torrent(&mdm_torrent::TorrentError::NotATorrent);
+                        let e = crate::errors::torrent(&cdm_torrent::TorrentError::NotATorrent);
                         *out.lock().unwrap() = Some(Err(e));
                         ctx.request_repaint();
                         return;
@@ -989,7 +989,7 @@ impl TorrentDialog {
 }
 
 /// Torrent settings (ours, D-018): sharing after a torrent finishes, and whether Windows opens
-/// magnet links and .torrent files with MDM (both off by default).
+/// magnet links and .torrent files with CDM (both off by default).
 pub struct TorrentSettings {
     share: bool,
     assoc: bool,
@@ -1066,7 +1066,7 @@ impl TorrentSettings {
 }
 
 /// Tracker addresses typed one a line (`http`, `https` or `udp`), deduplicated, checked with
-/// `mdm_torrent::trackers::allowed` (#39, #40, #1959). Blank lines are skipped; empty returns `Ok(vec![])`.
+/// `cdm_torrent::trackers::allowed` (#39, #40, #1959). Blank lines are skipped; empty returns `Ok(vec![])`.
 fn parse_tracker_lines(text: &str) -> Result<Vec<String>, String> {
     let mut out: Vec<String> = Vec::new();
     for line in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
@@ -1078,7 +1078,7 @@ fn parse_tracker_lines(text: &str) -> Result<Vec<String>, String> {
         }
         // The rule every torrent's trackers follow (#40), told here rather than dropped
         // out of sight.
-        if !mdm_torrent::trackers::allowed(line, false) {
+        if !cdm_torrent::trackers::allowed(line, false) {
             return Err(format!(
                 "A tracker on this computer or the local network is never contacted: {line}"
             ));
@@ -1209,7 +1209,7 @@ impl TrackerBox {
 }
 
 /// Right-click → Torrent → Add trackers… (#39): tracker addresses, one a line, for download `id`.
-/// OK gives them once each is one MDM may contact (`mdm_torrent::trackers::allowed`).
+/// OK gives them once each is one CDM may contact (`cdm_torrent::trackers::allowed`).
 pub struct AddTrackers {
     pub id: u64,
     name: String,
@@ -1380,7 +1380,7 @@ fn visible_rows(tree: &[Node], open: &[bool], show_root: bool) -> Vec<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mdm_torrent::FileEntry;
+    use cdm_torrent::FileEntry;
 
     /// #92: a magnet's wait says what is happening and where the peers came from; after
     /// `HINT_AFTER` without an answer, what may be wrong.
@@ -1537,7 +1537,7 @@ mod tests {
         let mut dialog = TorrentDialog::new(
             Some(String::new()),
             None,
-            Host::new(crate::torrents::state_dir().map(mdm_torrent::Config::new)),
+            Host::new(crate::torrents::state_dir().map(cdm_torrent::Config::new)),
             HashSet::new(),
             std::env::temp_dir(),
             rt.handle(),

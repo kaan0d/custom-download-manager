@@ -1,6 +1,6 @@
 [package]
-name = "mdm-engine"
-description = "MDM download engine: dynamic segmentation, workers, resume"
+name = "cdm-engine"
+description = "CDM download engine: dynamic segmentation, workers, resume"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,7 +10,7 @@ publish.workspace = true
 
 [features]
 default = ["browser-connection"]
-# The browser-like connection for sites whose bot check refuses MDM's own (#668,
+# The browser-like connection for sites whose bot check refuses CDM's own (#668,
 # src/browserlike.rs). Without it a bot check's refusal stands (the browser takes the download).
 browser-connection = ["dep:wreq", "dep:wreq-util", "dep:rustls-native-certs"]
 
@@ -66,7 +66,7 @@ windows-sys.workspace = true
 cap = { version = "0.1.2", features = ["stats"] }
 # The free-space probe's test compares it with the volume list it replaced (#224).
 sysinfo.workspace = true
-mdm-labserver.workspace = true
+cdm-labserver.workspace = true
 proptest.workspace = true
 rcgen.workspace = true
 serde_json.workspace = true

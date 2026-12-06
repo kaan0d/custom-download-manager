@@ -1,5 +1,5 @@
 """Tests of tools/security/scan_suspicious.py: each pattern it looks for, planted in a throwaway
-git repository, is found; the forms that are fine are not; MDM's own tree is clean.
+git repository, is found; the forms that are fine are not; CDM's own tree is clean.
 
     python -I -m unittest discover -s tools/security/tests
 
@@ -180,7 +180,7 @@ class LoaderPatterns(Base):
                          "loader-pattern", "createRequire")
 
     def test_ordinary_globals_are_fine(self):
-        self.assertClean({"a.js": "global.fetch = fakeFetch;\nglobalThis.MDM = {};\n"})
+        self.assertClean({"a.js": "global.fetch = fakeFetch;\nglobalThis.CDM = {};\n"})
 
 
 class SuspiciousFiles(Base):

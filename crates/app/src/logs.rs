@@ -1,7 +1,7 @@
-//! The log MDM keeps in release builds too: `<data>/logs/mdm.log`, rolled over at a size into
+//! The log CDM keeps in release builds too: `<data>/logs/cdm.log`, rolled over at a size into
 //! `mdm.1.log` … `mdm.3.log` (the crash monitor keeps `monitor.log` the same way). Each line is
 //! handed to the log's own thread, which writes it at once. A report takes the last lines of
-//! MDM's: [`flush`] first, so the file has them all, or, when the disk didn't let them through in
+//! CDM's: [`flush`] first, so the file has them all, or, when the disk didn't let them through in
 //! time, the last lines the app kept in memory ([`recent`], sent with a panic or a freeze).
 //!
 //! The thread that logs never writes the file itself, nor waits for it (#513, #1354): while
@@ -51,7 +51,7 @@ enum Msg {
 }
 
 /// The writer behind the log: hands each line to the log's thread, which appends it to
-/// `mdm.log`, rolling it over past [`MAX_BYTES`]. Writing never waits for the disk.
+/// `cdm.log`, rolling it over past [`MAX_BYTES`]. Writing never waits for the disk.
 #[derive(Clone)]
 pub struct Rolling {
     shared: Arc<Shared>,
@@ -315,7 +315,7 @@ impl Write for Rolling {
 static LOG: std::sync::OnceLock<Rolling> = std::sync::OnceLock::new();
 
 /// Wait, up to `within`, until every line logged so far is in the file: before a report reads
-/// the log's end, and as MDM ends (lines still on their way would be lost with the process).
+/// the log's end, and as CDM ends (lines still on their way would be lost with the process).
 /// True when they are, or when there is no log.
 pub fn flush(within: Duration) -> bool {
     LOG.get().is_none_or(|log| log.flush_within(within))
@@ -328,19 +328,19 @@ impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for Rolling {
     }
 }
 
-/// Start logging into `<data>/logs`: MDM's own crates at `info`, everything else (egui, winit,
-/// the network stack) at `warn`; `MDM_LOG` overrides it with an `EnvFilter` (e.g.
-/// `MDM_LOG=debug`). Returns false when the folder can't be written (MDM runs on without a log).
+/// Start logging into `<data>/logs`: CDM's own crates at `info`, everything else (egui, winit,
+/// the network stack) at `warn`; `CDM_LOG` overrides it with an `EnvFilter` (e.g.
+/// `CDM_LOG=debug`). Returns false when the folder can't be written (CDM runs on without a log).
 pub fn init(data: &Path, name: &'static str) -> bool {
     use tracing_subscriber::EnvFilter;
     let Ok(writer) = Rolling::new(dir(data), name) else {
         return false;
     };
     let _ = LOG.set(writer.clone());
-    let filter = std::env::var("MDM_LOG")
+    let filter = std::env::var("CDM_LOG")
         .ok()
         .and_then(|f| EnvFilter::try_new(f).ok())
-        .unwrap_or_else(|| EnvFilter::new("warn,mdm=info,mdm_app=info,misterdownloadmanager=info,mdm_engine=info,mdm_torrent=info,mdm_crash=info,mdm_tools=info,mdm_ipc=info"));
+        .unwrap_or_else(|| EnvFilter::new("warn,mdm=info,cdm_app=info,customdownloadmanager=info,cdm_engine=info,cdm_torrent=info,cdm_crash=info,cdm_tools=info,cdm_ipc=info"));
     tracing_subscriber::fmt()
         .with_writer(writer)
         .with_ansi(false)
@@ -512,7 +512,7 @@ mod tests {
             .ok()
     }
 
-    /// A count with no line after it is written by a flush (MDM ending, a report).
+    /// A count with no line after it is written by a flush (CDM ending, a report).
     #[test]
     fn a_flush_writes_the_count_too() {
         let disk = Held::new(false);

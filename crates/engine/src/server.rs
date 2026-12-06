@@ -1,7 +1,7 @@
 //! Where a download's server is, as the download sees it (#140): the address that answered, how
 //! long its own connections took to open (no extra probe: every connection the client opens is
 //! timed), whether a proxy stood in between, and the CDN its answer names. The app places the
-//! address on the map (`mdm-geo`, on this computer).
+//! address on the map (`cdm-geo`, on this computer).
 //!
 //! The round trip: a TCP connection opens in one round trip; over https its TLS handshake takes
 //! one more (TLS 1.3). The time a connection took to open, its name lookup left out (the
@@ -13,7 +13,7 @@
 //! address, and twice the real round trip over https; a server slow to answer kept it so for
 //! seconds, and a download stopped meanwhile kept it for good.
 //!
-//! The answer is told whichever connection it came through (#954): the first request's, MDM's
+//! The answer is told whichever connection it came through (#954): the first request's, CDM's
 //! own or the browser-like one (#668), and when no first request came before the connections,
 //! as with a resumed download, the first connection's.
 

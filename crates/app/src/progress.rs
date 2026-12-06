@@ -1,11 +1,11 @@
 //! The per-download progress dialog, painted to IDM 6.42's pixels
 //! (notes/ui-spec/progress-dialog.md). Coordinates are client pixels from the spec.
 
+use cdm_engine::Snapshot;
+use cdm_engine::download::ConnStatus;
 use egui::{
     Align2, Color32, CornerRadius, Pos2, Rect, Stroke, StrokeKind, Ui, ViewportId, pos2, vec2,
 };
-use mdm_engine::Snapshot;
-use mdm_engine::download::ConnStatus;
 
 use crate::ink::{self, Look, Tick};
 use crate::model::{self, Item, Status, size3};
@@ -124,7 +124,7 @@ enum TTab {
 /// The window's frames while its bar glides ([`Glide`]): as often as the bar moves a pixel, 25 a
 /// second at most, only while its download runs and its figures move ([`glide_frame`]).
 const GLIDE_FRAME: std::time::Duration = std::time::Duration::from_millis(40);
-/// The same while MDM's main window is shown: each frame draws it again too, about three times a
+/// The same while CDM's main window is shown: each frame draws it again too, about three times a
 /// progress window's work (measured: 25 a second then took 5 % of a core more, 12.5 half that).
 const GLIDE_FRAME_MAIN: std::time::Duration = std::time::Duration::from_millis(80);
 /// The app's own frames while a download runs (app.rs): a bar slower than a pixel in this long
@@ -281,7 +281,7 @@ pub struct Progress {
     /// Hidden in the notification area (#63): not shown, its tab and choices kept for when it
     /// comes back (the tray's "Downloads in progress", or the download double-clicked).
     pub hidden: bool,
-    /// A tray shows MDM's icon, so the window can be hidden there (set by the app each frame).
+    /// A tray shows CDM's icon, so the window can be hidden there (set by the app each frame).
     pub tray: bool,
     /// Options → Downloads → Customize "Download progress" dialog → **Show minimized**
     /// (#1966): the window waits on the taskbar, and its minimize isn't a hide to the
@@ -291,7 +291,7 @@ pub struct Progress {
     minimized_sent: bool,
     /// Options → General → "Minimize to the notification area": Minimize hides it there too.
     pub minimize_to_tray: bool,
-    /// MDM's main window is shown (set by the app each frame): the glide's frames draw it too.
+    /// CDM's main window is shown (set by the app each frame): the glide's frames draw it too.
     pub main_shown: bool,
     /// The speed limit holding the download back (set by the app each frame, #1191): its
     /// Transfer rate names it.
@@ -412,7 +412,7 @@ impl Progress {
         // can have the same filename and percentage. The displayed title is set before reveal.
         let hwnd = self.taskbar.window();
         let native_title = if true && hwnd.is_none() {
-            format!("mdm-progress-{}", self.id)
+            format!("cdm-progress-{}", self.id)
         } else {
             title
         };
@@ -781,11 +781,11 @@ impl Progress {
     fn buttons(&mut self, ui: &mut Ui, item: &Item) -> Action {
         let mut action = Action::None;
         // The site sent its page instead of the file (#701): a button opens the link in the
-        // browser, which gets past the page (its download then comes back to MDM).
+        // browser, which gets past the page (its download then comes back to CDM).
         let web_page = item.got_web_page();
         let live = item.live_state();
         self.live_stream |=
-            live.is_some() || matches!(item.video_helper(), Some(mdm_tools::streams::Helper::Live));
+            live.is_some() || matches!(item.video_helper(), Some(cdm_tools::streams::Helper::Live));
         let endless = item.endless();
         self.endless |= endless;
         let running = item.status == Status::Downloading;
@@ -883,7 +883,7 @@ impl Progress {
                 // file named; nothing is connecting.
                 let completing = item.torrent.is_none()
                     && snap.is_some_and(|s| {
-                        s.state == mdm_engine::download::State::Completing
+                        s.state == cdm_engine::download::State::Completing
                             || (s.size.is_some_and(|t| t > 0 && s.downloaded >= t)
                                 && !s
                                     .connections
@@ -1483,7 +1483,7 @@ fn first_row(ui: &Ui, key: egui::Id, body: egui::Rect, rows: usize, visible: usi
 /// How far the check or the merge after the last byte has come (#736), when it is under way
 /// and that is known.
 fn finishing_fraction(snap: Option<&Snapshot>) -> Option<f64> {
-    use mdm_engine::download::State;
+    use cdm_engine::download::State;
     let s = snap.filter(|s| matches!(s.state, State::Verifying | State::Merging))?;
     s.finishing.map(|f| f.clamp(0.0, 1.0))
 }
@@ -1502,7 +1502,7 @@ fn segment_columns(start: u64, done: f64, total: u64, width: f64) -> Option<(f32
 /// What the Pause button does (`pause_button` says it): resume a stopped download, keep an
 /// endless stream (#1780, its only way to be kept), else pause (a live recording is saved by
 /// the app's `halt`).
-fn pause_action(running: bool, live: Option<mdm_tools::video::LiveState>, endless: bool) -> Action {
+fn pause_action(running: bool, live: Option<cdm_tools::video::LiveState>, endless: bool) -> Action {
     if !running {
         Action::Resume
     } else if endless && live.is_none() {
@@ -1518,10 +1518,10 @@ fn pause_action(running: bool, live: Option<mdm_tools::video::LiveState>, endles
 /// button, its other stops keep nothing.
 pub(crate) fn pause_button(
     status: Status,
-    live: Option<mdm_tools::video::LiveState>,
+    live: Option<cdm_tools::video::LiveState>,
     endless: bool,
 ) -> (&'static str, ButtonKind) {
-    use mdm_tools::video::LiveState;
+    use cdm_tools::video::LiveState;
     match live {
         Some(LiveState::Recording) => ("Stop and save", ButtonKind::Normal),
         Some(LiveState::Saving) => ("Stop and save", ButtonKind::Disabled),
@@ -1536,17 +1536,17 @@ pub(crate) fn pause_button(
 
 /// A live stream's status (yt-dlp says no progress as it records): being saved, or recording;
 /// before what any other download's says ("Receiving data...", "Connecting...").
-fn live_status(live: Option<mdm_tools::video::LiveState>) -> Option<&'static str> {
-    use mdm_tools::video::LiveState;
+fn live_status(live: Option<cdm_tools::video::LiveState>) -> Option<&'static str> {
+    use cdm_tools::video::LiveState;
     match live? {
         LiveState::Saving => Some("Saving..."),
         LiveState::Recording => Some("Recording..."),
     }
 }
 
-/// Why yt-dlp downloads a video itself rather than MDM's engine (#769), as one short line.
-fn helper_line(why: &mdm_tools::streams::Helper) -> String {
-    use mdm_tools::streams::Helper;
+/// Why yt-dlp downloads a video itself rather than CDM's engine (#769), as one short line.
+fn helper_line(why: &cdm_tools::streams::Helper) -> String {
+    use cdm_tools::streams::Helper;
     match why {
         Helper::Live => "yt-dlp downloads it itself: a live stream".to_owned(),
         Helper::Pieces(_) => "yt-dlp downloads it itself: a stream in pieces".to_owned(),
@@ -1694,7 +1694,7 @@ mod tests {
     /// stream's window lays the button out for "Stop and save".
     #[test]
     fn a_recording_live_streams_pause_button_stops_and_saves_it() {
-        use mdm_tools::video::LiveState;
+        use cdm_tools::video::LiveState;
         let label = |status, live| pause_button(status, live, false).0;
         let enabled = |status, live| pause_button(status, live, false).1 != ButtonKind::Disabled;
         let recording = Some(LiveState::Recording);
@@ -1736,7 +1736,7 @@ mod tests {
     /// resumes.
     #[test]
     fn only_an_endless_streams_button_keeps_it() {
-        use mdm_tools::video::LiveState;
+        use cdm_tools::video::LiveState;
         assert!(matches!(pause_action(true, None, true), Action::Keep));
         assert!(matches!(pause_action(true, None, false), Action::Pause));
         let recording = Some(LiveState::Recording);
@@ -1753,7 +1753,7 @@ mod tests {
     /// would ("Receiving data...", "Connecting..."); any other download has none of its own.
     #[test]
     fn a_live_stream_says_it_is_saved_or_recorded_first() {
-        use mdm_tools::video::LiveState;
+        use cdm_tools::video::LiveState;
         assert_eq!(live_status(Some(LiveState::Saving)), Some("Saving..."));
         assert_eq!(
             live_status(Some(LiveState::Recording)),

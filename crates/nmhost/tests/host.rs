@@ -1,5 +1,5 @@
 //! The native host as the browser runs it: the real program, its standard streams framed as
-//! native messages, its own data folder (MDM_DATA_DIR) with a fake Custom Download Manager
+//! native messages, its own data folder (CDM_DATA_DIR) with a fake Custom Download Manager
 //! listening where `ipc.json` says, answering as the test wants.
 
 use std::io::{BufRead, BufReader, Read, Write};
@@ -9,13 +9,13 @@ use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::time::Duration;
 
-const HOST: &str = env!("CARGO_BIN_EXE_misterdownloadmanager-nmhost");
+const HOST: &str = env!("CARGO_BIN_EXE_customdownloadmanager-nmhost");
 const CALLER: &str = "chrome-extension://oogbclbbninliongijffeeggalppliok/";
 const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/141.0.0.0 Safari/537.36";
 
 /// A data folder of its own, with the app's Options as `settings` (downloads.json).
 fn data_dir(name: &str, settings: serde_json::Value) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("mdm-nmhost-test-{name}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("cdm-nmhost-test-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let list = serde_json::json!({ "settings": settings });
@@ -54,7 +54,7 @@ fn run(
 ) -> (Vec<serde_json::Value>, bool) {
     let mut child = Command::new(HOST)
         .arg(caller)
-        .env("MDM_DATA_DIR", dir)
+        .env("CDM_DATA_DIR", dir)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -185,7 +185,7 @@ fn options_and_a_refusing_app_start_nothing() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// #208: every download left to the browser is in MDM's log with why, whether the host refused
+/// #208: every download left to the browser is in CDM's log with why, whether the host refused
 /// it or the extension left it alone by the same rules (and only told the host); none reaches
 /// the app. A private window's is logged without its site or name.
 #[test]
@@ -193,7 +193,7 @@ fn what_is_left_to_the_browser_is_logged() {
     let dir = data_dir("logged", serde_json::json!({ "torrent_handler": false }));
     let app = fake_app(&dir, "ok");
     std::fs::create_dir_all(dir.join("logs")).unwrap();
-    std::fs::write(dir.join("logs").join("mdm.log"), "an earlier line\n").unwrap();
+    std::fs::write(dir.join("logs").join("cdm.log"), "an earlier line\n").unwrap();
     let (replies, ok) = run(
         &dir,
         CALLER,
@@ -220,7 +220,7 @@ fn what_is_left_to_the_browser_is_logged() {
         app.recv_timeout(Duration::from_millis(500)).is_err(),
         "nothing reached the app"
     );
-    let log = std::fs::read_to_string(dir.join("logs").join("mdm.log")).unwrap();
+    let log = std::fs::read_to_string(dir.join("logs").join("cdm.log")).unwrap();
     let lines: Vec<&str> = log.lines().collect();
     assert_eq!(lines.len(), 5, "{log}");
     assert_eq!(lines[0], "an earlier line");

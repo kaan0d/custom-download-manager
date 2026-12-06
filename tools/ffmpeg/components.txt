@@ -1,17 +1,17 @@
-# What MDM's own ffmpeg is built with (tools/ffmpeg/build.sh): ffmpeg's `--disable-everything`,
-# then each line here enabled, and nothing else. Every line names the MDM feature that needs it.
+# What CDM's own ffmpeg is built with (tools/ffmpeg/build.sh): ffmpeg's `--disable-everything`,
+# then each line here enabled, and nothing else. Every line names the CDM feature that needs it.
 # ffmpeg's configure adds what these depend on by itself (the MP4 writer's AAC fix-up, the VP9
-# decoder's frame splitter...). tools/ffmpeg/test.py runs MDM's and yt-dlp's command lines
+# decoder's frame splitter...). tools/ffmpeg/test.py runs CDM's and yt-dlp's command lines
 # against the build, so a component missing here fails CI.
 #
 # Features, as the comments name them:
 #   merge     yt-dlp joins a video and its sound (`-c copy`, MP4, WebM or MKV)
-#   fixup     yt-dlp's fix-ups of what MDM's engine downloaded (HLS pieces' MPEG-TS into MP4,
+#   fixup     yt-dlp's fix-ups of what CDM's engine downloaded (HLS pieces' MPEG-TS into MP4,
 #             a DASH M4A, timestamps)
-#   live      a live stream yt-dlp records with ffmpeg (HLS over HTTPS, AES-128 pieces) and MDM's
+#   live      a live stream yt-dlp records with ffmpeg (HLS over HTTPS, AES-128 pieces) and CDM's
 #             remux of the recording into an MP4
 #   part      a part of a video (--download-sections): ffmpeg reads the site's file or HLS, or
-#             MDM's own server on 127.0.0.1 (partserve.rs), and writes the part
+#             CDM's own server on 127.0.0.1 (partserve.rs), and writes the part
 #   exact     an exact part, encoded again (part.rs exact_args): H.264 in MP4, VP9 in WebM,
 #             AAC, Opus, MP3; decoding whatever the site sent
 #   audio     Audio only: MP3 (320/256/192/128 kbit/s or best variable), Opus, FLAC, or the M4A
@@ -152,9 +152,9 @@ filter vflip              # exact
 
 # Protocols: proc.rs's whitelist for yt-dlp's ffmpeg (file, crypto, data, http, https, tls,
 # tcp, httpproxy), pipe for yt-dlp's `-`, and the adapter's RTMP and FTP
-protocol file              # everything (MDM and yt-dlp pass files as file:<path>)
+protocol file              # everything (CDM and yt-dlp pass files as file:<path>)
 protocol pipe              # part (yt-dlp's stdout)
-protocol http              # live, part (MDM's 127.0.0.1 server, sites)
+protocol http              # live, part (CDM's 127.0.0.1 server, sites)
 protocol https             # live, part (sites; TLS by Windows' own Schannel)
 protocol tls               # live, part
 protocol tcp               # live, part

@@ -68,7 +68,7 @@ impl Declined {
         Declined::ALL.into_iter().find(|d| d.code() == code)
     }
 
-    /// Why, for MDM's log (English, as the rest of it), naming the setting that decides.
+    /// Why, for CDM's log (English, as the rest of it), naming the setting that decides.
     pub fn reason(self) -> &'static str {
         match self {
             Declined::IntegrationOff => {

@@ -2,7 +2,7 @@
 # for x64, ARM64 and 32-bit (x86), the browser extension (tools/extension/pack.ps1: the Chromium
 # zip). Each build's programs are checked on
 # the machine that built them first (tools/installer/smoke.py): the processor they are for.
-# MDM's own ffmpeg for Windows (ffmpeg.yml: built from source with only what MDM uses, tested on
+# CDM's own ffmpeg for Windows (ffmpeg.yml: built from source with only what CDM uses, tested on
 # each processor's Windows) is published with them and named in the signed ffmpeg-builds.txt.
 # - A pushed tag vX.Y.Z (matching Cargo.toml's version) publishes a GitHub release with them and
 #   SHA256SUMS.txt, its notes from CHANGELOG.md (Help -> Check for updates sees it at once). The
@@ -157,7 +157,7 @@ jobs:
       - name: Installer and portable zip
         shell: pwsh
         env:
-          MDM_SIGN_COMMAND: ${{ steps.cert.outputs.command }}
+          CDM_SIGN_COMMAND: ${{ steps.cert.outputs.command }}
         run: ./tools/installer/build.ps1 -Arch ${{ matrix.arch }}
 
       # The programs on the machine that built them: for this processor, and a download works.
@@ -192,7 +192,7 @@ jobs:
           node tools/extension/check-pack.mjs
           $v = [regex]::Match((Get-Content Cargo.toml -Raw), '(?m)^version\s*=\s*"([^"]+)"').Groups[1].Value
           New-Item -ItemType Directory -Force target/dist | Out-Null
-          Copy-Item target/extension/mdm-chromium.zip "target/dist/CustomDownloadManager-$v-extension-chromium.zip"
+          Copy-Item target/extension/cdm-chromium.zip "target/dist/CustomDownloadManager-$v-extension-chromium.zip"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -200,7 +200,7 @@ jobs:
           path: target/dist/*
 
   ffmpeg:
-    # MDM's own ffmpeg (#2316): x64, ARM64 and 32-bit Windows' zips, each tested on its own
+    # CDM's own ffmpeg (#2316): x64, ARM64 and 32-bit Windows' zips, each tested on its own
     # Windows. A failed build or test leaves them out, and the list names BtbN's builds only.
     uses: ./.github/workflows/ffmpeg.yml
 
@@ -234,38 +234,38 @@ jobs:
       # (Windows and the extension: everything the release ships but the checksums.)
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: dist/MisterDownloadManager-*
+          subject-path: dist/CustomDownloadManager-*
 
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
-          MDM_RELEASE_KEY: ${{ secrets.MDM_RELEASE_KEY }}
+          CDM_RELEASE_KEY: ${{ secrets.CDM_RELEASE_KEY }}
           FFMPEG_RESULT: ${{ needs.ffmpeg.result }}
         shell: pwsh
         run: |
           # The release waits for x64 Windows (the names every copy before had): its files or none.
           $v = "${{ github.ref_name }}".TrimStart("v")
           foreach ($f in "setup.exe", "portable.zip", "x64.zip") {
-            if (-not (Test-Path "dist/MisterDownloadManager-$v-$f")) { throw "x64 Windows' $f isn't there: no release" }
+            if (-not (Test-Path "dist/CustomDownloadManager-$v-$f")) { throw "x64 Windows' $f isn't there: no release" }
           }
-          # MDM's own ffmpeg (ffmpeg.yml): its test media is no release file, and its zips are only
+          # CDM's own ffmpeg (ffmpeg.yml): its test media is no release file, and its zips are only
           # when every one of them was built and passed its tests.
           Remove-Item dist/ffmpeg-test-media.tar -ErrorAction SilentlyContinue
           if ($env:FFMPEG_RESULT -ne "success") {
-            Write-Warning "MDM's own ffmpeg wasn't built or tested ($env:FFMPEG_RESULT): the list names BtbN's builds only."
-            Remove-Item dist/mdm-ffmpeg-*.zip -ErrorAction SilentlyContinue
+            Write-Warning "CDM's own ffmpeg wasn't built or tested ($env:FFMPEG_RESULT): the list names BtbN's builds only."
+            Remove-Item dist/cdm-ffmpeg-*.zip -ErrorAction SilentlyContinue
           }
           # One SHA256SUMS.txt for every file (each build wrote its own).
           Remove-Item dist/SHA256SUMS*.txt -ErrorAction SilentlyContinue
           $files = Get-ChildItem dist -File | Sort-Object Name
           $sums = $files | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" }
           Set-Content -Encoding ascii dist/SHA256SUMS.txt $sums
-          # Signed with MDM's release key (fingerprint 5826D399249DE856EA087D802E293C28E8A69D74):
-          # MDM updates itself only from a list it signed
-          # (crates/tools/src/update.rs; the public key is crates/tools/keys/mdm-release.asc).
-          if ($env:MDM_RELEASE_KEY) {
-            $key = Join-Path $env:RUNNER_TEMP "mdm-release.asc"
-            Set-Content -Encoding ascii $key $env:MDM_RELEASE_KEY
+          # Signed with CDM's release key (fingerprint 5826D399249DE856EA087D802E293C28E8A69D74):
+          # CDM updates itself only from a list it signed
+          # (crates/tools/src/update.rs; the public key is crates/tools/keys/cdm-release.asc).
+          if ($env:CDM_RELEASE_KEY) {
+            $key = Join-Path $env:RUNNER_TEMP "cdm-release.asc"
+            Set-Content -Encoding ascii $key $env:CDM_RELEASE_KEY
             gpg --batch --quiet --import $key
             Remove-Item $key
             gpg --batch --yes --detach-sign --local-user 5826D399249DE856EA087D802E293C28E8A69D74 `
@@ -273,17 +273,17 @@ jobs:
             if ($LASTEXITCODE) { throw "signing SHA256SUMS.txt failed" }
             gpg --batch --verify dist/SHA256SUMS.txt.sig dist/SHA256SUMS.txt
             if ($LASTEXITCODE) { throw "the signature of SHA256SUMS.txt doesn't verify" }
-            # The ffmpeg builds MDM installs (tools/release/ffmpeg-builds.txt, made by
-            # tools/release/ffmpeg_list.py), signed with the same key: MDM fetches this list from
+            # The ffmpeg builds CDM installs (tools/release/ffmpeg-builds.txt, made by
+            # tools/release/ffmpeg_list.py), signed with the same key: CDM fetches this list from
             # its latest release and installs only a build it names (crates/tools/src/ffmpeg.rs).
             # Beside SHA256SUMS.txt, not in it: a newer list signed between releases replaces it.
             Copy-Item tools/release/ffmpeg-builds.txt dist/ffmpeg-builds.txt
-            # MDM's own builds, published with this release, named first (`own` lines; an MDM from
+            # CDM's own builds, published with this release, named first (`own` lines; an CDM from
             # before them keeps taking BtbN's `build` lines).
-            if (Test-Path dist/mdm-ffmpeg-*.zip) {
+            if (Test-Path dist/cdm-ffmpeg-*.zip) {
               python3 tools/release/ffmpeg_list.py own --dist dist --tag "${{ github.ref_name }}" `
                 --repo "${{ github.repository }}" --list dist/ffmpeg-builds.txt
-              if ($LASTEXITCODE) { throw "naming MDM's own ffmpeg in ffmpeg-builds.txt failed" }
+              if ($LASTEXITCODE) { throw "naming CDM's own ffmpeg in ffmpeg-builds.txt failed" }
             }
             gpg --batch --yes --detach-sign --local-user 5826D399249DE856EA087D802E293C28E8A69D74 `
               --output dist/ffmpeg-builds.txt.sig dist/ffmpeg-builds.txt
@@ -291,7 +291,7 @@ jobs:
             gpg --batch --verify dist/ffmpeg-builds.txt.sig dist/ffmpeg-builds.txt
             if ($LASTEXITCODE) { throw "the signature of ffmpeg-builds.txt doesn't verify" }
           } else {
-            Write-Warning "MDM_RELEASE_KEY isn't set: this release is unsigned, MDM won't update to it by itself, and MDM can't install ffmpeg until a signed ffmpeg-builds.txt is added to it (tools/release/ffmpeg_list.py)."
+            Write-Warning "CDM_RELEASE_KEY isn't set: this release is unsigned, CDM won't update to it by itself, and CDM can't install ffmpeg until a signed ffmpeg-builds.txt is added to it (tools/release/ffmpeg_list.py)."
           }
           # Notes: the version's section of CHANGELOG.md ("## [X.Y.Z]" up to the next "## "),
           # else GitHub's list of changes since the last tag. First, where the browser add-on is.

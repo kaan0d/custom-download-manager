@@ -56,19 +56,19 @@ builds BoringSSL, which needs CMake, LLVM's libclang and NASM; without them buil
 
 ```
 cargo build --release                       # the app and browser host
-cargo build -p mdm-app --no-default-features
+cargo build -p cdm-app --no-default-features
 tools/installer/build.ps1                   # Windows installer and portable zip, target/dist/
 ```
 
 Browser integration from a build: register the native messaging host with
-`target/release/misterdownloadmanager-nmhost --register` (undo with `--unregister`), then load the
+`target/release/customdownloadmanager-nmhost --register` (undo with `--unregister`), then load the
 `extension/` folder unpacked (Developer mode in `chrome://extensions`).
 
 ## Usage
 
 ```
-cargo run -p mdm-app                                     # the app
-cargo run -p mdm-labserver -- --faults "rate=2M"         # local test server
+cargo run -p cdm-app                                     # the app
+cargo run -p cdm-labserver -- --faults "rate=2M"         # local test server
 cargo test                                               # tests
 cargo clippy --all-targets
 node tools/extension/test.mjs                            # extension logic tests

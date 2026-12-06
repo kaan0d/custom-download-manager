@@ -1,4 +1,4 @@
-//! Starting MDM again (a graphics card lost, renderer.rs): the new copy starts with `/updated`
+//! Starting CDM again (a graphics card lost, renderer.rs): the new copy starts with `/updated`
 //! and waits for the old one to be gone before it takes the single-instance lock.
 
 use std::time::{Duration, Instant};
@@ -11,7 +11,7 @@ pub const UPDATED: &str = "/updated";
 pub fn lock_after_update() -> Option<std::fs::File> {
     let start = Instant::now();
     loop {
-        if let Some(lock) = mdm_ipc::instance_lock() {
+        if let Some(lock) = cdm_ipc::instance_lock() {
             return Some(lock);
         }
         if start.elapsed() > Duration::from_secs(20) {

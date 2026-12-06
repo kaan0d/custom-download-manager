@@ -4,9 +4,9 @@
 
 use std::time::{Duration, Instant};
 
-use mdm_engine::download::State;
-use mdm_engine::{Destination, Download, Error, Options, Request, Snapshot};
-use mdm_labserver::{Config, Faults, LabServer, content};
+use cdm_engine::download::State;
+use cdm_engine::{Destination, Download, Error, Options, Request, Snapshot};
+use cdm_labserver::{Config, Faults, LabServer, content};
 
 /// How long a test waits for a download to get somewhere: far more than it needs on a slow
 /// runner (a few hundred KB at the paced rate), never a fixed sleep.
@@ -104,7 +104,7 @@ async fn a_kept_stream_is_not_checked_against_a_checksum() {
     let s = server("rate=256K").await;
     let dir = tempfile::tempdir().unwrap();
     let opts = Options {
-        checksum: mdm_engine::verify::Hash::parse(&format!("sha256:{}", "ab".repeat(32))),
+        checksum: cdm_engine::verify::Hash::parse(&format!("sha256:{}", "ab".repeat(32))),
         ..Options::default()
     };
     assert!(opts.checksum.is_some());
@@ -118,7 +118,7 @@ async fn a_kept_stream_is_not_checked_against_a_checksum() {
     assert_eq!(std::fs::metadata(&out.path).unwrap().len(), out.size);
 }
 
-/// Cancel (the progress window's Cancel, MDM's own stops) still stops an endless stream without
+/// Cancel (the progress window's Cancel, CDM's own stops) still stops an endless stream without
 /// keeping it: no finished file.
 #[tokio::test]
 async fn cancel_still_stops_an_endless_stream_without_keeping_it() {
@@ -166,7 +166,7 @@ async fn keep_stops_a_download_with_a_length_as_pause_does() {
         assert!(!dir.path().join(name).exists(), "{path}: no finished file");
         // A resumable one leaves its resume state to go on from.
         if resumable {
-            let state = mdm_engine::state::state_path(&dir.path().join(name));
+            let state = cdm_engine::state::state_path(&dir.path().join(name));
             assert!(state.exists(), "{path}: its resume state");
         }
     }

@@ -1,4 +1,4 @@
-//! The download list on disk: `%APPDATA%\misterdownloadmanager\downloads.json`, written with craft-atomic.
+//! The download list on disk: `%APPDATA%\customdownloadmanager\downloads.json`, written with craft-atomic.
 //! Also holds the list's column layout (order, widths, visibility, sort).
 //!
 //! Generations: `downloads.json.bak` is the list before the last save; `.1.bak` and `.2.bak`
@@ -45,7 +45,7 @@ pub struct Loaded {
 }
 
 pub fn path() -> Option<PathBuf> {
-    mdm_ipc::data_dir().map(|d| d.join("downloads.json"))
+    cdm_ipc::data_dir().map(|d| d.join("downloads.json"))
 }
 
 /// Load the list; a missing file gives an empty list, a damaged one is kept aside.
@@ -94,7 +94,7 @@ fn load_from(p: &Path, empty: Loaded) -> Loaded {
                 // The page it came from is sent again (#795): the browser's other context
                 // (cookies, User-Agent) is memory only.
                 i.context.referer = i.referer.clone();
-                // A list an older MDM saved dropped the layout of a torrent saved straight in
+                // A list an older CDM saved dropped the layout of a torrent saved straight in
                 // Save to; its address still says so. Its folder is shared, never its own.
                 if let Some(t) = &mut i.torrent {
                     if crate::torrents::url_marks_direct(&i.url) {
@@ -253,16 +253,16 @@ fn encode(
 /// flushed to the disk: slow while a big download writes, hence [`Saver`]).
 fn write(p: &Path, json: &[u8]) -> std::io::Result<()> {
     if let Some(dir) = p.parent() {
-        mdm_ipc::private_dir(dir)?;
+        cdm_ipc::private_dir(dir)?;
     }
     keep_generations(p);
     // The list holds the saved logins: its owner's only (the folder too).
-    mdm_ipc::private_write(p, json)?;
+    cdm_ipc::private_write(p, json)?;
     Ok(())
 }
 
 /// Saves the list on a thread of its own. The write ends with a flush to the disk, which waited
-/// for every byte a big download had written meanwhile: on the window's thread it froze MDM for
+/// for every byte a big download had written meanwhile: on the window's thread it froze CDM for
 /// seconds (a crash report caught it: "freeze in store::save"). The newest list waiting replaces
 /// an older one not yet written. Any file the window keeps saving goes the same way
 /// ([`Saver::writing`]): Windows holding every write on C: for a shadow copy held the window
@@ -358,7 +358,7 @@ impl Saver {
             .take()
     }
 
-    /// Wait until nothing is waiting or being written (MDM closing), or until `deadline` (the
+    /// Wait until nothing is waiting or being written (CDM closing), or until `deadline` (the
     /// session ending, which can't wait for a disk that holds its writes). True when all of it
     /// was written.
     pub fn flush_until(&self, deadline: Option<std::time::Instant>) -> bool {
@@ -385,7 +385,7 @@ impl Saver {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mdm_engine::state::{ResumeState, state_path};
+    use cdm_engine::state::{ResumeState, state_path};
 
     fn empty() -> Loaded {
         Loaded {

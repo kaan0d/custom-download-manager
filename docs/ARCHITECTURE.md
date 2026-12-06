@@ -6,14 +6,14 @@ How the app's pieces fit together.
 
 | Path | Crate | Role |
 |---|---|---|
-| `crates/engine` | `mdm-engine` | Downloads one file over HTTP(S) or FTP(S): probe, segment planner, connection workers, resume state, per-host limits, speed limiter, checksums, proxy scripts |
-| `crates/app` | `mdm-app` | The desktop app (`misterdownloadmanager.exe`, egui): list, one queue, dialogs, tray, settings |
-| `crates/nmhost` | `mdm-nmhost` | The browser's native messaging host: takes captured downloads from the extension and hands them to the app |
-| `crates/ipc` | `mdm-ipc` | The single-instance channel (a token-protected local socket), the data folder, and the capture rules shared by the app and the host |
-| `crates/geo` | `mdm-geo` | Where a download's server is (#140): an IP-to-country range table built from DB-IP's Lite data (`tools/geo/build.py`), looked up on this computer only, and the countries' flags |
-| `crates/tools` | `mdm-tools` | Video pages through yt-dlp and ffmpeg (run as separate programs); while a network adapter is chosen, their connections go through a proxy of MDM's on 127.0.0.1 that binds them to it (`relay.rs`); each runs in a folder it can write, also its TEMP (`workdir.rs`) |
-| `crates/torrent` | `mdm-torrent` | BitTorrent and magnet links through librqbit |
-| `crates/labserver` | `mdm-labserver` | An HTTP Range server with a request log and fault injection, and an FTP/FTPS server with its own faults, for tests and benchmarks |
+| `crates/engine` | `cdm-engine` | Downloads one file over HTTP(S) or FTP(S): probe, segment planner, connection workers, resume state, per-host limits, speed limiter, checksums, proxy scripts |
+| `crates/app` | `cdm-app` | The desktop app (`customdownloadmanager.exe`, egui): list, one queue, dialogs, tray, settings |
+| `crates/nmhost` | `cdm-nmhost` | The browser's native messaging host: takes captured downloads from the extension and hands them to the app |
+| `crates/ipc` | `cdm-ipc` | The single-instance channel (a token-protected local socket), the data folder, and the capture rules shared by the app and the host |
+| `crates/geo` | `cdm-geo` | Where a download's server is (#140): an IP-to-country range table built from DB-IP's Lite data (`tools/geo/build.py`), looked up on this computer only, and the countries' flags |
+| `crates/tools` | `cdm-tools` | Video pages through yt-dlp and ffmpeg (run as separate programs); while a network adapter is chosen, their connections go through a proxy of CDM's on 127.0.0.1 that binds them to it (`relay.rs`); each runs in a folder it can write, also its TEMP (`workdir.rs`) |
+| `crates/torrent` | `cdm-torrent` | BitTorrent and magnet links through librqbit |
+| `crates/labserver` | `cdm-labserver` | An HTTP Range server with a request log and fault injection, and an FTP/FTPS server with its own faults, for tests and benchmarks |
 | `extension/` | — | The Chromium (MV3) extension, loaded unpacked |
 | `docs/` | — | This file and the automation API's schema |
 
@@ -30,7 +30,7 @@ Download
  │                       part is split in half (planner.rs, tested by random simulation)
  ├─ Worker × N           one HTTP/1.1 connection each, reused across segments; slow ones
  │                       are dropped and their part re-split
- │    └─ writes at its offset into <name>.mdm.part (created sparse)
+ │    └─ writes at its offset into <name>.cdm.part (created sparse)
  ├─ HostLimits           learns how many connections each server accepts
  ├─ Limiter (shared)     per-download and global token buckets
  ├─ State                segment table saved atomically (craft-atomic) for crash-safe resume
@@ -76,7 +76,7 @@ toolbar, key and IPC commands into actions. Each dialog is its own module and re
 `Outcome` (open, closed, done with a value). Windows API calls are confined to `win32.rs`
 (starting with the session, the browsers' host, show in folder); every
 other file is safe Rust. Fonts come from Windows' Fonts folder (`theme.rs`). Text in a script the
-interface font lacks (a file name, a page title) gets its font the first time it shows: from MDM's
+interface font lacks (a file name, a page title) gets its font the first time it shows: from CDM's
 lists of the system's fonts for each script (the first file there that has the letter; one Han list,
 `theme::han_files`), then from DirectWrite's own fallback (through fontique:
 `egui_system_font_provider`) for what the lists don't name. Latin,
@@ -108,18 +108,18 @@ eframe's wgpu with its Direct3D 12 backend only (the default). View → Draw wit
 the next start (`crates/app/src/renderer.rs`): when the chosen one can't start, the other one is
 tried, so the windows always open. A watched start with the system's API leaves a marker until
 its first frame is drawn: a start that ends before it, one whose
-first frame doesn't come within 10 seconds (MDM then starts again with OpenGL), or a graphics
+first frame doesn't come within 10 seconds (CDM then starts again with OpenGL), or a graphics
 card lost twice in 10 minutes is remembered with its reason, which the menu shows. A way that
 can't start within 10 minutes of a lost card isn't remembered: its driver may still be resetting
 (#1974: Direct3D 12 then finds only WARP), so the next start tries it again. With OpenGL,
 a window eframe can't paint (its context can't be made current on it, its frame can't be shown)
 is skipped and painted again 100 ms later; one whose paints keep failing for seconds is a lost
-device too (MDM starts again; twice in 10 minutes, OpenGL is remembered as failing on Windows).
+device too (CDM starts again; twice in 10 minutes, OpenGL is remembered as failing on Windows).
 wgpu-core unwraps some of the driver's results instead of calling the device-lost callback
 (#2128: `PendingWrites::activate` on Direct3D 12's DXGI_ERROR_DEVICE_REMOVED): the panic hook
 (`lib.rs`) hands such a panic, from wgpu's own code, to the same loss handling
-(`renderer::lost_panic`), so it starts MDM again rather than end it.
-The fork's eframe tells MDM through its viewport hooks (`gl_paint_failed`, #1448).
+(`renderer::lost_panic`), so it starts CDM again rather than end it.
+The fork's eframe tells CDM through its viewport hooks (`gl_paint_failed`, #1448).
 
 View → Interface size (`scale.rs`, #262) is egui's zoom factor over the display's own scale:
 every window is laid out in points, so it opens that much larger; one larger than the screen
@@ -138,40 +138,40 @@ changes.
 ### Data
 
 The download list and settings are saved atomically to the data folder (`downloads.json`):
-`%APPDATA%\misterdownloadmanager\`, a `data` folder beside a portable
-copy, or `MDM_DATA_DIR` (`mdm_ipc::data_dir`). The browser host reads the same file for the
+`%APPDATA%\customdownloadmanager\`, a `data` folder beside a portable
+copy, or `CDM_DATA_DIR` (`cdm_ipc::data_dir`). The browser host reads the same file for the
 capture rules, so a change in Options applies to the next captured download.
 
 A download's server location (#140) is the country of the address it connected to, looked up in
-`mdm-geo`'s table on this computer (`countries.rs` names it); the
+`cdm-geo`'s table on this computer (`countries.rs` names it); the
 release job builds the table again from the month's data (`tools/geo/build.py --release`).
 
 ## Browser integration
 
 ```
-page ──► extension ──native messaging──► mdm-nmhost ──ipc──► app
+page ──► extension ──native messaging──► cdm-nmhost ──ipc──► app
 ```
 
 The extension asks the host whether this browser's downloads are taken (every file type, from
 every site), and cancels the browser's download only after the app has accepted it; otherwise the
 browser keeps it, and the extension says why.
 
-A message to the host is at most 1 MB (`mdm_ipc::MAX_MESSAGE`); the host refuses more, and the
+A message to the host is at most 1 MB (`cdm_ipc::MAX_MESSAGE`); the host refuses more, and the
 browser lets a host answer no more than that either.
 
-The toolbar button's popup lists MDM's newest downloads (#1496). While it is open,
+The toolbar button's popup lists CDM's newest downloads (#1496). While it is open,
 `background.js` keeps one native port to the host (`connectNative`: one helper process, not one
 per question) and asks every second `{"recent": …}`; the host asks the running app
-(`mdm_ipc::RecentAsk`), which answers with `mdm_ipc::api::RecentAnswer`: the newest downloads
+(`cdm_ipc::RecentAsk`), which answers with `cdm_ipc::api::RecentAnswer`: the newest downloads
 that match the search and the filter, the counts of each filter, and the system's icons for the
 file types the popup lacks (`fileicons.rs`, PNG `data:` addresses, each type once per size), the
-whole within 512 KB. The popup's buttons send `{"downloadAct": …}` (`mdm_ipc::RecentAct`): the
+whole within 512 KB. The popup's buttons send `{"downloadAct": …}` (`cdm_ipc::RecentAct`): the
 app opens the file or its folder, puts the file on the clipboard or opens the share sheet
 (`fileclip.rs`, the system's calls in `win32.rs`). Neither question starts the
 app. The toolbar button's count of running downloads comes from the same answers, watched while
 any runs.
 
-The host serves only the app's own extension. Its ID is in one place, `mdm_ipc::extension`
+The host serves only the app's own extension. Its ID is in one place, `cdm_ipc::extension`
 (`crates/ipc/src/extension.rs`): the unpacked copy's (`UNPACKED_ID`, from the manifest's public
 key). The host writes each Chromium browser's manifest with it, and the app's extension window
 shows the steps that load the unpacked folder (Developer mode, Load unpacked).
@@ -190,6 +190,6 @@ GitHub's public API (the maintainer, Claude and bots left out) for each release'
 
 ## Tests and benchmarks
 
-`cargo test` runs unit tests and end-to-end downloads against `mdm-labserver` with injected
+`cargo test` runs unit tests and end-to-end downloads against `cdm-labserver` with injected
 faults (slow, dropped and refused connections, servers without ranges, changing files).
 `tools/bench` runs the speed comparison.

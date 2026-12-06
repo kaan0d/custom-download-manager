@@ -243,7 +243,7 @@ pub(crate) fn parse_flag(s: &str) -> Option<bool> {
 }
 
 /// The cookie `js_challenge`'s script sets, and lets through.
-pub const CLEARANCE: &str = "mdm_lab_clearance=1";
+pub const CLEARANCE: &str = "cdm_lab_clearance=1";
 
 /// `js_challenge`'s page: after `wait_ms`, its script sets [`CLEARANCE`] and loads the page's
 /// address again, as Cloudflare's challenge page does once its check is passed.

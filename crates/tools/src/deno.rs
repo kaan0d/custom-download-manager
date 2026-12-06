@@ -1,21 +1,21 @@
-//! The Deno earlier versions of MDM installed for yt-dlp (#1448, #1470), in `tools/deno/`. MDM's
-//! own JavaScript runtime is Node.js now (#1570, `node`): a Deno MDM installed keeps being used
+//! The Deno earlier versions of CDM installed for yt-dlp (#1448, #1470), in `tools/deno/`. CDM's
+//! own JavaScript runtime is Node.js now (#1570, `node`): a Deno CDM installed keeps being used
 //! until its Node.js is in place, then it is removed ([`remove_own`], from
-//! `jsruntime::retire_deno`). Only that folder, which MDM alone makes: a Deno the person
+//! `jsruntime::retire_deno`). Only that folder, which CDM alone makes: a Deno the person
 //! installed (on the PATH, in `~/.deno`, chosen in Helpers) is theirs and never touched.
 
 use std::path::Path;
 
 use crate::Installed;
 
-/// MDM's own Deno in the tools folder `dir` (`dir/deno/current.json`), if any and still there.
+/// CDM's own Deno in the tools folder `dir` (`dir/deno/current.json`), if any and still there.
 pub fn installed(dir: &Path) -> Option<Installed> {
     crate::autoupdate::current_in(&dir.join("deno")).filter(|i| i.exe.starts_with(dir.join("deno")))
 }
 
 /// Remove `dir/deno` when nothing uses that Deno (a look-up or a download holds it,
-/// `autoupdate::Hold`) and nothing installs it; true once it is gone. A folder without MDM's
-/// `current.json` isn't one MDM made: left alone.
+/// `autoupdate::Hold`) and nothing installs it; true once it is gone. A folder without CDM's
+/// `current.json` isn't one CDM made: left alone.
 pub(crate) fn remove_own(dir: &Path) -> bool {
     let root = dir.join("deno");
     if !root.join("current.json").is_file() {
@@ -25,16 +25,16 @@ pub(crate) fn remove_own(dir: &Path) -> bool {
         return false;
     };
     let Some(_alone) = crate::autoupdate::alone(&root) else {
-        tracing::info!("MDM's own Deno is in use: removed once its runs end");
+        tracing::info!("CDM's own Deno is in use: removed once its runs end");
         return false;
     };
     match std::fs::remove_dir_all(&root) {
         Ok(()) => {
-            tracing::info!("MDM's own Deno removed: its Node.js takes its place");
+            tracing::info!("CDM's own Deno removed: its Node.js takes its place");
             true
         }
         Err(e) => {
-            tracing::warn!("MDM's own Deno: couldn't remove {}: {e}", root.display());
+            tracing::warn!("CDM's own Deno: couldn't remove {}: {e}", root.display());
             false
         }
     }
@@ -68,12 +68,12 @@ mod tests {
         assert_eq!(installed(dir.path()), None);
     }
 
-    /// Only a folder MDM made goes, and not while a run holds it.
+    /// Only a folder CDM made goes, and not while a run holds it.
     #[test]
     fn only_mdms_own_unused_deno_is_removed() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join("deno");
-        // A folder without current.json: not MDM's install.
+        // A folder without current.json: not CDM's install.
         std::fs::create_dir_all(root.join("mine")).unwrap();
         std::fs::write(root.join("mine").join("deno"), b"x").unwrap();
         assert!(!remove_own(dir.path()));

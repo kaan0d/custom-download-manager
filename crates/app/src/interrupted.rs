@@ -1,6 +1,6 @@
-//! The downloads that were running when MDM ended without stopping them, saved beside the list
+//! The downloads that were running when CDM ended without stopping them, saved beside the list
 //! (`resume.json`) to go on at the next start. Android ends the app itself (the activity closed,
-//! the app swiped away, the process killed). On every system MDM ends itself to start again when
+//! the app swiped away, the process killed). On every system CDM ends itself to start again when
 //! its window's graphics device is lost (a driver reset or update: renderer.rs `start_again`,
 //! #2278): the downloads aren't the window's, and the new copy carries them on.
 
@@ -13,7 +13,7 @@ use std::sync::Mutex;
 static RUNNING: Mutex<Vec<u64>> = Mutex::new(Vec::new());
 
 fn file() -> Option<PathBuf> {
-    mdm_ipc::data_dir().map(|d| d.join("resume.json"))
+    cdm_ipc::data_dir().map(|d| d.join("resume.json"))
 }
 
 /// The app's downloads running now (each frame, from `App::tick`). Kept in place: a frame whose

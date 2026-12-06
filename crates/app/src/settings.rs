@@ -18,7 +18,7 @@ pub struct Settings {
     pub global_limit_kb: u64,
     pub global_only_active: bool,
     /// Options → Downloads: "Don't show pop-ups while a full-screen app or presentation is
-    /// running" (#1773, hold.rs): Download complete and MDM's other windows that come up by
+    /// running" (#1773, hold.rs): Download complete and CDM's other windows that come up by
     /// themselves wait while a full-screen game, app or video, a presentation or the locked
     /// screen is on, and show when the user is back. On by default, for lists saved before it
     /// too.
@@ -48,10 +48,10 @@ pub struct Settings {
     /// View → Dark Mode support (IDM 6.37): follow Windows' dark app mode; off = always light.
     pub dark_mode_support: bool,
     /// View → Always dark (#60): dark whatever the system says (a desktop that reports no
-    /// preference, or a dark MDM on a light desktop).
+    /// preference, or a dark CDM on a light desktop).
     pub always_dark: bool,
     /// View → Draw with (#89): OpenGL or Direct3D (Windows only), used from the next start.
-    /// None: MDM's default (`renderer::DEFAULT`), which may change.
+    /// None: CDM's default (`renderer::DEFAULT`), which may change.
     pub renderer: Option<crate::renderer::Api>,
     // ---- Options (notes/ui-spec/options-dialog.md; IDM 6.42 defaults unless noted) ----
     /// General: start with Windows. IDM's default is on; ours is off until the user asks
@@ -67,21 +67,21 @@ pub struct Settings {
     pub software_renderer_asked: bool,
     /// General: Minimize hides the main window, and a download's progress window, to the
     /// notification area, as closing the main window does (#63). On by default (the
-    /// maintainer's choice), for existing lists too. Only where a tray shows MDM's icon.
+    /// maintainer's choice), for existing lists too. Only where a tray shows CDM's icon.
     pub minimize_to_tray: bool,
-    /// General: closing the main window keeps MDM running, hidden in the notification area (else
+    /// General: closing the main window keeps CDM running, hidden in the notification area (else
     /// closing quits). On by default, for existing lists too, in every copy. Only where a tray
-    /// shows MDM's icon.
+    /// shows CDM's icon.
     pub close_to_tray: bool,
     /// General: "Show downloads when the notification area icon is clicked" (#1365): a click on
     /// the icon shows the downloads panel (traypanel.rs), a double click the window; unticked,
     /// the click shows the window again or hides it there, as before. Ticked for a new list; a
     /// list saved before it reads unticked (the field's own default), so nobody's click changes
-    /// under them. Only where a tray shows MDM's icon.
+    /// under them. Only where a tray shows CDM's icon.
     #[serde(default)]
     pub tray_panel: bool,
     /// General: a private (incognito) window's downloads are written to the saved list like any
-    /// other, so they survive MDM closing or restarting (their cookies stay in memory, as every
+    /// other, so they survive CDM closing or restarting (their cookies stay in memory, as every
     /// download's do); unticked, they live in memory only, as the browser keeps them. On by
     /// default (#1581: a finished download that left the list a day later looked lost). Saved
     /// as `keep_private_list`: the lists before #1581 saved `keep_private_downloads: false`,
@@ -98,7 +98,7 @@ pub struct Settings {
     /// General: "Capture downloads from the following browsers" (name, on).
     pub browsers: Vec<(String, bool)>,
     /// General → Download panels: the download button over videos in the browsers, and the
-    /// sites it stays off (space separated; the native host reads both, mdm_ipc::capture).
+    /// sites it stays off (space separated; the native host reads both, cdm_ipc::capture).
     pub video_panel: bool,
     pub video_panel_sites: String,
     /// Save to: the one folder every new download goes to (as shown; None: Downloads).
@@ -114,18 +114,18 @@ pub struct Settings {
     /// pinned to `(host, port, sha256)`. Written even when empty: Options' OK applies only
     /// the keys it changed (`merge_changes`), so a list emptied there must still be a key.
     #[serde(default)]
-    pub allowed_certs: Vec<mdm_engine::AllowedCert>,
+    pub allowed_certs: Vec<cdm_engine::AllowedCert>,
     /// The local automation API (beyond IDM): status queries over the command channel. Off by
-    /// default; `misterdownloadmanager-cli api on` turns it on.
+    /// default; `customdownloadmanager-cli api on` turns it on.
     pub automation_api: bool,
     /// Torrents keep sharing after they finish (D-018: off; a finished torrent stops, like any
     /// download).
     pub torrent_keep_sharing: bool,
     /// Torrent settings' "Open magnet links and .torrent files with Custom Download Manager":
-    /// the system opens them with MDM (D-018: opt-in, current user), and the browser hands a
+    /// the system opens them with CDM (D-018: opt-in, current user), and the browser hands a
     /// .torrent download over (#1058: off, it stays with the browser for the user's own torrent
     /// client). None: never decided, settled once at the first start (`settle_torrent_handler`)
-    /// and saved. Saved as `torrent_handler`, which mdm_ipc::capture::CaptureRules reads (None
+    /// and saved. Saved as `torrent_handler`, which cdm_ipc::capture::CaptureRules reads (None
     /// there: taken, as before): every list before #1058 saved `torrent_associations: false`,
     /// unticked and never looked at alike.
     #[serde(rename = "torrent_handler")]
@@ -142,7 +142,7 @@ pub struct Settings {
     pub torrent_lsd: bool,
     /// Download video from a page: the subtitles last chosen (#68), offered again for the
     /// next video when it has that language (none at first).
-    pub video_subs: mdm_tools::video::Subs,
+    pub video_subs: cdm_tools::video::Subs,
     /// Options → Sites → Cookies for video sites (#229): the browser whose cookies
     /// yt-dlp reads on this computer when the extension passed none (yt-dlp's name: `firefox`,
     /// `chrome`...; empty: off, the default), and its profile (a name or a folder; empty: the
@@ -295,13 +295,13 @@ impl Settings {
     }
 
     /// The torrent engine as Torrent settings say (#40), its data in `state_dir`.
-    pub fn torrent_config(&self, state_dir: std::path::PathBuf) -> mdm_torrent::Config {
-        mdm_torrent::Config {
+    pub fn torrent_config(&self, state_dir: std::path::PathBuf) -> cdm_torrent::Config {
+        cdm_torrent::Config {
             listen: self.torrent_incoming,
             upnp: self.torrent_upnp,
             dht: self.torrent_dht,
             lsd: self.torrent_lsd,
-            ..mdm_torrent::Config::new(state_dir)
+            ..cdm_torrent::Config::new(state_dir)
         }
     }
 
@@ -315,14 +315,14 @@ impl Settings {
 impl Settings {
     /// Options → Sites → Cookies for video sites, as yt-dlp is given it (None: off, or
     /// a browser yt-dlp doesn't read).
-    pub fn video_cookies(&self) -> Option<mdm_tools::proc::BrowserCookies> {
-        mdm_tools::proc::BrowserCookies::new(&self.video_cookies, "")
+    pub fn video_cookies(&self) -> Option<cdm_tools::proc::BrowserCookies> {
+        cdm_tools::proc::BrowserCookies::new(&self.video_cookies, "")
     }
 }
 
 /// Keep every yt-dlp run on Options' cookies for video sites (cheap when they didn't change).
 pub fn share_video_settings(s: &Settings) {
-    mdm_tools::proc::set_browser_cookies(s.video_cookies());
+    cdm_tools::proc::set_browser_cookies(s.video_cookies());
 }
 
 impl Settings {
@@ -333,7 +333,7 @@ impl Settings {
         host: String,
         port: u16,
         sha256: String,
-        problem: mdm_engine::CertProblem,
+        problem: cdm_engine::CertProblem,
     ) {
         if !problem.can_allow() {
             return;
@@ -343,7 +343,7 @@ impl Settings {
         self.allowed_certs.retain(|c| {
             !(c.port == port && c.host.eq_ignore_ascii_case(&host) && c.problem == problem)
         });
-        self.allowed_certs.push(mdm_engine::AllowedCert {
+        self.allowed_certs.push(cdm_engine::AllowedCert {
             host,
             port,
             sha256,
@@ -352,9 +352,9 @@ impl Settings {
     }
 }
 
-/// How MDM downloads its own files: its engine, as itself.
-pub fn own_net() -> mdm_engine::Options {
-    mdm_tools::net(mdm_engine::Proxy::None)
+/// How CDM downloads its own files: its engine, as itself.
+pub fn own_net() -> cdm_engine::Options {
+    cdm_tools::net(cdm_engine::Proxy::None)
 }
 
 #[cfg(test)]
@@ -446,12 +446,12 @@ mod tests {
 
     use super::*;
 
-    /// #1058: the browser integration (the native host, mdm_ipc::capture::CaptureRules) reads
+    /// #1058: the browser integration (the native host, cdm_ipc::capture::CaptureRules) reads
     /// the capture settings from the saved list by the app's own names: Torrent settings' switch
     /// too, as settled; not decided yet, it takes torrents, as before.
     #[test]
     fn the_host_reads_the_capture_settings_as_saved() {
-        use mdm_ipc::capture::CaptureRules;
+        use cdm_ipc::capture::CaptureRules;
         let read = |s: &Settings| -> CaptureRules {
             serde_json::from_value(serde_json::to_value(s).unwrap()).unwrap()
         };
@@ -513,7 +513,7 @@ mod tests {
             let changed = s.settle_torrent_handler(installer, || registered);
             (s.torrent_associations, changed)
         };
-        // Never decided: MDM opens .torrent files now (the installer's task, an earlier tick,
+        // Never decided: CDM opens .torrent files now (the installer's task, an earlier tick,
         // an all-users association) → on; it doesn't → off.
         assert_eq!(settle(undecided(), None, true), (Some(true), true));
         assert_eq!(settle(undecided(), None, false), (Some(false), true));

@@ -74,7 +74,7 @@ mod winui;
 /// `StartupWMClass=` names it (tools/installer/build-linux.sh, in the AppImage and the packages),
 /// so a window pinned to the taskbar or the dock is the launcher's, whatever name an AppImage
 /// manager gave the entry (#940). Also the entry's own name and the program's.
-pub const APP_ID: &str = "misterdownloadmanager";
+pub const APP_ID: &str = "customdownloadmanager";
 
 /// A new window's builder: every window of ours starts from it, so each carries [`APP_ID`]
 /// (eframe gives the main window its app name, a dialog nothing). Without it a dialog had no
@@ -97,25 +97,25 @@ pub fn app_icon() -> std::sync::Arc<egui::IconData> {
     app_picture()
 }
 
-/// The app icon's picture, the 256 px size, on every system: what MDM draws as a picture (the
+/// The app icon's picture, the 256 px size, on every system: what CDM draws as a picture (the
 /// crash report window's heading). Not [`app_icon`], empty on macOS. The tray's icon takes the
 /// hand-made size it is drawn at instead (`tray::picture`, #1161).
 pub fn app_picture() -> std::sync::Arc<egui::IconData> {
     static ICON: std::sync::OnceLock<std::sync::Arc<egui::IconData>> = std::sync::OnceLock::new();
     ICON.get_or_init(|| {
-        let png = include_bytes!("../assets/icons/app/mdm-256.png");
+        let png = include_bytes!("../assets/icons/app/cdm-256.png");
         std::sync::Arc::new(eframe::icon_data::from_png_bytes(png).unwrap_or_default())
     })
     .clone()
 }
 
-/// MDM_OFFSCREEN=1, for screenshots and checks (tools/lab/docs-shots.ps1): every window opens
+/// CDM_OFFSCREEN=1, for screenshots and checks (tools/lab/docs-shots.ps1): every window opens
 /// far off the screens, never takes the focus and has no taskbar button, and there is no tray
 /// icon and no sound, so nothing shows while it runs. The windows still draw, and PrintWindow
 /// captures them.
 pub fn offscreen() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("MDM_OFFSCREEN").is_some_and(|v| v == "1"))
+    *ON.get_or_init(|| std::env::var_os("CDM_OFFSCREEN").is_some_and(|v| v == "1"))
 }
 
 /// The clipboard's text, if any. Never read in an off-screen run ([`offscreen`]): its windows
@@ -123,12 +123,12 @@ pub fn offscreen() -> bool {
 /// address came from it, and was fetched). It may wait for the clipboard's owner for ever:
 /// never called on the window's thread, only by `clipboard`'s reader (#418, #661).
 pub fn clipboard_text() -> clipboard::Read {
-    // Off-screen test copies: MDM_TEST_CLIPBOARD=<file> is what they find in the clipboard
+    // Off-screen test copies: CDM_TEST_CLIPBOARD=<file> is what they find in the clipboard
     // (#709's checks of Add batch download from clipboard), read when they ask, as the
     // clipboard would be; the person's own clipboard is never read. No file: an empty
     // clipboard; a file that can't be read (a check holds it open, #1157's): one that can't be.
     if offscreen()
-        && let Some(file) = std::env::var_os("MDM_TEST_CLIPBOARD")
+        && let Some(file) = std::env::var_os("CDM_TEST_CLIPBOARD")
     {
         return match std::fs::read_to_string(file) {
             Ok(text) => clipboard::Read::Text(text),
@@ -168,10 +168,10 @@ fn system_clipboard_text() -> clipboard::Read {
 /// A number that changes whenever the clipboard does, so the watch for copied links
 /// (clipboard.rs) reads it only then: Windows' sequence number. None where the system keeps none
 /// a program can ask for without opening the clipboard (Linux, macOS): read at each look.
-/// Off-screen test copies: when their `MDM_TEST_CLIPBOARD` file last changed (or never).
+/// Off-screen test copies: when their `CDM_TEST_CLIPBOARD` file last changed (or never).
 pub fn clipboard_changes() -> Option<u64> {
     if offscreen() {
-        let changed = std::env::var_os("MDM_TEST_CLIPBOARD")
+        let changed = std::env::var_os("CDM_TEST_CLIPBOARD")
             .and_then(|f| std::fs::metadata(f).ok()?.modified().ok())
             .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
             .map_or(0, |d| d.as_nanos() as u64);
@@ -188,11 +188,11 @@ const CLIPBOARD_WAIT: std::time::Duration = std::time::Duration::from_millis(500
 /// One use of the clipboard at a time in the whole process, egui's copy and paste included
 /// (the same lock, `egui_winit::clipboard::lock_system_clipboard`): Windows lets the threads
 /// of a process open it at the same time, and two reads at once (the clipboard monitor's and
-/// Add URL's) corrupted the heap and ended MDM (#629). None: the wait ran out.
+/// Add URL's) corrupted the heap and ended CDM (#629). None: the wait ran out.
 fn clipboard_lock() -> Option<egui_winit::clipboard::SystemClipboardLock> {
     let lock = egui_winit::clipboard::lock_system_clipboard(CLIPBOARD_WAIT);
     if lock.is_none() {
-        tracing::warn!("clipboard: still in use elsewhere in MDM, not read or written");
+        tracing::warn!("clipboard: still in use elsewhere in CDM, not read or written");
     }
     lock
 }
@@ -239,12 +239,12 @@ fn write_clipboard(off: bool, text: String) -> Option<String> {
     }
 }
 
-/// Where [`offscreen`] puts the main window: far off the screens, or at `MDM_OFFSCREEN_AT=x,y`.
+/// Where [`offscreen`] puts the main window: far off the screens, or at `CDM_OFFSCREEN_AT=x,y`.
 /// That is for a machine whose screen nobody watches (the docs screenshots on GitHub's runner,
 /// .github/workflows/docs-shots.yml): there the software OpenGL (Mesa's llvmpipe) presents
 /// through GDI, which draws nothing off the screens.
 pub fn offscreen_at() -> [f32; 2] {
-    std::env::var("MDM_OFFSCREEN_AT")
+    std::env::var("CDM_OFFSCREEN_AT")
         .ok()
         .and_then(|v| {
             let (x, y) = v.split_once(',')?;
@@ -268,11 +268,11 @@ pub fn quiet(builder: egui::ViewportBuilder) -> egui::ViewportBuilder {
 pub enum Start {
     /// In front, as a start by the user does.
     Shown,
-    /// Started with the session (the startup entry's [`mdm_ipc::STARTUP`]): hidden, downloads,
-    /// queues and the Scheduler running. It stays in the notification area once MDM's icon is
+    /// Started with the session (the startup entry's [`cdm_ipc::STARTUP`]): hidden, downloads,
+    /// queues and the Scheduler running. It stays in the notification area once CDM's icon is
     /// there, or shows minimized if none comes (app.rs `at_login`, decided there alone).
     Session,
-    /// Started hidden by the browser host or a background caller ([`mdm_ipc::FROM_HOST`], #1333):
+    /// Started hidden by the browser host or a background caller ([`cdm_ipc::FROM_HOST`], #1333):
     /// the main window is hidden, without marking an OS session login.
     Hidden,
     /// Started with the session where a window can't be hidden (Wayland): minimized.
@@ -297,7 +297,7 @@ fn can_hide() -> bool {
 }
 
 /// Whether the main window can wait hidden in the notification area (Options' tooltip): a tray
-/// shows MDM's icon (Linux: a tray host is there, #59) and the window can be hidden.
+/// shows CDM's icon (Linux: a tray host is there, #59) and the window can be hidden.
 pub fn can_start_in_tray() -> bool {
     can_hide() && tray::available()
 }
@@ -306,10 +306,10 @@ pub fn can_start_in_tray() -> bool {
 pub fn main() -> std::process::ExitCode {
     renderer::mark_start();
     // PAC's myIpAddress from the routing table, not a UDP socket (a firewall prompt, #35).
-    mdm_engine::net::set_source_lookup(win32::source_address);
+    cdm_engine::net::set_source_lookup(win32::source_address);
     // Whether paths may pass Windows' MAX_PATH (#1102): names are fitted to it while they may
     // not. Linux and macOS have no such switch, only their own fixed limits (naming::Limits).
-    mdm_engine::naming::set_long_paths(win32::long_paths_enabled());
+    cdm_engine::naming::set_long_paths(win32::long_paths_enabled());
     // The local time's offset, asked on a thread of its own from now on (#536).
     clock::start();
     let code = match app() {
@@ -325,12 +325,12 @@ pub fn main() -> std::process::ExitCode {
     code
 }
 
-/// How long MDM's end waits for its log's last lines (a disk that holds them longer loses them).
+/// How long CDM's end waits for its log's last lines (a disk that holds them longer loses them).
 const LOG_AT_THE_END: std::time::Duration = std::time::Duration::from_secs(2);
 
 fn app() -> eframe::Result {
     // A windowed app has no console: record panics in the log, and in
-    // %APPDATA%\misterdownloadmanager\crash.log.
+    // %APPDATA%\customdownloadmanager\crash.log.
     let default_hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         let message = info
@@ -339,10 +339,10 @@ fn app() -> eframe::Result {
         let location = info.location().map(|l| l.to_string()).unwrap_or_default();
         tracing::error!("panic: {message} at {location}");
         logs::flush(std::time::Duration::from_secs(1));
-        // wgpu's own panic on a lost graphics card (#2128): a lost card, not a crash. MDM starts
+        // wgpu's own panic on a lost graphics card (#2128): a lost card, not a crash. CDM starts
         // again as after any lost card, and this copy ends there; any other panic goes on.
         renderer::lost_panic(message, &location);
-        if let Some(dir) = mdm_ipc::data_dir() {
+        if let Some(dir) = cdm_ipc::data_dir() {
             let _ = std::fs::create_dir_all(&dir);
             let bt = std::backtrace::Backtrace::force_capture();
             let _ = std::fs::write(dir.join("crash.log"), format!("{info}\n\n{bt}"));
@@ -352,7 +352,7 @@ fn app() -> eframe::Result {
 
     // IDM-style command line; hand it to a running instance if there is one.
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let cmd = mdm_ipc::parse_args(&args);
+    let cmd = cdm_ipc::parse_args(&args);
     // Started again (restart.rs): the old copy may still be closing; this one waits for it
     // rather than handing it anything.
     let after_update = args
@@ -361,13 +361,13 @@ fn app() -> eframe::Result {
     // A second launch brings the running copy's window to the front: this launch, just started
     // by the user, passes its right to the foreground on (as the browser's native host does), so
     // Windows lets it come forward with no trick (#1645).
-    if !after_update && let Some(pid) = mdm_ipc::app_pid() {
+    if !after_update && let Some(pid) = cdm_ipc::app_pid() {
         win32::allow_foreground(pid);
     }
     // Every attempt to hand the command over carries one id: the running app takes it once,
     // however many attempts reach it (#1651: an attempt whose answer came late was sent again, and
     // the app got a `/d` twice).
-    let handover = mdm_ipc::Handover::new(cmd.clone().unwrap_or_default());
+    let handover = cdm_ipc::Handover::new(cmd.clone().unwrap_or_default());
     let exit = cmd.as_ref().is_some_and(|c| c.exit);
     if !after_update && handover.send().is_ok() {
         return Ok(());
@@ -380,14 +380,14 @@ fn app() -> eframe::Result {
     let lock = if after_update {
         restart::lock_after_update()
     } else {
-        mdm_ipc::instance_lock()
+        cdm_ipc::instance_lock()
     };
     let Some(_instance) = lock else {
         let wait = std::time::Duration::from_secs(10);
         let _ = if exit {
             // Until it has it, or has quit (the instance lock free again: an earlier attempt
             // reached it, its answer didn't come back).
-            handover.send_while(wait, || mdm_ipc::instance_lock().is_none())
+            handover.send_while(wait, || cdm_ipc::instance_lock().is_none())
         } else {
             handover.send_waiting(wait)
         };
@@ -402,15 +402,15 @@ fn app() -> eframe::Result {
     // the command goes to the channel; the start's mode once the window system is known (below).
     let at_login = cmd.as_ref().is_some_and(|c| c.startup);
     let from_host = cmd.as_ref().is_some_and(|c| c.hidden);
-    // This launch is MDM: its fonts are looked up while the rest starts (only the instance pays
+    // This launch is CDM: its fonts are looked up while the rest starts (only the instance pays
     // for them, not a launch that hands its command over).
     theme::prepare_fonts();
-    // The command channel opens now, before the window: the browser's host that started MDM
+    // The command channel opens now, before the window: the browser's host that started CDM
     // waits for it, and what arrives meanwhile is handled at the first frame. Without it the
     // app still works; it just can't receive commands.
     let (tx, commands) = std::sync::mpsc::channel();
     if let Some(cmd) = cmd {
-        let _ = tx.send(mdm_ipc::Incoming { cmd, reply: None });
+        let _ = tx.send(cdm_ipc::Incoming { cmd, reply: None });
     }
     let window: std::sync::Arc<std::sync::OnceLock<egui::Context>> = Default::default();
     let wake = window.clone();
@@ -423,19 +423,19 @@ fn app() -> eframe::Result {
             ctx.request_repaint_of(egui::ViewportId::ROOT);
         }
     });
-    let _ = mdm_ipc::serve(tx, move || wake());
+    let _ = cdm_ipc::serve(tx, move || wake());
 
     // Downloads run on a Tokio runtime; the UI thread only reads snapshots.
     let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
     let handle = rt.handle().clone();
     // The list and settings, read before the window opens: it comes back where it was left.
     let loaded = store::load();
-    // MDM_ZOOM=2 (everything drawn twice as large: sharp 2× screenshots, the windows' sizing at
+    // CDM_ZOOM=2 (everything drawn twice as large: sharp 2× screenshots, the windows' sizing at
     // high display scaling). The window is made before the zoom applies: its sizes are given
     // zoomed here.
     let z = scale::startup();
     // The log (release builds too) and the crash monitor.
-    if let Some(data) = mdm_ipc::data_dir() {
+    if let Some(data) = cdm_ipc::data_dir() {
         logs::init(&data, logs::APP);
         tracing::info!(
             "Custom Download Manager {} ({}) starting",
@@ -524,14 +524,14 @@ fn app() -> eframe::Result {
             loaded,
             start,
         )));
-        // MDM started itself again after its graphics device was lost (renderer.rs
+        // CDM started itself again after its graphics device was lost (renderer.rs
         // `start_again`, #2278): the downloads the last copy ran go on.
         // Shared as running until the first tick starts them: a copy that ends before then
         // hands them on again.
         let interrupted = interrupted::take();
         interrupted::share_running(interrupted.iter().copied());
         app.borrow_mut().resume_at_start(interrupted);
-        // The session's end saves as an Exit saves, and MDM ends. Windows (shut down, restart,
+        // The session's end saves as an Exit saves, and CDM ends. Windows (shut down, restart,
         // sign out, an installer's Restart Manager): before Windows is answered. Linux (logout,
         // shutdown): logind's SIGTERM at the next frame (`Shared::logic`, heard since the start:
         // `unix::on_session_end`), or the X server going away (GNOME's ends at logout before the
@@ -567,7 +567,7 @@ impl eframe::App for Shared {
 }
 
 /// The session ends: the app's end as an Exit's (`App::end_session`), within the time the
-/// system gives (Windows: 5 s before it says MDM keeps the computer from shutting down), and the
+/// system gives (Windows: 5 s before it says CDM keeps the computer from shutting down), and the
 /// crash monitor told it's a clean one. The process ends right after (the caller): the app, when
 /// it could be reached, for what's left before.
 fn save_for_session_end(
@@ -664,7 +664,7 @@ mod tests {
         );
     }
 
-    /// #1157: a read that waited out the lock (another use of the clipboard in MDM held it) is
+    /// #1157: a read that waited out the lock (another use of the clipboard in CDM held it) is
     /// a read that failed, not an empty clipboard: the watch for copied links keeps what it saw.
     #[test]
     fn a_read_that_waits_out_the_lock_failed() {
@@ -723,7 +723,7 @@ mod tests {
     }
 
     /// #629, #1103 on Windows' real clipboard, a private one (win32.rs `private_clipboard`: the
-    /// person's is neither read nor written): MDM's reads (the clipboard monitor's, Add URL's) and
+    /// person's is neither read nor written): CDM's reads (the clipboard monitor's, Add URL's) and
     /// writes, and egui's paste and copy in a text box, all at once from their threads for two
     /// seconds, and on until the reads have found a text and Copy… has written one a hundred
     /// times each (a busy machine does less in two seconds). Every read finds a whole text that

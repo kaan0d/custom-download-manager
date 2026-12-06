@@ -1,13 +1,13 @@
 //! The offer of Mesa's software renderer, llvmpipe (#476), on Windows: where no graphics card has
-//! a driver MDM can draw with, Windows' own software renderer (WARP) draws, and keeps the
-//! processor far busier than llvmpipe does for the same windows. MDM doesn't ship llvmpipe; this
+//! a driver CDM can draw with, Windows' own software renderer (WARP) draws, and keeps the
+//! processor far busier than llvmpipe does for the same windows. CDM doesn't ship llvmpipe; this
 //! window offers it, with its size, and downloads it only on Download (the owner's rule: nothing
 //! downloads without a click). It comes once at a start that draws with WARP, and from View →
-//! Draw with at any time; it is installed by `mdm_tools::mesa` (checked against MDM's signed
-//! list), and draws from MDM's next start (renderer.rs).
+//! Draw with at any time; it is installed by `cdm_tools::mesa` (checked against CDM's signed
+//! list), and draws from CDM's next start (renderer.rs).
 //!
 //! The start's offer first reads that signed list (two small files, for the download's size), and
-//! only while the automatic update check is on, as the update check reads MDM's releases; with it
+//! only while the automatic update check is on, as the update check reads CDM's releases; with it
 //! off, only View → Draw with offers it. Linux and macOS have their own software OpenGL: this
 //! module is Windows' only.
 
@@ -22,7 +22,7 @@ use crate::winui;
 
 type Slot<T> = Arc<Mutex<Option<T>>>;
 
-/// Windows' software renderer draws MDM now: Direct3D 12 on WARP.
+/// Windows' software renderer draws CDM now: Direct3D 12 on WARP.
 pub fn warp_draws() -> bool {
     crate::renderer::active() == Some(crate::renderer::Api::Direct3D) && crate::renderer::software()
 }
@@ -33,7 +33,7 @@ pub fn worth_offering(settings: &crate::settings::Settings) -> bool {
     warp_draws() && crate::renderer::mesa_dll().is_none() && !settings.software_renderer_asked
 }
 
-/// What MDM's signed list offers for this computer: Mesa's version and the download's size.
+/// What CDM's signed list offers for this computer: Mesa's version and the download's size.
 #[derive(Clone, Debug)]
 pub struct Offered {
     version: String,
@@ -50,8 +50,8 @@ pub fn look_up(rt: &tokio::runtime::Handle, ctx: &egui::Context) -> Lookup {
     let (out, ctx) = (slot.clone(), ctx.clone());
     let net = crate::settings::own_net();
     rt.spawn(async move {
-        let got = match mdm_tools::tools_dir() {
-            Some(dir) => mdm_tools::mesa::offer(&dir, &net)
+        let got = match cdm_tools::tools_dir() {
+            Some(dir) => cdm_tools::mesa::offer(&dir, &net)
                 .await
                 .map(|b| Offered {
                     version: b.version.clone(),
@@ -77,7 +77,7 @@ enum State {
     Offered(Offered),
     Downloading {
         offered: Offered,
-        progress: Arc<mdm_tools::update::Progress>,
+        progress: Arc<cdm_tools::update::Progress>,
         slot: Slot<Result<(), String>>,
         task: tokio::task::JoinHandle<()>,
     },
@@ -92,7 +92,7 @@ pub struct Offer {
 }
 
 impl Drop for Offer {
-    /// Closed while downloading (Cancel, or MDM closing): the download stops; its part stays
+    /// Closed while downloading (Cancel, or CDM closing): the download stops; its part stays
     /// beside the install, and a later Download goes on from it.
     fn drop(&mut self) {
         if let State::Downloading { task, .. } = &self.state {
@@ -119,7 +119,7 @@ impl Offer {
     }
 
     fn download(&mut self, offered: Offered, ctx: &egui::Context) {
-        let progress = Arc::new(mdm_tools::update::Progress::default());
+        let progress = Arc::new(cdm_tools::update::Progress::default());
         let slot: Slot<Result<(), String>> = Arc::new(Mutex::new(None));
         let (out, counted, ctx2) = (slot.clone(), progress.clone(), ctx.clone());
         let net = crate::settings::own_net();
@@ -129,8 +129,8 @@ impl Offer {
             offered.size
         );
         let task = self.rt.spawn(async move {
-            let got = match mdm_tools::tools_dir() {
-                Some(dir) => mdm_tools::mesa::install(&dir, &net, Some(&*counted))
+            let got = match cdm_tools::tools_dir() {
+                Some(dir) => cdm_tools::mesa::install(&dir, &net, Some(&*counted))
                     .await
                     .map(|i| {
                         tracing::info!("Mesa {} installed: {}", i.version, i.exe.display());
@@ -154,7 +154,7 @@ impl Offer {
         };
     }
 
-    /// `Done(true)`: installed (MDM draws with it from its next start); `Closed`: not now.
+    /// `Done(true)`: installed (CDM draws with it from its next start); `Closed`: not now.
     pub fn show(&mut self, ctx: &egui::Context) -> Outcome<bool> {
         // What came back from the background since the last frame.
         let next = match &self.state {

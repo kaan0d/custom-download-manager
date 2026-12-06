@@ -164,7 +164,7 @@ fn covers(bytes: &[u8], index: u32, text: &str) -> bool {
 
 /// The font files for Chinese and Japanese characters (Han), in the order they are tried
 /// (#1605): the Simplified Chinese fonts, then the Traditional ones, then the Japanese. One list
-/// for every way MDM finds a font for a Han character: the fonts found on demand
+/// for every way CDM finds a font for a Han character: the fonts found on demand
 /// ([`ScriptFallback`]) and DirectWrite's classic text ([`cjk_font_files`]).
 pub(crate) fn han_files() -> Vec<&'static str> {
     let mut files = Vec::new();
@@ -340,8 +340,8 @@ pub(crate) fn read_font(path: &std::path::Path) -> Option<Vec<u8>> {
 
 /// The last look at the fonts before egui gets them: each one egui can read ([`loadable_font`], at
 /// the face it names) stays, any other is left out of the fonts and of every family that names it,
-/// and the log says so. Every system font MDM adds came through [`read_font`] already; this keeps
-/// a font from any other path (or a face of a collection egui can't find) from stopping MDM as it
+/// and the log says so. Every system font CDM adds came through [`read_font`] already; this keeps
+/// a font from any other path (or a face of a collection egui can't find) from stopping CDM as it
 /// starts, which egui does with a font it was given and can't parse (#1412).
 fn only_loadable_fonts(defs: &mut egui::FontDefinitions) {
     defs.font_data.retain(|name, data| {
@@ -745,7 +745,7 @@ impl egui::FontProvider for SystemFallback {
         if let Some(answer) = answered {
             return answer;
         }
-        // Asked only once MDM's lists are known to have no font for it: while a list's file is
+        // Asked only once CDM's lists are known to have no font for it: while a list's file is
         // still being read, egui asks again after it, and the lists come first.
         if fallback_font(c, &font_dir(), false).is_err() {
             return None;
@@ -779,7 +779,7 @@ impl egui::FontProvider for SystemFallback {
 /// Emoji's bitmaps (`sbix`) on macOS, Noto Color Emoji's (`CBDT`) on Linux and Android. An emoji
 /// the symbol fonts loaded up front have keeps their shape (Segoe UI Symbol has most on
 /// Windows): egui picks a font by the character, not by how it is presented, and those fonts
-/// draw MDM's own marks (✔, ↩), which are colour pictures in the emoji fonts.
+/// draw CDM's own marks (✔, ↩), which are colour pictures in the emoji fonts.
 #[derive(Default)]
 struct EmojiFallback {
     reading: Reading,
@@ -864,7 +864,7 @@ fn colour_emoji_files() -> Vec<std::path::PathBuf> {
 }
 
 /// The fonts for text outside the interface language, in the order they are asked: the colour
-/// emoji font for an emoji ([`EmojiFallback`]), MDM's lists ([`ScriptFallback`]), then the
+/// emoji font for an emoji ([`EmojiFallback`]), CDM's lists ([`ScriptFallback`]), then the
 /// system's choice ([`SystemFallback`]).
 fn on_demand_fonts(reading: Reading) -> Vec<std::sync::Arc<dyn egui::FontProvider>> {
     vec![
@@ -1128,7 +1128,7 @@ pub fn apply(ctx: &egui::Context) {
         // Ctrl + / Ctrl − / Ctrl 0 step through View → Interface size and are saved (scale.rs),
         // not egui's own 10 % steps.
         o.zoom_with_keyboard = false;
-        // Every window's theme (its caption) is MDM's to give: the main window's in
+        // Every window's theme (its caption) is CDM's to give: the main window's in
         // `apply_mode`, each dialog's in `dialogs::keep_theme`, the caption the theme's surface.
         // egui's own would set the mode's instead, behind them, and the caption would have to
         // be checked with DWM again and again (#633).
@@ -1339,7 +1339,7 @@ mod font_file_tests {
     /// #1412: the fonts egui gets are each one it can read, whatever path added them: a BDF font,
     /// an empty file, random bytes and a TrueType font named at a face it doesn't have are left
     /// out (of the fonts and of the families), the TrueType font stays, and egui lays text out.
-    /// Without that last look egui stops on the first of them, as MDM 0.5.2 did as it started.
+    /// Without that last look egui stops on the first of them, as CDM 0.5.2 did as it started.
     #[test]
     fn a_font_egui_cant_read_never_reaches_it() {
         use egui::epaint::text::{Fonts, TextOptions};
@@ -1366,7 +1366,7 @@ mod font_file_tests {
             }
         }
 
-        // What egui does with them as given: it stops (the panic MDM 0.5.2 started with).
+        // What egui does with them as given: it stops (the panic CDM 0.5.2 started with).
         let unchecked = defs.clone();
         let stopped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
             let mut fonts = Fonts::new(TextOptions::default(), unchecked);
@@ -1561,7 +1561,7 @@ mod font_file_tests {
         assert!(fonts.has_glyphs(&egui::FontId::proportional(13.0), "Regular"));
     }
 
-    /// The system's collections MDM names on Windows keep the face they had: each one's first
+    /// The system's collections CDM names on Windows keep the face they had: each one's first
     /// face is its regular one already (Yu Gothic Medium is YuGothM.ttc's), or the file has no
     /// regular face (the Bold and Light ones). The faces are printed: the PR's proof (#1483).
     #[test]
@@ -1710,7 +1710,7 @@ mod glyph_tests {
     }
 
     /// #1125: file names in the scripts the report and the lists name, under an English
-    /// interface, and in scripts MDM's lists don't name, which only the system's own fallback
+    /// interface, and in scripts CDM's lists don't name, which only the system's own fallback
     /// finds: before, those stayed boxes. egui's fonts alone have none of them (no Segoe UI here,
     /// so even Arabic and Hebrew must come from a fallback).
     /// (Linux asks fontconfig, whose answer depends on the fonts a distribution installs.)
@@ -1759,7 +1759,7 @@ mod glyph_tests {
         }
     }
 
-    /// The fallback's choice (#1125): MDM's lists first (Nirmala UI for Hindi, the face the
+    /// The fallback's choice (#1125): CDM's lists first (Nirmala UI for Hindi, the face the
     /// classic text and the interface languages that use the script have), the system only for
     /// what the lists don't name (Thaana), and the system's font never replaces a list's.
     #[test]
@@ -1819,7 +1819,7 @@ mod glyph_tests {
         assert_eq!(font.name, "emoji:seguiemj.ttf");
     }
 
-    /// The emoji font answers emoji only: a mark in its text form (MDM's own check mark, an
+    /// The emoji font answers emoji only: a mark in its text form (CDM's own check mark, an
     /// arrow) is left to the other fonts, which draw it in the text's colour; the same mark
     /// asked for as an emoji (U+FE0F) is one.
     #[test]

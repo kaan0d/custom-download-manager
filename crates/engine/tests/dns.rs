@@ -4,8 +4,8 @@
 use std::net::IpAddr;
 use std::sync::Arc;
 
-use mdm_engine::{Destination, Download, Options, Request};
-use mdm_labserver::{Config, LabServer, content};
+use cdm_engine::{Destination, Download, Options, Request};
+use cdm_labserver::{Config, LabServer, content};
 
 fn options() -> Options {
     Options {
@@ -18,8 +18,8 @@ fn options() -> Options {
 /// Options → Proxy / Socks → Network adapter (#35), on this computer's loopback: 127.0.0.2
 /// stands for the adapter's address (Windows and Linux answer on all of 127/8; macOS doesn't,
 /// so the bound download runs elsewhere). `loopback_too` binds what is otherwise left unbound.
-fn bound(v4: [u8; 4]) -> mdm_engine::Route {
-    mdm_engine::Route::Bound(Arc::new(mdm_engine::net::Binding {
+fn bound(v4: [u8; 4]) -> cdm_engine::Route {
+    cdm_engine::Route::Bound(Arc::new(cdm_engine::net::Binding {
         label: "the test adapter".into(),
         name: "lo".into(),
         index: 1,
@@ -69,7 +69,7 @@ async fn a_down_adapter_sends_nothing() {
     let lab = LabServer::start(Config::default()).await.unwrap();
     let dir = tempfile::tempdir().unwrap();
     let opts = Options {
-        route: mdm_engine::Route::Down {
+        route: cdm_engine::Route::Down {
             label: "WireGuard".into(),
         },
         ..options()

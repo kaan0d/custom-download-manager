@@ -1,21 +1,21 @@
-"""MDM's list of the ffmpeg builds it installs (crates/tools/src/ffmpeg.rs), and of Mesa's
+"""CDM's list of the ffmpeg builds it installs (crates/tools/src/ffmpeg.rs), and of Mesa's
 software renderer it offers where no graphics card draws (crates/tools/src/mesa.rs, #476).
 
-MDM installs its own ffmpeg build (#2316: tools/ffmpeg/build.sh, built by
-.github/workflows/ffmpeg.yml and published with each release of MDM, the list's `own` lines), and
+CDM installs its own ffmpeg build (#2316: tools/ffmpeg/build.sh, built by
+.github/workflows/ffmpeg.yml and published with each release of CDM, the list's `own` lines), and
 MDMs from before it BtbN's builds (github.com/BtbN/FFmpeg-Builds, the `build` lines), but only
-when the zip's SHA-256 is in this list, signed with MDM's release key. Nothing a release says is
+when the zip's SHA-256 is in this list, signed with CDM's release key. Nothing a release says is
 trusted on its own: the list is made from builds downloaded (or built) and hashed here. Mesa's llvmpipe the
 same way, from pal1000's builds (github.com/pal1000/mesa-dist-win, MIT): the archive's SHA-256
-and size, and the SHA-256 of each file MDM takes from it.
+and size, and the SHA-256 of each file CDM takes from it.
 
     python tools/release/ffmpeg_list.py make autobuild-2026-10-31-12-59
     python tools/release/ffmpeg_list.py mesa 26.3.1
-    python tools/release/ffmpeg_list.py own --dist <folder of mdm-ffmpeg-*.zip> --tag v0.6.0
-    python tools/release/ffmpeg_list.py sign        # the maintainer, with MDM's release key
+    python tools/release/ffmpeg_list.py own --dist <folder of cdm-ffmpeg-*.zip> --tag v0.6.0
+    python tools/release/ffmpeg_list.py sign        # the maintainer, with CDM's release key
     python tools/release/ffmpeg_list.py verify
 
-make TAG   Downloads, for each processor MDM installs ffmpeg on, the LGPL shared build of the
+make TAG   Downloads, for each processor CDM installs ffmpeg on, the LGPL shared build of the
            newest stable line in BtbN's release TAG, hashes it, checks that hash against the
            release's checksums.sha256 and GitHub's own digest (any difference stops here), and
            writes tools/release/ffmpeg-builds.txt with a new sequence number (the time, UTC,
@@ -28,28 +28,28 @@ mesa TAG   Downloads pal1000's release TAG (a Mesa version, 26.3.1), its MSVC ar
            (mesa3d-TAG-release-msvc.7z), checks it against GitHub's own digest of it (any
            difference, or no digest, stops here), takes its x64 OpenGL files out with 7-Zip
            (7z on PATH, or 7-Zip's own folder), hashes them, and writes the list's Mesa line with
-           a new sequence number (its ffmpeg lines kept). MDM offers what this line names: a
-           new Mesa is a new list, nothing in MDM itself.
-own        The list's `own` lines, for MDM's own builds: each mdm-ffmpeg-<ffmpeg version>-<MDM
-           build>-<win64|winarm64|win32>.zip in --dist, hashed, at its address in MDM's release
+           a new sequence number (its ffmpeg lines kept). CDM offers what this line names: a
+           new Mesa is a new list, nothing in CDM itself.
+own        The list's `own` lines, for CDM's own builds: each cdm-ffmpeg-<ffmpeg version>-<CDM
+           build>-<win64|winarm64|win32>.zip in --dist, hashed, at its address in CDM's release
            --tag, with a new sequence number (the `build` and Mesa lines kept). release.yml runs
            it on the zips ffmpeg.yml built and tested, as it publishes them. Between releases (a
            newer `make` or `mesa`), run it again on the latest release's zips
-           (gh release download <tag> -p "mdm-ffmpeg-*"), or the new list names none of them.
-sign       Signs the list with gpg as MDM's release key (--local-user, its fingerprint by
+           (gh release download <tag> -p "cdm-ffmpeg-*"), or the new list names none of them.
+sign       Signs the list with gpg as CDM's release key (--local-user, its fingerprint by
            default), from the keyring of whoever runs it, into ffmpeg-builds.txt.sig; then
            verify. This script never reads a key file.
-verify     Checks the signature against the public key MDM pins (crates/tools/keys/
-           mdm-release.asc, in a keyring of its own made for the check) and that the list reads.
+verify     Checks the signature against the public key CDM pins (crates/tools/keys/
+           cdm-release.asc, in a keyring of its own made for the check) and that the list reads.
 
 release.yml signs and publishes the committed list with each release (ffmpeg-builds.txt and its
-.sig beside SHA256SUMS.txt), where MDM fetches it from its latest release. To move ffmpeg on
+.sig beside SHA256SUMS.txt), where CDM fetches it from its latest release. To move ffmpeg on
 between releases: make, review, commit the list (a pull request), then sign and upload both to
 the latest release:
 
     gh release upload <latest tag> tools/release/ffmpeg-builds.txt tools/release/ffmpeg-builds.txt.sig --clobber
 
-MDM refuses a list whose sequence number is lower than the newest it has seen, so the committed
+CDM refuses a list whose sequence number is lower than the newest it has seen, so the committed
 list must be the newest one before the next release.
 """
 
@@ -68,30 +68,30 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 LIST = ROOT / "tools" / "release" / "ffmpeg-builds.txt"
-PINNED = ROOT / "crates" / "tools" / "keys" / "mdm-release.asc"
-# MDM's release key (crates/tools/src/lib.rs, release.yml).
+PINNED = ROOT / "crates" / "tools" / "keys" / "cdm-release.asc"
+# CDM's release key (crates/tools/src/lib.rs, release.yml).
 FINGERPRINT = "5826D399249DE856EA087D802E293C28E8A69D74"
 REPO = "BtbN/FFmpeg-Builds"
-FORMAT = "mdm-ffmpeg-builds 1"
+FORMAT = "cdm-ffmpeg-builds 1"
 # (system, processor) as Rust names them, and BtbN's name for that build.
 BUILDS = [("windows", "x86_64", "win64"), ("windows", "aarch64", "winarm64")]
-# (system, processor) as Rust names them, and the name of MDM's own build for it.
+# (system, processor) as Rust names them, and the name of CDM's own build for it.
 OWN_BUILDS = [("windows", "x86_64", "win64"), ("windows", "aarch64", "winarm64"),
               ("windows", "x86", "win32")]
-MDM_REPO = "anefzaoui/misterdownloadmanager"
-AGENT = "mdm-ffmpeg-list"
+CDM_REPO = "anefzaoui/misterdownloadmanager"
+AGENT = "cdm-ffmpeg-list"
 MESA_REPO = "pal1000/mesa-dist-win"
-# (system, processor) as Rust names them, and the files MDM takes from pal1000's archive for it,
-# opengl32.dll first (the one MDM loads; the other sits beside it). pal1000 builds no ARM64, and
+# (system, processor) as Rust names them, and the files CDM takes from pal1000's archive for it,
+# opengl32.dll first (the one CDM loads; the other sits beside it). pal1000 builds no ARM64, and
 # its 32-bit archive has no llvmpipe OpenGL files.
 MESA_BUILDS = [("windows", "x86_64", ["x64/opengl32.dll", "x64/libgallium_wgl.dll"])]
 HEADER = (
     "# The ffmpeg builds Custom Download Manager installs: its own (`own` lines, built by\n"
     "# tools/ffmpeg/build.sh), else BtbN's LGPL shared builds (`build` lines, what MDMs from\n"
-    "# before its own take), each hashed by tools/release/ffmpeg_list.py. MDM installs one\n"
-    "# only when this list carries MDM's release key's signature (ffmpeg-builds.txt.sig) and\n"
+    "# before its own take), each hashed by tools/release/ffmpeg_list.py. CDM installs one\n"
+    "# only when this list carries CDM's release key's signature (ffmpeg-builds.txt.sig) and\n"
     "# the zip's SHA-256 is the one below, and never takes a list older than one it has seen.\n"
-    "# The `mesa` lines: Mesa's software renderer (llvmpipe), which MDM offers where no graphics\n"
+    "# The `mesa` lines: Mesa's software renderer (llvmpipe), which CDM offers where no graphics\n"
     "# card draws, checked the same way, archive and files (ffmpeg_list.py mesa).\n"
 )
 
@@ -107,7 +107,7 @@ def existing(path):
             kinds["from-ffmpeg"].append(line)
         elif line.startswith("# Mesa from "):
             kinds["from-mesa"].append(line)
-        elif line.startswith("# MDM's own from "):
+        elif line.startswith("# CDM's own from "):
             kinds["from-own"].append(line)
         elif line.split(" ", 1)[0] in ("build", "own", "mesa"):
             kinds[line.split(" ", 1)[0]].append(line)
@@ -171,7 +171,7 @@ def make(args):
     if (day + datetime.timedelta(days=1)).month == day.month:
         print(
             f"warning: {tag} isn't a month's last build; BtbN removes daily builds after about "
-            "two weeks, and MDM can't install ffmpeg from this list after that",
+            "two weeks, and CDM can't install ffmpeg from this list after that",
             file=sys.stderr,
         )
     token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
@@ -221,10 +221,10 @@ def make(args):
 
 
 def own_version(name, build):
-    """The version MDM gives its own build named `name` for `build`
-    (mdm-ffmpeg-9.1-20261203-win64.zip -> 9.1.20261203), or None: the rule
+    """The version CDM gives its own build named `name` for `build`
+    (cdm-ffmpeg-9.1-20261203-win64.zip -> 9.1.20261203), or None: the rule
     crates/tools/src/ffmpeg.rs applies."""
-    m = re.fullmatch(r"mdm-ffmpeg-(\d+)\.(\d+)(?:\.\d+)?-(\d{8})-" + re.escape(build) + r"\.zip", name)
+    m = re.fullmatch(r"cdm-ffmpeg-(\d+)\.(\d+)(?:\.\d+)?-(\d{8})-" + re.escape(build) + r"\.zip", name)
     return f"{m[1]}.{m[2]}.{m[3]}" if m else None
 
 
@@ -232,7 +232,7 @@ def own(args):
     dist = Path(args.dist)
     lines = []
     for os_name, arch, build in OWN_BUILDS:
-        found = [(own_version(p.name, build), p) for p in sorted(dist.glob(f"mdm-ffmpeg-*-{build}.zip"))]
+        found = [(own_version(p.name, build), p) for p in sorted(dist.glob(f"cdm-ffmpeg-*-{build}.zip"))]
         found = [(v, p) for v, p in found if v]
         if len(found) > 1:
             sys.exit(f"{dist}: more than one build for {build}: {', '.join(p.name for _, p in found)}")
@@ -245,14 +245,14 @@ def own(args):
         print(f"{os_name} {arch}: {path.name} ({path.stat().st_size / 1e6:.1f} MB)")
         lines.append(f"own {os_name} {arch} {version} {sha} {url}")
     if not lines:
-        sys.exit(f"{dist} has no mdm-ffmpeg-*.zip")
+        sys.exit(f"{dist} has no cdm-ffmpeg-*.zip")
     sequence = args.sequence or int(datetime.datetime.now(datetime.UTC).strftime("%Y%m%d%H%M"))
     out = Path(args.list)
     kinds = existing(out)
     if not kinds["build"]:
         sys.exit(f"{out} has no BtbN builds (what MDMs from before their own take): make it first")
     kinds["own"] = lines
-    kinds["from-own"] = [f"# MDM's own from {args.repo}, release {args.tag}."]
+    kinds["from-own"] = [f"# CDM's own from {args.repo}, release {args.tag}."]
     write_list(out, kinds, sequence)
     print(f"wrote {out} (sequence {sequence}); review it, then sign it: ffmpeg_list.py sign")
 
@@ -386,10 +386,10 @@ def main():
     me.add_argument("--out", help=f"the list to write it in (default: {LIST.relative_to(ROOT)})")
     me.add_argument("--work", help="keep the downloaded archive and files in this folder")
     me.set_defaults(run=mesa)
-    o = sub.add_parser("own", help="the list's lines for MDM's own builds (tools/ffmpeg)")
-    o.add_argument("--dist", required=True, help="the folder holding the mdm-ffmpeg-*.zip")
-    o.add_argument("--tag", required=True, help="MDM's release they are published with")
-    o.add_argument("--repo", default=MDM_REPO, help=f"its repository (default: {MDM_REPO})")
+    o = sub.add_parser("own", help="the list's lines for CDM's own builds (tools/ffmpeg)")
+    o.add_argument("--dist", required=True, help="the folder holding the cdm-ffmpeg-*.zip")
+    o.add_argument("--tag", required=True, help="CDM's release they are published with")
+    o.add_argument("--repo", default=CDM_REPO, help=f"its repository (default: {CDM_REPO})")
     o.add_argument("--list", default=str(LIST), help="the list to write them in")
     o.add_argument("--sequence", type=int, help="its sequence number (default: now, UTC)")
     o.set_defaults(run=own)

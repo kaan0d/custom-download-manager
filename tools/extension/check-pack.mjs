@@ -31,5 +31,5 @@ const files = [
 for (const f of files) assert.ok(existsSync(new URL(f, dir)), `${f} is there`);
 assert.ok(existsSync(new URL("_locales/en/messages.json", dir)), "English texts");
 assert.equal(idOf(m.key), unpackedId, "the key gives the ID the host serves");
-assert.ok(existsSync(new URL("mdm-chromium.zip", out)), "mdm-chromium.zip");
+assert.ok(existsSync(new URL("cdm-chromium.zip", out)), "cdm-chromium.zip");
 console.log(`packages ok (version ${version}, unpacked ID ${unpackedId})`);

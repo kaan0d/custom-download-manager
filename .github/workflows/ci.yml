@@ -1,4 +1,4 @@
-# Build, lint and test main and every pull request on x64 Windows. The other processors MDM is
+# Build, lint and test main and every pull request on x64 Windows. The other processors CDM is
 # published for (Windows on ARM on GitHub's ARM runner; 32-bit Windows on the x64 runner, whose
 # 64-bit Windows runs its tests too) on main, nightly and when run by hand
 # only: on every pull request they would add about an hour of runners, and their caches would push
@@ -214,7 +214,7 @@ jobs:
         with:
           name: extension
           path: |
-            target/extension/mdm-chromium.zip
+            target/extension/cdm-chromium.zip
 
   # The run's one result: every job it needs passed, or was skipped as the plan said (a matrix leg
   # marked experimental fails without failing its job). A future required check names this job.

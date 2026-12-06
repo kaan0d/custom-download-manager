@@ -73,14 +73,14 @@ RULES = [
     Rule("crates/*/build.rs", why="a build script"),
     # The browser's native host: Windows' registry side.
     Rule("crates/nmhost/**", why="the native host"),
-    Rule("docs/automation-api.schema.json", crates=("mdm-ipc",), why="mdm-ipc's tests read the schema"),
-    # mdm-tools' tests read the FFmpeg build list.
-    Rule("tools/release/ffmpeg-builds.txt", crates=("mdm-tools",), why="include_str! in ffmpeg.rs and mesa.rs"),
-    # Installers: their scripts name the files the updater looks for (mdm-tools' update.rs
+    Rule("docs/automation-api.schema.json", crates=("cdm-ipc",), why="cdm-ipc's tests read the schema"),
+    # cdm-tools' tests read the FFmpeg build list.
+    Rule("tools/release/ffmpeg-builds.txt", crates=("cdm-tools",), why="include_str! in ffmpeg.rs and mesa.rs"),
+    # Installers: their scripts name the files the updater looks for (cdm-tools' update.rs
     # reads them).
-    Rule("tools/installer/build.ps1", crates=("mdm-tools",), why="include_str! in update.rs"),
-    Rule("tools/installer/mdm.iss", crates=("mdm-tools",), why="include_str! in update.rs"),
-    Rule("tools/installer/**", crates=("mdm-app",), why="the Windows installer"),
+    Rule("tools/installer/build.ps1", crates=("cdm-tools",), why="include_str! in update.rs"),
+    Rule("tools/installer/cdm.iss", crates=("cdm-tools",), why="include_str! in update.rs"),
+    Rule("tools/installer/**", crates=("cdm-app",), why="the Windows installer"),
     # The browser extension and its tools.
     Rule("extension/**", flags=("extension",), why="the browser extension"),
     Rule("tools/extension/**", flags=("extension",), why="the extension's tools"),
@@ -91,7 +91,7 @@ RULES = [
 
 # Read by nothing the pull request CI builds or tests (the website and its workflows, the docs
 # already matched above, notes, the lab and screenshot scripts run by hand, the release-only
-# scripts, MDM's own ffmpeg's recipe and its tests (their own workflow, ffmpeg.yml), the
+# scripts, CDM's own ffmpeg's recipe and its tests (their own workflow, ffmpeg.yml), the
 # supply-chain scan with its own workflow on every pull request).
 INERT = [
     "**/*.md",
@@ -115,7 +115,7 @@ INERT = [
 
 # Lines of a diff that change a help link: help.rs' test reads every crate's and the extension's
 # sources for links to the guide, so such a line anywhere is the app's.
-HELP_LINK = re.compile(r"misterdownloadmanager\.com/help/|open_page\(|HelpPage\(")
+HELP_LINK = re.compile(r"customdownloadmanager\.com/help/|open_page\(|HelpPage\(")
 # File types CodeQL's JavaScript analysis reads.
 JS_EXT = {".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".html", ".htm", ".vue"}
 CODEQL_LANGUAGES = ["rust", "javascript-typescript", "actions"]
@@ -439,7 +439,7 @@ def analyze(files: list[str], graph: Graph, event: str = "pull_request",
         changed = [ln[1:] for ln in lines if ln[:1] in "+-"]
         if f.endswith((".rs", ".js", ".mjs")) and (f.startswith("crates/") or f.startswith("extension/")):
             if any(HELP_LINK.search(ln) for ln in changed):
-                d.crate("mdm-app", f"a help link changed in {f} (help.rs checks them)")
+                d.crate("cdm-app", f"a help link changed in {f} (help.rs checks them)")
 
     reached = graph.dependents(set(d.changed_crates))
     for c, via in reached.items():

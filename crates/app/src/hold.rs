@@ -1,5 +1,5 @@
 //! Pop-ups that wait (#1773): while a full-screen game or app, a presentation or a full-screen
-//! video is on, or the screen is locked, the windows MDM would put forward by itself (Download
+//! video is on, or the screen is locked, the windows CDM would put forward by itself (Download
 //! complete, Downloads complete, a new version, the download limit's warning, an archive's
 //! test or password, the browser extension's offer, a link copied to the clipboard) wait, and
 //! show when the user is back, one after the other in the order they came. The downloads
@@ -8,7 +8,7 @@
 //!
 //! What answers the user's own action on this computer is never held: a link clicked in the
 //! browser opens its corner card (or Download video, Link grabber, Add torrent) at once,
-//! as does every window opened from MDM's menus. Nor is the Turn off countdown: it warns that
+//! as does every window opened from CDM's menus. Nor is the Turn off countdown: it warns that
 //! the computer is about to turn off, and its Cancel must stay within reach.
 //!
 //! Where the system can't tell (an unknown answer, a desktop without the state, macOS), nothing

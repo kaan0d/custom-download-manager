@@ -1,7 +1,7 @@
 //! Browsers' logos, before their names (the browser extension's window, the first start's setup,
 //! Options → General's browser list): each browser's own artwork, unchanged in shape and colour
 //! (assets/browsers/, its sources in SOURCES.txt; the logos are trademarks of their owners, shown
-//! only to name the browsers). A name MDM doesn't know, or a browser whose artwork MDM has no
+//! only to name the browsers). A name CDM doesn't know, or a browser whose artwork CDM has no
 //! source for, gets a neutral globe (Lucide's) in the text's colour: never another browser's logo.
 //!
 //! Drawn at the screen's pixel size on whole pixels (an SVG rasterized for that size; Yandex's
@@ -13,7 +13,7 @@ use std::path::Path;
 use egui::emath::GuiRounding as _;
 use egui::{Color32, ImageSource, Painter, Rect, Ui, pos2, vec2};
 
-/// A browser MDM can show a logo for, or [`Browser::Other`].
+/// A browser CDM can show a logo for, or [`Browser::Other`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Browser {
     Chrome,
@@ -33,9 +33,9 @@ pub enum Browser {
     Other,
 }
 
-/// The names each browser goes by in MDM: mdm_ipc::browsers' table (the extension's window),
+/// The names each browser goes by in CDM: cdm_ipc::browsers' table (the extension's window),
 /// Options' list (settings::BROWSERS, capture::browser_named), and what Windows' registry calls
-/// one MDM finds by its Start menu entry only ("Opera GX Stable", "Yandex"). Matched whole,
+/// one CDM finds by its Start menu entry only ("Opera GX Stable", "Yandex"). Matched whole,
 /// ignoring case, or followed by " stable" or " browser" only: "Google Chrome Beta" is another
 /// logo, so it gets the globe rather than Chrome's.
 const NAMES: &[(&str, Browser)] = &[
@@ -56,7 +56,7 @@ const NAMES: &[(&str, Browser)] = &[
 ];
 
 impl Browser {
-    /// The browser named `name` (as MDM lists it), [`Browser::Other`] when it isn't one MDM
+    /// The browser named `name` (as CDM lists it), [`Browser::Other`] when it isn't one CDM
     /// has a logo for.
     pub fn named(name: &str) -> Browser {
         let n = name.trim().to_lowercase();
@@ -70,7 +70,7 @@ impl Browser {
     }
 
     /// The browser named `name` whose program is `program`: Windows names every `opera.exe`
-    /// "Opera" (mdm_ipc::browsers::windows_named), and Opera GX's is in a folder of its own.
+    /// "Opera" (cdm_ipc::browsers::windows_named), and Opera GX's is in a folder of its own.
     pub fn of(name: &str, program: Option<&Path>) -> Browser {
         let named = Browser::named(name);
         let gx = program.is_some_and(|p| {
@@ -271,7 +271,7 @@ mod tests {
     #[test]
     fn every_browser_mdm_names_has_its_logo() {
         // The extension window's rows (Arc has no artwork; Cra uses its macOS app icon).
-        for b in mdm_ipc::browsers::BROWSERS {
+        for b in cdm_ipc::browsers::BROWSERS {
             let got = Browser::named(b.name);
             if b.name == "Arc" {
                 assert_eq!(got, Browser::Other);

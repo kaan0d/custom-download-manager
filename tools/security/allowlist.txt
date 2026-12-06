@@ -13,5 +13,5 @@ long-line  website/vendor/echarts.min.js  *  Apache ECharts' release build (webs
 
 # Long lines written by hand.
 long-line  extension/background.js  d97792caa5abcc4d  the add-on's default list of file types to catch, one string
-long-line  extension/video.js  1d743e5db4fad274  MDM's logo as a PNG data address for the video button
+long-line  extension/video.js  1d743e5db4fad274  CDM's logo as a PNG data address for the video button
 long-line  funding.json  c10de5656197cabc  the project description in the FLOSS/fund manifest

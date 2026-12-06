@@ -1,4 +1,4 @@
-//! Resume state: `<file>.mdm.json` beside the part file (notes/ENGINE.md §3).
+//! Resume state: `<file>.cdm.json` beside the part file (notes/ENGINE.md §3).
 //!
 //! Request headers (cookies, authorization) are deliberately not stored: whoever resumes the
 //! download supplies them again, so no credentials sit in the download folder.
@@ -45,7 +45,7 @@ pub struct ResumeState {
     /// browser's User-Agent (#372): a resume asks the same way.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub asked_as_mdm: bool,
-    /// Only MDM's own name (`Options::own_agent`) got past the site's bot check (#1422): a
+    /// Only CDM's own name (`Options::own_agent`) got past the site's bot check (#1422): a
     /// resume asks under it too.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub asked_as_own: bool,
@@ -248,7 +248,7 @@ fn is_strong_date(last_modified: &str, date: Option<&str>) -> bool {
     date >= lm + std::time::Duration::from_secs(1)
 }
 
-/// Where a download's resume state is: `<dest>.mdm.json` beside it, or in the folder
+/// Where a download's resume state is: `<dest>.cdm.json` beside it, or in the folder
 /// [`keep_states_in`] named (Android's), as [`state_path_in`] says.
 pub fn state_path(dest: &Path) -> PathBuf {
     state_path_in(states_dir(), dest)
@@ -279,18 +279,18 @@ pub fn states_dir() -> Option<&'static Path> {
 }
 
 /// How much of the download's name a state's own name keeps ([`state_path_in`]), in bytes: with
-/// the hash and `.mdm.json` (26 bytes) it stays under file systems' 255 bytes for a name, whatever
+/// the hash and `.cdm.json` (26 bytes) it stays under file systems' 255 bytes for a name, whatever
 /// its script (a Chinese or Japanese character takes 3 bytes in UTF-8, an emoji 4).
 const NAME_BYTES: usize = 200;
 
-/// `dest`'s resume state: `<dest>.mdm.json` beside it, or with `dir`, in that folder as
-/// `<name>.<hash>.mdm.json`: the name (its first [`NAME_BYTES`] bytes, cut between two
+/// `dest`'s resume state: `<dest>.cdm.json` beside it, or with `dir`, in that folder as
+/// `<name>.<hash>.cdm.json`: the name (its first [`NAME_BYTES`] bytes, cut between two
 /// characters) for a person looking, and 16 hex digits of the SHA-256 of `dest`'s whole path
 /// ([`path_key`]), so two downloads of one name in two folders never share a state.
 pub fn state_path_in(dir: Option<&Path>, dest: &Path) -> PathBuf {
     let Some(dir) = dir else {
         let mut s = dest.as_os_str().to_owned();
-        s.push(".mdm.json");
+        s.push(".cdm.json");
         return PathBuf::from(s);
     };
     use sha2::Digest;
@@ -307,7 +307,7 @@ pub fn state_path_in(dir: Option<&Path>, dest: &Path) -> PathBuf {
     }
     let digest = sha2::Sha256::digest(path_key(dest).as_bytes());
     dir.join(format!(
-        "{}.{}.mdm.json",
+        "{}.{}.cdm.json",
         &name[..cut],
         hex::encode(&digest[..8])
     ))
@@ -338,7 +338,7 @@ fn path_key(dest: &Path) -> String {
     text
 }
 
-/// A state an earlier build kept beside the download (`<dest>.mdm.json`, in the phone's shared
+/// A state an earlier build kept beside the download (`<dest>.cdm.json`, in the phone's shared
 /// storage) moved into the states' folder ([`keep_states_in`]), so the download goes on from
 /// where it was: only a state that reads as one, of this download, and only when the folder
 /// has none for it yet. True when one was moved.
@@ -400,17 +400,17 @@ mod place_tests {
         let dest = Path::new("dl").join("Compressed").join("a.zip");
         assert_eq!(
             state_path_in(None, &dest),
-            Path::new("dl").join("Compressed").join("a.zip.mdm.json")
+            Path::new("dl").join("Compressed").join("a.zip.cdm.json")
         );
         let dir = Path::new("data").join("states");
         let kept = state_path_in(Some(&dir), &dest);
         assert_eq!(kept.parent(), Some(dir.as_path()));
         let name = kept.file_name().unwrap().to_str().unwrap();
         assert!(
-            name.starts_with("a.zip.") && name.ends_with(".mdm.json"),
+            name.starts_with("a.zip.") && name.ends_with(".cdm.json"),
             "{name}"
         );
-        assert_eq!(name.len(), "a.zip.".len() + 16 + ".mdm.json".len());
+        assert_eq!(name.len(), "a.zip.".len() + 16 + ".cdm.json".len());
         assert_eq!(
             kept,
             state_path_in(Some(&dir), &dest),
@@ -432,7 +432,7 @@ mod place_tests {
             let p = state_path_in(Some(&dir), &Path::new("dl").join(n));
             let name = p.file_name().unwrap().to_str().unwrap().to_owned();
             assert!(name.len() <= 255, "{} bytes: {name}", name.len());
-            assert!(name.ends_with(".mdm.json"));
+            assert!(name.ends_with(".cdm.json"));
             name
         };
         for name in [
@@ -493,17 +493,17 @@ mod place_tests {
     fn the_shared_storage_by_any_name_is_one_place() {
         let dir = Path::new("data").join("states");
         let at = |p: &str| state_path_in(Some(&dir), Path::new(p));
-        let real = at("/storage/emulated/0/Download/MisterDownloadManager/a.zip");
-        assert_eq!(at("/sdcard/Download/MisterDownloadManager/a.zip"), real);
+        let real = at("/storage/emulated/0/Download/CustomDownloadManager/a.zip");
+        assert_eq!(at("/sdcard/Download/CustomDownloadManager/a.zip"), real);
         assert_eq!(
-            at("/storage/self/primary/Download/MisterDownloadManager/a.zip"),
+            at("/storage/self/primary/Download/CustomDownloadManager/a.zip"),
             real
         );
         assert_eq!(
-            at("/storage/emulated/0/Download/./MisterDownloadManager//a.zip"),
+            at("/storage/emulated/0/Download/./CustomDownloadManager//a.zip"),
             real
         );
-        assert_ne!(at("/sdcardx/Download/MisterDownloadManager/a.zip"), real);
+        assert_ne!(at("/sdcardx/Download/CustomDownloadManager/a.zip"), real);
     }
 
     /// A state written in the states' folder is read back from there, and replaced in place
@@ -646,7 +646,7 @@ mod tests {
     #[test]
     fn the_old_single_validator_is_migrated() {
         let dir = tempfile::tempdir().unwrap();
-        let p = dir.path().join("a.bin.mdm.json");
+        let p = dir.path().join("a.bin.cdm.json");
         let old = r#"{"version":1,"url":"http://x/a","final_url":"http://cdn/a","dest":"a.bin",
             "size":5,"validator":"\"e\"","segments":[]}"#;
         std::fs::write(&p, old).unwrap();
@@ -669,7 +669,7 @@ mod tests {
     #[test]
     fn a_segment_that_goes_backwards_holds_no_bytes() {
         let dir = tempfile::tempdir().unwrap();
-        let p = dir.path().join("a.bin.mdm.json");
+        let p = dir.path().join("a.bin.cdm.json");
         std::fs::write(
             &p,
             br#"{"version":1,"url":"http://x/a","final_url":"http://x/a","dest":"a.bin",

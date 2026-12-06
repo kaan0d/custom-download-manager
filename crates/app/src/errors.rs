@@ -2,7 +2,7 @@
 //! catalog; D-019). The engine's own English (`Display`) stays for the command line and the
 //! event log. Every engine error is named here.
 
-use mdm_engine::{CertProblem, CertRefusal, Error, NetKind, Refusal};
+use cdm_engine::{CertProblem, CertRefusal, Error, NetKind, Refusal};
 
 /// The sentence the list, the progress window and Properties show for `e`.
 pub fn describe(e: &Error) -> String {
@@ -67,9 +67,9 @@ pub fn describe(e: &Error) -> String {
 /// bytes on Linux and macOS). The files saved beside it while it downloads count: a part file, a
 /// video's streams and yt-dlp's own.
 fn path_too_long(path: &std::path::Path) -> String {
-    let limits = mdm_engine::naming::Limits::here();
+    let limits = cdm_engine::naming::Limits::here();
     let path = &path.display().to_string();
-    if true && !mdm_engine::naming::long_paths() {
+    if true && !cdm_engine::naming::long_paths() {
         return format!(
             "the path is too long for Windows: at most {limit} characters with the files saved while it downloads. Choose a shorter file name or folder ({path})",
             limit = limits.path
@@ -142,8 +142,8 @@ fn refusal(r: &Refusal) -> String {
 
 /// Why a torrent couldn't be listed or added, in the interface language. librqbit's own errors
 /// (`Engine`) come in its English.
-pub fn torrent(e: &mdm_torrent::TorrentError) -> String {
-    use mdm_torrent::TorrentError as E;
+pub fn torrent(e: &cdm_torrent::TorrentError) -> String {
+    use cdm_torrent::TorrentError as E;
     match e {
         E::NotATorrent => "this is not a magnet link or a .torrent file".to_owned(),
         E::BadPieces => {
@@ -160,8 +160,8 @@ pub fn torrent(e: &mdm_torrent::TorrentError) -> String {
 }
 
 /// Why the chosen network adapter (#35) didn't let a connection open, in the interface language.
-pub fn adapter(e: &mdm_engine::NetError) -> String {
-    use mdm_engine::NetError as N;
+pub fn adapter(e: &cdm_engine::NetError) -> String {
+    use cdm_engine::NetError as N;
     match e {
         N::Down { label } => format!(
             "the network adapter {adapter} is not connected",
@@ -183,10 +183,10 @@ pub fn adapter(e: &mdm_engine::NetError) -> String {
     }
 }
 
-/// Why yt-dlp or ffmpeg couldn't be installed, in the interface language (mdm-tools words its
+/// Why yt-dlp or ffmpeg couldn't be installed, in the interface language (cdm-tools words its
 /// errors in English, for the command line). File and build names stay as they are.
-pub fn tools(e: &mdm_tools::Error) -> String {
-    use mdm_tools::Error as E;
+pub fn tools(e: &cdm_tools::Error) -> String {
+    use cdm_tools::Error as E;
     // ffmpeg's list says it is the list that couldn't be fetched, then the server and why.
     if !matches!(e, E::FfmpegList(_) | E::MesaList(_))
         && let Some((host, fault)) = e.network()
@@ -216,10 +216,10 @@ pub fn tools(e: &mdm_tools::Error) -> String {
     }
 }
 
-/// Why MDM's list of the software renderers it checked (Mesa's llvmpipe, #476) let none in, in
+/// Why CDM's list of the software renderers it checked (Mesa's llvmpipe, #476) let none in, in
 /// the interface language.
-fn mesa_list(why: &mdm_tools::ffmpeg::ListError) -> String {
-    use mdm_tools::ffmpeg::ListError as L;
+fn mesa_list(why: &cdm_tools::ffmpeg::ListError) -> String {
+    use cdm_tools::ffmpeg::ListError as L;
     match why {
         L::Unavailable(e) => format!("CDM's list of checked software renderers could not be downloaded: {error}", error = tools(e)),
         L::Unsigned => "CDM's list of checked software renderers isn't signed by CDM's key, so nothing was installed"
@@ -234,9 +234,9 @@ fn mesa_list(why: &mdm_tools::ffmpeg::ListError) -> String {
     }
 }
 
-/// Why MDM's list of the ffmpeg builds it checked let none in, in the interface language.
-fn ffmpeg_list(why: &mdm_tools::ffmpeg::ListError) -> String {
-    use mdm_tools::ffmpeg::ListError as L;
+/// Why CDM's list of the ffmpeg builds it checked let none in, in the interface language.
+fn ffmpeg_list(why: &cdm_tools::ffmpeg::ListError) -> String {
+    use cdm_tools::ffmpeg::ListError as L;
     match why {
         L::Unavailable(e) => format!("CDM's list of checked ffmpeg builds could not be downloaded: {error}", error = tools(e)),
         L::Unsigned => "CDM's list of checked ffmpeg builds isn't signed by CDM's key, so ffmpeg wasn't installed"
@@ -253,8 +253,8 @@ fn ffmpeg_list(why: &mdm_tools::ffmpeg::ListError) -> String {
 /// Why a helper's server (`host`) couldn't be reached, by the kind of failure (#816): a failed
 /// connection through the proxy set in Options is that proxy's. `cause`: the system's words,
 /// kept for a failure of no known kind.
-fn reach(host: &str, fault: mdm_engine::fault::Fault, cause: Option<&str>) -> String {
-    use mdm_engine::fault::Fault as F;
+fn reach(host: &str, fault: cdm_engine::fault::Fault, cause: Option<&str>) -> String {
+    use cdm_engine::fault::Fault as F;
     if connecting(fault)
         && let Some(proxy) = own_proxy()
     {
@@ -291,8 +291,8 @@ fn reach(host: &str, fault: mdm_engine::fault::Fault, cause: Option<&str>) -> St
 }
 
 /// Whether `fault` is a connection that didn't open (through a proxy, the proxy's).
-fn connecting(fault: mdm_engine::fault::Fault) -> bool {
-    use mdm_engine::fault::Fault as F;
+fn connecting(fault: cdm_engine::fault::Fault) -> bool {
+    use cdm_engine::fault::Fault as F;
     matches!(
         fault,
         F::NoSuchHost | F::Refused | F::Reset | F::Unreachable | F::TimedOut
@@ -303,7 +303,7 @@ fn connecting(fault: mdm_engine::fault::Fault) -> bool {
 /// connections, which the helpers' all are.
 fn own_proxy() -> Option<String> {
     match crate::settings::own_net().proxy {
-        mdm_engine::Proxy::Manual {
+        cdm_engine::Proxy::Manual {
             url, https: true, ..
         } => {
             let u = url::Url::parse(&url).ok()?;
@@ -318,8 +318,8 @@ fn own_proxy() -> Option<String> {
 }
 
 /// The system's words for a network failure of `e` (its deepest cause), without an address.
-fn cause_of(e: &mdm_tools::Error) -> Option<String> {
-    let mdm_tools::Error::Http(e) = e else {
+fn cause_of(e: &cdm_tools::Error) -> Option<String> {
+    let cdm_tools::Error::Http(e) = e else {
         return None;
     };
     let mut cause = None;
@@ -335,15 +335,15 @@ fn cause_of(e: &mdm_tools::Error) -> Option<String> {
 
 /// What to do when helper `name` (yt-dlp, ffmpeg) couldn't be downloaded (#816), for
 /// why; None when its message says it all (a disk's error, a release not as expected).
-pub fn tools_advice(e: &mdm_tools::Error, name: &str) -> Option<String> {
-    use mdm_engine::fault::Fault as F;
-    use mdm_tools::ffmpeg::ListError;
+pub fn tools_advice(e: &cdm_tools::Error, name: &str) -> Option<String> {
+    use cdm_engine::fault::Fault as F;
+    use cdm_tools::ffmpeg::ListError;
     let fault = match e {
-        mdm_tools::Error::BadChecksum => F::CutShort,
+        cdm_tools::Error::BadChecksum => F::CutShort,
         // ffmpeg's list: what the failure to fetch it calls for, else another try later.
-        mdm_tools::Error::FfmpegList(ListError::Unavailable(e))
-        | mdm_tools::Error::MesaList(ListError::Unavailable(e)) => return tools_advice(e, name),
-        mdm_tools::Error::FfmpegList(_) | mdm_tools::Error::MesaList(_) => F::CutShort,
+        cdm_tools::Error::FfmpegList(ListError::Unavailable(e))
+        | cdm_tools::Error::MesaList(ListError::Unavailable(e)) => return tools_advice(e, name),
+        cdm_tools::Error::FfmpegList(_) | cdm_tools::Error::MesaList(_) => F::CutShort,
         _ => e.network()?.1,
     };
     let text = match fault {
@@ -371,7 +371,7 @@ pub fn tools_advice(e: &mdm_tools::Error, name: &str) -> Option<String> {
 
 /// [`tools`], then [`tools_advice`] when there is some: one text for a window that has room for
 /// it (or shows it whole on hover).
-pub fn tools_and_advice(e: &mdm_tools::Error, name: &str) -> String {
+pub fn tools_and_advice(e: &cdm_tools::Error, name: &str) -> String {
     let problem = tools(e);
     match tools_advice(e, name) {
         Some(advice) => format!("{problem}. {advice}"),
@@ -453,7 +453,7 @@ mod tests {
     /// #762: a refused certificate says it is the certificate, and what is wrong with it.
     #[test]
     fn a_refused_certificate_is_named() {
-        use mdm_engine::CertProblem as P;
+        use cdm_engine::CertProblem as P;
         let all = [
             P::Expired,
             P::NotYetValid,
@@ -479,7 +479,7 @@ mod tests {
 
         let expired = describe(&Error::Certificate(CertRefusal {
             problem: P::Expired,
-            info: Some(Box::new(mdm_engine::CertInfo {
+            info: Some(Box::new(cdm_engine::CertInfo {
                 host: "nas.local".into(),
                 port: 8443,
                 sha256: "ab".repeat(32),
@@ -497,7 +497,7 @@ mod tests {
 
         let self_signed = describe(&Error::Certificate(CertRefusal {
             problem: P::Untrusted,
-            info: Some(Box::new(mdm_engine::CertInfo {
+            info: Some(Box::new(cdm_engine::CertInfo {
                 host: "nas.local".into(),
                 port: 8443,
                 sha256: "cd".repeat(32),
@@ -517,7 +517,7 @@ mod tests {
     /// #816: a helper that couldn't be downloaded names the server and why, and says what to do.
     #[test]
     fn a_helper_failure_names_its_server() {
-        let e = mdm_tools::Error::Download {
+        let e = cdm_tools::Error::Download {
             host: "api.github.com".into(),
             error: Error::Status(reqwest::StatusCode::FORBIDDEN),
         };
@@ -531,12 +531,12 @@ mod tests {
             advice.contains("yt-dlp") && advice.contains("Use another program"),
             "{advice}"
         );
-        let cut = mdm_tools::Error::Download {
+        let cut = cdm_tools::Error::Download {
             host: "github.com".into(),
             error: Error::ShortBody,
         };
         assert!(tools(&cut).contains("cut short"));
-        let disk = mdm_tools::Error::Io(std::io::Error::other("full"));
+        let disk = cdm_tools::Error::Io(std::io::Error::other("full"));
         assert!(tools_advice(&disk, "yt-dlp").is_none());
     }
 
@@ -544,9 +544,9 @@ mod tests {
     /// what to do; one that couldn't be fetched names the server and why, as any helper's does.
     #[test]
     fn ffmpeg_refused_by_its_list_says_why() {
-        use mdm_tools::ffmpeg::ListError as L;
-        let list = |why| mdm_tools::Error::FfmpegList(why);
-        let gone = list(L::Unavailable(Box::new(mdm_tools::Error::Download {
+        use cdm_tools::ffmpeg::ListError as L;
+        let list = |why| cdm_tools::Error::FfmpegList(why);
+        let gone = list(L::Unavailable(Box::new(cdm_tools::Error::Download {
             host: "github.com".into(),
             error: Error::Status(reqwest::StatusCode::NOT_FOUND),
         })));

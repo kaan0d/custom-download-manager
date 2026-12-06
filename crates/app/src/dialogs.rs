@@ -28,8 +28,8 @@ pub(crate) fn foot_of(o: Pos2, w: f32, height: f32) -> egui::Rect {
         vec2(w - 2.0 * DIALOG_PAD, DIALOG_FOOT),
     )
 }
-const MAIN_RECT: &str = "mdm-main-rect";
-const MAIN_RECT_PX: &str = "mdm-main-rect-px";
+const MAIN_RECT: &str = "cdm-main-rect";
+const MAIN_RECT_PX: &str = "cdm-main-rect-px";
 
 /// The main window's outer rect as last published, in screen pixels.
 fn main_rect_px(ctx: &egui::Context) -> Option<egui::Rect> {
@@ -360,7 +360,7 @@ const QUEUE_GATES: [&str; 1] = ["duplicate"];
 
 /// A window that must be on the screen and isn't (hidden, not minimized): shown again after a
 /// moment, however it got that way, directly: winit believes it is still visible and ignores
-/// `Visible(true)`. The other platforms have nothing to ask: MDM's windows have no owner there,
+/// `Visible(true)`. The other platforms have nothing to ask: CDM's windows have no owner there,
 /// and the window manager doesn't say whether it shows a window.
 fn keep_on_screen(ctx: &egui::Context, key: egui::Id, title: &str) {
     const AFTER_SECONDS: f64 = 1.5;
@@ -834,22 +834,22 @@ pub fn site_label(host: &str, port: u16) -> String {
 /// for the Security Alert dialog, highlighting the problem field in red.
 /// Untrusted server inputs (issuer, CN, SAN) are sanitized against control and
 /// bidirectional formatting characters and capped in length before display.
-pub(crate) fn cert_detail_lines(info: &mdm_engine::CertInfo) -> Vec<(String, egui::Color32)> {
+pub(crate) fn cert_detail_lines(info: &cdm_engine::CertInfo) -> Vec<(String, egui::Color32)> {
     use crate::ink;
     let mut lines = Vec::new();
-    let issuer_color = if info.problem == mdm_engine::CertProblem::Untrusted {
+    let issuer_color = if info.problem == cdm_engine::CertProblem::Untrusted {
         ink::err()
     } else {
         ink::ink()
     };
-    let name_color = if info.problem == mdm_engine::CertProblem::WrongName {
+    let name_color = if info.problem == cdm_engine::CertProblem::WrongName {
         ink::err()
     } else {
         ink::ink()
     };
     let validity_color = if matches!(
         info.problem,
-        mdm_engine::CertProblem::Expired | mdm_engine::CertProblem::NotYetValid
+        cdm_engine::CertProblem::Expired | cdm_engine::CertProblem::NotYetValid
     ) {
         ink::err()
     } else {
@@ -857,14 +857,14 @@ pub(crate) fn cert_detail_lines(info: &mdm_engine::CertInfo) -> Vec<(String, egu
     };
 
     if let Some(issuer) = info.issuer.as_deref() {
-        let cleaned = mdm_engine::naming::clean_display_text(issuer.trim(), 100);
+        let cleaned = cdm_engine::naming::clean_display_text(issuer.trim(), 100);
         if !cleaned.is_empty() {
             let issuer_line = format!("Issuer: {issuer}", issuer = cleaned);
             lines.push((issuer_line, issuer_color));
         }
     }
     if let Some(cn) = info.subject_cn.as_deref() {
-        let cleaned = mdm_engine::naming::clean_display_text(cn.trim(), 100);
+        let cleaned = cdm_engine::naming::clean_display_text(cn.trim(), 100);
         if !cleaned.is_empty() {
             let cn_line = format!("CN: {cn}", cn = cleaned);
             lines.push((cn_line, name_color));
@@ -873,7 +873,7 @@ pub(crate) fn cert_detail_lines(info: &mdm_engine::CertInfo) -> Vec<(String, egu
     let clean_sans: Vec<String> = info
         .san
         .iter()
-        .map(|s| mdm_engine::naming::clean_display_text(s.trim(), 100))
+        .map(|s| cdm_engine::naming::clean_display_text(s.trim(), 100))
         .filter(|s| !s.is_empty())
         .collect();
     if !clean_sans.is_empty() {
@@ -904,7 +904,7 @@ pub(crate) fn cert_detail_lines(info: &mdm_engine::CertInfo) -> Vec<(String, egu
 /// **Continue once**, **Always for this site**, or **Cancel**.
 pub fn cert_warning(
     ctx: &egui::Context,
-    info: &mdm_engine::CertInfo,
+    info: &cdm_engine::CertInfo,
     reason: &str,
     nth: Option<Nth>,
 ) -> Outcome<CertChoice> {
@@ -1463,12 +1463,12 @@ pub fn raise(ctx: &egui::Context, viewport: ViewportId) {
     }
 }
 
-/// Bring `viewport`'s window to the front with the keyboard: every window of MDM comes forward
+/// Bring `viewport`'s window to the front with the keyboard: every window of CDM comes forward
 /// through here (a test holds the line), never by egui's `Focus` command. On Windows winit
 /// carries that command out with a made-up Left Alt press and release (`SendInput`, to get past
 /// Windows' foreground lock), and every program listening for Alt across the system heard it:
-/// a push-to-talk key went off when the browser asked MDM for a window (#1645). There the
-/// window comes forward MDM's own way once it shows ([`focus_pending`], each frame), with the
+/// a push-to-talk key went off when the browser asked CDM for a window (#1645). There the
+/// window comes forward CDM's own way once it shows ([`focus_pending`], each frame), with the
 /// right to the foreground the browser's native host or a second launch passed on, else joined
 /// to the input of the window in front; a refusal even then flashes its taskbar button, as
 /// Windows means a program in the background to ask. Linux and macOS: winit's focus, which sends
@@ -1581,7 +1581,7 @@ fn tell_turn_off_failed(why: String) {
 pub enum DraggedOut {
     /// Moved there (the shell said where).
     Moved(PathBuf),
-    /// Gone from its place, to somewhere MDM couldn't learn (a program that took it, the
+    /// Gone from its place, to somewhere CDM couldn't learn (a program that took it, the
     /// Recycle Bin).
     MovedAway,
 }
@@ -1739,7 +1739,7 @@ pub fn open_file(path: &Path) {
 }
 
 /// [`open_file`] for a download: `moved_away`, its file was dragged out of Download complete to
-/// a place MDM couldn't learn (#869), which is said when it isn't there.
+/// a place CDM couldn't learn (#869), which is said when it isn't there.
 pub fn open_download(path: &Path, moved_away: bool) {
     let path = path.to_owned();
     crate::launch::spawn("open file", move || {
@@ -1775,8 +1775,8 @@ pub fn open_download_now(path: &Path, moved_away: bool) -> bool {
     })
 }
 
-/// Why a download's file isn't where MDM saved it, when it was dragged out of Download complete
-/// (#869) or the list (#1210) to a place MDM couldn't learn.
+/// Why a download's file isn't where CDM saved it, when it was dragged out of Download complete
+/// (#869) or the list (#1210) to a place CDM couldn't learn.
 fn moved_away_text(path: &Path) -> String {
     let name = &path.file_name().unwrap_or_default().to_string_lossy();
     format!(
@@ -1786,7 +1786,7 @@ fn moved_away_text(path: &Path) -> String {
 }
 
 /// Hand the downloaded file `path` to `hand` (which opens it, or shows a chooser for it), or say
-/// why not: moved or deleted since (`moved_away`: dragged out to a place MDM couldn't learn,
+/// why not: moved or deleted since (`moved_away`: dragged out to a place CDM couldn't learn,
 /// #869), or `hand`'s error. True when it was handed over. Waits for `hand`, so it runs on a
 /// thread other than the window's.
 /// The file no app could open, last (the phone's "Open" message offers Share and Open folder).
@@ -1829,7 +1829,7 @@ pub fn show_in_folder(path: &Path) {
 }
 
 /// [`show_in_folder`] for a download: `moved_away`, its file was dragged out of Download
-/// complete to a place MDM couldn't learn (#869): when it isn't there, that is said instead of
+/// complete to a place CDM couldn't learn (#869): when it isn't there, that is said instead of
 /// opening the folder it left.
 pub fn show_download_in_folder(path: &Path, moved_away: bool) {
     let path = path.to_owned();
@@ -1893,12 +1893,12 @@ pub fn open_download_with(path: &Path, moved_away: bool) {
 }
 
 /// The hidden folder of Preview's links, beside the downloads.
-const PREVIEW_DIR: &str = ".mdm-preview";
+const PREVIEW_DIR: &str = ".cdm-preview";
 
 /// Remove `file`, a preview's leftover (its link, or a part file a player kept from being
 /// renamed), and the preview folder once it is empty (only an empty one goes). True while it
 /// is still there: a program holds it open (Windows), and it is tried again later. Only a name
-/// Preview makes is ever removed (a file in a `.mdm-preview` folder, or a `.mdm.part`), whatever
+/// Preview makes is ever removed (a file in a `.cdm-preview` folder, or a `.cdm.part`), whatever
 /// the list says.
 pub fn clear_preview_leftover(file: &Path) -> bool {
     let preview_dir = file
@@ -1907,7 +1907,7 @@ pub fn clear_preview_leftover(file: &Path) -> bool {
     let part = file
         .file_name()
         .and_then(|n| n.to_str())
-        .is_some_and(|n| n.ends_with(".mdm.part"));
+        .is_some_and(|n| n.ends_with(".cdm.part"));
     if preview_dir.is_none() && !part {
         return false;
     }
@@ -2437,13 +2437,13 @@ fn ensure_folder_with<T>(
     .map(|(v, _)| v)
 }
 
-/// A missing download folder made at once, without the Create folder question, when it is MDM's
-/// own: on Android, a folder in MDM's own `Download/MisterDownloadManager` (its category folders,
+/// A missing download folder made at once, without the Create folder question, when it is CDM's
+/// own: on Android, a folder in CDM's own `Download/CustomDownloadManager` (its category folders,
 /// made the first time one is used). Any other (a path typed in the desktop's layout on a tablet,
 /// a picked folder gone since) is asked about. None: not tried; Some(Err): tried, and why it
 /// failed (the question shows it).
 fn made_without_asking(folder: &Path) -> Option<Result<(), String>> {
-    if !mdm_own_folder(folder) {
+    if !cdm_own_folder(folder) {
         return None;
     }
     Some(match std::fs::create_dir_all(folder) {
@@ -2459,7 +2459,7 @@ fn made_without_asking(folder: &Path) -> Option<Result<(), String>> {
 }
 
 /// The desktop's: every missing folder is asked about.
-fn mdm_own_folder(_: &Path) -> bool {
+fn cdm_own_folder(_: &Path) -> bool {
     false
 }
 
@@ -2502,12 +2502,12 @@ mod tests {
         let leaf_key = rcgen::KeyPair::generate().unwrap();
         let leaf = leaf_params.signed_by(&leaf_key, &issuer).unwrap();
 
-        let details = mdm_engine::tls::inspect_cert(leaf.der().as_ref());
-        let info = mdm_engine::CertInfo {
+        let details = cdm_engine::tls::inspect_cert(leaf.der().as_ref());
+        let info = cdm_engine::CertInfo {
             host: "bad.example.com".into(),
             port: 443,
             sha256: "00".repeat(32),
-            problem: mdm_engine::CertProblem::WrongName,
+            problem: cdm_engine::CertProblem::WrongName,
             expired_since: None,
             self_signed: details.self_signed,
             issuer: details.issuer,
@@ -2542,7 +2542,7 @@ mod tests {
 
         // Also test Untrusted problem highlights Issuer
         let mut untrusted_info = info.clone();
-        untrusted_info.problem = mdm_engine::CertProblem::Untrusted;
+        untrusted_info.problem = cdm_engine::CertProblem::Untrusted;
         let untrusted_lines = cert_detail_lines(&untrusted_info);
         assert!(
             untrusted_lines
@@ -2552,7 +2552,7 @@ mod tests {
 
         // Also test Expired problem highlights Validity
         let mut expired_info = info;
-        expired_info.problem = mdm_engine::CertProblem::Expired;
+        expired_info.problem = cdm_engine::CertProblem::Expired;
         let expired_lines = cert_detail_lines(&expired_info);
         assert!(
             expired_lines
@@ -2808,7 +2808,7 @@ mod tests {
         let ctx = egui::Context::default();
         let (release, stuck) = std::sync::mpsc::channel::<()>();
         let mut gate = FolderGate::<u32>::default();
-        let folder = std::env::temp_dir().join("mdm-743-gate");
+        let folder = std::env::temp_dir().join("cdm-743-gate");
         let started = std::time::Instant::now();
         let is_dir = move |_: &Path| {
             let _ = stuck.recv();

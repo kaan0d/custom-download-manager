@@ -1,6 +1,6 @@
-# MDM's own ffmpeg for Windows (#2316): built from ffmpeg's source with only what MDM uses
+# CDM's own ffmpeg for Windows (#2316): built from ffmpeg's source with only what CDM uses
 # (tools/ffmpeg/build.sh, tools/ffmpeg/components.txt) for x64, ARM64 and 32-bit, then tested on
-# each processor's own Windows (tools/ffmpeg/test.py: every command line MDM and yt-dlp run with
+# each processor's own Windows (tools/ffmpeg/test.py: every command line CDM and yt-dlp run with
 # it, against local media served on 127.0.0.1). The zips are this run's artifacts.
 #
 # release.yml calls it and publishes the zips with the release, named in the signed
@@ -46,7 +46,7 @@ jobs:
         id: cache
         with:
           path: out
-          key: mdm-ffmpeg-${{ matrix.target }}-${{ hashFiles('tools/ffmpeg/build.sh', 'tools/ffmpeg/components.txt') }}
+          key: cdm-ffmpeg-${{ matrix.target }}-${{ hashFiles('tools/ffmpeg/build.sh', 'tools/ffmpeg/components.txt') }}
 
       - name: Tools
         if: steps.cache.outputs.cache-hit != 'true'

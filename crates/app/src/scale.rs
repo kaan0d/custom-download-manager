@@ -4,18 +4,18 @@
 
 use egui::{Pos2, Rect, Ui, Vec2, pos2, vec2};
 
-/// MDM_ZOOM=2: a test run drawn at that zoom (sharp 2× screenshots).
+/// CDM_ZOOM=2: a test run drawn at that zoom (sharp 2× screenshots).
 pub fn test_zoom() -> Option<f32> {
     static Z: std::sync::OnceLock<Option<f32>> = std::sync::OnceLock::new();
     *Z.get_or_init(|| {
-        std::env::var("MDM_ZOOM")
+        std::env::var("CDM_ZOOM")
             .ok()
             .and_then(|z| z.parse::<f32>().ok())
             .filter(|z| (0.5..=4.0).contains(z))
     })
 }
 
-/// The zoom a start draws at: MDM_ZOOM's, else none.
+/// The zoom a start draws at: CDM_ZOOM's, else none.
 pub fn startup() -> f32 {
     test_zoom().unwrap_or(1.0)
 }
@@ -31,12 +31,12 @@ pub fn start(ctx: &egui::Context, zoom: f32) {
 /// title bar and borders (Windows draws them at the display's scale, never the interface's).
 const FRAME: Vec2 = vec2(16.0, 40.0);
 
-/// MDM_TEST_SCREEN=1366x768, for off-screen test runs: windows are sized for a screen that size
+/// CDM_TEST_SCREEN=1366x768, for off-screen test runs: windows are sized for a screen that size
 /// (at 100 %, with a 40 px taskbar) instead of this computer's, to check them on a small one.
 fn test_screen() -> Option<Vec2> {
     static S: std::sync::OnceLock<Option<Vec2>> = std::sync::OnceLock::new();
     *S.get_or_init(|| {
-        let v = std::env::var("MDM_TEST_SCREEN").ok()?;
+        let v = std::env::var("CDM_TEST_SCREEN").ok()?;
         let (w, h) = v.split_once('x')?;
         Some(vec2(w.trim().parse().ok()?, h.trim().parse().ok()?))
     })
@@ -194,7 +194,7 @@ pub fn frame(ctx: &egui::Context) -> Vec2 {
 
 /// A layout of `content` points drawn in the space `ui` has, scrolled when that is smaller (a
 /// fixed-size window larger than the screen, at a large interface size): scroll bars at the
-/// trailing and bottom edges (MDM's own, `scrollbar::bar`), the wheel where nothing inside takes
+/// trailing and bottom edges (CDM's own, `scrollbar::bar`), the wheel where nothing inside takes
 /// it, and the control the keyboard focuses brought into view. `body` gets the layout's origin
 /// (moved by the scrolling), as a window's client origin. Fits: `body` as is, nothing added.
 pub fn pane<R>(

@@ -1,7 +1,7 @@
-//! Node.js, the JavaScript runtime MDM installs for yt-dlp when the computer has none (#1570):
+//! Node.js, the JavaScript runtime CDM installs for yt-dlp when the computer has none (#1570):
 //! YouTube makes yt-dlp solve a JavaScript challenge, and without a runtime a look-up is slow,
 //! lists few qualities, or fails ("Requested format is not available"). Which runtime is used,
-//! the computer's own first, is `jsruntime`'s choice; this is MDM's own copy.
+//! the computer's own first, is `jsruntime`'s choice; this is CDM's own copy.
 //!
 //! - **Which release:** the newest long-term support (LTS) release in nodejs.org's own list
 //!   (`dist/index.json`) that has a build for this system and processor: 64-bit Windows (x64,
@@ -27,7 +27,7 @@ const DIST: &str = "https://nodejs.org/dist/";
 /// The keys Node.js's active releasers sign `SHASUMS256.txt` with, from
 /// github.com/nodejs/release-keys (README's "Active releasers keys", at its commit 481637f8 of
 /// 2026-09-01), each named by its fingerprint. A release signed by a key not here is refused
-/// until MDM pins it: a new releaser's key comes with an MDM release.
+/// until CDM pins it: a new releaser's key comes with an CDM release.
 const KEYS: [&str; 8] = [
     // Antoine du Hamel (Ed25519)
     include_str!("../keys/node/5BE8A3F6C8A5C01D106C0AD820B1A390B168D356.asc"),
@@ -67,20 +67,20 @@ pub struct Build {
     oldest: &'static str,
 }
 
-/// The oldest Node.js release MDM installs, whatever nodejs.org's list says (the list itself isn't
-/// signed; each release's checksums are, older ones too): the newest LTS line when this MDM was
+/// The oldest Node.js release CDM installs, whatever nodejs.org's list says (the list itself isn't
+/// signed; each release's checksums are, older ones too): the newest LTS line when this CDM was
 /// made (26, "Lithium"). 32-bit Windows: 22, the newest line still built for it (supported until
 /// April 2027).
 const OLDEST: &str = "26.0.0";
 const OLDEST_WIN_X86: &str = "22.0.0";
 
-/// Node.js's build for this system and processor; None where nodejs.org has none MDM takes
+/// Node.js's build for this system and processor; None where nodejs.org has none CDM takes
 /// (other processors; Linux with musl isn't told apart yet, and gets the glibc build).
 pub fn build() -> Option<Build> {
     build_for(std::env::consts::OS, std::env::consts::ARCH)
 }
 
-/// Whether MDM downloads a Node.js of its own on this system ([`build`]).
+/// Whether CDM downloads a Node.js of its own on this system ([`build`]).
 pub fn available() -> bool {
     build().is_some()
 }
@@ -141,7 +141,7 @@ struct Listed {
 /// The newest LTS release in `index` (nodejs.org's `index.json`, newest first) with a `build`:
 /// its version, without the `v` (`26.13.1`). A version that isn't plain numbers is passed over,
 /// and so is one older than the build's oldest ([`OLDEST`]): the list isn't signed, so it can't
-/// steer MDM to an old (signed) release.
+/// steer CDM to an old (signed) release.
 fn newest_lts(index: &[u8], build: &Build) -> Result<String, Error> {
     let list: Vec<Listed> =
         serde_json::from_slice(index).map_err(|e| Error::BadRelease(format!("index.json: {e}")))?;
@@ -179,17 +179,17 @@ fn program() -> String {
     format!("node{}", std::env::consts::EXE_SUFFIX)
 }
 
-/// MDM's own Node.js in the tools folder `dir` (`dir/node/current.json`), if any and still there.
+/// CDM's own Node.js in the tools folder `dir` (`dir/node/current.json`), if any and still there.
 pub fn installed(dir: &Path) -> Option<Installed> {
     crate::autoupdate::current_in(&dir.join("node")).filter(|i| i.exe.starts_with(dir.join("node")))
 }
 
 /// Install Node.js's newest LTS release into `dir` unless the installed one is as new, the archive
-/// downloaded with MDM's engine (`net`), counted into `progress`. Returns what is installed
+/// downloaded with CDM's engine (`net`), counted into `progress`. Returns what is installed
 /// afterwards.
 pub async fn install_latest(
     dir: &Path,
-    net: &mdm_engine::Options,
+    net: &cdm_engine::Options,
     progress: Option<&crate::update::Progress>,
 ) -> Result<Installed, Error> {
     install_with(dir, net, progress, None).await?;
@@ -215,7 +215,7 @@ const NODEJS_ORG: Source<'static> = Source {
 /// once the runs using Node.js end.
 pub(crate) async fn install_with(
     dir: &Path,
-    net: &mdm_engine::Options,
+    net: &cdm_engine::Options,
     progress: Option<&crate::update::Progress>,
     floor: Option<&str>,
 ) -> Result<crate::autoupdate::Got, Error> {
@@ -225,7 +225,7 @@ pub(crate) async fn install_with(
 /// [`install_with`] from `source`.
 pub(crate) async fn install_from(
     dir: &Path,
-    net: &mdm_engine::Options,
+    net: &cdm_engine::Options,
     progress: Option<&crate::update::Progress>,
     floor: Option<&str>,
     source: &Source<'_>,
@@ -610,13 +610,13 @@ mod tests {
             ),
         )
         .unwrap();
-        let lab = mdm_labserver::LabServer::start(mdm_labserver::Config {
+        let lab = cdm_labserver::LabServer::start(cdm_labserver::Config {
             files: Some(files.path().to_owned()),
             ..Default::default()
         })
         .await
         .unwrap();
-        let net = crate::net(mdm_engine::Proxy::None);
+        let net = crate::net(cdm_engine::Proxy::None);
         let (index, dist) = (lab.url("/files/index.json"), lab.url("/files/"));
         let source = |signed: fn(&[u8], &[u8]) -> bool| Source {
             index: &index,
@@ -680,7 +680,7 @@ mod tests {
         let bad = install_from(dir.path(), &net, None, None, &source(good)).await;
         assert!(matches!(bad, Err(Error::BadChecksum)), "{bad:?}");
         assert_eq!(installed(dir.path()), Some(got.clone()));
-        // An older LTS listed, below the oldest MDM takes on every build (20 is older than 32-bit
+        // An older LTS listed, below the oldest CDM takes on every build (20 is older than 32-bit
         // Windows' own oldest, 22, which 24 isn't): nothing is offered at all, never a downgrade.
         std::fs::write(
             files.path().join("index.json"),

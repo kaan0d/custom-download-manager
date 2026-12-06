@@ -6,11 +6,11 @@
 //! and Linux it is OpenSSL's `set_default_verify_paths()` alone: the folder yt-dlp's own OpenSSL
 //! was built with (on macOS the python.org framework's, which most Macs don't have; the Keychain
 //! is never read), or the file `SSL_CERT_FILE` names. A CA the system trusts (a company's, an
-//! antivirus's or an HTTPS-reading proxy's, as MDM's own connections and the browsers trust it)
-//! was refused there. So MDM writes the roots the system trusts (`rustls-native-certs`: on macOS
+//! antivirus's or an HTTPS-reading proxy's, as CDM's own connections and the browsers trust it)
+//! was refused there. So CDM writes the roots the system trusts (`rustls-native-certs`: on macOS
 //! the Keychain's trust settings, the user's and the admin's included; on Linux the
 //! distribution's bundle) to `<data dir>/system-certificates.pem` and points `SSL_CERT_FILE` at
-//! it. The file is written again on its first use in each run of MDM and once it is an hour old,
+//! it. The file is written again on its first use in each run of CDM and once it is an hour old,
 //! so a CA trusted or removed since is followed.
 
 use std::path::{Path, PathBuf};
@@ -18,7 +18,7 @@ use std::process::Command;
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime};
 
-/// The file's name in MDM's data folder.
+/// The file's name in CDM's data folder.
 pub const FILE: &str = "system-certificates.pem";
 
 /// How long a written file is used before it is read from the system again.
@@ -71,7 +71,7 @@ pub fn write_system_roots(path: &Path) -> Result<usize, String> {
     Ok(found.certs.len())
 }
 
-/// When this run of MDM last wrote the file.
+/// When this run of CDM last wrote the file.
 static WRITTEN: Mutex<Option<SystemTime>> = Mutex::new(None);
 
 /// The file of the system's roots in `dir`, written or refreshed when [`stale`]; None when it
@@ -102,7 +102,7 @@ pub fn system_roots_in(dir: &Path) -> Option<PathBuf> {
 /// it can't read them itself ([`NEEDED`]). `SSL_CERT_FILE` is what `set_default_verify_paths()`
 /// reads first; ffmpeg, run by yt-dlp, inherits it.
 pub fn give_system_roots(cmd: &mut Command) {
-    if let Some(dir) = mdm_ipc::data_dir() {
+    if let Some(dir) = cdm_ipc::data_dir() {
         give_system_roots_in(cmd, &dir);
     }
 }

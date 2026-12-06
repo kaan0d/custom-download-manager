@@ -1,6 +1,6 @@
 [package]
-name = "mdm-ipc"
-description = "Command channel between MDM and the browser host"
+name = "cdm-ipc"
+description = "Command channel between CDM and the browser host"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

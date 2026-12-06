@@ -1,4 +1,4 @@
-//! The browser popup's list of downloads (#1496): what MDM answers its native host. Each
+//! The browser popup's list of downloads (#1496): what CDM answers its native host. Each
 //! download as the automation API lists it ([`info`], shared with `query: list`), whether a
 //! finished one's file is still where it was saved ([`OnDisk`]), and the key of its file type's
 //! icon ([`icon_key`]), sent once per type and size. The app's side (the answer, the buttons) is
@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use mdm_ipc::api::DownloadInfo;
+use cdm_ipc::api::DownloadInfo;
 
 use crate::fileicons::{Kind, What};
 use crate::model::{Item, Status};
@@ -70,7 +70,7 @@ pub fn icon_what(key: &str) -> What {
 
 /// Before opening something at the browser popup's request (a file, its folder, the share
 /// sheet, a progress window): pass on the right to come to the front that the browser's native
-/// host gave MDM, so it doesn't open behind the browser (Windows; Linux and macOS have no such
+/// host gave CDM, so it doesn't open behind the browser (Windows; Linux and macOS have no such
 /// lock to lift).
 pub fn pass_foreground() {
     crate::win32::pass_foreground();

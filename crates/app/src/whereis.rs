@@ -1,6 +1,6 @@
 //! Where a download's server is (#140): one line in the progress window. The country's name
-//! (`mdm_geo`: DB-IP's offline table, looked up on this computer, never asked of anyone), and the
-//! round trip the download's own connections measured (`mdm_engine::Server`), with the word
+//! (`cdm_geo`: DB-IP's offline table, looked up on this computer, never asked of anyone), and the
+//! round trip the download's own connections measured (`cdm_engine::Server`), with the word
 //! near / medium / far beside it. Its
 //! tooltip: the address, a CDN or a proxy said as such, how the time is measured, and DB-IP's
 //! credit.
@@ -22,8 +22,8 @@ pub struct Seen {
     pub cdn: Option<String>,
 }
 
-impl From<&mdm_engine::Server> for Seen {
-    fn from(s: &mdm_engine::Server) -> Self {
+impl From<&cdm_engine::Server> for Seen {
+    fn from(s: &cdm_engine::Server) -> Self {
         Seen {
             ip: s.ip,
             rtt_ms: s.rtt.map(|d| d.as_millis().min(u32::MAX as u128) as u32),
@@ -82,11 +82,11 @@ fn place(seen: &Seen) -> Option<String> {
     let Some(ip) = seen.ip else {
         return Some("unknown".to_owned());
     };
-    if !mdm_geo::ready() {
-        mdm_geo::prepare();
+    if !cdm_geo::ready() {
+        cdm_geo::prepare();
         return None;
     }
-    let country = mdm_geo::country(ip);
+    let country = cdm_geo::country(ip);
     let name = match &country {
         Some(c) => crate::countries::name(c.code())
             .unwrap_or(c.code())
@@ -130,8 +130,8 @@ fn tooltip(seen: &Seen) -> String {
     // The data's licence (CC BY 4.0) asks for this credit where its results show.
     lines.push(format!(
         "{} ({})",
-        mdm_geo::ATTRIBUTION,
-        mdm_geo::ATTRIBUTION_URL.trim_start_matches("https://")
+        cdm_geo::ATTRIBUTION,
+        cdm_geo::ATTRIBUTION_URL.trim_start_matches("https://")
     ));
     lines.join("\n")
 }
@@ -172,7 +172,7 @@ mod tests {
 
     #[test]
     fn what_was_seen_is_kept_in_milliseconds() {
-        let s = mdm_engine::Server {
+        let s = cdm_engine::Server {
             ip: Some("8.8.8.8".parse().unwrap()),
             rtt: Some(std::time::Duration::from_micros(23_400)),
             proxied: false,

@@ -415,7 +415,7 @@ struct MenuKeys;
 
 impl egui::Plugin for MenuKeys {
     fn debug_name(&self) -> &'static str {
-        "mdm-menu-keys"
+        "cdm-menu-keys"
     }
 
     fn input_hook(&mut self, ctx: &egui::Context, input: &mut egui::RawInput) {
@@ -856,12 +856,12 @@ fn popup_all<C: Clone>(
 const FOCUS_GRACE: f64 = 0.4;
 
 /// Whether the system says another program's window is in front now: the click that took the
-/// focus away landed outside MDM (the desktop, the taskbar, another program's window), and an
+/// focus away landed outside CDM (the desktop, the taskbar, another program's window), and an
 /// open menu closes on this pass, as Win32's own menus do. Waiting FOCUS_GRACE for it kept a
 /// menu on the screen 0.4 s after such a click (#859): a menu's window never takes the focus on
 /// Windows (WS_EX_NOACTIVATE), so there the grace only ever delayed the close. On Linux the
 /// window manager's active window is asked in popup() itself, whether or not the focus still
-/// says ours (XWayland can leave it with MDM); on macOS nothing knows whose window has it, so
+/// says ours (XWayland can leave it with CDM); on macOS nothing knows whose window has it, so
 /// FOCUS_GRACE decides there, as before. On Windows: the foreground window.
 fn another_program_in_front() -> bool {
     crate::win32::foreground_is_another_program()
@@ -1111,7 +1111,7 @@ pub fn hide_menu_windows(ctx: &egui::Context) {
 /// work area too (it was taken in pixels, which differ at a display or interface scale other
 /// than 100 %, #262).
 fn place_menu(ctx: &egui::Context, at: Pos2, size: egui::Vec2, parent: Option<Rect>) -> Pos2 {
-    // An off-screen test copy (MDM_OFFSCREEN) keeps its menus beside its window, off the
+    // An off-screen test copy (CDM_OFFSCREEN) keeps its menus beside its window, off the
     // screens too (scale::work_area has none there): the nearest monitor's work area brought
     // them onto the screen, over the user's work.
     if let Some(area) = crate::scale::work_area(ctx, at) {
@@ -1136,9 +1136,9 @@ fn place_menu(ctx: &egui::Context, at: Pos2, size: egui::Vec2, parent: Option<Re
 }
 
 /// Whether the menu bar's menus share one window per level ([`menu_viewport`]): on X11 and
-/// XWayland, where MDM places its menus itself.
+/// XWayland, where CDM places its menus itself.
 fn bar_shares_window() -> bool {
-    // Windows and macOS: one window per menu, as before. Native Wayland (MDM_WAYLAND=1) too: a
+    // Windows and macOS: one window per menu, as before. Native Wayland (CDM_WAYLAND=1) too: a
     // program can't move its windows there (winit 0.30 has no popup windows on Wayland), so a
     // shared window would stay where the first menu opened.
     false
@@ -1244,7 +1244,7 @@ fn popup_level<C: Clone>(
         // Where the submenu is, for its menu's next pass (`heading_into`, #579).
         ctx.data_mut(|d| d.insert_temp(sub_key.with("sub-rect"), screen));
     }
-    let title = format!("misterdownloadmanager menu {depth}"); // an id
+    let title = format!("customdownloadmanager menu {depth}"); // an id
     let builder = popup_viewport(&title)
         .with_active(false)
         .with_position(screen.min)
@@ -1734,7 +1734,7 @@ mod tests {
         assert_eq!(f.pass(true, false, 0.0), FocusVerdict::Here);
         assert_eq!(f.pass(true, false, 0.5), FocusVerdict::Here);
         assert_eq!(f.pass(false, true, 1.0), FocusVerdict::Left);
-        // XWayland can leave the input focus with MDM's window while the window manager's active
+        // XWayland can leave the input focus with CDM's window while the window manager's active
         // window is another program's: asked before the focus, so the menu still closes.
         let mut f = MenuFocus::default();
         assert_eq!(f.pass(true, false, 0.0), FocusVerdict::Here);
@@ -1995,7 +1995,7 @@ mod tests {
     /// #615: a menu item that opens a system dialog (View → Theme → Add a theme file) is chosen
     /// in a frame that still draws its menu; the dialog starts only once a frame has gone by
     /// without the menu (whose end closed its window): on macOS, started earlier, the menu's
-    /// window stayed on top of every window until MDM quit.
+    /// window stayed on top of every window until CDM quit.
     #[test]
     fn a_system_dialog_waits_for_the_menu_to_close() {
         let [a, b] = ["a", "b"];

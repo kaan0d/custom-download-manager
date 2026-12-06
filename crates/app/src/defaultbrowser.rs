@@ -1,12 +1,12 @@
-//! The default browser of this computer and its version (#668), found once when MDM starts, on a
+//! The default browser of this computer and its version (#668), found once when CDM starts, on a
 //! thread of its own (reading a version can start a program: `--version`, bounded in time): its
-//! User-Agent becomes the one MDM sends for links added by hand (`mdm_engine::agent`). Where to
+//! User-Agent becomes the one CDM sends for links added by hand (`cdm_engine::agent`). Where to
 //! look is each system's (`win32::default_browser`, `unix::default_browser`); reading what they
 //! find (a command line, a `.desktop` file, a version's output) is here, the same everywhere.
 
 use std::sync::mpsc;
 
-use mdm_engine::agent::Found;
+use cdm_engine::agent::Found;
 
 /// Look for the default browser on a thread of its own; the automatic User-Agent is a current
 /// Chrome's until it is found. Returns a receiver told when it is done (`wait`).
@@ -20,16 +20,16 @@ pub fn start() -> mpsc::Receiver<()> {
             let browser = found.as_ref().map_or("none CDM knows".to_owned(), |f| {
                 format!("{:?} {}", f.browser, f.version.as_deref().unwrap_or("?"))
             });
-            mdm_engine::agent::set_automatic(found);
+            cdm_engine::agent::set_automatic(found);
             tracing::info!(
                 "default browser: {browser} ({} ms); links added by hand go as {:?}",
                 started.elapsed().as_millis(),
-                mdm_engine::agent::automatic()
+                cdm_engine::agent::automatic()
             );
             let _ = tx.send(());
         });
     if spawned.is_err() {
-        mdm_engine::agent::set_automatic(None);
+        cdm_engine::agent::set_automatic(None);
     }
     rx
 }

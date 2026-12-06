@@ -10,7 +10,7 @@ pub enum Family {
     Chromium,
 }
 
-/// A browser MDM knows by name.
+/// A browser CDM knows by name.
 #[derive(Debug)]
 pub struct Browser {
     /// Its name in the app (the offer window, Options).
@@ -234,16 +234,16 @@ pub fn names_manifest(value: &str, manifest: &Path) -> bool {
         .eq_ignore_ascii_case(&manifest.to_string_lossy())
 }
 
-/// Off-screen tests only (#1688): `MDM_TEST_REGISTRY`, a key under HKCU starting with this,
+/// Off-screen tests only (#1688): `CDM_TEST_REGISTRY`, a key under HKCU starting with this,
 /// stands in for every registry entry of the native host. Each view's entries go under its
 /// `user`, `machine32` and `machine64` subkeys there, so the registration, its repair and Test
 /// browser integration run against them, and never against the browsers' real keys or the
 /// computer's (which needs no administrator either).
-pub const TEST_REGISTRY_PREFIX: &str = r"Software\MisterDownloadManager-tests\";
+pub const TEST_REGISTRY_PREFIX: &str = r"Software\CustomDownloadManager-tests\";
 
-/// [`TEST_REGISTRY_PREFIX`]'s key from `MDM_TEST_REGISTRY`, when it is one under it.
+/// [`TEST_REGISTRY_PREFIX`]'s key from `CDM_TEST_REGISTRY`, when it is one under it.
 pub fn test_registry() -> Option<String> {
-    let key = std::env::var("MDM_TEST_REGISTRY").ok()?;
+    let key = std::env::var("CDM_TEST_REGISTRY").ok()?;
     test_registry_key(key.trim())
 }
 
@@ -325,7 +325,7 @@ impl Holder {
     }
 }
 
-/// What a copy of MDM does at its start with one browser's registry entries on Windows (#818).
+/// What a copy of CDM does at its start with one browser's registry entries on Windows (#818).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Repair {
     /// Nothing: they work (whichever copy they name: two copies are both legitimate, and
@@ -533,14 +533,14 @@ mod tests {
             ("Rar$DIa1234.5678", true),
             ("7zO8A3B1C2D", true),
             ("7zE0F12AB34", true),
-            ("Temp1_MisterDownloadManager-0.5.2-x64.zip", true),
+            ("Temp1_CustomDownloadManager-0.5.2-x64.zip", true),
             ("Temp12_x.zip", true),
             ("7-Zip", false),
             ("7zip", false),
             ("7zOops", false),
             ("Templates", false),
             ("Temp_x.zip", false),
-            ("MisterDownloadManager-0.5.2-x64", false),
+            ("CustomDownloadManager-0.5.2-x64", false),
             ("Rar", false),
         ];
         for (name, archive) in names {
@@ -548,8 +548,8 @@ mod tests {
         }
         let (temp, home) = { (r"C:\Users\x\AppData\Local\Temp", r"C:\Users\x") };
         let temps = [PathBuf::from(temp)];
-        let at = |p: &str| Path::new(p).join("misterdownloadmanager.exe");
-        let rar = format!(r"{temp}/Rar$EXa34720.17029.rartemp/MisterDownloadManager-0.5.2-x64");
+        let at = |p: &str| Path::new(p).join("customdownloadmanager.exe");
+        let rar = format!(r"{temp}/Rar$EXa34720.17029.rartemp/CustomDownloadManager-0.5.2-x64");
         assert!(temporary(&at(&rar), &temps));
         assert!(temporary(&at(&format!("{temp}/mdm")), &temps));
         assert!(temporary(&at(temp), &temps));
@@ -564,7 +564,7 @@ mod tests {
         // The folder itself, read through its links and short names, as the system gives it.
         let d = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(d.path().join("copy")).unwrap();
-        let exe = d.path().join("copy").join("misterdownloadmanager.exe");
+        let exe = d.path().join("copy").join("customdownloadmanager.exe");
         std::fs::write(&exe, b"").unwrap();
         assert!(in_temporary_folder(&exe));
     }
@@ -574,9 +574,9 @@ mod tests {
     /// computer's works (the browsers read the user's first).
     #[test]
     fn only_a_dead_registration_is_repaired() {
-        let alive = Holder::Alive(PathBuf::from(r"C:\Other\misterdownloadmanager-nmhost.exe"));
+        let alive = Holder::Alive(PathBuf::from(r"C:\Other\customdownloadmanager-nmhost.exe"));
         let gone = Holder::ManifestGone(PathBuf::from(r"C:\Temp\Rar$EXa1\x.json"));
-        let helper = Holder::ProgramGone(PathBuf::from(r"C:\Old\misterdownloadmanager-nmhost.exe"));
+        let helper = Holder::ProgramGone(PathBuf::from(r"C:\Old\customdownloadmanager-nmhost.exe"));
         use Repair::*;
         for (user, machine, repair) in [
             (None, None, Keep),
@@ -605,8 +605,8 @@ mod tests {
     /// first; at a start it gets the user an entry of their own.
     #[test]
     fn a_32_bit_entry_read_first_is_found_in_the_way() {
-        let ours = Holder::Alive(PathBuf::from(r"I:\MDM\misterdownloadmanager-nmhost.exe"));
-        let other = Holder::Alive(PathBuf::from(r"C:\Old\misterdownloadmanager-nmhost.exe"));
+        let ours = Holder::Alive(PathBuf::from(r"I:\CDM\customdownloadmanager-nmhost.exe"));
+        let other = Holder::Alive(PathBuf::from(r"C:\Old\customdownloadmanager-nmhost.exe"));
         let gone = Holder::ManifestGone(PathBuf::from(
             r"C:\Gone\com.customdownloadmanager.host.json",
         ));
@@ -645,12 +645,12 @@ mod tests {
         assert_eq!(RegView::Machine64.shown(key), format!(r"HKLM\{key}"));
         assert_eq!(RegView::User.shown(key), format!(r"HKCU\{key}"));
         assert!(names_manifest(
-            r#" "i:\mdm\COM.customdownloadmanager.host.json" "#,
-            Path::new(r"I:\MDM\com.customdownloadmanager.host.json")
+            r#" "i:\cdm\COM.customdownloadmanager.host.json" "#,
+            Path::new(r"I:\CDM\com.customdownloadmanager.host.json")
         ));
         assert!(!names_manifest(
             r"C:\Gone\com.customdownloadmanager.host.json",
-            Path::new(r"I:\MDM\com.customdownloadmanager.host.json")
+            Path::new(r"I:\CDM\com.customdownloadmanager.host.json")
         ));
     }
 
@@ -660,17 +660,17 @@ mod tests {
     #[test]
     fn only_a_test_key_stands_in_for_the_registry() {
         let key = r"Software\Microsoft\Edge\NativeMessagingHosts";
-        let test = r"Software\MisterDownloadManager-tests\run1";
+        let test = r"Software\CustomDownloadManager-tests\run1";
         assert_eq!(test_registry_key(test).as_deref(), Some(test));
         assert_eq!(
-            test_registry_key(r"software\misterdownloadmanager-TESTS\run1\").as_deref(),
-            Some(r"software\misterdownloadmanager-TESTS\run1")
+            test_registry_key(r"software\customdownloadmanager-TESTS\run1\").as_deref(),
+            Some(r"software\customdownloadmanager-TESTS\run1")
         );
         for refused in [
-            r"Software\MisterDownloadManager-tests",
-            r"Software\MisterDownloadManager-tests\",
-            r"Software\MisterDownloadManager-tests\..\..\Microsoft",
-            r"Software\MisterDownloadManager-tests\a\\b",
+            r"Software\CustomDownloadManager-tests",
+            r"Software\CustomDownloadManager-tests\",
+            r"Software\CustomDownloadManager-tests\..\..\Microsoft",
+            r"Software\CustomDownloadManager-tests\a\\b",
             r"Software\Microsoft\Edge\NativeMessagingHosts",
             "",
         ] {

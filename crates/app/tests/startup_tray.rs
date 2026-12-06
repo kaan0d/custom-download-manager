@@ -1,20 +1,20 @@
-//! #226: started with the session, MDM waits in the notification area. The real app, off the
-//! screens (MDM_OFFSCREEN), with a data folder of its own, started as its startup entry starts
-//! it (`/startup`), with its tray icon (MDM_TEST_TRAY: off-screen copies have none otherwise):
+//! #226: started with the session, CDM waits in the notification area. The real app, off the
+//! screens (CDM_OFFSCREEN), with a data folder of its own, started as its startup entry starts
+//! it (`/startup`), with its tray icon (CDM_TEST_TRAY: off-screen copies have none otherwise):
 //! the icon is shown and no window is, the list's clock runs, and a second launch by the user
 //! shows the window as always. On the way, the startup entry versions before 0.5.0 wrote (the
 //! program alone) is written again with `/startup`: on Windows a Run value of the test's own name
-//! (MDM_TEST_RUN_VALUE, deleted after; the user's own is never read nor written by an off-screen
+//! (CDM_TEST_RUN_VALUE, deleted after; the user's own is never read nor written by an off-screen
 //! copy), on Linux an autostart entry in a configuration folder of the test's own.
 //!
 //! It opens windows, which needs OpenGL or Direct3D, so it runs on request:
-//! `cargo test -p mdm-app --test startup_tray -- --ignored`.
+//! `cargo test -p cdm-app --test startup_tray -- --ignored`.
 
 use std::path::Path;
 use std::process::{Child, Command};
 use std::time::{Duration, Instant};
 
-const APP: &str = env!("CARGO_BIN_EXE_misterdownloadmanager");
+const APP: &str = env!("CARGO_BIN_EXE_customdownloadmanager");
 /// The main window's title (main.rs MAIN_TITLE).
 const MAIN: &str = concat!("Custom Download Manager ", env!("CARGO_PKG_VERSION"));
 
@@ -52,12 +52,12 @@ fn wait_for(app: &mut Child, data: &Path, line: &str, wait: Duration) {
 /// The app's environment: off the screens, its own data folder, its tray icon, and (Windows) a
 /// Run value or (Linux) an autostart folder of the test's own.
 fn env<'a>(cmd: &'a mut Command, data: &Path, startup: &Startup) -> &'a mut Command {
-    cmd.env("MDM_DATA_DIR", data)
-        .env("MDM_OFFSCREEN", "1")
-        .env("MDM_TEST_TRAY", "1")
+    cmd.env("CDM_DATA_DIR", data)
+        .env("CDM_OFFSCREEN", "1")
+        .env("CDM_TEST_TRAY", "1")
         // A test's shell isn't asked where the icon is: say it is shown (app.rs tray_icon).
-        .env("MDM_TEST_TRAY_VISIBLE", "1");
-    cmd.env("MDM_TEST_RUN_VALUE", &startup.name);
+        .env("CDM_TEST_TRAY_VISIBLE", "1");
+    cmd.env("CDM_TEST_RUN_VALUE", &startup.name);
     cmd
 }
 
@@ -72,7 +72,7 @@ impl Startup {
     /// The entry versions before 0.5.0 wrote for this program: the program alone, no argument.
     fn old(_dir: &Path) -> Startup {
         {
-            let name = format!("MisterDownloadManagerTest{}", std::process::id());
+            let name = format!("CustomDownloadManagerTest{}", std::process::id());
             let status = Command::new("reg")
                 .args(["add", RUN, "/v", &name, "/t", "REG_SZ", "/f", "/d"])
                 .arg(format!("\"{APP}\""))
@@ -203,7 +203,7 @@ fn a_start_with_the_session_waits_in_the_tray() {
         // uses; port 9 on this computer: nothing answers, nothing leaves it): the
         // offer card opens (#145, #173).
         let status = env(&mut Command::new(APP), &data, &startup)
-            .args(["/d", "http://127.0.0.1:9/mdm-test-226.zip"])
+            .args(["/d", "http://127.0.0.1:9/cdm-test-226.zip"])
             .status()
             .unwrap();
         assert!(status.success());

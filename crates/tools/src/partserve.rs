@@ -1,11 +1,11 @@
-//! What yt-dlp's ffmpeg reads of a part (#1662), brought in over MDM's connections.
+//! What yt-dlp's ffmpeg reads of a part (#1662), brought in over CDM's connections.
 //!
 //! A part is cut by ffmpeg as yt-dlp runs it (`--download-sections`): it seeks in each stream by
 //! the stream's own index and reads only what the part needs. Left to itself it reads a whole
 //! file's stream over one open-ended request, which YouTube slows to about the video's own pace
 //! (a 160 s part of a 720p video took 96 s). So each chosen format's address in the run's page is
 //! one of this server's, on 127.0.0.1: ffmpeg asks it as it would ask the site (a `Range` from
-//! where it seeks), and the server brings those bytes in as MDM's engine brings a file in: in
+//! where it seeks), and the server brings those bytes in as CDM's engine brings a file in: in
 //! requests of a few MB at most, several at once ahead of ffmpeg, over the connections Options
 //! gives (proxy, network adapter, DNS), under the download's speed limit and the one for all
 //! downloads, a new limit taking effect at once. What came is the download's progress.
@@ -27,7 +27,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use bytes::Bytes;
-use mdm_engine::limiter::Limiter;
+use cdm_engine::limiter::Limiter;
 use reqwest::header::{CONTENT_RANGE, CONTENT_TYPE, HeaderMap, HeaderName, HeaderValue, RANGE};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -96,7 +96,7 @@ struct Inner {
     token: String,
     addr: SocketAddr,
     client: Mutex<HashMap<String, reqwest::Client>>,
-    opts: mdm_engine::Options,
+    opts: cdm_engine::Options,
     limiter: Arc<Limiter>,
     entries: Mutex<Vec<Entry>>,
     /// An address a playlist listed → its entry.
@@ -142,7 +142,7 @@ impl PartServer {
     /// proxy, adapter, DNS, retries, `global` limit) under `limiter` (the download's own).
     pub fn start(
         handle: &tokio::runtime::Handle,
-        opts: mdm_engine::Options,
+        opts: cdm_engine::Options,
         limiter: Arc<Limiter>,
         sources: Vec<Source>,
         relink: Option<Relink>,
@@ -370,7 +370,7 @@ fn client(inner: &Inner, url: &Url) -> Result<reqwest::Client, String> {
     if let Some(c) = clients.get(&host) {
         return Ok(c.clone());
     }
-    let c = mdm_engine::http_client(&inner.opts, url).map_err(|e| e.to_string())?;
+    let c = cdm_engine::http_client(&inner.opts, url).map_err(|e| e.to_string())?;
     clients.insert(host, c.clone());
     Ok(c)
 }

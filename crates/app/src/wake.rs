@@ -96,8 +96,8 @@ impl Waker {
         self.refused = Some((std::time::Instant::now(), n + 1));
     }
 
-    /// Cancel the wake (MDM is quitting: Linux's alarm would outlive it). The computer may sleep
-    /// again: waited for at most [`QUIT_WAIT`] (the system lets go of it when MDM ends anyway).
+    /// Cancel the wake (CDM is quitting: Linux's alarm would outlive it). The computer may sleep
+    /// again: waited for at most [`QUIT_WAIT`] (the system lets go of it when CDM ends anyway).
     pub fn clear(&mut self) {
         self.clear_within(QUIT_WAIT);
     }
@@ -457,7 +457,7 @@ mod tests {
     fn quitting_waits_for_a_hanging_system_at_most_a_second() {
         let (mut w, sys) = waker();
         w.keep_awake(Some(Awake::Downloads));
-        // The system takes the hold and never answers while MDM quits.
+        // The system takes the hold and never answers while CDM quits.
         assert!(sys.next().is_some());
         let t = Instant::now();
         w.clear();

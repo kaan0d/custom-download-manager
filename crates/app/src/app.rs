@@ -7,9 +7,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use base64::Engine as _;
+use cdm_engine::state::state_path;
+use cdm_engine::{Destination, Download, Options, Request};
 use egui::{Pos2, Ui};
-use mdm_engine::state::state_path;
-use mdm_engine::{Destination, Download, Options, Request};
 use reqwest::header::{AUTHORIZATION, HeaderMap, HeaderValue};
 
 use crate::chrome::{self, MenuEntry};
@@ -21,7 +21,7 @@ use crate::queue::{self, Member, Queue};
 use crate::settings::Settings;
 use crate::store;
 use crate::winui;
-use mdm_ipc as ipc;
+use cdm_ipc as ipc;
 
 mod main_window;
 
@@ -249,10 +249,10 @@ fn video_route(step: DupStep, add: crate::videodlg::VideoAdd, from_menu: bool) -
 /// only while fresh ([`crate::videolookup::TTL`], as at its start): a question answered long
 /// after, or a download queued, looks the page up afresh.
 fn kept_lookup(
-    preloaded: Option<mdm_tools::video::Preloaded>,
+    preloaded: Option<cdm_tools::video::Preloaded>,
     goes: VideoGoes,
     now: Instant,
-) -> Option<mdm_tools::video::Preloaded> {
+) -> Option<cdm_tools::video::Preloaded> {
     preloaded.filter(|p| {
         goes == VideoGoes::Start
             && now.saturating_duration_since(p.slot.born()) < crate::videolookup::TTL
@@ -262,7 +262,7 @@ fn kept_lookup(
 /// What replacing download `id` takes from the disk; None when it isn't in `items` or runs (it
 /// is left alone, the new copy then gets a numbered name). Its finished file, state and part
 /// file, as for any download; with `yt_dlp` (Options' overwrite, chosen: never #342's automatic
-/// one), for a video also what yt-dlp left for it (`mdm_tools::video::own_files`). Never a file
+/// one), for a video also what yt-dlp left for it (`cdm_tools::video::own_files`). Never a file
 /// another download may own: its file, or one named after its name or stem and a dot (its part
 /// files, running or paused) in that folder, letter case aside.
 ///
@@ -299,7 +299,7 @@ fn replaced_files(items: &[Item], id: u64, yt_dlp: bool) -> Option<Vec<PathBuf>>
     replaced(items, id, yt_dlp).map(crate::deleter::Doomed::all_files)
 }
 
-/// What yt-dlp left beside video download `id`'s file (`mdm_tools::video::own_files`): the
+/// What yt-dlp left beside video download `id`'s file (`cdm_tools::video::own_files`): the
 /// streams of an unfinished run or a failed merge, their part files, the merge's file; with
 /// `outputs`, also the finished file and its subtitles. Never a file another download in that
 /// folder may own: one named after its name or stem and a dot, letter case aside. Nothing for a
@@ -384,7 +384,7 @@ impl LeftoverSearch {
     /// The look in the folder (the disk).
     fn find(self) -> Vec<PathBuf> {
         let low = |p: &std::path::Path| p.to_string_lossy().to_lowercase();
-        let mut found = mdm_tools::video::own_files(&self.dir, &self.stem, self.outputs);
+        let mut found = cdm_tools::video::own_files(&self.dir, &self.stem, self.outputs);
         for p in self.kept {
             if p.is_file() && !found.iter().any(|f| low(f) == low(&p)) {
                 found.push(p);
@@ -411,8 +411,8 @@ impl LeftoverSearch {
 }
 
 /// The quality menu's answer for its choice after the duplicate check: a new download started or
-/// queued; else `sent` (the one already there was opened or resumed, or MDM asks what to do in its
-/// Duplicate window), which the extension shows as sent to MDM.
+/// queued; else `sent` (the one already there was opened or resumed, or CDM asks what to do in its
+/// Duplicate window), which the extension shows as sent to CDM.
 fn menu_answer(step: DupStep, start_now: bool) -> &'static str {
     use ipc::api::lookup;
     match step {
@@ -508,22 +508,22 @@ fn stop_all_plan(
     (running, ids)
 }
 
-/// Why MDM stops a running download by itself, to start it again later.
+/// Why CDM stops a running download by itself, to start it again later.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum AutoStop {
     /// A new speed limit for a helper program, taken only as it starts (#708).
     SpeedLimit,
 }
 
-/// MDM's own stop (`why`) leaves this download running: a live stream's recording being saved
+/// CDM's own stop (`why`) leaves this download running: a live stream's recording being saved
 /// (a stop does nothing to it, and a start after a save that failed would record over what is
 /// left of it), and, for a new speed limit, a live stream being recorded (starting it again would
 /// end its recording: the limit applies from its next start). A recording counts from the moment
 /// its recorder opens its file, before its first block is written (0 bytes recorded): ffmpeg is
 /// connected and holds what it has read, which a restart would drop. A network adapter change
 /// still restarts a recording (its next start sets the recording so far aside).
-fn auto_stop_spares(why: AutoStop, live: Option<mdm_tools::video::LiveState>) -> bool {
-    use mdm_tools::video::LiveState;
+fn auto_stop_spares(why: AutoStop, live: Option<cdm_tools::video::LiveState>) -> bool {
+    use cdm_tools::video::LiveState;
     match live {
         Some(LiveState::Saving) => true,
         Some(LiveState::Recording) => why == AutoStop::SpeedLimit,
@@ -534,10 +534,10 @@ fn auto_stop_spares(why: AutoStop, live: Option<mdm_tools::video::LiveState>) ->
 /// `halt`'s stop began to save a live stream's recording: it was recording as it was stopped
 /// (`before`), or is being saved now (`after`: its recording had begun in between).
 fn halt_saved(
-    before: Option<mdm_tools::video::LiveState>,
-    after: Option<mdm_tools::video::LiveState>,
+    before: Option<cdm_tools::video::LiveState>,
+    after: Option<cdm_tools::video::LiveState>,
 ) -> bool {
-    use mdm_tools::video::LiveState;
+    use cdm_tools::video::LiveState;
     before == Some(LiveState::Recording) || after == Some(LiveState::Saving)
 }
 
@@ -612,19 +612,19 @@ fn place_in(
         Some(i) if i > 0 => (&name[..i], &name[i..]),
         _ => (name, ""),
     };
-    let mut at = mdm_engine::naming::destination(dir, name);
+    let mut at = cdm_engine::naming::destination(dir, name);
     let mut n = 1u32;
     while !taken.insert(at.clone()) {
-        at = mdm_engine::naming::destination(dir, &format!("{stem} ({n}){ext}"));
+        at = cdm_engine::naming::destination(dir, &format!("{stem} ({n}){ext}"));
         n += 1;
     }
     at
 }
 
 /// What a drag of the list's selected rows carries out (#1210): the files of the finished
-/// downloads among them, in the list's order (`rows`), as they are where MDM put them. A row not
+/// downloads among them, in the list's order (`rows`), as they are where CDM put them. A row not
 /// finished has no file to give yet and stays out (a drag of only those carries nothing, so none
-/// starts), and so does a file a drop took where MDM couldn't follow (#869: it isn't at its
+/// starts), and so does a file a drop took where CDM couldn't follow (#869: it isn't at its
 /// path). Whether each file is still there is the drag's to see, off the window's thread (#743).
 fn drag_carries(
     items: &[Item],
@@ -709,16 +709,16 @@ fn place_to_take(item: &Item, items: &[Item]) -> Option<PathBuf> {
             && !item
                 .dest
                 .file_stem()
-                .is_some_and(|s| mdm_engine::naming::stem_fits(dir, &s.to_string_lossy()));
+                .is_some_and(|s| cdm_engine::naming::stem_fits(dir, &s.to_string_lossy()));
         let in_use = |s: &str| {
             let s = s.to_lowercase();
             others().any(|o| stem(o).as_ref() == Some(&s) && o.holds_place())
         };
         (too_long || others().any(|o| stem(o) == stem(item) && o.holds_place())).then(|| {
             if video.named {
-                mdm_engine::naming::typed_stem_destination(dir, &item.file_name, in_use)
+                cdm_engine::naming::typed_stem_destination(dir, &item.file_name, in_use)
             } else {
-                mdm_engine::naming::stem_destination(dir, &item.file_name, in_use)
+                cdm_engine::naming::stem_destination(dir, &item.file_name, in_use)
             }
         })
     } else {
@@ -749,7 +749,7 @@ fn video_place(item: &Item, items: &[Item]) -> Option<PathBuf> {
     // the old files being deleted there for a new start are gone (a duplicate overwritten: the
     // new copy takes its name, `naming::clear`).
     if let Some(dir) = item.dest.parent().filter(|d| !d.as_os_str().is_empty()) {
-        mdm_engine::naming::wait_cleared(dir);
+        cdm_engine::naming::wait_cleared(dir);
         if item.video.is_some() {
             let _ = std::fs::create_dir_all(dir);
         }
@@ -770,9 +770,9 @@ fn video_place(item: &Item, items: &[Item]) -> Option<PathBuf> {
         })
     };
     Some(if item.video.as_ref().is_some_and(|v| v.named) {
-        mdm_engine::naming::typed_stem_destination(dir, &item.file_name, in_use)
+        cdm_engine::naming::typed_stem_destination(dir, &item.file_name, in_use)
     } else {
-        mdm_engine::naming::stem_destination(dir, &item.file_name, in_use)
+        cdm_engine::naming::stem_destination(dir, &item.file_name, in_use)
     })
 }
 
@@ -798,10 +798,10 @@ fn next_trim(done: u32) -> Duration {
 }
 
 /// Started with the session (#226), the window waits hidden until the notification area is
-/// known: MDM's own tray icon created and a tray there to show it. A desktop's tray can come
-/// after MDM (GNOME's AppIndicator extension at sign-in answered 11.5 s after MDM's icon, on
-/// the lab's VM), and MDM's icon after its own first look: this long they are waited for,
-/// counted from MDM's icon (from the start while it has none), the window still hidden,
+/// known: CDM's own tray icon created and a tray there to show it. A desktop's tray can come
+/// after CDM (GNOME's AppIndicator extension at sign-in answered 11.5 s after CDM's icon, on
+/// the lab's VM), and CDM's icon after its own first look: this long they are waited for,
+/// counted from CDM's icon (from the start while it has none), the window still hidden,
 /// before it shows minimized.
 const TRAY_GRACE: Duration = Duration::from_secs(30);
 
@@ -835,15 +835,15 @@ fn tray_toggle_hide(
 enum AtLogin {
     /// Not known yet: hidden, looked at again in a second.
     Wait,
-    /// MDM's icon is in a notification area: the window stays hidden there.
+    /// CDM's icon is in a notification area: the window stays hidden there.
     Tray,
     /// No notification area within [`TRAY_GRACE`]: shown, minimized.
     Minimize,
 }
 
-/// `since` the start, and since MDM's tray `icon` was created (None: not yet): whether a tray
+/// `since` the start, and since CDM's tray `icon` was created (None: not yet): whether a tray
 /// `host` shows it (Windows, macOS: always one; Linux: a StatusNotifierWatcher, #59). The
-/// grace counts from the icon, so a slow start of MDM's own doesn't eat the desktop's time.
+/// grace counts from the icon, so a slow start of CDM's own doesn't eat the desktop's time.
 fn at_login(since: Duration, icon: Option<Duration>, host: bool) -> AtLogin {
     if icon.is_some() && host {
         AtLogin::Tray
@@ -860,11 +860,11 @@ fn trim_memory() {
 }
 
 /// A newer helper for a failing download: found and ready, none, or why it couldn't be looked for.
-type HealSlot = Arc<Mutex<Option<Result<Option<mdm_tools::Installed>, String>>>>;
+type HealSlot = Arc<Mutex<Option<Result<Option<cdm_tools::Installed>, String>>>>;
 
 /// A failing download's helper being brought up to date (#1544, [`App::heal_if_outdated`]).
 struct Healing {
-    tool: mdm_tools::autoupdate::Tool,
+    tool: cdm_tools::autoupdate::Tool,
     /// The newer version found and ready, none, or why it couldn't be looked for.
     slot: HealSlot,
     /// The download's error as it failed, put back when nothing newer is found.
@@ -889,14 +889,14 @@ pub struct App {
     /// Maximized as last seen (the saved size is the restored window's, not the screen's).
     maximized: Option<bool>,
     /// Certificates allowed for one download only ("Continue once", #1964).
-    once_certs: std::collections::HashMap<u64, Vec<mdm_engine::AllowedCert>>,
+    once_certs: std::collections::HashMap<u64, Vec<cdm_engine::AllowedCert>>,
     /// Downloads started interactively (not by a queue/scheduler), which may prompt on a
     /// refused certificate (#1964).
     interactive_starts: std::collections::HashSet<u64>,
     /// Refused-certificate prompts waiting to be shown (#1964).
-    cert_asks: std::collections::VecDeque<(u64, mdm_engine::CertInfo, String)>,
+    cert_asks: std::collections::VecDeque<(u64, cdm_engine::CertInfo, String)>,
     /// The refused-certificate prompt currently open (#1964).
-    cert_ask: Option<(u64, mdm_engine::CertInfo, String)>,
+    cert_ask: Option<(u64, cdm_engine::CertInfo, String)>,
     /// The first start's setup (#1839): the video helpers and the browser
     /// extension in one window, and whether this run has weighed it.
     setup: Option<crate::setup::Setup>,
@@ -921,7 +921,7 @@ pub struct App {
     /// Options was asked for from outside (the extension's Button settings..., `/show`): it comes
     /// to the front once shown, or it would open behind the browser (#77).
     raise_options: bool,
-    /// When MDM started.
+    /// When CDM started.
     started: Instant,
     progress: Vec<Progress>,
     /// Downloads just finished whose progress window shows them whole for a moment
@@ -1030,9 +1030,9 @@ pub struct App {
     /// A finished queue asked to turn the computer off: the countdown, cancellable.
     turn_off: Option<dialogs::TurnOffCountdown>,
     /// The global speed cap shared by every download (Speed Limiter settings).
-    global: std::sync::Arc<mdm_engine::limiter::Limiter>,
+    global: std::sync::Arc<cdm_engine::limiter::Limiter>,
     /// Connection caps learned per host, shared by every download.
-    host_limits: std::sync::Arc<mdm_engine::hosts::HostLimits>,
+    host_limits: std::sync::Arc<cdm_engine::hosts::HostLimits>,
     /// The notification-area icon (created on the first frame), the window hidden in it, and
     /// a real exit under way (closing the window otherwise only hides it, as IDM does).
     tray: Option<crate::tray::Tray>,
@@ -1048,7 +1048,7 @@ pub struct App {
     trim_when_hidden: Option<Instant>,
     trims_since_hidden: u32,
     /// Started with the session or from the browser (#226, #1333): hidden until the notification
-    /// area is known ([`at_login`]): when, whether started from the browser host, when MDM's
+    /// area is known ([`at_login`]): when, whether started from the browser host, when CDM's
     /// tray icon was first seen, and when it was last looked at.
     tray_wait: Option<Instant>,
     tray_wait_browser: bool,
@@ -1087,7 +1087,7 @@ pub struct App {
     failures: HashMap<u64, Instant>,
     /// Sites resting after their bot check refused a download (`crate::sitewait`).
     site_waits: crate::sitewait::SiteWaits,
-    /// MDM's own helpers kept up to date while it runs (#1544).
+    /// CDM's own helpers kept up to date while it runs (#1544).
     keeper: crate::helpers::Keeper,
     /// Videos that failed with words meaning their helper is out of date (#1544):
     /// a newer one being looked for, then the download tried again once ([`Healing`]).
@@ -1096,7 +1096,7 @@ pub struct App {
     heal_retry: std::collections::HashSet<u64>,
     /// What Preview made for downloads taken off the list (`Item::preview_made`), still to
     /// remove: a player holds it open (Windows), so it is tried again every few seconds. Kept
-    /// on the disk too ([`save_preview_leftovers`]): what MDM closed on goes at the next start.
+    /// on the disk too ([`save_preview_leftovers`]): what CDM closed on goes at the next start.
     preview_leftovers: Vec<PathBuf>,
     preview_sweep_at: Instant,
     /// The yt-dlp version each video last started with.
@@ -1107,7 +1107,7 @@ pub struct App {
     /// Live streams whose recording a stop (`halt`: by hand, Stop All, a queue's stop, the
     /// Scheduler's) began to save: one whose saving failed is never started again by a queue,
     /// even one started anew (a start would record over what is left of it), only by the user's
-    /// own start of it. Memory only: after a restart MDM's next start of it sets the recording
+    /// own start of it. Memory only: after a restart CDM's next start of it sets the recording
     /// aside (never over it).
     saved_by_hand: std::collections::HashSet<u64>,
     /// Keeps the computer awake while downloads run (#939).
@@ -1165,9 +1165,9 @@ fn sent_referrer(url: &url::Url, referrer: &str) -> Option<String> {
 /// before they say they are done (#1103): never on the window's thread, where a disk slow to take
 /// the mark froze the window (#510), and always before the file can be opened or renamed (a
 /// rename keeps the mark).
-pub(crate) fn mark_hook(url: &url::Url, referrer: Option<&str>) -> mdm_engine::FileHook {
+pub(crate) fn mark_hook(url: &url::Url, referrer: Option<&str>) -> cdm_engine::FileHook {
     let (url, referrer) = (url.to_string(), referrer.map(str::to_owned));
-    mdm_engine::FileHook::new(move |path: &std::path::Path| {
+    cdm_engine::FileHook::new(move |path: &std::path::Path| {
         crate::webmark::mark(path, &url, referrer.as_deref());
     })
 }
@@ -1192,7 +1192,7 @@ fn torrent_file_path(s: &str) -> bool {
 /// own stream (on Google's hosts), the file identified by `driveid` / `docid` or the page it came from
 /// (`referer`). None for any other video.
 fn drive_file_behind_player(cmd: &ipc::Command) -> Option<String> {
-    use mdm_engine::sites::gdrive;
+    use cdm_engine::sites::gdrive;
     let drive_file = |s: &str| {
         url::Url::parse(s)
             .ok()
@@ -1249,10 +1249,10 @@ fn drive_file_behind_player(cmd: &ipc::Command) -> Option<String> {
 /// being dropped. The one place that reads it.
 fn add_checksum(
     cmd: &ipc::Command,
-) -> Result<Option<mdm_engine::verify::Hash>, (&'static str, &'static str)> {
+) -> Result<Option<cdm_engine::verify::Hash>, (&'static str, &'static str)> {
     match cmd.checksum.as_deref() {
         None => Ok(None),
-        Some(text) => mdm_engine::verify::Hash::parse(text).map(Some).ok_or((
+        Some(text) => cdm_engine::verify::Hash::parse(text).map(Some).ok_or((
             "bad-request",
             "not a readable checksum (hex MD5, SHA-1, SHA-256, SHA-512 or CRC32, optionally \
              named \"sha256:…\")",
@@ -1290,11 +1290,11 @@ enum VideoGoes {
 /// engine makes an empty one, for the cookies servers set on the way).
 fn browser_jar(
     cookies: &[ipc::BrowserCookie],
-) -> Option<std::sync::Arc<mdm_engine::cookies::CookieJar>> {
+) -> Option<std::sync::Arc<cdm_engine::cookies::CookieJar>> {
     if cookies.is_empty() {
         return None;
     }
-    let jar = mdm_engine::cookies::CookieJar::new();
+    let jar = cdm_engine::cookies::CookieJar::new();
     for c in cookies {
         jar.add_browser(
             &c.name,
@@ -1360,7 +1360,7 @@ fn sort_key(it: &Item, col: usize) -> (f64, String) {
 }
 
 impl App {
-    /// Every way MDM is asked to quit comes here: File → Exit, the tray's Exit, `/exit` (the
+    /// Every way CDM is asked to quit comes here: File → Exit, the tray's Exit, `/exit` (the
     /// command line, a second launch), Update now, and a queue's or a download's "Exit when done".
     /// The close that follows quits whatever Options' "Keep running when closing the window" says
     /// (`tray::on_close`); only closing the window itself follows that setting. As the app goes
@@ -1390,13 +1390,13 @@ impl App {
         crate::webmark::set(settings.mark_downloads);
         // "Launch on startup" is whatever the Run key says (the installer may have set it); on
         // Linux and macOS, the autostart entry / LaunchAgent.
-        // An entry written before #226 (by versions before 0.5.0, or by their installer) starts MDM
+        // An entry written before #226 (by versions before 0.5.0, or by their installer) starts CDM
         // with its window in front: written again, with the argument that starts it in the
         // notification area. Only an entry for this very program (not one a copy elsewhere
         // wrote), and never by a portable copy, which writes nothing outside its folder.
         {
             settings.launch_on_startup = crate::win32::run_at_startup();
-            if settings.launch_on_startup && mdm_ipc::portable_dir().is_none() {
+            if settings.launch_on_startup && cdm_ipc::portable_dir().is_none() {
                 crate::win32::update_run_at_startup();
             }
         }
@@ -1436,7 +1436,7 @@ impl App {
     ) -> Self {
         let settings = loaded.settings;
         // Torrent settings from the start: a command at the first frame (a magnet link Windows
-        // started MDM for) may start the session before the clock's first `torrent_tick`.
+        // started CDM for) may start the session before the clock's first `torrent_tick`.
         let torrent_host = crate::torrents::Host::new(
             crate::torrents::state_dir().map(|d| settings.torrent_config(d)),
         );
@@ -1546,7 +1546,7 @@ impl App {
             save_failed: None,
             moving: Vec::new(),
             turn_off: None,
-            global: std::sync::Arc::new(mdm_engine::limiter::Limiter::new(None)),
+            global: std::sync::Arc::new(cdm_engine::limiter::Limiter::new(None)),
             host_limits: Default::default(),
             tray: None,
             tray_limiter: None,
@@ -1836,7 +1836,7 @@ impl App {
             };
             // Keep the session's in-memory checking progress visible for stopped/complete
             // torrents too; normal download progress is restored when initialization ends.
-            i.torrent_check = (st.phase == mdm_torrent::Phase::Checking)
+            i.torrent_check = (st.phase == cdm_torrent::Phase::Checking)
                 .then_some((st.checked.unwrap_or(st.done), st.total));
             let sent = self.accountant.sent(&spec.hash, st.uploaded);
             if sent > 0 {
@@ -1847,14 +1847,14 @@ impl App {
             // it changes as peers come and go, and the next tick brings the list up to date.
             spec.peers = st.peers_live;
             spec.up_speed = st.up_speed;
-            if st.phase == mdm_torrent::Phase::Finished && dt > 0 {
+            if st.phase == cdm_torrent::Phase::Finished && dt > 0 {
                 spec.seeded_secs += dt;
                 changed = true;
             }
             // Torrent settings' seeding limits: a finished torrent over one stops being shared
             // (paused; it stays so after a restart, `complete_torrents`), with or without a Run.
             let mut stopped = None;
-            if st.phase == mdm_torrent::Phase::Finished
+            if st.phase == cdm_torrent::Phase::Finished
                 && let Some(why) = crate::torrents::sharing_limit_reached(spec, st.done, limits)
             {
                 let (t2, hash) = (t.clone(), spec.hash.clone());
@@ -1877,7 +1877,7 @@ impl App {
             // checked it: the list's numbers are the session's. One not running in the list
             // takes its standing from them; one no longer complete is held paused (shared, it
             // would fetch what is missing out of sight).
-            if st.phase != mdm_torrent::Phase::Checking
+            if st.phase != cdm_torrent::Phase::Checking
                 && !self.torrent_host.busy(&hash)
                 && let Some(report) = self.torrent_resync.remove(&hash)
             {
@@ -1955,7 +1955,7 @@ impl App {
         }
     }
 
-    /// `/show <window>` (mdm_ipc::Command::show): open one of the windows by name, as its menu
+    /// `/show <window>` (cdm_ipc::Command::show): open one of the windows by name, as its menu
     /// command does. Unknown names do nothing.
     fn show_named(&mut self, name: &str, ctx: &egui::Context) {
         self.show_window(ctx);
@@ -2011,7 +2011,7 @@ impl App {
             }
             // The main window minimized, not to the tray (tests of #162).
             "minimized" => ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true)),
-            // The system's graphics API's device lost on purpose (Direct3D, Vulkan, Metal); MDM
+            // The system's graphics API's device lost on purpose (Direct3D, Vulkan, Metal); CDM
             // starts again (renderer.rs).
             #[cfg(gpu)]
             "renderer-lost" if crate::offscreen() => crate::renderer::test_device_lost(),
@@ -2238,7 +2238,7 @@ impl App {
             return;
         }
         // The startup entry's (#226) or browser host's (#1333): this start began in the tray
-        // (lib.rs), or MDM already ran; either way the window stays where it is.
+        // (lib.rs), or CDM already ran; either way the window stays where it is.
         if cmd.startup || cmd.hidden {
             return;
         }
@@ -2280,14 +2280,14 @@ impl App {
         // Its menu: never on this site.
         if let Some(host) = cmd.panel_hide_site.as_deref() {
             self.settings.video_panel_sites =
-                mdm_ipc::capture::add_site(&self.settings.video_panel_sites, host);
+                cdm_ipc::capture::add_site(&self.settings.video_panel_sites, host);
             self.dirty = true;
             return;
         }
         // Its "Turn on": on this site again.
         if let Some(host) = cmd.panel_show_site.as_deref() {
             self.settings.video_panel_sites =
-                mdm_ipc::capture::remove_site(&self.settings.video_panel_sites, host);
+                cdm_ipc::capture::remove_site(&self.settings.video_panel_sites, host);
             self.dirty = true;
             return;
         }
@@ -2305,7 +2305,7 @@ impl App {
         if let Some(m) = cmd
             .url
             .as_deref()
-            .filter(|u| mdm_torrent::Source::magnet(u).is_some() || torrent_file_path(u))
+            .filter(|u| cdm_torrent::Source::magnet(u).is_some() || torrent_file_path(u))
         {
             let m = m.trim().to_owned();
             self.show_for_dialog(ctx);
@@ -2316,7 +2316,7 @@ impl App {
             .url
             .as_deref()
             .and_then(|u| url::Url::parse(u.trim()).ok())
-            .filter(mdm_engine::supported);
+            .filter(cdm_engine::supported);
         let Some(url) = url else {
             if !cmd.start_queue {
                 // A plain second launch brings the window to the front, as IDM does.
@@ -2378,7 +2378,7 @@ impl App {
             .name
             .clone()
             .unwrap_or_else(|| crate::model::browser_guess(&url, &cmd));
-        let name = mdm_engine::naming::sanitize(&name);
+        let name = cdm_engine::naming::sanitize(&name);
         // The automation API's `queue` (by name), when given.
         let queue = cmd
             .queue
@@ -2390,7 +2390,7 @@ impl App {
             .clone()
             .map(PathBuf::from)
             .unwrap_or_else(|| self.settings.save_dir(&self.downloads));
-        let dest = mdm_engine::naming::guess(&dir, &name);
+        let dest = cdm_engine::naming::guess(&dir, &name);
         let source = if cmd.referer.is_some() || cmd.cookies.is_some() {
             "from the browser"
         } else {
@@ -2418,7 +2418,7 @@ impl App {
         login: Option<&(String, String)>,
         context: &ipc::Command,
     ) -> RequestParts {
-        let url_login = mdm_engine::ftp::is_ftp(url)
+        let url_login = cdm_engine::ftp::is_ftp(url)
             .then(|| url_login(url))
             .flatten();
         let login = login.or(url_login.as_ref());
@@ -2449,22 +2449,22 @@ impl App {
             user_agent: context
                 .user_agent
                 .clone()
-                .unwrap_or_else(mdm_engine::agent::automatic),
+                .unwrap_or_else(cdm_engine::agent::automatic),
             automatic_agent: context.user_agent.is_none(),
             // A browser's User-Agent (handed over, or the automatic one) may be refused on this
-            // connection (#372): MDM's former one (Internet Explorer 11's, which such bot checks
+            // connection (#372): CDM's former one (Internet Explorer 11's, which such bot checks
             // let through) is tried once then.
-            agent_fallback: Some(mdm_engine::agent::IE11_USER_AGENT.to_owned()),
+            agent_fallback: Some(cdm_engine::agent::IE11_USER_AGENT.to_owned()),
             // A site whose bot check refuses the browser's User-Agent and the browser-like
-            // connection too (#1422, SourceForge's): asked once more under MDM's own name.
-            own_agent: Some(mdm_engine::agent::OWN_USER_AGENT.to_owned()),
+            // connection too (#1422, SourceForge's): asked once more under CDM's own name.
+            own_agent: Some(cdm_engine::agent::OWN_USER_AGENT.to_owned()),
             // Where the browser's own download of it ended: asked when the link itself is
             // refused (#630, a one-time or session-bound token the browser already used).
             browser_final: context
                 .final_url
                 .as_deref()
                 .and_then(|u| url::Url::parse(u).ok())
-                .filter(|f| f != url && mdm_engine::supported(f)),
+                .filter(|f| f != url && cdm_engine::supported(f)),
             post: context.post.clone().map(|body| body.into_bytes().into()),
             on_file_created: Some(mark_hook(url, context.referer.as_deref())),
             // The browser's own download's type: a web page instead is an error (#533).
@@ -2476,7 +2476,7 @@ impl App {
             // (a script, a bare id) is named by its title when the engine names it.
             page_title: context.video_title.clone(),
             // The page it was started from (#607): a site whose links expire gives a fresh one
-            // there (Rapidgator's file page, `mdm_engine` `sites::origin`).
+            // there (Rapidgator's file page, `cdm_engine` `sites::origin`).
             page: context
                 .page_url
                 .as_deref()
@@ -2965,7 +2965,7 @@ impl App {
     /// Stop, and not start again by itself for a network adapter, a speed limit or the
     /// download limit (#1164): the user's Stop, Stop All and a queue's stop. A live stream being
     /// recorded is stopped and saved (`Job::save`): what it recorded is kept as a video, the
-    /// download then done, as one that ended by itself. Cancel (`stop`) and MDM's own stops
+    /// download then done, as one that ended by itself. Cancel (`stop`) and CDM's own stops
     /// kill it as before (a later start sets its recording aside, never over it). With `keep`
     /// (`keep_by_hand`), an endless stream is kept instead (`Job::keep`).
     fn halt(&mut self, id: u64, keep: bool) {
@@ -3269,7 +3269,7 @@ impl App {
     }
 
     /// Progress of all running downloads together (bytes done / bytes in all), None when
-    /// nothing runs or no size is known. For the system's progress on MDM's button or icon
+    /// nothing runs or no size is known. For the system's progress on CDM's button or icon
     /// (sysprogress.rs): the taskbar button on Windows, the dock on Linux and macOS (#1777).
     fn overall_progress(&self) -> Option<f64> {
         let (done, total) = self
@@ -3415,10 +3415,10 @@ impl App {
 
     /// The tray icon: created once, its commands run, and closing the window hides it there.
     fn tray(&mut self, ctx: &egui::Context) {
-        // Off-screen test copies have none, but for MDM_TEST_TRAY=1 (#226's check: a start with
+        // Off-screen test copies have none, but for CDM_TEST_TRAY=1 (#226's check: a start with
         // the session shows the icon, and no window).
         let wanted =
-            !crate::offscreen() || std::env::var_os("MDM_TEST_TRAY").is_some_and(|v| v == "1");
+            !crate::offscreen() || std::env::var_os("CDM_TEST_TRAY").is_some_and(|v| v == "1");
         if self.tray.is_none() && self.tray_limiter.is_none() && wanted {
             {
                 self.tray = crate::tray::Tray::new(ctx, self.settings.speed_limit_on);
@@ -3484,7 +3484,7 @@ impl App {
         }
         self.settle_at_login(ctx);
         // Hidden in the notification area, and the shell, running and answering, has said for
-        // some seconds that it has no icon of MDM's (lost, and not added back): the window comes
+        // some seconds that it has no icon of CDM's (lost, and not added back): the window comes
         // back to the taskbar, minimized. Never on no answer, or while Explorer isn't running
         // (it gives the icon back as it starts again).
         if self.hidden && self.tray_wait.is_none() && self.tray.as_ref().is_some_and(|t| t.rescue())
@@ -3573,7 +3573,7 @@ impl App {
         // off, no tray at all, or Linux with no tray host (#59: a hidden window couldn't come
         // back, and one that merely minimized could never be closed). macOS (#1125): the window
         // stays reachable through the Dock when the menu bar cannot host the icon.
-        // Asked to quit (`quit`: File → Exit, Cmd+Q, MDM → Quit, Exit when done…), the close quits
+        // Asked to quit (`quit`: File → Exit, Cmd+Q, CDM → Quit, Exit when done…), the close quits
         // whatever the option.
         if ctx.input(|i| i.viewport().close_requested()) {
             use crate::tray::OnClose;
@@ -3670,8 +3670,8 @@ impl App {
                 crate::win32::set_torrent_handlers(assoc);
             }
             // Windows: a choice recorded in Default apps for another program stays
-            // first, and only the user can change it (#1091): MDM says so and opens
-            // its page there. Linux and macOS: the switch made MDM the default.
+            // first, and only the user can change it (#1091): CDM says so and opens
+            // its page there. Linux and macOS: the switch made CDM the default.
             if assoc {
                 self.tell_torrent_defaults();
             }
@@ -3692,9 +3692,9 @@ impl App {
         else {
             return;
         };
-        let state = mdm_engine::state::state_path(&place);
+        let state = cdm_engine::state::state_path(&place);
         self.deleter.rewrite(&place, move || {
-            if let Ok(mut saved) = mdm_engine::state::ResumeState::load(&state) {
+            if let Ok(mut saved) = cdm_engine::state::ResumeState::load(&state) {
                 if let Some(url) = readdressed {
                     saved.final_url = url.clone();
                     saved.url = url;
@@ -3723,7 +3723,7 @@ impl App {
             .name
             .clone()
             .unwrap_or_else(|| crate::model::browser_guess(url, cmd));
-        let name = mdm_engine::naming::sanitize(&name);
+        let name = cdm_engine::naming::sanitize(&name);
         let page = cmd.page_url.as_deref().filter(|p| !p.is_empty());
         let offer = crate::freshlink::Offer {
             url,
@@ -3774,7 +3774,7 @@ impl App {
         if target == item.dest {
             return;
         }
-        // A torrent's engine only opens files MDM has checked, at the place it checked: one
+        // A torrent's engine only opens files CDM has checked, at the place it checked: one
         // that is moved here has its old permission withdrawn, and its next start checks the
         // new place.
         let torrent = item.torrent.clone();
@@ -3783,7 +3783,7 @@ impl App {
         }
         if item.status != Status::Complete {
             if item.downloaded == 0 {
-                // Not started, or started and stopped before a byte came: the empty files MDM
+                // Not started, or started and stopped before a byte came: the empty files CDM
                 // made for it at the old place are removed (only those it made), the new place
                 // takes the torrent.
                 if let Some(spec) = torrent.filter(|t| t.ownership.is_some()) {
@@ -3814,7 +3814,7 @@ impl App {
         let to = target.clone();
         item.note("Moving the file...");
         std::thread::spawn(move || {
-            // The files that are still MDM's own, found before they move: a copy to another
+            // The files that are still CDM's own, found before they move: a copy to another
             // drive gives each another volume and index, and only those are recorded again.
             let record = torrent.as_ref().and_then(|spec| {
                 let owner = spec.ownership.as_ref()?;
@@ -3925,11 +3925,11 @@ impl App {
 
     /// Download video from a page, opened for a page (looked up at once) or from the menu: Save
     /// to is the download folder.
-    fn video_dialog(&self, page: Option<(&str, mdm_ipc::Command)>) -> crate::videodlg::VideoDialog {
+    fn video_dialog(&self, page: Option<(&str, cdm_ipc::Command)>) -> crate::videodlg::VideoDialog {
         let dir = self.settings.save_dir(&self.downloads);
-        let merge = mdm_tools::tools_dir()
+        let merge = cdm_tools::tools_dir()
             .as_deref()
-            .and_then(mdm_tools::ffmpeg::installed)
+            .and_then(cdm_tools::ffmpeg::installed)
             .is_some();
         let (dialog, shared) = match page {
             Some((page, cmd)) => (
@@ -3962,7 +3962,7 @@ impl App {
         // fit the path limits with the files the video has beside it; a name the user typed is
         // kept as typed (#1102). The folder is read beside the window (`video_place`): the row
         // shows the name as given until then, and a start waits for it.
-        let dest = mdm_engine::naming::stem_guess(&folder, &name, add.named);
+        let dest = cdm_engine::naming::stem_guess(&folder, &name, add.named);
         let id = self.push_item(
             add.page,
             dest,
@@ -4007,7 +4007,7 @@ impl App {
     /// selected and scrolled to, in All Downloads when the view shown hides it (the button's
     /// "Show", #703).
     fn select_download_of(&mut self, address: &str) {
-        let looked = mdm_tools::pages::video_address(address.trim());
+        let looked = cdm_tools::pages::video_address(address.trim());
         let found = self
             .items
             .iter()
@@ -4025,7 +4025,7 @@ impl App {
 
     /// The browser's quality menu over a video (crates/nmhost, videolookup.rs): a look-up
     /// started (answered at once, yt-dlp on a thread of its own), a question about one, or the
-    /// choice made there, added as Download video's Download Now adds it: MDM's window stays
+    /// choice made there, added as Download video's Download Now adds it: CDM's window stays
     /// where it is, the download's progress window opens (Options' "only add to the queue":
     /// into the main queue instead, with no queue panel either).
     fn quality_menu(&mut self, cmd: &ipc::Command) -> ipc::api::VideoLookupAnswer {
@@ -4035,9 +4035,9 @@ impl App {
         }
         let now = Instant::now();
         if let Some(ask) = &cmd.video_lookup {
-            let Some(tool) = mdm_tools::tools_dir()
+            let Some(tool) = cdm_tools::tools_dir()
                 .as_deref()
-                .and_then(mdm_tools::installed)
+                .and_then(cdm_tools::installed)
             else {
                 return VideoLookupAnswer::failed(lookup::NO_YTDLP, None);
             };
@@ -4085,11 +4085,11 @@ impl App {
             .filter_map(|i| i.dest.file_stem())
             .map(|s| s.to_string_lossy().into_owned())
             .collect::<Vec<_>>();
-        let mut stems = mdm_engine::naming::Stems::listed(&folder, in_use);
+        let mut stems = cdm_engine::naming::Stems::listed(&folder, in_use);
         self.items.reserve(add.entries.len());
         let mut ids = Vec::with_capacity(add.entries.len());
         for (page, title) in add.entries {
-            let stem = mdm_engine::naming::sanitize(&title);
+            let stem = cdm_engine::naming::sanitize(&title);
             let dest = stems.pick(&format!("{stem}.{}", add.ext));
             let id = self.push_item(
                 page,
@@ -4145,7 +4145,7 @@ impl App {
         rate
     }
 
-    /// Start a video item: yt-dlp (installed and verified) finds it, MDM's engine downloads its
+    /// Start a video item: yt-dlp (installed and verified) finds it, CDM's engine downloads its
     /// streams (#769).
     fn start_video(&mut self, id: u64, show: bool) {
         // Its place first, looked at beside the window (`video_place`: its folder is read): the
@@ -4157,17 +4157,17 @@ impl App {
             self.video_places.wait(id, show);
             return;
         }
-        let tools = mdm_tools::tools_dir();
+        let tools = cdm_tools::tools_dir();
         // Tried again for a newer yt-dlp (#1544): that one, even while other downloads keep the
         // switch to it waiting.
         let retry = self.heal_retry.contains(&id);
         let tool = tools.as_deref().and_then(|d| {
             retry
-                .then(|| mdm_tools::autoupdate::ready(d, mdm_tools::autoupdate::Tool::YtDlp))
+                .then(|| cdm_tools::autoupdate::ready(d, cdm_tools::autoupdate::Tool::YtDlp))
                 .flatten()
-                .or_else(|| mdm_tools::installed(d))
+                .or_else(|| cdm_tools::installed(d))
         });
-        let ffmpeg = tools.as_deref().and_then(mdm_tools::ffmpeg::installed);
+        let ffmpeg = tools.as_deref().and_then(cdm_tools::ffmpeg::installed);
         let rate = self.helper_starts(id);
         // The engine downloads the streams with what a file from the page gets (#769): Options'
         // connections, proxy, network adapter and DNS, the limit for all downloads (shared with
@@ -4178,7 +4178,7 @@ impl App {
         let engine = self.items.iter().find(|i| i.id == id).map(|i| {
             let mut opts = self.request_parts(&i.url, None, &i.context).opts;
             opts.speed_limit = one_file;
-            mdm_tools::streams::Engine {
+            cdm_tools::streams::Engine {
                 handle: self.rt.clone(),
                 opts,
             }
@@ -4208,7 +4208,7 @@ impl App {
             .preloaded
             .take()
             .filter(|p| p.slot.born().elapsed() < crate::videolookup::TTL);
-        let started = mdm_tools::video::VideoJob::start_with(
+        let started = cdm_tools::video::VideoJob::start_with(
             &tool.exe,
             item.url.as_str(),
             &spec.selector,
@@ -4245,8 +4245,8 @@ impl App {
                 item.error = Some(match e {
                     // Its files would pass the path limits (#1102): said in the interface's
                     // language, with the video's path.
-                    mdm_tools::proc::ProcError::PathTooLong(_) => {
-                        crate::errors::describe(&mdm_engine::Error::PathTooLong(item.dest.clone()))
+                    cdm_tools::proc::ProcError::PathTooLong(_) => {
+                        crate::errors::describe(&cdm_engine::Error::PathTooLong(item.dest.clone()))
                     }
                     e => e.to_string(),
                 });
@@ -4264,12 +4264,12 @@ impl App {
 
     /// Torrent settings' switch just turned on (#1091): when Windows still opens magnet links or
     /// .torrent files with another program (a choice in Default apps, which no program may
-    /// change), say which and open Settings at MDM's Default apps page, where the user picks it.
+    /// change), say which and open Settings at CDM's Default apps page, where the user picks it.
     /// An instance off the screens (a test's) never asks this computer: it takes the names in
-    /// MDM_TEST_TORRENT_DEFAULTS (`;` between them), and its log says what would have opened.
+    /// CDM_TEST_TORRENT_DEFAULTS (`;` between them), and its log says what would have opened.
     fn tell_torrent_defaults(&mut self) {
         let others = if crate::offscreen() {
-            std::env::var("MDM_TEST_TORRENT_DEFAULTS")
+            std::env::var("CDM_TEST_TORRENT_DEFAULTS")
                 .unwrap_or_default()
                 .split(';')
                 .map(str::trim)
@@ -4415,7 +4415,7 @@ impl App {
                 return None;
             }
         }
-        // MDM's own files for it (the record of its new name, the .torrent kept): written after
+        // CDM's own files for it (the record of its new name, the .torrent kept): written after
         // the changes under way beside the window (a Delete's, perhaps of this very torrent:
         // `torrents::KeptFiles`), else now as before.
         let after = crate::torrents::kept_files().changing();
@@ -4724,7 +4724,7 @@ impl App {
         }
         if cmd.api.is_none() && !self.settings.automation_api {
             return line(&ErrorAnswer {
-                error: "the automation API is off (misterdownloadmanager-cli api on)".into(),
+                error: "the automation API is off (customdownloadmanager-cli api on)".into(),
                 code: Some(ipc::api::API_OFF.into()),
             });
         }
@@ -4845,7 +4845,7 @@ impl App {
 
     /// One of the browser popup's buttons on a download (#1496). Opening the file, its folder,
     /// the share sheet and a download started again pass on the right to come to the front
-    /// that the browser's native host gave MDM, so what opens isn't left behind the browser.
+    /// that the browser's native host gave CDM, so what opens isn't left behind the browser.
     fn recent_act(&mut self, a: &ipc::RecentAct) -> ipc::api::RecentActAnswer {
         use crate::fileclip::Refused;
         use ipc::api::{RecentActAnswer as Answer, recent_why as why};
@@ -4939,7 +4939,7 @@ impl App {
                     .find(|d| d.is_dir())
                     .map(std::path::Path::to_owned);
                 let free = at
-                    .and_then(|d| mdm_engine::disk::volume_of(&d))
+                    .and_then(|d| cdm_engine::disk::volume_of(&d))
                     .map(|v| v.free);
                 slot.lock().unwrap().1 = free;
             });
@@ -5031,7 +5031,7 @@ impl App {
     fn apply_options(&mut self, new: Settings) {
         // Portable mode writes nothing outside its folder (the option is off there).
         if new.launch_on_startup != self.settings.launch_on_startup
-            && mdm_ipc::portable_dir().is_none()
+            && cdm_ipc::portable_dir().is_none()
         {
             crate::win32::set_run_at_startup(new.launch_on_startup);
         }
@@ -5140,7 +5140,7 @@ impl App {
 
     /// Files dragged out of Download complete (#869) or the list (#1210) that the drop target
     /// moved: the download follows its file where the shell said it went, or remembers it went
-    /// where MDM couldn't learn. Only while the download still points where the drag took the
+    /// where CDM couldn't learn. Only while the download still points where the drag took the
     /// file from.
     fn poll_dragged_out(&mut self) {
         use dialogs::DraggedFrom;
@@ -5169,7 +5169,7 @@ impl App {
                     });
                 }
                 dialogs::DraggedOut::MovedAway => {
-                    tracing::info!("drag out: download {id}'s file moved where MDM can't follow");
+                    tracing::info!("drag out: download {id}'s file moved where CDM can't follow");
                     item.moved_away = true;
                     item.note(match dragged_from {
                         DraggedFrom::Complete => "Dragged out of Download complete and moved to a place CDM couldn't learn",
@@ -5212,7 +5212,7 @@ impl App {
         let dest = target
             .and_then(|id| self.items.iter().find(|i| i.id == id))
             .map(|i| i.dest.clone());
-        // Its file dragged out of Download complete to a place MDM couldn't learn (#869).
+        // Its file dragged out of Download complete to a place CDM couldn't learn (#869).
         let moved_away = target
             .and_then(|id| self.items.iter().find(|i| i.id == id))
             .is_some_and(|i| i.moved_away);
@@ -5457,7 +5457,7 @@ impl App {
                 self.dirty = true;
                 match i.status {
                     Status::Complete => {
-                        // Downloaded again: its file is where MDM saved it.
+                        // Downloaded again: its file is where CDM saved it.
                         i.moved_away = false;
                         finished.push(i.id);
                     }
@@ -5477,7 +5477,7 @@ impl App {
         for id in &failed {
             if self.interactive_starts.remove(id)
                 && let Some(item) = self.items.iter().find(|i| i.id == *id)
-                && let Some(mdm_engine::Error::Certificate(refusal)) =
+                && let Some(cdm_engine::Error::Certificate(refusal)) =
                     item.snap.as_ref().and_then(|s| s.failure.as_ref())
                 && refusal.problem.can_allow()
                 && let Some(info) = &refusal.info
@@ -5571,17 +5571,17 @@ impl App {
         }
     }
 
-    /// A video that just failed with words that usually mean its helper (MDM's own
-    /// yt-dlp) is out of date (#1544, `mdm_tools::autoupdate::outdated`): a newer one
+    /// A video that just failed with words that usually mean its helper (CDM's own
+    /// yt-dlp) is out of date (#1544, `cdm_tools::autoupdate::outdated`): a newer one
     /// is looked for at once, in the background, the download waiting as running meanwhile, its
     /// log saying so ([`App::healed`] goes on). Once per start: the start that follows fails as
     /// any other. Returns whether it waits.
     fn heal_if_outdated(&mut self, id: u64, ctx: &egui::Context) -> bool {
-        use mdm_tools::autoupdate::{self as au, Tool};
+        use cdm_tools::autoupdate::{self as au, Tool};
         if self.heal_retry.remove(&id) || self.healing.contains_key(&id) {
             return false;
         }
-        let Some(dir) = mdm_tools::tools_dir() else {
+        let Some(dir) = cdm_tools::tools_dir() else {
             return false;
         };
         let Some(item) = self.items.iter().find(|i| i.id == id) else {
@@ -5638,7 +5638,7 @@ impl App {
     /// was found, else failed as they did (returned, for the failures' bookkeeping). A download
     /// stopped or removed meanwhile is left as it is.
     fn healed(&mut self, ctx: &egui::Context) -> Vec<u64> {
-        let done: Vec<(u64, Result<Option<mdm_tools::Installed>, String>)> = self
+        let done: Vec<(u64, Result<Option<cdm_tools::Installed>, String>)> = self
             .healing
             .iter()
             .filter_map(|(id, h)| h.slot.lock().unwrap().take().map(|r| (*id, r)))
@@ -5878,7 +5878,7 @@ impl App {
                 .is_some_and(|s| {
                     matches!(
                         s.phase,
-                        mdm_torrent::Phase::Downloading | mdm_torrent::Phase::Finished
+                        cdm_torrent::Phase::Downloading | cdm_torrent::Phase::Finished
                     )
                 });
             let at = entries
@@ -6061,7 +6061,7 @@ impl App {
 
     /// Download video's Download Now / Later, or the browser's quality menu's choice
     /// (`from_menu`), through the same check as any other download: the same page in the same
-    /// quality is a duplicate, another quality is not. A question opens its own window (MDM's
+    /// quality is a duplicate, another quality is not. A question opens its own window (CDM's
     /// stays where it is). What became of it.
     fn add_video_checked(
         &mut self,
@@ -6245,7 +6245,7 @@ impl App {
             s.view = Some(self.view);
             self.dirty = true;
         }
-        // Not a test instance's off-screen window, nor one zoomed for screenshots (MDM_ZOOM).
+        // Not a test instance's off-screen window, nor one zoomed for screenshots (CDM_ZOOM).
         if crate::offscreen() || crate::scale::test_zoom().is_some() {
             return;
         }
@@ -6296,7 +6296,7 @@ impl App {
     fn dropped(&mut self, items: Vec<String>, ctx: &egui::Context) {
         let (links, other): (Vec<String>, Vec<String>) = items
             .into_iter()
-            .partition(|s| url::Url::parse(s.trim()).is_ok_and(|u| mdm_engine::supported(&u)));
+            .partition(|s| url::Url::parse(s.trim()).is_ok_and(|u| cdm_engine::supported(&u)));
         for url in links {
             self.handle_command(
                 ipc::Command {
@@ -6307,7 +6307,7 @@ impl App {
             );
         }
         for s in other {
-            let torrent = mdm_torrent::Source::magnet(&s).is_some() || torrent_file_path(&s);
+            let torrent = cdm_torrent::Source::magnet(&s).is_some() || torrent_file_path(&s);
             if torrent {
                 self.handle_command(
                     ipc::Command {
@@ -6317,7 +6317,7 @@ impl App {
                     ctx,
                 );
             } else {
-                // A file MDM can't download (a picture, a program).
+                // A file CDM can't download (a picture, a program).
                 self.notice = Some((
                     "Custom Download Manager",
                     format!(
@@ -6441,7 +6441,7 @@ impl App {
         self.move_rename_for = Some(id);
         winui::start_pick(&self.ui_ctx, "app-move-rename", move || {
             // Off-screen test runs have no Save As box to answer: that folder, the same name.
-            if let Some(dir) = std::env::var_os("MDM_TEST_MOVE_TO") {
+            if let Some(dir) = std::env::var_os("CDM_TEST_MOVE_TO") {
                 return Some(PathBuf::from(dir).join(&name));
             }
             crate::winui::file_dialog(&title)
@@ -6462,7 +6462,7 @@ impl App {
         self.offer_save_for = Some(serial);
         winui::start_pick(&self.ui_ctx, "app-offer-save-as", move || {
             // Off-screen test runs have no Save As box to answer: that folder, the same name.
-            if let Some(dir) = std::env::var_os("MDM_TEST_MOVE_TO") {
+            if let Some(dir) = std::env::var_os("CDM_TEST_MOVE_TO") {
                 return Some(PathBuf::from(dir).join(&name));
             }
             crate::winui::file_dialog(&title)
@@ -6494,7 +6494,7 @@ impl App {
         self.move_many_for = ids;
         winui::start_pick(&self.ui_ctx, "app-move-many", move || {
             // Off-screen test runs have no folder dialog to answer.
-            if let Some(dir) = std::env::var_os("MDM_TEST_MOVE_TO") {
+            if let Some(dir) = std::env::var_os("CDM_TEST_MOVE_TO") {
                 return Some(PathBuf::from(dir));
             }
             crate::winui::file_dialog(&title)
@@ -6582,7 +6582,7 @@ impl App {
     }
 
     /// Mesa's software renderer (#476, softgl.rs): offered once, at a start drawn with Windows'
-    /// WARP for want of a graphics card's driver, once MDM's signed list said its size (read in
+    /// WARP for want of a graphics card's driver, once CDM's signed list said its size (read in
     /// the background, only while the automatic update check is on); and its window, from View
     /// → Draw with too. After the first start's questions, and never on a server.
     fn software_renderer_offer(&mut self, ctx: &egui::Context) {
@@ -6715,11 +6715,11 @@ impl App {
             // Torrent settings' switch never decided (a list from before #1058, a new one):
             // settled once, as the user chose (the installer's task, an earlier tick, or what the
             // system opens .torrent files with now), and saved for the browser integration. An
-            // instance off the screens (a test's, MDM_OFFSCREEN) never reads this computer's
+            // instance off the screens (a test's, CDM_OFFSCREEN) never reads this computer's
             // installer value or associations: off, unless its list ticked it before.
             if self.settings.torrent_associations.is_none() {
                 let system = !crate::offscreen();
-                let installer = (system && mdm_ipc::portable_dir().is_none())
+                let installer = (system && cdm_ipc::portable_dir().is_none())
                     .then(crate::win32::install_torrents)
                     .flatten();
                 let registered = || system && crate::win32::torrent_handler_is_ours();
@@ -6879,7 +6879,7 @@ impl App {
                     self.once_certs
                         .entry(id)
                         .or_default()
-                        .push(mdm_engine::AllowedCert {
+                        .push(cdm_engine::AllowedCert {
                             host: info.host.to_ascii_lowercase(),
                             port: info.port,
                             sha256: info.sha256,
@@ -6988,7 +6988,7 @@ fn finished_windows(
 
 /// Whether the main window is minimized now (to the taskbar, the Dock, the window list). egui's
 /// window state says so on Windows and X11, read afresh each frame. macOS's isn't read again
-/// while running (egui#3494) and keeps the last minimize MDM asked for, even after a click on the
+/// while running (egui#3494) and keeps the last minimize CDM asked for, even after a click on the
 /// Dock brought the window back: AppKit is asked instead. Wayland tells no program its window is
 /// minimized (xdg-shell has no such state): false there, as egui says.
 fn main_minimized(ctx: &egui::Context) -> bool {
@@ -7003,7 +7003,7 @@ impl eframe::App for App {
     /// (no window is raised or focused for it beyond what the command itself does).
     fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         crate::renderer::present_unpaced(frame);
-        // MDM's own work: not counted as the graphics API's time to its first frame (#280).
+        // CDM's own work: not counted as the graphics API's time to its first frame (#280).
         crate::renderer::own_work_begin();
         self.tick(ctx);
         // The windows asked to the front that show now (dialogs::focus).
@@ -7080,12 +7080,12 @@ impl App {
         }
         self.show_private_notice();
         self.apply_global_limit();
-        // MDM's own helpers kept up to date (#1544), a server's too (its image doesn't hold them).
+        // CDM's own helpers kept up to date (#1544), a server's too (its image doesn't hold them).
         self.keeper.tick(&self.rt, self.started, Some(ctx));
         self.raise_options_when_shown(ctx);
         self.tray(ctx);
         // The taskbar button's green bar: everything running, as one. Linux docks and the
-        // macOS Dock show the same on MDM's icon (#1777); a progress window has no icon of
+        // macOS Dock show the same on CDM's icon (#1777); a progress window has no icon of
         // its own there.
         {
             crate::win32::taskbar_progress(crate::MAIN_TITLE, self.overall_progress());
@@ -7098,7 +7098,7 @@ impl App {
             .is_none_or(|t| t.elapsed() > Duration::from_secs(2))
         {
             self.ticked = Some(Instant::now());
-            // For a crash report: what MDM has open and running (sent when it changes).
+            // For a crash report: what CDM has open and running (sent when it changes).
             self.torrent_tick();
             // Minimized, the windows these open (Download complete, a limit's notice, Download
             // File Info for a copied link, an update) are made by a pass of the main window's
@@ -7194,7 +7194,7 @@ impl App {
                     .url
                     .as_deref()
                     .and_then(|u| url::Url::parse(u.trim()).ok())
-                    .filter(mdm_engine::supported)
+                    .filter(cdm_engine::supported)
             {
                 unseen.push((url, inc.cmd));
             }
@@ -7228,7 +7228,7 @@ const EXIT_STOP_WAIT: Duration = Duration::from_secs(10);
 
 impl App {
     /// The session is ending (Windows: shut down, restart, sign out, or an installer closing
-    /// MDM through the Restart Manager; `win32::on_session_end`. Linux: logout or shutdown,
+    /// CDM through the Restart Manager; `win32::on_session_end`. Linux: logout or shutdown,
     /// whose SIGTERM or lost display `unix::on_session_end` and `unix::on_display_lost` hear):
     /// what an Exit does at its end, now, within [`SESSION_END`], on the window's thread between
     /// two frames. Nobody is there to answer a question: nothing is asked. The process ends
@@ -7245,7 +7245,7 @@ impl App {
         self.finish(Some(Instant::now() + within));
     }
 
-    /// The tray icon goes, as at an Exit: when only MDM is closed (the Restart Manager) and the
+    /// The tray icon goes, as at an Exit: when only CDM is closed (the Restart Manager) and the
     /// session goes on, it would stay in the notification area until the pointer passed over it.
     /// Last, once all is saved: the shell may be slow to answer (#747).
     pub fn take_down_tray(&mut self) {
@@ -7262,21 +7262,21 @@ impl App {
         // The longest first: the downloads save while the rest is done.
         let stopping = self.stop_for_the_end();
         // yt-dlp and all they started end, and none starts any more (#1301: on
-        // Linux and macOS nothing else ends them with MDM).
-        mdm_tools::proc::end_all();
+        // Linux and macOS nothing else ends them with CDM).
+        cdm_tools::proc::end_all();
         let left = |cap: Duration| {
             deadline.map_or(cap, |d| {
                 d.saturating_duration_since(Instant::now()).min(cap)
             })
         };
-        // No wake for a queue MDM won't be there to start (Linux's alarm would outlive it).
+        // No wake for a queue CDM won't be there to start (Linux's alarm would outlive it).
         self.wake.clear();
         self.keep_unseen();
         let until = saves_by(began, deadline);
         let unsaved = self.wait_stopped(&stopping, until);
         // Those paused a moment before, still writing to a slow disk (#1328): their rows say
         // they are stopped already.
-        let settling = mdm_engine::naming::wait_all_settled(until);
+        let settling = cdm_engine::naming::wait_all_settled(until);
         if settling > 0 {
             tracing::warn!(
                 "{settling} paused download(s) still saving after {} ms: those resume from their \
@@ -7331,7 +7331,7 @@ impl App {
         }
     }
 
-    /// The downloads that were running when MDM last ended without stopping them
+    /// The downloads that were running when CDM last ended without stopping them
     /// (`crate::interrupted`: Android's ends, a lost graphics device's start again) start again
     /// (a start reads its own resume state, as Resume's does).
     pub(crate) fn resume_interrupted(&mut self, ids: &[u64]) {
@@ -7346,8 +7346,8 @@ impl App {
 
     /// The end ([`App::finish`]): the file downloads that run are stopped as Stop stops them,
     /// which flushes what they received and saves their resume state; their ids. Torrents keep
-    /// their own resume data as they go, and a video's helpers end with MDM
-    /// (`mdm_tools::proc::end_all`).
+    /// their own resume data as they go, and a video's helpers end with CDM
+    /// (`cdm_tools::proc::end_all`).
     fn stop_for_the_end(&self) -> Vec<u64> {
         self.items
             .iter()
@@ -7390,8 +7390,8 @@ fn saves_by(began: Instant, deadline: Option<Instant>) -> Instant {
 }
 
 /// A download's run is over, its last state saved: done, failed or stopped.
-fn ended(state: &mdm_engine::download::State) -> bool {
-    use mdm_engine::download::State;
+fn ended(state: &cdm_engine::download::State) -> bool {
+    use cdm_engine::download::State;
     matches!(state, State::Done | State::Failed | State::Cancelled)
 }
 
@@ -7483,7 +7483,7 @@ mod drag_carries_tests {
     }
 
     /// #1210: a drag of the list's selection carries the finished downloads' files, in the
-    /// list's order; rows not finished, rows not selected and a file moved where MDM couldn't
+    /// list's order; rows not finished, rows not selected and a file moved where CDM couldn't
     /// follow stay out; a selection of unfinished rows only carries nothing.
     #[test]
     fn a_drag_carries_the_selected_finished_files_in_list_order() {
@@ -7594,10 +7594,10 @@ mod same_name_tests {
 
         // A crash left the list's count at nothing, but the resume state says whose the pieces
         // are: that row stays and resumes, the other leaves.
-        let state = mdm_engine::state::state_path(&at);
+        let state = cdm_engine::state::state_path(&at);
         let mut items = [waiting(1), waiting(2)];
         let url = items[0].url.clone();
-        mdm_engine::state::ResumeState::new(url.clone(), url, at.clone(), 9, Default::default())
+        cdm_engine::state::ResumeState::new(url.clone(), url, at.clone(), 9, Default::default())
             .write(&state)
             .unwrap();
         assert_eq!(place_to_take(&items[0], &items), None);
@@ -7648,10 +7648,10 @@ mod at_login_tests {
     fn the_window_waits_for_the_tray_then_stays_there_or_shows_minimized() {
         let s = Duration::from_secs;
         let icon = |d| Some(s(d));
-        // The tray first (Windows, KDE): MDM's icon registered, the window stays hidden.
+        // The tray first (Windows, KDE): CDM's icon registered, the window stays hidden.
         assert_eq!(at_login(s(0), icon(0), true), AtLogin::Tray);
-        // The decision first (XFCE: MDM looked before its own icon had registered; GNOME: the
-        // AppIndicator extension's tray came 11.5 s after MDM's icon): waited for, hidden, then
+        // The decision first (XFCE: CDM looked before its own icon had registered; GNOME: the
+        // AppIndicator extension's tray came 11.5 s after CDM's icon): waited for, hidden, then
         // the tray.
         assert_eq!(at_login(s(0), None, false), AtLogin::Wait);
         assert_eq!(at_login(s(0), icon(0), false), AtLogin::Wait);
@@ -7660,7 +7660,7 @@ mod at_login_tests {
             at_login(s(60), TRAY_GRACE.checked_sub(s(1)), true),
             AtLogin::Tray
         );
-        // The grace counts from MDM's icon: a slow start of its own leaves the desktop its time.
+        // The grace counts from CDM's icon: a slow start of its own leaves the desktop its time.
         assert_eq!(at_login(TRAY_GRACE + s(5), icon(5), false), AtLogin::Wait);
         // No tray within the grace period (a desktop without one, #59; Windows' taskbar not
         // there to take the icon): shown, minimized.
@@ -7867,7 +7867,7 @@ mod referrer_tests {
 #[cfg(test)]
 mod duplicate_tests {
     use super::*;
-    use mdm_tools::video::{InfoSlot, Preloaded};
+    use cdm_tools::video::{InfoSlot, Preloaded};
 
     const SELECTOR: &str = "bv*[height=720]+ba/b[height=720]";
 
@@ -8290,7 +8290,7 @@ mod duplicate_tests {
             "Clip.f137.mp4.part",
             "Clip.f137.mp4.ytdl",
             "CLIP.F137.mp4.part-Frag2",
-            "Clip.v2.zip.mdm.part",
+            "Clip.v2.zip.cdm.part",
         ] {
             std::fs::write(d.join(f), b"x").unwrap();
         }
@@ -8374,7 +8374,7 @@ mod duplicate_tests {
         }
         let mut running = video_row(1, d, "Clip.mp4", Status::Downloading);
         // A run of a yt-dlp that isn't there: it fails at once, on its own thread (no network).
-        let job = mdm_tools::video::VideoJob::start(
+        let job = cdm_tools::video::VideoJob::start(
             &d.join("no-yt-dlp.exe"),
             page().as_str(),
             SELECTOR,
@@ -8398,7 +8398,7 @@ mod duplicate_tests {
             files,
             [
                 state_path(&d.join("Clip.mp4")),
-                mdm_engine::naming::part_path(&d.join("Clip.mp4")),
+                cdm_engine::naming::part_path(&d.join("Clip.mp4")),
                 d.join("Clip.mp4"),
             ]
         );
@@ -8464,7 +8464,7 @@ mod add_checksum_tests {
         assert_eq!(first.items.len(), 1);
         assert_eq!(
             first.items[0].checksum,
-            mdm_engine::verify::Hash::parse(sha256)
+            cdm_engine::verify::Hash::parse(sha256)
         );
         // Unreadable: refused as `bad-request`, not as the API being off.
         let mut again = app();
@@ -8499,7 +8499,7 @@ mod add_checksum_tests {
         assert_eq!(app.items.len(), 1);
         assert_eq!(
             app.items[0].checksum,
-            mdm_engine::verify::Hash::parse(sha256)
+            cdm_engine::verify::Hash::parse(sha256)
         );
     }
 }
@@ -8726,7 +8726,7 @@ mod access_key_tests {
         ))
     }
 
-    /// Every menu MDM builds, in the states that change them: the right-click menus, a text
+    /// Every menu CDM builds, in the states that change them: the right-click menus, a text
     /// box's, and their submenus.
     fn every_menu() -> Vec<Level> {
         let app = app();
@@ -8811,14 +8811,14 @@ mod stop_all_tests {
     }
 }
 
-/// A live stream stopped and saved by hand: MDM's own stops never fight its saving nor end its
+/// A live stream stopped and saved by hand: CDM's own stops never fight its saving nor end its
 /// recording for a speed limit, and a queue never starts again one whose saving failed.
 #[cfg(test)]
 mod live_save_tests {
     use super::*;
-    use mdm_tools::video::LiveState;
+    use cdm_tools::video::LiveState;
 
-    /// A recording being saved is left alone by every stop of MDM's own (none would stop it, and
+    /// A recording being saved is left alone by every stop of CDM's own (none would stop it, and
     /// a start after would record over it); a recording is left alone by a new speed limit only
     /// (it applies from its next start), while the download limit still stops it; every other
     /// download is stopped as before.
@@ -8958,7 +8958,7 @@ mod live_save_tests {
 mod start_disk_tests {
     use super::*;
     use crate::resumeread::Loader;
-    use mdm_engine::state::ResumeState;
+    use cdm_engine::state::ResumeState;
     use std::path::Path;
     use std::sync::{Arc, Mutex};
 
@@ -9009,7 +9009,7 @@ mod start_disk_tests {
 
     fn state_of(url: url::Url, dest: &Path, done: u64) -> ResumeState {
         let mut s = ResumeState::new(url.clone(), url, dest.to_owned(), 100, Default::default());
-        s.segments = vec![mdm_engine::planner::SavedSegment {
+        s.segments = vec![cdm_engine::planner::SavedSegment {
             start: 0,
             cursor: done,
             end: 100,
@@ -9292,7 +9292,7 @@ mod start_disk_tests {
         let dir = tempfile::tempdir().unwrap();
         let a = dir.path().join("a.bin");
         std::fs::write(state_path(&a), b"not a state").unwrap();
-        std::fs::write(mdm_engine::naming::part_path(&a), b"old part").unwrap();
+        std::fs::write(cdm_engine::naming::part_path(&a), b"old part").unwrap();
         std::fs::write(&a, b"the finished file").unwrap();
         let mut app = app_running(vec![row(1, a.clone(), Status::Complete)]);
         let (held, seen) = slow_deletes(&mut app, dir.path());
@@ -9319,14 +9319,14 @@ mod start_disk_tests {
         let seen = seen.lock().unwrap().clone();
         assert_eq!(
             seen,
-            [state_path(&a), mdm_engine::naming::part_path(&a),],
+            [state_path(&a), cdm_engine::naming::part_path(&a),],
             "in order, the finished file of a Redownload kept"
         );
         // Started from scratch (failing on an address nothing answers), never from the old state.
         std::thread::sleep(Duration::from_millis(500));
         let run = get(&app, 1).live.as_ref().unwrap().dl.snapshot();
         assert!(
-            !matches!(run.failure, Some(mdm_engine::Error::BadState(_))),
+            !matches!(run.failure, Some(cdm_engine::Error::BadState(_))),
             "{:?}",
             run.failure
         );
@@ -9474,7 +9474,7 @@ mod start_disk_tests {
         assert!(at.elapsed() < AT_ONCE, "the window doesn't wait");
         assert_eq!(get(&app, 1).url, new);
         assert!(
-            mdm_engine::naming::being_cleared(dir.path()),
+            cdm_engine::naming::being_cleared(dir.path()),
             "its start would wait"
         );
         let saved = || ResumeState::load(&state_path(&a)).unwrap();
@@ -9616,7 +9616,7 @@ mod start_disk_tests {
         let mut app = app_with(vec![]);
         app.hidden = true;
         let ctx = egui::Context::default();
-        let cmd = mdm_ipc::Command {
+        let cmd = cdm_ipc::Command {
             hidden: true,
             ..Default::default()
         };
@@ -9635,7 +9635,7 @@ mod start_disk_tests {
 #[cfg(test)]
 mod redownload_tests {
     use super::*;
-    use mdm_labserver::{Config, Faults, LabServer, content};
+    use cdm_labserver::{Config, Faults, LabServer, content};
 
     const SIZE: u64 = 1 << 20;
     /// What the finished file held before its Redownload.
@@ -9748,7 +9748,7 @@ mod redownload_tests {
         until(&mut app, |i| i.downloaded > 0);
         // Mid-way: the finished file as it was, the new copy in its part file.
         assert_eq!(std::fs::read(&dest).unwrap(), OLD);
-        assert!(mdm_engine::naming::part_path(&dest).exists());
+        assert!(cdm_engine::naming::part_path(&dest).exists());
         s.set_faults(Faults::default());
         until(&mut app, |i| i.status == Status::Complete);
         assert_eq!(names(dir.path()), ["data.bin"]);
@@ -9771,10 +9771,10 @@ mod redownload_tests {
         let dir = tempfile::tempdir().unwrap();
         let dest = dir.path().join("data.bin");
         let mut row = finished(&s, dir.path(), 32);
-        row.checksum = Some(mdm_engine::verify::Hash {
-            algo: mdm_engine::verify::Algo::Sha256,
+        row.checksum = Some(cdm_engine::verify::Hash {
+            algo: cdm_engine::verify::Algo::Sha256,
             value: vec![0; 32],
-            origin: mdm_engine::verify::Origin::User,
+            origin: cdm_engine::verify::Origin::User,
         });
         let mut app = app_with(rt, vec![row]);
         app.redownload(1);
@@ -9878,7 +9878,7 @@ mod redownload_tests {
 #[cfg(test)]
 mod fresh_address_tests {
     use super::*;
-    use mdm_labserver::{Config, Faults, LabServer, content};
+    use cdm_labserver::{Config, Faults, LabServer, content};
 
     const SIZE: u64 = 2 << 20;
     const SEED: u64 = 7;
@@ -9950,7 +9950,7 @@ mod fresh_address_tests {
         rt: &tokio::runtime::Runtime,
         s: &LabServer,
         dest: &std::path::Path,
-    ) -> (Item, mdm_engine::state::ResumeState) {
+    ) -> (Item, cdm_engine::state::ResumeState) {
         let port = s.addr().port();
         let expires = now_ms() + 1500;
         let old = url::Url::parse(&format!(
@@ -9992,7 +9992,7 @@ mod fresh_address_tests {
         while now_ms() <= expires {
             std::thread::sleep(Duration::from_millis(20));
         }
-        let saved = mdm_engine::state::ResumeState::load(&state_path(dest)).unwrap();
+        let saved = cdm_engine::state::ResumeState::load(&state_path(dest)).unwrap();
         let mut item = Item::new(1, old, dest.to_owned());
         item.size = Some(SIZE);
         item.downloaded = saved.downloaded();
@@ -10004,7 +10004,7 @@ mod fresh_address_tests {
     }
 
     /// Bytes of `range` (`bytes=a-b`; none: the whole file) that `saved` says were on disk.
-    pub(super) fn on_disk(range: Option<&str>, saved: &mdm_engine::state::ResumeState) -> u64 {
+    pub(super) fn on_disk(range: Option<&str>, saved: &cdm_engine::state::ResumeState) -> u64 {
         let (from, to) = match range.and_then(|r| r.strip_prefix("bytes=")?.split_once('-')) {
             Some((a, b)) => (
                 a.parse::<u64>().unwrap(),
@@ -10199,7 +10199,7 @@ mod fresh_address_tests {
     }
 }
 
-/// #1705: MDM killed while a download ran (a crash, End task, a power cut), before its list was
+/// #1705: CDM killed while a download ran (a crash, End task, a power cut), before its list was
 /// saved with the name the run took. The row comes back as the list held it at add, its name
 /// still to be numbered at start, with its part file and resume state under that very name.
 /// Resume continues it there; it used to start over as "name (1)" and leave the part behind.
@@ -10207,7 +10207,7 @@ mod fresh_address_tests {
 mod killed_tests {
     use super::fresh_address_tests::{app_with, get, on_disk, runtime};
     use super::*;
-    use mdm_labserver::{Config, Faults, LabServer, content};
+    use cdm_labserver::{Config, Faults, LabServer, content};
 
     const SIZE: u64 = 4 << 20;
     const SEED: u64 = 1705;
@@ -10229,7 +10229,7 @@ mod killed_tests {
         s: &LabServer,
         url: &url::Url,
         dest: &std::path::Path,
-    ) -> mdm_engine::state::ResumeState {
+    ) -> cdm_engine::state::ResumeState {
         let faults = s.faults();
         s.set_faults(Faults {
             stall_at: Some(1 << 20),
@@ -10258,7 +10258,7 @@ mod killed_tests {
         assert!(rt.block_on(dl.wait()).is_err());
         s.set_faults(faults);
         settled(rt, s);
-        let saved = mdm_engine::state::ResumeState::load(&state_path(dest)).unwrap();
+        let saved = cdm_engine::state::ResumeState::load(&state_path(dest)).unwrap();
         assert!(saved.downloaded() > 0 && saved.downloaded() < SIZE);
         saved
     }
@@ -10346,7 +10346,7 @@ mod killed_tests {
         finish(&mut app, 1);
         assert_eq!(get(&app, 1).dest, dir.path().join("data (1).bin"));
         assert_eq!(std::fs::metadata(&get(&app, 1).dest).unwrap().len(), SIZE);
-        let untouched = mdm_engine::state::ResumeState::load(&state_path(&dest)).unwrap();
+        let untouched = cdm_engine::state::ResumeState::load(&state_path(&dest)).unwrap();
         assert_eq!(untouched, saved, "the first row's state is as it was");
     }
 
@@ -10615,7 +10615,7 @@ mod delete_tests {
 #[cfg(test)]
 mod stop_and_keep_tests {
     use super::*;
-    use mdm_labserver::{Config, LabServer};
+    use cdm_labserver::{Config, LabServer};
 
     fn runtime() -> &'static tokio::runtime::Runtime {
         Box::leak(Box::new(
@@ -10743,10 +10743,10 @@ fn preview_leftovers_file() -> Option<PathBuf> {
     #[cfg(test)]
     return None;
     #[cfg(not(test))]
-    mdm_ipc::data_dir().map(|d| d.join("preview-leftovers.json"))
+    cdm_ipc::data_dir().map(|d| d.join("preview-leftovers.json"))
 }
 
-/// Preview's leftovers MDM closed on, to remove at this start (#1682).
+/// Preview's leftovers CDM closed on, to remove at this start (#1682).
 fn load_preview_leftovers() -> Vec<PathBuf> {
     preview_leftovers_file()
         .and_then(|f| std::fs::read(f).ok())

@@ -1,5 +1,5 @@
 //! A playlist's or a channel's videos in Download video from a page (#69): listed as they come
-//! (mdm_tools::playlist, streamed and bounded), shown as a checklist, one quality for all, added
+//! (cdm_tools::playlist, streamed and bounded), shown as a checklist, one quality for all, added
 //! as one download each, in a folder named after the list.
 //!
 //! Built for lists of six and of six thousand alike: the entries arrive in the background and
@@ -9,9 +9,9 @@
 
 use std::path::{Path, PathBuf};
 
+use cdm_tools::playlist::{Entry, Listing, PAGE};
+use cdm_tools::resolve::ListPage;
 use egui::{Sense, Ui, pos2, vec2};
-use mdm_tools::playlist::{Entry, Listing, PAGE};
-use mdm_tools::resolve::ListPage;
 
 use crate::dialogs::{Confirm, Outcome};
 use crate::ink::{self, Look, Tick};
@@ -32,7 +32,7 @@ pub struct PlaylistAdd {
     pub folder: PathBuf,
     pub start_now: bool,
     /// What the browser's request for the page carried, for each look-up.
-    pub context: mdm_ipc::Command,
+    pub context: cdm_ipc::Command,
 }
 
 /// One of the qualities offered for a whole list (its videos aren't looked up one by one).
@@ -44,7 +44,7 @@ struct Pick {
 
 impl Pick {
     fn sound_only(&self) -> bool {
-        mdm_tools::resolve::sound_only(&self.selector, self.ext)
+        cdm_tools::resolve::sound_only(&self.selector, self.ext)
     }
 }
 
@@ -63,7 +63,7 @@ fn picks(merge: bool) -> Vec<Pick> {
     // converted), as a single video's Most compatible line.
     out.push(Pick {
         label: "Most compatible (H.264 + AAC)".to_owned(),
-        selector: mdm_tools::resolve::compatible_selector(merge, None),
+        selector: cdm_tools::resolve::compatible_selector(merge, None),
         ext: "mp4",
     });
     for h in HEIGHTS {
@@ -84,7 +84,7 @@ fn picks(merge: bool) -> Vec<Pick> {
     });
     // MP3 (ffmpeg converts it), as a single video offers it: VBR, then each bitrate.
     if merge {
-        use mdm_tools::resolve::{AUDIO_ONLY, MP3, MP3_RATES};
+        use cdm_tools::resolve::{AUDIO_ONLY, MP3, MP3_RATES};
         let vbr = std::iter::once((format!("{AUDIO_ONLY} MP3 VBR"), 0));
         let rates = MP3_RATES
             .into_iter()
@@ -98,7 +98,7 @@ fn picks(merge: bool) -> Vec<Pick> {
         }
         // Opus (YouTube's own moved into an .opus file) and FLAC, as a single video offers
         // them (#70).
-        use mdm_tools::resolve::{FLAC, OPUS};
+        use cdm_tools::resolve::{FLAC, OPUS};
         for (label, selector, ext) in [
             (format!("{AUDIO_ONLY} OPUS"), OPUS, "opus"),
             (format!("{AUDIO_ONLY} FLAC"), FLAC, "flac"),
@@ -116,7 +116,7 @@ fn picks(merge: bool) -> Vec<Pick> {
 pub struct PlaylistView {
     exe: PathBuf,
     page: String,
-    browser: mdm_tools::proc::FromBrowser,
+    browser: cdm_tools::proc::FromBrowser,
     title: String,
     /// The list's size, when the site says.
     total: Option<u64>,
@@ -145,7 +145,7 @@ impl PlaylistView {
     pub fn start(
         exe: &Path,
         page: &str,
-        browser: mdm_tools::proc::FromBrowser,
+        browser: cdm_tools::proc::FromBrowser,
         list: ListPage,
     ) -> Self {
         let mut v = PlaylistView {
@@ -268,9 +268,9 @@ impl PlaylistView {
             let n = self.entries.len();
             self.capped |= p.capped;
             // More to list: a channel's page that came full (or broke off), a list short of the
-            // size the site says (yt-dlp failed part-way). Never past MDM's most.
+            // size the site says (yt-dlp failed part-way). Never past CDM's most.
             let page_full = self.taken as u64 >= PAGE && self.total.is_none_or(|t| (n as u64) < t);
-            self.more = n < mdm_tools::playlist::MAX_ENTRIES
+            self.more = n < cdm_tools::playlist::MAX_ENTRIES
                 && if self.paged {
                     page_full || p.error.is_some()
                 } else {
@@ -350,14 +350,14 @@ impl PlaylistView {
         }
     }
 
-    /// Why nothing is listed (true: an error), or that the list was cut at the most MDM lists.
+    /// Why nothing is listed (true: an error), or that the list was cut at the most CDM lists.
     pub fn note(&self) -> Option<(String, bool)> {
         if let Some(e) = &self.error {
             Some((e.clone(), true))
         } else if self.capped {
             let text = format!(
                 "Only the first {n} videos are listed.",
-                n = (mdm_tools::playlist::MAX_ENTRIES as u64),
+                n = (cdm_tools::playlist::MAX_ENTRIES as u64),
             );
             Some((text, false))
         } else {
@@ -396,7 +396,7 @@ impl PlaylistView {
                 let tick = if checked[i] { Tick::On } else { Tick::Off };
                 let len = e
                     .duration
-                    .map(mdm_tools::playlist::clock)
+                    .map(cdm_tools::playlist::clock)
                     .unwrap_or_default();
                 look.name = if len.is_empty() {
                     e.title.clone()
@@ -490,7 +490,7 @@ impl PlaylistView {
             if let Some(l) = self.listing.take() {
                 l.cancel();
                 // Those listed stay, and the listing can go on from there.
-                self.more = self.entries.len() < mdm_tools::playlist::MAX_ENTRIES
+                self.more = self.entries.len() < cdm_tools::playlist::MAX_ENTRIES
                     && (self.paged || self.short());
             } else {
                 // On from the last one listed (a page stopped part-way goes on from there).
@@ -553,7 +553,7 @@ impl PlaylistView {
         folder: &Path,
         merge: bool,
         start_now: bool,
-        context: &mdm_ipc::Command,
+        context: &cdm_ipc::Command,
     ) -> PlaylistAdd {
         let picks = picks(merge);
         let pick = &picks[self.pick.min(picks.len() - 1)];
@@ -569,7 +569,7 @@ impl PlaylistView {
             entries,
             selector,
             ext: pick.ext,
-            folder: folder.join(mdm_engine::naming::sanitize(&self.title)),
+            folder: folder.join(cdm_engine::naming::sanitize(&self.title)),
             start_now,
             context: context.clone(),
         }

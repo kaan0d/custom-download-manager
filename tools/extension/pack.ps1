@@ -1,6 +1,6 @@
 # Builds the browser extension from extension/ for Chromium browsers (Chrome, Edge, Brave, Opera,
 # Vivaldi): target/extension/chromium/, loaded unpacked (Developer mode, Load unpacked), and
-# target/extension/mdm-chromium.zip, the same folder zipped.
+# target/extension/cdm-chromium.zip, the same folder zipped.
 # The manifest gets the app's version (Cargo.toml), so an extension and its app always match.
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
@@ -30,7 +30,7 @@ $json = ([regex]'("version"\s*:\s*)"[^"]*"').Replace($json, "`${1}`"$version`"",
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 # The zip has manifest.json at its root; entries are named with "/" as zip requires.
 $full = (Resolve-Path $dir).Path
-$zip = Join-Path $out "mdm-chromium.zip"
+$zip = Join-Path $out "cdm-chromium.zip"
 if (Test-Path $zip) { Remove-Item -LiteralPath $zip -Force }
 $archive = [System.IO.Compression.ZipFile]::Open($zip, [System.IO.Compression.ZipArchiveMode]::Create)
 try {
@@ -39,4 +39,4 @@ try {
     [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $f.FullName, $name)
   }
 } finally { $archive.Dispose() }
-"built $out (chromium, mdm-chromium.zip; version $version)"
+"built $out (chromium, cdm-chromium.zip; version $version)"

@@ -5,10 +5,10 @@ blank_issues_enabled: false
 contact_links:
   - name: Suggest an idea
     url: https://github.com/anefzaoui/misterdownloadmanager/discussions/new?category=ideas
-    about: Something MDM should do, or do differently. Ideas are talked over and voted on in Discussions.
+    about: Something CDM should do, or do differently. Ideas are talked over and voted on in Discussions.
   - name: Security problem
-    url: https://misterdownloadmanager.com/security.html
+    url: https://customdownloadmanager.com/security.html
     about: Report it privately, not as an issue.
   - name: Help and questions
-    url: https://misterdownloadmanager.com/help/
-    about: The user guide, tutorials and troubleshooting; the FAQ is at misterdownloadmanager.com/faq/.
+    url: https://customdownloadmanager.com/help/
+    about: The user guide, tutorials and troubleshooting; the FAQ is at customdownloadmanager.com/faq/.

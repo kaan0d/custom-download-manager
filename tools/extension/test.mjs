@@ -411,7 +411,7 @@ const ok = (what) => {
 // DetermineFilename and DeterminerCallback): no valid suggestion goes as an empty name with no
 // conflict action, which counts as a name; a name the browser refuses is emptied after the
 // answer is counted, and only an empty name with "uniquify" is no name at all. The newest
-// extension's name wins (here MDM's, updated after Save In was installed).
+// extension's name wins (here CDM's, updated after Save In was installed).
 {
   const answer = (s) => {
     const valid = s && typeof s === "object" && typeof s.filename === "string" && s.filename.length > 0;
@@ -443,7 +443,7 @@ const ok = (what) => {
     await settle();
     assert.notEqual(mdm, "none", `${what}: answered, the download doesn't wait`);
     const want = other ? other.filename : creator;
-    assert.equal(determined(creator, other ? [other, mdm] : [mdm]), want, `${what}: MDM's answer gives no name of its own`);
+    assert.equal(determined(creator, other ? [other, mdm] : [mdm]), want, `${what}: CDM's answer gives no name of its own`);
   }
   // The model, checked: Chromium's own cases.
   assert.equal(determined("Pic/a.jpg", [undefined]), "", "suggest() empties the creator's name");
@@ -460,7 +460,7 @@ const ok = (what) => {
   await settle();
   assert.ok(calls.some((c) => c[0] === "openTab" && c[1] === "https://github.com/kaan0d/custom-download-manager#build"));
   const items = calls.filter((c) => c[0] === "menu-item").map((c) => c[1].id);
-  assert.deepEqual(items, ["mdm-link"]);
+  assert.deepEqual(items, ["cdm-link"]);
   ok("installed without the app: the help page, the menus");
 }
 
@@ -586,7 +586,7 @@ const ok = (what) => {
 
 // #948: the rule leaves an attachment alone (its server's name stays the browser's). A file it
 // made a download, which Chromium then names after its address (`main.mkv`, an inline answer's own
-// name dropped with the header), goes to MDM as only a guess: MDM names it from the server's answer.
+// name dropped with the header), goes to CDM as only a guess: CDM names it from the server's answer.
 // A name of the browser's own, or a type the rule doesn't take, stays a name.
 {
   const { api, calls, listeners } = fakeApi({ firefox: false });
@@ -631,24 +631,24 @@ const ok = (what) => {
 {
   const { api, calls, listeners } = fakeApi({ firefox: false });
   load(api, false);
-  await listeners.menu({ menuItemId: "mdm-link", linkUrl: "https://x/page.html", pageUrl: "https://x/" }, { incognito: false });
+  await listeners.menu({ menuItemId: "cdm-link", linkUrl: "https://x/page.html", pageUrl: "https://x/" }, { incognito: false });
   await settle();
   const [m] = natives(calls);
   assert.deepEqual([m.url, m.explicit, m.referrer], ["https://x/page.html", true, "https://x/"]);
   const failing = fakeApi({ firefox: false, reply: { ok: false, why: "not-running" } });
   load(failing.api, false);
-  await failing.listeners.menu({ menuItemId: "mdm-link", linkUrl: "https://x/a.zip", pageUrl: "https://x/" }, {});
+  await failing.listeners.menu({ menuItemId: "cdm-link", linkUrl: "https://x/a.zip", pageUrl: "https://x/" }, {});
   await settle();
   assert.ok(failing.calls.some((c) => c[0] === "openTab" && c[1] === "https://github.com/kaan0d/custom-download-manager#build"));
-  // #2025: right-click Download with MDM on a magnet link sends it explicitly even with torrents off.
+  // #2025: right-click Download with CDM on a magnet link sends it explicitly even with torrents off.
   const magnet = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=Show";
   const offTorrents = fakeApi({ firefox: false, rules: { torrents: false } });
   load(offTorrents.api, false);
-  await offTorrents.listeners.menu({ menuItemId: "mdm-link", linkUrl: magnet, pageUrl: "https://x/" }, { incognito: true });
+  await offTorrents.listeners.menu({ menuItemId: "cdm-link", linkUrl: magnet, pageUrl: "https://x/" }, { incognito: true });
   await settle();
   const [magMsg] = natives(offTorrents.calls).filter((x) => x.url);
   assert.deepEqual([magMsg.url, magMsg.explicit, magMsg.private], [magnet, true, true]);
-  await failing.listeners.menu({ menuItemId: "mdm-link", linkUrl: magnet, pageUrl: "https://x/" }, {});
+  await failing.listeners.menu({ menuItemId: "cdm-link", linkUrl: magnet, pageUrl: "https://x/" }, {});
   await settle();
   assert.equal(failing.calls.filter((c) => c[0] === "openTab" && c[1] === "https://github.com/kaan0d/custom-download-manager#build").length, 2);
   ok("context menus: explicit links, magnet links, a page's links, failures explained");
@@ -736,7 +736,7 @@ const ok = (what) => {
   listeners.responseStarted({ tabId: 7, frameId: 2, url: "https://cdn.test/s/master.m3u8", responseHeaders: [] });
   listeners.responseStarted({ tabId: 7, frameId: 0, url: "https://other.test/x/main.mpd", responseHeaders: [] });
   await listeners.menu(
-    { menuItemId: "mdm-link", srcUrl: "blob:https://player.test/1", frameId: 2, frameUrl: "https://player.test/embed", pageUrl: "https://blog.test/post" },
+    { menuItemId: "cdm-link", srcUrl: "blob:https://player.test/1", frameId: 2, frameUrl: "https://player.test/embed", pageUrl: "https://blog.test/post" },
     { id: 7, incognito: false, title: "A post with a film" },
   );
   await settle();
@@ -747,17 +747,17 @@ const ok = (what) => {
     "the frame's stream, not the page alone; the tab's title names its file",
   );
   assert.ok(calls.some((c) => c[0] === "cookies" && c[1].url === "https://cdn.test/s/master.m3u8"), "the stream's cookies");
-  await listeners.menu({ menuItemId: "mdm-link", linkUrl: "https://cdn.test/s/other.m3u8", pageUrl: "https://blog.test/post" }, { id: 7, incognito: false, title: "A post with a film" });
+  await listeners.menu({ menuItemId: "cdm-link", linkUrl: "https://cdn.test/s/other.m3u8", pageUrl: "https://blog.test/post" }, { id: 7, incognito: false, title: "A post with a film" });
   await settle();
   const linked = natives(calls).filter((x) => x.video)[1];
   assert.deepEqual([linked.src, linked.title], ["https://cdn.test/s/other.m3u8", "A post with a film"], "a manifest's link: named after its tab");
   assert.ok(calls.some((c) => c[0] === "cookies" && c[1].url === "https://cdn.test/s/other.m3u8"), "the manifest's cookies");
   // Firefox names no address for a player fed by a MediaSource: the same stream goes.
-  await listeners.menu({ menuItemId: "mdm-link", mediaType: "video", frameId: 2, frameUrl: "https://player.test/embed", pageUrl: "https://blog.test/post" }, { id: 7, incognito: false });
+  await listeners.menu({ menuItemId: "cdm-link", mediaType: "video", frameId: 2, frameUrl: "https://player.test/embed", pageUrl: "https://blog.test/post" }, { id: 7, incognito: false });
   await settle();
   assert.equal(natives(calls).filter((x) => x.video).pop().src, "https://cdn.test/s/master.m3u8", "Firefox: no srcUrl");
   // Nothing loaded in that tab: the page, as before (a page yt-dlp may know).
-  await listeners.menu({ menuItemId: "mdm-link", srcUrl: "blob:https://tube.test/2", frameId: 0, pageUrl: "https://tube.test/watch" }, { id: 9, incognito: false });
+  await listeners.menu({ menuItemId: "cdm-link", srcUrl: "blob:https://tube.test/2", frameId: 0, pageUrl: "https://tube.test/watch" }, { id: 9, incognito: false });
   await settle();
   const page = natives(calls).filter((x) => x.video).pop();
   assert.deepEqual([page.url, page.src], ["https://tube.test/watch", undefined]);
@@ -952,7 +952,7 @@ const ok = (what) => {
     await settle();
     assert.equal(store.status.videoLookup, true, "kept from the answer to rules");
     const r = await ask(listeners, { type: "video-lookup", src: "https://cdn.test/v/clip.mp4", title: "A story's film", url: "https://news.test/story", at: { x: 1, y: 1 } }, sender);
-    // `show`: the address MDM lists its download under, for the button's "Show" (#703).
+    // `show`: the address CDM lists its download under, for the button's "Show" (#703).
     assert.deepEqual(r, { lookup: { state: "pending", token: "t1" }, show: "https://cdn.test/v/clip.mp4" });
     const m = natives(calls).find((x) => x.videoLookup);
     assert.deepEqual([m.video, m.url], [undefined, undefined], "no `video`, no top-level `url`");
@@ -978,7 +978,7 @@ const ok = (what) => {
     assert.deepEqual(await ask(listeners, { type: "video-lookup", src: "https://cdn.test/v/clip.mp4" }, sender), { fallback: true });
     assert.deepEqual(lookups(calls), []);
   }
-  // The ability kept from before, an older host or app now (MDM went back a version): its answer
+  // The ability kept from before, an older host or app now (CDM went back a version): its answer
   // has no `lookup`. Not kept as able, its rules asked again, the click as it was; the next click
   // sends no lookup at all. A refused message is no broken connection.
   {
@@ -1055,8 +1055,8 @@ const ok = (what) => {
     assert.equal(calls.filter((c) => c[0] === "dnr").length, rules, "the rule for PDFs and music untouched");
     assert.equal(store.status.videoLookup, true, "still able");
   }
-  // #703: the button's own actions. "Show" (MDM's window, the download selected), "Turn on" (the
-  // site off the list, at once here too), "Get MDM" and "Open post" (a tab next to this one; a post
+  // #703: the button's own actions. "Show" (CDM's window, the download selected), "Turn on" (the
+  // site off the list, at once here too), "Get CDM" and "Open post" (a tab next to this one; a post
   // only on this page's site), a plain file sent as a file. None of them has a top-level `url`.
   {
     const { api, calls, listeners } = fakeApi({ firefox: false, rules: { videoLookup: true } });
@@ -1095,7 +1095,7 @@ const ok = (what) => {
     await ask(listeners, { type: "video", url: "https://news.test/story", direct: true, src: "blob:https://news.test/x" }, from);
     assert.equal(natives(calls).filter((x) => x.video).at(-1).direct, undefined);
   }
-  ok("video button: qualities looked up by the app, picked in the page; else the window, as before; Show, Turn on, Get MDM, Open post, a plain file");
+  ok("video button: qualities looked up by the app, picked in the page; else the window, as before; Show, Turn on, Get CDM, Open post, a plain file");
 }
 
 // The title a video is named by when yt-dlp knows it only by its address goes without the site's
@@ -1774,7 +1774,7 @@ const MPD = (protect) => `<?xml version="1.0"?>
   await settle();
   fetched.length = 0;
   await listeners.menu(
-    { menuItemId: "mdm-link", srcUrl: "blob:https://emb.test/1", frameId: 2, frameUrl: "https://emb.test/player", pageUrl: "https://blog.test/post" },
+    { menuItemId: "cdm-link", srcUrl: "blob:https://emb.test/1", frameId: 2, frameUrl: "https://emb.test/player", pageUrl: "https://blog.test/post" },
     { id: 7, incognito: false },
   );
   await settle();
@@ -2314,7 +2314,7 @@ function samplePage(html) {
       yield* all(c);
     }
   };
-  const page = doc.querySelector('meta[name="mdm-page"]').getAttribute("content");
+  const page = doc.querySelector('meta[name="cdm-page"]').getAttribute("content");
   base = page;
   return { document: doc, page, videos: [...all(doc)].filter((e) => e.localName === "video") };
 }
@@ -2372,7 +2372,7 @@ function samplePage(html) {
       ${comment ? `<ul><li><a href="${comment}">1d</a></li></ul>` : ""}</div></div>`;
   };
   const send = (html, at = "https://www.facebook.com/") => {
-    const { document, videos } = samplePage(`<html><head><meta name="mdm-page" content="${at}"></head><body><div role="main"><div role="feed">${html}</div></div></body></html>`);
+    const { document, videos } = samplePage(`<html><head><meta name="cdm-page" content="${at}"></head><body><div role="main"><div role="feed">${html}</div></div></body></html>`);
     return videoPageOn(new URL(at), document)(videos[0]);
   };
   const ID = "8901234567890123";
@@ -2432,11 +2432,11 @@ function samplePage(html) {
 // #1458: Kwai's video page (our own sample of its player's shape: no real account or video) plays
 // its video's plain MP4 in a <video src>, a signed `?tag=` after it, the next one ready below it.
 // Each names the page (which yt-dlp can't read: it has no Kwai reader), and its own file goes with
-// it as the click's download (video.js lookOf: a plain file, not a stream): MDM downloads that
+// it as the click's download (video.js lookOf: a plain file, not a stream): CDM downloads that
 // file, the page its Referer, rather than looking the file up as a page.
 {
   const file = (n) => `https://aws-br-cdn.kwai.net/upic/2026/11/18/20/BMjAyNjExMTgy_b_Bsample${n}.mp4?tag=1-1795051555-s-0-sample${n}-8830deb705ea7edb`;
-  const html = `<!doctype html><html><head><meta name="mdm-page" content="https://www.kwai.com/@sample/video/5250000000000000001"><title>kwai-nuxt-pwa-pc</title></head><body>
+  const html = `<!doctype html><html><head><meta name="cdm-page" content="https://www.kwai.com/@sample/video/5250000000000000001"><title>kwai-nuxt-pwa-pc</title></head><body>
     <div class="video-swiper"><div class="video-content"><div class="video-box"><a-video-player class="container video-detail-player">
       <div class="video-tag _kwai-player_uxc1a_2"><div class="_kwai-player-video_uxc1a_11"><video src="${file(1)}"></video></div></div>
     </a-video-player></div><div class="video-box"><a-video-player class="container video-detail-player">
@@ -2802,7 +2802,7 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
       getBoundingClientRect: () => ({ left: 0, top: 0, right: 640, bottom: 360, width: 640, height: 360 }),
     };
     el.handlers = {};
-    if (name === "mdm-video-button") root = el;
+    if (name === "cdm-video-button") root = el;
     return el;
   };
   const rect = { left: 0, top: 0, right: 640, bottom: 360, width: 640, height: 360 };
@@ -3227,7 +3227,7 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
 
   // Its <audio> plays a blob: (the page fetched the sound and plays it from memory, no controls,
   // in a player bar): its look-up asks what the tab played for a sound first, which needs no
-  // look-up from the app (MDM 0.5.2 has none: its window got the page, which yt-dlp can't read);
+  // look-up from the app (CDM 0.5.2 has none: its window got the page, which yt-dlp can't read);
   // the page only when the tab played nothing that fits.
   const R = "https://calls.test/api/recording/42";
   const fetched = { ...audio, currentSrc: "blob:https://calls.test/0b6f", controls: false, played: { length: 1 }, duration: 115 };
@@ -4280,11 +4280,11 @@ for (const [id, url] of [
   );
   await settle();
   assert.ok(suggested, `the browser keeps Telegram Web's download (${url})`);
-  assert.equal(natives(calls).length, 0, "nothing offered to MDM");
+  assert.equal(natives(calls).length, 0, "nothing offered to CDM");
 }
 ok("#1345 Chromium: Telegram Web's service-worker downloads stay in the browser");
 // #603: only a tokenized Colab runtime-proxy transfer stays with the browser. A normal
-// download linked from a Colab notebook is still offered to MDM.
+// download linked from a Colab notebook is still offered to CDM.
 {
   const { api, calls, listeners } = fakeApi({ firefox: false });
   load(api, false);
@@ -4325,7 +4325,7 @@ ok("#1345 Chromium: Telegram Web's service-worker downloads stay in the browser"
   );
   await settle();
   assert.equal(natives(calls).length, 1, "ordinary notebook links remain capturable");
-  ok("#603 Chromium: a GitHub file linked from Colab is still handed to MDM");
+  ok("#603 Chromium: a GitHub file linked from Colab is still handed to CDM");
 }
 // A token alone is not enough: unrelated hosts must still be captured.
 {
@@ -4345,7 +4345,7 @@ ok("#1345 Chromium: Telegram Web's service-worker downloads stay in the browser"
     () => {},
   );
   await settle();
-  assert.equal(natives(calls).length, 1, "a token on a non-proxy host must not bypass MDM");
+  assert.equal(natives(calls).length, 1, "a token on a non-proxy host must not bypass CDM");
   ok("#603 Chromium: tokenized non-Colab URLs remain capturable");
 }
 {
@@ -4365,11 +4365,11 @@ ok("#1345 Chromium: Telegram Web's service-worker downloads stay in the browser"
     () => {},
   );
   await settle();
-  assert.equal(natives(calls).length, 1, "a proxy host without its token must not bypass MDM");
+  assert.equal(natives(calls).length, 1, "a proxy host without its token must not bypass CDM");
   ok("#603 Chromium: an un-tokenized Colab host remains capturable");
 }
 
-// This computer: the button's question, Download video and a download, all to its MDM.
+// This computer: the button's question, Download video and a download, all to its CDM.
 {
   const film = "https://tube.test/watch?v=1";
   const tab = { id: 5, index: 2, url: film, title: "A film - Tube", incognito: false };
@@ -4390,7 +4390,7 @@ ok("#1345 Chromium: Telegram Web's service-worker downloads stay in the browser"
     [["panel", film], ["video", film], ["file", "https://dl.test/f.zip"]],
   );
   assert.deepEqual(fetched.slice(from).filter(([u]) => /\/api\//.test(u)), [], "nothing to any remote control");
-  ok("this computer: the button's question, Download video and a download go to its MDM");
+  ok("this computer: the button's question, Download video and a download go to its CDM");
 }
 // #1092: what the tab played, offered when the page's look-up finds nothing (a feed, a post
 // yt-dlp can't read, a site it doesn't know). A file's header (MP4) says its length and its
@@ -4828,7 +4828,7 @@ const until = async (what, ms, check) => {
   }
 };
 
-// This computer's MDM: one native port for the list (not a helper per question), the file type
+// This computer's CDM: one native port for the list (not a helper per question), the file type
 // icons sent once, the toolbar button's count while something runs, the buttons' messages; a
 // page's script can't ask; the port closes once nothing runs and the popup is closed.
 {
@@ -4884,7 +4884,7 @@ const until = async (what, ms, check) => {
   ok("#1496 this computer's list: one port, icons once, the count, the buttons; never for a page");
 }
 
-// MDM not running, an older helper (which refuses the question), a button that can't: said so,
+// CDM not running, an older helper (which refuses the question), a button that can't: said so,
 // and the browser still counts as connected.
 {
   const replies = [{ ok: false, appState: "off" }, { ok: false, why: "refused", error: "not an http(s) or ftp(s) URL" }];
@@ -4901,7 +4901,7 @@ const until = async (what, ms, check) => {
   assert.equal(store.status && store.status.why, null, "still connected");
   assert.deepEqual(await popupAsk(listeners, { type: "download-act", act: "copy-file", id: 3 }), { ok: false, why: "missing" });
   p.close();
-  ok("#1496 MDM not running, an older helper, a button refused: said, still connected");
+  ok("#1496 CDM not running, an older helper, a button refused: said, still connected");
 }
 
 // The permissions don't grow for the list: the popup copies a link and asks the app for the rest.

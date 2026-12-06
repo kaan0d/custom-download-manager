@@ -3,19 +3,19 @@
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use mdm_engine::Download;
-use mdm_engine::download::State;
+use cdm_engine::Download;
+use cdm_engine::download::State;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
 /// The name a download from `context` has before its server answers, when nobody named it: the
-/// address's ([`mdm_engine::naming::answer_name`]), typed by the browser's own type for it and,
+/// address's ([`cdm_engine::naming::answer_name`]), typed by the browser's own type for it and,
 /// for a page's media whose address names nothing (a script, a bare id), its page's title
 /// (#695, #800). The engine names it again from the server's answer as it starts.
-pub fn browser_guess(url: &url::Url, context: &mdm_ipc::Command) -> String {
-    mdm_engine::naming::answer_name(
+pub fn browser_guess(url: &url::Url, context: &cdm_ipc::Command) -> String {
+    cdm_engine::naming::answer_name(
         url,
-        &mdm_engine::naming::Answer {
+        &cdm_engine::naming::Answer {
             content_type: context.mime.as_deref(),
             title: context.video_title.as_deref(),
             ..Default::default()
@@ -78,7 +78,7 @@ pub struct Item {
     pub resumable: Option<bool>,
     /// The hash the finished file must have (Verify checksum…; beyond IDM, D-015).
     #[serde(default)]
-    pub checksum: Option<mdm_engine::verify::Hash>,
+    pub checksum: Option<cdm_engine::verify::Hash>,
     /// When the download was added ("Added" column), as `Last Try Date` is written. Downloads
     /// added before the column existed have none.
     #[serde(default)]
@@ -126,13 +126,13 @@ pub struct Item {
     /// is removed at the next start; nothing else is ever removed for Preview.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub preview_made: Vec<PathBuf>,
-    /// True when a folder download's destination already held files before MDM added it, so
+    /// True when a folder download's destination already held files before CDM added it, so
     /// folder-level deferred rename refuses to sweep untracked files along.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub preexisting_folder: bool,
-    /// Its file was dragged out of Download complete and moved to a place MDM couldn't learn
+    /// Its file was dragged out of Download complete and moved to a place CDM couldn't learn
     /// (#869): Open and Open folder say so while it isn't at `dest`. Cleared when it is placed
-    /// again (a move MDM follows, Move/Rename) or downloaded again.
+    /// again (a move CDM follows, Move/Rename) or downloaded again.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub moved_away: bool,
     /// The page it was found on, as the browser sent it (its Referer): kept with the list, so
@@ -164,7 +164,7 @@ pub struct Item {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub private_window: bool,
     /// A video's (its `url` is the page): the address its file came from, the first stream of
-    /// its last run as yt-dlp gave it to MDM's engine (#795). The windows' "Address".
+    /// its last run as yt-dlp gave it to CDM's engine (#795). The windows' "Address".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub file_url: Option<Url>,
     /// Its own request settings, from its Properties → Connection... while it was stopped
@@ -179,13 +179,13 @@ pub struct Item {
     pub torrent_check: Option<(u64, u64)>,
     /// The engine's last view of this download (segments, connections).
     #[serde(skip)]
-    pub snap: Option<mdm_engine::Snapshot>,
+    pub snap: Option<cdm_engine::Snapshot>,
     /// "Use authorization" login; kept in memory only, never written to disk.
     #[serde(skip)]
     pub login: Option<(String, String)>,
     /// Request context from the browser (Referer, Cookie, User-Agent); memory only.
     #[serde(skip)]
-    pub context: mdm_ipc::Command,
+    pub context: cdm_ipc::Command,
     /// What the Download complete window says besides (a video's subtitles the site refused,
     /// #68), in the interface language; memory only.
     #[serde(skip)]
@@ -193,7 +193,7 @@ pub struct Item {
     /// A video chosen in the browser's quality menu: the menu's look-up, for its first run only
     /// (taken then); memory only, never written (its links are signed).
     #[serde(skip)]
-    pub preloaded: Option<mdm_tools::video::Preloaded>,
+    pub preloaded: Option<cdm_tools::video::Preloaded>,
     /// A finished video's subtitles saved beside it (#68): a rename on completion takes them
     /// along (#655). Memory only.
     #[serde(skip)]
@@ -213,7 +213,7 @@ pub struct Item {
     /// stores it, not of what it sent): the row says "Checksum warning" until it is downloaded
     /// again, or Verify checksum... finds it matches.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub checksum_warning: Option<mdm_engine::verify::Algo>,
+    pub checksum_warning: Option<cdm_engine::verify::Algo>,
     /// The downloaded bytes the list shows, and the tick of the progress clock
     /// ([`SHOWN_PROGRESS_EVERY`]) it was read on: the list's % and downloaded bytes change
     /// on that steady clock, not on every frame, so a mouse move can't make them race.
@@ -229,7 +229,7 @@ pub struct Item {
 pub enum Job {
     File(Download),
     Video {
-        job: mdm_tools::video::VideoJob,
+        job: cdm_tools::video::VideoJob,
         url: Url,
     },
     Torrent(crate::torrents::Run),
@@ -285,11 +285,11 @@ fn without_queries(text: &str) -> String {
 
 /// A helper's progress (yt-dlp's) as the engine's view: one segment when its size
 /// is known, one connection (theirs: neither opens more), its notes as events. A video whose
-/// streams MDM's engine downloads (#769) shows the engine's own: the streams' segments one after
+/// streams CDM's engine downloads (#769) shows the engine's own: the streams' segments one after
 /// another, the connections of the one under way, its server.
-fn tool_snapshot(p: mdm_tools::video::Progress, url: &Url) -> mdm_engine::Snapshot {
-    use mdm_engine::download::{ConnStatus, ConnView};
-    use mdm_tools::video::State as V;
+fn tool_snapshot(p: cdm_tools::video::Progress, url: &Url) -> cdm_engine::Snapshot {
+    use cdm_engine::download::{ConnStatus, ConnView};
+    use cdm_tools::video::State as V;
     let (state, file, error) = match p.state {
         // Every stream in, their file being joined (#736).
         V::Running if p.merging.is_some() => (State::Merging, None, None),
@@ -302,8 +302,8 @@ fn tool_snapshot(p: mdm_tools::video::Progress, url: &Url) -> mdm_engine::Snapsh
                 Some(kept) => merge_failure(&e, kept),
                 // A path yt-dlp couldn't make, too long for the system (#1102): said as such,
                 // not as Python's "No such file or directory".
-                None => match mdm_tools::video::too_long(&e) {
-                    Some(path) => crate::errors::describe(&mdm_engine::Error::PathTooLong(path)),
+                None => match cdm_tools::video::too_long(&e) {
+                    Some(path) => crate::errors::describe(&cdm_engine::Error::PathTooLong(path)),
                     None => e,
                 },
             }),
@@ -331,7 +331,7 @@ fn tool_snapshot(p: mdm_tools::video::Progress, url: &Url) -> mdm_engine::Snapsh
     let engine = p.engine.unwrap_or_default();
     let segments = if engine.segments.is_empty() {
         size.map(|t| {
-            vec![mdm_engine::download::SegmentView {
+            vec![cdm_engine::download::SegmentView {
                 start: 0,
                 cursor: downloaded.min(t),
                 end: t,
@@ -341,7 +341,7 @@ fn tool_snapshot(p: mdm_tools::video::Progress, url: &Url) -> mdm_engine::Snapsh
     } else {
         engine.segments
     };
-    mdm_engine::Snapshot {
+    cdm_engine::Snapshot {
         state,
         // The stream under way's own address once the engine downloads it (#795), else the
         // page's.
@@ -358,7 +358,7 @@ fn tool_snapshot(p: mdm_tools::video::Progress, url: &Url) -> mdm_engine::Snapsh
             .events
             .iter()
             .enumerate()
-            .map(|(i, (at, text))| mdm_engine::download::Event {
+            .map(|(i, (at, text))| cdm_engine::download::Event {
                 seq: i as u64 + 1,
                 at: *at,
                 text: text.clone(),
@@ -411,7 +411,7 @@ impl Stage {
 
 impl Job {
     /// The engine's view, or one made from yt-dlp's progress (one segment, no connections).
-    pub fn snapshot(&self) -> mdm_engine::Snapshot {
+    pub fn snapshot(&self) -> cdm_engine::Snapshot {
         match self {
             Job::File(d) => d.snapshot(),
             Job::Torrent(t) => t.snapshot(),
@@ -452,7 +452,7 @@ impl Job {
     }
 
     /// A live stream's download: recording, being saved, or neither (`None`: every other job).
-    pub fn live_state(&self) -> Option<mdm_tools::video::LiveState> {
+    pub fn live_state(&self) -> Option<cdm_tools::video::LiveState> {
         match self {
             Job::Video { job, .. } => job.live_state(),
             _ => None,
@@ -461,7 +461,7 @@ impl Job {
 
     /// A helper program downloads it, and takes a speed limit only as it starts, so a new limit
     /// starts it again (#708, `App::reapply_helper_limits`): yt-dlp for a video
-    /// MDM's engine doesn't download (#769: a live stream, RTMP…).
+    /// CDM's engine doesn't download (#769: a live stream, RTMP…).
     pub fn is_helper(&self) -> bool {
         match self {
             Job::Video { job, .. } => job.helper().is_some(),
@@ -490,8 +490,8 @@ impl Job {
 }
 
 /// A subtitle language a video came without, in the interface language (#68).
-pub fn sub_notice(p: &mdm_tools::video::SubProblem, site: &str) -> String {
-    use mdm_tools::video::SubReason;
+pub fn sub_notice(p: &cdm_tools::video::SubProblem, site: &str) -> String {
+    use cdm_tools::video::SubReason;
     let language = p.name.as_str();
     if p.beside {
         return format!(
@@ -516,14 +516,14 @@ pub struct VideoSpec {
     pub selector: String,
     /// The subtitles saved with it (#68; none in a list saved before them).
     #[serde(default)]
-    pub subs: mdm_tools::video::Subs,
+    pub subs: cdm_tools::video::Subs,
     /// What its last run kept beside its file when joining its streams failed, for Resume
-    /// (`mdm_tools::video::Progress::merge_failed`): deleting it with its files removes them,
+    /// (`cdm_tools::video::Progress::merge_failed`): deleting it with its files removes them,
     /// whatever yt-dlp named them (`Talk.faud-English.mp4`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub parts: Vec<PathBuf>,
     /// The user typed its file name (#1102): kept as typed, never shortened to fit the path
-    /// limits; one too long for its folder says so when it starts. A name MDM gave (the page's
+    /// limits; one too long for its folder says so when it starts. A name CDM gave (the page's
     /// title) is shortened instead.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub named: bool,
@@ -539,7 +539,7 @@ pub struct VideoSpec {
     /// Only this part of it (#1662): its times and its cut; none for the whole video (and in a
     /// list saved before parts).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub part: Option<mdm_tools::part::Part>,
+    pub part: Option<cdm_tools::part::Part>,
 }
 
 /// A running download and its speed measurement.
@@ -864,7 +864,7 @@ impl Item {
 
     /// Why Move/Rename (and File Properties → Move) can't take this download now, as a text
     /// None when it can (#1739): a finished download, one not started,
-    /// or one of MDM's own engine stopped part-way (its part file and resume state go along, and
+    /// or one of CDM's own engine stopped part-way (its part file and resume state go along, and
     /// it resumes from where it was). The same answer greys the commands and says why.
     pub fn move_refused(&self) -> Option<&'static str> {
         if self.live.is_some() {
@@ -891,8 +891,8 @@ impl Item {
         {
             return *here;
         }
-        let state = mdm_engine::state::state_path(&self.dest);
-        mdm_engine::state::ResumeState::load(&state).is_ok_and(|s| s.url == self.url)
+        let state = cdm_engine::state::state_path(&self.dest);
+        cdm_engine::state::ResumeState::load(&state).is_ok_and(|s| s.url == self.url)
     }
 
     /// Whether this row has its place on the disk: running, part-way (its pieces and resume
@@ -1005,12 +1005,12 @@ impl Item {
                     && crate::freshlink::expiring_site(&self.url)
                     && s.failure
                         .as_ref()
-                        .is_some_and(mdm_engine::Error::wants_new_address)
+                        .is_some_and(cdm_engine::Error::wants_new_address)
                 {
                     self.waits_for_address = true;
                 }
                 self.refused_by_site =
-                    failed_now && matches!(s.failure, Some(mdm_engine::Error::BotCheck));
+                    failed_now && matches!(s.failure, Some(cdm_engine::Error::BotCheck));
                 // In the interface language; the engine's English when it gave no failure.
                 self.error = s.failure.as_ref().map(crate::errors::describe).or(s.error);
                 if self.video.is_some()
@@ -1106,7 +1106,7 @@ impl Item {
         self.status == Status::Error
             && self.live.is_none()
             && self.snap.as_ref().is_some_and(|s| {
-                s.state == State::Failed && matches!(s.failure, Some(mdm_engine::Error::GotWebPage))
+                s.state == State::Failed && matches!(s.failure, Some(cdm_engine::Error::GotWebPage))
             })
     }
 
@@ -1118,7 +1118,7 @@ impl Item {
             && self.live.is_none()
             && self.snap.as_ref().is_some_and(|s| {
                 s.state == State::Failed
-                    && matches!(s.failure, Some(mdm_engine::Error::NotTheFile { .. }))
+                    && matches!(s.failure, Some(cdm_engine::Error::NotTheFile { .. }))
             })
     }
 
@@ -1168,9 +1168,9 @@ impl Item {
         self.context.referer = referer;
     }
 
-    /// Why yt-dlp downloads this running video itself (#769), once it has found out: MDM's engine
+    /// Why yt-dlp downloads this running video itself (#769), once it has found out: CDM's engine
     /// downloads every other one.
-    pub fn video_helper(&self) -> Option<mdm_tools::streams::Helper> {
+    pub fn video_helper(&self) -> Option<cdm_tools::streams::Helper> {
         match self.live.as_ref().map(|l| &*l.dl) {
             Some(Job::Video { job, .. }) => job.helper(),
             _ => None,
@@ -1179,7 +1179,7 @@ impl Item {
 
     /// A running live stream's download: recording, or its recording being saved
     /// ([`Job::live_state`]); `None` when nothing runs.
-    pub fn live_state(&self) -> Option<mdm_tools::video::LiveState> {
+    pub fn live_state(&self) -> Option<cdm_tools::video::LiveState> {
         self.live.as_ref().and_then(|l| l.dl.live_state())
     }
 
@@ -1192,7 +1192,7 @@ impl Item {
             && self
                 .snap
                 .as_ref()
-                .is_some_and(mdm_engine::Snapshot::endless)
+                .is_some_and(cdm_engine::Snapshot::endless)
     }
 
     /// Resume / Download Now may start it: not running, and not finished.
@@ -1232,7 +1232,7 @@ impl Item {
         let total = self.size.filter(|t| *t > 0)?;
         let f = (downloaded as f64 / total as f64).clamp(0.0, 1.0);
         Some(if self.video.is_some() && self.status != Status::Complete {
-            f.min(mdm_tools::video::MAX_WHILE_RUNNING)
+            f.min(cdm_tools::video::MAX_WHILE_RUNNING)
         } else {
             f
         })
@@ -1405,15 +1405,15 @@ fn site_only(address: &str) -> bool {
 /// run is over and what it recorded no longer counts in its progress (0 until its file is
 /// there): what it got stays, for the window and for the download limit, which counts only what
 /// is more than before (`Quota::record`) and would count the recording again as it came back.
-fn shown_downloaded(live: Option<mdm_tools::video::LiveState>, now: u64, shown: u64) -> u64 {
+fn shown_downloaded(live: Option<cdm_tools::video::LiveState>, now: u64, shown: u64) -> u64 {
     if live.is_some() { now.max(shown) } else { now }
 }
 
 /// Every byte of a download is in (#736): the last of it is written out (its whole size
 /// received and no connection receiving or connecting, as the progress window's "Finishing..."),
 /// the file checked, a video's streams joined, or the file named. Nothing comes in any more.
-fn every_byte_in(s: &mdm_engine::Snapshot) -> bool {
-    use mdm_engine::download::ConnStatus;
+fn every_byte_in(s: &cdm_engine::Snapshot) -> bool {
+    use cdm_engine::download::ConnStatus;
     matches!(
         s.state,
         State::Verifying | State::Merging | State::Completing
@@ -1647,8 +1647,8 @@ mod file_address_tests {
     #[test]
     fn a_video_snapshot_has_its_streams_address() {
         let page: Url = PAGE.parse().unwrap();
-        let mut p = mdm_tools::video::Progress {
-            state: mdm_tools::video::State::Running,
+        let mut p = cdm_tools::video::Progress {
+            state: cdm_tools::video::State::Running,
             downloaded: 0,
             total: None,
             speed: 0.0,
@@ -1665,7 +1665,7 @@ mod file_address_tests {
         };
         // Looking the page up: no stream yet.
         assert_eq!(tool_snapshot(p.clone(), &page).url, page);
-        p.engine = Some(mdm_tools::streams::View {
+        p.engine = Some(cdm_tools::streams::View {
             address: Some(STREAM.parse().unwrap()),
             ..Default::default()
         });
@@ -1819,7 +1819,7 @@ mod tests {
     use super::*;
 
     /// #1088: a download replaces the file chosen in the Save dialog only while its place is that
-    /// file; the choice is kept with the list (a download queued with Later, MDM restarted).
+    /// file; the choice is kept with the list (a download queued with Later, CDM restarted).
     #[test]
     fn a_download_replaces_only_the_file_chosen_while_it_is_its_place() {
         let url = Url::parse("http://127.0.0.1:9/a.7z").unwrap();
@@ -1870,8 +1870,8 @@ mod tests {
     #[test]
     fn a_failed_merge_says_what_stays() {
         let url = Url::parse("https://example.org/a.mp4").unwrap();
-        let mut p = mdm_tools::video::Progress {
-            state: mdm_tools::video::State::Failed("Postprocessing: Conversion failed!".into()),
+        let mut p = cdm_tools::video::Progress {
+            state: cdm_tools::video::State::Failed("Postprocessing: Conversion failed!".into()),
             merge_failed: Some(vec![
                 PathBuf::from("/v/Talk.f640.mp4"),
                 PathBuf::from("/v/Talk.faud-English.mp4"),
@@ -1903,7 +1903,7 @@ mod tests {
         let m = 1 << 20;
         let mut it = video_item(Some(100 * m), 100 * m, Status::Downloading);
         let url = Url::parse("https://example.org/a.mp4").unwrap();
-        let mut p = mdm_tools::video::Progress {
+        let mut p = cdm_tools::video::Progress {
             total: Some(100 * m),
             downloaded: 100 * m,
             merging: Some(Some(0.45)),
@@ -1962,7 +1962,7 @@ mod tests {
             assert_eq!(it.status_icon(), icon, "{status:?}");
         }
         // #2064: complete though its server's checksum didn't match: a warning, still complete.
-        it.checksum_warning = Some(mdm_engine::verify::Algo::Md5);
+        it.checksum_warning = Some(cdm_engine::verify::Algo::Md5);
         assert_eq!(it.status_text(), "Checksum warning");
         assert_eq!(it.status_icon(), S::Complete);
         let whole = it.checksum_warning_text(false).unwrap();
@@ -2091,7 +2091,7 @@ mod finished_file_gone_tests {
 
     #[test]
     fn only_a_finished_file_gone_from_a_folder_that_is_there() {
-        let dir = std::env::temp_dir().join(format!("mdm-342-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("cdm-342-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let there = dir.join("there.bin");
         std::fs::write(&there, b"x").unwrap();
@@ -2111,11 +2111,11 @@ mod finished_file_gone_tests {
 #[cfg(test)]
 mod helper_connection_tests {
     use super::*;
-    use mdm_engine::download::{ConnStatus, ConnView};
+    use cdm_engine::download::{ConnStatus, ConnView};
 
-    fn progress() -> mdm_tools::video::Progress {
-        mdm_tools::video::Progress {
-            state: mdm_tools::video::State::Running,
+    fn progress() -> cdm_tools::video::Progress {
+        cdm_tools::video::Progress {
+            state: cdm_tools::video::State::Running,
             downloaded: 0,
             total: None,
             speed: 0.0,
@@ -2138,7 +2138,7 @@ mod helper_connection_tests {
     fn a_recording_counts_as_downloaded() {
         let page: Url = "https://www.example.com/live".parse().unwrap();
         let mut p = progress();
-        p.helper = Some(mdm_tools::streams::Helper::Live);
+        p.helper = Some(cdm_tools::streams::Helper::Live);
         p.recorded = 3 << 20;
         let s = tool_snapshot(p.clone(), &page);
         assert_eq!(s.downloaded, 3 << 20);
@@ -2158,7 +2158,7 @@ mod helper_connection_tests {
     fn a_recorder_that_opened_its_file_is_receiving() {
         let page: Url = "https://www.example.com/live".parse().unwrap();
         let mut p = progress();
-        p.helper = Some(mdm_tools::streams::Helper::Live);
+        p.helper = Some(cdm_tools::streams::Helper::Live);
         let s = tool_snapshot(p.clone(), &page);
         assert!(matches!(s.connections[0].status, ConnStatus::Connecting));
         p.recording = true;
@@ -2172,7 +2172,7 @@ mod helper_connection_tests {
     /// once, not again as its file comes. A live stream started anew shows its new recording.
     #[test]
     fn a_saved_recording_is_counted_once() {
-        use mdm_tools::video::LiveState::{Recording, Saving};
+        use cdm_tools::video::LiveState::{Recording, Saving};
         const M: u64 = 1 << 20;
         // (live_state read before the snapshot, the snapshot's downloaded)
         let looks = [
@@ -2201,7 +2201,7 @@ mod helper_connection_tests {
     }
 
     /// #793: a video yt-dlp downloads itself shows its one connection, not an empty list; one
-    /// MDM's engine downloads shows the engine's connections, every one of them.
+    /// CDM's engine downloads shows the engine's connections, every one of them.
     #[test]
     fn the_connections_list_is_never_empty_while_a_video_downloads() {
         let page: Url = "https://www.example.com/watch?v=abc".parse().unwrap();
@@ -2211,7 +2211,7 @@ mod helper_connection_tests {
         assert!(matches!(s.connections[0].status, ConnStatus::Connecting));
         p.downloaded = 5_000;
         p.speed = 1_000.0;
-        p.helper = Some(mdm_tools::streams::Helper::Live);
+        p.helper = Some(cdm_tools::streams::Helper::Live);
         let s = tool_snapshot(p.clone(), &page);
         assert_eq!(
             (s.connections[0].id, s.connections[0].downloaded),
@@ -2226,7 +2226,7 @@ mod helper_connection_tests {
             speed: 10,
         };
         p.helper = None;
-        p.engine = Some(mdm_tools::streams::View {
+        p.engine = Some(cdm_tools::streams::View {
             connections: (0..8).map(conn).collect(),
             ..Default::default()
         });
@@ -2238,7 +2238,7 @@ mod helper_connection_tests {
 
         // Done: no connection left.
         p.engine = None;
-        p.state = mdm_tools::video::State::Done("Clip.mp4".into());
+        p.state = cdm_tools::video::State::Done("Clip.mp4".into());
         assert!(tool_snapshot(p, &page).connections.is_empty());
     }
 }

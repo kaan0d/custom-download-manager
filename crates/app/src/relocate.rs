@@ -34,7 +34,7 @@ fn real_remove(p: &Path) -> io::Result<()> {
 }
 
 fn real_free(dir: &Path) -> Option<u64> {
-    mdm_engine::disk::volume_of(dir).map(|v| v.free)
+    cdm_engine::disk::volume_of(dir).map(|v| v.free)
 }
 
 /// A copy, flushed to the disk before it counts: a power cut after the original is deleted
@@ -55,12 +55,12 @@ fn make_folder(to: &Path) -> Result<(), String> {
     }
 }
 
-/// `len` bytes fit in `to`'s folder, with room to spare ([`mdm_engine::disk::MARGIN`], as a new
+/// `len` bytes fit in `to`'s folder, with room to spare ([`cdm_engine::disk::MARGIN`], as a new
 /// download leaves): else why not, before a byte is copied.
 fn fits(to: &Path, len: u64, disk: &Disk) -> Result<(), String> {
     let dir = to.parent().unwrap_or(Path::new("."));
     match (disk.free)(dir) {
-        Some(free) if free < len.saturating_add(mdm_engine::disk::MARGIN) => Err(format!(
+        Some(free) if free < len.saturating_add(cdm_engine::disk::MARGIN) => Err(format!(
             "there isn't enough free space there ({needed} needed, {free} free)",
             needed = crate::dialogs::dialog_size(len),
             free = crate::dialogs::dialog_size(free),

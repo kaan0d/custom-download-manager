@@ -1,18 +1,18 @@
 //! Issue #1651: `/exit` (a second launch's, as the installer and Tasks → Exit send it) sometimes
-//! didn't quit MDM while a dialog was open or the main window was minimized, and a hand-over
+//! didn't quit CDM while a dialog was open or the main window was minimized, and a hand-over
 //! could reach the app twice (a "Duplicate download link" no second `/d` asked for). The real
-//! app, off the screens (MDM_OFFSCREEN), with a data folder and a download folder of its own:
+//! app, off the screens (CDM_OFFSCREEN), with a data folder and a download folder of its own:
 //! `/exit` in each window state must arrive and quit it, and many `/d` sent at once, with a
 //! dialog open and the main window minimized, must each be in the list exactly once.
 //!
 //! It opens windows, which needs OpenGL or Direct3D, so it runs on request:
-//! `cargo test -p mdm-app --test exit_handover -- --ignored --test-threads=1`.
+//! `cargo test -p cdm-app --test exit_handover -- --ignored --test-threads=1`.
 
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::time::{Duration, Instant};
 
-const APP: &str = env!("CARGO_BIN_EXE_misterdownloadmanager");
+const APP: &str = env!("CARGO_BIN_EXE_customdownloadmanager");
 
 /// The app's log so far (every file of `logs/`).
 fn log(data: &Path) -> String {
@@ -49,8 +49,8 @@ fn wait_for(app: &mut Child, data: &Path, line: &str, wait: Duration) {
 fn second_launch(data: &Path, args: &[&str]) {
     let status = Command::new(APP)
         .args(args)
-        .env("MDM_DATA_DIR", data)
-        .env("MDM_OFFSCREEN", "1")
+        .env("CDM_DATA_DIR", data)
+        .env("CDM_OFFSCREEN", "1")
         .status()
         .unwrap();
     assert!(status.success(), "second launch {args:?}: {status}");
@@ -80,8 +80,8 @@ fn data_folder(root: &Path) -> PathBuf {
 
 fn start(data: &Path) -> Child {
     let mut app = Command::new(APP)
-        .env("MDM_DATA_DIR", data)
-        .env("MDM_OFFSCREEN", "1")
+        .env("CDM_DATA_DIR", data)
+        .env("CDM_OFFSCREEN", "1")
         .spawn()
         .unwrap();
     wait_for(
@@ -107,7 +107,7 @@ fn quits_within(app: &mut Child, wait: Duration) -> bool {
     false
 }
 
-const MAGNET: &str = "magnet:?xt=urn:btih:5b4f0c3a9e1d27f86c0b3a4e9d1f2a7c6e8b0d14&dn=MDM%20test";
+const MAGNET: &str = "magnet:?xt=urn:btih:5b4f0c3a9e1d27f86c0b3a4e9d1f2a7c6e8b0d14&dn=CDM%20test";
 
 /// `/exit` after `before` (second launches, each waited for by its window's line), five times.
 fn exit_after(before: &[(&[&str], Option<&str>)]) {
@@ -136,7 +136,7 @@ fn exit_after(before: &[(&[&str], Option<&str>)]) {
         );
         assert!(
             quit,
-            "round {round}: MDM didn't quit 15 s after /exit:\n{text}"
+            "round {round}: CDM didn't quit 15 s after /exit:\n{text}"
         );
     }
 }
@@ -188,7 +188,7 @@ fn exit_while_the_channel_is_full() {
             serde_json::from_slice(&std::fs::read(data.join("ipc.json")).unwrap()).unwrap();
         let port = ipc["port"].as_u64().unwrap() as u16;
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            // The channel handles 8 at once (mdm_ipc's MAX_IN_FLIGHT).
+            // The channel handles 8 at once (cdm_ipc's MAX_IN_FLIGHT).
             let silent: Vec<_> = (0..8)
                 .map(|_| std::net::TcpStream::connect(("127.0.0.1", port)).unwrap())
                 .collect();
@@ -205,7 +205,7 @@ fn exit_while_the_channel_is_full() {
             text.contains("command Exit"),
             "round {round}: /exit never arrived:\n{text}"
         );
-        assert!(quit, "round {round}: MDM didn't quit after /exit:\n{text}");
+        assert!(quit, "round {round}: CDM didn't quit after /exit:\n{text}");
     }
 }
 
@@ -234,7 +234,7 @@ fn many_downloads_at_once_each_arrive_once() {
     let mut app = start(&data);
     // Port 9 on this computer: nothing answers, and nothing leaves it (and nothing starts).
     let urls: Vec<String> = (0..48)
-        .map(|i| format!("http://127.0.0.1:9/mdm-test-1651-{i:03}.zip"))
+        .map(|i| format!("http://127.0.0.1:9/cdm-test-1651-{i:03}.zip"))
         .collect();
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         second_launch(&data, &["/show", "about"]);
@@ -263,7 +263,7 @@ fn many_downloads_at_once_each_arrive_once() {
         std::panic::resume_unwind(e);
     }
     let text = log(&data);
-    assert!(quit, "MDM didn't quit after /exit:\n{text}");
+    assert!(quit, "CDM didn't quit after /exit:\n{text}");
     assert!(
         !text.contains("window opened: duplicate"),
         "a Duplicate download link opened:\n{text}"

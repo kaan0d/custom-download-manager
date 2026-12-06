@@ -22,10 +22,10 @@ pub fn reachable(host: &str) -> bool {
     let Ok(addrs) = (host, 443).to_socket_addrs() else {
         return false;
     };
-    let route = mdm_engine::Route::Any;
+    let route = cdm_engine::Route::Any;
     addrs
         .filter(|a| !a.ip().is_unspecified())
-        .any(|a| mdm_engine::net::tcp_connect_blocking(&route, a, CONNECT).is_ok())
+        .any(|a| cdm_engine::net::tcp_connect_blocking(&route, a, CONNECT).is_ok())
 }
 
 /// Every string in `v` (links sit in `formats[].url`, `requested_formats`, fragments…).
@@ -77,9 +77,9 @@ impl Prober {
             .build()
             .expect("a runtime for the checks");
         // The client belongs to this runtime: made, used and dropped inside it.
-        let route = mdm_engine::Route::Any;
+        let route = cdm_engine::Route::Any;
         let client = rt.block_on(async {
-            mdm_engine::net::client_builder(&route, "https://www.googlevideo.com/")
+            cdm_engine::net::client_builder(&route, "https://www.googlevideo.com/")
                 .ok()?
                 .timeout(Duration::from_secs(8))
                 .build()
@@ -409,13 +409,13 @@ mod tests {
 mod live {
     use super::*;
 
-    /// `MDM_LIVE_INFO=<yt-dlp -J output> cargo test -p mdm-tools live_serves -- --ignored
+    /// `CDM_LIVE_INFO=<yt-dlp -J output> cargo test -p cdm-tools live_serves -- --ignored
     /// --nocapture`: each direct stream on its first alternative, one by one.
     #[test]
     #[ignore]
     fn live_serves() {
         let info: Value = serde_json::from_str(
-            &std::fs::read_to_string(std::env::var("MDM_LIVE_INFO").unwrap()).unwrap(),
+            &std::fs::read_to_string(std::env::var("CDM_LIVE_INFO").unwrap()).unwrap(),
         )
         .unwrap();
         for f in info["formats"].as_array().unwrap() {
@@ -446,7 +446,7 @@ mod live {
     #[ignore]
     fn live_reroute() {
         let mut info: Value = serde_json::from_str(
-            &std::fs::read_to_string(std::env::var("MDM_LIVE_INFO").unwrap()).unwrap(),
+            &std::fs::read_to_string(std::env::var("CDM_LIVE_INFO").unwrap()).unwrap(),
         )
         .unwrap();
         let before = info["formats"].as_array().unwrap().len();
@@ -464,7 +464,7 @@ mod live {
             ids.len(),
             t.elapsed()
         );
-        if let Ok(out) = std::env::var("MDM_LIVE_OUT") {
+        if let Ok(out) = std::env::var("CDM_LIVE_OUT") {
             std::fs::write(out, info.to_string()).unwrap();
         }
     }

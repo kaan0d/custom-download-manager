@@ -322,7 +322,7 @@ fn set_aside_broken(db: &Path, len: usize, why: &str) {
 /// Before librqbit restores its saved torrents (`session.json` and a `<hash>.torrent` for each,
 /// in `dir`), take out the ones the name check refuses, and those saved without their .torrent
 /// (whose names it can't check): the app adds those again itself, through `add` and its own
-/// copy. The rest keep only the trackers MDM may contact (`trackers`, `proxied`), in the list and
+/// copy. The rest keep only the trackers CDM may contact (`trackers`, `proxied`), in the list and
 /// in their .torrent; one whose .torrent can't be filtered is taken out as well. Rewritten
 /// through a temporary file (`replace_file`). A list librqbit couldn't read is set aside
 /// (`set_aside_broken`, #1357); one that can't be opened is left to librqbit, whose error says
@@ -362,7 +362,7 @@ fn prepare_saved(dir: &Path, proxied: bool) {
         let kept = match trackers::filter_torrent(&bytes, proxied) {
             Some(filtered) if filtered == bytes => true,
             Some(filtered) => {
-                let tmp = dir.join(format!("{hash}.torrent.mdm-tmp"));
+                let tmp = dir.join(format!("{hash}.torrent.cdm-tmp"));
                 replace_file(&file, &tmp, &filtered).is_ok()
             }
             None => false,
@@ -384,7 +384,7 @@ fn prepare_saved(dir: &Path, proxied: bool) {
     let Ok(out) = serde_json::to_string(&doc) else {
         return;
     };
-    let _ = replace_file(&db, &dir.join("session.json.mdm-tmp"), out.as_bytes());
+    let _ = replace_file(&db, &dir.join("session.json.cdm-tmp"), out.as_bytes());
 }
 
 /// The torrent's file names checked for this system (`names`); padding files are never written.
@@ -590,7 +590,7 @@ pub struct Config {
     /// LSD, UDP trackers, UPnP and incoming connections around it, so with a proxy those are off
     /// and UDP trackers dropped (`trackers`).
     pub proxy: Option<String>,
-    /// A blocklist MDM converted (`blocklist::convert`, P2P lines): peers in it are refused.
+    /// A blocklist CDM converted (`blocklist::convert`, P2P lines): peers in it are refused.
     pub blocklist: Option<PathBuf>,
     /// Tests: no trackers, local peers only, everything on loopback; no DHT unless
     /// `dht_bootstrap` names its nodes.
@@ -621,14 +621,14 @@ pub enum Bind {
 }
 
 impl Bind {
-    /// How a session binds to `route` (#35, #143): `Ok(None)` for [`mdm_engine::Route::Any`],
+    /// How a session binds to `route` (#35, #143): `Ok(None)` for [`cdm_engine::Route::Any`],
     /// or `Err(adapter_label)` when the chosen adapter is gone or has no usable address.
-    pub fn for_route(route: &mdm_engine::Route) -> Result<Option<Bind>, String> {
+    pub fn for_route(route: &cdm_engine::Route) -> Result<Option<Bind>, String> {
         match route {
-            mdm_engine::Route::Any => Ok(None),
-            mdm_engine::Route::Down { label } => Err(label.clone()),
-            // Windows: its address (strong host model, see mdm_engine::net); IPv4 when it has one.
-            mdm_engine::Route::Bound(b) => {
+            cdm_engine::Route::Any => Ok(None),
+            cdm_engine::Route::Down { label } => Err(label.clone()),
+            // Windows: its address (strong host model, see cdm_engine::net); IPv4 when it has one.
+            cdm_engine::Route::Bound(b) => {
                 b.v4.map(std::net::IpAddr::V4)
                     .or(b.v6.map(std::net::IpAddr::V6))
                     .map(|ip| Some(Bind::Address(ip)))
@@ -649,7 +649,7 @@ impl Config {
     /// Everything on, as BitTorrent clients usually are; no proxy, no blocklist.
     pub fn new(state_dir: PathBuf) -> Config {
         Config {
-            // Storage opens only the files MDM hands over; a session that has no grant to give
+            // Storage opens only the files CDM hands over; a session that has no grant to give
             // (the command line's throwaway one, the examples) turns this off itself.
             require_authorization: true,
             open_files: None,
@@ -684,7 +684,7 @@ pub struct Lookup {
 /// What a lookup has got so far (`Lookup::status`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LookupStatus {
-    /// The trackers asked (those MDM may contact, `trackers`).
+    /// The trackers asked (those CDM may contact, `trackers`).
     pub trackers: usize,
     /// Whether the DHT is asked (Torrent settings, no proxy).
     pub dht: bool,
@@ -852,7 +852,7 @@ fn bootstrap_nodes(cfg: &Config) -> Vec<String> {
 
 /// The file in the state folder that keeps the port picked when Torrent settings name none
 /// (#650): the next session listens on it again, so peers that learned it, and a router's or
-/// firewall's rule for it, still reach MDM.
+/// firewall's rule for it, still reach CDM.
 const PORT_FILE: &str = "listen-port";
 
 fn saved_port(state_dir: &Path) -> Option<u16> {
@@ -864,7 +864,7 @@ fn saved_port(state_dir: &Path) -> Option<u16> {
         .filter(|p| *p != 0)
 }
 
-/// Where the session listens, in MDM's log (#650): a listener on every address is one IPv6
+/// Where the session listens, in CDM's log (#650): a listener on every address is one IPv6
 /// socket that takes IPv4 too, which Windows' `netstat -p tcp` (IPv4 only) doesn't list.
 /// `saved_nodes`: the DHT started from the nodes the last session saved (`dht.json`). `utp`:
 /// asked to listen on uTP too (when its UDP port can't be had, librqbit's error is just before:
@@ -1083,13 +1083,13 @@ impl Torrents {
             }),
             // Major and minor only: the exact build would help someone aiming at one (#40).
             client_name_and_version: Some(format!(
-                "MisterDownloadManager/{}.{}",
+                "CustomDownloadManager/{}.{}",
                 env!("CARGO_PKG_VERSION_MAJOR"),
                 env!("CARGO_PKG_VERSION_MINOR")
             )),
-            // Its HTTP clients (trackers, UPnP) with MDM's TLS setup: on a system without CA
+            // Its HTTP clients (trackers, UPnP) with CDM's TLS setup: on a system without CA
             // certificates librqbit's own can't be built and the session wouldn't start; with
-            // it, plain HTTP trackers work and HTTPS ones fail saying why (mdm_engine::tls).
+            // it, plain HTTP trackers work and HTTPS ones fail saying why (cdm_engine::tls).
             // A tracker's redirects and the addresses its name leads to are held to the same
             // rule as the trackers a torrent names (`tracker_http`).
             configure_http_client: Some({
@@ -1105,7 +1105,7 @@ impl Torrents {
             // sent anything (HTTP trackers: `tracker_http`).
             udp_tracker_filter: udp_tracker_filter(cfg.offline || cfg.local_udp_trackers),
             // The peers others name (trackers, the DHT, other peers), only at addresses on the
-            // internet: one on this computer or the local network would let a torrent make MDM
+            // internet: one on this computer or the local network would let a torrent make CDM
             // connect into the network it sits in, as a tracker there would (`trackers`). The
             // local network's peers come from local peer discovery, which isn't asked. A test's
             // session has its peers on loopback.
@@ -1233,7 +1233,7 @@ impl Torrents {
         lookup: Option<&Lookup>,
     ) -> Result<Meta, TorrentError> {
         let add = match src {
-            // Only the trackers MDM may contact (#40, `trackers`).
+            // Only the trackers CDM may contact (#40, `trackers`).
             Source::Magnet(m) => {
                 let m = trackers::filter_magnet(m, self.proxied);
                 if let Some(l) = lookup {
@@ -2017,7 +2017,7 @@ async fn put_piece_map(map: &Path, bits: &[u8]) {
 }
 
 async fn put_piece_map_tries(map: &Path, bits: &[u8], tries: u32, apart: Duration) -> bool {
-    let tmp = map.with_extension("bitv.mdm-tmp");
+    let tmp = map.with_extension("bitv.cdm-tmp");
     let mut last = None;
     for i in 0..tries {
         match replace_file(map, &tmp, bits) {
@@ -2217,7 +2217,7 @@ mod tests {
             Some(bound),
             "it listens on its address only"
         );
-        // Loopback trackers straight to the session: MDM's own `add` drops them (#40).
+        // Loopback trackers straight to the session: CDM's own `add` drops them (#40).
         let out = tmp.path().join("got");
         let added = leecher
             .session
@@ -2334,7 +2334,7 @@ mod tests {
 
     /// A UDP tracker whose address, or whose name once looked up (`localhost`), is on this
     /// computer is sent nothing, while the same session's HTTP tracker is asked (it is given to
-    /// the session straight, as an address: MDM's own `add` drops trackers on loopback, #40).
+    /// the session straight, as an address: CDM's own `add` drops trackers on loopback, #40).
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_udp_tracker_on_this_computer_is_sent_nothing() {
         let tmp = tempfile::tempdir().unwrap();
@@ -2715,7 +2715,7 @@ mod tests {
 
     /// The session restore at start opens every saved torrent before the app has said anything
     /// about it. With authorization required, that open is refused: a file the person put in a
-    /// stopped torrent's place while MDM was closed is not cut or filled.
+    /// stopped torrent's place while CDM was closed is not cut or filled.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn restore_at_start_never_touches_a_file_it_was_not_given() {
         let tmp = tempfile::tempdir().unwrap();
@@ -2734,7 +2734,7 @@ mod tests {
             .await
             .unwrap();
         first.stop().await;
-        // The person's own file takes the place of one of its files while MDM is closed.
+        // The person's own file takes the place of one of its files while CDM is closed.
         let theirs = b"my own notes, shorter than the torrent's file";
         std::fs::write(output.join("README.txt"), theirs).unwrap();
         let mut config = offline(&state);
@@ -2856,7 +2856,7 @@ mod tests {
         authorized_storage::forget(&session, &meta.info_hash);
     }
 
-    /// A finished torrent is not restored when MDM starts (the engine opens only what the app
+    /// A finished torrent is not restored when CDM starts (the engine opens only what the app
     /// has checked), so the app checks it and adds it again: it is back in the session, finished
     /// from its files as they are, none of them changed.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -2926,7 +2926,7 @@ mod tests {
         assert!(finished(&t), "finished from the files it was given");
         t.stop().await;
         authorized_storage::forget(&session, &hash);
-        // MDM starts again: nothing is checked yet, so the engine takes nothing back.
+        // CDM starts again: nothing is checked yet, so the engine takes nothing back.
         let mut config = offline(&state);
         config.require_authorization = true;
         let t = Torrents::start(config).await.unwrap();
@@ -2988,7 +2988,7 @@ mod tests {
             ("tab\there.bin", "tab_here.bin"),
         ];
         cases.extend([
-            ("Q:mdm-test.bin", "Q_mdm-test.bin"),
+            ("Q:cdm-test.bin", "Q_cdm-test.bin"),
             ("x.bin:hidden", "x.bin_hidden"),
             ("NUL.txt", "_NUL.txt"),
             ("trailing. ", "trailing"),
@@ -3268,7 +3268,7 @@ mod tests {
         t.stop().await;
     }
 
-    /// The session's tracker client is MDM's (`tracker_http`): an HTTP tracker's redirect within
+    /// The session's tracker client is CDM's (`tracker_http`): an HTTP tracker's redirect within
     /// the same address is followed and says nothing of where it came from (no `Referer`). That
     /// the client refuses a redirect elsewhere, and names that lead to this computer, is tested
     /// in `tracker_http`.
@@ -3327,7 +3327,7 @@ mod tests {
         })
         .await
         .unwrap();
-        // The tracker on loopback, given straight to librqbit (MDM's own adds drop it).
+        // The tracker on loopback, given straight to librqbit (CDM's own adds drop it).
         t.session
             .add_torrent(
                 AddTorrent::from_bytes(torrent),
@@ -3429,7 +3429,7 @@ mod tests {
                 tokio::time::sleep(Duration::from_millis(50)).await;
             }
         }
-        // RUST_LOG=mdm_torrent=warn shows the warning (the PR's log excerpt).
+        // RUST_LOG=cdm_torrent=warn shows the warning (the PR's log excerpt).
         let _ = tracing_subscriber::fmt()
             .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
             .with_test_writer()
@@ -3520,7 +3520,7 @@ mod tests {
         }
     }
 
-    /// #40: a kept torrent keeps only the trackers MDM may contact, in session.json and in its
+    /// #40: a kept torrent keeps only the trackers CDM may contact, in session.json and in its
     /// .torrent (whose info, so its hash, stays the same); with a proxy, UDP ones go too.
     /// #40: a fixed port is the one listened on; with a proxy nothing listens (incoming
     /// connections would go around it). Nothing else of the network is on (no DHT, UPnP, LSD).
@@ -3902,7 +3902,7 @@ mod tests {
             "listed by name, so c.txt shares b.bin's last piece"
         );
 
-        // The leecher, as the app runs it: only the files MDM hands over are opened.
+        // The leecher, as the app runs it: only the files CDM hands over are opened.
         let mut config = offline(&tmp.path().join("s2"));
         config.require_authorization = true;
         let session = config.state_dir.join("session");
@@ -5455,7 +5455,7 @@ mod tests {
     /// #39: many torrents added at once, each from a task of its own, are all in the session,
     /// each its own, and no add waits for another. librqbit gives each a torrent id of its own
     /// (rqbit #711): it used to give them the same one, and the later ones got the first's
-    /// handle, so MDM let only one add in at a time.
+    /// handle, so CDM let only one add in at a time.
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn many_torrents_added_at_once_are_all_there() {
         let tmp = tempfile::tempdir().unwrap();
@@ -5743,7 +5743,7 @@ mod tests {
 
     /// #92: a magnet's file list comes through the DHT after nodes that are gone answered with
     /// an ICMP "port unreachable". On Windows that error makes the DHT socket's next receive
-    /// fail, and librqbit's DHT (9.0.1, in MDM 0.2.4) stopped for the rest of the session on it:
+    /// fail, and librqbit's DHT (9.0.1, in CDM 0.2.4) stopped for the rest of the session on it:
     /// a magnet the trackers didn't serve then never resolved. The lookup counts what it got.
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn a_magnet_resolves_through_the_dht_after_unreachable_nodes() {
@@ -5814,7 +5814,7 @@ mod tests {
     }
 
     /// A peer on this computer that the DHT names is left alone: like a tracker there
-    /// (`trackers`), it would let a torrent make MDM connect into the network it sits in. A
+    /// (`trackers`), it would let a torrent make CDM connect into the network it sits in. A
     /// test's session (`offline`) is given the same peer by the same node, and asks it.
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn a_peer_on_this_computer_that_the_dht_names_is_not_asked() {
@@ -6782,7 +6782,7 @@ mod tests {
             config
         };
 
-        // Download only a.bin, then release (as MDM does on finish) and stop the idle session.
+        // Download only a.bin, then release (as CDM does on finish) and stop the idle session.
         let leecher = Torrents::start(guarded()).await.unwrap();
         authorized_storage::authorize_parted(
             &session,

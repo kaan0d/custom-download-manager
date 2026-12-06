@@ -1097,6 +1097,215 @@ dependencies = [
 ]
 
 [[package]]
+name = "cdm-app"
+version = "0.5.2"
+dependencies = [
+ "arboard",
+ "base64 0.23.1",
+ "cdm-engine",
+ "cdm-geo",
+ "cdm-ipc",
+ "cdm-labserver",
+ "cdm-tools",
+ "cdm-torrent",
+ "chrono",
+ "craft-atomic",
+ "dirs",
+ "eframe",
+ "egui",
+ "egui-winit",
+ "egui_extras",
+ "egui_system_font_provider",
+ "image",
+ "open",
+ "percent-encoding",
+ "raw-window-handle",
+ "rcgen",
+ "reqwest",
+ "rfd",
+ "serde",
+ "serde_json",
+ "skrifa",
+ "tempfile",
+ "tokio",
+ "toml 1.2.2+spec-1.1.0",
+ "tracing",
+ "tracing-subscriber",
+ "tray-icon",
+ "unicode-segmentation",
+ "url",
+ "wgpu",
+ "windows",
+ "windows-collections",
+ "windows-future",
+ "windows-sys 0.61.2",
+ "winresource",
+]
+
+[[package]]
+name = "cdm-engine"
+version = "0.5.2"
+dependencies = [
+ "base64 0.23.1",
+ "bytes",
+ "cap",
+ "cdm-labserver",
+ "cookie_store",
+ "craft-atomic",
+ "crc32fast",
+ "futures",
+ "hex",
+ "http",
+ "httpdate",
+ "hyper-util",
+ "md-5",
+ "network-interface",
+ "percent-encoding",
+ "proptest",
+ "rcgen",
+ "reqwest",
+ "rustls",
+ "rustls-native-certs",
+ "rustls-platform-verifier",
+ "serde",
+ "serde_json",
+ "sha1",
+ "sha2",
+ "socket2",
+ "suppaftp",
+ "sysinfo",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-rustls",
+ "tokio-socks",
+ "tokio-util",
+ "tower-layer",
+ "tower-service",
+ "unicode-segmentation",
+ "url",
+ "webpki-root-certs",
+ "webpki-roots",
+ "windows-sys 0.61.2",
+ "wreq",
+ "wreq-util",
+]
+
+[[package]]
+name = "cdm-geo"
+version = "0.5.2"
+dependencies = [
+ "lzma-rust2",
+ "png 0.18.1",
+ "resvg 0.49.0",
+]
+
+[[package]]
+name = "cdm-ipc"
+version = "0.5.2"
+dependencies = [
+ "craft-atomic",
+ "dirs",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "url",
+]
+
+[[package]]
+name = "cdm-labserver"
+version = "0.5.2"
+dependencies = [
+ "anyhow",
+ "aws-lc-rs",
+ "axum",
+ "bytes",
+ "clap",
+ "futures",
+ "hex",
+ "http-range-header",
+ "httpdate",
+ "hyper-util",
+ "percent-encoding",
+ "rcgen",
+ "reqwest",
+ "rustls",
+ "serde",
+ "serde_json",
+ "serde_urlencoded",
+ "sha2",
+ "tempfile",
+ "time",
+ "tokio",
+ "tokio-rustls",
+ "url",
+]
+
+[[package]]
+name = "cdm-nmhost"
+version = "0.5.2"
+dependencies = [
+ "cdm-ipc",
+ "chrono",
+ "serde",
+ "serde_json",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "cdm-tools"
+version = "0.5.2"
+dependencies = [
+ "aws-lc-rs",
+ "base64 0.23.1",
+ "bytes",
+ "cdm-engine",
+ "cdm-ipc",
+ "cdm-labserver",
+ "craft-atomic",
+ "flate2",
+ "futures",
+ "hex",
+ "percent-encoding",
+ "reqwest",
+ "rustls-native-certs",
+ "serde",
+ "serde_json",
+ "sevenz-rust2",
+ "sha2",
+ "socket2",
+ "tar",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "url",
+ "win32job",
+ "zip",
+]
+
+[[package]]
+name = "cdm-torrent"
+version = "0.5.2"
+dependencies = [
+ "anyhow",
+ "cdm-engine",
+ "flate2",
+ "librqbit",
+ "librqbit-dualstack-sockets",
+ "reqwest",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "url",
+]
+
+[[package]]
 name = "cexpr"
 version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3867,215 +4076,6 @@ checksum = "69b6441f590336821bb897fb28fc622898ccceb1d6cea3fde5ea86b090c4de98"
 dependencies = [
  "cfg-if",
  "digest",
-]
-
-[[package]]
-name = "mdm-app"
-version = "0.5.2"
-dependencies = [
- "arboard",
- "base64 0.23.1",
- "chrono",
- "craft-atomic",
- "dirs",
- "eframe",
- "egui",
- "egui-winit",
- "egui_extras",
- "egui_system_font_provider",
- "image",
- "mdm-engine",
- "mdm-geo",
- "mdm-ipc",
- "mdm-labserver",
- "mdm-tools",
- "mdm-torrent",
- "open",
- "percent-encoding",
- "raw-window-handle",
- "rcgen",
- "reqwest",
- "rfd",
- "serde",
- "serde_json",
- "skrifa",
- "tempfile",
- "tokio",
- "toml 1.2.2+spec-1.1.0",
- "tracing",
- "tracing-subscriber",
- "tray-icon",
- "unicode-segmentation",
- "url",
- "wgpu",
- "windows",
- "windows-collections",
- "windows-future",
- "windows-sys 0.61.2",
- "winresource",
-]
-
-[[package]]
-name = "mdm-engine"
-version = "0.5.2"
-dependencies = [
- "base64 0.23.1",
- "bytes",
- "cap",
- "cookie_store",
- "craft-atomic",
- "crc32fast",
- "futures",
- "hex",
- "http",
- "httpdate",
- "hyper-util",
- "md-5",
- "mdm-labserver",
- "network-interface",
- "percent-encoding",
- "proptest",
- "rcgen",
- "reqwest",
- "rustls",
- "rustls-native-certs",
- "rustls-platform-verifier",
- "serde",
- "serde_json",
- "sha1",
- "sha2",
- "socket2",
- "suppaftp",
- "sysinfo",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tokio-rustls",
- "tokio-socks",
- "tokio-util",
- "tower-layer",
- "tower-service",
- "unicode-segmentation",
- "url",
- "webpki-root-certs",
- "webpki-roots",
- "windows-sys 0.61.2",
- "wreq",
- "wreq-util",
-]
-
-[[package]]
-name = "mdm-geo"
-version = "0.5.2"
-dependencies = [
- "lzma-rust2",
- "png 0.18.1",
- "resvg 0.49.0",
-]
-
-[[package]]
-name = "mdm-ipc"
-version = "0.5.2"
-dependencies = [
- "craft-atomic",
- "dirs",
- "schemars 1.2.3",
- "serde",
- "serde_json",
- "tempfile",
- "url",
-]
-
-[[package]]
-name = "mdm-labserver"
-version = "0.5.2"
-dependencies = [
- "anyhow",
- "aws-lc-rs",
- "axum",
- "bytes",
- "clap",
- "futures",
- "hex",
- "http-range-header",
- "httpdate",
- "hyper-util",
- "percent-encoding",
- "rcgen",
- "reqwest",
- "rustls",
- "serde",
- "serde_json",
- "serde_urlencoded",
- "sha2",
- "tempfile",
- "time",
- "tokio",
- "tokio-rustls",
- "url",
-]
-
-[[package]]
-name = "mdm-nmhost"
-version = "0.5.2"
-dependencies = [
- "chrono",
- "mdm-ipc",
- "serde",
- "serde_json",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "mdm-tools"
-version = "0.5.2"
-dependencies = [
- "aws-lc-rs",
- "base64 0.23.1",
- "bytes",
- "craft-atomic",
- "flate2",
- "futures",
- "hex",
- "mdm-engine",
- "mdm-ipc",
- "mdm-labserver",
- "percent-encoding",
- "reqwest",
- "rustls-native-certs",
- "serde",
- "serde_json",
- "sevenz-rust2",
- "sha2",
- "socket2",
- "tar",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tokio-util",
- "tracing",
- "url",
- "win32job",
- "zip",
-]
-
-[[package]]
-name = "mdm-torrent"
-version = "0.5.2"
-dependencies = [
- "anyhow",
- "flate2",
- "librqbit",
- "librqbit-dualstack-sockets",
- "mdm-engine",
- "reqwest",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "tracing-subscriber",
- "url",
 ]
 
 [[package]]

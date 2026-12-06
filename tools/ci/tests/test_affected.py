@@ -78,16 +78,16 @@ class GoldenCases(unittest.TestCase):
     def test_a_leaf_crate_is_only_itself(self):
         d = run("crates/nmhost/src/main.rs")
         self.assertEqual(d.mode, "scoped")
-        self.assertEqual(d.cargo_args(), "-p mdm-nmhost")
+        self.assertEqual(d.cargo_args(), "-p cdm-nmhost")
         o = d.outputs()
         self.assertEqual(o["extension"], "false")
         self.assertEqual(d.codeql_languages(), ["rust"])
 
     def test_app_ui_change_runs_app_on_windows(self):
         d = run("crates/app/src/dialogs.rs")
-        self.assertIn("mdm-app", d.affected)
+        self.assertIn("cdm-app", d.affected)
         self.assertEqual(d.legs(), [{"os": "windows-latest"}])
-        self.assertNotIn("mdm-engine", d.affected)
+        self.assertNotIn("cdm-engine", d.affected)
 
     def test_cargo_lock_is_full(self):
         d = run("Cargo.lock", "crates/nmhost/src/main.rs")
@@ -108,22 +108,22 @@ class GoldenCases(unittest.TestCase):
 class Closure(unittest.TestCase):
     def test_labserver_reaches_its_testers(self):
         d = run("crates/labserver/src/lib.rs")
-        for c in ("mdm-engine", "mdm-tools", "mdm-app"):
+        for c in ("cdm-engine", "cdm-tools", "cdm-app"):
             self.assertIn(c, d.affected)
-        self.assertNotIn("mdm-nmhost", d.affected)
-        self.assertEqual(d.affected["mdm-engine"], "depends on mdm-labserver")
+        self.assertNotIn("cdm-nmhost", d.affected)
+        self.assertEqual(d.affected["cdm-engine"], "depends on cdm-labserver")
 
     def test_ipc_reaches_nmhost_and_app(self):
         d = run("crates/ipc/src/lib.rs")
-        for c in ("mdm-nmhost", "mdm-app"):
+        for c in ("cdm-nmhost", "cdm-app"):
             self.assertIn(c, d.affected)
 
     def test_nmhost_alone_is_itself(self):
-        self.assertEqual(set(run("crates/nmhost/Cargo.toml").affected), {"mdm-nmhost"})
+        self.assertEqual(set(run("crates/nmhost/Cargo.toml").affected), {"cdm-nmhost"})
 
     def test_a_deleted_file_counts_by_its_path(self):
         d = run("crates/geo/src/gone.rs")
-        self.assertIn("mdm-geo", d.changed_crates)
+        self.assertIn("cdm-geo", d.changed_crates)
 
     def test_every_crate_is_in_the_graph(self):
         names = {p["name"] for p in META["packages"]}
@@ -148,10 +148,10 @@ class OtherJobs(unittest.TestCase):
 
 class Content(unittest.TestCase):
     def test_a_help_link_anywhere_is_the_apps(self):
-        diff = {"crates/nmhost/src/main.rs": ['+    let u = "https://misterdownloadmanager.com/help/x.html";']}
-        self.assertIn("mdm-app", run("crates/nmhost/src/main.rs", diff=diff).affected)
-        diff = {"extension/popup.js": ['+  open("https://misterdownloadmanager.com/help/");']}
-        self.assertIn("mdm-app", run("extension/popup.js", diff=diff).affected)
+        diff = {"crates/nmhost/src/main.rs": ['+    let u = "https://customdownloadmanager.com/help/x.html";']}
+        self.assertIn("cdm-app", run("crates/nmhost/src/main.rs", diff=diff).affected)
+        diff = {"extension/popup.js": ['+  open("https://customdownloadmanager.com/help/");']}
+        self.assertIn("cdm-app", run("extension/popup.js", diff=diff).affected)
 
 
 class FailsSafe(unittest.TestCase):
@@ -183,13 +183,13 @@ class FailsSafe(unittest.TestCase):
                                 str(files), "--github-output", "--summary"], cwd=ROOT, env=env,
                                capture_output=True, text=True, encoding="utf-8")
             self.assertEqual(r.returncode, 0, r.stderr)
-            self.assertEqual(json.loads(r.stdout)["cargo_args"], "-p mdm-nmhost")
+            self.assertEqual(json.loads(r.stdout)["cargo_args"], "-p cdm-nmhost")
             lines = dict(ln.split("=", 1) for ln in out.read_text(encoding="utf-8").splitlines())
-            self.assertEqual(lines["cargo_args"], "-p mdm-nmhost")
+            self.assertEqual(lines["cargo_args"], "-p cdm-nmhost")
             self.assertIn({"os": "windows-latest"}, json.loads(lines["matrix"]))
             self.assertEqual(lines["rust"], "true")
             text = summ.read_text(encoding="utf-8")
-            self.assertIn("mdm-nmhost", text)
+            self.assertIn("cdm-nmhost", text)
             self.assertIn("windows-latest", text)
 
     def test_outputs_are_single_lines(self):
@@ -291,9 +291,9 @@ class EveryReadIsMapped(unittest.TestCase):
 
     def test_the_scan_finds_the_known_reads(self):
         found = {(c, r) for c, _, r in reads()}
-        for want in [("mdm-ipc", "docs/automation-api.schema.json"),
-                     ("mdm-tools", "tools/release/ffmpeg-builds.txt"),
-                     ("mdm-tools", "tools/installer/mdm.iss")]:
+        for want in [("cdm-ipc", "docs/automation-api.schema.json"),
+                     ("cdm-tools", "tools/release/ffmpeg-builds.txt"),
+                     ("cdm-tools", "tools/installer/cdm.iss")]:
             self.assertIn(want, found)
 
     def test_every_read_is_mapped(self):

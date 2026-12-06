@@ -5,7 +5,7 @@ use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 
 use crate::model::OwnRequest;
 
-/// Headers MDM sets itself for each request, which a download may not: they say how the request
+/// Headers CDM sets itself for each request, which a download may not: they say how the request
 /// is made (its range, its connection), not what is asked.
 const RESERVED_HEADERS: [&str; 12] = [
     "host",
@@ -48,22 +48,22 @@ pub fn add_headers(headers: &mut HeaderMap, agent: &mut Option<String>, list: &[
 }
 
 /// `agent` chosen by the user (a download's own): sent as it is, never another
-/// in its place (no fallback to MDM's former or own name when a site refuses it).
-pub fn choose_agent(opts: &mut mdm_engine::Options, agent: String) {
+/// in its place (no fallback to CDM's former or own name when a site refuses it).
+pub fn choose_agent(opts: &mut cdm_engine::Options, agent: String) {
     opts.speak_as(agent);
     opts.agent_fallback = None;
     opts.own_agent = None;
 }
 
 /// A download's own settings (`Item::own`) on top of what Options gave it.
-pub fn apply_own(own: &OwnRequest, headers: &mut HeaderMap, opts: &mut mdm_engine::Options) {
+pub fn apply_own(own: &OwnRequest, headers: &mut HeaderMap, opts: &mut cdm_engine::Options) {
     let mut agent = None;
     add_headers(headers, &mut agent, &own.headers);
     if let Some(agent) = own.user_agent.clone().or(agent) {
         choose_agent(opts, agent);
     }
     if let Some(n) = own.connections {
-        opts.max_connections = n.clamp(1, mdm_engine::download::MAX_CONNECTIONS);
+        opts.max_connections = n.clamp(1, cdm_engine::download::MAX_CONNECTIONS);
     }
 }
 
@@ -84,7 +84,7 @@ mod tests {
         };
         let mut headers = HeaderMap::new();
         headers.insert("x-own", "rule".parse().unwrap());
-        let mut opts = mdm_engine::Options {
+        let mut opts = cdm_engine::Options {
             agent_fallback: Some("Fallback".into()),
             own_agent: Some("Own name".into()),
             ..Default::default()

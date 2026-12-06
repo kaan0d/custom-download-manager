@@ -1,5 +1,5 @@
 [package]
-name = "mdm-app"
+name = "cdm-app"
 description = "Custom Download Manager, desktop app (egui)"
 version.workspace = true
 edition.workspace = true
@@ -9,15 +9,15 @@ authors.workspace = true
 publish.workspace = true
 
 [[bin]]
-name = "misterdownloadmanager"
+name = "customdownloadmanager"
 path = "src/main.rs"
 
 [features]
 default = ["browser-connection"]
-# The engine's browser-like connection (#668), for sites that refuse MDM's own as a program's.
+# The engine's browser-like connection (#668), for sites that refuse CDM's own as a program's.
 # Built from BoringSSL's C sources: tools/dev/check-cross.ps1, which can't cross-compile those,
 # checks the workspace without it.
-browser-connection = ["mdm-engine/browser-connection"]
+browser-connection = ["cdm-engine/browser-connection"]
 
 [dependencies]
 base64.workspace = true
@@ -30,11 +30,11 @@ egui-winit.workspace = true
 egui_extras.workspace = true
 skrifa.workspace = true
 image.workspace = true
-mdm-engine.workspace = true
-mdm-geo.workspace = true
-mdm-ipc.workspace = true
-mdm-tools.workspace = true
-mdm-torrent.workspace = true
+cdm-engine.workspace = true
+cdm-geo.workspace = true
+cdm-ipc.workspace = true
+cdm-tools.workspace = true
+cdm-torrent.workspace = true
 open.workspace = true
 reqwest.workspace = true
 serde.workspace = true
@@ -46,7 +46,7 @@ percent-encoding.workspace = true
 rfd = "0.18.0"
 # Line breaks between characters keep a letter and its marks together (Thai, Khmer, Indic).
 unicode-segmentation = "1.13.3"
-# The text MDM hands to the system: isolates made into marks by each letter's direction (#919).
+# The text CDM hands to the system: isolates made into marks by each letter's direction (#919).
 tracing.workspace = true
 tracing-subscriber.workspace = true
 # The system clipboard.
@@ -73,7 +73,7 @@ windows-collections = { version = "0.3.2", default-features = false, features = 
 windows-future = { version = "0.3.2", default-features = false, features = ["std"] }
 # The notification-area icon and its menu (tray.rs).
 tray-icon = "0.26.1"
-# The system's font for a script MDM's font lists don't name (theme.rs, #1125).
+# The system's font for a script CDM's font lists don't name (theme.rs, #1125).
 egui_system_font_provider.workspace = true
 
 [target.'cfg(windows)'.build-dependencies]
@@ -84,7 +84,7 @@ winresource = "0.1"
 rcgen.workspace = true
 tempfile.workspace = true
 # The window tests download from it.
-mdm-labserver.workspace = true
+cdm-labserver.workspace = true
 
 [lints]
 workspace = true

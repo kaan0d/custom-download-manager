@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""MDM's own ffmpeg (tools/ffmpeg/build.sh) put through every command line MDM and yt-dlp run
+"""CDM's own ffmpeg (tools/ffmpeg/build.sh) put through every command line CDM and yt-dlp run
 with it: merging, the fix-ups, a live stream's recording (HLS over HTTP and HTTPS, AES-128),
 parts cut quickly and exactly, Audio only's formats, subtitles, chapters, covers, ffprobe's
 checks. A component missing from tools/ffmpeg/components.txt fails one of them.
@@ -158,7 +158,7 @@ COVER = ["-c", "copy", "-disposition:v:0", "attached_pic", "-metadata:s:v:0", "t
 
 def cases(m, http_url, https_url):
     """(name, ffmpeg's arguments, the output, the codecs it must hold, extra check)."""
-    f = lambda p: f"file:{p}"  # noqa: E731  MDM and yt-dlp name files so
+    f = lambda p: f"file:{p}"  # noqa: E731  CDM and yt-dlp name files so
     copy = ["-map", "0", "-dn", "-ignore_unknown", "-c", "copy"]
     merge = ["-c", "copy", "-map", "0:v:0", "-map", "1:a:0"]
     fast = ["-movflags", "+faststart"]
@@ -172,7 +172,7 @@ def cases(m, http_url, https_url):
     yield "fix-up: HLS pieces' MPEG-TS into MP4", ["-i", f(m / "av.ts")] + copy + ["-f", "mp4", "-bsf:a", "aac_adtstoasc"] + fast, "fixup.mp4", ["h264", "aac"], None
     yield "fix-up: a DASH M4A", ["-i", f(m / "aac.m4a")] + copy + ["-f", "mp4"] + fast, "fixup.m4a", ["aac"], None
     yield "fix-up: timestamps (setts)", ["-i", "@merged.mp4"] + copy + ["-bsf", "setts=ts=TS-STARTPTS"] + fast, "setts.mp4", ["h264", "aac"], None
-    yield "live: MDM's remux of two recordings", ["-nostdin", "-i", f(m / "av.ts"), "-i", f(m / "av.ts"), "-map", "0", "-map", "1", "-dn", "-ignore_unknown", "-c", "copy", "-f", "mp4"], "recording.mp4", ["h264", "aac", "h264", "aac"], None
+    yield "live: CDM's remux of two recordings", ["-nostdin", "-i", f(m / "av.ts"), "-i", f(m / "av.ts"), "-map", "0", "-map", "1", "-dn", "-ignore_unknown", "-c", "copy", "-f", "mp4"], "recording.mp4", ["h264", "aac", "h264", "aac"], None
     yield "live: encrypted HLS over HTTP into MPEG-TS", ["-protocol_whitelist", WHITELIST, "-i", f"{http_url}/hls/index.m3u8", "-c", "copy", "-f", "mpegts"], "live.ts", ["h264", "aac"], ("duration", SECONDS)
     # HTTPS through Windows' own Schannel. ffmpeg checks a site's certificate against Windows'
     # trusted ones; the test server's is self-signed, so that one check is off here (an HLS
@@ -234,7 +234,7 @@ def run_cases(args):
     exe = ".exe" if os.name == "nt" else ""
     ffmpeg, ffprobe = bindir / f"ffmpeg{exe}", bindir / f"ffprobe{exe}"
     m = Path(args.media).resolve()
-    work = Path(args.work or tempfile.mkdtemp(prefix="mdm-ffmpeg-test-")).resolve()
+    work = Path(args.work or tempfile.mkdtemp(prefix="cdm-ffmpeg-test-")).resolve()
     work.mkdir(parents=True, exist_ok=True)
     (work / "cover-opus.txt").write_text(opus_picture((m / "cover.jpg").read_bytes()), encoding="ascii")
     plain = serve(m)
@@ -242,7 +242,7 @@ def run_cases(args):
     http_url = f"http://127.0.0.1:{plain.server_address[1]}"
     https_url = f"https://127.0.0.1:{tls.server_address[1]}"
     failed = []
-    # What MDM and yt-dlp look for in the build.
+    # What CDM and yt-dlp look for in the build.
     lists = {
         "-encoders": ["libopenh264", "libvpx-vp9", "mpeg4", "aac", "libopus", "libmp3lame", "flac", "mjpeg", "mov_text", "subrip"],
         "-decoders": ["h264", "hevc", "vp9", "libdav1d", "aac", "opus", "mp3float", "webp"],
@@ -294,7 +294,7 @@ def run_cases(args):
         print(f"{'ok  ' if not why else 'FAIL'} {name} ({took:.1f} s)" + (f": {why}" if why else ""))
         if why:
             failed.append(name)
-    # MDM's recording check (video.rs `probed`): durations as JSON.
+    # CDM's recording check (video.rs `probed`): durations as JSON.
     p = run([ffprobe, "-v", "warning", "-show_entries", "format=duration:stream=codec_type,duration",
              "-of", "json", f"file:{work / 'recording.mp4'}"])
     plays = json.loads(p.stdout or "{}").get("format", {}).get("duration") if p.returncode == 0 else None

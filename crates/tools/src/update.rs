@@ -1,6 +1,6 @@
 //! Custom Download Manager updating itself: how this copy was installed, the release file that
 //! replaces it, and that file fetched and checked against the release's SHA256SUMS.txt, whose
-//! signature by MDM's release key ([`crate::signed_by_mdm`]) is checked first. Putting the file
+//! signature by CDM's release key ([`crate::signed_by_mdm`]) is checked first. Putting the file
 //! in place is the app's (`crates/app/src/update.rs`): it has to close itself to do it.
 
 use std::path::{Path, PathBuf};
@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::{Error, signed_by_mdm, sum_for};
 
-/// How this copy of MDM was installed: what an update replaces, and how.
+/// How this copy of CDM was installed: what an update replaces, and how.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Install {
     /// Windows, the setup program.
@@ -32,7 +32,7 @@ impl Install {
         if cfg!(debug_assertions) {
             return Install::Source;
         }
-        if mdm_ipc::portable_dir().is_some() {
+        if cdm_ipc::portable_dir().is_some() {
             return Install::PortableZip;
         }
         let Some(exe) = std::env::current_exe().ok() else {
@@ -74,7 +74,7 @@ impl Install {
     /// tools/installer/build.ps1 gives them). The x64 files keep the names they had before there
     /// were others (`setup.exe`, `portable.zip`, `x64.zip`), so every copy installed before finds
     /// its update; the others name their processor (`setup-arm64.exe`, `portable-x86.zip`,
-    /// `arm64.zip`). None for a build from source, or for a processor MDM publishes nothing for
+    /// `arm64.zip`). None for a build from source, or for a processor CDM publishes nothing for
     /// (`None`, see [`Arch::THIS`]).
     pub fn assets_on(self, arch: Option<Arch>, version: &str) -> Vec<String> {
         let Some(arch) = arch else {
@@ -90,7 +90,7 @@ impl Install {
             Install::PortableZip => windows("portable") + ".zip",
             Install::PlainZip => arch.name().to_owned() + ".zip",
         };
-        vec![format!("MisterDownloadManager-{version}-{tail}")]
+        vec![format!("CustomDownloadManager-{version}-{tail}")]
     }
 }
 
@@ -107,7 +107,7 @@ pub enum Arch {
 
 impl Arch {
     /// This build's processor. A copy built for x64 and run emulated on an ARM PC says x64: it
-    /// updates to the x64 files until the ARM build is installed. None for a processor MDM
+    /// updates to the x64 files until the ARM build is installed. None for a processor CDM
     /// publishes nothing for (a build from source on RISC-V, ...): it never updates itself.
     pub const THIS: Option<Arch> = if cfg!(target_arch = "x86_64") {
         Some(Arch::X64)
@@ -143,14 +143,14 @@ impl Progress {
     }
 }
 
-/// Fetch release file `name` from `assets` (name, download address) into `dir` with MDM's own
-/// engine (`net`), after checking the release's SHA256SUMS.txt is signed by MDM's key, and check
+/// Fetch release file `name` from `assets` (name, download address) into `dir` with CDM's own
+/// engine (`net`), after checking the release's SHA256SUMS.txt is signed by CDM's key, and check
 /// the file against it. Returns the file.
 pub async fn fetch(
     assets: &[(String, String)],
     name: &str,
     dir: &Path,
-    net: &mdm_engine::Options,
+    net: &cdm_engine::Options,
     progress: &Progress,
 ) -> Result<PathBuf, Error> {
     let url = |file: &str| {
@@ -321,15 +321,15 @@ Connection: close
                 .collect()
         };
         let base = serve(vec![
-            ("SHA256SUMS.txt", "mdm-SHA256SUMS.txt"),
-            ("SHA256SUMS.txt.sig", "mdm-SHA256SUMS.txt.sig"),
+            ("SHA256SUMS.txt", "cdm-SHA256SUMS.txt"),
+            ("SHA256SUMS.txt.sig", "cdm-SHA256SUMS.txt.sig"),
             (zip, zip),
             // Not what the signed list says it is.
-            (setup, "mdm-SHA256SUMS.txt"),
+            (setup, "cdm-SHA256SUMS.txt"),
         ]);
         let dir = tempfile::tempdir().unwrap();
-        // Through MDM's own engine, as the app fetches it.
-        let net = crate::net(mdm_engine::Proxy::None);
+        // Through CDM's own engine, as the app fetches it.
+        let net = crate::net(cdm_engine::Proxy::None);
         let progress = Progress::default();
         let file = fetch(&assets(&base), zip, dir.path(), &net, &progress)
             .await
@@ -377,15 +377,15 @@ Connection: close
         let x64 = Some(Arch::X64);
         assert_eq!(
             Install::Installer.assets_on(x64, "0.2.2"),
-            ["MisterDownloadManager-0.2.2-setup.exe"]
+            ["CustomDownloadManager-0.2.2-setup.exe"]
         );
         assert_eq!(
             Install::PortableZip.assets_on(x64, "0.2.2"),
-            ["MisterDownloadManager-0.2.2-portable.zip"]
+            ["CustomDownloadManager-0.2.2-portable.zip"]
         );
         assert_eq!(
             Install::PlainZip.assets_on(x64, "0.2.2"),
-            ["MisterDownloadManager-0.2.2-x64.zip"]
+            ["CustomDownloadManager-0.2.2-x64.zip"]
         );
         assert!(Install::Source.assets_on(x64, "1.0.0").is_empty());
         // This build asks for its own processor's.
@@ -403,29 +403,29 @@ Connection: close
         let (arm, x86) = (Some(Arch::Arm64), Some(Arch::X86));
         assert_eq!(
             Install::Installer.assets_on(arm, "1.0.0"),
-            ["MisterDownloadManager-1.0.0-setup-arm64.exe"]
+            ["CustomDownloadManager-1.0.0-setup-arm64.exe"]
         );
         assert_eq!(
             Install::PortableZip.assets_on(arm, "1.0.0"),
-            ["MisterDownloadManager-1.0.0-portable-arm64.zip"]
+            ["CustomDownloadManager-1.0.0-portable-arm64.zip"]
         );
         assert_eq!(
             Install::PlainZip.assets_on(arm, "1.0.0"),
-            ["MisterDownloadManager-1.0.0-arm64.zip"]
+            ["CustomDownloadManager-1.0.0-arm64.zip"]
         );
         assert_eq!(
             Install::Installer.assets_on(x86, "1.0.0"),
-            ["MisterDownloadManager-1.0.0-setup-x86.exe"]
+            ["CustomDownloadManager-1.0.0-setup-x86.exe"]
         );
         assert_eq!(
             Install::PortableZip.assets_on(x86, "1.0.0"),
-            ["MisterDownloadManager-1.0.0-portable-x86.zip"]
+            ["CustomDownloadManager-1.0.0-portable-x86.zip"]
         );
         assert_eq!(
             Install::PlainZip.assets_on(x86, "1.0.0"),
-            ["MisterDownloadManager-1.0.0-x86.zip"]
+            ["CustomDownloadManager-1.0.0-x86.zip"]
         );
-        // A processor MDM publishes nothing for never updates itself.
+        // A processor CDM publishes nothing for never updates itself.
         for install in Install::ALL {
             assert!(install.assets_on(None, "1.0.0").is_empty());
         }
@@ -442,19 +442,19 @@ Connection: close
         }
     }
 
-    /// The Windows names are build.ps1's and mdm.iss's: x64's as before, the others with their
+    /// The Windows names are build.ps1's and cdm.iss's: x64's as before, the others with their
     /// processor.
     #[test]
     fn the_windows_names_are_build_ps1_s() {
         let script = include_str!("../../../tools/installer/build.ps1").replace("\r\n", "\n");
         assert!(script.contains(
-            "\nNew-Zip \"MisterDownloadManager-$version-portable$suffix\" $true\nNew-Zip \"MisterDownloadManager-$version-$Arch\" $false\n"
+            "\nNew-Zip \"CustomDownloadManager-$version-portable$suffix\" $true\nNew-Zip \"CustomDownloadManager-$version-$Arch\" $false\n"
         ));
         assert!(script.contains("$suffix = if ($Arch -eq \"x64\") { \"\" } else { \"-$Arch\" }"));
         assert!(script.contains("[ValidateSet(\"x64\", \"arm64\", \"x86\")]"));
-        let iss = include_str!("../../../tools/installer/mdm.iss").replace("\r\n", "\n");
+        let iss = include_str!("../../../tools/installer/cdm.iss").replace("\r\n", "\n");
         assert!(iss.contains(
-            "#if Arch == \"x64\"\nOutputBaseFilename=MisterDownloadManager-{#AppVersion}-setup\n#else\nOutputBaseFilename=MisterDownloadManager-{#AppVersion}-setup-{#Arch}\n#endif"
+            "#if Arch == \"x64\"\nOutputBaseFilename=CustomDownloadManager-{#AppVersion}-setup\n#else\nOutputBaseFilename=CustomDownloadManager-{#AppVersion}-setup-{#Arch}\n#endif"
         ));
         for arch in [Arch::X64, Arch::Arm64, Arch::X86] {
             let (a, suffix) = match arch {
@@ -463,15 +463,15 @@ Connection: close
             };
             assert_eq!(
                 Install::Installer.assets_on(Some(arch), "1.0.0"),
-                [format!("MisterDownloadManager-1.0.0-setup{suffix}.exe")]
+                [format!("CustomDownloadManager-1.0.0-setup{suffix}.exe")]
             );
             assert_eq!(
                 Install::PortableZip.assets_on(Some(arch), "1.0.0"),
-                [format!("MisterDownloadManager-1.0.0-portable{suffix}.zip")]
+                [format!("CustomDownloadManager-1.0.0-portable{suffix}.zip")]
             );
             assert_eq!(
                 Install::PlainZip.assets_on(Some(arch), "1.0.0"),
-                [format!("MisterDownloadManager-1.0.0-{a}.zip")]
+                [format!("CustomDownloadManager-1.0.0-{a}.zip")]
             );
         }
     }
@@ -482,18 +482,18 @@ Connection: close
         let (new, target) = (root.path().join("new"), root.path().join("app"));
         std::fs::create_dir_all(new.join("extension")).unwrap();
         std::fs::create_dir_all(target.join("data")).unwrap();
-        std::fs::write(new.join("mdm.exe"), "new").unwrap();
+        std::fs::write(new.join("cdm.exe"), "new").unwrap();
         std::fs::write(new.join("extension").join("manifest.json"), "new").unwrap();
         std::fs::write(new.join("data"), "must not land").unwrap();
-        std::fs::write(target.join("mdm.exe"), "old").unwrap();
+        std::fs::write(target.join("cdm.exe"), "old").unwrap();
         std::fs::write(target.join("data").join("downloads.json"), "mine").unwrap();
         replace_files(&new, &target, &["data"]).unwrap();
         assert_eq!(
-            std::fs::read_to_string(target.join("mdm.exe")).unwrap(),
+            std::fs::read_to_string(target.join("cdm.exe")).unwrap(),
             "new"
         );
         assert_eq!(
-            std::fs::read_to_string(target.join("mdm.exe.old")).unwrap(),
+            std::fs::read_to_string(target.join("cdm.exe.old")).unwrap(),
             "old"
         );
         assert_eq!(
@@ -505,8 +505,8 @@ Connection: close
             "mine"
         );
         remove_old(&target);
-        assert!(!target.join("mdm.exe.old").exists());
-        assert!(target.join("mdm.exe").exists());
+        assert!(!target.join("cdm.exe.old").exists());
+        assert!(target.join("cdm.exe").exists());
     }
 
     #[test]
@@ -516,7 +516,7 @@ Connection: close
         let zip_path = root.path().join("r.zip");
         let mut w = zip::ZipWriter::new(std::fs::File::create(&zip_path).unwrap());
         let opts = zip::write::SimpleFileOptions::default();
-        w.start_file("MisterDownloadManager-9.9.9-x64/mdm.exe", opts)
+        w.start_file("CustomDownloadManager-9.9.9-x64/cdm.exe", opts)
             .unwrap();
         w.write_all(b"exe").unwrap();
         w.start_file("../escape.txt", opts).unwrap();
@@ -525,7 +525,7 @@ Connection: close
         let out = root.path().join("out");
         unzip(&zip_path, &out).unwrap();
         let folder = single_folder(&out);
-        assert_eq!(std::fs::read(folder.join("mdm.exe")).unwrap(), b"exe");
+        assert_eq!(std::fs::read(folder.join("cdm.exe")).unwrap(), b"exe");
         assert!(!root.path().join("escape.txt").exists());
     }
 }

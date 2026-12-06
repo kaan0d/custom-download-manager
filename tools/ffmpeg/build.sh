@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# MDM's own ffmpeg for Windows (#2316): ffmpeg built with only what MDM uses
+# CDM's own ffmpeg for Windows (#2316): ffmpeg built with only what CDM uses
 # (tools/ffmpeg/components.txt), in place of a general-purpose build ten times its size.
 #
 #   tools/ffmpeg/build.sh <win64|winarm64|win32> <out dir>
@@ -11,12 +11,12 @@
 # every other library linked into them, so the zip needs nothing but Windows' own DLLs (checked
 # at the end). The zip:
 #
-#   mdm-ffmpeg-<ffmpeg version>-<MDM_BUILD>-<target>.zip
+#   cdm-ffmpeg-<ffmpeg version>-<CDM_BUILD>-<target>.zip
 #     bin/ ffmpeg.exe, ffprobe.exe, their DLLs, README.txt (versions, sources, configure line)
 #          and each library's licence (LICENSE-*.txt)
 #
-# MDM installs its version as <ffmpeg's major.minor>.<MDM_BUILD> (9.1.20261203): MDM_BUILD is
-# this recipe's date, raised whenever the recipe changes (a new MDM_BUILD is a new version MDM
+# CDM installs its version as <ffmpeg's major.minor>.<CDM_BUILD> (9.1.20261203): CDM_BUILD is
+# this recipe's date, raised whenever the recipe changes (a new CDM_BUILD is a new version CDM
 # updates to). Run by .github/workflows/ffmpeg.yml, which tests the zip (tools/ffmpeg/test.py).
 set -euo pipefail
 
@@ -26,7 +26,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 WORK=${WORK:-$PWD/ffmpeg-build-$TARGET}
 JOBS=${JOBS:-$(nproc)}
 
-MDM_BUILD=20261203
+CDM_BUILD=20261203
 FFMPEG_VERSION=9.1
 
 # name|url|sha256
@@ -66,7 +66,7 @@ for s in "${SOURCES[@]}"; do IFS='|' read -r name url sum <<<"$s"; fetch "$name"
 export PATH="$WORK/src/llvm-mingw/bin:$PATH"
 export CC=$TRIPLE-clang CXX=$TRIPLE-clang++ AR=llvm-ar RANLIB=llvm-ranlib NM=llvm-nm STRIP=llvm-strip
 export PKG_CONFIG_LIBDIR="$PREFIX/lib/pkgconfig" PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig"
-# 32-bit: SSE2, which MDM's own 32-bit build needs already (Rust's i686 targets do); LAME's SSE
+# 32-bit: SSE2, which CDM's own 32-bit build needs already (Rust's i686 targets do); LAME's SSE
 # code needs it.
 SSE=; [ "$TARGET" = win32 ] && SSE="-msse2"
 export CFLAGS="-O2 $SSE -I$PREFIX/include" CXXFLAGS="-O2 $SSE -I$PREFIX/include" LDFLAGS="-L$PREFIX/lib"
@@ -129,7 +129,7 @@ EOF
 # from the toolchain's static archives instead (below), so no DLL of theirs is needed.
 sed -i -E 's/ -l(stdc\+\+|c\+\+|pthread)\b//g' "$PREFIX"/lib/pkgconfig/*.pc
 
-# ffmpeg: everything off, then the components MDM uses.
+# ffmpeg: everything off, then the components CDM uses.
 enable=()
 while read -r kind name _; do
   case "$kind" in ''|'#'*) continue ;; esac
@@ -161,7 +161,7 @@ sys.exit("not built: " + ", ".join(missing) if missing else 0)
 EOF
 
 # The zip: bin/ with the programs, their DLLs, the notices.
-name="mdm-ffmpeg-$FFMPEG_VERSION-$MDM_BUILD-$TARGET"
+name="cdm-ffmpeg-$FFMPEG_VERSION-$CDM_BUILD-$TARGET"
 pack="$WORK/pack/$name"
 rm -rf "$WORK/pack" && mkdir -p "$pack/bin"
 cp "$WORK/ffmpeg/bin/"*.exe "$WORK/ffmpeg/bin/"*.dll "$pack/bin/"
@@ -175,7 +175,7 @@ cp "$src/openh264/LICENSE" "$pack/bin/LICENSE-openh264.txt"
 cp "$src/dav1d/COPYING" "$pack/bin/LICENSE-dav1d.txt"
 cp "$src/zlib/LICENSE" "$pack/bin/LICENSE-zlib.txt"
 {
-  echo "ffmpeg $FFMPEG_VERSION for Custom Download Manager ($TARGET, MDM build $MDM_BUILD)"
+  echo "ffmpeg $FFMPEG_VERSION for Custom Download Manager ($TARGET, CDM build $CDM_BUILD)"
   echo "https://github.com/anefzaoui/misterdownloadmanager/tree/main/tools/ffmpeg"
   echo
   echo "FFmpeg is licensed under the GNU Lesser General Public License 2.1 or later"

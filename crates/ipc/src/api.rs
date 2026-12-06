@@ -1,7 +1,7 @@
 //! The automation API's answers, written by the app for the programs that read them,
 //! so both sides keep one shape.
 //! `docs/automation-api.schema.json` is made from these types and [`crate::Command`]
-//! (`MDM_WRITE_SCHEMA=1 cargo test -p mdm-ipc schema`); a test fails while it is out of date.
+//! (`CDM_WRITE_SCHEMA=1 cargo test -p cdm-ipc schema`); a test fails while it is out of date.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -219,7 +219,7 @@ pub struct RecentAnswer {
     /// The icons the popup lacked, by key: `data:` addresses of PNG pictures (an SVG one for a
     /// Linux desktop's scalable icon theme), the system's own for each type.
     pub icons: std::collections::BTreeMap<String, String>,
-    /// MDM can open this system's share sheet for a file (Windows, macOS: Linux has none).
+    /// CDM can open this system's share sheet for a file (Windows, macOS: Linux has none).
     pub share: bool,
 }
 
@@ -413,14 +413,14 @@ pub struct VideoLookupAnswer {
     /// by its address, as the Download video window names it ([`crate::Command::video_title`]).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
-    /// `ready`: the qualities to choose from, labelled in MDM's language; `video_pick` takes a
+    /// `ready`: the qualities to choose from, labelled in CDM's language; `video_pick` takes a
     /// place in this list.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub choices: Vec<VideoChoice>,
     /// `failed`: [`lookup::NO_YTDLP`], [`lookup::NO_CHOICES`] or [`lookup::ERROR`].
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
-    /// `failed` with [`lookup::ERROR`]: why, in MDM's words and language.
+    /// `failed` with [`lookup::ERROR`]: why, in CDM's words and language.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
     /// `ready` (and `failed` with [`lookup::NO_CHOICES`]): what the look-up lacked and how to
@@ -430,7 +430,7 @@ pub struct VideoLookupAnswer {
     pub notice: Option<VideoNotice>,
 }
 
-/// A word in the browser's quality menu on what the look-up lacked (#852), in MDM's language.
+/// A word in the browser's quality menu on what the look-up lacked (#852), in CDM's language.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct VideoNotice {
@@ -438,7 +438,7 @@ pub struct VideoNotice {
     pub text: String,
     /// The link's words ("How to install one").
     pub link: String,
-    /// The help page it opens, on MDM's website.
+    /// The help page it opens, on CDM's website.
     pub url: String,
 }
 
@@ -446,7 +446,7 @@ pub struct VideoNotice {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct VideoChoice {
-    /// What the menu shows ("720p mp4"), in MDM's language.
+    /// What the menu shows ("720p mp4"), in CDM's language.
     pub label: String,
     /// The file's type (`mp4`, `mp3`).
     pub ext: String,
@@ -485,7 +485,7 @@ pub struct VideoChoice {
     /// an app older than the field.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub compatible: bool,
-    /// The language of its sound, in MDM's words (#1961: "Deutsch · German", "English,
+    /// The language of its sound, in CDM's words (#1961: "Deutsch · German", "English,
     /// original"), when the video's sound comes in several; none for one language, and from an
     /// app older than the field.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -500,7 +500,7 @@ pub mod lookup {
     pub const READY: &str = "ready";
     /// Not found: `reason`, with `message` for an error.
     pub const FAILED: &str = "failed";
-    /// The page is a list of videos (a playlist, a channel): chosen in MDM's window.
+    /// The page is a list of videos (a playlist, a channel): chosen in CDM's window.
     pub const LIST: &str = "list";
     /// Two look-ups are running already.
     pub const BUSY: &str = "busy";
@@ -508,16 +508,16 @@ pub mod lookup {
     pub const OFF: &str = "off";
     /// No such token (never given, or forgotten after 10 minutes).
     pub const GONE: &str = "gone";
-    /// The Download video window does it instead (MDM not running, an older MDM, a Google Drive
-    /// file, MDM without a window, a choice that doesn't fit its look-up).
+    /// The Download video window does it instead (CDM not running, an older CDM, a Google Drive
+    /// file, CDM without a window, a choice that doesn't fit its look-up).
     pub const USE_WINDOW: &str = "use-window";
     /// The choice is downloading.
     pub const STARTED: &str = "started";
     /// The choice was added to the queue (Options: "only add to the queue").
     pub const QUEUED: &str = "queued";
-    /// MDM took the choice, and it isn't a new download: it is in the list already in that
+    /// CDM took the choice, and it isn't a new download: it is in the list already in that
     /// quality (Options' "If a duplicate download link is added": that one was opened or
-    /// resumed, or MDM asks what to do in its own window). From the browser's host: MDM didn't
+    /// resumed, or CDM asks what to do in its own window). From the browser's host: CDM didn't
     /// say in time what became of it (`timeout`); the command is in its queue and will run.
     /// Either way the Download video window mustn't do it a second time; the extension takes it
     /// for `started`.
@@ -613,7 +613,7 @@ mod tests {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../docs/automation-api.schema.json");
         let made = serde_json::to_string_pretty(&schema()).unwrap() + "\n";
-        if std::env::var_os("MDM_WRITE_SCHEMA").is_some() {
+        if std::env::var_os("CDM_WRITE_SCHEMA").is_some() {
             std::fs::write(&path, &made).unwrap();
         }
         let file = std::fs::read_to_string(&path)
@@ -621,7 +621,7 @@ mod tests {
             .replace("\r\n", "\n");
         assert!(
             file == made,
-            "docs/automation-api.schema.json is out of date: MDM_WRITE_SCHEMA=1 cargo test -p mdm-ipc schema"
+            "docs/automation-api.schema.json is out of date: CDM_WRITE_SCHEMA=1 cargo test -p cdm-ipc schema"
         );
     }
 

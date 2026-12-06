@@ -9,10 +9,10 @@
 //! 2. one already on the computer, in yt-dlp's order (`proc::system_js_runtimes`), once it has
 //!    answered with a version yt-dlp can use (Deno 2.3, Node.js 22, Bun 1.2.11 or newer; QuickJS
 //!    once it runs) and, for Node.js, one its project still supports ([`node_end_of_life`]: past
-//!    its end of life MDM's own, kept up to date, is used instead). The trade-off: a supported
+//!    its end of life CDM's own, kept up to date, is used instead). The trade-off: a supported
 //!    Node.js of the computer's is used as it is, updated by whoever installed it;
-//! 3. MDM's own Node.js (`node`), downloaded and checked against Node.js's signed checksums;
-//! 4. MDM's own Deno, which earlier versions of MDM installed: used until its Node.js is in
+//! 3. CDM's own Node.js (`node`), downloaded and checked against Node.js's signed checksums;
+//! 4. CDM's own Deno, which earlier versions of CDM installed: used until its Node.js is in
 //!    place, then removed ([`retire_deno`]). A Deno the person installed is never touched.
 
 use std::ffi::OsString;
@@ -118,7 +118,7 @@ pub enum Origin {
     Chosen,
     /// It was on the computer already.
     System,
-    /// MDM's own copy (Node.js, or the Deno earlier versions installed).
+    /// CDM's own copy (Node.js, or the Deno earlier versions installed).
     Own,
 }
 
@@ -232,10 +232,10 @@ const fn days(y: i64, m: i64, d: i64) -> u64 {
 }
 
 /// When each Node.js major line reaches its end of life (nodejs.org's release schedule, as of
-/// this MDM release): even lines are long-term supported for 30 months, odd ones for 8. Past it,
-/// a computer's Node.js of that line is passed over (MDM's own, kept to a supported release, is
+/// this CDM release): even lines are long-term supported for 30 months, odd ones for 8. Past it,
+/// a computer's Node.js of that line is passed over (CDM's own, kept to a supported release, is
 /// used); the line to move to is returned, for the message. A line not listed (newer than this
-/// MDM) is taken as supported.
+/// CDM) is taken as supported.
 fn node_end_of_life(version: &str, day: u64) -> Option<&'static str> {
     let major: u64 = version.split('.').next()?.parse().ok()?;
     let (end, next) = match major {
@@ -257,13 +257,13 @@ fn ask_now(kind: Kind, exe: &Path) -> Option<Option<String>> {
     PROBES.fetch_add(1, Ordering::Relaxed);
     let mut cmd = std::process::Command::new(exe);
     match kind {
-        Kind::QuickJs => cmd.args(["-e", "print('mdm-js-ok')"]),
+        Kind::QuickJs => cmd.args(["-e", "print('cdm-js-ok')"]),
         _ => cmd.arg("--version"),
     };
     let out = crate::proc::output(cmd, kind.ytdlp_name(), Duration::from_secs(20)).ok()?;
     let out = String::from_utf8_lossy(&out);
     match kind {
-        Kind::QuickJs => out.contains("mdm-js-ok").then_some(None),
+        Kind::QuickJs => out.contains("cdm-js-ok").then_some(None),
         _ => parse_version(kind, &out).map(Some),
     }
 }
@@ -311,7 +311,7 @@ pub fn choose(dir: &Path, exe: &Path) -> Result<Runtime, Error> {
 /// The runtimes yt-dlp supports, by name, for a message.
 pub const ANY: &str = "Node.js, Deno, Bun or QuickJS";
 
-/// Back to the runtime MDM finds or installs.
+/// Back to the runtime CDM finds or installs.
 pub fn forget(dir: &Path) -> Result<(), Error> {
     crate::chosen::forget_runtime(dir)
 }
@@ -338,13 +338,13 @@ pub(crate) fn first_usable(
         })
 }
 
-/// The computer's own runtime, MDM's aside, for yt-dlp at `ytdlp` (a runtime beside MDM's own
+/// The computer's own runtime, CDM's aside, for yt-dlp at `ytdlp` (a runtime beside CDM's own
 /// yt-dlp counts too, per yt-dlp's EJS guide).
 pub fn system(ytdlp: Option<&Path>) -> Option<Runtime> {
     first_usable(crate::proc::system_js_runtimes(ytdlp), ask)
 }
 
-/// MDM's own runtime in the tools folder `dir`: its Node.js, else the Deno an earlier version
+/// CDM's own runtime in the tools folder `dir`: its Node.js, else the Deno an earlier version
 /// installed; either only in a version yt-dlp can use ([`old_enough`]).
 pub fn own(dir: &Path) -> Option<Runtime> {
     let of = |kind, i: Installed| {
@@ -400,17 +400,17 @@ pub(crate) fn pick(
     chosen.or_else(system).or_else(own)
 }
 
-/// Whether MDM installs a runtime of its own here (Node.js has a build for this system and
+/// Whether CDM installs a runtime of its own here (Node.js has a build for this system and
 /// processor).
 pub fn available() -> bool {
     crate::node::available()
 }
 
-/// Install MDM's own Node.js (or update it), then remove the Deno an earlier version of MDM
+/// Install CDM's own Node.js (or update it), then remove the Deno an earlier version of CDM
 /// installed, which it replaces.
 pub async fn install_latest(
     dir: &Path,
-    net: &mdm_engine::Options,
+    net: &cdm_engine::Options,
     progress: Option<&crate::update::Progress>,
 ) -> Result<Installed, Error> {
     let node = crate::node::install_latest(dir, net, progress).await?;
@@ -418,8 +418,8 @@ pub async fn install_latest(
     Ok(node)
 }
 
-/// Remove MDM's own Deno (`<tools>/deno`, a folder only MDM makes, never a Deno the person
-/// installed, which lives elsewhere) once MDM's own Node.js is in place and no run uses that
+/// Remove CDM's own Deno (`<tools>/deno`, a folder only CDM makes, never a Deno the person
+/// installed, which lives elsewhere) once CDM's own Node.js is in place and no run uses that
 /// Deno. Left for later (the next start or check) while one does.
 pub fn retire_deno(dir: &Path) -> bool {
     if crate::node::installed(dir).is_none() {
@@ -499,7 +499,7 @@ mod tests {
         let r = Runtime {
             kind: Kind::Node,
             exe: PathBuf::from(
-                r"C:\Users\A B\AppData\Roaming\misterdownloadmanager\tools\node\26.13.1\node.exe",
+                r"C:\Users\A B\AppData\Roaming\customdownloadmanager\tools\node\26.13.1\node.exe",
             ),
             version: Some("26.13.1".into()),
             from: Origin::Own,
@@ -523,7 +523,7 @@ mod tests {
         }
     }
 
-    /// The order: the person's choice, then the computer's, then MDM's own; a system runtime
+    /// The order: the person's choice, then the computer's, then CDM's own; a system runtime
     /// that is too old or doesn't answer is passed over for the next one in yt-dlp's order.
     #[test]
     fn the_runtime_is_chosen_in_order() {
@@ -576,8 +576,8 @@ mod tests {
         );
     }
 
-    /// A computer's Node.js past its line's end of life is passed over for MDM's own; one still
-    /// supported, or of a line newer than this MDM knows, is used.
+    /// A computer's Node.js past its line's end of life is passed over for CDM's own; one still
+    /// supported, or of a line newer than this CDM knows, is used.
     #[test]
     fn node_past_its_end_of_life_is_passed_over() {
         assert_eq!(days(1970, 1, 1), 0);
@@ -614,7 +614,7 @@ mod tests {
         assert!(judge(Kind::Deno, v("2.5.6"), days(2035, 1, 1)).is_ok());
     }
 
-    /// MDM's own copy counts only in a version yt-dlp can use.
+    /// CDM's own copy counts only in a version yt-dlp can use.
     #[test]
     fn mdms_own_copy_too_old_is_not_used() {
         let dir = tempfile::tempdir().unwrap();
@@ -635,7 +635,7 @@ mod tests {
         assert_eq!(own(dir.path()), None);
     }
 
-    /// A Deno MDM installed that the person then chose as their runtime stays.
+    /// A Deno CDM installed that the person then chose as their runtime stays.
     #[test]
     fn a_chosen_deno_in_mdms_folder_is_not_removed() {
         let dir = tempfile::tempdir().unwrap();
@@ -674,7 +674,7 @@ mod tests {
         assert!(!deno.exe.exists());
     }
 
-    /// Told without running anything: a chosen runtime, or MDM's own when the computer has no
+    /// Told without running anything: a chosen runtime, or CDM's own when the computer has no
     /// runtime the folders show.
     #[test]
     fn the_runtime_is_told_without_asking_when_it_can() {
@@ -696,7 +696,7 @@ mod tests {
         assert_eq!(probes(), before);
     }
 
-    /// MDM's own: its Node.js, else the Deno an earlier version installed; once Node.js is in
+    /// CDM's own: its Node.js, else the Deno an earlier version installed; once Node.js is in
     /// place that Deno is removed, and nothing else in the tools folder is.
     #[test]
     fn mdms_deno_gives_way_to_its_node() {
@@ -723,7 +723,7 @@ mod tests {
         std::fs::create_dir_all(d.join("yt-dlp")).unwrap();
         assert_eq!(own(d).unwrap().kind, Kind::Deno);
         assert_eq!(own(d).unwrap().exe, deno.exe);
-        // Without MDM's Node.js, its Deno stays.
+        // Without CDM's Node.js, its Deno stays.
         assert!(!retire_deno(d));
         assert!(deno.exe.is_file());
         let node = put("node", "26.13.1", "node");

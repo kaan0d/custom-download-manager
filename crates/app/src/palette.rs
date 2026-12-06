@@ -7,7 +7,7 @@
 //! - [`Metrics`]: the sizes a control painter owns (corner radii, border and focus widths, font
 //!   sizes, row heights). Where a window puts its controls stays the window's layout.
 //!
-//! [`CLASSIC`] is MDM's own look (IDM's classic layout, Windows 11 controls, accent #0078D4),
+//! [`CLASSIC`] is CDM's own look (IDM's classic layout, Windows 11 controls, accent #0078D4),
 //! written out with the exact values the painters had before themes: the default, unchanged.
 
 use std::borrow::Cow;
@@ -192,7 +192,7 @@ palette! {
     caption_pressed: "caption.pressed", "A caption button pressed (a tint over the bar)" = rgba(0xff, 0xff, 0xff, 0x0a), rgba(0x00, 0x00, 0x00, 0x06);
     caption_close: "caption.close", "Close under the pointer" = rgb(0xc4, 0x2b, 0x1c), rgb(0xc4, 0x2b, 0x1c);
     caption_close_text: "caption.close.text", "Close's glyph under the pointer" = grey(0xff), grey(0xff);
-    // ---- MDM's green: the "go" actions (Start download, Add link) ----
+    // ---- CDM's green: the "go" actions (Start download, Add link) ----
     go: "go", "A go action's face (Start download, Add link): CDM's green" = rgb(0x57, 0xcc, 0x5a), rgb(0x57, 0xcc, 0x5a);
     // ---- other ----
     drop_edge: "drop-target.edge", "The drop target's edge at rest" = grey(0x8d), grey(0x8d);
@@ -276,7 +276,7 @@ impl Theme {
     }
 }
 
-/// The classic look, MDM's default.
+/// The classic look, CDM's default.
 pub static CLASSIC: Theme = Theme {
     id: Cow::Borrowed("classic"),
     name: Cow::Borrowed("Classic"),

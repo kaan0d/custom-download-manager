@@ -9,7 +9,7 @@ import sys
 
 # Each processor as a Windows (PE) program says it.
 PE = {"x64": 0x8664, "arm64": 0xAA64, "x86": 0x014C}
-PROGRAMS = ["misterdownloadmanager", "misterdownloadmanager-nmhost"]
+PROGRAMS = ["customdownloadmanager", "customdownloadmanager-nmhost"]
 
 
 def machine(path):

@@ -12,7 +12,7 @@
 //!   host, one site's own other hosts), as before. On each request they are taken into the jar
 //!   for that request's host ([`CookieJar::give`]), never over a cookie of the same name a server
 //!   set since, nor bringing back one a server removed; the request then carries the jar's.
-//! - **Never from https down to http** (as MDM's credentials never were): once a request of the
+//! - **Never from https down to http** (as CDM's credentials never were): once a request of the
 //!   download went over HTTPS, no request over plain HTTP carries a cookie at all.
 //! - **`Secure`** cookies go over HTTPS only (and to this computer, as browsers send them there).
 //! - **`SameSite`**: each request is the user's own download, as typing the address in a browser

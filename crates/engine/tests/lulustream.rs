@@ -1,13 +1,13 @@
-//! LuluStream links against the lab's fake LuluStream (`mdm_labserver::lulustream`): its host
+//! LuluStream links against the lab's fake LuluStream (`cdm_labserver::lulustream`): its host
 //! names resolve to the lab server, which answers as LuluStream does (a watch page, a download
 //! page listing the qualities on a mirror, a quality's form posted back for the file's link, a
 //! file server whose links expire), over plain http on the lab's port.
 
 use std::time::Duration;
 
-use mdm_engine::{Destination, Download, Error, Options, Refusal, Request};
-use mdm_labserver::lulustream::{self, Form};
-use mdm_labserver::{Config, Faults, LabServer, LogEntry, content};
+use cdm_engine::{Destination, Download, Error, Options, Refusal, Request};
+use cdm_labserver::lulustream::{self, Form};
+use cdm_labserver::{Config, Faults, LabServer, LogEntry, content};
 
 async fn server() -> LabServer {
     LabServer::start(Config::default()).await.unwrap()
@@ -33,7 +33,7 @@ fn at(s: &LabServer, host: &str, path: &str) -> url::Url {
 }
 
 /// The download of `url` into a new folder.
-async fn download(url: url::Url) -> (tempfile::TempDir, Result<mdm_engine::Outcome, Error>) {
+async fn download(url: url::Url) -> (tempfile::TempDir, Result<cdm_engine::Outcome, Error>) {
     let dir = tempfile::tempdir().unwrap();
     let out = Download::start(
         Request {

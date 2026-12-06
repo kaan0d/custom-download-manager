@@ -1,6 +1,6 @@
 //! Supervised helper processes (yt-dlp): every child is in a Windows Job Object of
 //! its own that kills it when we exit (even on a crash), or on Linux and macOS in a process group
-//! of its own that MDM's end kills ([`end_all`]), runs without a console window, gets its
+//! of its own that CDM's end kills ([`end_all`]), runs without a console window, gets its
 //! arguments in fixed layers (the user's extras, ours, then the fixed ones and `--` before the
 //! URL) with CR / LF / NUL refused, keeps only a short stderr tail for messages.
 
@@ -29,7 +29,7 @@ pub enum ProcError {
     Failed { tool: String, message: String },
     /// The chosen network adapter is down, or yt-dlp can't be held to it here (#35).
     #[error(transparent)]
-    Adapter(#[from] mdm_engine::NetError),
+    Adapter(#[from] cdm_engine::NetError),
     /// A video's files would pass the system's path limits in its folder (#1102): its name
     /// (`<folder>/<stem>`) is too long there, or the folder is too deep for any.
     #[error("the path is too long for this system with the files saved beside it: {}", .0.display())]
@@ -261,7 +261,7 @@ pub fn cut_short(error: &str) -> bool {
 static SYSTEM_CERTS: AtomicBool = AtomicBool::new(false);
 
 /// yt-dlp's arguments for the certificates it checks sites with: its own list (Mozilla's, from
-/// Python's `certifi`), or the system's (`system`). The system's is what MDM's own connections
+/// Python's `certifi`), or the system's (`system`). The system's is what CDM's own connections
 /// and the browsers trust (rustls-platform-verifier, #668): there an antivirus's web filter or a
 /// proxy that reads HTTPS adds the certificate it signs sites with, and yt-dlp's own list,
 /// without it, said `CERTIFICATE_VERIFY_FAILED` for every page the browser opened (#955). Not
@@ -443,10 +443,10 @@ pub struct FromBrowser {
     pub origin: Option<String>,
     pub user_agent: Option<String>,
     pub cookies: Option<String>,
-    pub jar: Vec<mdm_ipc::BrowserCookie>,
+    pub jar: Vec<cdm_ipc::BrowserCookie>,
     /// The signed-in Google account a YouTube page used, when not the browser's first one
     /// ([`google_account_args`]).
-    pub google: Option<mdm_ipc::GoogleAccount>,
+    pub google: Option<cdm_ipc::GoogleAccount>,
 }
 
 /// A private cookie file in the Netscape format yt-dlp's `--cookies` reads, removed when
@@ -473,7 +473,7 @@ impl FromBrowser {
         if let Some(ua) = given(&self.user_agent) {
             args.extend(["--user-agent".to_owned(), safe(ua)?.to_owned()]);
         }
-        // yt-dlp sends it with the address and keeps it in each format's headers, which MDM's
+        // yt-dlp sends it with the address and keeps it in each format's headers, which CDM's
         // engine sends with the stream's playlists and each of its pieces (#769).
         if let Some(origin) = given(&self.origin) {
             args.extend([
@@ -524,7 +524,7 @@ impl FromBrowser {
 /// (`player_skip=webpage`), so ours is the one its player requests send: a members-only video
 /// the chosen account may watch is served, as in the browser. None for the first account's
 /// own channel, which yt-dlp picks anyway.
-fn google_account_args(account: &mdm_ipc::GoogleAccount) -> Result<Vec<String>, ProcError> {
+fn google_account_args(account: &cdm_ipc::GoogleAccount) -> Result<Vec<String>, ProcError> {
     if !account.chosen() {
         return Ok(Vec::new());
     }
@@ -570,7 +570,7 @@ fn field(s: &str) -> bool {
 /// The browser's cookies (`cookies.getAll`'s), each for its own domain, path and flags: yt-dlp
 /// sends a cookie of `.youtube.com` to www.youtube.com when the page was music.youtube.com, and
 /// one of the page's host alone to that host only.
-fn jar_cookies(jar: &[mdm_ipc::BrowserCookie]) -> String {
+fn jar_cookies(jar: &[cdm_ipc::BrowserCookie]) -> String {
     let flag = |b: bool| if b { "TRUE" } else { "FALSE" };
     let mut text = String::from(NETSCAPE);
     for c in jar {
@@ -654,7 +654,7 @@ fn cookie_file(text: &str) -> std::io::Result<CookieFile> {
     use std::sync::atomic::{AtomicU64, Ordering};
     static N: AtomicU64 = AtomicU64::new(0);
     let path = crate::workdir::temp_dir().join(format!(
-        "mdm-cookies-{}-{}.txt",
+        "cdm-cookies-{}-{}.txt",
         std::process::id(),
         N.fetch_add(1, Ordering::Relaxed)
     ));
@@ -672,13 +672,13 @@ fn cookie_file(text: &str) -> std::io::Result<CookieFile> {
 const UTF8: [&str; 2] = ["--encoding", "utf-8"];
 
 /// yt-dlp's program, built as it will run: output in UTF-8 ([`UTF8`]), and in
-/// the helpers' folder with it as TEMP, TMP and TMPDIR ([`crate::workdir`]), never MDM's own
-/// working folder, which is whatever started MDM gave it: the install folder from the Start
+/// the helpers' folder with it as TEMP, TMP and TMPDIR ([`crate::workdir`]), never CDM's own
+/// working folder, which is whatever started CDM gave it: the install folder from the Start
 /// menu or the browser (#834: Chrome starts its host in the host's folder), and
 /// `C:\Windows\System32` when Windows starts it with the session (#1216). On Windows yt-dlp
 /// makes the small file it tries a format with (a YouTube video put online in the last two
 /// days, a stream marked as protected) in its working folder: its `get_output_path('temp')` is
-/// `.` there when MDM gives no `-P temp:`. [`spawn`] gives the same to any other program.
+/// `.` there when CDM gives no `-P temp:`. [`spawn`] gives the same to any other program.
 fn helper_command(exe: &Path) -> Command {
     let mut cmd = Command::new(exe);
     cmd.env("PYTHONIOENCODING", "utf-8");
@@ -739,7 +739,7 @@ fn program_in(dirs: &[PathBuf], name: &str) -> Option<PathBuf> {
 }
 
 /// `file` in one of `dirs`, the absolute ones only: a relative PATH entry (`.`, `bin`) is a
-/// folder under wherever MDM was started, so a program found there is one anybody who could
+/// folder under wherever CDM was started, so a program found there is one anybody who could
 /// put a file in that folder chose.
 fn file_in(dirs: &[PathBuf], file: &str) -> Option<PathBuf> {
     dirs.iter()
@@ -786,7 +786,7 @@ fn nvm_nodes(home: &Path) -> Vec<PathBuf> {
 /// yt-dlp's order of priority (its README: deno, node, quickjs, bun), each kind where it is
 /// looked for in turn: Deno on the PATH (`dirs`), where its own installer puts it
 /// (`~/.deno/bin`: no PATH of a program started from the desktop has it), or in `more` (folders a
-/// runtime installed after MDM started is in, [`runtime_dirs`], which on Windows also carries
+/// runtime installed after CDM started is in, [`runtime_dirs`], which on Windows also carries
 /// `~/.deno/bin` and `~/.bun/bin`); Node.js on the PATH, under nvm (newest first), or in `more`;
 /// QuickJS (`qjs`, the executable must be named so); Bun, which yt-dlp deprecated, last.
 /// Whether each is a version yt-dlp can use is `jsruntime`'s to ask.
@@ -821,8 +821,8 @@ fn js_runtimes_in(
 }
 
 /// Where installers put a JavaScript runtime (#852): winget's links (Deno, Node.js) and Node.js's
-/// own installer. They add these to the PATH of programs started after them, not to MDM's own,
-/// so a runtime installed while MDM runs is found here when the video is looked up again.
+/// own installer. They add these to the PATH of programs started after them, not to CDM's own,
+/// so a runtime installed while CDM runs is found here when the video is looked up again.
 /// None elsewhere: a package manager's folder is on the PATH already ([`usable_dirs`]).
 fn runtime_dirs() -> Vec<PathBuf> {
     {
@@ -837,14 +837,14 @@ fn runtime_dirs() -> Vec<PathBuf> {
 /// The folders of `path` (a PATH value) a helper can walk, in their order (#508): yt-dlp looks
 /// through the PATH folders, and one Windows refused to open ("[WinError 448] The path cannot be
 /// traversed because it contains an untrusted mount point": a junction Redirection Guard
-/// doesn't trust) ended the look-up. A folder MDM can't open (gone, refused, not a folder) is
+/// doesn't trust) ended the look-up. A folder CDM can't open (gone, refused, not a folder) is
 /// left out; one reached through a junction or link is given as the folder it leads to, so the
 /// helper crosses no mount point on its way, even when Windows holds the helper to stricter
-/// rules than MDM. Every other folder stays as it was written.
+/// rules than CDM. Every other folder stays as it was written.
 ///
 /// On Linux and macOS the package managers' folders follow, when the PATH lacks them (#659): a
 /// helper found there ([`crate::system`]) looks there for its own tools too (yt-dlp for Deno
-/// and ffmpeg), even when MDM was opened from Finder, whose PATH has no Homebrew.
+/// and ffmpeg), even when CDM was opened from Finder, whose PATH has no Homebrew.
 fn usable_dirs(path: &std::ffi::OsStr) -> Vec<PathBuf> {
     #[allow(unused_mut)]
     let mut dirs: Vec<PathBuf> = std::env::split_paths(path)
@@ -894,7 +894,7 @@ fn child_path(path: &std::ffi::OsStr) -> Option<std::ffi::OsString> {
     std::env::join_paths(usable_dirs(path)).ok()
 }
 
-/// Give `cmd` the PATH of [`child_path`]: of the one it was given, else of MDM's own. Every
+/// Give `cmd` the PATH of [`child_path`]: of the one it was given, else of CDM's own. Every
 /// helper starts here ([`spawn`]), and ffmpeg, started by yt-dlp, inherits it.
 fn with_usable_path(cmd: &mut Command) {
     let is_path = |k: &std::ffi::OsStr| k.eq_ignore_ascii_case("PATH");
@@ -911,7 +911,7 @@ fn with_usable_path(cmd: &mut Command) {
     }
 }
 
-/// The folders of MDM's PATH a helper gets ([`usable_dirs`]: a node.exe behind a junction is
+/// The folders of CDM's PATH a helper gets ([`usable_dirs`]: a node.exe behind a junction is
 /// named by its real folder).
 fn path_dirs() -> Vec<PathBuf> {
     std::env::var_os("PATH")
@@ -926,9 +926,9 @@ fn home_dir() -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
-/// The JavaScript runtimes on this computer for the yt-dlp at `ytdlp`, MDM's own aside
-/// ([`js_runtimes_in`]): in the PATH folders a helper gets ([`path_dirs`]), and beside MDM's own
-/// yt-dlp (per the EJS guide, a runtime beside `yt-dlp.exe` counts too; only MDM's, never a
+/// The JavaScript runtimes on this computer for the yt-dlp at `ytdlp`, CDM's own aside
+/// ([`js_runtimes_in`]): in the PATH folders a helper gets ([`path_dirs`]), and beside CDM's own
+/// yt-dlp (per the EJS guide, a runtime beside `yt-dlp.exe` counts too; only CDM's, never a
 /// folder a chosen program sits in, where a node.exe nobody meant could land and be run).
 /// Looked for afresh, so one installed meanwhile counts at the next look-up (#852).
 pub fn system_js_runtimes(ytdlp: Option<&Path>) -> Vec<(crate::jsruntime::Kind, PathBuf)> {
@@ -943,7 +943,7 @@ pub fn system_js_runtimes(ytdlp: Option<&Path>) -> Vec<(crate::jsruntime::Kind, 
 }
 
 /// The arguments that tell the yt-dlp at `exe` of its JavaScript runtime (`jsruntime::current`:
-/// the person's choice, the computer's own, MDM's own), when there is one. Read at each run, so
+/// the person's choice, the computer's own, CDM's own), when there is one. Read at each run, so
 /// the one Helpers just installed or chose is used from the next look-up on.
 fn js_runtime_found(exe: &Path) -> Option<Vec<std::ffi::OsString>> {
     let dir = crate::tools_dir();
@@ -972,7 +972,7 @@ fn knows_js_runtimes(version: &str) -> bool {
     !dated || !crate::newer(JS_RUNTIMES_SINCE, version)
 }
 
-/// Whether the yt-dlp at `exe` has `--js-runtimes`: MDM's own and a chosen one by the version
+/// Whether the yt-dlp at `exe` has `--js-runtimes`: CDM's own and a chosen one by the version
 /// they were installed or chosen with; the system's is asked (`--version`), once a session.
 /// Not known (it didn't answer): taken to have it, as before.
 fn takes_js_runtimes(exe: &Path) -> bool {
@@ -1011,7 +1011,7 @@ fn takes_js_runtimes(exe: &Path) -> bool {
 }
 
 /// `--js-runtimes` for this computer's runtime, when yt-dlp must be told of it and knows how to
-/// hear it ([`takes_js_runtimes`]). Said in MDM's log each time it changes.
+/// hear it ([`takes_js_runtimes`]). Said in CDM's log each time it changes.
 fn js_runtime_args(exe: &Path) -> Vec<std::ffi::OsString> {
     let args = js_runtime_found(exe).unwrap_or_default();
     if args.is_empty() || !takes_js_runtimes(exe) {
@@ -1073,7 +1073,7 @@ pub fn ytdlp_info(
 
 /// A job of its own for one helper and every process it starts (#61): on Windows `yt-dlp.exe`
 /// is a launcher whose child does the work, and ffmpeg runs under that child. Closing the job
-/// (`Spawned::kill`, or MDM ending in any way) ends them all; ending the launcher alone left the
+/// (`Spawned::kill`, or CDM ending in any way) ends them all; ending the launcher alone left the
 /// download running, holding its file and the bandwidth.
 fn new_job() -> Option<win32job::Job> {
     let mut info = win32job::ExtendedLimitInfo::new();
@@ -1081,7 +1081,7 @@ fn new_job() -> Option<win32job::Job> {
     win32job::Job::create_with_limit_info(&info).ok()
 }
 
-/// The helpers that run (#1301), and whether MDM is ending ([`end_all`]): after that, no helper
+/// The helpers that run (#1301), and whether CDM is ending ([`end_all`]): after that, no helper
 /// starts.
 struct Running {
     ended: bool,
@@ -1089,10 +1089,10 @@ struct Running {
 
 static RUNNING: Mutex<Running> = Mutex::new(Running { ended: false });
 
-/// MDM ends (an Exit, the session's end, a command line's Ctrl+C or SIGTERM): every helper that
-/// runs ends with all it started, and none starts after. Windows' job objects end them with MDM
+/// CDM ends (an Exit, the session's end, a command line's Ctrl+C or SIGTERM): every helper that
+/// runs ends with all it started, and none starts after. Windows' job objects end them with CDM
 /// in any case; on Linux and macOS each helper's process group is killed here, as nothing ends it
-/// when MDM's process goes (#1301).
+/// when CDM's process goes (#1301).
 pub fn end_all() {
     let mut running = RUNNING.lock().unwrap_or_else(|e| e.into_inner());
     running.ended = true;
@@ -1109,7 +1109,7 @@ pub struct Spawned {
     stderr_done: Arc<std::sync::atomic::AtomicBool>,
     name: String,
     job: Option<win32job::Job>,
-    /// MDM's own helpers it runs (its program, the ffmpeg and Deno it is given), not switched to
+    /// CDM's own helpers it runs (its program, the ffmpeg and Deno it is given), not switched to
     /// a new version while it runs (#1544). Last: let go once it has ended.
     _hold: crate::autoupdate::Hold,
 }
@@ -1199,7 +1199,7 @@ fn with_cookie_trouble(message: String, warnings: &[String], tail: &VecDeque<Str
 
 /// Start `cmd` supervised: no window, in the job, stdout piped for the caller, stderr kept as a
 /// tail, with a PATH it can walk ([`with_usable_path`], #508), in a folder it can write that is
-/// also its TEMP ([`crate::workdir`], #834: never MDM's install folder).
+/// also its TEMP ([`crate::workdir`], #834: never CDM's install folder).
 pub fn spawn(mut cmd: Command, name: &str) -> Result<Spawned, ProcError> {
     with_usable_path(&mut cmd);
     crate::workdir::apply(&mut cmd, crate::workdir::folders());
@@ -1392,7 +1392,7 @@ pub fn ended(slot: &Mutex<Option<Spawned>>) -> bool {
         .is_none_or(|s| !matches!(s.child.try_wait(), Ok(None)))
 }
 
-/// MDM's log, when a helper's output was still open [`AFTER_END`] after it ended (#1521).
+/// CDM's log, when a helper's output was still open [`AFTER_END`] after it ended (#1521).
 pub fn note_held_open(name: &str) {
     tracing::warn!(
         "{name} ended, but something it started kept its output open; its output was read for {} s more (#1521)",
@@ -1517,7 +1517,7 @@ mod tests {
         });
         assert_eq!(tried, 2);
         assert!(r.unwrap_err().to_string().contains("try 2"));
-        // Any other failure, or MDM's own limit on the whole run: not made again.
+        // Any other failure, or CDM's own limit on the whole run: not made again.
         for e in [
             failed("ERROR: [youtube] x: Video unavailable"),
             ProcError::Timeout("yt-dlp".into()),
@@ -1561,7 +1561,7 @@ mod tests {
         }
     }
 
-    /// A program is looked for in absolute folders only: `.` on the PATH would be wherever MDM
+    /// A program is looked for in absolute folders only: `.` on the PATH would be wherever CDM
     /// was started from.
     #[test]
     fn a_relative_folder_is_never_searched() {
@@ -1645,7 +1645,7 @@ mod tests {
     /// account's own channel adds nothing; a run made again without cookies drops it all.
     #[test]
     fn a_youtube_page_is_looked_up_as_the_google_account_it_used() {
-        let jar = vec![mdm_ipc::BrowserCookie {
+        let jar = vec![cdm_ipc::BrowserCookie {
             name: "SID".into(),
             value: "s".into(),
             domain: ".youtube.com".into(),
@@ -1655,7 +1655,7 @@ mod tests {
         let watch = "https://www.youtube.com/watch?v=2s8ryZpSkwc";
         let as_account = |auth_user, page_id: Option<&str>| FromBrowser {
             jar: jar.clone(),
-            google: Some(mdm_ipc::GoogleAccount {
+            google: Some(cdm_ipc::GoogleAccount {
                 auth_user,
                 page_id: page_id.map(str::to_owned),
             }),
@@ -1775,8 +1775,8 @@ mod tests {
         }
     }
 
-    fn cookie(name: &str, domain: &str, host_only: bool) -> mdm_ipc::BrowserCookie {
-        mdm_ipc::BrowserCookie {
+    fn cookie(name: &str, domain: &str, host_only: bool) -> cdm_ipc::BrowserCookie {
+        cdm_ipc::BrowserCookie {
             name: name.into(),
             value: format!("{name}-v"),
             domain: domain.into(),
@@ -1794,7 +1794,7 @@ mod tests {
         let b = FromBrowser {
             cookies: Some("SID=SID-v; pref=pref-v".into()),
             jar: vec![
-                mdm_ipc::BrowserCookie {
+                cdm_ipc::BrowserCookie {
                     secure: true,
                     expires: Some(1893456000.75),
                     path: "/".into(),
@@ -1802,18 +1802,18 @@ mod tests {
                 },
                 cookie("pref", "music.youtube.com", true),
                 // Without a leading dot, as Firefox may name a domain cookie.
-                mdm_ipc::BrowserCookie {
+                cdm_ipc::BrowserCookie {
                     path: "/account".into(),
                     ..cookie("acct", "youtube.com", false)
                 },
                 // A path that isn't one: the whole site.
-                mdm_ipc::BrowserCookie {
+                cdm_ipc::BrowserCookie {
                     path: "account".into(),
                     ..cookie("odd", "youtube.com", true)
                 },
                 // Never a field that would shift the others, an empty name or domain.
                 cookie("tab\tname", ".youtube.com", false),
-                mdm_ipc::BrowserCookie {
+                cdm_ipc::BrowserCookie {
                     value: "a\nb".into(),
                     ..cookie("line", ".youtube.com", false)
                 },
@@ -1990,7 +1990,7 @@ mod tests {
         let found = js_runtimes_in(&dirs, &[], None);
         assert_eq!(found[0], (Kind::Node, exe(&path, "node")));
         // Deno from its own installer (`~/.deno/bin`), or one in a folder a runtime installed
-        // after MDM started is in (Windows: winget's links), before Node.js.
+        // after CDM started is in (Windows: winget's links), before Node.js.
         let more = root.path().join("winget-links");
         touch(&more, "node");
         assert_eq!(
@@ -2068,7 +2068,7 @@ mod tests {
             "../tests/fixtures/ytdlp-js-runtime/with-node.stderr"
         ));
         assert_eq!((none.len(), unsolved.len(), node.len()), (1, 3, 1));
-        // Its own words say it, whatever MDM found.
+        // Its own words say it, whatever CDM found.
         assert!(missing_js_runtime(&none, false));
         assert!(missing_js_runtime(&none, true));
         // A challenge left unsolved is a runtime's want only when this computer has none: with
@@ -2123,7 +2123,7 @@ mod tests {
     /// #508 as it happened: Windows refuses a junction to a process held to Redirection Guard
     /// ("[WinError 448] ... untrusted mount point"). A stand-in for yt-dlp (PowerShell turning
     /// the guard on for itself, then opening each PATH folder) fails on a PATH through a
-    /// junction made here, and passes once started as MDM starts helpers: given the junction's
+    /// junction made here, and passes once started as CDM starts helpers: given the junction's
     /// real folder, in the same place.
     #[test]
     fn a_helper_held_to_redirection_guard_walks_its_path() {
@@ -2459,7 +2459,7 @@ foreach ($d in $env:PATH.Split(';')) {
     }
 
     /// #834: a helper (here a stand-in that prints where it runs and its temporary folders)
-    /// starts in the helpers' folder, not in MDM's own working folder, and has it as TEMP, TMP
+    /// starts in the helpers' folder, not in CDM's own working folder, and has it as TEMP, TMP
     /// and TMPDIR.
     #[test]
     fn a_helper_runs_in_the_helpers_folder() {
@@ -2488,7 +2488,7 @@ foreach ($d in $env:PATH.Split(';')) {
     }
 
     /// #1216: yt-dlp's commands are built to start in the helpers' folder, with
-    /// it as TEMP, TMP and TMPDIR, whatever folder MDM itself was started in
+    /// it as TEMP, TMP and TMPDIR, whatever folder CDM itself was started in
     /// (`C:\Windows\System32` when Windows starts it with the session): yt-dlp made the file
     /// it tries a format with there, and Windows refused it.
     #[test]
@@ -2509,7 +2509,7 @@ foreach ($d in $env:PATH.Split(';')) {
                 let value = cmd.get_envs().find(|(k, _)| *k == var).and_then(|(_, v)| v);
                 assert_eq!(value, Some(dir.as_os_str()), "{program} {var}");
             }
-            // And nothing it inherits is taken away: the rest of MDM's environment goes too.
+            // And nothing it inherits is taken away: the rest of CDM's environment goes too.
             assert!(cmd.get_envs().all(|(_, v)| v.is_some()), "{program}");
         }
     }

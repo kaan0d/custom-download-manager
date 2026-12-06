@@ -389,7 +389,7 @@
         },
         "share": {
           "default": false,
-          "description": "MDM can open this system's share sheet for a file (Windows, macOS: Linux has none).",
+          "description": "CDM can open this system's share sheet for a file (Windows, macOS: Linux has none).",
           "type": "boolean"
         },
         "speed": {
@@ -490,7 +490,7 @@
           ]
         },
         "checksum": {
-          "description": "The checksum the finished file must have, as the automation API takes it (`sha256:…`, a\nbare hex value, …): `mdm_engine::verify::Hash` reads it.",
+          "description": "The checksum the finished file must have, as the automation API takes it (`sha256:…`, a\nbare hex value, …): `cdm_engine::verify::Hash` reads it.",
           "type": [
             "string",
             "null"
@@ -716,7 +716,7 @@
         },
         "startup": {
           "default": false,
-          "description": "`/startup` (beyond IDM): started with the session (Options → General → Launch on\nstartup, or the installer's \"Start when Windows starts\", #226): MDM starts in the\nnotification area, its window hidden. Changes nothing in a running app.",
+          "description": "`/startup` (beyond IDM): started with the session (Options → General → Launch on\nstartup, or the installer's \"Start when Windows starts\", #226): CDM starts in the\nnotification area, its window hidden. Changes nothing in a running app.",
           "type": "boolean"
         },
         "token": {
@@ -881,11 +881,11 @@
         },
         "label": {
           "default": "",
-          "description": "What the menu shows (\"720p mp4\"), in MDM's language.",
+          "description": "What the menu shows (\"720p mp4\"), in CDM's language.",
           "type": "string"
         },
         "language": {
-          "description": "The language of its sound, in MDM's words (#1961: \"Deutsch · German\", \"English,\noriginal\"), when the video's sound comes in several; none for one language, and from an\napp older than the field.",
+          "description": "The language of its sound, in CDM's words (#1961: \"Deutsch · German\", \"English,\noriginal\"), when the video's sound comes in several; none for one language, and from an\napp older than the field.",
           "type": [
             "string",
             "null"
@@ -946,14 +946,14 @@
       "description": "The browser's quality menu (`video_lookup`, `video_poll`, `video_pick`): where a look-up is,\nor what became of a choice. Answered whatever the automation API's switch (the browser's\nhost asks, not a program).",
       "properties": {
         "choices": {
-          "description": "`ready`: the qualities to choose from, labelled in MDM's language; `video_pick` takes a\nplace in this list.",
+          "description": "`ready`: the qualities to choose from, labelled in CDM's language; `video_pick` takes a\nplace in this list.",
           "items": {
             "$ref": "#/$defs/VideoChoice"
           },
           "type": "array"
         },
         "message": {
-          "description": "`failed` with [`lookup::ERROR`]: why, in MDM's words and language.",
+          "description": "`failed` with [`lookup::ERROR`]: why, in CDM's words and language.",
           "type": [
             "string",
             "null"
@@ -1000,7 +1000,7 @@
       "type": "object"
     },
     "VideoNotice": {
-      "description": "A word in the browser's quality menu on what the look-up lacked (#852), in MDM's language.",
+      "description": "A word in the browser's quality menu on what the look-up lacked (#852), in CDM's language.",
       "properties": {
         "link": {
           "default": "",
@@ -1014,7 +1014,7 @@
         },
         "url": {
           "default": "",
-          "description": "The help page it opens, on MDM's website.",
+          "description": "The help page it opens, on CDM's website.",
           "type": "string"
         }
       },

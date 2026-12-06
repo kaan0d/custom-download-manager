@@ -1,4 +1,4 @@
-# The bug report form. MDM's Help -> Report a problem opens it with the text fields filled in
+# The bug report form. CDM's Help -> Report a problem opens it with the text fields filled in
 # (crates/app/src/help.rs: the ids below are the URL's parameters; keep them in step). System and
 # Installed with are text fields, not dropdowns: GitHub's page showed a dropdown's value from the
 # address for a moment, then put it back to none.
@@ -9,8 +9,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for taking the time. **Help → Report a problem** in MDM opens this form with your version and system already filled in.
-        A security problem? Please don't report it here: see the [security page](https://misterdownloadmanager.com/security.html).
+        Thanks for taking the time. **Help → Report a problem** in CDM opens this form with your version and system already filled in.
+        A security problem? Please don't report it here: see the [security page](https://customdownloadmanager.com/security.html).
   - type: input
     id: os
     attributes:
@@ -30,7 +30,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: MDM version
+      label: CDM version
       description: Help → About shows it.
       placeholder: "0.2.0"
     validations:
@@ -46,7 +46,7 @@ body:
   - type: dropdown
     id: area
     attributes:
-      label: Part of MDM
+      label: Part of CDM
       options:
         - Downloads (speed, resuming, errors)
         - Browser extension
@@ -54,7 +54,7 @@ body:
         - Torrents
         - The queue
         - The window, menus and dialogs
-        - Installing, updating or removing MDM
+        - Installing, updating or removing CDM
         - Automation API
         - Something else
   - type: input
@@ -91,7 +91,7 @@ body:
     attributes:
       label: Log or screenshots
       description: |
-        A download's recent events: hover over its **Status** in the list. A crash: crash.log in MDM's data folder (Windows: %APPDATA%\misterdownloadmanager). Drag screenshots in here.
+        A download's recent events: hover over its **Status** in the list. A crash: crash.log in CDM's data folder (Windows: %APPDATA%\customdownloadmanager). Drag screenshots in here.
   - type: checkboxes
     id: searched
     attributes:

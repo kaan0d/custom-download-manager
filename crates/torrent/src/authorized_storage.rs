@@ -1,7 +1,7 @@
 //! App-authorized file handles. Storage never reopens a torrent path for writing.
 //!
 //! An unticked file the app didn't hand over is never made at its path: the parts of the pieces
-//! it shares with ticked files (its first and last piece at most) go to a parts file of MDM's
+//! it shares with ticked files (its first and last piece at most) go to a parts file of CDM's
 //! own, `<session>/<hash>.parts/<index>`, as other BitTorrent clients do. Ticked later, it is
 //! made then, and what the parts file held is copied into it.
 //!
@@ -174,7 +174,7 @@ pub fn is_parted(session: &Path, hash: &str, index: usize) -> bool {
 /// Whether file `index` of the torrent has bytes kept for it in a parts file, or is kept in one
 /// by its running storage: ticking it needs the torrent in the session, opened on a file the app
 /// makes. Read from the disk too, so it holds for a torrent out of the session (finished, the
-/// session stopped while idle) and after MDM starts again.
+/// session stopped while idle) and after CDM starts again.
 pub fn has_parts(session: &Path, hash: &str, index: usize) -> bool {
     is_parted(session, hash, index)
         || parts_dir(session, hash).is_some_and(|d| d.join(index.to_string()).is_file())
@@ -262,7 +262,7 @@ impl Parts {
     }
 
     /// The parts file's handle, held for reading (opened, and made if `create`, when there is
-    /// none). It is MDM's own file, in the session's folder: opened by its path.
+    /// none). It is CDM's own file, in the session's folder: opened by its path.
     fn open(
         self: &Arc<Self>,
         create: bool,
@@ -301,7 +301,7 @@ impl Parts {
     }
 
     /// Writes what was written to disk and closes the handle; one the budget closed after it
-    /// was written is opened again (by its path: MDM's own file) to be written to disk.
+    /// was written is opened again (by its path: CDM's own file) to be written to disk.
     fn close(&self) -> io::Result<()> {
         let file = self
             .file
@@ -1048,7 +1048,7 @@ impl TorrentStorage for Storage {
             file_id,
             true,
             || (),
-            |file| mdm_engine::disk::resize_download_file(file, length),
+            |file| cdm_engine::disk::resize_download_file(file, length),
         )
     }
     fn remove_file(&self, _: usize, _: &Path) -> anyhow::Result<()> {

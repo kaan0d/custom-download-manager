@@ -13,9 +13,9 @@ use crate::{
     winui,
 };
 
-type FileRow = (usize, mdm_torrent::FileEntry, bool, u64);
+type FileRow = (usize, cdm_torrent::FileEntry, bool, u64);
 type FileSnapshot = (
-    Vec<mdm_torrent::FileEntry>,
+    Vec<cdm_torrent::FileEntry>,
     Option<Vec<usize>>,
     Option<Vec<u64>>,
 );
@@ -89,7 +89,7 @@ impl TorrentFiles {
                 .or_else(|| {
                     let torrent = crate::torrents::torrent_file(&hash)?;
                     let map = crate::torrents::state_dir()
-                        .map(|d| mdm_torrent::piece_map_file(&d.join("session"), &hash));
+                        .map(|d| cdm_torrent::piece_map_file(&d.join("session"), &hash));
                     read_snapshot(&torrent, map.as_deref(), chosen)
                 });
             let rows = snapshot.map(|snapshot| file_rows(snapshot, &folder, complete));
@@ -311,8 +311,8 @@ fn read_snapshot(
     map: Option<&Path>,
     chosen: Option<Vec<usize>>,
 ) -> Option<FileSnapshot> {
-    let bytes = mdm_torrent::read_file(torrent).ok()?;
-    let files = mdm_torrent::files_from_bytes(&bytes).ok()?;
+    let bytes = cdm_torrent::read_file(torrent).ok()?;
+    let files = cdm_torrent::files_from_bytes(&bytes).ok()?;
     Some((files, chosen, map_done(&bytes, map)))
 }
 
@@ -342,10 +342,10 @@ fn file_rows(
         .collect()
 }
 
-/// What each file has, from the torrent's saved piece map at `map` (`mdm_torrent::piece_map_file`):
+/// What each file has, from the torrent's saved piece map at `map` (`cdm_torrent::piece_map_file`):
 /// None without a map, or with one that isn't this torrent's.
 fn map_done(torrent: &[u8], map: Option<&std::path::Path>) -> Option<Vec<u64>> {
-    mdm_torrent::file_done_from_map(torrent, &std::fs::read(map?).ok()?)
+    cdm_torrent::file_done_from_map(torrent, &std::fs::read(map?).ok()?)
 }
 
 #[cfg(test)]

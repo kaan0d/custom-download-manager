@@ -93,7 +93,7 @@ const BADGE_EVERY = 3000;
 // How long one answer through the native port may take (the app answers within 3 s, or says it
 // is busy).
 const RECENT_WAIT = 6000;
-// The most rows the popup asks for (the app's limit is mdm_ipc::RECENT_MAX).
+// The most rows the popup asks for (the app's limit is cdm_ipc::RECENT_MAX).
 const RECENT_MAX = 200;
 
 let nativePort = null;
@@ -401,7 +401,7 @@ async function currentRules() {
   return r;
 }
 
-// A .torrent, as the app tells one (mdm_ipc::capture::is_torrent): its name or an address's
+// A .torrent, as the app tells one (cdm_ipc::capture::is_torrent): its name or an address's
 // path ends in .torrent, or its type is application/x-bittorrent.
 function isTorrent(name, urls, mime) {
   const ends = (s) => /\.torrent$/i.test(s || "");
@@ -418,7 +418,7 @@ function isTorrent(name, urls, mime) {
 // ---- downloads left to the browser: why, for the popup and CDM's log (#208) ----------------
 
 // A host's refusal by Options names the rule (`declined`); one before #208 says it only in its
-// error text, by the rule's Rust name (mdm_ipc::capture::Declined).
+// error text, by the rule's Rust name (cdm_ipc::capture::Declined).
 const DECLINED_NAMES = {
   IntegrationOff: "integration-off",
   Browser: "browser",
@@ -1883,7 +1883,7 @@ function header(list) {
   return list.map((c) => `${c.name}=${c.value}`).join("; ");
 }
 
-// A cookie as the app keeps it (`mdm_ipc::BrowserCookie`): with its domain, path and flags, so
+// A cookie as the app keeps it (`cdm_ipc::BrowserCookie`): with its domain, path and flags, so
 // CDM sends it to the hosts it belongs to only.
 function jarCookie(c) {
   return {
@@ -2466,7 +2466,7 @@ function createMenus() {
   ext.contextMenus.removeAll(() => {
     const add = (id, contexts, key) =>
       ext.contextMenus.create({ id, title: t(key), contexts }, () => void ext.runtime.lastError);
-    add("mdm-link", ["link", "video", "audio", "image"], "menu");
+    add("cdm-link", ["link", "video", "audio", "image"], "menu");
   });
 }
 
@@ -2480,7 +2480,7 @@ function explain() {
 async function menuClicked(info, tab) {
   const incognito = Boolean(tab && tab.incognito);
   const storeId = tab && tab.cookieStoreId;
-  if (info.menuItemId === "mdm-link") {
+  if (info.menuItemId === "cdm-link") {
     const url = info.linkUrl || info.srcUrl;
     // The tab's title, as the button's click sends it: the app names a video yt-dlp knows only
     // by its address (a stream's `master`, a long hash) after it (#345).

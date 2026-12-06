@@ -1,5 +1,5 @@
 //! The browser extension's offer: at each start, until a browser's extension has reached the
-//! app (the native host notes it: mdm_ipc::extension::seen), a window lists the browsers
+//! app (the native host notes it: cdm_ipc::extension::seen), a window lists the browsers
 //! installed and opens the extension's page in the one picked (addons.mozilla.org for Firefox
 //! and its family, the Chrome Web Store for Chrome, Edge, Brave, Opera and Vivaldi), with the
 //! tutorial that adds it by hand as the fallback. Chrome may ask by itself too: registering the
@@ -11,7 +11,7 @@
 //!
 //! Where it stands (the browsers' folders, the extension's notes) is read beside the window,
 //! never on its thread (#1218): a browser's folder can take seconds to answer (a sleeping disk,
-//! a network home folder, macOS asking the person whether MDM may read another app's data), and
+//! a network home folder, macOS asking the person whether CDM may read another app's data), and
 //! the window shows what it read last meanwhile.
 
 use std::path::PathBuf;
@@ -35,8 +35,8 @@ pub fn worth_asking(settings: &crate::settings::Settings) -> bool {
     // Android: a phone's browsers take no add-on (links come through Share and Open with).
     !settings.extension_never_ask
         && settings.advanced_integration
-        && mdm_ipc::portable_dir().is_none()
-        && !mdm_ipc::extension::seen()
+        && cdm_ipc::portable_dir().is_none()
+        && !cdm_ipc::extension::seen()
 }
 
 pub struct Extension {
@@ -70,7 +70,7 @@ const FIRST_WAIT: Duration = Duration::from_millis(100);
 struct Status {
     /// A browser's extension has reached the app.
     connected: bool,
-    /// The browsers whose extension has (Options' names, mdm_ipc::extension::seen_browsers).
+    /// The browsers whose extension has (Options' names, cdm_ipc::extension::seen_browsers).
     seen: Vec<String>,
     /// The browsers can find the app (the native host is registered).
     registered: bool,
@@ -83,7 +83,7 @@ impl Status {
         let registration = registration();
         let registered = registration == Registration::Ready;
         Status {
-            connected: mdm_ipc::extension::seen(),
+            connected: cdm_ipc::extension::seen(),
             seen: seen_names(),
             registered,
         }
@@ -146,7 +146,7 @@ impl Extension {
 
         // The table's order (Chrome first, its button the accent one), others after.
         browsers.sort_by_key(|(n, _)| {
-            mdm_ipc::browsers::BROWSERS
+            cdm_ipc::browsers::BROWSERS
                 .iter()
                 .position(|b| b.name == n.as_str())
                 .unwrap_or(usize::MAX)
@@ -220,7 +220,7 @@ impl Extension {
                 let foot = foot_of(o, W, h);
                 let (close, never) = ink::footer(ui, foot, |ui| {
                     let close = ink::button_sized(ui, "Close", Look::Solid, 72.0, 28.0).clicked();
-                    // Only while no extension has reached MDM.
+                    // Only while no extension has reached CDM.
                     let never = !connected && {
                         ui.add_space(2.0);
                         ink::button_sized(ui, "Don't ask again", Look::Plain, 0.0, 28.0).clicked()
@@ -249,7 +249,7 @@ impl Extension {
 
     /// A row per browser with the button that adds the extension to it, and where it stands under
     /// them: this window's, or the first start's setup (setup.rs). Whether a browser's extension
-    /// has reached MDM.
+    /// has reached CDM.
     fn content(&mut self, ui: &mut Ui) -> bool {
         use crate::ink::{self, Look};
         // What was read last (beside the window); before the first answer, nothing said wrong.
@@ -292,7 +292,7 @@ impl Extension {
                         add
                     },
                     |ui, _| {
-                        // Its logo before its name (a globe for one MDM has no logo for, and for
+                        // Its logo before its name (a globe for one CDM has no logo for, and for
                         // "Your browser").
                         let (rc, _) =
                             ui.allocate_exact_size(egui::vec2(ICON, ICON), egui::Sense::hover());
@@ -320,7 +320,7 @@ impl Extension {
                 winui::name(&add, &spoken);
             }
             if add.clicked() {
-                let url = mdm_ipc::extension::INSTALL_HELP;
+                let url = cdm_ipc::extension::INSTALL_HELP;
                 match program {
                     Some(program) => crate::win32::open_in(program, url),
                     None => {
@@ -376,7 +376,7 @@ pub fn subline() -> &'static str {
 
 /// The browsers whose extension reached the app, by Options' names.
 fn seen_names() -> Vec<String> {
-    mdm_ipc::extension::seen_browsers()
+    cdm_ipc::extension::seen_browsers()
         .into_iter()
         .map(|(b, _)| b)
         .collect()
@@ -397,23 +397,23 @@ pub enum Registration {
     /// Windows (#1688): the computer's entry in the registry's 32-bit view (this key, under
     /// WOW6432Node), which the browsers read before the 64-bit one, leads nowhere or elsewhere
     /// than it (what it leads to): the right entry is never read.
-    InTheWay(String, mdm_ipc::browsers::Holder),
+    InTheWay(String, cdm_ipc::browsers::Holder),
 }
 
 /// Where browser integration's registration stands: the native host's manifests where the
 /// browsers look, and the helper they name. It reads the browsers' folders, which can take
 /// seconds (#1218): never on the window's thread ([`Status::read`], [`Tester`]).
 ///
-/// Off-screen test copies only: MDM_TEST_SLOW_REGISTRATION=<seconds> makes it take that long
+/// Off-screen test copies only: CDM_TEST_SLOW_REGISTRATION=<seconds> makes it take that long
 /// first (a folder that doesn't answer).
 pub fn registration() -> Registration {
     if crate::offscreen()
-        && let Some(secs) = std::env::var("MDM_TEST_SLOW_REGISTRATION")
+        && let Some(secs) = std::env::var("CDM_TEST_SLOW_REGISTRATION")
             .ok()
             .and_then(|s| s.trim().parse::<f64>().ok())
             .filter(|s| s.is_finite() && *s > 0.0)
     {
-        tracing::info!("browser integration: a slow read ({secs} s, MDM_TEST_SLOW_REGISTRATION)");
+        tracing::info!("browser integration: a slow read ({secs} s, CDM_TEST_SLOW_REGISTRATION)");
         std::thread::sleep(Duration::from_secs_f64(secs.min(600.0)));
     }
     crate::win32::host_registration()
@@ -487,7 +487,7 @@ pub fn temporary_copy() -> bool {
         let program = image
             .map(PathBuf::from)
             .or_else(|| std::env::current_exe().ok());
-        program.is_some_and(|p| mdm_ipc::browsers::in_temporary_folder(&p))
+        program.is_some_and(|p| cdm_ipc::browsers::in_temporary_folder(&p))
     })
 }
 
@@ -498,9 +498,9 @@ pub fn temporary_copy() -> bool {
 /// none yet.
 pub fn repair_at_start() {
     // An off-screen test copy repairs nothing, unless a test registry stands in for the real
-    // one (#1688, `mdm_ipc::browsers::test_registry`: Windows only).
-    let test_copy = crate::offscreen() && !(true && mdm_ipc::browsers::test_registry().is_some());
-    if mdm_ipc::portable_dir().is_some() || test_copy {
+    // one (#1688, `cdm_ipc::browsers::test_registry`: Windows only).
+    let test_copy = crate::offscreen() && !(true && cdm_ipc::browsers::test_registry().is_some());
+    if cdm_ipc::portable_dir().is_some() || test_copy {
         return;
     }
     if temporary_copy() {
@@ -540,7 +540,7 @@ pub fn set_up(ctx: &egui::Context) {
                     .map_err(|e| e.to_string())
                     .and_then(|exe| {
                         run_host(
-                            &exe.with_file_name("misterdownloadmanager-nmhost.exe"),
+                            &exe.with_file_name("customdownloadmanager-nmhost.exe"),
                             "--register",
                             SET_UP_LIMIT,
                         )
@@ -631,7 +631,7 @@ pub fn checks(advanced: bool) -> Vec<Check> {
             Some("options"),
         ),
         check(
-            mdm_ipc::portable_dir().is_none(),
+            cdm_ipc::portable_dir().is_none(),
             "This is the installed copy, not a portable one",
             Some("not-installed"),
         ),
@@ -671,7 +671,7 @@ pub fn checks(advanced: bool) -> Vec<Check> {
             }
         }
         Registration::InTheWay(entry, read) => {
-            use mdm_ipc::browsers::Holder;
+            use cdm_ipc::browsers::Holder;
             let (Holder::Alive(leads) | Holder::ManifestGone(leads) | Holder::ProgramGone(leads)) =
                 read;
             Check {
@@ -700,7 +700,7 @@ pub fn checks(advanced: bool) -> Vec<Check> {
             browser: None,
         });
     }
-    let seen = mdm_ipc::extension::seen_browsers();
+    let seen = cdm_ipc::extension::seen_browsers();
     if seen.is_empty() {
         out.push(check(
             false,
@@ -709,7 +709,7 @@ pub fn checks(advanced: bool) -> Vec<Check> {
         ));
     }
     for (browser, version) in seen {
-        // Its logo before the line (a globe for one that gave no name, or one MDM has no logo
+        // Its logo before the line (a globe for one that gave no name, or one CDM has no logo
         // for).
         let logo = Some(browser.clone());
         let name = if browser.is_empty() {

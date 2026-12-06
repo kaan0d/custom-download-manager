@@ -159,7 +159,7 @@ impl OptionsDialog {
     }
 
     fn general(&mut self, ui: &mut Ui, downloads: &std::path::Path) {
-        let portable = mdm_ipc::portable_dir().is_some();
+        let portable = cdm_ipc::portable_dir().is_some();
         let s = &mut self.s;
         if portable {
             s.launch_on_startup = false;
@@ -295,7 +295,7 @@ impl OptionsDialog {
     }
 
     /// Test browser integration (General → Test…): each check with a mark, what to do about a
-    /// failed one, and Set it up when MDM's helper isn't registered.
+    /// failed one, and Set it up when CDM's helper isn't registered.
     fn tester_window(&mut self, ctx: &egui::Context) {
         let Some(tester) = &self.tester else { return };
         // Read beside the window (#1218): the last checks while new ones are read (Set it up
@@ -364,7 +364,7 @@ impl OptionsDialog {
                         // (#818).
                         let first = checks.iter().find(|c| !c.ok);
                         if first.is_some_and(|c| c.why == Some("not-installed"))
-                            && mdm_ipc::portable_dir().is_none()
+                            && cdm_ipc::portable_dir().is_none()
                             && !crate::extension::temporary_copy()
                             && ink::button(ui, "Set it up", Look::Accent).clicked()
                         {

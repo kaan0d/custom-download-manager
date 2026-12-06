@@ -18,7 +18,7 @@ yandex-16..128.png      github.com/alrra/browser-logos src/yandex/yandex_NxN.png
 thorium.svg             github.com/Alex313031/thorium logos/NEW/thorium.svg @b2882865b505          BSD-3-Clause; logo: Alex313031's (Thorium)
 helium.svg              github.com/imputnet/helium resources/branding/product_logo.svg @344a8c152eef   GPL-3.0; logo: imput's (Helium)
 
-The globe for a browser MDM has no logo for (and Arc, whose maker publishes no artwork to
+The globe for a browser CDM has no logo for (and Arc, whose maker publishes no artwork to
 reuse) is Lucide's "globe" (../icons/lucide/globe.svg, v1.63.0, ISC).
 
 browser-logos' own note: "All logos and trademarks are the property of their respective owners.

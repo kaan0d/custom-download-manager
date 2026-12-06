@@ -4,7 +4,7 @@ fn main() {
     use std::path::Path;
     use std::process::Command;
 
-    const ROOT: &str = "MDM_TEST_SYSTEM_HELPERS";
+    const ROOT: &str = "CDM_TEST_SYSTEM_HELPERS";
     if let Some(root) = std::env::var_os(ROOT) {
         check_windows(Path::new(&root));
         println!("system_helpers: ok (windows)");
@@ -29,7 +29,7 @@ fn main() {
 }
 
 fn check_windows(root: &std::path::Path) {
-    use mdm_tools::Installed;
+    use cdm_tools::Installed;
 
     let dir = root.join("data");
     let system = Installed {
@@ -37,23 +37,23 @@ fn check_windows(root: &std::path::Path) {
         exe: root.join("bin/yt-dlp.exe"),
     };
     assert_eq!(
-        mdm_tools::installed(&dir),
+        cdm_tools::installed(&dir),
         Some(system.clone()),
         "find the executable on PATH"
     );
     assert_eq!(
-        mdm_tools::ffmpeg::installed(&dir).unwrap().exe,
+        cdm_tools::ffmpeg::installed(&dir).unwrap().exe,
         root.join("bin/ffmpeg.exe")
     );
 
     let _rt = tokio::runtime::Runtime::new().unwrap();
-    let _net = mdm_engine::Options {
-        route: mdm_engine::Route::Down {
+    let _net = cdm_engine::Options {
+        route: cdm_engine::Route::Down {
             label: "Offline test".into(),
         },
         ..Default::default()
     };
-    assert!(!mdm_tools::refreshable(&dir), "system copy not refreshed");
+    assert!(!cdm_tools::refreshable(&dir), "system copy not refreshed");
     assert!(!dir.join("yt-dlp").exists(), "system helper left unmanaged");
 
     // A managed copy still wins over the system copy.
@@ -68,10 +68,10 @@ fn check_windows(root: &std::path::Path) {
         serde_json::to_vec(&own).unwrap(),
     )
     .unwrap();
-    assert_eq!(mdm_tools::installed(&dir), Some(own.clone()));
-    assert!(mdm_tools::refreshable(&dir), "a managed copy is refreshed");
+    assert_eq!(cdm_tools::installed(&dir), Some(own.clone()));
+    assert!(cdm_tools::refreshable(&dir), "a managed copy is refreshed");
 
     // Once managed copy is removed, falls back to system copy.
     std::fs::remove_file(&own.exe).unwrap();
-    assert_eq!(mdm_tools::installed(&dir), Some(system));
+    assert_eq!(cdm_tools::installed(&dir), Some(system));
 }

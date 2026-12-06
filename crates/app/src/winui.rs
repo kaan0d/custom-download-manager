@@ -887,7 +887,7 @@ pub fn auto_repeat(ui: &Ui, resp: &Response) -> bool {
 
 /// A browser's logo before its name (the extension's window, the first start's setup, Options'
 /// browser list), in English rect `rc` (mirrored in a right-to-left interface): the browser
-/// `name` (as MDM lists it) and, when known, its `program` tell which (browsericons.rs). One MDM
+/// `name` (as CDM lists it) and, when known, its `program` tell which (browsericons.rs). One CDM
 /// has none for gets a neutral globe in `ink`, never another browser's logo.
 pub fn browser_icon(
     ui: &Ui,
@@ -905,19 +905,19 @@ pub fn browser_icon(
 /// file-type icons.
 pub const MARK: f32 = 16.0;
 
-/// The icon before a menu item: the same icon the thing has elsewhere in MDM.
+/// The icon before a menu item: the same icon the thing has elsewhere in CDM.
 #[derive(Clone, PartialEq)]
 pub enum ItemIcon {}
 
 /// Draws `icon` in the screen rect `rc` ([`MARK`] points square) on whole pixels; `ink` colours a
-/// one-colour icon (a browser MDM has no logo for). Greyed when not `enabled`, as its label is.
+/// one-colour icon (a browser CDM has no logo for). Greyed when not `enabled`, as its label is.
 pub fn item_icon(_: &Ui, _: &Painter, icon: &ItemIcon, _: Rect, _: Color32, _: bool) {
     match *icon {}
 }
 
 /// A download's status icon before its status (#2008: the download list's Status column, the
 /// notification area's panel, the Scheduler's files), [`MARK`] points square at English `min`:
-/// MDM's own (`crate::icons::StatusIcon`, in the state's colour). `on_selection`: drawn on a
+/// CDM's own (`crate::icons::StatusIcon`, in the state's colour). `on_selection`: drawn on a
 /// selected row's accent fill.
 pub fn status_icon(
     ui: &Ui,
@@ -1130,7 +1130,7 @@ struct PickStarter;
 
 impl egui::Plugin for PickStarter {
     fn debug_name(&self) -> &'static str {
-        "mdm-system-dialogs"
+        "cdm-system-dialogs"
     }
 
     fn on_begin_pass(&mut self, ui: &mut Ui) {
@@ -1164,7 +1164,7 @@ impl egui::Plugin for PickStarter {
 /// It starts once every menu is closed (#615): a menu item is chosen in a frame that still
 /// draws its menu, whose window closes only at the end of the next frame. On macOS the dialog
 /// runs in a modal loop on the app's main thread (rfd hands it there), which began before that
-/// frame: the menu's window stayed on top of every window until MDM quit. Every system dialog
+/// frame: the menu's window stayed on top of every window until CDM quit. Every system dialog
 /// starts here, so every menu item that opens one closes its menus first, on every system. And
 /// each is counted open while it runs (`crash::system_dialog`): the freeze watchdog doesn't take
 /// the time macOS's window thread spends in it for a frozen window (#1192).
@@ -1708,10 +1708,10 @@ pub mod caption {
         title: &str,
         buttons: &[(CaptionButton, bool)],
     ) -> TitleBar {
-        // MDM_TEST_ACTIVE: every bar drawn as the active window's (pictures of windows off the
+        // CDM_TEST_ACTIVE: every bar drawn as the active window's (pictures of windows off the
         // screens, which never have the focus).
         static ALWAYS_ACTIVE: std::sync::LazyLock<bool> =
-            std::sync::LazyLock::new(|| std::env::var_os("MDM_TEST_ACTIVE").is_some());
+            std::sync::LazyLock::new(|| std::env::var_os("CDM_TEST_ACTIVE").is_some());
         let active = *ALWAYS_ACTIVE || ui.ctx().input(|i| i.viewport().focused) != Some(false);
         let p = ui.painter().clone();
         p.rect_filled(rect, 0.0, CAPTION_BG());
@@ -1734,7 +1734,7 @@ pub mod caption {
         let buttons_w = from_end;
         let icon_w = CAPTION_ICON_W;
         let icon_c = pos2(rect.left() + 16.0, rect.center().y);
-        egui::Image::new(egui::include_image!("../assets/icons/app/mdm-32.png"))
+        egui::Image::new(egui::include_image!("../assets/icons/app/cdm-32.png"))
             .paint_at(ui, Rect::from_center_size(icon_c.round(), vec2(16.0, 16.0)));
         let font = segoe();
         let room = rect.width() - icon_w - buttons_w - 12.0;
