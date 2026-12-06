@@ -544,15 +544,6 @@ fn halt_saved(
 /// A file move's answer, from its thread.
 type MoveDone = std::sync::mpsc::Receiver<Result<(), String>>;
 
-/// An unfinished download's move (#1739), from its thread: where the download is now (its new
-/// place, or its old one when the move failed or was undone) and why it didn't move.
-struct PartsMoved {
-    at: PathBuf,
-    error: Option<String>,
-    /// A move MDM's end cut short, settled at start (`relocate::settle`).
-    settled: bool,
-}
-
 /// Whether Move/Rename can take a download now ([`Item::move_refused`]).
 fn can_move(i: &Item) -> bool {
     i.move_refused().is_none()
@@ -1040,9 +1031,6 @@ pub struct App {
     save_failed: Option<String>,
     /// Finished files being moved (Move/Rename, Properties → Move): where to, and the answer.
     moving: Vec<(u64, PathBuf, MoveDone)>,
-    /// Unfinished downloads whose part file and resume state are being moved (#1739), or whose
-    /// move MDM's end cut short is being settled: where each is once done.
-    moving_parts: Vec<(u64, std::sync::mpsc::Receiver<PartsMoved>)>,
     /// A finished queue asked to turn the computer off: the countdown, cancellable.
     turn_off: Option<dialogs::TurnOffCountdown>,
     /// The global speed cap shared by every download (Speed Limiter settings).
@@ -1472,8 +1460,6 @@ impl App {
             std::sync::Arc::new(crate::resumeread::from_disk),
             move || repaint.request_repaint(),
         );
-        // Moves MDM's end cut short (#1739): settled by their files, beside the window.
-        app.settle_moves();
         app
     }
 
@@ -1599,7 +1585,6 @@ impl App {
             file_confirmation: None,
             save_failed: None,
             moving: Vec::new(),
-            moving_parts: Vec::new(),
             turn_off: None,
             global: std::sync::Arc::new(mdm_engine::limiter::Limiter::new(None)),
             host_limits: Default::default(),
@@ -2639,7 +2624,6 @@ impl App {
             .filter(|i| {
                 i.status != Status::Complete
                     && i.live.is_none()
-                    && i.move_from.is_none()
                     && i.video.is_none()
                     && i.torrent.is_none()
             })
@@ -2779,10 +2763,6 @@ impl App {
         let rt = self.rt.clone();
         let Some(item) = self.item(id) else { return };
         if item.live.is_some() || item.status == Status::Complete {
-            return;
-        }
-        // Its files are being moved (#1739): it starts once they are at their place.
-        if item.move_from.is_some() {
             return;
         }
         // A video from a page: yt-dlp, not the engine.
@@ -3157,11 +3137,8 @@ impl App {
     /// the session deletes). No disk here: the files are handed back, for [`crate::deleter`],
     /// their place held from now on.
     fn take_off_list(&mut self, id: u64, files: bool) -> Option<crate::deleter::Doomed> {
-        // Not while it runs, nor while its files are being moved (#1739).
-        if !self
-            .item(id)
-            .is_some_and(|i| i.live.is_none() && i.move_from.is_none())
-        {
+        // Not while it runs.
+        if !self.item(id).is_some_and(|i| i.live.is_none()) {
             return None;
         }
         // A torrent an action is busy with stays on the list until it is done.
@@ -3917,12 +3894,6 @@ impl App {
         if target == item.dest {
             return;
         }
-        // One of MDM's own engine that isn't finished: its part file and resume state go along,
-        // and it resumes there from where it was (#1739).
-        if item.status != Status::Complete && item.engine_file() {
-            self.move_parts(id, target);
-            return;
-        }
         // A torrent's engine only opens files MDM has checked, at the place it checked: one
         // that is moved here has its old permission withdrawn, and its next start checks the
         // new place.
@@ -3989,8 +3960,8 @@ impl App {
 
     /// The list handed to its saver now, not at the next second's save: written on the saver's
     /// thread (store::Saver), refused at once when the list couldn't be read at start (said, and
-    /// the error returned). The handle waits for it on another thread.
-    fn save_now(&mut self) -> Result<crate::store::Written, String> {
+    /// the error returned).
+    fn save_now(&mut self) -> Result<(), String> {
         let saved = self.saver.save(
             self.next_id,
             &self.items,
@@ -4001,166 +3972,11 @@ impl App {
         self.dirty = false;
         self.last_save = Instant::now();
         match saved {
-            Ok(()) => Ok(self.saver.last_queued()),
+            Ok(()) => Ok(()),
             Err(e) => {
                 self.report_save(Err(e.to_string()));
                 Err(e.to_string())
             }
-        }
-    }
-
-    /// Move unfinished download `id` to `target` (#1739): its part file and resume state, beside
-    /// the window, so it resumes there from where it was. Its new name is numbered past what is
-    /// there, as a new download's is. Crash-safe: the row names both places, and the list is on
-    /// the disk with them, before a file moves (`relocate`); until the move is done it doesn't
-    /// start and says "Moving...". A failure says why, and the download stays where it was.
-    fn move_parts(&mut self, id: u64, target: PathBuf) {
-        let Some(item) = self.items.iter().find(|i| i.id == id) else {
-            return;
-        };
-        if let Some(why) = item.move_refused() {
-            self.notice = Some(cant_move_notice(why));
-            return;
-        }
-        let (Some(dir), Some(name)) = (target.parent(), target.file_name()) else {
-            return;
-        };
-        let target = mdm_engine::naming::destination(dir, &name.to_string_lossy());
-        let old = item.dest.clone();
-        if target == old {
-            return;
-        }
-        // Both names held while it moves: nothing of this process takes either meanwhile (its
-        // old one may still be held by its run letting go: then that run holds it).
-        let Some(hold_new) = mdm_engine::naming::reserve(&target) else {
-            return;
-        };
-        let hold_old = mdm_engine::naming::reserve(&old);
-        // It ran once (its folder was made then), or has bytes in: a folder of it that isn't
-        // there now is a drive away, not one still to be made.
-        let had_data = item.downloaded > 0 || item.last_try.is_some();
-        self.state_reads.forget(id);
-        let folder = &dir.display().to_string();
-        let Some(item) = self.item(id) else { return };
-        item.move_from = Some(old.clone());
-        take_place(item, target.clone());
-        // What was read of its state at start was at its old place.
-        item.state_here = None;
-        item.note(format!("Moving to {folder}"));
-        let written = match self.save_now() {
-            Ok(w) => w,
-            Err(e) => {
-                // The list can't name its new place: nothing moves.
-                if let Some(item) = self.item(id) {
-                    item.move_from = None;
-                    take_place(item, old);
-                }
-                self.dirty = true;
-                self.notice = Some((
-                    "Move/Rename",
-                    format!("The file could not be moved: {error}", error = e),
-                ));
-                return;
-            }
-        };
-        let (tx, rx) = std::sync::mpsc::channel();
-        let wake = self.ui_ctx.clone();
-        std::thread::spawn(move || {
-            let holds = (hold_new, hold_old);
-            let moved = written.wait().and_then(|()| {
-                // Paused a moment before and still writing (#1328), or its state being
-                // rewritten (File Properties' new address): after those.
-                mdm_engine::naming::wait_settled(&old);
-                if let Some(dir) = old.parent() {
-                    mdm_engine::naming::wait_cleared(dir);
-                }
-                crate::relocate::move_unfinished(
-                    &old,
-                    &target,
-                    had_data,
-                    &crate::relocate::Disk::REAL,
-                )
-            });
-            if let Err(e) = &moved {
-                tracing::warn!("move: {} stays: {e}", old.display());
-            } else {
-                tracing::info!("move: {} moved to {}", old.display(), target.display());
-            }
-            let (at, error) = match moved {
-                Ok(()) => (target, None),
-                Err(e) => (old, Some(e)),
-            };
-            // Let go before the row hears of it: a start right after takes its place.
-            drop(holds);
-            let _ = tx.send(PartsMoved {
-                at,
-                error,
-                settled: false,
-            });
-            wake.request_repaint();
-        });
-        self.moving_parts.push((id, rx));
-    }
-
-    /// At start: the downloads whose move MDM's end cut short (`Item::move_from`), each settled
-    /// by its files beside the window (`relocate::settle`); until then they don't start.
-    fn settle_moves(&mut self) {
-        for item in self.items.iter().filter(|i| i.move_from.is_some()) {
-            let (Some(old), new) = (item.move_from.clone(), item.dest.clone()) else {
-                continue;
-            };
-            let (tx, rx) = std::sync::mpsc::channel();
-            let wake = self.ui_ctx.clone();
-            std::thread::spawn(move || {
-                let at = crate::relocate::settle(&old, &new, &crate::relocate::Disk::REAL);
-                tracing::info!("move: one cut short settled at {}", at.display());
-                let _ = tx.send(PartsMoved {
-                    at,
-                    error: None,
-                    settled: true,
-                });
-                wake.request_repaint();
-            });
-            self.moving_parts.push((item.id, rx));
-        }
-    }
-
-    /// Unfinished downloads' moves that are done: each row at the place its files are, the list
-    /// saved; a failure said.
-    fn poll_part_moves(&mut self) {
-        let mut done = Vec::new();
-        self.moving_parts.retain(|(id, rx)| match rx.try_recv() {
-            Ok(m) => {
-                done.push((*id, m));
-                false
-            }
-            Err(std::sync::mpsc::TryRecvError::Empty) => true,
-            Err(_) => false,
-        });
-        for (id, m) in done {
-            let Some(item) = self.item(id) else { continue };
-            item.move_from = None;
-            if item.dest != m.at {
-                take_place(item, m.at.clone());
-            }
-            let folder =
-                m.at.parent()
-                    .map(|d| d.display().to_string())
-                    .unwrap_or_default();
-            match (m.error, m.settled) {
-                (Some(e), _) => {
-                    item.note("The file could not be moved");
-                    self.notice = Some((
-                        "Move/Rename",
-                        format!("The file could not be moved: {error}", error = e),
-                    ));
-                }
-                (None, false) => item.note(format!("Moved to {folder}")),
-                (None, true) => item.note(format!(
-                    "A move was cut short when CDM closed: the download is in {folder}"
-                )),
-            }
-            self.dirty = true;
         }
     }
 
@@ -5466,9 +5282,7 @@ impl App {
         let id = i.id;
         // A video waiting for its place to start (videoplace.rs) runs, for its queue, and so does
         // one waiting for a newer helper (#1544).
-        // So does one whose files are being moved (#1739): it starts once they are there.
-        if self.video_places.waiting(id) || self.healing.contains_key(&id) || i.move_from.is_some()
-        {
+        if self.video_places.waiting(id) || self.healing.contains_key(&id) {
             return Member::Running;
         }
         match i.status {
@@ -5824,10 +5638,9 @@ impl App {
     /// Pull engine progress into the rows; open "Download complete" when one finishes.
     fn poll(&mut self, ctx: &egui::Context) {
         self.poll_moves();
-        self.poll_part_moves();
         self.poll_dragged_out();
         self.poll_previews();
-        if !self.moving.is_empty() || !self.moving_parts.is_empty() {
+        if !self.moving.is_empty() {
             ctx.request_repaint_after(Duration::from_millis(200));
         }
         let mut finished = Vec::new();
@@ -10312,16 +10125,6 @@ mod redownload_tests {
         );
         assert!(row.log.iter().any(|(_, t)| *t == text), "in its log too");
     }
-
-    /// A download whose unfinished file is being moved (#1739) isn't offered for Redownload,
-    /// from the list, its menus or the Recent menu (all ask [`Item::can_redownload`]).
-    #[test]
-    fn a_download_being_moved_is_not_offered_for_redownload() {
-        let url = "http://127.0.0.1:9/a.bin".parse().unwrap();
-        let mut moving = Item::new(1, url, PathBuf::from("b/a.bin"));
-        moving.move_from = Some(PathBuf::from("a/a.bin"));
-        assert!(!moving.can_redownload());
-    }
 }
 
 /// The browser's next download of a file whose download waits for a new address (its link
@@ -11057,202 +10860,6 @@ mod delete_tests {
         assert!(!main_video.exists(), "main video deleted");
         assert!(!chapter_1.exists(), "chapter file deleted");
         assert!(user_file.exists(), "Song - Live.mp4 must survive deletion");
-    }
-}
-
-/// #1739: an unfinished download moved to another folder, with its part file and resume state,
-/// so it resumes there from where it was; a move MDM's end cut short is settled at the next start.
-#[cfg(test)]
-mod move_unfinished_tests {
-    use super::start_disk_tests::app_with;
-    use super::*;
-    use mdm_engine::naming::part_path;
-    use mdm_engine::state::{ResumeState, state_path};
-    use std::path::Path;
-
-    /// The tests' own data folder (the list a move saves goes there, never a real one's).
-    fn data_dir() -> PathBuf {
-        static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
-        DIR.get_or_init(|| {
-            let dir = std::env::temp_dir().join(format!("mdm-move-tests-{}", std::process::id()));
-            std::fs::create_dir_all(&dir).unwrap();
-            mdm_ipc::set_data_dir(dir);
-            mdm_ipc::data_dir().unwrap()
-        })
-        .clone()
-    }
-
-    /// A download stopped at 40 of 100 bytes at `dest`: its part file and resume state there.
-    fn stopped(id: u64, dest: &Path) -> Item {
-        std::fs::create_dir_all(dest.parent().unwrap()).unwrap();
-        let url: url::Url = format!("http://files.test/{id}/a.bin").parse().unwrap();
-        let mut item = Item::new(id, url.clone(), dest.to_owned());
-        (item.status, item.downloaded, item.size) = (Status::Stopped, 40, Some(100));
-        std::fs::write(part_path(dest), [7u8; 100]).unwrap();
-        let mut s = ResumeState::new(url.clone(), url, dest.to_owned(), 100, Default::default());
-        s.segments = vec![
-            mdm_engine::planner::SavedSegment {
-                start: 0,
-                cursor: 20,
-                end: 50,
-            },
-            mdm_engine::planner::SavedSegment {
-                start: 50,
-                cursor: 70,
-                end: 100,
-            },
-        ];
-        s.write(&state_path(dest)).unwrap();
-        item
-    }
-
-    fn get(app: &App, id: u64) -> &Item {
-        app.items.iter().find(|i| i.id == id).unwrap()
-    }
-
-    fn until_moved(app: &mut App, id: u64) {
-        let end = Instant::now() + Duration::from_secs(10);
-        while get(app, id).move_from.is_some() {
-            assert!(Instant::now() < end, "the move never ended");
-            app.poll_part_moves();
-            std::thread::sleep(Duration::from_millis(5));
-        }
-    }
-
-    #[test]
-    fn a_stopped_download_moves_with_its_part_and_state_saved_first() {
-        let data = data_dir();
-        let dir = tempfile::tempdir().unwrap();
-        let old = dir.path().join("a").join("a.bin");
-        let to = dir.path().join("b");
-        std::fs::create_dir_all(&to).unwrap();
-        // A file of its name is in the new folder: it takes the next free name.
-        std::fs::write(to.join("a.bin"), b"someone's").unwrap();
-        let mut app = app_with(vec![stopped(1, &old)]);
-        app.start_move(1, to.join("a.bin"));
-        let new = to.join("a (1).bin");
-        let row = get(&app, 1);
-        assert_eq!(row.dest, new);
-        assert_eq!(row.move_from.as_deref(), Some(old.as_path()));
-        assert_eq!(row.status_text(), "Moving...");
-        assert!(row.move_refused().is_some(), "not moved twice at once");
-        // The list on the disk names both places before a file moves.
-        assert!(app.saver.flush_until(None));
-        let saved: serde_json::Value =
-            serde_json::from_slice(&std::fs::read(data.join("downloads.json")).unwrap()).unwrap();
-        let saved = saved["items"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|i| i["id"] == 1)
-            .unwrap()
-            .clone();
-        assert_eq!(saved["dest"].as_str().map(PathBuf::from), Some(new.clone()));
-        assert_eq!(
-            saved["move_from"].as_str().map(PathBuf::from),
-            Some(old.clone())
-        );
-        // Meanwhile it doesn't start.
-        app.start(1, false);
-        assert!(get(&app, 1).live.is_none());
-        until_moved(&mut app, 1);
-        let row = get(&app, 1);
-        assert_eq!(row.dest, new);
-        assert_eq!((row.status, row.downloaded), (Status::Stopped, 40));
-        assert!(row.log.iter().any(|(_, l)| l.starts_with("Moved to")));
-        let s = ResumeState::load(&state_path(&new)).unwrap();
-        assert_eq!((s.dest.clone(), s.downloaded()), (new.clone(), 40));
-        assert_eq!(std::fs::read(part_path(&new)).unwrap(), [7u8; 100]);
-        assert!(!part_path(&old).exists() && !state_path(&old).exists());
-        assert_eq!(std::fs::read(to.join("a.bin")).unwrap(), b"someone's");
-    }
-
-    /// Videos, galleries and torrents keep their unfinished files their helper's or session's
-    /// way: they move once finished, and say so.
-    #[test]
-    fn what_cant_move_yet_says_why() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut video = stopped(1, &dir.path().join("v.mp4"));
-        video.video = Some(model::VideoSpec {
-            selector: "b".into(),
-            subs: Default::default(),
-            parts: Vec::new(),
-            named: false,
-            chapter_files: Vec::new(),
-            duration: None,
-            part: None,
-        });
-        assert!(
-            video
-                .move_refused()
-                .unwrap()
-                .starts_with("A video can be moved")
-        );
-        video.downloaded = 0;
-        assert_eq!(
-            video.move_refused(),
-            None,
-            "not started: it only takes the new place"
-        );
-        let mut torrent = stopped(2, &dir.path().join("t"));
-        torrent.torrent = Some(crate::torrents::TorrentSpec {
-            ownership: None,
-            hash: "0".repeat(40),
-            files: None,
-            folder: dir.path().join("t"),
-            create_subfolder: true,
-            uploaded: 0,
-            seeded_secs: 0,
-            peers: 0,
-            up_speed: 0.0,
-            upload_limit: None,
-            in_order: false,
-            ends_first: false,
-            public_list: 0,
-        });
-        assert!(torrent.move_refused().unwrap().starts_with("A torrent"));
-        let file = stopped(3, &dir.path().join("f.bin"));
-        assert_eq!(file.move_refused(), None);
-    }
-
-    /// MDM ended during a move: at the next start the files tell where the download is, and the
-    /// row goes there.
-    #[test]
-    fn a_move_cut_short_is_settled_at_start() {
-        let _ = data_dir();
-        let dir = tempfile::tempdir().unwrap();
-        // A copy to another drive cut short: the original is whole, the half copy goes.
-        let old = dir.path().join("a").join("a.bin");
-        let new = dir.path().join("b").join("a.bin");
-        let mut cut = stopped(1, &old);
-        std::fs::create_dir_all(new.parent().unwrap()).unwrap();
-        std::fs::write(part_path(&new), [7u8; 30]).unwrap();
-        cut.move_from = Some(old.clone());
-        cut.dest = new.clone();
-        // Its state written at the new place, the old files not deleted yet: done.
-        let old2 = dir.path().join("a").join("c.bin");
-        let new2 = dir.path().join("b").join("c.bin");
-        let mut done = stopped(2, &new2);
-        let mut s = ResumeState::load(&state_path(&new2)).unwrap();
-        std::fs::write(part_path(&old2), [7u8; 100]).unwrap();
-        s.dest = old2.clone();
-        s.write(&state_path(&old2)).unwrap();
-        done.move_from = Some(old2.clone());
-        let mut app = app_with(vec![cut, done]);
-        app.settle_moves();
-        until_moved(&mut app, 1);
-        until_moved(&mut app, 2);
-        assert_eq!(get(&app, 1).dest, old);
-        assert!(!part_path(&new).exists(), "the half copy is gone");
-        assert_eq!(std::fs::read(part_path(&old)).unwrap(), [7u8; 100]);
-        assert_eq!(get(&app, 2).dest, new2);
-        assert!(!part_path(&old2).exists() && !state_path(&old2).exists());
-        assert!(
-            get(&app, 1)
-                .log
-                .iter()
-                .any(|(_, l)| l.contains("cut short"))
-        );
     }
 }
 

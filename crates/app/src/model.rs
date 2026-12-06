@@ -214,12 +214,6 @@ pub struct Item {
     /// again, or Verify checksum... finds it matches.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub checksum_warning: Option<mdm_engine::verify::Algo>,
-    /// Its part file and resume state are being moved from this place to `dest` (#1739): set,
-    /// and the list saved with it, before a file moves; cleared once the move is done or undone.
-    /// Found at start (MDM ended during a move), the files tell where it is
-    /// (`relocate::settle`). Meanwhile it doesn't start, and the row says "Moving...".
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub move_from: Option<PathBuf>,
     /// The downloaded bytes the list shows, and the tick of the progress clock
     /// ([`SHOWN_PROGRESS_EVERY`]) it was read on: the list's % and downloaded bytes change
     /// on that steady clock, not on every frame, so a mouse move can't make them race.
@@ -792,12 +786,9 @@ impl Item {
     /// Can it be downloaded again from the start (Redownload)? A file download that isn't
     /// running. Not a torrent (its pieces are checked against their hashes: Recheck files finds
     /// and fetches the damaged ones, and its data keeps seeding), a video (its file is yt-dlp's to
-    /// make). Nor one whose unfinished file is being moved (`move_from`, #1739): its part file is on its way.
+    /// make).
     pub fn can_redownload(&self) -> bool {
-        self.live.is_none()
-            && self.move_from.is_none()
-            && self.torrent.is_none()
-            && self.video.is_none()
+        self.live.is_none() && self.torrent.is_none() && self.video.is_none()
     }
 
     /// What tells where this row's files are (its place, its kind, the files it wrote), for a
@@ -867,17 +858,9 @@ impl Item {
             state_here: None,
             live_copy: false,
             checksum_warning: None,
-            move_from: None,
             list_bytes: 0,
             list_tick: None,
         }
-    }
-
-    /// A download of MDM's own engine (not a video or a torrent, whose helper or
-    /// session keeps its unfinished files): its part file and resume state are all it has on
-    /// the disk before it is finished.
-    pub fn engine_file(&self) -> bool {
-        self.video.is_none() && self.torrent.is_none()
     }
 
     /// Why Move/Rename (and File Properties → Move) can't take this download now, as a text
@@ -888,9 +871,6 @@ impl Item {
         if self.live.is_some() {
             return Some("Pause the download first");
         }
-        if self.move_from.is_some() {
-            return Some("The download is being moved");
-        }
         if self
             .torrent
             .as_ref()
@@ -898,14 +878,10 @@ impl Item {
         {
             return Some("This torrent shares its destination folder");
         }
-        if self.status == Status::Complete || self.downloaded == 0 || self.engine_file() {
+        if self.status == Status::Complete || self.downloaded == 0 {
             return None;
         }
-        Some(if self.torrent.is_some() {
-            "A torrent can be moved once it's finished: until then the torrent engine writes its pieces where they are"
-        } else {
-            "A video can be moved once it's finished: until then its helper programs keep their unfinished files in its folder"
-        })
+        Some("A download can be moved once it's finished")
     }
     /// This row's resume state is at its place. `downloaded` can't say: after a crash the list
     /// holds what it held at its last save, often nothing. As read beside the window at start
@@ -1364,10 +1340,7 @@ impl Item {
     /// match is complete: the list draws the warning mark in its place, #2064.)
     pub fn status_icon(&self) -> crate::icons::StatusIcon {
         use crate::icons::StatusIcon as S;
-        if self.move_from.is_some()
-            || self.torrent_checking().is_some()
-            || self.finishing(true).is_some()
-        {
+        if self.torrent_checking().is_some() || self.finishing(true).is_some() {
             return S::Checking;
         }
         match self.status {
@@ -1388,9 +1361,6 @@ impl Item {
     }
 
     pub fn status_text(&self) -> String {
-        if self.move_from.is_some() {
-            return "Moving...".into();
-        }
         if let Some(checking) = self.torrent_checking() {
             return checking;
         }
@@ -2006,9 +1976,6 @@ mod tests {
         it.status = Status::Complete;
         it.checksum_warning = None;
         assert_eq!(it.status_text(), "Complete");
-        it.move_from = Some(PathBuf::from("old"));
-        assert_eq!(it.status_icon(), S::Checking);
-        it.move_from = None;
         let spec: crate::torrents::TorrentSpec = serde_json::from_str(
             r#"{"hash":"0123456789abcdef0123456789abcdef01234567","folder":"t"}"#,
         )
