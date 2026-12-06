@@ -195,7 +195,9 @@ fn a_start_with_the_session_waits_in_the_tray() {
         // The old entry, written again with the argument.
         wait_for(&mut app, &data, "startup entry written again", wait);
         let entry = startup.read();
-        assert!(entry.contains(&format!("\"{APP}\" /startup")), "{entry}");
+        // current_exe has backslashes even when CARGO_TARGET_DIR was given with slashes.
+        let want = format!("\"{}\" /startup", APP.replace('/', "\\"));
+        assert!(entry.contains(&want), "{entry}");
 
         // A download handed over while it waits there (`/d`, the channel the browser's host
         // uses; port 9 on this computer: nothing answers, nothing leaves it): the
