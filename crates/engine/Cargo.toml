@@ -40,9 +40,6 @@ sha1.workspace = true
 crc32fast.workspace = true
 base64.workspace = true
 hex.workspace = true
-# Proxy auto-config scripts (src/pac.rs): QuickJS, built from C (no bindgen: its bindings come
-# with it). Only the language: no module loader, no file or OS access.
-rquickjs = { version = "0.14.0", default-features = false, features = ["std"] }
 suppaftp.workspace = true
 tokio-socks.workspace = true
 hickory-resolver.workspace = true
@@ -63,11 +60,6 @@ tokio-rustls.workspace = true
 [target.'cfg(windows)'.dependencies]
 # Sparse part files (src/sparse.rs, D-008 amendment) and the free-space probe (src/disk.rs).
 windows-sys.workspace = true
-
-# 32-bit Windows: QuickJS's bindings don't come with it for that system, so they are made from
-# its C headers as it builds (libclang, as BoringSSL's are).
-[target.'cfg(all(windows, target_arch = "x86"))'.dependencies]
-rquickjs = { version = "0.14.0", default-features = false, features = ["std", "bindgen"] }
 
 [dev-dependencies]
 # Counts every allocation of the memory test (tests/memory.rs): what the connections hold for

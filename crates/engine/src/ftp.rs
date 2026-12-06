@@ -155,7 +155,7 @@ impl Site {
             dns: opts.dns.clone(),
             extra_roots: opts.extra_roots.clone(),
             route: opts.route.clone(),
-            socks: Socks::for_url(&opts.proxy, url),
+            socks: Socks::for_proxy(&opts.proxy),
             tls,
             epsv: AtomicBool::new(false),
             pool: Mutex::new(Vec::new()),
@@ -647,7 +647,7 @@ impl Socks {
     /// The SOCKS proxy `proxy` gives the FTP address `url`: Manual's when it is a SOCKS one, a
     /// proxy script's first answer when it is `SOCKS…`. An HTTP proxy (and the system's
     /// settings, which name HTTP proxies) carries no FTP: None, straight to the server.
-    pub(crate) fn for_url(proxy: &crate::download::Proxy, url: &Url) -> Option<Socks> {
+    pub(crate) fn for_proxy(proxy: &crate::download::Proxy) -> Option<Socks> {
         use crate::download::Proxy;
         match proxy {
             Proxy::Manual {
@@ -655,10 +655,6 @@ impl Socks {
                 login,
                 ..
             } => Socks::parse(address, login.clone()),
-            Proxy::Pac { script } => match crate::pac::routes(script, url).ok()?.first()? {
-                crate::pac::Route::Proxy(p) => Socks::parse(p, None),
-                crate::pac::Route::Direct => None,
-            },
             Proxy::None | Proxy::Direct | Proxy::System => None,
         }
     }

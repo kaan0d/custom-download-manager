@@ -4,7 +4,6 @@
 //! address). The lab's SOCKS proxy records what it was asked for.
 
 use std::net::IpAddr;
-use std::sync::Arc;
 use std::time::Duration;
 
 use mdm_engine::{Destination, Download, Options, Proxy, Request};
@@ -178,27 +177,6 @@ async fn socks4_and_socks4a() {
                 .all(|r| r.version == 4 && !r.by_name && r.target == "127.0.0.1"),
         "{seen:?}"
     );
-}
-
-/// A proxy script's `SOCKS5` answer: through the proxy, the name handed over as browsers do.
-#[tokio::test]
-async fn a_proxy_scripts_socks_answer() {
-    let (lab, socks) = (lab().await, proxy(None).await);
-    let script = format!(
-        "function FindProxyForURL(url, host) {{ return 'SOCKS5 {}'; }}",
-        socks.addr()
-    );
-    let url = format!("http://{NAME}:{}/gen/256K/a.bin?seed=9", port_of(&lab));
-    fetch(
-        url,
-        9,
-        opts(Proxy::Pac {
-            script: Arc::from(script.as_str()),
-        }),
-    )
-    .await
-    .unwrap();
-    assert!(socks.seen().iter().all(|r| r.by_name && r.target == NAME));
 }
 
 /// FTP through SOCKS5: the control connection and every data connection go through the proxy,

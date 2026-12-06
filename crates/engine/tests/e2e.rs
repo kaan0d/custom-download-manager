@@ -2850,41 +2850,6 @@ async fn the_finished_file_can_take_the_servers_date() {
     );
 }
 
-#[tokio::test]
-async fn a_pac_script_routes_through_its_proxy() {
-    // The lab server stands in for the proxy: a proxy is sent the whole address and the lab
-    // server answers by path, so a host that can't exist only works through the script's proxy.
-    let s = server("").await;
-    let port = s.url("/").parse::<url::Url>().unwrap().port().unwrap();
-    let script = format!(
-        "function FindProxyForURL(url, host) {{ \
-           return dnsDomainIs(host, '.invalid') ? 'PROXY 127.0.0.1:{port}' : 'DIRECT'; }}"
-    );
-    let opts = Options {
-        proxy: mdm_engine::Proxy::Pac {
-            script: std::sync::Arc::from(script.as_str()),
-        },
-        max_connections: 1,
-        ..fast_opts()
-    };
-    let dir = tempfile::tempdir().unwrap();
-    let req = Request {
-        url: "http://nowhere.invalid/gen/64K?seed=23".parse().unwrap(),
-        headers: Default::default(),
-        dest: Destination::Dir(dir.path().to_owned()),
-    };
-    let out = Download::start(req, opts)
-        .wait()
-        .await
-        .expect("downloaded through the proxy");
-    let mut want = vec![0; 64 << 10];
-    content::fill(23, 0, &mut want);
-    assert!(
-        std::fs::read(&out.path).unwrap() == want,
-        "content mismatch"
-    );
-}
-
 /// #28: a one-time link (the second request for it is refused). The look Download File Info
 /// makes is kept and the download reads it, with one connection or several (the others are
 /// refused and connection 1 goes on alone); without it the download is refused, as reported.

@@ -283,9 +283,6 @@ pub enum Proxy {
         http: bool,
         https: bool,
     },
-    /// "Use automatic configuration script": the script decides per address (`pac`); one
-    /// that doesn't run leaves it to the system's settings.
-    Pac { script: Arc<str> },
 }
 
 /// Whether the engine can download `url`: http, https, ftp, ftps (implicit TLS) and ftpes
@@ -2321,39 +2318,12 @@ fn client_with(
             }
             b
         }
-        // The script's first route MDM can use: a proxy, or straight to the server.
-        (Proxy::Pac { script }, _) => {
-            let first = crate::pac::routes(script, url).ok().and_then(|routes| {
-                routes.into_iter().find_map(|r| match r {
-                    crate::pac::Route::Direct => Some(None),
-                    crate::pac::Route::Proxy(p) => reqwest::Proxy::all(&p).ok().map(|_| Some(p)),
-                })
-            });
-            // No usable answer: the system's proxy, as reqwest reads it (with an adapter
-            // chosen, looked up now to be checked).
-            let first = match first {
-                None if !route.is_any() => Some(net::system_proxy(url)),
-                other => other,
-            };
-            match first {
-                Some(Some(p)) => {
-                    check_proxy(&p, true)?;
-                    proxied = true;
-                    builder.no_proxy().proxy(reqwest::Proxy::all(&p)?)
-                }
-                Some(None) => builder.no_proxy(),
-                None => {
-                    proxied = net::system_proxy(url).is_some();
-                    builder
-                }
-            }
-        }
     };
     // A connection to this computer isn't bound (#35); its redirects may then only lead back
     // to this computer, or they would leave unbound.
     let to_this_computer = through_local_proxy
         || (net::is_this_computer(url.host_str().unwrap_or_default())
-            && !matches!(opts.proxy, Proxy::Manual { .. } | Proxy::Pac { .. }));
+            && !matches!(opts.proxy, Proxy::Manual { .. }));
     let ports = Arc::new(std::sync::Mutex::new(std::collections::HashMap::new()));
     if let Some(h) = url.host_str() {
         crate::tls::HostPort::record(&mut ports.lock().unwrap(), h, port);

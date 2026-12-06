@@ -387,7 +387,7 @@ mod imp {
         // bound, and its redirects may then only lead back here.
         let to_this_computer = through_local_proxy
             || (net::is_this_computer(url.host_str().unwrap_or_default())
-                && !matches!(opts.proxy, Proxy::Manual { .. } | Proxy::Pac { .. }));
+                && !matches!(opts.proxy, Proxy::Manual { .. }));
         let b = bind(b, route, to_this_computer)?;
         let client = b.build().map_err(|e| net_error(&e))?;
         Ok((
@@ -438,8 +438,8 @@ mod imp {
     }
 
     /// The proxy for `url` as `download::client` picks it (none, the system's, the manual one
-    /// for its scheme, the script's first usable route), checked against the adapter the same
-    /// way; and whether it is on this computer (its connections then aren't bound).
+    /// for its scheme), checked against the adapter the same way; and whether it is on this
+    /// computer (its connections then aren't bound).
     fn proxy_for(opts: &Options, url: &Url) -> Result<(Option<wreq::Proxy>, bool), Error> {
         let (address, login) = match &opts.proxy {
             Proxy::None | Proxy::Direct => (None, None),
@@ -456,17 +456,6 @@ mod imp {
                     *http
                 };
                 (covers.then(|| proxy.clone()), login.clone())
-            }
-            Proxy::Pac { script } => {
-                let first = crate::pac::routes(script, url).ok().and_then(|routes| {
-                    routes.into_iter().find_map(|r| match r {
-                        crate::pac::Route::Direct => Some(None),
-                        crate::pac::Route::Proxy(p) => {
-                            wreq::Proxy::all(p.as_str()).ok().map(|_| Some(p))
-                        }
-                    })
-                });
-                (first.unwrap_or_else(|| net::system_proxy(url)), None)
             }
         };
         let Some(address) = address else {
