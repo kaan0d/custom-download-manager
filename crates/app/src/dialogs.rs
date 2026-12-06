@@ -4108,13 +4108,10 @@ mod tests {
                 }
             }
         }
-        // The one in `focus` itself, for Linux and macOS.
-        assert_eq!(
-            found.len(),
-            1,
+        assert!(
+            found.is_empty(),
             "Focus sent outside dialogs::focus: {found:?}"
         );
-        assert!(found[0].contains("dialogs.rs"), "{found:?}");
     }
 
     /// Asked to bring a window forward (Windows), `focus` keeps it once, however often it is

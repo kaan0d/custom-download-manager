@@ -8465,7 +8465,10 @@ pub fn keep_awake(reason: Option<&str>) -> bool {
 /// for ([`classic_char`]) is left to egui too, which shapes it. The rasterizer is told the
 /// interface's direction: a bracket in a right-to-left line is mirrored by the shaper, so those
 /// stay with egui there.
-pub fn text_rasterizer(font_dir: std::path::PathBuf, rtl: bool) -> Option<egui::epaint::text::GlyphRasterizer> {
+pub fn text_rasterizer(
+    font_dir: std::path::PathBuf,
+    rtl: bool,
+) -> Option<egui::epaint::text::GlyphRasterizer> {
     let glyphs = classic_text::Glyphs::new(font_dir)
         .map_err(|e| tracing::warn!("text: DirectWrite unavailable, egui draws the text ({e})"))
         .ok()?;
@@ -8684,7 +8687,11 @@ mod classic_text {
             None
         }
 
-        pub fn glyph(&mut self, req: &GlyphRasterizerRequest<'_>, rtl: bool) -> Option<RasterizedGlyph> {
+        pub fn glyph(
+            &mut self,
+            req: &GlyphRasterizerRequest<'_>,
+            rtl: bool,
+        ) -> Option<RasterizedGlyph> {
             let mut chars = req.cluster.chars();
             let ch = chars.next()?;
             if chars.next().is_some() || !super::classic_char(ch, rtl) {
@@ -8699,30 +8706,32 @@ mod classic_text {
             let mut metrics = DWRITE_GLYPH_METRICS::default();
             // SAFETY: each pointer is to one element, the count given.
             unsafe {
-                face.GetGdiCompatibleGlyphMetrics(em, 1.0, None, false, &id, 1, &mut metrics, false)
-                    .ok()?;
+                face.GetGdiCompatibleGlyphMetrics(
+                    em,
+                    1.0,
+                    None,
+                    false,
+                    &id,
+                    1,
+                    &mut metrics,
+                    false,
+                )
+                .ok()?;
             }
             let advance = metrics.advanceWidth as f32 * em / f32::from(font.designUnitsPerEm);
             // The whole pixels GDI's hinting gives.
             let advance_px = advance.round();
-            let bitmap = self
-                .draw(face, id, em)
-                .unwrap_or(GlyphBitmap {
-                    // A space: egui still wants a bitmap to carry the advance.
-                    image: ColorImage::new([1, 1], vec![Color32::TRANSPARENT]),
-                    offset_px: egui::vec2(0.0, 0.0),
-                    is_color: false,
-                });
+            let bitmap = self.draw(face, id, em).unwrap_or(GlyphBitmap {
+                // A space: egui still wants a bitmap to carry the advance.
+                image: ColorImage::new([1, 1], vec![Color32::TRANSPARENT]),
+                offset_px: egui::vec2(0.0, 0.0),
+                is_color: false,
+            });
             Some(RasterizedGlyph { bitmap, advance_px })
         }
 
         /// The glyph in grey, placed from its origin; `None` when it has no ink.
-        fn draw(
-            &self,
-            face: IDWriteFontFace,
-            id: u16,
-            em: f32,
-        ) -> Option<GlyphBitmap> {
+        fn draw(&self, face: IDWriteFontFace, id: u16, em: f32) -> Option<GlyphBitmap> {
             let (ids, advances, offsets) = ([id], [0f32], [DWRITE_GLYPH_OFFSET::default()]);
             let run = DWRITE_GLYPH_RUN {
                 fontFace: std::mem::ManuallyDrop::new(Some(face)),
@@ -9196,10 +9205,7 @@ mod classic_text_tests {
             "\u{304B}\u{3099}", // か + voiced mark
             "\u{4E2D}\u{302A}", // 中 + tone mark
         ] {
-            assert!(
-                g.glyph(&req(not, &f, 12.0), false).is_none(),
-                "{not:?}"
-            );
+            assert!(g.glyph(&req(not, &f, 12.0), false).is_none(), "{not:?}");
         }
     }
 
@@ -9283,10 +9289,7 @@ mod classic_text_tests {
             "e\u{301}",
             "\u{1F600}",
         ] {
-            assert!(
-                g.glyph(&req(not, &f, 12.0), false).is_none(),
-                "{not:?}"
-            );
+            assert!(g.glyph(&req(not, &f, 12.0), false).is_none(), "{not:?}");
         }
         // A bracket is mirrored by the shaper in a right-to-left line, only.
         assert!(g.glyph(&req("(", &f, 12.0), false).is_some());

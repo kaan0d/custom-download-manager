@@ -1471,7 +1471,6 @@ mod mode_tests {
         assert_eq!(font_size_for("zh-hans", 11.0, 14.0), 14.0);
         assert_eq!(font_size_for("zh-hans", 16.0, 14.0), 16.0);
     }
-
 }
 
 /// #931: a font the system names that egui can't read (fontconfig answered a gzipped PCF bitmap
