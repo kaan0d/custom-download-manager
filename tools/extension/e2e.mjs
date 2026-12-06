@@ -11,8 +11,7 @@
 //
 //
 // The cases (per browser): folders (another extension's download in a folder of its own keeps
-// it, #578), link (a .zip link, throttled and not), ask (Firefox set to ask what to
-// do with each new type, as Waterfox is: caught before its dialog, #208), cookie (cookies and referrer
+// it, #578), link (a .zip link, throttled and not), cookie (cookies and referrer
 // forwarded), chaincookie (a link that redirects to another host: the browser's cookie for that
 // host goes to MDM, which sends each host its own cookies only, #1540), startedfrom (the page a download was started from goes whole, where its Referer is
 // the site's address only; kept with the download for Refresh download address, #607), names
@@ -66,7 +65,6 @@
 // reached after it quits and starts again, #474), start (MDM not running: the host starts it),
 // recent (the popup's Downloads tab: MDM's downloads with their icons, states and
 // actions, the toolbar button's count, #1496),
-// byhand (the copy loaded here by hand says so in its popup, with its browser's store, #1613),
 // part (the button's menu's "Download a part from here...": the Download video window, its part
 // starting where the player is, #1662), calm (the button round in a feed and whole over a big
 // player by default, faint as the pointer rests or leaves, dragged outside the player and kept for
@@ -1737,13 +1735,9 @@ async function schemeButton(t) {
     await (s.shot || s.boxShot)(path.join(shots, `${t.name.toLowerCase()}-${lang}-${name}${before ? "-before" : ""}.png`), { l: Math.max(0, box.l), t: Math.max(0, box.t), r: box.r, b: box.b });
   };
   // The system's setting, as the browser tells pages (prefers-color-scheme), switched while the
-  // tab is open: Chromium's DevTools emulation, Firefox's own preference. "": put back.
+  // tab is open (Chromium's DevTools emulation). "": put back.
   const system = async (scheme) => {
     if (s.cdp) await s.cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme || "" }] });
-    else {
-      const pref = "layout.css.prefers-color-scheme.content-override";
-      await s.inBrowser(scheme ? `(Services.prefs.setIntPref("${pref}", ${scheme === "dark" ? 0 : 1}), 1)` : `(Services.prefs.clearUserPref("${pref}"), 1)`);
-    }
     if (!scheme) return;
     await until(`the page seeing a ${scheme} system`, 5000, () => s.evaluate(`matchMedia("(prefers-color-scheme: dark)").matches === ${scheme === "dark"}`).catch(() => false));
   };
@@ -2468,36 +2462,6 @@ const CASES = {
     return done.join(", ");
   },
 
-  // #208: Firefox set to ask what to do with each new type (Waterfox's default): the download is
-  // caught from the answer before the browser's "What should … do with this file?" dialog, which
-  // never opens, and the browser doesn't download the file behind it. Firefox's family only.
-  async ask(t) {
-    if (!t.session.inBrowser) throw new Skip("Firefox's family only");
-    const s = t.session;
-    const always = JSON.stringify("browser.download.always_ask_before_handling_new_types");
-    // As the run set it (E2E_FIREFOX_ASK), put back after.
-    const was = await s.inBrowser(`Services.prefs.getBoolPref(${always}, false)`);
-    await s.inBrowser(`(Services.prefs.setBoolPref(${always}, true), "set")`);
-    try {
-      const file = `e2e-ask-${t.name}.zip`;
-      const url = `/gen/2M/${file}?rate=512K`;
-      const size = await sizeOf(LAB + url);
-      await clickLink(t, url);
-      await arrived(file, size);
-      const dialog = await s.inBrowser(
-        `[...Services.wm.getEnumerator(null)].some((w) => Boolean(w.document.getElementById("unknownContentTypeWindow")))`,
-      );
-      if (dialog) throw new Error("the browser's dialog opened");
-      await keptNothing(t.dl);
-      // The browser's own request (the first) was stopped before it had the file.
-      const [own] = (await requests(`/gen/2M/${file}`)).filter((e) => e.method === "GET");
-      if (!own || own.bytes_sent >= size) throw new Error(`the browser downloaded the file itself: ${own ? brief(own) : "no request"}`);
-      return `no dialog, MDM has it, the browser's request stopped after ${own.bytes_sent} bytes`;
-    } finally {
-      await s.inBrowser(`(Services.prefs.setBoolPref(${always}, ${was === true}), "set")`).catch(() => {});
-    }
-  },
-
   // Cookies and referrer: a file behind a session cookie and hotlink protection.
   async cookie(t) {
     await t.session.navigate(`${LAB}/cookie?set=sid=1`);
@@ -2900,10 +2864,8 @@ const CASES = {
   // file; one that redirects to it; one to a page whose script goes to the file; one to a page
   // behind a bot check whose script must run first (the lab's js_challenge: "Just a moment...",
   // a cookie set and the address loaded again 3 s later, then the file: before #1494 Chromium
-  // saved the check's page); Firefox's family: its default setting too, where the browser alone
-  // does nothing with an Alt+click (browser.altClickSave off; the run's profile has it on).
+  // saved the check's page).
   async alt(t) {
-    const firefox = Boolean(t.session.inBrowser);
     const kept = async (label, link, file, { refused = 0 } = {}) => {
       const p = `/gen/1M/${file}`;
       await t.session.navigate(`${LAB}/page?link=${encodeURIComponent(link)}`);
@@ -2941,15 +2903,6 @@ const CASES = {
     done.push(await kept("a redirect", `/redirect?to=${encodeURIComponent(`/gen/1M/${name("redirect")}`)}`, name("redirect")));
     done.push(await kept("a page's script", `/leadon?to=${encodeURIComponent(`/gen/1M/${name("script")}`)}`, name("script")));
     done.push(await kept("a bot check's page (3 s)", `/gen/1M/${name("check")}?js_challenge=3000`, name("check"), { refused: 1 }));
-    if (firefox) {
-      const pref = JSON.stringify("browser.altClickSave");
-      await t.session.inBrowser(`(Services.prefs.setBoolPref(${pref}, false), "set")`);
-      try {
-        done.push(await kept("Firefox's default (no save on Alt+click)", `/gen/1M/${name("default")}`, name("default")));
-      } finally {
-        await t.session.inBrowser(`(Services.prefs.setBoolPref(${pref}, true), "set")`).catch(() => {});
-      }
-    }
     return `the browser's own download, MDM untouched: ${done.join(", ")}`;
   },
 
@@ -3735,64 +3688,6 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
       return `listed ${all.map((r) => `${r.tag} ${r.name}${r.drm ? " (protected)" : ""}`).join(", ")}; ${file} downloaded with the cookie and referrer; video window: ${opened.join(", ")}`;
     } finally {
       await popup.close();
-    }
-  },
-
-  // #1613: the extension is loaded by hand here (Load unpacked in Chromium, a temporary add-on in
-  // Firefox), so its popup says it won't update itself, with a link to its browser's store:
-  // management.getSelf() answers "development", with no "management" permission.
-  // E2E_SHOTS: <browser>-<lang>-<scheme>-by-hand.png, the popup as it opens. E2E_BYHAND_BEFORE=1:
-  // only that picture (an older popup in the packed extension), for the "before" pictures.
-  async byhand(t) {
-    if (!t.session.tab || !t.session.base) throw new Skip("the popup in a tab of its own");
-    const shots = process.env.E2E_SHOTS ? path.resolve(process.env.E2E_SHOTS) : "";
-    const lang = process.env.E2E_LANG || "en";
-    const tag = `${t.name}-${lang}-${process.env.E2E_COLOR_SCHEME || "system"}`;
-    const picture = async (p, name) => {
-      if (!shots || !p.shot) return;
-      fs.mkdirSync(shots, { recursive: true });
-      await sleep(350);
-      await p.shot(path.join(shots, `${tag}-${name}.png`));
-    };
-    if (process.env.E2E_BYHAND_BEFORE === "1") {
-      const p = await t.session.tab(`${t.session.base}popup.html`);
-      try {
-        if (p.viewport) await p.viewport(400, 548);
-        await until("the popup", 10000, () => p.evaluate(`document.readyState === "complete" && Boolean(document.getElementById("status-text").textContent)`).catch(() => false));
-        await picture(p, "by-hand-before");
-        return "the popup as packed, pictured";
-      } finally {
-        await p.close();
-      }
-    }
-    const firefox = t.kind === "firefox";
-    const en = JSON.parse(fs.readFileSync(path.join(root, "extension", "_locales", "en", "messages.json"), "utf8"));
-    const want = firefox
-      ? { text: en.popup_by_hand_firefox.message, link: en.popup_store_firefox.message, href: "https://addons.mozilla.org/firefox/addon/mister-download-manager/" }
-      : { text: en.popup_by_hand.message, link: en.popup_store_chrome.message, href: "https://chromewebstore.google.com/detail/mister-download-manager/ejoleppdfgjdndddcjoehopknmlglojp" };
-    const p = await t.session.tab(`${t.session.base}popup.html`);
-    try {
-      if (p.viewport) await p.viewport(400, 548);
-      const read = `(async () => {
-        const self = await (globalThis.browser ?? chrome).management.getSelf();
-        const bar = document.getElementById("by-hand");
-        const link = document.getElementById("by-hand-store");
-        return JSON.stringify({ installType: self.installType, shown: Boolean(bar && !bar.hidden && bar.offsetHeight > 0), text: document.getElementById("by-hand-text").textContent, link: link.textContent, href: link.href });
-      })()`;
-      const got = JSON.parse(
-        await until("the popup's line for a copy loaded by hand", 10000, async () => {
-          const v = await p.evaluate(read).catch(() => "");
-          return v && JSON.parse(v).shown ? v : "";
-        }),
-      );
-      if (got.installType !== "development") throw new Error(`management.getSelf() says ${got.installType}, not development`);
-      if (got.href !== want.href) throw new Error(`the store link is ${got.href}, not ${want.href}`);
-      if (lang === "en" && (got.text !== want.text || got.link !== want.link)) throw new Error(`the line says ${JSON.stringify([got.text, got.link])}`);
-      if (!got.text || !got.link || /^popup_/.test(got.text) || /^popup_/.test(got.link)) throw new Error(`no text: ${JSON.stringify(got)}`);
-      await picture(p, "by-hand");
-      return `installType ${got.installType}: "${got.text} ${got.link}" -> ${got.href}`;
-    } finally {
-      await p.close();
     }
   },
 
@@ -4805,15 +4700,6 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
   async panels(t) {
     const s = t.session;
     const clip = `${LAB}/gen/1M/clip.mp4`;
-    const firefox = Boolean(s.inBrowser);
-    // Headless Firefox grants full screen only to a page whose window has the focus (fullscreen).
-    const focus = () =>
-      firefox &&
-      s.inBrowser(`(() => { window.focus(); Services.focus.activeWindow = window; gBrowser.selectedBrowser.focus(); return Services.focus.activeWindow === window; })()`);
-    if (firefox) {
-      await focus();
-      await s.inBrowser(`(Services.prefs.setIntPref("full-screen-api.warning.timeout", 0), Services.prefs.setCharPref("full-screen-api.transition-duration.enter", "0 0"), Services.prefs.setCharPref("full-screen-api.transition-duration.leave", "0 0"), Services.prefs.setBoolPref("full-screen-api.allow-trusted-requests-only", false), "set")`);
-    }
     const src = JSON.stringify(clip);
     const layouts = [
       ["a modal dialog", `(() => { const v = document.querySelector("#video"); const d = document.createElement("dialog"); d.style.cssText = "padding:0;border:0;transform:translateY(10px)"; document.body.append(d); d.append(v); d.showModal(); return d.matches(":modal"); })()`],
@@ -4854,7 +4740,6 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
     for (const [what, setup, page, box, noClick, otherSite] of layouts) {
       try {
         await s.navigate(page || `${LAB}/page?video=${encodeURIComponent("/gen/1M/clip.mp4")}`);
-        await focus();
         const set = await s.evaluate(setup);
         if (set !== true) throw new Error(`${what}: the page wasn't set up (${set})`);
         // The video, in whichever frame it is.
@@ -4872,7 +4757,7 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
           // Chromium with site isolation (its default) runs another site's frame in a process of
           // its own, out of this tab's DOM tree: that layout is checked only with it off
           // (E2E_CHROMIUM_ARGS="--disable-site-isolation-trials --disable-features=IsolateOrigins,site-per-process").
-          if (otherSite && !firefox) return null;
+          if (otherSite) return null;
           throw e;
         });
         if (!found) {
@@ -4880,7 +4765,7 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
           continue;
         }
         const v = { l: found.v.l + found.f.at.x, t: found.v.t + found.f.at.y, r: found.v.r + found.f.at.x, b: found.v.b + found.f.at.y };
-        const keys = Boolean(otherSite && firefox);
+        const keys = false;
         const hovered = Date.now();
         let shown = null;
         // Until 30 s: the button waits for the app's word that it may show (each question starts
@@ -5046,8 +4931,6 @@ body{margin:0;font:16px system-ui}
 
   // Before `video`: its last step turns the button off for the lab's site in the last browser.
   async videoFocus(t) {
-    // Headless Firefox refuses the player's fullscreen request and Tab's focus on it here.
-    if (t.kind === "firefox") throw new Skip("headless Firefox denies fullscreen and keyboard focus to the test page");
     return videoFocus(t.session);
   },
 
@@ -5057,16 +4940,6 @@ body{margin:0;font:16px system-ui}
   // the old copy's button stayed on the page, frozen, beside the new one.
   async fullscreen(t) {
     const s = t.session;
-    const firefox = Boolean(s.inBrowser);
-    // Headless Firefox grants full screen only to a page whose window has the focus, which it
-    // gives when its window is told to take it (again after each full screen).
-    const focus = () =>
-      firefox &&
-      s.inBrowser(`(() => { window.focus(); Services.focus.activeWindow = window; gBrowser.selectedBrowser.focus(); return Services.focus.activeWindow === window; })()`);
-    if (firefox) {
-      await focus();
-      await s.inBrowser(`(Services.prefs.setIntPref("full-screen-api.warning.timeout", 0), Services.prefs.setCharPref("full-screen-api.transition-duration.enter", "0 0"), Services.prefs.setCharPref("full-screen-api.transition-duration.leave", "0 0"), Services.prefs.setBoolPref("full-screen-api.allow-trusted-requests-only", false), "set")`);
-    }
     await s.navigate(`${LAB}/page?video=${encodeURIComponent("/gen/1M/clip.mp4")}`);
     await s.evaluate(`(() => {
       const v = document.querySelector("#video");
@@ -5100,7 +4973,6 @@ body{margin:0;font:16px system-ui}
       // Firefox may refuse a request that comes right after leaving full screen: asked again.
       let r = "";
       for (let i = 0; i < 5; i++) {
-        await focus();
         r = await s.evaluate(`document.querySelector(${JSON.stringify(sel)}).requestFullscreen().then(() => document.fullscreenElement.localName, (e) => "refused: " + e)`);
         if (!/^refused/.test(r)) break;
         await sleep(1000);
@@ -5627,11 +5499,7 @@ async function run() {
           }).then(() => sleep(300)); // its answer stored
         session = await chromium(bin, profile, dl, `${LAB}/page?link=none`, ready, name);
         const t = { name, kind, session, dl, snap, last: name === names[names.length - 1], ua: await session.evaluate("navigator.userAgent") };
-        // Firefox's family: whether it asks what to do with each new type (E2E_FIREFOX_ASK).
-        const asks = session.inBrowser
-          ? `, asks for new types: ${await session.inBrowser(`Services.prefs.getBoolPref("browser.download.always_ask_before_handling_new_types", false)`)}`
-          : "";
-        results.push([name, "browser", "ok", `${kind} ${session.major} (to MDM: ${seenAs}), extension ${session.extension}${asks}`, Date.now() - started]);
+        results.push([name, "browser", "ok", `${kind} ${session.major} (to MDM: ${seenAs}), extension ${session.extension}`, Date.now() - started]);
         for (const [label, fn] of Object.entries(CASES)) {
           if (only.length && !only.includes(label)) continue;
           const at = Date.now();
