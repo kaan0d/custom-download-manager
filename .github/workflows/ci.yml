@@ -16,7 +16,7 @@ name: CI
 # Pushes to main only: a pull request's branch is tested once as the pull request (a bare push:
 # ran everything twice), and a release tag's commit was already tested on main.
 # A change to the docs alone builds nothing here (the app embeds none of it; tools/contributors.py
-# feeds only the release notes). The app's own catalogs, i18n/*.tsv, build the app (the analyzer decides the rest).
+# feeds only the release notes). The app's own text lists, i18n/*.tsv, build the app (the analyzer decides the rest).
 on:
   push:
     branches: [main]
@@ -63,7 +63,6 @@ jobs:
       cargo_args: ${{ steps.affected.outputs.cargo_args }}
       matrix: ${{ steps.affected.outputs.matrix }}
       extension: ${{ steps.affected.outputs.extension }}
-      translations: ${{ steps.affected.outputs.translations }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -185,8 +184,7 @@ jobs:
       - name: Format
         run: cargo fmt --all --check
 
-      # A text added to the code without running tools/i18n/extract.py fails here; missing
-      # translations don't (they show in English until tools/i18n/translate.py runs).
+      # A text added to the code without running tools/i18n/extract.py fails here.
       - name: English catalog matches the code
         run: |
           python3 tools/i18n/extract.py
@@ -194,20 +192,6 @@ jobs:
 
       - name: The CI analyzer's tests
         run: python3 -I -m unittest discover -s tools/ci/tests -v
-
-  # A translator's reviewed rows (no "#, machine" line) must survive every pull request: no
-  # tool or merge may drop them or hand them back to machine translation.
-  translations:
-    needs: plan
-    if: github.event_name == 'pull_request' && needs.plan.outputs.translations == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - name: Reviewed translations kept
-        run: python3 tools/i18n/reviewed_guard.py --base "origin/${{ github.base_ref }}"
 
   extension:
     name: browser extension
@@ -224,14 +208,6 @@ jobs:
           node-version: 22
       - name: Logic against fake Firefox and Chrome APIs
         run: node tools/extension/test.mjs
-
-      # The committed locale files are the catalogs' output: a text added to English's
-      # messages.json without translate.py, or a catalog fix not regenerated, shows here,
-      # like "English catalog matches the code" does for i18n/en.tsv.
-      - name: Locale files match the catalogs
-        run: |
-          python3 tools/extension/locales.py
-          git diff --exit-code -- extension/_locales
 
       # Chrome, Edge, Brave, Opera, Vivaldi (mdm-chromium.zip), Firefox (mdm-firefox.xpi) and
       # the Chrome Web Store's copy (mdm-chrome-store.zip).
@@ -255,7 +231,7 @@ jobs:
   ci-ok:
     name: CI passed
     if: always()
-    needs: [plan, rust, checks, translations, extension]
+    needs: [plan, rust, checks, extension]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

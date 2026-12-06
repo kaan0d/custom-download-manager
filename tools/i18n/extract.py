@@ -36,7 +36,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "crates" / "app" / "src"
 OUT = ROOT / "i18n" / "en.tsv"
 # The browser extension's texts (its name, description, right-click command): rows of context
-# "extension", which tools/extension/locales.py turns into its _locales.
+# "extension", read from its _locales/en.
 EXTENSION = ROOT / "extension" / "_locales" / "en" / "messages.json"
 
 LIT = r'"((?:[^"\\]|\\.)*)"'

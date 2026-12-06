@@ -76,16 +76,15 @@ One egui window painted to fixed pixel coordinates, plus one immediate viewport 
 toolbar, key and IPC commands into actions. Each dialog is its own module and returns an
 `Outcome` (open, closed, done with a value). Windows API calls are confined to `win32.rs`
 (starting with the session, the browsers' host, show in folder, the crash handler); every
-other file is safe Rust. Fonts come from Windows' Fonts folder (`theme.rs`). The interface language's
-script fonts load at start; text in another script gets its font the first time it shows: from MDM's
-lists of the system's fonts for each script (the first file there that has the letter; one Han list
-in the interface language's order, `theme::han_files`, for the fonts loaded at start, those found
-later and DirectWrite's alike), then from DirectWrite's own fallback (through fontique:
+other file is safe Rust. Fonts come from Windows' Fonts folder (`theme.rs`). Text in a script the
+interface font lacks (a file name, a page title) gets its font the first time it shows: from MDM's
+lists of the system's fonts for each script (the first file there that has the letter; one Han list,
+`theme::han_files`), then from DirectWrite's own fallback (through fontique:
 `egui_system_font_provider`) for what the lists don't name. Latin,
 Greek, Cyrillic and single-codepoint CJK text is drawn by DirectWrite (`win32.rs`, through egui's glyph rasterizer hook):
 View → Text → Smooth in its natural mode, anti-aliased at the size asked for and placed at quarter
 pixels with the font's own advances; Classic (the default) in GDI-classic mode, so each letter's
-hinted shape and whole-pixel width come together. CJK uses the interface language's system face;
+hinted shape and whole-pixel width come together. CJK uses the system's face for the script;
 combining marks, multi-codepoint clusters and missing glyphs stay with egui, as do other scripts.
 
 ### Themes
@@ -148,7 +147,7 @@ copy, or `MDM_DATA_DIR` (`mdm_ipc::data_dir`). The browser host reads the same f
 capture rules, so a change in Options applies to the next captured download.
 
 A download's server location (#140) is the country of the address it connected to, looked up in
-`mdm-geo`'s table on this computer (`countries.rs` names it in the interface language); the
+`mdm-geo`'s table on this computer (`countries.rs` names it); the
 release job builds the table again from the month's data (`tools/geo/build.py --release`).
 
 ## Browser integration
@@ -184,14 +183,13 @@ addons.mozilla.org page; the Edge and Opera stores' are placeholders, never serv
 extension is listed there. The host writes each browser's manifest with those IDs, and the app
 offers the store's copy (Add to Chrome, Add to Firefox) before the unpacked one.
 
-## Translations
+## Texts
 
-Every text the UI shows goes through `crate::i18n` (craft-i18n catalogs, `i18n/<locale>.tsv`).
-`tools/i18n/extract.py` rebuilds `i18n/en.tsv` from the source, with a note for translators on
-each text (what it is, where it shows, its placeholders). `tools/i18n/translate.py` fills what
-the other catalogs lack (rows marked `#, machine`), following each language's style guide
-(`i18n/style/`) and the glossary; a row a person reviewed is never replaced, and CI
-(`reviewed_guard.py`) fails a change that drops one.
+The UI is English only. Every text it shows goes through `crate::i18n`, the one entry point, and
+`tools/i18n/extract.py` rebuilds `i18n/en.tsv` from the source, with a note on each text (what it
+is, where it shows, its placeholders); CI fails a change that leaves it stale. File names and
+page titles in any script are drawn (right to left too, as isolates). `i18n/languages.tsv` only
+names the sound languages of a video.
 
 ## Contributors
 

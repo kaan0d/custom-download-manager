@@ -4182,8 +4182,8 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
   ok("nothing of IDM's in the extension");
 }
 
-// The right-click command in the browser's language, and every locale complete: the same keys
-// as English, which both manifests' __MSG_…__ names exist in.
+// The right-click command in the browser's language, and English the only locale, every text
+// with a message, which both manifests' __MSG_…__ names exist in.
 {
   const { api, calls, listeners } = fakeApi({ firefox: false });
   load(api, false);
@@ -4192,10 +4192,8 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
   assert.equal(item.title, "Mit Custom Download Manager herunterladen");
   const dir = new URL("../../extension/_locales/", import.meta.url);
   const english = JSON.parse(readText(new URL("en/messages.json", dir)));
-  for (const locale of readdirSync(dir)) {
-    const m = JSON.parse(readText(new URL(`${locale}/messages.json`, dir)));
-    assert.deepEqual(Object.keys(m).sort(), Object.keys(english).sort(), `${locale} has every text`);
-  }
+  assert.deepEqual(readdirSync(dir), ["en"], "English is the only locale");
+  for (const [key, m] of Object.entries(english)) assert.ok(m.message, `${key} has its text`);
   for (const name of ["manifest.json", "manifest.firefox.json"]) {
     const text = readText(`../../extension/${name}`);
     for (const [, key] of text.matchAll(/__MSG_(\w+)__/g)) assert.ok(english[key], `${name}: ${key}`);

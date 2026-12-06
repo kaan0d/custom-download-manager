@@ -19,7 +19,7 @@ this app. Start by reading [README.md](README.md) and [docs/ARCHITECTURE.md](doc
    whole system end to end after each change. How: the `verify` skill (`.claude/skills/verify`).
    Every PR says `Verified:` and `Not verified:`.
 5. Every PR description shows what it changed in screenshots, as many as it takes: each changed
-   window and state, before and after, light and dark, a long language (de) and right to left (ar).
+   window and state, before and after, light and dark.
    The images live on the `pr-shots` branch (`<pr>/<name>.png`, never
    merged) and are embedded from `raw.githubusercontent.com/kaan0d/custom-download-manager/pr-shots/`.
    Neutral test folders in shots, no IDM artwork. A change with nothing to see shows its proof

@@ -1,7 +1,7 @@
 name: What to run
 description: >-
   tools/ci/affected.py's decision for this run (the crates a change affects, the systems to build
-  them on, and whether CodeQL, the extension and the translations guard run),
+  them on, and whether CodeQL and the extension run),
   as outputs and in the job's summary. Needs a checkout with fetch-depth 2: a pull request's merge
   commit is compared with its first parent, the base it merges into. A pull request is judged by
   the base branch's analyzer (the pull request's own only while the base has none), so a pull
@@ -25,9 +25,6 @@ outputs:
   extension:
     description: "true when the browser extension or its inputs changed"
     value: ${{ steps.decide.outputs.extension }}
-  translations:
-    description: "true when the catalogs changed (pull requests)"
-    value: ${{ steps.decide.outputs.translations }}
   codeql:
     description: "true when a CodeQL language has changed sources"
     value: ${{ steps.decide.outputs.codeql }}

@@ -54,7 +54,6 @@ body:
         - Torrents
         - The queue
         - The window, menus and dialogs
-        - Languages and translations
         - Installing, updating or removing MDM
         - Automation API
         - Something else
@@ -64,11 +63,6 @@ body:
       label: Browser
       description: For a problem with the browser extension or the Download video button.
       placeholder: Chrome 131, Firefox 133, Edge 131
-  - type: input
-    id: language
-    attributes:
-      label: MDM's language
-      placeholder: en
   - type: textarea
     id: what
     attributes:

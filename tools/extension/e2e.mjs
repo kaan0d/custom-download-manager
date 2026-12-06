@@ -84,8 +84,7 @@
 // the button back in its corner; #2170; E2E_SHOTS: <browser>-<lang>-place-<page>.png,
 // E2E_OUTSIDE_BEFORE=1 for the add-on as it was).
 //
-// Screenshots for a pull request (Chromium only): E2E_LANG=de (or ar, ...) starts the browser in that
-// language, so the extension shows its _locales text of it; with E2E_SHOTS=<folder> the `qualities`
+// Screenshots for a pull request (Chromium only): with E2E_SHOTS=<folder> the `qualities`
 // case saves <lang>-looking.png, <lang>-video-tab.png and <lang>-audio-tab.png there (the player and
 // the menu), before the pick, and the `scripted` case <lang>-media-list.png (the popup's list) and
 // <lang>-video-window.png. Neither changes anything when unset. E2E_APP_LANG sets MDM's own language

@@ -72,7 +72,7 @@ class GoldenCases(unittest.TestCase):
         self.assertFalse(d.rust())
         self.assertEqual(d.affected, {})
         o = d.outputs()
-        for flag in ("rust", "extension", "translations"):
+        for flag in ("rust", "extension"):
             self.assertEqual(o[flag], "false", flag)
 
     def test_a_leaf_crate_is_only_itself(self):
@@ -95,14 +95,12 @@ class GoldenCases(unittest.TestCase):
         self.assertEqual(d.cargo_args(), "--workspace")
         self.assertEqual(len(d.legs()), 1)
         o = d.outputs()
-        self.assertEqual((o["extension"], o["translations"]), ("true", "true"))
+        self.assertEqual(o["extension"], "true")
         self.assertEqual(d.codeql_languages(), affected.CODEQL_LANGUAGES)
 
     def test_a_catalog_runs_the_app(self):
-        d = run("i18n/de.tsv")
+        d = run("i18n/en.tsv")
         self.assertIn("mdm-app", d.changed_crates)
-        self.assertEqual(d.outputs()["translations"], "true")
-        self.assertEqual(d.outputs()["extension"], "true")  # its locale files come from the catalogs
 
     def test_an_unknown_path_is_full(self):
         d = run("somewhere-new/thing.txt")
@@ -143,7 +141,6 @@ class Systems(unittest.TestCase):
             d = run("crates/nmhost/src/main.rs", event=event)
             self.assertEqual(d.mode, "full", event)
             self.assertEqual(len(d.legs()), 3, event)
-            self.assertEqual(d.outputs()["translations"], "false", event)  # a pull request's guard
 
 
 class OtherJobs(unittest.TestCase):
@@ -230,7 +227,6 @@ CONTENT_COVERED: set[tuple[str, str]] = set()
 # Folders a crate reads only some files of: (source, folder) -> the files' glob, and a word the
 # source must still contain for that to hold.
 NARROWED = {
-    ("crates/app/build.rs", "i18n"): ("i18n/*.tsv", '"tsv"'),
     ("crates/app/src/theme.rs", "i18n"): ("i18n/*.tsv", ".tsv"),
 }
 # Names the scan finds that aren't the repository's file: (source, path) -> why.

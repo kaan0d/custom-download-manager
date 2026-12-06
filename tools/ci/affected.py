@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Which CI jobs a change needs: the crates it affects, the Windows legs to build them on, and the
-other workflows (CodeQL, the browser extension, the translations guard).
+other workflows (CodeQL, the browser extension).
 
     python3 tools/ci/affected.py --base <sha> [--head HEAD] [--event pull_request]
                                  [--files-from FILE] [--metadata FILE]
@@ -50,7 +50,7 @@ ROOT_FULL = [
 
 # Inputs outside a crate's own folder, and what they affect. Every rule that matches a file
 # applies (a crate's own files get their crate as well). `crates` are package names; `flags`:
-#   extension, translations - those jobs
+#   extension - that job
 #   codeql - every CodeQL language
 # A new file a crate reads (include_str!, include_bytes!, build.rs, a test reading a file) must be
 # matched here or lie inside the crate: tools/ci/tests checks every such read.
@@ -73,13 +73,8 @@ RULES = [
     Rule("crates/*/build.rs", why="a build script"),
     # The browser's native host: Windows' registry side.
     Rule("crates/nmhost/**", why="the native host"),
-    # The app's catalogs (build.rs packs them; theme.rs' tests read them; the extension's
-    # locale files are made from them; the translations guard reads them).
-    Rule("i18n/*.tsv", crates=("mdm-app",), flags=("extension", "translations"),
-         why="the app's catalogs"),
-    Rule("i18n/style/**", flags=("translations",), why="the translators' style guides"),
-    Rule("i18n/terms/**", flags=("translations",), why="the translators' terms"),
-    Rule("tools/i18n/**", flags=("translations",), why="the catalog tools"),
+    # The app's text list and language names (build.rs reads the names; theme.rs' tests read the list).
+    Rule("i18n/*.tsv", crates=("mdm-app",), why="the app's text lists"),
     # include_str! of the crash report's issue template.
     Rule(".github/ISSUE_TEMPLATE/crash.yml", crates=("mdm-app",), why="include_str! in crashui.rs"),
     Rule("docs/automation-api.schema.json", crates=("mdm-ipc",), why="mdm-ipc's tests read the schema"),
@@ -115,6 +110,7 @@ INERT = [
     "tools/dev/**",
     "tools/ffmpeg/**",
     "tools/geo/**",
+    "tools/i18n/**",
     "tools/icon/**",
     "tools/lab/**",
     "tools/pixel/**",
@@ -347,7 +343,7 @@ class Decision:
 
     def on(self, flag: str) -> bool:
         if self.mode == "full":
-            return flag != "translations" or self.event in SCOPED_EVENTS
+            return True
         return flag in self.flags
 
     def codeql_languages(self) -> list[str]:
@@ -370,7 +366,6 @@ class Decision:
             "cargo_args": self.cargo_args(),
             "matrix": json.dumps(self.legs(), separators=(",", ":")),
             "extension": b(self.on("extension")),
-            "translations": b(self.on("translations")),
             "codeql": b(bool(langs)),
             # Never empty: a matrix of nothing is an error even in a skipped job.
             "codeql_languages": json.dumps(langs or ["actions"], separators=(",", ":")),
@@ -502,8 +497,7 @@ def summary(d: Decision) -> str:
                      + ", ".join(leg.get("name", leg["os"]) for leg in d.legs()))
     else:
         lines.append("- Rust: nothing to build")
-    for flag in ("extension", "translations"):
-        lines.append(f"- {flag}: {'yes' if o[flag] == 'true' else 'no'}")
+    lines.append(f"- extension: {'yes' if o['extension'] == 'true' else 'no'}")
     langs = d.codeql_languages()
     lines.append(f"- CodeQL: {', '.join(langs) if langs else 'no'}")
     if d.affected:

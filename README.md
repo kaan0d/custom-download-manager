@@ -60,7 +60,7 @@ crates/crash       crash and freeze reports
 crates/geo         server country lookup (offline IP table)
 crates/labserver   HTTP/FTP test server with fault injection
 extension/         Chromium and Firefox extension
-i18n/              interface catalogs (en.tsv is the source)
+i18n/              en.tsv (every interface text), video sound-language names
 tools/             installers, i18n, CI and test tooling
 docs/              ARCHITECTURE.md and the automation API schema
 ```
