@@ -367,7 +367,7 @@ mod tests {
         }
     }
 
-    const CDM: &str = "anefzaoui/misterdownloadmanager";
+    const MDM: &str = "anefzaoui/misterdownloadmanager";
     const ZIP: &str = "MisterDownloadManager-9.9.9-x64.zip";
     const SETUP: &str = "MisterDownloadManager-9.9.9-setup.exe";
 
@@ -417,7 +417,7 @@ mod tests {
             ("SHA2-256SUMS.sig", "SHA2-256SUMS.sig"),
         ];
         let (lab, _dir) = fake_github(&[
-            (CDM, "v9.9.9", mdm_files),
+            (MDM, "v9.9.9", mdm_files),
             ("yt-dlp/yt-dlp", "2026.10.26", ytdlp_files),
         ])
         .await;
@@ -425,7 +425,7 @@ mod tests {
         let api = lab.url(&format!("/gh/api/repos/{MDM}/releases/latest"));
         let web = lab.url("/gh/web");
         let names = ["SHA256SUMS.txt", "SHA256SUMS.txt.sig", ZIP, SETUP];
-        let found = latest_release(&net, &api, &web, CDM, &names).await.unwrap();
+        let found = latest_release(&net, &api, &web, MDM, &names).await.unwrap();
         assert_eq!(found.tag, "v9.9.9");
         assert_eq!(
             found.files[2],

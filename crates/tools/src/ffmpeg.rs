@@ -823,7 +823,7 @@ mod tests {
     async fn installs_mdms_own_build() {
         let files = tempfile::tempdir().unwrap();
         let f = files.path();
-        let name = "mdm-ffmpeg-9.1-20261203-win32.zip";
+        let name = "cdm-ffmpeg-9.1-20261203-win32.zip";
         zip_of(&f.join(name), "CDM's own build");
         let lab = mdm_labserver::LabServer::start(mdm_labserver::Config {
             files: Some(f.to_owned()),
