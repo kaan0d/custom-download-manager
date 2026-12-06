@@ -100,13 +100,8 @@ pub fn monitor_main(m: MonitorArgs) -> eframe::Result {
         }
     }
     crate::i18n::set_lang(settings.language.as_deref());
-    // And its interface size (#262): the window is made before the zoom applies, so its size is
-    // given zoomed (brought inside the screen at its first frame).
-    let zoom = crate::scale::startup(settings.interface_size);
-    crate::theme::init_smooth_text(settings.smooth_text);
-    // View → Font (#1489): the crash report in the interface's own font and text size too.
-    crate::theme::set_ui_font(settings.interface_font.clone(), false, false);
-    crate::theme::init_text_size(settings.interface_text_size);
+    // The window is made before the zoom applies, so its size is given zoomed (MDM_ZOOM).
+    let zoom = crate::scale::startup();
     let builder = crate::quiet(
         crate::window_builder()
             .with_title(crate::i18n::os_text(crate::i18n::t(
@@ -142,7 +137,6 @@ pub fn monitor_main(m: MonitorArgs) -> eframe::Result {
     let data = m.data.clone();
     crate::renderer::run("misterdownloadmanager-crash", &plan, options, move |cc| {
         crate::scale::start(&cc.egui_ctx, zoom);
-        crate::theme::select(&crate::theme::startup_id(&settings.theme), &cc.egui_ctx);
         crate::theme::apply(&cc.egui_ctx);
         crate::theme::language_fonts(&cc.egui_ctx);
         crate::theme::update(
@@ -397,14 +391,6 @@ fn set(shared: &Mutex<Shared>, ctx: &egui::Context, f: impl FnOnce(&mut Shared))
 
 impl eframe::App for ReportWindow {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
-        // View → Font (#1489): the chosen font is read beside the window's thread; once it is
-        // in use the report is drawn in it.
-        if matches!(
-            crate::theme::poll_ui_font(),
-            Some(crate::theme::UiFontLoad::Loaded)
-        ) {
-            crate::theme::reload_fonts(ui.ctx());
-        }
         // The caption in the window's light or dark, as every MDM window's (Windows would draw
         // it in its own app mode).
         if !self.caption_set {

@@ -4888,34 +4888,6 @@ pub fn apps_use_dark() -> bool {
     rc == 0 && value == 0
 }
 
-/// Windows' accent colour and its shades, from the personalisation settings (`AccentPalette`:
-/// 8 colours of 4 bytes, R G B and an unused byte, lightest first: Light3, Light2, Light1, the
-/// accent, Dark1, Dark2, Dark3, and one more). None when Windows has none (older versions).
-pub fn accent_palette() -> Option<[[u8; 3]; 7]> {
-    use windows_sys::Win32::System::Registry::{
-        HKEY_CURRENT_USER, RRF_RT_REG_BINARY, RegGetValueW,
-    };
-    let key: Vec<u16> = "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Accent\0"
-        .encode_utf16()
-        .collect();
-    let name: Vec<u16> = "AccentPalette\0".encode_utf16().collect();
-    let mut bytes = [0u8; 32];
-    let mut size = bytes.len() as u32;
-    // SAFETY: a registry read into a 32-byte buffer of the stated size.
-    let rc = unsafe {
-        RegGetValueW(
-            HKEY_CURRENT_USER,
-            key.as_ptr(),
-            name.as_ptr(),
-            RRF_RT_REG_BINARY,
-            std::ptr::null_mut(),
-            bytes.as_mut_ptr() as *mut c_void,
-            &mut size,
-        )
-    };
-    (rc == 0 && size >= 28).then(|| crate::native::accent_palette_bytes(&bytes))
-}
-
 /// Waits for a change to what the theme follows in the registry (#719): the app mode
 /// ([`personalize_key`]), the accent colour, high contrast and the system colours, each key
 /// watched with `RegNotifyChangeKeyValue`. Opened, armed and waited on by `lookwatch`'s thread,
@@ -5018,46 +4990,6 @@ impl Drop for LookKeys {
             }
         }
     }
-}
-
-/// Windows' high-contrast colours while high contrast is on (Settings → Accessibility →
-/// Contrast themes): background, text, selection, selection's text, links, greyed text. None
-/// while it is off.
-pub fn high_contrast_colors() -> Option<[egui::Color32; 6]> {
-    use windows_sys::Win32::Graphics::Gdi::{
-        COLOR_GRAYTEXT, COLOR_HIGHLIGHT, COLOR_HIGHLIGHTTEXT, COLOR_HOTLIGHT, COLOR_WINDOW,
-        COLOR_WINDOWTEXT, GetSysColor,
-    };
-    use windows_sys::Win32::UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW};
-    use windows_sys::Win32::UI::WindowsAndMessaging::{SPI_GETHIGHCONTRAST, SystemParametersInfoW};
-    // SAFETY: HIGHCONTRASTW is plain data; its size is set as the call requires.
-    let mut hc: HIGHCONTRASTW = unsafe { zeroed() };
-    hc.cbSize = size_of::<HIGHCONTRASTW>() as u32;
-    // SAFETY: a read into the struct above, of the size it states.
-    let ok = unsafe {
-        SystemParametersInfoW(
-            SPI_GETHIGHCONTRAST,
-            hc.cbSize,
-            &mut hc as *mut HIGHCONTRASTW as *mut c_void,
-            0,
-        )
-    };
-    if ok == 0 || hc.dwFlags & HCF_HIGHCONTRASTON == 0 {
-        return None;
-    }
-    let color = |i| {
-        // SAFETY: a plain call; COLORREF is 0x00BBGGRR.
-        let c = unsafe { GetSysColor(i) };
-        egui::Color32::from_rgb(c as u8, (c >> 8) as u8, (c >> 16) as u8)
-    };
-    Some([
-        color(COLOR_WINDOW),
-        color(COLOR_WINDOWTEXT),
-        color(COLOR_HIGHLIGHT),
-        color(COLOR_HIGHLIGHTTEXT),
-        color(COLOR_HOTLIGHT),
-        color(COLOR_GRAYTEXT),
-    ])
 }
 
 /// Sleep now (not hibernate: rundll32's SetSuspendState read its own window handle as
@@ -6276,38 +6208,6 @@ mod install_language_tests {
             "ca-es-valencia"
         );
     }
-}
-
-/// The user's Windows region (Control Panel → Region): its short date's order, whether its
-/// clock is 24-hour, and the first day of the week (0 = Sunday). None if Windows can't say.
-pub fn region_formats() -> Option<(crate::regional::DateOrder, bool, u8)> {
-    use windows_sys::Win32::Globalization::{
-        GetLocaleInfoEx, LOCALE_IFIRSTDAYOFWEEK, LOCALE_SSHORTDATE, LOCALE_STIMEFORMAT,
-    };
-    let info = |what: u32| -> Option<String> {
-        let mut buf = [0u16; 80];
-        // SAFETY: null locale = the user's; the buffer's length is passed in characters.
-        let n =
-            unsafe { GetLocaleInfoEx(std::ptr::null(), what, buf.as_mut_ptr(), buf.len() as i32) };
-        (n > 1).then(|| String::from_utf16_lossy(&buf[..n as usize - 1]))
-    };
-    let date = info(LOCALE_SSHORTDATE)?;
-    let at = |c: char| date.find(c).unwrap_or(usize::MAX);
-    let (d, m, y) = (at('d'), at('M'), at('y'));
-    let order = if y < m && y < d {
-        crate::regional::DateOrder::Ymd
-    } else if m < d {
-        crate::regional::DateOrder::Mdy
-    } else {
-        crate::regional::DateOrder::Dmy
-    };
-    // "HH:mm:ss" (24-hour) or "h:mm:ss tt".
-    let clock24 = info(LOCALE_STIMEFORMAT).is_some_and(|t| t.contains('H'));
-    // Windows counts from Monday (0) to Sunday (6).
-    let first = info(LOCALE_IFIRSTDAYOFWEEK)
-        .and_then(|s| s.trim().parse::<u8>().ok())
-        .map_or(0, |n| (n + 1) % 7);
-    Some((order, clock24, first))
 }
 
 /// Windows' edition, release and build, e.g. "Windows 11 Pro 24H2 (build 26200)" — for problem
@@ -8591,21 +8491,14 @@ pub fn keep_awake(reason: Option<&str>) -> bool {
 /// to whole pixels while the letters themselves were fitted to pixels: the two disagreed by up to
 /// a pixel, so letters touched in one place ("download") and stood apart in another ("Resum e").
 ///
-/// `smooth` picks how a letter is drawn: `false`, the classic controls' look (hinted in both
-/// directions at a whole pixel size, letters on whole pixels: crisp, and coarse on a large,
-/// dense screen), or `true`, DirectWrite's natural look (the size as it is, hinted up and down
-/// only, each letter where it falls between two pixels, with all 256 levels of grey: the text of
-/// Windows' own modern apps, much easier to read at 1440p).
+/// A letter is drawn the classic controls' way: hinted in both directions at a whole pixel size,
+/// letters on whole pixels (crisp, and coarse on a large, dense screen).
 ///
 /// `None` from DirectWrite's factory or a font's file keeps egui's rasterizer. A cluster it isn't
 /// for ([`classic_char`]) is left to egui too, which shapes it. The rasterizer is told the
 /// interface's direction: a bracket in a right-to-left line is mirrored by the shaper, so those
 /// stay with egui there.
-pub fn text_rasterizer(
-    font_dir: std::path::PathBuf,
-    rtl: bool,
-    smooth: bool,
-) -> Option<egui::epaint::text::GlyphRasterizer> {
+pub fn text_rasterizer(font_dir: std::path::PathBuf, rtl: bool) -> Option<egui::epaint::text::GlyphRasterizer> {
     let glyphs = classic_text::Glyphs::new(font_dir)
         .map_err(|e| tracing::warn!("text: DirectWrite unavailable, egui draws the text ({e})"))
         .ok()?;
@@ -8614,7 +8507,7 @@ pub fn text_rasterizer(
         egui::epaint::text::GlyphRasterizer::new(
             "mdm::win32::classic_text",
             move |req: &egui::epaint::text::GlyphRasterizerRequest<'_>| {
-                glyphs.lock().ok()?.glyph(req, rtl, smooth)
+                glyphs.lock().ok()?.glyph(req, rtl)
             },
         )
         .with_priority(egui::epaint::text::FontPriority::Highest),
@@ -8649,22 +8542,13 @@ fn classic_char(c: char, rtl: bool) -> bool {
     ) || crate::theme::cjk_script(c).is_some()
 }
 
-/// The font file of a family `theme.rs` sets up (the interface's own, View → Font's too, leads
-/// the regular families; Segoe UI is the computer's own).
+/// The font file of a family `theme.rs` sets up (Segoe UI and Tahoma, the computer's own).
 fn classic_font_file(family: &egui::FontFamily) -> Option<std::path::PathBuf> {
-    // View → Font (#1489): the chosen file leads the regular families (`theme::fonts`), so
-    // DirectWrite draws its letters too - Chinese, Japanese and Korean ones as well when it has
-    // them, since `lookup` tries it before the language's script files. The bold families keep
-    // their own faces, and `system-ui` is always the computer's own font (the way back from a
-    // damaged file).
-    let chosen = || crate::theme::chosen_ui_font();
     let font = |name: &str| crate::theme::font_dir().join(name);
     match family {
-        egui::FontFamily::Proportional | egui::FontFamily::Monospace => {
-            Some(chosen().unwrap_or_else(|| font("segoeui.ttf")))
-        }
+        egui::FontFamily::Proportional | egui::FontFamily::Monospace => Some(font("segoeui.ttf")),
         egui::FontFamily::Name(name) => match &**name {
-            "tahoma" => Some(chosen().unwrap_or_else(|| font("tahoma.ttf"))),
+            "tahoma" => Some(font("tahoma.ttf")),
             "tahoma-bold" => Some(font("tahomabd.ttf")),
             "arial-bold" => Some(font("arialbd.ttf")),
             "system-ui" => Some(font("segoeui.ttf")),
@@ -8685,13 +8569,9 @@ mod classic_text {
         DWRITE_FONT_FACE_TYPE_TRUETYPE_COLLECTION, DWRITE_FONT_METRICS,
         DWRITE_FONT_SIMULATIONS_NONE, DWRITE_GLYPH_METRICS, DWRITE_GLYPH_OFFSET, DWRITE_GLYPH_RUN,
         DWRITE_GRID_FIT_MODE_ENABLED, DWRITE_MEASURING_MODE_GDI_CLASSIC,
-        DWRITE_MEASURING_MODE_NATURAL, DWRITE_RENDERING_MODE_GDI_CLASSIC,
-        DWRITE_RENDERING_MODE_NATURAL_SYMMETRIC, DWRITE_TEXT_ANTIALIAS_MODE_GRAYSCALE,
+        DWRITE_RENDERING_MODE_GDI_CLASSIC, DWRITE_TEXT_ANTIALIAS_MODE_GRAYSCALE,
         DWRITE_TEXTURE_ALIASED_1x1, DWriteCreateFactory, IDWriteFactory2, IDWriteFontFace,
     };
-
-    /// How much the smooth look thins its edges: 1.0 keeps DirectWrite's coverage as it is.
-    const SMOOTH_COVERAGE_GAMMA: f32 = 1.8;
 
     pub struct Glyphs {
         factory: IDWriteFactory2,
@@ -8837,12 +8717,7 @@ mod classic_text {
             None
         }
 
-        pub fn glyph(
-            &mut self,
-            req: &GlyphRasterizerRequest<'_>,
-            rtl: bool,
-            smooth: bool,
-        ) -> Option<RasterizedGlyph> {
+        pub fn glyph(&mut self, req: &GlyphRasterizerRequest<'_>, rtl: bool) -> Option<RasterizedGlyph> {
             let mut chars = req.cluster.chars();
             let ch = chars.next()?;
             if chars.next().is_some() || !super::classic_char(ch, rtl) {
@@ -8852,39 +8727,19 @@ mod classic_text {
                 return None;
             }
             let (face, id, font) = self.lookup(req.family, ch)?;
-            // GDI's sizes are whole pixels; the natural look keeps the size it is asked for.
-            let em = if smooth {
-                req.font_size_px
-            } else {
-                req.font_size_px.round()
-            };
+            // GDI's sizes are whole pixels.
+            let em = req.font_size_px.round();
             let mut metrics = DWRITE_GLYPH_METRICS::default();
             // SAFETY: each pointer is to one element, the count given.
             unsafe {
-                if smooth {
-                    face.GetDesignGlyphMetrics(&id, 1, &mut metrics, false)
-                        .ok()?;
-                } else {
-                    face.GetGdiCompatibleGlyphMetrics(
-                        em,
-                        1.0,
-                        None,
-                        false,
-                        &id,
-                        1,
-                        &mut metrics,
-                        false,
-                    )
+                face.GetGdiCompatibleGlyphMetrics(em, 1.0, None, false, &id, 1, &mut metrics, false)
                     .ok()?;
-                }
             }
             let advance = metrics.advanceWidth as f32 * em / f32::from(font.designUnitsPerEm);
-            // Smooth: the font's own width, as egui lays a line out by it (and places each letter
-            // at a quarter pixel). Classic: the whole pixels GDI's hinting gives.
-            let advance_px = if smooth { advance } else { advance.round() };
-            let origin = if smooth { req.subpixel_offset_px } else { 0.0 };
+            // The whole pixels GDI's hinting gives.
+            let advance_px = advance.round();
             let bitmap = self
-                .draw(face, id, em, smooth, origin)
+                .draw(face, id, em)
                 .unwrap_or(GlyphBitmap {
                     // A space: egui still wants a bitmap to carry the advance.
                     image: ColorImage::new([1, 1], vec![Color32::TRANSPARENT]),
@@ -8900,8 +8755,6 @@ mod classic_text {
             face: IDWriteFontFace,
             id: u16,
             em: f32,
-            smooth: bool,
-            origin_x: f32,
         ) -> Option<GlyphBitmap> {
             let (ids, advances, offsets) = ([id], [0f32], [DWRITE_GLYPH_OFFSET::default()]);
             let run = DWRITE_GLYPH_RUN {
@@ -8921,19 +8774,11 @@ mod classic_text {
                     .CreateGlyphRunAnalysis(
                         &run,
                         None,
-                        if smooth {
-                            DWRITE_RENDERING_MODE_NATURAL_SYMMETRIC
-                        } else {
-                            DWRITE_RENDERING_MODE_GDI_CLASSIC
-                        },
-                        if smooth {
-                            DWRITE_MEASURING_MODE_NATURAL
-                        } else {
-                            DWRITE_MEASURING_MODE_GDI_CLASSIC
-                        },
+                        DWRITE_RENDERING_MODE_GDI_CLASSIC,
+                        DWRITE_MEASURING_MODE_GDI_CLASSIC,
                         DWRITE_GRID_FIT_MODE_ENABLED,
                         DWRITE_TEXT_ANTIALIAS_MODE_GRAYSCALE,
-                        origin_x,
+                        0.0,
                         0.0,
                     )
                     .and_then(|a| {
@@ -8953,16 +8798,9 @@ mod classic_text {
                 return None;
             }
             // White with alpha, premultiplied (`GlyphBitmap`).
-            // Smooth: less ink at the edges, so the weight matches what Windows' own
-            // DirectWrite text shows (WPF's grey-scale text, compared side by side): coverage
-            // blended as it is reads bolder, most of all light on dark.
-            let gamma = if smooth { SMOOTH_COVERAGE_GAMMA } else { 1.0 };
             let pixels = coverage
                 .into_iter()
-                .map(|a| {
-                    let a = ((f32::from(a) / 255.0).powf(gamma) * 255.0).round() as u8;
-                    Color32::from_rgba_premultiplied(a, a, a, a)
-                })
+                .map(|a| Color32::from_rgba_premultiplied(a, a, a, a))
                 .collect();
             Some(GlyphBitmap {
                 image: ColorImage::new([w, h], pixels),
@@ -9334,7 +9172,7 @@ mod classic_text_tests {
             for size in [11.0, 12.0, 13.2, 15.0, 16.5, 18.0, 24.0] {
                 for ch in "downloadefaultakeDRsum".chars() {
                     let text = ch.to_string();
-                    let glyph = g.glyph(&req(&text, &family, size), false, false).unwrap();
+                    let glyph = g.glyph(&req(&text, &family, size), false).unwrap();
                     assert_eq!(glyph.advance_px.fract(), 0.0, "{ch} at {size}");
                     assert!(glyph.advance_px >= 1.0, "{ch} at {size}");
                     let right = glyph.bitmap.offset_px.x + glyph.bitmap.image.size[0] as f32;
@@ -9370,7 +9208,7 @@ mod classic_text_tests {
             for size in [11.0, 12.0, 13.2] {
                 let text = ch.to_string();
                 let glyph = g
-                    .glyph(&req(&text, &FontFamily::Proportional, size), false, false)
+                    .glyph(&req(&text, &FontFamily::Proportional, size), false)
                     .unwrap_or_else(|| panic!("{ch} at {size} not drawn"));
                 assert_eq!(glyph.advance_px.fract(), 0.0, "{ch} at {size}");
                 assert!(glyph.advance_px >= 1.0, "{ch} at {size}");
@@ -9392,7 +9230,7 @@ mod classic_text_tests {
             "\u{4E2D}\u{302A}", // 中 + tone mark
         ] {
             assert!(
-                g.glyph(&req(not, &f, 12.0), false, false).is_none(),
+                g.glyph(&req(not, &f, 12.0), false).is_none(),
                 "{not:?}"
             );
         }
@@ -9452,45 +9290,16 @@ mod classic_text_tests {
     fn an_unassigned_supplementary_han_falls_back_to_egui() {
         let mut g = glyphs();
         assert!(
-            g.glyph(
-                &req("\u{3FFFF}", &FontFamily::Proportional, 12.0),
-                false,
-                false
-            )
-            .is_none()
+            g.glyph(&req("\u{3FFFF}", &FontFamily::Proportional, 12.0), false)
+                .is_none()
         );
-    }
-
-    /// The smooth look keeps the font's own width and draws more levels of grey than the
-    /// classic one, whose letters are fitted to whole pixels.
-    #[test]
-    fn smooth_letters_keep_their_width_and_their_greys() {
-        let mut g = glyphs();
-        let f = FontFamily::Proportional;
-        let levels = |glyph: &egui::epaint::text::RasterizedGlyph| {
-            let mut l: Vec<u8> = glyph.bitmap.image.pixels.iter().map(|p| p.a()).collect();
-            l.sort_unstable();
-            l.dedup();
-            l.len()
-        };
-        let classic = g.glyph(&req("o", &f, 13.2), false, false).unwrap();
-        let smooth = g.glyph(&req("o", &f, 13.2), false, true).unwrap();
-        assert_eq!(classic.advance_px.fract(), 0.0);
-        assert!(smooth.advance_px.fract() != 0.0, "{}", smooth.advance_px);
-        assert!(levels(&smooth) > levels(&classic));
-        // A quarter pixel to the right changes the picture, not the width.
-        let mut shifted = req("o", &f, 13.2);
-        shifted.subpixel_offset_px = 0.5;
-        let moved = g.glyph(&shifted, false, true).unwrap();
-        assert_eq!(moved.advance_px, smooth.advance_px);
-        assert_ne!(moved.bitmap.image.pixels, smooth.bitmap.image.pixels);
     }
 
     #[test]
     fn a_space_keeps_its_advance() {
         let mut g = glyphs();
         let s = g
-            .glyph(&req(" ", &FontFamily::Proportional, 12.0), false, false)
+            .glyph(&req(" ", &FontFamily::Proportional, 12.0), false)
             .unwrap();
         assert!(s.advance_px > 0.0);
     }
@@ -9508,16 +9317,16 @@ mod classic_text_tests {
             "\u{1F600}",
         ] {
             assert!(
-                g.glyph(&req(not, &f, 12.0), false, false).is_none(),
+                g.glyph(&req(not, &f, 12.0), false).is_none(),
                 "{not:?}"
             );
         }
         // A bracket is mirrored by the shaper in a right-to-left line, only.
-        assert!(g.glyph(&req("(", &f, 12.0), false, false).is_some());
-        assert!(g.glyph(&req("(", &f, 12.0), true, false).is_none());
+        assert!(g.glyph(&req("(", &f, 12.0), false).is_some());
+        assert!(g.glyph(&req("(", &f, 12.0), true).is_none());
         // A family it isn't told about stays with egui.
         let other = FontFamily::Name("other".into());
-        assert!(g.glyph(&req("a", &other, 12.0), false, false).is_none());
+        assert!(g.glyph(&req("a", &other, 12.0), false).is_none());
     }
 }
 

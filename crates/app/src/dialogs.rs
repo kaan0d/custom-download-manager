@@ -21,21 +21,6 @@ pub enum Outcome<T> {
 const MAIN_RECT: &str = "mdm-main-rect";
 const MAIN_RECT_PX: &str = "mdm-main-rect-px";
 
-/// The main window publishes its outer rect each frame so dialogs can centre on it, with the
-/// zoom it is measured at (not in the frame the interface size changes: its rect is still
-/// measured at the old one then, scale::settled); and in screen pixels, which mean the same on
-/// every screen whatever its scale (#1311).
-pub fn publish_main_rect(ctx: &egui::Context) {
-    if let Some(rc) = ctx.input(|i| i.viewport().outer_rect) {
-        let zoom = ctx.zoom_factor();
-        let px = rc * ctx.pixels_per_point();
-        ctx.data_mut(|d| {
-            d.insert_temp(egui::Id::unique(MAIN_RECT), (rc, zoom));
-            d.insert_temp(egui::Id::unique(MAIN_RECT_PX), px);
-        });
-    }
-}
-
 /// The main window's outer rect as last published, in screen pixels.
 fn main_rect_px(ctx: &egui::Context) -> Option<egui::Rect> {
     ctx.data(|d| d.get_temp::<egui::Rect>(egui::Id::unique(MAIN_RECT_PX)))
@@ -251,7 +236,6 @@ pub fn scroll<R>(
     size: [f32; 2],
     body: impl FnOnce(&mut Ui, Pos2) -> R,
 ) -> R {
-    crate::scale::keys(ui.ctx());
     crate::scale::pane(ui, id, vec2(size[0], size[1]), body)
 }
 

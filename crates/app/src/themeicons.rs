@@ -17,7 +17,6 @@
 
 use std::borrow::Cow;
 use std::collections::HashMap;
-use std::path::Path;
 use std::sync::{Arc, LazyLock, Mutex};
 
 use egui::{Color32, ImageSource};
@@ -575,43 +574,6 @@ static SETS: LazyLock<Mutex<HashMap<String, Arc<Set>>>> = LazyLock::new(|| {
     Mutex::new(sets)
 });
 
-/// Reads the set in `dir` (`16/<need>.svg`, `.png`, `-symbolic.svg` or `-symbolic.png`, the
-/// same in `24`, and in `32` and `48` for pictures) under `name`, for a theme file's own folder.
-/// Only the known needs are read; other files are left alone. False when the folder holds none.
-pub fn load_folder(name: &str, dir: &Path, mono: bool) -> bool {
-    let mut files = Vec::new();
-    for px in SIZES {
-        for (need, _) in NEEDS {
-            for f in [
-                format!("{need}-symbolic.svg"),
-                format!("{need}-symbolic.png"),
-                format!("{need}.svg"),
-                format!("{need}.png"),
-            ] {
-                let path = dir.join(px.to_string()).join(&f);
-                // An icon file is small: anything over 256 KB isn't one.
-                if let Ok(meta) = std::fs::metadata(&path)
-                    && meta.len() <= 256 * 1024
-                    && let Ok(bytes) = std::fs::read(&path)
-                {
-                    files.push((px, f, Arc::<[u8]>::from(bytes)));
-                }
-            }
-        }
-    }
-    if files.is_empty() {
-        return false;
-    }
-    let set = Set::from_files(
-        files.iter().map(|(px, f, b)| (*px, f.as_str(), b.clone())),
-        mono,
-    );
-    if let Ok(mut sets) = SETS.lock() {
-        sets.insert(name.to_owned(), Arc::new(set));
-    }
-    true
-}
-
 fn set(name: &str) -> Option<Arc<Set>> {
     SETS.lock().ok()?.get(name).cloned()
 }
@@ -1036,34 +998,6 @@ mod tests {
         // A drawing that names its own default keeps one attribute.
         let out = inked(br##"<svg fill="#000"><path/></svg>"##, "#ffffff");
         assert_eq!(&out[..], br##"<svg fill="#ffffff"><path/></svg>"##);
-    }
-
-    #[test]
-    fn a_folder_set_reads_only_known_needs() {
-        let dir = std::env::temp_dir().join(format!("mdm-iconset-{}", std::process::id()));
-        std::fs::create_dir_all(dir.join("16")).unwrap();
-        std::fs::write(dir.join("16").join("tb-resume.svg"), "<svg/>").unwrap();
-        std::fs::write(dir.join("16").join("not-a-need.svg"), "<svg/>").unwrap();
-        std::fs::write(
-            dir.join("16").join("tb-stop-symbolic.svg"),
-            r##"<svg><path fill="#2e3436"/></svg>"##,
-        )
-        .unwrap();
-        std::fs::write(dir.join("16").join("cat-music.png"), b"\x89PNG").unwrap();
-        assert!(load_folder("test-folder-set", &dir, false));
-        let s = set("test-folder-set").unwrap();
-        assert!(s.has("tb-resume") && !s.has("not-a-need") && !s.has("tb-delete"));
-        assert_eq!(s.file("tb-resume", 32.0).unwrap().0, 16);
-        // By its name: a symbolic icon is one colour, a picture and a plain drawing keep theirs.
-        assert!(s.file("tb-stop", 16.0).unwrap().1.mono);
-        assert!(!s.file("tb-resume", 16.0).unwrap().1.mono);
-        assert!(s.file("cat-music", 16.0).unwrap().1.png);
-        let _ = std::fs::remove_dir_all(&dir);
-        assert!(!load_folder(
-            "empty",
-            &std::env::temp_dir().join("mdm-no-such-set"),
-            false
-        ));
     }
 
     #[test]

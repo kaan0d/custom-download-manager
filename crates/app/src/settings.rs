@@ -3,16 +3,6 @@
 
 use serde::{Deserialize, Serialize};
 
-/// View → Window system's choice (Linux, #624), as saved in the settings.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum WindowSystemPick {
-    /// X11's windows: XWayland's in a Wayland session.
-    X11,
-    /// Wayland's own windows.
-    Wayland,
-}
-
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -55,14 +45,10 @@ pub struct Settings {
     /// The last confirmed ordinary Delete of only unfinished desktop downloads (#2045).
     /// The old `delete_files_too` key applied to finished files too and is never read (#1563).
     pub delete_unfinished_files: bool,
-    /// Categories pane frame width (IDM: 143, frame x 6..149); dragged with the splitter.
-    pub categories_width: u32,
     /// The main window as last left: position and size (x, y, width, height, in points at 100 %
     /// interface size: the system's own logical pixels), and maximized.
     pub window: Option<[i32; 4]>,
     pub window_maximized: bool,
-    /// The Categories pane shown, and the node last shown.
-    pub show_categories: bool,
     /// A view this version doesn't know (a category's, from before) reads as none.
     #[serde(deserialize_with = "known_view")]
     pub view: Option<crate::app::View>,
@@ -71,35 +57,9 @@ pub struct Settings {
     /// View → Always dark (#60): dark whatever the system says (a desktop that reports no
     /// preference, or a dark MDM on a light desktop).
     pub always_dark: bool,
-    /// The look (#45): a built-in theme's id ("classic", the default) or a theme file's name in
-    /// the data folder's `themes` folder (crate::themefile).
-    pub theme: String,
     /// View → Draw with (#89): OpenGL or Direct3D (Windows only), used from the next start.
     /// None: MDM's default (`renderer::DEFAULT`), which may change.
     pub renderer: Option<crate::renderer::Api>,
-    /// View → Window system (Linux, in a Wayland session that also runs XWayland, #624): X11
-    /// (XWayland) or Wayland, used from the next start, however MDM is started (its menu entry,
-    /// the browser's helper, the session's autostart). None: MDM decides at each start
-    /// (`unix::window_system`). `MDM_WAYLAND=1` or `0` overrides it for one start.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub window_system: Option<WindowSystemPick>,
-    /// View → Interface size (#262), percent: one of `crate::scale::STEPS` (100 to 200). Every
-    /// window drawn that much larger than the display's own scale makes it.
-    pub interface_size: u16,
-    /// View → Font (#1489): the font file the interface's text is drawn in (a path to a
-    /// TrueType or OpenType file), or none for the computer's own font (Segoe UI on Windows).
-    /// It changes the letters only: View → Interface size still sizes every window.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub interface_font: Option<std::path::PathBuf>,
-    /// View → Font (#1489), percent: one of `crate::theme::TEXT_SIZES`. The interface's
-    /// text drawn that much larger or smaller than the theme's sizes; the layout keeps its own
-    /// (View → Interface size zooms all of it).
-    pub interface_text_size: u16,
-    /// View → Text (Windows): smooth text as Windows' modern apps draw it, or the classic
-    /// controls' hinted, whole-pixel look, the default (`crate::theme::set_smooth_text`): text
-    /// doesn't change look on an update; a dense screen can choose Smooth.
-    pub smooth_text: bool,
-
     // ---- Options (notes/ui-spec/options-dialog.md; IDM 6.42 defaults unless noted) ----
     /// General: start with Windows. IDM's default is on; ours is off until the user asks
     /// (a download manager shouldn't register itself silently).
@@ -181,8 +141,6 @@ pub struct Settings {
     pub capture_opened: bool,
     /// File types: files smaller than this (KB) stay with the browser; 0 takes any size.
     pub capture_min_kb: u64,
-    /// Options → Regional: how dates and times are written.
-    pub regional: crate::regional::Regional,
     /// Save to: the one folder every new download goes to (as shown; None: Downloads).
     pub download_dir: Option<String>,
     pub change_folder_on_last: bool,
@@ -360,20 +318,12 @@ impl Default for Settings {
             notify_system: false,
             confirm_delete: true,
             delete_unfinished_files: false,
-            categories_width: 143,
             window: None,
             window_maximized: false,
-            show_categories: true,
             view: None,
             dark_mode_support: true,
             always_dark: false,
-            theme: "classic".into(),
             renderer: None,
-            window_system: None,
-            interface_size: 100,
-            interface_font: None,
-            interface_text_size: 100,
-            smooth_text: false,
             launch_on_startup: false,
             language: None,
             language_asked: false,
@@ -400,7 +350,6 @@ impl Default for Settings {
             video_panel_scale: 100,
             capture_opened: true,
             capture_min_kb: 0,
-            regional: crate::regional::Regional::default(),
             download_dir: None,
             change_folder_on_last: true,
             folder_history: Vec::new(),
@@ -819,40 +768,6 @@ mod tests {
         assert_eq!(own.own_user_agent(), Some("MyAgent/1.0"));
         let again: Settings = serde_json::from_value(serde_json::to_value(&own).unwrap()).unwrap();
         assert_eq!(again.own_user_agent(), Some("MyAgent/1.0"));
-    }
-
-    /// #1489: a settings file written before View → Font existed reads as the computer's own
-    /// font at the theme's sizes, and nothing chosen is saved as nothing.
-    #[test]
-    fn view_font_keeps_its_defaults_in_older_settings() {
-        use super::Settings;
-        let saved = serde_json::json!({ "interface_size": 125 });
-        let s: Settings = serde_json::from_value(saved).unwrap();
-        assert_eq!(s.interface_font, None);
-        assert_eq!(s.interface_text_size, 100);
-        let again = serde_json::to_value(&s).unwrap();
-        assert!(again.get("interface_font").is_none(), "nothing chosen");
-        assert_eq!(again["interface_text_size"], 100);
-    }
-
-    /// #1489: the chosen font is saved as its path, not as the text `display()` makes of it,
-    /// which names another file when the path isn't Unicode on Windows (`serde` refuses such a
-    /// path rather than save that name, so the choice stays as made in memory); the test's path
-    /// is the one a person can have, with a space.
-    #[test]
-    fn the_chosen_font_is_saved_as_its_path() {
-        use super::Settings;
-        let s = Settings {
-            interface_font: Some(std::path::PathBuf::from(r"C:\Fonts\my font.ttf")),
-            ..Default::default()
-        };
-        let saved = serde_json::to_value(&s).unwrap();
-        assert_eq!(
-            saved["interface_font"],
-            serde_json::json!(r"C:\Fonts\my font.ttf")
-        );
-        let again: Settings = serde_json::from_value(saved).unwrap();
-        assert_eq!(again.interface_font, s.interface_font);
     }
 
     /// #475: a folder saved into is the one every download takes next time; the default stays

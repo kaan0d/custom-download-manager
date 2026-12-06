@@ -168,9 +168,6 @@
 #. checkbox in the Add torrent window
 #. Torrent settings: other peers may connect to this computer
 	Accept incoming connections	Accept incoming connections
-#. message or event log entry in the main window
-#. title of the message when View → Theme → Add a theme file fails
-	Add a theme file	Add a theme file
 #. window title in extension.rs
 #. title of the window that offers the browser extension
 	Add Custom Download Manager to your browser	Add Custom Download Manager to your browser
@@ -489,9 +486,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	China	China
-#. message or event log entry in the main window
-#. title of the message when the font picked in View → Font can't be used
-	Choose a font file	Choose a font file
 #. text in helpers.rs
 #. file picker title: choose a JavaScript runtime's program (node.exe, deno.exe, qjs.exe, bun.exe)
 	Choose a JavaScript runtime (Node.js, Deno, QuickJS or Bun)	Choose a JavaScript runtime (Node.js, Deno, QuickJS or Bun)
@@ -2461,13 +2455,6 @@
 #. text in extension.rs
 #. a check of Test browser integration: MDM was started from inside a zip (or from the temporary folder), which is deleted after it quits, so it can't be connected to the browsers
 	This copy runs from a temporary folder that will be deleted	This copy runs from a temporary folder that will be deleted
-#. message or event log entry in the main window
-#. the message when a file picked in View → Font isn't a TrueType or OpenType font MDM can read
-	This file can't be used as a font.	This file can't be used as a font.
-#. message or event log entry in the main window
-#. {error} is why, in English (a file that isn't a theme or a colour scheme, a colour missing)
-#. {error} = an error message (keep the braces as they are)
-	This file can't be used as a theme: {error}	This file can't be used as a theme: {error}
 #. text in a dialog box
 	This folder does not exist:	This folder does not exist:
 #. message or event log entry in the main window

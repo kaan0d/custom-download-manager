@@ -8713,7 +8713,7 @@ example.org"; // values typed in, not texts to translate
     #[test]
     fn a_pressed_button_looks_pressed_in_both_themes() {
         // Issue #7: pressed was #f5f5f5 against hot #f6f6f6, the same to the eye.
-        for theme in crate::palette::builtins() {
+        for theme in [&crate::palette::CLASSIC] {
             for c in [&theme.light, &theme.dark] {
                 button_states_differ(c, theme.controls.button);
             }

@@ -62,196 +62,6 @@ pub fn dark_surface() -> bool {
     colors().dark
 }
 
-/// Makes `theme` the active one.
-pub fn set(theme: Theme) {
-    let theme: &'static Theme = match crate::palette::builtins()
-        .into_iter()
-        .find(|b| **b == theme)
-    {
-        Some(builtin) => builtin,
-        None => Box::leak(Box::new(theme)),
-    };
-    *ACTIVE.write().unwrap_or_else(|e| e.into_inner()) = theme;
-    GENERATION.fetch_add(1, Ordering::AcqRel);
-}
-
-/// Makes the theme with this id the active one: a built-in, or a file in the themes folder
-/// (`themefile`), or a theme file's path; Native is made from what the system says. A theme
-/// that can't be read leaves the classic look, logged. Returns what was skipped or went wrong.
-pub fn select(id: &str, ctx: &egui::Context) -> Vec<String> {
-    let id = id.to_owned();
-    *PICKING.lock().unwrap_or_else(|e| e.into_inner()) = None;
-    // pywal's file is followed again only if this theme is made from it (`themefile::load_in`).
-    crate::themefile::forget_pywal();
-    *SELECTED.lock().unwrap_or_else(|e| e.into_inner()) = id.clone();
-    if id.is_empty() || id == CLASSIC.id {
-        set(CLASSIC.clone());
-        return Vec::new();
-    }
-    if id == "native" {
-        let system = crate::native::system(ctx);
-        *NATIVE_SEEN.lock().unwrap_or_else(|e| e.into_inner()) = Some(system);
-        set(crate::native::theme(&system));
-        return Vec::new();
-    }
-    let (loaded, followed) = crate::themefile::read(&id);
-    take(&id, loaded, followed)
-}
-
-/// A theme file's theme, read (`themefile::read`), made the active one; pywal's file followed
-/// from now on when the theme is made from it. One that can't be read leaves the classic look.
-fn take(
-    id: &str,
-    loaded: Result<crate::themefile::Loaded, String>,
-    followed: Option<crate::themefile::Followed>,
-) -> Vec<String> {
-    match loaded {
-        Ok(loaded) => {
-            crate::themefile::follow_pywal(followed);
-            for w in &loaded.warnings {
-                tracing::warn!("theme {id}: {w}");
-            }
-            set(loaded.theme);
-            loaded.warnings
-        }
-        Err(e) => {
-            tracing::warn!("theme {id}: {e}; the classic look instead");
-            set(CLASSIC.clone());
-            vec![e]
-        }
-    }
-}
-
-/// Whether [`select`] reads nothing from the disk for `id`: the classic look, Native, a
-/// built-in.
-fn built_in(id: &str) -> bool {
-    id.is_empty()
-        || id == CLASSIC.id
-        || id == "native"
-        || crate::palette::builtins().iter().any(|t| t.id == id)
-}
-
-/// A theme picked in View → Theme, read beside the window's thread (#1292): a theme file and its
-/// icons (up to some hundred small files) are read on a thread of their own, and the theme in
-/// use stays until [`poll_pick`] makes the new one active. A built-in is selected at once. True
-/// when it was ([`select`]).
-pub fn pick(id: &str, ctx: &egui::Context) -> bool {
-    if built_in(id) {
-        select(id, ctx);
-        return true;
-    }
-    let id = id.to_owned();
-    *PICKING.lock().unwrap_or_else(|e| e.into_inner()) = Some(id.clone());
-    let ctx = ctx.clone();
-    crate::launch::spawn("theme", move || {
-        let (loaded, followed) = crate::themefile::read(&id);
-        // Kept only while it is still the pick: a later pick's read isn't replaced by it.
-        let picking = PICKING.lock().unwrap_or_else(|e| e.into_inner());
-        if picking.as_deref() == Some(id.as_str()) {
-            *PICKED.lock().unwrap_or_else(|e| e.into_inner()) = Some((id, loaded, followed));
-        }
-        drop(picking);
-        ctx.request_repaint();
-    });
-    false
-}
-
-/// A theme file read for [`pick`]: its id, what was read, pywal's file to follow.
-type Picked = (
-    String,
-    Result<crate::themefile::Loaded, String>,
-    Option<crate::themefile::Followed>,
-);
-
-/// The theme [`pick`] reads now (the newest asked).
-static PICKING: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
-static PICKED: std::sync::Mutex<Option<Picked>> = std::sync::Mutex::new(None);
-
-/// The theme [`pick`] read, made the active one, if it is still the one picked last (a later
-/// pick wins): true when it was (the caller applies it: `apply_theme`, `apply_mode`).
-pub fn poll_pick() -> bool {
-    let Some((id, loaded, followed)) = PICKED.lock().unwrap_or_else(|e| e.into_inner()).take()
-    else {
-        return false;
-    };
-    let mut picking = PICKING.lock().unwrap_or_else(|e| e.into_inner());
-    if picking.as_deref() != Some(id.as_str()) {
-        return false;
-    }
-    *picking = None;
-    drop(picking);
-    crate::themefile::forget_pywal();
-    *SELECTED.lock().unwrap_or_else(|e| e.into_inner()) = id.clone();
-    take(&id, loaded, followed);
-    true
-}
-
-/// The id (or path) [`select`] was last given.
-static SELECTED: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
-
-/// The id (or path) of the theme chosen last.
-pub fn selected() -> String {
-    SELECTED.lock().unwrap_or_else(|e| e.into_inner()).clone()
-}
-
-/// While the theme is made from pywal's colours (#45): read again when `wal` wrote them anew,
-/// as it does for each new wallpaper; `lookwatch`'s thread reads it (#719), this takes what it
-/// read while the theme and the file it follows are still those it was read for. A file that
-/// doesn't read (half written as it was read) keeps the theme as it is, and is read again when
-/// it is next written. True when the theme changed (the caller applies it: `apply_theme`,
-/// `apply_mode`).
-pub fn follow_pywal(files: Option<&crate::lookwatch::ThemeFiles>) -> bool {
-    let Some(r) = files.and_then(|f| f.pywal.as_ref()) else {
-        return false;
-    };
-    if selected() != r.id || crate::themefile::following_pywal().as_ref() != Some(&r.followed) {
-        return false;
-    }
-    let id = &r.id;
-    match &r.read {
-        Ok((theme, _)) => {
-            tracing::info!("theme {id}: pywal's colours changed, read again");
-            set(theme.clone());
-            crate::themefile::follow_pywal(r.follow.clone());
-            true
-        }
-        Err(e) => {
-            tracing::warn!("theme {id}: {e}; the theme kept until pywal's file is written again");
-            crate::themefile::pywal_seen_as(r.written);
-            false
-        }
-    }
-}
-
-/// The theme to start with: `MDM_THEME` (tests and screenshots: an id or a theme file's path),
-/// else the setting.
-pub fn startup_id(setting: &str) -> String {
-    std::env::var("MDM_THEME")
-        .ok()
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| setting.to_owned())
-}
-
-/// What the system said when Native was last made.
-static NATIVE_SEEN: std::sync::Mutex<Option<crate::native::System>> = std::sync::Mutex::new(None);
-
-/// While Native is the theme: made again when the system's accent or contrast changed. True
-/// when it was (the caller applies it: `apply_theme`, `apply_mode`).
-pub fn follow_system(ctx: &egui::Context) -> bool {
-    if current().id != "native" {
-        return false;
-    }
-    let system = crate::native::system(ctx);
-    let mut seen = NATIVE_SEEN.lock().unwrap_or_else(|e| e.into_inner());
-    if *seen == Some(system) {
-        return false;
-    }
-    *seen = Some(system);
-    drop(seen);
-    set(crate::native::theme(&system));
-    true
-}
-
 /// Match egui's glyph rendering to the surface: a dark one thickens light-on-dark text
 /// (`TwoCoverageMinusCoverageSq`), which makes black-on-white text look heavy, so a light one
 /// uses plain coverage. The glyph atlas is shared, so this follows the main window's.
@@ -456,119 +266,6 @@ fn loadable_font(bytes: &[u8], index: u32) -> bool {
         && font.cmap().is_ok()
 }
 
-/// Whether the file View → Font chose can be drawn with: [`loadable_font`]'s checks, then the
-/// cmap's glyph ids against `num_glyphs` and a sample of the glyphs' outlines (#1489). A damaged
-/// file can pass the first look and still draw nothing (or stop) in every window, so the chosen
-/// file alone is checked further, once, beside the window's thread ([`read_chosen_font`]).
-/// System fonts keep [`loadable_font`]: they are known to draw, and a bitmap or colour font must
-/// not be refused for having no outlines.
-fn chosen_font_ok(bytes: &[u8], index: u32) -> bool {
-    use skrifa::MetadataProvider as _;
-    use skrifa::raw::TableProvider as _;
-    if !loadable_font(bytes, index) {
-        return false;
-    }
-    let Ok(font) = skrifa::FontRef::from_index(bytes, index) else {
-        return false;
-    };
-    let (Ok(head), Ok(maxp)) = (font.head(), font.maxp()) else {
-        return false;
-    };
-    let glyphs = u32::from(maxp.num_glyphs());
-    let upem = f32::from(head.units_per_em());
-    if glyphs == 0 || !upem.is_finite() || upem <= 0.0 {
-        return false;
-    }
-    // A damaged cmap can name glyphs the font doesn't have. egui then asks for an outline that
-    // isn't there and draws nothing (or stops), and the whole interface becomes unreadable.
-    let mut mapped = 0usize;
-    for (_, glyph) in font.charmap().mappings() {
-        if glyph.to_u32() >= glyphs {
-            return false;
-        }
-        mapped += 1;
-    }
-    if mapped == 0 {
-        return false;
-    }
-    // The tables can be whole and the cmap right while the glyphs themselves are damaged: a
-    // copy that stopped inside `glyf`/`CFF`, coordinates that are not numbers or that lie far
-    // outside the em square. A sample across the font is enough to tell, and at least one of
-    // those glyphs must actually draw something (an empty font is no font).
-    outlines_loadable(&font, mapped, upem)
-}
-
-/// Whether the outlines of a sample of `font`'s mapped glyphs are whole: every coordinate a
-/// number, inside four em squares, and at least one glyph drawn ([`chosen_font_ok`]).
-fn outlines_loadable(font: &skrifa::FontRef<'_>, mapped: usize, upem: f32) -> bool {
-    use skrifa::MetadataProvider as _;
-    use skrifa::instance::{LocationRef, Size};
-    use skrifa::outline::{DrawSettings, OutlinePen};
-
-    /// Collects a glyph's bounds, refusing a coordinate that isn't a number or that lies far
-    /// outside the em square, and says whether the glyph draws anything at all.
-    struct Bounds {
-        limit: f32,
-        ok: bool,
-        drawn: bool,
-    }
-    impl Bounds {
-        fn point(&mut self, x: f32, y: f32) {
-            if !x.is_finite() || !y.is_finite() || x.abs() > self.limit || y.abs() > self.limit {
-                self.ok = false;
-                return;
-            }
-            self.drawn = true;
-        }
-    }
-    impl OutlinePen for Bounds {
-        fn move_to(&mut self, x: f32, y: f32) {
-            self.point(x, y);
-        }
-        fn line_to(&mut self, x: f32, y: f32) {
-            self.point(x, y);
-        }
-        fn quad_to(&mut self, cx: f32, cy: f32, x: f32, y: f32) {
-            self.point(cx, cy);
-            self.point(x, y);
-        }
-        fn curve_to(&mut self, cx0: f32, cy0: f32, cx1: f32, cy1: f32, x: f32, y: f32) {
-            self.point(cx0, cy0);
-            self.point(cx1, cy1);
-            self.point(x, y);
-        }
-        fn close(&mut self) {}
-    }
-
-    // At most 64 glyphs, spread over the cmap, always with the first and the last: damage at
-    // either end of a cut-short font is the likeliest, and a sample in the middle catches a
-    // table that is wrong throughout.
-    const SAMPLE: usize = 64;
-    let step = mapped.div_ceil(SAMPLE).max(1);
-    let outlines = font.outline_glyphs();
-    let limit = upem * 4.0;
-    let mut drawn = false;
-    for (i, (_, glyph)) in font.charmap().mappings().enumerate() {
-        if i % step != 0 && i + 1 != mapped {
-            continue;
-        }
-        let Some(outline) = outlines.get(glyph) else {
-            continue;
-        };
-        let settings = DrawSettings::unhinted(Size::unscaled(), LocationRef::default());
-        let mut bounds = Bounds {
-            limit,
-            ok: true,
-            drawn: false,
-        };
-        if outline.draw(settings, &mut bounds).is_err() || !bounds.ok {
-            return false;
-        }
-        drawn |= bounds.drawn;
-    }
-    drawn
-}
-
 /// The face of `bytes` the interface draws with (#1483). A single font has one, face 0. A
 /// collection (.ttc) holds a family's faces in the order its maker chose, and its first can be a
 /// display weight: macOS's Songti.ttc starts with Songti SC Black, which made Chinese text heavy
@@ -649,13 +346,6 @@ pub(crate) fn font_data(bytes: Vec<u8>) -> egui::FontData {
     data
 }
 
-/// [`font_data`] for bytes already shared: View → Font's file can be a large collection, and the
-/// font definitions keep the one copy egui was given (#1489).
-fn font_data_shared(bytes: std::sync::Arc<Vec<u8>>) -> egui::FontData {
-    let index = text_face(&bytes);
-    egui::FontData::from_blob(bytes, index)
-}
-
 /// The faces [`read_font`] chose, by file: Windows' DirectWrite draws CJK text with the same
 /// face egui has ([`font_face_index`]).
 static FACES: std::sync::Mutex<Option<std::collections::HashMap<std::path::PathBuf, u32>>> =
@@ -701,75 +391,6 @@ pub(crate) fn read_font(path: &std::path::Path) -> Option<Vec<u8>> {
             path.display()
         );
     }
-    None
-}
-
-/// The largest file View → Font reads, in bytes. A font of every script is some 20–40 MB; a
-/// collection of CJK faces can be larger (macOS's PingFang.ttc, Songti.ttc). Past this, the file
-/// isn't a font the interface should wait for (a video or an archive picked by mistake): it is
-/// passed over, not read into memory.
-const MAX_CHOSEN_FONT_BYTES: u64 = 128 * 1024 * 1024;
-
-/// View → Font's chosen file's bytes, when egui can draw with them ([`chosen_font_ok`], at the
-/// face [`text_face`] chooses). Read beside the window's thread ([`set_ui_font`]).
-///
-/// Only a regular file is read: a device or a pipe (`/dev/zero`, a FIFO) can say it is empty and
-/// then read forever. The read stops at one byte past the cap, so a file that grows meanwhile is
-/// refused rather than read to the end.
-pub(crate) fn read_chosen_font(path: &std::path::Path) -> Option<Vec<u8>> {
-    use std::io::Read as _;
-
-    let meta = match std::fs::metadata(path) {
-        Ok(meta) if meta.is_file() => meta,
-        Ok(_) => {
-            tracing::warn!(
-                "fonts: {} is not a regular file, passed over",
-                path.display()
-            );
-            return None;
-        }
-        Err(e) => {
-            tracing::warn!("fonts: {} can't be read ({e}), passed over", path.display());
-            return None;
-        }
-    };
-    if meta.len() > MAX_CHOSEN_FONT_BYTES {
-        tracing::warn!(
-            "fonts: {} is larger than {} MB, passed over",
-            path.display(),
-            MAX_CHOSEN_FONT_BYTES / (1024 * 1024)
-        );
-        return None;
-    }
-    let mut bytes = Vec::new();
-    let read = std::fs::File::open(path)
-        .and_then(|file| file.take(MAX_CHOSEN_FONT_BYTES + 1).read_to_end(&mut bytes));
-    if let Err(e) = read {
-        tracing::warn!("fonts: {} can't be read ({e}), passed over", path.display());
-        return None;
-    }
-    if bytes.len() as u64 > MAX_CHOSEN_FONT_BYTES {
-        tracing::warn!(
-            "fonts: {} grew past {} MB while it was read, passed over",
-            path.display(),
-            MAX_CHOSEN_FONT_BYTES / (1024 * 1024)
-        );
-        return None;
-    }
-    // Given to egui by `font_data`, at the same face.
-    let face = text_face(&bytes);
-    if chosen_font_ok(&bytes, face) {
-        FACES
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .get_or_insert_with(Default::default)
-            .insert(path.to_owned(), face);
-        return Some(bytes);
-    }
-    tracing::warn!(
-        "fonts: {} is not a font egui can draw with, passed over",
-        path.display()
-    );
     None
 }
 
@@ -1453,172 +1074,6 @@ pub(crate) mod beside {
     }
 }
 
-/// View → Font (#1489): the sizes the menu offers, in percent of the theme's own sizes. The list
-/// stops at 150 %: above it the letters outgrow the fixed-height rows (the menu bar's titles and
-/// the tree's lines), which the issue accepts as tight but not as cut.
-pub const TEXT_SIZES: &[u16] = &[75, 80, 90, 100, 110, 120, 125, 150];
-
-/// View → Font (#1489), percent: the interface's text drawn that much larger or smaller
-/// than the theme's sizes. Unlike View → Interface size (which zooms every window), the layout
-/// keeps its measurements: only the letters change.
-static TEXT_SIZE: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(100);
-
-/// View → Font (#1489): the font file the interface's text is drawn in, or none for the
-/// computer's own font. It is read beside the window's thread ([`set_ui_font`]); [`UI_FONT_READY`]
-/// holds what was read.
-static UI_FONT: std::sync::Mutex<Option<std::path::PathBuf>> = std::sync::Mutex::new(None);
-
-/// The chosen file's bytes, once read: the path and the bytes egui draws with, shared with the
-/// font definitions (an `Arc`, so a large collection is held once). A font that is loading (or
-/// that failed) leaves the previous one in place.
-static UI_FONT_READY: std::sync::Mutex<Option<(std::path::PathBuf, std::sync::Arc<Vec<u8>>)>> =
-    std::sync::Mutex::new(None);
-
-/// What the thread reading the chosen font read: its path, whether a failure should be shown (a
-/// pick; a start is quiet), and its bytes, or `None` when egui can't draw with it.
-type UiFontRead = (std::path::PathBuf, bool, Option<Vec<u8>>);
-
-/// The last [`UiFontRead`], taken by [`poll_ui_font`].
-static UI_FONT_RESULT: std::sync::Mutex<Option<UiFontRead>> = std::sync::Mutex::new(None);
-
-/// View → Font (#1489): moved with each change of the interface's font, so the text is
-/// rasterized again ([`classic_text`]).
-static FONT_GENERATION: AtomicU64 = AtomicU64::new(0);
-
-/// What [`poll_ui_font`] found: the chosen font is in use, or it can't be.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum UiFontLoad {
-    /// The chosen file is read and egui can draw with it: load the fonts again.
-    Loaded,
-    /// The chosen file can't be used; the font in use stays.
-    Failed,
-}
-
-/// View → Font (#1489): draw the interface's text in `path` (`None`: the computer's own font)
-/// from now on. A file is read beside the window's thread; [`poll_ui_font`] says when it is in
-/// use, and [`reload_fonts`] loads the fonts again then. `announce` says whether a file that
-/// can't be used is shown to the person: it is when they picked it, and not at start, where a
-/// saved file that has since gone missing is logged and the system font is used quietly.
-/// `again` says whether a file is read again when it is the one already drawn with: a pick and
-/// the checked line in View → Font ask for it, so one that has since changed or gone says so; a
-/// start reads the saved file once anyway.
-pub fn set_ui_font(path: Option<std::path::PathBuf>, announce: bool, again: bool) {
-    let previous = {
-        let mut current = UI_FONT.lock().unwrap_or_else(|e| e.into_inner());
-        std::mem::replace(&mut *current, path.clone())
-    };
-    if previous == path && path.is_none() {
-        return;
-    }
-    *UI_FONT_RESULT.lock().unwrap_or_else(|e| e.into_inner()) = None;
-    match path {
-        None => {
-            *UI_FONT_READY.lock().unwrap_or_else(|e| e.into_inner()) = None;
-            FONT_GENERATION.fetch_add(1, Ordering::Relaxed);
-        }
-        Some(path) => {
-            if !again
-                && UI_FONT_READY
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .as_ref()
-                    .is_some_and(|(ready, _)| *ready == path)
-            {
-                return;
-            }
-            let _ = std::thread::Builder::new()
-                .name("ui-font".into())
-                .spawn(move || {
-                    let bytes = read_chosen_font(&path);
-                    // Chosen again while this read ran: the newer choice's own thread answers
-                    // for it; this one must not overwrite what that thread leaves.
-                    if UI_FONT.lock().unwrap_or_else(|e| e.into_inner()).as_deref()
-                        == Some(path.as_path())
-                    {
-                        *UI_FONT_RESULT.lock().unwrap_or_else(|e| e.into_inner()) =
-                            Some((path, announce, bytes));
-                    }
-                });
-        }
-    }
-}
-
-/// Take what the thread reading the chosen font read, if anything: the font is in use now
-/// (`Loaded`: load the fonts again), or it can't be (`Failed`: keep the one in use and say so).
-/// A failure at start is not `Failed`: it is logged, and the system font is used quietly.
-/// Called every frame, never waiting.
-pub fn poll_ui_font() -> Option<UiFontLoad> {
-    let chosen = UI_FONT.lock().unwrap_or_else(|e| e.into_inner()).clone()?;
-    let result = UI_FONT_RESULT
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .take();
-    let (path, announce, bytes) = result?;
-    // Chosen again while it was read: what came back is for an older choice.
-    if path != chosen {
-        return None;
-    }
-    match bytes {
-        Some(bytes) => {
-            *UI_FONT_READY.lock().unwrap_or_else(|e| e.into_inner()) =
-                Some((path, std::sync::Arc::new(bytes)));
-            FONT_GENERATION.fetch_add(1, Ordering::Relaxed);
-            Some(UiFontLoad::Loaded)
-        }
-        None if announce => Some(UiFontLoad::Failed),
-        None => None,
-    }
-}
-
-/// The font file View → Font chose and that is in use, if one is (Windows' DirectWrite draws
-/// with it too).
-pub(crate) fn chosen_ui_font() -> Option<std::path::PathBuf> {
-    UI_FONT_READY
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .as_ref()
-        .map(|(path, _)| path.clone())
-}
-
-/// The chosen font's bytes, when one is in use ([`chosen_ui_font`]), shared rather than copied.
-fn ui_font_bytes() -> Option<std::sync::Arc<Vec<u8>>> {
-    UI_FONT_READY
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .as_ref()
-        .map(|(_, bytes)| bytes.clone())
-}
-
-/// The setting's value, before the first frame (it is read at start). A saved size that isn't
-/// one the menu offers (an older value, a hand-edited file) snaps to the nearest one, so the
-/// menu always shows a checked size.
-pub fn init_text_size(percent: u16) {
-    TEXT_SIZE.store(snap_text_size(percent), Ordering::Relaxed);
-}
-
-/// The size of [`TEXT_SIZES`] closest to `percent` (the smaller of two equally close ones).
-fn snap_text_size(percent: u16) -> u16 {
-    TEXT_SIZES
-        .iter()
-        .copied()
-        .min_by_key(|p| p.abs_diff(percent))
-        .unwrap_or(100)
-}
-
-/// The interface's text size now, in percent of the theme's own ([`TEXT_SIZES`]).
-pub fn text_size() -> u16 {
-    TEXT_SIZE.load(Ordering::Relaxed)
-}
-
-/// Load the fonts again after the interface's font changed (View → Font): the same script fonts
-/// as before, on top of the new one.
-pub fn reload_fonts(ctx: &egui::Context) {
-    let all = LOADED.lock().unwrap().as_ref().is_some_and(|l| l.1);
-    *LOADED.lock().unwrap() = None;
-    load_fonts(ctx, all);
-    ctx.request_repaint();
-}
-
 /// The computer's own interface font, whatever View → Font chose: Segoe UI as IDM has it on
 /// Windows, the system's own elsewhere.
 fn system_ui_font() -> Option<egui::FontData> {
@@ -1743,16 +1198,8 @@ fn load_fonts(ctx: &egui::Context, all: bool) {
 /// (all with `all`).
 fn font_definitions(code: &str, all: bool) -> egui::FontDefinitions {
     let mut defs = egui::FontDefinitions::default();
-    // View → Font (#1489): the chosen file leads the regular families (a theme's own font,
-    // Tahoma's, stays behind it); the computer's own font follows as a fallback, then the
-    // scripts'. The bold families keep their own files: a chosen regular font has no bold face,
-    // and Windows draws its bold text with Tahoma Bold and Arial Bold.
-    let chosen = ui_font_bytes();
-    let custom = chosen.is_some();
     let system_data = system_ui_font().map(std::sync::Arc::new);
-    let chosen_data = chosen.map(|bytes| std::sync::Arc::new(font_data_shared(bytes)));
-    let ui = chosen_data.clone().or_else(|| system_data.clone());
-    if let Some(data) = &ui {
+    if let Some(data) = &system_data {
         defs.font_data.insert("segoe-ui".into(), data.clone());
         for fam in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
             defs.families
@@ -1761,8 +1208,7 @@ fn font_definitions(code: &str, all: bool) -> egui::FontDefinitions {
                 .insert(0, "segoe-ui".into());
         }
     }
-    // The computer's own font as a family of its own, whatever View → Font chose: the "System
-    // font" menu item is drawn in it, so it stays readable when a chosen file isn't (#1489).
+    // The computer's own font as a family of its own.
     if let Some(data) = &system_data {
         defs.font_data.insert("system-ui".into(), data.clone());
     }
@@ -1781,14 +1227,6 @@ fn font_definitions(code: &str, all: bool) -> egui::FontDefinitions {
     };
     defs.families
         .insert(egui::FontFamily::Name("system-ui".into()), system_ui);
-    if custom {
-        for (family, list) in defs.families.iter_mut() {
-            if replaced_by_chosen(family) {
-                list.retain(|f| f != "segoe-ui");
-                list.insert(0, "segoe-ui".into());
-            }
-        }
-    }
     crate::ink::install_fonts(&mut defs, &font_dir());
     // A fallback's glyphs sit on the baseline of the family's first font (Japanese next to
     // Latin digits, Georgian in a Tahoma line), not centred in its row.
@@ -1817,9 +1255,8 @@ fn font_definitions(code: &str, all: bool) -> egui::FontDefinitions {
     for list in defs.families.values_mut() {
         for f in &fallbacks {
             // The computer's font already leads the two built-in families when it is the
-            // interface's own (as itself, not a fallback); when a file was chosen, it follows it.
-            if !custom && f == "segoe-ui-fallback" && list.first().is_some_and(|l| l == "segoe-ui")
-            {
+            // interface's own (as itself, not a fallback).
+            if f == "segoe-ui-fallback" && list.first().is_some_and(|l| l == "segoe-ui") {
                 continue;
             }
             if !list.contains(f) {
@@ -1832,18 +1269,6 @@ fn font_definitions(code: &str, all: bool) -> egui::FontDefinitions {
     defs
 }
 
-/// Whether View → Font's chosen file takes `family`'s place ([`font_definitions`]): the regular families
-/// (the interface's, the theme's, Tahoma's), not the bold ones, which have faces of their own,
-/// or `system-ui`, which stays the computer's own font.
-fn replaced_by_chosen(family: &egui::FontFamily) -> bool {
-    match family {
-        egui::FontFamily::Proportional | egui::FontFamily::Monospace => true,
-        egui::FontFamily::Name(name) => {
-            !matches!(&**name, "tahoma-bold" | "arial-bold" | "system-ui")
-        }
-    }
-}
-
 /// Latin, Greek and Cyrillic text drawn the way Windows' classic controls draw it (#262, #323,
 /// #334), by DirectWrite ([`crate::win32::text_rasterizer`]): the fonts' shapes and, with them,
 /// whole-pixel widths, so a letter's width and the place it is drawn for finally agree. That
@@ -1853,7 +1278,6 @@ fn classic_text(ctx: &egui::Context) {
     use std::sync::atomic::{AtomicU64, Ordering};
     static DRAWN: AtomicU64 = AtomicU64::new(u64::MAX);
     let rtl = crate::i18n::rtl();
-    let smooth = SMOOTH_TEXT.load(Ordering::Relaxed);
     // A CJK face depends on the interface language (its glyph variants), and the glyph atlas
     // keeps what was rasterized: a change of CJK language installs the rasterizer again.
     let lang = match crate::i18n::code() {
@@ -1863,26 +1287,14 @@ fn classic_text(ctx: &egui::Context) {
         "ko" => 4,
         _ => 0,
     };
-    let now = (FONT_GENERATION.load(Ordering::Relaxed) << 8)
-        | u64::from(rtl)
-        | (u64::from(smooth) << 1)
-        | (lang << 2);
+    let now = u64::from(rtl) | (lang << 2);
     if DRAWN.swap(now, Ordering::Relaxed) != now {
         ctx.set_glyph_rasterizers(
-            crate::win32::text_rasterizer(font_dir(), rtl, smooth)
+            crate::win32::text_rasterizer(font_dir(), rtl)
                 .into_iter()
                 .collect(),
         );
     }
-}
-
-/// View → Text: smooth (DirectWrite's natural look) or classic (hinted whole-pixel text, as
-/// Windows' old controls, the default). Only Windows has the choice: elsewhere egui draws the text.
-static SMOOTH_TEXT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-/// The setting's value, before the first frame (it is read at start).
-pub fn init_smooth_text(on: bool) {
-    SMOOTH_TEXT.store(on, std::sync::atomic::Ordering::Relaxed);
 }
 
 /// The text [`classic_text`] leaves to egui (Arabic, Hebrew, Indic, Thai, CJK; marks clustered
@@ -1941,17 +1353,7 @@ fn text_styles(ctx: &egui::Context) {
 /// theme's `font.cjk` (their glyphs are denser than Latin's at the same size, #837). Other
 /// languages keep the scaled size exactly. The text changes; the layout's measurements don't.
 pub fn font_size(size: f32) -> f32 {
-    font_size_at(crate::i18n::code(), size, metrics().font_cjk, text_size())
-}
-
-/// [`font_size`] in full, apart so tests can check it whatever the settings say.
-fn font_size_at(code: &str, size: f32, cjk: f32, percent: u16) -> f32 {
-    font_size_for(code, scaled(size, percent), cjk)
-}
-
-/// [`font_size`]'s last step, apart so tests can check it whatever the settings say.
-fn scaled(size: f32, percent: u16) -> f32 {
-    size * f32::from(percent) / 100.0
+    font_size_for(crate::i18n::code(), size, metrics().font_cjk)
 }
 
 /// [`font_size`] for an interface language `code` and a theme's CJK floor (also the production
@@ -2038,34 +1440,9 @@ pub fn apply_theme(ctx: &egui::Context) {
 
 #[cfg(test)]
 mod mode_tests {
-    use super::{font_size_at, font_size_for, scaled, snap_text_size, wanted};
+    use super::{font_size_for, wanted};
 
     /// #60: Always dark wins whatever the system says; otherwise Dark Mode support follows it.
-    /// #1292: a theme file picked in View → Theme is read beside the window's thread, and the
-    /// last one picked is the one made active; one that can't be read leaves the classic look.
-    /// (Files that aren't there: the classic look stays, as the other tests expect it.)
-    #[test]
-    fn a_theme_file_picked_is_read_beside_the_window_thread() {
-        let ctx = egui::Context::default();
-        let dir = tempfile::tempdir().unwrap();
-        let first = dir.path().join("first.toml").display().to_string();
-        let last = dir.path().join("last.toml").display().to_string();
-        assert!(
-            !super::pick(&first, &ctx),
-            "a file is read beside the window's thread"
-        );
-        assert!(!super::pick(&last, &ctx));
-        let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
-        while !super::poll_pick() {
-            assert!(std::time::Instant::now() < until, "the pick never came in");
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
-        assert_eq!(super::selected(), last, "the last pick wins");
-        assert_eq!(super::current().id, super::CLASSIC.id);
-        assert!(!super::poll_pick(), "taken once");
-        assert!(super::built_in("metro") && super::built_in("") && !super::built_in(&first));
-    }
-
     #[test]
     fn always_dark_wins_else_the_system_decides() {
         for system in [false, true] {
@@ -2095,51 +1472,6 @@ mod mode_tests {
         assert_eq!(font_size_for("zh-hans", 16.0, 14.0), 16.0);
     }
 
-    /// #1489: View → Font draws the interface's text at that percent of the role's size;
-    /// 100 keeps the theme's sizes exactly.
-    #[test]
-    fn the_text_size_is_a_percent_of_the_themes_sizes() {
-        assert_eq!(scaled(12.0, 100), 12.0);
-        assert_eq!(scaled(12.0, 150), 18.0);
-        assert_eq!(scaled(10.0, 75), 7.5);
-    }
-
-    /// #837, #1489: a smaller text size doesn't take Chinese, Japanese or Korean text under the
-    /// theme's floor: the floor applies after the percentage, not before it.
-    #[test]
-    fn a_smaller_text_size_keeps_the_cjk_floor() {
-        assert_eq!(font_size_at("zh-hans", 12.0, 12.0, 75), 12.0);
-        assert_eq!(font_size_at("ja", 11.0, 12.0, 75), 12.0);
-        assert_eq!(font_size_at("en", 12.0, 12.0, 75), 9.0);
-        assert_eq!(font_size_at("zh-hans", 12.0, 12.0, 150), 18.0);
-    }
-
-    /// #1489: a saved size the menu doesn't offer snaps to the nearest one, so a size is always
-    /// checked (a hand-edited 130 % shows 125 %).
-    #[test]
-    fn a_saved_text_size_snaps_to_one_the_menu_offers() {
-        assert_eq!(snap_text_size(100), 100);
-        assert_eq!(snap_text_size(130), 125);
-        assert_eq!(snap_text_size(140), 150);
-        assert_eq!(snap_text_size(0), 75);
-        assert_eq!(snap_text_size(255), 150);
-        assert_eq!(snap_text_size(175), 150);
-        assert_eq!(snap_text_size(115), 110);
-    }
-
-    /// #1489: the chosen file replaces the regular families only; the bold ones keep their own
-    /// faces, and system-ui stays the computer's own font (the way back from a damaged file).
-    #[test]
-    fn the_chosen_font_replaces_the_regular_families_only() {
-        use super::replaced_by_chosen;
-        use egui::FontFamily;
-        assert!(replaced_by_chosen(&FontFamily::Proportional));
-        assert!(replaced_by_chosen(&FontFamily::Monospace));
-        assert!(replaced_by_chosen(&FontFamily::Name("tahoma".into())));
-        assert!(!replaced_by_chosen(&FontFamily::Name("tahoma-bold".into())));
-        assert!(!replaced_by_chosen(&FontFamily::Name("arial-bold".into())));
-        assert!(!replaced_by_chosen(&FontFamily::Name("system-ui".into())));
-    }
 }
 
 /// #931: a font the system names that egui can't read (fontconfig answered a gzipped PCF bitmap
@@ -2188,52 +1520,6 @@ mod font_file_tests {
         ] {
             assert!(!loadable_font(bytes, 0), "{what} was taken");
         }
-    }
-
-    /// #1489: a font whose tables are whole and whose cmap is right can still have damaged
-    /// glyphs (a copy that stopped inside them). Its outlines are checked too, and a font with
-    /// nothing that draws is refused.
-    #[test]
-    fn a_font_whose_glyphs_are_damaged_is_refused() {
-        let mut ttf = real_ttf("Hack");
-        let font = skrifa::FontRef::new(&ttf).unwrap();
-        let glyf = font
-            .table_directory
-            .table_records()
-            .iter()
-            .find(|table| table.tag() == skrifa::Tag::new(b"glyf"))
-            .expect("Hack has a glyf table");
-        let (offset, length) = (glyf.offset() as usize, glyf.length() as usize);
-        ttf[offset..offset + length].fill(0xff);
-        assert!(!super::chosen_font_ok(&ttf, 0), "damaged glyphs were taken");
-    }
-
-    /// #1489: a file larger than any font (a video picked by mistake) is refused from its
-    /// metadata alone, never read into memory.
-    #[test]
-    fn a_chosen_file_too_large_to_be_a_font_is_refused_unread() {
-        let path = std::env::temp_dir().join(format!("mdm-font-cap-{}.ttf", std::process::id()));
-        let file = std::fs::File::create(&path).unwrap();
-        file.set_len(super::MAX_CHOSEN_FONT_BYTES + 1).unwrap();
-        drop(file);
-        assert!(
-            super::read_chosen_font(&path).is_none(),
-            "an oversized file was read"
-        );
-        let _ = std::fs::remove_file(&path);
-    }
-
-    /// #1489: only a regular file is read: a directory (or a device, or a pipe) can say it is
-    /// empty and then read forever, so it is refused from its metadata.
-    #[test]
-    fn a_chosen_path_that_is_not_a_regular_file_is_refused() {
-        let path = std::env::temp_dir().join(format!("mdm-font-dir-{}", std::process::id()));
-        std::fs::create_dir_all(&path).unwrap();
-        assert!(
-            super::read_chosen_font(&path).is_none(),
-            "a directory was read as a font"
-        );
-        let _ = std::fs::remove_dir(&path);
     }
 
     /// fontconfig's answer, best first: its first font egui can read is the one taken. A font

@@ -118,14 +118,6 @@ macro_rules! palette {
                 }
             }
 
-            /// Sets the role with this key; false when there is no such role.
-            pub fn set_role(&mut self, key: &str, c: Color32) -> bool {
-                match key {
-                    $($key => { self.$field = c; true })*
-                    _ => false,
-                }
-            }
-
             /// The classic look's dark or light variant.
             const fn classic(dark: bool) -> Self {
                 Self {
@@ -355,13 +347,6 @@ macro_rules! metrics {
                 }
             }
 
-            /// Sets the size with this key; false when there is no such size.
-            pub fn set(&mut self, key: &str, v: f32) -> bool {
-                match key {
-                    $($key => { self.$field = v; true })*
-                    _ => false,
-                }
-            }
         }
     };
 }
@@ -409,14 +394,6 @@ pub enum IconStyle {
 }
 
 impl IconStyle {
-    pub fn from_key(s: &str) -> Option<Self> {
-        match s {
-            "color" | "colour" => Some(IconStyle::Color),
-            "mono" => Some(IconStyle::Mono),
-            "accent" => Some(IconStyle::Accent),
-            _ => None,
-        }
-    }
 }
 
 /// How the shared painters draw each kind of control (#45): the classic look's are Windows 11's;
@@ -579,49 +556,6 @@ impl Controls {
         ui_font: UiFont::System,
     };
 
-    /// Sets the control with this key to the style named `value`; false when either is unknown.
-    pub fn set(&mut self, key: &str, value: &str) -> bool {
-        match (key, value) {
-            ("field-focus", "line") => self.field_focus = FieldFocus::Line,
-            ("field-focus", "border") => self.field_focus = FieldFocus::Border,
-            ("field-focus", "ring") => self.field_focus = FieldFocus::Ring,
-            ("check", "fluent") => self.check = CheckLook::Fluent,
-            ("check", "square") => self.check = CheckLook::Square,
-            ("check", "adwaita") => self.check = CheckLook::Adwaita,
-            ("check", "breeze") => self.check = CheckLook::Breeze,
-            ("check", "luna") => self.check = CheckLook::Luna,
-            ("check", "aero") => self.check = CheckLook::Aero,
-            ("check", "aqua") => self.check = CheckLook::Aqua,
-            ("button", "fluent") => self.button = ButtonLook::Fluent,
-            ("button", "breeze") => self.button = ButtonLook::Breeze,
-            ("button", "luna") => self.button = ButtonLook::Luna,
-            ("button", "aero") => self.button = ButtonLook::Aero,
-            ("button", "aqua") => self.button = ButtonLook::Aqua,
-            ("progress", "line") => self.progress = ProgressLook::Line,
-            ("progress", "bar") => self.progress = ProgressLook::Bar,
-            ("progress", "blocks") => self.progress = ProgressLook::Blocks,
-            ("progress", "gloss") => self.progress = ProgressLook::Gloss,
-            ("scroll", "overlay") => self.scroll = ScrollLook::Overlay,
-            ("scroll", "classic") => self.scroll = ScrollLook::Classic,
-            ("scroll", "luna") => self.scroll = ScrollLook::Luna,
-            ("header", "flat") => self.header = HeaderLook::Flat,
-            ("header", "luna") => self.header = HeaderLook::Luna,
-            ("ui-font", "system") => self.ui_font = UiFont::System,
-            ("ui-font", "tahoma") => self.ui_font = UiFont::Tahoma,
-            ("caption", "system") => self.caption = CaptionLook::System,
-            ("caption", "metro") => self.caption = CaptionLook::Metro,
-            ("caption", "adwaita") => self.caption = CaptionLook::Adwaita,
-            ("caption", "breeze") => self.caption = CaptionLook::Breeze,
-            ("caption", "luna") => self.caption = CaptionLook::Luna,
-            ("caption", "aero") => self.caption = CaptionLook::Aero,
-            ("caption", "aqua") => self.caption = CaptionLook::Aqua,
-            ("focus", "dotted") => self.focus = FocusLook::Dotted,
-            ("focus", "ring") => self.focus = FocusLook::Ring,
-            ("focus", "frame") => self.focus = FocusLook::Frame,
-            _ => return false,
-        }
-        true
-    }
 }
 
 /// A whole theme: its two variants, its sizes and its icons.
@@ -660,64 +594,6 @@ pub static CLASSIC: Theme = Theme {
     controls: Controls::CLASSIC,
 };
 
-/// The built-in themes that don't change by themselves, the default first: the classic look
-/// (written out above), then the ones shipped as theme files (`assets/themes/`, in the format
-/// users write, so they double as examples). Native follows the system and is made when chosen
-/// (`crate::native`).
-pub fn builtins() -> [&'static Theme; 9] {
-    static HIGH_CONTRAST: std::sync::LazyLock<Theme> = std::sync::LazyLock::new(|| {
-        crate::themefile::builtin(
-            "high-contrast",
-            include_str!("../assets/themes/high-contrast.toml"),
-        )
-    });
-    // The style themes (#45): their era's look, the layout kept.
-    static METRO: std::sync::LazyLock<Theme> = std::sync::LazyLock::new(|| {
-        crate::themefile::builtin("metro", include_str!("../assets/themes/metro.toml"))
-    });
-    static ADWAITA: std::sync::LazyLock<Theme> = std::sync::LazyLock::new(|| {
-        crate::themefile::builtin("adwaita", include_str!("../assets/themes/adwaita.toml"))
-    });
-    static BREEZE: std::sync::LazyLock<Theme> = std::sync::LazyLock::new(|| {
-        crate::themefile::builtin("breeze", include_str!("../assets/themes/breeze.toml"))
-    });
-    static LUNA: std::sync::LazyLock<Theme> = std::sync::LazyLock::new(|| {
-        crate::themefile::builtin("luna", include_str!("../assets/themes/luna.toml"))
-    });
-    static AERO: std::sync::LazyLock<Theme> = std::sync::LazyLock::new(|| {
-        crate::themefile::builtin("aero", include_str!("../assets/themes/aero.toml"))
-    });
-    static AQUA: std::sync::LazyLock<Theme> = std::sync::LazyLock::new(|| {
-        crate::themefile::builtin("aqua", include_str!("../assets/themes/aqua.toml"))
-    });
-    static EMERALD: std::sync::LazyLock<Theme> = std::sync::LazyLock::new(|| {
-        crate::themefile::builtin("emerald", include_str!("../assets/themes/emerald.toml"))
-    });
-    [
-        &CLASSIC,
-        &HIGH_CONTRAST,
-        &METRO,
-        &ADWAITA,
-        &BREEZE,
-        &LUNA,
-        &AERO,
-        &AQUA,
-        &EMERALD,
-    ]
-}
-
-/// `#rrggbb` or `#rrggbbaa` (the `#` optional, as Base16 writes them) as a colour.
-pub fn parse_hex(s: &str) -> Option<Color32> {
-    let h = s.trim().trim_start_matches('#');
-    if !h.is_ascii() || !(h.len() == 6 || h.len() == 8) {
-        return None;
-    }
-    let byte = |i: usize| u8::from_str_radix(&h[i..i + 2], 16).ok();
-    let (r, g, b) = (byte(0)?, byte(2)?, byte(4)?);
-    let a = if h.len() == 8 { byte(6)? } else { 0xff };
-    Some(Color32::from_rgba_unmultiplied(r, g, b, a))
-}
-
 /// A colour as `#rrggbb`, or `#rrggbbaa` when it isn't opaque.
 pub fn to_hex(c: Color32) -> String {
     let [r, g, b, a] = c.to_srgba_unmultiplied();
@@ -746,21 +622,7 @@ mod tests {
         assert_eq!(sizes.len(), n, "a size key is used twice");
         for (k, _) in ROLES {
             assert!(CLASSIC.light.role(k).is_some());
-            let mut p = CLASSIC.dark;
-            assert!(p.set_role(k, Color32::RED));
-            assert_eq!(p.role(k), Some(Color32::RED));
         }
-    }
-
-    #[test]
-    fn hex_round_trips() {
-        assert_eq!(parse_hex("#0078d4"), Some(rgb(0x00, 0x78, 0xd4)));
-        assert_eq!(parse_hex("0078D4"), Some(rgb(0x00, 0x78, 0xd4)));
-        assert_eq!(parse_hex("#33"), None);
-        assert_eq!(parse_hex("#gg0000"), None);
-        let c = parse_hex("#3399ff40").unwrap();
-        assert_eq!(c, rgba(0x33, 0x99, 0xff, 0x40));
-        assert_eq!(to_hex(rgb(0x00, 0x78, 0xd4)), "#0078d4");
     }
 
     /// The classic look keeps the values the painters had before themes (#45): a few anchors
@@ -786,263 +648,6 @@ mod tests {
         assert!(d.dark && !l.dark);
         assert_eq!(CLASSIC.metrics.control_radius, 3.0);
         assert_eq!(CLASSIC.metrics.list_row, 17.0);
-    }
-
-    /// Every built-in theme's text reads (WCAG 2.1 AA, 4.5:1), High contrast's at AAA (7:1),
-    /// and its accent stands out from the background (3:1).
-    #[test]
-    fn built_in_themes_meet_wcag_contrast() {
-        use crate::derive::contrast;
-        let mut themes: Vec<Theme> = builtins().iter().map(|t| (*t).clone()).collect();
-        // Native with a few accents, and with Windows' high-contrast colours.
-        for accent in [
-            rgb(0x00, 0x78, 0xd4),
-            rgb(0xe7, 0x48, 0x56),
-            rgb(0xff, 0xb9, 0x00),
-        ] {
-            themes.push(crate::native::theme(&crate::native::System {
-                accent: Some(crate::native::Accent::from_color(accent)),
-                ..Default::default()
-            }));
-        }
-        themes.push(crate::native::theme(&crate::native::System {
-            high_contrast: Some([
-                grey(0x00),
-                grey(0xff),
-                rgb(0x1a, 0xeb, 0xff),
-                grey(0x00),
-                rgb(0xff, 0xff, 0x00),
-                rgb(0x3f, 0xf2, 0x3f),
-            ]),
-            ..Default::default()
-        }));
-        for t in &themes {
-            let high = t.id == "high-contrast" || t.light.focus_ring == t.light.accent;
-            let min = if high { 7.0 } else { 4.5 };
-            for p in [&t.light, &t.dark] {
-                let pairs = [
-                    ("text / window", p.text, p.window),
-                    ("text / field", p.text, p.field),
-                    ("text / list", p.text, p.list),
-                    ("menu text / menu", p.menu_text, p.menu),
-                    ("selection", p.selection_text, p.selection),
-                    ("button text", p.button_text, p.button),
-                    ("muted / window", p.muted, p.window),
-                ];
-                for (what, fg, bg) in pairs {
-                    let r = contrast(fg, bg);
-                    // The classic look keeps today's pixels: its dark grey notes on the dark
-                    // window are 4.42:1 (#a0a0a0 on #393939), reported for its own fix.
-                    if t.id == "classic" && p.dark && what == "muted / window" {
-                        assert!(r >= 4.4, "{} {}: {what} {r:.2}", t.id, p.dark);
-                        continue;
-                    }
-                    assert!(r >= min, "{} {}: {what} {r:.2}", t.id, p.dark);
-                }
-                // A theme's own connections table reads as its lists do.
-                if p.connections.a() > 0 {
-                    let r = contrast(p.text, p.connections);
-                    assert!(r >= min, "{} {}: text / connections {r:.2}", t.id, p.dark);
-                }
-                let r = contrast(p.link, p.window);
-                assert!(r >= 4.5, "{} {}: link {r:.2}", t.id, p.dark);
-                let r = contrast(p.accent, p.window);
-                assert!(r >= 3.0, "{} {}: accent {r:.2}", t.id, p.dark);
-                let r = contrast(p.button_accent_text, p.button_accent);
-                assert!(r >= 4.5, "{} {}: accent button {r:.2}", t.id, p.dark);
-            }
-        }
-    }
-
-    /// The style themes' keyboard focus ring is seen (WCAG 2.1 non-text contrast, 3:1) on the
-    /// window and on the boxes, light and dark, its transparency included. Classic keeps IDM's
-    /// dotted grey rectangle.
-    #[test]
-    fn style_themes_focus_rings_are_seen() {
-        use crate::derive::contrast;
-        let over = |fg: Color32, bg: Color32| {
-            let a = fg.a() as f32 / 255.0;
-            // Color32 is premultiplied: its channels already carry the alpha.
-            let mix = |f: u8, b: u8| (f as f32 + b as f32 * (1.0 - a)).round().min(255.0) as u8;
-            Color32::from_rgb(
-                mix(fg.r(), bg.r()),
-                mix(fg.g(), bg.g()),
-                mix(fg.b(), bg.b()),
-            )
-        };
-        for t in builtins() {
-            if t.id == "classic" || t.id == "high-contrast" {
-                continue;
-            }
-            for p in [&t.light, &t.dark] {
-                for bg in [p.window, p.field] {
-                    let r = contrast(over(p.focus_ring, bg), bg);
-                    assert!(r >= 3.0, "{} {}: focus ring {r:.2} on {bg:?}", t.id, p.dark);
-                }
-            }
-        }
-    }
-
-    /// A theme shipped as a file reads without a warning.
-    #[test]
-    fn built_in_theme_files_read_cleanly() {
-        for (id, name, text) in [
-            (
-                "high-contrast",
-                "High contrast",
-                include_str!("../assets/themes/high-contrast.toml"),
-            ),
-            (
-                "metro",
-                "Metro",
-                include_str!("../assets/themes/metro.toml"),
-            ),
-            (
-                "adwaita",
-                "Adwaita",
-                include_str!("../assets/themes/adwaita.toml"),
-            ),
-            (
-                "breeze",
-                "Breeze",
-                include_str!("../assets/themes/breeze.toml"),
-            ),
-            ("luna", "Luna", include_str!("../assets/themes/luna.toml")),
-            ("aero", "Aero", include_str!("../assets/themes/aero.toml")),
-            ("aqua", "Aqua", include_str!("../assets/themes/aqua.toml")),
-            (
-                "emerald",
-                "Emerald",
-                include_str!("../assets/themes/emerald.toml"),
-            ),
-        ] {
-            let v: serde_json::Value = toml::from_str(text).unwrap();
-            let l = crate::themefile::parse(id, &v, |_| {
-                Ok(crate::themefile::Loaded {
-                    theme: CLASSIC.clone(),
-                    warnings: Vec::new(),
-                })
-            })
-            .unwrap();
-            assert!(l.warnings.is_empty(), "{id}: {:?}", l.warnings);
-            assert_eq!(l.theme.name, name);
-            assert!(l.theme.dark.dark && !l.theme.light.dark);
-        }
-        let metro = builtins()[2];
-        assert_eq!(metro.icon_set.as_deref(), Some("metro"));
-        assert_eq!(metro.controls.caption, CaptionLook::Metro);
-        assert_eq!(metro.metrics.control_radius, 0.0);
-        let adwaita = builtins()[3];
-        assert_eq!(adwaita.icon_set.as_deref(), Some("adwaita"));
-        assert_eq!(adwaita.controls.caption, CaptionLook::Adwaita);
-        assert_eq!(adwaita.controls.focus, FocusLook::Ring);
-        assert_eq!(adwaita.controls.check, CheckLook::Adwaita);
-        assert_eq!(adwaita.controls.field_focus, FieldFocus::Ring);
-        let breeze = builtins()[4];
-        assert_eq!(breeze.icon_set.as_deref(), Some("breeze"));
-        assert_eq!(breeze.controls.caption, CaptionLook::Breeze);
-        assert_eq!(breeze.controls.focus, FocusLook::Frame);
-        assert_eq!(breeze.controls.check, CheckLook::Breeze);
-        assert_eq!(breeze.controls.button, ButtonLook::Breeze);
-        assert_eq!(breeze.controls.field_focus, FieldFocus::Border);
-        // The era themes: their own buttons, boxes, bars and title bars, and icon sets.
-        for (i, id, button, check, progress, caption) in [
-            (
-                5,
-                "luna",
-                ButtonLook::Luna,
-                CheckLook::Luna,
-                ProgressLook::Blocks,
-                CaptionLook::Luna,
-            ),
-            (
-                6,
-                "aero",
-                ButtonLook::Aero,
-                CheckLook::Aero,
-                ProgressLook::Gloss,
-                CaptionLook::Aero,
-            ),
-            (
-                7,
-                "aqua",
-                ButtonLook::Aqua,
-                CheckLook::Aqua,
-                ProgressLook::Gloss,
-                CaptionLook::Aqua,
-            ),
-        ] {
-            let t = builtins()[i];
-            assert_eq!(t.id, id);
-            assert_eq!(t.icon_set.as_deref(), Some(id));
-            assert_eq!(t.controls.button, button, "{id}");
-            assert_eq!(t.controls.check, check, "{id}");
-            assert_eq!(t.controls.progress, progress, "{id}");
-            assert_eq!(t.controls.caption, caption, "{id}");
-            // Their buttons shine: the gloss isn't the face.
-            for p in [&t.light, &t.dark] {
-                assert_ne!(p.gloss, p.button, "{id} {}", p.dark);
-            }
-        }
-        // Aqua's keyboard focus is a ring, as Mac OS X draws it; Luna's and Aero's Windows'
-        // dotted rectangle.
-        assert_eq!(builtins()[7].controls.focus, FocusLook::Ring);
-        assert_eq!(builtins()[5].controls.focus, FocusLook::Dotted);
-        assert_eq!(builtins()[6].controls.focus, FocusLook::Dotted);
-        // Luna alone takes Windows XP's scroll bars, column headers and Tahoma menus, and its
-        // light side the connections table's own background; the others keep theirs.
-        let luna = builtins()[5];
-        assert_eq!(luna.controls.scroll, ScrollLook::Luna);
-        assert_eq!(luna.controls.header, HeaderLook::Luna);
-        assert_eq!(luna.controls.ui_font, UiFont::Tahoma);
-        assert!(luna.light.connections.a() > 0);
-        // Its title bar's buttons while the window isn't the active one: XP's own faces, edge
-        // and solid glyphs, the glyphs seen on both faces (3:1, WCAG's non-text contrast).
-        for p in [&luna.light, &luna.dark] {
-            assert_eq!(p.caption_glyph_inactive.a(), 255, "{}", p.dark);
-            assert_eq!(p.caption_edge_inactive.a(), 255, "{}", p.dark);
-            for face in [p.caption_button_inactive, p.caption_close_inactive] {
-                assert_eq!(face.a(), 255, "{}", p.dark);
-                let r = contrast(p.caption_glyph_inactive, face);
-                assert!(r >= 3.0, "luna {}: inactive glyph {r:.2}", p.dark);
-            }
-        }
-        for t in builtins() {
-            if t.id != "luna" {
-                // The other themes' inactive buttons keep their own, faded into the bar.
-                for p in [&t.light, &t.dark] {
-                    for c in [
-                        p.caption_button_inactive,
-                        p.caption_close_inactive,
-                        p.caption_glyph_inactive,
-                        p.caption_edge_inactive,
-                    ] {
-                        assert_eq!(c, Color32::TRANSPARENT, "{} {}", t.id, p.dark);
-                    }
-                }
-                assert_eq!(t.controls.header, HeaderLook::Flat, "{}", t.id);
-                assert_eq!(t.controls.ui_font, UiFont::System, "{}", t.id);
-                assert_ne!(t.controls.scroll, ScrollLook::Luna, "{}", t.id);
-                assert_eq!(t.light.connections, Color32::TRANSPARENT, "{}", t.id);
-                assert_eq!(t.dark.connections, Color32::TRANSPARENT, "{}", t.id);
-            }
-        }
-        // Emerald: flat 6-point corners, ring focus, and its chips inked rather than lettered
-        // in white — the soft fill carries the near-black text in both variants.
-        let emerald = builtins()[8];
-        assert_eq!(emerald.metrics.control_radius, 6.0);
-        assert_eq!(emerald.controls.field_focus, FieldFocus::Ring);
-        assert_eq!(emerald.controls.focus, FocusLook::Ring);
-        assert_eq!(emerald.controls.button, ButtonLook::Fluent);
-        assert_eq!(emerald.controls.check, CheckLook::Fluent);
-        assert_eq!(emerald.controls.progress, ProgressLook::Bar);
-        assert_eq!(emerald.controls.scroll, ScrollLook::Overlay);
-        use crate::derive::contrast;
-        for p in [&emerald.light, &emerald.dark] {
-            assert!(contrast(p.chip_text, p.chip_web) >= 4.5);
-            assert!(contrast(p.chip_text, p.chip_torrent) >= 4.5);
-            assert!(contrast(p.text, p.window) >= 4.5);
-        }
     }
 
     /// The classic look's dark secondary and error texts read on every dark surface they sit on
@@ -1093,7 +698,7 @@ mod tests {
             let (x, y) = (lum(a), lum(b));
             (x.max(y) + 0.05) / (x.min(y) + 0.05)
         };
-        for theme in builtins().iter().filter(|t| t.id != "high-contrast") {
+        for theme in [&CLASSIC] {
             let d = &theme.dark;
             for (what, line) in [
                 ("menubar.line", d.menubar_line),

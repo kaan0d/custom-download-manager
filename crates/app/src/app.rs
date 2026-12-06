@@ -443,8 +443,6 @@ enum Cmd {
     /// Right-click → Add to queue → queue index; Delete from queue.
     AddToQueue(usize),
     RemoveFromQueue,
-    /// View → Theme → a theme (#45): a built-in's id or a theme file's name.
-    Theme(&'static str),
     /// View → Draw with → Download Mesa's software renderer (Windows, #476): its offer.
     SoftwareRenderer,
     /// View → Language: a catalog's code, or follow Windows (`None`).
@@ -1068,7 +1066,6 @@ pub struct App {
     /// The list's selection (several downloads, Ctrl / Shift).
     selection: crate::selection::Selection,
     view: View,
-    show_categories: bool,
     /// The download Move/Rename's dialog is for (winui::start_pick answers later).
     move_rename_for: Option<u64>,
     /// The downloads Move/Rename's folder dialog is for, several selected (#333).
@@ -1292,15 +1289,6 @@ pub struct App {
     saver: store::Saver,
     /// When the light/dark mode was last checked against Windows' app mode.
     theme_checked: Option<Instant>,
-    /// The zoom (View → Interface size, #262) the windows were last drawn at: a change is saved,
-    /// and the windows that don't follow by themselves are made to (`follow_zoom`).
-    zoom: f32,
-    /// The main window was brought inside the screen after the start (scale::fit_window).
-    fitted: bool,
-    /// View → Theme's choices (#45), and the number of the theme watcher's answer they come from
-    /// (`lookwatch::theme_files`: taken again when it changes).
-    theme_list: Vec<crate::themefile::Entry>,
-    theme_files_seen: u64,
     /// When `logic`'s every-2-seconds work last ran (crash state, torrents, #174).
     ticked: Option<Instant>,
     /// The downloads the last copy ran when it started this one again after its graphics device
@@ -1658,11 +1646,7 @@ impl App {
         loaded: store::Loaded,
         start: crate::Start,
     ) -> Self {
-        // The look (#45): the chosen theme before anything is drawn.
-        crate::theme::select(&crate::theme::startup_id(&loaded.settings.theme), ctx);
         crate::theme::apply(ctx);
-        // The zoom lib.rs started at (View → Interface size, #262).
-        let zoom = crate::scale::startup(loaded.settings.interface_size);
         let mut settings = loaded.settings;
         if settings.limiter_on_startup {
             settings.speed_limit_on = true;
@@ -1683,7 +1667,6 @@ impl App {
         }
         crate::i18n::set_lang(settings.language.as_deref());
         crate::theme::language_fonts(ctx);
-        crate::regional::set(&settings.regional);
         crate::webmark::set(settings.mark_downloads);
         // "Launch on startup" is whatever the Run key says (the installer may have set it); on
         // Linux and macOS, the autostart entry / LaunchAgent.
@@ -1712,7 +1695,6 @@ impl App {
             store::Loaded { settings, ..loaded },
             start,
         );
-        app.zoom = zoom;
         // The unfinished downloads' resume states: beside the window, which opens with the list
         // as saved (a folder that doesn't answer held its first frame for 21 s).
         let repaint = ctx.clone();
@@ -1763,7 +1745,6 @@ impl App {
             Some(v @ (View::Unfinished | View::Finished)) => v,
             _ => View::All,
         };
-        let show_categories = settings.show_categories;
         let deferred_torrent_queue: Vec<u64> = items
             .iter()
             .filter(|i| i.status == Status::Complete && i.rename_on_complete.is_some())
@@ -1775,7 +1756,6 @@ impl App {
             next_id,
             selection: Default::default(),
             view,
-            show_categories,
             maximized: None,
             a11y_lang: "",
             ui_ctx: ctx.clone(),
@@ -1887,11 +1867,6 @@ impl App {
             last_save: Instant::now(),
             saver: store::Saver::new(),
             theme_checked: None,
-            zoom: 1.0,
-            fitted: false,
-            // The built-ins until the watcher's first look at the themes folder (#719).
-            theme_list: crate::themefile::list_in(None, None),
-            theme_files_seen: 0,
             ticked: None,
             interrupted: Vec::new(),
             caption_set: false,
@@ -2580,15 +2555,6 @@ impl App {
             }
             // The main window minimized, not to the tray (tests of #162).
             "minimized" => ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true)),
-            // Off-screen test copies: the interface zoomed (`zoom:1.5`) while running, as a
-            // display's scale changing does to every window (#89's checks).
-            "zoom" if crate::offscreen() => {
-                if let Ok(z) = tab.parse::<f32>()
-                    && (0.5..=4.0).contains(&z)
-                {
-                    ctx.set_zoom_factor(z);
-                }
-            }
             // The system's graphics API's device lost on purpose (Direct3D, Vulkan, Metal); MDM
             // starts again (renderer.rs).
             #[cfg(gpu)]
@@ -2800,20 +2766,6 @@ impl App {
                     p.show_tab(tab);
                 }
             }
-            // View → Theme → Add a theme file, as its dialog answers (#45):
-            // `theme-add:<path>` (tests of a scheme's import without the system's dialog).
-            "theme-add" => {
-                self.add_theme_file(std::path::Path::new(tab), ctx);
-            }
-            // View → Theme → a theme, as the menu picks it (#45): `theme:native` (tests of the
-            // live switch without a click).
-            "theme" => {
-                let id = crate::chrome::label(tab);
-                self.run(Cmd::Theme(id), None, ctx);
-            }
-            // View → Font → Choose a font file..., as its dialog answers: `font:<path>` (tests of
-            // a file that can't be used without the system's dialog, #1489).
-            "font" => self.set_interface_font(Some(std::path::PathBuf::from(tab)), false, ctx),
             // Every download selected and the right-click menu open on them (Move/Rename, #333).
             // The list's right-click menu on blank space (#926), for screenshots.
             "context" if tab == "blank" => {
@@ -6367,7 +6319,6 @@ impl App {
             let ctx = self.ui_ctx.clone();
             self.run(Cmd::Language(code), None, &ctx);
         }
-        crate::regional::set(&self.settings.regional);
         crate::webmark::set(self.settings.mark_downloads);
         self.apply_speed_limit();
         self.dirty = true;
@@ -6619,21 +6570,6 @@ impl App {
                 }
                 self.dirty = true;
                 ctx.request_repaint();
-            }
-            Cmd::Theme(id) => {
-                self.settings.theme = id.to_owned();
-                // A theme file is read beside the window's thread (#1292), and applied as it is
-                // in (`paint_frame`, `theme::poll_pick`); a built-in at once.
-                if crate::theme::pick(id, ctx) {
-                    // Live: egui's own visuals, the glyph rendering and the captions follow at
-                    // once; every painter reads the new theme from its next frame.
-                    crate::theme::apply_theme(ctx);
-                    crate::theme::apply_mode(ctx);
-                    self.caption_set = false;
-                    self.theme_checked = None;
-                    ctx.request_repaint();
-                }
-                self.dirty = true;
             }
             #[cfg(gpu)]
             Cmd::SoftwareRenderer => {
@@ -7693,9 +7629,8 @@ impl App {
             self.a11y_lang = lang;
         }
         let s = &mut self.settings;
-        let pane = (self.show_categories, Some(self.view));
-        if (s.show_categories, s.view) != pane {
-            (s.show_categories, s.view) = pane;
+        if s.view != Some(self.view) {
+            s.view = Some(self.view);
             self.dirty = true;
         }
         // Not a test instance's off-screen window, nor one zoomed for screenshots (MDM_ZOOM).
@@ -7733,38 +7668,6 @@ impl App {
                 self.dirty = true;
             }
         }
-    }
-
-    /// View → Interface size (#262): its keys in the main window (the dialogs take them too), and
-    /// a new size, from the menu or the keys in any window, saved; the windows that don't follow
-    /// it by themselves are made to: the main window's minimum size, the drop target (kept where
-    /// it is on the screen). The main window is brought inside the screen once after the start
-    /// and after each change (a large size on a small screen), in the frame after it: egui
-    /// measures the window at the old size in the frame a new one applies. False in that frame.
-    fn follow_zoom(&mut self, ctx: &egui::Context) -> bool {
-        const MIN: egui::Vec2 = egui::vec2(600.0, 300.0);
-        crate::scale::keys(ctx);
-        let zoom = ctx.zoom_factor();
-        let settled = zoom == self.zoom;
-        if settled && !self.fitted && ctx.input(|i| i.viewport().outer_rect).is_some() {
-            self.fitted = true;
-            crate::scale::fit_window(ctx, MIN, None);
-        }
-        // Saved whatever changed it, and kept when Options, opened before, hands back its copy
-        // of the settings.
-        let percent = crate::scale::of_zoom(zoom / crate::scale::device());
-        if crate::scale::test_zoom().is_none() && self.settings.interface_size != percent {
-            self.settings.interface_size = percent;
-            self.dirty = true;
-        }
-        if settled {
-            return true;
-        }
-        self.zoom = zoom;
-        self.fitted = false;
-        tracing::info!("interface size {percent}%");
-        ctx.send_viewport_cmd(egui::ViewportCommand::MinInnerSize(MIN));
-        false
     }
 
     /// What was dropped on the main window (its OLE target on Windows; winit's dropped files on
@@ -7822,12 +7725,6 @@ impl App {
         if let Some(f) = winui::picked(ctx, "app-torrent-file") {
             self.open_torrent_dialog(Some(f.display().to_string()), ctx);
         }
-        if let Some(path) = winui::picked(ctx, "app-theme-file") {
-            self.add_theme_file(&path, ctx);
-        }
-        if let Some(path) = winui::picked(ctx, "app-interface-font") {
-            self.set_interface_font(Some(path), true, ctx);
-        }
         if let Some(target) = winui::picked(ctx, "app-move-rename")
             && let Some(id) = self.move_rename_for.take()
         {
@@ -7837,60 +7734,6 @@ impl App {
             let ids = std::mem::take(&mut self.move_many_for);
             self.move_many_to(ids, dir);
         }
-    }
-
-    /// View → Theme → Add a theme file, answered: the file copied into the themes folder and
-    /// picked, as clicking it in View → Theme does; a file that isn't a theme says why.
-    fn add_theme_file(&mut self, path: &std::path::Path, ctx: &egui::Context) {
-        match crate::themefile::add(path) {
-            Ok(id) => {
-                // Listed at once (the watcher would at its next look).
-                self.theme_list = crate::themefile::list();
-                self.run(Cmd::Theme(crate::chrome::label(&id)), None, ctx);
-            }
-            Err(e) => {
-                tracing::warn!("add a theme file: {e}");
-                self.notice = Some((
-                    // i18n: title of the message when View → Theme → Add a theme file fails
-                    crate::i18n::mark("Add a theme file"),
-                    crate::i18n::fmt(
-                        // i18n: {error} is why, in English (a file that isn't a theme or a colour scheme, a colour missing)
-                        crate::i18n::t("This file can't be used as a theme: {error}"),
-                        &[("error", &e)],
-                    ),
-                ));
-            }
-        }
-    }
-
-    /// View → Font (#1489): draw the interface's text in the font file at `path`, or in the
-    /// computer's own when `None`. A file is read beside the window's thread (`theme::set_ui_font`)
-    /// and saved once it is in use; one egui can't read is refused with a message, and the font
-    /// in use stays (`tick` polls `theme::poll_ui_font`). `again` says whether a file that is
-    /// already the one in use is read again: a pick and the checked line in the Font menu do, so
-    /// one that has since changed or gone says so.
-    fn set_interface_font(
-        &mut self,
-        path: Option<std::path::PathBuf>,
-        again: bool,
-        ctx: &egui::Context,
-    ) {
-        let Some(path) = path else {
-            crate::theme::set_ui_font(None, false, false);
-            crate::theme::reload_fonts(ctx);
-            self.settings.interface_font = None;
-            self.dirty = true;
-            return;
-        };
-        // Already drawn with and not asked to read it again: nothing to read, the choice is
-        // saved as it is.
-        if !again && crate::theme::chosen_ui_font().as_deref() == Some(path.as_path()) {
-            self.settings.interface_font = Some(path);
-            self.dirty = true;
-            return;
-        }
-        tracing::info!("interface font: {}", path.display());
-        crate::theme::set_ui_font(Some(path), true, again);
     }
 
     /// Can this download be fetched again from the start? A file download that isn't running
@@ -8751,25 +8594,6 @@ impl App {
         if handled {
             ctx.request_ui_pass(egui::ViewportId::ROOT);
         }
-        // View → Font (#1489): the chosen file read beside the window's thread. Once it is in
-        // use the choice is saved and the fonts are loaded again; a file egui can't read says
-        // why, and the font in use stays.
-        match crate::theme::poll_ui_font() {
-            Some(crate::theme::UiFontLoad::Loaded) => {
-                self.settings.interface_font = crate::theme::chosen_ui_font();
-                crate::theme::reload_fonts(ctx);
-                self.dirty = true;
-            }
-            Some(crate::theme::UiFontLoad::Failed) => {
-                self.notice = Some((
-                    // i18n: title of the message when the font picked in View → Font can't be used
-                    crate::i18n::mark("Choose a font file"),
-                    // i18n: the message when a file picked in View → Font isn't a TrueType or OpenType font MDM can read
-                    crate::i18n::t("This file can't be used as a font.").to_owned(),
-                ));
-            }
-            None => {}
-        }
         self.lookups.prune(Instant::now());
         crate::crash::step(crate::crash::Step::NetworkSettings);
         // The clock: what must go on whatever the main window's state (#174). Minimized, egui
@@ -8874,11 +8698,6 @@ impl App {
         // Clicked without the keyboard (X11, the main window back from the notification area):
         // the keyboard comes with the click.
         dialogs::keyboard_to_click(&ctx);
-        // Not in the frame the interface size changed in: the window's rect is measured at the
-        // old one then.
-        if self.follow_zoom(&ctx) {
-            dialogs::publish_main_rect(&ctx);
-        }
         // Incoming commands and the clock (downloads, queues, Scheduler, saving…): `logic`, just
         // before, which runs minimized too.
         self.poll_picks(&ctx);
@@ -8889,14 +8708,6 @@ impl App {
         // Mode support is off. Switches live (IDM asks to restart). On Linux the desktop's own
         // change wakes a frame, and the check runs in it rather than at its next 2 s (#156).
         crate::crash::step(crate::crash::Step::Theme);
-        // A theme file picked in View → Theme, read beside the window's thread (#1292).
-        if crate::theme::poll_pick() {
-            crate::theme::apply_theme(&ctx);
-            crate::theme::apply_mode(&ctx);
-            self.caption_set = false;
-            self.theme_checked = None;
-            ctx.request_repaint();
-        }
         let desktop_changed = crate::theme::system_changed();
         if desktop_changed
             || self
@@ -8904,31 +8715,11 @@ impl App {
                 .is_none_or(|t| t.elapsed() > Duration::from_secs(2))
         {
             self.theme_checked = Some(Instant::now());
-            // A theme file added, removed or renamed, pywal's colours written or taken away:
-            // View → Theme lists it. Nothing here reads the registry or the disk: `lookwatch`'s
-            // threads do, and this takes what they found last (#719).
-            let files = crate::lookwatch::theme_files(&ctx);
-            if let Some((seen, found)) = &files
-                && *seen != self.theme_files_seen
-            {
-                self.theme_files_seen = *seen;
-                self.theme_list = found.list.clone();
-            }
             let changed = crate::theme::update(
                 self.settings.dark_mode_support,
                 self.settings.always_dark,
                 &ctx,
             );
-            // Native follows the system's accent and contrast as they change, a theme made from
-            // pywal's colours the colours `wal` writes for each new wallpaper.
-            let changed = if crate::theme::follow_system(&ctx)
-                || crate::theme::follow_pywal(files.as_ref().map(|(_, f)| f))
-            {
-                crate::theme::apply_theme(&ctx);
-                true
-            } else {
-                changed
-            };
             // The caption follows (first check: the window may not exist yet; retried). Only
             // then: asking DWM every 2 s caught the window's thread in a stalled system (#633).
             if changed || !self.caption_set {
@@ -10809,15 +10600,12 @@ mod access_key_tests {
     /// Every menu MDM builds, in the states that change them: the right-click menus, a text
     /// box's, and their submenus.
     fn every_menu() -> Vec<Level> {
-        let mut app = app();
+        let app = app();
         let mut out = Vec::new();
         let mut popups = vec![Popup::Item(None)];
         popups.extend([1, 2, 3].map(|id| Popup::Item(Some(id))));
-        for categories in [false, true] {
-            app.show_categories = categories;
-            for p in &popups {
-                levels(format!("{p:?}"), &app.popup_entries(*p).0, &mut out);
-            }
+        for p in &popups {
+            levels(format!("{p:?}"), &app.popup_entries(*p).0, &mut out);
         }
         // The progress window's tab row and a read-only field have a menu of one item each.
         levels("text box".into(), &crate::winui::text_box_menu(), &mut out);

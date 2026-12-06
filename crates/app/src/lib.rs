@@ -5,6 +5,7 @@ mod browsericons;
 mod chrome;
 mod clipboard;
 mod clock;
+mod derive;
 mod corner;
 mod countries;
 mod crash;
@@ -12,7 +13,6 @@ mod crashui;
 mod defaultbrowser;
 mod deferred_rename;
 mod deleter;
-mod derive;
 mod dialogs;
 mod diskwatch;
 mod droptarget;
@@ -33,20 +33,17 @@ mod launch;
 mod list;
 mod lookwatch;
 mod model;
-mod native;
 mod options;
 mod palette;
 mod playlistdlg;
 mod progress;
 mod queue;
 mod recent;
-mod regional;
 mod relocate;
 mod renderer;
 mod requestedit;
 mod resumeread;
 mod scale;
-mod schemes;
 mod scrollbar;
 mod selection;
 mod settings;
@@ -61,7 +58,6 @@ mod softgl;
 mod store;
 mod sysprogress;
 mod theme;
-mod themefile;
 mod themeicons;
 mod torrent_ownership;
 mod torrent_rename;
@@ -439,13 +435,11 @@ fn app() -> eframe::Result {
     let handle = rt.handle().clone();
     // The list and settings, read before the window opens: it comes back where it was left.
     let loaded = store::load();
-    // View → Interface size (#262), or MDM_ZOOM=2 (everything drawn twice as large: sharp 2×
-    // screenshots, the windows' sizing at high display scaling). The window is made before the
-    // zoom applies: its sizes are given zoomed here.
-    let z = scale::startup(loaded.settings.interface_size);
-    // The log (release builds too) and the crash monitor. The interface's font and text size come
-    // after it: a saved file that can't be read warns from the `ui-font` thread, and that line
-    // must reach a logger that exists (#1489).
+    // MDM_ZOOM=2 (everything drawn twice as large: sharp 2× screenshots, the windows' sizing at
+    // high display scaling). The window is made before the zoom applies: its sizes are given
+    // zoomed here.
+    let z = scale::startup();
+    // The log (release builds too) and the crash monitor.
     if let Some(data) = mdm_ipc::data_dir() {
         mdm_crash::logs::init(&data, mdm_crash::logs::APP);
         tracing::info!(
@@ -463,10 +457,6 @@ fn app() -> eframe::Result {
             Err(e) => tracing::warn!("staging files not swept: {e}"),
         }
     }
-    // View → Font (#1489): the interface's own font and text size, apart from that zoom.
-    theme::init_smooth_text(loaded.settings.smooth_text);
-    theme::set_ui_font(loaded.settings.interface_font.clone(), false, false);
-    theme::init_text_size(loaded.settings.interface_text_size);
     // The default browser, looked for once on a thread of its own (logged): its User-Agent is
     // the one links added by hand go with (#668).
     defaultbrowser::start();

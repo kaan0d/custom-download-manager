@@ -1,6 +1,5 @@
 //! What the look follows outside MDM, read off the window's thread (#719): Windows' light or dark
-//! app mode, its accent and contrast colours (the registry), and the theme files (the data
-//! folder's `themes` folder, pywal's colours). A registry read can wait for seconds (#719: 8 s,
+//! app mode, its accent and contrast colours (the registry). A registry read can wait for seconds (#719: 8 s,
 //! on the window's thread, froze the window), a folder on a slow or network disk as long; so a
 //! thread of their own reads each ([`Watched`]), the window takes the last answer and is woken
 //! when one changes. The rule of the clipboard's reads (#418) and the torrents' numbers (#693).
@@ -8,12 +7,8 @@
 //! Linux's desktop settings come from the portal's and the theme settings' own threads
 //! (`unix::desktop_dark`), macOS's accent from `launch::Asked`; neither is read here.
 
-use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
-
-use crate::palette::Theme;
-use crate::themefile::{self, Entry, Followed, Stamp};
 
 /// How often each source is read again when nothing said it changed: the theme check's 2 s.
 const EVERY: Duration = Duration::from_secs(2);
@@ -97,13 +92,6 @@ impl<T: Clone + PartialEq + Send + 'static> Watched<T> {
         Watched { shared }
     }
 
-    /// The last answer and its number (1 for the first, one more for each change); None before
-    /// the first. Never waits for a read.
-    pub fn latest(&self) -> Option<(u64, T)> {
-        let s = self.shared.lock();
-        s.latest.clone().map(|v| (s.generation, v))
-    }
-
     /// [`Watched::latest`], waiting at most `within` for the first answer.
     // Windows' system look only: Linux's and macOS's come from their own watchers.
     pub fn first(&self, within: Duration) -> Option<(u64, T)> {
@@ -152,17 +140,15 @@ fn wake_window() {
 /// How many times what the watchers here read changed: the app's theme check runs in the frame
 /// such a change wakes (`theme::system_changed`), not at its next 2 s.
 pub fn generation() -> u64 {
-    let system = SYSTEM.get().map_or(0, Watched::generation);
-    system + FILES.get().map_or(0, Watched::generation)
+    SYSTEM.get().map_or(0, Watched::generation)
 }
 
-// ---- Windows' app mode and colours -----------------------------------------------------------
+// ---- Windows' app mode -----------------------------------------------------------------------
 
-/// What Windows says about the look: dark apps, and the accent and contrast colours (Native).
+/// What Windows says about the look: whether its apps are dark.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct SystemLook {
     pub dark: bool,
-    pub native: crate::native::System,
 }
 
 static SYSTEM: OnceLock<Watched<SystemLook>> = OnceLock::new();
@@ -181,7 +167,6 @@ pub fn system(ctx: &egui::Context) -> SystemLook {
             "system look",
             || SystemLook {
                 dark: crate::win32::apps_use_dark(),
-                native: crate::native::windows_now(),
             },
             move || {
                 keys.get_or_insert_with(crate::win32::LookKeys::open)
@@ -196,96 +181,6 @@ pub fn system(ctx: &egui::Context) -> SystemLook {
         FIRST_WAIT
     };
     watched.first(within).map(|(_, v)| v).unwrap_or_default()
-}
-
-// ---- the theme files ---------------------------------------------------------------------------
-
-/// The theme files as the watcher last found them.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct ThemeFiles {
-    /// View → Theme's themes ([`themefile::list`]).
-    pub list: Vec<Entry>,
-    /// The active theme read again after `wal` wrote pywal's file anew (the last time it did).
-    pub pywal: Option<PywalRead>,
-}
-
-/// The active theme read again from pywal's rewritten file.
-#[derive(Clone, Debug, PartialEq)]
-pub struct PywalRead {
-    /// The theme (its id or path, as chosen) and the file it followed, as they were then: the
-    /// window takes it only while they still are.
-    pub id: String,
-    pub followed: Followed,
-    /// The file's stamp that was new.
-    pub written: Stamp,
-    /// The theme and what in it was skipped, or why it didn't read; and the file to follow now.
-    pub read: Result<(Theme, Vec<String>), String>,
-    pub follow: Option<Followed>,
-}
-
-static FILES: OnceLock<Watched<ThemeFiles>> = OnceLock::new();
-
-/// The theme files as the watcher last found them, with their number (it changes with them);
-/// None before its first look. Never waits.
-pub fn theme_files(ctx: &egui::Context) -> Option<(u64, ThemeFiles)> {
-    window(ctx);
-    FILES
-        .get_or_init(|| {
-            Watched::new(
-                "theme files",
-                files_reader(|| (themefile::dir(), themefile::pywal_file())),
-                || std::thread::sleep(EVERY),
-                wake_window,
-            )
-        })
-        .latest()
-}
-
-/// A reader of the themes folder and pywal's file, which `places` names (asked on the reader's
-/// thread: finding them can look at the disk). The folder is listed again when its time or
-/// pywal's file changed (a file added, removed or renamed; `wal` run for the first time or its
-/// colours removed); the active theme is read again when it follows pywal's file and `wal`
-/// wrote it since ([`themefile::following_pywal`]).
-fn files_reader(
-    places: impl FnOnce() -> (Option<PathBuf>, Option<PathBuf>) + Send + 'static,
-) -> impl FnMut() -> ThemeFiles + Send + 'static {
-    let mut places = Some(places);
-    let mut found: Option<(Option<PathBuf>, Option<PathBuf>)> = None;
-    let mut seen = None;
-    let mut files = ThemeFiles::default();
-    let mut reread: Option<(Followed, Stamp, String)> = None;
-    move || {
-        if found.is_none() {
-            found = places.take().map(|f| f());
-        }
-        let (dir, wal) = found.clone().unwrap_or_default();
-        let now = (
-            dir.as_deref().and_then(themefile::folder_stamp),
-            wal.as_deref().is_some_and(Path::is_file),
-        );
-        if seen != Some(now) {
-            seen = Some(now);
-            files.list = themefile::list_in(dir.as_deref(), wal);
-        }
-        if let Some(followed) = themefile::following_pywal() {
-            let written = themefile::stamp(&followed.0);
-            let id = crate::theme::selected();
-            let key = (followed.clone(), written, id.clone());
-            // Once for each write: the window takes it in the frame it wakes.
-            if written != followed.1 && reread.as_ref() != Some(&key) {
-                reread = Some(key);
-                let (read, follow) = themefile::read(&id);
-                files.pywal = Some(PywalRead {
-                    id,
-                    followed,
-                    written,
-                    read: read.map(|l| (l.theme, l.warnings)),
-                    follow,
-                });
-            }
-        }
-        files.clone()
-    }
 }
 
 #[cfg(test)]
@@ -325,7 +220,7 @@ mod tests {
         }
         let start = Instant::now();
         for _ in 0..1000 {
-            assert_eq!(w.latest(), Some((1, true)));
+            assert_eq!(w.first(Duration::ZERO), Some((1, true)));
             assert_eq!(w.generation(), 1);
         }
         assert!(start.elapsed() < Duration::from_millis(500));
@@ -346,7 +241,7 @@ mod tests {
             || {},
         );
         let start = Instant::now();
-        assert_eq!(w.latest(), None);
+        assert_eq!(w.first(Duration::ZERO), None);
         assert_eq!(w.first(Duration::from_millis(100)), None);
         assert!(start.elapsed() < Duration::from_secs(2));
     }
@@ -370,42 +265,9 @@ mod tests {
         }
         woke_rx.recv_timeout(Duration::from_secs(5)).unwrap();
         woke_rx.recv_timeout(Duration::from_secs(5)).unwrap();
-        assert_eq!(w.latest(), Some((2, 2)));
+        assert_eq!(w.first(Duration::ZERO), Some((2, 2)));
         assert!(woke_rx.recv_timeout(Duration::from_millis(100)).is_err());
         drop(tx);
     }
 
-    /// The reader lists a theme added to the folder at its next look, and pywal's colours once
-    /// `wal` writes them; a folder that didn't change isn't listed again.
-    #[test]
-    fn the_files_reader_sees_a_theme_added() {
-        let dir = std::env::temp_dir().join(format!("mdm-lookwatch-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        let themes = dir.join("themes");
-        std::fs::create_dir_all(&themes).unwrap();
-        let wal = dir.join("wal").join("colors.json");
-        let mut read = files_reader({
-            let (themes, wal) = (themes.clone(), wal.clone());
-            move || (Some(themes), Some(wal))
-        });
-        let builtins = read().list;
-        assert!(builtins.iter().all(|e| e.path.is_none()));
-        std::fs::write(themes.join("sunny.toml"), "name = \"Sunny\"\n").unwrap();
-        // A folder's time can be coarse: written until the folder says it changed.
-        let start = Instant::now();
-        let list = loop {
-            let list = read().list;
-            if list.len() > builtins.len() || start.elapsed() > Duration::from_secs(5) {
-                break list;
-            }
-            std::thread::sleep(Duration::from_millis(50));
-            std::fs::write(themes.join("touch.txt"), "").unwrap();
-        };
-        let sunny = list.iter().find(|e| e.id == "sunny").expect("listed");
-        assert_eq!(sunny.name, "Sunny");
-        std::fs::create_dir_all(wal.parent().unwrap()).unwrap();
-        std::fs::write(&wal, "{}").unwrap();
-        assert!(read().list.iter().any(|e| e.id == themefile::PYWAL));
-        let _ = std::fs::remove_dir_all(&dir);
-    }
 }

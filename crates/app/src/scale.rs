@@ -1,48 +1,10 @@
-//! View → Interface size (#262): every window of MDM drawn larger, 100 % to 200 %, as a browser
-//! zooms a page (Ctrl + / Ctrl − / Ctrl 0 too). It is egui's zoom factor, which multiplies the
-//! display's own scale: the windows are laid out in points, so a dialog, a menu or the drop
-//! target opens that much larger, and an open one is made larger with it.
-//!
-//! A window larger than the screen stays usable: it opens no larger than the screen's work area
-//! and scrolls what doesn't fit ([`pane`]), with its title bar on the screen ([`keep_inside`]).
+//! Window placement and sizing: a window larger than the screen stays usable: it opens no larger
+//! than the screen's work area and scrolls what doesn't fit ([`pane`]), with its title bar on the
+//! screen ([`keep_inside`]).
 
 use egui::{Pos2, Rect, Ui, Vec2, pos2, vec2};
 
-/// The sizes offered, in percent. 110 to 120 sit between 100 and 125, for a dense screen (1440p
-/// at 100 % is small, 125 % large): the text is drawn at its own fractional size.
-pub const STEPS: [u16; 8] = [100, 110, 115, 120, 125, 150, 175, 200];
-
-/// A size as one of [`STEPS`]: the nearest (a value edited into the settings file).
-pub fn step(percent: u16) -> u16 {
-    STEPS
-        .into_iter()
-        .min_by_key(|s| (i32::from(*s) - i32::from(percent)).abs())
-        .unwrap_or(100)
-}
-
-/// egui's zoom factor for a size.
-pub fn factor(percent: u16) -> f32 {
-    f32::from(step(percent)) / 100.0
-}
-
-/// The size a zoom factor shows: the nearest step.
-pub fn of_zoom(zoom: f32) -> u16 {
-    step((zoom * 100.0).round().clamp(0.0, 1000.0) as u16)
-}
-
-/// Ctrl + (`up`) or Ctrl −: the next size from `percent`, kept at either end.
-pub fn next(percent: u16, up: bool) -> u16 {
-    let at = STEPS.iter().position(|s| *s == step(percent)).unwrap_or(0);
-    let to = if up {
-        (at + 1).min(STEPS.len() - 1)
-    } else {
-        at.saturating_sub(1)
-    };
-    STEPS[to]
-}
-
-/// MDM_ZOOM=2: a test run drawn at that zoom (sharp 2× screenshots), whatever the setting,
-/// which it neither shows nor changes.
+/// MDM_ZOOM=2: a test run drawn at that zoom (sharp 2× screenshots).
 pub fn test_zoom() -> Option<f32> {
     static Z: std::sync::OnceLock<Option<f32>> = std::sync::OnceLock::new();
     *Z.get_or_init(|| {
@@ -53,56 +15,16 @@ pub fn test_zoom() -> Option<f32> {
     })
 }
 
-/// The zoom a start draws at: MDM_ZOOM's, else the setting's.
-pub fn startup(setting: u16) -> f32 {
-    test_zoom().unwrap_or_else(|| factor(setting))
+/// The zoom a start draws at: MDM_ZOOM's, else none.
+pub fn startup() -> f32 {
+    test_zoom().unwrap_or(1.0)
 }
 
 /// Draw at `zoom` from the first frame, measured at it too: set before that frame's input is
 /// taken ([`set`] applies at the next frame, whose window rects are still measured at the old
 /// zoom).
 pub fn start(ctx: &egui::Context, zoom: f32) {
-    ctx.options_mut(|o| o.zoom_factor = zoom * device());
-}
-
-/// Draw every window at `percent` from the next frame on.
-pub fn set(ctx: &egui::Context, percent: u16) {
-    ctx.set_zoom_factor(factor(percent) * device());
-}
-
-/// What the display puts in the window's zoom under the interface size: 1 on desktops. The
-/// interface size is the zoom divided by it.
-pub fn device() -> f32 {
-    1.0
-}
-
-/// The interface size's zoom in `ctx`: its zoom without the display's part ([`device`]).
-pub fn interface_zoom(ctx: &egui::Context) -> f32 {
-    ctx.zoom_factor() / device()
-}
-
-/// The interface size keys, as a browser takes them, pressed in the window being drawn: Ctrl +
-/// (or Ctrl =, without Shift), Ctrl − and Ctrl 0, the numeric keypad's too (Command on a Mac).
-/// The size changes at once, in every window.
-pub fn keys(ctx: &egui::Context) {
-    use egui::gui_zoom::kb_shortcuts as k;
-    let now = of_zoom(interface_zoom(ctx));
-    let want = ctx.input_mut(|i| {
-        if i.consume_shortcut(&k::ZOOM_RESET) {
-            Some(100)
-        } else if i.consume_shortcut(&k::ZOOM_IN) || i.consume_shortcut(&k::ZOOM_IN_SECONDARY) {
-            Some(next(now, true))
-        } else if i.consume_shortcut(&k::ZOOM_OUT) {
-            Some(next(now, false))
-        } else {
-            None
-        }
-    });
-    if let Some(p) = want
-        && p != now
-    {
-        set(ctx, p);
-    }
+    ctx.options_mut(|o| o.zoom_factor = zoom);
 }
 
 /// What a window's frame adds around its client, in screen pixels at 100 % display scale: the
@@ -462,28 +384,6 @@ fn into_view(r: Rect, port: Rect, rtl: bool) -> Vec2 {
 mod tests {
     use super::*;
 
-    /// The sizes offered, Ctrl + and Ctrl − through them, and a hand-edited value as the nearest.
-    #[test]
-    fn sizes_step_like_a_browsers_zoom() {
-        assert_eq!(step(100), 100);
-        assert_eq!(step(130), 125);
-        assert_eq!(step(112), 110);
-        assert_eq!(step(118), 120);
-        assert_eq!(step(0), 100);
-        assert_eq!(step(500), 200);
-        assert_eq!(factor(175), 1.75);
-        assert_eq!(of_zoom(1.5), 150);
-        assert_eq!(of_zoom(1.3), 125);
-        assert_eq!(of_zoom(1.1), 110);
-        assert_eq!(next(100, true), 110);
-        assert_eq!(next(120, true), 125);
-        assert_eq!(next(175, true), 200);
-        assert_eq!(next(200, true), 200);
-        assert_eq!(next(125, false), 120);
-        assert_eq!(next(110, false), 100);
-        assert_eq!(next(100, false), 100);
-    }
-
     /// #1311's screens, in pixels: a laptop at 125 % (the primary, 2560 × 1600) and a monitor at
     /// 100 % on its right (1920 × 1080), each with a 48 px taskbar.
     fn mixed_screens() -> [Screen; 2] {
@@ -593,48 +493,6 @@ mod tests {
         assert_eq!(screen_of(minimized, &screens), Some(&screens[0]));
         // No screens known: nothing to go by.
         assert_eq!(onto_screens(lost, Some(main), &[]), None);
-    }
-
-    /// Ctrl + / Ctrl = / Ctrl − / Ctrl 0 through egui as a window gets them: a step each, the
-    /// zoom applied from the next frame; Shift (Ctrl + on a US keyboard) doesn't matter, and a
-    /// plain + is typing, not a size.
-    #[test]
-    fn the_keys_step_the_size_like_a_browser() {
-        let ctx = egui::Context::default();
-        let press = |key: egui::Key, modifiers: egui::Modifiers| {
-            let input = egui::RawInput {
-                events: vec![egui::Event::Key {
-                    key,
-                    physical_key: None,
-                    pressed: true,
-                    repeat: false,
-                    modifiers,
-                }],
-                ..Default::default()
-            };
-            // The new zoom applies at the next frame's start. (No renderer takes the font
-            // atlas here.)
-            ctx.run_ui(input, |ui| keys(ui.ctx()))
-                .textures_delta
-                .clear();
-            ctx.run_ui(Default::default(), |_| {})
-                .textures_delta
-                .clear();
-            of_zoom(ctx.zoom_factor())
-        };
-        let ctrl = egui::Modifiers::COMMAND;
-        assert_eq!(press(egui::Key::Plus, ctrl), 110);
-        assert_eq!(press(egui::Key::Plus, ctrl), 115);
-        assert_eq!(press(egui::Key::Plus, ctrl), 120);
-        assert_eq!(press(egui::Key::Plus, ctrl), 125);
-        assert_eq!(press(egui::Key::Equals, ctrl), 150);
-        assert_eq!(press(egui::Key::Plus, ctrl | egui::Modifiers::SHIFT), 175);
-        assert_eq!(press(egui::Key::Plus, ctrl), 200);
-        assert_eq!(press(egui::Key::Plus, ctrl), 200, "kept at the largest");
-        assert_eq!(press(egui::Key::Minus, ctrl), 175);
-        assert_eq!(press(egui::Key::Plus, egui::Modifiers::NONE), 175);
-        assert_eq!(press(egui::Key::Num0, ctrl), 100);
-        assert_eq!(press(egui::Key::Minus, ctrl), 100, "kept at the smallest");
     }
 
     /// Cut in height, a fixed layout's window is a scroll bar wider (if the room allows).
