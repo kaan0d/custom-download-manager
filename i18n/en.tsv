@@ -237,7 +237,8 @@
 	Also attach the crash data (.dmp): it may hold addresses, cookies and passwords	Also attach the crash data (.dmp): it may hold addresses, cookies and passwords
 #. text in a dialog box
 	Also delete the file from disk	Also delete the file from disk
-#. button in a dialog box
+#. text in a dialog box
+#. Certificate warning button: remember this certificate's fingerprint for this site
 	Always for this site	Always for this site
 #. text in a dialog box
 	Always turn on Speed Limiter on Custom Download Manager startup	Always turn on Speed Limiter on Custom Download Manager startup
@@ -407,7 +408,7 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Canada	Canada
-#. text in corner.rs; button in a dialog box; text in a dialog box; text in the Options window; text in a download's progress window; button in softgl.rs; text in the Add torrent window; button in traypanel.rs; text in the Download video window
+#. text in corner.rs; text in a dialog box; text in the Options window; text in a download's progress window; text in softgl.rs; text in the Add torrent window; button in traypanel.rs; text in the Download video window
 #. verb: a browser download's card: don't download the file
 	Cancel	Cancel
 #. text in errors.rs
@@ -529,7 +530,8 @@
 #. text in a dialog box
 #. Certificate warning: question before Continue once / Always for this site / Cancel
 	Continue anyway?	Continue anyway?
-#. button in a dialog box
+#. text in a dialog box
+#. Certificate warning button: allow this certificate for this download only
 	Continue once	Continue once
 #. text in countries.rs
 #. a country's name (where a download's server is)
@@ -644,7 +646,7 @@
 	Don't show this dialog again	Don't show this dialog again
 #. text in a download's progress window
 	Done	Done
-#. text in corner.rs; button in softgl.rs
+#. text in corner.rs; text in softgl.rs
 #. verb: a browser download's card: download the file now
 	Download	Download
 #. message or event log entry in the main window
@@ -1460,7 +1462,7 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Niue	Niue
-#. text in corner.rs; text in a dialog box; button in a dialog box; text in a download's progress window
+#. text in corner.rs; text in a dialog box; text in a download's progress window
 #. the answer No to a question in a browser download's card
 	No	No
 #. text in extension.rs
@@ -1538,7 +1540,7 @@
 #. text in helpers.rs
 #. Video helpers: no copy of this helper yet
 	Not installed yet	Not installed yet
-#. button in softgl.rs
+#. text in softgl.rs
 	Not now	Not now
 #. text in helpers.rs
 	Not now? Get them later from Tasks → Download video from a page.	Not now? Get them later from Tasks → Download video from a page.
@@ -1552,7 +1554,7 @@
 	Notifications	Notifications
 #. text in the Add torrent window
 	Off: a finished torrent stops, like any download.	Off: a finished torrent stops, like any download.
-#. text in a dialog box; button in a dialog box; button in softgl.rs; text in the Add torrent window
+#. text in a dialog box; text in softgl.rs; text in the Add torrent window
 	OK	OK
 #. text in countries.rs
 #. a country's name (where a download's server is)
@@ -2568,7 +2570,7 @@
 #. text in a dialog box
 #. title of the message when shutting down / sleep / hibernate failed
 	Turn off computer	Turn off computer
-#. button in a dialog box
+#. text in a dialog box
 	Turn off now	Turn off now
 #. text in the tray icon's menu
 #. verb: turn the Speed Limiter on
@@ -2763,7 +2765,7 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Yemen	Yemen
-#. text in corner.rs; text in a dialog box; button in a dialog box; text in a download's progress window
+#. text in corner.rs; text in a dialog box; text in a download's progress window
 #. the answer Yes to a question in a browser download's card
 	Yes	Yes
 #. button in helpers.rs

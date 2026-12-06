@@ -5,10 +5,10 @@
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use egui::{Pos2, Ui, ViewportId, vec2};
+use egui::{Pos2, Ui, ViewportId, pos2, vec2};
 
 use crate::model;
-use crate::winui::{self, ButtonKind, r};
+use crate::winui;
 
 pub enum Outcome<T> {
     Open,
@@ -17,9 +17,17 @@ pub enum Outcome<T> {
 }
 
 /// The small ink dialogs: their width, their side margin and their bottom bar.
-const DIALOG_W: f32 = 400.0;
-const DIALOG_PAD: f32 = 16.0;
-const DIALOG_FOOT: f32 = 52.0;
+pub(crate) const DIALOG_W: f32 = 400.0;
+pub(crate) const DIALOG_PAD: f32 = 16.0;
+pub(crate) const DIALOG_FOOT: f32 = 52.0;
+
+/// The bottom bar of an ink dialog `w` × `height` whose client origin is `o`.
+pub(crate) fn foot_of(o: Pos2, w: f32, height: f32) -> egui::Rect {
+    egui::Rect::from_min_size(
+        o + vec2(DIALOG_PAD, height - DIALOG_FOOT),
+        vec2(w - 2.0 * DIALOG_PAD, DIALOG_FOOT),
+    )
+}
 const MAIN_RECT: &str = "mdm-main-rect";
 const MAIN_RECT_PX: &str = "mdm-main-rect-px";
 
@@ -836,24 +844,25 @@ pub fn site_label(host: &str, port: u16) -> String {
 /// Untrusted server inputs (issuer, CN, SAN) are sanitized against control and
 /// bidirectional formatting characters and capped in length before display.
 pub(crate) fn cert_detail_lines(info: &mdm_engine::CertInfo) -> Vec<(String, egui::Color32)> {
+    use crate::ink;
     let mut lines = Vec::new();
     let issuer_color = if info.problem == mdm_engine::CertProblem::Untrusted {
-        winui::ERROR()
+        ink::err()
     } else {
-        winui::TEXT()
+        ink::ink()
     };
     let name_color = if info.problem == mdm_engine::CertProblem::WrongName {
-        winui::ERROR()
+        ink::err()
     } else {
-        winui::TEXT()
+        ink::ink()
     };
     let validity_color = if matches!(
         info.problem,
         mdm_engine::CertProblem::Expired | mdm_engine::CertProblem::NotYetValid
     ) {
-        winui::ERROR()
+        ink::err()
     } else {
-        winui::TEXT()
+        ink::ink()
     };
 
     if let Some(issuer) = info.issuer.as_deref() {
@@ -939,112 +948,95 @@ pub fn cert_warning(
     reason: &str,
     nth: Option<Nth>,
 ) -> Outcome<CertChoice> {
+    use crate::i18n::t;
+    use crate::ink::{self, Look};
     let base_id = "cert-warning";
     let grow = nth.map_or_else(|| base_id.to_owned(), |n| n.id(base_id));
     let extra = grow_extra(ctx, &grow);
     let site = site_label(&info.host, info.port);
     let fp = format_fingerprint(&info.sha256);
     // i18n: window title when a server's HTTPS certificate is refused
-    let title = crate::i18n::t("Security Alert");
+    let title = t("Security Alert");
+    // The words take what they take: the window is as tall as they are, from the frame before.
+    let (w, planned) = (460.0, 150.0);
+    let inner = w - 2.0 * DIALOG_PAD;
+    let height = 14.0 + planned + 14.0 + DIALOG_FOOT + extra;
     let body = |ui: &mut Ui, o: Pos2| {
-        let p = ui.painter().clone();
-        let mut y = o.y + 18.0;
+        ink::style(ui);
+        let left = o.x + DIALOG_PAD;
+        let mut y = o.y + 14.0;
         let site_line = crate::i18n::fmt(
             // i18n: Certificate warning: the site whose certificate was refused; {site} = host or host:port
-            crate::i18n::t("Site: {site}"),
+            t("Site: {site}"),
             &[("site", &crate::i18n::ltr(&site))],
         );
-        let site_lines = winui::paragraph(
-            &p,
-            o.x + 14.0,
-            y,
+        y += ink::paragraph(
+            ui,
+            pos2(left, y),
+            inner,
             &site_line,
-            winui::TEXT(),
-            o.x + 446.0,
-            14.0,
-        );
-        y += site_lines as f32 * 15.0 + 6.0;
-        let reason_lines =
-            winui::paragraph(&p, o.x + 14.0, y, reason, winui::TEXT(), o.x + 446.0, 14.0);
-        y += reason_lines as f32 * 15.0 + 8.0;
-        let detail_lines = cert_detail_lines(info);
-        let has_details = !detail_lines.is_empty();
-        for (line, color) in detail_lines {
-            let lines = winui::paragraph(&p, o.x + 14.0, y, &line, color, o.x + 446.0, 13.0);
-            y += lines as f32 * 14.0 + 3.0;
-        }
-        if has_details {
-            y += 2.0;
+            ink::semi(13.0),
+            ink::ink(),
+        ) + 4.0;
+        y += ink::paragraph(
+            ui,
+            pos2(left, y),
+            inner,
+            reason,
+            ink::sans(13.0),
+            ink::ink(),
+        ) + 8.0;
+        for (line, color) in cert_detail_lines(info) {
+            y += ink::paragraph(ui, pos2(left, y), inner, &line, ink::sans(12.0), color) + 2.0;
         }
         let fp_line = crate::i18n::fmt(
             // i18n: Certificate warning: the certificate's SHA-256 fingerprint
-            crate::i18n::t("Certificate (SHA-256): {fingerprint}"),
+            t("Certificate (SHA-256): {fingerprint}"),
             &[("fingerprint", &fp)],
         );
-        let fp_lines = winui::paragraph(
-            &p,
-            o.x + 14.0,
-            y,
+        y += 4.0;
+        let fp_h = ink::paragraph(
+            ui,
+            pos2(left, y),
+            inner,
             &fp_line,
-            winui::TEXT(),
-            o.x + 446.0,
-            13.0,
+            ink::mono(11.0),
+            ink::mute(),
         );
-        let fp_rect = egui::Rect::from_min_max(
-            egui::pos2(o.x + 14.0, y - 12.0),
-            egui::pos2(o.x + 446.0, y + fp_lines as f32 * 14.0),
-        );
+        let fp_rect = egui::Rect::from_min_size(pos2(left, y), vec2(inner, fp_h));
         winui::copyable(ui, fp_rect, egui::Id::unique((&grow, "fp")), &fp, true);
-        y += fp_lines as f32 * 14.0 + 10.0;
-        let ask = crate::i18n::t(
+        y += fp_h + 10.0;
+        let ask = t(
             // i18n: Certificate warning: question before Continue once / Always for this site / Cancel
             "Continue anyway?",
         );
-        winui::paragraph(&p, o.x + 14.0, y, ask, winui::TEXT(), o.x + 446.0, 14.0);
-        let needed_extra = (y + 20.0 - (o.y + 130.0)).max(0.0);
-        grow_px(ctx, &grow, needed_extra);
+        y += ink::paragraph(ui, pos2(left, y), inner, ask, ink::semi(13.0), ink::ink());
+        grow_px(ctx, &grow, y - o.y - 14.0 - planned);
 
-        let buttons = winui::button_row_from_left(
-            &p,
-            &[
-                // i18n: Certificate warning button: allow this certificate for this download only
-                ("Continue once", 14.0, 118.0),
+        let (once, always, cancel) = ink::footer(ui, foot_of(o, w, height), |ui| {
+            let cancel = ink::button_sized(ui, t("Cancel"), Look::Solid, 72.0, 28.0).clicked();
+            ui.add_space(2.0);
+            let always = ink::button_sized(
+                ui,
                 // i18n: Certificate warning button: remember this certificate's fingerprint for this site
-                ("Always for this site", 140.0, 150.0),
-                // i18n: Cancel button
-                ("Cancel", 368.0, 78.0),
-            ],
-            14.0,
-            446.0,
-            190.0,
-        );
-        let once = winui::button(
-            ui,
-            r(o, buttons[0].0, 138.0 + extra, buttons[0].1, 22.0),
-            "Continue once",
-            ButtonKind::Normal,
-            false,
-            None,
-        )
-        .clicked();
-        let always = winui::button(
-            ui,
-            r(o, buttons[1].0, 138.0 + extra, buttons[1].1, 22.0),
-            "Always for this site",
-            ButtonKind::Normal,
-            false,
-            None,
-        )
-        .clicked();
-        let cancel = winui::button(
-            ui,
-            r(o, buttons[2].0, 138.0 + extra, buttons[2].1, 22.0),
-            "Cancel",
-            ButtonKind::Default,
-            false,
-            None,
-        )
-        .clicked();
+                t("Always for this site"),
+                Look::Plain,
+                0.0,
+                28.0,
+            )
+            .clicked();
+            ui.add_space(2.0);
+            let once = ink::button_sized(
+                ui,
+                // i18n: Certificate warning button: allow this certificate for this download only
+                t("Continue once"),
+                Look::Plain,
+                0.0,
+                28.0,
+            )
+            .clicked();
+            (once, always, cancel)
+        });
 
         if cancel || winui::escape_pressed(ui) {
             Outcome::Done(CertChoice::Cancel)
@@ -1057,26 +1049,9 @@ pub fn cert_warning(
         }
     };
     if let Some(n) = nth {
-        question_nth(
-            ctx,
-            base_id,
-            title,
-            [460.0, 174.0 + extra],
-            false,
-            winui::BG(),
-            n,
-            body,
-        )
+        question_nth(ctx, base_id, title, [w, height], false, ink::bg(), n, body)
     } else {
-        question(
-            ctx,
-            base_id,
-            title,
-            [460.0, 174.0 + extra],
-            false,
-            winui::BG(),
-            body,
-        )
+        question(ctx, base_id, title, [w, height], false, ink::bg(), body)
     }
 }
 
@@ -1239,65 +1214,41 @@ pub fn grow_px(ctx: &egui::Context, key: &str, extra: f32) {
     }
 }
 
-/// Records that paragraph `key` took `lines` lines where `planned` fit (see [`grow_extra`]); a
-/// change draws again at once, at the new size.
-pub fn grow_to(ctx: &egui::Context, key: &str, lines: usize, planned: usize) {
-    let extra = lines.saturating_sub(planned) as f32 * 13.0;
-    if extra != grow_extra(ctx, key) {
-        ctx.data_mut(|d| d.insert_temp(egui::Id::unique(("grow", key)), extra));
-        ctx.request_repaint();
-    }
-}
-
-// ---- Message (light) --------------------------------------------------------------------------
+// ---- Message (ink) --------------------------------------------------------------------------
 
 /// A notice with OK, sized to its text (crate::i18n::t("Cannot find …")): one line when it
 /// fits, wrapped and taller when it doesn't (a long path or reason is never cut off).
 pub fn message(ctx: &egui::Context, id: &str, title: &str, text: &str) -> Outcome<()> {
-    // Tahoma −11 averages about 5.5 px a character; the box is kept between 260 and 480 px.
-    let width = (text.chars().count() as f32 * 5.6 + 40.0).clamp(260.0, 480.0);
+    use crate::i18n::t;
+    use crate::ink::{self, Look};
+    let (w, planned) = (DIALOG_W, 17.0);
     let extra = grow_extra(ctx, id);
-    window(
-        ctx,
-        id,
-        title,
-        [width, 80.0 + extra],
-        false,
-        winui::LIGHT_BG(),
-        |ui, o| {
-            let p = ui.painter().clone();
-            let lines = winui::paragraph(
-                &p,
-                o.x + 16.0,
-                o.y + 24.0,
-                text,
-                winui::LIGHT_TEXT(),
-                o.x + width - 16.0,
-                13.0,
-            );
-            grow_to(ui.ctx(), id, lines, 1);
-            let ok = winui::button_light(
-                ui,
-                r(o, (width - 73.0) / 2.0, 47.0 + extra, 73.0, 21.0),
-                "OK",
-                ButtonKind::Default,
-                false,
-            )
-            .clicked();
-            let keys =
-                ui.input(|i| i.key_pressed(egui::Key::Enter) || i.key_pressed(egui::Key::Escape));
-            if ok || keys {
-                Outcome::Closed
-            } else {
-                Outcome::Open
-            }
-        },
-    )
+    let height = 14.0 + planned + 14.0 + DIALOG_FOOT + extra;
+    window(ctx, id, title, [w, height], false, ink::bg(), |ui, o| {
+        ink::style(ui);
+        let shown = ink::paragraph(
+            ui,
+            o + vec2(DIALOG_PAD, 14.0),
+            w - 2.0 * DIALOG_PAD,
+            text,
+            ink::sans(13.0),
+            ink::ink(),
+        );
+        grow_px(ui.ctx(), id, shown - planned);
+        let ok = ink::footer(ui, foot_of(o, w, height), |ui| {
+            ink::button_sized(ui, t("OK"), Look::Solid, 72.0, 28.0).clicked()
+        });
+        let keys =
+            ui.input(|i| i.key_pressed(egui::Key::Enter) || i.key_pressed(egui::Key::Escape));
+        if ok || keys {
+            Outcome::Closed
+        } else {
+            Outcome::Open
+        }
+    })
 }
 
-// ---- Download limit reached (light) ---------------------------------------------------------
-
-// ---- Turn off computer countdown (light) ---------------------------------------------------
+// ---- Turn off computer countdown (ink) ---------------------------------------------------
 
 /// After a queue with "Turn off computer when done": a 30 s countdown that can be cancelled
 /// (or skipped) before the computer shuts down, sleeps or hibernates. IDM's own prompt is
@@ -1319,6 +1270,8 @@ impl TurnOffCountdown {
 
     /// `Done` when the time is up or "Turn off now" was pressed; `Closed` on Cancel.
     pub fn show(&mut self, ctx: &egui::Context) -> Outcome<()> {
+        use crate::i18n::t;
+        use crate::ink::{self, Look};
         use crate::queue::TurnOff;
         let left = self
             .deadline
@@ -1326,63 +1279,49 @@ impl TurnOffCountdown {
         ctx.request_repaint_after(std::time::Duration::from_millis(250));
         // Whole sentences: the verb's form and place differ between languages.
         let sentence = match self.mode {
-            TurnOff::ShutDown => crate::i18n::t("The computer will shut down in {n} seconds."),
-            TurnOff::Sleep => crate::i18n::t("The computer will go to sleep in {n} seconds."),
-            TurnOff::Hibernate => crate::i18n::t("The computer will hibernate in {n} seconds."),
+            TurnOff::ShutDown => t("The computer will shut down in {n} seconds."),
+            TurnOff::Sleep => t("The computer will go to sleep in {n} seconds."),
+            TurnOff::Hibernate => t("The computer will hibernate in {n} seconds."),
         };
+        let line = crate::i18n::fmt(
+            sentence,
+            &[(
+                "n",
+                &crate::i18n::integer(left.as_secs() + u64::from(left.subsec_millis() > 0)),
+            )],
+        );
+        let key = "turn-off";
+        let (w, planned) = (DIALOG_W, 34.0);
+        let extra = grow_extra(ctx, key);
+        let height = 14.0 + planned + 14.0 + DIALOG_FOOT + extra;
         question(
             ctx,
-            "turn-off",
+            key,
             "Custom Download Manager",
-            [374.0, 100.0],
+            [w, height],
             false,
-            winui::LIGHT_BG(),
+            ink::bg(),
             |ui, o| {
-                let p = ui.painter().clone();
-                let black = winui::LIGHT_TEXT();
-                winui::text(
-                    &p,
-                    o.x + 11.0,
-                    o.y + 21.0,
-                    crate::i18n::t("The download queue is done."),
-                    black,
-                );
-                let line = crate::i18n::fmt(
-                    sentence,
-                    &[(
-                        "n",
-                        &crate::i18n::integer(left.as_secs() + u64::from(left.subsec_millis() > 0)),
-                    )],
-                );
-                winui::text(&p, o.x + 11.0, o.y + 34.0, &line, black);
-                // As wide as their labels in this language (#192): a longer one pushes Cancel
-                // right.
-                let [now_at, cancel_at] = winui::button_row_from_left(
-                    &p,
-                    &[("Turn off now", 94.0, 90.0), ("Cancel", 194.0, 73.0)],
-                    10.0,
-                    363.0,
-                    200.0,
-                )[..] else {
-                    unreachable!("two buttons")
-                };
-                let now = winui::button_light(
+                ink::style(ui);
+                let text = format!("{}\n{line}", t("The download queue is done."));
+                let shown = ink::paragraph(
                     ui,
-                    r(o, now_at.0, 63.0, now_at.1, 21.0),
-                    "Turn off now",
-                    ButtonKind::Normal,
-                    false,
-                )
-                .clicked();
-                let cancel = winui::button_light(
-                    ui,
-                    r(o, cancel_at.0, 63.0, cancel_at.1, 21.0),
-                    "Cancel",
-                    ButtonKind::Default,
-                    false,
-                )
-                .clicked();
+                    o + vec2(DIALOG_PAD, 14.0),
+                    w - 2.0 * DIALOG_PAD,
+                    &text,
+                    ink::sans(13.0),
+                    ink::ink(),
+                );
+                grow_px(ui.ctx(), key, shown - planned);
                 // Enter: Cancel, the default button.
+                let (cancel, now) = ink::footer(ui, foot_of(o, w, height), |ui| {
+                    let cancel =
+                        ink::button_sized(ui, t("Cancel"), Look::Solid, 72.0, 28.0).clicked();
+                    ui.add_space(2.0);
+                    let now =
+                        ink::button_sized(ui, t("Turn off now"), Look::Plain, 72.0, 28.0).clicked();
+                    (cancel, now)
+                });
                 if cancel || winui::escape_pressed(ui) || winui::enter_pressed(ui) {
                     Outcome::Closed
                 } else if now || left.is_zero() {
@@ -1830,44 +1769,37 @@ pub fn next_confirmation() -> Option<Confirmation> {
     QUESTIONS.lock().unwrap().pop_front()
 }
 pub fn show_confirmation(ctx: &egui::Context, ask: &Confirmation) -> Outcome<bool> {
+    use crate::i18n::t;
+    use crate::ink::{self, Look};
     let id = "torrent-file-permission";
+    let (w, planned) = (DIALOG_W, 51.0);
     let extra = grow_extra(ctx, id);
+    let height = 14.0 + planned + 14.0 + DIALOG_FOOT + extra;
     question(
         ctx,
         id,
         ask.title,
-        [540.0, 112.0 + extra],
+        [w, height],
         false,
-        winui::BG(),
+        ink::bg(),
         |ui, o| {
-            let lines = winui::paragraph(
-                &ui.painter().clone(),
-                o.x + 16.0,
-                o.y + 20.0,
+            ink::style(ui);
+            let shown = ink::paragraph(
+                ui,
+                o + vec2(DIALOG_PAD, 14.0),
+                w - 2.0 * DIALOG_PAD,
                 &ask.text,
-                winui::TEXT(),
-                o.x + 524.0,
-                13.0,
+                ink::sans(13.0),
+                ink::ink(),
             );
-            grow_to(ui.ctx(), id, lines, 4);
-            let yes = winui::button(
-                ui,
-                r(o, 176.0, 77.0 + extra, 73.0, 21.0),
-                "Yes",
-                ButtonKind::Normal,
-                false,
-                None,
-            )
-            .clicked();
-            let no = winui::button(
-                ui,
-                r(o, 268.0, 77.0 + extra, 73.0, 21.0),
-                "No",
-                ButtonKind::Default,
-                false,
-                None,
-            )
-            .clicked();
+            grow_px(ui.ctx(), id, shown - planned);
+            // No is the default.
+            let (yes, no) = ink::footer(ui, foot_of(o, w, height), |ui| {
+                let no = ink::button_sized(ui, t("No"), Look::Solid, 72.0, 28.0).clicked();
+                ui.add_space(2.0);
+                let yes = ink::button_sized(ui, t("Yes"), Look::Plain, 72.0, 28.0).clicked();
+                (yes, no)
+            });
             if yes {
                 Outcome::Done(true)
             } else if no || winui::escape_pressed(ui) || winui::enter_pressed(ui) {
@@ -2164,62 +2096,73 @@ impl CreateFolder {
 
     /// `Done` once the folder exists (created on Yes); `Closed` on No, Escape or the close box.
     pub fn show(&mut self, ctx: &egui::Context) -> Outcome<()> {
+        use crate::i18n::t;
+        use crate::ink::{self, Look};
         let folder = self.folder.display().to_string();
+        let (w, inner) = (DIALOG_W, DIALOG_W - 2.0 * DIALOG_PAD);
+        let height = 14.0
+            + 17.0
+            + 24.0
+            + 17.0
+            + if self.error.is_some() { 22.0 } else { 0.0 }
+            + 14.0
+            + DIALOG_FOOT;
         question_nth(
             ctx,
             "create-folder",
             "Create folder",
-            [420.0, 128.0],
+            [w, height],
             false,
-            winui::BG(),
+            ink::bg(),
             self.nth,
             |ui, o| {
+                ink::style(ui);
                 let p = ui.painter().clone();
-                let ink = winui::TEXT();
-                winui::text(
-                    &p,
-                    o.x + 11.0,
-                    o.y + 21.0,
-                    crate::i18n::t("This folder does not exist:"),
-                    ink,
+                let left = o.x + DIALOG_PAD;
+                let _ = ink::paragraph(
+                    ui,
+                    pos2(left, o.y + 14.0),
+                    inner,
+                    t("This folder does not exist:"),
+                    ink::sans(13.0),
+                    ink::ink(),
                 );
-                let (rect, cut) =
-                    winui::text_fit(&p, o.x + 11.0, o.y + 39.0, &folder, ink, o.x + 409.0);
-                if cut {
-                    winui::full_on_hover(ui, rect, "create-folder-path", &folder);
-                }
-                winui::text(
+                ink::row_text(
+                    ui,
                     &p,
-                    o.x + 11.0,
-                    o.y + 57.0,
-                    crate::i18n::t("Do you want to create it?"),
-                    ink,
+                    pos2(left, o.y + 14.0 + 17.0 + 12.0),
+                    inner,
+                    &folder,
+                    ink::mono(12.0),
+                    ink::mute(),
+                    "create-folder-path",
+                );
+                let _ = ink::paragraph(
+                    ui,
+                    pos2(left, o.y + 14.0 + 17.0 + 24.0),
+                    inner,
+                    t("Do you want to create it?"),
+                    ink::sans(13.0),
+                    ink::ink(),
                 );
                 if let Some(e) = &self.error {
-                    let (rect, cut) =
-                        winui::text_fit(&p, o.x + 11.0, o.y + 75.0, e, winui::ERROR(), o.x + 409.0);
-                    if cut {
-                        winui::full_on_hover(ui, rect, "create-folder-error", e);
-                    }
+                    ink::row_text(
+                        ui,
+                        &p,
+                        pos2(left, o.y + 14.0 + 17.0 + 24.0 + 17.0 + 12.0),
+                        inner,
+                        e,
+                        ink::sans(12.0),
+                        ink::err(),
+                        "create-folder-error",
+                    );
                 }
-                let yes = winui::button(
-                    ui,
-                    r(o, 254.0, 94.0, 73.0, 21.0),
-                    "Yes",
-                    ButtonKind::Default,
-                    false,
-                    None,
-                )
-                .clicked();
-                let no = winui::button(
-                    ui,
-                    r(o, 336.0, 94.0, 73.0, 21.0),
-                    "No",
-                    ButtonKind::Normal,
-                    false,
-                    None,
-                )
-                .clicked();
+                let (yes, no) = ink::footer(ui, foot_of(o, w, height), |ui| {
+                    let yes = ink::button_sized(ui, t("Yes"), Look::Solid, 72.0, 28.0).clicked();
+                    ui.add_space(2.0);
+                    let no = ink::button_sized(ui, t("No"), Look::Plain, 72.0, 28.0).clicked();
+                    (yes, no)
+                });
                 self.answer(ui, yes || winui::enter_pressed(ui), no)
             },
         )
@@ -2283,6 +2226,8 @@ impl ExistingFiles {
 
     /// `Done` on Yes; `Closed` on No, Escape or the close box.
     pub fn show(&mut self, ctx: &egui::Context) -> Outcome<()> {
+        use crate::i18n::t;
+        use crate::ink::{self, Look};
         let first = crate::i18n::ltr(&self.first);
         // On its own line under the path, so a long path never cuts it off.
         let more = (self.count > 1).then(|| {
@@ -2293,80 +2238,88 @@ impl ExistingFiles {
                 "and {n} other files",
             )
         });
+        // What the words take beyond one line each grows the window.
+        let key = "existing-files";
+        let extra = grow_extra(ctx, key);
+        let planned = 17.0 + 24.0 + if more.is_some() { 17.0 } else { 0.0 } + 8.0 + 34.0 + 17.0;
+        let (w, inner) = (DIALOG_W, DIALOG_W - 2.0 * DIALOG_PAD);
+        let height = 14.0 + planned + 14.0 + DIALOG_FOOT + extra;
         question(
             ctx,
-            "existing-files",
+            key,
             "Files already there",
-            [460.0, 206.0 + 0.0],
+            [w, height],
             false,
-            winui::BG(),
+            ink::bg(),
             |ui, o| {
+                ink::style(ui);
                 let p = ui.painter().clone();
-                let ink = winui::TEXT();
-                let (left, right) = (o.x + 11.0, o.x + 449.0);
-                let lines = winui::paragraph(
-                    &p,
-                    left,
-                    o.y + 21.0,
-                    crate::i18n::t("Some of the torrent's files are already in this folder:"),
-                    ink,
-                    right,
-                    18.0,
+                let left = o.x + DIALOG_PAD;
+                let mut y = o.y + 14.0;
+                y += ink::paragraph(
+                    ui,
+                    pos2(left, y),
+                    inner,
+                    t("Some of the torrent's files are already in this folder:"),
+                    ink::sans(13.0),
+                    ink::ink(),
                 );
-                let path_y = o.y + 21.0 + lines as f32 * 18.0;
+                y += 8.0;
                 crate::fileicons::paint_at(
                     ui,
                     &p,
                     crate::fileicons::Kind::File(&self.first),
-                    egui::pos2(left, path_y - 12.0),
+                    pos2(left, y + 2.0),
                     16.0,
                 );
-                let (rect, cut) = winui::text_fit(
+                ink::row_text(
+                    ui,
                     &p,
-                    left + crate::fileicons::INDENT,
-                    path_y,
+                    pos2(left + crate::fileicons::INDENT, y + 10.0),
+                    inner - crate::fileicons::INDENT,
                     &first,
-                    ink,
-                    right,
+                    ink::mono(12.0),
+                    ink::ink(),
+                    "existing-files-path",
                 );
-                if cut {
-                    winui::full_on_hover(ui, rect, "existing-files-path", &first);
-                }
-                let mut ask_y = path_y + 24.0;
+                y += 20.0;
                 if let Some(more) = &more {
-                    winui::text(&p, left, path_y + 18.0, more, winui::MUTED());
-                    ask_y += 18.0;
+                    y += 2.0;
+                    y += ink::paragraph(
+                        ui,
+                        pos2(left + crate::fileicons::INDENT, y),
+                        inner,
+                        more,
+                        ink::sans(12.0),
+                        ink::mute(),
+                    );
                 }
+                y += 10.0;
                 // The two sentences wrap (translations run longer), above the buttons.
-                let asked = winui::paragraph(
-                    &p,
-                    left,
-                    ask_y,
-                    crate::i18n::t(
-                        "Use them for this torrent? What matches it is kept, the rest replaced.",
-                    ),
-                    ink,
-                    right,
-                    18.0,
+                y += ink::paragraph(
+                    ui,
+                    pos2(left, y),
+                    inner,
+                    t("Use them for this torrent? What matches it is kept, the rest replaced."),
+                    ink::sans(13.0),
+                    ink::ink(),
                 );
-                winui::paragraph(
-                    &p,
-                    left,
-                    ask_y + asked as f32 * 18.0,
-                    crate::i18n::t("No goes back, to choose another folder."),
-                    winui::MUTED(),
-                    right,
-                    18.0,
+                y += ink::paragraph(
+                    ui,
+                    pos2(left, y + 2.0),
+                    inner,
+                    t("No goes back, to choose another folder."),
+                    ink::sans(12.0),
+                    ink::mute(),
                 );
-                // A phone: the two big across the page.
-                let (yes_at, no_at) = (
-                    r(o, 294.0, 172.0, 73.0, 21.0),
-                    r(o, 376.0, 172.0, 73.0, 21.0),
-                );
-                let yes =
-                    winui::button(ui, yes_at, "Yes", ButtonKind::Normal, false, None).clicked();
+                grow_px(ui.ctx(), key, y - o.y - 14.0 - planned);
                 // No is the default: a file the user didn't mean to give up stays as it is.
-                let no = winui::button(ui, no_at, "No", ButtonKind::Default, false, None).clicked();
+                let (yes, no) = ink::footer(ui, foot_of(o, w, height), |ui| {
+                    let no = ink::button_sized(ui, t("No"), Look::Solid, 72.0, 28.0).clicked();
+                    ui.add_space(2.0);
+                    let yes = ink::button_sized(ui, t("Yes"), Look::Plain, 72.0, 28.0).clicked();
+                    (yes, no)
+                });
                 if yes {
                     Outcome::Done(())
                 } else if no || winui::escape_pressed(ui) || winui::enter_pressed(ui) {
@@ -2626,6 +2579,7 @@ impl CreateFolder {}
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ink;
 
     /// #1964: certificate detail lines sanitize bidi override characters, C0/C1 controls,
     /// and cap long fields before showing them in the Security Alert dialog.
@@ -2669,22 +2623,22 @@ mod tests {
         assert!(lines.iter().any(|(l, c)| l.contains("EvilCA")
             && !l.contains('\u{202A}')
             && !l.contains('\0')
-            && *c == winui::TEXT()));
+            && *c == ink::ink()));
         // CN: "baddomain.com" without \u{202E}, highlighted red for WrongName
         assert!(lines.iter().any(|(l, c)| l.contains("baddomain.com")
             && !l.contains('\u{202E}')
-            && *c == winui::ERROR()));
+            && *c == ink::err()));
         // SAN: capped at 100 characters with ellipsis, highlighted red for WrongName
         assert!(
             lines
                 .iter()
-                .any(|(l, c)| l.contains('…') && !l.contains(&long_san) && *c == winui::ERROR())
+                .any(|(l, c)| l.contains('…') && !l.contains(&long_san) && *c == ink::err())
         );
         // Validity: present with normal text color
         assert!(
             lines
                 .iter()
-                .any(|(l, c)| l.contains("2025-01-01 – 2026-01-01") && *c == winui::TEXT())
+                .any(|(l, c)| l.contains("2025-01-01 – 2026-01-01") && *c == ink::ink())
         );
 
         // Also test Untrusted problem highlights Issuer
@@ -2694,7 +2648,7 @@ mod tests {
         assert!(
             untrusted_lines
                 .iter()
-                .any(|(l, c)| l.contains("EvilCA") && *c == winui::ERROR())
+                .any(|(l, c)| l.contains("EvilCA") && *c == ink::err())
         );
 
         // Also test Expired problem highlights Validity
@@ -2704,7 +2658,7 @@ mod tests {
         assert!(
             expired_lines
                 .iter()
-                .any(|(l, c)| l.contains("Validity:") && *c == winui::ERROR())
+                .any(|(l, c)| l.contains("Validity:") && *c == ink::err())
         );
     }
 

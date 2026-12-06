@@ -566,6 +566,30 @@ pub fn footer<R>(ui: &mut Ui, r: egui::Rect, buttons: impl FnOnce(&mut Ui) -> R)
     .inner
 }
 
+/// A 4 px progress bar in `rc`: a track and the amber filled to `fraction`; while the total is
+/// unknown (`None`) a segment runs along it (`time`: seconds, for its place).
+pub fn bar(p: &egui::Painter, rc: egui::Rect, fraction: Option<f32>, time: f64) {
+    let (from, to) = match fraction {
+        Some(f) => (0.0, f.clamp(0.0, 1.0)),
+        None => {
+            let t = (time * 0.6).fract() as f32;
+            ((t * 1.4 - 0.4).max(0.0), (t * 1.4).min(1.0))
+        }
+    };
+    p.rect_filled(rc, CornerRadius::same(2), raise());
+    if to > from {
+        let w = rc.width();
+        p.rect_filled(
+            egui::Rect::from_min_max(
+                pos2(rc.left() + from * w, rc.top()),
+                pos2(rc.left() + to * w, rc.bottom()),
+            ),
+            CornerRadius::same(2),
+            amber(),
+        );
+    }
+}
+
 /// A slim scroll bar's width: the list's rows end before it.
 pub const SCROLL_W: f32 = 10.0;
 

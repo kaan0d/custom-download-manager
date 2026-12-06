@@ -463,40 +463,6 @@ fn no_line_start(c: char) -> bool {
         .contains(c)
 }
 
-/// A Windows 11 progress bar in `rc` (a few pixels tall): a thin track and the accent filled to
-/// `fraction`; while the total is unknown (`None`) a segment runs along it (`time`: seconds,
-/// for its place).
-pub fn progress_bar(p: &Painter, rc: Rect, fraction: Option<f32>, time: f64) {
-    let c = crate::theme::colors();
-    let (from, to) = match fraction {
-        Some(f) => (0.0, f.clamp(0.0, 1.0)),
-        None => {
-            let t = (time * 0.6).fract() as f32;
-            ((t * 1.4 - 0.4).max(0.0), (t * 1.4).min(1.0))
-        }
-    };
-    let (track, accent) = (c.progress_track, c.progress_bar);
-    let r = rc.height() / 2.0;
-    // The track is a 1 px line through the middle, as Windows 11 draws it.
-    let mid = rc.center().y;
-    p.rect_filled(
-        Rect::from_min_max(pos2(rc.left(), mid - 0.5), pos2(rc.right(), mid + 0.5)),
-        0.5,
-        track,
-    );
-    if to > from {
-        let w = rc.width();
-        p.rect_filled(
-            Rect::from_min_max(
-                pos2(rc.left() + from * w, rc.top()),
-                pos2(rc.left() + to * w, rc.bottom()),
-            ),
-            r,
-            accent,
-        );
-    }
-}
-
 /// Read-only data that scrolls inside `area` (English coordinates, the box's own frame drawn by
 /// the caller): the wheel or a trackpad over it, its scroll bar when the text is longer than the
 /// box, and with `keys` the window's Up, Down, Page Up, Page Down, Home and End. Where it is
@@ -2044,9 +2010,6 @@ pub fn checkbox_until(
 // notes/ui-spec/scheduler-and-misc.md "Light dialog control styles".
 
 crate::theme::themed! {
-    /// The "light dialogs" (Options, Scheduler, File Properties…): IDM draws them light in both
-    /// modes; here they follow the mode, dark the dark dialogs' colours.
-    pub LIGHT_BG => window;
     pub LIGHT_TEXT => text;
     pub LIGHT_DISABLED => text_disabled;
     /// A text box's or a list's inside.
@@ -2184,18 +2147,6 @@ fn button_baseline(height: f32) -> f32 {
         h if h <= 21.0 => 13.0,
         h => baseline_in(0.0, h),
     }
-}
-
-/// Light push button: #fdfdfd fill, radius 3; border #d0d0d0 (bottom #bababa), default
-/// #0078d4 (bottom #006bbe), disabled #e9e9e9 with #838383 text; dotted focus rect.
-pub fn button_light(
-    ui: &mut Ui,
-    rc: Rect,
-    label: &str,
-    kind: ButtonKind,
-    focus_rect: bool,
-) -> Response {
-    button_face(ui, rc, crate::i18n::t(label), kind, focus_rect)
 }
 
 /// A push button in the current theme (dark: IDM's dark buttons; light: Windows 11's), its
@@ -4738,7 +4689,7 @@ example.org"; // values typed in, not texts to translate
         assert_eq!(chosen, Some(1));
     }
 
-    /// A dialog's "&Close" button ([`button_light`]) drawn pass after pass, one pass per entry
+    /// A dialog's "&Close" button ([`button`]) drawn pass after pass, one pass per entry
     /// of `passes` after a first empty one: whether it was clicked in any of them, and whether
     /// the keyboard cues (the underlined letters) were turned on.
     fn close_by_keys(kind: ButtonKind, passes: Vec<Vec<egui::Event>>) -> (bool, bool) {
@@ -4767,7 +4718,7 @@ example.org"; // values typed in, not texts to translate
                 ..Default::default()
             };
             let mut out = ctx.run_ui(raw, |ui| {
-                clicked |= button_light(ui, rc, label, kind, false).clicked();
+                clicked |= button(ui, rc, label, kind, false, None).clicked();
             });
             out.textures_delta.clear();
         }

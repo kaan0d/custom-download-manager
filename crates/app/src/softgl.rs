@@ -18,12 +18,10 @@ use egui::Pos2;
 
 use crate::dialogs::{Outcome, question};
 use crate::i18n::{fmt, t};
-use crate::winui::{self, ButtonKind, r};
+use crate::ink::{self, Look};
+use crate::winui;
 
 type Slot<T> = Arc<Mutex<Option<T>>>;
-
-/// The window's client width; its height follows its text.
-const W: f32 = 460.0;
 
 /// Windows' software renderer draws MDM now: Direct3D 12 on WARP.
 pub fn warp_draws() -> bool {
@@ -235,8 +233,10 @@ impl Offer {
             ),
         };
         let id = "software-renderer";
+        let (w, planned) = (crate::dialogs::DIALOG_W, 51.0);
         let extra = crate::dialogs::grow_extra(ctx, id);
-        let bar = if busy.is_some() { 22.0 } else { 0.0 };
+        let bar = if busy.is_some() { 20.0 } else { 0.0 };
+        let height = 14.0 + planned + bar + 14.0 + crate::dialogs::DIALOG_FOOT + extra;
         let state = &self.state;
         let mut pressed = None;
         let out: Outcome<()> = question(
@@ -244,101 +244,64 @@ impl Offer {
             id,
             // i18n: the window's title: Mesa's software renderer, offered where no graphics card draws MDM's windows
             "Software renderer",
-            [W, 96.0 + bar + extra],
+            [w, height],
             false,
-            winui::BG(),
+            ink::bg(),
             |ui, o: Pos2| {
-                let p = ui.painter().clone();
-                let lines = winui::paragraph(
-                    &p,
-                    o.x + 12.0,
-                    o.y + 22.0,
+                ink::style(ui);
+                let inner = w - 2.0 * crate::dialogs::DIALOG_PAD;
+                let left = o.x + crate::dialogs::DIALOG_PAD;
+                let shown = ink::paragraph(
+                    ui,
+                    egui::pos2(left, o.y + 14.0),
+                    inner,
                     &text,
-                    winui::TEXT(),
-                    o.x + W - 12.0,
-                    13.0,
+                    ink::sans(13.0),
+                    ink::ink(),
                 );
-                crate::dialogs::grow_to(ui.ctx(), id, lines, 3);
-                let o = o + egui::vec2(0.0, extra);
+                crate::dialogs::grow_px(ui.ctx(), id, shown - planned);
                 if let Some(fraction) = busy {
                     let time = ui.input(|i| i.time);
-                    winui::progress_bar(&p, r(o, 12.0, 62.0, W - 24.0, 14.0), fraction, time);
+                    let at = egui::pos2(left, o.y + 14.0 + shown.max(planned) + 12.0);
+                    ink::bar(
+                        ui.painter(),
+                        egui::Rect::from_min_size(at, egui::vec2(inner, 4.0)),
+                        fraction,
+                        time,
+                    );
                     ui.ctx()
                         .request_repaint_after(std::time::Duration::from_millis(250));
                 }
-                let y = 64.0 + bar;
-                let right = W - 12.0;
-                match state {
+                let foot = crate::dialogs::foot_of(o, w, height);
+                ink::footer(ui, foot, |ui| match state {
                     State::Offered(_) => {
-                        let at = winui::buttons_to_right(
-                            &p,
-                            right,
-                            8.0,
-                            &[("Download", 80.0), ("Not now", 80.0)],
-                            200.0,
-                        );
-                        if winui::button(
-                            ui,
-                            r(o, at[0].0, y, at[0].1, 23.0),
-                            "Download",
-                            ButtonKind::Default,
-                            false,
-                            None,
-                        )
-                        .clicked()
-                            || winui::enter_pressed(ui)
-                        {
+                        let not_now = ink::button_sized(ui, t("Not now"), Look::Plain, 80.0, 28.0);
+                        ui.add_space(2.0);
+                        let download =
+                            ink::button_sized(ui, t("Download"), Look::Solid, 80.0, 28.0);
+                        if download.clicked() || winui::enter_pressed(ui) {
                             pressed = Some(true);
                         }
-                        if winui::button(
-                            ui,
-                            r(o, at[1].0, y, at[1].1, 23.0),
-                            "Not now",
-                            ButtonKind::Normal,
-                            false,
-                            None,
-                        )
-                        .clicked()
-                            || winui::escape_pressed(ui)
-                        {
+                        if not_now.clicked() || winui::escape_pressed(ui) {
                             pressed = Some(false);
                         }
                     }
                     State::Looking(_) | State::Downloading { .. } => {
-                        let at =
-                            winui::buttons_to_right(&p, right, 8.0, &[("Cancel", 80.0)], 200.0);
-                        if winui::button(
-                            ui,
-                            r(o, at[0].0, y, at[0].1, 23.0),
-                            "Cancel",
-                            ButtonKind::Normal,
-                            false,
-                            None,
-                        )
-                        .clicked()
+                        if ink::button_sized(ui, t("Cancel"), Look::Plain, 80.0, 28.0).clicked()
                             || winui::escape_pressed(ui)
                         {
                             pressed = Some(false);
                         }
                     }
                     State::Done | State::Failed(_) => {
-                        let at = winui::buttons_to_right(&p, right, 8.0, &[("OK", 80.0)], 200.0);
-                        if winui::button(
-                            ui,
-                            r(o, at[0].0, y, at[0].1, 23.0),
-                            "OK",
-                            ButtonKind::Default,
-                            false,
-                            None,
-                        )
-                        .clicked()
+                        if ink::button_sized(ui, t("OK"), Look::Solid, 80.0, 28.0).clicked()
                             || winui::enter_pressed(ui)
                             || winui::escape_pressed(ui)
                         {
                             pressed = Some(false);
                         }
                     }
-                }
+                });
                 Outcome::Open
             },
         );
