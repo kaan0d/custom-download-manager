@@ -22,7 +22,6 @@ mod fileicons;
 mod freshlink;
 mod helpers;
 mod hold;
-mod hotkey;
 mod i18n;
 mod icons;
 mod ink;

@@ -48,31 +48,11 @@ pub struct OptionsDialog {
     dir: String,
     /// Notifications → How long: the seconds as typed.
     secs: String,
-    /// General → Shortcut to show or hide window (#558): waiting for a key combination.
-    recording_hotkey: bool,
-    /// The chosen shortcut could not be registered: another program holds it.
-    hotkey_taken: bool,
     /// Test browser integration's window, open over Options.
     tester: Option<crate::extension::Tester>,
 }
 
 impl OptionsDialog {
-    /// True while the user is recording a new global shortcut in General (#558).
-    pub fn is_recording_hotkey(&self) -> bool {
-        self.recording_hotkey
-    }
-
-    /// The shortcut currently shown in General (#558), for live registration while Options is
-    /// open.
-    pub fn draft_hotkey(&self) -> &str {
-        &self.s.show_hide_hotkey
-    }
-
-    /// Whether the current shortcut failed to register because another program holds it.
-    pub fn set_hotkey_taken(&mut self, taken: bool) {
-        self.hotkey_taken = taken;
-    }
-
     /// Open on section `n` (0 General, 1 Notifications), for `/show options:<section>`.
     pub fn on_section(mut self, n: usize) -> Self {
         self.section = n.min(SECTIONS.len() - 1);
@@ -93,17 +73,12 @@ impl OptionsDialog {
             dir: s.save_dir(downloads).display().to_string(),
             secs: s.notify_secs.to_string(),
             s,
-            recording_hotkey: false,
-            hotkey_taken: false,
             tester: None,
         }
     }
 
     /// `Done(settings)` on Save.
     pub fn show(&mut self, ctx: &egui::Context, downloads: &std::path::Path) -> Outcome<Settings> {
-        if self.tester.is_some() || self.section != 0 {
-            self.recording_hotkey = false;
-        }
         // i18n: window title: the Options window
         let title = t("Options");
         let modal = self.tester.is_some();
@@ -282,7 +257,6 @@ impl OptionsDialog {
                 ink::toggle(ui, &mut s.show_start_dialog, "ask");
             },
         );
-        self.hotkey(ui);
         let s = &mut self.s;
         // Theme: dark (always), light (never dark) or as Windows has it.
         let mut theme = if s.always_dark {
@@ -304,68 +278,6 @@ impl OptionsDialog {
             if ink::select(ui, "opt-theme", &mut theme, &themes, 200.0) {
                 s.always_dark = theme == 0;
                 s.dark_mode_support = theme == 2;
-            }
-        });
-    }
-
-    /// General → Shortcut to show or hide window (#558): a box that records the next key
-    /// combination when clicked; Delete or Backspace clears it, Escape gives up.
-    fn hotkey(&mut self, ui: &mut Ui) {
-        let s = &mut self.s;
-        let taken = self.hotkey_taken && !self.recording_hotkey && !s.show_hide_hotkey.is_empty();
-        let label = if taken {
-            // i18n: Options → General: the chosen global shortcut is already registered by another program (#558)
-            t("This shortcut is already in use")
-        } else {
-            // i18n: Options → General: the global keyboard shortcut that shows or hides MDM's main window (#558)
-            t("Shortcut to show or hide window")
-        };
-        let recording = &mut self.recording_hotkey;
-        ink::setting(ui, label, None, |ui| {
-            let shown = if *recording {
-                ui.input(|i| crate::hotkey::pending_modifiers_preview(i.modifiers))
-                    // i18n: Options → General: inside the shortcut box while waiting for keys (#558)
-                    .unwrap_or_else(|| t("Press keys...").to_owned())
-            } else if s.show_hide_hotkey.is_empty() {
-                t("None").to_owned()
-            } else {
-                crate::hotkey::Shortcut::parse(&s.show_hide_hotkey).map_or_else(
-                    || s.show_hide_hotkey.clone(),
-                    crate::hotkey::Shortcut::display,
-                )
-            };
-            let look = if *recording {
-                Look::Accent
-            } else {
-                Look::Plain
-            };
-            let b = ink::button_sized(ui, &crate::i18n::ltr(&shown), look, 160.0, 26.0);
-            if b.clicked() {
-                *recording = !*recording;
-            }
-            if *recording {
-                match ui.input(crate::hotkey::capture_from_egui) {
-                    crate::hotkey::CaptureEvent::Recorded(sc) => {
-                        s.show_hide_hotkey = sc.canonical();
-                        *recording = false;
-                        crate::winui::take_key(ui, egui::Key::Escape);
-                        crate::winui::take_key(ui, egui::Key::Enter);
-                    }
-                    crate::hotkey::CaptureEvent::Clear => {
-                        s.show_hide_hotkey.clear();
-                        *recording = false;
-                        crate::winui::take_key(ui, egui::Key::Escape);
-                    }
-                    crate::hotkey::CaptureEvent::Cancel => {
-                        *recording = false;
-                        crate::winui::take_key(ui, egui::Key::Escape);
-                    }
-                    crate::hotkey::CaptureEvent::None => {
-                        if ui.input(|i| i.pointer.any_pressed()) && !b.hovered() {
-                            *recording = false;
-                        }
-                    }
-                }
             }
         });
     }

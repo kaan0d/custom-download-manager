@@ -1244,7 +1244,6 @@ pub struct App {
     /// a real exit under way (closing the window otherwise only hides it, as IDM does).
     tray: Option<crate::tray::Tray>,
     tray_limiter: Option<bool>,
-    hotkey: Option<crate::hotkey::GlobalHotkey>,
     /// When the main window was last seen focused: a tray click steals the focus first
     /// (the taskbar becomes foreground), so a click on a frontmost window reads as
     /// unfocused by the time Toggle runs. Within [`TRAY_TOGGLE_GRACE`] it still counts
@@ -1807,7 +1806,6 @@ impl App {
             host_limits: Default::default(),
             tray: None,
             tray_limiter: None,
-            hotkey: None,
             tray_last_focused: None,
             // Started with the session (#226) or from host (#1333): hidden from the first frame.
             hidden: matches!(start, crate::Start::Session | crate::Start::Hidden),
@@ -3700,21 +3698,6 @@ impl App {
         ctx.request_repaint();
     }
 
-    /// Global shortcut (#558): show and focus the window when hidden, minimized, or behind
-    /// another application; otherwise hide it to the notification area (or minimize it).
-    fn toggle_window(&mut self, ctx: &egui::Context) {
-        let minimized = ctx.input(|i| i.viewport().minimized == Some(true));
-        let active_and_visible =
-            !self.hidden && !minimized && ctx.input(|i| i.viewport().focused.unwrap_or(true));
-        if !active_and_visible {
-            self.show_window(ctx);
-        } else if self.tray.is_some() && self.tray_icon_now() != crate::tray::Icon::Gone {
-            self.hide_to_tray(ctx);
-        } else {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
-        }
-    }
-
     /// Before a handoff's dialog: the main window stays where it is (hidden, minimized, or
     /// behind other windows) and only the dialog opens, as dialogs are windows of their own.
     fn show_for_dialog(&mut self, ctx: &egui::Context) {
@@ -3815,30 +3798,6 @@ impl App {
             }
             // The limiter the menu is made with (set again below once it changes).
             self.tray_limiter = Some(self.settings.speed_limit_on);
-        }
-        if !crate::offscreen() {
-            let spec = self
-                .options
-                .as_ref()
-                .map_or(self.settings.show_hide_hotkey.as_str(), |o| {
-                    o.draft_hotkey()
-                })
-                .to_owned();
-            let recording = self
-                .options
-                .as_ref()
-                .is_some_and(|o| o.is_recording_hotkey());
-            let hk = self
-                .hotkey
-                .get_or_insert_with(|| crate::hotkey::GlobalHotkey::new(ctx, &spec));
-            hk.apply(ctx, &spec);
-            let taken = hk.is_taken();
-            if let Some(o) = &mut self.options {
-                o.set_hotkey_taken(taken);
-            }
-            if hk.take_fired() && !recording {
-                self.toggle_window(ctx);
-            }
         }
         if let Some(t) = &self.tray
             && self.tray_limiter != Some(self.settings.speed_limit_on)

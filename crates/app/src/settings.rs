@@ -97,10 +97,6 @@ pub struct Settings {
     /// The first private-window download has come (#1581): the notice that says they are kept,
     /// and where to turn that off, was shown, once (`App::private_added`).
     pub private_notice_shown: bool,
-    /// General (#558): global keyboard shortcut to show or hide the main window (e.g. `Cmd+U`,
-    /// `Shift+Cmd+M`, `Ctrl+Alt+D`); empty when none is set.
-    #[serde(default)]
-    pub show_hide_hotkey: String,
     pub mv2_extensions: bool,
     pub advanced_integration: bool,
     /// General: "Capture downloads from the following browsers" (name, on).
@@ -287,7 +283,6 @@ impl Default for Settings {
             hide_dock_on_close: false,
             keep_private_downloads: true,
             private_notice_shown: false,
-            show_hide_hotkey: String::new(),
             mv2_extensions: true,
             advanced_integration: true,
             browsers: BROWSERS.iter().map(|b| (b.to_string(), true)).collect(),
