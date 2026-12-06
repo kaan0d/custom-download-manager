@@ -239,7 +239,7 @@
 	Also delete the file from disk	Also delete the file from disk
 #. button in a dialog box
 	Always for this site	Always for this site
-#. checkbox in a dialog box
+#. text in a dialog box
 	Always turn on Speed Limiter on Custom Download Manager startup	Always turn on Speed Limiter on Custom Download Manager startup
 #. text in countries.rs
 #. a country's name (where a download's server is)
@@ -407,7 +407,7 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Canada	Canada
-#. text in corner.rs; button in a dialog box; text in the Options window; text in a download's progress window; button in softgl.rs; text in the Add torrent window; button in traypanel.rs; text in the Download video window
+#. text in corner.rs; button in a dialog box; text in a dialog box; text in the Options window; text in a download's progress window; button in softgl.rs; text in the Add torrent window; button in traypanel.rs; text in the Download video window
 #. verb: a browser download's card: don't download the file
 	Cancel	Cancel
 #. text in errors.rs
@@ -1156,7 +1156,7 @@
 #. text in the Options window
 #. Options → General → Theme: always light
 	Light	Light
-#. checkbox in a dialog box
+#. text in a dialog box
 	Limit all downloads together to	Limit all downloads together to
 #. text in the Add torrent window
 #. Torrent settings: an upload speed limit for all torrents together, followed by a box with the speed and "KBytes/sec"
@@ -1268,8 +1268,7 @@
 #. a window's title-bar button: makes the window fill the screen
 	Maximize	Maximize
 #. text in a dialog box
-#. {kb} is an input box (kilobytes per second), drawn where it stands in the translation
-	Maximum download speed for one file {kb} KBytes/sec	Maximum download speed for one file {kb} KBytes/sec
+	Maximum download speed for one file	Maximum download speed for one file
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Mayotte	Mayotte
@@ -1544,8 +1543,7 @@
 #. text in helpers.rs
 	Not now? Get them later from Tasks → Download video from a page.	Not now? Get them later from Tasks → Download video from a page.
 #. text in a dialog box
-#. \\n starts a new line: break lines where they fit the translation
-	Note: Internet servers may break connection when the speed is too limited! Thus it's not\nrecommended to use Speed Limiter to download from servers that do not support\n"resume" feature.	Note: Internet servers may break connection when the speed is too limited! Thus it's not\nrecommended to use Speed Limiter to download from servers that do not support\n"resume" feature.
+	Note: Internet servers may break connection when the speed is too limited! Thus it's not recommended to use Speed Limiter to download from servers that do not support "resume" feature.	Note: Internet servers may break connection when the speed is too limited! Thus it's not recommended to use Speed Limiter to download from servers that do not support "resume" feature.
 #. message or event log entry in the main window
 	Nothing to download in {item}: drop links or a .torrent file.	Nothing to download in {item}: drop links or a .torrent file.
 #. text in the Options window
@@ -1554,7 +1552,7 @@
 	Notifications	Notifications
 #. text in the Add torrent window
 	Off: a finished torrent stops, like any download.	Off: a finished torrent stops, like any download.
-#. button in a dialog box; button in softgl.rs; text in the Add torrent window
+#. text in a dialog box; button in a dialog box; button in softgl.rs; text in the Add torrent window
 	OK	OK
 #. text in countries.rs
 #. a country's name (where a download's server is)
@@ -1576,7 +1574,7 @@
 	Only the first {n} videos are listed.	Only the first {n} videos are listed.
 #. text in the Options window
 	Only when it finishes	Only when it finishes
-#. checkbox in a dialog box
+#. text in a dialog box
 	Only while I'm using the computer	Only while I'm using the computer
 #. text in corner.rs; text in a dialog box; text in torrentfiles.rs
 #. verb: opens the downloaded file

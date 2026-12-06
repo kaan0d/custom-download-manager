@@ -781,11 +781,6 @@ pub fn focus_when_shown(ctx: &egui::Context, id: &str) -> bool {
     true
 }
 
-/// How many times the current window has closed (its text boxes' ids include it).
-pub fn opening_key(ctx: &egui::Context) -> egui::Id {
-    opening_key_of(ctx.viewport_id())
-}
-
 fn opening_key_of(viewport: ViewportId) -> egui::Id {
     egui::Id::unique(("dialog-opening", viewport))
 }
@@ -1085,19 +1080,16 @@ pub fn cert_warning(
     }
 }
 
-// ---- Speed Limiter settings (client 453 × 145, light) --------------------------------------
+// ---- Speed Limiter settings (ink) -----------------------------------------------------------
 
-/// Downloads → Speed Limiter → Settings... (notes/ui-spec/scheduler-and-misc.md §2).
+/// Downloads → Speed Limiter → Settings...
 pub struct SpeedSettings {
     pub kb: String,
     pub on_startup: bool,
-    /// Beyond IDM (D-012): one limit for all downloads together.
+    /// One limit for all downloads together.
     pub global_on: bool,
     pub global_kb: String,
     pub only_active: bool,
-    /// How much taller the note is than IDM's three lines (a longer translation): the rows
-    /// below it and the window move down by this much (from the frame before).
-    note_extra: f32,
 }
 
 /// What Speed Limiter settings → OK sets.
@@ -1109,6 +1101,23 @@ pub struct SpeedChoice {
     pub only_active: bool,
 }
 
+/// The most KBytes/sec a speed box takes.
+const MAX_KB: u64 = 9_999_999;
+
+/// A speed box: digits only, brought back into range when it loses the focus, red while out of it.
+fn speed_box(ui: &mut Ui, text: &mut String, on: bool, name: &str) {
+    use crate::ink;
+    let bad = on && !text.parse::<u64>().is_ok_and(|n| (1..=MAX_KB).contains(&n));
+    ui.add_enabled_ui(on, |ui| {
+        let resp = ink::field_marked(ui, text, 90.0, true, name, bad);
+        text.retain(|c| c.is_ascii_digit());
+        text.truncate(MAX_KB.to_string().len());
+        if resp.lost_focus() {
+            *text = winui::number_in(text, 1, MAX_KB).to_string();
+        }
+    });
+}
+
 impl SpeedSettings {
     pub fn new(s: &crate::settings::Settings) -> Self {
         SpeedSettings {
@@ -1117,132 +1126,89 @@ impl SpeedSettings {
             global_on: s.global_limit_on,
             global_kb: s.global_limit_kb.to_string(),
             only_active: s.global_only_active,
-            note_extra: 0.0,
         }
     }
 
     pub fn show(&mut self, ctx: &egui::Context) -> Outcome<SpeedChoice> {
-        let extra = self.note_extra;
+        use crate::i18n::t;
+        use crate::ink::{self, Look};
+        // The note is laid out at its width: a longer one grows the window.
+        let (w, planned) = (DIALOG_W + 120.0, 45.0);
+        let extra = grow_extra(ctx, "speed-settings");
+        let height = 14.0 + 38.0 + planned + 8.0 + 3.0 * 38.0 + DIALOG_FOOT + extra;
         window(
             ctx,
             "speed-settings",
             "Speed Limiter settings",
-            [453.0, 197.0 + extra],
+            [w, height],
             false,
-            winui::LIGHT_BG(),
+            ink::BG,
             |ui, o| {
-                let p = ui.painter().clone();
-                let black = winui::LIGHT_TEXT();
-                // The label ends where `text_right(265)` ended it: at 266.
-                let kb_box = winui::sentence(
-                    ui,
-                    &p,
-                    // i18n: {kb} is an input box (kilobytes per second), drawn where it stands in the translation
-                    crate::i18n::t("Maximum download speed for one file {kb} KBytes/sec"),
-                    &[winui::SentenceLine {
-                        lead: winui::Lead::Right(o.x + 266.0),
-                        lead_baseline: o.y + 21.0,
-                        boxes: o + vec2(275.0, 7.0),
-                        gap: 11.0,
-                        baseline: o.y + 21.0,
-                    }],
-                    &[("kb", vec2(50.0, 23.0))],
-                    |p, x, baseline, s| {
-                        winui::text(p, x, baseline, s, black);
-                    },
+                ink::style(ui);
+                let inner = w - 2.0 * DIALOG_PAD;
+                let body = egui::Rect::from_min_size(
+                    o + vec2(DIALOG_PAD, 14.0),
+                    vec2(inner, height - 14.0 - DIALOG_FOOT),
                 );
-                // The sentence's words are painted, not exposed: the box is named as its part
-                // of it reads (#1407).
-                let names = winui::sentence_names(
-                    crate::i18n::t("Maximum download speed for one file {kb} KBytes/sec"),
-                    &["kb"],
+                ui.scope_builder(egui::UiBuilder::new().max_rect(body), |ui| {
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    let one = t("Maximum download speed for one file");
+                    ink::setting(ui, one, None, |ui| {
+                        ink::unit(ui, t("KBytes/sec"));
+                        speed_box(ui, &mut self.kb, true, one);
+                    });
+                    let note = ink::paragraph(
+                        ui,
+                        ui.next_widget_position() + vec2(0.0, 4.0),
+                        inner,
+                        t(
+                            "Note: Internet servers may break connection when the speed is too limited! Thus it's not recommended to use Speed Limiter to download from servers that do not support \"resume\" feature.",
+                        ),
+                        ink::sans(11.5),
+                        ink::MUTE,
+                    );
+                    grow_px(ui.ctx(), "speed-settings", note - planned);
+                    ui.add_space(planned + extra + 8.0);
+                    ink::setting(
+                        ui,
+                        t("Always turn on Speed Limiter on Custom Download Manager startup"),
+                        None,
+                        |ui| {
+                            ink::toggle(ui, &mut self.on_startup, "startup");
+                        },
+                    );
+                    // Beyond IDM: a limit for all downloads together.
+                    let all = t("Limit all downloads together to");
+                    let on = self.global_on;
+                    ink::setting(ui, all, None, |ui| {
+                        ink::toggle(ui, &mut self.global_on, all);
+                        ink::unit(ui, t("KBytes/sec"));
+                        speed_box(ui, &mut self.global_kb, on, all);
+                    });
+                    let only = t("Only while I'm using the computer");
+                    ink::setting(ui, only, None, |ui| {
+                        ui.add_enabled_ui(on, |ui| ink::toggle(ui, &mut self.only_active, only));
+                    });
+                });
+                let foot = egui::Rect::from_min_size(
+                    o + vec2(DIALOG_PAD, height - DIALOG_FOOT),
+                    vec2(inner, DIALOG_FOOT),
                 );
-                let kb = winui::number_field(
-                    ui,
-                    kb_box[0],
-                    &mut self.kb,
-                    1,
-                    9_999_999,
-                    true,
-                    winui::LIGHT_BG(),
-                );
-                winui::name(&kb, &names[0]);
-                let note = crate::i18n::t(
-                    "Note: Internet servers may break connection when the speed is too limited! Thus it's not\nrecommended to use Speed Limiter to download from servers that do not support\n\"resume\" feature.",
-                );
-                // Wrapped inside the window (IDM's English runs to x 440); a translation longer than three
-                // lines pushes the rest down and the window grows.
-                let lines =
-                    winui::paragraph(&p, o.x + 11.0, o.y + 47.0, note, black, o.x + 449.0, 13.0);
-                self.note_extra = lines.saturating_sub(3) as f32 * 13.0;
-                let o = o + vec2(0.0, self.note_extra);
-                winui::checkbox_light(
-                    ui,
-                    o + vec2(11.0, 86.0),
-                    &mut self.on_startup,
-                    "Always turn on Speed Limiter on Custom Download Manager startup",
-                    true,
-                );
-                // Beyond IDM: a limit for all downloads together.
-                winui::etched_h(&p, o.x + 11.0, o.y + 108.0, 431.0);
-                winui::checkbox_light_until(
-                    ui,
-                    o + vec2(11.0, 121.0),
-                    &mut self.global_on,
-                    "Limit all downloads together to",
-                    true,
-                    Some(o.x + 196.0),
-                );
-                let on = self.global_on;
-                winui::number_field(
-                    ui,
-                    r(o, 196.0, 116.0, 60.0, 23.0),
-                    &mut self.global_kb,
-                    1,
-                    9_999_999,
-                    on,
-                    winui::LIGHT_BG(),
-                );
-                let c = if on { black } else { winui::LIGHT_DISABLED() };
-                // i18n: unit after an input box: kilobytes per second
-                winui::text(
-                    &p,
-                    o.x + 264.0,
-                    o.y + 131.0,
-                    crate::i18n::t("KBytes/sec"),
-                    c,
-                );
-                winui::checkbox_light(
-                    ui,
-                    o + vec2(29.0, 143.0),
-                    &mut self.only_active,
-                    "Only while I'm using the computer",
-                    on,
-                );
-                let ok = winui::button_light(
-                    ui,
-                    r(o, 285.0, 164.0, 73.0, 21.0),
-                    "OK",
-                    ButtonKind::Default,
-                    true,
-                )
-                .clicked();
-                let cancel = winui::button_light(
-                    ui,
-                    r(o, 369.0, 164.0, 73.0, 21.0),
-                    "Cancel",
-                    ButtonKind::Normal,
-                    false,
-                )
-                .clicked();
+                let (ok, cancel) = ink::footer(ui, foot, |ui| {
+                    let ok = ink::button_sized(ui, t("OK"), Look::Solid, 80.0, 28.0).clicked();
+                    ui.add_space(2.0);
+                    let cancel =
+                        ink::button_sized(ui, t("Cancel"), Look::Plain, 80.0, 28.0).clicked();
+                    (ok, cancel)
+                });
                 if cancel || winui::escape_pressed(ui) {
                     Outcome::Closed
                 } else if ok || winui::enter_pressed(ui) {
                     Outcome::Done(SpeedChoice {
-                        kb: winui::number_in(&self.kb, 1, 9_999_999),
+                        kb: winui::number_in(&self.kb, 1, MAX_KB),
                         on_startup: self.on_startup,
                         global_on: self.global_on,
-                        global_kb: winui::number_in(&self.global_kb, 1, 9_999_999),
+                        global_kb: winui::number_in(&self.global_kb, 1, MAX_KB),
                         only_active: self.only_active,
                     })
                 } else {

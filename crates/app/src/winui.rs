@@ -307,24 +307,6 @@ fn note_caption(p: &Painter, s: &str, drawn: Rect) {
     ctx.data_mut(|d| d.insert_temp(key, (s.to_owned(), drawn, pass)));
 }
 
-/// The caption that names `control` (screen rect): painted this pass just before it, at its
-/// leading side on the same row or right above it. Taken once.
-fn caption_for(ctx: &egui::Context, control: Rect) -> Option<String> {
-    let key = caption_key(ctx);
-    let (s, at, pass) = ctx.data(|d| d.get_temp::<(String, Rect, u64)>(key))?;
-    if pass != ctx.cumulative_pass_nr() {
-        return None;
-    }
-    let (c, b) = (control, at);
-    let same_row = b.right() <= c.left() + 4.0 && b.bottom() > c.top() && b.top() < c.bottom();
-    let above = b.bottom() <= c.top() + 3.0 && b.bottom() >= c.top() - 24.0 && b.left() < c.right();
-    if !(same_row || above) {
-        return None;
-    }
-    ctx.data_mut(|d| d.remove::<(String, Rect, u64)>(key));
-    Some(s.trim_end_matches(':').trim().replace('&', ""))
-}
-
 /// A control's name for screen readers, when its visible text isn't one ("+", "...", a label
 /// another control shares like "Edit..."): a reader says `name` instead.
 pub fn name(resp: &Response, name: &str) {
@@ -338,14 +320,6 @@ pub fn position_in_set(resp: &Response, i: usize, n: usize) {
         node.set_position_in_set(i);
         node.set_size_of_set(n);
     });
-}
-
-/// A text box's or drop-down's name for screen readers, from its caption ([`caption_for`]).
-fn name_from_caption(resp: &Response) {
-    if let Some(name) = caption_for(&resp.ctx, resp.rect) {
-        resp.ctx
-            .accesskit_node_builder(resp.id, |node| node.set_label(name));
-    }
 }
 
 /// Segoe UI −12: menu bar, toolbar labels.
@@ -733,257 +707,6 @@ pub fn wrap_lines_font(p: &Painter, font: FontId, s: &str, room: f32) -> Vec<Str
         lines.push(line.trim_end().to_owned());
     }
     lines
-}
-
-/// Where the text before a line's first input box goes in a [`sentence`].
-#[derive(Clone, Copy, Debug)]
-pub enum Lead {
-    /// Ends at this x (a column of labels right-aligned to their boxes); longer text grows left.
-    Right(f32),
-}
-
-/// One line of a [`sentence`], placed as the English has it.
-#[derive(Clone, Copy, Debug)]
-pub struct SentenceLine {
-    pub lead: Lead,
-    pub lead_baseline: f32,
-    /// The top-left of the line's first box.
-    pub boxes: Pos2,
-    /// From a box to the text after it.
-    pub gap: f32,
-    /// The baseline of the text after the first box.
-    pub baseline: f32,
-}
-
-/// A piece of a [`sentence`] template.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Piece<'a> {
-    Text(&'a str),
-    /// A `{name}` that is one of the sentence's input boxes.
-    Slot(&'a str),
-}
-
-/// `template`'s lines (`\n`), each split at the `{name}` placeholders that are in `slots`;
-/// text pieces trimmed (the layout spaces them), empty ones dropped.
-pub fn sentence_pieces<'a>(template: &'a str, slots: &[&str]) -> Vec<Vec<Piece<'a>>> {
-    template
-        .split('\n')
-        .map(|line| {
-            let mut out = Vec::new();
-            let (mut from, mut at) = (0, 0);
-            while let Some(open) = line[at..].find('{').map(|i| at + i) {
-                let Some(close) = line[open..].find('}').map(|i| open + i) else {
-                    break;
-                };
-                let name = &line[open + 1..close];
-                if slots.contains(&name) {
-                    out.push(Piece::Text(line[from..open].trim()));
-                    out.push(Piece::Slot(name));
-                    from = close + 1;
-                }
-                at = close + 1;
-            }
-            out.push(Piece::Text(line[from..].trim()));
-            out.retain(|p| *p != Piece::Text(""));
-            out
-        })
-        .collect()
-}
-
-/// Each input box's name for screen readers (#1407): the words around it in the translated
-/// sentence, in the sentence's own order — "Download {files} files at the same time" names
-/// its box "Download files at the same time", so a reader says what a box's number is,
-/// whatever language the sentence is translated into (a box first on its line is named by the
-/// words after it, as the Japanese catalog runs it). Where a line holds two boxes ("from
-/// {from} to {to}", #1662), the words between them name the box after them: the first is
-/// "from", the second "to" (a first box with no words before it keeps the ones after it). A box
-/// with no words around it takes the sentence's own words, its placeholders dropped: a
-/// slot's id is code, not a language. Any leftover `{...}` (a placeholder the caller didn't
-/// name a slot) and the `&` of a keyboard letter drop out of a name, as they do out of a
-/// caption ([`caption_for`]).
-pub fn sentence_names(template: &str, slots: &[&str]) -> Vec<String> {
-    let rows = sentence_pieces(template, slots);
-    // The sentence's own words, placeholders dropped: a box alone in a translation still
-    // reads in its language.
-    let sentence = rows
-        .iter()
-        .flatten()
-        .filter_map(|p| match *p {
-            Piece::Text(s) => {
-                let words = name_words(s);
-                (!words.is_empty()).then_some(words)
-            }
-            Piece::Slot(_) => None,
-        })
-        .collect::<Vec<_>>()
-        .join(" ");
-    slots
-        .iter()
-        .map(|slot| {
-            for row in &rows {
-                // The words before the box, then the ones after it, up to another box.
-                let mut before: Vec<String> = Vec::new();
-                let mut after: Vec<String> = Vec::new();
-                let (mut seen, mut past) = (false, false);
-                for piece in row.iter().copied() {
-                    match piece {
-                        Piece::Text(s) if !past => {
-                            let words = name_words(s);
-                            if !words.is_empty() {
-                                if seen {
-                                    after.push(words);
-                                } else {
-                                    before.push(words);
-                                }
-                            }
-                        }
-                        Piece::Slot(s) if s == *slot => seen = true,
-                        Piece::Slot(_) if seen && !past => {
-                            past = true;
-                            // The words up to the next box are that box's own.
-                            if !before.is_empty() {
-                                after.clear();
-                            }
-                        }
-                        Piece::Slot(_) => before.clear(),
-                        _ => {}
-                    }
-                }
-                if seen {
-                    before.extend(after);
-                    if !before.is_empty() {
-                        return before.join(" ");
-                    }
-                    break;
-                }
-            }
-            sentence.clone()
-        })
-        .collect()
-}
-
-/// A text piece as part of a name: any leftover `{...}` (a placeholder the caller didn't
-/// name a slot) and the `&` of a keyboard letter drop out, and with them the spaces they
-/// leave behind.
-fn name_words(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    let mut brace = false;
-    for c in s.chars() {
-        match c {
-            '{' => brace = true,
-            '}' => brace = false,
-            '&' => {}
-            _ if !brace => out.push(c),
-            _ => {}
-        }
-    }
-    out.split_whitespace().collect::<Vec<_>>().join(" ")
-}
-
-/// Where [`sentence`] puts things: (x, baseline, text) for each text piece, and each slot's
-/// rect in `slots` order. `width` measures a text. A right-aligned lead starts no further out
-/// than `near` (the window's edge); the box after it moves on instead.
-pub fn sentence_layout(
-    template: &str,
-    lines: &[SentenceLine],
-    slots: &[(&str, egui::Vec2)],
-    width: impl Fn(&str) -> f32,
-    near: f32,
-) -> (Vec<(f32, f32, String)>, Vec<Rect>) {
-    let names: Vec<&str> = slots.iter().map(|(n, _)| *n).collect();
-    let mut rows = sentence_pieces(template, &names);
-    // More lines than the English has: the rest joins the last one.
-    if rows.len() > lines.len() && !lines.is_empty() {
-        let extra: Vec<Piece> = rows.drain(lines.len()..).flatten().collect();
-        rows[lines.len() - 1].extend(extra);
-    }
-    let mut texts = Vec::new();
-    let mut rects: Vec<Option<Rect>> = vec![None; slots.len()];
-    // Where the last line ends: (x, box top, gap).
-    let mut end = (0.0, 0.0, 8.0);
-    for (row, spec) in rows.iter().zip(lines) {
-        let mut x = None; // the next x after a box (or text after one)
-        let mut first_box = true;
-        let mut lead_end = None;
-        for piece in row {
-            match *piece {
-                Piece::Text(s) => {
-                    let w = width(s);
-                    let (tx, base) = match x {
-                        Some(x) => (x, spec.baseline),
-                        None => match spec.lead {
-                            Lead::Right(r) => ((r - w).max(near), spec.lead_baseline),
-                        },
-                    };
-                    if x.is_none() {
-                        lead_end = Some(tx + w);
-                    }
-                    texts.push((tx, base, s.to_owned()));
-                    x = Some(tx + w + spec.gap);
-                }
-                Piece::Slot(name) => {
-                    let i = names.iter().position(|n| *n == name).unwrap_or(0);
-                    let size = slots[i].1;
-                    let left = if first_box {
-                        // Room for the lead text, at least 3 px before the box (a right-aligned
-                        // one only needs it when it reached `near`).
-                        lead_end.map_or(spec.boxes.x, |e| spec.boxes.x.max(e + 3.0))
-                    } else {
-                        x.unwrap_or(spec.boxes.x)
-                    };
-                    first_box = false;
-                    let rc = Rect::from_min_size(pos2(left, spec.boxes.y), size);
-                    if rects[i].is_none() {
-                        rects[i] = Some(rc);
-                    }
-                    x = Some(rc.right() + spec.gap);
-                }
-            }
-        }
-        end = (x.unwrap_or(spec.boxes.x), spec.boxes.y, spec.gap);
-    }
-    // A box the translation left out still gets a place: after the last line.
-    let rects = rects
-        .into_iter()
-        .zip(slots)
-        .map(|(rc, (_, size))| {
-            rc.unwrap_or_else(|| {
-                let rc = Rect::from_min_size(pos2(end.0, end.1), *size);
-                end.0 = rc.right() + end.2;
-                rc
-            })
-        })
-        .collect();
-    (texts, rects)
-}
-
-/// A translated sentence with input boxes in it ("Download {files} files at the same time"):
-/// the text pieces drawn with `draw(painter, x, baseline, text)` around the boxes, in the
-/// translation's order, so a translator can move a box. `lines` place each line as the
-/// English has it (one entry per `\n`-separated line); `slots` name the boxes and their sizes.
-/// Returns each box's rect on screen, in `slots` order, for the caller to draw its edit there.
-/// `draw` gets the pens (draw with [`text`]). Nothing starts or ends outside the
-/// window: a text that would run past its far edge is cut with "..." and shown whole on hover.
-pub fn sentence(
-    ui: &Ui,
-    p: &Painter,
-    template: &str,
-    lines: &[SentenceLine],
-    slots: &[(&str, egui::Vec2)],
-    mut draw: impl FnMut(&Painter, f32, f32, &str),
-) -> Vec<Rect> {
-    let (near, far) = window_edges(p);
-    let (texts, rects) = sentence_layout(template, lines, slots, |s| text_width(p, s), near);
-    for (i, (x, baseline, s)) in texts.iter().enumerate() {
-        let shown = ellipsize(p, &tahoma(), s, (far - x).max(0.0));
-        draw(p, *x, *baseline, &shown);
-        if shown != *s {
-            let w = text_width(p, &shown);
-            let at = Rect::from_min_max(pos2(*x, baseline - 11.0), pos2(x + w, baseline + 3.0));
-            full_on_hover(ui, at, ("sentence", template, i), s);
-        }
-    }
-    rects
 }
 
 /// The x of the window's near and far edges, 6 px in: where a text may start and end.
@@ -1627,18 +1350,6 @@ pub fn meter_in(p: &Painter, rc: Rect, fraction: f32, fill: Color32) {
     );
 }
 
-/// A box whose value is wrong (a number out of range, an address that isn't one, a schedule
-/// that can't start): the error colour round it, on the control's own corners (it was drawn
-/// three ways).
-pub fn error_frame(p: &Painter, rc: Rect) {
-    p.rect_stroke(
-        rc,
-        control_radius(),
-        Stroke::new(crate::theme::metrics().border, ERROR()),
-        StrokeKind::Inside,
-    );
-}
-
 /// [`field_frame`] of a box that can be typed in, or not.
 pub fn edit_frame(p: &Painter, rc: Rect, enabled: bool) {
     field_frame(
@@ -1677,176 +1388,6 @@ pub fn focus_bottom(p: &Painter, rc: Rect) {
         p.with_clip_rect(strip)
             .rect_filled(rc, control_radius(), accent());
     }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn edit_text_with(
-    ui: &mut Ui,
-    rc: Rect,
-    value: &mut String,
-    enabled: bool,
-    masked: bool,
-    inset: f32,
-    color: Color32,
-    align: egui::Align,
-) -> Response {
-    // Tahoma −11: ascent 11, so the text cell top is baseline − 10 (top + 3 in a 21 px box),
-    // the line centred in the box at any height (baseline_in).
-    let base = baseline_in(rc.top(), rc.height());
-    let inner = Rect::from_min_max(
-        pos2(rc.left() + inset, base - 10.0),
-        pos2(rc.right() - inset, base + 3.0),
-    );
-    // The whole drawn box takes clicks (the text itself fills only a strip inside it): first,
-    // so the text on top still gets its own; a click elsewhere in the box focuses it.
-    // Keyed by its window's opening too: a box shown again for another record (New login after
-    // Edit login) starts without the last one's text in its undo.
-    // (The key first: asking the context inside its own lock deadlocks.)
-    let opening = crate::dialogs::opening_key(ui.ctx());
-    let opened = ui.data(|d| d.get_temp::<u64>(opening)).unwrap_or(0);
-    let edit_id = widget_id(ui, ("edit-box", rc.min.x as i32, rc.min.y as i32, opened));
-    let mut frame_right = false;
-    if enabled {
-        let frame = ui.interact(rc, edit_id.with("frame"), pointer_only());
-        frame_right = frame.interact_pointer_pos().is_some();
-        if frame.hovered() {
-            ui.ctx().set_cursor_icon(egui::CursorIcon::Text);
-        }
-        if frame.clicked() {
-            ui.memory_mut(|m| m.request_focus(edit_id));
-        }
-        // A right-click on the box around the text opens its menu too, the selection kept
-        // (Windows' boxes: anywhere in the box, #1084).
-        if frame.secondary_clicked()
-            && let Some(p) = frame.interact_pointer_pos()
-        {
-            open_edit_menu(ui.ctx(), edit_id, p);
-        }
-    }
-    // A box that was empty and is then filled by its window, not typed in (a link from the
-    // clipboard, read off the window's thread, comes a frame or two after the window opens:
-    // #661), has its caret where it would be had it opened with the text (at its end), not left
-    // at its start.
-    let was_empty = edit_id.with("was-empty");
-    if !value.is_empty() && ui.data(|d| d.get_temp::<bool>(was_empty)).is_some() {
-        ui.data_mut(|d| d.remove::<bool>(was_empty));
-        if let Some(mut state) = egui::text_edit::TextEditState::load(ui.ctx(), edit_id) {
-            state.cursor.set_char_range(None);
-            state.store(ui.ctx(), edit_id);
-        }
-    }
-    // A line longer than its box is laid out from its left, whatever the box's alignment (#1403).
-    // egui keeps a one-line box's caret in sight by scrolling its text, measured from the text's
-    // left edge at 0; a line aligned right (a right-to-left interface's boxes, a number) is laid
-    // out left of 0, so it never scrolled: its end stayed out of sight, and End, the arrows, a
-    // click or typing there went on out of view. A line that fits keeps its alignment: there is
-    // nothing to scroll.
-    let align = if align != egui::Align::LEFT && overflows(ui, value, masked, inner.width()) {
-        egui::Align::LEFT
-    } else {
-        align
-    };
-    let te = egui::TextEdit::singleline(value)
-        .id(edit_id)
-        .align(egui::Align2([align, egui::Align::TOP]))
-        .frame(egui::Frame::NONE)
-        .margin(egui::Margin::ZERO)
-        .font(tahoma())
-        .text_color(color)
-        .password(masked)
-        // Enter keeps the focus in the box (the dialog's default button answers it; a box that
-        // lost the keys on Enter took the next typing nowhere).
-        .return_key(None)
-        .desired_width(inner.width());
-    if ui.memory(|m| m.has_focus(edit_id)) {
-        ui.input_mut(|i| {
-            let mut events = Vec::with_capacity(i.events.len());
-            for e in i.events.drain(..) {
-                match e {
-                    // Ctrl+V: one clean line (see single_line).
-                    egui::Event::Paste(t) => events.push(egui::Event::Paste(single_line(&t))),
-                    // A password's word moves would show where its words end: whole-box
-                    // moves instead (Ctrl+Left / Right to its ends, Ctrl+Backspace / Delete
-                    // to them).
-                    egui::Event::Key {
-                        key,
-                        pressed: true,
-                        modifiers,
-                        physical_key,
-                        repeat,
-                    } if masked
-                        && modifiers.command
-                        && matches!(
-                            key,
-                            egui::Key::ArrowLeft
-                                | egui::Key::ArrowRight
-                                | egui::Key::Backspace
-                                | egui::Key::Delete
-                        ) =>
-                    {
-                        let plain = egui::Modifiers {
-                            shift: modifiers.shift,
-                            ..Default::default()
-                        };
-                        let select = egui::Modifiers::SHIFT;
-                        let press = |key, modifiers| egui::Event::Key {
-                            key,
-                            physical_key,
-                            pressed: true,
-                            repeat,
-                            modifiers,
-                        };
-                        match key {
-                            egui::Key::ArrowLeft => events.push(press(egui::Key::Home, plain)),
-                            egui::Key::ArrowRight => events.push(press(egui::Key::End, plain)),
-                            egui::Key::Backspace => {
-                                events.push(press(egui::Key::Home, select));
-                                events.push(press(egui::Key::Backspace, Default::default()));
-                            }
-                            _ => {
-                                events.push(press(egui::Key::End, select));
-                                events.push(press(egui::Key::Delete, Default::default()));
-                            }
-                        }
-                    }
-                    other => events.push(other),
-                }
-            }
-            i.events = events;
-        });
-    }
-    let before = selection_now(ui.ctx(), edit_id);
-    let resp = ui.put(inner, |ui: &mut Ui| {
-        // The caret in the box's own ink: egui's default (a pale blue in its dark style) was
-        // all but invisible on a light box.
-        ui.visuals_mut().text_cursor.stroke.color = color;
-        without_alt_text(ui, |ui| ui.add_enabled_ui(enabled, |ui| ui.add(te)).inner)
-    });
-    keep_selection_on_right_click(&resp, frame_right, before);
-    pass_focus_on(ui, &resp, enabled);
-    // Named for screen readers by its caption.
-    name_from_caption(&resp);
-    // Tab into a box selects its text, as in Windows (a click places the caret instead).
-    if resp.gained_focus() && !ui.input(|i| i.pointer.any_down()) {
-        select_all_text(ui.ctx(), edit_id, value);
-    }
-    if value.is_empty() && ui.data(|d| d.get_temp::<bool>(was_empty)).is_none() {
-        ui.data_mut(|d| d.insert_temp(was_empty, true));
-    }
-    if enabled {
-        edit_menu(&resp, value, masked, false);
-    }
-    resp
-}
-
-/// Is a one-line box's text (`masked`: its dots, as egui shows them) wider than `width`?
-fn overflows(ui: &Ui, value: &str, masked: bool, width: f32) -> bool {
-    let shown = if masked {
-        "\u{2022}".repeat(value.graphemes(true).count())
-    } else {
-        value.to_owned()
-    };
-    text_width_font(ui.painter(), tahoma(), &shown) > width
 }
 
 /// Draws a text box with `add`, without the text typed with Alt held: Alt+letter is an access
@@ -2180,19 +1721,6 @@ fn keep_selection_on_right_click(
     if kept != now || refocus {
         ctx.request_discard("a right-click keeps a text box's selection");
     }
-}
-
-/// The whole text of the box `id` (`value`) selected, so what is typed next replaces it (a box
-/// given the keys by its window as it opens, as Tab into a box does).
-pub fn select_all_text(ctx: &egui::Context, id: egui::Id, value: &str) {
-    let mut state = egui::text_edit::TextEditState::load(ctx, id).unwrap_or_default();
-    state
-        .cursor
-        .set_char_range(Some(egui::text::CCursorRange::two(
-            egui::text::CCursor::new(0),
-            egui::text::CCursor::new(value.chars().count()),
-        )));
-    state.store(ctx, id);
 }
 
 // ---- control states -------------------------------------------------------------------------
@@ -2538,80 +2066,7 @@ crate::theme::themed! {
     pub SUCCESS => success;
 }
 
-/// A whole number in `min..=max` typed in a box (the one number box of the dialogs): digits
-/// only, no longer than `max` has; Up / Down step it by 1, Page Up / Down by 10; out of range,
-/// its frame is red while typed and it comes back into range, visibly, when the box is left.
-/// [`number_in`] reads it.
-#[allow(clippy::too_many_arguments)]
-pub fn number_field(
-    ui: &mut Ui,
-    rc: Rect,
-    value: &mut String,
-    min: u64,
-    max: u64,
-    enabled: bool,
-    parent: Color32,
-) -> Response {
-    let _ = parent;
-    edit_frame(ui.painter(), rc, enabled);
-    let resp = number_text(ui, rc, value, min, max, enabled);
-    let ok = value.parse::<u64>().is_ok_and(|n| (min..=max).contains(&n));
-    if enabled && !ok {
-        error_frame(ui.painter(), rc);
-    }
-    edit_focus_line(ui, &resp, rc);
-    resp
-}
-
-/// A plain line of text in a box drawn by its caller (a spin box's letter): the text boxes'
-/// typing, caret and menu without a frame of its own.
-pub fn field_text(ui: &mut Ui, rc: Rect, value: &mut String, enabled: bool) -> Response {
-    let color = if enabled {
-        LIGHT_TEXT()
-    } else {
-        LIGHT_DISABLED()
-    };
-    edit_text_with(ui, rc, value, enabled, false, 5.0, color, egui::Align::LEFT)
-}
-
-/// A number box's text and keys: digits only, no longer than `max` has; Up / Down step it by 1,
-/// Page Up / Down by 10; left, it comes back into `min..=max`.
-fn number_text(
-    ui: &mut Ui,
-    rc: Rect,
-    value: &mut String,
-    min: u64,
-    max: u64,
-    enabled: bool,
-) -> Response {
-    let resp = field_text(ui, rc, value, enabled);
-    value.retain(|c| c.is_ascii_digit());
-    value.truncate(max.to_string().len());
-    if resp.has_focus() {
-        keep_keys(ui, &resp, false, true, false);
-        let n = value.parse::<u64>().unwrap_or(min) as i64;
-        let step = if take_key(ui, egui::Key::ArrowUp) {
-            1
-        } else if take_key(ui, egui::Key::ArrowDown) {
-            -1
-        } else if take_key(ui, egui::Key::PageUp) {
-            10
-        } else if take_key(ui, egui::Key::PageDown) {
-            -10
-        } else {
-            0
-        };
-        if step != 0 {
-            *value = (n + step).clamp(min as i64, max as i64).to_string();
-        }
-    }
-    if resp.lost_focus() {
-        *value = number_in(value, min, max).to_string();
-    }
-    resp
-}
-
-/// The number in a [`number_field`], brought into `min..=max` (empty: `min`).
+/// The number in a speed box, brought into `min..=max` (empty: `min`).
 pub fn number_in(value: &str, min: u64, max: u64) -> u64 {
     value.parse::<u64>().unwrap_or(min).clamp(min, max)
 }
@@ -3110,17 +2565,6 @@ pub fn focus_ring(p: &Painter, rc: Rect) {
         px(p, r, y, ink);
         y += 2.0;
     }
-}
-
-/// Win11 light checkbox glyph (13 × 13) with its label at glyph.x + 16 (baseline glyph top + 10).
-pub fn checkbox_light(
-    ui: &mut Ui,
-    glyph: Pos2,
-    checked: &mut bool,
-    caption: &str,
-    enabled: bool,
-) -> Response {
-    checkbox_light_until(ui, glyph, checked, caption, enabled, None)
 }
 
 /// [`checkbox_light`] whose caption must end before English x `until` (a box after it on the
@@ -5102,7 +4546,7 @@ mod tests {
         assert_eq!(single_line("a\r\nb\tc\u{7}"), "a b c");
     }
 
-    /// A text box ([`edit`]) driven by the pointer and the keys, pass after pass: what each pass
+    /// A multi-line text box ([`multiline_light`]) driven by the pointer and the keys, pass after pass: what each pass
     /// copied (egui's output: the system clipboard is never touched).
     struct TextBoxRun {
         ctx: egui::Context,
@@ -5110,8 +4554,6 @@ mod tests {
         value: String,
         id: Option<egui::Id>,
         t: f64,
-        /// A multi-line box ([`multiline_light`]) instead.
-        lines: bool,
         /// A dialog's access letter after the box (a button's "&Start"): Alt+it presses it; how
         /// many times it has.
         access: Option<(char, u32)>,
@@ -5121,24 +4563,16 @@ mod tests {
 
     impl TextBoxRun {
         fn new(value: &str) -> Self {
-            Self::with(value, false)
-        }
-
-        fn with(value: &str, lines: bool) -> Self {
             let ctx = egui::Context::default();
             let mut defs = egui::FontDefinitions::default();
             install_fonts(&mut defs, None);
             ctx.set_fonts(defs);
             let mut run = Self {
                 ctx,
-                rc: Rect::from_min_size(
-                    pos2(20.0, 20.0),
-                    egui::vec2(400.0, if lines { 80.0 } else { 21.0 }),
-                ),
+                rc: Rect::from_min_size(pos2(20.0, 20.0), egui::vec2(400.0, 80.0)),
                 value: value.to_owned(),
                 id: None,
                 t: 0.0,
-                lines,
                 access: None,
                 text_span: None,
             };
@@ -5154,14 +4588,10 @@ mod tests {
                 events,
                 ..Default::default()
             };
-            let (rc, value, id, lines) = (self.rc, &mut self.value, &mut self.id, self.lines);
+            let (rc, value, id) = (self.rc, &mut self.value, &mut self.id);
             let access = &mut self.access;
             let mut out = self.ctx.run_ui(raw, |ui| {
-                *id = Some(if lines {
-                    multiline_light(ui, rc, value, "t1084", true).id
-                } else {
-                    field_text(ui, rc, value, true).id
-                });
+                *id = Some(multiline_light(ui, rc, value, "t1084", true).id);
                 if let Some((letter, presses)) = access
                     && mnemonic_pressed(ui, *letter)
                 {
@@ -5214,21 +4644,6 @@ mod tests {
             self.pass(Vec::new());
         }
 
-        /// A drag with the left button from `a` to `b`.
-        fn drag(&mut self, a: Pos2, b: Pos2) {
-            use egui::PointerButton::Primary;
-            self.wait();
-            self.pass(vec![
-                egui::Event::PointerMoved(a),
-                Self::button(a, Primary, true),
-            ]);
-            for k in 1..=4 {
-                self.pass(vec![egui::Event::PointerMoved(a.lerp(b, k as f32 / 4.0))]);
-            }
-            self.pass(vec![Self::button(b, Primary, false)]);
-            self.pass(Vec::new());
-        }
-
         /// The menu's item with the access key `key` (its underlined letter), as Windows' menus
         /// take it; what that copied.
         fn choose(&mut self, key: egui::Key) -> Vec<String> {
@@ -5243,23 +4658,6 @@ mod tests {
             copied
         }
 
-        /// A key as the system sends a typed one: the key, then the text it types (egui-winit
-        /// sends both for a letter), with `modifiers` held.
-        fn typed(&mut self, key: egui::Key, text: &str, modifiers: egui::Modifiers) {
-            let mut events = vec![egui::Event::Key {
-                key,
-                physical_key: Some(key),
-                pressed: true,
-                repeat: false,
-                modifiers,
-            }];
-            if !text.is_empty() {
-                events.push(egui::Event::Text(text.to_owned()));
-            }
-            self.pass(events);
-            self.pass(Vec::new());
-        }
-
         /// The selection, in characters (lo, hi).
         fn selection(&self) -> (usize, usize) {
             let r = egui::TextEdit::load_state(&self.ctx, self.id.expect("drawn"))
@@ -5270,92 +4668,13 @@ mod tests {
         }
     }
 
-    /// #1403: a one-line box whose text is longer than the box follows its caret. A text that
-    /// fits keeps to the box's start.
-    #[test]
-    fn a_long_line_scrolls_to_its_caret() {
-        use egui::PointerButton::Primary;
-        // A value typed in, not a text to translate.
-        let text = "https://downloads.example.com/archive/2026/november/collections/a-very-long-folder-name/img*.jpg";
-        let n = text.chars().count();
-        {
-            let mut b = TextBoxRun::new(text);
-            b.pass(Vec::new());
-            let rc = b.rc;
-            let (left, right) = (rc.left() + 5.0, rc.right() - 5.0);
-            let mid = baseline_in(rc.top(), rc.height()) - 4.0;
-            // Unfocused, it shows its start; it runs past the box's end.
-            let (l, r) = b.text_span.expect("drawn");
-            assert_eq!(l, left);
-            assert!(r > rc.right());
-            b.click(pos2(rc.center().x, mid), Primary);
-            let clicked = b.selection();
-            assert!(clicked.0 > 0 && clicked.0 < n, "{clicked:?}");
-            // End: the caret at the end, the text's end in sight at the box's end.
-            b.typed(egui::Key::End, "", Default::default());
-            assert_eq!(b.selection(), (n, n));
-            let (l, r) = b.text_span.unwrap();
-            assert!(l < rc.left() && (r - right).abs() < 1.0, "{l} {r}");
-            // Typed at the end: added there, still in sight.
-            b.typed(egui::Key::X, "X", Default::default());
-            assert!(b.value.ends_with("jpgX"));
-            assert!((b.text_span.unwrap().1 - right).abs() < 1.0);
-            // A click at the box's end puts the caret where the text there is: the end.
-            b.click(pos2(right - 1.0, mid), Primary);
-            assert_eq!(b.selection(), (n + 1, n + 1));
-            // Home: back to the start.
-            b.typed(egui::Key::Home, "", Default::default());
-            assert_eq!(b.selection(), (0, 0));
-            assert_eq!(b.text_span.unwrap().0, left);
-            // A drag past the box's end selects on, the text scrolling under it.
-            b.drag(pos2(rc.center().x, mid), pos2(rc.right() + 60.0, mid));
-            let (lo, hi) = b.selection();
-            assert!(lo > 0 && hi > clicked.1, "{lo} {hi}");
-            assert!(b.text_span.unwrap().0 < left, "scrolled");
-        }
-        // A short text keeps to the box's start.
-        let mut b = TextBoxRun::new("https://example.com/a*.zip");
-        b.pass(Vec::new());
-        assert_eq!(b.text_span.unwrap().0, b.rc.left() + 5.0);
-    }
-
-    /// #1084: a right-click on a text box's selection keeps it, and its menu's Copy copies it, as
-    /// in Windows' boxes. Select all from the menu, a right-click anywhere in the box, Copy: the
-    /// whole text (it copied nothing: the right-click had put the caret where it was).
-    #[test]
-    fn select_all_then_a_right_click_then_copy_copies_everything() {
-        use egui::PointerButton::Secondary;
-        let text = "https://example.com/files/archive.zip"; // a value typed in, not a text to translate
-        let mut b = TextBoxRun::new(text);
-        let rc = b.rc;
-        let mid = baseline_in(rc.top(), rc.height()) - 4.0;
-        // The menu, Select all.
-        b.click(pos2(rc.left() + 60.0, mid), Secondary);
-        assert!(b.choose(egui::Key::A).is_empty());
-        assert_eq!(b.selection(), (0, text.chars().count()));
-        // A right-click on the text, past its end, and on the box's edge around it.
-        for at in [
-            pos2(rc.left() + 60.0, mid),
-            pos2(rc.right() - 20.0, mid),
-            pos2(rc.left() + 120.0, rc.top() + 2.0),
-        ] {
-            b.click(at, Secondary);
-            assert_eq!(b.selection(), (0, text.chars().count()), "at {at:?}");
-            assert_eq!(b.choose(egui::Key::C), [text], "at {at:?}");
-        }
-        // Cut takes it all.
-        b.click(pos2(rc.left() + 60.0, mid), Secondary);
-        assert_eq!(b.choose(egui::Key::T), [text]);
-        assert_eq!(b.value, "");
-    }
-
     /// #1084: the same in a multi-line box (a list of sites).
     #[test]
     fn a_multi_line_box_keeps_its_selection_under_a_right_click() {
         use egui::PointerButton::Secondary;
         let text = "example.com
 example.org"; // values typed in, not texts to translate
-        let mut b = TextBoxRun::with(text, true);
+        let mut b = TextBoxRun::new(text);
         let at = b.rc.left_top() + egui::vec2(30.0, 8.0);
         b.click(at, Secondary);
         assert!(b.choose(egui::Key::A).is_empty());
@@ -5363,42 +4682,6 @@ example.org"; // values typed in, not texts to translate
         b.click(at, Secondary);
         assert_eq!(b.selection(), (0, text.chars().count()));
         assert_eq!(b.choose(egui::Key::C), [text]);
-    }
-
-    /// An open menu takes the keys whole: its item's letter, pressed as the system sends it (the
-    /// key, then the text it types), runs the item and types nothing in the box under the menu,
-    /// as in Windows' boxes (the "p" of Paste was typed in the box too). The arrows move in the
-    /// menu, not the box's caret.
-    #[test]
-    fn a_menu_letter_runs_its_item_and_types_nothing() {
-        use egui::PointerButton::{Primary, Secondary};
-        let text = "https://example.com/files/archive.zip"; // a value typed in, not a text to translate
-        let n = text.chars().count();
-        let mut b = TextBoxRun::new(text);
-        let rc = b.rc;
-        let at = pos2(rc.left() + 60.0, baseline_in(rc.top(), rc.height()) - 4.0);
-        b.click(at, Primary);
-        // The menu, the arrows, Escape: the box as it was, its caret where it was.
-        b.click(at, Secondary);
-        let caret = b.selection();
-        assert!(caret.0 > 0 && caret.0 < n, "{caret:?}");
-        for key in [
-            egui::Key::ArrowDown,
-            egui::Key::ArrowLeft,
-            egui::Key::Escape,
-        ] {
-            b.typed(key, "", Default::default());
-        }
-        assert_eq!(b.value, text);
-        assert_eq!(b.selection(), caret, "the arrows were the menu's");
-        // The menu, "a" for Select all: all of it selected, no "a" typed.
-        b.click(at, Secondary);
-        b.typed(egui::Key::A, "a", Default::default());
-        assert_eq!(b.value, text, "nothing typed");
-        assert_eq!(b.selection(), (0, n));
-        // Once it is closed, typing types again.
-        b.typed(egui::Key::X, "x", Default::default());
-        assert_eq!(b.value, "x");
     }
 
     /// An item's letter in another script (Arabic's "&لصق", Russian's "&Вставить") is the text
@@ -5453,28 +4736,6 @@ example.org"; // values typed in, not texts to translate
             egui::Event::Text("\u{644}".into()),
         ]);
         assert_eq!(chosen, Some(1));
-    }
-
-    /// Alt+letter is a dialog's access key, never typing (Windows' and Linux's boxes type nothing
-    /// with Alt held): the focused box keeps its text, the button is pressed once.
-    #[test]
-    fn alt_and_a_letter_presses_the_button_and_types_nothing() {
-        use egui::PointerButton::Primary;
-        let text = "archive.zip"; // a value typed in, not a text to translate
-        let mut b = TextBoxRun::new(text);
-        b.access = Some(('s', 0));
-        let rc = b.rc;
-        b.click(
-            pos2(rc.left() + 30.0, baseline_in(rc.top(), rc.height()) - 4.0),
-            Primary,
-        );
-        b.typed(egui::Key::S, "s", egui::Modifiers::ALT);
-        // macOS: Option+letter types a letter (Option+S is "ß"), which its boxes take, and
-        // presses nothing (no access keys there).
-        {
-            assert_eq!(b.access, Some(('s', 1)));
-            assert_eq!(b.value, text, "nothing typed");
-        }
     }
 
     /// A dialog's "&Close" button ([`button_light`]) drawn pass after pass, one pass per entry
@@ -5639,50 +4900,6 @@ example.org"; // values typed in, not texts to translate
         );
     }
 
-    /// #1084: text selected by dragging stays selected under a right-click on it, and Copy copies
-    /// it; a right-click away from it only moves the caret there (Copy greyed); a drag with the
-    /// right button selects nothing.
-    #[test]
-    fn a_dragged_selection_then_a_right_click_then_copy_copies_it() {
-        use egui::PointerButton::Secondary;
-        let text = "https://example.com/files/archive.zip"; // a value typed in, not a text to translate
-        let n = text.chars().count();
-        let mut b = TextBoxRun::new(text);
-        let rc = b.rc;
-        let mid = baseline_in(rc.top(), rc.height()) - 4.0;
-        b.drag(pos2(rc.left() + 30.0, mid), pos2(rc.left() + 120.0, mid));
-        let (lo, hi) = b.selection();
-        assert!(0 < lo && lo < hi && hi < n, "{lo}..{hi} of {n}");
-        let chosen: String = text.chars().skip(lo).take(hi - lo).collect();
-        b.click(pos2(rc.left() + 75.0, mid), Secondary);
-        assert_eq!(b.selection(), (lo, hi));
-        assert_eq!(b.choose(egui::Key::C), [chosen.as_str()]);
-        assert_eq!(b.selection(), (lo, hi));
-        // Away from it, past the text's end: the caret there, nothing selected, Copy greyed.
-        b.click(pos2(rc.right() - 20.0, mid), Secondary);
-        assert_eq!(b.selection(), (n, n));
-        assert!(b.choose(egui::Key::C).is_empty());
-        b.choose(egui::Key::Escape);
-        // A drag with the right button selects nothing.
-        b.wait();
-        b.pass(vec![
-            egui::Event::PointerMoved(pos2(rc.left() + 8.0, mid)),
-            TextBoxRun::button(pos2(rc.left() + 8.0, mid), Secondary, true),
-        ]);
-        let (from, to) = b.selection();
-        assert_eq!(from, to, "a right press off the selection: a caret");
-        for x in [40.0, 90.0, 150.0] {
-            b.pass(vec![egui::Event::PointerMoved(pos2(rc.left() + x, mid))]);
-            assert_eq!(b.selection(), (from, to), "right-dragged to {x}");
-        }
-        b.pass(vec![TextBoxRun::button(
-            pos2(rc.left() + 150.0, mid),
-            Secondary,
-            false,
-        )]);
-        assert_eq!(b.selection(), (from, to));
-    }
-
     #[test]
     fn a_pressed_button_looks_pressed_in_both_themes() {
         // Issue #7: pressed was #f5f5f5 against hot #f6f6f6, the same to the eye.
@@ -5738,175 +4955,5 @@ example.org"; // values typed in, not texts to translate
         for c in [light, dark] {
             assert_eq!(fluent_box_in(State::Disabled, c).0, None);
         }
-    }
-
-    /// 6 px per character: a stand-in for the font.
-    fn w(s: &str) -> f32 {
-        6.0 * s.chars().count() as f32
-    }
-
-    fn limits_lines() -> [SentenceLine; 2] {
-        // Options → Connection's Download limits, as IDM places them.
-        let line = |lead_baseline: f32, y: f32, gap: f32, baseline: f32| SentenceLine {
-            lead: Lead::Right(170.0),
-            lead_baseline,
-            boxes: pos2(178.0, y),
-            gap,
-            baseline,
-        };
-        [
-            line(345.0, 330.0, 8.0, 346.0),
-            line(366.0, 351.0, 11.0, 364.0),
-        ]
-    }
-
-    const BOXES: [(&str, egui::Vec2); 2] = [
-        ("mb", egui::Vec2::new(36.0, 20.0)),
-        ("hours", egui::Vec2::new(36.0, 20.0)),
-    ];
-
-    #[test]
-    fn pieces_split_at_the_boxes_only() {
-        let rows = sentence_pieces("Get {n} of {mb} MB\n{hours} h", &["mb", "hours"]);
-        assert_eq!(
-            rows,
-            vec![
-                vec![
-                    Piece::Text("Get {n} of"),
-                    Piece::Slot("mb"),
-                    Piece::Text("MB")
-                ],
-                vec![Piece::Slot("hours"), Piece::Text("h")],
-            ]
-        );
-    }
-
-    #[test]
-    fn a_long_right_aligned_lead_stays_in_the_window() {
-        let w = |s: &str| 6.0 * s.chars().count() as f32;
-        // 240 px ending at 170 would start at -70: it starts at the window's edge instead and the
-        // box moves right to make room.
-        let template = format!("{} {{mb}} MB\nevery {{hours}} hours", "x".repeat(40));
-        let (texts, rects) = sentence_layout(&template, &limits_lines(), &BOXES, w, 6.0);
-        assert_eq!(texts[0].0, 6.0);
-        assert_eq!(rects[0].min.x, 6.0 + 240.0 + 3.0);
-        // The second line, short, keeps its English place.
-        assert_eq!(rects[1].min.x, 178.0);
-    }
-
-    #[test]
-    fn english_lands_where_the_pieces_were() {
-        let (texts, rects) = sentence_layout(
-            "Download no more than {mb} MBytes\nevery {hours} hours",
-            &limits_lines(),
-            &BOXES,
-            w,
-            f32::MIN,
-        );
-        let lead = w("Download no more than");
-        assert_eq!(
-            texts,
-            vec![
-                (170.0 - lead, 345.0, "Download no more than".to_owned()),
-                (222.0, 346.0, "MBytes".to_owned()),
-                (170.0 - w("every"), 366.0, "every".to_owned()),
-                (225.0, 364.0, "hours".to_owned()),
-            ]
-        );
-        assert_eq!(
-            rects[0],
-            Rect::from_min_size(pos2(178.0, 330.0), vec2(36.0, 20.0))
-        );
-        assert_eq!(
-            rects[1],
-            Rect::from_min_size(pos2(178.0, 351.0), vec2(36.0, 20.0))
-        );
-    }
-
-    #[test]
-    fn a_translation_moves_the_boxes() {
-        // Boxes first on each line, the hours on the first line.
-        let (texts, rects) =
-            sentence_layout("{hours} h: {mb} MB", &limits_lines(), &BOXES, w, f32::MIN);
-        assert_eq!(rects[1].min, pos2(178.0, 330.0));
-        assert_eq!(texts[0], (222.0, 346.0, "h:".to_owned()));
-        assert_eq!(rects[0].min, pos2(222.0 + w("h:") + 8.0, 330.0));
-        assert_eq!(texts[1].0, rects[0].right() + 8.0);
-    }
-
-    #[test]
-    fn the_words_around_a_box_name_it() {
-        // The same sentence `english_lands_where_the_pieces_were` lays out.
-        assert_eq!(
-            sentence_names(
-                "Download no more than {mb} MBytes\nevery {hours} hours",
-                &["mb", "hours"]
-            ),
-            vec![
-                "Download no more than MBytes".to_owned(),
-                "every hours".to_owned()
-            ]
-        );
-    }
-
-    #[test]
-    fn a_translation_names_a_box_in_its_own_words() {
-        // Boxes first on each line, as `a_translation_moves_the_boxes` places them: the words
-        // between two boxes join both their names.
-        assert_eq!(
-            sentence_names("{hours} h: {mb} MB", &["mb", "hours"]),
-            vec!["h: MB".to_owned(), "h:".to_owned()]
-        );
-        // #1662: two boxes, each after its own words: the words between them are the second's.
-        assert_eq!(
-            sentence_names("from {from} to {to}", &["from", "to"]),
-            vec!["from".to_owned(), "to".to_owned()]
-        );
-        // A box alone on its line takes the sentence's own words, placeholders dropped; a
-        // sentence of nothing but the box names it with nothing.
-        assert_eq!(
-            sentence_names("{mb}\nevery {hours} hours", &["mb"]),
-            vec!["every hours".to_owned()]
-        );
-        assert_eq!(sentence_names("{mb}", &["mb"]), vec![String::new()]);
-    }
-
-    #[test]
-    fn a_leftover_placeholder_and_an_accelerator_letter_drop_out_of_a_name() {
-        assert_eq!(
-            sentence_names("Download {files} {n} files", &["files"]),
-            vec!["Download files".to_owned()]
-        );
-        assert_eq!(
-            sentence_names("D&ownload {files} files", &["files"]),
-            vec!["Download files".to_owned()]
-        );
-    }
-
-    #[test]
-    fn extra_lines_join_the_last_and_a_missing_box_still_shows() {
-        let (texts, rects) = sentence_layout("a {mb}\nb\nc", &limits_lines(), &BOXES, w, f32::MIN);
-        assert_eq!(texts.last().unwrap().2, "c");
-        assert_eq!(texts.last().unwrap().1, 364.0);
-        assert!(rects[1].min.x > 170.0);
-    }
-
-    #[test]
-    fn caption_for_keeps_whole_long_caption() {
-        let ctx = egui::Context::default();
-        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
-            let p = ui.painter();
-            let long_caption =
-                "Anzahl der Wiederholungsversuche für jede Datei, wenn der Download fehlgeschlagen ist:";
-            let drawn = Rect::from_min_size(pos2(10.0, 10.0), vec2(100.0, 20.0));
-            note_caption(p, long_caption, drawn);
-            let control_rect = Rect::from_min_size(pos2(120.0, 10.0), vec2(50.0, 20.0));
-            let name = caption_for(ui.ctx(), control_rect);
-            assert_eq!(
-                name,
-                Some("Anzahl der Wiederholungsversuche für jede Datei, wenn der Download fehlgeschlagen ist".to_owned())
-            );
-        });
-        out.textures_delta.clear();
     }
 }
