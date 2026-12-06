@@ -161,7 +161,7 @@
 #. a file size that is only an estimate, as a screen reader says it in the Download video window's list of qualities; {size} is "532 MB"
 #. {size} = a file size such as "4.2 MB" (keep the braces as they are)
 	about {size}	about {size}
-#. checkbox in the Add torrent window
+#. text in the Add torrent window
 #. Torrent settings: other peers may connect to this computer
 	Accept incoming connections	Accept incoming connections
 #. window title in extension.rs
@@ -818,7 +818,7 @@
 #. text in the Add torrent window
 #. {folder} = the folder the torrent's files are saved in
 	Files go to: {folder}	Files go to: {folder}
-#. checkbox in the Add torrent window
+#. text in the Add torrent window
 #. Torrent settings: local peer discovery
 	Find peers on the local network	Find peers on the local network
 #. text in the Add torrent window
@@ -1104,7 +1104,7 @@
 #. text in the Options window
 #. Options → General: closing keeps MDM running, in the notification area, instead of quitting
 	Keep running when closing the window	Keep running when closing the window
-#. checkbox in the Add torrent window
+#. text in the Add torrent window
 	Keep sharing torrents after they finish	Keep sharing torrents after they finish
 #. text in countries.rs
 #. a country's name (where a download's server is)
@@ -1249,7 +1249,7 @@
 #. text in the Add torrent window
 #. Torrent settings: the hover text of "Connect over uTP too (UDP)"
 	Many peers take only uTP. Without it, MDM can't reach them.	Many peers take only uTP. Without it, MDM can't reach them.
-#. checkbox in the Add torrent window
+#. text in the Add torrent window
 #. Torrent settings: ask the router (UPnP) to forward the port
 	Map the port on the router (UPnP)	Map the port on the router (UPnP)
 #. text in countries.rs
@@ -1554,7 +1554,7 @@
 	Notifications	Notifications
 #. text in the Add torrent window
 	Off: a finished torrent stops, like any download.	Off: a finished torrent stops, like any download.
-#. button in a dialog box; button in softgl.rs; button in the Add torrent window
+#. button in a dialog box; button in softgl.rs; text in the Add torrent window; button in the Add torrent window
 	OK	OK
 #. text in countries.rs
 #. a country's name (where a download's server is)
@@ -1593,7 +1593,7 @@
 	Open folder	Open folder
 #. text in a download's progress window
 	Open in browser	Open in browser
-#. checkbox in the Add torrent window
+#. text in the Add torrent window
 	Open magnet links and .torrent files with Custom Download Manager	Open magnet links and .torrent files with Custom Download Manager
 #. text in extension.rs
 #. step 2 of turning on the Safari extension; Cmd is the Command key
@@ -1613,9 +1613,9 @@
 #. text in the Add torrent window
 #. Own trackers window title
 	Own trackers	Own trackers
-#. button in the Add torrent window
+#. text in the Add torrent window
 #. Torrent settings: button opening the Own trackers window
-#. the trailing ... means it opens a window: keep it
+#. the trailing ... means it is still going on: keep it
 	Own trackers...	Own trackers...
 #. text in the Download video window
 	Page address	Page address
@@ -1842,7 +1842,6 @@
 	Security Alert	Security Alert
 #. text in playlistdlg.rs; text in the Add torrent window; text in torrentfiles.rs
 #. button in Download video for a playlist: tick every video
-#. check or uncheck all file rows in the torrent file list
 	Select all	Select all
 #. text in playlistdlg.rs; text in the Add torrent window
 #. button in Download video for a playlist: untick every video
@@ -2051,7 +2050,7 @@
 #. text in the Add torrent window
 #. Torrent settings, under "Keep sharing": stop sharing a finished torrent once its share ratio (sent ÷ received) reaches the number in the box after it
 	Stop sharing at a share ratio of	Stop sharing at a share ratio of
-#. checkbox in the Add torrent window
+#. text in the Add torrent window
 #. Torrent settings: stop listening when nothing needs the torrent engine
 	Stop the torrent engine when no torrent is running	Stop the torrent engine when no torrent is running
 #. text in the download list (sizes, speeds, status)
@@ -2676,7 +2675,7 @@
 	Use MDM's own copy of {name}	Use MDM's own copy of {name}
 #. text in a dialog box
 	Use them for this torrent? What matches it is kept, the rest replaced.	Use them for this torrent? What matches it is kept, the rest replaced.
-#. tooltip (why a control is greyed) in the Add torrent window
+#. text in the Add torrent window
 #. why "Connect over uTP too" is greyed in Torrent settings: incoming connections are off
 	uTP uses the port for incoming connections: turn on Accept incoming connections	uTP uses the port for incoming connections: turn on Accept incoming connections
 #. text in countries.rs

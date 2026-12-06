@@ -13,8 +13,6 @@ crate::theme::themed! {
     /// Dialog background (light: light-dialogs.md).
     pub BG => window;
     pub TEXT => text;
-    /// A greyed text box's text.
-    pub EDIT_TEXT_DISABLED => text_disabled;
     /// Text on the selection.
     pub SELECTION_TEXT => selection_text;
 }
@@ -1654,15 +1652,6 @@ pub fn edit_frame(p: &Painter, rc: Rect, enabled: bool) {
     );
 }
 
-/// A single-line edit: frame + egui text editing positioned so text starts at x+5 with its
-/// baseline at top+13.
-pub fn edit(ui: &mut Ui, rc: Rect, value: &mut String, enabled: bool, masked: bool) -> Response {
-    edit_frame(ui.painter(), rc, enabled);
-    let resp = edit_text(ui, rc, value, enabled, masked, 5.0);
-    edit_focus_line(ui, &resp, rc);
-    resp
-}
-
 /// A text box's focus, as Windows 11 shows it: an accent line along its bottom edge.
 pub fn edit_focus_line(ui: &Ui, resp: &Response, rc: Rect) {
     if resp.has_focus() {
@@ -1688,31 +1677,6 @@ pub fn focus_bottom(p: &Painter, rc: Rect) {
         p.with_clip_rect(strip)
             .rect_filled(rc, control_radius(), accent());
     }
-}
-
-fn edit_text(
-    ui: &mut Ui,
-    rc: Rect,
-    value: &mut String,
-    enabled: bool,
-    masked: bool,
-    inset: f32,
-) -> Response {
-    let color = if enabled {
-        TEXT()
-    } else {
-        EDIT_TEXT_DISABLED()
-    };
-    edit_text_with(
-        ui,
-        rc,
-        value,
-        enabled,
-        masked,
-        inset,
-        color,
-        egui::Align::LEFT,
-    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2229,29 +2193,6 @@ pub fn select_all_text(ctx: &egui::Context, id: egui::Id, value: &str) {
             egui::text::CCursor::new(value.chars().count()),
         )));
     state.store(ctx, id);
-}
-
-/// A dark edit with right-aligned text (numbers, e.g. the Speed Limiter value).
-pub fn edit_right(ui: &mut Ui, rc: Rect, value: &mut String, enabled: bool) -> Response {
-    edit_frame(ui.painter(), rc, enabled);
-    let color = if enabled {
-        TEXT()
-    } else {
-        EDIT_TEXT_DISABLED()
-    };
-    let resp = edit_text_with(
-        ui,
-        rc,
-        value,
-        enabled,
-        false,
-        5.0,
-        color,
-        egui::Align::RIGHT,
-    );
-    // Its focus shows as every text box's does.
-    edit_focus_line(ui, &resp, rc);
-    resp
 }
 
 // ---- control states -------------------------------------------------------------------------
@@ -5219,7 +5160,7 @@ mod tests {
                 *id = Some(if lines {
                     multiline_light(ui, rc, value, "t1084", true).id
                 } else {
-                    edit(ui, rc, value, true, false).id
+                    field_text(ui, rc, value, true).id
                 });
                 if let Some((letter, presses)) = access
                     && mnemonic_pressed(ui, *letter)

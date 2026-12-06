@@ -28,6 +28,8 @@ const TOP: f32 = 14.0;
 const FOOT: f32 = 52.0;
 const GAP: f32 = 6.0;
 const LABEL_W: f32 = 76.0;
+const SET_W: f32 = 520.0;
+const SET_H: f32 = 680.0;
 const LIST_H: f32 = 10.0 * ROW + 4.0;
 
 type Slot = Arc<Mutex<Option<Result<Meta, String>>>>;
@@ -1180,328 +1182,36 @@ impl TorrentSettings {
             ctx,
             "torrent-settings",
             "Torrent settings",
-            [470.0, 610.0 + 0.0],
+            [SET_W, SET_H],
             false,
-            winui::BG(),
+            ink::BG,
             |ui, o| {
-                let p = ui.painter().clone();
-                winui::checkbox(
-                    ui,
-                    pos2(o.x + 14.0, o.y + 16.0),
-                    &mut self.share,
-                    "Keep sharing torrents after they finish",
-                    true,
-                );
-                winui::fit(
-                    ui,
-                    &p,
-                    o.x + 32.0,
-                    o.y + 44.0,
-                    crate::i18n::t("Off: a finished torrent stops, like any download."),
-                    winui::MUTED(),
-                    o.x + 456.0,
-                    ("torrent-settings", 1),
-                );
-                // Seeding limits (#39): only while sharing is on; off by default.
-                let share = self.share;
-                winui::checkbox_until(
-                    ui,
-                    pos2(o.x + 32.0, o.y + 60.0),
-                    &mut self.stop_ratio_on,
-                    // i18n: Torrent settings, under "Keep sharing": stop sharing a finished torrent once its share ratio (sent ÷ received) reaches the number in the box after it
-                    "Stop sharing at a share ratio of",
-                    share,
-                    Some(326.0),
-                );
-                winui::edit_right(
-                    ui,
-                    r(o, 330.0, 57.0, 60.0, 22.0),
-                    &mut self.stop_ratio,
-                    share && self.stop_ratio_on,
-                );
-                self.stop_ratio
-                    .retain(|c| c.is_ascii_digit() || c == '.' || c == ',');
-                self.stop_ratio.truncate(6);
-                winui::checkbox_until(
-                    ui,
-                    pos2(o.x + 32.0, o.y + 84.0),
-                    &mut self.stop_min_on,
-                    // i18n: Torrent settings, under "Keep sharing": or stop sharing a finished torrent after sharing it for the number of minutes in the box after it
-                    "Stop sharing after sharing for",
-                    share,
-                    Some(326.0),
-                );
-                winui::edit_right(
-                    ui,
-                    r(o, 330.0, 81.0, 60.0, 22.0),
-                    &mut self.stop_min,
-                    share && self.stop_min_on,
-                );
-                self.stop_min.retain(|c| c.is_ascii_digit());
-                self.stop_min.truncate(6);
-                winui::fit(
-                    ui,
-                    &p,
-                    o.x + 396.0,
-                    o.y + 96.0,
-                    // i18n: Torrent settings: the unit after the minutes box
-                    crate::i18n::t("minutes"),
-                    if share && self.stop_min_on {
-                        winui::TEXT()
-                    } else {
-                        winui::MUTED()
-                    },
-                    o.x + 462.0,
-                    ("torrent-settings", 8),
-                );
-                winui::checkbox(
-                    ui,
-                    pos2(o.x + 14.0, o.y + 108.0),
-                    &mut self.assoc,
-                    "Open magnet links and .torrent files with Custom Download Manager",
-                    true,
-                );
-                winui::fit(
-                    ui,
-                    &p,
-                    o.x + 32.0,
-                    o.y + 136.0,
-                    // What the switch does is the system's: Windows asks per account, macOS and
-                    // Linux register MDM as the handler.
-                    {
-                        crate::i18n::t(
-                            "For your Windows account only. Another app chosen in \"Open with\" stays first.",
-                        )
-                    },
-                    winui::MUTED(),
-                    o.x + 456.0,
-                    ("torrent-settings", 2),
-                );
-                winui::etched_h(&p, o.x + 14.0, o.y + 150.0, 442.0);
-                let n = &mut self.net;
-                winui::checkbox(
-                    ui,
-                    pos2(o.x + 14.0, o.y + 160.0),
-                    &mut n.incoming,
-                    // i18n: Torrent settings: other peers may connect to this computer
-                    "Accept incoming connections",
-                    true,
-                );
-                winui::text_right(
-                    &p,
-                    o.x + 380.0,
-                    o.y + 174.0,
-                    // i18n: Torrent settings: the port to listen on (empty: any)
-                    crate::i18n::t("Port:"),
-                    winui::TEXT(),
-                );
-                winui::edit(
-                    ui,
-                    r(o, 386.0, 158.0, 70.0, 22.0),
-                    &mut self.port,
-                    n.incoming,
-                    false,
-                );
-                self.port.retain(|c| c.is_ascii_digit());
-                self.port.truncate(5);
-                winui::checkbox(
-                    ui,
-                    pos2(o.x + 32.0, o.y + 184.0),
-                    &mut n.upnp,
-                    // i18n: Torrent settings: ask the router (UPnP) to forward the port
-                    "Map the port on the router (UPnP)",
-                    n.incoming,
-                );
-                // uTP rides on the listening port: librqbit's uTP socket is the listener's, so
-                // with incoming connections off there is none. Greyed, it shows what the engine
-                // does then (off), and the choice is kept for when it can apply again.
-                let can_utp = n.incoming;
-                let mut off = false;
-                let utp = winui::checkbox(
-                    ui,
-                    pos2(o.x + 32.0, o.y + 208.0),
-                    if can_utp { &mut n.utp } else { &mut off },
-                    // i18n: Torrent settings: uTP, BitTorrent over UDP, which many peers use (more peers, often faster)
-                    "Connect over uTP too (UDP)",
-                    can_utp,
-                );
-                if !n.incoming {
-                    winui::why_disabled(
-                        utp,
-                        true,
-                        // i18n: why "Connect over uTP too" is greyed in Torrent settings: incoming connections are off
-                        "uTP uses the port for incoming connections: turn on Accept incoming connections",
-                    );
-                } else {
-                    utp.on_hover_text(crate::i18n::t(
-                        // i18n: Torrent settings: the hover text of "Connect over uTP too (UDP)"
-                        "Many peers take only uTP. Without it, MDM can't reach them.",
-                    ));
+                ink::style(ui);
+                if modal {
+                    ui.disable();
                 }
-                winui::checkbox(
-                    ui,
-                    pos2(o.x + 14.0, o.y + 232.0),
-                    &mut n.dht,
-                    // i18n: Torrent settings: the DHT, the network peers use to find each other
-                    "Find peers through the DHT",
-                    true,
-                );
-                winui::checkbox(
-                    ui,
-                    pos2(o.x + 14.0, o.y + 256.0),
-                    &mut n.lsd,
-                    // i18n: Torrent settings: local peer discovery
-                    "Find peers on the local network",
-                    true,
-                );
-                winui::fit(
-                    ui,
-                    &p,
-                    o.x + 32.0,
-                    o.y + 284.0,
-                    // i18n: Torrent settings, under "Find peers on the local network"
-                    crate::i18n::t(
-                        "It tells the computers on your network which torrents you have.",
-                    ),
-                    winui::MUTED(),
-                    o.x + 456.0,
-                    ("torrent-settings", 3),
-                );
-                winui::checkbox(
-                    ui,
-                    pos2(o.x + 14.0, o.y + 298.0),
-                    &mut n.stop_idle,
-                    // i18n: Torrent settings: stop listening when nothing needs the torrent engine
-                    "Stop the torrent engine when no torrent is running",
-                    true,
-                );
-                winui::checkbox_until(
-                    ui,
-                    pos2(o.x + 14.0, o.y + 322.0),
-                    &mut self.upload_on,
-                    // i18n: Torrent settings: an upload speed limit for all torrents together, followed by a box with the speed and "KBytes/sec"
-                    "Limit uploading for all torrents to",
-                    true,
-                    Some(326.0),
-                );
-                winui::edit_right(
-                    ui,
-                    r(o, 330.0, 361.0, 60.0, 22.0),
-                    &mut self.upload_kb,
-                    self.upload_on,
-                );
-                self.upload_kb.retain(|c| c.is_ascii_digit());
-                self.upload_kb.truncate(7);
-                winui::fit(
-                    ui,
-                    &p,
-                    o.x + 396.0,
-                    o.y + 334.0,
-                    crate::i18n::t("KBytes/sec"),
-                    if self.upload_on {
-                        winui::TEXT()
-                    } else {
-                        winui::MUTED()
-                    },
-                    o.x + 462.0,
-                    ("torrent-settings", 7),
-                );
-                winui::fit(
-                    ui,
-                    &p,
-                    o.x + 14.0,
-                    o.y + 402.0,
-                    // i18n: Torrent settings: the address of an IP blocklist (empty: none)
-                    crate::i18n::t("Block the addresses in this list (P2P or eMule format):"),
-                    winui::TEXT(),
-                    o.x + 456.0,
-                    ("torrent-settings", 5),
-                );
-                winui::edit(
-                    ui,
-                    r(o, 14.0, 408.0, 442.0, 22.0),
-                    &mut n.blocklist,
-                    true,
-                    false,
-                );
-                winui::fit(
-                    ui,
-                    &p,
-                    o.x + 14.0,
-                    o.y + 448.0,
-                    // i18n: Torrent settings, under the blocklist's address
-                    crate::i18n::t(
-                        "Fetched again every 7 days. Changes apply when no torrent is running.",
-                    ),
-                    winui::MUTED(),
-                    o.x + 456.0,
-                    ("torrent-settings", 6),
-                );
-                // The public tracker list (#1776): off by default; its address below it.
-                winui::checkbox(
-                    ui,
-                    pos2(o.x + 14.0, o.y + 462.0),
-                    &mut n.public_trackers,
-                    // i18n: Torrent settings: add the trackers of a public tracker list (its address in the box below) to torrents that aren't private, so they find more peers
-                    "Add the trackers of this public list to public torrents:",
-                    true,
-                );
-                winui::edit(
-                    ui,
-                    r(o, 32.0, 486.0, 424.0, 22.0),
-                    &mut n.public_list,
-                    n.public_trackers,
-                    false,
-                );
-                winui::fit(
-                    ui,
-                    &p,
-                    o.x + 32.0,
-                    o.y + 526.0,
-                    // i18n: Torrent settings, under the public tracker list's address
-                    crate::i18n::t("Fetched once a day. Never added to private torrents."),
-                    winui::MUTED(),
-                    o.x + 456.0,
-                    ("torrent-settings", 9),
-                );
-                winui::fit(
-                    ui,
-                    &p,
-                    o.x + 32.0,
-                    o.y + 542.0,
-                    // i18n: Torrent settings, under the public tracker list's address: turning the switch off doesn't take away the trackers it added to torrents
-                    crate::i18n::t("Turned off, the trackers already added stay."),
-                    winui::MUTED(),
-                    o.x + 456.0,
-                    ("torrent-settings", 10),
-                );
-                // Leave at least an 8 px gap before OK at x = 298. A phone: the three big
-                // across the page, OK and Cancel first.
-                let (ok_at, cancel_at, own_at) = {
-                    let own_w = winui::button_fit_width(&p, "Own trackers...", 105.0, 276.0);
-                    (
-                        r(o, 298.0, 578.0, 77.0, 21.0),
-                        r(o, 381.0, 578.0, 77.0, 21.0),
-                        r(o, 14.0, 578.0, own_w, 21.0),
+                let body = Rect::from_min_size(o + vec2(PAD, TOP), vec2(SET_W - 2.0 * PAD, SET_H));
+                ui.scope_builder(egui::UiBuilder::new().max_rect(body), |ui| self.rows(ui));
+                let foot =
+                    Rect::from_min_size(o + vec2(PAD, SET_H - FOOT), vec2(SET_W - 2.0 * PAD, FOOT));
+                let (ok, cancel) = ink::footer(ui, foot, |ui| {
+                    let ok = ink::button_sized(ui, t("OK"), Look::Solid, 80.0, 28.0).clicked();
+                    ui.add_space(2.0);
+                    let cancel =
+                        ink::button_sized(ui, t("Cancel"), Look::Plain, 80.0, 28.0).clicked();
+                    (ok, cancel)
+                });
+                open_own = ui
+                    .scope_builder(
+                        egui::UiBuilder::new()
+                            .max_rect(foot)
+                            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+                        |ui| {
+                            // i18n: Torrent settings: button opening the Own trackers window
+                            ink::button(ui, t("Own trackers..."), Look::Plain).clicked()
+                        },
                     )
-                };
-                let own_btn = winui::button(
-                    ui,
-                    own_at,
-                    // i18n: Torrent settings: button opening the Own trackers window
-                    "Own trackers...",
-                    ButtonKind::Normal,
-                    modal,
-                    None,
-                )
-                .clicked();
-                if own_btn && !modal {
-                    open_own = true;
-                }
-                let ok = winui::button(ui, ok_at, "OK", ButtonKind::Default, modal, None).clicked();
-                let cancel =
-                    winui::button(ui, cancel_at, "Cancel", ButtonKind::Normal, modal, None)
-                        .clicked();
+                    .inner;
                 if modal {
                     Outcome::Open
                 } else if cancel || winui::escape_pressed(ui) {
@@ -1541,11 +1251,228 @@ impl TorrentSettings {
         }
         out
     }
+
+    /// The settings' lines: sharing, then the network, then the trackers.
+    fn rows(&mut self, ui: &mut Ui) {
+        ui.spacing_mut().item_spacing.y = 2.0;
+        let share = self.share;
+        ink::setting(
+            ui,
+            t("Keep sharing torrents after they finish"),
+            Some(t("Off: a finished torrent stops, like any download.")),
+            |ui| {
+                ink::toggle(ui, &mut self.share, "share");
+            },
+        );
+        // Seeding limits (#39): only while sharing is on; off by default.
+        limit_row(
+            ui,
+            // i18n: Torrent settings, under "Keep sharing": stop sharing a finished torrent once its share ratio (sent ÷ received) reaches the number in the box after it
+            t("Stop sharing at a share ratio of"),
+            "",
+            share,
+            &mut self.stop_ratio_on,
+            &mut self.stop_ratio,
+            |c| c.is_ascii_digit() || c == '.' || c == ',',
+            6,
+        );
+        limit_row(
+            ui,
+            // i18n: Torrent settings, under "Keep sharing": or stop sharing a finished torrent after sharing it for the number of minutes in the box after it
+            t("Stop sharing after sharing for"),
+            // i18n: Torrent settings: the unit after the minutes box
+            t("minutes"),
+            share,
+            &mut self.stop_min_on,
+            &mut self.stop_min,
+            |c| c.is_ascii_digit(),
+            6,
+        );
+        ink::setting(
+            ui,
+            t("Open magnet links and .torrent files with Custom Download Manager"),
+            Some(t(
+                "For your Windows account only. Another app chosen in \"Open with\" stays first.",
+            )),
+            |ui| {
+                ink::toggle(ui, &mut self.assoc, "associations");
+            },
+        );
+        let n = &mut self.net;
+        let incoming = n.incoming;
+        ink::setting(
+            ui,
+            // i18n: Torrent settings: other peers may connect to this computer
+            t("Accept incoming connections"),
+            None,
+            |ui| {
+                ink::toggle(ui, &mut n.incoming, "incoming");
+                ui.add_enabled_ui(incoming, |ui| {
+                    ink::field(ui, &mut self.port, 70.0, true, "port");
+                });
+                self.port.retain(|c| c.is_ascii_digit());
+                self.port.truncate(5);
+                // i18n: Torrent settings: the port to listen on (empty: any)
+                ink::unit(ui, t("Port:"));
+            },
+        );
+        ink::setting(
+            ui,
+            // i18n: Torrent settings: ask the router (UPnP) to forward the port
+            t("Map the port on the router (UPnP)"),
+            None,
+            |ui| {
+                ui.add_enabled_ui(incoming, |ui| ink::toggle(ui, &mut n.upnp, "upnp"));
+            },
+        );
+        // uTP rides on the listening port: librqbit's uTP socket is the listener's, so with
+        // incoming connections off there is none. Greyed, it shows what the engine does then
+        // (off), and the choice is kept for when it can apply again.
+        let mut off = false;
+        ink::setting(
+            ui,
+            // i18n: Torrent settings: uTP, BitTorrent over UDP, which many peers use (more peers, often faster)
+            t("Connect over uTP too (UDP)"),
+            None,
+            |ui| {
+                let on = if incoming { &mut n.utp } else { &mut off };
+                let utp = ui
+                    .add_enabled_ui(incoming, |ui| ink::toggle(ui, on, "utp"))
+                    .inner;
+                if incoming {
+                    utp.on_hover_text(t(
+                        // i18n: Torrent settings: the hover text of "Connect over uTP too (UDP)"
+                        "Many peers take only uTP. Without it, MDM can't reach them.",
+                    ));
+                } else {
+                    utp.on_disabled_hover_text(t(
+                        // i18n: why "Connect over uTP too" is greyed in Torrent settings: incoming connections are off
+                        "uTP uses the port for incoming connections: turn on Accept incoming connections",
+                    ));
+                }
+            },
+        );
+        ink::setting(
+            ui,
+            // i18n: Torrent settings: the DHT, the network peers use to find each other
+            t("Find peers through the DHT"),
+            None,
+            |ui| {
+                ink::toggle(ui, &mut n.dht, "dht");
+            },
+        );
+        ink::setting(
+            ui,
+            // i18n: Torrent settings: local peer discovery
+            t("Find peers on the local network"),
+            // i18n: Torrent settings, under "Find peers on the local network"
+            Some(t(
+                "It tells the computers on your network which torrents you have.",
+            )),
+            |ui| {
+                ink::toggle(ui, &mut n.lsd, "lsd");
+            },
+        );
+        ink::setting(
+            ui,
+            // i18n: Torrent settings: stop listening when nothing needs the torrent engine
+            t("Stop the torrent engine when no torrent is running"),
+            None,
+            |ui| {
+                ink::toggle(ui, &mut n.stop_idle, "stop-idle");
+            },
+        );
+        limit_row(
+            ui,
+            // i18n: Torrent settings: an upload speed limit for all torrents together, followed by a box with the speed and "KBytes/sec"
+            t("Limit uploading for all torrents to"),
+            t("KBytes/sec"),
+            true,
+            &mut self.upload_on,
+            &mut self.upload_kb,
+            |c| c.is_ascii_digit(),
+            7,
+        );
+        ui.add_space(4.0);
+        // i18n: Torrent settings: the address of an IP blocklist (empty: none)
+        let blocklist = t("Block the addresses in this list (P2P or eMule format):");
+        ui.label(egui::RichText::new(blocklist).font(ink::sans(13.0)));
+        ink::field(ui, &mut n.blocklist, ui.available_width(), true, blocklist);
+        hint(
+            ui,
+            // i18n: Torrent settings, under the blocklist's address
+            t("Fetched again every 7 days. Changes apply when no torrent is running."),
+        );
+        ui.add_space(2.0);
+        ink::rule(ui);
+        // The public tracker list (#1776): off by default; its address below it.
+        let listed = n.public_trackers;
+        ink::setting(
+            ui,
+            // i18n: Torrent settings: add the trackers of a public tracker list (its address in the box below) to torrents that aren't private, so they find more peers
+            t("Add the trackers of this public list to public torrents:"),
+            None,
+            |ui| {
+                ink::toggle(ui, &mut n.public_trackers, "public-trackers");
+            },
+        );
+        ui.add_enabled_ui(listed, |ui| {
+            ink::field(
+                ui,
+                &mut n.public_list,
+                ui.available_width(),
+                true,
+                "public list",
+            );
+        });
+        hint(
+            ui,
+            // i18n: Torrent settings, under the public tracker list's address
+            t("Fetched once a day. Never added to private torrents."),
+        );
+        hint(
+            ui,
+            // i18n: Torrent settings, under the public tracker list's address: turning the switch off doesn't take away the trackers it added to torrents
+            t("Turned off, the trackers already added stay."),
+        );
+    }
 }
 
-impl TorrentSettings {}
+/// A small muted note under a control.
+fn hint(ui: &mut Ui, text: &str) {
+    ui.label(
+        egui::RichText::new(text)
+            .font(ink::sans(11.5))
+            .color(ink::MUTE),
+    );
+}
 
-impl AddTrackers {}
+/// A limit's line: its words, then a number box (what `keep` lets through, at most `max` of it)
+/// and the `unit` after it, and its switch; the box is live while `enabled` and the switch is on.
+#[allow(clippy::too_many_arguments)]
+fn limit_row(
+    ui: &mut Ui,
+    label: &str,
+    unit: &str,
+    enabled: bool,
+    on: &mut bool,
+    text: &mut String,
+    keep: fn(char) -> bool,
+    max: usize,
+) {
+    ink::setting(ui, label, None, |ui| {
+        ui.add_enabled_ui(enabled, |ui| ink::toggle(ui, on, label));
+        let live = enabled && *on;
+        if !unit.is_empty() {
+            ink::unit(ui, unit);
+        }
+        ui.add_enabled_ui(live, |ui| {
+            ink::field(ui, text, 70.0, true, label);
+        });
+        text.retain(keep);
+        text.truncate(max);
+    });
+}
 
 /// Tracker addresses typed one a line (`http`, `https` or `udp`), deduplicated, checked with
 /// `mdm_torrent::trackers::allowed` (#39, #40, #1959). Blank lines are skipped; empty returns `Ok(vec![])`.

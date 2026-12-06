@@ -386,6 +386,11 @@ pub fn setting(ui: &mut Ui, label: &str, hint: Option<&str>, control: impl FnOnc
     rule(ui);
 }
 
+/// The unit after a number box ("KBytes/sec").
+pub fn unit(ui: &mut Ui, text: &str) -> Response {
+    ui.label(egui::RichText::new(text).font(sans(12.5)).color(MUTE))
+}
+
 /// `text` on one line at most `max_w` wide, cut with an ellipsis when it is longer.
 pub fn elide(
     p: &egui::Painter,
