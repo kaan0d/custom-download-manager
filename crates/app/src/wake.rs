@@ -342,7 +342,7 @@ mod tests {
             holder: Holder::new(call),
             ..Waker::default()
         };
-        // The translations are read once, on the first text (the app has read them long before).
+        // The texts are read once, on the first one (the app has read them long before).
         let _ = "Custom Download Manager is running the queue \"{queue}\"";
         let system = System {
             calls: calls_rx,

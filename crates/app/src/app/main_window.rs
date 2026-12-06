@@ -1318,7 +1318,7 @@ fn menu_items(ui: &mut Ui, entries: &[MenuEntry<Cmd>], depth: usize, picked: &mu
     }
 }
 
-/// A menu label translated, its access key's `&` gone (`&&` is an `&`).
+/// A menu label, its access key's `&` gone (`&&` is an `&`).
 fn menu_label(label: &str) -> String {
     label
         .replace("&&", "\u{1}")

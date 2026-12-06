@@ -56,7 +56,7 @@ fn body_size(item: &Item, details: bool) -> [f32; 2] {
 }
 
 /// The frame applied to a progress window (Windows): its client size, pixels per point × 1000
-/// and its system menu's "Hide to the notification area" (translated, when there is one).
+/// and its system menu's "Hide to the notification area" (when there is one).
 type Framed = ([f32; 2], u32, Option<String>);
 
 /// The window's title: IDM truncates the percentage in it (44.51 % → "44%"); without a size to
@@ -319,7 +319,7 @@ pub struct Progress {
     rename_edited_at: Option<std::time::Instant>,
     rename_show_saved: bool,
     pending_rename: Option<Option<String>>,
-    /// Translated reason key when deferred rename is unavailable for this download (shared or
+    /// Reason when deferred rename is unavailable for this download (shared or
     /// save folder, split archive volume, or single-file torrent).
     pub rename_disabled_reason: Option<&'static str>,
     /// In-memory state stamp for `rename_disabled_reason`, so disk checks run only when the

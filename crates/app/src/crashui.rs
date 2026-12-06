@@ -568,7 +568,7 @@ impl ReportWindow {
                 });
 
             // One line between the report and the bottom bar: a long one (the symbols' note, a
-            // translation, an issue's title) is cut at the window's right margin with "...",
+            // a reason, an issue's title) is cut at the window's right margin with "...",
             // and shown whole under the pointer (#164).
             ui.add_space(6.0);
             if let Some(s) = self.told.clone().or(status) {

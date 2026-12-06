@@ -407,7 +407,7 @@ pub enum Stage {
 
 #[allow(dead_code)]
 impl Stage {
-    /// What a status line says for it, translated; None for [`Stage::Downloading`] (the
+    /// What a status line says for it; None for [`Stage::Downloading`] (the
     /// figures say it).
     pub fn label(self) -> Option<&'static str> {
         match self {
@@ -886,7 +886,7 @@ impl Item {
     }
 
     /// Why Move/Rename (and File Properties → Move) can't take this download now, as a text
-    /// marked for translation; None when it can (#1739): a finished download, one not started,
+    /// None when it can (#1739): a finished download, one not started,
     /// or one of MDM's own engine stopped part-way (its part file and resume state go along, and
     /// it resumes from where it was). The same answer greys the commands and says why.
     pub fn move_refused(&self) -> Option<&'static str> {

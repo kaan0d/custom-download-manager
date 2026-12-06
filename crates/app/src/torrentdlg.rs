@@ -1442,7 +1442,7 @@ impl TrackerBox {
         allow_empty: bool,
     ) -> Outcome<Vec<String>> {
         // The prompt and the note under the box are laid out at their width: a long name or a
-        // translated reason takes more lines, and the window grows by them (`dialogs::grow_px`).
+        // reason takes more lines, and the window grows by them (`dialogs::grow_px`).
         let (more_prompt, more_note) = (
             crate::dialogs::grow_extra(ctx, window_id),
             crate::dialogs::grow_extra(ctx, &format!("{window_id}-note")),

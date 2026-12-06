@@ -93,7 +93,7 @@ pub enum Browser {
 }
 
 impl Browser {
-    /// The name people know it by (a product name: not translated).
+    /// The name people know it by (a product name).
     pub fn name(self) -> &'static str {
         match self {
             Browser::Chrome => "Google Chrome",

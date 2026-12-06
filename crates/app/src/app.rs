@@ -781,7 +781,7 @@ fn folder_has_untracked_item_files(item: &Item) -> bool {
     false
 }
 
-/// Translated reason key explaining why deferred rename is unavailable for `item`, or `None`
+/// Reason explaining why deferred rename is unavailable for `item`, or `None`
 /// when `item` can be renamed safely on completion.
 fn deferred_rename_disabled_reason_with(
     item: &Item,
@@ -1073,7 +1073,7 @@ pub struct App {
     /// the desktop Download video's Helpers... opens it.
     programs: Option<crate::helpers::Programs>,
     /// "Files already there", opened on its own by `/show existing-files` (screenshots and the
-    /// translations' fit check); Add torrent asks it itself.
+    /// fit check); Add torrent asks it itself.
     shown_existing: Option<crate::dialogs::ExistingFiles>,
     /// The browser extension's offer (extension.rs), and whether this run has weighed it.
     extension: Option<crate::extension::Extension>,
@@ -1666,7 +1666,7 @@ impl App {
         // One queue: the first kept, the others' downloads stay in the list.
         queues.truncate(1);
         if queues.is_empty() {
-            // The built-in queues' names are saved in English and translated where shown
+            // The built-in queues' names are saved in English
             // (`t(&queue.name)`; a name the user typed is not in the catalog and stays).
             queues = vec![Queue::new("Main download queue")];
         }
@@ -4905,7 +4905,7 @@ impl App {
             "playlist: {} downloads added in {} ms",
             ids.len(),
             started.elapsed().as_millis()
-        ); // not translated: a log line
+        ); // a log line
     }
 
     /// The speed limit a video starts with now (`helper_rate`); the limits it is under
@@ -6457,7 +6457,7 @@ impl App {
         } else {
             return false;
         };
-        // The helper's own words (English), not the row's translated ones.
+        // The helper's own words (English), not the row's.
         let said = item
             .snap
             .as_ref()

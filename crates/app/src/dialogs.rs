@@ -1127,7 +1127,7 @@ impl SpeedSettings {
 // ---- Paragraphs that grow their dialog -------------------------------------------------------
 
 /// The height a dialog adds for its paragraph `key` (13 px a line beyond the lines its layout
-/// planned), as the paragraph measured it last frame ([`grow_to`]): a long translation or name
+/// planned), as the paragraph measured it last frame ([`grow_to`]): a long text or name
 /// moves what is under it down and the window grows, instead of running over the controls.
 pub fn grow_extra(ctx: &egui::Context, key: &str) -> f32 {
     ctx.data(|d| d.get_temp::<f32>(egui::Id::unique(("grow", key))))
@@ -1723,7 +1723,7 @@ pub fn show_confirmation(ctx: &egui::Context, ask: &Confirmation) -> Outcome<boo
     )
 }
 
-/// Tell the user `text` under the window title `title` (English, marked; the text translated).
+/// Tell the user `text` under the window title `title` (English).
 pub fn tell(title: &'static str, text: String) {
     TOLD.lock().unwrap().push((title, text));
 }
@@ -2199,7 +2199,7 @@ impl ExistingFiles {
                     );
                 }
                 y += 10.0;
-                // The two sentences wrap (translations run longer), above the buttons.
+                // The two sentences wrap above the buttons.
                 y += ink::paragraph(
                     ui,
                     pos2(left, y),

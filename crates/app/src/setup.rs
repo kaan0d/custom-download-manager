@@ -26,7 +26,7 @@ pub enum Step {
 }
 
 impl Step {
-    /// The step's name over its page (translated where shown).
+    /// The step's name over its page.
     fn name(self) -> &'static str {
         match self {
             Step::Helpers => "Video helpers",

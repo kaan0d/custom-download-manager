@@ -1,6 +1,6 @@
 //! Why a download failed, in the interface language (every visible text goes through the
 //! catalog; D-019). The engine's own English (`Display`) stays for the command line and the
-//! event log. Every engine error is named here, so a new one can't reach the list untranslated.
+//! event log. Every engine error is named here.
 
 use mdm_engine::{CertProblem, CertRefusal, Error, NetKind, Refusal};
 
@@ -415,7 +415,7 @@ fn http(e: &reqwest::Error) -> String {
 
 /// An OS message without its "(os error N)" tail and final period.
 fn os_text(s: &str) -> String {
-    const TAIL: &str = " (os error "; // not translated: Rust's own wording, parsed
+    const TAIL: &str = " (os error "; // Rust's own wording, parsed
     let s = match s.rfind(TAIL) {
         Some(i) if s.ends_with(')') => &s[..i],
         _ => s,

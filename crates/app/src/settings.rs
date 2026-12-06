@@ -211,18 +211,18 @@ pub struct Settings {
 /// The browsers IDM 6.42 lists, plus Firefox's forks MDM tells apart (#41; capture::browser_named),
 /// all captured on.
 pub const BROWSERS: [&str; 12] = [
-    "Apple Safari",          // not translated: a product name
-    "Brave Browser",         // not translated: a product name
-    "Floorp",                // not translated: a product name
-    "Google Chrome",         // not translated: a product name
-    "Internet Explorer",     // not translated: a product name
-    "LibreWolf",             // not translated: a product name
-    "Microsoft Edge",        // not translated: a product name
-    "Microsoft Edge Legacy", // not translated: a product name
-    "Mozilla Firefox",       // not translated: a product name
-    "Opera",                 // not translated: a product name
-    "Waterfox",              // not translated: a product name
-    "Zen Browser",           // not translated: a product name
+    "Apple Safari",          // a product name
+    "Brave Browser",         // a product name
+    "Floorp",                // a product name
+    "Google Chrome",         // a product name
+    "Internet Explorer",     // a product name
+    "LibreWolf",             // a product name
+    "Microsoft Edge",        // a product name
+    "Microsoft Edge Legacy", // a product name
+    "Mozilla Firefox",       // a product name
+    "Opera",                 // a product name
+    "Waterfox",              // a product name
+    "Zen Browser",           // a product name
 ];
 
 impl Settings {

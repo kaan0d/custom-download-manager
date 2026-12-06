@@ -214,7 +214,7 @@ fn window_edges(p: &Painter) -> (f32, f32) {
 pub struct RowList {
     pub first: usize,
     pub selected: Option<usize>,
-    /// What a screen reader calls the list ("Quality", "Files"), translated: set by the window
+    /// What a screen reader calls the list ("Quality", "Files"): set by the window
     /// that owns it. Empty: unnamed (a caption near the list is often a column title).
     pub name: &'static str,
     /// The selection was set from outside (typing, the caller): scrolled into view next draw.
@@ -611,7 +611,7 @@ pub fn row_list(
     ev
 }
 
-/// A disabled control says why on hover: `reason` (English, translated here) while `disabled`.
+/// A disabled control says why on hover: `reason` (English) while `disabled`.
 pub fn why_disabled(resp: Response, disabled: bool, reason: &str) -> Response {
     if disabled {
         resp.on_hover_text(reason)
@@ -1557,7 +1557,7 @@ pub mod caption {
     }
 
     impl CaptionButton {
-        /// Its accessible name, English (translated where shown).
+        /// Its accessible name, English.
         fn name(self) -> &'static str {
             match self {
                 CaptionButton::Close => "Close",

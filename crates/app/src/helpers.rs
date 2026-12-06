@@ -554,7 +554,7 @@ fn install_label(t: Tool) -> &'static str {
     OwnButton::Install { first: true }.label(t)
 }
 
-/// A helper row's icon, name (translated where shown) and what it does, in the interface
+/// A helper row's icon, name and what it does, in the interface
 /// language.
 fn row_text(t: Tool, dir: Option<&std::path::Path>) -> (Icon, &'static str, String) {
     match t {
@@ -749,7 +749,7 @@ impl OwnButton {
         }
     }
 
-    /// Its label (translated by the button): "Install yt-dlp" (or its tool's) where there is
+    /// Its label: "Install yt-dlp" (or its tool's) where there is
     /// nothing yet, else "Use MDM's own copy".
     fn label(self, t: Tool) -> &'static str {
         if self != (OwnButton::Install { first: true }) {

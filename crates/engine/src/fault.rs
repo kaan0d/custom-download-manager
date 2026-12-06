@@ -121,7 +121,7 @@ fn one(e: &(dyn StdError + 'static)) -> Fault {
             _ => Fault::Other,
         };
     }
-    // hyper's connector names a failed name lookup "dns error" (not translated: its English,
+    // hyper's connector names a failed name lookup "dns error" (its English,
     // parsed); the cause under it is the system's own words.
     if e.to_string().starts_with("dns error") {
         return Fault::NoSuchHost;

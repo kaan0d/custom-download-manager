@@ -708,7 +708,7 @@ pub fn resolve(exe: &Path, url: &str, browser: &proc::FromBrowser) -> Result<Vid
     }
 }
 
-/// The audio choice's label starts with this (the app translates it).
+/// The audio choice's label starts with this (the app shows it as is).
 pub const AUDIO_ONLY: &str = "Audio only";
 /// The sound as the site has it, not converted (#70): its label starts with this.
 pub const AUDIO_ORIGINAL: &str = "Audio only original";
@@ -1283,7 +1283,7 @@ fn videos(v: &Video, can_merge: bool, audio: Option<&Format>) -> Vec<Choice> {
         .collect()
 }
 
-/// The most compatible choice's label starts with this (the app translates it, #1439).
+/// The most compatible choice's label starts with this (#1439).
 pub const COMPATIBLE: &str = "Most compatible (H.264 + AAC)";
 
 /// The most compatible choice (#1439): an H.264 picture with AAC sound, in an MP4.

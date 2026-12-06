@@ -42,7 +42,7 @@ pub fn split_file_name(name: &str) -> (String, String) {
 }
 
 impl TorrentRenamePlugin {
-    /// Translated label for the Rename row in Add torrent.
+    /// Label for the Rename row in Add torrent.
     pub fn label() -> &'static str {
         "Rename"
     }
@@ -162,7 +162,7 @@ impl TorrentRenamePlugin {
     }
 
     /// Check the uncleaned name directly against `mdm_torrent`'s safety rules (`names::check`),
-    /// returning the translated refusal message if any part isn't safe to write as typed.
+    /// returning the refusal message if any part isn't safe to write as typed.
     pub fn candidate_error(&self) -> Option<String> {
         self.candidate_unsafe()
             .map(|u| crate::errors::torrent(&mdm_torrent::TorrentError::UnsafeName(u)))
@@ -233,7 +233,7 @@ impl TorrentRenamePlugin {
                                 .changed()
                         })
                         .inner;
-                    // Dot between main name and extension (not translated: the extension dot).
+                    // Dot between main name and extension (the extension dot).
                     ui.label(egui::RichText::new(".").color(if ext_enabled {
                         ink::ink()
                     } else {

@@ -125,7 +125,7 @@ pub enum PopupResult<C> {
 }
 
 /// A key or key combination as written in the shortcuts list ("Ctrl+N", "Shift+Delete"), as
-/// this system shows it: macOS's symbols (⌘N, ⇧⌦), elsewhere the translated key names.
+/// this system shows it: macOS's symbols (⌘N, ⇧⌦), elsewhere the key names.
 pub fn key_label(spec: &'static str) -> String {
     spec.to_owned()
 }
@@ -1244,7 +1244,7 @@ fn popup_level<C: Clone>(
         // Where the submenu is, for its menu's next pass (`heading_into`, #579).
         ctx.data_mut(|d| d.insert_temp(sub_key.with("sub-rect"), screen));
     }
-    let title = format!("misterdownloadmanager menu {depth}"); // not translated: an id
+    let title = format!("misterdownloadmanager menu {depth}"); // an id
     let builder = popup_viewport(&title)
         .with_active(false)
         .with_position(screen.min)
@@ -1421,7 +1421,7 @@ fn popup_level<C: Clone>(
             };
             // Its shortcut is said with its name ("Add new download Ctrl+N"), spelled as the menu
             // draws it in its own column (#1190). Only an item that has a shortcut drops it from
-            // the text drawn: a translation without one may end in its own access letter
+            // the text drawn: a label without one may end in its own access letter
             // ("Tell a friend (&F)"), which cutting would take away with the underline it needs.
             let t_visual: &str = if keys.is_some() {
                 without_shortcut(&t)

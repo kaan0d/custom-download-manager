@@ -1311,7 +1311,7 @@ fn set_max_button(hwnd: HWND, state: MaxButton) {
 /// Give our window titled `title`, whose title bar is drawn by us (winui::caption, #63), its fixed
 /// frame without a caption style ([`caption_less`], #208, #620), the client staying `client`
 /// points (the drawn title bar included) at `scale` pixels per point. With `hide_item` (the
-/// translated "Hide to the notification area"), the system menu gets it, Alt+Space reaching it
+/// "Hide to the notification area"), the system menu gets it, Alt+Space reaching it
 /// from the keyboard; None takes it out. Call while the window is still hidden, and again when
 /// the size, the scale or the item changes. Returns the window, once applied.
 pub fn thin_frame(

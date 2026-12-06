@@ -1729,8 +1729,7 @@ fn time_box(
     }
 }
 
-/// Why Download Now is greyed while Part's times can't be (#1662), in English (`why_disabled`
-/// translates it).
+/// Why Download Now is greyed while Part's times can't be (#1662), in English.
 fn part_problem_text(problem: mdm_tools::part::Problem) -> &'static str {
     use mdm_tools::part::Problem;
     match problem {
@@ -2321,7 +2320,7 @@ pub(crate) fn sound_language_name(code: &str, original: bool) -> String {
     }
 }
 
-/// A choice's label in the user's language: the audio choice's words translated, the rest (a
+/// A choice's label: the rest (a
 /// resolution, a type) as they are, kept left to right.
 pub(crate) fn choice_label(label: &str) -> String {
     if let Some(rest) = label.strip_prefix(mdm_tools::resolve::COMPATIBLE) {

@@ -87,7 +87,7 @@ pub enum Api {
 }
 
 impl Api {
-    /// Its name in the log and the crash reports (the menu's are translated texts, app.rs).
+    /// Its name in the log and the crash reports (the menu's are in app.rs).
     pub fn name(self) -> &'static str {
         match self {
             Api::OpenGl => "OpenGL",

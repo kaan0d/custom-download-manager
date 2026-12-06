@@ -46,7 +46,7 @@ impl Kind {
         }
     }
 
-    /// Its name for people (a program's name: never translated).
+    /// Its name for people (a program's name).
     pub fn label(self) -> &'static str {
         match self {
             Kind::Deno => "Deno",

@@ -205,7 +205,7 @@ impl Extension {
         // (each browser's own, as each adds it), beside the window.
         self.follow(Some(ctx));
         ctx.request_repaint_after(LOOK_EVERY);
-        // The window is as tall as its words took last frame (a long translation, a paragraph
+        // The window is as tall as its words took last frame (a long text, a paragraph
         // of where it stands, macOS's refusal, #1218).
         let key = "extension";
         let h = 14.0 + crate::dialogs::content_h(ctx, key, 250.0) + 12.0 + DIALOG_FOOT;
