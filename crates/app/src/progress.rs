@@ -369,7 +369,6 @@ impl Progress {
     }
 
     pub fn show(&mut self, ctx: &egui::Context, item: &Item, snap: Option<&Snapshot>) -> Action {
-        crate::crash::window("progress");
         let frac = item.fraction();
         let title = window_title(frac, &item.file_name);
         // The bar and the segment map glide between the figures (the text shows them as they

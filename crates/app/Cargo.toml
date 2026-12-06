@@ -47,9 +47,8 @@ rfd = "0.18.0"
 # Line breaks between characters keep a letter and its marks together (Thai, Khmer, Indic).
 unicode-segmentation = "1.13.3"
 # The text MDM hands to the system: isolates made into marks by each letter's direction (#919).
-# Crash and freeze reports: the monitor, minidumps, symbolicated stacks, release logs.
-mdm-crash.workspace = true
 tracing.workspace = true
+tracing-subscriber.workspace = true
 # The system clipboard.
 arboard.workspace = true
 

@@ -1,4 +1,4 @@
-# Every issue starts from a form (bug.yml, crash.yml, website.yml), so reports carry the
+# Every issue starts from a form (bug.yml, website.yml), so reports carry the
 # system and version they happened on. Ideas go to Discussions (Ideas), where people talk them
 # over and vote; the issues are kept for problems and the work planned.
 blank_issues_enabled: false

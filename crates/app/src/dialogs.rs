@@ -577,7 +577,6 @@ fn dialog_window<T>(
     if let Some(p) = place(ctx, key, shown) {
         builder = builder.with_position(p);
     }
-    crate::crash::window(id);
     let out = ctx.show_viewport_immediate(vid, builder, |ui, _| {
         keyboard_to_click(ui.ctx());
         crate::winui::name_window(ui, title);

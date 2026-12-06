@@ -7,8 +7,6 @@ mod clipboard;
 mod clock;
 mod corner;
 mod countries;
-mod crash;
-mod crashui;
 mod defaultbrowser;
 mod deleter;
 mod dialogs;
@@ -28,6 +26,7 @@ mod interrupted;
 mod languages;
 mod launch;
 mod list;
+mod logs;
 mod lookwatch;
 mod model;
 mod options;
@@ -322,7 +321,7 @@ pub fn main() -> std::process::ExitCode {
         }
     };
     // The log's last lines, still on their way to the file (its own thread, #513).
-    mdm_crash::logs::flush(LOG_AT_THE_END);
+    logs::flush(LOG_AT_THE_END);
     code
 }
 
@@ -330,16 +329,19 @@ pub fn main() -> std::process::ExitCode {
 const LOG_AT_THE_END: std::time::Duration = std::time::Duration::from_secs(2);
 
 fn app() -> eframe::Result {
-    // MDM's crash monitor (crash.rs started it): the report window when the app crashes or
-    // freezes; it never becomes MDM's instance.
-    let all: Vec<String> = std::env::args().collect();
-    if let Some(m) = mdm_crash::MonitorArgs::parse(&all) {
-        return crashui::monitor_main(m);
-    }
-
-    // A windowed app has no console: record panics in %APPDATA%\misterdownloadmanager\crash.log.
+    // A windowed app has no console: record panics in the log, and in
+    // %APPDATA%\misterdownloadmanager\crash.log.
     let default_hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
+        let message = info
+            .payload_as_str()
+            .unwrap_or("(a panic without a message)");
+        let location = info.location().map(|l| l.to_string()).unwrap_or_default();
+        tracing::error!("panic: {message} at {location}");
+        logs::flush(std::time::Duration::from_secs(1));
+        // wgpu's own panic on a lost graphics card (#2128): a lost card, not a crash. MDM starts
+        // again as after any lost card, and this copy ends there; any other panic goes on.
+        renderer::lost_panic(message, &location);
         if let Some(dir) = mdm_ipc::data_dir() {
             let _ = std::fs::create_dir_all(&dir);
             let bt = std::backtrace::Backtrace::force_capture();
@@ -414,7 +416,6 @@ fn app() -> eframe::Result {
     let wake = window.clone();
     let wake: std::sync::Arc<dyn Fn() + Send + Sync> = std::sync::Arc::new(move || {
         // A command came in: someone waits for the window's answer, hidden or not (#1126).
-        crash::asked();
         // The main window's pass reads the commands (`App::tick`), whichever window draws now:
         // `request_repaint` asks for the window being drawn at this moment, a dialog's when
         // one is open, and the main window, minimized, waited for its next timed pass (#1651).
@@ -435,7 +436,7 @@ fn app() -> eframe::Result {
     let z = scale::startup();
     // The log (release builds too) and the crash monitor.
     if let Some(data) = mdm_ipc::data_dir() {
-        mdm_crash::logs::init(&data, mdm_crash::logs::APP);
+        logs::init(&data, logs::APP);
         tracing::info!(
             "Custom Download Manager {} ({}) starting",
             version::VERSION,
@@ -454,13 +455,6 @@ fn app() -> eframe::Result {
     // The default browser, looked for once on a thread of its own (logged): its User-Agent is
     // the one links added by hand go with (#668).
     defaultbrowser::start();
-    if let Some(data) = mdm_ipc::data_dir() {
-        crash::start(
-            &data,
-            crash::session(loaded.settings.dark_mode_support),
-            at_login,
-        );
-    }
     // This thread is the window's: from its first frame on, it makes no file call (#1292,
     // diskwatch.rs; debug builds log any it makes).
     diskwatch::start();
@@ -555,7 +549,6 @@ fn app() -> eframe::Result {
         }
         Shared(app)
     });
-    crash::clean_exit();
     result
 }
 
@@ -594,7 +587,6 @@ fn save_for_session_end(
         }
     };
     tracing::info!("ending with the session ({why:?})");
-    crash::clean_exit();
     app
 }
 
@@ -606,7 +598,6 @@ fn end_session(app: &std::rc::Weak<std::cell::RefCell<app::App>>, why: win32::Se
         Some(app) => save_for_session_end(app, why),
         None => {
             tracing::info!("ending with the session ({why:?})");
-            crash::clean_exit();
             None
         }
     };
@@ -615,7 +606,7 @@ fn end_session(app: &std::rc::Weak<std::cell::RefCell<app::App>>, why: win32::Se
     {
         app.take_down_tray();
     }
-    mdm_crash::logs::flush(LOG_AT_THE_END);
+    logs::flush(LOG_AT_THE_END);
     std::process::exit(0);
 }
 

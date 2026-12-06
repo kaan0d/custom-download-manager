@@ -11,7 +11,6 @@ authors = ["Ahmed Nefzaoui"]
 publish = false
 
 [workspace.dependencies]
-mdm-crash = { path = "crates/crash", default-features = false }
 # Without its browser-like connection unless asked (the app asks: its `browser-connection`).
 mdm-engine = { path = "crates/engine", default-features = false }
 mdm-geo = { path = "crates/geo" }
@@ -159,10 +158,6 @@ all = { level = "warn", priority = -1 }
 # release build (#25).
 lto = "fat"
 codegen-units = 1
-# Function names and file:line for crash reports. The debug info doesn't ship: CI turns it into the
-# release's symbols zip (tools/installer/symbols.py); Windows keeps it in the .pdb, which no
-# download includes, and Linux and macOS strip it from the programs they ship.
-debug = "line-tables-only"
 # The whole program optimised for size (#158): with fat LTO it is optimised as one unit, at the
 # program's own level, so this is what decides. It took 9 MB (21 %) off the app's program and
 # 2.4 MB off the installer, for no measurable cost in a download's speed or CPU (a 2 GiB file and
@@ -186,17 +181,6 @@ opt-level = 3
 # info, for stepping through them in a debugger.
 [profile.dev.package."*"]
 debug = "line-tables-only"
-
-# The crash monitor's stack walker (rust-minidump's, through framehop) works out a frozen
-# thread's frames from the registers the dump caught, which can be anything mid-instruction: it
-# adds to them as a release build does, wrapping, and a frame that leads nowhere ends the walk.
-# Debug builds check that arithmetic and panicked instead ("attempt to add with overflow" in
-# pe-unwind-info), so a freeze test's report was never written (the busy minimized window's,
-# #1481). Release builds never checked it.
-[profile.dev.package.pe-unwind-info]
-overflow-checks = false
-[profile.dev.package.framehop]
-overflow-checks = false
 
 # storytold's egui fork at the commit craft-libs pins (storytold/egui `next`, 932a73b2, D-003)
 # plus MDM's commits on anefzaoui/egui (branch mdm/next-2026-11-27; the earlier stack on 6d518fc7,

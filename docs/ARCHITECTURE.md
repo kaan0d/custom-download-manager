@@ -12,7 +12,6 @@ How the app's pieces fit together.
 | `crates/ipc` | `mdm-ipc` | The single-instance channel (a token-protected local socket), the data folder, and the capture rules shared by the app and the host |
 | `crates/geo` | `mdm-geo` | Where a download's server is (#140): an IP-to-country range table built from DB-IP's Lite data (`tools/geo/build.py`), looked up on this computer only, and the countries' flags |
 | `crates/tools` | `mdm-tools` | Video pages through yt-dlp and ffmpeg (run as separate programs); while a network adapter is chosen, their connections go through a proxy of MDM's on 127.0.0.1 that binds them to it (`relay.rs`); each runs in a folder it can write, also its TEMP (`workdir.rs`) |
-| `crates/crash` | `mdm-crash` | Crash and freeze reports: the monitor process, out-of-process minidumps, symbolicated stacks, the report's text and the release logs |
 | `crates/torrent` | `mdm-torrent` | BitTorrent and magnet links through librqbit |
 | `crates/labserver` | `mdm-labserver` | An HTTP Range server with a request log and fault injection, and an FTP/FTPS server with its own faults, for tests and benchmarks |
 | `extension/` | — | The Chromium (MV3) and Firefox extension |
@@ -75,7 +74,7 @@ One egui window painted to fixed pixel coordinates, plus one immediate viewport 
 `app.rs` holds the state (downloads, the queue, settings, the list's selection) and turns menu,
 toolbar, key and IPC commands into actions. Each dialog is its own module and returns an
 `Outcome` (open, closed, done with a value). Windows API calls are confined to `win32.rs`
-(starting with the session, the browsers' host, show in folder, the crash handler); every
+(starting with the session, the browsers' host, show in folder); every
 other file is safe Rust. Fonts come from Windows' Fonts folder (`theme.rs`). Text in a script the
 interface font lacks (a file name, a page title) gets its font the first time it shows: from MDM's
 lists of the system's fonts for each script (the first file there that has the letter; one Han list,
@@ -118,11 +117,8 @@ is skipped and painted again 100 ms later; one whose paints keep failing for sec
 device too (MDM starts again; twice in 10 minutes, OpenGL is remembered as failing on Windows).
 wgpu-core unwraps some of the driver's results instead of calling the device-lost callback
 (#2128: `PendingWrites::activate` on Direct3D 12's DXGI_ERROR_DEVICE_REMOVED): the panic hook
-(`crash.rs`) hands such a panic, from wgpu's own code, to the same loss handling
-(`renderer::lost_panic`), so it starts MDM again rather than end it with a report.
-On Windows, a freeze or a crash whose report shows the window's or the crashed thread inside
-OpenGL's driver is remembered too, by the crash report's window (`crashui.rs`), from the stack's
-modules (#847, #1659).
+(`lib.rs`) hands such a panic, from wgpu's own code, to the same loss handling
+(`renderer::lost_panic`), so it starts MDM again rather than end it.
 The fork's eframe tells MDM through its viewport hooks (`gl_paint_failed`, #1448).
 
 View → Interface size (`scale.rs`, #262) is egui's zoom factor over the display's own scale:

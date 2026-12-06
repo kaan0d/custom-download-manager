@@ -21,7 +21,7 @@
 use std::cell::Cell;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 thread_local! {
     /// This thread is the window's ([`start`]).
@@ -94,11 +94,6 @@ pub fn on_window_thread() -> bool {
     WINDOW.try_with(Cell::get).unwrap_or(false)
 }
 
-/// How many file calls the window thread made since its first frame (logged ones and repeats).
-pub fn window_calls() -> u64 {
-    ON_WINDOW.load(Ordering::Relaxed)
-}
-
 /// A file call (`what`: open, list, rename…) on `path`, about to be made on the calling thread
 /// (win32.rs's watch). Waits first for a test's slow disk; logs it once per file when the
 /// window's thread makes it.
@@ -165,61 +160,6 @@ fn our_frames(trace: &str) -> String {
     }
 }
 
-/// The frame times since the last summary ([`stretch`]).
-struct Frames {
-    since: Instant,
-    count: u64,
-    total_ms: u64,
-    slowest: u64,
-    over_50: u64,
-    over_500: u64,
-}
-
-static FRAMES: Mutex<Option<Frames>> = Mutex::new(None);
-
-/// How often [`stretch`] sums the frames up.
-const STATS_EVERY: Duration = Duration::from_secs(10);
-
-/// A frame's logic or UI took `ms` (crash.rs, as each ends). Off-screen test copies with
-/// `MDM_TEST_FRAME_STATS=1` log a summary every [`STATS_EVERY`].
-pub fn stretch(ms: u64) {
-    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    if !*ON.get_or_init(|| {
-        crate::offscreen() && std::env::var_os("MDM_TEST_FRAME_STATS").is_some_and(|v| v == "1")
-    }) {
-        return;
-    }
-    let Ok(mut frames) = FRAMES.lock() else {
-        return;
-    };
-    let f = frames.get_or_insert_with(|| Frames {
-        since: Instant::now(),
-        count: 0,
-        total_ms: 0,
-        slowest: 0,
-        over_50: 0,
-        over_500: 0,
-    });
-    f.count += 1;
-    f.total_ms += ms;
-    f.slowest = f.slowest.max(ms);
-    f.over_50 += u64::from(ms >= 50);
-    f.over_500 += u64::from(ms >= 500);
-    if f.since.elapsed() >= STATS_EVERY {
-        tracing::info!(
-            "frame stats: {} stretches in {} ms, mean {:.1} ms, slowest {} ms, {} of 50 ms or more, {} of 500 ms or more; the window thread's file calls so far: {}",
-            f.count,
-            f.since.elapsed().as_millis(),
-            f.total_ms as f64 / f.count as f64,
-            f.slowest,
-            f.over_50,
-            f.over_500,
-            window_calls()
-        );
-        *frames = None;
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -238,13 +178,5 @@ mod tests {
             "{ours}"
         );
         assert!(our_frames("   0: ntdll!x\n").contains("no frames"));
-    }
-
-    /// A call before the first frame, or on another thread, is neither waited for nor counted.
-    #[test]
-    fn calls_count_on_the_window_thread_after_its_first_frame_only() {
-        let before = window_calls();
-        call("open", &|| "x".into());
-        assert_eq!(window_calls(), before);
     }
 }

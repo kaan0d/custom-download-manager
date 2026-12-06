@@ -128,7 +128,7 @@ class Closure(unittest.TestCase):
     def test_every_crate_is_in_the_graph(self):
         names = {p["name"] for p in META["packages"]}
         self.assertEqual(set(GRAPH.deps), names)
-        self.assertGreaterEqual(len(names), 9)
+        self.assertGreaterEqual(len(names), 8)
 
 
 class Systems(unittest.TestCase):
@@ -291,8 +291,7 @@ class EveryReadIsMapped(unittest.TestCase):
 
     def test_the_scan_finds_the_known_reads(self):
         found = {(c, r) for c, _, r in reads()}
-        for want in [("mdm-app", ".github/ISSUE_TEMPLATE/crash.yml"),
-                     ("mdm-ipc", "docs/automation-api.schema.json"),
+        for want in [("mdm-ipc", "docs/automation-api.schema.json"),
                      ("mdm-tools", "tools/release/ffmpeg-builds.txt"),
                      ("mdm-tools", "tools/installer/mdm.iss")]:
             self.assertIn(want, found)

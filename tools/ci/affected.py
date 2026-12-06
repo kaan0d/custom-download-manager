@@ -73,8 +73,6 @@ RULES = [
     Rule("crates/*/build.rs", why="a build script"),
     # The browser's native host: Windows' registry side.
     Rule("crates/nmhost/**", why="the native host"),
-    # include_str! of the crash report's issue template.
-    Rule(".github/ISSUE_TEMPLATE/crash.yml", crates=("mdm-app",), why="include_str! in crashui.rs"),
     Rule("docs/automation-api.schema.json", crates=("mdm-ipc",), why="mdm-ipc's tests read the schema"),
     # mdm-tools' tests read the FFmpeg build list.
     Rule("tools/release/ffmpeg-builds.txt", crates=("mdm-tools",), why="include_str! in ffmpeg.rs and mesa.rs"),

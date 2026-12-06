@@ -192,41 +192,6 @@ pub fn frame(ctx: &egui::Context) -> Vec2 {
     FRAME / ctx.zoom_factor()
 }
 
-/// The root window being drawn (the main window, the crash report window) brought inside the
-/// screen once: made no larger than its work area, and moved onto it (Windows). After a start
-/// at a large interface size, its window was laid out for a larger screen. `layout`: the size
-/// of a fixed layout the window shows ([`pane`]), given room for a scroll bar when cut.
-pub fn fit_window(ctx: &egui::Context, min: Vec2, layout: Option<Vec2>) {
-    let (inner, outer, maximized) = ctx.input(|i| {
-        let v = i.viewport();
-        (v.inner_rect, v.outer_rect, v.maximized == Some(true))
-    });
-    let (Some(inner), Some(outer)) = (inner, outer) else {
-        return;
-    };
-    if maximized {
-        return;
-    }
-    let Some(room) = room(ctx, outer.center()) else {
-        return;
-    };
-    let size = match layout {
-        Some(l) => shown(l, Some(room)),
-        None => fit(inner.size(), Some(room)),
-    }
-    .max(min.min(room));
-    if (size - inner.size()).length() > 0.5 {
-        ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(size));
-    }
-    if let Some(area) = work_area(ctx, outer.center()) {
-        let whole = size + (outer.size() - inner.size());
-        let p = keep_inside(outer.min, whole, area);
-        if (p - outer.min).length() > 0.5 {
-            ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(p));
-        }
-    }
-}
-
 /// A layout of `content` points drawn in the space `ui` has, scrolled when that is smaller (a
 /// fixed-size window larger than the screen, at a large interface size): scroll bars at the
 /// trailing and bottom edges (MDM's own, `scrollbar::bar`), the wheel where nothing inside takes

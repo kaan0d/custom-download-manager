@@ -2020,23 +2020,6 @@ impl App {
     /// `/show <window>` (mdm_ipc::Command::show): open one of the windows by name, as its menu
     /// command does. Unknown names do nothing.
     fn show_named(&mut self, name: &str, ctx: &egui::Context) {
-        // MDM_CRASH_TEST=1 only (crash.rs): a stall in a later tick of the window hidden in the
-        // notification area (#1126), which this hides rather than shows; or of the window
-        // minimized to the taskbar (#1481), which this minimizes (as its title bar's button does).
-        if crate::crash::testing()
-            && let Some(test) = name.strip_prefix("crash-test:")
-        {
-            if test.starts_with("hidden-") {
-                self.hide_to_tray(ctx);
-                crate::crash::test(test);
-                return;
-            }
-            if test.starts_with("minimized-") {
-                crate::dialogs::minimize(ctx, self.main_hwnd);
-                crate::crash::test(test);
-                return;
-            }
-        }
         self.show_window(ctx);
         let first = self.items.first().map(|i| i.id);
         let last = self.items.last().map(|i| i.id);
@@ -2054,8 +2037,6 @@ impl App {
                     self.stop_by_hand(id);
                 }
             }
-            // MDM_CRASH_TEST=1 only (crash.rs): the crash reports' own check.
-            "crash-test" => crate::crash::test(tab),
             // Mesa's software renderer's window (#476), as View → Draw with opens it.
             "software-renderer" => self.run(Cmd::SoftwareRenderer, None, ctx),
             // The main window into the tray, as closing it does (tests and #72's measurements).
@@ -3408,7 +3389,6 @@ impl App {
         self.trim_when_hidden = None;
         self.hidden = false;
         // The freeze watchdog: from here a stall is seen (no longer the computer's, #1126).
-        crate::crash::hidden(false);
         ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
         ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
         crate::dialogs::focus(ctx, egui::ViewportId::ROOT);
@@ -7240,7 +7220,6 @@ impl App {
     pub fn tick(&mut self, ctx: &egui::Context) {
         // The freeze watchdog times this as it times `ui` (crash.rs): a command or the clock
         // that hangs is reported too, minimized or not (#202).
-        crate::crash::logic_begin();
         // A menu open while the main window hides (to the tray) or minimizes would stay on the
         // screen: its windows are the app's, not the window's (chrome::popup), and no pass
         // draws or closes them once the window is hidden. Closed here, as Windows' menus close
@@ -7250,14 +7229,6 @@ impl App {
         if self.popup.is_some() && (self.hidden || main_minimized(ctx)) {
             self.close_menus(ctx);
         }
-        // Whether a stall now could be seen: every window of MDM's out of sight (the main window
-        // in the notification area or minimized to the taskbar, no other window open) is felt by
-        // nobody (#1126, #1481).
-        let windows = ctx.input(|i| i.raw.viewports.len());
-        let minimized = !self.hidden && windows <= 1 && main_minimized(ctx);
-        crate::crash::hidden(crate::crash::out_of_sight(self.hidden, minimized, windows));
-        crate::crash::armed();
-        crate::crash::step(crate::crash::Step::Commands);
         let mut handled = false;
         // A command that may open a window (not a question answered at once).
         let mut opens = false;
@@ -7280,17 +7251,13 @@ impl App {
             ctx.request_ui_pass(egui::ViewportId::ROOT);
         }
         self.lookups.prune(Instant::now());
-        crate::crash::step(crate::crash::Step::NetworkSettings);
         // The clock: what must go on whatever the main window's state (#174). Minimized, egui
         // runs no `ui`, and the queues, the Scheduler's starts and stops, the download limits,
         // the kill switch, saving the list, the clipboard monitor, the update check, the tray and
         // the taskbar's progress all stood still until the window was restored.
         crate::settings::share_video_settings(&self.settings);
-        crate::crash::step(crate::crash::Step::Accessibility);
         self.follow_assistive_technology(ctx);
-        crate::crash::step(crate::crash::Step::Limits);
         self.limit_restart_tick();
-        crate::crash::step(crate::crash::Step::Downloads);
         // What the last copy ran when its graphics device was lost goes on (#2278).
         self.resume_pending();
         // What runs now, for a copy that ends to start again (renderer.rs `start_again`): the
@@ -7311,20 +7278,14 @@ impl App {
             self.notice = Some((title, text));
         }
         self.show_private_notice();
-        crate::crash::step(crate::crash::Step::Limits);
         self.apply_global_limit();
         // MDM's own helpers kept up to date (#1544), a server's too (its image doesn't hold them).
-        crate::crash::step(crate::crash::Step::UpdateCheck);
         self.keeper.tick(&self.rt, self.started, Some(ctx));
-        crate::crash::step(crate::crash::Step::UpdateCheck);
         self.raise_options_when_shown(ctx);
-        crate::crash::step(crate::crash::Step::Clipboard);
-        crate::crash::step(crate::crash::Step::Tray);
         self.tray(ctx);
         // The taskbar button's green bar: everything running, as one. Linux docks and the
         // macOS Dock show the same on MDM's icon (#1777); a progress window has no icon of
         // its own there.
-        crate::crash::step(crate::crash::Step::Taskbar);
         {
             crate::win32::taskbar_progress(crate::MAIN_TITLE, self.overall_progress());
             for window in &mut self.progress {
@@ -7337,14 +7298,6 @@ impl App {
         {
             self.ticked = Some(Instant::now());
             // For a crash report: what MDM has open and running (sent when it changes).
-            crate::crash::step(crate::crash::Step::ReportState);
-            crate::crash::state(
-                self.items.len(),
-                self.items.iter().filter(|i| i.live.is_some()).count(),
-                self.queues.len(),
-                ctx.pixels_per_point(),
-            );
-            crate::crash::step(crate::crash::Step::Torrents);
             self.torrent_tick();
             // Minimized, the windows these open (Download complete, a limit's notice, Download
             // File Info for a copied link, an update) are made by a pass of the main window's
@@ -7364,12 +7317,10 @@ impl App {
             }
         }
         ctx.request_repaint_after(Duration::from_secs(2));
-        crate::crash::logic_end();
     }
 
     fn paint_frame(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         // The freeze watchdog times every frame's drawing, as it times its logic (crash.rs).
-        crate::crash::frame_begin();
         // A lost graphics device is noticed before this frame paints (renderer.rs).
         crate::renderer::frame_begin(ui.ctx());
         // Off-screen test runs: no window of ours may become the foreground one (win32.rs). Linux
@@ -7378,7 +7329,6 @@ impl App {
         if crate::offscreen() {
             crate::win32::keep_from_foreground();
         }
-        crate::crash::window("main");
         let ctx = ui.ctx().clone();
         // Clicked without the keyboard (X11, the main window back from the notification area):
         // the keyboard comes with the click.
@@ -7392,7 +7342,6 @@ impl App {
         // Light or dark: IDM follows Windows' app mode (checked every 2 s) unless View → Dark
         // Mode support is off. Switches live (IDM asks to restart). On Linux the desktop's own
         // change wakes a frame, and the check runs in it rather than at its next 2 s (#156).
-        crate::crash::step(crate::crash::Step::Theme);
         let desktop_changed = crate::theme::system_changed();
         if desktop_changed
             || self
@@ -7408,7 +7357,6 @@ impl App {
             // The caption follows (first check: the window may not exist yet; retried). Only
             // then: asking DWM every 2 s caught the window's thread in a stalled system (#633).
             if changed || !self.caption_set {
-                crate::crash::step(crate::crash::Step::Caption);
                 crate::theme::apply_mode(&ctx);
                 {
                     self.caption_set =
@@ -7421,16 +7369,13 @@ impl App {
                 ctx.request_repaint();
             }
         }
-        crate::crash::step(crate::crash::Step::MainWindow);
         winui::name_window(ui, crate::MAIN_TITLE);
         egui::CentralPanel::no_frame()
             .frame(egui::Frame::new().fill(crate::ink::bg()))
             .show(ui, |ui| self.paint_ink(ui));
         // A menu opened from the keyboard, said to screen readers (#328).
         chrome::tell_screen_readers(&ctx);
-        crate::crash::step(crate::crash::Step::Dialogs);
         self.dialogs(&ctx);
-        crate::crash::frame_end();
         crate::renderer::frame_done(&ctx);
     }
 }

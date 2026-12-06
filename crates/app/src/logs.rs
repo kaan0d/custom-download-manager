@@ -34,8 +34,6 @@ pub fn dir(data: &Path) -> PathBuf {
 
 /// The app's log; the monitor's is "monitor".
 pub const APP: &str = "mdm";
-pub const MONITOR: &str = "monitor";
-
 fn current(dir: &Path, name: &str) -> PathBuf {
     dir.join(format!("{name}.log"))
 }
@@ -203,11 +201,6 @@ impl Rolling {
             std::thread::sleep(Duration::from_millis(1));
         }
     }
-
-    /// The last [`RECENT`] lines logged, oldest first, whether the disk took them or not.
-    pub fn recent(&self) -> Vec<String> {
-        self.hand().recent.iter().cloned().collect()
-    }
 }
 
 impl Hand {
@@ -275,7 +268,7 @@ impl Inner {
             format!("{n} log lines were dropped")
         };
         let line = format!(
-            "{}  WARN {} log mdm_crash::logs: {lines} while the disk didn't answer\n",
+            "{}  WARN {} log mdm log: {lines} while the disk didn't answer\n",
             chrono::Utc::now().format("%Y-%m-%dT%H:%M:%S%.6fZ"),
             self.name,
         );
@@ -328,12 +321,6 @@ pub fn flush(within: Duration) -> bool {
     LOG.get().is_none_or(|log| log.flush_within(within))
 }
 
-/// The last [`RECENT`] lines this process logged, from memory: a report's log while the disk
-/// holds the file's (none before [`init`]).
-pub fn recent() -> Vec<String> {
-    LOG.get().map(Rolling::recent).unwrap_or_default()
-}
-
 impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for Rolling {
     type Writer = Rolling;
     fn make_writer(&'a self) -> Rolling {
@@ -353,7 +340,7 @@ pub fn init(data: &Path, name: &'static str) -> bool {
     let filter = std::env::var("MDM_LOG")
         .ok()
         .and_then(|f| EnvFilter::try_new(f).ok())
-        .unwrap_or_else(|| EnvFilter::new("warn,minidump=error,minidump_processor=error,minidump_unwind=error,breakpad_symbols=error,mdm=info,mdm_app=info,misterdownloadmanager=info,mdm_engine=info,mdm_torrent=info,mdm_crash=info,mdm_tools=info,mdm_ipc=info"));
+        .unwrap_or_else(|| EnvFilter::new("warn,mdm=info,mdm_app=info,misterdownloadmanager=info,mdm_engine=info,mdm_torrent=info,mdm_crash=info,mdm_tools=info,mdm_ipc=info"));
     tracing_subscriber::fmt()
         .with_writer(writer)
         .with_ansi(false)
@@ -364,58 +351,10 @@ pub fn init(data: &Path, name: &'static str) -> bool {
         .is_ok()
 }
 
-/// The last `n` lines of the log (across the roll-over: the end of `mdm.1.log` when `mdm.log`
-/// is short).
-pub fn tail(data: &Path, n: usize) -> Vec<String> {
-    let dir = dir(data);
-    let mut lines: Vec<String> = Vec::new();
-    for path in [current(&dir, APP), rolled(&dir, APP, 1)] {
-        let Ok(text) = fs::read(&path) else { continue };
-        let text = String::from_utf8_lossy(&text);
-        let mut these: Vec<String> = text.lines().map(str::to_owned).collect();
-        these.append(&mut lines);
-        lines = these;
-        if lines.len() >= n {
-            break;
-        }
-    }
-    let skip = lines.len().saturating_sub(n);
-    lines.split_off(skip)
-}
-
-/// A report's log: the file's last `n` lines, or the last lines the app had in memory
-/// (`recent`, sent with its panic or freeze) when the file doesn't have the newest of them yet
-/// (the disk held them past the app's flush, #1354). The file's are taken when it has caught up:
-/// it may hold lines logged since.
-pub fn tail_or_recent(data: &Path, n: usize, recent: &[String]) -> Vec<String> {
-    let file = tail(data, n);
-    match recent.last() {
-        Some(newest) if !file.contains(newest) => recent[recent.len().saturating_sub(n)..].to_vec(),
-        _ => file,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::sync::atomic::{AtomicBool, Ordering};
-
-    #[test]
-    fn it_rolls_over_and_the_tail_spans_the_files() {
-        let tmp = tempfile::tempdir().unwrap();
-        let mut w = Rolling::new(dir(tmp.path()), APP).unwrap();
-        let line = "x".repeat(1023) + "\n";
-        // Past the size: the first lines move to mdm.1.log.
-        for _ in 0..(MAX_BYTES / 1024 + 10) {
-            w.write_all(line.as_bytes()).unwrap();
-        }
-        writeln!(w, "last").unwrap();
-        w.flush().unwrap();
-        assert!(rolled(&dir(tmp.path()), APP, 1).exists());
-        let t = tail(tmp.path(), 20);
-        assert_eq!(t.len(), 20);
-        assert_eq!(t.last().unwrap(), "last");
-    }
 
     /// A disk that holds every write until it is let go (Windows making a shadow copy, a disk
     /// that doesn't answer); `out` gets what it lets through.
@@ -562,79 +501,15 @@ mod tests {
         assert_eq!(text.lines().last(), Some("line 39"));
     }
 
-    /// #1354: the disk stuck past the queue: the lines that don't fit are dropped rather than
-    /// waited for, and once the disk answers the file says how many, before the next line.
-    #[test]
-    fn a_full_queue_drops_lines_and_says_how_many() {
-        let disk = Held::new(false);
-        let log = disk.log(8);
-        let took = log_from_another_thread(&log, 100);
-        assert!(took < Duration::from_secs(1), "{took:?}");
-        assert!(!log.flush_within(Duration::from_millis(50)), "still held");
-
-        // The disk answers again and takes the lines that waited; the next line logged brings
-        // the count with it.
-        disk.set(true);
-        let waited = log.hand().queued;
-        let deadline = Instant::now() + Duration::from_secs(5);
-        assert!(log.shared.done.wait_for(waited, deadline));
-        writeln!(log.clone(), "after").unwrap();
-        assert!(log.flush_within(Duration::from_secs(5)));
-        let text = disk.text();
-        let lines: Vec<&str> = text.lines().collect();
-        // The lines that fit, in order, each count before the line that came after its gap, and
-        // the line logged after: every line logged is either written or counted.
-        assert_eq!(lines.last(), Some(&"after"), "{lines:?}");
-        let (mut kept, mut dropped, mut next) = (0, 0, 0);
-        for l in &lines[..lines.len() - 1] {
-            if let Some(k) = l.strip_prefix("line ") {
-                let k: usize = k.parse().unwrap();
-                assert!(k >= next, "out of order: {lines:?}");
-                (kept, next) = (kept + 1, k + 1);
-            } else {
-                dropped += dropped_in(l).unwrap_or_else(|| panic!("{l}"));
-            }
-        }
-        assert!(
-            kept <= 9,
-            "the queue's 8 and the one being written: {lines:?}"
-        );
-        assert_eq!(kept + dropped, 100, "{lines:?}");
-        assert!(
-            dropped_in(lines[lines.len() - 2]).is_some(),
-            "the count comes before the next line: {lines:?}"
-        );
-        // Memory kept them all.
-        let recent = log.recent();
-        assert_eq!(recent.len(), 101);
-        assert_eq!(
-            (recent[0].as_str(), recent[100].as_str()),
-            ("line 0", "after")
-        );
-    }
-
     /// The count of lines in a "… dropped" line of the log's own.
     fn dropped_in(line: &str) -> Option<usize> {
-        let (_, said) = line.split_once("  WARN mdm log mdm_crash::logs: ")?;
+        let (_, said) = line.split_once("  WARN mdm log mdm log: ")?;
         if said == "1 log line was dropped while the disk didn't answer" {
             return Some(1);
         }
         said.strip_suffix(" log lines were dropped while the disk didn't answer")?
             .parse()
             .ok()
-    }
-
-    /// A line written in pieces is one line among the recent ones.
-    #[test]
-    fn a_line_written_in_pieces_is_remembered_whole() {
-        let disk = Held::new(true);
-        let mut log = disk.log(QUEUE);
-        let (a, b) = ("in", "pieces");
-        writeln!(log, "{a} {b}").unwrap();
-        log.write_all(b"two\r\nlines\n").unwrap();
-        assert_eq!(log.recent(), ["in pieces", "two", "lines"]);
-        assert!(log.flush_within(Duration::from_secs(5)));
-        assert_eq!(disk.text(), "in pieces\ntwo\r\nlines\n");
     }
 
     /// A count with no line after it is written by a flush (MDM ending, a report).
@@ -666,78 +541,5 @@ mod tests {
         }
         assert!(dropped_in(text.lines().last().unwrap()).is_some(), "{text}");
         assert_eq!((kept, dropped), (3, 8), "{text}");
-    }
-
-    /// #1354: a report made while the disk holds the log's last lines still has them: the
-    /// app's memory of them, sent with its freeze, stands in for the file's end.
-    #[test]
-    fn a_report_has_the_last_lines_while_the_disk_holds_them() {
-        /// The real log file, behind a disk that can hold its writes.
-        struct HeldFile(Held, fs::File);
-        impl Write for HeldFile {
-            fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-                self.0.write_all(buf)?;
-                self.1.write(buf)
-            }
-            fn flush(&mut self) -> io::Result<()> {
-                self.1.flush()
-            }
-        }
-        let tmp = tempfile::tempdir().unwrap();
-        let data = tmp.path();
-        fs::create_dir_all(dir(data)).unwrap();
-        let file = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(current(&dir(data), APP))
-            .unwrap();
-        let disk = Held::new(true);
-        let log = Rolling::over(
-            Inner {
-                dir: dir(data),
-                name: APP,
-                file: Some(Box::new(HeldFile(disk.clone(), file))),
-                size: 0,
-            },
-            QUEUE,
-        )
-        .unwrap();
-        let mut w = log.clone();
-        writeln!(w, "before the freeze").unwrap();
-        assert!(log.flush_within(Duration::from_secs(5)));
-
-        disk.set(false);
-        writeln!(w, "a slow frame").unwrap();
-        writeln!(w, "the window stopped responding").unwrap();
-        assert!(!log.flush_within(Duration::from_millis(100)), "held");
-        assert_eq!(tail(data, RECENT), ["before the freeze"], "not in the file");
-
-        // As the monitor gets them: with the freeze, over the socket.
-        let mut notes = crate::protocol::Notes::default();
-        let body = serde_json::to_vec(&log.recent()).unwrap();
-        notes.take(crate::protocol::kind::LOG, &body);
-        let want = [
-            "before the freeze",
-            "a slow frame",
-            "the window stopped responding",
-        ];
-        assert_eq!(tail_or_recent(data, RECENT, &notes.log), want);
-        let made = crate::report::make(None, crate::protocol::Kind::Freeze, notes, data, &[]);
-        let at = made
-            .text
-            .find("before the freeze")
-            .expect("the log's start");
-        let end = made
-            .text
-            .find("the window stopped responding")
-            .expect("its end");
-        assert!(at < made.text.find("a slow frame").unwrap() && at < end);
-
-        // Once the disk caught up, the file is taken again (it may have lines logged since).
-        disk.set(true);
-        writeln!(w, "recovered").unwrap();
-        assert!(log.flush_within(Duration::from_secs(5)));
-        let file = tail_or_recent(data, RECENT, &want.map(String::from));
-        assert_eq!(file.last().map(String::as_str), Some("recovered"));
     }
 }

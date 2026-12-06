@@ -6135,23 +6135,6 @@ mod torrent_handler_tests {
     }
 }
 
-/// Windows' edition, release and build, e.g. "Windows 11 Pro 24H2 (build 26200)" — for problem
-/// reports. ProductName still says "Windows 10" on 11; the build tells them apart.
-pub fn windows_version() -> String {
-    use windows_sys::Win32::System::Registry::HKEY_LOCAL_MACHINE;
-    const KEY: &str = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
-    let get = |n| reg_string_in(HKEY_LOCAL_MACHINE, KEY, n);
-    let build = get("CurrentBuild").unwrap_or_default();
-    let mut product = get("ProductName").unwrap_or_else(|| "Windows".into());
-    if build.parse::<u32>().is_ok_and(|b| b >= 22000) {
-        product = product.replace("Windows 10", "Windows 11");
-    }
-    let release = get("DisplayVersion")
-        .map(|v| format!(" {v}"))
-        .unwrap_or_default();
-    format!("{product}{release} (build {build})")
-}
-
 /// The default browser (#668): the program https links open with (the user's choice in Default
 /// apps, `UserChoice`'s ProgId, and that ProgId's `shell\open\command`), and its file's version.
 /// None when it isn't a browser MDM knows (MDM then speaks as Chrome).
@@ -7486,45 +7469,6 @@ pub fn mark_running() {
     }
 }
 
-// ---- Crash reports (crash.rs, mdm-crash) -------------------------------------------------------
-
-static CRASH_HANDLER: std::sync::OnceLock<mdm_crash::crash_handler::CrashHandler> =
-    std::sync::OnceLock::new();
-
-/// Catch native crashes (access violations, stack overflows, … : Windows' structured exceptions)
-/// and have `reporter`'s monitor dump this process when one comes. False when it can't attach.
-pub fn attach_crash_handler(reporter: std::sync::Arc<mdm_crash::client::Reporter>) -> bool {
-    use mdm_crash::crash_handler::{CrashEventResult, CrashHandler, make_crash_event};
-    // SAFETY: the closure runs in the exception's context; it only sends the dump request over
-    // the monitor's socket, when its connection is open (no allocation needed by minidumper's
-    // request; before it is, the dump is refused and the process dies the system's way).
-    let event = unsafe { make_crash_event(move |cc| CrashEventResult::Handled(reporter.dump(cc))) };
-    match CrashHandler::attach(event) {
-        Ok(h) => CRASH_HANDLER.set(h).is_ok(),
-        Err(e) => {
-            tracing::warn!("crash handler not attached: {e}");
-            false
-        }
-    }
-}
-
-/// Have the monitor dump this process now (a panic, a freeze): every thread, this one asking.
-/// The process goes on.
-pub fn dump_now() -> bool {
-    CRASH_HANDLER.get().is_some_and(|h| {
-        matches!(
-            h.simulate_exception(None),
-            mdm_crash::crash_handler::CrashEventResult::Handled(true)
-        )
-    })
-}
-
-/// This thread's id as Windows (and so the dump) knows it.
-pub fn thread_id() -> u32 {
-    // SAFETY: a plain query.
-    unsafe { windows_sys::Win32::System::Threading::GetCurrentThreadId() }
-}
-
 /// Give this process's working set back to the system while the window is hidden (#72): the
 /// pages go to the standby list, still in RAM, and come back on first touch (soft faults, no
 /// disk). What Task Manager's "Memory" column shows for a tray app is this working set.
@@ -7535,65 +7479,6 @@ pub fn trim_working_set() {
     let ok = unsafe { EmptyWorkingSet(GetCurrentProcess()) } != 0;
     if !ok {
         tracing::debug!("EmptyWorkingSet failed");
-    }
-}
-
-/// Thread `tid`'s processor time so far, and this process's page faults so far (soft ones
-/// included: Windows counts no hard faults per process here): crash.rs's freeze notes.
-pub fn thread_usage(tid: u32) -> Option<crate::crash::Usage> {
-    use windows_sys::Win32::Foundation::{CloseHandle, FILETIME};
-    use windows_sys::Win32::System::ProcessStatus::{
-        GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS,
-    };
-    use windows_sys::Win32::System::Threading::{
-        GetCurrentProcess, GetThreadTimes, OpenThread, THREAD_QUERY_LIMITED_INFORMATION,
-    };
-    // 100 ns units to ms.
-    let ms = |t: FILETIME| (((t.dwHighDateTime as u64) << 32) | t.dwLowDateTime as u64) / 10_000;
-    // SAFETY: the handle is checked and closed; the out-parameters are locals of the right size.
-    unsafe {
-        let h = OpenThread(THREAD_QUERY_LIMITED_INFORMATION, 0, tid);
-        if h.is_null() {
-            return None;
-        }
-        let z = FILETIME {
-            dwLowDateTime: 0,
-            dwHighDateTime: 0,
-        };
-        let (mut created, mut exited, mut kernel, mut user) = (z, z, z, z);
-        let ok = GetThreadTimes(h, &mut created, &mut exited, &mut kernel, &mut user) != 0;
-        CloseHandle(h);
-        if !ok {
-            return None;
-        }
-        let mut m: PROCESS_MEMORY_COUNTERS = std::mem::zeroed();
-        m.cb = size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
-        let faults = (GetProcessMemoryInfo(GetCurrentProcess(), &mut m, m.cb) != 0)
-            .then_some(m.PageFaultCount as u64);
-        Some(crate::crash::Usage {
-            cpu_ms: ms(kernel) + ms(user),
-            faults,
-            // Windows counts no page-ins per process here (macOS's, unix.rs).
-            pageins: None,
-        })
-    }
-}
-
-/// Is process `pid` still running?
-pub fn process_alive(pid: u32) -> bool {
-    use windows_sys::Win32::Foundation::{CloseHandle, WAIT_TIMEOUT};
-    use windows_sys::Win32::System::Threading::{
-        OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject,
-    };
-    // SAFETY: the handle is checked and closed.
-    unsafe {
-        let h = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid);
-        if h.is_null() {
-            return false;
-        }
-        let running = WaitForSingleObject(h, 0) == WAIT_TIMEOUT;
-        CloseHandle(h);
-        running
     }
 }
 
@@ -8001,7 +7886,7 @@ pub mod private_clipboard {
     }
 }
 
-/// End process `pid` (a frozen MDM the user chose to close from the crash report).
+/// End process `pid`.
 pub fn end_process(pid: u32) -> bool {
     use windows_sys::Win32::Foundation::CloseHandle;
     use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_TERMINATE, TerminateProcess};
