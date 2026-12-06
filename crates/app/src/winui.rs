@@ -974,14 +974,6 @@ pub fn expose(resp: &Response, role: egui::Role, label: &str, enabled: bool, on:
     });
 }
 
-/// Whether a screen reader or UI Automation set this control's value this frame (AccessKit's
-/// Set value), focused or not: such a value is meant at once, where a typed one waits for Enter
-/// or the focus to leave.
-pub fn value_set_by_assistive(resp: &Response) -> bool {
-    resp.ctx
-        .input(|i| i.has_accesskit_action_request(resp.id, egui::accesskit::Action::SetValue))
-}
-
 /// A download's progress as a progress bar of its own (#1190, #1406): UI Automation reads it
 /// through the RangeValue pattern, so a reader's own progress reporting — its beeps and
 /// percentages — follows it without anyone moving the focus.

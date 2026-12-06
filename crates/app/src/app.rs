@@ -688,128 +688,6 @@ fn take_place(item: &mut Item, target: PathBuf) {
     item.moved_away = false;
 }
 
-/// A finished download's rename on completion (#655), on a thread other than the window's
-/// (#1103): `from` takes the name `desired` (numbered when it is taken), a video's subtitles
-/// (`side`) going with it. Its own path when there is nothing to rename. The mark that it came
-/// from the internet, written before it was done, goes along (a rename keeps it).
-fn rename_finished(
-    from: &std::path::Path,
-    desired: &str,
-    is_dir: bool,
-    side: &[PathBuf],
-) -> Result<PathBuf, String> {
-    use crate::deferred_rename::{
-        rename_reserved_or_number, rename_video_side_files, reserve_target_path,
-    };
-    let Some((to, hold)) = reserve_target_path(from, desired, is_dir) else {
-        return Ok(from.to_owned());
-    };
-    let to = rename_reserved_or_number(from, to, hold, is_dir).map_err(|e| e.to_string())?;
-    if !is_dir && !side.is_empty() {
-        rename_video_side_files(from, &to, side);
-    }
-    Ok(to)
-}
-
-/// Whether `folder` is a root/category/save folder or contains another download's files, making a
-/// folder-level deferred rename unsafe for `id`.
-fn is_protected_or_shared_folder_with(
-    id: u64,
-    folder: &std::path::Path,
-    downloads: &std::path::Path,
-    settings: &Settings,
-    items: &[Item],
-) -> bool {
-    use crate::deferred_rename::{path_is_at_or_inside_dir, paths_refer_to_same_dir};
-
-    if paths_refer_to_same_dir(folder, downloads)
-        || paths_refer_to_same_dir(folder, &settings.save_dir(downloads))
-    {
-        return true;
-    }
-    for dir in &settings.folder_history {
-        if !dir.is_empty() && paths_refer_to_same_dir(folder, std::path::Path::new(dir)) {
-            return true;
-        }
-    }
-    for sys in [
-        dirs::home_dir(),
-        dirs::desktop_dir(),
-        dirs::download_dir(),
-        dirs::document_dir(),
-    ]
-    .into_iter()
-    .flatten()
-    {
-        if paths_refer_to_same_dir(folder, &sys) {
-            return true;
-        }
-    }
-    items.iter().filter(|o| o.id != id).any(|other| {
-        path_is_at_or_inside_dir(&other.dest, folder)
-            || other
-                .torrent
-                .as_ref()
-                .is_some_and(|t| path_is_at_or_inside_dir(&t.folder, folder))
-    })
-}
-
-/// Whether a folder download's destination holds files that this download did not write.
-fn folder_has_untracked_item_files(item: &Item) -> bool {
-    if item.preexisting_folder {
-        return true;
-    }
-    if let Some(spec) = &item.torrent
-        && spec.folder == item.dest
-        && item.dest.is_dir()
-    {
-        let manifest = crate::torrents::torrent_file(&spec.hash)
-            .and_then(|f| std::fs::read(f).ok())
-            .and_then(|b| mdm_torrent::files_from_bytes(&b).ok());
-        if let Some(entries) = manifest {
-            let allowed: Vec<PathBuf> = entries
-                .into_iter()
-                .enumerate()
-                .filter(|(i, f)| {
-                    f.padding || spec.files.as_ref().is_none_or(|chosen| chosen.contains(i))
-                })
-                .map(|(_, f)| item.dest.join(f.path))
-                .collect();
-            return crate::deferred_rename::folder_has_untracked_files(&item.dest, &allowed);
-        }
-    }
-    false
-}
-
-/// Reason explaining why deferred rename is unavailable for `item`, or `None`
-/// when `item` can be renamed safely on completion.
-fn deferred_rename_disabled_reason_with(
-    item: &Item,
-    downloads: &std::path::Path,
-    settings: &Settings,
-    items: &[Item],
-) -> Option<&'static str> {
-    if torrent_shares_folder(item) {
-        return Some("This torrent shares its destination folder");
-    }
-    if crate::deferred_rename::is_folder_target(item) {
-        if is_protected_or_shared_folder_with(item.id, &item.dest, downloads, settings, items) {
-            return Some("This folder is shared with another download or save folder");
-        }
-        if folder_has_untracked_item_files(item) {
-            return Some("This folder holds files from outside this download");
-        }
-        return None;
-    }
-    if crate::deferred_rename::is_split_archive_volume(item, items) {
-        return Some("Split archive volumes keep their names for extraction");
-    }
-    if item.torrent.is_some() {
-        return Some("A single-file torrent keeps its name");
-    }
-    None
-}
-
 /// The place a download about to start takes instead of its own, when its own belongs to
 /// another row (#442): two can wait under one name (nothing was on the disk when each was added,
 /// and they can start in the same moment, before the engine has reserved anything). None: it
@@ -905,40 +783,6 @@ fn video_place(item: &Item, items: &[Item]) -> Option<PathBuf> {
     } else {
         mdm_engine::naming::stem_destination(dir, &item.file_name, in_use)
     })
-}
-
-/// What a rename on completion looks at on the disk before it starts, beside the window: whether
-/// it may (`deferred_rename_disabled_reason_with`: a folder's other files, a shared folder), whether
-/// it is a folder, and a torrent's free new name, reserved. All of it read the disk on the
-/// window's thread, a finished torrent's folder in the first frames among them (one still sharing
-/// at exit).
-struct RenameCheck {
-    disabled: Option<&'static str>,
-    is_dir: bool,
-    target: Option<(PathBuf, Option<mdm_engine::naming::Reservation>)>,
-}
-
-impl RenameCheck {
-    /// For `item` (a copy, [`Item::place_copy`], with copies of the other rows) renamed to
-    /// `desired`; on the disk, so beside the window.
-    fn of(
-        item: &Item,
-        desired: &str,
-        downloads: &std::path::Path,
-        settings: &Settings,
-        items: &[Item],
-    ) -> RenameCheck {
-        let is_dir = crate::deferred_rename::is_folder_target(item);
-        let disabled = deferred_rename_disabled_reason_with(item, downloads, settings, items);
-        let target = (disabled.is_none() && item.torrent.is_some())
-            .then(|| crate::deferred_rename::reserve_target_path(&item.dest, desired, is_dir))
-            .flatten();
-        RenameCheck {
-            disabled,
-            is_dir,
-            target,
-        }
-    }
 }
 
 /// The open popup menu (other than the menu bar's); notes/ui-spec/menus.md "Context menus".
@@ -1199,20 +1043,6 @@ pub struct App {
     /// Unfinished downloads whose part file and resume state are being moved (#1739), or whose
     /// move MDM's end cut short is being settled: where each is once done.
     moving_parts: Vec<(u64, std::sync::mpsc::Receiver<PartsMoved>)>,
-    /// Finished downloads whose rename on completion is under way: a file's on a thread of its
-    /// own (#1103), a torrent's through `torrent_host`. The answer: the new path, and why
-    /// sharing stopped.
-    #[allow(clippy::type_complexity)]
-    renaming: Vec<(
-        u64,
-        std::sync::mpsc::Receiver<(Result<PathBuf, String>, Option<String>)>,
-    )>,
-    /// Finished downloads whose deferred rename is persisted on `Item::rename_on_complete` and
-    /// waiting for `torrent_host` (or startup recovery) to run it.
-    deferred_torrent_queue: Vec<u64>,
-    /// Renames on completion being checked beside the window first ([`RenameCheck`]): the
-    /// name asked for, and the answer to come.
-    rename_checks: Vec<(u64, String, std::sync::mpsc::Receiver<RenameCheck>)>,
     /// A finished queue asked to turn the computer off: the countdown, cancellable.
     turn_off: Option<dialogs::TurnOffCountdown>,
     /// The global speed cap shared by every download (Speed Limiter settings).
@@ -1685,11 +1515,6 @@ impl App {
             Some(v @ (View::Unfinished | View::Finished)) => v,
             _ => View::All,
         };
-        let deferred_torrent_queue: Vec<u64> = items
-            .iter()
-            .filter(|i| i.status == Status::Complete && i.rename_on_complete.is_some())
-            .map(|i| i.id)
-            .collect();
         App {
             rt,
             items,
@@ -1775,9 +1600,6 @@ impl App {
             save_failed: None,
             moving: Vec::new(),
             moving_parts: Vec::new(),
-            renaming: Vec::new(),
-            rename_checks: Vec::new(),
-            deferred_torrent_queue,
             turn_off: None,
             global: std::sync::Arc::new(mdm_engine::limiter::Limiter::new(None)),
             host_limits: Default::default(),
@@ -2950,42 +2772,6 @@ impl App {
             .started(id, self.settings.notify_mode, self.settings.notify_secs);
     }
 
-    /// Start or resume a download; `show` opens its progress dialog (IDM's default), unless
-    /// Options → Downloads → Customize "Download progress" dialog turned it off (#1041).
-    /// A confirmed Rename (`Item::rename_on_complete`) of a download with nothing of its own on
-    /// the disk yet becomes its name now: there is no file to rename later, and the name it has
-    /// may be the reason it can't start (too long for its folder, #1102). A torrent
-    /// and the files of a ZIP keep theirs (their names are folders or the server's).
-    fn rename_before_start(&mut self, id: u64) {
-        let confirmed = self
-            .progress
-            .iter_mut()
-            .find(|p| p.id == id)
-            .and_then(Progress::take_confirmed_rename);
-        let Some(item) = self.item(id) else { return };
-        if let Some(confirmed) = confirmed {
-            item.rename_on_complete = confirmed;
-        }
-        if item.downloaded > 0 || item.torrent.is_some() || item.owns_resume_state() {
-            return;
-        }
-        let Some(desired) = item.rename_on_complete.take() else {
-            return;
-        };
-        let name =
-            crate::deferred_rename::build_renamed_file_name(&item.file_name, &desired, false);
-        let name = mdm_engine::naming::sanitize(&name);
-        item.dest = item.dest.with_file_name(&name);
-        item.file_name = name;
-        if let Some(video) = item.video.as_mut() {
-            video.named = true;
-        }
-        if item.status == Status::Error {
-            item.error = None;
-        }
-        self.dirty = true;
-    }
-
     fn start(&mut self, id: u64, show: bool) {
         self.stopped_by_hand.remove(&id);
         // Queues never start one whose saving failed (`member_of`): this is the user's start.
@@ -2999,9 +2785,6 @@ impl App {
         if item.move_from.is_some() {
             return;
         }
-        // A rename typed while it has nothing on the disk yet (one that failed at 0%, its name
-        // too long for its folder, #1102): taken as it starts, not only once it completes.
-        self.rename_before_start(id);
         // A video from a page: yt-dlp, not the engine.
         if self.item(id).is_some_and(|i| i.video.is_some()) {
             self.start_video(id, show);
@@ -4413,204 +4196,6 @@ impl App {
         }
     }
 
-    /// Pure in-memory stamp of everything that can change a progress window's
-    /// `rename_disabled_reason`, so disk checks never run per frame while idle.
-    fn progress_rename_guard_stamp(&self) -> u64 {
-        use std::hash::{Hash, Hasher};
-        let mut h = std::collections::hash_map::DefaultHasher::new();
-        self.downloads.hash(&mut h);
-        self.settings.torrent_keep_sharing.hash(&mut h);
-        self.settings.download_dir.hash(&mut h);
-        self.settings.folder_history.hash(&mut h);
-        for i in &self.items {
-            i.id.hash(&mut h);
-            i.dest.hash(&mut h);
-            i.file_name.hash(&mut h);
-            (i.status == Status::Complete).hash(&mut h);
-            i.preexisting_folder.hash(&mut h);
-            if let Some(t) = &i.torrent {
-                t.folder.hash(&mut h);
-                t.files.hash(&mut h);
-            }
-        }
-        h.finish()
-    }
-
-    /// Apply any confirmed deferred rename (`Item::rename_on_complete`) once download `id`
-    /// completes.
-    fn apply_deferred_rename(&mut self, id: u64) {
-        let confirmed = self
-            .progress
-            .iter_mut()
-            .find(|p| p.id == id)
-            .and_then(Progress::take_confirmed_rename);
-        if let Some(confirmed) = confirmed
-            && let Some(item) = self.item(id)
-        {
-            item.rename_on_complete = confirmed;
-            self.dirty = true;
-        }
-        let Some(desired) = self
-            .items
-            .iter()
-            .find(|i| i.id == id)
-            .and_then(|i| i.rename_on_complete.clone())
-        else {
-            return;
-        };
-        self.start_deferred_rename(id, desired);
-    }
-
-    /// The rename's check first, beside the window ([`RenameCheck`]); it goes on when the answer
-    /// comes (`poll_deferred_torrent_renames`).
-    fn start_deferred_rename(&mut self, id: u64, desired: String) {
-        if self.rename_checks.iter().any(|(r, ..)| *r == id) {
-            return;
-        }
-        let Some(item) = self.items.iter().find(|i| i.id == id) else {
-            return;
-        };
-        let (item, items) = (
-            item.place_copy(),
-            self.items.iter().map(Item::place_copy).collect::<Vec<_>>(),
-        );
-        let (downloads, settings) = (self.downloads.clone(), self.settings.clone());
-        let (tx, rx) = std::sync::mpsc::channel();
-        let (asked, repaint) = (desired.clone(), self.ui_ctx.clone());
-        crate::launch::spawn("rename check", move || {
-            let began = Instant::now();
-            let check = RenameCheck::of(&item, &asked, &downloads, &settings, &items);
-            if began.elapsed() >= Duration::from_secs(1) {
-                tracing::info!(
-                    "rename on completion: its check took {} ms, beside the window",
-                    began.elapsed().as_millis()
-                );
-            }
-            let _ = tx.send(check);
-            repaint.request_repaint();
-        });
-        self.rename_checks.push((id, desired, rx));
-    }
-
-    /// [`Self::start_deferred_rename`] once its check has come.
-    fn rename_checked(&mut self, id: u64, desired: String, check: RenameCheck) {
-        let Some((from, torrent_spec)) = self
-            .items
-            .iter()
-            .find(|i| i.id == id)
-            .map(|item| (item.dest.clone(), item.torrent.clone()))
-        else {
-            return;
-        };
-        let RenameCheck {
-            disabled,
-            is_dir,
-            target,
-        } = check;
-        if let Some(reason_key) = disabled {
-            if let Some(item) = self.item(id) {
-                item.rename_on_complete = None;
-                item.note(reason_key);
-            }
-            self.dirty = true;
-            return;
-        }
-        let Some(spec) = torrent_spec else {
-            // A file or a folder of MDM's own: renamed on a thread of its own (#1103), as a disk
-            // slow to answer would hold the window meanwhile; `poll_deferred_torrent_renames`
-            // takes the answer. Cleared now, as for a torrent below.
-            let side = self.item(id).map(|i| {
-                i.rename_on_complete = None;
-                i.side_files.clone()
-            });
-            let (tx, rx) = std::sync::mpsc::channel();
-            crate::launch::spawn("rename", move || {
-                let side = side.unwrap_or_default();
-                let _ = tx.send((rename_finished(&from, &desired, is_dir, &side), None));
-            });
-            self.renaming.push((id, rx));
-            self.dirty = true;
-            return;
-        };
-        let Some((initial_to, hold)) = target else {
-            if let Some(item) = self.item(id) {
-                item.rename_on_complete = None;
-            }
-            self.dirty = true;
-            return;
-        };
-        let (tx, rx) = std::sync::mpsc::channel();
-        let known = self.session_hashes();
-        match self.torrent_host.rename_finished(
-            &self.rt,
-            known,
-            &spec,
-            from.clone(),
-            initial_to,
-            hold,
-            is_dir,
-            self.settings.torrent_keep_sharing,
-            tx,
-        ) {
-            Ok(()) => {
-                // Clear before the background rename moves the folder so an abrupt exit
-                // never leaves a stale `rename_on_complete` pointing at the old `dest`.
-                if let Some(item) = self.item(id) {
-                    item.rename_on_complete = None;
-                }
-                self.renaming.push((id, rx));
-                self.dirty = true;
-            }
-            Err(hold) => {
-                drop(hold);
-                // Keep `item.rename_on_complete` persisted in `downloads.json` while waiting
-                // for `torrent_host` so quitting MDM before it starts does not lose it.
-                if !self.deferred_torrent_queue.contains(&id) {
-                    self.deferred_torrent_queue.push(id);
-                }
-                self.dirty = true;
-            }
-        }
-    }
-
-    /// A finished download's rename on completion (a file's or a torrent's, each on a thread of
-    /// its own) is done: the row follows the new name, then its archive is extracted
-    /// (`notify_ui`; not while MDM exits).
-    fn apply_finished_rename(
-        &mut self,
-        id: u64,
-        r: Result<PathBuf, String>,
-        sharing_error: Option<String>,
-        notify_ui: bool,
-    ) {
-        match r {
-            Ok(actual_to) => {
-                if let Some(item) = self.item(id) {
-                    item.rename_on_complete = None;
-                    take_place(item, actual_to.clone());
-                }
-                self.dirty = true;
-            }
-            Err(e) => {
-                let msg = format!("The file could not be moved: {error}", error = e);
-                if let Some(item) = self.item(id) {
-                    item.rename_on_complete = None;
-                    item.note(msg.clone());
-                }
-                if notify_ui {
-                    self.notice = Some(("Move/Rename", msg));
-                }
-                self.dirty = true;
-            }
-        }
-        if let Some(why) = sharing_error
-            && let Some(item) = self.item(id)
-        {
-            item.note(format!("Sharing stopped: {error}", error = why));
-            self.dirty = true;
-        }
-    }
-
     /// Retry queued deferred torrent renames once `torrent_host` is free, and apply finished ones.
     /// What the old Preview left (#1682): its links go, by their exact names, once nothing holds
     /// them open.
@@ -4639,61 +4224,6 @@ impl App {
             if self.preview_leftovers.len() != before {
                 save_preview_leftovers(&self.preview_leftovers);
             }
-        }
-    }
-
-    fn poll_deferred_torrent_renames(&mut self) {
-        if !self.deferred_torrent_queue.is_empty() {
-            let queued = std::mem::take(&mut self.deferred_torrent_queue);
-            for id in queued {
-                let busy = self
-                    .items
-                    .iter()
-                    .find(|i| i.id == id)
-                    .and_then(|i| i.torrent.as_ref())
-                    .is_some_and(|spec| self.torrent_host.busy(&spec.hash));
-                if busy {
-                    if !self.deferred_torrent_queue.contains(&id) {
-                        self.deferred_torrent_queue.push(id);
-                    }
-                } else if !self.renaming.iter().any(|(rid, _)| *rid == id) {
-                    self.apply_deferred_rename(id);
-                }
-            }
-        }
-
-        // Checks that came: their renames go on (or are said not to), else their archives go.
-        let mut checked = Vec::new();
-        self.rename_checks
-            .retain(|(id, desired, rx)| match rx.try_recv() {
-                Ok(check) => {
-                    checked.push((*id, desired.clone(), Some(check)));
-                    false
-                }
-                Err(std::sync::mpsc::TryRecvError::Empty) => true,
-                // No thread to check on: its rename stays for the next start.
-                Err(_) => {
-                    checked.push((*id, desired.clone(), None));
-                    false
-                }
-            });
-        for (id, desired, check) in checked {
-            if let Some(c) = check {
-                self.rename_checked(id, desired, c);
-            }
-        }
-
-        let mut done = Vec::new();
-        self.renaming.retain(|(id, rx)| match rx.try_recv() {
-            Ok(r) => {
-                done.push((*id, r));
-                false
-            }
-            Err(std::sync::mpsc::TryRecvError::Empty) => true,
-            Err(_) => false,
-        });
-        for (id, (r, sharing_error)) in done {
-            self.apply_finished_rename(id, r, sharing_error, true);
         }
     }
 
@@ -5257,21 +4787,21 @@ impl App {
             ));
             return None;
         }
-        let preexisting =
-            if dest == folder && crate::deferred_rename::folder_has_any_entries(&folder) {
-                let allowed: Vec<PathBuf> = meta
-                    .files
-                    .iter()
-                    .enumerate()
-                    .filter(|(i, f)| {
-                        f.padding || add.files.as_ref().is_none_or(|chosen| chosen.contains(i))
-                    })
-                    .map(|(_, f)| folder.join(&f.path))
-                    .collect();
-                crate::deferred_rename::folder_has_untracked_files(&folder, &allowed)
-            } else {
-                false
-            };
+        let preexisting = if dest == folder && crate::folder_files::folder_has_any_entries(&folder)
+        {
+            let allowed: Vec<PathBuf> = meta
+                .files
+                .iter()
+                .enumerate()
+                .filter(|(i, f)| {
+                    f.padding || add.files.as_ref().is_none_or(|chosen| chosen.contains(i))
+                })
+                .map(|(_, f)| folder.join(&f.path))
+                .collect();
+            crate::folder_files::folder_has_untracked_files(&folder, &allowed)
+        } else {
+            false
+        };
         let size = meta
             .files
             .iter()
@@ -6296,14 +5826,8 @@ impl App {
         self.poll_moves();
         self.poll_part_moves();
         self.poll_dragged_out();
-        self.poll_deferred_torrent_renames();
         self.poll_previews();
-        if !self.moving.is_empty()
-            || !self.moving_parts.is_empty()
-            || !self.renaming.is_empty()
-            || !self.rename_checks.is_empty()
-            || !self.deferred_torrent_queue.is_empty()
-        {
+        if !self.moving.is_empty() || !self.moving_parts.is_empty() {
             ctx.request_repaint_after(Duration::from_millis(200));
         }
         let mut finished = Vec::new();
@@ -6384,7 +5908,6 @@ impl App {
             {
                 self.site_waits.worked(&site);
             }
-            self.apply_deferred_rename(*id);
             // Finished files leave the queue.
             for q in self.queues.iter_mut() {
                 q.items.retain(|x| x != id);
@@ -7787,11 +7310,6 @@ impl App {
         // Off-screen test copies have no tray icon: their windows are drawn as if they had one
         // (the captures and the accessibility checks see the hide button).
         let tray = (self.tray.is_some() || crate::offscreen()) && crate::tray::available();
-        let rename_stamp = if !self.progress.is_empty() {
-            self.progress_rename_guard_stamp()
-        } else {
-            0
-        };
         // The limit each one's download is under (#1191), for its Transfer rate.
         let running = self.running();
         let limits: HashMap<u64, model::Limit> = self
@@ -7817,40 +7335,6 @@ impl App {
             }
             p.hidden = false;
             if let Some(item) = self.items.iter().find(|i| i.id == p.id) {
-                if item.status == Status::Complete {
-                    p.rename_disabled_reason = None;
-                    p.rename_guard_stamp = Some(rename_stamp);
-                } else if p.rename_guard_stamp != Some(rename_stamp) {
-                    // Looked at off the window's thread (#743), with copies of the rows' places.
-                    if p.rename_guard
-                        .as_ref()
-                        .is_none_or(|(s, _)| *s != rename_stamp)
-                    {
-                        let asked = crate::launch::Asked::default();
-                        let (item, items) = (
-                            item.place_copy(),
-                            self.items.iter().map(Item::place_copy).collect::<Vec<_>>(),
-                        );
-                        let (downloads, settings) = (self.downloads.clone(), self.settings.clone());
-                        let _ = asked.get(
-                            &rename_stamp,
-                            Duration::MAX,
-                            Duration::ZERO,
-                            Some(ctx),
-                            move |_| {
-                                deferred_rename_disabled_reason_with(
-                                    &item, &downloads, &settings, &items,
-                                )
-                            },
-                        );
-                        p.rename_guard = Some((rename_stamp, asked));
-                    }
-                    if let Some(reason) = p.rename_guard.as_ref().and_then(|(s, a)| a.answer(s)) {
-                        p.rename_disabled_reason = reason;
-                        p.rename_guard_stamp = Some(rename_stamp);
-                        p.rename_guard = None;
-                    }
-                }
                 actions.push((p.id, p.show(ctx, item, item.snap.as_ref())));
             }
         }
@@ -7861,37 +7345,10 @@ impl App {
                 progress::Action::Keep => self.keep_by_hand(id),
                 progress::Action::Resume => self.start(id, true),
                 progress::Action::Cancel => self.cancel_download(id),
-                progress::Action::Rename(name) => {
-                    if let Some(item) = self.item(id) {
-                        item.rename_on_complete = name;
-                        self.dirty = true;
-                    }
-                }
-                progress::Action::Close => {
-                    let confirmed = self
-                        .progress
-                        .iter_mut()
-                        .find(|p| p.id == id)
-                        .and_then(Progress::take_confirmed_rename);
-                    if let Some(name) = confirmed
-                        && let Some(item) = self.item(id)
-                    {
-                        item.rename_on_complete = name;
-                        self.dirty = true;
-                    }
-                    self.progress.retain(|p| p.id != id);
-                }
+                progress::Action::Close => self.progress.retain(|p| p.id != id),
                 progress::Action::Hide => {
-                    let mut confirmed = None;
                     if let Some(p) = self.progress.iter_mut().find(|p| p.id == id) {
-                        confirmed = p.take_confirmed_rename();
                         p.hidden = true;
-                    }
-                    if let Some(name) = confirmed
-                        && let Some(item) = self.item(id)
-                    {
-                        item.rename_on_complete = name;
-                        self.dirty = true;
                     }
                 }
                 progress::Action::Choose { files, all, size } => {
@@ -8253,12 +7710,6 @@ impl App {
                 d.saturating_duration_since(Instant::now()).min(cap)
             })
         };
-        // Let any rename on completion under way finish and update `item.dest` before saving.
-        for (id, rx) in std::mem::take(&mut self.renaming) {
-            if let Ok((r, sharing_error)) = rx.recv_timeout(left(Duration::from_secs(2))) {
-                self.apply_finished_rename(id, r, sharing_error, false);
-            }
-        }
         // No wake for a queue MDM won't be there to start (Linux's alarm would outlive it).
         self.wake.clear();
         self.keep_unseen();
@@ -9645,247 +9096,6 @@ mod mark_hook_tests {
 }
 
 #[cfg(test)]
-mod deferred_rename_guard_tests {
-    use super::*;
-
-    fn test_item(id: u64, dest: PathBuf) -> Item {
-        Item::new(id, "https://example.com/item".parse().unwrap(), dest)
-    }
-
-    #[test]
-    fn refuses_shared_and_save_folders_but_allows_exclusive_folder() {
-        let dir = tempfile::tempdir().unwrap();
-        let downloads = dir.path().join("Downloads");
-        let video_cat = downloads.join("Video");
-        let saved_dir = dir.path().join("SavedAlbums");
-        let shared_folder = downloads.join("pixiv");
-        let exclusive_folder = downloads.join("folder-42");
-        for d in [
-            &downloads,
-            &video_cat,
-            &saved_dir,
-            &shared_folder,
-            &exclusive_folder,
-        ] {
-            std::fs::create_dir_all(d).unwrap();
-        }
-
-        let mut settings = Settings {
-            download_dir: Some(video_cat.display().to_string()),
-            ..Default::default()
-        };
-        settings
-            .folder_history
-            .push(saved_dir.display().to_string());
-
-        let g_root = test_item(1, downloads.clone());
-
-        let g_cat = test_item(2, video_cat.clone());
-
-        let g_saved = test_item(3, saved_dir.clone());
-
-        let g_shared_a = test_item(4, shared_folder.clone());
-        let g_shared_b = test_item(5, shared_folder.join("other.jpg"));
-
-        let g_exclusive = test_item(6, exclusive_folder.clone());
-
-        let items = vec![g_root, g_cat, g_saved, g_shared_a, g_shared_b, g_exclusive];
-
-        for idx in [0usize, 1, 2, 3] {
-            let blocked = &items[idx];
-            assert_eq!(
-                deferred_rename_disabled_reason_with(blocked, &downloads, &settings, &items),
-                Some("This folder is shared with another download or save folder"),
-                "expected {} to be refused",
-                blocked.dest.display()
-            );
-        }
-        assert_eq!(
-            deferred_rename_disabled_reason_with(&items[5], &downloads, &settings, &items),
-            None,
-            "an exclusive subfolder can be renamed safely"
-        );
-
-        let reused_folder = downloads.join("folder-reused");
-        std::fs::create_dir_all(&reused_folder).unwrap();
-        let mut g_preexisting = test_item(7, reused_folder.clone());
-        g_preexisting.preexisting_folder = true;
-        assert_eq!(
-            deferred_rename_disabled_reason_with(&g_preexisting, &downloads, &settings, &items,),
-            Some("This folder holds files from outside this download"),
-            "a reused folder that already held untracked files is refused"
-        );
-    }
-
-    #[test]
-    fn a_direct_torrent_cannot_move_or_rename_its_shared_directory() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut item = test_item(1, dir.path().to_owned());
-        item.torrent = Some(crate::torrents::TorrentSpec {
-            ownership: None,
-            hash: "0".repeat(40),
-            files: None,
-            folder: dir.path().to_owned(),
-            create_subfolder: false,
-            uploaded: 0,
-            seeded_secs: 0,
-            peers: 0,
-            up_speed: 0.0,
-            upload_limit: None,
-            in_order: false,
-            ends_first: true,
-            public_list: 0,
-        });
-        assert!(
-            !can_move(&item),
-            "even an empty destination is shared, not owned"
-        );
-        assert_eq!(
-            deferred_rename_disabled_reason_with(
-                &item,
-                &dir.path().join("Downloads"),
-                &Settings::default(),
-                &[],
-            ),
-            Some("This torrent shares its destination folder")
-        );
-        let mut owner = item.place_copy();
-        owner.status = Status::Complete;
-        let mut another = item.place_copy();
-        another.id = 2;
-        assert_eq!(
-            place_to_take(&another, &[owner, another.place_copy()]),
-            None,
-            "a shared root is not numbered away from the saved files"
-        );
-        let restored: Item = serde_json::from_str(&serde_json::to_string(&item).unwrap()).unwrap();
-        assert!(
-            !can_move(&restored),
-            "ownership does not change after a restart"
-        );
-    }
-
-    #[test]
-    fn guards_split_archives_and_single_file_torrents() {
-        let dir = tempfile::tempdir().unwrap();
-        let downloads = dir.path().join("Downloads");
-        std::fs::create_dir_all(&downloads).unwrap();
-        let mut settings = Settings::default();
-
-        let part1 = test_item(1, downloads.join("backup.part1.rar"));
-        let standalone_rar = test_item(2, downloads.join("standalone.rar"));
-
-        let mut single_torrent = test_item(3, downloads.join("ubuntu.iso"));
-        single_torrent.torrent = Some(crate::torrents::TorrentSpec {
-            ownership: None,
-            hash: "0123456789abcdef0123456789abcdef01234567".into(),
-            folder: downloads.clone(),
-            create_subfolder: true,
-            files: None,
-            uploaded: 0,
-            seeded_secs: 0,
-            peers: 0,
-            up_speed: 0.0,
-            upload_limit: None,
-            in_order: false,
-            ends_first: false,
-            public_list: 0,
-        });
-
-        let pack_dir = downloads.join("PackFolder");
-        std::fs::create_dir_all(&pack_dir).unwrap();
-        let mut folder_torrent = test_item(4, pack_dir.clone());
-        folder_torrent.torrent = Some(crate::torrents::TorrentSpec {
-            ownership: None,
-            hash: "fedcba9876543210fedcba9876543210fedcba98".into(),
-            folder: pack_dir,
-            create_subfolder: true,
-            files: None,
-            uploaded: 0,
-            seeded_secs: 0,
-            peers: 0,
-            up_speed: 0.0,
-            upload_limit: None,
-            in_order: false,
-            ends_first: false,
-            public_list: 0,
-        });
-
-        let items = vec![part1, standalone_rar, single_torrent, folder_torrent];
-
-        assert_eq!(
-            deferred_rename_disabled_reason_with(&items[0], &downloads, &settings, &items),
-            Some("Split archive volumes keep their names for extraction")
-        );
-        assert_eq!(
-            deferred_rename_disabled_reason_with(&items[1], &downloads, &settings, &items),
-            None
-        );
-
-        settings.torrent_keep_sharing = true;
-        assert_eq!(
-            deferred_rename_disabled_reason_with(&items[2], &downloads, &settings, &items),
-            Some("A single-file torrent keeps its name")
-        );
-        assert_eq!(
-            deferred_rename_disabled_reason_with(&items[3], &downloads, &settings, &items),
-            None,
-            "an exclusive multi-file torrent folder can be renamed and re-attached"
-        );
-
-        settings.torrent_keep_sharing = false;
-        assert_eq!(
-            deferred_rename_disabled_reason_with(&items[2], &downloads, &settings, &items),
-            Some("A single-file torrent keeps its name"),
-            "single-file torrent keeps its name even with Keep sharing off so a resume finds it"
-        );
-    }
-
-    /// #655, #1103: a rename on completion (on a thread of its own) takes a video's subtitles
-    /// along, and a folder its files; the mark each got before it was done goes
-    /// with them.
-    #[test]
-    fn a_rename_on_completion_takes_subtitles_and_the_mark_along() {
-        let dir = tempfile::tempdir().unwrap();
-        let from_vid = dir.path().join("raw_id.mp4");
-        let sub_en = dir.path().join("raw_id.en.srt");
-        std::fs::write(&from_vid, b"v").unwrap();
-        std::fs::write(&sub_en, b"s").unwrap();
-        let old_gal = dir.path().join("gal_raw");
-        std::fs::create_dir_all(old_gal.join("sub")).unwrap();
-        let img = old_gal.join("sub").join("01.png");
-        std::fs::write(&img, b"img").unwrap();
-        for f in [&from_vid, &sub_en, &img] {
-            crate::win32::mark_downloaded(f, "https://videos.test/watch", None);
-        }
-
-        let to = rename_finished(&from_vid, "Talk 01", false, std::slice::from_ref(&sub_en));
-        assert_eq!(to, Ok(dir.path().join("Talk 01.mp4")));
-        assert!(dir.path().join("Talk 01.en.srt").exists());
-        assert!(!from_vid.exists() && !sub_en.exists());
-
-        let to = rename_finished(&old_gal, "Album 01", true, &[]);
-        assert_eq!(to, Ok(dir.path().join("Album 01")));
-        let moved_img = dir.path().join("Album 01").join("sub").join("01.png");
-        assert!(moved_img.exists());
-
-        // Nothing to rename (the same name): the path stays.
-        let same = dir.path().join("Talk 01.mp4");
-        assert_eq!(
-            rename_finished(&same, "Talk 01", false, &[]),
-            Ok(same.clone())
-        );
-
-        for f in [&same, &dir.path().join("Talk 01.en.srt"), &moved_img] {
-            let mut stream = f.as_os_str().to_owned();
-            stream.push(":Zone.Identifier");
-            let zone = std::fs::read_to_string(stream).unwrap_or_default();
-            assert!(zone.contains("ZoneId=3"), "{}: {zone}", f.display());
-        }
-    }
-}
-
-#[cfg(test)]
 mod access_key_tests {
     use super::*;
     use crate::chrome::{MenuEntry, access_key};
@@ -10857,39 +10067,6 @@ mod start_disk_tests {
             app.hidden,
             "handing /fromhost to an already running app must not call show_window"
         );
-    }
-
-    /// #1102: a download that failed at 0% (its name too long) takes the Rename typed in its
-    /// progress window as it is resumed, extension kept; one with data keeps its name for later.
-    #[test]
-    fn a_rename_of_a_download_with_nothing_yet_is_taken_as_it_starts() {
-        let dir = std::env::temp_dir().join("mdm-rename-before-start");
-        let mut failed = row(
-            1,
-            dir.join(format!("{}.zip", "x".repeat(250))),
-            Status::Error,
-        );
-        failed.error = Some("the file name is too long".into());
-        failed.rename_on_complete = Some("Short".into());
-        let mut begun = row(2, dir.join("Begun.pdf"), Status::Stopped);
-        begun.downloaded = 10;
-        begun.rename_on_complete = Some("Later".into());
-        let mut app = app_with(vec![failed, begun]);
-        app.rename_before_start(1);
-        app.rename_before_start(2);
-        let failed = app.items.iter().find(|i| i.id == 1).unwrap();
-        assert_eq!(failed.file_name, "Short.zip");
-        assert_eq!(failed.dest, dir.join("Short.zip"));
-        assert_eq!(
-            (
-                failed.rename_on_complete.as_deref(),
-                failed.error.as_deref()
-            ),
-            (None, None)
-        );
-        let begun = app.items.iter().find(|i| i.id == 2).unwrap();
-        assert_eq!(begun.file_name, "Begun.pdf");
-        assert_eq!(begun.rename_on_complete.as_deref(), Some("Later"));
     }
 }
 

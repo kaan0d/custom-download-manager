@@ -29,21 +29,9 @@ const CONN_ROWS: usize = 6;
 /// details (the files and pieces tables below the status) are laid out for. Details add the
 /// connections, or the torrent's tables.
 fn body_size(item: &Item, details: bool) -> [f32; 2] {
-    // Name, address, bar, (segment strip,) four rows of figures, Rename, buttons.
+    // Name, address, bar, (segment strip,) four rows of figures, buttons.
     let strip = if item.torrent.is_some() { 0.0 } else { 12.0 };
-    let top = TOP
-        + 22.0
-        + 16.0
-        + 6.0
-        + 6.0
-        + strip
-        + 10.0
-        + 4.0 * FIGURE_H
-        + 6.0
-        + 28.0
-        + 8.0
-        + 28.0
-        + TOP;
+    let top = TOP + 22.0 + 16.0 + 6.0 + 6.0 + strip + 10.0 + 4.0 * FIGURE_H + 8.0 + 28.0 + TOP;
     if item.torrent.is_some() {
         // Its tabs, the piece map and a table.
         let tables = 8.0 + 28.0 + 6.0 + 10.0 + 6.0 + table_height(TORRENT_ROWS);
@@ -311,24 +299,6 @@ pub struct Progress {
     pub limit: Option<crate::model::Limit>,
     /// The bar and the segment map between figures.
     glide: Glide,
-    /// Deferred rename on Download status: initialised from `Item::rename_on_complete`, saved
-    /// by clicking Confirm, pressing Enter, or leaving the box idle for 3 seconds.
-    rename_init: bool,
-    rename_text: String,
-    rename_saved: Option<String>,
-    rename_edited_at: Option<std::time::Instant>,
-    rename_show_saved: bool,
-    pending_rename: Option<Option<String>>,
-    /// Reason when deferred rename is unavailable for this download (shared or
-    /// save folder, split archive volume, or single-file torrent).
-    pub rename_disabled_reason: Option<&'static str>,
-    /// In-memory state stamp for `rename_disabled_reason`, so disk checks run only when the
-    /// window opens, when a download completes, or when list/folder settings change.
-    pub rename_guard_stamp: Option<u64>,
-    /// Those disk checks, under way off the window's thread for a newer stamp (#743): a folder
-    /// on a sleeping drive or a network share can take seconds to answer. The reason shown
-    /// stays the last one meanwhile (the rename is checked again when it is carried out).
-    pub rename_guard: Option<(u64, crate::launch::Asked<u64, Option<&'static str>>)>,
     /// A live stream's window, once seen as one: its Pause button is laid out for "Stop and
     /// save" too, and keeps that size when the label changes back.
     live_stream: bool,
@@ -354,8 +324,6 @@ pub enum Action {
         all: bool,
         size: u64,
     },
-    /// Set or clear the deferred rename (`Item::rename_on_complete`).
-    Rename(Option<String>),
     /// Close the dialog, keep downloading.
     Close,
     /// Hide the dialog in the notification area, keep downloading (#63).
@@ -380,15 +348,6 @@ impl Progress {
             main_shown: true,
             limit: None,
             glide: Glide::default(),
-            rename_init: false,
-            rename_text: String::new(),
-            rename_saved: None,
-            rename_edited_at: None,
-            rename_show_saved: false,
-            pending_rename: None,
-            rename_disabled_reason: None,
-            rename_guard_stamp: None,
-            rename_guard: None,
             live_stream: false,
             endless: false,
         }
@@ -407,71 +366,6 @@ impl Progress {
                 .data(|d| d.get_temp::<Framed>(key.with("framed")))
                 .as_ref()
                 != Some(want)
-    }
-
-    /// Synchronise the Rename box from `item.rename_on_complete` on first display and whenever
-    /// `item` changes while idle.
-    pub fn sync_rename_from_item(&mut self, item: &Item) {
-        let idle = self.rename_edited_at.is_none() && self.pending_rename.is_none();
-        if !self.rename_init || (idle && self.rename_saved != item.rename_on_complete) {
-            self.rename_init = true;
-            self.rename_saved = item.rename_on_complete.clone();
-            self.rename_text = item.rename_on_complete.clone().unwrap_or_default();
-            self.rename_show_saved = self.rename_saved.is_some();
-        }
-    }
-
-    fn commit_rename(&mut self, norm: Option<String>) {
-        self.rename_saved = norm.clone();
-        self.rename_edited_at = None;
-        self.rename_show_saved = norm.is_some();
-        self.pending_rename = Some(norm);
-    }
-
-    fn on_rename_text_changed(&mut self, now: std::time::Instant) {
-        match crate::deferred_rename::validate_name(&self.rename_text) {
-            Ok(norm) => {
-                if norm == self.rename_saved {
-                    self.rename_edited_at = None;
-                    self.rename_show_saved = self.rename_saved.is_some();
-                } else {
-                    self.rename_show_saved = false;
-                    self.rename_edited_at = Some(now);
-                }
-            }
-            Err(_) => {
-                self.rename_show_saved = false;
-                self.rename_edited_at = None;
-            }
-        }
-    }
-
-    /// Check whether the 3-second idle auto-save timer has elapsed; returns the remaining wait if
-    /// still counting down so the UI schedules a repaint.
-    fn poll_rename_autosave(&mut self, now: std::time::Instant) -> Option<std::time::Duration> {
-        let edited_at = self.rename_edited_at?;
-        let Ok(norm) = crate::deferred_rename::validate_name(&self.rename_text) else {
-            self.rename_edited_at = None;
-            return None;
-        };
-        if norm == self.rename_saved {
-            self.rename_edited_at = None;
-            self.rename_show_saved = self.rename_saved.is_some();
-            return None;
-        }
-        let elapsed = now.saturating_duration_since(edited_at);
-        if elapsed >= crate::deferred_rename::AUTOSAVE_DELAY {
-            self.commit_rename(norm);
-            None
-        } else {
-            Some(crate::deferred_rename::AUTOSAVE_DELAY - elapsed)
-        }
-    }
-
-    /// Flush any rename that was already confirmed (Confirm, Enter, assistive input, or the
-    /// 3-second idle auto-save); half-typed unconfirmed text is never applied.
-    pub fn take_confirmed_rename(&mut self) -> Option<Option<String>> {
-        self.pending_rename.take()
     }
 
     pub fn show(&mut self, ctx: &egui::Context, item: &Item, snap: Option<&Snapshot>) -> Action {
@@ -665,13 +559,6 @@ impl Progress {
             Action::None => self.pending_choose.take().unwrap_or(Action::None),
             a => a,
         };
-        let action = match action {
-            Action::None => self
-                .pending_rename
-                .take()
-                .map_or(Action::None, Action::Rename),
-            a => a,
-        };
         if matches!(action, Action::Close | Action::Cancel) {
             crate::dialogs::forget_place(ctx, key);
         }
@@ -698,11 +585,6 @@ impl Progress {
         frac: Option<f64>,
         drawn: (f64, &[(u64, f64)]),
     ) -> Action {
-        self.sync_rename_from_item(item);
-        if let Some(wait) = self.poll_rename_autosave(std::time::Instant::now()) {
-            ui.ctx()
-                .request_repaint_after(wait + std::time::Duration::from_millis(15));
-        }
         ink::style(ui);
         let size = body_size(item, self.details);
         let area = Rect::from_min_size(o, size.into());
@@ -724,7 +606,7 @@ impl Progress {
         action
     }
 
-    /// The window's top: the file, its address, how far it is, the figures, Rename and the
+    /// The window's top: the file, its address, how far it is, the figures and the
     /// buttons.
     fn status(
         &mut self,
@@ -807,8 +689,6 @@ impl Progress {
         ui.add_space(10.0);
 
         self.figures_grid(ui, item, snap, frac);
-        ui.add_space(6.0);
-        self.rename_row(ui, item);
         ui.add_space(8.0);
         self.buttons(ui, item)
     }
@@ -895,103 +775,6 @@ impl Progress {
             let reason = sentence_start(item.error.as_deref().unwrap_or_default());
             let g = p.layout(reason, ink::sans(12.0), ink::ink(), w);
             p.galley(area.min + vec2(0.0, FIGURE_H + 4.0), g, ink::ink());
-        }
-    }
-
-    /// The deferred Rename (`Item::rename_on_complete`): a name for the file once it is whole,
-    /// saved by Confirm, Enter or a moment without typing.
-    fn rename_row(&mut self, ui: &mut Ui, item: &Item) {
-        let label = "Rename";
-        let confirm = "Confirm";
-        let saved_text = "Saved";
-        let disabled_reason = (item.status != Status::Complete)
-            .then_some(self.rename_disabled_reason)
-            .flatten();
-        let enabled = item.status != Status::Complete && disabled_reason.is_none();
-        let validated =
-            crate::deferred_rename::validate_name(&self.rename_text).and_then(|n| match &n {
-                Some(name) if crate::deferred_rename::too_long_for(item, name) => {
-                    Err(crate::deferred_rename::RenameError::TooLongForFolder)
-                }
-                _ => Ok(n),
-            });
-        let error_reason = if enabled {
-            validated.as_ref().err().copied().map(rename_error_message)
-        } else {
-            None
-        };
-        // A name too long for the folder is never saved by the idle auto-save either.
-        if validated.is_err() {
-            self.rename_edited_at = None;
-        }
-        let dirty = matches!(&validated, Ok(norm) if *norm != self.rename_saved);
-        let can_confirm = enabled
-            && validated.is_ok()
-            && (dirty || (!self.rename_text.trim().is_empty() && !self.rename_show_saved));
-
-        let w = ui.available_width();
-        let mut clicked = false;
-        let mut edit = None;
-        ui.allocate_ui_with_layout(
-            vec2(w, 28.0),
-            egui::Layout::left_to_right(egui::Align::Center),
-            |ui| {
-                ui.label(
-                    egui::RichText::new(label)
-                        .font(ink::sans(12.0))
-                        .color(ink::mute()),
-                );
-                let button_w = (text_w(ui, confirm) + 22.0).max(64.0);
-                let saved_w = if self.rename_show_saved && enabled {
-                    text_w(ui, saved_text) + 8.0
-                } else {
-                    0.0
-                };
-                let box_w = (ui.available_width() - button_w - saved_w - 16.0).max(80.0);
-                ui.add_enabled_ui(enabled, |ui| {
-                    edit = Some(ink::field(ui, &mut self.rename_text, box_w, false, label));
-                });
-                ui.add_enabled_ui(can_confirm, |ui| {
-                    clicked = ink::button_sized(ui, confirm, Look::Plain, button_w, 28.0).clicked();
-                });
-                if enabled && self.rename_show_saved {
-                    ui.label(
-                        egui::RichText::new(saved_text)
-                            .font(ink::sans(12.0))
-                            .color(ink::amber()),
-                    );
-                }
-            },
-        );
-        let Some(edit) = edit else { return };
-        if edit.changed() {
-            self.on_rename_text_changed(std::time::Instant::now());
-            if let Some(wait) = self.poll_rename_autosave(std::time::Instant::now()) {
-                ui.ctx()
-                    .request_repaint_after(wait + std::time::Duration::from_millis(15));
-            }
-        }
-        if error_reason.is_some() {
-            ui.painter().rect_stroke(
-                edit.rect,
-                CornerRadius::same(6),
-                Stroke::new(1.0, ink::err()),
-                StrokeKind::Inside,
-            );
-        }
-        if let Some(reason) = error_reason.or(disabled_reason) {
-            edit.clone()
-                .on_hover_text(reason)
-                .on_disabled_hover_text(reason);
-        }
-        let enter = edit.has_focus() && winui::take_key(ui, egui::Key::Enter);
-        let assistive = winui::value_set_by_assistive(&edit);
-        if enabled
-            && (clicked || enter || assistive)
-            && let Ok(norm) = validated
-            && (dirty || norm.is_some())
-        {
-            self.commit_rename(norm);
         }
     }
 
@@ -1167,17 +950,6 @@ impl Progress {
             ),
         ];
         (rows, explained)
-    }
-}
-
-fn rename_error_message(err: crate::deferred_rename::RenameError) -> &'static str {
-    use crate::deferred_rename::RenameError;
-    match err {
-        RenameError::TrailingDot => "A file name cannot end with a dot",
-        RenameError::TooLong => "The name is too long",
-        RenameError::TooLongForFolder => "The name is too long for this folder",
-        RenameError::InvalidChar => "This character is not allowed in a file name",
-        RenameError::ReservedDevice => "This name is reserved by Windows",
     }
 }
 
@@ -1878,14 +1650,6 @@ fn connections(ui: &mut Ui, snap: Option<&Snapshot>) {
     });
 }
 
-/// The width of `s` in the window's own face.
-fn text_w(ui: &Ui, s: &str) -> f32 {
-    ui.painter()
-        .layout_no_wrap(s.to_owned(), ink::sans(12.5), ink::ink())
-        .size()
-        .x
-}
-
 /// A status row's name for a screen reader: its caption, then its whole value, with every `&`
 /// doubled. [`winui::expose`] reads a single `&` as a keyboard mnemonic and drops it — right for a
 /// button's own label, and wrong here, where the row draws its caption and its value as they are:
@@ -2059,51 +1823,6 @@ mod tests {
     fn the_title_has_a_percentage_only_with_a_size() {
         assert!(!window_title(None, "clip.mp4").contains('%'));
         assert!(window_title(Some(0.445), "clip.mp4").starts_with("44% "));
-    }
-
-    #[test]
-    fn syncs_saved_rename_autosaves_and_ignores_unconfirmed_typing() {
-        let mut item = Item::new(
-            7,
-            "https://example.com/unknown".parse().unwrap(),
-            std::path::PathBuf::from("/tmp/unknown"),
-        );
-        item.rename_on_complete = Some("ArchivePack".into());
-
-        let mut p = Progress::new(7);
-        p.sync_rename_from_item(&item);
-        assert_eq!(p.rename_text, "ArchivePack");
-        assert!(p.rename_show_saved, "saved rename shows Saved");
-
-        let t0 = std::time::Instant::now();
-        p.rename_text = "Episode 02".into();
-        p.on_rename_text_changed(t0);
-        assert!(!p.rename_show_saved, "editing hides Saved until confirmed");
-        assert_eq!(
-            p.take_confirmed_rename(),
-            None,
-            "half-typed unconfirmed text before 3s is never promoted"
-        );
-        assert!(
-            p.poll_rename_autosave(t0 + std::time::Duration::from_secs(2))
-                .is_some(),
-            "still waiting before 3 seconds"
-        );
-        assert!(
-            p.poll_rename_autosave(t0 + std::time::Duration::from_secs(3))
-                .is_none(),
-            "3 seconds elapsed: auto-saves"
-        );
-        assert!(p.rename_show_saved, "Saved turns green after 3s idle");
-        assert_eq!(p.take_confirmed_rename(), Some(Some("Episode 02".into())));
-
-        p.rename_text = "bad/name".into();
-        p.on_rename_text_changed(t0);
-        assert_eq!(
-            p.poll_rename_autosave(t0 + std::time::Duration::from_secs(5)),
-            None
-        );
-        assert_eq!(p.take_confirmed_rename(), None);
     }
 
     #[test]
