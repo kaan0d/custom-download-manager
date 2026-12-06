@@ -6,7 +6,6 @@ mod chrome;
 mod clipboard;
 mod clock;
 mod corner;
-mod countries;
 mod defaultbrowser;
 mod deleter;
 mod dialogs;
@@ -65,7 +64,6 @@ mod videolookup;
 mod videoplace;
 mod wake;
 mod webmark;
-mod whereis;
 mod win32;
 mod winui;
 

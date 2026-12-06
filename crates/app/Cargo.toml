@@ -31,7 +31,6 @@ egui_extras.workspace = true
 skrifa.workspace = true
 image.workspace = true
 cdm-engine.workspace = true
-cdm-geo.workspace = true
 cdm-ipc.workspace = true
 cdm-tools.workspace = true
 cdm-torrent.workspace = true

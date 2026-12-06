@@ -23,29 +23,10 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  geo:
-    # Where a download's server is (#140): this month's IP-to-country table (DB-IP's IP to Country
-    # Lite, CC BY 4.0) for every build. A failed download keeps the committed one, with a warning.
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-
-      - name: IP-to-country table
-        run: python3 tools/geo/build.py --release
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: geo-data
-          path: crates/geo/data/*
-          retention-days: 7
-
   windows:
     # One build per processor, each on a runner of its own: x64 and 32-bit on GitHub's x64 Windows
     # (32-bit programs run there too, for the tests), ARM64 on its Windows on ARM.
     name: windows-${{ matrix.arch }}
-    needs: geo
     # A cold build with its tests takes about 45 minutes; a stuck or long-queued runner (the ARM
     # ones) is cut off instead of holding the release for GitHub's 6 hours.
     timeout-minutes: 90
@@ -67,11 +48,6 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: geo-data
-          path: crates/geo/data
 
       # Windows on ARM's runner may come without rustup: rustup's own installer, checked.
       - name: rustup

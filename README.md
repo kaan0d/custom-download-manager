@@ -83,7 +83,6 @@ crates/nmhost      browser native messaging host
 crates/ipc         app commands, capture rules, extension IDs
 crates/tools       yt-dlp, ffmpeg helpers
 crates/torrent     BitTorrent (librqbit)
-crates/geo         server country lookup (offline IP table)
 crates/labserver   HTTP/FTP test server with fault injection
 extension/         Chromium extension
 tools/             installers, CI and test tooling

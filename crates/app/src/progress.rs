@@ -691,29 +691,15 @@ impl Progress {
         self.buttons(ui, item)
     }
 
-    /// Status, size, Downloaded, Transfer rate, Time left, Resume capability and where the
-    /// server is, in two columns; a failure's explanation takes the place of all but Status.
+    /// Status, size, Downloaded, Transfer rate, Time left, Resume capability and, for a video
+    /// yt-dlp downloads, why, in two columns; a failure's explanation takes the place of all but Status.
     fn figures_grid(&self, ui: &mut Ui, item: &Item, snap: Option<&Snapshot>, frac: Option<f64>) {
         let w = ui.available_width();
         let (area, _) = ui.allocate_exact_size(vec2(w, 4.0 * FIGURE_H), egui::Sense::hover());
         let (mut figures, explained) = self.figures(item, snap, frac);
-        // Where its server is (#140), as the running download sees it, else as its last run did;
-        // a video yt-dlp downloads itself (#769) says why instead. A torrent has no one server.
-        let seen = snap
-            .and_then(|s| s.server.as_ref())
-            .map(crate::whereis::Seen::from)
-            .or_else(|| item.server.clone());
-        let mut tip = String::new();
+        // A video yt-dlp downloads itself (#769) says why in the Server row.
         if let Some(why) = item.video_helper() {
             figures.push(("Server", helper_line(&why)));
-        } else if item.torrent.is_none() && (item.video.is_none() || seen.is_some()) {
-            let (line, hover) = crate::whereis::summary(seen.as_ref());
-            if seen.is_some() && line == "..." {
-                ui.ctx()
-                    .request_repaint_after(std::time::Duration::from_millis(100));
-            }
-            tip = hover;
-            figures.push(("Server", line));
         }
         let col = w / 2.0;
         let cell = |k: usize| {
@@ -765,8 +751,6 @@ impl Progress {
             );
             if cut {
                 resp.on_hover_text(value);
-            } else if label == "Server" && !tip.is_empty() {
-                resp.on_hover_text(&tip);
             }
         }
         if explained {

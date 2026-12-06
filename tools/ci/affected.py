@@ -100,7 +100,6 @@ INERT = [
     ".gitignore",
     "LICENSE",
     "tools/dev/**",
-    "tools/geo/**",
     "tools/lab/**",
     "tools/release/**",
     "tools/ui-click.ps1",

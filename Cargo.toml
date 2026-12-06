@@ -13,7 +13,6 @@ publish = false
 [workspace.dependencies]
 # Without its browser-like connection unless asked (the app asks: its `browser-connection`).
 cdm-engine = { path = "crates/engine", default-features = false }
-cdm-geo = { path = "crates/geo" }
 cdm-ipc = { path = "crates/ipc" }
 cdm-labserver = { path = "crates/labserver" }
 cdm-tools = { path = "crates/tools" }

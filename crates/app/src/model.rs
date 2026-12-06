@@ -118,9 +118,6 @@ pub struct Item {
     /// download completes, taken by the window, which says so. Memory only.
     #[serde(skip)]
     pub not_replaced: Option<PathBuf>,
-    /// Where its server was, as its last run saw it (#140): Properties shows it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub server: Option<crate::whereis::Seen>,
     /// What Preview made for it (#1682), by exact path: its preview link, and a part file a
     /// player kept from being renamed as it finished. Kept with the list, so what a crash left
     /// is removed at the next start; nothing else is ever removed for Preview.
@@ -364,10 +361,8 @@ fn tool_snapshot(p: cdm_tools::video::Progress, url: &Url) -> cdm_engine::Snapsh
                 text: text.clone(),
             })
             .collect(),
-        // yt-dlp's connections are theirs: not seen here (#140); the engine's
-        // are (#769).
-        server: engine.server,
         at_service: None,
+        server: engine.server,
         finishing: p.merging.flatten(),
         kept: None,
         checksum_warning: None,
@@ -835,7 +830,6 @@ impl Item {
             number_at_start: false,
             replace_file: None,
             not_replaced: None,
-            server: None,
             preview_made: Vec::new(),
             preexisting_folder: false,
             moved_away: false,
@@ -919,9 +913,6 @@ impl Item {
         // show 0 for one look, unheld, and its file's size counted again by the download limit.
         let live_now = live.dl.live_state();
         let s = live.dl.snapshot();
-        if let Some(server) = &s.server {
-            self.server = Some(crate::whereis::Seen::from(server));
-        }
         // A video's file address (#795): its first stream's, once the engine downloads it.
         if self.video.is_some() && !live.addressed && s.url != self.url {
             live.addressed = true;

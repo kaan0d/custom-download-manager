@@ -122,13 +122,13 @@ class Closure(unittest.TestCase):
         self.assertEqual(set(run("crates/nmhost/Cargo.toml").affected), {"cdm-nmhost"})
 
     def test_a_deleted_file_counts_by_its_path(self):
-        d = run("crates/geo/src/gone.rs")
-        self.assertIn("cdm-geo", d.changed_crates)
+        d = run("crates/ipc/src/gone.rs")
+        self.assertIn("cdm-ipc", d.changed_crates)
 
     def test_every_crate_is_in_the_graph(self):
         names = {p["name"] for p in META["packages"]}
         self.assertEqual(set(GRAPH.deps), names)
-        self.assertGreaterEqual(len(names), 8)
+        self.assertGreaterEqual(len(names), 7)
 
 
 class Systems(unittest.TestCase):

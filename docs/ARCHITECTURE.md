@@ -10,7 +10,6 @@ How the app's pieces fit together.
 | `crates/app` | `cdm-app` | The desktop app (`customdownloadmanager.exe`, egui): list, one queue, dialogs, tray, settings |
 | `crates/nmhost` | `cdm-nmhost` | The browser's native messaging host: takes captured downloads from the extension and hands them to the app |
 | `crates/ipc` | `cdm-ipc` | The single-instance channel (a token-protected local socket), the data folder, and the capture rules shared by the app and the host |
-| `crates/geo` | `cdm-geo` | Where a download's server is (#140): an IP-to-country range table built from DB-IP's Lite data (`tools/geo/build.py`), looked up on this computer only, and the countries' flags |
 | `crates/tools` | `cdm-tools` | Video pages through yt-dlp and ffmpeg (run as separate programs); while a network adapter is chosen, their connections go through a proxy of CDM's on 127.0.0.1 that binds them to it (`relay.rs`); each runs in a folder it can write, also its TEMP (`workdir.rs`) |
 | `crates/torrent` | `cdm-torrent` | BitTorrent and magnet links through librqbit |
 | `crates/labserver` | `cdm-labserver` | An HTTP Range server with a request log and fault injection, and an FTP/FTPS server with its own faults, for tests and benchmarks |
@@ -141,10 +140,6 @@ The download list and settings are saved atomically to the data folder (`downloa
 `%APPDATA%\customdownloadmanager\`, a `data` folder beside a portable
 copy, or `CDM_DATA_DIR` (`cdm_ipc::data_dir`). The browser host reads the same file for the
 capture rules, so a change in Options applies to the next captured download.
-
-A download's server location (#140) is the country of the address it connected to, looked up in
-`cdm-geo`'s table on this computer (`countries.rs` names it); the
-release job builds the table again from the month's data (`tools/geo/build.py --release`).
 
 ## Browser integration
 
