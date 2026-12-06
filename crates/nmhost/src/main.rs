@@ -1,4 +1,4 @@
-//! Custom Download Manager's browser native messaging host (Chrome, Edge, Brave, Firefox).
+//! Custom Download Manager's browser native messaging host (Chrome, Edge, Brave and the other Chromium browsers).
 //!
 //! - Started by the browser: reads native messages (u32 LE length + JSON) from stdin, hands each
 //!   download to the running Custom Download Manager over mdm-ipc (starting Custom Download Manager if needed), answers
@@ -35,7 +35,7 @@
 //!   one older than the list, the answer says so in `appState` (`off`, `old`, `busy`), never
 //!   in a `why` that would mark the browser as not connected.
 //! - `misterdownloadmanager-nmhost --register` / `--unregister`: writes / removes the host
-//!   manifests (Chromium's names the extension's origin, Firefox's its add-on ID). Windows: beside
+//!   manifests (Chromium's name the extension's origin). Windows: beside
 //!   this exe, with the per-user (HKCU) registry entries the browsers look up; with `--all-users`
 //!   (the installer, installing for everyone, elevated) under HKLM instead, where an entry in
 //!   its 32-bit view naming another manifest, which the browsers would read first, is removed
@@ -2363,13 +2363,13 @@ mod tests {
         let mut rules = mdm_ipc::capture::CaptureRules::default();
         let hello = || Message {
             hello: true,
-            user_agent: Some("Mozilla/5.0 Firefox/145.0".into()),
+            user_agent: Some("Mozilla/5.0 Chrome/145.0 Safari/537.36 Edg/145.0".into()),
             ..Default::default()
         };
         let r = answer(hello(), &rules);
         assert!(r.ok && r.capture == Some(true));
         assert_eq!(r.version, Some(env!("CARGO_PKG_VERSION")));
-        rules.browsers = vec![("Mozilla Firefox".into(), false)];
+        rules.browsers = vec![("Microsoft Edge".into(), false)];
         assert_eq!(
             answer(hello(), &rules).capture,
             Some(false),
