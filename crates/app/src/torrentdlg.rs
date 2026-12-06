@@ -28,7 +28,7 @@ const FOOT: f32 = 52.0;
 const GAP: f32 = 6.0;
 const LABEL_W: f32 = 76.0;
 const SET_W: f32 = 520.0;
-const SET_H: f32 = 680.0;
+const SET_H: f32 = 190.0;
 const TRACK_W: f32 = 460.0;
 const TRACK_H: f32 = 14.0 + 18.0 + 8.0 + 140.0 + 8.0 + 30.0 + FOOT;
 const LIST_H: f32 = 10.0 * ROW + 4.0;
@@ -991,161 +991,29 @@ impl TorrentDialog {
     }
 }
 
-/// Torrent settings (ours, D-018): sharing after a torrent finishes, whether Windows opens
-/// magnet links and .torrent files with MDM (both off by default), and the torrent engine's
-/// network (#40: what it does on the network is the person's to choose).
+/// Torrent settings (ours, D-018): sharing after a torrent finishes, and whether Windows opens
+/// magnet links and .torrent files with MDM (both off by default).
 pub struct TorrentSettings {
     share: bool,
     assoc: bool,
-    net: Net,
-    /// The port box's text (digits; empty: any).
-    port: String,
-    /// "Limit uploading to": on, and the KBytes/sec box's text.
-    upload_on: bool,
-    upload_kb: String,
-    /// Seeding limits: on, and their boxes' text (the ratio as typed, "2.00"; minutes).
-    stop_ratio_on: bool,
-    stop_ratio: String,
-    stop_min_on: bool,
-    stop_min: String,
-    /// The open Own trackers sub-window (#1959), when the user clicks Own trackers...
-    own_trackers: Option<TrackerBox>,
 }
 
-/// Torrent settings' seeding limits as OK gives them (`Settings::torrent_stop_*`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Seeding {
-    pub ratio_on: bool,
-    /// Hundredths: 200 is 2.00.
-    pub ratio: u32,
-    pub minutes_on: bool,
-    pub minutes: u32,
-}
-
-/// A typed share ratio ("2", "1.5", "0,75") in hundredths, at least 0.01; None when it isn't a
-/// number.
-fn ratio_hundredths(s: &str) -> Option<u32> {
-    let v: f64 = s.trim().replace(',', ".").parse().ok()?;
-    (v.is_finite() && v > 0.0).then(|| ((v * 100.0).round() as u32).clamp(1, 1_000_000))
-}
-
-/// Torrent settings → its network part: the settings' `torrent_*` fields.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Net {
-    pub incoming: bool,
-    pub upnp: bool,
-    pub port: u16,
-    pub utp: bool,
-    pub dht: bool,
-    pub lsd: bool,
-    pub blocklist: String,
-    pub stop_idle: bool,
-    /// The public tracker list (#1776): on, and its address (the default list's when none is
-    /// given).
-    pub public_trackers: bool,
-    pub public_list: String,
-    /// User's own trackers (#1959), added to every new public torrent.
-    pub extra_trackers: Vec<String>,
-}
-
-impl Net {
-    pub fn of(s: &crate::settings::Settings) -> Net {
-        Net {
-            incoming: s.torrent_incoming,
-            upnp: s.torrent_upnp,
-            port: s.torrent_port,
-            utp: s.torrent_utp,
-            dht: s.torrent_dht,
-            lsd: s.torrent_lsd,
-            blocklist: s.torrent_blocklist.clone(),
-            stop_idle: s.torrent_stop_idle,
-            public_trackers: s.torrent_public_trackers,
-            public_list: s.public_trackers_list().to_owned(),
-            extra_trackers: s.torrent_extra_trackers.clone(),
-        }
-    }
-
-    pub fn apply(self, s: &mut crate::settings::Settings) {
-        s.torrent_incoming = self.incoming;
-        s.torrent_upnp = self.upnp;
-        s.torrent_port = self.port;
-        s.torrent_utp = self.utp;
-        s.torrent_dht = self.dht;
-        s.torrent_lsd = self.lsd;
-        s.torrent_blocklist = self.blocklist.trim().to_owned();
-        s.torrent_stop_idle = self.stop_idle;
-        s.torrent_public_trackers = self.public_trackers;
-        // The default list is saved as none given: a later release's default then applies.
-        let list = self.public_list.trim();
-        s.torrent_public_trackers_url = if list == mdm_torrent::public_trackers::DEFAULT_LIST {
-            String::new()
-        } else {
-            list.to_owned()
-        };
-        s.torrent_extra_trackers = self.extra_trackers;
-    }
-}
-
-/// What OK gives: keep sharing, associations, the network, the upload limit (on, KBytes/sec).
+/// What OK gives: keep sharing, associations.
 pub struct TorrentChoice {
     pub share: bool,
     pub assoc: bool,
-    pub net: Net,
-    pub upload: (bool, u64),
-    pub seeding: Seeding,
 }
 
 impl TorrentSettings {
     pub fn new(s: &crate::settings::Settings) -> Self {
-        let net = Net::of(s);
         TorrentSettings {
             share: s.torrent_keep_sharing,
             assoc: s.torrent_associations == Some(true),
-            port: if net.port == 0 {
-                String::new()
-            } else {
-                net.port.to_string()
-            },
-            own_trackers: None,
-            net,
-            upload_on: s.torrent_upload_on,
-            upload_kb: s.torrent_upload_kb.max(1).to_string(),
-            stop_ratio_on: s.torrent_stop_ratio_on,
-            stop_ratio: format!("{:.2}", f64::from(s.torrent_stop_ratio.max(1)) / 100.0),
-            stop_min_on: s.torrent_stop_minutes_on,
-            stop_min: s.torrent_stop_minutes.max(1).to_string(),
-        }
-    }
-
-    pub fn open_own_trackers(&mut self) {
-        if self.own_trackers.is_none() {
-            self.own_trackers = Some(TrackerBox::new(self.net.extra_trackers.join("\n")));
-        }
-    }
-
-    /// What OK gives: the settings as the window has them.
-    fn choice(&self) -> TorrentChoice {
-        let mut net = self.net.clone();
-        net.port = self.port.parse().unwrap_or(0);
-        TorrentChoice {
-            share: self.share,
-            assoc: self.assoc,
-            net,
-            upload: (self.upload_on, self.upload_kb.parse().unwrap_or(0).max(1)),
-            seeding: Seeding {
-                ratio_on: self.stop_ratio_on,
-                // Not a number: the default, 2.00.
-                ratio: ratio_hundredths(&self.stop_ratio).unwrap_or(200),
-                minutes_on: self.stop_min_on,
-                minutes: self.stop_min.parse().unwrap_or(0).max(1),
-            },
         }
     }
 
     pub fn show(&mut self, ctx: &egui::Context) -> Outcome<TorrentChoice> {
-        let mut open_own = false;
-        let modal = self.own_trackers.is_some();
-        let out = window(
+        window(
             ctx,
             "torrent-settings",
             "Torrent settings",
@@ -1154,9 +1022,6 @@ impl TorrentSettings {
             ink::bg(),
             |ui, o| {
                 ink::style(ui);
-                if modal {
-                    ui.disable();
-                }
                 let body = Rect::from_min_size(o + vec2(PAD, TOP), vec2(SET_W - 2.0 * PAD, SET_H));
                 ui.scope_builder(egui::UiBuilder::new().max_rect(body), |ui| self.rows(ui));
                 let foot =
@@ -1167,53 +1032,23 @@ impl TorrentSettings {
                     let cancel = ink::button_sized(ui, "Cancel", Look::Plain, 80.0, 28.0).clicked();
                     (ok, cancel)
                 });
-                open_own = ui
-                    .scope_builder(
-                        egui::UiBuilder::new()
-                            .max_rect(foot)
-                            .layout(egui::Layout::left_to_right(egui::Align::Center)),
-                        |ui| ink::button(ui, "Own trackers...", Look::Plain).clicked(),
-                    )
-                    .inner;
-                if modal {
-                    Outcome::Open
-                } else if cancel || winui::escape_pressed(ui) {
+                if cancel || winui::escape_pressed(ui) {
                     Outcome::Closed
                 } else if ok || winui::enter_pressed(ui) {
-                    Outcome::Done(self.choice())
+                    Outcome::Done(TorrentChoice {
+                        share: self.share,
+                        assoc: self.assoc,
+                    })
                 } else {
                     Outcome::Open
                 }
             },
-        );
-        if open_own {
-            self.open_own_trackers();
-        }
-        if let Some(box_) = &mut self.own_trackers {
-            match box_.show(
-                ctx,
-                "own-trackers",
-                "Own trackers",
-                "Your own trackers for new public torrents, one address a line:",
-                "Never added to private torrents. Existing torrents stay as they are.",
-                "torrent-extra-trackers",
-                true,
-            ) {
-                Outcome::Open => {}
-                Outcome::Closed => self.own_trackers = None,
-                Outcome::Done(list) => {
-                    self.net.extra_trackers = list;
-                    self.own_trackers = None;
-                }
-            }
-        }
-        out
+        )
     }
 
-    /// The settings' lines: sharing, then the network, then the trackers.
+    /// The settings' lines.
     fn rows(&mut self, ui: &mut Ui) {
         ui.spacing_mut().item_spacing.y = 2.0;
-        let share = self.share;
         ink::setting(
             ui,
             "Keep sharing torrents after they finish",
@@ -1221,27 +1056,6 @@ impl TorrentSettings {
             |ui| {
                 ink::toggle(ui, &mut self.share, "share");
             },
-        );
-        // Seeding limits (#39): only while sharing is on; off by default.
-        limit_row(
-            ui,
-            "Stop sharing at a share ratio of",
-            "",
-            share,
-            &mut self.stop_ratio_on,
-            &mut self.stop_ratio,
-            |c| c.is_ascii_digit() || c == '.' || c == ',',
-            6,
-        );
-        limit_row(
-            ui,
-            "Stop sharing after sharing for",
-            "minutes",
-            share,
-            &mut self.stop_min_on,
-            &mut self.stop_min,
-            |c| c.is_ascii_digit(),
-            6,
         );
         ink::setting(
             ui,
@@ -1251,132 +1065,7 @@ impl TorrentSettings {
                 ink::toggle(ui, &mut self.assoc, "associations");
             },
         );
-        let n = &mut self.net;
-        let incoming = n.incoming;
-        ink::setting(ui, "Accept incoming connections", None, |ui| {
-            ink::toggle(ui, &mut n.incoming, "incoming");
-            ui.add_enabled_ui(incoming, |ui| {
-                ink::field(ui, &mut self.port, 70.0, true, "port");
-            });
-            self.port.retain(|c| c.is_ascii_digit());
-            self.port.truncate(5);
-            ink::unit(ui, "Port:");
-        });
-        ink::setting(ui, "Map the port on the router (UPnP)", None, |ui| {
-            ui.add_enabled_ui(incoming, |ui| ink::toggle(ui, &mut n.upnp, "upnp"));
-        });
-        // uTP rides on the listening port: librqbit's uTP socket is the listener's, so with
-        // incoming connections off there is none. Greyed, it shows what the engine does then
-        // (off), and the choice is kept for when it can apply again.
-        let mut off = false;
-        ink::setting(ui, "Connect over uTP too (UDP)", None, |ui| {
-            let on = if incoming { &mut n.utp } else { &mut off };
-            let utp = ui
-                .add_enabled_ui(incoming, |ui| ink::toggle(ui, on, "utp"))
-                .inner;
-            if incoming {
-                utp.on_hover_text("Many peers take only uTP. Without it, CDM can't reach them.");
-            } else {
-                utp.on_disabled_hover_text("uTP uses the port for incoming connections: turn on Accept incoming connections");
-            }
-        });
-        ink::setting(ui, "Find peers through the DHT", None, |ui| {
-            ink::toggle(ui, &mut n.dht, "dht");
-        });
-        ink::setting(
-            ui,
-            "Find peers on the local network",
-            Some("It tells the computers on your network which torrents you have."),
-            |ui| {
-                ink::toggle(ui, &mut n.lsd, "lsd");
-            },
-        );
-        ink::setting(
-            ui,
-            "Stop the torrent engine when no torrent is running",
-            None,
-            |ui| {
-                ink::toggle(ui, &mut n.stop_idle, "stop-idle");
-            },
-        );
-        limit_row(
-            ui,
-            "Limit uploading for all torrents to",
-            "KBytes/sec",
-            true,
-            &mut self.upload_on,
-            &mut self.upload_kb,
-            |c| c.is_ascii_digit(),
-            7,
-        );
-        ui.add_space(4.0);
-        let blocklist = "Block the addresses in this list (P2P or eMule format):";
-        ui.label(egui::RichText::new(blocklist).font(ink::sans(13.0)));
-        ink::field(ui, &mut n.blocklist, ui.available_width(), true, blocklist);
-        hint(
-            ui,
-            "Fetched again every 7 days. Changes apply when no torrent is running.",
-        );
-        ui.add_space(2.0);
-        ink::rule(ui);
-        // The public tracker list (#1776): off by default; its address below it.
-        let listed = n.public_trackers;
-        ink::setting(
-            ui,
-            "Add the trackers of this public list to public torrents:",
-            None,
-            |ui| {
-                ink::toggle(ui, &mut n.public_trackers, "public-trackers");
-            },
-        );
-        ui.add_enabled_ui(listed, |ui| {
-            ink::field(
-                ui,
-                &mut n.public_list,
-                ui.available_width(),
-                true,
-                "public list",
-            );
-        });
-        hint(ui, "Fetched once a day. Never added to private torrents.");
-        hint(ui, "Turned off, the trackers already added stay.");
     }
-}
-
-/// A small muted note under a control.
-fn hint(ui: &mut Ui, text: &str) {
-    ui.label(
-        egui::RichText::new(text)
-            .font(ink::sans(11.5))
-            .color(ink::mute()),
-    );
-}
-
-/// A limit's line: its words, then a number box (what `keep` lets through, at most `max` of it)
-/// and the `unit` after it, and its switch; the box is live while `enabled` and the switch is on.
-#[allow(clippy::too_many_arguments)]
-fn limit_row(
-    ui: &mut Ui,
-    label: &str,
-    unit: &str,
-    enabled: bool,
-    on: &mut bool,
-    text: &mut String,
-    keep: fn(char) -> bool,
-    max: usize,
-) {
-    ink::setting(ui, label, None, |ui| {
-        ui.add_enabled_ui(enabled, |ui| ink::toggle(ui, on, label));
-        let live = enabled && *on;
-        if !unit.is_empty() {
-            ink::unit(ui, unit);
-        }
-        ui.add_enabled_ui(live, |ui| {
-            ink::field(ui, text, 70.0, true, label);
-        });
-        text.retain(keep);
-        text.truncate(max);
-    });
 }
 
 /// Tracker addresses typed one a line (`http`, `https` or `udp`), deduplicated, checked with
@@ -1800,18 +1489,6 @@ mod tests {
         assert!(own.addresses(false).is_err());
         own.text = "http://127.0.0.1/announce".into();
         assert!(own.addresses(true).is_err());
-    }
-
-    /// Torrent settings' share ratio box: a comma or a point, kept in hundredths.
-    #[test]
-    fn typed_share_ratios() {
-        assert_eq!(ratio_hundredths("2"), Some(200));
-        assert_eq!(ratio_hundredths("1.5"), Some(150));
-        assert_eq!(ratio_hundredths("0,75"), Some(75));
-        assert_eq!(ratio_hundredths("0.001"), Some(1), "at least 0.01");
-        assert_eq!(ratio_hundredths(""), None);
-        assert_eq!(ratio_hundredths("0"), None);
-        assert_eq!(ratio_hundredths("1.2.3"), None);
     }
 
     fn meta(paths: &[(&str, u64)]) -> Meta {

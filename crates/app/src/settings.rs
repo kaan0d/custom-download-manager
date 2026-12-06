@@ -134,42 +134,12 @@ pub struct Settings {
     /// says nothing (`settle_torrent_handler`).
     #[serde(rename = "torrent_associations", skip_serializing)]
     pub torrent_associations_before: bool,
-    /// Torrent settings → Network (#40, `torrent_config`): accept incoming connections, map
-    /// the port with the router's UPnP, a fixed port (0: any, picked at each start), the DHT,
-    /// finding peers on the local network.
+    /// The torrent engine's network (`torrent_config`): incoming connections, the router's UPnP
+    /// port mapping, the DHT, peers on the local network. All on; no window shows them.
     pub torrent_incoming: bool,
     pub torrent_upnp: bool,
-    pub torrent_port: u16,
-    /// Torrent settings → "Connect over uTP too" (#1384): BitTorrent over UDP beside TCP, on by
-    /// default (a list saved before it has none: on too). It needs the listening port (librqbit's
-    /// uTP socket is the listener's), and a proxy turns it off (SOCKS5 carries TCP only).
-    pub torrent_utp: bool,
     pub torrent_dht: bool,
     pub torrent_lsd: bool,
-    /// A blocklist's address (empty: none), fetched again every `BLOCKLIST_DAYS`.
-    pub torrent_blocklist: String,
-    /// Torrent settings → "Add the trackers of a public list to public torrents" (#1776): off
-    /// by default. Torrents added while it is on get the list's trackers as last fetched (never
-    /// a private one, BEP 27); the list is fetched again once a day (`torrents::PublicTrackers`).
-    pub torrent_public_trackers: bool,
-    /// That list's address (empty: `mdm_torrent::public_trackers::DEFAULT_LIST`).
-    pub torrent_public_trackers_url: String,
-    /// Torrent settings → user's own trackers (#1959): empty by default, added to every new
-    /// public torrent (never to private torrents).
-    pub torrent_extra_trackers: Vec<String>,
-    /// Stop the torrent engine when no torrent runs (it stops listening; new settings apply).
-    pub torrent_stop_idle: bool,
-    /// Torrent settings → "Limit uploading to [n] KBytes/sec" for all torrents together (#39;
-    /// off by default: a torrent's own limit, in its progress window, still applies).
-    pub torrent_upload_on: bool,
-    pub torrent_upload_kb: u64,
-    /// Torrent settings → seeding limits (#39), both off by default (D-018: sharing is the
-    /// user's choice): stop sharing a finished torrent at a share ratio (in hundredths: 200 is
-    /// 2.00), or after so many minutes of sharing.
-    pub torrent_stop_ratio_on: bool,
-    pub torrent_stop_ratio: u32,
-    pub torrent_stop_minutes_on: bool,
-    pub torrent_stop_minutes: u32,
     /// Download video from a page: the subtitles last chosen (#68), offered again for the
     /// next video when it has that language (none at first).
     pub video_subs: mdm_tools::video::Subs,
@@ -255,21 +225,8 @@ impl Default for Settings {
             torrent_associations_before: false,
             torrent_incoming: true,
             torrent_upnp: true,
-            torrent_port: 0,
-            torrent_utp: true,
             torrent_dht: true,
             torrent_lsd: true,
-            torrent_blocklist: String::new(),
-            torrent_public_trackers: false,
-            torrent_public_trackers_url: String::new(),
-            torrent_extra_trackers: Vec::new(),
-            torrent_stop_idle: true,
-            torrent_upload_on: false,
-            torrent_upload_kb: 100,
-            torrent_stop_ratio_on: false,
-            torrent_stop_ratio: 200,
-            torrent_stop_minutes_on: false,
-            torrent_stop_minutes: 1440,
             video_subs: Default::default(),
             video_cookies: String::new(),
         }
@@ -344,26 +301,13 @@ impl Settings {
         true
     }
 
-    /// The public tracker list's address (#1776): the one given, else the default list.
-    pub fn public_trackers_list(&self) -> &str {
-        match self.torrent_public_trackers_url.trim() {
-            "" => mdm_torrent::public_trackers::DEFAULT_LIST,
-            url => url,
-        }
-    }
-
     /// The torrent engine as Torrent settings say (#40), its data in `state_dir`.
     pub fn torrent_config(&self, state_dir: std::path::PathBuf) -> mdm_torrent::Config {
-        let blocklist = (!self.torrent_blocklist.trim().is_empty())
-            .then(|| state_dir.join(crate::torrents::BLOCKLIST_FILE));
         mdm_torrent::Config {
             listen: self.torrent_incoming,
             upnp: self.torrent_upnp,
-            port: (self.torrent_port != 0).then_some(self.torrent_port),
-            utp: self.torrent_utp,
             dht: self.torrent_dht,
             lsd: self.torrent_lsd,
-            blocklist,
             ..mdm_torrent::Config::new(state_dir)
         }
     }
@@ -372,25 +316,6 @@ impl Settings {
     pub fn speed_limit(&self) -> Option<u64> {
         self.speed_limit_on
             .then_some(self.speed_limit_kb.max(1) * 1024)
-    }
-
-    /// Torrent settings' seeding limits: the share ratio and the seconds of sharing at which a
-    /// finished torrent stops being shared (None: that limit is off).
-    pub fn sharing_limits(&self) -> crate::torrents::SharingLimits {
-        crate::torrents::SharingLimits {
-            ratio: self
-                .torrent_stop_ratio_on
-                .then(|| f64::from(self.torrent_stop_ratio.max(1)) / 100.0),
-            secs: self
-                .torrent_stop_minutes_on
-                .then(|| u64::from(self.torrent_stop_minutes.max(1)) * 60),
-        }
-    }
-
-    /// Torrent settings' upload limit for all torrents together, bytes/s (None: off).
-    pub fn torrent_upload_limit(&self) -> Option<u64> {
-        self.torrent_upload_on
-            .then_some(self.torrent_upload_kb.max(1) * 1024)
     }
 }
 
@@ -442,68 +367,6 @@ pub fn own_net() -> mdm_engine::Options {
 #[cfg(test)]
 mod tests {
     use std::path::Path;
-
-    /// #1776: the public tracker list is off by default, its address the default list's; the
-    /// default list is saved as none given, another address as typed (trimmed).
-    #[test]
-    fn the_public_tracker_list_is_off_until_turned_on() {
-        use super::Settings;
-        use crate::torrentdlg::Net;
-        use mdm_torrent::public_trackers::DEFAULT_LIST;
-        let old: Settings = serde_json::from_value(serde_json::json!({})).unwrap();
-        let mut s = Settings::default();
-        for s in [&old, &s] {
-            assert!(!s.torrent_public_trackers);
-            assert_eq!(s.public_trackers_list(), DEFAULT_LIST);
-        }
-        let mut net = Net::of(&s);
-        assert!(!net.public_trackers);
-        assert_eq!(net.public_list, DEFAULT_LIST);
-        net.public_trackers = true;
-        net.apply(&mut s);
-        assert!(s.torrent_public_trackers);
-        assert_eq!(s.torrent_public_trackers_url, "");
-        let mut net = Net::of(&s);
-        net.public_list = " https://lists.example.org/trackers.txt ".into();
-        net.apply(&mut s);
-        assert_eq!(
-            s.public_trackers_list(),
-            "https://lists.example.org/trackers.txt"
-        );
-        let again: Settings = serde_json::from_value(serde_json::to_value(&s).unwrap()).unwrap();
-        assert!(again.torrent_public_trackers);
-        assert_eq!(
-            again.public_trackers_list(),
-            "https://lists.example.org/trackers.txt"
-        );
-        // Emptied: the default list again.
-        let mut net = Net::of(&s);
-        net.public_list = "  ".into();
-        net.apply(&mut s);
-        assert_eq!(s.public_trackers_list(), DEFAULT_LIST);
-    }
-
-    /// #1959: user's own trackers are empty by default and round-trip through Net and JSON.
-    #[test]
-    fn own_trackers_are_empty_by_default_and_round_trip() {
-        use super::Settings;
-        use crate::torrentdlg::Net;
-        let old: Settings = serde_json::from_value(serde_json::json!({})).unwrap();
-        let mut s = Settings::default();
-        assert!(old.torrent_extra_trackers.is_empty());
-        assert!(s.torrent_extra_trackers.is_empty());
-        let mut net = Net::of(&s);
-        assert!(net.extra_trackers.is_empty());
-        let want = vec![
-            "http://t.example/announce".to_owned(),
-            "udp://t.example:1337/announce".to_owned(),
-        ];
-        net.extra_trackers = want.clone();
-        net.apply(&mut s);
-        assert_eq!(s.torrent_extra_trackers, want);
-        let again: Settings = serde_json::from_value(serde_json::to_value(&s).unwrap()).unwrap();
-        assert_eq!(again.torrent_extra_trackers, want);
-    }
 
     /// #475: a folder saved into is the one every download takes next time; the default stays
     /// "the default", following Downloads.

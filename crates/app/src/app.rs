@@ -998,10 +998,6 @@ pub struct App {
     /// File downloads' smoothed speed, when measured, and the global limiter's byte count
     /// then (`file_speed`).
     file_speed: (f64, Instant, u64),
-    /// A blocklist is being fetched (torrents::refresh_blocklist).
-    blocklist_busy: std::sync::Arc<std::sync::atomic::AtomicBool>,
-    /// The public tracker list, as last fetched (#1776, torrents::PublicTrackers).
-    public_trackers: crate::torrents::PublicTrackers,
     /// Startup work for torrents done (associations refreshed, sharing resumed).
     torrents_started: bool,
     /// The torrent session, started on first use (D-014).
@@ -1138,40 +1134,6 @@ fn url_login(url: &url::Url) -> Option<(String, String)> {
 pub struct RequestParts {
     pub headers: HeaderMap,
     pub opts: Options,
-}
-
-/// A torrent's event log line once the public tracker list (#1776) was added to it: how many of
-/// its trackers were new (none: no line); None, a private torrent, which never gets them. The
-/// same for a torrent being added and one already in the list.
-fn public_list_note(added: Option<usize>) -> Option<String> {
-    match added {
-        Some(0) => None,
-        Some(n) => Some({
-            let n = n as u64;
-            if n == 1 {
-                format!("{n} tracker added from the public list")
-            } else {
-                format!("{n} trackers added from the public list")
-            }
-        }),
-        None => Some("A private torrent: the public tracker list isn't added".to_owned()),
-    }
-}
-
-/// Event log line for user's own trackers from Torrent settings (#1959) on a new torrent.
-fn extra_trackers_note(added: Option<usize>) -> Option<String> {
-    match added {
-        Some(0) => None,
-        Some(n) => Some({
-            let n = n as u64;
-            if n == 1 {
-                format!("{n} tracker added from Torrent settings")
-            } else {
-                format!("{n} trackers added from Torrent settings")
-            }
-        }),
-        None => Some("A private torrent: your own trackers aren't added".to_owned()),
-    }
 }
 
 /// The Referer a browser would send for `url` from page `referrer` (its default policy,
@@ -1571,8 +1533,6 @@ impl App {
             torrent_cap: (None, Instant::now()),
             global_cap: None,
             file_speed: (0.0, Instant::now(), 0),
-            blocklist_busy: Default::default(),
-            public_trackers: Default::default(),
             torrents_started: false,
             torrent_host,
             free_space: Default::default(),
@@ -1865,7 +1825,7 @@ impl App {
             crate::torrents::clear_live(self.items.iter_mut().filter_map(|i| i.torrent.as_mut()));
             return;
         };
-        let limits = self.settings.sharing_limits();
+        let limits = crate::torrents::SharingLimits::default();
         let mut changed = false;
         let mut hashes = std::collections::HashSet::new();
         for i in self.items.iter_mut() {
@@ -1968,22 +1928,8 @@ impl App {
     fn torrent_tick(&mut self) {
         let cfg = crate::torrents::state_dir().map(|d| self.settings.torrent_config(d));
         self.torrent_host.set_config(cfg);
-        self.torrent_host
-            .set_upload(self.settings.torrent_upload_limit());
         self.torrent_outcomes();
         self.torrent_accounts();
-        if !self.settings.torrent_blocklist.trim().is_empty() {
-            crate::torrents::refresh_blocklist(
-                &self.rt,
-                &self.settings.torrent_blocklist,
-                &self.blocklist_busy,
-            );
-        }
-        if self.settings.torrent_public_trackers {
-            self.public_trackers
-                .refresh(&self.rt, self.settings.public_trackers_list());
-            self.public_list_to_torrents();
-        }
         let sharing = self.settings.torrent_keep_sharing
             && self
                 .items
@@ -2012,8 +1958,7 @@ impl App {
         }
         let since = *self.torrent_idle_since.get_or_insert_with(Instant::now);
         if since.elapsed() >= Duration::from_secs(60) {
-            self.torrent_host
-                .stop_if_idle(&self.rt, true, self.settings.torrent_stop_idle);
+            self.torrent_host.stop_if_idle(&self.rt, true, true);
         }
     }
 
@@ -2101,11 +2046,6 @@ impl App {
             "torrent-settings" => {
                 // A phone: the page Settings → Torrents' row opens, at once.
                 self.run(Cmd::TorrentSettings, None, ctx);
-                if tab == "trackers"
-                    && let Some(t) = &mut self.torrent_settings
-                {
-                    t.open_own_trackers();
-                }
             }
             // The first download's: Add trackers (a torrent), its right-click menu.
             "add-trackers" if first.is_some() => self.run(Cmd::TorrentAddTrackers, first, ctx),
@@ -3717,43 +3657,10 @@ impl App {
         }
     }
 
-    /// Torrent settings' choice taken: the network for the next session, the upload limit and
-    /// the seeding limits at once, sharing, and (`assoc_too`: the desktop's window) the
+    /// Torrent settings' choice taken: sharing, and (`assoc_too`: the desktop's window) the
     /// file associations.
     fn apply_torrent_choice(&mut self, choice: crate::torrentdlg::TorrentChoice, assoc_too: bool) {
-        let crate::torrentdlg::TorrentChoice {
-            share,
-            assoc,
-            net,
-            upload,
-            seeding,
-        } = choice;
-        // The network: the next torrent session takes it (torrent_tick).
-        net.apply(&mut self.settings);
-        // The upload limit: at once (torrent_tick sets it on the session).
-        (
-            self.settings.torrent_upload_on,
-            self.settings.torrent_upload_kb,
-        ) = upload;
-        // Seeding limits: the tick stops those over them; raised, the finished
-        // torrents now under them are shared again (when sharing stays on).
-        let s = &mut self.settings;
-        let before = s.sharing_limits();
-        s.torrent_stop_ratio_on = seeding.ratio_on;
-        s.torrent_stop_ratio = seeding.ratio;
-        s.torrent_stop_minutes_on = seeding.minutes_on;
-        s.torrent_stop_minutes = seeding.minutes;
-        if share
-            && share == self.settings.torrent_keep_sharing
-            && before != self.settings.sharing_limits()
-        {
-            self.torrent_host.set_sharing(
-                &self.rt,
-                self.session_hashes(),
-                self.complete_torrents(),
-                true,
-            );
-        }
+        let crate::torrentdlg::TorrentChoice { share, assoc } = choice;
         if share != self.settings.torrent_keep_sharing {
             self.settings.torrent_keep_sharing = share;
             self.torrent_host.set_sharing(
@@ -4398,7 +4305,7 @@ impl App {
 
     /// The hashes librqbit should keep or restore in its session.
     fn session_hashes(&self) -> std::collections::HashSet<String> {
-        let limits = self.settings.sharing_limits();
+        let limits = crate::torrents::SharingLimits::default();
         self.items
             .iter()
             .filter(|i| {
@@ -4417,7 +4324,7 @@ impl App {
     /// The finished torrents to share (Torrent settings' "Keep sharing"): those that haven't
     /// reached a seeding limit.
     fn complete_torrents(&self) -> Vec<crate::torrents::ShareJob> {
-        let limits = self.settings.sharing_limits();
+        let limits = crate::torrents::SharingLimits::default();
         let claims = std::sync::Arc::new(
             self.items
                 .iter()
@@ -4527,35 +4434,7 @@ impl App {
         } else {
             crate::torrent_rename::on_add_torrent(meta);
         }
-        // User's own trackers from Torrent settings (#1959), then the public tracker list (#1776),
-        // both only for public torrents (never private, BEP 27): tracker order is torrent's own ->
-        // user's own -> public list, with duplicates skipped.
-        let (after_extra, extra_added) = if self.settings.torrent_extra_trackers.is_empty() {
-            (meta.torrent.clone(), Some(0))
-        } else {
-            match crate::torrents::with_extra_trackers(
-                &meta.torrent,
-                &self.settings.torrent_extra_trackers,
-            ) {
-                Some((with, added)) => (with, Some(added)),
-                None => (meta.torrent.clone(), None),
-            }
-        };
-        let (kept, public, public_list) = match self
-            .settings
-            .torrent_public_trackers
-            .then(|| {
-                self.public_trackers
-                    .current(self.settings.public_trackers_list())
-            })
-            .flatten()
-        {
-            Some((stamp, list)) => match crate::torrents::with_public_list(&after_extra, &list) {
-                Some((with, added)) => (with, Some(added), stamp),
-                None => (after_extra, None, stamp),
-            },
-            None => (after_extra, Some(0), 0),
-        };
+        let (kept, public_list) = (meta.torrent.clone(), 0);
         if after {
             let (hash, bytes, wake) = (meta.info_hash.clone(), kept, self.ui_ctx.clone());
             crate::torrents::kept_files().change(&meta.info_hash, move || {
@@ -4622,12 +4501,6 @@ impl App {
         );
         if let Some(item) = self.item(id) {
             item.preexisting_folder = preexisting;
-            if let Some(note) = extra_trackers_note(extra_added) {
-                item.note(note);
-            }
-            if let Some(note) = public_list_note(public) {
-                item.note(note);
-            }
             // The shared folder is where files go, not the torrent's display name.
             if !add.create_subfolder && meta.files.iter().filter(|f| !f.padding).count() > 1 {
                 item.file_name = meta.name.clone();
@@ -4719,39 +4592,6 @@ impl App {
         self.dirty = true;
         if show {
             self.progress_window(id);
-        }
-    }
-
-    /// The public tracker list (#1776) added to every torrent in the list that hasn't got this
-    /// list yet (`TorrentSpec::public_list`), while Torrent settings' switch is on: once it is
-    /// turned on, at start, and when a fetch brings a list that changed (only its new trackers
-    /// are new then). Through the same code as a torrent being added
-    /// (`torrents::with_public_list`), one action per torrent; a private one is only recorded,
-    /// and one busy with another action waits for the next tick. Turning the switch off takes
-    /// nothing away.
-    fn public_list_to_torrents(&mut self) {
-        let Some((stamp, list)) = self
-            .public_trackers
-            .current(self.settings.public_trackers_list())
-        else {
-            return;
-        };
-        let due: Vec<u64> = self
-            .items
-            .iter()
-            .filter(|i| {
-                i.torrent
-                    .as_ref()
-                    .is_some_and(|t| t.public_list != stamp && !self.torrent_host.busy(&t.hash))
-            })
-            .map(|i| i.id)
-            .collect();
-        for id in due {
-            if let Some(spec) = self.item(id).and_then(|i| i.torrent.as_mut()) {
-                spec.public_list = stamp;
-            }
-            self.torrent_act(id, crate::torrents::Act::AddPublicList(list.clone()));
-            self.dirty = true;
         }
     }
 
@@ -4848,10 +4688,6 @@ impl App {
                         format!("{n} trackers added")
                     }
                 }
-                (_, Ok(Done::PublicListAdded(added))) => match public_list_note(added) {
-                    Some(note) => note,
-                    None => continue,
-                },
                 (_, Ok(Done::Chosen)) => {
                     self.torrent_resync.insert(o.hash.clone(), false);
                     continue;
@@ -4859,7 +4695,7 @@ impl App {
                 (act, Err(e)) => match act {
                     Act::Recheck => format!("Recheck failed: {e}"),
                     Act::Reannounce => format!("Reannounce failed: {e}"),
-                    Act::AddTrackers(_) | Act::AddPublicList(_) => {
+                    Act::AddTrackers(_) => {
                         format!("The trackers could not be added: {e}")
                     }
                     Act::Choose { .. } => format!("The files could not be chosen: {e}"),

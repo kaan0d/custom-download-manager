@@ -24,9 +24,7 @@ use librqbit::{
 };
 
 pub mod authorized_storage;
-pub mod blocklist;
 mod names;
-pub mod public_trackers;
 pub mod rename_plugin;
 mod tracker_http;
 pub mod trackers;

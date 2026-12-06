@@ -413,211 +413,6 @@ pub async fn fetch_small(remote: Remote, max: u64) -> Result<Option<Vec<u8>>, St
     bytes
 }
 
-/// The blocklist as MDM converted it (mdm_torrent::blocklist), in the torrent data folder.
-pub const BLOCKLIST_FILE: &str = "blocklist.p2p";
-/// The address it was fetched from (another address: fetched again).
-const BLOCKLIST_SOURCE: &str = "blocklist.source";
-/// How often a blocklist is fetched again.
-pub const BLOCKLIST_DAYS: u64 = 7;
-
-/// When the blocklist at `url` was last converted (None: never, or from another address).
-pub fn blocklist_updated(url: &str) -> Option<std::time::SystemTime> {
-    let dir = state_dir()?;
-    let source = std::fs::read_to_string(dir.join(BLOCKLIST_SOURCE)).ok()?;
-    (source.trim() == url.trim())
-        .then(|| {
-            std::fs::metadata(dir.join(BLOCKLIST_FILE))
-                .ok()?
-                .modified()
-                .ok()
-        })
-        .flatten()
-}
-
-/// Fetch and convert the blocklist at `url` (#40) when it was never converted, comes from
-/// another address now, or is older than `BLOCKLIST_DAYS`; in the background, one at a time
-/// (`busy`), with MDM's own downloader (Proxy / Socks applies). A list that isn't one keeps the
-/// last good one. The torrent session reads it when it starts.
-pub fn refresh_blocklist(
-    rt: &tokio::runtime::Handle,
-    url: &str,
-    busy: &Arc<std::sync::atomic::AtomicBool>,
-) {
-    use std::sync::atomic::Ordering;
-    let url = url.trim().to_owned();
-    let Some(dir) = state_dir() else { return };
-    let Ok(parsed) = url::Url::parse(&url) else {
-        return;
-    };
-    let fresh = blocklist_updated(&url)
-        .and_then(|t| t.elapsed().ok())
-        .is_some_and(|age| age < std::time::Duration::from_secs(BLOCKLIST_DAYS * 86_400));
-    if url.is_empty() || fresh || busy.swap(true, Ordering::SeqCst) {
-        return;
-    }
-    let busy = busy.clone();
-    rt.spawn(async move {
-        let _ = std::fs::create_dir_all(&dir);
-        let download = dir.join("blocklist.download");
-        let fetched =
-            mdm_engine::fetch(parsed, &download, crate::settings::own_net(), |_, _| {}).await;
-        match fetched {
-            Ok(_) => match std::fs::read(&download)
-                .ok()
-                .as_deref()
-                .and_then(mdm_torrent::blocklist::convert)
-            {
-                Some(list) => {
-                    let tmp = dir.join(format!("{BLOCKLIST_FILE}.tmp"));
-                    if std::fs::write(&tmp, &list.text).is_ok()
-                        && std::fs::rename(&tmp, dir.join(BLOCKLIST_FILE)).is_ok()
-                    {
-                        let _ = std::fs::write(dir.join(BLOCKLIST_SOURCE), &url);
-                        tracing::info!(
-                            "blocklist: {} ranges ({} lines skipped)",
-                            list.ranges,
-                            list.skipped
-                        );
-                    }
-                }
-                None => tracing::warn!("blocklist: {url} is not a list MDM can read"),
-            },
-            Err(e) => tracing::warn!("blocklist: {e}"),
-        }
-        let _ = std::fs::remove_file(&download);
-        let _ = std::fs::remove_file(mdm_engine::state::state_path(&download));
-        busy.store(false, Ordering::SeqCst);
-    });
-}
-
-/// The public tracker list (#1776): its last good copy, read from the torrent data folder on
-/// first use (`mdm_torrent::public_trackers::Cache`, the file the command line reads too), and
-/// fetched again with MDM's own downloader in the background: once a day, an hour after a fetch
-/// that failed. A torrent added meanwhile never waits for it: it takes the list as last fetched,
-/// or none yet, and gets the list once it comes (`App::public_list_to_torrents`).
-#[derive(Clone, Default)]
-pub struct PublicTrackers {
-    cache: Arc<Mutex<Option<mdm_torrent::public_trackers::Cache>>>,
-    busy: Arc<std::sync::atomic::AtomicBool>,
-}
-
-fn unix_now() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs())
-}
-
-fn with_added(
-    torrent: &[u8],
-    add: impl FnOnce(&[u8]) -> Option<Vec<u8>>,
-) -> Option<(Vec<u8>, usize)> {
-    if mdm_torrent::trackers::private(torrent) {
-        return None;
-    }
-    Some(match add(torrent) {
-        Some(with) => {
-            let added = mdm_torrent::trackers::listed(&with)
-                .len()
-                .saturating_sub(mdm_torrent::trackers::listed(torrent).len());
-            (with, added)
-        }
-        None => (torrent.to_vec(), 0),
-    })
-}
-
-/// A torrent's kept bytes with the public list added (#1776): the one code for a torrent being
-/// added and one already in the list. None when it is private (BEP 27): it never gets them.
-/// Otherwise the bytes (as they were when the list adds nothing) and how many trackers were new.
-/// Each tracker goes through `trackers::allowed` and is added by `trackers::add`
-/// (`mdm_torrent::public_trackers::add_to`): the info dictionary stays byte for byte.
-pub fn with_public_list(torrent: &[u8], list: &[String]) -> Option<(Vec<u8>, usize)> {
-    with_added(torrent, |t| mdm_torrent::public_trackers::add_to(t, list))
-}
-
-/// A torrent's kept bytes with the user's own trackers added (#1959): new public torrents only.
-/// None when it is private (BEP 27): it never gets them. Otherwise the bytes (as they were when
-/// nothing was new) and how many trackers were added.
-pub fn with_extra_trackers(torrent: &[u8], list: &[String]) -> Option<(Vec<u8>, usize)> {
-    with_added(torrent, |t| mdm_torrent::trackers::add_if_public(t, list))
-}
-
-impl PublicTrackers {
-    /// `f` on the cache (read from the data folder the first time) and that folder. None
-    /// without a data folder.
-    fn with<R>(
-        &self,
-        f: impl FnOnce(&mut mdm_torrent::public_trackers::Cache, &Path) -> R,
-    ) -> Option<R> {
-        let dir = state_dir()?;
-        let mut cache = self.cache.lock().unwrap();
-        let cache = cache.get_or_insert_with(|| mdm_torrent::public_trackers::Cache::load(&dir));
-        Some(f(cache, &dir))
-    }
-
-    /// The list last fetched from `url` and its stamp (`Cache::stamp`, what a torrent records
-    /// once it got it); None while there is none. Never waits for a fetch.
-    pub fn current(&self, url: &str) -> Option<(u64, Vec<String>)> {
-        self.with(|c, _| Some((c.stamp(url)?, c.trackers(url).to_vec())))
-            .flatten()
-    }
-
-    /// Fetch the list at `url` when it is due (`Cache::due`: a day after a good fetch, an hour
-    /// after one that failed; another address at once), one fetch at a time, through Options →
-    /// Proxy / Socks, Connection → DNS and the chosen network adapter (`settings::own_net`). The
-    /// try is recorded before it starts, so MDM closed or crashing during it still waits the
-    /// hour, and the last good list stays. While the chosen adapter is disconnected (its kill
-    /// switch), nothing is tried.
-    pub fn refresh(&self, rt: &tokio::runtime::Handle, url: &str) {
-        use std::sync::atomic::Ordering;
-        let url = url.trim().to_owned();
-        let Ok(parsed) = url::Url::parse(&url) else {
-            return;
-        };
-        if !matches!(parsed.scheme(), "http" | "https") || self.busy.swap(true, Ordering::SeqCst) {
-            return;
-        }
-        let now = unix_now();
-        let due = self.with(|c, dir| {
-            if !c.due(&url, now) {
-                return None;
-            }
-            c.tried(&url, now);
-            if let Err(e) = c.save(dir) {
-                tracing::warn!("public trackers: the list's cache wasn't saved: {e}");
-            }
-            Some(dir.to_owned())
-        });
-        let Some(Some(dir)) = due else {
-            self.busy.store(false, Ordering::SeqCst);
-            return;
-        };
-        let this = self.clone();
-        rt.spawn(async move {
-            let fetched =
-                mdm_torrent::public_trackers::download(&url, &dir, crate::settings::own_net())
-                    .await;
-            match fetched {
-                Ok(body) => {
-                    this.with(|c, dir| match c.fetched(&url, &body, unix_now()) {
-                        Some(n) => {
-                            if let Err(e) = c.save(dir) {
-                                tracing::warn!("public trackers: the list wasn't saved: {e}");
-                            }
-                            tracing::info!("public trackers: {n} from {url}");
-                        }
-                        None => tracing::warn!(
-                            "public trackers: {url} sent no tracker CDM may contact; the last \
-                             list stays"
-                        ),
-                    });
-                }
-                Err(e) => tracing::warn!("public trackers: {url}: {e}; the last list stays"),
-            }
-            this.busy.store(false, Ordering::SeqCst);
-        });
-    }
-}
-
 /// The app's one session, started on first use, as Torrent settings say (`set_config`); it
 /// stops when no torrent needs it (`stop_if_idle`), and a new one takes the settings of then.
 #[derive(Clone)]
@@ -629,8 +424,6 @@ pub struct Host {
     running: Arc<Mutex<Option<Config>>>,
     /// The global cap (D-012), bytes/s: every torrent together stays under it (`set_cap`).
     cap: Arc<Mutex<Option<u64>>>,
-    /// Torrent settings' upload limit for all torrents together, bytes/s (`set_upload`).
-    upload: Arc<Mutex<Option<u64>>>,
     /// The torrents an action is busy with (`act`): taken out of the session and added again,
     /// or paused a moment. Their `Run` shows them checking meanwhile.
     busy: Arc<Mutex<HashSet<String>>>,
@@ -662,7 +455,6 @@ pub enum Act {
     /// Trackers to add, by address (kept in its .torrent, `torrent_file`).
     AddTrackers(Vec<String>),
     /// The public tracker list to add (#1776), unless it is private (`with_public_list`).
-    AddPublicList(Vec<String>),
     /// The files to download from now on (indexes into the torrent's list); `pause`: it isn't
     /// running in the list (stopped, or finished and shared), so it is held paused, not left to
     /// fetch the files out of sight.
@@ -686,7 +478,6 @@ pub enum Done {
     TrackersAdded(usize),
     /// The public list: how many of its trackers were new; None: a private torrent, left as it
     /// is.
-    PublicListAdded(Option<usize>),
     Chosen,
 }
 
@@ -702,7 +493,6 @@ impl Host {
             wanted: Arc::new(Mutex::new(None)),
             running: Arc::new(Mutex::new(None)),
             cap: Arc::new(Mutex::new(None)),
-            upload: Arc::new(Mutex::new(None)),
             busy: Arc::new(Mutex::new(HashSet::new())),
             outcomes: Arc::new(Mutex::new(Vec::new())),
             deleting: Arc::new(Mutex::new(HashMap::new())),
@@ -764,20 +554,6 @@ impl Host {
                     }
                 }
                 Ok(Done::TrackersAdded(added))
-            }
-            Act::AddPublicList(list) => {
-                let bytes = read_kept(hash).await?;
-                let Some((with, added)) = with_public_list(&bytes, &list) else {
-                    return Ok(Done::PublicListAdded(None));
-                };
-                if with != bytes {
-                    save_torrent(hash, &with).map_err(|e| e.to_string())?;
-                    // The running session's copy too, as Add trackers does.
-                    if let Some(t) = self.get().filter(|t| t.has(hash)) {
-                        t.readd(hash, &with, false).await.map_err(err)?;
-                    }
-                }
-                Ok(Done::PublicListAdded(Some(added)))
             }
             Act::Recheck => {
                 let t = self.session(known).await?;
@@ -933,15 +709,6 @@ impl Host {
         std::mem::take(&mut *self.outcomes.lock().unwrap())
     }
 
-    /// Torrent settings' upload limit for all torrents (None: unlimited), for the session.
-    /// Cheap: called each frame, as `set_cap`; a session that starts takes it at once.
-    pub fn set_upload(&self, rate: Option<u64>) {
-        *self.upload.lock().unwrap() = rate;
-        if let Some(t) = self.get() {
-            t.set_upload_limit(rate);
-        }
-    }
-
     /// The torrents' share of the global cap now (None: off), for the session's download limit:
     /// torrents together stay under it (`App::apply_global_limit` splits the cap with file
     /// downloads). Cheap: called each frame; the session's limit changes only when it
@@ -996,7 +763,6 @@ impl Host {
             }
         }
         t.set_download_limit(*self.cap.lock().unwrap());
-        t.set_upload_limit(*self.upload.lock().unwrap());
         let t = Arc::new(t);
         *cell = Some(t.clone());
         *self.running.lock().unwrap() = Some(cfg);
@@ -1964,86 +1730,6 @@ mod tests {
             (false, false, false, false)
         );
         assert!(wanted.require_authorization, "as set_config gives it");
-    }
-
-    /// #1776: the public list on a torrent's kept bytes, for one being added and one already in
-    /// the list alike: after its own trackers, the info hash the same, refused trackers left out;
-    /// a private one never; a torrent that has them all, as it was. A spec saved before it reads
-    /// as having no list yet.
-    #[test]
-    fn the_public_list_goes_to_public_torrents_only() {
-        let info = |private: bool| {
-            format!(
-                "d6:lengthi5e4:name1:a12:piece lengthi16384e6:pieces20:aaaaaaaaaaaaaaaaaaaa{}e",
-                if private { "7:privatei1e" } else { "" }
-            )
-        };
-        let torrent = |private: bool| {
-            let own = "http://own.example/announce";
-            format!("d8:announce{}:{own}4:info{}e", own.len(), info(private)).into_bytes()
-        };
-        let list: Vec<String> = [
-            "udp://tracker.opentrackr.org:1337/announce",
-            "https://tracker.example.org/announce",
-            "http://192.168.1.1/announce",
-        ]
-        .map(String::from)
-        .to_vec();
-        let hash = |t: &[u8]| {
-            mdm_torrent::librqbit::torrent_from_bytes(t)
-                .unwrap()
-                .info_hash
-        };
-        let public = torrent(false);
-        let (with, added) = with_public_list(&public, &list).unwrap();
-        assert_eq!(added, 2);
-        assert_eq!(
-            mdm_torrent::trackers::listed(&with),
-            [
-                "http://own.example/announce",
-                "udp://tracker.opentrackr.org:1337/announce",
-                "https://tracker.example.org/announce"
-            ]
-        );
-        assert_eq!(hash(&with), hash(&public));
-        // Again (at the next start, or the same list fetched again): nothing new.
-        assert_eq!(with_public_list(&with, &list), Some((with.clone(), 0)));
-        // A newer list: only its new tracker.
-        let mut newer = list.clone();
-        newer.push("udp://tracker.new.example.org:6969/announce".into());
-        let (again, added) = with_public_list(&with, &newer).unwrap();
-        assert_eq!(added, 1);
-        assert_eq!(hash(&again), hash(&public));
-        // Private: never.
-        assert_eq!(with_public_list(&torrent(true), &list), None);
-        assert_eq!(with_public_list(b"not a torrent", &list), None);
-        // User's own trackers (#1959): public only, ordered own -> extra -> public, deduped.
-        let extra = [
-            "https://own-extra.example/announce".to_owned(),
-            "https://tracker.example.org/announce".to_owned(),
-            "http://127.0.0.1:6969/announce".to_owned(),
-        ];
-        let (with_own, n_own) = with_extra_trackers(&public, &extra).unwrap();
-        assert_eq!(n_own, 2);
-        let (with_both, n_pub) = with_public_list(&with_own, &list).unwrap();
-        assert_eq!(n_pub, 1);
-        assert_eq!(
-            mdm_torrent::trackers::listed(&with_both),
-            [
-                "http://own.example/announce",
-                "https://own-extra.example/announce",
-                "https://tracker.example.org/announce",
-                "udp://tracker.opentrackr.org:1337/announce",
-            ]
-        );
-        assert_eq!(hash(&with_both), hash(&public));
-        assert_eq!(with_extra_trackers(&torrent(true), &extra), None);
-        assert_eq!(with_extra_trackers(b"not a torrent", &extra), None);
-        // A spec saved before #1776 has no list yet.
-        let mut saved = serde_json::to_value(a_spec()).unwrap();
-        saved.as_object_mut().unwrap().remove("public_list");
-        let read: TorrentSpec = serde_json::from_value(saved).unwrap();
-        assert_eq!(read.public_list, 0);
     }
 
     fn a_spec() -> TorrentSpec {
