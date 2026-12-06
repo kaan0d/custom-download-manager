@@ -6,7 +6,7 @@ smaller, friendlier app that keeps the original engine's download speed and reli
 
 ## Status
 
-Archived, read-only; no further development. The work reached this state:
+Active development continues. Where the fork stands:
 
 - **Engine untouched:** segments, resume, limits and FTP are the upstream code.
 - **One design:** every window uses the compact "ink" style (dark and light), with the new
