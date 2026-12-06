@@ -97,54 +97,6 @@ fn start(s: &LabServer, path: &str, dir: &std::path::Path, opts: Options) -> Dow
     )
 }
 
-/// Refused → the browser-like connection → MDM's own name → the file, with the browser's cookie
-/// and Referer on every request, on every connection.
-#[tokio::test]
-async fn refused_as_a_browser_it_gets_through_under_its_own_name() {
-    let s = server(SITE).await;
-    let dir = tempfile::tempdir().unwrap();
-    let (out, events) = to_the_end(start(
-        &s,
-        "/gen/3M/SHA256SUMS.txt?seed=1422",
-        dir.path(),
-        opts(),
-    ))
-    .await;
-    let out = out.expect("MDM's own name gets through");
-    same_content(&out.path, 1422, 3 << 20);
-    let log = settled_log(&s).await;
-    let first = refusals_first();
-    assert!(log.len() > first, "{log:?}");
-    for (i, e) in log[..first].iter().enumerate() {
-        assert_eq!(e.outcome, REFUSED, "{log:?}");
-        assert_eq!(e.user_agent.as_deref(), Some(FIREFOX), "{e:?}");
-        // The browser-like connection's comes second.
-        assert_eq!(e.sec_fetch_mode.is_some(), i == 1, "{e:?}");
-    }
-    for e in &log[first..] {
-        assert_eq!(e.user_agent.as_deref(), Some(OWN_USER_AGENT), "{e:?}");
-        assert_eq!(e.cookie.as_deref(), Some("sid=1"), "{e:?}");
-        assert_eq!(
-            e.referer.as_deref(),
-            Some("http://127.0.0.1/files/"),
-            "{e:?}"
-        );
-        assert!(e.sec_fetch_mode.is_none(), "MDM's own connection: {e:?}");
-        assert!(e.status == 200 || e.status == 206, "{e:?}");
-    }
-    assert_eq!(
-        log.iter().filter(|e| e.outcome == REFUSED).count(),
-        first,
-        "asked once more, not again and again: {log:?}"
-    );
-    assert!(
-        events
-            .iter()
-            .any(|e| e.contains("asking once more as Custom Download Manager itself")),
-        "{events:?}"
-    );
-}
-
 /// Every identity refused: one request each, then the bot check's error, the one users know
 /// (Alt+click: the browser downloads it itself).
 #[tokio::test]

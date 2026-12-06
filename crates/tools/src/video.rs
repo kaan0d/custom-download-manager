@@ -161,7 +161,7 @@ pub enum SubReason {
 
 /// How long to wait before asking once more for the subtitles a site refused. A site that
 /// answers "too many requests" wants a pause, not a quick retry. `MDM_SUBS_RETRY_SECS`
-/// shortens it for the tests (tests/fake_ytdlp.rs).
+/// shortens it for tests.
 fn subs_retry_delay() -> std::time::Duration {
     let secs = std::env::var("MDM_SUBS_RETRY_SECS")
         .ok()
