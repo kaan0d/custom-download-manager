@@ -75,7 +75,7 @@ RULES = [
     Rule("crates/nmhost/**", why="the native host"),
     Rule("docs/automation-api.schema.json", crates=("cdm-ipc",), why="cdm-ipc's tests read the schema"),
     # cdm-tools' tests read the FFmpeg build list.
-    Rule("tools/release/ffmpeg-builds.txt", crates=("cdm-tools",), why="include_str! in ffmpeg.rs and mesa.rs"),
+    Rule("tools/release/ffmpeg-builds.txt", crates=("cdm-tools",), why="include_str! in ffmpeg.rs"),
     # Installers: their scripts name the files the updater looks for (cdm-tools' update.rs
     # reads them).
     Rule("tools/installer/build.ps1", crates=("cdm-tools",), why="include_str! in update.rs"),

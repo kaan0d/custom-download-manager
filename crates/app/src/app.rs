@@ -443,8 +443,6 @@ enum Cmd {
     /// Right-click → Add to queue → queue index; Delete from queue.
     AddToQueue(usize),
     RemoveFromQueue,
-    /// View → Draw with → Download Mesa's software renderer (Windows, #476): its offer.
-    SoftwareRenderer,
     Open,
     OpenWith,
     OpenFolder,
@@ -913,11 +911,6 @@ pub struct App {
     /// The browser extension's offer (extension.rs), and whether this run has weighed it.
     extension: Option<crate::extension::Extension>,
     extension_weighed: bool,
-    /// Mesa's software renderer's offer (softgl.rs, #476: Windows, where WARP draws), the list
-    /// read for the start's offer, and whether this run has weighed it.
-    soft_gl: Option<crate::softgl::Offer>,
-    soft_gl_lookup: Option<crate::softgl::Lookup>,
-    soft_gl_weighed: bool,
     /// Options was asked for from outside (the extension's Button settings..., `/show`): it comes
     /// to the front once shown, or it would open behind the browser (#77).
     raise_options: bool,
@@ -1481,9 +1474,6 @@ impl App {
             shown_existing: None,
             extension: None,
             extension_weighed: false,
-            soft_gl: None,
-            soft_gl_lookup: None,
-            soft_gl_weighed: false,
             raise_options: false,
             started: Instant::now(),
             once_certs: Default::default(),
@@ -1975,8 +1965,6 @@ impl App {
                     self.stop_by_hand(id);
                 }
             }
-            // Mesa's software renderer's window (#476), as View → Draw with opens it.
-            "software-renderer" => self.run(Cmd::SoftwareRenderer, None, ctx),
             // The main window into the tray, as closing it does (tests and #72's measurements).
             "tray" => self.hide_to_tray(ctx),
             // Off-screen test copies: the tray icon's downloads panel (#1365's shots and checks),
@@ -5273,12 +5261,6 @@ impl App {
                 }
                 self.dirty = true;
             }
-            #[cfg(gpu)]
-            Cmd::SoftwareRenderer => {
-                if self.soft_gl.is_none() {
-                    self.soft_gl = Some(crate::softgl::Offer::looking(&self.rt, ctx));
-                }
-            }
             Cmd::Open => {
                 if let Some(id) = target {
                     self.open_item(id);
@@ -6581,39 +6563,6 @@ impl App {
         self.dirty = true;
     }
 
-    /// Mesa's software renderer (#476, softgl.rs): offered once, at a start drawn with Windows'
-    /// WARP for want of a graphics card's driver, once CDM's signed list said its size (read in
-    /// the background, only while the automatic update check is on); and its window, from View
-    /// → Draw with too. After the first start's questions, and never on a server.
-    fn software_renderer_offer(&mut self, ctx: &egui::Context) {
-        if !self.soft_gl_weighed && self.setup.is_none() && self.settings.helpers_asked {
-            self.soft_gl_weighed = true;
-            if crate::softgl::worth_offering(&self.settings) {
-                self.soft_gl_lookup = Some(crate::softgl::look_up(&self.rt, ctx));
-            }
-        }
-        let looked = self
-            .soft_gl_lookup
-            .as_ref()
-            .and_then(|s| s.lock().ok().and_then(|mut s| s.take()));
-        if let Some(got) = looked {
-            self.soft_gl_lookup = None;
-            // None for this computer, or the list couldn't be read: no offer at this start.
-            if let Ok(offered) = got
-                && self.soft_gl.is_none()
-            {
-                self.soft_gl = Some(crate::softgl::Offer::offered(&self.rt, offered));
-                self.settings.software_renderer_asked = true;
-                self.dirty = true;
-            }
-        }
-        if let Some(d) = &mut self.soft_gl
-            && !matches!(d.show(ctx), Outcome::Open)
-        {
-            self.soft_gl = None;
-        }
-    }
-
     fn help_dialogs(&mut self, ctx: &egui::Context) {
         self.first_start_setup(ctx);
         if let Some(d) = &mut self.programs {
@@ -6653,7 +6602,6 @@ impl App {
                 Outcome::Closed => self.extension = None,
             }
         }
-        self.software_renderer_offer(ctx);
     }
 
     fn dialogs(&mut self, ctx: &egui::Context) {

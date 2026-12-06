@@ -188,7 +188,7 @@ pub fn adapter(e: &cdm_engine::NetError) -> String {
 pub fn tools(e: &cdm_tools::Error) -> String {
     use cdm_tools::Error as E;
     // ffmpeg's list says it is the list that couldn't be fetched, then the server and why.
-    if !matches!(e, E::FfmpegList(_) | E::MesaList(_))
+    if !matches!(e, E::FfmpegList(_))
         && let Some((host, fault)) = e.network()
     {
         return reach(&host, fault, cause_of(e).as_deref());
@@ -212,25 +212,6 @@ pub fn tools(e: &cdm_tools::Error) -> String {
         } => format!("{name} {version} is too old: CDM needs {oldest} or newer"),
         E::Busy(name) => format!("{name} is being downloaded already: try again in a moment"),
         E::FfmpegList(why) => ffmpeg_list(why),
-        E::MesaList(why) => mesa_list(why),
-    }
-}
-
-/// Why CDM's list of the software renderers it checked (Mesa's llvmpipe, #476) let none in, in
-/// the interface language.
-fn mesa_list(why: &cdm_tools::ffmpeg::ListError) -> String {
-    use cdm_tools::ffmpeg::ListError as L;
-    match why {
-        L::Unavailable(e) => format!("CDM's list of checked software renderers could not be downloaded: {error}", error = tools(e)),
-        L::Unsigned => "CDM's list of checked software renderers isn't signed by CDM's key, so nothing was installed"
-        .to_owned(),
-        L::Older { .. } => "CDM's list of checked software renderers is older than one already used, so nothing was installed"
-        .to_owned(),
-        L::Unreadable(detail) => format!("CDM's list of checked software renderers can't be read ({detail})"),
-        L::NoBuild(_) => "CDM's list of checked software renderers has none for this computer"
-        .to_owned(),
-        L::NotListed => "the downloaded software renderer isn't the build CDM's list of checked builds names, so it wasn't installed"
-        .to_owned(),
     }
 }
 
@@ -341,9 +322,8 @@ pub fn tools_advice(e: &cdm_tools::Error, name: &str) -> Option<String> {
     let fault = match e {
         cdm_tools::Error::BadChecksum => F::CutShort,
         // ffmpeg's list: what the failure to fetch it calls for, else another try later.
-        cdm_tools::Error::FfmpegList(ListError::Unavailable(e))
-        | cdm_tools::Error::MesaList(ListError::Unavailable(e)) => return tools_advice(e, name),
-        cdm_tools::Error::FfmpegList(_) | cdm_tools::Error::MesaList(_) => F::CutShort,
+        cdm_tools::Error::FfmpegList(ListError::Unavailable(e)) => return tools_advice(e, name),
+        cdm_tools::Error::FfmpegList(_) => F::CutShort,
         _ => e.network()?.1,
     };
     let text = match fault {

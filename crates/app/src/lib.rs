@@ -37,18 +37,14 @@ mod recent;
 mod relocate;
 mod renderer;
 mod requestedit;
+mod restart;
 mod resumeread;
 mod scale;
 mod scrollbar;
 mod selection;
 mod settings;
-mod version;
-// The offer of Mesa's software renderer (#476): Windows only, where WARP draws without a card;
-// Linux and macOS have their own software OpenGL.
-mod restart;
 mod setup;
 mod sitewait;
-mod softgl;
 mod store;
 mod sysprogress;
 mod theme;
@@ -59,6 +55,7 @@ mod torrentfiles;
 mod torrents;
 mod tray;
 mod traypanel;
+mod version;
 mod videodlg;
 mod videolookup;
 mod videoplace;
@@ -239,7 +236,7 @@ fn write_clipboard(off: bool, text: String) -> Option<String> {
 
 /// Where [`offscreen`] puts the main window: far off the screens, or at `CDM_OFFSCREEN_AT=x,y`.
 /// That is for a machine whose screen nobody watches (the docs screenshots on GitHub's runner,
-/// .github/workflows/docs-shots.yml): there the software OpenGL (Mesa's llvmpipe) presents
+/// .github/workflows/docs-shots.yml): there a software OpenGL presents
 /// through GDI, which draws nothing off the screens.
 pub fn offscreen_at() -> [f32; 2] {
     std::env::var("CDM_OFFSCREEN_AT")

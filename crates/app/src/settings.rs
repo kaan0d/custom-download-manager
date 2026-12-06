@@ -62,9 +62,6 @@ pub struct Settings {
     /// The browser extension is offered at each start until a browser has it, unless "Don't ask
     /// again" was pressed (extension.rs).
     pub extension_never_ask: bool,
-    /// Mesa's software renderer was offered once, at a start drawn with Windows' WARP (#476,
-    /// softgl.rs); View → Draw with offers it from then on.
-    pub software_renderer_asked: bool,
     /// General: Minimize hides the main window, and a download's progress window, to the
     /// notification area, as closing the main window does (#63). On by default (the
     /// maintainer's choice), for existing lists too. Only where a tray shows CDM's icon.
@@ -196,7 +193,6 @@ impl Default for Settings {
             launch_on_startup: false,
             helpers_asked: false,
             extension_never_ask: false,
-            software_renderer_asked: false,
             minimize_to_tray: true,
             tray_panel: true,
             close_to_tray: true,

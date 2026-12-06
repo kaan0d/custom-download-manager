@@ -38,21 +38,11 @@
 //! WARP draws right on those cards, but keeps the processor busier, so OpenGL comes
 //! first. WARP failing too is remembered apart (`direct3d-software-failed.txt`), and OpenGL draws.
 //!
-//! Windows without a graphics card's driver (#476: Windows Server, a virtual machine, Remote
-//! Desktop): WARP draws, and costs many times the processor Mesa's software OpenGL (llvmpipe)
-//! does for the same windows. CDM offers to download llvmpipe then (never by itself:
-//! `cdm_tools::mesa`, the offer in `softgl.rs`); once it is in the data folder, it draws before WARP
-//! ([`Attempt::Llvmpipe`]: Mesa's `opengl32.dll` loaded in place of Windows' own, win32.rs
-//! `load_mesa`), wherever Windows' own OpenGL hasn't started first in that start (it can't be
-//! replaced once loaded). Its starts are watched like the others, and its failure is remembered
-//! (`llvmpipe-failed.txt`, tried again when another Mesa is installed or as [`wait`] says): a
-//! llvmpipe that can't draw here leaves WARP to draw.
 //! Linux and macOS remember no OpenGL failure ([`WATCH_GL`]): their OpenGL is their default, and
 //! their way out is Vulkan or Metal, chosen in View → Draw with.
 //!
 //! Testing overrides, in this order: `/renderer <name>` on the command line, then
-//! `CDM_RENDERER=<name>`. Names: `opengl` (`gl`); `llvmpipe` (`mesa`, Windows, once it is
-//! downloaded: then WARP, then OpenGL); `direct3d` (`d3d`) on Windows, `vulkan` (`vk`)
+//! `CDM_RENDERER=<name>`. Names: `opengl` (`gl`); `direct3d` (`d3d`) on Windows, `vulkan` (`vk`)
 //! on Linux, `metal` on macOS, or `gpu` for whichever this system has; `warp` (Windows),
 //! `vulkan-software` (`lavapipe`, Linux) or `software`: the system's API drawn by a software
 //! renderer (Microsoft's WARP, Mesa's lavapipe), as on a computer without a graphics driver.
@@ -61,8 +51,7 @@
 //! card's driver; debug builds only, `after-loss`: none in a start just after a lost card, as
 //! while its driver resets: [`reset_testing`]), `CDM_TEST_NO_SOFTWARE=1` (no software renderer
 //! either),
-//! `CDM_TEST_NO_FIRST_FRAME=opengl` (only OpenGL's first frame never comes; `llvmpipe`: only
-//! Mesa's llvmpipe's; `direct3d`, `vulkan`, `metal`: only that API's, on any adapter) and
+//! `CDM_TEST_NO_FIRST_FRAME=opengl` (only OpenGL's first frame never comes; `direct3d`, `vulkan`, `metal`: only that API's, on any adapter) and
 //! `CDM_TEST_GL_STALL=1` (the window stalls once while OpenGL draws, as in a driver's present);
 //! debug builds only, `CDM_TEST_GL_CRASH=1` (CDM crashes once while OpenGL draws, as inside its
 //! driver: [`gl_crash_testing`]).
@@ -169,30 +158,18 @@ pub enum Attempt {
     OpenGl,
     /// The system's API ([`GPU`]).
     Gpu(Adapters),
-    /// OpenGL through Mesa's software renderer, llvmpipe, downloaded into the data folder (#476,
-    /// Windows): loaded before OpenGL starts, in place of Windows' own.
-    Llvmpipe,
 }
-
-/// [`Attempt::Llvmpipe`]'s name in the log and the crash reports, which the crash report's window
-/// reads back ([`drew_with_llvmpipe`]).
-pub const LLVMPIPE_NAME: &str = "OpenGL (Mesa's llvmpipe)";
-
-/// Where Mesa's llvmpipe can draw: Windows (Linux and macOS have their own software OpenGL, and
-/// their OpenGL is their default).
-pub const LLVMPIPE_HERE: bool = true;
 
 impl Attempt {
     pub fn api(self) -> Api {
         match self {
-            Attempt::OpenGl | Attempt::Llvmpipe => Api::OpenGl,
+            Attempt::OpenGl => Api::OpenGl,
             Attempt::Gpu(_) => GPU.unwrap_or(Api::OpenGl),
         }
     }
 
     fn name(self) -> &'static str {
         match (self, GPU) {
-            (Attempt::Llvmpipe, _) => LLVMPIPE_NAME,
             (Attempt::OpenGl, _) | (_, None) => "OpenGL",
             (Attempt::Gpu(Adapters::Software), Some(Api::Direct3D)) => "Direct3D 12 (WARP)",
             (Attempt::Gpu(Adapters::Software), Some(Api::Vulkan)) => "Vulkan (software)",
@@ -214,7 +191,6 @@ fn parse(name: &str) -> Option<Attempt> {
     }
     let (api, adapters) = match name.as_str() {
         "opengl" | "gl" | "glow" => return Some(Attempt::OpenGl),
-        "llvmpipe" | "mesa" => return LLVMPIPE_HERE.then_some(Attempt::Llvmpipe),
         "direct3d" | "d3d" | "d3d12" | "dx12" => (Some(Api::Direct3D), Adapters::Hardware),
         "warp" => (Some(Api::Direct3D), Adapters::Software),
         "vulkan" | "vk" => (Some(Api::Vulkan), Adapters::Hardware),
@@ -237,10 +213,6 @@ pub struct Known {
     /// OpenGL can't draw CDM here (`opengl-unfit.txt`): it failed to start, is too old
     /// ([`gl_unfit`]), drew no first frame, or froze inside its driver (Windows, #835, #847).
     pub gl_failed: bool,
-    /// Mesa's llvmpipe is in the data folder (#476, Windows: `tools/mesa/`).
-    pub llvmpipe: bool,
-    /// ... and failed here (`llvmpipe-failed.txt`).
-    pub llvmpipe_failed: bool,
 }
 
 impl Known {
@@ -248,13 +220,10 @@ impl Known {
     /// and is remembered as that; a failure whose time to be passed over is up, or from before a
     /// driver update, isn't counted: that way is tried again ([`verdict`], #1205).
     pub fn read() -> Known {
-        let llvmpipe = mesa_dll().is_some();
         Known {
             card_failed: failed_before(Way::Card),
             software_failed: failed_before(Way::Software),
             gl_failed: failed_before(Way::OpenGl),
-            llvmpipe,
-            llvmpipe_failed: llvmpipe && failed_before(Way::Llvmpipe),
         }
     }
 }
@@ -335,12 +304,6 @@ impl Because {
 /// on its software renderer (unless that failed too: then OpenGL first, nothing else drew),
 /// whatever the setting; an override still gets it. A card without Direct3D 12 on Windows:
 /// `[OpenGL, any]`, then `[WARP, OpenGL]` once OpenGL failed there.
-///
-/// `known.llvmpipe` (Mesa's llvmpipe downloaded here, Windows, #476): it comes just before the
-/// system's API on its software renderer (WARP), unless OpenGL comes before that (Windows' own
-/// OpenGL, once started, can't be replaced in that start) or llvmpipe failed here. On a computer
-/// without a graphics card's driver, once OpenGL is known not to draw CDM: `[llvmpipe, WARP,
-/// OpenGL]`.
 pub fn plan(setting: Option<Api>, overridden: Option<&str>, known: Known) -> Plan {
     let forced = overridden.and_then(|o| {
         let a = parse(o);
@@ -374,11 +337,9 @@ pub fn plan(setting: Option<Api>, overridden: Option<&str>, known: Known) -> Pla
     } else {
         Because::Default
     };
-    let (mut attempts, because) = match forced {
+    let (attempts, because) = match forced {
         // OpenGL last, even one that can't draw CDM: the windows always open.
         Some(a @ Attempt::Gpu(_)) => (vec![a, gl], Because::Override),
-        // llvmpipe, then what draws where it can't: WARP, OpenGL.
-        Some(Attempt::Llvmpipe) => (vec![Attempt::Llvmpipe, soft, gl], Because::Override),
         Some(_) => (vec![gl, any], Because::Override),
         None if wants_gpu => {
             let mut ways = Vec::new();
@@ -410,16 +371,6 @@ pub fn plan(setting: Option<Api>, overridden: Option<&str>, known: Known) -> Pla
         ),
         None => (vec![gl, any], as_set),
     };
-    // Mesa's llvmpipe before WARP, where no OpenGL starts before it (see above).
-    if forced.is_none()
-        && LLVMPIPE_HERE
-        && known.llvmpipe
-        && !known.llvmpipe_failed
-        && let Some(i) = attempts.iter().position(|&a| a == soft)
-        && !attempts[..i].contains(&gl)
-    {
-        attempts.insert(i, Attempt::Llvmpipe);
-    }
     let attempts: Vec<Attempt> = attempts
         .into_iter()
         .filter(|a| GPU.is_some() || *a == Attempt::OpenGl)
@@ -450,10 +401,6 @@ pub fn plan(setting: Option<Api>, overridden: Option<&str>, known: Known) -> Pla
 /// Never "any adapter" nor a way after OpenGL: OpenGL would come first again.
 fn watchable(attempts: &[Attempt], a: Attempt, known: Known) -> bool {
     let at = |w: Attempt| attempts.iter().position(|&x| x == w);
-    // Mesa's llvmpipe, with WARP after it: its failure leaves WARP to draw.
-    if a == Attempt::Llvmpipe {
-        return at(a).is_some_and(|i| attempts[i..].contains(&Attempt::Gpu(Adapters::Software)));
-    }
     let Some((i, gl)) = at(a).zip(at(Attempt::OpenGl)) else {
         return false;
     };
@@ -497,9 +444,6 @@ const SOFTWARE_FAILED: &str = "software-failed.txt";
 /// the last way (#835, #847).
 const GL_STARTING: &str = "opengl-starting";
 const GL_FAILED: &str = "opengl-unfit.txt";
-/// The same two for Mesa's llvmpipe (#476): why it can't draw here.
-const LLVMPIPE_STARTING: &str = "llvmpipe-starting";
-const LLVMPIPE_FAILED: &str = "llvmpipe-failed.txt";
 
 /// A way whose failure is remembered in the data folder.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -510,8 +454,6 @@ enum Way {
     Software,
     /// OpenGL.
     OpenGl,
-    /// OpenGL through Mesa's llvmpipe (#476).
-    Llvmpipe,
 }
 
 impl Way {
@@ -521,7 +463,6 @@ impl Way {
             Attempt::Gpu(Adapters::Hardware) => Some(Way::Card),
             Attempt::Gpu(Adapters::Software) => Some(Way::Software),
             Attempt::OpenGl => Some(Way::OpenGl),
-            Attempt::Llvmpipe => Some(Way::Llvmpipe),
             Attempt::Gpu(Adapters::Any | Adapters::Nothing) => None,
         }
     }
@@ -533,9 +474,6 @@ impl Way {
             Way::Card => file(STARTING).zip(file(FAILED)),
             Way::Software => file(SOFTWARE_STARTING).zip(file(SOFTWARE_FAILED)),
             Way::OpenGl => cdm_ipc::data_dir().map(|d| (d.join(GL_STARTING), d.join(GL_FAILED))),
-            Way::Llvmpipe => {
-                cdm_ipc::data_dir().map(|d| (d.join(LLVMPIPE_STARTING), d.join(LLVMPIPE_FAILED)))
-            }
         }
     }
 
@@ -545,7 +483,6 @@ impl Way {
             Way::Card => Attempt::Gpu(Adapters::Hardware).name(),
             Way::Software => Attempt::Gpu(Adapters::Software).name(),
             Way::OpenGl => "OpenGL",
-            Way::Llvmpipe => LLVMPIPE_NAME,
         }
     }
 
@@ -555,7 +492,6 @@ impl Way {
             Way::Card => &CARD_RECORD,
             Way::Software => &SOFTWARE_RECORD,
             Way::OpenGl => &GL_RECORD,
-            Way::Llvmpipe => &LLVMPIPE_RECORD,
         }
     }
 
@@ -564,7 +500,6 @@ impl Way {
             Way::Card => 0,
             Way::Software => 1,
             Way::OpenGl => 2,
-            Way::Llvmpipe => 3,
         }
     }
 }
@@ -635,14 +570,11 @@ static GPU_FAILED: Mutex<Option<Why>> = Mutex::new(None);
 /// OpenGL can't draw CDM here (remembered, or found in this start) and wasn't chosen again since:
 /// why.
 static GL_FAILED_WHY: Mutex<Option<Why>> = Mutex::new(None);
-/// Mesa's llvmpipe can't draw here (remembered, or found in this start): why.
-static LLVMPIPE_FAILED_WHY: Mutex<Option<Why>> = Mutex::new(None);
 
 /// Each way's failure, as its file has it (for the log, the crash reports and View → Draw with).
 static CARD_RECORD: Mutex<Option<Failure>> = Mutex::new(None);
 static SOFTWARE_RECORD: Mutex<Option<Failure>> = Mutex::new(None);
 static GL_RECORD: Mutex<Option<Failure>> = Mutex::new(None);
-static LLVMPIPE_RECORD: Mutex<Option<Failure>> = Mutex::new(None);
 
 /// A way's failure, known in this process: the system API's first one is kept (the card's, the
 /// one View → Draw with explains), OpenGL's as it comes.
@@ -650,11 +582,6 @@ fn set_failed(way: Option<Way>, why: Why, record: Option<Failure>) {
     match way {
         Some(Way::OpenGl) => {
             if let Ok(mut f) = GL_FAILED_WHY.lock() {
-                *f = Some(why);
-            }
-        }
-        Some(Way::Llvmpipe) => {
-            if let Ok(mut f) = LLVMPIPE_FAILED_WHY.lock() {
                 *f = Some(why);
             }
         }
@@ -669,24 +596,6 @@ fn set_failed(way: Option<Way>, why: Why, record: Option<Failure>) {
     {
         *r = Some(record);
     }
-}
-
-/// Mesa's `opengl32.dll` in the data folder, once downloaded (`cdm_tools::mesa`, #476): None
-/// elsewhere than Windows, and before.
-pub fn mesa_dll() -> Option<PathBuf> {
-    if !LLVMPIPE_HERE {
-        return None;
-    }
-    cdm_tools::tools_dir()
-        .and_then(|d| cdm_tools::mesa::installed(&d))
-        .map(|i| i.exe)
-}
-
-/// The installed Mesa's version, for its failure's "drivers" (another Mesa installed tries it
-/// again, as a driver update does a card's way).
-fn mesa_version() -> Option<String> {
-    let dir = cdm_tools::tools_dir()?;
-    cdm_tools::mesa::installed(&dir).map(|i| format!("Mesa {}", i.version))
 }
 
 /// The system's API's file `name` in the data folder (`direct3d-failed.txt`,
@@ -825,7 +734,7 @@ fn remember(way: Way, mut f: Failure) {
     if let Some((_, file)) = way.files() {
         let _ = std::fs::write(file, f.text());
     }
-    if matches!(way, Way::OpenGl | Way::Llvmpipe) {
+    if way == Way::OpenGl {
         set_failed(Some(way), f.why, Some(f));
     } else if let Ok(mut r) = way.record().lock() {
         *r = Some(f);
@@ -1219,10 +1128,6 @@ fn read_drivers_soon() {
 /// (a card's driver brings its OpenGL), the software renderers' for the software renderer. Waits
 /// 2 s at most for them (a driver stuck elsewhere doesn't hold CDM here); None when unknown.
 fn drivers(way: Way) -> Option<String> {
-    // Mesa's llvmpipe draws with no driver of the computer's: its own version stands for one.
-    if way == Way::Llvmpipe {
-        return mesa_version();
-    }
     read_drivers_soon();
     let until = std::time::Instant::now() + std::time::Duration::from_secs(2);
     let all = loop {
@@ -1275,15 +1180,6 @@ pub fn gl_unfit(v: GlVersion, windows: bool) -> Option<String> {
         return Some(format!("{name} {}.{} is older than 3.0", v.major, v.minor));
     }
     None
-}
-
-/// Mesa's llvmpipe was just installed (#476; Windows, where it draws): a failure of another
-/// one's is forgotten, and the next start tries it.
-pub fn forget_llvmpipe_failure() {
-    if let Ok(mut f) = LLVMPIPE_FAILED_WHY.lock() {
-        *f = None;
-    }
-    forget(&[Way::Llvmpipe]);
 }
 
 /// `CDM_TEST_GL_STALL=1` (off-screen test copies): once, a few seconds after the first frame
@@ -1617,15 +1513,6 @@ fn gl_paint_failed(main: bool, error: &str, in_a_row: u32, failing_for: std::tim
         // Elsewhere OpenGL stays the next start's way; and OpenGL that already draws as the last
         // way (known to fail here, nothing else started) would draw again: no start again.
         let known = GL_FAILED_WHY.lock().is_ok_and(|u| u.is_some());
-        // Mesa's llvmpipe drew (#476): its own failure, and WARP draws next.
-        if llvmpipe() {
-            tracing::warn!(
-                "{LLVMPIPE_NAME} can't draw CDM here: {details}; passed over from the next start"
-            );
-            remember_failure(Way::Llvmpipe, Why::LostTwice, &details);
-            start_again(&why);
-            return;
-        }
         if !WATCH_GL || known {
             tracing::error!("{details}: not started again (it would draw with OpenGL again)");
             return;
@@ -1739,10 +1626,7 @@ pub fn frame_done(ctx: &egui::Context) {
     let never = std::env::var("CDM_TEST_NO_FIRST_FRAME")
         .ok()
         .filter(|_| crate::offscreen());
-    let drawing = |n: &str| match n.trim() {
-        "llvmpipe" => llvmpipe(),
-        n => !llvmpipe() && ACTIVE.get().is_some_and(|a| a.key() == n),
-    };
+    let drawing = |n: &str| ACTIVE.get().is_some_and(|a| a.key() == n.trim());
     if never.as_deref() == Some("1") || never.as_deref().is_some_and(drawing) {
         return;
     }
@@ -1757,7 +1641,7 @@ pub fn frame_done(ctx: &egui::Context) {
     // The start's markers, and the failure of a way tried again that drew (#1205): files,
     // written beside the window's thread (#1292).
     crate::launch::spawn("renderer files", || {
-        for (starting, _) in [Way::Card, Way::Software, Way::OpenGl, Way::Llvmpipe]
+        for (starting, _) in [Way::Card, Way::Software, Way::OpenGl]
             .into_iter()
             .filter_map(Way::files)
         {
@@ -1858,11 +1742,6 @@ fn since_start() -> u128 {
 /// What draws now (set once the window started), for View → Draw with.
 static ACTIVE: OnceLock<Api> = OnceLock::new();
 
-#[cfg(gpu)]
-pub fn active() -> Option<Api> {
-    ACTIVE.get().copied()
-}
-
 /// Why a start with the system's API failed, from eframe's error: no adapter or surface for it
 /// (no driver, `VK_ICD_FILENAMES` pointing at nothing, only a software renderer when a card was
 /// wanted), or something else.
@@ -1890,13 +1769,6 @@ static SOFTWARE: AtomicBool = AtomicBool::new(false);
 #[cfg(gpu)]
 pub fn software() -> bool {
     SOFTWARE.load(Ordering::Relaxed)
-}
-
-/// Mesa's llvmpipe draws now (#476), for View → Draw with.
-static LLVMPIPE: AtomicBool = AtomicBool::new(false);
-
-pub fn llvmpipe() -> bool {
-    LLVMPIPE.load(Ordering::Relaxed)
 }
 
 /// Run eframe's window with each way of the plan until one starts. `options` makes the window's
@@ -1937,22 +1809,6 @@ pub fn run<A: eframe::App + 'static>(
             if let Some(way) = watched {
                 gpu::watch_first_frame(way, this_try);
             }
-        }
-        // Mesa's llvmpipe: its OpenGL loaded in place of Windows' own, before eframe looks for
-        // one; one that can't be is this way's failure, and the next way draws (#476).
-        if attempt == Attempt::Llvmpipe
-            && let Err(e) = load_llvmpipe()
-        {
-            let why = format!("{} didn't start: {e}", attempt.name());
-            tracing::warn!("{why}");
-            if let Some(way) = watched {
-                remember_failure(way, Why::NoAdapter, &e);
-                if let Some((starting, _)) = way.files() {
-                    let _ = std::fs::remove_file(starting);
-                }
-            }
-            instead = Some(why);
-            continue;
         }
         let mut opts = options();
         configure(&mut opts, attempt);
@@ -2010,22 +1866,9 @@ pub fn run<A: eframe::App + 'static>(
     result
 }
 
-/// Mesa's llvmpipe loaded (#476): Windows only, where [`plan`] asks for it.
-fn load_llvmpipe() -> Result<(), String> {
-    let dll = mesa_dll().ok_or("Mesa's llvmpipe isn't in the data folder")?;
-    {
-        crate::win32::load_mesa(&dll)?;
-        tracing::info!("Mesa's OpenGL loaded from {}", dll.display());
-        Ok(())
-    }
-}
-
 /// The window's options for one way of drawing.
 fn configure(opts: &mut eframe::NativeOptions, attempt: Attempt) {
     match attempt {
-        // Mesa's OpenGL is loaded already (`run`); the test copies' OpenGL that fails is Windows'
-        // own, not this one.
-        Attempt::Llvmpipe => opts.renderer = eframe::Renderer::Glow,
         Attempt::OpenGl => {
             opts.renderer = eframe::Renderer::Glow;
             // CDM_TEST_NO_OPENGL=1 (off-screen test copies): a pixel format no OpenGL has, as on
@@ -2048,7 +1891,7 @@ fn configure(opts: &mut eframe::NativeOptions, attempt: Attempt) {
     }
     PACED.store(false, Ordering::Relaxed);
     let swaps = swaps();
-    let gl = matches!(attempt, Attempt::OpenGl | Attempt::Llvmpipe);
+    let gl = attempt == Attempt::OpenGl;
     let hooked = gl && swaps != Swaps::Own;
     GL_HOOKED.store(hooked, Ordering::Relaxed);
     // Every OpenGL start: its paints that fail are watched (#1448); with Swaps::Own, the swaps
@@ -2105,7 +1948,6 @@ fn started(cc: &eframe::CreationContext<'_>, attempt: Attempt, why: String, gl_c
         let cpu = rs.adapter.get_info().device_type == eframe::wgpu::DeviceType::Cpu;
         SOFTWARE.store(cpu, Ordering::Relaxed);
     }
-    LLVMPIPE.store(attempt == Attempt::Llvmpipe, Ordering::Relaxed);
     // The crash reports say it, and why ("OpenGL on Intel(R) UHD Graphics 620 (4.6.0 - Build …)
     // — Direct3D 12 failed here before: …").
     // Errors are logged, not panics, and a lost graphics card starts CDM again.
@@ -2680,8 +2522,6 @@ mod tests {
         card_failed: false,
         software_failed: false,
         gl_failed: false,
-        llvmpipe: false,
-        llvmpipe_failed: false,
     };
 
     /// What the data folder remembers: the card failed, its software renderer failed, OpenGL
@@ -2691,7 +2531,6 @@ mod tests {
             card_failed,
             software_failed,
             gl_failed,
-            ..NONE
         }
     }
 

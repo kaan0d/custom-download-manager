@@ -126,8 +126,7 @@ struct Build {
     name: String,
 }
 
-/// CDM's list of the ffmpeg builds it installs, and of Mesa's software renderer (`mesa` lines,
-/// [`crate::mesa`], #476): one list, signed once.
+/// CDM's list of the ffmpeg builds it installs.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct List {
     /// Each new list's is higher than the one before.
@@ -136,17 +135,13 @@ pub(crate) struct List {
     builds: Vec<Build>,
     /// CDM's own builds (`own` lines, #2316), taken first.
     own: Vec<Build>,
-    pub(crate) mesa: Vec<crate::mesa::Build>,
 }
 
 /// The list in `text`: [`FORMAT`] first, then `sequence <number>` and a line
 /// `build <os> <arch> <version> <sha256> <address>` for each system BtbN builds for, a line
 /// `own <os> <arch> <version> <sha256> <address>` for each of CDM's own builds (an CDM from
-/// before them passes over these lines and keeps taking BtbN's), and a line
-/// `mesa <os> <arch> <version> <sha256> <size> <address> <file>=<sha256>…` for each system Mesa's
-/// software renderer is offered on ([`crate::mesa::Build`]). Blank lines and `#` comments are
-/// skipped, and lines of another kind left for a later CDM (an CDM from before the `mesa` lines
-/// passes over them); a line of these kinds that isn't as it should be makes the whole list
+/// before them passes over these lines and keeps taking BtbN's). Blank lines and `#` comments are
+/// skipped, and lines of another kind left for a later CDM; a line of these kinds that isn't as it should be makes the whole list
 /// unreadable.
 pub(crate) fn parse(text: &str) -> Result<List, ListError> {
     let bad = |what: String| ListError::Unreadable(what);
@@ -161,23 +156,9 @@ pub(crate) fn parse(text: &str) -> Result<List, ListError> {
     let mut sequence = None;
     let mut builds: Vec<Build> = Vec::new();
     let mut own: Vec<Build> = Vec::new();
-    let mut mesa: Vec<crate::mesa::Build> = Vec::new();
     for line in lines {
         let words: Vec<&str> = line.split_whitespace().collect();
         match words[..] {
-            ["mesa", ..] => {
-                let build = crate::mesa::Build::parse(&words[1..]).map_err(bad)?;
-                if mesa
-                    .iter()
-                    .any(|m| m.os == build.os && m.arch == build.arch)
-                {
-                    return Err(bad(format!(
-                        "two Mesa builds for {} {}",
-                        build.os, build.arch
-                    )));
-                }
-                mesa.push(build);
-            }
             ["sequence", n] => {
                 let n = n
                     .parse::<u64>()
@@ -227,7 +208,6 @@ pub(crate) fn parse(text: &str) -> Result<List, ListError> {
         sequence,
         builds,
         own,
-        mesa,
     })
 }
 
@@ -291,8 +271,7 @@ fn seen(root: &Path) -> u64 {
 }
 
 /// The list from `source`, accepted only with its signature and when it is no older than the
-/// newest one seen in `root`, which it then becomes (`tools/ffmpeg/`, and `tools/mesa/` for
-/// Mesa's lines: each keeps its own).
+/// newest one seen in `root`, which it then becomes (`tools/ffmpeg/`).
 pub(crate) async fn checked_list(
     root: &Path,
     net: &cdm_engine::Options,
