@@ -17,8 +17,9 @@ use std::time::Duration;
 use egui::{Pos2, Rect, Vec2, ViewportId, pos2, vec2};
 use mdm_tools::video::LiveState;
 
+use crate::ink::{self, Look};
 use crate::model::{self, Item, Status};
-use crate::winui::{self, ButtonKind, r};
+use crate::winui;
 
 /// The panel's width, and the heights of its parts, in points (English layout).
 const W: f32 = 380.0;
@@ -167,7 +168,7 @@ impl Panel {
             crate::dialogs::keyboard_to_click(ui.ctx());
             let o = ui.max_rect().min;
             let p = ui.painter().clone();
-            crate::chrome::floating_frame(&p, Rect::from_min_size(o, size), false);
+            crate::chrome::floating_frame(&p, Rect::from_min_size(o, size));
             draw(ui, &p, o, &rows, &mut events);
             // Escape, or the system asked it to close (Alt+F4, a test closing its windows).
             if winui::escape_pressed(ui) || ui.ctx().input(|i| i.viewport().close_requested()) {
@@ -280,41 +281,41 @@ fn more(n: usize) -> String {
 /// The panel's contents at `o`: its title and ×, each download, and the button to the main
 /// window.
 fn draw(ui: &mut egui::Ui, p: &egui::Painter, o: Pos2, rows: &[Row], events: &mut Vec<Event>) {
-    winui::text_font(
+    ink::style(ui);
+    ink::row_text(
+        ui,
         p,
-        winui::tahoma_bold(),
-        o.x + 12.0,
-        o.y + 20.0,
+        pos2(o.x + 14.0, o.y + HEAD / 2.0),
+        W - 56.0,
         title(),
-        winui::TEXT(),
+        ink::semi(13.0),
+        ink::ink(),
+        "tray-panel-title",
     );
     // Its ×: the way to close it that never needs the focus (see the module's comment).
-    let close = r(o, W - 8.0 - 24.0, 4.0, 24.0, 24.0);
-    if winui::close_button(ui, close, "tray-panel-close", "Close").clicked() {
+    if ink::close_x(
+        ui,
+        pos2(o.x + W - 20.0, o.y + HEAD / 2.0),
+        egui::Id::unique("tray-panel-close"),
+    )
+    .clicked()
+    {
         events.push(Event::Close);
     }
     let mut y = HEAD;
-    winui::etched_h(p, o.x + 8.0, o.y + y - 2.0, W - 16.0);
-    // Pause and Cancel as wide as their labels in this language: Pause laid out for the widest
-    // of the labels it can show, so it keeps its size as its label changes.
-    let live_stream = rows.iter().any(|r| r.live_stream);
-    // An endless stream's Stop and keep (#1780) is its progress window's only: here its button
-    // pauses, keeping nothing, as Stop does.
-    let pause_for = winui::widest_label(p, crate::progress::pause_labels(live_stream, false));
-    let buttons = winui::button_row(
-        p,
-        &[
-            (pause_for, W - 12.0 - 73.0 - 6.0 - 73.0, 73.0),
-            ("Cancel", W - 12.0 - 73.0, 73.0),
-        ],
-        6.0,
-        W / 2.0,
-        160.0,
+    p.hline(
+        o.x..=o.x + W,
+        o.y + y - 1.0,
+        egui::Stroke::new(1.0, ink::edge()),
     );
     for row in rows.iter().take(MOST) {
-        draw_row(ui, p, o, y, row, &buttons, events);
+        draw_row(ui, p, o, y, row, events);
         y += ROW;
-        winui::etched_h(p, o.x + 8.0, o.y + y - 2.0, W - 16.0);
+        p.hline(
+            o.x..=o.x + W,
+            o.y + y - 1.0,
+            egui::Stroke::new(1.0, ink::edge()),
+        );
     }
     let note = if rows.is_empty() {
         // i18n: the notification-area icon's panel (#1365) when no download is running
@@ -325,68 +326,72 @@ fn draw(ui: &mut egui::Ui, p: &egui::Painter, o: Pos2, rows: &[Row], events: &mu
         None
     };
     if let Some(note) = note {
-        winui::fit(
+        ink::row_text(
             ui,
             p,
-            o.x + 12.0,
-            o.y + y + 19.0,
+            pos2(o.x + 14.0, o.y + y + NOTE / 2.0),
+            W - 28.0,
             &note,
-            winui::MUTED(),
-            o.x + W - 12.0,
+            ink::sans(12.5),
+            ink::mute(),
             // Its own id for each of the two notes (nothing running, or how many more).
             ("tray-panel-note", rows.is_empty()),
         );
         y += NOTE;
     }
     // i18n: the notification-area icon's panel (#1365): its button that opens the main window (also the tray menu's first item)
-    let open = crate::i18n::mark("Open Custom Download Manager");
-    let rc = winui::button_rect_for(
-        p,
-        r(o, W - 12.0 - 200.0, y + 11.0, 200.0, 23.0),
-        open,
-        W - 24.0,
+    let open = crate::i18n::t(crate::i18n::mark("Open Custom Download Manager"));
+    ui.scope_builder(
+        egui::UiBuilder::new()
+            .max_rect(Rect::from_min_size(
+                pos2(o.x + 12.0, o.y + y + 8.0),
+                vec2(W - 24.0, 28.0),
+            ))
+            .layout(egui::Layout::right_to_left(egui::Align::Center)),
+        |ui| {
+            if ink::button(ui, open, Look::Solid).clicked() {
+                events.push(Event::OpenMain);
+            }
+        },
     );
-    if winui::button(ui, rc, open, ButtonKind::Default, false, None).clicked() {
-        events.push(Event::OpenMain);
-    }
 }
 
 /// One download's row, from `y` down: its file type's icon and its name, its bar with the
-/// progress window's Pause (or Resume, Stop and save) and Cancel beside it at `buttons` (English
-/// x, width), and how far it is under them after its status icon; read to screen readers as one
-/// line.
+/// progress window's Pause (or Resume, Stop and save) and Cancel beside it, and how far it is
+/// under them after its status icon; read to screen readers as one line.
 fn draw_row(
     ui: &mut egui::Ui,
     p: &egui::Painter,
     o: Pos2,
     y: f32,
     row: &Row,
-    buttons: &[(f32, f32)],
     events: &mut Vec<Event>,
 ) {
-    let [(pause_x, pause_w), (cancel_x, cancel_w)] = buttons[..] else {
-        return;
-    };
     // Its file type's icon before its name (#2008), as every other list of downloads has it.
     crate::fileicons::paint_at(
         ui,
         p,
         crate::fileicons::Kind::File(&row.name),
-        pos2(o.x + 12.0, o.y + y + 4.0),
+        pos2(o.x + 14.0, o.y + y + 4.0),
         16.0,
     );
-    winui::fit(
+    ink::row_text(
         ui,
         p,
-        o.x + 12.0 + crate::fileicons::INDENT,
-        o.y + y + 16.0,
+        pos2(o.x + 14.0 + crate::fileicons::INDENT, o.y + y + 12.0),
+        W - 28.0 - crate::fileicons::INDENT,
         &crate::i18n::isolate(&row.name),
-        winui::TEXT(),
-        o.x + W - 12.0,
+        ink::semi(13.0),
+        ink::ink(),
         ("tray-panel-name", row.id),
     );
-    let bar = r(o, 12.0, y + 24.0, pause_x - 12.0 - 10.0, 14.0);
-    winui::meter(p, bar, row.fraction.unwrap_or(0.0) as f32);
+    let bar_w = W - 28.0 - 176.0;
+    ink::bar(
+        p,
+        Rect::from_min_size(pos2(o.x + 14.0, o.y + y + 29.0), vec2(bar_w, 4.0)),
+        Some(row.fraction.unwrap_or(0.0) as f32),
+        0.0,
+    );
     let (label, kind) = crate::progress::pause_button(row.status, row.live, false);
     let event = if row.status == Status::Downloading {
         Event::Pause(row.id)
@@ -394,35 +399,50 @@ fn draw_row(
         Event::Resume(row.id)
     };
     ui.push_id(("tray-panel-row", row.id), |ui| {
-        let at = r(o, pause_x, y + 20.0, pause_w, 21.0);
-        if winui::button(ui, at, label, kind, false, None).clicked() {
-            events.push(event);
-        }
-        let at = r(o, cancel_x, y + 20.0, cancel_w, 21.0);
-        if winui::button(ui, at, "Cancel", ButtonKind::Normal, false, None).clicked() {
-            events.push(Event::Cancel(row.id));
-        }
+        ui.scope_builder(
+            egui::UiBuilder::new()
+                .max_rect(Rect::from_min_size(
+                    pos2(o.x + 14.0, o.y + y + 18.0),
+                    vec2(W - 28.0, 26.0),
+                ))
+                .layout(egui::Layout::right_to_left(egui::Align::Center)),
+            |ui| {
+                if ink::button_sized(ui, crate::i18n::t("Cancel"), Look::Plain, 64.0, 26.0)
+                    .clicked()
+                {
+                    events.push(Event::Cancel(row.id));
+                }
+                let pause = ui
+                    .add_enabled_ui(kind != winui::ButtonKind::Disabled, |ui| {
+                        ink::button_sized(ui, crate::i18n::t(label), Look::Plain, 64.0, 26.0)
+                    })
+                    .inner;
+                if pause.clicked() {
+                    events.push(event);
+                }
+            },
+        );
     });
     // Its status icon before how far it is (#2008), as the list's Status column has it.
     winui::status_icon(
         ui,
         p,
         row.status_icon,
-        pos2(o.x + 12.0, o.y + y + 41.0),
+        pos2(o.x + 14.0, o.y + y + 41.0),
         false,
     );
-    winui::fit(
+    ink::row_text(
         ui,
         p,
-        o.x + 12.0 + crate::fileicons::INDENT,
-        o.y + y + 54.0,
+        pos2(o.x + 14.0 + crate::fileicons::INDENT, o.y + y + 49.0),
+        W - 28.0 - crate::fileicons::INDENT,
         &row.line,
-        winui::MUTED(),
-        o.x + W - 12.0,
+        ink::sans(12.0),
+        ink::mute(),
         ("tray-panel-line", row.id),
     );
     // The row for screen readers: its name, how far, and the line under the bar.
-    let whole = r(o, 0.0, y, W, ROW);
+    let whole = Rect::from_min_size(pos2(o.x, o.y + y), vec2(W, ROW));
     let resp = ui.interact(
         whole,
         ui.scope_id().with(("tray-panel-read", row.id)),

@@ -537,30 +537,7 @@ fn paint_card(
 
 /// A card's ×, in its top right corner.
 fn close_x(ui: &mut egui::Ui, r: Rect, id: egui::Id) -> egui::Response {
-    let p = ui.painter().clone();
-    let x = Rect::from_center_size(pos2(r.right() - 20.0, r.top() + 20.0), vec2(22.0, 22.0));
-    let close = ui
-        .interact(x, id, egui::Sense::click())
-        // i18n: the corner panel: the tooltip of a card's × button
-        .on_hover_text(t("Close"));
-    if close.hovered() {
-        p.rect_filled(x, CornerRadius::same(5), ink::raise());
-    }
-    let k = 4.0;
-    let ink_x = if close.hovered() {
-        ink::ink()
-    } else {
-        ink::mute()
-    };
-    p.line_segment(
-        [x.center() - vec2(k, k), x.center() + vec2(k, k)],
-        Stroke::new(1.4, ink_x),
-    );
-    p.line_segment(
-        [x.center() + vec2(-k, k), x.center() + vec2(k, -k)],
-        Stroke::new(1.4, ink_x),
-    );
-    close
+    ink::close_x(ui, pos2(r.right() - 20.0, r.top() + 20.0), id)
 }
 
 /// A card's time running down along its foot.

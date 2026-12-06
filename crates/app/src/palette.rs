@@ -156,8 +156,6 @@ palette! {
     tab_page: "tab.page", "A tab page's body" = grey(0x40), grey(0xf9);
     tab: "tab", "An unselected tab, and the page's shadow" = grey(0x33), grey(0xf3);
     // ---- parts without a face of their own ----
-    highlight_hot: "highlight.hot", "A calendar's day or arrow under the pointer, a drop target" = rgb(0x2d, 0x4a, 0x60), rgb(0xe5, 0xf1, 0xfb);
-    highlight_pressed: "highlight.pressed", "A calendar's day or arrow pressed" = rgb(0x23, 0x3d, 0x52), rgb(0xcc, 0xe4, 0xf7);
     // ---- text boxes ----
     field: "field", "A text box's or a list's inside" = grey(0x2b), grey(0xff);
     field_readonly: "field.readonly", "A read-only text box's inside" = grey(0x30), grey(0xf3);
@@ -193,9 +191,6 @@ palette! {
     check_on_disabled: "check.on.disabled", "A greyed checked box's fill" = grey(0x5a), grey(0xc3);
     check_mark: "check.mark", "The tick or dot on the checked accent" = grey(0x00), grey(0xff);
     // ---- progress and meters ----
-    meter_track: "meter.track", "A meter's track (a download's part done)" = grey(0x2b), grey(0xe6);
-    meter_edge: "meter.edge", "A meter's edge" = grey(0x4b), grey(0xbc);
-    meter_fill: "meter.fill", "A meter's fill" = rgb(0x0f, 0x7b, 0x0f), rgb(0x0f, 0x7b, 0x0f);
     // ---- lists and tables ----
     list: "list", "The download list's background" = grey(0x39), grey(0xff);
     header: "header", "Every list's and table's column headers" = grey(0x19), grey(0xff);

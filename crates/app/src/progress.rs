@@ -1852,18 +1852,6 @@ pub(crate) fn pause_button(
     }
 }
 
-/// The labels the Pause button can show for one download, its width the widest's: "Stop and
-/// save" only in a live stream's window, "Stop and keep" only in an endless stream's (#1780), so
-/// no other's buttons move.
-pub(crate) fn pause_labels(live_stream: bool, endless: bool) -> &'static [&'static str] {
-    match (live_stream, endless) {
-        (true, false) => &["Pause", "Resume", "Stop and save"],
-        (false, true) => &["Pause", "Resume", "Stop and keep"],
-        (true, true) => &["Pause", "Resume", "Stop and save", "Stop and keep"],
-        (false, false) => &["Pause", "Resume"],
-    }
-}
-
 /// A live stream's status (yt-dlp says no progress as it records): being saved, or recording;
 /// before what any other download's says ("Receiving data...", "Connecting...").
 fn live_status(live: Option<mdm_tools::video::LiveState>) -> Option<&'static str> {
@@ -2077,18 +2065,6 @@ mod tests {
             assert_eq!(label(status, None), "Pause");
             assert!(!enabled(status, None));
         }
-        for status in [
-            Status::Downloading,
-            Status::Stopped,
-            Status::Error,
-            Status::Queued,
-        ] {
-            for live in [None, recording, saving] {
-                assert!(pause_labels(true, false).contains(&label(status, live)));
-            }
-            assert!(pause_labels(false, false).contains(&label(status, None)));
-        }
-        assert!(!pause_labels(false, false).contains(&"Stop and save"));
     }
 
     /// An endless stream (#1780) running: its Pause button stops and keeps it; stopped (by
@@ -2105,18 +2081,6 @@ mod tests {
             assert_eq!(label(status), "Pause");
             assert!(pause_button(status, None, true).1 == ButtonKind::Disabled);
         }
-        for status in [
-            Status::Downloading,
-            Status::Stopped,
-            Status::Error,
-            Status::Queued,
-            Status::Complete,
-        ] {
-            assert!(pause_labels(false, true).contains(&label(status)));
-            assert!(pause_labels(true, true).contains(&label(status)));
-        }
-        assert!(!pause_labels(false, false).contains(&"Stop and keep"));
-        assert!(!pause_labels(true, false).contains(&"Stop and keep"));
     }
 
     /// The button keeps only an endless stream it shows "Stop and keep" for (the app's

@@ -1051,24 +1051,14 @@ pub fn style_popup(title: &str, look: PopupLook) -> bool {
     }
 }
 
-/// The frame of a small floating window of ours ([`PopupLook::Floating`]: the drop target, the
-/// tray icon's panel, #1365), filling `rect`: the window's fill and the floating windows' edge
-/// (the palette's `drop_edge`, named for the first of them), one look for all of them; `over`,
-/// something dragged over it (the drop target), the shared highlight and the accent instead.
-pub fn floating_frame(p: &egui::Painter, rect: Rect, over: bool) {
-    let (fill, edge) = if over {
-        (
-            winui::highlight_fill(winui::State::Hot, crate::theme::colors()).unwrap_or(winui::BG()),
-            winui::accent(),
-        )
-    } else {
-        (winui::BG(), crate::theme::colors().drop_edge)
-    };
-    p.rect_filled(rect, 0.0, fill);
+/// The frame of a small floating window of ours ([`PopupLook::Floating`]: the tray icon's panel,
+/// #1365), filling `rect`: the ink window colour and its edge.
+pub fn floating_frame(p: &egui::Painter, rect: Rect) {
+    p.rect_filled(rect, 0.0, crate::ink::bg());
     p.rect_stroke(
         rect,
         0.0,
-        egui::Stroke::new(1.0, edge),
+        egui::Stroke::new(1.0, crate::ink::edge()),
         egui::StrokeKind::Inside,
     );
 }

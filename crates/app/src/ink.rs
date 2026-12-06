@@ -492,6 +492,30 @@ pub fn heading(ui: &mut Ui, title: &str, sub: &str) {
     ui.label(egui::RichText::new(sub).font(sans(12.5)).color(mute()));
 }
 
+/// A window's or card's ×, 22 px square, centred on `center`.
+pub fn close_x(ui: &mut Ui, center: egui::Pos2, id: egui::Id) -> Response {
+    let p = ui.painter().clone();
+    let x = egui::Rect::from_center_size(center, vec2(22.0, 22.0));
+    let close = ui
+        .interact(x, id, Sense::click())
+        // i18n: the tooltip of a card's or panel's × button
+        .on_hover_text(crate::i18n::t("Close"));
+    if close.hovered() {
+        p.rect_filled(x, CornerRadius::same(5), raise());
+    }
+    let k = 4.0;
+    let color = if close.hovered() { ink() } else { mute() };
+    p.line_segment(
+        [x.center() - vec2(k, k), x.center() + vec2(k, k)],
+        Stroke::new(1.4, color),
+    );
+    p.line_segment(
+        [x.center() + vec2(-k, k), x.center() + vec2(k, -k)],
+        Stroke::new(1.4, color),
+    );
+    close
+}
+
 /// A full-width 1 px line.
 pub fn rule(ui: &mut Ui) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());

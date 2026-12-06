@@ -818,32 +818,6 @@ pub fn control_radius() -> f32 {
     crate::theme::metrics().control_radius
 }
 
-/// How far along something is, as IDM shows a download: its green fill on a track (themed: the
-/// track was light in dark mode too), the controls' rounded corners. `fraction` in 0..=1.
-pub fn meter(p: &Painter, rc: Rect, fraction: f32) {
-    meter_in(p, rc, fraction, crate::theme::colors().meter_fill);
-}
-
-/// [`meter`] filled in `fill` (the progress window's check or merge after the last byte, #736).
-pub fn meter_in(p: &Painter, rc: Rect, fraction: f32, fill: Color32) {
-    let radius = control_radius().min(rc.height() / 4.0).floor();
-    let c = crate::theme::colors();
-    let border = crate::theme::metrics().border;
-    p.rect_filled(rc, radius, c.meter_track);
-    let inner = rc.shrink(border);
-    let w = (fraction.clamp(0.0, 1.0) * inner.width()).floor();
-    if w > 0.0 {
-        let done = Rect::from_min_size(inner.min, vec2(w, inner.height()));
-        p.rect_filled(done, (radius - border).max(0.0), fill);
-    }
-    p.rect_stroke(
-        rc,
-        radius,
-        Stroke::new(border, c.meter_edge),
-        StrokeKind::Inside,
-    );
-}
-
 /// A text box's right-click menu: Cut, Copy, Paste, Delete and Select all, on the box's own
 /// selection, as every Windows, macOS and Linux text box has (Cut and Copy not for passwords). A
 /// menu window of its own (`chrome::popup`), so short dialogs never cut it off.
@@ -917,16 +891,6 @@ impl State {
     }
 }
 
-/// The blue highlight of a calendar's days and arrows (Win32's month calendar) in `state`:
-/// a light accent tint under the pointer, a deeper one pressed (from `c`).
-pub fn highlight_fill(state: State, c: &crate::palette::Palette) -> Option<Color32> {
-    match state {
-        State::Hot => Some(c.highlight_hot),
-        State::Pressed => Some(c.highlight_pressed),
-        _ => None,
-    }
-}
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum ButtonKind {
     Normal,
@@ -958,25 +922,6 @@ pub fn button(
         None => translated.to_owned(),
     };
     button_face(ui, rc, &label, kind, focus_rect)
-}
-
-/// A button's rect `rc` widened to the left (its right edge stays: a button against the right
-/// side, with room before it) to fit its translated `label` whole, with the room [`button`]
-/// keeps inside the border, at most to `max_width`. English labels fit IDM's buttons, so
-/// English never changes; a label that would still not fit ends in "..." and shows whole on
-/// hover, as on every button. (A row of buttons: [`buttons_from_left`], [`buttons_to_right`].)
-pub fn button_rect_for(p: &Painter, rc: Rect, label: &str, max_width: f32) -> Rect {
-    let w = button_fit_width(p, label, rc.width(), max_width);
-    // Widened to the left, where its right edge stays.
-    Rect::from_min_max(pos2(rc.right() - w, rc.top()), rc.max)
-}
-
-/// How wide a [`button`] must be for its translated `label` to show whole, with the room it
-/// keeps inside its border: at least `min` (its English width: English labels fit it, so English
-/// never changes), at most `max` (past it the label ends in "..." and shows whole on hover, as on
-/// every button).
-pub fn button_fit_width(p: &Painter, label: &str, min: f32, max: f32) -> f32 {
-    label_width(p, label, min).clamp(min, max.max(min))
 }
 
 /// The width a [`button`] `english` px wide wants for its translated `label`: the label and the
@@ -1115,19 +1060,6 @@ fn place_row(row: &[(f32, f32, f32)], gap: f32, from: f32, max: f32) -> Vec<(f32
         least_x = xs[i] + widths[i] + gaps.get(i).copied().unwrap_or(0.0);
     }
     xs.into_iter().zip(widths).collect()
-}
-
-/// Of a button's labels in turn (Pause and Resume), the one whose translation is the widest: the
-/// one to lay the button out for, so it keeps its size as its label changes.
-pub fn widest_label<'a>(p: &Painter, labels: &[&'a str]) -> &'a str {
-    labels
-        .iter()
-        .copied()
-        .max_by(|a, b| {
-            let shown_width = |l: &str| text_width(p, &crate::i18n::t(l).replace('&', ""));
-            shown_width(a).total_cmp(&shown_width(b))
-        })
-        .unwrap_or("")
 }
 
 /// `label` as it fits on a button `rc`: whole, or cut with "..." (true) when it would reach the
@@ -2410,66 +2342,6 @@ mod tab_list_tests {
     }
 }
 
-/// The frame of a light drop-down (combo or date picker): rounded `#c8c8c8` border, `#fefefe`
-/// fill; enabled ones darken on hover and take the accent border while open.
-/// A small button's face (a spin box's halves, the icon buttons): a push button's colours in
-/// every state ([`button_colors`]): they had their own, and a disabled one looked hovered.
-pub fn button_like(p: &Painter, rc: Rect, state: State) {
-    let kind = if state == State::Disabled {
-        ButtonKind::Disabled
-    } else {
-        ButtonKind::Normal
-    };
-    let face = button_colors(kind, state, crate::theme::colors());
-    paint_button(p, rc, &face, Shape::Small);
-}
-
-/// The accent (Windows' blue): borders of open and focused controls.
-pub fn accent() -> Color32 {
-    crate::theme::colors().accent
-}
-
-/// A flat 19 × 21 button with a 16 × 16 icon (the Scheduler's move up / down / remove), its
-/// `tip` (English, translated here) on hover.
-pub fn icon_button_light(ui: &mut Ui, rc: Rect, id: &str, enabled: bool, tip: &str) -> Response {
-    let sense = if enabled {
-        Sense::click()
-    } else {
-        Sense::hover()
-    };
-    let resp = ui.interact(rc, widget_id(ui, ("icon-button-light", id)), sense);
-    pass_focus_on(ui, &resp, enabled);
-    expose(
-        &resp,
-        egui::Role::Button,
-        crate::i18n::t(tip),
-        enabled,
-        None,
-    );
-    let p = ui.painter();
-    button_like(p, rc, State::of(&resp, enabled));
-    show_focus(ui, &resp, rc.shrink(2.0));
-    // No label of its own: its tooltip says what it does (translated).
-    resp.on_hover_text(crate::i18n::t(tip))
-}
-
-/// The flat icon button with a × drawn in the text ink: closes a borderless window of ours that
-/// has no title bar (the tray icon's panel, #1365). `tip` is English, translated here.
-pub fn close_button(ui: &mut Ui, rc: Rect, id: &str, tip: &str) -> Response {
-    let resp = icon_button_light(ui, rc, id, true, tip);
-    let c = rc.center().round();
-    let ink = Stroke::new(1.0, LIGHT_TEXT());
-    // Close's cross, 8 px across, its strokes through pixel centres.
-    let (a, b) = (
-        c + vec2(-4.0, -4.0) + vec2(0.5, 0.5),
-        c + vec2(4.0, 4.0) + vec2(0.5, 0.5),
-    );
-    ui.painter().line_segment([a, b], ink);
-    ui.painter()
-        .line_segment([pos2(a.x, b.y), pos2(b.x, a.y)], ink);
-    resp
-}
-
 /// The hide-to-tray symbol, as Minimize's dash with an arrow to the right.
 fn to_tray_glyph(p: &Painter, c: Pos2, ink: Stroke) {
     let at = |x: f32, y: f32| c + vec2(x, y);
@@ -2985,25 +2857,6 @@ mod tests {
                 .zip(&row)
                 .all(|(p, r)| p.1 < r.2.max(r.1 + 1.0))
         );
-    }
-
-    #[test]
-    fn a_label_that_fits_keeps_its_button_as_it_is() {
-        with_painter(|p| {
-            // Whole with less than the usual room around it (an English Install button): not
-            // widened, alone or in a row.
-            let label = "Install ffmpeg";
-            let text = text_width(p, label);
-            let tight = (text + 6.0).ceil();
-            assert_eq!(button_fit_width(p, label, tight, 300.0), tight);
-            assert_eq!(
-                button_row(p, &[(label, 100.0, tight)], 8.0, 0.0, 300.0),
-                vec![(100.0, tight)]
-            );
-            // Cut: as wide as the label and the usual room.
-            let cut = (text + 2.0).floor();
-            assert_eq!(button_fit_width(p, label, cut, 300.0), (text + 16.0).ceil());
-        });
     }
 
     /// A row list drawn headless with AccessKit on: its rows' nodes (role, name, place in the
@@ -3655,10 +3508,6 @@ mod tests {
         let (light, dark) = (
             &crate::palette::CLASSIC.light,
             &crate::palette::CLASSIC.dark,
-        );
-        assert!(
-            highlight_fill(State::Pressed, light).unwrap().r()
-                < highlight_fill(State::Hot, light).unwrap().r()
         );
         // Windows 11 boxes: deeper under the pointer, deeper still pressed.
         // Light: darker under the pointer, darker still pressed. Dark: lighter under the

@@ -404,7 +404,7 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Canada	Canada
-#. text in corner.rs; text in a dialog box; text in the Options window; text in a download's progress window; text in softgl.rs; text in the Add torrent window; button in traypanel.rs; text in the Download video window
+#. text in corner.rs; text in a dialog box; text in the Options window; text in a download's progress window; text in softgl.rs; text in the Add torrent window; text in traypanel.rs; text in the Download video window
 #. verb: a browser download's card: don't download the file
 	Cancel	Cancel
 #. text in errors.rs
@@ -484,8 +484,8 @@
 #. text in a download's progress window
 #. column title: the peer's torrent program
 	Client	Client
-#. text in corner.rs; text in crashui.rs; text in extension.rs; button in helpers.rs; text in the Options window; text in setup.rs; text in torrentfiles.rs; text in traypanel.rs; text in standard windows
-#. the corner panel: the tooltip of a card's × button
+#. text in crashui.rs; text in extension.rs; button in helpers.rs; text in ink.rs; text in the Options window; text in setup.rs; text in torrentfiles.rs; text in standard windows
+#. the tooltip of a card's or panel's × button
 #. button that closes the torrent file list window
 #. a window's title-bar button: closes the window
 	Close	Close
