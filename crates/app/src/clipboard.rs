@@ -137,11 +137,6 @@ impl Reader {
     pub fn answer(&self, ask: Ask) -> Option<Option<String>> {
         self.found(ask).map(Read::text)
     }
-
-    /// What the last read found (None: no text, it couldn't be read, or nothing read yet).
-    pub fn latest(&self) -> Option<String> {
-        self.shared.lock().text.clone().text()
-    }
 }
 
 impl Drop for Reader {
@@ -170,21 +165,6 @@ fn reader() -> &'static Reader {
 /// The window to wake when a read answers.
 pub fn wake(ctx: &egui::Context) {
     let _ = WINDOW.set(ctx.clone());
-}
-
-/// [`Reader::ask`] of the system clipboard.
-pub fn ask() -> Ask {
-    reader().ask()
-}
-
-/// [`Reader::answer`] of the system clipboard.
-pub fn answer(ask: Ask) -> Option<Option<String>> {
-    reader().answer(ask)
-}
-
-/// [`Reader::latest`] of the system clipboard.
-pub fn latest() -> Option<String> {
-    reader().latest()
 }
 
 // ---- The watch for copied links -------------------------------------------------------------
@@ -262,7 +242,6 @@ mod tests {
         for _ in 0..1000 {
             assert_eq!(r.answer(first), None);
             assert_eq!(prefill.take(), None);
-            assert_eq!(r.latest(), None);
             // A text box's menu asks each time it opens: no second thread, no wait.
             let _ = r.ask();
         }
@@ -310,7 +289,6 @@ mod tests {
         let second = r.ask();
         assert_eq!(wait(r, second), Some(None));
         assert_eq!(r.found(second), Some(Read::Failed));
-        assert_eq!(r.latest(), None, "Paste isn't offered meanwhile");
         let mut prefill = Prefill::ask_of(r);
         let until = Instant::now() + Duration::from_secs(5);
         let got = loop {
@@ -346,6 +324,5 @@ mod tests {
         );
         let second = r.ask();
         assert_eq!(wait(&r, second), Some(Some("new".into())));
-        assert_eq!(r.latest().as_deref(), Some("new"));
     }
 }

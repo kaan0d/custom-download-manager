@@ -12,14 +12,20 @@ use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use egui::{Pos2, Rect, Ui};
+use egui::{Pos2, Rect, Ui, vec2};
 use mdm_crash::MonitorArgs;
 use mdm_crash::github::{self, Found};
 use mdm_crash::monitor::{self, Event};
 use mdm_crash::protocol::{Kind, Notes};
 use mdm_crash::report::{self, Made};
 
-use crate::winui::{self, ButtonKind, r};
+use crate::ink::{self, Look};
+use crate::winui;
+
+/// The height of the bottom bar.
+fn ink_foot() -> f32 {
+    crate::dialogs::DIALOG_FOOT
+}
 
 const CLIENT: [f32; 2] = [620.0, 540.0];
 
@@ -419,7 +425,7 @@ impl eframe::App for ReportWindow {
         ui.ctx().request_repaint_after(Duration::from_secs(1));
         winui::name_window(ui, crate::i18n::t("Custom Download Manager crash report"));
         egui::CentralPanel::no_frame()
-            .frame(egui::Frame::new().fill(winui::BG()))
+            .frame(egui::Frame::new().fill(ink::bg()))
             .show(ui, |ui| {
                 let id = egui::Id::unique("crash-report");
                 crate::scale::pane(ui, id, egui::vec2(CLIENT[0], CLIENT[1]), |ui, o| {
@@ -446,7 +452,8 @@ impl ReportWindow {
     }
 
     fn body(&mut self, ui: &mut Ui, o: Pos2) {
-        let p = ui.painter().clone();
+        use crate::i18n::t;
+        ink::style(ui);
         let alive = self.app_alive();
         let (made, fetching, no_symbols, searching, found) = {
             let s = self.shared.lock().unwrap_or_else(|e| e.into_inner());
@@ -459,101 +466,12 @@ impl ReportWindow {
             )
         };
 
-        // The app's icon and the heading.
-        let icon = self.icon.get_or_insert_with(|| {
-            let i = crate::app_picture();
-            let img = egui::ColorImage::from_rgba_unmultiplied(
-                [i.width as usize, i.height as usize],
-                &i.rgba,
-            );
-            ui.ctx()
-                .load_texture("crash-icon", img, egui::TextureOptions::LINEAR)
-        });
-        egui::Image::new((icon.id(), egui::vec2(32.0, 32.0)))
-            .paint_at(ui, r(o, 16.0, 16.0, 32.0, 32.0));
-        winui::text_font(
-            &p,
-            winui::tahoma_bold(),
-            o.x + 60.0,
-            o.y + 30.0,
-            self.heading(alive),
-            winui::TEXT(),
-        );
-        winui::paragraph(
-            &p,
-            o.x + 60.0,
-            o.y + 50.0,
-            // i18n: crash report window: what the report is and what Send does
-            crate::i18n::t(
-                "A report was saved. Sending it to the developers on GitHub helps them fix this; you can read everything it holds below first. Nothing is sent by itself: Send opens the report form in your browser, filled in, for you to check and submit.",
-            ),
-            winui::TEXT(),
-            o.x + 604.0,
-            15.0,
-        );
-
-        // What the user was doing.
-        winui::text(
-            &p,
-            o.x + 16.0,
-            o.y + 118.0,
-            // i18n: crash report window: label of the box where the user describes what they did
-            crate::i18n::t("What were you doing when it happened? (optional)"),
-            winui::TEXT(),
-        );
-        winui::multiline_light(
-            ui,
-            r(o, 16.0, 124.0, 588.0, 58.0),
-            &mut self.what,
-            "crash-what",
-            true,
-        );
-
-        // The report.
-        winui::text(
-            &p,
-            o.x + 16.0,
-            o.y + 202.0,
-            // i18n: crash report window: label above the report's text
-            crate::i18n::t("The report"),
-            winui::TEXT(),
-        );
-        winui::field_frame(
-            &p,
-            r(o, 16.0, 208.0, 588.0, 226.0),
-            winui::FieldLook::ReadOnly,
-        );
-        match &made {
-            // The report as it is: its lines, left to right in every language (#204).
-            Some(m) => winui::scroll_text(
-                ui,
-                egui::Id::unique("crash-report-text"),
-                Rect::from_min_size(o + egui::vec2(18.0, 210.0), egui::vec2(584.0, 222.0)),
-                &m.text,
-                winui::TEXT(),
-                14.0,
-                true,
-            ),
-            None => {
-                winui::text(
-                    &p,
-                    o.x + 24.0,
-                    o.y + 226.0,
-                    // i18n: crash report window: shown while the crash dump is being read
-                    crate::i18n::t("Reading the crash data…"),
-                    winui::MUTED(),
-                );
-            }
-        }
-
         // What is happening behind it.
         let status: Option<String> = if let Some((done, total)) = fetching {
             let mb = |b: u64| crate::i18n::decimal(b as f64 / 1_048_576.0, 1);
             Some(crate::i18n::fmt(
                 // i18n: crash report window: downloading the symbols that turn addresses into function names; {done} and {total} are megabytes
-                crate::i18n::t(
-                    "Making the report readable: fetching the symbols ({done} of {total} MB)…",
-                ),
+                t("Making the report readable: fetching the symbols ({done} of {total} MB)…"),
                 &[
                     ("done", &mb(done)),
                     ("total", &total.map_or_else(|| "?".to_owned(), mb)),
@@ -562,138 +480,172 @@ impl ReportWindow {
         } else if let Some(f) = &found {
             Some(crate::i18n::fmt(
                 // i18n: crash report window: the same problem has an issue on GitHub already; {number} and {title} are the issue's
-                crate::i18n::t("Already reported as issue #{number}: {title}"),
+                t("Already reported as issue #{number}: {title}"),
                 &[("number", &f.number.to_string()), ("title", &f.title)],
             ))
         } else if searching {
             // i18n: crash report window: looking on GitHub for an issue about the same problem
-            Some(crate::i18n::t("Looking for this problem on GitHub…").to_owned())
+            Some(t("Looking for this problem on GitHub…").to_owned())
         } else if no_symbols.is_some() {
             // i18n: crash report window: the symbols couldn't be downloaded; the report still works
-            Some(crate::i18n::t("The symbols couldn't be fetched: some lines of the report show addresses instead of names (the developers can still read them).").to_owned())
+            Some(t("The symbols couldn't be fetched: some lines of the report show addresses instead of names (the developers can still read them).").to_owned())
         } else {
             None
         };
-        if let Some(s) = self.told.clone().or(status) {
-            // One line between the report and the check box: a long one (the symbols' note, a
+        let dump = made
+            .as_ref()
+            .and_then(|m| m.dump.as_ref())
+            .is_some_and(|d| d.exists());
+        // The bottom bar, the check box and the status line keep their place; the report takes
+        // the room between.
+        let foot = Rect::from_min_size(
+            o + vec2(0.0, CLIENT[1] - ink_foot()),
+            vec2(CLIENT[0], ink_foot()),
+        );
+        let reserve = ink_foot() + 22.0 + if dump { 26.0 } else { 0.0 };
+        let room = Rect::from_min_size(o + vec2(16.0, 16.0), vec2(CLIENT[0] - 32.0, 2000.0));
+        ui.scope_builder(egui::UiBuilder::new().max_rect(room), |ui| {
+            // The app's icon and the heading.
+            let icon = self.icon.get_or_insert_with(|| {
+                let i = crate::app_picture();
+                let img = egui::ColorImage::from_rgba_unmultiplied(
+                    [i.width as usize, i.height as usize],
+                    &i.rgba,
+                );
+                ui.ctx()
+                    .load_texture("crash-icon", img, egui::TextureOptions::LINEAR)
+            });
+            let icon = icon.id();
+            ui.horizontal_top(|ui| {
+                ui.add(egui::Image::new((icon, vec2(32.0, 32.0))));
+                ui.add_space(4.0);
+                ui.vertical(|ui| {
+                    ink::heading(
+                        ui,
+                        self.heading(alive),
+                        // i18n: crash report window: what the report is and what Send does
+                        t("A report was saved. Sending it to the developers on GitHub helps them fix this; you can read everything it holds below first. Nothing is sent by itself: Send opens the report form in your browser, filled in, for you to check and submit."),
+                    );
+                });
+            });
+
+            // What the user was doing.
+            ui.add_space(12.0);
+            // i18n: crash report window: label of the box where the user describes what they did
+            ink::caps(ui, t("What were you doing when it happened? (optional)"));
+            ui.add_space(4.0);
+            ink::multiline(
+                ui,
+                &mut self.what,
+                vec2(CLIENT[0] - 32.0, 64.0),
+                "crash-what",
+                t("What were you doing when it happened? (optional)"),
+            );
+
+            // The report.
+            ui.add_space(10.0);
+            // i18n: crash report window: label above the report's text
+            ink::caps(ui, t("The report"));
+            ui.add_space(4.0);
+            let h = (o.y + CLIENT[1] - reserve - ui.cursor().min.y).max(80.0);
+            egui::Frame::new()
+                .fill(ink::panel())
+                .stroke(egui::Stroke::new(1.0, ink::edge()))
+                .corner_radius(egui::CornerRadius::same(6))
+                .inner_margin(egui::Margin::symmetric(10, 6))
+                .show(ui, |ui| {
+                    ui.set_height(h - 12.0);
+                    ui.set_width(CLIENT[0] - 32.0 - 22.0);
+                    match &made {
+                        // The report as it is: its lines, left to right in every language (#204).
+                        Some(m) => {
+                            egui::ScrollArea::both()
+                                .id_salt("crash-report-text")
+                                .auto_shrink([false, false])
+                                .show(ui, |ui| {
+                                    ui.add(
+                                        egui::TextEdit::multiline(&mut m.text.as_str())
+                                            .frame(egui::Frame::NONE)
+                                            .font(ink::mono(11.5))
+                                            .text_color(ink::ink())
+                                            .desired_width(f32::INFINITY),
+                                    );
+                                });
+                        }
+                        None => {
+                            // i18n: crash report window: shown while the crash dump is being read
+                            ui.label(
+                                egui::RichText::new(t("Reading the crash data…"))
+                                    .font(ink::sans(12.5))
+                                    .color(ink::mute()),
+                            );
+                        }
+                    }
+                });
+
+            // One line between the report and the bottom bar: a long one (the symbols' note, a
             // translation, an issue's title) is cut at the window's right margin with "...",
             // and shown whole under the pointer (#164).
-            let (rc, cut) =
-                winui::text_fit(&p, o.x + 16.0, o.y + 452.0, &s, winui::TEXT(), o.x + 604.0);
-            if cut {
-                winui::full_on_hover(ui, rc, "crash-status", &s);
+            ui.add_space(6.0);
+            if let Some(s) = self.told.clone().or(status) {
+                ink::text_line(ui, &s, ink::sans(12.0), ink::mute());
             }
-        }
-        if let Some(d) = made.as_ref().and_then(|m| m.dump.as_ref())
-            && d.exists()
-        {
-            winui::checkbox(
-                ui,
-                o + egui::vec2(16.0, 462.0),
-                &mut self.attach,
+            if dump {
                 // i18n: crash report window: checkbox; the .dmp file holds what MDM had in memory
-                "Also attach the crash data (.dmp): it may hold addresses, cookies and passwords",
-                true,
-            );
-        }
+                ink::checkbox(
+                    ui,
+                    &mut self.attach,
+                    t("Also attach the crash data (.dmp): it may hold addresses, cookies and passwords"),
+                    true,
+                );
+            }
+        });
 
-        // The buttons, each as wide as its label in this language (#204): the row fills the
-        // window's width, those wider than their label giving room to those that need it.
-        let y = 500.0;
+        // The buttons, left to right: Send, Copy, Open folder, Restart, Close.
         let send_label = if found.is_some() {
             // i18n: crash report window button: open the GitHub issue already filed (and copy the report to add it there)
-            "Open the reported issue"
+            t("Open the reported issue")
         } else {
             // i18n: crash report window button: open GitHub's crash report form filled in
-            "Send on GitHub"
+            t("Send on GitHub")
         };
         // A frozen MDM can be ended; a gone one started again.
         let frozen = self.job.kind == Kind::Freeze && alive && !self.recovered;
         let restart_label = if frozen {
             // i18n: crash report window button: end the frozen MDM and start it again
-            "End and restart MDM"
+            t("End and restart MDM")
         } else {
             // i18n: crash report window button: start MDM again
-            "Restart MDM"
+            t("Restart MDM")
         };
-        let [send_at, copy_at, folder_at, restart_at, close_at] = winui::button_row(
-            &p,
-            &[
-                (send_label, 16.0, 170.0),
-                ("Copy report", 192.0, 110.0),
-                ("Open folder", 308.0, 110.0),
-                (restart_label, 424.0, 112.0),
-                ("Close", 542.0, 62.0),
-            ],
-            6.0,
-            16.0,
-            260.0,
-        )[..] else {
-            unreachable!("five buttons")
-        };
-        let send = winui::button(
-            ui,
-            r(o, send_at.0, y, send_at.1, 25.0),
-            send_label,
-            if made.is_some() {
-                ButtonKind::Default
-            } else {
-                ButtonKind::Disabled
-            },
-            false,
-            None,
-        )
-        .clicked();
-        let copy = winui::button(
-            ui,
-            r(o, copy_at.0, y, copy_at.1, 25.0),
-            // i18n: crash report window button: copy the report's text
-            "Copy report",
-            if made.is_some() {
-                ButtonKind::Normal
-            } else {
-                ButtonKind::Disabled
-            },
-            false,
-            None,
-        )
-        .clicked();
-        let folder = winui::button(
-            ui,
-            r(o, folder_at.0, y, folder_at.1, 25.0),
+        let ready = made.is_some();
+        let pad = Rect::from_min_max(foot.min + vec2(16.0, 0.0), foot.max - vec2(16.0, 0.0));
+        let (close, restart, folder, copy, send) = ink::footer(ui, pad, |ui| {
+            let close = ink::button_sized(ui, t("Close"), Look::Plain, 0.0, 28.0).clicked();
+            // Once the report is read: a freeze or a crash inside OpenGL's driver is noted then
+            // (`note_gl_failure`), so the start this asks for draws another way, not into the
+            // same crash (an old computer reads a dump for seconds).
+            let restart = (!alive || frozen)
+                && ui
+                    .add_enabled_ui(ready, |ui| {
+                        ink::button_sized(ui, restart_label, Look::Plain, 0.0, 28.0).clicked()
+                    })
+                    .inner;
             // i18n: crash report window button: show the report's file in its folder
-            "Open folder",
-            ButtonKind::Normal,
-            false,
-            None,
-        )
-        .clicked();
-        // Once the report is read: a freeze or a crash inside OpenGL's driver is noted then
-        // (`note_gl_failure`), so the start this asks for draws another way, not into the same
-        // crash (an old computer reads a dump for seconds).
-        let restart = (!alive || frozen)
-            && winui::button(
-                ui,
-                r(o, restart_at.0, y, restart_at.1, 25.0),
-                restart_label,
-                if made.is_some() {
-                    ButtonKind::Normal
-                } else {
-                    ButtonKind::Disabled
-                },
-                false,
-                None,
-            )
-            .clicked();
-        let close = winui::button(
-            ui,
-            r(o, close_at.0, y, close_at.1, 25.0),
-            "Close",
-            ButtonKind::Normal,
-            false,
-            None,
-        )
-        .clicked();
+            let folder = ink::button_sized(ui, t("Open folder"), Look::Plain, 0.0, 28.0).clicked();
+            let copy = ui
+                .add_enabled_ui(ready, |ui| {
+                    // i18n: crash report window button: copy the report's text
+                    ink::button_sized(ui, t("Copy report"), Look::Plain, 0.0, 28.0).clicked()
+                })
+                .inner;
+            let send = ui
+                .add_enabled_ui(ready, |ui| {
+                    ink::button_sized(ui, send_label, Look::Solid, 0.0, 28.0).clicked()
+                })
+                .inner;
+            (close, restart, folder, copy, send)
+        });
 
         let Some(made) = made else {
             if close {

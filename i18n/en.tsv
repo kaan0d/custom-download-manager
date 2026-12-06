@@ -229,8 +229,7 @@
 #. text in crashui.rs
 #. crash report window: the same problem has an issue on GitHub already; {number} and {title} are the issue's
 	Already reported as issue #{number}: {title}	Already reported as issue #{number}: {title}
-#. checkbox in crashui.rs
-#. crash report window: checkbox; the .dmp file holds what MDM had in memory
+#. text in crashui.rs
 	Also attach the crash data (.dmp): it may hold addresses, cookies and passwords	Also attach the crash data (.dmp): it may hold addresses, cookies and passwords
 #. text in a dialog box
 	Also delete the file from disk	Also delete the file from disk
@@ -485,7 +484,7 @@
 #. text in a download's progress window
 #. column title: the peer's torrent program
 	Client	Client
-#. text in corner.rs; button in crashui.rs; text in extension.rs; button in helpers.rs; text in the Options window; text in setup.rs; text in torrentfiles.rs; text in traypanel.rs; text in standard windows
+#. text in corner.rs; text in crashui.rs; text in extension.rs; button in helpers.rs; text in the Options window; text in setup.rs; text in torrentfiles.rs; text in traypanel.rs; text in standard windows
 #. the corner panel: the tooltip of a card's × button
 #. button that closes the torrent file list window
 #. a window's title-bar button: closes the window
@@ -533,7 +532,7 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Cook Islands	Cook Islands
-#. button in crashui.rs
+#. text in crashui.rs
 #. crash report window button: copy the report's text
 	Copy report	Copy report
 #. text in the Options window
@@ -1575,7 +1574,7 @@
 #. text in the tray icon's menu; text in traypanel.rs
 #. the notification-area icon's panel (#1365): its button that opens the main window (also the tray menu's first item)
 	Open Custom Download Manager	Open Custom Download Manager
-#. text in corner.rs; button in crashui.rs; text in a dialog box; text in torrentfiles.rs
+#. text in corner.rs; text in crashui.rs; text in a dialog box; text in torrentfiles.rs
 #. verb: opens the folder the download is saved in
 #. crash report window button: show the report's file in its folder
 #. title of the message when the folder of a downloaded file can't be shown
@@ -1696,7 +1695,6 @@
 #. choice in Download video's Part: cut where the video has a keyframe, the streams copied as they are (fast; it may start a little before From)
 	Quick cut, at keyframes	Quick cut, at keyframes
 #. text in crashui.rs
-#. crash report window: shown while the crash dump is being read
 	Reading the crash data…	Reading the crash data…
 #. text in the Add torrent window
 #. the trailing ... means it is still going on: keep it
@@ -3466,18 +3464,9 @@ extension	{time} left	{time} left
 #. menu command in standard windows
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	&Copy	&Copy
-#. menu command in standard windows
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-menu	&Delete	&Delete
 #. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	&Delete All Completed	&Delete All Completed
-#. menu command in standard windows
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-menu	&Paste	&Paste
-#. menu command in standard windows
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-menu	&Undo	&Undo
 #. menu command in the main window
 #. the trailing ... means it opens a window: keep it
 menu	Add trackers...	Add trackers...
@@ -3515,9 +3504,6 @@ menu	By Stat&us	By Stat&us
 menu	By Transfer &Rate	By Transfer &Rate
 #. menu command in the main window
 menu	Copy magnet link	Copy magnet link
-#. menu command in standard windows
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-menu	Cu&t	Cu&t
 #. menu command in the main window
 menu	Delete from queue	Delete from queue
 #. menu command in the main window
@@ -3559,7 +3545,7 @@ menu	Remove	Remove
 menu	Remove with files	Remove with files
 #. menu command in the main window
 menu	Resume Download	Resume Download
-#. menu command in the main window; menu command in standard windows
+#. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	Select &all	Select &all
 #. menu command in the main window

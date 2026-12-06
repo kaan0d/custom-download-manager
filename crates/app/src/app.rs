@@ -10148,8 +10148,6 @@ mod access_key_tests {
         for p in &popups {
             levels(format!("{p:?}"), &app.popup_entries(*p).0, &mut out);
         }
-        // The progress window's tab row and a read-only field have a menu of one item each.
-        levels("text box".into(), &crate::winui::text_box_menu(), &mut out);
         out
     }
 

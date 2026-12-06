@@ -160,12 +160,7 @@ palette! {
     highlight_pressed: "highlight.pressed", "A calendar's day or arrow pressed" = rgb(0x23, 0x3d, 0x52), rgb(0xcc, 0xe4, 0xf7);
     // ---- text boxes ----
     field: "field", "A text box's or a list's inside" = grey(0x2b), grey(0xff);
-    field_border: "field.border", "A text box's border" = grey(0x4b), grey(0xe5);
-    field_bottom: "field.bottom", "A text box's bottom line while it can be typed in" = grey(0x9a), grey(0x86);
-    field_disabled: "field.disabled", "A greyed text box's inside" = grey(0x33), grey(0xf9);
-    field_disabled_border: "field.disabled.border", "A greyed text box's border" = grey(0x44), grey(0xe9);
     field_readonly: "field.readonly", "A read-only text box's inside" = grey(0x30), grey(0xf3);
-    field_readonly_border: "field.readonly.border", "A read-only text box's border" = grey(0x4b), grey(0xe2);
     // ---- buttons ----
     button: "button", "A button's face" = grey(0x44), grey(0xfd);
     button_hot: "button.hot", "A button's face under the pointer" = grey(0x4b), grey(0xf6);
@@ -198,14 +193,11 @@ palette! {
     check_on_disabled: "check.on.disabled", "A greyed checked box's fill" = grey(0x5a), grey(0xc3);
     check_mark: "check.mark", "The tick or dot on the checked accent" = grey(0x00), grey(0xff);
     // ---- progress and meters ----
-    progress_track: "progress.track", "A progress bar's track" = grey(0x9a), grey(0x86);
-    progress_bar: "progress.bar", "A progress bar's fill" = rgb(0x60, 0xcd, 0xff), rgb(0x00, 0x78, 0xd4);
     meter_track: "meter.track", "A meter's track (a download's part done)" = grey(0x2b), grey(0xe6);
     meter_edge: "meter.edge", "A meter's edge" = grey(0x4b), grey(0xbc);
     meter_fill: "meter.fill", "A meter's fill" = rgb(0x0f, 0x7b, 0x0f), rgb(0x0f, 0x7b, 0x0f);
     // ---- lists and tables ----
     list: "list", "The download list's background" = grey(0x39), grey(0xff);
-    list_frame: "list.frame", "A list's, a table's or a box's outline" = grey(0x5a), rgb(0x82, 0x87, 0x90);
     header: "header", "Every list's and table's column headers" = grey(0x19), grey(0xff);
     sorted: "header.sorted", "The sorted column's header" = grey(0x26), grey(0xf0);
     // ---- scroll bars ----
@@ -302,7 +294,6 @@ metrics! {
     chevron_width: "chevron.width", "Stroke width of a drop-down's chevron" = 1.2;
     font_dialog: "font.dialog", "Dialog text (Tahoma in IDM's dialogs)" = 11.0;
     font_dialog_bold: "font.dialog.bold", "Options pages' titles" = 13.0;
-    font_title: "font.title", "A window's headline (Tahoma Bold): the browser extension's, the helpers'" = 16.0;
     font_code: "font.code", "A sign-in code to type at a service's page" = 22.0;
     font_ui: "font.ui", "Menus and the main window's text (Segoe UI)" = 12.0;
     font_small: "font.small", "egui's small text" = 11.0;
