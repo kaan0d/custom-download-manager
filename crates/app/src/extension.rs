@@ -74,8 +74,6 @@ struct Status {
     seen: Vec<String>,
     /// The browsers can find the app (the native host is registered).
     registered: bool,
-    /// macOS kept MDM out of a browser's folder, when reading it or setting it up.
-    refused: Option<Refused>,
 }
 
 impl Status {
@@ -88,11 +86,6 @@ impl Status {
             connected: mdm_ipc::extension::seen(),
             seen: seen_names(),
             registered,
-            refused: if registered {
-                None
-            } else {
-                refused_now(&registration)
-            },
         }
     }
 }
@@ -149,14 +142,7 @@ impl Extension {
     fn installed() -> Browsers {
         let found = crate::win32::browsers();
         // Chromium browsers only: the extension is loaded unpacked, which Firefox can't keep.
-        let mut browsers: Vec<_> = found
-            .into_iter()
-            .filter(|(n, _)| {
-                mdm_ipc::browsers::named(n)
-                    .is_none_or(|b| b.family == mdm_ipc::browsers::Family::Chromium)
-            })
-            .map(|(n, p)| (n, Some(p)))
-            .collect();
+        let mut browsers: Vec<_> = found.into_iter().map(|(n, p)| (n, Some(p))).collect();
 
         // The table's order (Chrome first, its button the accent one), others after.
         browsers.sort_by_key(|(n, _)| {
@@ -273,7 +259,6 @@ impl Extension {
             connected,
             seen,
             registered,
-            refused,
         } = status.unwrap_or(Status {
             registered: true,
             ..Status::default()
@@ -352,12 +337,7 @@ impl Extension {
         // reach the app, so that comes first, with the fix.
         ui.add_space(8.0);
         if !registered {
-            // macOS kept MDM out of a browser's folder (#1218, #1173): what to allow, and where.
-            let why = match &refused {
-                Some(refused) => format!("{} {}", refused_line(refused), refused_how()),
-                None => "Browser integration isn't set up on this computer, so no browser can reach Custom Download Manager yet."
-                .to_owned(),
-            };
+            let why = "Browser integration isn't set up on this computer, so no browser can reach Custom Download Manager yet.";
             ui.label(
                 egui::RichText::new(why)
                     .font(ink::sans(12.5))
@@ -418,10 +398,6 @@ pub enum Registration {
     /// WOW6432Node), which the browsers read before the 64-bit one, leads nowhere or elsewhere
     /// than it (what it leads to): the right entry is never read.
     InTheWay(String, mdm_ipc::browsers::Holder),
-    /// macOS refused to let MDM read this browser folder ("Operation not permitted", #1218):
-    /// its protection of other apps' data. Other systems never say it (their folders don't
-    /// refuse that way); an off-screen test copy can, for its screenshots (MDM_TEST_REFUSED).
-    Refused(PathBuf),
 }
 
 /// Where browser integration's registration stands: the native host's manifests where the
@@ -429,7 +405,7 @@ pub enum Registration {
 /// seconds (#1218): never on the window's thread ([`Status::read`], [`Tester`]).
 ///
 /// Off-screen test copies only: MDM_TEST_SLOW_REGISTRATION=<seconds> makes it take that long
-/// first (a folder that doesn't answer), MDM_TEST_REFUSED=<folder> says macOS refused that one.
+/// first (a folder that doesn't answer).
 pub fn registration() -> Registration {
     if crate::offscreen() {
         if let Some(secs) = std::env::var("MDM_TEST_SLOW_REGISTRATION")
@@ -442,102 +418,8 @@ pub fn registration() -> Registration {
             );
             std::thread::sleep(Duration::from_secs_f64(secs.min(600.0)));
         }
-        if let Some(folder) = std::env::var_os("MDM_TEST_REFUSED").filter(|f| !f.is_empty()) {
-            return Registration::Refused(PathBuf::from(folder));
-        }
     }
     crate::win32::host_registration()
-}
-
-/// macOS kept MDM out of a browser's folder ("Operation not permitted", EPERM, #1218, #1173):
-/// which browser's (its name in the app; empty when the folder is no browser's MDM knows by
-/// name), and the folder.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Refused {
-    pub browser: String,
-    pub folder: PathBuf,
-}
-
-impl Refused {
-    /// The folder `folder` refused: its browser named by its place under Application Support.
-    fn at(folder: &std::path::Path) -> Refused {
-        Refused {
-            browser: browser_of_folder(&folder.to_string_lossy())
-                .unwrap_or_default()
-                .to_owned(),
-            folder: folder.to_owned(),
-        }
-    }
-}
-
-/// The browser whose folder `path` is in (under `Library/Application Support/`, as MDM's table
-/// names its data and host folders on macOS: `Google/Chrome/NativeMessagingHosts` is Chrome's,
-/// `Mozilla/...` Firefox's), None for another folder.
-fn browser_of_folder(path: &str) -> Option<&'static str> {
-    const SUPPORT: &str = "Library/Application Support/";
-    let under = &path[path.rfind(SUPPORT)? + SUPPORT.len()..];
-    mdm_ipc::browsers::BROWSERS
-        .iter()
-        .find(|b| {
-            b.mac_data.iter().chain(b.mac_hosts.iter()).any(|d| {
-                under
-                    .strip_prefix(d)
-                    .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
-            })
-        })
-        .map(|b| b.name)
-}
-
-/// Whether the native host's error `error` (its `--register`, or the window's own) says macOS
-/// kept MDM out of a browser's folder: "<folder>: Operation not permitted (os error 1)", the
-/// folder under `Library/Application Support/`. Only on macOS (`macos`): elsewhere EPERM means
-/// other things, and the error is shown as it is.
-fn refused_in(error: &str, macos: bool) -> Option<Refused> {
-    const EPERM: &str = ": Operation not permitted (os error 1)";
-    if !macos {
-        return None;
-    }
-    // Several folders' errors are joined with "; " (crates/nmhost): the first refused one.
-    let at = error.find(EPERM)?;
-    let before = &error[..at];
-    let head = &before[..before.rfind("/Library/Application Support/")?];
-    // The folder starts after the words before it ("misterdownloadmanager-nmhost: /Users/…"),
-    // or the error before it ("…; /Users/…").
-    let start = [head.rfind(": "), head.rfind("; ")]
-        .into_iter()
-        .flatten()
-        .max()
-        .map_or(0, |s| s + 2);
-    Some(Refused::at(std::path::Path::new(before[start..].trim())))
-}
-
-/// macOS keeping MDM out of a browser's folder now: the folder it refused to read, else the last
-/// Set it up's error, if it says so.
-fn refused_now(registration: &Registration) -> Option<Refused> {
-    match registration {
-        Registration::Refused(folder) => Some(Refused::at(folder)),
-        _ => register_error().and_then(|e| refused_in(&e, false)),
-    }
-}
-
-/// What macOS refusing a folder means, in a line: "macOS keeps MDM out of Google Chrome's folder".
-fn refused_line(refused: &Refused) -> String {
-    if refused.browser.is_empty() {
-        "macOS keeps Custom Download Manager out of a browser's folder.".to_owned()
-    } else {
-        format!(
-            "macOS keeps Custom Download Manager out of {browser}'s folder.",
-            browser = refused.browser
-        )
-    }
-}
-
-/// What to do about it, in Apple's words for its settings (System Settings → Privacy & Security
-/// → Full Disk Access: "Allow apps to access all files on a user's Mac, including data from other
-/// apps", Apple's Platform Support guide; the prompt macOS shows is "… would like to access data
-/// from other apps").
-fn refused_how() -> &'static str {
-    "If macOS asks whether it may access data from other apps, allow it. Or turn on Custom Download Manager in System Settings → Privacy & Security → Full Disk Access. Then press Set it up."
 }
 
 /// Why the last registration failed (at a start, or Set it up's), in the native host's words;
@@ -807,25 +689,11 @@ pub fn checks(advanced: bool) -> Vec<Check> {
                 browser: None,
             }
         }
-        Registration::Refused(folder) => {
-            tracing::warn!(
-                "browser integration: macOS refused {} (Operation not permitted)",
-                folder.display()
-            );
-            refused_check(&Refused::at(folder))
-        }
     });
     let error = (registration != Registration::Ready)
         .then(register_error)
         .flatten();
-    // Setting it up was refused by macOS (#1173): said what it means, once (not again when the
-    // read was refused already).
-    let refused = error.as_deref().and_then(|e| refused_in(e, false));
-    if let Some(refused) = refused {
-        if !matches!(registration, Registration::Refused(_)) {
-            out.push(refused_check(&refused));
-        }
-    } else if let Some(error) = error {
+    if let Some(error) = error {
         out.push(Check {
             ok: false,
             text: format!("Setting it up failed: {error}"),
@@ -872,19 +740,6 @@ pub fn checks(advanced: bool) -> Vec<Check> {
     out
 }
 
-/// Test browser integration's line for a folder macOS refused: what it means, the folder, what
-/// to do (Set it up is offered, as for every registration that failed).
-fn refused_check(refused: &Refused) -> Check {
-    Check {
-        ok: false,
-        text: refused_line(refused),
-        why: Some("not-installed"),
-        detail: Some(refused.folder.display().to_string()),
-        how: Some(refused_how().to_owned()),
-        browser: None,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -912,7 +767,6 @@ mod tests {
             connected: true,
             seen: vec!["Google Chrome".into()],
             registered: true,
-            refused: None,
         }
     }
 
@@ -996,101 +850,5 @@ mod tests {
             std::thread::sleep(Duration::from_millis(10));
         };
         assert!(checks.len() == 1 && checks[0].ok);
-    }
-
-    /// #1218, #1173: the native host's error for a folder macOS refused names its browser and
-    /// the folder; other errors, other folders and other systems keep the error as it is.
-    #[test]
-    fn a_folder_macos_refused_is_named_with_its_browser() {
-        let chrome = "/Users/a b/Library/Application Support/Google/Chrome/NativeMessagingHosts";
-        let error = format!(
-            "/Applications/Custom Download Manager.app/Contents/MacOS/misterdownloadmanager-nmhost \
-             --repair: exit status: 1: registered com.misterdownloadmanager.host in /Users/a b/\
-             Library/Application Support/Vivaldi/NativeMessagingHosts misterdownloadmanager-nmhost: \
-             {chrome}: Operation not permitted (os error 1)"
-        );
-        let refused = refused_in(&error, true).unwrap();
-        assert_eq!(refused.browser, "Google Chrome");
-        assert_eq!(refused.folder, PathBuf::from(chrome));
-        // Not on Linux or Windows, where EPERM means other things.
-        assert_eq!(refused_in(&error, false), None);
-        // Another error: shown as it is ("Setting it up failed: …").
-        assert_eq!(
-            refused_in(
-                &error.replace(
-                    "Operation not permitted (os error 1)",
-                    "Permission denied (os error 13)"
-                ),
-                true
-            ),
-            None
-        );
-        // Several folders: the refused one, after another's error.
-        let two = concat!(
-            "x: /Users/a/Library/Application Support/Google/Chrome Beta/NativeMessagingHosts: ",
-            "Permission denied (os error 13); ",
-            "/Users/a/Library/Application Support/Google/Chrome/NativeMessagingHosts: ",
-            "Operation not permitted (os error 1)"
-        );
-        let refused = refused_in(two, true).unwrap();
-        assert_eq!(refused.browser, "Google Chrome");
-        assert_eq!(
-            refused.folder,
-            PathBuf::from(
-                "/Users/a/Library/Application Support/Google/Chrome/NativeMessagingHosts"
-            )
-        );
-        // A folder outside Application Support: not a browser's.
-        assert_eq!(
-            refused_in("/tmp/x: Operation not permitted (os error 1)", true),
-            None
-        );
-    }
-
-    /// The browser of a folder, by MDM's table: each of Chrome's channels has a folder of its
-    /// own, all Chrome's; Brave's hosts folder is Chrome's; another folder is none.
-    #[test]
-    fn folders_name_their_browser() {
-        let at = |d: &str| browser_of_folder(&format!("/Users/a/Library/Application Support/{d}"));
-        assert_eq!(
-            at("Google/Chrome/NativeMessagingHosts"),
-            Some("Google Chrome")
-        );
-        assert_eq!(
-            at("Google/Chrome Beta/NativeMessagingHosts"),
-            Some("Google Chrome")
-        );
-        assert_eq!(at("Microsoft Edge"), Some("Microsoft Edge"));
-        assert_eq!(at("BraveSoftware/Brave-Browser/x"), Some("Brave"));
-        assert_eq!(at("Mozilla/NativeMessagingHosts"), None);
-        assert_eq!(at("Google/ChromeX/NativeMessagingHosts"), None);
-        assert_eq!(at("Something Else/NativeMessagingHosts"), None);
-        assert_eq!(browser_of_folder("/home/a/.config/google-chrome"), None);
-    }
-
-    /// What macOS's refusal says, in English: the browser named, Apple's setting, the fix.
-    #[test]
-    fn the_refusal_says_what_to_do() {
-        let chrome = Refused::at(std::path::Path::new(
-            "/Users/a/Library/Application Support/Google/Chrome/NativeMessagingHosts",
-        ));
-        let line = refused_line(&chrome);
-        let unknown = refused_line(&Refused::default());
-        println!("{line}\n{unknown}\n{}", refused_how());
-        assert_eq!(
-            line,
-            "macOS keeps Custom Download Manager out of Google Chrome's folder."
-        );
-        assert_eq!(
-            unknown,
-            "macOS keeps Custom Download Manager out of a browser's folder."
-        );
-        assert!(refused_how().contains("Privacy & Security → Full Disk Access"));
-        let check = refused_check(&chrome);
-        assert!(!check.ok && check.why == Some("not-installed") && check.how.is_some());
-        assert_eq!(
-            check.detail.as_deref(),
-            Some(chrome.folder.to_str().unwrap())
-        );
     }
 }
