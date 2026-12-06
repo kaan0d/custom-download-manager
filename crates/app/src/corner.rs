@@ -5,7 +5,8 @@
 //! finished one's offers Open and Open folder, and a grip to drag the file out into a folder or
 //! an app. A download the browser hands over, when Options asks first, is a card too (an
 //! offer): its name, size and site, and Download or Cancel. Its time up queues it for later,
-//! never loses it (the browser gave its own copy up).
+//! never loses it (the browser gave its own copy up). Save as picks its name and folder first;
+//! Cancel with other offers waiting asks whether to cancel them too.
 //!
 //! A borderless window that never takes the focus ([`crate::chrome::PopupLook::Menu`]): a card
 //! that comes while you type never steals the keys.
@@ -59,6 +60,10 @@ struct OfferCard {
     born: Instant,
     until: Option<Instant>,
     span: Duration,
+    /// Where Save as put it; none: the folder and name the app chooses.
+    dest: Option<PathBuf>,
+    /// Cancel was pressed with other offers waiting: the card asks whether to cancel them too.
+    asking: bool,
 }
 
 /// What a card asks the app to do.
@@ -74,6 +79,10 @@ pub enum Event {
     Queue(u64),
     /// An offer's Cancel or ×.
     Decline(u64),
+    /// An offer's Save as: the app asks for the file name and folder ([`Corner::set_dest`]).
+    SaveAs(u64),
+    /// An offer's Cancel, and the answer Yes to cancelling every other waiting one too.
+    DeclineAll(u64),
 }
 
 /// The panel's cards; nothing shows while there are none.
@@ -182,21 +191,43 @@ impl Corner {
             born: now,
             until: (!span.is_zero()).then(|| now + span),
             span,
+            dest: None,
+            asking: false,
             url,
             cmd,
         });
     }
 
+    /// An offer's Save as box starts in this folder (none: the app's) with this name.
+    pub fn save_start(&self, serial: u64) -> Option<(Option<PathBuf>, String)> {
+        let o = self.offers.iter().find(|o| o.serial == serial)?;
+        let dir = o
+            .dest
+            .as_ref()
+            .and_then(|d| d.parent().map(PathBuf::from))
+            .or_else(|| o.cmd.dir.clone().map(PathBuf::from));
+        Some((dir, o.name.clone()))
+    }
+
+    /// The offer's file is saved at `path` (Save as).
+    pub fn set_dest(&mut self, serial: u64, path: PathBuf) {
+        if let Some(o) = self.offers.iter_mut().find(|o| o.serial == serial) {
+            if let Some(n) = path.file_name() {
+                o.name = mdm_engine::naming::sanitize(&n.to_string_lossy());
+            }
+            o.dest = Some(path);
+        }
+    }
+
     /// The offer answered: its address and the browser's request.
     pub fn take(&mut self, serial: u64) -> Option<(Url, mdm_ipc::Command)> {
         let at = self.offers.iter().position(|o| o.serial == serial)?;
-        let o = self.offers.remove(at);
-        Some((o.url, o.cmd))
+        Some(answered(self.offers.remove(at)))
     }
 
     /// Every offer still open (the app quits): none is lost.
     pub fn take_all(&mut self) -> Vec<(Url, mdm_ipc::Command)> {
-        self.offers.drain(..).map(|o| (o.url, o.cmd)).collect()
+        self.offers.drain(..).map(answered).collect()
     }
 
     /// The downloads its cards are of.
@@ -271,6 +302,8 @@ impl Corner {
         let mut closed = Vec::new();
         let mut hovered = Vec::new();
         let mut hovered_offers = Vec::new();
+        let mut asked = Vec::new();
+        let others = self.offers.len().saturating_sub(1);
         let mut styled = false;
         ctx.show_viewport_immediate(viewport(), builder, |ui, _| {
             styled = crate::chrome::style_popup(name, crate::chrome::PopupLook::Menu);
@@ -321,7 +354,7 @@ impl Corner {
                         if resp.hovered() {
                             hovered_offers.push(offer.serial);
                         }
-                        paint_offer(ui, r, offer, now, &mut events);
+                        paint_offer(ui, r, offer, others, now, &mut events, &mut asked);
                     }
                 }
             }
@@ -346,9 +379,22 @@ impl Corner {
             *u = (*u).max(held_for);
         }
         self.cards.retain(|c| !closed.contains(&c.id));
+        for o in self.offers.iter_mut().filter(|o| asked.contains(&o.serial)) {
+            o.asking = true;
+        }
         ctx.request_repaint_after(Duration::from_millis(33));
         events
     }
+}
+
+/// An answered offer's address and request, with the file name and folder Save as chose.
+fn answered(o: OfferCard) -> (Url, mdm_ipc::Command) {
+    let mut cmd = o.cmd;
+    if let Some(d) = o.dest {
+        cmd.dir = d.parent().map(|p| p.to_string_lossy().into_owned());
+        cmd.name = Some(o.name);
+    }
+    (o.url, cmd)
 }
 
 fn card_h(kind: Kind) -> f32 {
@@ -520,7 +566,15 @@ fn timer_line(p: &egui::Painter, r: Rect, until: Option<Instant>, span: Duration
 }
 
 /// An offer's card in `r`: its file, size and site, and Download or Cancel.
-fn paint_offer(ui: &mut egui::Ui, r: Rect, o: &OfferCard, now: Instant, events: &mut Vec<Event>) {
+fn paint_offer(
+    ui: &mut egui::Ui,
+    r: Rect,
+    o: &OfferCard,
+    others: usize,
+    now: Instant,
+    events: &mut Vec<Event>,
+    asked: &mut Vec<u64>,
+) {
     let p = ui.painter().clone();
     p.rect(
         r,
@@ -547,16 +601,36 @@ fn paint_offer(ui: &mut egui::Ui, r: Rect, o: &OfferCard, now: Instant, events: 
         || t("Size unknown").to_owned(),
         model::size,
     );
-    let sub = [size, o.site.clone()]
-        .into_iter()
-        .filter(|s| !s.is_empty())
-        .collect::<Vec<_>>()
-        .join(" · ");
+    // A folder chosen with Save as takes the site's place: where it will go matters more.
+    let place = match &o.dest {
+        Some(d) => d
+            .parent()
+            .map(|p| p.display().to_string())
+            .unwrap_or_default(),
+        None => o.site.clone(),
+    };
+    let asking = o.asking && others > 0;
+    let sub = if asking {
+        crate::i18n::fmt(
+            &crate::i18n::tn(
+                others as u64,
+                // i18n: the corner panel: Cancel pressed on a browser download with others waiting; {n} = a number
+                "Cancel {n} more waiting download too?",
+                "Cancel {n} more waiting downloads too?",
+            ),
+            &[("n", &crate::i18n::integer(others as u64))],
+        )
+    } else {
+        [size, place]
+            .into_iter()
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>()
+            .join(" · ")
+    };
     let g = ink::elide(&p, &sub, ink::num(12.0), ink::MUTE, room);
     p.galley(pos2(left, r.top() + 40.0 - g.size().y / 2.0), g, ink::MUTE);
-    if close_x(ui, r, egui::Id::unique(("corner-offer-close", o.serial))).clicked() {
-        events.push(Event::Decline(o.serial));
-    }
+    let close = close_x(ui, r, egui::Id::unique(("corner-offer-close", o.serial))).clicked();
+    let mut cancel = close;
     let row = Rect::from_min_size(
         pos2(left, r.top() + 56.0),
         vec2(r.right() - 16.0 - left, 28.0),
@@ -567,16 +641,41 @@ fn paint_offer(ui: &mut egui::Ui, r: Rect, o: &OfferCard, now: Instant, events: 
             .layout(egui::Layout::left_to_right(egui::Align::Center)),
         |ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
+            if asking {
+                // i18n: the answer Yes to a question in a browser download's card
+                if ink::button_sized(ui, t("Yes"), Look::Solid, 72.0, 28.0).clicked() {
+                    events.push(Event::DeclineAll(o.serial));
+                }
+                // i18n: the answer No to a question in a browser download's card
+                if ink::button_sized(ui, t("No"), Look::Plain, 72.0, 28.0).clicked() {
+                    events.push(Event::Decline(o.serial));
+                }
+                return;
+            }
             // i18n: verb: a browser download's card: download the file now
             if ink::button_sized(ui, t("Download"), Look::Solid, 84.0, 28.0).clicked() {
                 events.push(Event::Accept(o.serial));
             }
+            // i18n: a browser download's card: choose the file's name and folder first
+            if ink::button_sized(ui, t("Save as…"), Look::Plain, 72.0, 28.0).clicked() {
+                events.push(Event::SaveAs(o.serial));
+            }
             // i18n: verb: a browser download's card: don't download the file
             if ink::button_sized(ui, t("Cancel"), Look::Plain, 72.0, 28.0).clicked() {
-                events.push(Event::Decline(o.serial));
+                cancel = true;
             }
         },
     );
+    if close && asking {
+        events.push(Event::Decline(o.serial));
+    }
+    if cancel && !asking {
+        if others > 0 {
+            asked.push(o.serial);
+        } else {
+            events.push(Event::Decline(o.serial));
+        }
+    }
     timer_line(&p, r, o.until, o.span, now);
 }
 
@@ -660,5 +759,29 @@ mod tests {
         );
         c.finished(2, 4, 10);
         assert!(!c.cards.iter().any(|k| k.id == 2), "never: its card goes");
+    }
+
+    #[test]
+    fn save_as_sets_the_name_and_folder_the_download_goes_to() {
+        let mut c = Corner::default();
+        let url = Url::parse("https://example.com/a.zip").unwrap();
+        c.offer(url, mdm_ipc::Command::default(), 1, 10);
+        let serial = c.serial;
+        c.set_dest(serial, PathBuf::from("C:/Test/Docs/b.zip"));
+        let (dir, name) = c.save_start(serial).unwrap();
+        assert_eq!(dir, Some(PathBuf::from("C:/Test/Docs")));
+        assert_eq!(name, "b.zip");
+        let (_, cmd) = c.take(serial).unwrap();
+        assert_eq!(cmd.name.as_deref(), Some("b.zip"));
+        assert_eq!(cmd.dir.as_deref(), Some("C:/Test/Docs"));
+    }
+
+    #[test]
+    fn an_offer_without_save_as_keeps_the_apps_choice() {
+        let mut c = Corner::default();
+        let url = Url::parse("https://example.com/a.zip").unwrap();
+        c.offer(url, mdm_ipc::Command::default(), 1, 10);
+        let (_, cmd) = c.take_all().remove(0);
+        assert!(cmd.dir.is_none() && cmd.name.is_none());
     }
 }

@@ -1068,6 +1068,8 @@ pub struct App {
     view: View,
     /// The download Move/Rename's dialog is for (winui::start_pick answers later).
     move_rename_for: Option<u64>,
+    /// The corner card whose Save as box is open.
+    offer_save_for: Option<u64>,
     /// The downloads Move/Rename's folder dialog is for, several selected (#333).
     move_many_for: Vec<u64>,
     /// The app's context, to reach its windows from anywhere (bring one to the front).
@@ -1740,6 +1742,7 @@ impl App {
             a11y_lang: "",
             ui_ctx: ctx.clone(),
             move_rename_for: None,
+            offer_save_for: None,
             move_many_for: Vec::new(),
             setup: None,
             setup_weighed: false,
@@ -7242,6 +7245,15 @@ impl App {
                     }
                     continue;
                 }
+                Event::SaveAs(serial) => {
+                    self.offer_save_as(serial);
+                    continue;
+                }
+                Event::DeclineAll(_) => {
+                    // Yes: every waiting offer goes, this one with them.
+                    drop(self.corner.take_all());
+                    continue;
+                }
                 Event::Open(id) | Event::OpenFolder(id) | Event::Show(id) => id,
             };
             let Some(i) = self.items.iter().find(|i| i.id == id) else {
@@ -7264,7 +7276,7 @@ impl App {
                     }
                     self.selection.set(id);
                 }
-                Event::Accept(_) | Event::Queue(_) | Event::Decline(_) => {}
+                _ => {}
             }
         }
     }
@@ -7423,6 +7435,11 @@ impl App {
         {
             self.start_move(id, target);
         }
+        if let Some(path) = winui::picked(ctx, "app-offer-save-as")
+            && let Some(serial) = self.offer_save_for.take()
+        {
+            self.corner.set_dest(serial, path);
+        }
         if let Some(dir) = winui::picked(ctx, "app-move-many") {
             let ids = std::mem::take(&mut self.move_many_for);
             self.move_many_to(ids, dir);
@@ -7527,6 +7544,28 @@ impl App {
             }
             crate::winui::file_dialog(&title)
                 .set_directory(from)
+                .set_file_name(name)
+                .save_file()
+        });
+    }
+
+    /// A corner card's Save as: the file name and folder are asked for; [`Self::poll_picks`] hands
+    /// the answer to the card.
+    fn offer_save_as(&mut self, serial: u64) {
+        let Some((dir, name)) = self.corner.save_start(serial) else {
+            return;
+        };
+        let dir = dir.unwrap_or_else(|| self.settings.save_dir(&self.downloads));
+        // i18n: title of the system Save As box opened from a browser download's corner card
+        let title = crate::i18n::t("Save As").to_owned();
+        self.offer_save_for = Some(serial);
+        winui::start_pick(&self.ui_ctx, "app-offer-save-as", move || {
+            // Off-screen test runs have no Save As box to answer: that folder, the same name.
+            if let Some(dir) = std::env::var_os("MDM_TEST_MOVE_TO") {
+                return Some(PathBuf::from(dir).join(&name));
+            }
+            crate::winui::file_dialog(&title)
+                .set_directory(dir)
                 .set_file_name(name)
                 .save_file()
         });

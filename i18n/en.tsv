@@ -18,6 +18,10 @@
 #. never shown for a single download
 #. {n} = a number (keep the braces as they are)
 @plural	Are you sure you want to delete {n} download from Custom Download Manager list of downloads?|Are you sure you want to delete these {n} downloads from Custom Download Manager list of downloads?	Are you sure you want to delete {n} download from Custom Download Manager list of downloads?|Are you sure you want to delete these {n} downloads from Custom Download Manager list of downloads?
+#. count in corner.rs
+#. the corner panel: Cancel pressed on a browser download with others waiting; {n} = a number
+#. {n} = a number (keep the braces as they are)
+@plural	Cancel {n} more waiting download too?|Cancel {n} more waiting downloads too?	Cancel {n} more waiting download too?|Cancel {n} more waiting downloads too?
 #. count in the Add torrent window
 #. while a magnet link's file list is fetched; {n} = peers that answered
 #. {n} = a number (keep the braces as they are)
@@ -1464,7 +1468,8 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Niue	Niue
-#. button in a dialog box; text in a download's progress window
+#. text in corner.rs; button in a dialog box; text in a download's progress window
+#. the answer No to a question in a browser download's card
 	No	No
 #. text in extension.rs
 #. a check of Test browser integration: no browser's extension has reached MDM
@@ -1824,6 +1829,12 @@
 #. text in the Options window
 #. Options: the button that keeps the changes
 	Save	Save
+#. message or event log entry in the main window
+#. title of the system Save As box opened from a browser download's corner card
+	Save As	Save As
+#. text in corner.rs
+#. a browser download's card: choose the file's name and folder first
+	Save as…	Save as…
 #. text in the Add torrent window; text in the Download video window
 	Save to	Save to
 #. text in a download's progress window
@@ -2770,7 +2781,8 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Yemen	Yemen
-#. button in a dialog box; text in a download's progress window
+#. text in corner.rs; button in a dialog box; text in a download's progress window
+#. the answer Yes to a question in a browser download's card
 	Yes	Yes
 #. button in helpers.rs
 #. the first start's helpers: download every missing helper (yt-dlp, ffmpeg, Node.js) at once (the recommended answer)
