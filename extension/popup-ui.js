@@ -1,5 +1,5 @@
 // The toolbar popup's shared pieces (#1496), for popup.js and popup-downloads.js: its icons
-// (drawn for MDM, one stroke weight, no icon font), sizes, speeds and times in the browser's
+// (drawn for CDM, one stroke weight, no icon font), sizes, speeds and times in the browser's
 // language, a download's status line and the buttons it has, a menu, a confirmation, moving
 // through a group with the arrow keys, and a long name cut in its middle. Nothing here runs at
 // load but definitions: tools/extension/test.mjs loads this file to test them.

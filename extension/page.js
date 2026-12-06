@@ -7,8 +7,8 @@
 //    without opening it ("download link"), which saves a bot check's page ("Just a moment...")
 //    instead of letting its script run; followed, the check runs in the tab and the download
 //    that comes after it stays the browser's;
-//  - plain clicks on `magnet:?` links are held here when Torrent settings open torrents with MDM
-//    (message `magnet`); if MDM does not take it, the click goes on to the browser/OS (#2025);
+//  - plain clicks on `magnet:?` links are held here when Torrent settings open torrents with CDM
+//    (message `magnet`); if CDM does not take it, the click goes on to the browser/OS (#2025);
 (() => {
   // One watcher per page: a copy cut off from the extension (after an update) gives way.
   const prev = globalThis.__mdmPage;
@@ -64,7 +64,7 @@
   // stopped, so it happens once. Alt with Ctrl, Cmd or Shift (a new tab or window), the middle
   // button: the browser's own, as they are. A `download` link is followed as such (the browser
   // downloads it, under its name).
-  // A plain click on a magnet:? link is offered to MDM while Torrent settings take torrents (#2025).
+  // A plain click on a magnet:? link is offered to CDM while Torrent settings take torrents (#2025).
   const follow = (e) => {
     if (e.button !== 0 || e.defaultPrevented) return;
     if (e.altKey) {

@@ -1,12 +1,12 @@
-// The popup's Downloads tab (#1496): MDM's newest downloads, live while the popup is open, each
+// The popup's Downloads tab (#1496): CDM's newest downloads, live while the popup is open, each
 // with the system's icon for its file type, what it is doing, and what can be done with it.
-// background.js gets the list (this computer's MDM through its helper) and does what the buttons
+// background.js gets the list (this computer's CDM through its helper) and does what the buttons
 // ask; popup-ui.js has the shared pieces.
 "use strict";
 
 const Downloads = (() => {
   const $ = (id) => document.getElementById(id);
-  // The most rows asked for: the newest; the rest are in MDM's own list.
+  // The most rows asked for: the newest; the rest are in CDM's own list.
   const LIMIT = 60;
   // The icons' size in CSS pixels (popup.css .dl-icon).
   const ICON = 24;
@@ -55,7 +55,7 @@ const Downloads = (() => {
   function onList(m) {
     if (!m || m.type !== "list") return;
     for (const [k, v] of Object.entries(m.icons || {})) s.icons.set(k, v);
-    // MDM busy a moment (it answers within 3 s, or says so): the list as it was stays.
+    // CDM busy a moment (it answers within 3 s, or says so): the list as it was stays.
     if (!m.ok && m.appState === "busy" && s.list) return;
     s.answered = true;
     if (m.ok && m.list) {
@@ -97,7 +97,7 @@ const Downloads = (() => {
     more.textContent = more.hidden ? "" : tx("popup_dl_more", downloads.length, total);
   }
 
-  // Why the list is empty, and what to do: not answered yet, MDM not running, too old, not
+  // Why the list is empty, and what to do: not answered yet, CDM not running, too old, not
   // reached, nothing yet, nothing that matches.
   function drawEmpty(list, downloads) {
     const box = $("dl-empty");

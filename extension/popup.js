@@ -1,12 +1,12 @@
 // The toolbar button's popup: whether the browser reaches Custom Download Manager (and, when it
-// doesn't, a link to the help page's section for why), then three tabs (#1496): Downloads (MDM's
+// doesn't, a link to the help page's section for why), then three tabs (#1496): Downloads (CDM's
 // newest downloads, popup-downloads.js), This page (the media the tab loaded, #38, each to
 // download; leaving its site to the browser, #404) and Settings (pausing capture,
-// the video button in full screen, where downloads go, #157; MDM's Options). background.js
+// the video button in full screen, where downloads go, #157; CDM's Options). background.js
 // does the work; popup-ui.js has the shared pieces.
 const ext = globalThis.browser ?? globalThis.chrome;
 const HELP = "https://github.com/kaan0d/custom-download-manager#build";
-// The creator's GitHub Sponsors page (the app's Help → Support MDM): a plain link, in a new tab.
+// The creator's GitHub Sponsors page (the app's Help → Support CDM): a plain link, in a new tab.
 const t = (key, ...subs) => ext.i18n.getMessage(key, subs) || key;
 const $ = (id) => document.getElementById(id);
 const ask = (m) => ext.runtime.sendMessage(m).catch(() => ({ ok: false }));
@@ -109,7 +109,7 @@ async function show() {
 
 // ---- This page --------------------------------------------------------------------------------
 
-// The last download left to the browser by MDM's Options, and which one (#208); a later one
+// The last download left to the browser by CDM's Options, and which one (#208); a later one
 // taken clears it (background.js noteLeft). A reason this version can't name says no more.
 function showDeclined(d) {
   const box = $("declined");
@@ -272,7 +272,7 @@ $("open").addEventListener("click", async () => {
   await ask({ type: "open-app" });
   window.close();
 });
-// Options in MDM: the Settings tab's button, and the header's gear.
+// Options in CDM: the Settings tab's button, and the header's gear.
 for (const id of ["options", "gear"]) {
   $(id).addEventListener("click", async () => {
     await ask({ type: "open-options" });

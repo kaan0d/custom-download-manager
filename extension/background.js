@@ -51,7 +51,7 @@ async function stamped(message) {
   return { ...message, userAgent: navigator.userAgent, brands: BRANDS, v: VERSION };
 }
 
-// A message to this computer's MDM, through its host. Every message says
+// A message to this computer's CDM, through its host. Every message says
 // which browser and extension version it comes from (the app keeps each browser's status, and
 // the rules depend on the browser). Never throws: failures come back as `{ok: false, why}`.
 async function native(message, ms = HOST_WAIT) {
@@ -72,7 +72,7 @@ async function native(message, ms = HOST_WAIT) {
   }
 }
 
-// A download (`kind`: "file" or "video") for this computer's MDM. Never throws.
+// A download (`kind`: "file" or "video") for this computer's CDM. Never throws.
 async function download(kind, message) {
   const reply = await native(message);
   // A download handed over: the toolbar button counts it while it runs (#1496).
@@ -82,8 +82,8 @@ async function download(kind, message) {
 
 // ---- the popup's Downloads tab and the toolbar button's count (#1496) ------------------------
 
-// While the popup is open, its Downloads tab gets MDM's newest downloads every second through a
-// port of its own ("recent"): from this computer's MDM over one native port (one helper process
+// While the popup is open, its Downloads tab gets CDM's newest downloads every second through a
+// port of its own ("recent"): from this computer's CDM over one native port (one helper process
 // for as long as it is open, not one per question; Safari, which has none, asks one message at
 // a time). The toolbar button counts this computer's running downloads: watched every few
 // seconds while any runs (an open native port keeps the background alive in Chromium), and no
@@ -106,7 +106,7 @@ let recentBusy = false;
 // The file type icons, by key, at `iconPx` pixels (the popup's size for them on this screen).
 let icons = new Map();
 let iconPx = 0;
-// Downloads running in this computer's MDM, as last heard (the toolbar button's count).
+// Downloads running in this computer's CDM, as last heard (the toolbar button's count).
 let runningNow = 0;
 
 // One question to the helper through the native port, opened when needed; never throws.
@@ -208,7 +208,7 @@ async function recentList(ask) {
     await noteRunning(Number(reply.recent.running) || 0);
     return { ok: true, list: reply.recent };
   }
-  // Not answered: MDM not running (`off`), older than the list (`old`: an older helper refuses
+  // Not answered: CDM not running (`off`), older than the list (`old`: an older helper refuses
   // the question), busy, or not reached (`why`).
   const old = reply.why === "refused";
   if (reply.why && !old) await noteStatus(reply.why);
@@ -219,7 +219,7 @@ async function recentList(ask) {
 }
 
 // Ask again now, then every RECENT_EVERY while a popup is open, every BADGE_EVERY while this
-// computer's MDM runs a download; else the watch ends (and the helper with it).
+// computer's CDM runs a download; else the watch ends (and the helper with it).
 function watchRecent(now = true) {
   if (recentTimer) clearTimeout(recentTimer);
   recentTimer = setTimeout(recentTick, now ? 0 : recentPorts.size ? RECENT_EVERY : BADGE_EVERY);
@@ -325,7 +325,7 @@ async function noteStatus(why, app) {
   if (was !== (!why || why === "update-app")) await syncOpenedRule();
 }
 
-// Whether this computer's MDM looks videos up for the button over videos (its qualities listed in
+// Whether this computer's CDM looks videos up for the button over videos (its qualities listed in
 // the page, video.js), kept with the status beside the app's version: from every answer to
 // `rules`, and dropped when a lookup's answer says otherwise (an older host or app).
 async function noteLookup(on) {
@@ -335,8 +335,8 @@ async function noteLookup(on) {
   await ext.storage.local.set({ status });
 }
 
-// The badge: "!" while MDM can't be reached, "II" while paused, else how many downloads run in
-// this computer's MDM (#1496), in MDM's blue.
+// The badge: "!" while CDM can't be reached, "II" while paused, else how many downloads run in
+// this computer's CDM (#1496), in CDM's blue.
 async function showStatus() {
   const { why } = await readStatus();
   const { paused } = await ext.storage.local.get({ paused: false });
@@ -415,7 +415,7 @@ function isTorrent(name, urls, mime) {
   return ends(name) || urls.some((u) => ends(path(u))) || /^\s*application\/x-bittorrent\s*(;|$)/i.test(mime || "");
 }
 
-// ---- downloads left to the browser: why, for the popup and MDM's log (#208) ----------------
+// ---- downloads left to the browser: why, for the popup and CDM's log (#208) ----------------
 
 // A host's refusal by Options names the rule (`declined`); one before #208 says it only in its
 // error text, by the rule's Rust name (mdm_ipc::capture::Declined).
@@ -440,7 +440,7 @@ function siteOf(url) {
 
 // The last download left to the browser by Options (or because the extension may not read the
 // site): kept for the popup ({why, name, site, at}; a private window's without its name or
-// site), and, when the extension decided alone (`told` false), told to the host for MDM's log.
+// site), and, when the extension decided alone (`told` false), told to the host for CDM's log.
 // The host logs its own refusals itself. A download taken later clears it.
 async function noteLeft(why, name, url, incognito, told) {
   const declined = incognito ? { why, name: "", site: "", at: Date.now() } : { why, name, site: siteOf(url), at: Date.now() };
@@ -1884,7 +1884,7 @@ function header(list) {
 }
 
 // A cookie as the app keeps it (`mdm_ipc::BrowserCookie`): with its domain, path and flags, so
-// MDM sends it to the hosts it belongs to only.
+// CDM sends it to the hosts it belongs to only.
 function jarCookie(c) {
   return {
     name: c.name,
@@ -2144,7 +2144,7 @@ async function handOff(d) {
     ...(await fileCookies([d.url, ...(d.hops || []), d.finalUrl], d, [d.page, d.referrer])),
     filename: d.filename || "",
     // The browser's name is only its address's guess (#948, `addressNamed`): the host checks
-    // Options' file types by it, and MDM names the file from the server's own answer.
+    // Options' file types by it, and CDM names the file from the server's own answer.
     ...(d.nameGuessed ? { nameGuessed: true } : {}),
     ...(d.size > 0 ? { size: d.size } : {}),
     ...(d.mime ? { mime: d.mime } : {}),
@@ -2161,7 +2161,7 @@ async function handOff(d) {
 // worker, which fetches the file's encrypted pieces over the page's connection to Telegram and
 // hands the browser the result under an address of its own (`/k/d/…`, `/a/progressive/…`).
 // That address is nothing on Telegram's servers: outside the page it only redirects to the app
-// (302), so MDM can't fetch it and the download sat at 0 % (#1345). Every download from there is
+// (302), so CDM can't fetch it and the download sat at 0 % (#1345). Every download from there is
 // the browser's.
 function telegramWebStream(...urls) {
   return urls.some((value) => {
@@ -2176,7 +2176,7 @@ function telegramWebStream(...urls) {
 
 // Colab's runtime proxy uses an ephemeral token tied to the browser's partitioned session.
 // Only the actual proxy transfer URL is left to the browser: a normal file linked from a Colab
-// notebook must still be capturable by MDM (#603).
+// notebook must still be capturable by CDM (#603).
 function colabRuntimeProxy(...urls) {
   return urls.some((value) => {
     if (!value) return false;
@@ -2196,7 +2196,7 @@ function colabRuntimeProxy(...urls) {
 
 // The file name to offer the app the download under (`{name}`), or why Options leave it to
 // the browser (`{left, name}`), or null: the browser keeps it and there is nothing to say (not a
-// web address, paused, Alt held, a form that can't be posted again, MDM not reached).
+// web address, paused, Alt held, a form that can't be posted again, CDM not reached).
 // `clicked`: a link just clicked without Alt (Safari's `link`, see `altClicked`).
 async function candidate(item, url, clicked = false) {
   if (!/^https?:/i.test(url)) return null; // blob:, data:, file: stay the browser's
@@ -2218,7 +2218,7 @@ async function candidate(item, url, clicked = false) {
   return { name };
 }
 
-// Why it stays with the browser, said (the popup, MDM's log).
+// Why it stays with the browser, said (the popup, CDM's log).
 function leftAlone(c, item, url) {
   if (c && c.left) noteLeft(c.left, c.name, firstUrl(item) || url, item.incognito, false).catch(() => {});
 }
@@ -2351,7 +2351,7 @@ function noName(suggest) {
 // Content-Disposition to "attachment": an inline answer's own name (`inline; filename="Movie.mkv"`)
 // goes with it, and the browser names the file after its address (`main.mkv`). Such a download (a
 // type the rule takes, named after its address, give or take the extension the type adds) goes to
-// MDM unnamed: MDM reads the server's own name from its answer. A name of its own (an attachment's, which the rule leaves alone; a link's
+// CDM unnamed: CDM reads the server's own name from its answer. A name of its own (an attachment's, which the rule leaves alone; a link's
 // `download` name) stays the browser's.
 function addressNamed(item, url, name) {
   const mime = String(item.mime || "").toLowerCase();
@@ -2521,7 +2521,7 @@ async function menuClicked(info, tab) {
       if (!reply.ok) explain();
       return;
     }
-    // ftp links too: browsers no longer download them, MDM does.
+    // ftp links too: browsers no longer download them, CDM does.
     if (!url || !/^(https?|ftps?|ftpes):/i.test(url)) return;
     const reply = await handOff({ url, referrer: info.pageUrl, page: info.pageUrl, incognito, storeId, explicit: true });
     if (!reply.ok) explain();
@@ -2546,7 +2546,7 @@ ext.runtime.onInstalled.addListener(async (details) => {
 ext.runtime.onStartup.addListener(() => {
   refreshRules();
   showStatus();
-  // Downloads MDM runs from before the browser started: counted at once.
+  // Downloads CDM runs from before the browser started: counted at once.
   watchRecent();
 });
 
@@ -2624,7 +2624,7 @@ async function panelOn(page, top) {
       ...(kept.scale ? { scale: kept.scale } : {}),
     };
   }
-  // MDM's Options: a question, never a download (`download`).
+  // CDM's Options: a question, never a download (`download`).
   const reply = await native({ panel: true, url: page, ...(key !== site ? { referrer: top } : {}) });
   const scale = reply.ok && (reply.scale === 80 || reply.scale === 120) ? reply.scale : 0;
   const answer = {
@@ -2793,7 +2793,7 @@ async function videoTarget(m, page, sender) {
 
 async function videoLookup(m, page, sender) {
   if (!(await readStatus()).videoLookup) {
-    // An MDM updated since its rules were last asked may look up now: they are asked again,
+    // An CDM updated since its rules were last asked may look up now: they are asked again,
     // for the next click.
     const r = await storedRules();
     if (!r || Date.now() - r.at > 60000) refreshRules();
@@ -2818,7 +2818,7 @@ async function videoLookup(m, page, sender) {
     ...(v.googleAccount ? { googleAccount: v.googleAccount } : {}),
     private: Boolean(tab.incognito),
   });
-  // `show`: the address MDM lists a download of it under (the button's "Show"); `post`: the
+  // `show`: the address CDM lists a download of it under (the button's "Show"); `post`: the
   // post's own page, when the video sits in a feed (its "Open post").
   if (reply.lookup && typeof reply.lookup === "object") return { lookup: reply.lookup, show: v.src || v.own, ...(v.post ? { post: v.post } : {}) };
   // No `lookup`: a host or an app that can't look up after all (an older one refuses the message),
@@ -2851,7 +2851,7 @@ async function videoPick(m, sender) {
 }
 
 const isWeb = (u) => typeof u === "string" && /^https?:\/\//i.test(u);
-// Where the button's "Get MDM" goes.
+// Where the button's "Get CDM" goes.
 const GET_MDM = "https://github.com/kaan0d/custom-download-manager/releases/latest";
 // A new tab next to `tab`, opened from it.
 const beside = (tab) => ({
@@ -2956,7 +2956,7 @@ async function pageMessage(m, sender) {
   if (m.type === "video-lookup" && page) return videoLookup(m, page, sender);
   // #1092: what the tab played for the video under the button, its page found nothing.
   if (m.type === "video-played" && page) return videoPlayed(m, sender);
-  // The button's "Show" (#703): MDM's window with that download selected.
+  // The button's "Show" (#703): CDM's window with that download selected.
   if (m.type === "show-download" && isWeb(m.address)) {
     return { ok: Boolean((await native({ showDownload: m.address })).ok) };
   }
@@ -2966,7 +2966,7 @@ async function pageMessage(m, sender) {
     for (const k of [...panelCache.keys()]) if (k.split(" ").includes(host)) panelCache.delete(k);
     return { ok: Boolean((await native({ showSite: host })).ok) };
   }
-  // The button's "Get MDM" (MDM didn't answer): its download page, beside this tab.
+  // The button's "Get CDM" (CDM didn't answer): its download page, beside this tab.
   if (m.type === "get-mdm") {
     await ext.tabs.create({ url: GET_MDM, ...beside(tab) });
     return { ok: true };
@@ -3038,7 +3038,7 @@ ext.runtime.onMessage.addListener((m, sender, sendResponse) => {
 });
 
 showStatus();
-// This script started again while MDM ran downloads (the browser stops it when idle): counted on.
+// This script started again while CDM ran downloads (the browser stops it when idle): counted on.
 if (ext.storage.session) {
   ext.storage.session
     .get({ running: 0 })

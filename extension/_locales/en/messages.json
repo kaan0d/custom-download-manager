@@ -253,11 +253,11 @@
   },
   "video_sending": {
     "message": "Sending to CDM...",
-    "description": "on the download button over a video right after it was clicked, while the download goes to the app; MDM is Custom Download Manager's short name, keep it as it is; short"
+    "description": "on the download button over a video right after it was clicked, while the download goes to the app; CDM is Custom Download Manager's short name, keep it as it is; short"
   },
   "video_added": {
     "message": "Added to CDM",
-    "description": "on the download button (green) over a video after the app added and started the download; a quality may follow ('· 1080p') and a 'Show' button; MDM is the app's short name, keep it; short"
+    "description": "on the download button (green) over a video after the app added and started the download; a quality may follow ('· 1080p') and a 'Show' button; CDM is the app's short name, keep it; short"
   },
   "video_show": {
     "message": "Show",
@@ -265,11 +265,11 @@
   },
   "video_no_answer": {
     "message": "CDM didn't answer",
-    "description": "on the download button (red) over a video when the app isn't installed or didn't start; 'Get MDM' and 'Retry' buttons follow; MDM is the app's short name, keep it; short"
+    "description": "on the download button (red) over a video when the app isn't installed or didn't start; 'Get CDM' and 'Retry' buttons follow; CDM is the app's short name, keep it; short"
   },
   "video_get_mdm": {
     "message": "Get CDM",
-    "description": "button on the download button over a video when the app didn't answer: opens the app's download page; MDM is the app's short name, keep it; very short"
+    "description": "button on the download button over a video when the app didn't answer: opens the app's download page; CDM is the app's short name, keep it; very short"
   },
   "video_retry": {
     "message": "Retry",
