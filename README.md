@@ -20,7 +20,7 @@ Active development continues. Where the fork stands:
   corner panel for notifications and browser downloads. Menus only took the colours; their old
   fonts and 22 px rows remain.
 - **English only:** all other languages, right-to-left layout and the language picker are gone.
-- **Removed:** categories, scheduler, batch and link grabber, site rules and file-type capture
+- **Removed:** Firefox and Safari support, browser store listings, categories, scheduler, batch and link grabber, site rules and file-type capture
   rules (it captures everything), checksums, duplicate dialog, find, properties, themes, Linux
   and macOS, Android, MCP server, the global hotkey, hidden settings, proxy scripts (PAC),
   custom DNS, the crash reporter, rename while downloading, moving unfinished downloads, the
@@ -29,8 +29,9 @@ Active development continues. Where the fork stands:
   lists, upload and seeding limits).
 - **Size:** repository 77.3 MB to 13.6 MB, Rust code 207k to 185k lines, 1,930 to 605 files.
 - **Not measured:** release exe size, start-up time and memory against the upstream build.
-- **Not run since these removals:** the tests and the app itself; the progress window lost its
-  Rename row and needs a look.
+- **Tests:** `cargo test` passes except three clipboard tests and the first-start setup test,
+  which depend on the machine; clippy is clean. Not run since the removals: the app's windows
+  (the progress window lost its Rename row), the e2e script and the installer build.
 - **Known gaps:** the light theme was spot-checked, not every window.
 
 ## Features

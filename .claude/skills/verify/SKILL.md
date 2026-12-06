@@ -64,7 +64,7 @@ see shows its proof (tables, logs) instead and says so.
 The PR body ends its verification part with two lines:
 
 ```
-Verified: <how: real window / e2e in Chrome, Firefox / Linux test machine / labserver / tests only>
+Verified: <how: real window / e2e in Chrome / labserver / tests only>
 Not verified: <what wasn't: an OS, a setup, a screen reader, a real site> (or "nothing left")
 ```
 
