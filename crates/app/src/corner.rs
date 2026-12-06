@@ -3,7 +3,9 @@
 //! screen's edge, has a × of its own, and goes once its time is up (a line along its foot runs
 //! down; the pointer over it holds the time). A running download's card shows how far it is; a
 //! finished one's offers Open and Open folder, and a grip to drag the file out into a folder or
-//! an app.
+//! an app. A download the browser hands over, when Options asks first, is a card too (an
+//! offer): its name, size and site, and Download or Cancel. Its time up queues it for later,
+//! never loses it (the browser gave its own copy up).
 //!
 //! A borderless window that never takes the focus ([`crate::chrome::PopupLook::Menu`]): a card
 //! that comes while you type never steals the keys.
@@ -12,6 +14,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use egui::{Align2, CornerRadius, Pos2, Rect, Stroke, StrokeKind, Vec2, ViewportId, pos2, vec2};
+use url::Url;
 
 use crate::i18n::t;
 use crate::ink::{self, Look};
@@ -21,6 +24,7 @@ use crate::model::{self, Item};
 const W: f32 = 360.0;
 const RUNNING_H: f32 = 74.0;
 const DONE_H: f32 = 112.0;
+const OFFER_H: f32 = 96.0;
 const GAP: f32 = 10.0;
 /// How long a card takes to slide in.
 const SLIDE: Duration = Duration::from_millis(220);
@@ -44,6 +48,19 @@ struct Card {
     span: Duration,
 }
 
+/// A download the browser handed over, asking whether to download it.
+struct OfferCard {
+    serial: u64,
+    url: Url,
+    cmd: mdm_ipc::Command,
+    name: String,
+    size: Option<u64>,
+    site: String,
+    born: Instant,
+    until: Option<Instant>,
+    span: Duration,
+}
+
 /// What a card asks the app to do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Event {
@@ -51,12 +68,35 @@ pub enum Event {
     OpenFolder(u64),
     /// The card itself was clicked: the main window, with the download selected.
     Show(u64),
+    /// An offer's Download (the serial [`Corner::take`] answers to).
+    Accept(u64),
+    /// An offer's time is up: it goes to the queue to download later.
+    Queue(u64),
+    /// An offer's Cancel or ×.
+    Decline(u64),
 }
 
 /// The panel's cards; nothing shows while there are none.
 #[derive(Default)]
 pub struct Corner {
     cards: Vec<Card>,
+    offers: Vec<OfferCard>,
+    serial: u64,
+}
+
+/// One row of the panel.
+enum Slot<'a> {
+    Card(&'a Card),
+    Offer(&'a OfferCard),
+}
+
+impl Slot<'_> {
+    fn height(&self) -> f32 {
+        match self {
+            Slot::Card(c) => card_h(c.kind),
+            Slot::Offer(_) => OFFER_H,
+        }
+    }
 }
 
 /// Its viewport.
@@ -119,6 +159,46 @@ impl Corner {
         }
     }
 
+    /// The browser handed over `url` (`cmd`): a card asks whether to download it. `mode`, `secs`:
+    /// as for [`Corner::started`]; a card that asks has no time limit while "until the download
+    /// finishes" is chosen. The same address again adds no second card.
+    pub fn offer(&mut self, url: Url, cmd: mdm_ipc::Command, mode: u8, secs: u32) {
+        if self.offers.iter().any(|o| o.url == url) {
+            return;
+        }
+        tracing::info!("window opened: offer-card");
+        let name = cmd
+            .name
+            .clone()
+            .unwrap_or_else(|| model::browser_guess(&url, &cmd));
+        let span = Duration::from_secs(if mode == 0 { 0 } else { u64::from(secs) });
+        let now = Instant::now();
+        self.serial += 1;
+        self.offers.push(OfferCard {
+            serial: self.serial,
+            name: mdm_engine::naming::sanitize(&name),
+            size: cmd.size,
+            site: crate::freshlink::site(&url).unwrap_or_default(),
+            born: now,
+            until: (!span.is_zero()).then(|| now + span),
+            span,
+            url,
+            cmd,
+        });
+    }
+
+    /// The offer answered: its address and the browser's request.
+    pub fn take(&mut self, serial: u64) -> Option<(Url, mdm_ipc::Command)> {
+        let at = self.offers.iter().position(|o| o.serial == serial)?;
+        let o = self.offers.remove(at);
+        Some((o.url, o.cmd))
+    }
+
+    /// Every offer still open (the app quits): none is lost.
+    pub fn take_all(&mut self) -> Vec<(Url, mdm_ipc::Command)> {
+        self.offers.drain(..).map(|o| (o.url, o.cmd)).collect()
+    }
+
     /// The downloads its cards are of.
     pub fn ids(&self) -> Vec<u64> {
         self.cards.iter().map(|c| c.id).collect()
@@ -142,15 +222,35 @@ impl Corner {
                     .iter()
                     .any(|i| i.id == c.id && (c.kind == Kind::Finished || i.live.is_some()))
         });
+        let mut events: Vec<Event> = self
+            .offers
+            .iter()
+            .filter(|o| o.until.is_some_and(|u| now >= u))
+            .map(|o| Event::Queue(o.serial))
+            .collect();
+        let offers: Vec<&OfferCard> = self
+            .offers
+            .iter()
+            .filter(|o| o.until.is_none_or(|u| now < u))
+            .take(MOST)
+            .collect();
         let cards: Vec<&Card> = self
             .cards
             .iter()
             .filter(|c| !held.contains(&c.id))
             .collect();
-        if cards.is_empty() {
-            return Vec::new();
+        let skip = cards.len().saturating_sub(MOST - offers.len());
+        // The offers nearest the screen's edge, a question before news.
+        let slots: Vec<Slot> = cards
+            .into_iter()
+            .skip(skip)
+            .map(Slot::Card)
+            .chain(offers.into_iter().map(Slot::Offer))
+            .collect();
+        if slots.is_empty() {
+            return events;
         }
-        let heights: Vec<f32> = cards.iter().map(|c| card_h(c.kind)).collect();
+        let heights: Vec<f32> = slots.iter().map(Slot::height).collect();
         let size = vec2(
             W,
             heights.iter().sum::<f32>() + GAP * (heights.len() - 1) as f32,
@@ -168,9 +268,9 @@ impl Corner {
             .with_position(at)
             .with_inner_size(size)
             .with_transparent(true);
-        let mut events = Vec::new();
         let mut closed = Vec::new();
         let mut hovered = Vec::new();
+        let mut hovered_offers = Vec::new();
         let mut styled = false;
         ctx.show_viewport_immediate(viewport(), builder, |ui, _| {
             styled = crate::chrome::style_popup(name, crate::chrome::PopupLook::Menu);
@@ -180,31 +280,49 @@ impl Corner {
                 .rect_filled(Rect::from_min_size(o, size), 0.0, ink::BG);
             // Newest nearest the screen's edge the panel sits against.
             let mut y = if bottom { size.y } else { 0.0 };
-            for (card, h) in cards.iter().zip(&heights).rev() {
+            for (slot, h) in slots.iter().zip(&heights).rev() {
                 let top = if bottom { y - h } else { y };
                 y = if bottom { top - GAP } else { top + h + GAP };
                 // Slides in from the screen's side it sits on.
-                let k =
-                    (now.duration_since(card.born).as_secs_f32() / SLIDE.as_secs_f32()).min(1.0);
+                let born = match slot {
+                    Slot::Card(c) => c.born,
+                    Slot::Offer(o) => o.born,
+                };
+                let k = (now.duration_since(born).as_secs_f32() / SLIDE.as_secs_f32()).min(1.0);
                 let ease = 1.0 - (1.0 - k).powi(3);
                 let from = if corner % 2 == 1 { W } else { -W };
                 let r = Rect::from_min_size(o + vec2(from * (1.0 - ease), top), vec2(W, *h));
-                let Some(item) = items.iter().find(|i| i.id == card.id) else {
-                    continue;
-                };
-                let resp = ui.interact(
-                    r,
-                    egui::Id::unique(("corner-card", card.id)),
-                    egui::Sense::click(),
-                );
-                if resp.hovered() {
-                    hovered.push(card.id);
-                }
-                if resp.clicked() {
-                    events.push(Event::Show(card.id));
-                }
-                if paint_card(ui, r, card, item, now, &mut events) {
-                    closed.push(card.id);
+                match slot {
+                    Slot::Card(card) => {
+                        let Some(item) = items.iter().find(|i| i.id == card.id) else {
+                            continue;
+                        };
+                        let resp = ui.interact(
+                            r,
+                            egui::Id::unique(("corner-card", card.id)),
+                            egui::Sense::click(),
+                        );
+                        if resp.hovered() {
+                            hovered.push(card.id);
+                        }
+                        if resp.clicked() {
+                            events.push(Event::Show(card.id));
+                        }
+                        if paint_card(ui, r, card, item, now, &mut events) {
+                            closed.push(card.id);
+                        }
+                    }
+                    Slot::Offer(offer) => {
+                        let resp = ui.interact(
+                            r,
+                            egui::Id::unique(("corner-offer", offer.serial)),
+                            egui::Sense::hover(),
+                        );
+                        if resp.hovered() {
+                            hovered_offers.push(offer.serial);
+                        }
+                        paint_offer(ui, r, offer, now, &mut events);
+                    }
                 }
             }
         });
@@ -212,12 +330,20 @@ impl Corner {
             crate::chrome::show_popup(ctx, viewport());
         }
         // The pointer over a card holds its time; a × closes it.
-        for c in &mut self.cards {
-            if hovered.contains(&c.id)
-                && let Some(u) = &mut c.until
-            {
-                *u = (*u).max(now + Duration::from_millis(1500));
-            }
+        let held_for = now + Duration::from_millis(1500);
+        let until = self
+            .cards
+            .iter_mut()
+            .filter(|c| hovered.contains(&c.id))
+            .map(|c| &mut c.until)
+            .chain(
+                self.offers
+                    .iter_mut()
+                    .filter(|o| hovered_offers.contains(&o.serial))
+                    .map(|o| &mut o.until),
+            );
+        for u in until.flatten() {
+            *u = (*u).max(held_for);
         }
         self.cards.retain(|c| !closed.contains(&c.id));
         ctx.request_repaint_after(Duration::from_millis(33));
@@ -311,29 +437,7 @@ fn paint_card(
     let g = ink::elide(&p, &sub, ink::num(12.0), ink::MUTE, room);
     p.galley(pos2(left, r.top() + 40.0 - g.size().y / 2.0), g, ink::MUTE);
 
-    // Its ×.
-    let x = Rect::from_center_size(pos2(r.right() - 20.0, r.top() + 20.0), vec2(22.0, 22.0));
-    let close = ui
-        .interact(
-            x,
-            egui::Id::unique(("corner-close", card.id)),
-            egui::Sense::click(),
-        )
-        // i18n: the corner panel: the tooltip of a card's × button
-        .on_hover_text(t("Close"));
-    if close.hovered() {
-        p.rect_filled(x, CornerRadius::same(5), ink::RAISE);
-    }
-    let k = 4.0;
-    let ink_x = if close.hovered() { ink::INK } else { ink::MUTE };
-    p.line_segment(
-        [x.center() - vec2(k, k), x.center() + vec2(k, k)],
-        Stroke::new(1.4, ink_x),
-    );
-    p.line_segment(
-        [x.center() + vec2(-k, k), x.center() + vec2(k, -k)],
-        Stroke::new(1.4, ink_x),
-    );
+    let close = close_x(ui, r, egui::Id::unique(("corner-close", card.id)));
 
     if done {
         let row = Rect::from_min_size(
@@ -372,11 +476,40 @@ fn paint_card(
         );
     }
 
-    // Its time running down along its foot.
-    if let Some(u) = card.until
-        && !card.span.is_zero()
+    timer_line(&p, r, card.until, card.span, now);
+    close.clicked()
+}
+
+/// A card's ×, in its top right corner.
+fn close_x(ui: &mut egui::Ui, r: Rect, id: egui::Id) -> egui::Response {
+    let p = ui.painter().clone();
+    let x = Rect::from_center_size(pos2(r.right() - 20.0, r.top() + 20.0), vec2(22.0, 22.0));
+    let close = ui
+        .interact(x, id, egui::Sense::click())
+        // i18n: the corner panel: the tooltip of a card's × button
+        .on_hover_text(t("Close"));
+    if close.hovered() {
+        p.rect_filled(x, CornerRadius::same(5), ink::RAISE);
+    }
+    let k = 4.0;
+    let ink_x = if close.hovered() { ink::INK } else { ink::MUTE };
+    p.line_segment(
+        [x.center() - vec2(k, k), x.center() + vec2(k, k)],
+        Stroke::new(1.4, ink_x),
+    );
+    p.line_segment(
+        [x.center() + vec2(-k, k), x.center() + vec2(k, -k)],
+        Stroke::new(1.4, ink_x),
+    );
+    close
+}
+
+/// A card's time running down along its foot.
+fn timer_line(p: &egui::Painter, r: Rect, until: Option<Instant>, span: Duration, now: Instant) {
+    if let Some(u) = until
+        && !span.is_zero()
     {
-        let left = u.saturating_duration_since(now).as_secs_f32() / card.span.as_secs_f32();
+        let left = u.saturating_duration_since(now).as_secs_f32() / span.as_secs_f32();
         let w = (r.width() - 20.0) * left.clamp(0.0, 1.0);
         p.hline(
             (r.left() + 10.0)..=(r.left() + 10.0 + w),
@@ -384,7 +517,67 @@ fn paint_card(
             Stroke::new(2.0, ink::amber_a(150)),
         );
     }
-    close.clicked()
+}
+
+/// An offer's card in `r`: its file, size and site, and Download or Cancel.
+fn paint_offer(ui: &mut egui::Ui, r: Rect, o: &OfferCard, now: Instant, events: &mut Vec<Event>) {
+    let p = ui.painter().clone();
+    p.rect(
+        r,
+        CornerRadius::same(10),
+        ink::PANEL,
+        Stroke::new(1.0, ink::LINE),
+        StrokeKind::Inside,
+    );
+    // The mark: an amber ring with an arrow down into it.
+    let c = pos2(r.left() + 30.0, r.top() + 30.0);
+    let arrow = Stroke::new(1.8, ink::AMBER);
+    p.circle_stroke(c, 13.0, Stroke::new(1.5, ink::AMBER));
+    p.line_segment([c + vec2(0.0, -5.5), c + vec2(0.0, 4.0)], arrow);
+    p.add(egui::Shape::line(
+        vec![c + vec2(-4.5, 0.0), c + vec2(0.0, 4.5), c + vec2(4.5, 0.0)],
+        arrow,
+    ));
+    let left = r.left() + 54.0;
+    let room = r.right() - 40.0 - left;
+    let g = ink::elide(&p, &o.name, ink::semi(13.5), ink::INK, room);
+    p.galley(pos2(left, r.top() + 21.0 - g.size().y / 2.0), g, ink::INK);
+    let size = o.size.map_or_else(
+        // i18n: the corner panel: a browser download's size when the browser didn't say
+        || t("Size unknown").to_owned(),
+        model::size,
+    );
+    let sub = [size, o.site.clone()]
+        .into_iter()
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join(" · ");
+    let g = ink::elide(&p, &sub, ink::num(12.0), ink::MUTE, room);
+    p.galley(pos2(left, r.top() + 40.0 - g.size().y / 2.0), g, ink::MUTE);
+    if close_x(ui, r, egui::Id::unique(("corner-offer-close", o.serial))).clicked() {
+        events.push(Event::Decline(o.serial));
+    }
+    let row = Rect::from_min_size(
+        pos2(left, r.top() + 56.0),
+        vec2(r.right() - 16.0 - left, 28.0),
+    );
+    ui.scope_builder(
+        egui::UiBuilder::new()
+            .max_rect(row)
+            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+        |ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
+            // i18n: verb: a browser download's card: download the file now
+            if ink::button_sized(ui, t("Download"), Look::Solid, 84.0, 28.0).clicked() {
+                events.push(Event::Accept(o.serial));
+            }
+            // i18n: verb: a browser download's card: don't download the file
+            if ink::button_sized(ui, t("Cancel"), Look::Plain, 72.0, 28.0).clicked() {
+                events.push(Event::Decline(o.serial));
+            }
+        },
+    );
+    timer_line(&p, r, o.until, o.span, now);
 }
 
 /// The grip a finished file is dragged out by, into a folder, a mail or a chat: the drop target

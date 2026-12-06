@@ -198,14 +198,14 @@ fn a_start_with_the_session_waits_in_the_tray() {
         assert!(entry.contains(&format!("\"{APP}\" /startup")), "{entry}");
 
         // A download handed over while it waits there (`/d`, the channel the browser's host
-        // uses; port 9 on this computer: nothing answers, nothing leaves it): Download File
-        // Info opens (#145, #173).
+        // uses; port 9 on this computer: nothing answers, nothing leaves it): the
+        // offer card opens (#145, #173).
         let status = env(&mut Command::new(APP), &data, &startup)
             .args(["/d", "http://127.0.0.1:9/mdm-test-226.zip"])
             .status()
             .unwrap();
         assert!(status.success());
-        wait_for(&mut app, &data, "window opened: file-info", wait);
+        wait_for(&mut app, &data, "window opened: offer-card", wait);
 
         // A second launch by the user (the icon clicked): the window, as always.
         let status = env(&mut Command::new(APP), &data, &startup)

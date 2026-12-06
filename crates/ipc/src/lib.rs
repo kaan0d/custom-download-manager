@@ -33,7 +33,7 @@ pub struct Command {
     pub checksum: Option<String>,
     /// `/a`: add to the main queue, don't start.
     pub later: bool,
-    /// `/n`: silent — no Download File Info dialog.
+    /// `/n`: silent — no corner card asking first.
     pub silent: bool,
     /// `/s`: start the main queue.
     pub start_queue: bool,

@@ -72,7 +72,6 @@ mod webmark;
 mod whereis;
 mod win32;
 mod winui;
-mod wrapped;
 
 /// The application's id: Wayland's app_id and X11's WM_CLASS of every window of ours
 /// ([`window_builder`]). The desktop matches a window to the desktop entry whose

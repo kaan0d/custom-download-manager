@@ -160,7 +160,6 @@ pub struct Settings {
     /// has neither it nor the choice: it opens normally.
     pub show_progress_minimized: bool,
     pub only_add_to_queue: bool,
-    pub start_immediately: bool,
     pub ignore_mtime: bool,
     /// "User-Agent for manually added downloads": the user's, or empty for the automatic one
     /// (the default browser's, #668: `mdm_engine::agent::automatic`). Saved before #668 as
@@ -359,7 +358,6 @@ impl Default for Settings {
             show_progress: true,
             show_progress_minimized: false,
             only_add_to_queue: false,
-            start_immediately: true,
             ignore_mtime: false,
             user_agent: String::new(),
             conn_exceptions: Vec::new(),
@@ -419,20 +417,6 @@ impl Settings {
         self.torrent_associations = Some(on);
         true
     }
-}
-
-/// The most entries a drop list keeps.
-pub const HISTORY: usize = 20;
-
-/// Put `value` first in a drop list's history: once, newest first, at most `HISTORY`.
-pub fn remember(list: &mut Vec<String>, value: &str) {
-    let value = value.trim();
-    if value.is_empty() {
-        return;
-    }
-    list.retain(|v| v != value);
-    list.insert(0, value.to_owned());
-    list.truncate(HISTORY);
 }
 
 /// A saved "User-Agent for manually added downloads": MDM's former default (Internet Explorer
@@ -1051,20 +1035,6 @@ mod tests {
         assert_eq!(s.browsers.len(), BROWSERS.len());
         s.list_known_browsers();
         assert_eq!(s.browsers.len(), BROWSERS.len(), "each once");
-    }
-
-    #[test]
-    fn history_keeps_each_entry_once_newest_first() {
-        let mut h = Vec::new();
-        for v in ["a", "b", "a", "  ", "c"] {
-            remember(&mut h, v);
-        }
-        assert_eq!(h, ["c", "a", "b"]);
-        for i in 0..30 {
-            remember(&mut h, &i.to_string());
-        }
-        assert_eq!(h.len(), HISTORY);
-        assert_eq!(h[0], "29");
     }
 
     #[test]

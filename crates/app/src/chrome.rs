@@ -28,56 +28,6 @@ themed! {
 
 use crate::winui::{fill, px};
 
-// ---- shell icons ---------------------------------------------------------------------------
-
-/// What a 16 × 16 icon shows: a file type (by extension) or a folder.
-#[derive(Clone, PartialEq, Eq, Hash)]
-pub enum IconKey {
-    /// 32 × 32 (Download File Info).
-    ExtLarge(String),
-}
-
-/// The small icons drawn by key: Silk's (the Categories tree, the Scheduler's queues) and the
-/// file types', which fileicons.rs draws (the system's own).
-#[derive(Default)]
-pub struct ShellIcons;
-
-impl ShellIcons {
-    /// Paint the icon for `key` with its top-left at English point `min` (16 × 16, the large ones
-    /// 32): placed where that is on screen, not mirrored. A generic page if unavailable.
-    pub fn paint(&mut self, ui: &Ui, key: IconKey, min: Pos2) {
-        self.paint_in(ui, ui.painter(), key, min);
-    }
-
-    /// `paint` through `painter`, so the icon keeps to its clip (a list scrolled sideways must
-    /// not draw its icons over the pane beside it).
-    pub fn paint_in(&mut self, ui: &Ui, painter: &egui::Painter, key: IconKey, min: Pos2) {
-        let side = if matches!(key, IconKey::ExtLarge(_)) {
-            32.0
-        } else {
-            16.0
-        };
-        let rc = winui::rect(Rect::from_min_size(min, vec2(side, side)));
-        Self::paint_rect(ui, painter, &key, rc);
-    }
-
-    /// `paint_in` filling the screen rect `rc` (a combo's face, a drop list's row: places laid
-    /// out on screen already).
-    pub fn paint_rect(ui: &Ui, painter: &egui::Painter, key: &IconKey, rc: Rect) {
-        match key {
-            IconKey::ExtLarge(e) => {
-                // The key holds the extension alone (empty when there is none).
-                let name = if e.is_empty() {
-                    "file".to_string()
-                } else {
-                    format!("x.{e}")
-                };
-                crate::fileicons::paint(ui, painter, crate::fileicons::Kind::File(&name), rc);
-            }
-        }
-    }
-}
-
 // ---- menu bar --------------------------------------------------------------------------------
 
 /// Top-level menus: label, item rect x and width, text x (measured, "Ta" kerned by the font):

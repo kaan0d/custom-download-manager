@@ -13,8 +13,6 @@ crate::theme::themed! {
     /// Dialog background (light: light-dialogs.md).
     pub BG => window;
     pub TEXT => text;
-    /// A group box's frame (it was #dcdcdc in dark too: brighter than the separators in it).
-    pub GROUP_LINE => group_line;
     /// A list's column headers (the main list's): every list and table has the same (they had
     /// four: none, #f3f3f3, white).
     pub LIST_HEADER => header;
@@ -2714,228 +2712,12 @@ pub fn highlight_fill(state: State, c: &crate::palette::Palette) -> Option<Color
     }
 }
 
-/// Tints `zone` (a part already drawn at rest) with `tint` (none at rest: [`subtle_fill`]) and
-/// draws its glyph again on top.
-pub fn tint_part(p: &Painter, zone: Rect, tint: Option<Color32>, glyph: impl FnOnce(&Painter)) {
-    if let Some(c) = tint {
-        p.rect_filled(zone, crate::theme::metrics().part_radius, c);
-        glyph(p);
-    }
-}
-
-/// An editable or drop-list combo's arrow zone (inside its border, at the trailing edge).
-fn combo_zone(rc: Rect) -> Rect {
-    if rtl() {
-        Rect::from_min_max(
-            rc.min + vec2(1.0, 1.0),
-            pos2(rc.left() + 20.0, rc.bottom() - 1.0),
-        )
-    } else {
-        Rect::from_min_max(
-            pos2(rc.right() - 20.0, rc.top() + 1.0),
-            rc.max - vec2(1.0, 1.0),
-        )
-    }
-}
-
-/// A combo's chevron: 8 × 6 "v" at the arrow zone's left + 6, top + 8.
-fn combo_chevron(p: &Painter, rc: Rect) {
-    let arrow_left = if rtl() {
-        rc.left() + 1.0
-    } else {
-        rc.right() - 1.0 - 19.0
-    };
-    let (cx, cy) = (arrow_left + 6.0, rc.top() + 8.0);
-    p.line(
-        vec![
-            pos2(cx, cy + 0.5),
-            pos2(cx + 4.0, cy + 4.5),
-            pos2(cx + 8.0, cy + 0.5),
-        ],
-        Stroke::new(
-            crate::theme::metrics().chevron_width,
-            crate::theme::colors().combo_chevron,
-        ),
-    );
-}
-
-/// Combo frame. Dark: 1 px border (#8d8d8d, or #0078d4 when focused), 2 px white ring, dark
-/// text area, white 19 px arrow zone with a grey chevron. Height 21.
-pub fn combo_frame(p: &Painter, rc: Rect, focused: bool) {
-    // A text box with the drop-down's chevron (an editable drop-down is one), in both themes.
-    edit_frame(p, rc, true);
-    if focused {
-        focus_bottom(p, rc);
-    }
-    combo_chevron(p, rc);
-}
-
-/// Editable combo (Add URL "Address", Save As): frame + edit child at +3,+3 .. right−20 (the
-/// arrow zone at the trailing edge).
-/// Its blue focus border while its box has the keyboard focus.
-pub fn combo_edit(ui: &mut Ui, rc: Rect, value: &mut String) -> Response {
-    // The frame goes under the box, so it is drawn first, with the box's focus as last frame
-    // left it (a change repaints at once).
-    let key = widget_id(ui, ("combo-edit-focus", rc.min.x as i32, rc.min.y as i32));
-    let was = ui.data(|d| d.get_temp::<bool>(key).unwrap_or(false));
-    combo_frame(ui.painter(), rc, was);
-    let child = if rtl() {
-        Rect::from_min_max(pos2(rc.left() + 20.0, rc.top()), rc.max - vec2(3.0, 0.0))
-    } else {
-        Rect::from_min_max(
-            rc.min + vec2(3.0, 0.0),
-            pos2(rc.right() - 20.0, rc.bottom()),
-        )
-    };
-    let resp = edit_text(ui, child, value, true, false, 2.0);
-    // Read before the data lock: has_focus asks the context too, and inside it hung the app
-    // the moment the box took the focus (0.2.2: Add URL froze as it opened).
-    let focused = resp.has_focus();
-    if focused != was {
-        ui.data_mut(|d| d.insert_temp(key, focused));
-        ui.ctx().request_repaint();
-    }
-    resp
-}
-
-/// The arrow zone of an editable combo (`combo_edit`, at the trailing edge): a click on it
-/// opens the combo's drop list (`drop_list`); it shows hot, pressed, and pressed while `open`.
-pub fn combo_arrow(ui: &mut Ui, rc: Rect, id: &str, open: bool) -> Response {
-    let zone = combo_zone(rc);
-    let resp = ui.interact(zone, widget_id(ui, ("combo-arrow", id)), pointer_only());
-    let resp = opener_click(ui, resp);
-    let state = State::of(&resp, true).open_if(open);
-    let c = crate::theme::colors();
-    let tint = match state {
-        State::Hot => Some(c.combo_arrow_hot),
-        State::Pressed | State::Open => Some(c.combo_arrow_pressed),
-        _ => None,
-    };
-    tint_part(ui.painter(), zone, tint, |p| combo_chevron(p, rc));
-    resp
-}
-
-/// [`keep_keys`] for a box that is typed in (an editable combo's, as Save As and Address): Left
-/// and Right are its caret's and Up / Down its history's, `escape` closes its drop list. A box
-/// is drawn first and `keep_keys` called after it, which *replaces* the keys the box asked
-/// egui to leave it: with `horizontal` false, Left / Right in Save As moved the focus to the
-/// control beside it ("..." and the like) instead of the caret to the next character.
-pub fn keep_edit_keys(ui: &Ui, resp: &Response, escape: bool) {
-    keep_keys(ui, resp, true, true, escape);
-}
-
-/// The keys that open an editable combo's drop list while its box has the focus: Alt+Down or
-/// F4, as Windows' combo boxes.
-/// Up / Down in an editable drop-down's box (the list closed): the next / previous of its
-/// `n` items, as Windows' editable combos step through theirs. `current`: the one the box
-/// shows, if any. Returns the item to put in the box.
-pub fn history_keys(ui: &Ui, edit: &Response, n: usize, current: Option<usize>) -> Option<usize> {
-    if !edit.has_focus() || n == 0 {
-        return None;
-    }
-    keep_keys(ui, edit, false, true, false);
-    if take_key(ui, egui::Key::ArrowDown) {
-        Some(current.map_or(0, |c| (c + 1).min(n - 1)))
-    } else if take_key(ui, egui::Key::ArrowUp) {
-        Some(current.map_or(0, |c| c.saturating_sub(1)))
-    } else {
-        None
-    }
-}
-
 /// Text pasted into a one-line box: a trailing line break dropped, line breaks and tabs inside
 /// it one space each, other control characters out ("url\r\n" was "url" and two spaces).
 pub fn single_line(text: &str) -> String {
     let t = text.trim_end_matches(['\r', '\n']);
     let t = t.replace("\r\n", " ").replace(['\r', '\n', '\t'], " ");
     t.chars().filter(|c| !c.is_control()).collect()
-}
-
-pub fn combo_keys(ui: &mut Ui, edit: &Response) -> bool {
-    edit.has_focus()
-        && ui.input_mut(|i| {
-            i.consume_key(egui::Modifiers::ALT, egui::Key::ArrowDown)
-                || i.consume_key(egui::Modifiers::NONE, egui::Key::F4)
-        })
-}
-
-/// An editable combo's drop list under `anchor`: `items` newest first, or `empty` greyed when
-/// there are none. A window of its own, as the menus are (`chrome::popup`), so a list longer
-/// than the dialog is never cut off, and the arrow keys, Enter and Escape work in it. Returns the
-/// index picked; `open` turns false on a pick, on Escape or on a click anywhere else.
-pub fn drop_list(
-    ui: &mut Ui,
-    id: &str,
-    anchor: Rect,
-    items: &[String],
-    empty: &str,
-    open: &mut bool,
-) -> Option<usize> {
-    drop_list_icons(ui, id, anchor, items, &[], empty, open)
-}
-
-/// [`drop_list`] whose items start with `icons` (one per item, by index; none past its end):
-/// Download File Info's categories (#2008).
-pub fn drop_list_icons(
-    ui: &mut Ui,
-    id: &str,
-    anchor: Rect,
-    items: &[String],
-    icons: &[ItemIcon],
-    empty: &str,
-    open: &mut bool,
-) -> Option<usize> {
-    use crate::chrome::{MenuEntry, PopupResult, label};
-    // A menu label: long addresses shortened in the middle, "&" kept as text (not an access key).
-    let shown = |t: &str| {
-        let n = t.chars().count();
-        let short: String = if n > 72 {
-            t.chars()
-                .take(36)
-                .chain(std::iter::once('\u{2026}'))
-                .chain(t.chars().skip(n - 35))
-                .collect()
-        } else {
-            t.to_owned()
-        };
-        label(&short.replace('&', "&&"))
-    };
-    let entries: Vec<MenuEntry<usize>> = if items.is_empty() {
-        vec![MenuEntry::Item(label(empty), usize::MAX, false, false)]
-    } else {
-        items
-            .iter()
-            .take(crate::settings::HISTORY)
-            .enumerate()
-            .map(|(i, t)| MenuEntry::Item(shown(t), i, true, false))
-            .collect()
-    };
-    // Under the box's leading edge (its right one in a right-to-left interface, where menus
-    // open leftwards from their top-right).
-    let at = if rtl() {
-        anchor.right_bottom()
-    } else {
-        anchor.left_bottom()
-    };
-    let menu = crate::chrome::popup_icons(
-        ui.ctx(),
-        crate::chrome::MenuKind::List,
-        &format!("drop-{id}"),
-        at,
-        &entries,
-        &|i| icons.get(*i).cloned(),
-    );
-    match menu {
-        PopupResult::Chosen(i) => {
-            *open = false;
-            Some(i)
-        }
-        PopupResult::Dismissed => {
-            *open = false;
-            None
-        }
-        PopupResult::Open => None,
-    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -3253,31 +3035,6 @@ pub fn checkbox_until(
         enabled,
         until,
     )
-}
-
-/// Group box frame (`rc` on screen) with a gap in its top line for a checkbox caption (`gap` =
-/// English x range, inclusive pixels).
-pub fn group_box(p: &Painter, rc: Rect, gap: Option<(f32, f32)>) {
-    let (l, t, rr, b) = (rc.left(), rc.top(), rc.right() - 1.0, rc.bottom() - 1.0);
-    let gap = gap.map(|(g0, g1)| {
-        let (a, b) = (mcol(g0), mcol(g1));
-        (a.min(b), a.max(b))
-    });
-    match gap {
-        Some((g0, g1)) => {
-            hline(p, l, g0 - 1.0, t, GROUP_LINE());
-            hline(p, g1 + 1.0, rr, t, GROUP_LINE());
-        }
-        None => hline(p, l, rr, t, GROUP_LINE()),
-    }
-    vline(p, l, t, b, GROUP_LINE());
-    vline(p, rr, t, b, GROUP_LINE());
-    hline(p, l, rr, b, GROUP_LINE());
-}
-
-/// The 22 × 21 "+" / "..." buttons.
-pub fn small_button(ui: &mut Ui, rc: Rect, glyph: &str) -> Response {
-    button(ui, rc, glyph, ButtonKind::Normal, false, None)
 }
 
 // ---- light dialogs (Speed Limiter, Scheduler, Options) ------------------------------------
@@ -4152,18 +3909,6 @@ fn fluent_box_in(state: State, c: &crate::palette::Palette) -> (Option<Color32>,
     }
 }
 
-/// Win11 light radio glyph (13 × 13) with its label at glyph.x + 16. The caller sets the
-/// choice when the response is clicked.
-pub fn radio_light(
-    ui: &mut Ui,
-    glyph: Pos2,
-    selected: bool,
-    caption: &str,
-    enabled: bool,
-) -> Response {
-    radio_light_until(ui, glyph, selected, caption, enabled, None)
-}
-
 /// [`radio_light`] whose caption also stops before English x `until` (a control after it).
 pub fn radio_light_until(
     ui: &mut Ui,
@@ -4817,65 +4562,6 @@ pub fn pass_focus_on(ui: &Ui, resp: &Response, enabled: bool) {
 /// so it goes without isolates (#919).
 pub fn file_dialog(title: &str) -> rfd::FileDialog {
     rfd::FileDialog::new().set_title(crate::i18n::os_text(title))
-}
-
-/// The system Save dialog for a download's file (Download File Info's Save As, #1088): `name`
-/// filled in, in `dir` when it is there, and the download's own file type. Built on
-/// [`start_pick`]'s thread (it looks at the disk); its answer goes through [`saved_name`].
-pub fn save_dialog(title: &str, dir: &std::path::Path, name: &str) -> rfd::FileDialog {
-    let mut dialog = file_dialog(title).set_file_name(name);
-    if dir.is_dir() {
-        dialog = dialog.set_directory(dir);
-    }
-    // The type list: the download's type first (Windows adds its extension to a name typed
-    // without one), then All files. Not on macOS: there the types are the only extensions a
-    // name may end with (another one typed gets the download's added after it), and its Save
-    // panel shows no type list; `saved_name` adds a missing extension there the same way.
-    {
-        if let Some(ext) = std::path::Path::new(name)
-            .extension()
-            .and_then(|e| e.to_str())
-            .filter(|e| !e.is_empty())
-        {
-            dialog = dialog.add_filter(ext.to_uppercase(), &[ext]);
-        }
-        dialog = dialog.add_filter(crate::i18n::t("All files"), &["*"]);
-    }
-    dialog
-}
-
-/// The file [`save_dialog`] answered for a download named `was`: the name typed there made a
-/// valid file name (`naming::sanitize`; GTK's and macOS's dialogs take `a:b`), and given `was`'s
-/// extension when typed without one, as Windows' dialog does itself. So on every system
-/// `testName` saves as `testName.7z`, and `testName.zip` as typed.
-pub fn saved_name(was: &str, picked: &std::path::Path) -> std::path::PathBuf {
-    let ext = |n: &str| {
-        std::path::Path::new(n)
-            .extension()
-            .map(|e| e.to_string_lossy().into_owned())
-            .filter(|e| !e.is_empty())
-    };
-    let typed = picked
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let mut name = mdm_engine::naming::sanitize(&typed);
-    if ext(&name).is_none()
-        && let Some(e) = ext(was)
-    {
-        name = format!("{name}.{e}");
-    }
-    picked.with_file_name(name)
-}
-
-/// Whether the system Save dialog's answer `picked`, made `saved` by [`saved_name`], replaces a
-/// file (#1088): a file is there, so the dialog asked "Replace?" about it and was answered Yes
-/// (Windows', the portal's and GTK's dialogs, zenity and macOS' panel all ask before they answer
-/// with a file that is there). Not when `saved_name` changed the name: the dialog asked nothing
-/// about that one, and a file there is kept (the download is numbered). Never a folder. On the
-/// dialog's thread: it looks at the disk.
-pub fn replaces_picked(picked: &std::path::Path, saved: &std::path::Path) -> bool {
-    picked == saved && picked.is_file()
 }
 
 /// A system file or folder dialog's answer, from its thread.
@@ -6077,59 +5763,6 @@ mod tests {
         waited("closed after the panic", &mut || {
             crate::crash::dialogs_open() == 0
         });
-    }
-
-    /// #1088: the name typed in Download File Info's Save dialog is the download's, its
-    /// extension kept or replaced as typed, the same on every system.
-    #[test]
-    fn a_name_typed_in_the_save_dialog_is_the_one_saved() {
-        let dir = std::env::temp_dir().join("mdm-1088");
-        let was = "MPC-BE.1.9.3.x86.7z";
-        // As a dialog answers, the name whole after the folder (`join` would read `a:` as a
-        // drive on Windows).
-        let saved = |typed: &str| {
-            let picked = format!("{}{}{typed}", dir.display(), std::path::MAIN_SEPARATOR);
-            saved_name(was, std::path::Path::new(&picked))
-        };
-        // Typed without an extension (GTK's and macOS's dialogs keep it so): the download's.
-        assert_eq!(saved("testName"), dir.join("testName.7z"));
-        // With Windows' own (it added the type's extension): as it is.
-        assert_eq!(saved("testName.7z"), dir.join("testName.7z"));
-        // Another extension typed: replaced, as typed.
-        assert_eq!(saved("testName.zip"), dir.join("testName.zip"));
-        assert_eq!(saved("my.file.v2.zip"), dir.join("my.file.v2.zip"));
-        // The name unchanged: the same file.
-        assert_eq!(saved(was), dir.join(was));
-        // A name Windows can't hold (a Linux or macOS dialog lets these through): made valid.
-        assert_eq!(saved("a:b?.7z"), dir.join("a_b_.7z"));
-        assert_eq!(saved("con"), dir.join("_con.7z"));
-        assert_eq!(saved("name. . "), dir.join("name.7z"));
-        // A download without an extension adds none.
-        assert_eq!(saved_name("README", &dir.join("notes")), dir.join("notes"));
-    }
-
-    /// #1088: the Save dialog's answer replaces a file only when it is the file the dialog asked
-    /// "Replace?" about: one that is there, under the name the dialog answered with.
-    #[test]
-    fn the_save_dialog_replaces_only_the_file_it_asked_about() {
-        let d = tempfile::tempdir().unwrap();
-        let was = "MPC-BE.1.9.3.x86.7z";
-        let answer = |name: &str| {
-            let picked = d.path().join(name);
-            replaces_picked(&picked, &saved_name(was, &picked))
-        };
-        std::fs::write(d.path().join("taken.7z"), b"old").unwrap();
-        std::fs::write(d.path().join("taken"), b"old").unwrap();
-        std::fs::create_dir(d.path().join("box.7z")).unwrap();
-        // There, the name as answered: asked about, and answered Yes.
-        assert!(answer("taken.7z"));
-        // Not there: nothing to replace.
-        assert!(!answer("new.7z"));
-        // `taken` (no extension) is there, but the download is saved as `taken.7z`: the dialog
-        // asked about `taken`, not about that one.
-        assert!(!answer("taken"));
-        // A folder is never replaced.
-        assert!(!answer("box.7z"));
     }
 
     /// `r` already gives the screen rect (mirrored in RTL); `rect` around it mirrors it back,
@@ -7799,96 +7432,5 @@ example.org"; // values typed in, not texts to translate
             );
         });
         out.textures_delta.clear();
-    }
-
-    /// #1692: each round radio button is a RadioButton with Click, Focus and its checked state
-    /// (Toggled, which AccessKit maps to UI Automation's SelectionItem and AT-SPI's Checked), and
-    /// pressing an unselected one through AccessKit (or moving with the arrows) updates both
-    /// buttons' states in that same frame's tree, without waiting for a later repaint.
-    #[test]
-    fn a_radio_group_answers_assistive_select_in_the_same_frame() {
-        use egui::accesskit::{Action, Role, Toggled};
-        let ctx = egui::Context::default();
-        ctx.enable_accesskit();
-        // Labels from variables: the catalog's extractor takes literal ones as texts to translate.
-        let (first, second) = ("Quick cut", "Exact cut");
-        let run = |choice: &mut usize, events: Vec<egui::Event>| {
-            let mut ids = [egui::Id::NULL; 2];
-            let mut out = ctx.run_ui(
-                egui::RawInput {
-                    events,
-                    focused: true,
-                    ..Default::default()
-                },
-                |ui| {
-                    let a = radio_light(ui, pos2(20.0, 20.0), *choice == 0, first, true);
-                    if a.clicked() {
-                        *choice = 0;
-                    }
-                    let b = radio_light(ui, pos2(140.0, 20.0), *choice == 1, second, true);
-                    if b.clicked() {
-                        *choice = 1;
-                    }
-                    if let Some(i) = radio_keys(ui, &[a.clone(), b.clone()]) {
-                        *choice = i;
-                    }
-                    ids = [a.id, b.id];
-                },
-            );
-            out.textures_delta.clear();
-            let tree = out
-                .platform_output
-                .accesskit_update
-                .expect("AccessKit tree");
-            let state_of = |id: egui::Id| {
-                let (_, n) = tree
-                    .nodes
-                    .iter()
-                    .find(|(nid, _)| *nid == id.accesskit_id())
-                    .expect("radio node");
-                assert_eq!(n.role(), Role::RadioButton);
-                assert!(n.supports_action(Action::Click));
-                assert!(n.supports_action(Action::Focus));
-                (n.label().unwrap_or("").to_owned(), n.toggled())
-            };
-            (
-                ids,
-                state_of(ids[0]),
-                state_of(ids[1]),
-                tree.focus,
-                out.platform_output.events,
-            )
-        };
-
-        let mut choice = 0;
-        let (ids, a, b, _, _) = run(&mut choice, vec![]);
-        assert_eq!(a, (first.to_owned(), Some(Toggled::True)));
-        assert_eq!(b, (second.to_owned(), Some(Toggled::False)));
-
-        // UI Automation's SelectionItem.Select() (and AT-SPI's "click") sends Action::Click: in
-        // this single frame, the chosen radio turns True, the previous one False, and focus moves.
-        let (ids, a, b, focus, events) =
-            run(&mut choice, vec![ask(ids[1].accesskit_id(), Action::Click)]);
-        assert_eq!(choice, 1);
-        assert_eq!(a, (first.to_owned(), Some(Toggled::False)));
-        assert_eq!(b, (second.to_owned(), Some(Toggled::True)));
-        assert_eq!(focus, ids[1].accesskit_id());
-        assert!(events.iter().any(|e| {
-            matches!(e, egui::output::OutputEvent::Clicked(info) if info.selected == Some(true))
-        }));
-
-        // An arrow key in the group switches back in the same frame too.
-        let left = egui::Event::Key {
-            key: egui::Key::ArrowLeft,
-            physical_key: None,
-            pressed: true,
-            repeat: false,
-            modifiers: egui::Modifiers::NONE,
-        };
-        let (ids, a, b, focus, _) = run(&mut choice, vec![left]);
-        assert_eq!(choice, 0);
-        assert_eq!(a, (first.to_owned(), Some(Toggled::True)));
-        assert_eq!(b, (second.to_owned(), Some(Toggled::False)));
-        assert_eq!(focus, ids[0].accesskit_id());
     }
 }

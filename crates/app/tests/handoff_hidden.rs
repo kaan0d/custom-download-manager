@@ -1,7 +1,7 @@
 //! Issue #145: what the browser hands over while the main window is hidden in the notification
 //! area; #162: or minimized (egui ran only the app's logic then, and the commands waited in its
 //! UI until the window was restored). 0.2.4 closed on it ("egui backend is implemented incorrectly - the user callback was
-//! never called"): Add torrent or Download File Info, opened in a pass that ran while no window
+//! never called"): Add torrent or the offer card, opened in a pass that ran while no window
 //! was being drawn, had no event loop to create its window with. The real app, off the screens
 //! (MDM_OFFSCREEN), with a data folder of its own: hidden with `/show tray`, then handed a magnet
 //! link (as Windows starts the program for one) and a download (`/d`, the channel the browser's
@@ -100,11 +100,11 @@ fn hand_overs_while(away: &str) {
         std::thread::sleep(Duration::from_millis(1500));
         // Port 9 on this computer: nothing answers, and nothing leaves it.
         second_launch(data, &["/d", "http://127.0.0.1:9/mdm-test-145.zip"]);
-        wait_for(&mut app, data, "window opened: file-info", wait);
+        wait_for(&mut app, data, "window opened: offer-card", wait);
 
         // Still running a moment later (the dialogs drew their first frames).
         std::thread::sleep(Duration::from_secs(2));
-        wait_for(&mut app, data, "window opened: file-info", wait);
+        wait_for(&mut app, data, "window opened: offer-card", wait);
     }));
     let _ = Command::new(APP)
         .arg("/exit")
@@ -168,7 +168,7 @@ fn browser_hand_over_when_started_from_host() {
         wait_for(&mut app, data, "started from host: hidden", wait);
 
         second_launch(data, &["/d", "http://127.0.0.1:9/mdm-test-fromhost.zip"]);
-        wait_for(&mut app, data, "window opened: file-info", wait);
+        wait_for(&mut app, data, "window opened: offer-card", wait);
     }));
     let _ = Command::new(APP)
         .arg("/exit")

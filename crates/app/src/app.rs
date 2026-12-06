@@ -12,8 +12,8 @@ use mdm_engine::state::state_path;
 use mdm_engine::{Destination, Download, Options, Request};
 use reqwest::header::{AUTHORIZATION, HeaderMap, HeaderValue};
 
-use crate::chrome::{self, MenuEntry, ShellIcons};
-use crate::dialogs::{self, FileInfo, Outcome, Start};
+use crate::chrome::{self, MenuEntry};
+use crate::dialogs::{self, Outcome};
 use crate::list;
 use crate::model::{self, Item, Live, Status};
 use crate::progress::{self, Progress};
@@ -1076,15 +1076,6 @@ pub struct App {
     a11y_lang: &'static str,
     /// Maximized as last seen (the saved size is the restored window's, not the screen's).
     maximized: Option<bool>,
-    /// The Download File Info windows open, one for each address (#1741), in the order they
-    /// opened; at most [`FILE_INFOS_MOST`]. Each knows its number (`FileInfo::nth`).
-    file_infos: Vec<FileInfo>,
-    /// Addresses (and their browser context) waiting for a Download File Info window: more came
-    /// than may be open at once. Each opens, in order, as a window closes.
-    file_info_waiting: std::collections::VecDeque<(dialogs::NewUrl, ipc::Command)>,
-    /// Download File Info's open answers, for the download each was given to (by id) to start
-    /// from (#28: a one-time link refuses a second request).
-    kept_answers: std::collections::HashMap<u64, mdm_engine::KeptAnswer>,
     /// Certificates allowed for one download only ("Continue once", #1964).
     once_certs: std::collections::HashMap<u64, Vec<mdm_engine::AllowedCert>>,
     /// Downloads started interactively (not by a queue/scheduler), which may prompt on a
@@ -1136,10 +1127,6 @@ pub struct App {
     settings: Settings,
     speed_settings: Option<dialogs::SpeedSettings>,
     options: Option<crate::options::OptionsDialog>,
-    /// Downloads to finish off once stopped: Download File Info was cancelled after an early
-    /// start (`None`: the download and its data go), or its file was given another place
-    /// (`Some((dest, start))`: the data so far goes, it starts over there when `start`).
-    after_stop: Vec<(u64, Option<(PathBuf, bool)>)>,
     /// The tray icon's downloads panel while it shows (#1365).
     tray_panel: Option<crate::traypanel::Panel>,
     /// When the panel last closed by losing the focus: a click on the icon then is the click
@@ -1300,7 +1287,6 @@ pub struct App {
     list: list::ListState,
     /// The corner panel's cards (Options → Notifications).
     corner: crate::corner::Corner,
-    icons: ShellIcons,
     /// The open context / drop-down menu, and its top-left.
     popup: Option<(Popup, Pos2, u64)>,
     /// Counts menu opens: each open is a new menu window, even at the same place.
@@ -1354,7 +1340,6 @@ fn url_login(url: &url::Url) -> Option<(String, String)> {
 /// `Authorization: Basic …` for "Use authorization".
 /// What a download's requests carry: its headers (a login, the browser's Referer and Cookie, a
 /// form's Content-Type) and the options its requests go with (User-Agent, proxy, a form's body).
-/// Download File Info's look-up asks with the same as the download, so both get one answer.
 #[derive(Clone)]
 pub struct RequestParts {
     pub headers: HeaderMap,
@@ -1620,11 +1605,6 @@ fn sort_key(it: &Item, col: usize) -> (f64, String) {
     }
 }
 
-/// Whether "Start downloading immediately while displaying Download File Info" can start a
-/// download behind the dialog: not on Android (#2202), where nothing downloads before Start
-/// download, and Options shows the setting off and greyed.
-pub(crate) const EARLY_START: bool = true;
-
 impl App {
     /// Every way MDM is asked to quit comes here: File → Exit, the tray's Exit, `/exit` (the
     /// command line, a second launch), Update now, and a queue's or a download's "Exit when done".
@@ -1773,9 +1753,6 @@ impl App {
             soft_gl_weighed: false,
             raise_options: false,
             started: Instant::now(),
-            file_infos: Vec::new(),
-            file_info_waiting: Default::default(),
-            kept_answers: Default::default(),
             once_certs: Default::default(),
             interactive_starts: Default::default(),
             cert_asks: Default::default(),
@@ -1805,7 +1782,6 @@ impl App {
             tray_panel: None,
             tray_panel_closed: None,
             drops: Default::default(),
-            after_stop: Vec::new(),
             video_dlg: None,
             lookups: Default::default(),
             torrent_dlg: None,
@@ -1874,7 +1850,6 @@ impl App {
             main_hwnd: None,
             list,
             corner: Default::default(),
-            icons: ShellIcons,
             popup: None,
             popup_serial: 0,
             queues,
@@ -2000,196 +1975,6 @@ impl App {
     }
 
     // ---- actions ---------------------------------------------------------------------------
-
-    fn add(&mut self, fi: &mut FileInfo, start: Start) {
-        // Only a folder other than the download folder becomes the new one.
-        if let Some(dir) = fi.remembered() {
-            self.settings
-                .keep_save_dir(std::path::Path::new(&dir), &self.downloads);
-        }
-        let id = self.push_item(
-            fi.url.clone(),
-            fi.dest(),
-            fi.description.clone(),
-            fi.size(),
-            fi.login.clone(),
-            fi.context.clone(),
-            if fi.context.referer.is_some() || fi.context.cookies.is_some() {
-                crate::i18n::mark("from the browser")
-            } else {
-                // i18n: how a download came: "Added {source}"; a link copied, dropped or given on the command line
-                crate::i18n::mark("from a link")
-            },
-        );
-        self.name_guessed(id, fi.name_guessed());
-        self.number_at_start(id);
-        if let Some(item) = self.item(id) {
-            item.replace_file = fi.replaces();
-        }
-        self.selection.set(id);
-        if !fi.once_certs.is_empty() {
-            self.once_certs
-                .entry(id)
-                .or_default()
-                .extend(fi.once_certs.iter().cloned());
-        }
-        if matches!(start, Start::Now) {
-            // Later: the answer is closed (its download starts some other time).
-            if let Some(k) = fi.take_kept() {
-                self.kept_answers.insert(id, k);
-            }
-            self.start(id, true);
-        } else {
-            // "Download Later": the main download queue (IDM's default), or the one picked.
-            self.queue_later(vec![id]);
-        }
-        self.dirty = true;
-    }
-
-    /// Options → Downloads → "Start downloading immediately while displaying Download File    /// Info": once the address answered (name and size known) and its folder exists, the
-    /// download starts behind the dialog; the dialog's answer then keeps, moves or drops it.
-    fn start_early(&mut self, fi: &mut FileInfo) {
-        // On a phone nothing downloads before the user says so (#2202): its data may be
-        // metered, and the sheet's Start download and Download later would mislead.
-        if !EARLY_START {
-            return;
-        }
-        // The download this dialog started has its own place: Save As must not count its own
-        // part and state files as taken (#597). Follows the engine's numbered name once it has
-        // one.
-        let own = fi
-            .early
-            .and_then(|id| self.item(id))
-            .map(|i| i.dest.clone());
-        fi.set_early_place(own);
-        if !self.settings.start_immediately || fi.early.is_some() || !fi.probed() {
-            return;
-        }
-        // Once Save As has been looked at off the window's thread (#743): its name numbered in
-        // its folder, and the folder there. A folder still to be created waits for the dialog's
-        // question; a look still under way, for its answer.
-        if fi.folder_found() != Some(true) {
-            return;
-        }
-        let dest = fi.dest();
-        let id = self.push_item(
-            fi.url.clone(),
-            dest,
-            fi.description.clone(),
-            fi.size(),
-            fi.login.clone(),
-            fi.context.clone(),
-            if fi.context.referer.is_some() || fi.context.cookies.is_some() {
-                crate::i18n::mark("from the browser")
-            } else {
-                // i18n: how a download came: "Added {source}"; a link copied, dropped or given on the command line
-                crate::i18n::mark("from a link")
-            },
-        );
-        self.number_at_start(id);
-        fi.early = Some(id);
-        if let Some(k) = fi.take_kept() {
-            self.kept_answers.insert(id, k);
-        }
-        self.start(id, false);
-    }
-
-    /// Download File Info closed with Start / Later on a download that started early.
-    fn adopt_early(&mut self, fi: &FileInfo, id: u64, start: Start) {
-        if let Some(dir) = fi.remembered() {
-            self.settings
-                .keep_save_dir(std::path::Path::new(&dir), &self.downloads);
-        }
-        let dest = fi.dest();
-        let now = matches!(start, Start::Now);
-        // A file chosen to be replaced (#1088) is replaced only by a download started with Start
-        // or Later: one started behind the dialog (never told to replace anything) starts over
-        // under its name, so that a Cancel still leaves the file there as it was.
-        let replace = fi.replaces();
-        let Some(item) = self.item(id) else { return };
-        item.description = fi.description.clone();
-        let moved = item.dest != dest || replace.is_some();
-        item.replace_file = replace;
-        self.selection.set(id);
-        if moved {
-            // Another name or folder than the one it started at: the data so far goes and it
-            // starts over there.
-            self.stop(id);
-            self.after_stop.push((id, Some((dest, now))));
-        } else if now {
-            let (live, complete) = self
-                .items
-                .iter()
-                .find(|i| i.id == id)
-                .map_or((false, false), |i| {
-                    (i.live.is_some(), i.status == Status::Complete)
-                });
-            if complete {
-                // It finished behind the dialog: its card now.
-                self.complete_window(id);
-            } else if !live {
-                self.start(id, true);
-            } else {
-                self.progress_window(id);
-            }
-        } else {
-            // Later: paused, its data kept for the queue to resume.
-            self.stop(id);
-        }
-        if !now {
-            self.queue_later(vec![id]);
-        }
-        self.dirty = true;
-    }
-
-    /// Carry out `after_stop` for downloads that have stopped.
-    fn finish_stopped(&mut self) {
-        if self.after_stop.is_empty() {
-            return;
-        }
-        let pending = std::mem::take(&mut self.after_stop);
-        for (id, then) in pending {
-            if self.item(id).is_some_and(|i| i.live.is_some()) {
-                self.after_stop.push((id, then));
-                continue;
-            }
-            let Some(item) = self.item(id) else { continue };
-            let old = item.dest.clone();
-            match then {
-                None => {
-                    // Cancelled: a file that finished meanwhile goes too, with its windows;
-                    // beside the window, as Delete's (#423, #1170).
-                    self.remove_downloads(&[id], true);
-                }
-                Some((dest, start)) => {
-                    // A restart under another name: the old files go beside the window (#423,
-                    // #1170), their name held until they are gone. Under the same name the new
-                    // start waits for them on its own task (`Doomed::clearing`).
-                    let complete = item.status == Status::Complete;
-                    let name = item.file_name.clone();
-                    let doomed = if dest == old {
-                        crate::deleter::Doomed::clearing(name, old, complete, None)
-                    } else {
-                        crate::deleter::Doomed::new(name, old, complete, None)
-                    };
-                    self.deleter.delete(vec![doomed]);
-                    let item = self.item(id).expect("the download just found");
-                    if let Some(name) = dest.file_name() {
-                        item.file_name = name.to_string_lossy().into_owned();
-                    }
-                    item.dest = dest;
-                    item.downloaded = 0;
-                    item.status = Status::Stopped;
-                    // Download File Info's place, given without waiting for the disk (#743).
-                    item.number_at_start = true;
-                    if start {
-                        self.start(id, true);
-                    }
-                }
-            }
-            self.dirty = true;
-        }
-    }
 
     /// Downloads added with Later: into the queue.
     fn queue_later(&mut self, ids: Vec<u64>) {
@@ -2818,7 +2603,7 @@ impl App {
             cmd.video_title = None;
         }
         // The button over a video that plays a plain file (#703): downloaded as any file, at
-        // once and without a window (its page the referrer), as Download File Info's Start would.
+        // once and without a window (its page the referrer), as a browser download's Download would.
         if cmd.video_direct
             && let Some(file) = cmd.video_page.take()
         {
@@ -2929,47 +2714,58 @@ impl App {
         }) {
             return;
         }
-        // Options → Downloads → "Show start download dialog" off: start (or only queue) at once.
-        let skip_dialog = !self.settings.show_start_dialog;
-        if cmd.later || cmd.silent || skip_dialog {
-            let guessed = cmd.name.is_none();
-            let name = cmd
-                .name
-                .clone()
-                .unwrap_or_else(|| crate::model::browser_guess(&url, &cmd));
-            let name = mdm_engine::naming::sanitize(&name);
-            // The automation API's `queue` (by name), when given.
-            let queue = cmd
-                .queue
-                .as_deref()
-                .and_then(|n| self.queues.iter().position(|q| q.name == n))
-                .unwrap_or(0);
-            let dir = cmd
-                .dir
-                .clone()
-                .map(PathBuf::from)
-                .unwrap_or_else(|| self.settings.save_dir(&self.downloads));
-            // Its name as given, numbered on as it starts if it is taken then (#743): the window
-            // doesn't wait for the folder, and a duplicate overwritten just before leaves its name
-            // to it once its files are gone (`naming::clear`).
-            let dest = mdm_engine::naming::guess(&dir, &name);
-            let later = cmd.later || (skip_dialog && self.settings.only_add_to_queue);
-            let source = if cmd.referer.is_some() || cmd.cookies.is_some() {
-                crate::i18n::mark("from the browser")
-            } else {
-                crate::i18n::mark("from the command line")
-            };
-            let size = cmd.size;
-            let id = self.push_item(url, dest, String::new(), size, None, cmd, source);
-            self.name_guessed(id, guessed);
-            self.number_at_start(id);
-            if later {
-                self.queues[queue].items.push(id);
-            } else {
-                self.start(id, true);
-            }
+        // Options → General → "Ask where to save each browser download" off: start (or only
+        // queue) at once. On: a corner card asks first.
+        if cmd.later || cmd.silent || !self.settings.show_start_dialog {
+            let later = cmd.later || self.settings.only_add_to_queue;
+            self.add_from_command(url, cmd, later);
         } else {
-            self.open_file_info(dialogs::NewUrl { url, login: None }, cmd, ctx);
+            self.corner.offer(
+                url,
+                cmd,
+                self.settings.notify_mode,
+                self.settings.notify_secs,
+            );
+        }
+    }
+
+    /// A download of `url` from a command (the browser's, the automation API's): in its
+    /// folder under its name as given (numbered on as it starts if it is taken then, #743: no
+    /// disk here), started now or, with `later`, queued.
+    fn add_from_command(&mut self, url: url::Url, cmd: ipc::Command, later: bool) {
+        let guessed = cmd.name.is_none();
+        let name = cmd
+            .name
+            .clone()
+            .unwrap_or_else(|| crate::model::browser_guess(&url, &cmd));
+        let name = mdm_engine::naming::sanitize(&name);
+        // The automation API's `queue` (by name), when given.
+        let queue = cmd
+            .queue
+            .as_deref()
+            .and_then(|n| self.queues.iter().position(|q| q.name == n))
+            .unwrap_or(0);
+        let dir = cmd
+            .dir
+            .clone()
+            .map(PathBuf::from)
+            .unwrap_or_else(|| self.settings.save_dir(&self.downloads));
+        let dest = mdm_engine::naming::guess(&dir, &name);
+        let source = if cmd.referer.is_some() || cmd.cookies.is_some() {
+            crate::i18n::mark("from the browser")
+        } else {
+            crate::i18n::mark("from the command line")
+        };
+        let size = cmd.size;
+        let id = self.push_item(url, dest, String::new(), size, None, cmd, source);
+        self.name_guessed(id, guessed);
+        self.number_at_start(id);
+        self.selection.set(id);
+        if later {
+            self.queues[queue].items.push(id);
+            self.dirty = true;
+        } else {
+            self.start(id, true);
         }
     }
 
@@ -3323,7 +3119,7 @@ impl App {
             self.start_torrent(id, show);
             return;
         }
-        // A new download from Download File Info has nothing of its own on the disk yet: nothing
+        // A new download from the browser has nothing of its own on the disk yet: nothing
         // to resume, and no place to claim from another row (the engine takes the next free
         // name as it starts). Its start never waits for the disk on the window's thread (#743).
         let fresh = self.item(id).is_some_and(|i| i.number_at_start);
@@ -3354,8 +3150,6 @@ impl App {
             let limit = self.settings.connection_limit();
             crate::requestedit::apply_own(&own, &mut headers, &mut opts, limit);
         }
-        // Download File Info's open answer for it, if it has one (#28); used once.
-        let kept = self.kept_answers.remove(&id);
         // The file's own remembered limit, else the Speed Limiter's.
         opts.speed_limit = self.settings.speed_limit();
         opts.checksum = checksum;
@@ -3422,8 +3216,8 @@ impl App {
                 // #1705: killed before the list was saved with the name its run took, it may
                 // be at this name already: the engine resumes its own state there, and numbers
                 // the name only past someone else's file.
-                Some(state) => Download::start_or_resume_own(state, request, opts, kept),
-                None => Download::start_with(request, opts, kept),
+                Some(state) => Download::start_or_resume_own(state, request, opts, None),
+                None => Download::start_with(request, opts, None),
             }
         } else {
             // Resume whenever there is something to resume, as the engine finds on its own task:
@@ -3433,7 +3227,7 @@ impl App {
             // to resume: from the start (a missing folder is made by the engine; a removed drive
             // is reported without touching the progress shown for the data on it).
             let state = state_path(&item.dest);
-            Download::resume_or_start(state, request, opts, kept, item.downloaded)
+            Download::resume_or_start(state, request, opts, None, item.downloaded)
         };
         item.note(if item.downloaded > 0 || (resumes && !fresh) {
             // i18n: event log entry, past tense: the download resumed (just now)
@@ -6841,9 +6635,6 @@ impl App {
         if let Some(end) = self.site_waits.next_end(now) {
             ctx.request_repaint_after(end - now + Duration::from_millis(250));
         }
-        // A download started early behind a Download File Info stays quiet until the dialog's
-        // answer (Start shows its box then; Cancel drops it).
-        let early: Vec<u64> = self.file_infos.iter().filter_map(|f| f.early).collect();
         let close = finished_windows(
             finished,
             |id| self.progress.iter().any(|p| p.id == id && !p.hidden),
@@ -6856,7 +6647,7 @@ impl App {
             now,
         );
         for id in close {
-            self.close_finished(id, &early);
+            self.close_finished(id);
         }
         // The next one's moment ends without a frame of its own otherwise (nothing runs).
         if let Some(&(_, at)) = self.finishing.iter().min_by_key(|(_, at)| *at) {
@@ -7018,13 +6809,9 @@ impl App {
         }
     }
 
-    /// A finished download's progress window closes, and its corner card comes (`early`:
-    /// the download Download File Info started early, which stays quiet).
-    fn close_finished(&mut self, id: u64, early: &[u64]) {
+    /// A finished download's progress window closes, and its corner card comes.
+    fn close_finished(&mut self, id: u64) {
         self.progress.retain(|p| p.id != id);
-        if early.contains(&id) {
-            return;
-        }
         self.complete_window(id);
     }
 
@@ -7268,68 +7055,6 @@ impl App {
         self.popup = Some((kind, at, self.popup_serial));
     }
 
-    /// Download File Info for an address from the browser (`context`), a copied link or the command
-    /// line: a window of its own beside those open (#1741), up to [`FILE_INFOS_MOST`]. More
-    /// wait their turn, in the order they came, each opening as a window closes (the browser
-    /// has already given its own copy up, so none may be dropped). An address a window shows
-    /// already opens no second window: that one comes to the front (two windows for one address
-    /// would make two downloads of it by mistake); one already waiting isn't waited for twice.
-    fn open_file_info(&mut self, new: dialogs::NewUrl, context: ipc::Command, ctx: &egui::Context) {
-        if let Some(fi) = self.file_infos.iter().find(|f| f.url == new.url) {
-            tracing::info!("Download File Info: the same address again: its window to the front");
-            dialogs::raise(ctx, fi.viewport());
-            return;
-        }
-        if self.file_info_waiting.iter().any(|(w, _)| w.url == new.url) {
-            tracing::info!("Download File Info: the same address again: it waits once");
-            return;
-        }
-        // Behind those waiting already, so that they open in the order they came.
-        if self.file_infos.len() >= FILE_INFOS_MOST || !self.file_info_waiting.is_empty() {
-            self.file_info_waiting.push_back((new, context));
-            return;
-        }
-        self.open_file_info_now(new, context, ctx);
-    }
-
-    /// The downloads that waited for a Download File Info window, in the order they came, while
-    /// there is room for more windows.
-    fn open_waiting_file_infos(&mut self, ctx: &egui::Context) {
-        while self.file_infos.len() < FILE_INFOS_MOST
-            && let Some((new, context)) = self.file_info_waiting.pop_front()
-        {
-            self.open_file_info_now(new, context, ctx);
-        }
-    }
-
-    /// A Download File Info window for `new`, numbered after those open ([`dialogs::Nth`]).
-    fn open_file_info_now(
-        &mut self,
-        new: dialogs::NewUrl,
-        context: ipc::Command,
-        ctx: &egui::Context,
-    ) {
-        let request = self.request_parts(&new.url, new.login.as_ref(), &context);
-        let mut fi = FileInfo::new(
-            new,
-            context,
-            request,
-            self.settings.save_dir(&self.downloads),
-            &self.rt,
-            ctx,
-        );
-        fi.remember = self.settings.change_folder_on_last;
-        fi.folders = self.settings.folder_history.clone();
-        fi.nth = dialogs::Nth::free(self.file_infos.iter().map(|f| f.nth));
-        if fi.nth != dialogs::Nth::FIRST {
-            tracing::info!(
-                "Download File Info: window {} opened beside the others",
-                fi.nth.0
-            );
-        }
-        self.file_infos.push(fi);
-    }
-
     /// A new download that the first row `same` finds already is: what becomes of it
     /// ([`duplicate_step`]). One whose finished file is gone is replaced (its row goes) here.
     fn duplicate_of(&mut self, same: impl Fn(&Item) -> bool) -> DupStep {
@@ -7548,11 +7273,19 @@ impl App {
             .corner
             .show(ctx, &self.items, &held, self.settings.notify_corner, near);
         for event in events {
-            let Some(i) = self.items.iter().find(|i| {
-                i.id == match event {
-                    Event::Open(id) | Event::OpenFolder(id) | Event::Show(id) => id,
+            let id = match event {
+                Event::Accept(serial) | Event::Queue(serial) | Event::Decline(serial) => {
+                    let offer = self.corner.take(serial);
+                    if let Some((url, cmd)) = offer
+                        && !matches!(event, Event::Decline(_))
+                    {
+                        self.add_from_command(url, cmd, matches!(event, Event::Queue(_)));
+                    }
+                    continue;
                 }
-            }) else {
+                Event::Open(id) | Event::OpenFolder(id) | Event::Show(id) => id,
+            };
+            let Some(i) = self.items.iter().find(|i| i.id == id) else {
                 continue;
             };
             let (id, dest, moved) = (i.id, i.dest.clone(), i.moved_away);
@@ -7572,6 +7305,7 @@ impl App {
                     }
                     self.selection.set(id);
                 }
+                Event::Accept(_) | Event::Queue(_) | Event::Decline(_) => {}
             }
         }
     }
@@ -7680,7 +7414,7 @@ impl App {
     }
 
     /// Links or files dropped (on the main window, on the drop target): each address, magnet
-    /// link or .torrent file goes the usual way (Download File Info, Add torrent).
+    /// link or .torrent file goes the usual way (the corner card, Add torrent).
     fn dropped(&mut self, items: Vec<String>, ctx: &egui::Context) {
         let (links, other): (Vec<String>, Vec<String>) = items
             .into_iter()
@@ -8273,68 +8007,6 @@ impl App {
                 }
             }
         }
-        // Each Download File Info window open (#1741), in the order they opened: each answers
-        // for its own address.
-        let mut still_open = Vec::new();
-        for mut fi in std::mem::take(&mut self.file_infos) {
-            self.start_early(&mut fi);
-            // The downloads waiting for a window (a browser selection's arrive one by one, more
-            // than may be open at once): Cancel asks whether they are cancelled too (#394).
-            fi.waiting = self.file_info_waiting.len();
-            let out = fi.show(ctx, &mut self.icons);
-            // The folder a download goes to is remembered for the Save As drop list.
-            if matches!(out, Outcome::Done(_)) {
-                for cert in &fi.new_allowed_certs {
-                    self.settings.allow_cert(
-                        cert.host.clone(),
-                        cert.port,
-                        cert.sha256.clone(),
-                        cert.problem,
-                    );
-                    self.dirty = true;
-                }
-                if let Some(dir) = fi.dest().parent() {
-                    crate::settings::remember(
-                        &mut self.settings.folder_history,
-                        &dir.display().to_string(),
-                    );
-                    self.dirty = true;
-                }
-            }
-            // The address was edited after the early start, or "Download through" changed (#44):
-            // that download is the old one's. It goes; the new one starts early in its turn
-            // (start_early).
-            if let Some(id) = fi.early
-                && self.item(id).is_some_and(|i| i.url != fi.url)
-            {
-                self.stop(id);
-                self.after_stop.push((id, None));
-                fi.early = None;
-            }
-            match out {
-                Outcome::Open => still_open.push(fi),
-                Outcome::Closed => {
-                    if fi.cancel_all {
-                        // #394: "Yes" to "Cancel them too?": the browser's links waiting for a
-                        // window are cancelled with it (the browser gave its own copy up, and
-                        // Download File Info was their step). The windows open stay.
-                        self.file_info_waiting.clear();
-                    }
-                    if let Some(id) = fi.early {
-                        self.stop(id);
-                        self.after_stop.push((id, None));
-                    }
-                }
-                Outcome::Done(start) => match fi.early {
-                    Some(id) => self.adopt_early(&fi, id, start),
-                    None => self.add(&mut fi, start),
-                },
-            }
-        }
-        // Any opened meanwhile come after them.
-        still_open.append(&mut self.file_infos);
-        self.file_infos = still_open;
-        self.open_waiting_file_infos(ctx);
         if self.cert_ask.is_none() {
             self.cert_ask = self.cert_asks.pop_front();
         }
@@ -8366,7 +8038,6 @@ impl App {
                 }
             }
         }
-        self.finish_stopped();
         let mut actions = Vec::new();
         // A progress window can be hidden in the tray only when there is one to bring it back.
         // Off-screen test copies have no tray icon: their windows are drawn as if they had one
@@ -8750,37 +8421,12 @@ impl App {
     }
 }
 
-/// A download no Download File Info answered: its address, login and browser context.
-type Unseen = (url::Url, Option<(String, String)>, ipc::Command);
-
-/// How many Download File Info windows may be open at once (#1741): one for each address, side
-/// by side, each a cascade step further ([`dialogs::Nth`]). Six open a step apart still fit
-/// around the main window on a 1366 × 768 screen, and are as many as can be compared at a
-/// glance; more addresses at once (a browser handing over a selection one by one) wait their
-/// turn and open as windows close, with their browser context whole (Link grabber would keep
-/// only the address, referrer, cookies and user agent: a form's POST, the browser's file name
-/// and size would be lost). Cancel asks about the ones waiting (#394); quitting keeps them in the
-/// main queue (`keep_unseen`).
-const FILE_INFOS_MOST: usize = 6;
-
 impl App {
-    /// Quitting: downloads the browser handed over that never got their Download File Info
-    /// (waiting their turn, or arriving at the last moment) go to the main queue as Download
-    /// Later, not lost (the browser gave its own copy up). Commands after this get "gone".
+    /// Quitting: downloads the browser handed over that no corner card answered (open, or
+    /// arriving at the last moment) go to the main queue as Download Later, not lost (the
+    /// browser gave its own copy up). Commands after this get "gone".
     fn keep_unseen(&mut self) {
-        let mut unseen: Vec<Unseen> = self
-            .file_info_waiting
-            .drain(..)
-            .map(|(new, context)| (new.url, new.login, context))
-            .collect();
-        // The ones the Download File Info windows show, unanswered, first and in the order they
-        // opened (#1741; an early download is in the list already).
-        let shown: Vec<Unseen> = std::mem::take(&mut self.file_infos)
-            .into_iter()
-            .filter(|fi| fi.early.is_none())
-            .map(|fi| (fi.url, fi.login, fi.context))
-            .collect();
-        unseen.splice(0..0, shown);
+        let mut unseen = self.corner.take_all();
         while let Ok(inc) = self.commands.try_recv() {
             if inc.reply.is_none()
                 && let Some(url) = inc
@@ -8790,32 +8436,11 @@ impl App {
                     .and_then(|u| url::Url::parse(u.trim()).ok())
                     .filter(mdm_engine::supported)
             {
-                unseen.push((url, None, inc.cmd));
+                unseen.push((url, inc.cmd));
             }
         }
-        for (url, login, context) in unseen {
-            let guessed = context.name.is_none();
-            let name = context
-                .name
-                .clone()
-                .unwrap_or_else(|| crate::model::browser_guess(&url, &context));
-            let name = mdm_engine::naming::sanitize(&name);
-            let dir = self.settings.save_dir(&self.downloads);
-            // Numbered on as it starts if the name is taken then (#743): no disk here.
-            let dest = mdm_engine::naming::guess(&dir, &name);
-            let size = context.size;
-            let id = self.push_item(
-                url,
-                dest,
-                String::new(),
-                size,
-                login,
-                context,
-                crate::i18n::mark("from the browser"),
-            );
-            self.name_guessed(id, guessed);
-            self.number_at_start(id);
-            self.queues[0].items.push(id);
+        for (url, cmd) in unseen {
+            self.add_from_command(url, cmd, true);
         }
         // The channel's receiver goes with it: later commands are answered "gone".
         self.commands = std::sync::mpsc::channel().1;
@@ -11177,37 +10802,27 @@ mod start_disk_tests {
         (held, seen)
     }
 
-    /// Redownload, and a restart under the same name (Download File Info's early start given
-    /// another answer), delete the old state and part file beside the window, and their starts
-    /// wait for that on their own tasks: both calls return at once, nothing is started at the
-    /// place nor resumed from the old state while the disk holds the delete (a state that doesn't
-    /// read would fail them at once), and they go on once it is done.
+    /// Redownload deletes the old state and part file beside the window, and its start waits
+    /// for that on its own task: the call returns at once, nothing is started at the place nor
+    /// resumed from the old state while the disk holds the delete (a state that doesn't read
+    /// would fail it at once), and it goes on once it is done.
     #[test]
-    fn a_restart_at_the_same_place_waits_for_its_old_files_beside_the_window() {
+    fn a_redownload_waits_for_its_old_files_beside_the_window() {
         let dir = tempfile::tempdir().unwrap();
-        let (a, b) = (dir.path().join("a.bin"), dir.path().join("b.bin"));
-        for dest in [&a, &b] {
-            std::fs::write(state_path(dest), b"not a state").unwrap();
-            std::fs::write(mdm_engine::naming::part_path(dest), b"old part").unwrap();
-        }
+        let a = dir.path().join("a.bin");
+        std::fs::write(state_path(&a), b"not a state").unwrap();
+        std::fs::write(mdm_engine::naming::part_path(&a), b"old part").unwrap();
         std::fs::write(&a, b"the finished file").unwrap();
-        let mut app = app_running(vec![
-            row(1, a.clone(), Status::Complete),
-            row(2, b.clone(), Status::Stopped),
-        ]);
+        let mut app = app_running(vec![row(1, a.clone(), Status::Complete)]);
         let (held, seen) = slow_deletes(&mut app, dir.path());
         let at = Instant::now();
         app.redownload(1);
-        app.after_stop.push((2, Some((b.clone(), true))));
-        app.finish_stopped();
         assert!(at.elapsed() < AT_ONCE, "the window doesn't wait");
-        assert!(get(&app, 1).live.is_some() && get(&app, 2).live.is_some());
+        assert!(get(&app, 1).live.is_some());
         std::thread::sleep(Duration::from_millis(500));
-        for id in [1, 2] {
-            let run = get(&app, id).live.as_ref().unwrap().dl.snapshot();
-            assert!(run.failure.is_none(), "{id} waits: {:?}", run.failure);
-        }
-        assert!(state_path(&a).exists() && state_path(&b).exists());
+        let run = get(&app, 1).live.as_ref().unwrap().dl.snapshot();
+        assert!(run.failure.is_none(), "waits: {:?}", run.failure);
+        assert!(state_path(&a).exists());
         assert!(
             a.exists(),
             "Redownload keeps the finished file until the new one is whole"
@@ -11223,25 +10838,18 @@ mod start_disk_tests {
         let seen = seen.lock().unwrap().clone();
         assert_eq!(
             seen,
-            [
-                state_path(&a),
-                mdm_engine::naming::part_path(&a),
-                state_path(&b),
-                mdm_engine::naming::part_path(&b),
-            ],
+            [state_path(&a), mdm_engine::naming::part_path(&a),],
             "in order, the finished file of a Redownload kept"
         );
         // Started from scratch (failing on an address nothing answers), never from the old state.
         std::thread::sleep(Duration::from_millis(500));
-        for id in [1, 2] {
-            let run = get(&app, id).live.as_ref().unwrap().dl.snapshot();
-            assert!(
-                !matches!(run.failure, Some(mdm_engine::Error::BadState(_))),
-                "{id}: {:?}",
-                run.failure
-            );
-            app.stop(id);
-        }
+        let run = get(&app, 1).live.as_ref().unwrap().dl.snapshot();
+        assert!(
+            !matches!(run.failure, Some(mdm_engine::Error::BadState(_))),
+            "{:?}",
+            run.failure
+        );
+        app.stop(1);
     }
 
     /// Adding an address already in the list as a finished download doesn't look at its file on
@@ -11400,11 +11008,9 @@ mod start_disk_tests {
         assert!(!gone.exists());
     }
 
-    /// Overwriting a duplicate deletes its files beside the window: the call returns at once,
-    /// and the new copy's Save As, looked at meanwhile, takes the old name (not a numbered one)
-    /// once its files are gone.
+    /// Overwriting a duplicate deletes its files beside the window: the call returns at once.
     #[test]
-    fn an_overwritten_duplicates_name_goes_to_the_new_copy() {
+    fn an_overwritten_duplicate_is_deleted_beside_the_window() {
         let dir = tempfile::tempdir().unwrap();
         let a = dir.path().join("a.bin");
         std::fs::write(&a, b"the old copy").unwrap();
@@ -11414,24 +11020,8 @@ mod start_disk_tests {
         app.replace(1, true);
         assert!(at.elapsed() < AT_ONCE, "the window doesn't wait");
         assert!(app.items.is_empty() && a.exists());
-        let mut place = crate::dialogs::SaveAsPlace::new(None);
-        let mut save_as = place.name_in(dir.path(), "a.bin");
-        std::thread::sleep(Duration::from_millis(300));
-        assert_eq!(
-            place.follow(&mut save_as),
-            None,
-            "looked at once the delete is done"
-        );
         drop(held);
-        let end = Instant::now() + Duration::from_secs(10);
-        while place.follow(&mut save_as).is_none() {
-            assert!(Instant::now() < end, "the answer never came");
-            std::thread::sleep(Duration::from_millis(5));
-        }
-        assert!(
-            save_as.ends_with("a.bin") && !save_as.contains("(1)"),
-            "{save_as}"
-        );
+        assert!(app.deleter.finish(Duration::from_secs(10)));
         assert!(!a.exists());
         assert_eq!(
             seen.lock().unwrap().last(),
@@ -11449,63 +11039,18 @@ mod start_disk_tests {
         assert!(app.hidden, "main window must stay hidden when dialog opens");
     }
 
-    /// #1741: one Download File Info window for each address, up to FILE_INFOS_MOST, numbered
-    /// from 1 (a closed one's number goes to the next); more wait in the order they came; an
-    /// address shown or waiting already opens nothing more; quitting keeps every unanswered one
-    /// in the main queue, the windows' first.
+    /// A browser download asks in a corner card: the same address again adds no second card,
+    /// and quitting queues every card still open as Download Later.
     #[test]
-    fn several_download_file_info_windows() {
+    fn browser_downloads_wait_in_corner_cards_and_quitting_queues_them() {
         let mut app = app_with(vec![]);
-        let ctx = egui::Context::default();
-        // A name from the browser: nothing is looked up.
-        let open = |app: &mut App, name: &str| {
-            let context = ipc::Command {
+        for name in ["a.zip", "b.zip", "a.zip"] {
+            let cmd = ipc::Command {
                 name: Some(name.to_owned()),
                 ..Default::default()
             };
-            app.open_file_info(
-                dialogs::NewUrl {
-                    url: address(name),
-                    login: None,
-                },
-                context,
-                &ctx,
-            );
-        };
-        let names: Vec<String> = (1..=FILE_INFOS_MOST + 2)
-            .map(|n| format!("file-{n}.zip"))
-            .collect();
-        for name in &names {
-            open(&mut app, name);
+            app.corner.offer(address(name), cmd, 1, 10);
         }
-        let numbers = |app: &App| app.file_infos.iter().map(|f| f.nth.0).collect::<Vec<_>>();
-        assert_eq!(numbers(&app), (1..=FILE_INFOS_MOST).collect::<Vec<_>>());
-        assert_eq!(app.file_info_waiting.len(), 2, "the rest wait");
-        // The same address again, shown or waiting: nothing more.
-        open(&mut app, &names[0]);
-        open(&mut app, &names[FILE_INFOS_MOST]);
-        assert_eq!(app.file_infos.len(), FILE_INFOS_MOST);
-        assert_eq!(app.file_info_waiting.len(), 2);
-        // The third closes: the first waiting takes its number (and its place in the cascade).
-        app.file_infos.remove(2);
-        app.open_waiting_file_infos(&ctx);
-        assert_eq!(numbers(&app), vec![1, 2, 4, 5, 6, 3]);
-        assert_eq!(
-            app.file_infos[5].url,
-            address(&names[FILE_INFOS_MOST]),
-            "the first that waited"
-        );
-        assert_eq!(app.file_info_waiting.len(), 1);
-        // A new address while one waits: behind it, whatever room there is.
-        app.file_infos.remove(0);
-        open(&mut app, "late.zip");
-        assert_eq!(app.file_infos.len(), FILE_INFOS_MOST - 1);
-        assert_eq!(app.file_info_waiting.len(), 2);
-        app.open_waiting_file_infos(&ctx);
-        assert_eq!(app.file_infos.len(), FILE_INFOS_MOST);
-        assert_eq!(app.file_infos[5].url, address(&names[FILE_INFOS_MOST + 1]));
-        assert_eq!(app.file_info_waiting.len(), 1, "late.zip waits");
-        // Quitting: every unanswered address goes to the main queue, the windows' first.
         app.keep_unseen();
         let queued: Vec<String> = app.queues[0]
             .items
@@ -11513,13 +11058,8 @@ mod start_disk_tests {
             .filter_map(|id| app.items.iter().find(|i| i.id == *id))
             .map(|i| i.url.path().trim_start_matches('/').to_owned())
             .collect();
-        let mut want: Vec<String> = [1, 3, 4, 5, 6, 7]
-            .iter()
-            .map(|n| names[*n].clone())
-            .collect();
-        want.push("late.zip".to_owned());
-        assert_eq!(queued, want);
-        assert!(app.file_infos.is_empty());
+        assert_eq!(queued, ["a.zip", "b.zip"]);
+        assert!(app.corner.take_all().is_empty());
     }
 
     #[test]

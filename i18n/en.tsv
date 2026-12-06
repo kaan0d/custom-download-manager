@@ -33,10 +33,6 @@
 #. the trailing ... means it is still going on: keep it
 @plural	Found {n} peer, connecting...|Found {n} peers, connecting...	Found {n} peer, connecting...|Found {n} peers, connecting...
 #. count in a dialog box
-#. Cancel in Download File Info with downloads waiting behind it
-#. {n} = a number (keep the braces as they are)
-@plural	There is {n} more download waiting. Cancel it too?|There are {n} more downloads waiting. Cancel them too?	There is {n} more download waiting. Cancel it too?|There are {n} more downloads waiting. Cancel them too?
-#. count in a dialog box
 #. under "Also delete the files from disk", while it is ticked: how many of the downloads being deleted are finished, whose complete files are deleted from the disk too
 #. {n} = a number (keep the braces as they are)
 @plural	This also deletes {n} finished file.|This also deletes {n} finished files.	This also deletes {n} finished file.|This also deletes {n} finished files.
@@ -112,9 +108,6 @@
 #. text in a download's progress window
 #. reason shown on the Rename box when the entered name ends with a period
 	A file name cannot end with a dot	A file name cannot end with a dot
-#. text in a dialog box
-#. the question about a name typed in Save As, above the file's path; the choices are a numbered name or overwriting it
-	A file with this name is already there:	A file with this name is already there:
 #. message or event log entry in the main window
 #. event log, at start: MDM was closed while this download was being moved to another folder; {folder} is where its file is now
 	A move was cut short when MDM closed: the download is in {folder}	A move was cut short when MDM closed: the download is in {folder}
@@ -174,10 +167,6 @@
 #. text in playlistdlg.rs
 #. title of the question asked before a playlist adds many downloads
 	Add many downloads	Add many downloads
-#. text in a dialog box
-	Add the duplicate and overwrite the existing file	Add the duplicate and overwrite the existing file
-#. text in a dialog box
-	Add the duplicate with a numbered file name	Add the duplicate with a numbered file name
 #. text in extension.rs
 #. button in the browser extension's window: open the extension's page in that browser
 	Add the extension	Add the extension
@@ -228,8 +217,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Algeria	Algeria
-#. text in standard windows
-	All files	All files
 #. text in helpers.rs
 	All set: on a page with a video, use Tasks → Download video from a page.	All set: on a page with a video, use Tasks → Download video from a page.
 #. text in the Download video window
@@ -388,7 +375,7 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	British Indian Ocean Territory	British Indian Ocean Territory
-#. text in a dialog box; text in the Options window
+#. text in the Options window
 #. verb: choose a folder
 	Browse	Browse
 #. text in setup.rs
@@ -420,7 +407,8 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Canada	Canada
-#. button in a dialog box; text in the Options window; button in a download's progress window; button in softgl.rs; button in the Add torrent window; button in traypanel.rs; button in the Download video window
+#. text in corner.rs; button in a dialog box; text in the Options window; button in a download's progress window; button in softgl.rs; button in the Add torrent window; button in traypanel.rs; button in the Download video window
+#. verb: a browser download's card: don't download the file
 	Cancel	Cancel
 #. text in errors.rs
 	cancelled	cancelled
@@ -634,8 +622,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Denmark	Denmark
-#. text in a dialog box
-	Description	Description
 #. text in the Add torrent window
 #. the DHT (finding peers without trackers) is turned off in Torrent settings
 	DHT off	DHT off
@@ -663,21 +649,18 @@
 	Don't show this dialog again	Don't show this dialog again
 #. text in a download's progress window
 	Done	Done
-#. button in softgl.rs
+#. text in corner.rs; button in softgl.rs
+#. verb: a browser download's card: download the file now
 	Download	Download
 #. message or event log entry in the main window
 #. {name} = a file name (keep the braces as they are)
 	Download "{name}" again from the start? A finished file is replaced when the new download completes.	Download "{name}" again from the start? A finished file is replaced when the new download completes.
-#. window title in a dialog box
-	Download File Info	Download File Info
-#. text in a dialog box; text in the Options window
+#. text in the Options window
 #. Options → General: the folder downloads are saved in
 	Download folder	Download folder
 #. text in the Add torrent window
 #. Add torrent, a checkbox: download the files from their start, to watch a video while it downloads
 	Download in order	Download in order
-#. button in a dialog box
-	Download Later	Download Later
 #. button in the Add torrent window; button in the Download video window
 	Download Now	Download Now
 #. text in a download's progress window
@@ -778,7 +761,7 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Eritrea	Eritrea
-#. text in a dialog box; text in the download list (sizes, speeds, status); text in a download's progress window
+#. text in the download list (sizes, speeds, status); text in a download's progress window
 #. a download's status (state it is in, not a command): it failed
 	Error	Error
 #. text in a download's progress window
@@ -829,9 +812,6 @@
 	Fiji	Fiji
 #. text in a download's progress window
 	File	File
-#. text in a dialog box
-#. window title: the question asked when the name typed in Download File Info's Save As is a file already there
-	File already exists	File already exists
 #. text in the Download video window
 	File name	File name
 #. text in a download's progress window
@@ -889,9 +869,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	French Southern Territories	French Southern Territories
-#. message or event log entry in the main window
-#. how a download came: "Added {source}"; a link copied, dropped or given on the command line
-	from a link	from a link
 #. message or event log entry in the main window
 	from a magnet link	from a magnet link
 #. message or event log entry in the main window
@@ -1508,8 +1485,6 @@
 #. the notification-area icon's panel (#1365) when no download is running
 	No downloads are running	No downloads are running
 #. text in a dialog box
-	No folders yet	No folders yet
-#. text in a dialog box
 	No goes back, to choose another folder.	No goes back, to choose another folder.
 #. text in softgl.rs
 #. the software renderer's window, offered once at a start where Windows' own software renderer (WARP, keep the name) draws MDM because no graphics card has a driver for it; llvmpipe (keep the name) is Mesa's software renderer; {size} = its download's size (e.g. 66.3 MB)
@@ -1780,8 +1755,6 @@
 #. message or event log entry in the main window
 #. window title, verb: download the file again from the start
 	Redownload	Redownload
-#. text in a dialog box
-	Remember this path	Remember this path
 #. text in a download's progress window; text in torrent_rename.rs
 #. noun: label before the deferred new file or folder name in the progress window
 #. noun: label before the new file or folder name in Add torrent
@@ -1858,8 +1831,6 @@
 #. text in the Options window
 #. Options: the button that keeps the changes
 	Save	Save
-#. text in a dialog box
-	Save As	Save As
 #. text in the Add torrent window; text in the Download video window
 	Save to	Save to
 #. text in a download's progress window
@@ -1900,7 +1871,7 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Serbia	Serbia
-#. text in a dialog box; text in a download's progress window
+#. text in a download's progress window
 #. label before where a download's server is (its country and round trip)
 	Server	Server
 #. button in extension.rs; text in the Options window
@@ -1974,6 +1945,9 @@
 #. text in a download's progress window; text in the Add torrent window
 #. column title: file size
 	Size	Size
+#. text in corner.rs
+#. the corner panel: a browser download's size when the browser didn't say
+	Size unknown	Size unknown
 #. text in the Download video window
 #. the video's file size is not known
 	size unknown	size unknown
@@ -2041,8 +2015,6 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Sri Lanka	Sri Lanka
-#. button in a dialog box
-	Start Download	Start Download
 #. text in the tray icon's menu
 	Start main download queue	Start main download queue
 #. text in a download's progress window
@@ -2252,9 +2224,6 @@
 #. message or event log entry in the main window
 #. {error} = an error message (keep the braces as they are)
 	The file could not be moved: {error}	The file could not be moved: {error}
-#. text in a dialog box
-#. why Start Download is greyed in Download File Info (and Save As is red): the name typed, with the temporary files saved beside it while it downloads, is longer than the system allows in that folder
-	The file name is too long for this folder: shorten it	The file name is too long for this folder: shorten it
 #. text in the Download video window
 #. why Download Now is greyed in Download video (and the File name box is red): the name, with the temporary files saved beside it while it downloads, is longer than the system allows in this folder; {count} = how many characters to remove
 #. {count} = a number (keep the braces as they are)
@@ -2639,9 +2608,6 @@
 	Tuvalu	Tuvalu
 #. text in helpers.rs
 	Two free helpers make it work. Get them now, and saving a video is one click away when you find one.	Two free helpers make it work. Get them now, and saving a video is one click away when you find one.
-#. text in a dialog box
-#. why Start Download is greyed in Download File Info
-	Type the file's name in Save As	Type the file's name in Save As
 #. text in the Download video window
 #. why Download Now is greyed in Download video: a Part box holds something that isn't a time
 	Type the times as 1:30 or 1:02:03	Type the times as 1:30 or 1:02:03
@@ -2666,7 +2632,7 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	United States Minor Outlying Islands	United States Minor Outlying Islands
-#. text in a dialog box; text in a download's progress window; text in whereis.rs
+#. text in a download's progress window; text in whereis.rs
 #. the reason a download failed is not known
 #. where a download's server is: not known (no address seen)
 #. where a download's server is: an address the location table doesn't place
@@ -2693,8 +2659,6 @@
 #. Helpers: MDM updated its own copy of a helper lately; {version} = the new version
 #. {version} = a version number (keep the braces as they are)
 	Updated to {version}	Updated to {version}
-#. text in a dialog box
-	URL	URL
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Uruguay	Uruguay
