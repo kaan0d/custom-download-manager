@@ -1,17 +1,13 @@
-//! Where a download's server is (#140): one line, shared by Download File Info, the progress
-//! window and Properties. The country's flag and name (`mdm_geo`: DB-IP's offline table, looked up
-//! on this computer, never asked of anyone), and the round trip the download's own connections
-//! measured (`mdm_engine::Server`), coloured near / medium / far with the word beside it. Its
+//! Where a download's server is (#140): one line in the progress window. The country's name
+//! (`mdm_geo`: DB-IP's offline table, looked up on this computer, never asked of anyone), and the
+//! round trip the download's own connections measured (`mdm_engine::Server`), with the word
+//! near / medium / far beside it. Its
 //! tooltip: the address, a CDN or a proxy said as such, how the time is measured, and DB-IP's
 //! credit.
 
 use std::net::IpAddr;
-use std::sync::OnceLock;
 
-use egui::{Color32, Rect, Sense, Ui, pos2, vec2};
 use serde::{Deserialize, Serialize};
-
-use crate::winui;
 
 /// What a download learnt of its server, kept with it (Properties shows it after it ends).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -66,28 +62,6 @@ fn reach_word(r: Reach) -> &'static str {
     }
 }
 
-fn reach_colour(r: Reach) -> Color32 {
-    let c = crate::theme::colors();
-    match r {
-        Reach::Near => c.reach_near,
-        Reach::Medium => c.reach_medium,
-        Reach::Far => c.reach_far,
-    }
-}
-
-/// The flags' picture, once.
-fn flags(ctx: &egui::Context) -> Option<egui::TextureHandle> {
-    static FLAGS: OnceLock<Option<egui::TextureHandle>> = OnceLock::new();
-    FLAGS
-        .get_or_init(|| {
-            let img = image::load_from_memory(mdm_geo::FLAGS_PNG).ok()?.to_rgba8();
-            let size = [img.width() as usize, img.height() as usize];
-            let ci = egui::ColorImage::from_rgba_unmultiplied(size, img.as_raw());
-            Some(ctx.load_texture("country-flags", ci, egui::TextureOptions::LINEAR))
-        })
-        .clone()
-}
-
 /// This computer's own addresses (loopback): its icon is a computer, not the local network's.
 fn is_this_computer(ip: IpAddr) -> bool {
     match ip {
@@ -106,42 +80,27 @@ fn is_local(ip: IpAddr) -> bool {
     }
 }
 
-/// Where a place's picture comes from: its country's flag, or a Tango icon for this computer
-/// and the local network, which have no country.
-enum Mark {
-    Flag(mdm_geo::Country),
-    Icon(&'static str),
-}
-
-/// The place's words and its mark (a flag or an icon), or None while the table loads.
-fn place(seen: &Seen) -> Option<(String, Option<Mark>)> {
+/// The place's words, or None while the table loads.
+fn place(seen: &Seen) -> Option<String> {
     let Some(ip) = seen.ip else {
         // i18n: where a download's server is: not known (no address seen)
-        return Some((crate::i18n::t("unknown").to_owned(), None));
+        return Some(crate::i18n::t("unknown").to_owned());
     };
     if !mdm_geo::ready() {
         mdm_geo::prepare();
         return None;
     }
     let country = mdm_geo::country(ip);
-    let (name, icon) = match &country {
-        Some(c) => (
-            crate::countries::name(c.code())
-                .unwrap_or(c.code())
-                .to_owned(),
-            None,
-        ),
+    let name = match &country {
+        Some(c) => crate::countries::name(c.code())
+            .unwrap_or(c.code())
+            .to_owned(),
         // i18n: where a download's server is: on this very computer (no country)
-        None if is_this_computer(ip) => {
-            (crate::i18n::t("this computer").to_owned(), Some("computer"))
-        }
+        None if is_this_computer(ip) => crate::i18n::t("this computer").to_owned(),
         // i18n: where a download's server is: another computer on the local network (no country)
-        None if is_local(ip) => (
-            crate::i18n::t("the local network").to_owned(),
-            Some("network-workgroup"),
-        ),
+        None if is_local(ip) => crate::i18n::t("the local network").to_owned(),
         // i18n: where a download's server is: an address the location table doesn't place
-        None => (crate::i18n::t("unknown").to_owned(), None),
+        None => crate::i18n::t("unknown").to_owned(),
     };
     let words = if seen.proxied {
         match &country {
@@ -156,8 +115,7 @@ fn place(seen: &Seen) -> Option<(String, Option<Mark>)> {
     } else {
         name
     };
-    let mark = country.map(Mark::Flag).or(icon.map(Mark::Icon));
-    Some((words, mark))
+    Some(words)
 }
 
 /// What the line's tooltip says.
@@ -206,101 +164,30 @@ fn tooltip(seen: &Seen) -> String {
     lines.join("\n")
 }
 
-/// The line, its start at English `x` and its baseline at `baseline`, never past English
-/// `right`; "..." while nothing is known yet. `id` tells this line from others.
-pub fn line(ui: &Ui, x: f32, baseline: f32, right: f32, seen: Option<&Seen>, id: &str) {
-    let p = ui.painter().clone();
-    let Some(seen) = seen else {
-        winui::text(&p, x, baseline, "...", winui::MUTED());
-        return;
+/// The server in one line: its place and the round trip, "..." while the table loads or nothing
+/// is known yet; and the tooltip that says more (the address, a CDN or a proxy, how the time is
+/// measured).
+pub fn summary(seen: Option<&Seen>) -> (String, String) {
+    let Some(words) = seen.and_then(place) else {
+        return ("...".to_owned(), String::new());
     };
-    let Some((words, mark)) = place(seen) else {
-        winui::text(&p, x, baseline, "...", winui::MUTED());
-        ui.ctx()
-            .request_repaint_after(std::time::Duration::from_millis(100));
-        return;
-    };
-    let mut at = x;
-    let mut shown: Option<Rect> = None;
-    // This computer's or the local network's icon, 16 x 16, in the flag's place: its drawing's
-    // middle level with the middle of the text's letters (measured on the pictures).
-    if let Some(Mark::Icon(name)) = &mark {
-        let rc = winui::rect(Rect::from_min_size(
-            pos2(at, baseline - 11.0),
-            vec2(16.0, 16.0),
-        ));
-        crate::fileicons::paint_tango(ui, &p, name, rc);
-        shown = Some(rc);
-        at += 21.0;
-    }
-    // The flag, 16 x 12, its middle on the text's.
-    let country = match &mark {
-        Some(Mark::Flag(c)) => Some(c),
-        _ => None,
-    };
-    if let Some((cx, cy)) = country.and_then(|c| c.flag_cell())
-        && let Some(tex) = flags(ui.ctx())
-    {
-        let size = tex.size_vec2();
-        let uv = Rect::from_min_size(
-            pos2(cx as f32 / size.x, cy as f32 / size.y),
-            vec2(
-                mdm_geo::FLAG_W as f32 / size.x,
-                mdm_geo::FLAG_H as f32 / size.y,
-            ),
-        );
-        let rc = winui::rect(Rect::from_min_size(
-            pos2(at, baseline - 10.0),
-            vec2(16.0, 12.0),
-        ));
-        p.image(tex.id(), rc, uv, Color32::WHITE);
-        p.rect_stroke(
-            rc,
-            0.0,
-            egui::Stroke::new(1.0, crate::theme::colors().flag_edge),
-            egui::StrokeKind::Inside,
-        );
-        shown = Some(rc);
-        at += 21.0;
-    }
-    let time = seen.rtt_ms.map(|ms| {
-        let r = reach(ms);
-        (
+    let seen = seen.expect("a place came from it");
+    let line = match seen.rtt_ms {
+        Some(ms) => format!(
+            "{words} · {}",
             crate::i18n::fmt(
                 // i18n: a download's server's round trip: {ms} a number of milliseconds, {reach} near, medium or far
                 crate::i18n::t("about {ms} ms ({reach})"),
                 // Under a millisecond (this computer, the local network) says "about 1 ms".
-                &[("ms", &ms.max(1).to_string()), ("reach", reach_word(r))],
-            ),
-            reach_colour(r),
-        )
-    });
-    // The time keeps its room; the place is cut first.
-    let time_w = time
-        .as_ref()
-        .map_or(0.0, |(t, _)| winui::text_width(&p, t) + 12.0);
-    let (rc, cut) = winui::text_fit(
-        &p,
-        at,
-        baseline,
-        &words,
-        winui::TEXT(),
-        (right - time_w).max(at + 30.0),
-    );
-    let mut all = shown.map_or(rc, |s| s.union(rc));
-    if let Some((t, colour)) = time {
-        let after = at + rc.width() + 6.0;
-        let dot = winui::separator_dot(&p, after, baseline, winui::MUTED());
-        let rc = winui::text(&p, after + dot.width() + 5.0, baseline, &t, colour);
-        all = all.union(dot).union(rc);
-    }
-    let full = if cut {
-        format!("{words}\n{}", tooltip(seen))
-    } else {
-        tooltip(seen)
+                &[
+                    ("ms", &ms.max(1).to_string()),
+                    ("reach", reach_word(reach(ms)))
+                ],
+            )
+        ),
+        None => words,
     };
-    ui.interact(all, egui::Id::unique(("server-line", id)), Sense::hover())
-        .on_hover_text(full);
+    (line, tooltip(seen))
 }
 
 #[cfg(test)]

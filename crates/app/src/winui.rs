@@ -397,18 +397,6 @@ pub fn steps(
     readable(ui, r(o, 0.0, y, w, STEPS_H), "steps", step_of);
 }
 
-/// A separator dot between two parts of a line ("Germany · about 35 ms"), at English `x`: a
-/// round 3 px dot on the middle of the lowercase letters. The font's "·" is a thin tick sitting
-/// high at small sizes, which reads as an apostrophe. Its rect on screen.
-pub fn separator_dot(p: &Painter, x: f32, baseline: f32, color: Color32) -> Rect {
-    let rc = rect(Rect::from_center_size(
-        pos2(x + 1.5, baseline - 2.5),
-        vec2(3.0, 3.0),
-    ));
-    p.circle_filled(rc.center(), 1.5, color);
-    rc
-}
-
 /// Draw `s` with its pen (its start) at English `x` and its baseline (last cap row) at
 /// `baseline`. Returns the text's advance rect on screen.
 pub fn text(p: &Painter, x: f32, baseline: f32, s: &str, color: Color32) -> Rect {
@@ -731,22 +719,6 @@ pub fn text_fit(
     let shown = ellipsize(p, &tahoma(), line, (right - x).max(0.0));
     let cut = shown != s;
     (text(p, x, baseline, &shown, color), cut)
-}
-
-/// [`text`] that never runs past the window's far edge: cut with "..." and shown whole on hover.
-pub fn text_in_window(
-    ui: &Ui,
-    p: &Painter,
-    x: f32,
-    baseline: f32,
-    s: &str,
-    color: Color32,
-) -> Rect {
-    let (rc, cut) = text_fit(p, x, baseline, s, color, window_edges(p).1);
-    if cut {
-        full_on_hover(ui, rc, ("in-window", s), s);
-    }
-    rc
 }
 
 /// `s` with its single line breaks joined (a space, or nothing between letters of scripts
@@ -4807,11 +4779,6 @@ pub fn etched_h(p: &Painter, x: f32, y: f32, w: f32) {
 pub fn fill_l(p: &Painter, x0: f32, y0: f32, x1: f32, y1: f32, c: Color32) {
     let (a, b) = (mcol(x0), mcol(x1));
     fill(p, a.min(b), y0, a.max(b), y1, c);
-}
-
-/// [`px`] at an English pixel.
-pub fn px_l(p: &Painter, x: f32, y: f32, c: Color32) {
-    px(p, mcol(x), y, c);
 }
 
 /// A divider between two column headers at English pixel column `x`, header rows `top..=bottom`,

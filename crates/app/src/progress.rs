@@ -1,14 +1,18 @@
 //! The per-download progress dialog, painted to IDM 6.42's pixels
 //! (notes/ui-spec/progress-dialog.md). Coordinates are client pixels from the spec.
 
-use egui::{Color32, Pos2, Ui, ViewportId, vec2};
+use egui::{
+    Align2, Color32, CornerRadius, Pos2, Rect, Stroke, StrokeKind, Ui, ViewportId, pos2, vec2,
+};
 use mdm_engine::Snapshot;
 use mdm_engine::download::ConnStatus;
 
+use crate::i18n::{mark, t};
+use crate::ink::{self, Look};
 use crate::model::{self, Item, Status, size3};
 // Laid out in English pixels: `fill` and `px` make each one where it is on screen (bars fill
 // from the right in a right-to-left interface), `text` starts at an English pen.
-use crate::winui::{self, ButtonKind, fill_l as fill, px_l as px, r, text};
+use crate::winui::{self, ButtonKind, fill_l as fill, r, text};
 
 use crate::winui::caption::CaptionButton;
 
@@ -17,8 +21,39 @@ use crate::winui::caption::CaptionButton;
 /// of ours (Wayland even places them itself), so the hide button sits in the tab row there.
 const TITLE_H: f32 = crate::winui::caption::CAPTION_H;
 
-/// Extra height added to the top tab pane for the deferred Rename row on Download status.
-const RENAME_DROP: f32 = 28.0;
+/// The window's room round its content, and what a row of the status or the connections takes.
+const PAD: f32 = 16.0;
+const TOP: f32 = 12.0;
+const FIGURE_H: f32 = 20.0;
+const CONN_ROWS: usize = 6;
+
+/// The client's size: a download's is as wide as its figures need; a torrent's, the width its
+/// details (the files and pieces tables below the status) are laid out for. Details add the
+/// connections, or the torrent's tables.
+fn body_size(item: &Item, details: bool) -> [f32; 2] {
+    // Name, address, bar, (segment strip,) four rows of figures, Rename, buttons.
+    let strip = if item.torrent.is_some() { 0.0 } else { 12.0 };
+    let top = TOP
+        + 22.0
+        + 16.0
+        + 6.0
+        + 6.0
+        + strip
+        + 10.0
+        + 4.0 * FIGURE_H
+        + 6.0
+        + 28.0
+        + 8.0
+        + 28.0
+        + TOP;
+    if item.torrent.is_some() {
+        [548.0, if details { 424.0 } else { top }]
+    } else {
+        // The connections: a header and a few rows.
+        let conns = 8.0 + 22.0 + CONN_ROWS as f32 * 20.0 + 4.0;
+        [480.0, if details { top + conns } else { top }]
+    }
+}
 
 /// The frame applied to a progress window (Windows): its client size, pixels per point × 1000
 /// and its system menu's "Hide to the notification area" (translated, when there is one).
@@ -382,11 +417,6 @@ impl Progress {
                 != Some(want)
     }
 
-    fn status_drop(&self) -> f32 {
-        let _ = self;
-        RENAME_DROP
-    }
-
     /// Synchronise the Rename box from `item.rename_on_complete` on first display and whenever
     /// `item` changes while idle.
     pub fn sync_rename_from_item(&mut self, item: &Item) {
@@ -478,12 +508,7 @@ impl Progress {
             (Some(f), Some(t)) => (drawn.done / t as f64).clamp(0.0, 1.0).min(f),
             _ => 0.0,
         };
-        let drop = self.status_drop();
-        let body = if self.details {
-            [548.0, 412.0 + drop + torrent_drop(item)]
-        } else {
-            [548.0, 241.0 + drop]
-        };
+        let body = body_size(item, self.details);
         // Windows: the title bar is ours (#63), drawn in the client above IDM's layout, so the
         // hide button sits in it, left of Minimize, as in IDM. Elsewhere the system draws it.
         let client = [body[0], body[1] + TITLE_H];
@@ -521,7 +546,7 @@ impl Progress {
             .with_resizable(true)
             .with_icon(crate::app_icon())
             .with_maximize_button(false);
-        if let Some(p) = crate::dialogs::place(ctx, key, [548.0, 412.0 + drop]) {
+        if let Some(p) = crate::dialogs::place(ctx, key, body_size(item, true)) {
             builder = builder.with_position(p);
         }
         // Minimize hides it in the notification area when asked (and a tray can bring it back).
@@ -540,7 +565,7 @@ impl Progress {
                 return Action::Hide;
             }
             let action = egui::CentralPanel::no_frame()
-                .frame(egui::Frame::new().fill(winui::BG()))
+                .frame(egui::Frame::new().fill(ink::BG))
                 .show(ui, |ui| {
                     let o = ui.max_rect().min;
                     // The window's width, laid out from the right in a right-to-left
@@ -688,308 +713,380 @@ impl Progress {
         frac: Option<f64>,
         drawn: (f64, &[(u64, f64)]),
     ) -> Action {
-        let p = ui.painter().clone();
         self.sync_rename_from_item(item);
         if let Some(wait) = self.poll_rename_autosave(std::time::Instant::now()) {
             ui.ctx()
                 .request_repaint_after(wait + std::time::Duration::from_millis(15));
         }
-        self.tabs(ui, o);
-        self.status_page(ui, o, item, snap, frac);
-
-        let lower = o + vec2(0.0, self.status_drop());
-
-        // The progress bar: IDM's green on the shared, themed track. After the last byte, while
-        // the file is checked or a video joined (#736), it starts again in the accent colour and
-        // shows how far that is.
-        let bar = r(lower, 17.0, 180.0, 513.0, 16.0);
-        let finishing = finishing_fraction(snap);
-        match finishing {
-            Some(f) => winui::meter_in(&p, bar, f as f32, crate::theme::colors().accent),
-            None => winui::meter(&p, bar, drawn.0 as f32),
-        }
-        // The same bar for a screen reader (#1406): the value it fills towards, which is what the
-        // page's own text says (the download's fraction; while the last bytes are checked or a
-        // video's streams joined, how far that is). Unnamed, as the list's rows are: a name is
-        // read in place of the value. A download whose size isn't known has no percentage to tell
-        // and gets no node, and neither has one that is finished (the bar is full, the text says
-        // Complete).
-        if let Some(f) = finishing.or(frac) {
-            winui::expose_progress(ui, bar, egui::Id::unique(("progress", item.id, "bar")), f);
-        }
-
+        ink::style(ui);
+        let size = body_size(item, self.details);
+        let area = Rect::from_min_size(o, size.into());
+        ui.painter().rect_filled(area, 0.0, ink::BG);
+        let inner = Rect::from_min_max(area.min + vec2(PAD, TOP), area.max - vec2(PAD, 0.0));
         let mut action = Action::None;
-        let details_label = if self.details {
-            crate::i18n::mark("<< Hide details")
-        } else {
-            crate::i18n::mark("Show details >>")
+        ui.scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| {
+            ui.spacing_mut().item_spacing = vec2(8.0, 0.0);
+            action = self.status(ui, item, snap, frac, drawn);
+            if self.details && item.torrent.is_none() {
+                ui.add_space(8.0);
+                connections(ui, snap);
+            }
+        });
+        if self.details && item.torrent.is_some() {
+            let p = ui.painter().clone();
+            self.torrent_details(ui, &p, o + vec2(0.0, torrent_drop(item)), item);
+        }
+        action
+    }
+
+    /// The window's top: the file, its address, how far it is, the figures, Rename and the
+    /// buttons.
+    fn status(
+        &mut self,
+        ui: &mut Ui,
+        item: &Item,
+        snap: Option<&Snapshot>,
+        frac: Option<f64>,
+        drawn: (f64, &[(u64, f64)]),
+    ) -> Action {
+        let w = ui.available_width();
+        let finishing = finishing_fraction(snap);
+
+        // The name, and how far it is on the right.
+        let (row, resp) = ui.allocate_exact_size(vec2(w, 22.0), egui::Sense::hover());
+        winui::expose(&resp, egui::Role::Label, &item.file_name, true, None);
+        let pct = finishing
+            .or(frac)
+            .map_or_else(String::new, |f| crate::i18n::percent(f, 0));
+        let p = ui.painter().clone();
+        let pct_g = p.layout_no_wrap(pct, ink::num(15.0), ink::AMBER);
+        let room = w - pct_g.size().x - 12.0;
+        let name = ink::elide(&p, &item.file_name, ink::semi(15.0), ink::INK, room);
+        p.galley(
+            pos2(row.left(), row.center().y - name.size().y / 2.0),
+            name,
+            ink::INK,
+        );
+        p.galley(
+            pos2(
+                row.right() - pct_g.size().x,
+                row.center().y - pct_g.size().y / 2.0,
+            ),
+            pct_g,
+            ink::AMBER,
+        );
+
+        // Its address (a video's stream, not its page, #795).
+        let address = crate::i18n::ltr(item.file_address().as_str());
+        let (row, resp) = ui.allocate_exact_size(vec2(w, 16.0), egui::Sense::hover());
+        let g = ink::elide(&p, &address, ink::num(11.5), ink::MUTE, w);
+        let cut = g.size().x >= w - 1.0;
+        p.galley(
+            pos2(row.left(), row.center().y - g.size().y / 2.0),
+            g,
+            ink::MUTE,
+        );
+        winui::expose(
+            &resp,
+            egui::Role::Label,
+            &spoken_name(t("Address"), &address),
+            true,
+            None,
+        );
+        if cut {
+            resp.on_hover_text(&address);
+        }
+        ui.add_space(6.0);
+
+        // The bar: after the last byte, while the file is checked or a video joined (#736), it
+        // starts again and shows how far that is.
+        let (bar, resp) = ui.allocate_exact_size(vec2(w, 6.0), egui::Sense::hover());
+        let fill = finishing
+            .map_or(drawn.0 as f32, |f| f as f32)
+            .clamp(0.0, 1.0);
+        p.rect_filled(bar, CornerRadius::same(3), ink::RAISE);
+        p.rect_filled(
+            Rect::from_min_size(bar.min, vec2(bar.width() * fill, bar.height())),
+            CornerRadius::same(3),
+            ink::AMBER,
+        );
+        // The same bar for a screen reader (#1406): the value it fills towards; none when its size
+        // isn't known or it is finished.
+        if let Some(f) = finishing.or(frac) {
+            winui::expose_progress(ui, bar, resp.id, f);
+        }
+        if item.torrent.is_none() {
+            ui.add_space(4.0);
+            segment_strip(ui, item, drawn.1);
+        }
+        ui.add_space(10.0);
+
+        self.figures_grid(ui, item, snap, frac);
+        ui.add_space(6.0);
+        self.rename_row(ui, item);
+        ui.add_space(8.0);
+        self.buttons(ui, item)
+    }
+
+    /// Status, size, Downloaded, Transfer rate, Time left, Resume capability and where the
+    /// server is, in two columns; a failure's explanation takes the place of all but Status.
+    fn figures_grid(&self, ui: &mut Ui, item: &Item, snap: Option<&Snapshot>, frac: Option<f64>) {
+        let w = ui.available_width();
+        let (area, _) = ui.allocate_exact_size(vec2(w, 4.0 * FIGURE_H), egui::Sense::hover());
+        let (mut figures, explained) = self.figures(item, snap, frac);
+        // Where its server is (#140), as the running download sees it, else as its last run did;
+        // a video yt-dlp downloads itself (#769) says why instead. A torrent has no one server.
+        let seen = snap
+            .and_then(|s| s.server.as_ref())
+            .map(crate::whereis::Seen::from)
+            .or_else(|| item.server.clone());
+        let mut tip = String::new();
+        if let Some(why) = item.video_helper() {
+            figures.push((mark("Server"), helper_line(&why)));
+        } else if item.torrent.is_none() && (item.video.is_none() || seen.is_some()) {
+            let (line, hover) = crate::whereis::summary(seen.as_ref());
+            if seen.is_some() && line == "..." {
+                ui.ctx()
+                    .request_repaint_after(std::time::Duration::from_millis(100));
+            }
+            tip = hover;
+            figures.push((mark("Server"), line));
+        }
+        let col = w / 2.0;
+        let cell = |k: usize| {
+            let (c, r) = if explained { (0, 0) } else { (k / 4, k % 4) };
+            Rect::from_min_size(
+                area.min + vec2(c as f32 * col, r as f32 * FIGURE_H),
+                vec2(if explained { w } else { col - 8.0 }, FIGURE_H),
+            )
         };
+        let p = ui.painter().clone();
+        for (k, (label, value)) in figures.iter().enumerate() {
+            if explained && k > 0 {
+                break;
+            }
+            let rc = cell(k);
+            let label = t(label);
+            let lg = p.layout_no_wrap(label.to_owned(), ink::sans(12.0), ink::MUTE);
+            let at = (lg.size().x + 10.0)
+                .max(if explained { 0.0 } else { 100.0 })
+                .min(rc.width() / 2.0);
+            p.galley(
+                pos2(rc.left(), rc.center().y - lg.size().y / 2.0),
+                lg,
+                ink::MUTE,
+            );
+            let color = match (k, item.status) {
+                (0, Status::Error) => ink::ERR,
+                (0, Status::Downloading) => ink::AMBER,
+                _ => ink::INK,
+            };
+            let g = ink::elide(&p, value, ink::num(12.5), color, rc.width() - at);
+            let cut = g.size().x >= rc.width() - at - 1.0;
+            p.galley(
+                pos2(rc.left() + at, rc.center().y - g.size().y / 2.0),
+                g,
+                color,
+            );
+            let resp = ui.interact(
+                rc,
+                egui::Id::unique(("status-row", item.id, label)),
+                egui::Sense::hover(),
+            );
+            winui::expose(
+                &resp,
+                egui::Role::Label,
+                &spoken_name(label, value),
+                true,
+                None,
+            );
+            if cut {
+                resp.on_hover_text(value);
+            } else if label == t("Server") && !tip.is_empty() {
+                resp.on_hover_text(&tip);
+            }
+        }
+        if explained {
+            let reason = crate::i18n::sentence_start(item.error.as_deref().unwrap_or_default());
+            let g = p.layout(reason, ink::sans(12.0), ink::INK, w);
+            p.galley(area.min + vec2(0.0, FIGURE_H + 4.0), g, ink::INK);
+        }
+    }
+
+    /// The deferred Rename (`Item::rename_on_complete`): a name for the file once it is whole,
+    /// saved by Confirm, Enter or a moment without typing.
+    fn rename_row(&mut self, ui: &mut Ui, item: &Item) {
+        // i18n: noun: label before the deferred new file or folder name in the progress window
+        let label = t("Rename");
+        // i18n: verb: button that saves the deferred rename in the progress window
+        let confirm = t("Confirm");
+        // i18n: status shown beside the Rename box once the new name is saved
+        let saved_text = t("Saved");
+        let disabled_reason = (item.status != Status::Complete)
+            .then_some(self.rename_disabled_reason)
+            .flatten();
+        let enabled = item.status != Status::Complete && disabled_reason.is_none();
+        let validated =
+            crate::deferred_rename::validate_name(&self.rename_text).and_then(|n| match &n {
+                Some(name) if crate::deferred_rename::too_long_for(item, name) => {
+                    Err(crate::deferred_rename::RenameError::TooLongForFolder)
+                }
+                _ => Ok(n),
+            });
+        let error_reason = if enabled {
+            validated.as_ref().err().copied().map(rename_error_message)
+        } else {
+            None
+        };
+        // A name too long for the folder is never saved by the idle auto-save either.
+        if validated.is_err() {
+            self.rename_edited_at = None;
+        }
+        let dirty = matches!(&validated, Ok(norm) if *norm != self.rename_saved);
+        let can_confirm = enabled
+            && validated.is_ok()
+            && (dirty || (!self.rename_text.trim().is_empty() && !self.rename_show_saved));
+
+        let w = ui.available_width();
+        let mut clicked = false;
+        let mut edit = None;
+        ui.allocate_ui_with_layout(
+            vec2(w, 28.0),
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| {
+                ui.label(
+                    egui::RichText::new(label)
+                        .font(ink::sans(12.0))
+                        .color(ink::MUTE),
+                );
+                let button_w = (text_w(ui, confirm) + 22.0).max(64.0);
+                let saved_w = if self.rename_show_saved && enabled {
+                    text_w(ui, saved_text) + 8.0
+                } else {
+                    0.0
+                };
+                let box_w = (ui.available_width() - button_w - saved_w - 16.0).max(80.0);
+                ui.add_enabled_ui(enabled, |ui| {
+                    edit = Some(ink::field(ui, &mut self.rename_text, box_w, false, label));
+                });
+                ui.add_enabled_ui(can_confirm, |ui| {
+                    clicked = ink::button_sized(ui, confirm, Look::Plain, button_w, 28.0).clicked();
+                });
+                if enabled && self.rename_show_saved {
+                    ui.label(
+                        egui::RichText::new(saved_text)
+                            .font(ink::sans(12.0))
+                            .color(ink::AMBER),
+                    );
+                }
+            },
+        );
+        let Some(edit) = edit else { return };
+        if edit.changed() {
+            self.on_rename_text_changed(std::time::Instant::now());
+            if let Some(wait) = self.poll_rename_autosave(std::time::Instant::now()) {
+                ui.ctx()
+                    .request_repaint_after(wait + std::time::Duration::from_millis(15));
+            }
+        }
+        if error_reason.is_some() {
+            ui.painter().rect_stroke(
+                edit.rect,
+                CornerRadius::same(6),
+                Stroke::new(1.0, ink::ERR),
+                StrokeKind::Inside,
+            );
+        }
+        if let Some(reason) = error_reason.or(disabled_reason) {
+            edit.clone()
+                .on_hover_text(t(reason))
+                .on_disabled_hover_text(t(reason));
+        }
+        let enter = edit.has_focus() && winui::take_key(ui, egui::Key::Enter);
+        let assistive = winui::value_set_by_assistive(&edit);
+        if enabled
+            && (clicked || enter || assistive)
+            && let Ok(norm) = validated
+            && (dirty || norm.is_some())
+        {
+            self.commit_rename(norm);
+        }
+    }
+
+    /// Pause or Resume, Cancel and, when the site sent a page, Open in browser; Show or Hide
+    /// details at the right.
+    fn buttons(&mut self, ui: &mut Ui, item: &Item) -> Action {
+        let mut action = Action::None;
         // The site sent its page instead of the file (#701): a button opens the link in the
         // browser, which gets past the page (its download then comes back to MDM).
         let web_page = item.got_web_page();
-        // i18n: button in a download's progress window when the site sent a web page (a waiting page, a captcha) instead of the file: opens the download's link in the web browser
-        let open_label = crate::i18n::mark("Open in browser");
-        // The row as wide as its labels in this language need (#192), each laid out for the
-        // longer of its two labels so it keeps its size when they change; Cancel stays at the
-        // window's edge.
         let live = item.live_state();
         self.live_stream |=
             live.is_some() || matches!(item.video_helper(), Some(mdm_tools::streams::Helper::Live));
         let endless = item.endless();
         self.endless |= endless;
-        let mut row = vec![
-            (
-                winui::widest_label(&p, &["<< Hide details", "Show details >>"]),
-                30.0,
-                138.0,
-            ),
-            (
-                winui::widest_label(&p, pause_labels(self.live_stream, self.endless)),
-                311.0,
-                82.0,
-            ),
-            ("Cancel", 422.0, 73.0),
-        ];
-        if web_page {
-            row.insert(1, (open_label, 176.0, 127.0));
-        }
-        let placed = winui::button_row(&p, &row, 8.0, 30.0, 200.0);
-        let (details_at, open_at, pause_at, cancel_at) = match placed[..] {
-            [details, open, pause, cancel] => (details, Some(open), pause, cancel),
-            [details, pause, cancel] => (details, None, pause, cancel),
-            _ => unreachable!("three or four buttons"),
-        };
-        if let Some(open_at) = open_at
-            && winui::button(
-                ui,
-                r(lower, open_at.0, 206.0, open_at.1, 22.0),
-                open_label,
-                ButtonKind::Default,
-                false,
-                None,
-            )
-            .clicked()
-        {
-            crate::launch::open_page(item.url.as_str());
-        }
-        if winui::button(
-            ui,
-            r(lower, details_at.0, 206.0, details_at.1, 22.0),
-            details_label,
-            ButtonKind::Normal,
-            false,
-            None,
-        )
-        .clicked()
-        {
-            self.details = !self.details;
-        }
         let running = item.status == Status::Downloading;
-        let (label, pkind) = pause_button(item.status, live, endless);
-        if winui::button(
-            ui,
-            r(lower, pause_at.0, 206.0, pause_at.1, 22.0),
-            label,
-            pkind,
-            false,
-            None,
-        )
-        .clicked()
-        {
-            action = pause_action(running, live, endless);
-        }
-        if winui::button(
-            ui,
-            r(lower, cancel_at.0, 206.0, cancel_at.1, 22.0),
-            "Cancel",
-            ButtonKind::Normal,
-            false,
-            None,
-        )
-        .clicked()
-        {
-            action = Action::Cancel;
-        }
-
-        if self.details && item.torrent.is_some() {
-            self.torrent_details(ui, &p, lower + vec2(0.0, torrent_drop(item)), item);
-        } else if self.details {
-            winui::text_in_window(
-                ui,
-                &p,
-                lower.x + 137.0,
-                lower.y + 242.0,
-                crate::i18n::t("Start positions and download progress by connections"),
-                winui::TEXT(),
-            );
-            segment_bar(&p, lower, item, drawn.1);
-            connections(ui, &p, lower, snap);
-        }
+        let (label, kind) = pause_button(item.status, live, endless);
+        let w = ui.available_width();
+        ui.allocate_ui_with_layout(
+            vec2(w, 28.0),
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| {
+                ui.add_enabled_ui(kind != ButtonKind::Disabled, |ui| {
+                    if ink::button_sized(ui, t(label), Look::Accent, 84.0, 28.0).clicked() {
+                        action = pause_action(running, live, endless);
+                    }
+                });
+                if ink::button_sized(ui, t("Cancel"), Look::Plain, 72.0, 28.0).clicked() {
+                    action = Action::Cancel;
+                }
+                // i18n: button in a download's progress window when the site sent a web page (a waiting page, a captcha) instead of the file: opens the download's link in the web browser
+                if web_page
+                    && ink::button_sized(ui, t("Open in browser"), Look::Plain, 0.0, 28.0).clicked()
+                {
+                    crate::launch::open_page(item.url.as_str());
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let label = if self.details {
+                        mark("<< Hide details")
+                    } else {
+                        mark("Show details >>")
+                    };
+                    if ink::button_sized(ui, t(label), Look::Plain, 0.0, 28.0).clicked() {
+                        self.details = !self.details;
+                    }
+                });
+            },
+        );
         action
-    }
-
-    /// The page's tab over its raised frame (spec "Tab strip").
-    fn tabs(&mut self, ui: &mut Ui, o: Pos2) {
-        // i18n: tab title: how the download is going
-        let label = crate::i18n::mark("Download status");
-        let p = ui.painter().clone();
-        let light: Vec<winui::LightTab> = winui::tab_row(&p, &[label], 20.0, 525.0, 2.0, 8.0)
-            .into_iter()
-            .map(|(x0, x1, _)| winui::LightTab {
-                label,
-                sel: (x0 - 2.0, x1 + 2.0),
-                unsel: (x0, x1),
-            })
-            .collect();
-        let drop = self.status_drop();
-        // The page: x 18..529, y 28..(171 + drop) (tabs_light's pane starts 20 px under its top).
-        winui::tabs_light(ui, o, r(o, 18.0, 8.0, 514.0, 165.0 + drop), &light, 0);
     }
 }
 
-/// Right end for text on the tab page (its frame is x 18..529).
-const PAGE_TEXT_RIGHT: f32 = 520.0;
+/// Where each connection's part of the file is: the bar's second line, from each part's start
+/// as far as it has come.
+fn segment_strip(ui: &mut Ui, item: &Item, segments: &[(u64, f64)]) {
+    let w = ui.available_width();
+    let (rect, _) = ui.allocate_exact_size(vec2(w, 8.0), egui::Sense::hover());
+    let p = ui.painter();
+    p.rect_filled(rect, CornerRadius::same(2), ink::RAISE);
+    let Some(total) = item.size.filter(|t| *t > 0) else {
+        return;
+    };
+    let p = p.with_clip_rect(rect);
+    for &(start, done) in segments {
+        if let Some((a, b)) = segment_columns(start, done, total, f64::from(w)) {
+            p.rect_filled(
+                Rect::from_x_y_ranges(rect.left() + a..=rect.left() + b, rect.y_range()),
+                0.0,
+                ink::amber_a(210),
+            );
+        }
+        let at = rect.left() + (start as f64 / total as f64 * f64::from(w)) as f32;
+        p.vline(at, rect.y_range(), Stroke::new(1.0, ink::INK));
+    }
+}
 
 impl Progress {
-    // The rows sit 7 px inside the page's frame at the top and at the bottom (with Rename right
-    // below Server), with a slightly wider break after Status, as before.
-    fn status_page(
-        &mut self,
-        ui: &mut Ui,
-        o: Pos2,
-        item: &Item,
-        snap: Option<&Snapshot>,
-        frac: Option<f64>,
-    ) {
-        let p = &ui.painter().clone();
-        // Long values are cut with "..." at the page edge and shown whole on hover.
-        let fit = |ui: &Ui, key: &str, x: f32, base: f32, s: &str, color| {
-            let (rect, cut) =
-                winui::text_fit(p, o.x + x, o.y + base, s, color, o.x + PAGE_TEXT_RIGHT);
-            winui::copyable(ui, rect, key, s, cut);
-        };
-
-        // Each row as a node of its own, named by its caption and carrying its value (#1406):
-        // the page paints them, and painted text is invisible to a reader on its own. The whole
-        // value is said, even where the row itself shows it cut with "..." ([fit] draws the cut
-        // one). A focusable label, as the help windows' blocks are (#1407): read with Tab, or
-        // from the reader's own review keys, without touching the copy menu the value keeps
-        // (Sense::focusable_noninteractive senses no clicks).
-        let spoken = |ui: &Ui, label: &str, base: f32, value: &str| {
-            let name = spoken_name(crate::i18n::t(label), value);
-            let rc = winui::rect(egui::Rect::from_min_max(
-                egui::pos2(o.x + 33.0, o.y + base - 12.0),
-                egui::pos2(o.x + PAGE_TEXT_RIGHT, o.y + base + 4.0),
-            ));
-            let resp = ui.interact(
-                rc,
-                egui::Id::unique(("status-row", item.id, label)),
-                egui::Sense::focusable_noninteractive(),
-            );
-            winui::expose(&resp, egui::Role::Label, &name, true, None);
-        };
-        fit(
-            ui,
-            "url",
-            33.0,
-            44.0,
-            // A video's stream, not its page (#795).
-            &crate::i18n::ltr(item.file_address().as_str()),
-            winui::TEXT(),
-        );
-        spoken(
-            ui,
-            "Address",
-            44.0,
-            &crate::i18n::ltr(item.file_address().as_str()),
-        );
-        let (figures, explained) = self.figures(item, snap, frac);
-        // Where each row sits on the page: its baseline and its value's column.
-        const AT: [(f32, f32); 6] = [
-            (61.0, 102.0),
-            (80.0, 135.0),
-            (96.0, 135.0),
-            (112.0, 135.0),
-            (128.0, 135.0),
-            (145.0, 135.0),
-        ];
-        let rows: Vec<(&str, f32, f32, String)> = figures
-            .into_iter()
-            .zip(AT)
-            .map(|((label, value), (base, vx))| (label, base, vx, value))
-            .collect();
-        // A value starts 6 px after its label at the least (a long translation); the rows that share
-        // the column at 135 (all but Status) keep sharing one.
-        let after = |label: &str| 33.0 + winui::text_width(p, crate::i18n::t(label)).ceil() + 6.0;
-        let column = rows
-            .iter()
-            .filter(|r| r.2 == 135.0)
-            .map(|r| after(r.0))
-            .fold(135.0, f32::max);
-        for (label, base, vx, value) in rows {
-            // A site's page instead of the file (#701): its sizes and times say nothing, the
-            // reason takes their rows.
-            if explained && label != "Status" {
-                continue;
-            }
-            let vx = if vx == 135.0 {
-                column
-            } else {
-                vx.max(after(label))
-            };
-            text(
-                p,
-                o.x + 33.0,
-                o.y + base,
-                crate::i18n::t(label),
-                winui::TEXT(),
-            );
-            // Light mode shows the status value in pure blue (light-dialogs.md).
-            let vc = if label == "Status" {
-                crate::theme::colors().status_value
-            } else {
-                winui::TEXT()
-            };
-            fit(ui, label, vx, base, &value, vc);
-            spoken(ui, label, base, &value);
-        }
-        if explained {
-            winui::paragraph(
-                p,
-                o.x + 33.0,
-                o.y + 80.0,
-                &crate::i18n::sentence_start(item.error.as_deref().unwrap_or_default()),
-                winui::TEXT(),
-                o.x + PAGE_TEXT_RIGHT,
-                16.0,
-            );
-        }
-        // Where its server is (#140): a file download's, and a video's whose streams MDM's engine
-        // downloads (#769; a torrent has no single server of MDM's own). As the
-        // running download sees it, else as its last run did.
-        let seen = snap
-            .and_then(|s| s.server.as_ref())
-            .map(crate::whereis::Seen::from)
-            .or_else(|| item.server.clone());
-        // A video yt-dlp downloads itself (#769): why, in that row.
-        if let Some(why) = item.video_helper() {
-            fit(ui, "helper", 33.0, 161.0, &helper_line(&why), winui::TEXT());
-        } else if item.torrent.is_none() && (item.video.is_none() || seen.is_some()) {
-            // i18n: label before where a download's server is (its country and round trip)
-            let label = crate::i18n::t("Server");
-            text(p, o.x + 33.0, o.y + 161.0, label, winui::TEXT());
-            crate::whereis::line(
-                ui,
-                o.x + column.max(33.0 + winui::text_width(p, label).ceil() + 6.0),
-                o.y + 161.0,
-                o.x + PAGE_TEXT_RIGHT,
-                seen.as_ref(),
-                &format!("progress-{}", item.id),
-            );
-        }
-        self.rename_row(ui, p, o, column, item);
-    }
-
     /// The status page's figures (its Status, File size, Downloaded, Transfer rate, Time left and
     /// Resume capability rows: label and value), for the desktop's page and the phone's sheet;
     /// and whether a failure's explanation takes the place of all but Status.
@@ -1109,118 +1206,6 @@ impl Progress {
             ),
         ];
         (rows, explained)
-    }
-
-    fn rename_row(&mut self, ui: &mut Ui, p: &egui::Painter, o: Pos2, column: f32, item: &Item) {
-        let top = 171.0;
-        let base = top + 13.0;
-        // i18n: noun: label before the deferred new file or folder name in the progress window
-        let rename_label = crate::i18n::t("Rename");
-        // i18n: verb: button that saves the deferred rename in the progress window
-        let confirm_key = crate::i18n::mark("Confirm");
-        // i18n: status shown in green beside the Rename box once the new name is saved
-        let saved_text = crate::i18n::t("Saved");
-
-        text(p, o.x + 33.0, o.y + base, rename_label, winui::TEXT());
-
-        let saved_w = winui::text_width(p, saved_text).ceil().max(38.0);
-        let btn_w = (winui::text_width(p, crate::i18n::t(confirm_key)) + 20.0)
-            .ceil()
-            .max(52.0);
-        let saved_x = PAGE_TEXT_RIGHT - saved_w;
-        let btn_x = saved_x - 8.0 - btn_w;
-        let edit_x = column.max(33.0 + winui::text_width(p, rename_label).ceil() + 6.0);
-        let edit_w = (btn_x - 6.0 - edit_x).max(100.0);
-
-        let disabled_reason = (item.status != Status::Complete)
-            .then_some(self.rename_disabled_reason)
-            .flatten();
-        let enabled = item.status != Status::Complete && disabled_reason.is_none();
-        let edit_rc = r(o, edit_x, top, edit_w, 21.0);
-        let edit_resp = winui::edit(ui, edit_rc, &mut self.rename_text, enabled, false);
-        if edit_resp.changed() {
-            self.on_rename_text_changed(std::time::Instant::now());
-            if let Some(wait) = self.poll_rename_autosave(std::time::Instant::now()) {
-                ui.ctx()
-                    .request_repaint_after(wait + std::time::Duration::from_millis(15));
-            }
-        }
-
-        let validated =
-            crate::deferred_rename::validate_name(&self.rename_text).and_then(|n| match &n {
-                Some(name) if crate::deferred_rename::too_long_for(item, name) => {
-                    Err(crate::deferred_rename::RenameError::TooLongForFolder)
-                }
-                _ => Ok(n),
-            });
-        let error_reason = if enabled {
-            validated.as_ref().err().copied().map(rename_error_message)
-        } else {
-            None
-        };
-        if error_reason.is_some() {
-            winui::error_frame(p, edit_rc);
-        }
-        // A name too long for the folder is never saved by the idle auto-save either.
-        if validated.is_err() {
-            self.rename_edited_at = None;
-        }
-
-        let dirty = match &validated {
-            Ok(norm) => *norm != self.rename_saved,
-            Err(_) => false,
-        };
-        let can_confirm = enabled
-            && validated.is_ok()
-            && (dirty || (!self.rename_text.trim().is_empty() && !self.rename_show_saved));
-        let btn_kind = if can_confirm {
-            ButtonKind::Normal
-        } else {
-            ButtonKind::Disabled
-        };
-        let btn_resp = winui::button(
-            ui,
-            r(o, btn_x, top, btn_w, 21.0),
-            confirm_key,
-            btn_kind,
-            false,
-            None,
-        );
-        let clicked = btn_resp.clicked();
-        let enter = edit_resp.has_focus() && winui::take_key(ui, egui::Key::Enter);
-        let assistive = winui::value_set_by_assistive(&edit_resp);
-
-        if let Some(reason_key) = error_reason.or(disabled_reason) {
-            let why = crate::i18n::t(reason_key);
-            ui.interact(
-                edit_rc,
-                egui::Id::unique(("progress-rename-reason", self.id)),
-                egui::Sense::hover(),
-            )
-            .on_hover_text(why);
-            edit_resp
-                .clone()
-                .on_hover_text(why)
-                .on_disabled_hover_text(why);
-            btn_resp.on_hover_text(why);
-            if error_reason.is_some() && edit_resp.has_focus() {
-                egui::Tooltip::for_widget(&edit_resp).show(|ui| {
-                    ui.label(why);
-                });
-            }
-        }
-
-        if enabled
-            && (clicked || enter || assistive)
-            && let Ok(norm) = validated
-            && (dirty || norm.is_some())
-        {
-            self.commit_rename(norm);
-        }
-
-        if enabled && self.rename_show_saved {
-            text(p, o.x + saved_x, o.y + base, saved_text, winui::SUCCESS());
-        }
     }
 }
 
@@ -1810,14 +1795,6 @@ fn rows_bar(
     }
 }
 
-/// How much wider than IDM's the connections table's number column is drawn (#1101): its
-/// numbers (`widest`, the widest one's width) have 13 px before the column's line, its title
-/// (`title`'s width) 25 px; the columns after it move over by the rest. 0 when both fit (one
-/// and two digits in the classic look).
-fn number_column_extra(widest: f32, title: f32) -> f32 {
-    (widest - 13.0).max(title - 25.0).max(0.0).ceil().min(60.0)
-}
-
 /// How far the check or the merge after the last byte has come (#736), when it is under way
 /// and that is known.
 fn finishing_fraction(snap: Option<&Snapshot>) -> Option<f64> {
@@ -1835,52 +1812,6 @@ fn segment_columns(start: u64, done: f64, total: u64, width: f64) -> Option<(f32
     let end = col((start as f64 + done).min(total as f64));
     let last = (end - 1.0).min(width - 1.0);
     (last > first).then_some(((first + 1.0) as f32, last as f32))
-}
-
-/// The custom-drawn segment bar (spec "Segment bar"): 13-row gradients, red start columns;
-/// `segments`: each one's start and bytes done, as drawn ([`Glide`]).
-fn segment_bar(p: &egui::Painter, o: Pos2, item: &Item, segments: &[(u64, f64)]) {
-    let (x0, y0) = (o.x + 17.0, o.y + 249.0);
-    let border = crate::theme::colors().segment_border;
-    fill(p, x0, y0, x0 + 512.0, y0, border);
-    fill(p, x0, y0 + 14.0, x0 + 512.0, y0 + 14.0, border);
-    fill(p, x0, y0, x0, y0 + 14.0, border);
-    fill(p, x0 + 512.0, y0, x0 + 512.0, y0 + 14.0, border);
-    for (x, y) in [
-        (x0, y0),
-        (x0 + 512.0, y0),
-        (x0, y0 + 14.0),
-        (x0 + 512.0, y0 + 14.0),
-    ] {
-        px(p, x, y, crate::theme::colors().segment_corner);
-    }
-    // Paint a run of columns [a, b] with one of the three row profiles.
-    let run = |a: f32, b: f32, which: usize| {
-        if b < a {
-            return;
-        }
-        for (row, cols) in seg_rows().enumerate() {
-            let c = match which {
-                0 => cols.0,
-                1 => cols.1,
-                _ => cols.2,
-            };
-            fill(p, a, y0 + 1.0 + row as f32, b, y0 + 1.0 + row as f32, c);
-        }
-    };
-    let ix = o.x + 18.0;
-    run(ix, ix + 510.0, 0);
-    let Some(total) = item.size.filter(|t| *t > 0) else {
-        return;
-    };
-    let col = |v: f64| (v / total as f64 * 511.0).floor() as f32;
-    for &(start, done) in segments {
-        let sx = ix + col(start as f64);
-        if let Some((a, b)) = segment_columns(start, done, total, 511.0) {
-            run(ix + a, ix + b, 1);
-        }
-        run(sx, sx, 2);
-    }
 }
 
 /// What the Pause button does (`pause_button` says it): resume a stopped download, keep an
@@ -1972,12 +1903,6 @@ fn helper_line(why: &mdm_tools::streams::Helper) -> String {
     }
 }
 
-/// The connections table's background: the theme's `progress.connections`, or a list's.
-fn connections_bg() -> Color32 {
-    let own = crate::theme::colors().connections;
-    if own.a() > 0 { own } else { winui::FIELD() }
-}
-
 /// What a connection is doing, in words: the connections table's Info.
 fn conn_info(status: &ConnStatus) -> String {
     match status {
@@ -2005,114 +1930,88 @@ fn conn_info(status: &ConnStatus) -> String {
     }
 }
 
-/// The connections table (spec "Connections table"): N. · Downloaded · Info.
-fn connections(ui: &mut Ui, p: &egui::Painter, o: Pos2, snap: Option<&Snapshot>) {
-    let outer = r(o, 17.0, 273.0, 513.0, 128.0);
-    winui::solid(p, outer, winui::FIELD_EDGE());
-    fill(
-        p,
-        o.x + 18.0,
-        o.y + 274.0,
-        o.x + 528.0,
-        o.y + 399.0,
-        // A list's background.
-        connections_bg(),
+/// The connections: N., Downloaded and Info, a few rows at a time.
+fn connections(ui: &mut Ui, snap: Option<&Snapshot>) {
+    let w = ui.available_width();
+    let (area, _) = ui.allocate_exact_size(
+        vec2(w, 22.0 + CONN_ROWS as f32 * 20.0),
+        egui::Sense::hover(),
     );
-    fill(
-        p,
-        o.x + 19.0,
-        o.y + 275.0,
-        o.x + 510.0,
-        o.y + 298.0,
-        winui::LIST_HEADER(),
+    let p = ui.painter().clone();
+    p.rect(
+        area,
+        CornerRadius::same(6),
+        ink::PANEL,
+        Stroke::new(1.0, ink::LINE),
+        StrokeKind::Inside,
     );
-    // Listed by connection number, like IDM (the engine reports them in arrival order).
+    // Listed by connection number (the engine reports them in arrival order).
     let mut conns: Vec<_> = snap
         .map(|s| s.connections.iter().collect())
         .unwrap_or_default();
     conns.sort_by_key(|c| c.id);
-    // i18n: column title: connection number (abbreviation of Number)
-    let number = crate::i18n::t("N.");
-    // The number column is as wide as its widest number and its title (#1101: with 16
-    // connections, 10 to 16 were cut to "..."); the other columns move over.
-    let widest = conns
-        .iter()
-        .map(|c| winui::text_width(p, &(c.id + 1).to_string()))
-        .fold(0.0, f32::max);
-    let dx = number_column_extra(widest, winui::text_width(p, number));
-    for x in [48.0 + dx, 148.0 + dx, 498.0] {
-        winui::header_divider(
-            p,
-            o.x + x,
-            o.y + 275.0,
-            o.y + 298.0,
-            crate::theme::colors().header_sep,
+    let cols = [10.0, 48.0, 150.0].map(|x| area.left() + x);
+    for (x, title) in cols.into_iter().zip([
+        // i18n: column title: connection number (abbreviation of Number)
+        t("N."),
+        // i18n: column title: bytes this connection received
+        t("Downloaded"),
+        // i18n: column title: what the connection is doing
+        t("Info"),
+    ]) {
+        p.text(
+            pos2(x, area.top() + 11.0),
+            Align2::LEFT_CENTER,
+            title.to_uppercase(),
+            ink::sans(10.5),
+            ink::DIM,
         );
     }
-    // Column titles end in "..." before their column's line, whole on hover; a long "N." starts
-    // at the list's edge.
-    let head = |x: f32, right: f32, label: &str| {
-        let (rc, cut) = winui::text_fit(p, o.x + x, o.y + 290.0, label, winui::TEXT(), o.x + right);
-        if cut {
-            winui::full_on_hover(ui, rc, ("connections-head", x as i32), label);
-        }
-    };
-    let x = if winui::text_width(p, number) > 21.0 {
-        21.0
-    } else {
-        25.0
-    };
-    head(x, 46.0 + dx, number);
-    // i18n: column title: bytes this connection received
-    head(55.0 + dx, 146.0 + dx, crate::i18n::t("Downloaded"));
-    // i18n: column title: what the connection is doing
-    head(155.0 + dx, 496.0, crate::i18n::t("Info"));
-    let key = egui::Id::unique(("conn-scroll", ui.ctx().viewport_id()));
-    let visible = 6usize;
-    let body = r(o, 19.0, 299.0, 492.0, 100.0);
-    let first = first_row(ui, key, body, conns.len(), visible);
-    let clip = p.with_clip_rect(body);
-    for (k, c) in conns.iter().skip(first).take(visible + 1).enumerate() {
-        let top = o.y + 299.0 + 17.0 * k as f32;
-        // Its room starts at the list's edge, not 6 px into it as a window's text does.
-        winui::text_right_within(
-            &clip,
-            o.x + 33.0 + dx,
-            top + 12.0,
-            &(c.id + 1).to_string(),
-            winui::TEXT(),
-            o.x + 21.0,
-        );
-        text(
-            &clip,
-            o.x + 56.0 + dx,
-            top + 12.0,
-            &size3(c.downloaded),
-            winui::TEXT(),
-        );
-        let info = conn_info(&c.status);
-        // The Info column ends at the scrollbar.
-        let (rect, cut) = winui::text_fit(
-            &clip,
-            o.x + 155.0 + dx,
-            top + 12.0,
-            &info,
-            winui::TEXT(),
-            o.x + 507.0,
-        );
-        if cut {
-            winui::full_on_hover(ui, rect.intersect(body), ("conn", c.id), &info);
-        }
-    }
-    // The shared scroll bar, the main list's.
-    rows_bar(
-        ui,
-        key,
-        r(o, 511.0, 275.0, 17.0, 124.0),
-        conns.len(),
-        visible,
-        first,
-    );
+    let list = Rect::from_min_max(area.min + vec2(0.0, 22.0), area.max);
+    p.hline(area.x_range(), list.top(), Stroke::new(1.0, ink::LINE));
+    ui.scope_builder(egui::UiBuilder::new().max_rect(list), |ui| {
+        egui::ScrollArea::vertical()
+            .id_salt(("conn-scroll", ui.ctx().viewport_id()))
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                for c in conns {
+                    let (row, resp) = ui
+                        .allocate_exact_size(vec2(list.width() - 8.0, 20.0), egui::Sense::hover());
+                    let p = ui.painter();
+                    let y = row.center().y;
+                    p.text(
+                        pos2(cols[0], y),
+                        Align2::LEFT_CENTER,
+                        (c.id + 1).to_string(),
+                        ink::num(12.0),
+                        ink::MUTE,
+                    );
+                    p.text(
+                        pos2(cols[1], y),
+                        Align2::LEFT_CENTER,
+                        size3(c.downloaded),
+                        ink::num(12.0),
+                        ink::INK,
+                    );
+                    let info = conn_info(&c.status);
+                    let g = ink::elide(p, &info, ink::num(12.0), ink::MUTE, row.right() - cols[2]);
+                    let cut = g.size().x >= row.right() - cols[2] - 1.0;
+                    p.galley(pos2(cols[2], y - g.size().y / 2.0), g, ink::MUTE);
+                    if cut {
+                        resp.on_hover_text(&info);
+                    }
+                }
+            });
+    });
+}
+
+/// The width of `s` in the window's own face.
+fn text_w(ui: &Ui, s: &str) -> f32 {
+    ui.painter()
+        .layout_no_wrap(s.to_owned(), ink::sans(12.5), ink::INK)
+        .size()
+        .x
 }
 
 /// A status row's name for a screen reader: its caption, then its whole value, with every `&`
@@ -2305,22 +2204,6 @@ mod tests {
         assert_eq!(last_first_row(16, 6), 10);
         assert_eq!(last_first_row(32, 6), 26);
         assert_eq!(last_first_row(0, 6), 0);
-    }
-
-    /// #1101: the number column keeps IDM's width while its numbers and title fit (one or two
-    /// digits, 6 px each in the classic look), and widens by what a wider one needs.
-    #[test]
-    fn the_number_column_fits_its_widest_number() {
-        assert_eq!(number_column_extra(6.0, 11.0), 0.0, "1 to 9, \"N.\"");
-        assert_eq!(number_column_extra(12.0, 11.0), 0.0, "10 to 99");
-        assert_eq!(number_column_extra(18.0, 11.0), 5.0, "100 to 128");
-        assert_eq!(number_column_extra(14.5, 11.0), 2.0, "wider digits");
-        assert_eq!(number_column_extra(6.0, 31.0), 6.0, "a longer title");
-        assert_eq!(
-            number_column_extra(500.0, 11.0),
-            60.0,
-            "never past the Info column"
-        );
     }
 
     /// A download of unknown size has no percentage in its title (from #384).

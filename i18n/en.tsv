@@ -407,7 +407,7 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Canada	Canada
-#. text in corner.rs; button in a dialog box; text in the Options window; button in a download's progress window; button in softgl.rs; button in the Add torrent window; button in traypanel.rs; button in the Download video window
+#. text in corner.rs; button in a dialog box; text in the Options window; text in a download's progress window; button in softgl.rs; button in the Add torrent window; button in traypanel.rs; button in the Download video window
 #. verb: a browser download's card: don't download the file
 	Cancel	Cancel
 #. text in errors.rs
@@ -663,9 +663,6 @@
 	Download in order	Download in order
 #. button in the Add torrent window; button in the Download video window
 	Download Now	Download Now
-#. text in a download's progress window
-#. tab title: how the download is going
-	Download status	Download status
 #. window title in the Download video window
 	Download video from a page	Download video from a page
 #. text in helpers.rs
@@ -1602,7 +1599,6 @@
 #. button that opens the torrent's containing folder in the file manager
 	Open folder	Open folder
 #. text in a download's progress window
-#. button in a download's progress window when the site sent a web page (a waiting page, a captcha) instead of the file: opens the download's link in the web browser
 	Open in browser	Open in browser
 #. checkbox in the Add torrent window
 	Open magnet links and .torrent files with Custom Download Manager	Open magnet links and .torrent files with Custom Download Manager
@@ -1834,7 +1830,7 @@
 #. text in the Add torrent window; text in the Download video window
 	Save to	Save to
 #. text in a download's progress window
-#. status shown in green beside the Rename box once the new name is saved
+#. status shown beside the Rename box once the new name is saved
 	Saved	Saved
 #. text in a download's progress window
 #. label before the folder the torrent is saved in
@@ -1872,7 +1868,6 @@
 #. a country's name (where a download's server is)
 	Serbia	Serbia
 #. text in a download's progress window
-#. label before where a download's server is (its country and round trip)
 	Server	Server
 #. button in extension.rs; text in the Options window
 #. button in the browser extension's window: register MDM's helper with the browsers
@@ -2017,8 +2012,6 @@
 	Sri Lanka	Sri Lanka
 #. text in the tray icon's menu
 	Start main download queue	Start main download queue
-#. text in a download's progress window
-	Start positions and download progress by connections	Start positions and download progress by connections
 #. message or event log entry in the main window
 #. event log entry, past tense: the download started (just now)
 	Started	Started
@@ -2258,6 +2251,7 @@
 #. a check of Test browser integration: the browsers are set up, but the small helper program they start (misterdownloadmanager-nmhost) is gone
 	The helper program the browsers start is missing	The helper program the browsers start is missing
 #. text in whereis.rs
+#. where a download's server is: another computer on the local network (no country)
 	the local network	the local network
 #. text in a download's progress window
 #. reason shown on the Rename box when the entered name exceeds the length limit
@@ -2417,6 +2411,7 @@
 #. text in a download's progress window
 	This character is not allowed in a file name	This character is not allowed in a file name
 #. text in whereis.rs
+#. where a download's server is: on this very computer (no country)
 	this computer	this computer
 #. text in errors.rs
 #. a download's error on a computer (a minimal Linux) without the certificates that secure connections check servers with; "ca-certificates" is the package's name, left as is
