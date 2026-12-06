@@ -145,30 +145,17 @@ palette! {
     error_strong: "error.strong", "A failed check's message in Options (connection, browser and helper tests)" = rgb(0xff, 0x99, 0x99), rgb(0xc4, 0x2b, 0x1c);
     warning: "warning", "Warning text" = rgb(0x9d, 0x5d, 0x00), rgb(0x9d, 0x5d, 0x00);
     success: "success", "Success text (a matching checksum)" = rgb(0x6c, 0xcb, 0x5f), rgb(0x0f, 0x7b, 0x0f);
-    reach_near: "reach.near", "A download's server near by its round trip (under 60 ms), in Properties" = rgb(0x6c, 0xcb, 0x5f), rgb(0x10, 0x7c, 0x10);
-    reach_medium: "reach.medium", "A server at a medium round trip (60 to 150 ms)" = rgb(0xf7, 0xb0, 0x40), rgb(0x9d, 0x5d, 0x00);
-    reach_far: "reach.far", "A server far by its round trip (over 150 ms)" = rgb(0xff, 0x99, 0xa4), rgb(0xc4, 0x2b, 0x1c);
-    flag_edge: "flag.edge", "The thin edge around a country's flag" = rgba(0x00, 0x00, 0x00, 40), rgba(0x00, 0x00, 0x00, 40);
     accent: "accent", "The accent: focus lines, open and default controls, filters, links' focus" = rgb(0x60, 0xcd, 0xff), rgb(0x00, 0x78, 0xd4);
     focus_ring: "focus.ring", "The dotted keyboard focus rectangle" = grey(0xcc), grey(0x0d);
     // ---- selection ----
     selection: "selection", "A selection's fill: rows, a chosen day, selected text" = rgb(0x00, 0x78, 0xd4), rgb(0x00, 0x78, 0xd4);
     selection_text: "selection.text", "Text on the selection" = grey(0xff), grey(0xff);
-    selection_muted: "selection.muted", "Secondary text on the selection" = grey(0xe0), grey(0xe0);
-    selection_inactive: "selection.inactive", "A selected row in a list without the focus" = grey(0x4a), grey(0xd9);
-    selection_focus: "selection.focus", "The focused row's dotted outline on a selected row" = rgb(0xff, 0x99, 0x33), rgb(0xff, 0x99, 0x33);
     // ---- group boxes, separators, tabs ----
-    group_line: "group.line", "A group box's frame" = grey(0x50), grey(0xdc);
     etch_shadow: "etch.shadow", "An etched separator's shadow line" = grey(0x22), grey(0xa0);
     etch_light: "etch.light", "An etched separator's highlight line" = grey(0x50), grey(0xff);
     tab_page: "tab.page", "A tab page's body" = grey(0x40), grey(0xf9);
     tab: "tab", "An unselected tab, and the page's shadow" = grey(0x33), grey(0xf3);
-    tab_hot: "tab.hot", "A tab under the pointer" = grey(0x46), grey(0xfd);
-    chevron: "chevron", "A drop-down's or spin box's arrow" = grey(0xc8), grey(0x6f);
-    chevron_disabled: "chevron.disabled", "A greyed arrow" = grey(0x6a), grey(0xbe);
     // ---- parts without a face of their own ----
-    subtle_hot: "subtle.hot", "A part with no face of its own (an arrow, a column header) under the pointer" = grey(0x45), grey(0xf3);
-    subtle_pressed: "subtle.pressed", "Such a part pressed or open" = grey(0x26), grey(0xe8);
     highlight_hot: "highlight.hot", "A calendar's day or arrow under the pointer, a drop target" = rgb(0x2d, 0x4a, 0x60), rgb(0xe5, 0xf1, 0xfb);
     highlight_pressed: "highlight.pressed", "A calendar's day or arrow pressed" = rgb(0x23, 0x3d, 0x52), rgb(0xcc, 0xe4, 0xf7);
     // ---- text boxes ----
@@ -179,10 +166,6 @@ palette! {
     field_disabled_border: "field.disabled.border", "A greyed text box's border" = grey(0x44), grey(0xe9);
     field_readonly: "field.readonly", "A read-only text box's inside" = grey(0x30), grey(0xf3);
     field_readonly_border: "field.readonly.border", "A read-only text box's border" = grey(0x4b), grey(0xe2);
-    combo_chevron: "combo.chevron", "A drop-down's chevron" = grey(0x6f), grey(0x6f);
-    // Dark: the dark parts' tints (light mode's greys showed over the dark box).
-    combo_arrow_hot: "combo.arrow.hot", "An editable drop-down's arrow zone under the pointer" = grey(0x45), grey(0xf3);
-    combo_arrow_pressed: "combo.arrow.pressed", "An editable drop-down's arrow zone pressed or open" = grey(0x26), grey(0xe8);
     // ---- buttons ----
     button: "button", "A button's face" = grey(0x44), grey(0xfd);
     button_hot: "button.hot", "A button's face under the pointer" = grey(0x4b), grey(0xf6);
@@ -223,21 +206,8 @@ palette! {
     // ---- lists and tables ----
     list: "list", "The download list's background" = grey(0x39), grey(0xff);
     list_frame: "list.frame", "A list's, a table's or a box's outline" = grey(0x5a), rgb(0x82, 0x87, 0x90);
-    grid: "grid", "Grid lines between a list's rows in dialogs" = grey(0x40), grey(0xf0);
-    list_grid: "list.grid", "The download list's grid lines" = grey(0x55), grey(0xf0);
     header: "header", "Every list's and table's column headers" = grey(0x19), grey(0xff);
-    header_line: "header.line", "A header's bottom line in dialogs' lists" = grey(0x4e), grey(0xe5);
-    header_sep: "header.sep", "The dividers between column headers" = grey(0x63), grey(0xe5);
-    table_line: "table.line", "The dividers in the link grabber's and Add torrent's tables" = grey(0x4a), grey(0xe5);
     sorted: "header.sorted", "The sorted column's header" = grey(0x26), grey(0xf0);
-    sort_arrow: "header.sort-arrow", "The sort chevron" = grey(0xc8), grey(0x60);
-    row_pressed: "row.pressed", "A list row pressed" = grey(0x4f), grey(0xe8);
-    chip_web: "chip.web", "The download list's Web chip" = rgb(0x2e, 0x9d, 0x52), rgb(0x2e, 0x9d, 0x52);
-    chip_torrent: "chip.torrent", "The download list's Torrent chip" = rgb(0x7e, 0x4f, 0xd0), rgb(0x7e, 0x4f, 0xd0);
-    chip_text: "chip.text", "Text on a chip" = grey(0xff), grey(0xff);
-    drag_ghost: "list.drag-ghost", "A column header being dragged" = rgba(0x60, 0x60, 0x60, 160), rgba(0x60, 0x60, 0x60, 160);
-    marquee: "list.marquee", "The rubber band that selects rows" = rgba(0x33, 0x99, 0xff, 0x40), rgba(0x33, 0x99, 0xff, 0x40);
-    marquee_border: "list.marquee.border", "The rubber band's edge" = rgb(0x33, 0x99, 0xff), rgb(0x33, 0x99, 0xff);
     // ---- scroll bars ----
     scroll_track: "scroll.track", "A scroll bar's track" = grey(0x17), grey(0xf0);
     scroll_corner: "scroll.corner", "Where two scroll bars meet" = grey(0x38), grey(0xf0);
@@ -246,10 +216,7 @@ palette! {
     scroll_thumb_pressed: "scroll.thumb.pressed", "The thumb or an arrow pressed or dragged" = grey(0xc8), grey(0x5c);
     // ---- menu bar and menus ----
     menubar: "menubar", "The menu bar" = grey(0x20), grey(0xff);
-    menubar_bottom: "menubar.bottom", "The menu bar's last row" = grey(0x20), grey(0xf2);
     menubar_line: "menubar.line", "The line under the menu bar" = grey(0x20), grey(0xf0);
-    menubar_hot: "menubar.hot", "A menu title under the pointer" = grey(0x50), grey(0xf5);
-    menubar_open: "menubar.open", "The open menu's title" = grey(0x50), grey(0xf9);
     menu: "menu", "A menu's background" = grey(0x2b), grey(0xf9);
     menu_item: "menu.item", "A menu item" = grey(0x2c), grey(0xf9);
     menu_hot: "menu.hot", "A menu item under the pointer" = grey(0x35), grey(0xf0);
@@ -261,29 +228,13 @@ palette! {
     // ---- toolbar ----
     toolbar_line: "toolbar.line", "The toolbar's top line" = grey(0x4a), grey(0xa0);
     toolbar_line_light: "toolbar.line.light", "The highlight under it" = grey(0x39), grey(0xff);
-    toolbar_hot: "toolbar.hot", "A toolbar button under the pointer" = rgb(0x33, 0x41, 0x4d), rgb(0xe5, 0xf3, 0xff);
-    toolbar_hot_faint: "toolbar.hot.faint", "A split button's other part while one is under the pointer" = rgb(0x37, 0x3b, 0x3f), rgb(0xf3, 0xf9, 0xff);
-    toolbar_pressed: "toolbar.pressed", "A toolbar button pressed" = rgb(0x2a, 0x36, 0x40), rgb(0xcc, 0xe8, 0xff);
-    toolbar_hot_edge: "toolbar.hot.edge", "A hot toolbar button's edge" = rgb(0x4d, 0x5f, 0x6e), rgb(0xcc, 0xe8, 0xff);
-    toolbar_hot_border: "toolbar.hot.border", "A hot toolbar button's border (transparent: none)" = Color32::TRANSPARENT, rgb(0xcc, 0xe8, 0xff);
-    toolbar_split_shadow: "toolbar.split.shadow", "A split button's divider at rest: its shadow" = grey(0x26), grey(0xc6);
-    toolbar_split_light: "toolbar.split.light", "The divider's highlight" = grey(0x4d), grey(0xff);
-    toolbar_text_disabled: "toolbar.text.disabled", "A greyed toolbar label" = grey(0xa0), grey(0xa0);
-    toolbar_arrow: "toolbar.arrow", "A drop-down button's arrow" = grey(0xd0), grey(0x28);
     icon_disabled: "icon.disabled", "A greyed icon's ink (its start)" = grey(0x9f), grey(0x9f);
     icon_disabled_end: "icon.disabled.end", "A greyed icon's ink (its end)" = grey(0x9a), grey(0x9a);
     // ---- categories tree ----
     tree: "tree", "The categories tree's background" = grey(0x20), grey(0xff);
-    tree_frame: "tree.frame", "The categories pane's frame" = grey(0xdc), grey(0xdc);
     // ---- progress window ----
-    status_value: "progress.status", "The progress window's Status value" = grey(0xff), rgb(0x00, 0x00, 0xff);
     connections: "progress.connections", "The progress window's connections table's background (transparent: a list's, the field's)" = Color32::TRANSPARENT, Color32::TRANSPARENT;
-    progress_label_disabled: "progress.label.disabled", "A greyed label in the progress window" = grey(0x80), grey(0x80);
-    segment_border: "segments.border", "The segment bar's frame" = rgb(0x65, 0x6b, 0x7b), rgb(0x65, 0x6b, 0x7b);
-    segment_corner: "segments.corner", "The segment bar's corner pixels" = rgb(0xa2, 0xa5, 0xaf), rgb(0xa2, 0xa5, 0xaf);
     piece: "pieces.have", "A torrent piece that is here" = rgb(0x2e, 0x9d, 0x52), rgb(0x2e, 0x9d, 0x52);
-    piece_partial: "pieces.partial", "A square standing for pieces partly here" = rgb(0x3a, 0x6e, 0x4b), rgb(0x9c, 0xd2, 0xae);
-    piece_missing: "pieces.missing", "A piece not here yet" = grey(0x45), grey(0xd6);
     // ---- title bars we draw ----
     caption: "caption", "A title bar MDM draws itself" = grey(0x20), grey(0xff);
     caption_text: "caption.text", "Its title and glyphs" = grey(0xff), grey(0x00);
@@ -294,8 +245,6 @@ palette! {
     caption_close_text: "caption.close.text", "Close's glyph under the pointer" = grey(0xff), grey(0xff);
     // ---- MDM's green: the "go" actions (Start download, Add link) ----
     go: "go", "A go action's face (Start download, Add link): MDM's green" = rgb(0x57, 0xcc, 0x5a), rgb(0x57, 0xcc, 0x5a);
-    go_edge: "go.edge", "A go action's bottom edge" = rgb(0x3e, 0x9e, 0x41), rgb(0x3e, 0x9e, 0x41);
-    go_ink: "go.ink", "Text and glyphs on a go action" = rgb(0x08, 0x20, 0x0b), rgb(0x08, 0x20, 0x0b);
     // ---- other ----
     drop_edge: "drop-target.edge", "The drop target's edge at rest" = grey(0x8d), grey(0x8d);
     // ---- egui's own widgets (tooltips, multi-line boxes' scroll bars) ----
