@@ -4041,9 +4041,6 @@ impl App {
         };
         dialog
             .with_subs(self.settings.video_subs.clone())
-            .with_chapters(self.settings.video_chapters)
-            .with_split_chapters(self.settings.video_split_chapters)
-            .with_cover(self.settings.video_cover)
             .with_shared_lookup(shared)
     }
 
@@ -7010,24 +7007,6 @@ impl App {
                         .settings
                         .keep_save_dir(&v.save_folder(), &self.downloads)
                     {
-                        self.dirty = true;
-                    }
-                    // Embed chapters is kept for the next video (#827), and the videos added
-                    // now start with it.
-                    if self.settings.video_chapters != v.chapters() {
-                        self.settings.video_chapters = v.chapters();
-                        crate::settings::share_video_settings(&self.settings);
-                        self.dirty = true;
-                    }
-                    if self.settings.video_split_chapters != v.split_chapters() {
-                        self.settings.video_split_chapters = v.split_chapters();
-                        crate::settings::share_video_settings(&self.settings);
-                        self.dirty = true;
-                    }
-                    // So is the cover box (#1962).
-                    if self.settings.video_cover != v.cover() {
-                        self.settings.video_cover = v.cover();
-                        crate::settings::share_video_settings(&self.settings);
                         self.dirty = true;
                     }
                     self.video_dlg = None;

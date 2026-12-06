@@ -18,32 +18,12 @@ pub struct CaptureRules {
     pub video_panel: bool,
     /// The sites it stays off (space-separated, `*.example.com` takes subdomains too).
     pub video_panel_sites: String,
-    /// Its size (#1278): Compact, the round form over every video; Full (`video_panel_full`),
-    /// its words wherever they fit; neither, Automatic: the round form in a feed and over a small
-    /// player, the words over a big one. Told with the answer to `panel`.
-    pub video_panel_compact: bool,
-    pub video_panel_full: bool,
-    /// Its scale (#1923), percent: one of [`VIDEO_PANEL_SCALES`] (80, 100 or 120; anything else
-    /// reads as 100). Told with the answer to `panel`.
-    pub video_panel_scale: u16,
     /// Torrent settings → "Open magnet links and .torrent files with Custom Download Manager"
     /// as the app settled it (`Settings::torrent_associations`, saved under this name). Off, a
     /// .torrent the browser downloads stays with the browser too, which opens it in the user's
     /// own torrent client (#1058), though TORRENT is in File types. None (not decided yet: an
     /// app that hasn't started since its update): taken, as before (`takes_torrents`).
     pub torrent_handler: Option<bool>,
-}
-
-/// Options → Download panels → Button size's scale steps (#1923), in percent.
-pub const VIDEO_PANEL_SCALES: [u16; 3] = [80, 100, 120];
-
-/// `scale` when it is one of [`VIDEO_PANEL_SCALES`], else `100`.
-pub fn clean_video_panel_scale(scale: u16) -> u16 {
-    if VIDEO_PANEL_SCALES.contains(&scale) {
-        scale
-    } else {
-        100
-    }
 }
 
 impl Default for CaptureRules {
@@ -53,9 +33,6 @@ impl Default for CaptureRules {
             browsers: Vec::new(),
             video_panel: true,
             video_panel_sites: String::new(),
-            video_panel_compact: false,
-            video_panel_full: false,
-            video_panel_scale: 100,
             torrent_handler: None,
         }
     }

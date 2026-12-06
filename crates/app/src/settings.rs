@@ -101,16 +101,6 @@ pub struct Settings {
     /// sites it stays off (space separated; the native host reads both, mdm_ipc::capture).
     pub video_panel: bool,
     pub video_panel_sites: String,
-    /// General → Download panels → Button size (#1278): Compact shows the button as its round
-    /// form (the logo, the arrow, the ✕) over every video. The host reads it too.
-    pub video_panel_compact: bool,
-    /// The same, Full: its words wherever they fit, the round form only on a small video (as
-    /// before Automatic). Neither (the default, and what settings saved before it say):
-    /// Automatic, the round form in a feed and over a small player, the words over a big one.
-    pub video_panel_full: bool,
-    /// General → Download panels → Button size (#1923), percent: one of
-    /// `mdm_ipc::capture::VIDEO_PANEL_SCALES` (80, 100 or 120). The host reads it too.
-    pub video_panel_scale: u16,
     /// Save to: the one folder every new download goes to (as shown; None: Downloads).
     pub download_dir: Option<String>,
     /// The folders downloads were saved to, newest first (the Save As drop list).
@@ -183,29 +173,11 @@ pub struct Settings {
     /// Download video from a page: the subtitles last chosen (#68), offered again for the
     /// next video when it has that language (none at first).
     pub video_subs: mdm_tools::video::Subs,
-    /// Download video from a page → Embed chapters (#827): a video's chapters go into its file
-    /// (with ffmpeg). On; a settings file from before has none: on.
-    pub video_chapters: bool,
-    /// Download video from a page → Split into chapters: split video into multiple files based on
-    /// chapters (with ffmpeg). Off; a settings file from before has none: off.
-    pub video_split_chapters: bool,
-    /// Download video from a page → the video's thumbnail as an audio file's cover (#1962, with
-    /// ffmpeg). On; a settings file from before has none: on.
-    pub video_cover: bool,
-    /// Options → Regional → the sound language videos come in when they have several (#1961:
-    /// dubbed ones), for every video and playlist: a language's code (`de`, `pt-BR`); empty, the
-    /// default, for each video's original.
-    pub video_sound_language: String,
     /// Options → Sites → Cookies for video sites (#229): the browser whose cookies
     /// yt-dlp reads on this computer when the extension passed none (yt-dlp's name: `firefox`,
     /// `chrome`...; empty: off, the default), and its profile (a name or a folder; empty: the
     /// browser's last used). A settings file from before has neither: off.
     pub video_cookies: String,
-    pub video_cookies_profile: String,
-    /// Options → Sites → Use my yt-dlp config file: yt-dlp also reads its own config
-    /// file, and MDM's arguments still win over it. Off; a settings file from before has none:
-    /// off.
-    pub ytdlp_config: bool,
 }
 
 /// The browsers IDM 6.42 lists, plus Firefox's forks MDM tells apart (#41; capture::browser_named),
@@ -272,9 +244,6 @@ impl Default for Settings {
             browsers: BROWSERS.iter().map(|b| (b.to_string(), true)).collect(),
             video_panel: true,
             video_panel_sites: String::new(),
-            video_panel_compact: false,
-            video_panel_full: false,
-            video_panel_scale: 100,
             download_dir: None,
             folder_history: Vec::new(),
             mark_downloads: true,
@@ -302,13 +271,7 @@ impl Default for Settings {
             torrent_stop_minutes_on: false,
             torrent_stop_minutes: 1440,
             video_subs: Default::default(),
-            video_chapters: true,
-            video_split_chapters: false,
-            video_cover: true,
-            video_sound_language: String::new(),
             video_cookies: String::new(),
-            video_cookies_profile: String::new(),
-            ytdlp_config: false,
         }
     }
 }
@@ -435,33 +398,13 @@ impl Settings {
     /// Options → Sites → Cookies for video sites, as yt-dlp is given it (None: off, or
     /// a browser yt-dlp doesn't read).
     pub fn video_cookies(&self) -> Option<mdm_tools::proc::BrowserCookies> {
-        mdm_tools::proc::BrowserCookies::new(&self.video_cookies, &self.video_cookies_profile)
+        mdm_tools::proc::BrowserCookies::new(&self.video_cookies, "")
     }
 }
 
-/// Keep every yt-dlp run on Options' cookies for video sites (cheap when they didn't change)
-/// and on Use my yt-dlp config file, every video started on Embed chapters (#827) and every
-/// sound on its cover (#1962), and the sound language chosen in Options (#1961).
+/// Keep every yt-dlp run on Options' cookies for video sites (cheap when they didn't change).
 pub fn share_video_settings(s: &Settings) {
     mdm_tools::proc::set_browser_cookies(s.video_cookies());
-    mdm_tools::proc::set_user_config(s.ytdlp_config);
-    mdm_tools::video::set_chapters(s.video_chapters);
-    mdm_tools::video::set_split_chapters(s.video_split_chapters);
-    mdm_tools::video::set_cover(s.video_cover);
-    // Shared at every frame: written only when it changed.
-    if *SOUND_LANGUAGE.read().unwrap_or_else(|e| e.into_inner()) != s.video_sound_language {
-        *SOUND_LANGUAGE.write().unwrap_or_else(|e| e.into_inner()) = s.video_sound_language.clone();
-    }
-}
-
-/// Options' sound language for videos (#1961), as `share_video_settings` last shared it.
-static SOUND_LANGUAGE: std::sync::RwLock<String> = std::sync::RwLock::new(String::new());
-
-/// The sound language videos come in when they have several (#1961, Options → Regional): a
-/// language's code, or none for each video's original.
-pub fn sound_language() -> Option<String> {
-    let l = SOUND_LANGUAGE.read().unwrap_or_else(|e| e.into_inner());
-    mdm_tools::resolve::language_code(&l)
 }
 
 impl Settings {
@@ -633,71 +576,6 @@ mod tests {
         assert!(!again.hold_popups);
     }
 
-    /// #1278: the video button's size is Automatic unless Full or Compact was chosen, kept across
-    /// a save, and read by the native host under the same names
-    /// (mdm_ipc::capture::CaptureRules).
-    #[test]
-    fn the_video_buttons_size_is_saved_and_read_by_the_host() {
-        use super::Settings;
-        let auto = Settings::default();
-        assert!(
-            !auto.video_panel_compact && !auto.video_panel_full,
-            "Automatic by default"
-        );
-        let old: Settings = serde_json::from_value(serde_json::json!({})).unwrap();
-        assert!(
-            !old.video_panel_compact,
-            "settings saved before it: Automatic"
-        );
-        assert!(!old.video_panel_full, "settings saved before it: Automatic");
-        let before: Settings =
-            serde_json::from_value(serde_json::json!({ "video_panel_compact": true })).unwrap();
-        assert!(
-            before.video_panel_compact && !before.video_panel_full,
-            "Compact kept"
-        );
-        let full = Settings {
-            video_panel_full: true,
-            ..Settings::default()
-        };
-        let saved = serde_json::to_value(&full).unwrap();
-        let again: Settings = serde_json::from_value(saved.clone()).unwrap();
-        assert!(again.video_panel_full);
-        let rules: mdm_ipc::capture::CaptureRules = serde_json::from_value(saved).unwrap();
-        assert!(rules.video_panel_full && !rules.video_panel_compact);
-        let s = Settings {
-            video_panel_compact: true,
-            ..Settings::default()
-        };
-        let saved = serde_json::to_value(&s).unwrap();
-        let again: Settings = serde_json::from_value(saved.clone()).unwrap();
-        assert!(again.video_panel_compact);
-        let rules: mdm_ipc::capture::CaptureRules = serde_json::from_value(saved).unwrap();
-        assert!(rules.video_panel_compact);
-        let rules: mdm_ipc::capture::CaptureRules =
-            serde_json::from_value(serde_json::to_value(Settings::default()).unwrap()).unwrap();
-        assert!(!rules.video_panel_compact);
-        assert_eq!(auto.video_panel_scale, 100, "100% scale by default");
-        assert_eq!(
-            old.video_panel_scale, 100,
-            "settings saved before #1923: 100%"
-        );
-        assert_eq!(rules.video_panel_scale, 100);
-        for scale in [80, 120] {
-            let scaled = Settings {
-                video_panel_scale: scale,
-                ..Settings::default()
-            };
-            let saved = serde_json::to_value(&scaled).unwrap();
-            let again: Settings = serde_json::from_value(saved.clone()).unwrap();
-            assert_eq!(again.video_panel_scale, scale);
-            let rules: mdm_ipc::capture::CaptureRules = serde_json::from_value(saved).unwrap();
-            assert_eq!(rules.video_panel_scale, scale);
-        }
-        assert_eq!(mdm_ipc::capture::clean_video_panel_scale(0), 100);
-        assert_eq!(mdm_ipc::capture::clean_video_panel_scale(999), 100);
-    }
-
     #[test]
     fn a_dialog_keeps_what_changed_elsewhere_meanwhile() {
         let from = super::Settings::default();
@@ -837,12 +715,5 @@ mod tests {
         assert_eq!(s.browsers.len(), BROWSERS.len());
         s.list_known_browsers();
         assert_eq!(s.browsers.len(), BROWSERS.len(), "each once");
-    }
-
-    #[test]
-    fn the_persons_ytdlp_config_is_off_until_chosen() {
-        let old: Settings = serde_json::from_str(r#"{"video_chapters":true}"#).unwrap();
-        assert!(!old.ytdlp_config);
-        assert!(!Settings::default().ytdlp_config);
     }
 }

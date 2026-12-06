@@ -1723,13 +1723,6 @@ async function calmButton(session) {
     await sleep(300);
     return rect(session, "mdm-video-button");
   };
-  // E2E_CALM_BEFORE=1 (pictures for a pull request): the feed as it was before Automatic, with
-  // Full, the old default, chosen: the whole button over the post's video.
-  const before = process.env.E2E_CALM_BEFORE === "1";
-  if (before) {
-    await panelSettings({ video_panel_full: true });
-    await sleep(PANEL_KEPT_MS);
-  }
   // Where an earlier case put the button on this site (the video case drags it), forgotten: the
   // popup's own storage, as its Reset does.
   const forget = async () => {
@@ -1913,7 +1906,6 @@ async function calmButton(session) {
     return done.join("; ");
   } finally {
     await session.mouse(5, 5);
-    if (before) await panelSettings({ video_panel_full: false });
   }
 }
 
@@ -2394,10 +2386,7 @@ const PILL_COMPACT = `function () {
 }`;
 
 // #532: the button follows Options in a tab already open (no reload: YouTube never reloads),
-// switched off, on again, and off on the site; and after a reload. #1278: Button size Compact
-// makes it the round button over a large video in the open tab, Automatic puts its words back;
-// Automatic is round over a smaller player, where Full keeps its words.
-// E2E_SHOTS (Chromium): <lang>-<scheme>-button-full.png and -button-compact.png, the video with it.
+// switched off, on again, and off on the site; and after a reload.
 async function videoButtonFollowsOptions(session) {
   const page = `${LAB}/page?video=${encodeURIComponent("/gen/1M/clip.mp4")}`;
   await session.navigate(page);
@@ -2421,77 +2410,13 @@ async function videoButtonFollowsOptions(session) {
     await away();
     if (!(await hover(session, v))) throw new Error("switched on again: no button in the open tab");
     done.push("on again: back in the open tab");
-    // #1278: Button size. Full: its words over this 640 px video; Compact: the round button.
-    const shots = process.env.E2E_SHOTS && session.shot ? path.resolve(process.env.E2E_SHOTS) : "";
-    const tag = `${process.env.E2E_LANG || "en"}-${process.env.E2E_COLOR_SCHEME || "system"}`;
-    const size = async (want) => {
-      // Over the video until the button's form is the one wanted (the page asks the app again
-      // when its answer is older than 5 s).
-      return until(`the button ${want ? "compact" : "full"}`, 15000, async () => {
-        await hover(session, v);
-        const p = await session.pill(PILL_COMPACT);
-        return p && p.compact === want ? p : null;
-      });
-    };
-    const shoot = async (name) => {
-      if (!shots) return;
-      await sleep(400);
-      await session.shot(path.join(shots, `${tag}-button-${name}.png`), { l: v.l - 16, t: v.t - 16, r: v.r + 16, b: Math.min(v.b, v.t + 140) + 16 });
-    };
-    const full = await size(false);
-    await shoot("full");
-    // #1923: its scale beside Button size, 120% then 80%, in the open tab without a reload.
-    const scaled = async (scale, wider) =>
-      until(`the button at ${scale}%`, 15000, async () => {
-        await hover(session, v);
-        const p = await session.pill(PILL_COMPACT);
-        return p && !p.compact && (wider ? p.w > full.w * 1.1 : p.w < full.w * 0.9) ? p : null;
-      });
-    await panelSettings({ video_panel_scale: 120 });
-    await away();
-    const big = await scaled(120, true);
-    await shoot("scale-120");
-    await panelSettings({ video_panel_scale: 80 });
-    await away();
-    const little = await scaled(80, false);
-    await shoot("scale-80");
-    await panelSettings({ video_panel_scale: 100 });
-    await away();
-    await size(false);
-    done.push(`scale: ${Math.round(big.w)} px at 120%, ${Math.round(little.w)} px at 80%, ${Math.round(full.w)} px at 100%, in the open tab`);
-    await panelSettings({ video_panel_compact: true });
-    await away();
-    const small = await size(true);
-    if (!(small.w < full.w)) throw new Error(`Compact: the round button (${small.w} px) is no smaller than the full one (${full.w} px)`);
-    await shoot("compact");
-    done.push(`Compact: the round button in the open tab (${Math.round(small.w)} px, Full ${Math.round(full.w)} px)`);
-    await session.mouse(5, 5);
-    await session.navigate(page);
-    await size(true);
-    done.push("and after a reload");
-    await panelSettings({ video_panel_compact: false });
-    await away();
-    await size(false);
-    done.push("Automatic again: its words back in the open tab over the 640 px video");
-    // Automatic (the default) over a smaller player: the round button; Full chosen: its words
-    // there too (the feedback of 2026-11-23).
-    await session.evaluate('(() => { const e = document.querySelector("#video"); e.style.width = "560px"; e.style.height = "315px"; return 0; })()');
-    await size(true);
-    done.push("Automatic over a 560 px player: round");
-    await panelSettings({ video_panel_full: true });
-    await away();
-    await size(false);
-    done.push("Full chosen: its words there too");
-    await panelSettings({ video_panel_full: false });
-    await away();
-    await session.evaluate('(() => { const e = document.querySelector("#video"); e.style.width = ""; e.style.height = ""; return 0; })()');
     await panelSettings({ video_panel_sites: "127.0.0.1" });
     await away();
     if (await hover(session, v)) throw new Error("the site listed in Options: the button still shows in the open tab");
     done.push("the site listed: gone in the open tab");
   } finally {
     await session.mouse(5, 5);
-    await panelSettings({ video_panel: true, video_panel_sites: "", video_panel_compact: false, video_panel_full: false, video_panel_scale: 100 });
+    await panelSettings({ video_panel: true, video_panel_sites: "" });
   }
   return done.join("; ");
 }

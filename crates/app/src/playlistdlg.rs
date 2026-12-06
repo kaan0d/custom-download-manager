@@ -298,24 +298,6 @@ impl PlaylistView {
         self.chosen
     }
 
-    /// The quality chosen saves only the sound.
-    pub fn sound_only(&self) -> bool {
-        self.sound
-    }
-
-    /// The file type the quality chosen is named with (`m4a`, `mp3`; yt-dlp may save another).
-    pub fn sound_ext(&self) -> &'static str {
-        self.ext
-    }
-
-    /// The quality chosen converts the sound (MP3, Opus, FLAC), which keeps no chapters (#827).
-    pub fn converts(&self) -> bool {
-        let picks = picks(true);
-        picks
-            .get(self.pick.min(picks.len().saturating_sub(1)))
-            .is_some_and(|p| mdm_tools::resolve::audio_conversion(&p.selector).is_some())
-    }
-
     /// Fewer listed than the site says the list has.
     fn short(&self) -> bool {
         self.total.is_some_and(|t| (self.entries.len() as u64) < t)
@@ -582,13 +564,7 @@ impl PlaylistView {
             .filter(|(_, on)| **on)
             .filter_map(|(e, _)| Some((url::Url::parse(&e.url).ok()?, e.title.clone())))
             .collect();
-        // Every video's sound in Options' language when it has it, else its original (#1961).
-        let selector = crate::settings::sound_language()
-            .and_then(|l| mdm_tools::resolve::language_filter(&l, true))
-            .map_or_else(
-                || pick.selector.clone(),
-                |f| mdm_tools::resolve::with_language(&pick.selector, &f),
-            );
+        let selector = pick.selector.clone();
         PlaylistAdd {
             entries,
             selector,

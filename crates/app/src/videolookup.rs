@@ -61,9 +61,7 @@ impl Found {
     pub fn of(res: Result<Looked, String>, merge: bool) -> Found {
         match res {
             Ok(Looked::Video(v)) => {
-                let preferred = crate::settings::sound_language();
-                let choices =
-                    mdm_tools::resolve::choices_by_language(&v, merge, preferred.as_deref());
+                let choices = mdm_tools::resolve::choices_by_language(&v, merge, None);
                 Found::Video(v, choices)
             }
             Ok(Looked::List(_)) => Found::List,

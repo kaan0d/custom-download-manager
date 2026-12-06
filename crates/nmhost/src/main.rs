@@ -7,7 +7,7 @@
 //!   extension lets the browser have it. `{"rules": true}` asks whether this browser's downloads
 //!   are taken: `{"ok": true, "capture": true}`.
 //! - The download button over videos: `{"panel": true, "url": page}` asks whether it may show on
-//!   that page (`{"ok": …}`, Options' rules; with `"compact": …` when it may, its size, #1278);
+//!   that page (`{"ok": …}`, Options' rules);
 //!   `{"video": true, "url": page}` opens the Download
 //!   video window for it (`src`: the video's own file, or its stream's manifest; with
 //!   `explicit`, the toolbar button's list of the tab's media asked, wherever the button shows);
@@ -281,17 +281,6 @@ struct Reply {
     /// states are never a `why`: they say nothing of whether MDM is reachable.
     #[serde(skip_serializing_if = "Option::is_none")]
     lookup: Option<mdm_ipc::api::VideoLookupAnswer>,
-    /// For `panel` when it may show (#1278): Options → Download panels → Button size is
-    /// Compact (the round button over every video). An older host doesn't say: Automatic.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    compact: Option<bool>,
-    /// The same, Full: its words wherever they fit. Neither: Automatic, the round button in a
-    /// feed and over a small player. An older host doesn't say (its Full was its default).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    full: Option<bool>,
-    /// The same, its scale (#1923), percent (80 or 120; 100, the default, isn't sent).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    scale: Option<u16>,
     /// For `recent` (#1496): the app's list.
     #[serde(skip_serializing_if = "Option::is_none")]
     recent: Option<mdm_ipc::api::RecentAnswer>,
@@ -391,12 +380,8 @@ fn answer(m: Message, rules: &mdm_ipc::capture::CaptureRules) -> Reply {
     // if need be), which opens its window or keeps the setting.
     if m.panel {
         let ok = rules.panel_on(&m.url, m.referrer.as_deref(), browser);
-        let scale = mdm_ipc::capture::clean_video_panel_scale(rules.video_panel_scale);
         return Reply {
             ok,
-            compact: ok.then_some(rules.video_panel_compact),
-            full: ok.then_some(rules.video_panel_full),
-            scale: (ok && scale != 100).then_some(scale),
             ..Default::default()
         };
     }
@@ -1759,54 +1744,6 @@ mod tests {
         };
         assert!(answer(ask("https://videos.test/watch"), &rules).ok);
         assert!(!answer(ask("https://www.quiet.test/watch"), &rules).ok);
-        // #1278: its size comes with the answer where it shows; Automatic (neither) unless Full
-        // or Compact is chosen.
-        let r = answer(ask("https://videos.test/watch"), &rules);
-        assert_eq!(r.compact, Some(false));
-        assert_eq!(
-            serde_json::to_value(&r).unwrap(),
-            serde_json::json!({ "ok": true, "compact": false, "full": false })
-        );
-        rules.video_panel_full = true;
-        assert_eq!(
-            answer(ask("https://videos.test/watch"), &rules).full,
-            Some(true)
-        );
-        assert_eq!(
-            answer(ask("https://www.quiet.test/watch"), &rules).full,
-            None
-        );
-        rules.video_panel_full = false;
-        rules.video_panel_compact = true;
-        assert_eq!(
-            answer(ask("https://videos.test/watch"), &rules).compact,
-            Some(true)
-        );
-        assert_eq!(
-            answer(ask("https://www.quiet.test/watch"), &rules).compact,
-            None
-        );
-        rules.video_panel_compact = false;
-        // #1923: non-default scales (80%, 120%) come with `panel` when it may show; 100% and
-        // out-of-range values omit `scale`.
-        for scale in [80, 120] {
-            rules.video_panel_scale = scale;
-            let r = answer(ask("https://videos.test/watch"), &rules);
-            assert_eq!(r.scale, Some(scale));
-            assert_eq!(
-                serde_json::to_value(&r).unwrap(),
-                serde_json::json!({ "ok": true, "compact": false, "full": false, "scale": scale })
-            );
-            assert_eq!(
-                answer(ask("https://www.quiet.test/watch"), &rules).scale,
-                None
-            );
-        }
-        for scale in [100, 0, 999] {
-            rules.video_panel_scale = scale;
-            assert_eq!(answer(ask("https://videos.test/watch"), &rules).scale, None);
-        }
-        rules.video_panel_scale = 100;
         // #532: a player embedded from another site, in a tab on a listed site.
         let embedded = Message {
             referrer: Some("https://www.quiet.test/post".into()),

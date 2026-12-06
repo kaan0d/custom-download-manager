@@ -134,12 +134,6 @@ pub struct VideoDialog {
     sub_pick: usize,
     /// Put the subtitles into the video rather than beside it.
     embed: bool,
-    /// Embed chapters (#827; settings.video_chapters).
-    chapters: bool,
-    /// Split into chapters (settings.video_split_chapters).
-    split_chapters: bool,
-    /// The video's thumbnail as the cover of a sound alone (#1962; settings.video_cover).
-    cover: bool,
     /// The languages the looked-up video's sound comes in (#1961; none for one language) and
     /// the one its choices are in.
     sound_langs: Vec<SoundLanguage>,
@@ -249,9 +243,6 @@ impl VideoDialog {
             subs: Vec::new(),
             sub_pick: 0,
             embed: false,
-            chapters: true,
-            split_chapters: false,
-            cover: true,
             sound_langs: Vec::new(),
             sound_pick: 0,
             pref: Subs::default(),
@@ -263,24 +254,6 @@ impl VideoDialog {
             part_at: None,
             auto_name: String::new(),
         }
-    }
-
-    /// Embed chapters ticked or not (settings.video_chapters, #827).
-    pub fn with_chapters(mut self, on: bool) -> Self {
-        self.chapters = on;
-        self
-    }
-
-    /// Split into chapters ticked or not (settings.video_split_chapters).
-    pub fn with_split_chapters(mut self, on: bool) -> Self {
-        self.split_chapters = on;
-        self
-    }
-
-    /// The video's thumbnail as a sound's cover ticked or not (settings.video_cover, #1962).
-    pub fn with_cover(mut self, on: bool) -> Self {
-        self.cover = on;
-        self
     }
 
     /// Offer `pref` (the last video's subtitles, settings.video_subs) for the videos looked up.
@@ -384,17 +357,14 @@ impl VideoDialog {
             v.title = title.to_owned();
         }
         let merge = self.tools.get_or_insert_with(tools).2.is_some();
-        // Its sound's languages (#1961): the one Options prefers when it has it, else the
-        // original; a language chosen here for an earlier look-up of it stays.
+        // Its sound's languages (#1961): the original, unless a language was chosen here for an
+        // earlier look-up of it.
         let langs = mdm_tools::resolve::sound_languages(&v);
         let kept = self
             .sound_langs
             .get(self.sound_pick)
             .and_then(|l| langs.iter().position(|n| n.code == l.code));
-        let preferred = crate::settings::sound_language()
-            .and_then(|p| mdm_tools::resolve::pick_language(&langs, &p))
-            .and_then(|l| langs.iter().position(|n| n.code == l.code));
-        self.sound_pick = kept.or(preferred).unwrap_or(0);
+        self.sound_pick = kept.unwrap_or(0);
         self.sound_langs = langs;
         let choices = mdm_tools::resolve::choices_in(&v, merge, self.sound_code());
         // The best, as `video-get` takes it by default (#1240); on a phone, 1080p or less in
@@ -1266,8 +1236,6 @@ impl VideoDialog {
         }
         self.subtitles_row(ui, ffmpeg);
         self.part_row(ui, ffmpeg);
-        self.chapters_row(ui, ffmpeg);
-        self.cover_row(ui, ffmpeg);
     }
 
     /// Download Now, Later, Cancel and Helpers... in the window's bottom bar; what the window
@@ -1416,54 +1384,6 @@ impl VideoDialog {
 }
 
 impl VideoDialog {
-    /// Embed chapters (#827), under Subtitles, for a video and a playlist alike: the chapters a
-    /// video's page lists go into its file (ffmpeg writes them; on by default). Greyed without
-    /// ffmpeg, and for a choice converted to MP3, Opus or FLAC; its tick stays as it was. Split
-    /// into chapters beside it, greyed without ffmpeg and for a part, which has no chapters.
-    fn chapters_row(&mut self, ui: &mut Ui, ffmpeg: bool) {
-        let converts = match &self.list {
-            Some(list) => list.converts(),
-            None => self
-                .video
-                .as_ref()
-                .and_then(|(_, c)| c.get(self.chosen))
-                .is_some_and(|c| mdm_tools::resolve::audio_conversion(&c.selector).is_some()),
-        };
-        let part = self.part_on && self.list.is_none();
-        let can = ffmpeg && !converts && !part;
-        let can_split = ffmpeg && !part;
-        let mut on = self.chapters && can;
-        let mut split_on = self.split_chapters && can_split;
-        ink::line(ui, SMALL, |ui| {
-            ui.add_space(CONTROL_X);
-            let resp = ink::checkbox(ui, &mut on, "Embed chapters", can);
-            let resp = winui::why_disabled(resp, !ffmpeg, "This needs ffmpeg");
-            let resp = winui::why_disabled(
-                resp,
-                ffmpeg && converts,
-                "MP3, Opus and FLAC files are saved without chapters",
-            );
-            winui::why_disabled(
-                resp,
-                ffmpeg && !converts && part,
-                "A part is saved without the video's chapters and subtitles",
-            );
-            let split = ink::checkbox(ui, &mut split_on, "Split into chapters", can_split);
-            let split = winui::why_disabled(split, !ffmpeg, "This needs ffmpeg");
-            winui::why_disabled(
-                split,
-                ffmpeg && part,
-                "A part is saved without the video's chapters and subtitles",
-            );
-        });
-        if can {
-            self.chapters = on;
-        }
-        if can_split {
-            self.split_chapters = split_on;
-        }
-    }
-
     /// Part (#1662), under Subtitles: only from one time to another of the video or the sound.
     /// Ticked, From and To take the times (`1:30`, `1:02:03`; the video's length the bound, the
     /// whole video at first), and the cut is quick (at the keyframes, the streams copied: it may
@@ -1573,68 +1493,6 @@ impl VideoDialog {
         if ink::select(ui, "video-sound", &mut pick, &items, 240.0) {
             self.choose_sound(pick);
         }
-    }
-
-    /// The video's thumbnail as the cover (#1962), under Embed chapters: put into a sound alone
-    /// (an MP3, M4A, Opus or FLAC, a playlist's too) by ffmpeg once it is saved. Greyed for a
-    /// video, without ffmpeg and for a WebM; its tick stays as it was then.
-    fn cover_row(&mut self, ui: &mut Ui, ffmpeg: bool) {
-        let (sound, holds) = match &self.list {
-            Some(list) => (
-                list.sound_only(),
-                mdm_tools::cover::holds_cover(list.sound_ext()),
-            ),
-            None => self
-                .video
-                .as_ref()
-                .and_then(|(_, c)| c.get(self.chosen))
-                .map_or((false, false), |c| {
-                    (
-                        mdm_tools::resolve::is_audio(c),
-                        mdm_tools::cover::holds_cover(&c.ext),
-                    )
-                }),
-        };
-        let can = ffmpeg && sound && holds;
-        let mut on = self.cover && can;
-        ink::line(ui, SMALL, |ui| {
-            ui.add_space(CONTROL_X);
-            let resp = ink::checkbox(
-                ui,
-                &mut on,
-                "Put the video's thumbnail in the audio file as its cover",
-                can,
-            );
-            let resp = winui::why_disabled(resp, !ffmpeg, "This needs ffmpeg");
-            let resp = winui::why_disabled(
-                resp,
-                ffmpeg && !sound,
-                "Only an audio file gets a cover: a video is saved as it is",
-            );
-            winui::why_disabled(
-                resp,
-                ffmpeg && sound && !holds,
-                "A WebM file can't hold a cover: choose M4A, MP3, Opus or FLAC",
-            );
-        });
-        if can {
-            self.cover = on;
-        }
-    }
-
-    /// The cover's tick, for the settings (`video_cover`, #1962).
-    pub fn cover(&self) -> bool {
-        self.cover
-    }
-
-    /// Embed chapters' tick, for the settings (`video_chapters`).
-    pub fn chapters(&self) -> bool {
-        self.chapters
-    }
-
-    /// Split into chapters' tick, for the settings (`video_split_chapters`).
-    pub fn split_chapters(&self) -> bool {
-        self.split_chapters
     }
 
     /// Subtitles (#68): a language the video has, from the uploader or the site's automatic

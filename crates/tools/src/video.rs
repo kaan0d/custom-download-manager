@@ -295,38 +295,6 @@ fn subtitle_args(subs: &Subs, ffmpeg: bool) -> Vec<String> {
     out
 }
 
-/// Download video's Embed chapters (#827): on unless the app says otherwise ([`set_chapters`]).
-static CHAPTERS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
-
-/// Whether the videos started from now on get their chapters (the app's setting, shared as it
-/// changes; the command line keeps the default, on).
-pub fn set_chapters(on: bool) {
-    CHAPTERS.store(on, std::sync::atomic::Ordering::Relaxed);
-}
-
-/// Download video's Split into chapters: off unless the app turns it on ([`set_split_chapters`]).
-static SPLIT_CHAPTERS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-/// Whether the videos started from now on are split into chapters (the app's setting, shared as it
-/// changes; the command line keeps the default, off).
-pub fn set_split_chapters(on: bool) {
-    SPLIT_CHAPTERS.store(on, std::sync::atomic::Ordering::Relaxed);
-}
-
-/// Whether split into chapters is currently turned on.
-pub fn split_chapters() -> bool {
-    SPLIT_CHAPTERS.load(std::sync::atomic::Ordering::Relaxed)
-}
-
-/// Download video's cover box (#1962): off unless the app turns it on ([`set_cover`]).
-static COVER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-/// Whether the sounds started from now on get the video's thumbnail as their cover (the app's
-/// setting, shared as it changes; the command line keeps the default, off).
-pub fn set_cover(on: bool) {
-    COVER.store(on, std::sync::atomic::Ordering::Relaxed);
-}
-
 /// The video's thumbnail put into `f`, the sound alone saved (#1962): the picture the site gives
 /// for the video (`thumbs`, best first, from the run's look-up), brought in through the
 /// download's own network settings (`engine`), put in by MDM's `ffmpeg` without encoding the
@@ -405,71 +373,6 @@ fn faststart_once_args(ours: &[String], chapters: usize) -> Vec<String> {
             ]
         })
         .collect()
-}
-
-/// The bytes a chapter's title may take in its file's name (`.{room}B` in the template): what
-/// the system's limits (a name's, a whole path's: `Limits::here`, as #1107) leave after the
-/// folder, the stem, the number (` - 000`: a hundred chapters or more), the extension (up to
-/// `.webm`) and a margin. yt-dlp cuts the title to that many bytes before it swaps the characters
-/// a name can't hold for look-alikes (`/` becomes `⧸`, three bytes), and the ` - ` before the
-/// title counts in it. 0 (no title, only the number) where fewer than 10 bytes are left: a deep
-/// folder.
-fn chapter_title_room(folder: &Path, stem: &str) -> usize {
-    const NUMBER: usize = 6;
-    const EXTENSION: usize = 5;
-    const MARGIN: usize = 12;
-    let limits = mdm_engine::naming::Limits::here();
-    let base = limits.len(stem) + NUMBER + EXTENSION + MARGIN;
-    let path_room = limits
-        .path
-        .saturating_sub(limits.len(&folder.to_string_lossy()) + 1 + base);
-    let name_room = limits.name.saturating_sub(base);
-    let room = path_room.min(name_room).min(200);
-    if room < 10 { 0 } else { room }
-}
-
-/// Strip `--split-chapters` and its `-P` / `-o` chapter templates from `args`.
-fn strip_split_chapters(args: &mut Vec<String>) {
-    if let Some(pos) = args.iter().position(|a| a == "--split-chapters") {
-        args.remove(pos);
-    }
-    let mut i = 0;
-    while i < args.len() {
-        if (args[i] == "-P" || args[i] == "-o")
-            && i + 1 < args.len()
-            && args[i + 1].starts_with("chapter:")
-        {
-            args.remove(i);
-            args.remove(i);
-        } else {
-            i += 1;
-        }
-    }
-}
-
-/// Split video into multiple files based on internal chapters: `--split-chapters` on yt-dlp's run,
-/// with ffmpeg, without re-encoding, naming each chapter as `<filename> - <NN> - <chapter name>.<ext>`
-/// (zero-padded chapter number, then the title), or `<filename> - <NN>.<ext>` when untitled.
-fn split_chapter_args(split: bool, ffmpeg: bool, folder: &Path, stem: &str) -> Vec<String> {
-    if !split || !ffmpeg {
-        return Vec::new();
-    }
-    let stem_esc = template_text(stem);
-    let room = chapter_title_room(folder, stem);
-    // No room for a title (a deep folder): the number alone.
-    let title = if room == 0 {
-        String::new()
-    } else {
-        format!("%(section_title& - {{}}|).{room}B")
-    };
-    let chapter_template = format!("chapter:{stem_esc} - %(section_number)02d{title}.%(ext)s");
-    vec![
-        "--split-chapters".into(),
-        "-P".into(),
-        format!("chapter:{}", folder.to_string_lossy()),
-        "-o".into(),
-        chapter_template,
-    ]
 }
 
 /// The subtitle files saved beside `video` (`<stem>.<lang>.<srt|vtt…>`, as yt-dlp names them).
@@ -2986,14 +2889,11 @@ fn attempt(
             && crate::youtube::is_youtube(url)
             && !crate::youtube::signed_in_only(&info),
     );
-    let (mut ours, browser) = (cookies.args(ours), cookies.args(browser));
+    let (ours, browser) = (cookies.args(ours), cookies.args(browser));
     let chapters_count = info
         .get("chapters")
         .and_then(|c| c.as_array())
         .map_or(0, |a| a.len());
-    if chapters_count < 2 {
-        strip_split_chapters(&mut ours);
-    }
     // The site's pictures of the video, for a sound's cover once it is saved (#1962).
     let thumbs = crate::cover::candidates(&info);
     let (ours, browser) = (&ours[..], &browser[..]);
@@ -3962,8 +3862,7 @@ impl VideoJob {
         let converted = convert.is_some();
         // The video's thumbnail as the cover of a sound alone (#1962), once it is saved; a
         // video is left as it is.
-        let cover = COVER.load(std::sync::atomic::Ordering::Relaxed)
-            && crate::resolve::sound_only(selector, "");
+        let cover = crate::resolve::sound_only(selector, "");
         match convert {
             Some(a) => {
                 let x = ["-x".into(), "--audio-format".into(), a.format.into()];
@@ -3978,11 +3877,7 @@ impl VideoJob {
         }
         // A part's chapters would be the whole video's, at the whole's times (yt-dlp doesn't
         // move them): none.
-        ours.extend(chapter_args(
-            CHAPTERS.load(std::sync::atomic::Ordering::Relaxed) && part.is_none(),
-            ffmpeg.is_some(),
-            converted,
-        ));
+        ours.extend(chapter_args(part.is_none(), ffmpeg.is_some(), converted));
         // Only the part (#1662): yt-dlp's ffmpeg seeks to it in each stream and reads only it;
         // an exact cut has it encode the part again (its encoders are chosen with the formats,
         // `prepare_part`).
@@ -3992,13 +3887,6 @@ impl VideoJob {
                 ours.push("--force-keyframes-at-cuts".into());
             }
         }
-        // Split into chapters: not for a part, which has none.
-        ours.extend(split_chapter_args(
-            SPLIT_CHAPTERS.load(std::sync::atomic::Ordering::Relaxed) && part.is_none(),
-            ffmpeg.is_some(),
-            &folder,
-            stem,
-        ));
         let (theirs, cookies) = browser.args(url)?;
         retry_base.extend(theirs.iter().cloned());
         ours.extend(theirs.iter().cloned());
@@ -5022,41 +4910,6 @@ mod tests {
         let (live, _) = live_args(&ours);
         assert!(faststart_once_args(&live, 6).is_empty());
         assert!(faststart_once_args(&ours[..2], 6).is_empty());
-    }
-
-    /// Split into chapters: `--split-chapters` and `-o chapter:...` with ffmpeg;
-    /// nothing when split is off or without ffmpeg.
-    #[test]
-    fn split_chapter_arguments() {
-        let folder = Path::new("/downloads");
-        let args = split_chapter_args(true, true, folder, "Clip");
-        assert_eq!(args[0], "--split-chapters");
-        assert_eq!(args[1], "-P");
-        assert_eq!(args[2], format!("chapter:{}", folder.to_string_lossy()));
-        assert_eq!(args[3], "-o");
-        let room = chapter_title_room(folder, "Clip");
-        assert_eq!(
-            args[4],
-            format!("chapter:Clip - %(section_number)02d%(section_title& - {{}}|).{room}B.%(ext)s")
-        );
-        assert!(!args.contains(&"--trim-filenames".to_owned()));
-        assert!(split_chapter_args(false, true, folder, "Clip").is_empty());
-        assert!(split_chapter_args(true, false, folder, "Clip").is_empty());
-    }
-
-    /// A folder so deep that a chapter's title has no room left: the chapters are named by their
-    /// number alone, never past the system's limits.
-    #[test]
-    fn a_deep_folder_names_chapters_by_their_number() {
-        let limits = mdm_engine::naming::Limits::here();
-        let deep = PathBuf::from(format!("/{}", "d".repeat(limits.path - 30)));
-        assert_eq!(chapter_title_room(&deep, "Clip"), 0);
-        let args = split_chapter_args(true, true, &deep, "Clip");
-        assert_eq!(args[4], "chapter:Clip - %(section_number)02d.%(ext)s");
-        // A long stem in a shallow folder: the title's room never goes past a name's limit.
-        let stem = "s".repeat(200);
-        let room = chapter_title_room(Path::new("/downloads"), &stem);
-        assert!(room == 0 || 200 + 6 + room + 5 <= limits.name, "{room}");
     }
 
     /// yt-dlp's warnings for subtitles it couldn't get (#68): each language once, a site's
