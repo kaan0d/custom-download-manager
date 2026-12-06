@@ -543,14 +543,15 @@ pub fn spinner(ui: &Ui, center: egui::Pos2, radius: f32) {
     ui.ctx().request_repaint();
 }
 
-/// Whether a check box is chosen.
+/// How much of a check box is chosen: a folder's is `Mixed` when only some of its files are.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Tick {
     Off,
+    Mixed,
     On,
 }
 
-/// A 14 px check box in `rc`: amber when chosen.
+/// A 14 px check box in `rc`: amber when chosen, a dash when only some are.
 fn tick_glyph(p: &egui::Painter, rc: egui::Rect, tick: Tick, hot: bool, enabled: bool) {
     let on = tick != Tick::Off;
     let (fill, stroke) = match (on, enabled) {
@@ -577,8 +578,29 @@ fn tick_glyph(p: &egui::Painter, rc: egui::Rect, tick: Tick, hot: bool, enabled:
                 mark,
             );
         }
+        Tick::Mixed => {
+            p.hline(rc.left() + 3.5..=rc.right() - 3.5, rc.center().y, mark);
+        }
         Tick::Off => {}
     }
+}
+
+/// A folder's open/closed arrow, centred on `at`: points right closed, down open.
+pub fn tree_arrow(p: &egui::Painter, at: egui::Pos2, open: bool) {
+    let pts = if open {
+        vec![
+            pos2(at.x - 3.5, at.y - 2.0),
+            pos2(at.x, at.y + 2.0),
+            pos2(at.x + 3.5, at.y - 2.0),
+        ]
+    } else {
+        vec![
+            pos2(at.x - 2.0, at.y - 3.5),
+            pos2(at.x + 2.0, at.y),
+            pos2(at.x - 2.0, at.y + 3.5),
+        ]
+    };
+    p.line(pts, Stroke::new(1.5, MUTE));
 }
 
 /// A check box in a list's row, its 14 px box at `at`, clicked by the pointer only (the list's

@@ -13,10 +13,11 @@
 use std::path::{Path, PathBuf};
 use std::sync::Once;
 
-use egui::{Painter, Pos2, Ui};
+use egui::Ui;
 use mdm_torrent::Meta;
 
-use crate::winui::{self, r, text};
+use crate::i18n::t;
+use crate::ink;
 
 #[derive(Default)]
 pub struct TorrentRenamePlugin {
@@ -209,54 +210,64 @@ impl TorrentRenamePlugin {
     /// Render the `Rename` row at vertical position `y`, its fields from `fx` to `right` (the
     /// window's right edge, less its margin).
     /// Returns `true` if the user edited either the main name or the extension.
-    #[allow(clippy::too_many_arguments)]
-    pub fn draw(
+    pub fn row(
         &mut self,
         ui: &mut Ui,
-        p: &Painter,
-        o: Pos2,
-        fx: f32,
-        right: f32,
-        y: f32,
+        label_w: f32,
         has: bool,
         busy: bool,
         meta: &mut Option<Meta>,
     ) -> bool {
-        let label = Self::label();
-        text(p, o.x + 11.0, o.y + y + 14.0, label, winui::TEXT());
-
         let stem_enabled = has && !busy;
         let ext_enabled = has && !busy && !self.is_dir;
-
-        let stem_rc = r(o, fx, y, right - 121.0 - fx, 21.0);
-        let ext_rc = r(o, right - 109.0, y, 109.0, 21.0);
-
-        // Main name (stem) input box
-        let stem_changed = winui::edit(ui, stem_rc, &mut self.stem, stem_enabled, false).changed();
-
-        // Dot separator between main name and extension
-        let dot_color = if ext_enabled {
-            winui::TEXT()
-        } else {
-            winui::LIGHT_DISABLED()
-        };
-        text(p, o.x + right - 117.0, o.y + y + 14.0, ".", dot_color); // not translated: file extension dot
-
-        // Extension input box (greyed out / disabled when downloading a directory)
-        let ext_changed = winui::edit(ui, ext_rc, &mut self.ext, ext_enabled, false).changed();
-
-        if stem_enabled {
-            let stem_bad = self.stem_unsafe().is_some();
-            let ext_bad = ext_enabled && self.ext_unsafe().is_some();
-            let combined_bad = !stem_bad && !ext_bad && self.candidate_unsafe().is_some();
-            if stem_bad || combined_bad {
-                winui::error_frame(p, stem_rc);
-            }
-            if ext_bad {
-                winui::error_frame(p, ext_rc);
-            }
-        }
-
+        let stem_bad = stem_enabled && self.stem_unsafe().is_some();
+        let ext_bad = stem_enabled && ext_enabled && self.ext_unsafe().is_some();
+        let combined_bad =
+            stem_enabled && !stem_bad && !ext_bad && self.candidate_unsafe().is_some();
+        let (stem_changed, ext_changed) = ink::labelled(ui, Self::label(), label_w, false, |ui| {
+            let (ext, stem) = ink::trailing(
+                ui,
+                |ui| {
+                    // Greyed out / disabled when downloading a directory.
+                    let ext = ui
+                        .add_enabled_ui(ext_enabled, |ui| {
+                            // i18n: name of the file extension box in Add torrent
+                            ink::field_marked(
+                                ui,
+                                &mut self.ext,
+                                96.0,
+                                false,
+                                t("Extension"),
+                                ext_bad,
+                            )
+                            .changed()
+                        })
+                        .inner;
+                    // Dot between main name and extension (not translated: the extension dot).
+                    ui.label(egui::RichText::new(".").color(if ext_enabled {
+                        ink::INK
+                    } else {
+                        ink::DIM
+                    }));
+                    ext
+                },
+                |ui, w| {
+                    ui.add_enabled_ui(stem_enabled, |ui| {
+                        ink::field_marked(
+                            ui,
+                            &mut self.stem,
+                            w,
+                            false,
+                            Self::label(),
+                            stem_bad || combined_bad,
+                        )
+                        .changed()
+                    })
+                    .inner
+                },
+            );
+            (stem, ext)
+        });
         let changed = (stem_changed || ext_changed) && has && !busy;
         if changed && let Some(m) = meta.as_mut() {
             self.apply_to_meta(m);

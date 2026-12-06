@@ -8,25 +8,29 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use egui::{Color32, Pos2, Rect, Stroke, Ui, pos2, vec2};
+use egui::{Color32, Pos2, Rect, Sense, Ui, pos2, vec2};
 use mdm_torrent::{Lookup, LookupStatus, Meta, Source};
 
 use crate::dialogs::{Outcome, window};
 use crate::torrents::Host;
 // `fill` takes English pixels (made where they are on screen), `text` an English pen.
-use crate::winui::{self, ButtonKind, fill_l as fill, r, text};
+use crate::i18n::t;
+use crate::ink::{self, Look, Tick};
+use crate::winui::{self, ButtonKind, r};
 
 /// How long a magnet may take to get its file list from peers.
 pub const METADATA_WAIT: Duration = Duration::from_secs(180);
-const ROW: f32 = 17.0;
+const ROW: f32 = 24.0;
+const WIDTH: f32 = 560.0;
+const HEIGHT: f32 = 552.0;
+const PAD: f32 = 16.0;
+const TOP: f32 = 14.0;
+const FOOT: f32 = 52.0;
+const GAP: f32 = 6.0;
+const LABEL_W: f32 = 76.0;
+const LIST_H: f32 = 10.0 * ROW + 4.0;
 
 type Slot = Arc<Mutex<Option<Result<Meta, String>>>>;
-
-crate::theme::themed! {
-    // The lists' header colour (winui::LIST_HEADER).
-    LIST_HEAD => header;
-    LIST_LINE => table_line;
-}
 
 /// What Download Now / Later adds.
 pub struct TorrentAdd {
@@ -92,23 +96,6 @@ pub struct TorrentDialog {
 struct DestinationScan {
     consent: Vec<crate::torrent_ownership::Consent>,
     claimed: Vec<PathBuf>,
-}
-
-/// A turning ring: the loading sign while something is fetched (also the video dialog's).
-pub(crate) fn spinner(ui: &Ui, center: Pos2, radius: f32) {
-    let t = ui.input(|i| i.time) as f32;
-    let start = t * 5.0;
-    let n = 24;
-    let points: Vec<Pos2> = (0..=n)
-        .map(|k| {
-            let a = start + k as f32 / n as f32 * std::f32::consts::PI * 1.5;
-            pos2(center.x + radius * a.cos(), center.y + radius * a.sin())
-        })
-        .collect();
-    let p = ui.painter();
-    p.circle_stroke(center, radius, Stroke::new(2.0, LIST_LINE()));
-    p.line(points, Stroke::new(2.0, winui::accent()));
-    ui.ctx().request_repaint();
 }
 
 /// How long a magnet's lookup goes on before it says what may be wrong (#92).
@@ -388,14 +375,9 @@ impl TorrentDialog {
             ctx,
             "add-torrent",
             "Add torrent",
-            // A phone's page width (phone.rs), the desktop's 600 pt window.
-            [
-                600.0,
-                // A phone: Download in order on its own row, the buttons big under it.
-                512.0,
-            ],
+            [WIDTH, HEIGHT],
             false,
-            winui::BG(),
+            ink::BG,
             |ui, o| self.body(ui, o, rt),
         );
         let folder = crate::dialogs::resolve_path(&self.folder);
@@ -498,49 +480,82 @@ impl TorrentDialog {
     }
 
     fn body(&mut self, ui: &mut Ui, o: Pos2, rt: &tokio::runtime::Handle) -> Outcome<()> {
-        let p = ui.painter().clone();
-        // The right edge: the desktop's 600 pt window less its margin; a phone's page (phone.rs).
-        let right = 589.0;
-        let busy = self.lookup.is_some();
-        let kind = |on: bool, default: bool| match (on, default) {
-            (false, _) => ButtonKind::Disabled,
-            (true, true) => ButtonKind::Default,
-            (true, false) => ButtonKind::Normal,
-        };
-
-        // The source: a magnet link, or a .torrent file chosen with "...".
-        // i18n: noun: label before the torrent file or magnet link
-        let source_label = crate::i18n::t("Torrent");
-        let folder_label = crate::i18n::t("Save to");
-        let rename_label = crate::torrent_rename::TorrentRenamePlugin::label();
-        // The fields start after the longer label (German "Speichern unter").
-        let fx = winui::label_column(&p, 11.0, &[source_label, folder_label, rename_label], 70.0);
-        text(&p, o.x + 11.0, o.y + 23.0, source_label, winui::TEXT());
-        let edit = winui::edit(
-            ui,
-            r(o, fx, 9.0, right - 109.0 - fx, 21.0),
-            &mut self.source,
-            !busy,
-            false,
+        ink::style(ui);
+        let size = vec2(WIDTH, HEIGHT);
+        ui.painter()
+            .rect_filled(Rect::from_min_size(o, size), 0.0, ink::BG);
+        let inner = Rect::from_min_size(
+            o + vec2(PAD, TOP),
+            vec2(WIDTH - 2.0 * PAD, HEIGHT - TOP - FOOT),
         );
-        // The keys in the source box, not on a phone (its keyboard would cover the page).
-        if !self.focused {
-            edit.request_focus();
-            self.focused = true;
-        }
-        let browse = winui::button(
-            ui,
-            r(o, right - 103.0, 9.0, 22.0, 21.0),
-            "...",
-            kind(!busy, false),
-            false,
-            None,
-        )
-        .clicked();
+        ui.scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| {
+            ui.spacing_mut().item_spacing = vec2(8.0, GAP);
+            self.source_row(ui, rt);
+            self.status(ui);
+            self.file_list(ui);
+            self.select_row(ui);
+            self.folder_rows(ui);
+        });
+        let foot = Rect::from_min_size(o + vec2(PAD, HEIGHT - FOOT), vec2(WIDTH - 2.0 * PAD, FOOT));
+        self.buttons(ui, foot)
+    }
+
+    /// The source: a magnet link, or a .torrent file chosen with Browse, and Look up / Stop.
+    fn source_row(&mut self, ui: &mut Ui, rt: &tokio::runtime::Handle) {
+        let busy = self.lookup.is_some();
+        let can_look = !busy && !self.source.trim().is_empty();
+        let accent = if self.meta.is_none() {
+            Look::Accent
+        } else {
+            Look::Plain
+        };
+        // i18n: noun: label before the torrent file or magnet link
+        let label = t("Torrent");
+        let (look, browse, enter) = ink::labelled(ui, label, LABEL_W, false, |ui| {
+            let ((look, browse), edit) = ink::trailing(
+                ui,
+                |ui| {
+                    let look = ui
+                        .add_enabled_ui(can_look || busy, |ui| {
+                            // i18n: button: stop looking the torrent up
+                            let text = if busy {
+                                crate::i18n::mark("Stop")
+                            } else {
+                                crate::i18n::mark("Look up")
+                            };
+                            ink::button_sized(ui, text, accent, 80.0, 28.0).clicked()
+                        })
+                        .inner;
+                    let browse = ui
+                        .add_enabled_ui(!busy, |ui| {
+                            ink::button_sized(ui, t("Browse"), Look::Plain, 72.0, 28.0).clicked()
+                        })
+                        .inner;
+                    (look, browse)
+                },
+                |ui, w| {
+                    let edit = ui
+                        .add_enabled_ui(!busy, |ui| {
+                            ink::field(ui, &mut self.source, w, false, label)
+                        })
+                        .inner;
+                    // The keys in the source box, not on a phone (its keyboard would cover the page).
+                    if !self.focused {
+                        edit.request_focus();
+                        self.focused = true;
+                    }
+                    edit.has_focus()
+                        && can_look
+                        && winui::enter_pressed(ui)
+                        && winui::take_key(ui, egui::Key::Enter)
+                },
+            );
+            (look, browse, edit)
+        });
         if browse && !busy {
             // i18n: the kind of file the Open dialog lists
-            let kind = crate::i18n::t("Torrent files").to_owned();
-            let title = crate::i18n::t("Open torrent file").to_owned();
+            let kind = t("Torrent files").to_owned();
+            let title = t("Open torrent file").to_owned();
             winui::start_pick(ui.ctx(), "torrent-file", move || {
                 crate::winui::file_dialog(&title)
                     .add_filter(kind, &["torrent"])
@@ -551,172 +566,127 @@ impl TorrentDialog {
             self.source = f.display().to_string();
             self.look_up(rt, ui.ctx());
         }
-        let can_look = !busy && !self.source.trim().is_empty();
         // While it looks up, the button stops it (a magnet with no peers took up to 3 minutes).
-        let look = winui::button(
-            ui,
-            r(o, right - 75.0, 9.0, 75.0, 21.0),
-            // i18n: button: stop looking the torrent up
-            if busy {
-                crate::i18n::mark("Stop")
-            } else {
-                crate::i18n::mark("Look up")
-            },
-            kind(can_look || busy, self.meta.is_none()),
-            false,
-            None,
-        )
-        .clicked()
-            || (edit.has_focus()
-                && can_look
-                && winui::enter_pressed(ui)
-                && winui::take_key(ui, egui::Key::Enter));
         if look && busy {
             if let Some(t) = self.lookup_task.take() {
                 t.abort();
             }
             self.lookup = None;
             self.started = None;
-        } else if look && can_look {
+        } else if (look || enter) && can_look {
             self.look_up(rt, ui.ctx());
         }
+    }
 
-        // Status: looking up (with a spinner and the seconds) / name and size / what went wrong.
+    /// Looking up (with a spinner and the seconds) / name and size / what went wrong.
+    fn status(&self, ui: &mut Ui) {
         let rename_err = if self.can_rename() {
             self.rename.candidate_error()
         } else {
             None
         };
         let shown_err = self.error.as_deref().or(rename_err.as_deref());
-        let line = o.y + 50.0;
-        if busy {
-            spinner(ui, pos2(o.x + 18.0, line - 4.0), 6.0);
-            let secs = self.started.map_or(0, |s| s.elapsed().as_secs());
-            let msg = if self.from_magnet {
-                crate::i18n::fmt(
-                    // i18n: still going on; {n} = the seconds it has taken so far ("s" = seconds)
-                    crate::i18n::t("Getting the file list from peers...  {n} s"),
-                    &[("n", &crate::i18n::integer(secs))],
-                )
-            } else {
-                crate::i18n::t("Reading the torrent...").to_owned()
-            };
-            text(&p, o.x + 31.0, line, &msg, winui::TEXT());
-        } else if let Some(e) = shown_err {
-            let x = winui::note_mark(ui, &p, o.x + 11.0, line, Some(crate::icons::Mark::Fail));
-            let (rect, cut) = winui::text_fit(&p, x, line, e, winui::ERROR(), o.x + right);
-            if cut {
-                winui::full_on_hover(ui, rect, "torrent-error", e);
-            }
-        } else if let Some(m) = &self.meta {
-            let shown = m.files.iter().filter(|f| !f.padding).count();
-            let summary = crate::i18n::fmt(
-                // i18n: the torrent's name, then {files} = "3 files" and {size} = its total size
-                crate::i18n::t("{name}  ({files}, {size})"),
-                &[
-                    ("name", &m.name),
-                    (
-                        "files",
-                        &crate::i18n::tn(shown as u64, "{n} file", "{n} files"),
-                    ),
-                    ("size", &crate::dialogs::dialog_size(m.total())),
-                ],
-            );
-            let kind = if shown > 1 {
-                crate::fileicons::Kind::Folder
-            } else {
-                crate::fileicons::Kind::File(&m.name)
-            };
-            crate::fileicons::paint_at(ui, &p, kind, egui::pos2(o.x + 11.0, line - 12.0), 16.0);
-            let x = o.x + 11.0 + crate::fileicons::INDENT;
-            let (rect, cut) = winui::text_fit(&p, x, line, &summary, winui::TEXT(), o.x + right);
-            if cut {
-                winui::full_on_hover(ui, rect, "torrent-name", &summary);
-            }
-        }
-
-        self.file_list(ui, r(o, 11.0, 58.0, right - 11.0, 262.0));
-
-        // Select all / none, each as wide as its label in this language (#192), and what is chosen.
-        let has = self.meta.is_some();
-        let [all_at, none_at] = winui::buttons_from_left(
-            &p,
-            11.0,
-            6.0,
-            &[("Select all", 90.0), ("Select none", 90.0)],
-            160.0,
-        )[..] else {
-            unreachable!("two buttons")
-        };
-        if winui::button(
-            ui,
-            r(o, all_at.0, 328.0, all_at.1, 21.0),
-            "Select all",
-            kind(has, false),
-            false,
-            None,
-        )
-        .clicked()
-            && let Some(m) = &self.meta
-        {
-            self.chosen = m.files.iter().map(|f| !f.padding).collect();
-        }
-        if winui::button(
-            ui,
-            r(o, none_at.0, 328.0, none_at.1, 21.0),
-            "Select none",
-            kind(has, false),
-            false,
-            None,
-        )
-        .clicked()
-        {
-            self.chosen.iter_mut().for_each(|c| *c = false);
-        }
-        let (count, bytes) = self.selection();
-        if has {
-            winui::text_right(
-                &p,
-                o.x + right,
-                o.y + 343.0,
-                &crate::i18n::fmt(
-                    // i18n: the files chosen: {files} = "3 files", {size} = their total size
-                    crate::i18n::t("Selected: {files}, {size}"),
+        ink::line(ui, 24.0, |ui| {
+            if self.lookup.is_some() {
+                let secs = self.started.map_or(0, |s| s.elapsed().as_secs());
+                let msg = if self.from_magnet {
+                    crate::i18n::fmt(
+                        // i18n: still going on; {n} = the seconds it has taken so far ("s" = seconds)
+                        t("Getting the file list from peers...  {n} s"),
+                        &[("n", &crate::i18n::integer(secs))],
+                    )
+                } else {
+                    t("Reading the torrent...").to_owned()
+                };
+                ink::busy(ui, &msg);
+            } else if let Some(e) = shown_err {
+                ink::text_line(ui, e, ink::sans(12.5), ink::ERR);
+            } else if let Some(m) = &self.meta {
+                let shown = m.files.iter().filter(|f| !f.padding).count();
+                let summary = crate::i18n::fmt(
+                    // i18n: the torrent's name, then {files} = "3 files" and {size} = its total size
+                    t("{name}  ({files}, {size})"),
                     &[
+                        ("name", &m.name),
                         (
                             "files",
-                            &crate::i18n::tn(count as u64, "{n} file", "{n} files"),
+                            &crate::i18n::tn(shown as u64, "{n} file", "{n} files"),
                         ),
-                        ("size", &crate::dialogs::dialog_size(bytes)),
+                        ("size", &crate::dialogs::dialog_size(m.total())),
                     ],
-                ),
-                winui::TEXT(),
-            );
-        }
+                );
+                let kind = if shown > 1 {
+                    crate::fileicons::Kind::Folder
+                } else {
+                    crate::fileicons::Kind::File(&m.name)
+                };
+                let (rect, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
+                crate::fileicons::paint_at(ui, ui.painter(), kind, rect.min, 16.0);
+                ink::text_line(ui, &summary, ink::sans(12.5), ink::INK);
+            }
+        });
+    }
 
-        // Where.
-        text(&p, o.x + 11.0, o.y + 375.0, folder_label, winui::TEXT());
-        if winui::edit(
-            ui,
-            r(o, fx, 361.0, right - 28.0 - fx, 21.0),
-            &mut self.folder,
-            true,
-            false,
-        )
-        .changed()
-        {
+    /// Select all / none, and what is chosen.
+    fn select_row(&mut self, ui: &mut Ui) {
+        let has = self.meta.is_some();
+        let (count, bytes) = self.selection();
+        let (all, none) = ink::line(ui, 28.0, |ui| {
+            ink::trailing(
+                ui,
+                |ui| {
+                    if has {
+                        let s = crate::i18n::fmt(
+                            // i18n: the files chosen: {files} = "3 files", {size} = their total size
+                            t("Selected: {files}, {size}"),
+                            &[
+                                (
+                                    "files",
+                                    &crate::i18n::tn(count as u64, "{n} file", "{n} files"),
+                                ),
+                                ("size", &crate::dialogs::dialog_size(bytes)),
+                            ],
+                        );
+                        ink::text_line(ui, &s, ink::sans(12.0), ink::MUTE);
+                    }
+                },
+                |ui, _| {
+                    ui.add_enabled_ui(has, |ui| {
+                        let all = ink::button_sized(ui, t("Select all"), Look::Plain, 84.0, 28.0)
+                            .clicked();
+                        let none = ink::button_sized(ui, t("Select none"), Look::Plain, 84.0, 28.0)
+                            .clicked();
+                        (all, none)
+                    })
+                    .inner
+                },
+            )
+            .1
+        });
+        if all && let Some(m) = &self.meta {
+            self.chosen = m.files.iter().map(|f| !f.padding).collect();
+        }
+        if none {
+            self.chosen.iter_mut().for_each(|c| *c = false);
+        }
+    }
+
+    /// Save to, the folder choices, Rename, and where the files go.
+    fn folder_rows(&mut self, ui: &mut Ui) {
+        let has = self.meta.is_some();
+        let busy = self.lookup.is_some();
+        let label = t("Save to");
+        let (browse, edited) = ink::labelled(ui, label, LABEL_W, false, |ui| {
+            ink::trailing(
+                ui,
+                |ui| ink::button_sized(ui, t("Browse"), Look::Plain, 72.0, 28.0).clicked(),
+                |ui, w| ink::field(ui, &mut self.folder, w, false, label).changed(),
+            )
+        });
+        if edited {
             self.folder_edited = true;
         }
-        if winui::button(
-            ui,
-            r(o, right - 22.0, 361.0, 22.0, 21.0),
-            "...",
-            ButtonKind::Normal,
-            false,
-            None,
-        )
-        .clicked()
-        {
+        if browse {
             let from = self.folder.clone();
             winui::start_pick(ui.ctx(), "torrent-folder", move || {
                 rfd::FileDialog::new().set_directory(from).pick_folder()
@@ -727,15 +697,16 @@ impl TorrentDialog {
             self.folder_edited = true;
         }
         let mut create_subfolder = self.create_subfolder && self.rename.is_dir;
-        let create = winui::checkbox_until(
-            ui,
-            pos2(o.x + fx, o.y + 389.0),
-            &mut create_subfolder,
-            // i18n: Add torrent: keep a multi-file torrent inside its own outer folder; untick to use Save to directly
-            "Create a folder for this torrent",
-            has && self.rename.is_dir && !busy,
-            Some(o.x + right),
-        );
+        let create = ink::line(ui, 24.0, |ui| {
+            ui.add_space(LABEL_W);
+            ink::checkbox(
+                ui,
+                &mut create_subfolder,
+                // i18n: Add torrent: keep a multi-file torrent inside its own outer folder; untick to use Save to directly
+                t("Create a folder for this torrent"),
+                has && self.rename.is_dir && !busy,
+            )
+        });
         if create.clicked() {
             self.create_subfolder = create_subfolder;
             self.layout_changed();
@@ -743,86 +714,74 @@ impl TorrentDialog {
         // A multi-file torrent without an outer folder has no folder name to edit.
         let can_rename = self.can_rename();
         // Rename row (`Rename`: main name + extension) below `Save to` (#517).
-        if self.rename.draw(
-            ui,
-            &p,
-            o,
-            fx,
-            right,
-            417.0,
-            has && can_rename,
-            busy,
-            &mut self.meta,
-        ) && let Some(m) = &self.meta
+        if self
+            .rename
+            .row(ui, LABEL_W, has && can_rename, busy, &mut self.meta)
+            && let Some(m) = &self.meta
         {
             self.tree = build_tree(m, self.create_subfolder);
         }
-        if let Some(m) = &self.meta {
-            let goes = crate::torrents::dest_for(
-                m,
-                &crate::dialogs::resolve_path(&self.folder),
-                None,
-                self.create_subfolder,
-            );
-            let s = crate::i18n::fmt(
-                // i18n: {folder} = the folder the torrent's files are saved in
-                crate::i18n::t("Files go to: {folder}"),
-                &[("folder", &crate::i18n::ltr(&goes.display().to_string()))],
-            );
-            let (rect, cut) =
-                winui::text_fit(&p, o.x + fx, o.y + 454.0, &s, winui::MUTED(), o.x + right);
-            if cut {
-                winui::full_on_hover(ui, rect, "torrent-goes", &s);
+        ink::line(ui, 16.0, |ui| {
+            ui.add_space(LABEL_W);
+            if let Some(m) = &self.meta {
+                let goes = crate::torrents::dest_for(
+                    m,
+                    &crate::dialogs::resolve_path(&self.folder),
+                    None,
+                    self.create_subfolder,
+                );
+                let s = crate::i18n::fmt(
+                    // i18n: {folder} = the folder the torrent's files are saved in
+                    t("Files go to: {folder}"),
+                    &[("folder", &crate::i18n::ltr(&goes.display().to_string()))],
+                );
+                ink::text_line(ui, &s, ink::sans(11.5), ink::MUTE);
             }
-        }
+        });
+    }
 
-        // The bottom row, each button as wide as its label in this language (#192).
-        let [now_at, later_at, cancel_at] = winui::buttons_to_right(
-            &p,
-            right,
-            6.0,
-            &[("Download Now", 105.0), ("Later", 91.0), ("Cancel", 91.0)],
-            160.0,
-        )[..] else {
-            unreachable!("three buttons")
-        };
-        // #39: its files' start first, to watch a video while it downloads (also later, from
-        // its right-click menu). Its caption stops before the buttons.
-        winui::checkbox_until(
-            ui,
-            pos2(o.x + 14.0, o.y + 484.0),
-            &mut self.in_order,
-            // i18n: Add torrent, a checkbox: download the files from their start, to watch a video while it downloads
-            "Download in order",
-            has,
-            Some(o.x + now_at.0),
-        );
-        // A phone: big buttons across the page under it, Download Now first.
-        let (now_r, later_r, cancel_r) = (
-            r(o, now_at.0, 480.0, now_at.1, 21.0),
-            r(o, later_at.0, 480.0, later_at.1, 21.0),
-            r(o, cancel_at.0, 480.0, cancel_at.1, 21.0),
-        );
+    /// Download in order, and Download Now / Later / Cancel.
+    fn buttons(&mut self, ui: &mut Ui, foot: Rect) -> Outcome<()> {
+        let has = self.meta.is_some();
+        let busy = self.lookup.is_some();
+        let (count, _) = self.selection();
         let ready = has
             && count > 0
             && !self.folder.trim().is_empty()
             && !busy
             && (!self.can_rename() || self.rename.candidate_error().is_none());
-        let now = winui::button(ui, now_r, "Download Now", kind(ready, true), false, None)
-            .clicked()
-            || (ready && winui::enter_pressed(ui));
-        let later = winui::button(
-            ui,
-            later_r,
-            // i18n: button: add it now, start downloading later
-            "Later",
-            kind(ready, false),
-            false,
-            None,
-        )
-        .clicked();
-        let cancel =
-            winui::button(ui, cancel_r, "Cancel", ButtonKind::Normal, false, None).clicked();
+        let (now, later, cancel) = ink::footer(ui, foot, |ui| {
+            let cancel = ink::button_sized(ui, t("Cancel"), Look::Plain, 72.0, 28.0).clicked();
+            let later = ui
+                .add_enabled_ui(ready, |ui| {
+                    // i18n: button: add it now, start downloading later
+                    ink::button_sized(ui, t("Later"), Look::Plain, 72.0, 28.0).clicked()
+                })
+                .inner;
+            let now = ui
+                .add_enabled_ui(ready, |ui| {
+                    ink::button_sized(ui, t("Download Now"), Look::Solid, 112.0, 28.0).clicked()
+                })
+                .inner;
+            (now, later, cancel)
+        });
+        // #39: its files' start first, to watch a video while it downloads (also later, from
+        // its right-click menu).
+        ui.scope_builder(
+            egui::UiBuilder::new()
+                .max_rect(foot)
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+            |ui| {
+                ink::checkbox(
+                    ui,
+                    &mut self.in_order,
+                    // i18n: Add torrent, a checkbox: download the files from their start, to watch a video while it downloads
+                    t("Download in order"),
+                    has,
+                );
+            },
+        );
+        let now = now || (ready && winui::enter_pressed(ui));
         if cancel || winui::escape_pressed(ui) {
             return Outcome::Closed;
         }
@@ -842,94 +801,92 @@ impl TorrentDialog {
             .fold((0, 0), |(n, b), (f, _)| (n + 1, b + f.size))
     }
 
+    /// Words in the middle of the list's box: `lines` are (text, colour, large).
+    fn say(ui: &Ui, rc: Rect, lines: &[(&str, Color32)], top: f32) {
+        let p = ui.painter();
+        let mut y = rc.top() + top;
+        for (text, color) in lines {
+            let g = p.layout(
+                (*text).to_owned(),
+                ink::sans(12.5),
+                *color,
+                rc.width() - 48.0,
+            );
+            let h = g.size().y;
+            p.galley(pos2(rc.center().x - g.size().x / 2.0, y), g, *color);
+            y += h + 4.0;
+        }
+    }
+
     /// The file tree: folders open and close, every level has a checkbox (a folder's is mixed
     /// when only some files inside are chosen; ticking it chooses or clears them all); sizes
     /// on the right; scrolled by the wheel a row at a time. While looking up: a spinner.
-    fn file_list(&mut self, ui: &mut Ui, list: Rect) {
+    fn file_list(&mut self, ui: &mut Ui) {
+        // The column titles, above the list.
+        let (head, _) = ui.allocate_exact_size(vec2(ui.available_width(), 14.0), Sense::hover());
         let p = ui.painter().clone();
-        winui::solid(&p, list, winui::FIELD_EDGE());
-        // Laid out in English (`list` comes on screen); each part made where it is on screen:
-        // names from the leading edge, sizes at the trailing one, folders indenting from the
-        // leading edge.
-        let inner = list.shrink(1.0);
-        p.rect_filled(inner, 0.0, winui::FIELD());
-        let head = Rect::from_min_size(inner.min, vec2(inner.width(), 20.0));
-        p.rect_filled(head, 0.0, LIST_HEAD());
-        fill(
-            &p,
-            head.left(),
-            head.bottom() - 1.0,
-            head.right() - 1.0,
-            head.bottom() - 1.0,
-            LIST_LINE(),
-        );
-        text(
-            &p,
-            head.left() + 25.0,
-            head.top() + 14.0,
+        let title = |s: &str| s.to_uppercase();
+        p.text(
+            pos2(head.left() + 6.0 + 30.0, head.center().y),
+            egui::Align2::LEFT_CENTER,
             // i18n: column title: file name
-            crate::i18n::t("Name"),
-            winui::TEXT(),
+            title(t("Name")),
+            ink::semi(10.0),
+            ink::DIM,
         );
-        winui::text_right(
-            &p,
-            head.right() - 24.0,
-            head.top() + 14.0,
+        p.text(
+            pos2(head.right() - 14.0, head.center().y),
+            egui::Align2::RIGHT_CENTER,
             // i18n: column title: file size
-            crate::i18n::t("Size"),
-            winui::TEXT(),
+            title(t("Size")),
+            ink::semi(10.0),
+            ink::DIM,
         );
-        let body = Rect::from_min_max(pos2(inner.left(), head.bottom()), inner.max);
+        let (list, _) = ui.allocate_exact_size(vec2(ui.available_width(), LIST_H), Sense::hover());
 
         if self.lookup.is_some() {
-            let c = body.center();
-            let centred = |s: &str, y: f32, color: Color32| {
-                let w = winui::text_width(&p, s);
-                text(&p, c.x - w / 2.0, y, s, color);
-            };
+            Self::frame(&p, list);
+            let c = list.center();
             let progress = self.progress.as_ref().filter(|_| self.from_magnet);
             let Some(progress) = progress else {
-                spinner(ui, pos2(c.x, c.y - 14.0), 12.0);
-                centred(
-                    crate::i18n::t("Reading the file list..."),
-                    c.y + 22.0,
-                    winui::MUTED(),
+                ink::spinner(ui, pos2(c.x, c.y - 14.0), 12.0);
+                Self::say(
+                    ui,
+                    list,
+                    &[(t("Reading the file list..."), ink::MUTE)],
+                    list.height() / 2.0 + 6.0,
                 );
                 return;
             };
             // A magnet (#92): what is happening, where the peers come from, and after a while
             // without one, what may be wrong.
-            spinner(ui, pos2(c.x, c.y - 34.0), 12.0);
+            ink::spinner(ui, pos2(c.x, c.y - 44.0), 12.0);
             let secs = self.started.map_or(0, |s| s.elapsed().as_secs());
             let (now, sources, hint) = lookup_lines(&progress.status(), secs);
-            centred(&now, c.y + 2.0, winui::TEXT());
-            centred(&sources, c.y + 22.0, winui::MUTED());
+            let mut lines = vec![(now.as_str(), ink::INK), (sources.as_str(), ink::MUTE)];
             if let Some(hint) = hint {
-                winui::paragraph(
-                    &p,
-                    body.left() + 24.0,
-                    c.y + 52.0,
-                    hint,
-                    winui::MUTED(),
-                    body.right() - 24.0,
-                    16.0,
-                );
+                lines.push((hint, ink::MUTE));
             }
+            Self::say(ui, list, &lines, list.height() / 2.0 - 22.0);
             return;
         }
         if self.meta.is_none() {
-            // i18n: "Look up" is the button that reads the torrent: use its translation
-            winui::empty_state(
+            Self::frame(&p, list);
+            Self::say(
                 ui,
-                &p,
-                body,
-                crate::icons::EmptyIcon::Torrent,
-                // i18n: Add torrent: the title in the empty list of files, before a torrent is read
-                crate::i18n::mark("No torrent yet"),
-                // i18n: "Look up" is the button that reads the torrent: use its translation
-                crate::i18n::mark("Paste a magnet link or choose a .torrent file, then Look up."),
-                None,
-                "torrent-empty",
+                list,
+                &[
+                    // i18n: Add torrent: the title in the empty list of files, before a torrent is read
+                    (crate::i18n::mark("No torrent yet"), ink::INK),
+                    // i18n: "Look up" is the button that reads the torrent: use its translation
+                    (
+                        crate::i18n::mark(
+                            "Paste a magnet link or choose a .torrent file, then Look up.",
+                        ),
+                        ink::MUTE,
+                    ),
+                ],
+                list.height() / 2.0 - 20.0,
             );
             return;
         }
@@ -939,28 +896,28 @@ impl TorrentDialog {
             self.create_subfolder || !self.rename.is_dir,
         );
         // What a screen reader calls the tree (its rows carry each file's name).
-        self.rows.name = crate::i18n::t("Files");
-        // The shared row list over the body (its frame on the list's): a click selects, the
-        // box, Space or a double-click on a file ticks, a double-click or the arrow opens a
-        // folder, Right / Left open and close the selected one.
+        self.rows.name = t("Files");
+        // The shared row list over the body: a click selects, the box, Space or a double-click
+        // on a file ticks, a double-click or the arrow opens a folder, Right / Left open and
+        // close the selected one.
         let (tree, open, chosen) = (&self.tree, &self.open, &self.chosen);
         let mut toggle = None;
         let mut flip_open = None;
         let ev = winui::row_list(
             ui,
             "torrent-tree",
-            body.expand(1.0),
+            list,
             rows.len(),
             ROW,
             &mut self.rows,
             |ui, clip, k, row, look| {
                 let n = rows[k];
                 let node = &tree[n];
-                let top = row.top();
-                let x = row.left() + 6.0 + 16.0 * node.depth as f32;
+                let mid = row.center().y;
+                let x = row.left() + 8.0 + 16.0 * node.depth as f32;
                 let is_dir = node.file.is_none();
                 if is_dir {
-                    let arrow = Rect::from_min_size(pos2(x, top), vec2(14.0, ROW));
+                    let arrow = Rect::from_min_size(pos2(x, row.top()), vec2(14.0, ROW));
                     let ar = ui.interact(
                         arrow,
                         egui::Id::unique(("torrent-arrow", n)),
@@ -969,53 +926,48 @@ impl TorrentDialog {
                     if ar.clicked() {
                         flip_open = Some(n);
                     }
-                    winui::tree_expander(clip, pos2(x + 4.0, top + 5.0), open[n]);
+                    ink::tree_arrow(clip, pos2(x + 6.0, mid), open[n]);
                 }
-                let state = tri_state(node, chosen);
-                let glyph = pos2(x + 16.0, top + 2.0);
-                let mut on = state == Tri::All;
+                let tick = match tri_state(node, chosen) {
+                    Tri::All => Tick::On,
+                    Tri::Some => Tick::Mixed,
+                    Tri::None => Tick::Off,
+                };
+                let glyph = pos2(x + 16.0, mid - 7.0);
                 let size = crate::dialogs::dialog_size(node.size);
                 look.name = format!("{}, {size}", node.name);
-                if winui::row_check(ui, clip, glyph, &mut on, &node.name, ("torrent-node", n)) {
+                if ink::row_check(ui, clip, glyph, tick, &node.name, ("torrent-node", n)) {
                     toggle = Some(n);
                 }
-                if state == Tri::Some {
-                    winui::row_check_mixed(clip, glyph);
-                }
-                let size_w = winui::text_width(clip, &size);
                 // The file's type icon (a folder's for a folder), then its name.
                 let kind = if is_dir {
                     crate::fileicons::Kind::Folder
                 } else {
                     crate::fileicons::Kind::File(&node.name)
                 };
-                crate::fileicons::paint_at(
-                    ui,
-                    clip,
-                    kind,
-                    pos2(glyph.x + 19.0, top + (ROW - 16.0) / 2.0),
-                    16.0,
-                );
-                let left = glyph.x + 19.0 + crate::fileicons::INDENT;
+                crate::fileicons::paint_at(ui, clip, kind, pos2(glyph.x + 22.0, mid - 8.0), 16.0);
+                let size_g = clip.layout_no_wrap(size, ink::num(11.5), ink::MUTE);
+                let size_w = size_g.size().x;
+                let left = glyph.x + 22.0 + crate::fileicons::INDENT;
                 // A name keeps its own direction (cut inside its isolate), whole on hover.
                 let name = crate::i18n::isolate(&node.name);
-                let max = row.right() - 8.0 - size_w - 12.0;
-                winui::fit(
+                let max = row.right() - 10.0 - size_w - 12.0 - left;
+                ink::row_text(
                     ui,
                     clip,
-                    left,
-                    top + 12.0,
-                    &name,
-                    look.ink,
+                    pos2(left, mid),
                     max,
+                    &name,
+                    ink::sans(12.5),
+                    look.ink,
                     ("torrent-name", n),
                 );
-                let size_color = if is_dir && !look.selected {
-                    winui::MUTED()
-                } else {
-                    look.ink
-                };
-                winui::text_right(clip, row.right() - 8.0, top + 12.0, &size, size_color);
+                let size_color = if is_dir { ink::MUTE } else { ink::INK };
+                clip.galley(
+                    pos2(row.right() - 10.0 - size_w, mid - size_g.size().y / 2.0),
+                    size_g,
+                    size_color,
+                );
             },
         );
         let is_dir = |k: usize| self.tree[rows[k]].file.is_none();
@@ -1056,6 +1008,17 @@ impl TorrentDialog {
                 self.chosen[f] = on;
             }
         }
+    }
+
+    /// The list's empty box.
+    fn frame(p: &egui::Painter, rc: Rect) {
+        p.rect(
+            rc,
+            egui::CornerRadius::same(6),
+            ink::PANEL,
+            egui::Stroke::new(1.0, ink::LINE),
+            egui::StrokeKind::Inside,
+        );
     }
 }
 
@@ -2085,7 +2048,7 @@ mod tests {
         let mut frame = |events| {
             let mut out = ctx.run_ui(
                 egui::RawInput {
-                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(640.0, 560.0))),
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(560.0, 552.0))),
                     events,
                     ..Default::default()
                 },
@@ -2097,7 +2060,7 @@ mod tests {
             dialog.create_subfolder
         };
         assert!(frame(Vec::new()));
-        let pos = pos2(80.0, 395.0);
+        let pos = pos2(110.0, 426.0);
         for expected in [false, true] {
             frame(vec![
                 egui::Event::PointerMoved(pos),

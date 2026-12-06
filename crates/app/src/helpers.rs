@@ -634,7 +634,7 @@ fn install_label(t: Tool) -> &'static str {
 fn row_text(t: Tool, dir: Option<&std::path::Path>) -> (Icon, &'static str, String) {
     match t {
         Tool::YtDlp => (
-            Icon::HelperVideo,
+            Icon::Video,
             // i18n: helper name and what it does (yt-dlp is a program's name)
             "yt-dlp: finds the video",
             crate::i18n::t(
@@ -645,7 +645,7 @@ fn row_text(t: Tool, dir: Option<&std::path::Path>) -> (Icon, &'static str, Stri
         Tool::Ffmpeg => {
             let ffmpeg_here = dir.and_then(mdm_tools::ffmpeg::installed).is_some();
             (
-                Icon::HelperMerge,
+                Icon::Merge,
                 // i18n: helper name and what it does (ffmpeg is a program's name)
                 "ffmpeg: joins picture and sound",
                 if true || ffmpeg_here {
@@ -662,7 +662,7 @@ fn row_text(t: Tool, dir: Option<&std::path::Path>) -> (Icon, &'static str, Stri
             )
         }
         Tool::Node => (
-            Icon::HelperScript,
+            Icon::Script,
             // i18n: helper name and what it does (Node.js and YouTube are names)
             "Node.js: unlocks YouTube's qualities",
             crate::i18n::t(
@@ -676,7 +676,7 @@ fn row_text(t: Tool, dir: Option<&std::path::Path>) -> (Icon, &'static str, Stri
 /// The promise under the helpers: free, official and checked; three of them with Node.js.
 fn promise(node: bool) -> (Icon, &'static str, &'static str) {
     (
-        Icon::HelperChecked,
+        Icon::Checked,
         // i18n: a promise in the helpers window: the helpers are free, official and checked
         "Free, official and checked",
         if node {
@@ -801,8 +801,8 @@ const INSET: f32 = 14.0 + ROLE_ICON + 8.0;
 /// A helper's role icon, as the first start's video helpers show it.
 fn role_icon(h: Helper) -> Icon {
     match h {
-        Helper::YtDlp => Icon::HelperVideo,
-        Helper::Ffmpeg => Icon::HelperMerge,
+        Helper::YtDlp => Icon::Video,
+        Helper::Ffmpeg => Icon::Merge,
     }
 }
 
@@ -1686,7 +1686,7 @@ impl Programs {
         let y = o.y + 8.0 + k as f32 * 78.0;
         // i18n: Video helpers: the row of the JavaScript runtime (Node.js, Deno...) yt-dlp needs for YouTube's videos
         let title = crate::i18n::t("JavaScript runtime (for YouTube)");
-        paint_role(ui, o, y, Icon::HelperScript);
+        paint_role(ui, o, y, Icon::Script);
         let title_rc = winui::text_font(
             p,
             winui::tahoma_bold(),

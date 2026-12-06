@@ -6,27 +6,21 @@ use egui::{Image, ImageSource};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Icon {
-    /// Add Torrent (ours, M15): Lucide "magnet".
-    AddTorrent,
     /// Options page headers (IDM draws its own artwork there; ours are Lucide outlines).
     /// The first-start helpers window (ours): yt-dlp finds a page's video,
-    HelperVideo,
+    Video,
     /// ffmpeg joins its picture and sound,
-    HelperMerge,
+    Merge,
     /// and both are checked before they run;
-    HelperChecked,
+    Checked,
     /// Node.js runs YouTube's JavaScript (#1570).
-    HelperScript,
+    Script,
 }
 
 impl Icon {
     /// SVG body (24 × 24 user space, Lucide path data).
     fn body(self) -> &'static str {
         match self {
-            Icon::AddTorrent => concat!(
-                r#"<path d="m6 15-4-4 6.75-6.77a7.79 7.79 0 0 1 11 11L13 22l-4-4 6.39-6.36a2.14 2.14 0 0 0-3-3L6 15"/>"#,
-                r#"<path d="m5 8 4 4"/><path d="m12 15 4 4"/>"#,
-            ),
             // Lucide "globe".
             // Lucide "file-type".
             // Lucide "folder-open".
@@ -36,21 +30,21 @@ impl Icon {
             // Lucide "calendar-clock".
             // Lucide "package".
             // A screen with a play mark.
-            Icon::HelperVideo => {
+            Icon::Video => {
                 r#"<rect x="2" y="4" width="20" height="16" rx="3"/><path d="M10 8.5v7l6-3.5z"/>"#
             }
             // Two streams (picture, sound) joining into one file.
-            Icon::HelperMerge => concat!(
+            Icon::Merge => concat!(
                 r#"<path d="M2 6h5c2.5 0 3.5 1.5 4.5 3.5L13 12h9"/>"#,
                 r#"<path d="M2 18h5c2.5 0 3.5-1.5 4.5-3.5"/><path d="m18 8 4 4-4 4"/>"#,
             ),
             // Lucide "shield" with a check.
-            Icon::HelperChecked => concat!(
+            Icon::Checked => concat!(
                 r#"<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>"#,
                 r#"<path d="m9 12 2 2 4-4"/>"#,
             ),
             // Lucide "braces": a piece of code to run.
-            Icon::HelperScript => concat!(
+            Icon::Script => concat!(
                 r#"<path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1"/>"#,
                 r#"<path d="M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1"/>"#,
             ),
@@ -60,24 +54,20 @@ impl Icon {
     /// The enabled gradient, top-left → bottom-right (measured from IDM 6.42).
     fn gradient(self) -> (&'static str, &'static str) {
         match self {
-            // The Torrent pill's purple.
-            Icon::AddTorrent => ("#b07ad9", "#7d5fd0"),
-
-            Icon::HelperVideo => ("#df6a9c", "#b07ad9"),
-            Icon::HelperMerge => ("#3d8ee6", "#2bb3a3"),
-            Icon::HelperChecked => ("#3fa864", "#2f7fcf"),
-            Icon::HelperScript => ("#e6a817", "#3fa864"),
+            Icon::Video => ("#df6a9c", "#b07ad9"),
+            Icon::Merge => ("#3d8ee6", "#2bb3a3"),
+            Icon::Checked => ("#3fa864", "#2f7fcf"),
+            Icon::Script => ("#e6a817", "#3fa864"),
             // The Options and Scheduler buttons' blues and violets, its neighbours on the band.
         }
     }
 
     fn name(self) -> &'static str {
         match self {
-            Icon::AddTorrent => "add-torrent",
-            Icon::HelperVideo => "helper-video",
-            Icon::HelperMerge => "helper-merge",
-            Icon::HelperChecked => "helper-checked",
-            Icon::HelperScript => "helper-script",
+            Icon::Video => "helper-video",
+            Icon::Merge => "helper-merge",
+            Icon::Checked => "helper-checked",
+            Icon::Script => "helper-script",
         }
     }
 
@@ -301,70 +291,6 @@ impl StatusIcon {
     }
 }
 
-/// An empty list's role icon (`winui::empty_state`, #2008): what the list holds, as a large
-/// Lucide outline in the muted ink. The main list's download, a site, a queue's files, a
-/// torrent's magnet.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum EmptyIcon {
-    Torrent,
-}
-
-impl EmptyIcon {
-    #[cfg(test)]
-    pub const ALL: [EmptyIcon; 1] = [EmptyIcon::Torrent];
-
-    /// Lucide's circle-arrow-down, globe and files (v1.63.0); the toolbar's
-    /// magnet (Add torrent's).
-    fn body(self) -> &'static str {
-        match self {
-            EmptyIcon::Torrent => Icon::AddTorrent.body(),
-        }
-    }
-
-    fn name(self) -> &'static str {
-        match self {
-            EmptyIcon::Torrent => "empty-torrent",
-        }
-    }
-
-    /// The icon for `side` points square, in `ink`, its lines 1.5 points wide (as the main list's
-    /// hand-drawn glyph was) at any scale, made once per icon, side and ink.
-    pub fn source(self, side: u32, ink: egui::Color32) -> ImageSource<'static> {
-        use std::cell::RefCell;
-        use std::collections::HashMap;
-        type Made = HashMap<(EmptyIcon, u32, [u8; 4]), ImageSource<'static>>;
-        thread_local! {
-            static MADE: RefCell<Made> = RefCell::default();
-        }
-        MADE.with(|made| {
-            made.borrow_mut()
-                .entry((self, side, ink.to_array()))
-                .or_insert_with(|| {
-                    let hex = crate::palette::to_hex(ink);
-                    let uri: &'static str = Box::leak(
-                        format!(
-                            "bytes://mdm/empty/{}-{side}-{}.svg",
-                            self.name(),
-                            hex.trim_start_matches('#')
-                        )
-                        .into_boxed_str(),
-                    );
-                    // 1.5 points in the 24-unit box drawn `side` points wide.
-                    let stroke = 1.5 * 24.0 / side.max(1) as f32;
-                    let svg = format!(
-                        r#"<svg xmlns="http://www.w3.org/2000/svg" width="{side}" height="{side}" viewBox="0 0 24 24" fill="none" stroke="{hex}" stroke-width="{stroke:.3}" stroke-linecap="round" stroke-linejoin="round">{}</svg>"#,
-                        self.body()
-                    );
-                    ImageSource::Bytes {
-                        uri: uri.into(),
-                        bytes: egui::load::Bytes::Shared(svg.into_bytes().into()),
-                    }
-                })
-                .clone()
-        })
-    }
-}
-
 /// A Lucide outline `body` (24 × 24 user space) as a 16 × 16 SVG stroked in `ink` at Lucide's
 /// own weight, made once per name and ink (a theme's change makes new ones) and kept, as its
 /// texture is.
@@ -448,39 +374,5 @@ mod tests {
         assert_eq!(Mark::of_ink(c.success), Some(Mark::Ok));
         assert_eq!(Mark::of_ink(c.text), None);
         assert_eq!(Mark::of_ink(c.muted), None);
-    }
-
-    /// Every empty list's icon draws at the sides it takes (24 and 40 points, 100 % to 200 %).
-    #[test]
-    fn every_empty_icon_draws() {
-        let ctx = egui::Context::default();
-        egui_extras::install_image_loaders(&ctx);
-        let ink = egui::Color32::from_rgb(0x0f, 0x7b, 0x0f);
-        for icon in EmptyIcon::ALL {
-            for side in [24u32, 40] {
-                let ImageSource::Bytes { uri, bytes } = icon.source(side, ink) else {
-                    panic!("not bytes")
-                };
-                ctx.include_bytes(uri.clone(), bytes);
-                for px in [side, side * 3 / 2, side * 2] {
-                    let hint = egui::load::SizeHint::Size {
-                        width: px,
-                        height: px,
-                        maintain_aspect_ratio: true,
-                    };
-                    let Ok(egui::load::ImagePoll::Ready { image }) = ctx.try_load_image(&uri, hint)
-                    else {
-                        panic!("{uri} at {px}: not drawn");
-                    };
-                    assert_eq!(image.size, [px as usize; 2], "{uri}");
-                    let inked = image
-                        .pixels
-                        .iter()
-                        .filter(|c| c.a() > 100 && c.g() > c.r())
-                        .count();
-                    assert!(inked >= px as usize, "{uri} at {px}: {inked} pixels");
-                }
-            }
-        }
     }
 }

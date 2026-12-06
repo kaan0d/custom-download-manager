@@ -375,7 +375,7 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	British Indian Ocean Territory	British Indian Ocean Territory
-#. text in the Options window; text in the Download video window
+#. text in the Options window; text in the Add torrent window; text in the Download video window
 #. verb: choose a folder
 	Browse	Browse
 #. text in setup.rs
@@ -407,7 +407,7 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Canada	Canada
-#. text in corner.rs; button in a dialog box; text in the Options window; text in a download's progress window; button in softgl.rs; button in the Add torrent window; button in traypanel.rs; text in the Download video window
+#. text in corner.rs; button in a dialog box; text in the Options window; text in a download's progress window; button in softgl.rs; text in the Add torrent window; button in the Add torrent window; button in traypanel.rs; text in the Download video window
 #. verb: a browser download's card: don't download the file
 	Cancel	Cancel
 #. text in errors.rs
@@ -561,7 +561,7 @@
 #. a video's log: MDM couldn't look for a newer yt-dlp; {name} = its name, {error} = why
 #. {name} = a file name; {error} = an error message (keep the braces as they are)
 	Couldn't look for a newer {name}: {error}	Couldn't look for a newer {name}: {error}
-#. checkbox in the Add torrent window
+#. text in the Add torrent window
 #. Add torrent: keep a multi-file torrent inside its own outer folder; untick to use Save to directly
 	Create a folder for this torrent	Create a folder for this torrent
 #. window title in a dialog box
@@ -656,7 +656,7 @@
 #. text in the Add torrent window
 #. Add torrent, a checkbox: download the files from their start, to watch a video while it downloads
 	Download in order	Download in order
-#. button in the Add torrent window; text in the Download video window
+#. text in the Add torrent window; text in the Download video window
 	Download Now	Download Now
 #. window title in the Download video window
 	Download video from a page	Download video from a page
@@ -778,6 +778,9 @@
 #. text in the tray icon's menu
 #. verb: quit the app
 	Exit	Exit
+#. text in torrent_rename.rs
+#. name of the file extension box in Add torrent
+	Extension	Extension
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Falkland Islands	Falkland Islands
@@ -1639,7 +1642,6 @@
 #. label in Download video before the choice to download only a part of the video or sound (from one time to another)
 	Part	Part
 #. text in the Add torrent window
-#. "Look up" is the button that reads the torrent: use its translation
 	Paste a magnet link or choose a .torrent file, then Look up.	Paste a magnet link or choose a .torrent file, then Look up.
 #. text in a download's progress window
 #. verb: pause the download
@@ -1839,10 +1841,10 @@
 #. text in a dialog box
 #. window title when a server's HTTPS certificate is refused
 	Security Alert	Security Alert
-#. text in playlistdlg.rs; button in the Add torrent window; text in torrentfiles.rs
+#. text in playlistdlg.rs; text in the Add torrent window; text in torrentfiles.rs
 #. button in Download video for a playlist: tick every video
 	Select all	Select all
-#. text in playlistdlg.rs; button in the Add torrent window
+#. text in playlistdlg.rs; text in the Add torrent window
 #. button in Download video for a playlist: untick every video
 	Select none	Select none
 #. text in the Add torrent window

@@ -433,17 +433,6 @@ pub fn text_width_font(p: &Painter, font: FontId, s: &str) -> f32 {
     p.layout_no_wrap(s.to_owned(), font, TEXT()).size().x
 }
 
-/// Where the fields of a column of labelled rows start (offset from the dialog's left), for
-/// labels drawn at `label_x`: `field_x` as laid out for English, or further right when a
-/// translated label is longer, so no label runs under its field. Every row shares it.
-pub fn label_column(p: &Painter, label_x: f32, labels: &[&str], field_x: f32) -> f32 {
-    let widest = labels
-        .iter()
-        .map(|l| text_width(p, l))
-        .fold(0.0_f32, f32::max);
-    field_x.max((label_x + widest + 6.0).ceil())
-}
-
 /// `s` cut with "..." (three periods, as Windows' DT_END_ELLIPSIS) to fit `max` px.
 pub fn ellipsize(p: &Painter, font: &FontId, s: &str, max: f32) -> String {
     if text_width_font(p, font.clone(), s) <= max {
@@ -1088,7 +1077,6 @@ pub struct RowEvents {
 
 /// How [`row_list`] drew a row's background: the row's text goes in `ink`.
 pub struct RowLook {
-    pub selected: bool,
     pub ink: Color32,
     /// What a screen reader says for the row: the row's painter sets it (its text, e.g. a
     /// file's name and size). Left empty, the row is read without a name.
@@ -1375,7 +1363,6 @@ pub fn row_list(
             ev.context = Some((i, at));
         }
         let mut look = RowLook {
-            selected,
             ink: crate::ink::INK,
             name: String::new(),
         };
@@ -2389,29 +2376,6 @@ fn label_width(p: &Painter, label: &str, english: f32) -> f32 {
     }
 }
 
-/// A row of [`button`]s laid out for their translated labels, `gap` apart, the first starting
-/// at English x `left`: each `(label, English width)` as wide as [`button_fit_width`] says (at
-/// most `max`). Their English (x, width) in the order given, for [`r`]; in English every button
-/// keeps its place.
-pub fn buttons_from_left(
-    p: &Painter,
-    left: f32,
-    gap: f32,
-    buttons: &[(&str, f32)],
-    max: f32,
-) -> Vec<(f32, f32)> {
-    let mut x = left;
-    buttons
-        .iter()
-        .map(|(label, min)| {
-            let w = button_fit_width(p, label, *min, max);
-            let at = (x, w);
-            x += w + gap;
-            at
-        })
-        .collect()
-}
-
 /// [`buttons_from_left`] for a row that ends at English x `right` (the last button's right
 /// edge): it grows to the left.
 pub fn buttons_to_right(
@@ -3349,48 +3313,6 @@ pub fn check_box_glyph(p: &Painter, rc: Rect, checked: bool, state: State) {
     }
 }
 
-/// A Windows 11 check box that is partly ticked (a folder with some of its files chosen): the
-/// accent box with a dash, as Windows draws it (a square sat on the unticked box before).
-pub fn check_box_mixed(p: &Painter, rc: Rect, state: State) {
-    p.rect_filled(
-        rc,
-        crate::theme::metrics().check_radius,
-        fluent_accent(state),
-    );
-    let y = rc.center().y.floor() + 0.5;
-    p.line_segment(
-        [pos2(rc.left() + 3.0, y), pos2(rc.right() - 3.0, y)],
-        Stroke::new(1.4, fluent_mark()),
-    );
-}
-
-/// A row's check box ([`row_check`] at English `glyph`) shown partly ticked: a folder or a
-/// package with only some of its files chosen.
-pub fn row_check_mixed(p: &Painter, glyph: Pos2) {
-    check_box_mixed(
-        p,
-        Rect::from_min_size(glyph, vec2(13.0, 13.0)),
-        State::Normal,
-    );
-}
-
-/// A tree row's expander at English point `at`: ▸ when closed (pointing into the row: ◂ in
-/// RTL), ▾ when open (Add torrent's folders, Link grabber's packages).
-pub fn tree_expander(p: &Painter, at: Pos2, open: bool) {
-    let c = MUTED();
-    let pts = if open {
-        vec![at, pos2(at.x + 8.0, at.y), pos2(at.x + 4.0, at.y + 5.0)]
-    } else {
-        vec![
-            pos2(at.x + 2.0, at.y - 1.0),
-            pos2(at.x + 7.0, at.y + 3.5),
-            pos2(at.x + 2.0, at.y + 8.0),
-        ]
-    };
-    let pts = pts.into_iter().map(|q| pos2(q.x, q.y)).collect();
-    p.add(egui::Shape::convex_polygon(pts, c, Stroke::NONE));
-}
-
 /// A checked Windows 11 check box's or radio's accent in `state`: lighter under the pointer,
 /// lighter still while pressed, grey when disabled.
 fn fluent_accent(state: State) -> Color32 {
@@ -3512,67 +3434,6 @@ pub fn note_mark(
             x + NOTE_INDENT
         }
         None => x,
-    }
-}
-
-/// An empty list's block (#2008), in the screen rect `body` (the list's inside): its role
-/// `icon` in the muted ink, a bold `title`, `why` under it (wrapped to the list's width) and,
-/// when given, an `action` link (the main list's Add new download). The texts are English,
-/// translated here. In the middle of the list, or near its top when it is short; a list too short
-/// for the large icon gets a smaller one. True when the link is clicked.
-#[allow(clippy::too_many_arguments)]
-pub fn empty_state(
-    ui: &Ui,
-    p: &Painter,
-    body: Rect,
-    icon: crate::icons::EmptyIcon,
-    title: &str,
-    why: &str,
-    action: Option<&str>,
-    id: &str,
-) -> bool {
-    let p = p.with_clip_rect(p.clip_rect().intersect(body));
-    let (title, why) = (crate::i18n::t(title), crate::i18n::t(why));
-    let title_font = tahoma_bold();
-    // The reason wrapped to the list, 12 points in from each side.
-    let lines = wrap_lines_font(&p, tahoma(), why, (body.width() - 24.0).max(40.0));
-    let extra = 16.0 * lines.len().saturating_sub(1) as f32;
-    let link_h = if action.is_some() { 14.0 + 13.0 } else { 0.0 };
-    // The main list's block: icon 40, 26 to the title's baseline, 21 to the reason's, 27 to the
-    // link's; a short list's: icon 24, a little closer.
-    let large = 40.0 + 26.0 + 21.0 + extra + link_h + 3.0 + 32.0;
-    let (side, gap) = if body.height() >= large {
-        (40.0, 26.0)
-    } else {
-        (24.0, 22.0)
-    };
-    let block_h = side + gap + 21.0 + extra + link_h + 3.0;
-    let top =
-        (body.center().y - block_h / 2.0).max(body.top() + if side > 30.0 { 16.0 } else { 8.0 });
-    let cx = body.center().x;
-    // Drawn at the screen's pixel size (paint_icon), its lines 1.5 points wide.
-    let src = icon.source(side as u32, MUTED());
-    paint_icon(
-        ui,
-        &p,
-        src,
-        Rect::from_center_size(pos2(cx, top + side / 2.0), vec2(side, side)),
-    );
-    let tw = text_width_font(&p, title_font.clone(), title);
-    let mut y = top + side + gap;
-    text_at(&p, title_font, (cx - tw / 2.0).round(), y, title, TEXT());
-    y += 21.0;
-    for line in &lines {
-        let w = text_width(&p, line);
-        text_at(&p, tahoma(), (cx - w / 2.0).round(), y, line, MUTED());
-        y += 16.0;
-    }
-    match action {
-        Some(action) => {
-            let aw = text_width(&p, crate::i18n::t(action));
-            link(ui, &p, cx - aw / 2.0, y - 16.0 + 27.0, action, id)
-        }
-        None => false,
     }
 }
 
@@ -4889,10 +4750,6 @@ mod tests {
                 buttons_to_right(p, 489.0, 8.0, &row, 160.0),
                 vec![(335.0, 73.0), (416.0, 73.0)]
             );
-            assert_eq!(
-                buttons_from_left(p, 11.0, 8.0, &row, 160.0),
-                vec![(11.0, 73.0), (92.0, 73.0)]
-            );
             // A long one is as wide as its text and the room inside the border, up to the most
             // allowed; the row keeps its end and its gaps.
             let long = "A label much longer than its English button";
@@ -4901,8 +4758,6 @@ mod tests {
             let placed = buttons_to_right(p, 489.0, 8.0, &row, 400.0);
             assert_eq!(placed[0], (489.0 - 73.0 - 8.0 - want, want));
             assert_eq!(placed[1], (416.0, 73.0));
-            let placed = buttons_from_left(p, 11.0, 8.0, &row, 400.0);
-            assert_eq!(placed[1].0, 11.0 + want + 8.0);
             assert_eq!(buttons_to_right(p, 489.0, 8.0, &row, 120.0)[0].1, 120.0);
             // Its label then fits whole (no "...").
             let rc = Rect::from_min_size(pos2(0.0, 0.0), vec2(want, 21.0));
