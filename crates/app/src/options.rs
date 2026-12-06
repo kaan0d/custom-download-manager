@@ -430,15 +430,6 @@ impl OptionsDialog {
         ink::setting(ui, t("Corner"), None, |ui| corner(ui, &mut s.notify_corner));
         ink::setting(
             ui,
-            // i18n: Options → Notifications: Windows' own notification as well
-            t("Also send a system notification when a download finishes"),
-            None,
-            |ui| {
-                ink::toggle(ui, &mut s.notify_system, "system");
-            },
-        );
-        ink::setting(
-            ui,
             // i18n: Options → Notifications: the panel and the windows that come by themselves wait while a full-screen game, video or presentation is on (#1773)
             t("Don't show it while a full-screen app or presentation is running"),
             None,

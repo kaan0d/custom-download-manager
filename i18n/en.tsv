@@ -234,9 +234,6 @@
 	Also attach the crash data (.dmp): it may hold addresses, cookies and passwords	Also attach the crash data (.dmp): it may hold addresses, cookies and passwords
 #. text in a dialog box
 	Also delete the file from disk	Also delete the file from disk
-#. text in the Options window
-#. Options → Notifications: Windows' own notification as well
-	Also send a system notification when a download finishes	Also send a system notification when a download finishes
 #. button in a dialog box
 	Always for this site	Always for this site
 #. checkbox in a dialog box

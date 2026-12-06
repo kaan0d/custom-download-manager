@@ -37,8 +37,6 @@ pub struct Settings {
     /// Options → Notifications: the screen corner the panel shows in (0 top left, 1 top right,
     /// 2 bottom left, 3 bottom right).
     pub notify_corner: u8,
-    /// Options → Notifications: Windows' own notification too when a download finishes.
-    pub notify_system: bool,
     /// Ask before deleting downloads ("Don't show this dialog again" clears it). Off, Delete only
     /// takes downloads off the list: deleting files from the disk always asks (#1563).
     pub confirm_delete: bool,
@@ -314,7 +312,6 @@ impl Default for Settings {
             notify_mode: 0,
             notify_secs: 10,
             notify_corner: 3,
-            notify_system: false,
             confirm_delete: true,
             delete_unfinished_files: false,
             window: None,
