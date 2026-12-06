@@ -17,11 +17,6 @@ pub struct Settings {
     pub global_limit_on: bool,
     pub global_limit_kb: u64,
     pub global_only_active: bool,
-    /// Options → Connection → "Default max. conn. number" (IDM default 8).
-    pub max_connections: u32,
-    /// Beyond IDM (issue #12): "Allow more than 32 connections" raises the ceiling of that
-    /// number and of the exceptions from `MAX_CONNECTIONS` to `MAX_CONNECTIONS_UNLOCKED`.
-    pub many_connections: bool,
     /// Options → Downloads: "Don't show pop-ups while a full-screen app or presentation is
     /// running" (#1773, hold.rs): Download complete and MDM's other windows that come up by
     /// themselves wait while a full-screen game, app or video, a presentation or the locked
@@ -115,11 +110,6 @@ pub struct Settings {
     pub advanced_integration: bool,
     /// General: "Capture downloads from the following browsers" (name, on).
     pub browsers: Vec<(String, bool)>,
-    /// File types: extensions taken over automatically (space separated).
-    pub auto_types: String,
-    /// File types: sites (space separated) and addresses never taken over.
-    pub excluded_sites: String,
-    pub excluded_addresses: Vec<String>,
     /// General → Download panels: the download button over videos in the browsers, and the
     /// sites it stays off (space separated; the native host reads both, mdm_ipc::capture).
     pub video_panel: bool,
@@ -134,11 +124,6 @@ pub struct Settings {
     /// General → Download panels → Button size (#1923), percent: one of
     /// `mdm_ipc::capture::VIDEO_PANEL_SCALES` (80, 100 or 120). The host reads it too.
     pub video_panel_scale: u16,
-    /// General: also take the listed types the browser would open itself (a PDF in its viewer,
-    /// an MP3 in its player); holding Alt while clicking leaves one to the browser.
-    pub capture_opened: bool,
-    /// File types: files smaller than this (KB) stay with the browser; 0 takes any size.
-    pub capture_min_kb: u64,
     /// Save to: the one folder every new download goes to (as shown; None: Downloads).
     pub download_dir: Option<String>,
     pub change_folder_on_last: bool,
@@ -159,25 +144,6 @@ pub struct Settings {
     pub show_progress_minimized: bool,
     pub only_add_to_queue: bool,
     pub ignore_mtime: bool,
-    /// "User-Agent for manually added downloads": the user's, or empty for the automatic one
-    /// (the default browser's, #668: `mdm_engine::agent::automatic`). Saved before #668 as
-    /// Internet Explorer 11's, the default then: read as empty (`own_user_agent`), which an older
-    /// MDM reads as its default again.
-    #[serde(deserialize_with = "automatic_agent")]
-    pub user_agent: String,
-    /// Connection: per-server connection limits (server, number), in their order: the first
-    /// that names a download's server gives its number (`mdm_ipc::siterules::for_url`). A site
-    /// rule's number of connections is the exception under its pattern.
-    pub conn_exceptions: Vec<(String, u32)>,
-    /// Connection → Site rules (#1778): a User-Agent, the browser-like connection, request
-    /// headers by site pattern, the first rule that matches and sets each
-    /// giving it. Their numbers of connections are in `conn_exceptions`, which older versions
-    /// read.
-    pub site_rules: Vec<mdm_ipc::siterules::SiteRule>,
-    /// "Use FTP in PASV mode": passive data connections (the client connects; works behind
-    /// NAT), else active. Named anew when FTP arrived: `ftp_pasv` was saved as false while
-    /// the box was greyed.
-    pub ftp_passive: bool,
     /// HTTPS sites whose refused certificate the user chose "Always for this site" for (#1964),
     /// pinned to `(host, port, sha256)`. Written even when empty: Options' OK applies only
     /// the keys it changed (`merge_changes`), so a list emptied there must still be a key.
@@ -266,8 +232,6 @@ pub struct Settings {
     pub ytdlp_config: bool,
 }
 
-/// Options → File types defaults (IDM 6.42), shared with the browser host (mdm_ipc::capture).
-pub use mdm_ipc::capture::{DEFAULT_AUTO_TYPES, DEFAULT_EXCLUDED_SITES};
 /// The browsers IDM 6.42 lists, plus Firefox's forks MDM tells apart (#41; capture::browser_named),
 /// all captured on.
 pub const BROWSERS: [&str; 12] = [
@@ -306,8 +270,6 @@ impl Default for Settings {
             global_limit_on: false,
             global_limit_kb: 500,
             global_only_active: false,
-            max_connections: 8,
-            many_connections: false,
             hold_popups: true,
             notify_mode: 0,
             notify_secs: 10,
@@ -336,16 +298,11 @@ impl Default for Settings {
             mv2_extensions: true,
             advanced_integration: true,
             browsers: BROWSERS.iter().map(|b| (b.to_string(), true)).collect(),
-            auto_types: DEFAULT_AUTO_TYPES.into(),
-            excluded_sites: DEFAULT_EXCLUDED_SITES.into(),
-            excluded_addresses: Vec::new(),
             video_panel: true,
             video_panel_sites: String::new(),
             video_panel_compact: false,
             video_panel_full: false,
             video_panel_scale: 100,
-            capture_opened: true,
-            capture_min_kb: 0,
             download_dir: None,
             change_folder_on_last: true,
             folder_history: Vec::new(),
@@ -356,10 +313,6 @@ impl Default for Settings {
             show_progress_minimized: false,
             only_add_to_queue: false,
             ignore_mtime: false,
-            user_agent: String::new(),
-            conn_exceptions: Vec::new(),
-            site_rules: Vec::new(),
-            ftp_passive: true,
             allowed_certs: Vec::new(),
             automation_api: false,
             torrent_keep_sharing: false,
@@ -416,17 +369,6 @@ impl Settings {
     }
 }
 
-/// A saved "User-Agent for manually added downloads": MDM's former default (Internet Explorer
-/// 11's, before #668) or nothing is the automatic one (empty).
-fn automatic_agent<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
-    let saved = String::deserialize(d)?;
-    Ok(if saved.trim() == mdm_engine::agent::IE11_USER_AGENT {
-        String::new()
-    } else {
-        saved
-    })
-}
-
 fn known_view<'de, D: serde::Deserializer<'de>>(
     d: D,
 ) -> Result<Option<crate::app::View>, D::Error> {
@@ -435,13 +377,6 @@ fn known_view<'de, D: serde::Deserializer<'de>>(
 }
 
 impl Settings {
-    /// The User-Agent the user set for links added by hand; None: the automatic one (the
-    /// default browser's, #668).
-    pub fn own_user_agent(&self) -> Option<&str> {
-        let ua = self.user_agent.trim();
-        (!ua.is_empty() && ua != mdm_engine::agent::IE11_USER_AGENT).then_some(ua)
-    }
-
     /// `live` with the settings a dialog changed (`from` → `to`) put in, field by field: what
     /// changed elsewhere while it was open (the toolbar's Speed Limiter, Torrent settings, the
     /// Categories pane) is kept, not reverted to the copy the dialog started from.
@@ -502,32 +437,6 @@ impl Settings {
             blocklist,
             ..mdm_torrent::Config::new(state_dir)
         }
-    }
-
-    /// The most connections Options → Connection lets a download use: 32, or 128 once more are
-    /// allowed.
-    pub fn connection_limit(&self) -> u32 {
-        if self.many_connections {
-            mdm_engine::download::MAX_CONNECTIONS_UNLOCKED
-        } else {
-            mdm_engine::download::MAX_CONNECTIONS
-        }
-    }
-
-    /// Connections for a download from `url`: the first server exception that names it
-    /// (Options → Connection, a site rule's number among them: `*` for any text, the first
-    /// match winning), else the default; never more than `connection_limit` (a
-    /// hand-edited file can hold anything).
-    pub fn connections_for(&self, url: &url::Url) -> u32 {
-        self.site_settings(url)
-            .connections
-            .unwrap_or(self.max_connections)
-            .clamp(1, self.connection_limit())
-    }
-
-    /// What the site rules and the exceptions give a download from `url` (#1778).
-    pub fn site_settings(&self, url: &url::Url) -> mdm_ipc::siterules::Applied {
-        mdm_ipc::siterules::for_url(&self.site_rules, &self.conn_exceptions, url)
     }
 
     /// The per-download limit new downloads start with, bytes/s.
@@ -719,38 +628,6 @@ mod tests {
         assert!(again.show_progress && again.show_progress_minimized);
     }
 
-    /// #668: the User-Agent for links added by hand is the default browser's unless one is set.
-    /// Saved before, MDM's former default (Internet Explorer 11's) or nothing reads as automatic;
-    /// automatic is saved empty, which an older MDM reads as its own default again.
-    #[test]
-    fn the_user_agent_is_automatic_unless_one_is_set() {
-        use super::Settings;
-        let ie11 = mdm_engine::agent::IE11_USER_AGENT;
-        assert_eq!(Settings::default().user_agent, "");
-        assert_eq!(Settings::default().own_user_agent(), None);
-        for saved in [
-            serde_json::json!({ "user_agent": ie11 }),
-            serde_json::json!({ "user_agent": format!(" {ie11} ") }),
-            serde_json::json!({ "user_agent": "" }),
-            serde_json::json!({ "user_agent": "   " }),
-            serde_json::json!({}),
-        ] {
-            let s: Settings = serde_json::from_value(saved.clone()).unwrap();
-            assert_eq!(s.own_user_agent(), None, "{saved}");
-            let again = serde_json::to_value(&s).unwrap();
-            assert_eq!(
-                again["user_agent"].as_str().map(str::trim),
-                Some(""),
-                "{saved}"
-            );
-        }
-        let own: Settings =
-            serde_json::from_value(serde_json::json!({ "user_agent": " MyAgent/1.0 " })).unwrap();
-        assert_eq!(own.own_user_agent(), Some("MyAgent/1.0"));
-        let again: Settings = serde_json::from_value(serde_json::to_value(&own).unwrap()).unwrap();
-        assert_eq!(again.own_user_agent(), Some("MyAgent/1.0"));
-    }
-
     /// #475: a folder saved into is the one every download takes next time; the default stays
     /// "the default", following Downloads.
     #[test]
@@ -776,11 +653,9 @@ mod tests {
         let old: super::Settings = serde_json::from_value(serde_json::json!({
             "confirm_delete": false,
             "delete_files_too": true,
-            "max_connections": 3,
         }))
         .unwrap();
         assert!(!old.confirm_delete);
-        assert_eq!(old.max_connections, 3, "the rest is read as before");
         let saved = serde_json::to_value(&old).unwrap();
         assert!(saved.get("delete_files_too").is_none(), "{saved}");
         assert!(saved.get("confirm_delete").is_some());
@@ -895,10 +770,10 @@ mod tests {
         let mut live = from.clone();
         live.speed_limit_on = !from.speed_limit_on; // the toolbar, while Options was open
         let mut to = from.clone();
-        to.max_connections = 3; // Options
+        to.speed_limit_kb = 3; // Options
         let out = super::Settings::merge_changes(&live, &from, &to);
         assert_eq!(out.speed_limit_on, live.speed_limit_on);
-        assert_eq!(out.max_connections, 3);
+        assert_eq!(out.speed_limit_kb, 3);
     }
 
     use super::*;
@@ -916,18 +791,14 @@ mod tests {
         let r = read(&d);
         assert_eq!((d.torrent_associations, r.torrent_handler), (None, None));
         assert!(r.takes_torrents());
-        assert_eq!(r.auto_types, d.auto_types);
-        assert_eq!(r.capture_min_kb, d.capture_min_kb);
         for on in [false, true] {
             let s = Settings {
                 torrent_associations: Some(on),
-                capture_min_kb: 7,
                 ..Settings::default()
             };
             let r = read(&s);
             assert_eq!(r.torrent_handler, Some(on));
             assert_eq!(r.takes_torrents(), on);
-            assert_eq!(r.capture_min_kb, 7);
         }
     }
 
@@ -1035,71 +906,9 @@ mod tests {
     }
 
     #[test]
-    fn listed_file_types() {
-        let s = Settings::default();
-        let listed = |name| mdm_ipc::capture::type_listed(&s.auto_types, name);
-        assert!(listed("setup.EXE") && listed("a.r01") && listed("x.zip"));
-        assert!(!listed("page.html") && !listed("noext"));
-    }
-
-    #[test]
     fn the_persons_ytdlp_config_is_off_until_chosen() {
         let old: Settings = serde_json::from_str(r#"{"video_chapters":true}"#).unwrap();
         assert!(!old.ytdlp_config);
         assert!(!Settings::default().ytdlp_config);
-    }
-
-    /// #1778: site rules round-trip through the settings file, an older file has none, and the
-    /// exceptions match the same way: `*` any text, the first match winning.
-    #[test]
-    fn site_rules_and_exceptions() {
-        let url = |u: &str| url::Url::parse(u).unwrap();
-        let s = Settings {
-            conn_exceptions: vec![("*.example.test".into(), 4), ("dl.example.test".into(), 2)],
-            site_rules: vec![mdm_ipc::siterules::SiteRule {
-                site: "*.example.test".into(),
-                user_agent: "Rule/1".into(),
-                browser_like: true,
-                headers: vec![("X-A".into(), "1".into())],
-            }],
-            ..Settings::default()
-        };
-        assert_eq!(s.connections_for(&url("https://dl.example.test/f")), 4);
-        assert_eq!(s.connections_for(&url("https://example.test/f")), 8);
-        let got = s.site_settings(&url("https://dl.example.test/f"));
-        assert_eq!(got.user_agent.as_deref(), Some("Rule/1"));
-        assert!(got.browser_like);
-        let back: Settings = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
-        assert_eq!(back.site_rules, s.site_rules);
-        let old: Settings =
-            serde_json::from_str(r#"{"conn_exceptions": [["ftp.slow.org", 1]]}"#).unwrap();
-        assert!(old.site_rules.is_empty());
-        assert_eq!(old.connections_for(&url("ftp://ftp.slow.org/a")), 1);
-    }
-
-    #[test]
-    fn connection_exceptions() {
-        let mut s = Settings {
-            conn_exceptions: vec![("ftp.slow.org".into(), 1)],
-            ..Settings::default()
-        };
-        let url = |u: &str| url::Url::parse(u).unwrap();
-        assert_eq!(s.connections_for(&url("ftp://ftp.slow.org/a")), 1);
-        assert_eq!(s.connections_for(&url("https://fast.org/a")), 8);
-        // Beyond 32 only once allowed (issue #12), and never beyond 128.
-        s.max_connections = 100;
-        s.conn_exceptions.push(("big.org".into(), 500));
-        assert_eq!(s.connections_for(&url("https://fast.org/a")), 32);
-        assert_eq!(s.connections_for(&url("https://big.org/a")), 32);
-        s.many_connections = true;
-        assert_eq!(s.connections_for(&url("https://fast.org/a")), 100);
-        assert_eq!(s.connections_for(&url("https://big.org/a")), 128);
-        // An older settings file has no switch: locked.
-        let old: Settings = serde_json::from_str(r#"{"max_connections": 64}"#).unwrap();
-        assert!(!old.many_connections);
-        // Nor cookies for video sites (#229): off.
-        assert_eq!(old.video_cookies(), None);
-        assert_eq!(Settings::default().video_cookies(), None);
-        assert_eq!(old.connections_for(&url("https://fast.org/a")), 32);
     }
 }

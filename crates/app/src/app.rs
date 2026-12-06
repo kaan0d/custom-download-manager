@@ -2643,20 +2643,6 @@ impl App {
             self.select_download_of(address);
             return;
         }
-        // The browser's toolbar button: this site's downloads stay with the browser.
-        if let Some(host) = cmd.exclude_site.as_deref() {
-            self.settings.excluded_sites =
-                mdm_ipc::capture::add_site(&self.settings.excluded_sites, host);
-            self.dirty = true;
-            return;
-        }
-        // Its Undo (#404): that site's downloads come to MDM again.
-        if let Some(host) = cmd.include_site.as_deref() {
-            self.settings.excluded_sites =
-                mdm_ipc::capture::unlist_site(&self.settings.excluded_sites, host);
-            self.dirty = true;
-            return;
-        }
         if cmd.start_queue {
             self.start_queue(0);
         }
@@ -2771,8 +2757,7 @@ impl App {
 
     /// The headers and options `url`'s requests go with: the download's own `login`, else an
     /// FTP address's own (its resume state keeps the address without the password); the
-    /// browser's Referer, Cookie, User-Agent and form (`context`); Options' connections and
-    /// User-Agent.
+    /// browser's Referer, Cookie, User-Agent and form (`context`).
     pub fn request_parts(
         &self,
         url: &url::Url,
@@ -2800,43 +2785,25 @@ impl App {
                 headers.insert(name, v);
             }
         }
-        // A site rule's headers (#1778): each replaces the browser's of its name. A User-Agent
-        // among them, or the rule's own, is the download's.
-        let site = self.settings.site_settings(url);
-        let mut chosen = None;
-        crate::requestedit::add_headers(&mut headers, &mut chosen, &site.headers);
-        let chosen = site.user_agent.clone().or(chosen);
-        // The browser's own User-Agent when it handed the download over, else the one set in
-        // Options, else the automatic one (the default browser's, #668).
-        let own = self.settings.own_user_agent();
-        let given = context.user_agent.as_deref().or(own);
-        let mut opts = Options {
-            max_connections: self.settings.connections_for(url),
+        let opts = Options {
             global: Some(self.global.clone()),
             host_limits: Some(self.host_limits.clone()),
             ignore_mtime: self.settings.ignore_mtime,
             server_time: self.settings.set_creation_date,
-            ftp_passive: self.settings.ftp_passive,
-            user_agent: given.map_or_else(mdm_engine::agent::automatic, str::to_owned),
-            automatic_agent: given.is_none(),
+            // The browser's own User-Agent when it handed the download over, else the automatic
+            // one (the default browser's, #668).
+            user_agent: context
+                .user_agent
+                .clone()
+                .unwrap_or_else(mdm_engine::agent::automatic),
+            automatic_agent: context.user_agent.is_none(),
             // A browser's User-Agent (handed over, or the automatic one) may be refused on this
-            // connection (#372): the one set in Options, else MDM's former one (Internet
-            // Explorer 11's, which such bot checks let through), is tried once then. One the
-            // user set is the user's choice: no other.
-            agent_fallback: match (context.user_agent.is_some(), own) {
-                (true, Some(own)) => Some(own.to_owned()),
-                (_, None) => Some(mdm_engine::agent::IE11_USER_AGENT.to_owned()),
-                (false, Some(_)) => None,
-            },
+            // connection (#372): MDM's former one (Internet Explorer 11's, which such bot checks
+            // let through) is tried once then.
+            agent_fallback: Some(mdm_engine::agent::IE11_USER_AGENT.to_owned()),
             // A site whose bot check refuses the browser's User-Agent and the browser-like
-            // connection too (#1422, SourceForge's): asked once more under MDM's own name, or
-            // the one set in Options when a browser handed the download over. Again, one the
-            // user set for every download is the user's choice: no other.
-            own_agent: match (context.user_agent.is_some(), own) {
-                (true, Some(own)) => Some(own.to_owned()),
-                (_, None) => Some(mdm_engine::agent::OWN_USER_AGENT.to_owned()),
-                (false, Some(_)) => None,
-            },
+            // connection too (#1422, SourceForge's): asked once more under MDM's own name.
+            own_agent: Some(mdm_engine::agent::OWN_USER_AGENT.to_owned()),
             // Where the browser's own download of it ended: asked when the link itself is
             // refused (#630, a one-time or session-bound token the browser already used).
             browser_final: context
@@ -2860,19 +2827,12 @@ impl App {
                 .page_url
                 .as_deref()
                 .and_then(|p| url::Url::parse(p).ok()),
-            // A site rule: the way a browser connects from the first request (#1778).
-            browser_first: site.browser_like,
             allowed_certs: self.settings.allowed_certs.clone(),
             // The browser's cookies for each host the download goes through (#1540): the
             // address's, its redirects', where they ended; each to its own hosts only.
             cookie_jar: browser_jar(&context.cookie_jar),
             ..Options::default()
         };
-        // A site rule's User-Agent is the user's choice for that site, above the browser's and
-        // Options': no other is tried in its place.
-        if let Some(agent) = chosen {
-            crate::requestedit::choose_agent(&mut opts, agent);
-        }
         RequestParts { headers, opts }
     }
 
@@ -3140,15 +3100,14 @@ impl App {
             mut headers,
             mut opts,
         } = self.request_parts(&url, login.as_ref(), &context);
-        // Its own settings, from its Properties (#1778): above the site rules' and Options'.
+        // Its own settings, from its Properties (#1778): above Options'.
         if let Some(own) = self
             .items
             .iter()
             .find(|i| i.id == id)
             .map(|i| i.own.clone())
         {
-            let limit = self.settings.connection_limit();
-            crate::requestedit::apply_own(&own, &mut headers, &mut opts, limit);
+            crate::requestedit::apply_own(&own, &mut headers, &mut opts);
         }
         // The file's own remembered limit, else the Speed Limiter's.
         opts.speed_limit = self.settings.speed_limit();

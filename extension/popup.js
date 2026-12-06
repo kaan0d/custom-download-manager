@@ -133,42 +133,10 @@ async function show() {
     // Not a web page (the browser's own): nothing to leave.
   }
   $("page-none").hidden = Boolean(site);
-  await showExcluded(site, s.connected);
   if (site) await showMedia(tab, s.connected);
 }
 
 // ---- This page --------------------------------------------------------------------------------
-
-// "Never take downloads from <site>" (#404), a switch: on, the site's downloads stay with the
-// browser (Options → File types → excluded sites), and it says so below; off again takes the
-// site back off the list. A site excluded by a pattern of Options' own (`*.example.com`) is
-// shown on, and can't be switched off here: Options holds it.
-async function showExcluded(site, connected) {
-  const box = $("site-box");
-  const sw = $("exclude");
-  box.hidden = !site || !connected;
-  if (box.hidden) return;
-  const listed = await ask({ type: "site-excluded", host: site });
-  const label = t("popup_exclude_site", site);
-  $("exclude-label").textContent = label;
-  $("exclude-row").title = label;
-  $("excluded-text").textContent = t("popup_excluded", site);
-  const said = (excluded, own) => {
-    sw.checked = excluded;
-    sw.disabled = excluded && !own;
-    $("excluded").hidden = !excluded;
-    $("exclude-note").hidden = !(excluded && !own);
-    $("exclude-note").textContent = excluded && !own ? t("popup_exclude_by_rule") : "";
-  };
-  said(Boolean(listed.excluded), Boolean(listed.undo));
-  sw.onchange = async () => {
-    const on = sw.checked;
-    sw.disabled = true;
-    const r = await ask({ type: on ? "exclude-site" : "include-site", host: site });
-    sw.disabled = false;
-    said(r.ok ? on : !on, true);
-  };
-}
 
 // The last download left to the browser by MDM's Options, and which one (#208); a later one
 // taken clears it (background.js noteLeft). A reason this version can't name says no more.

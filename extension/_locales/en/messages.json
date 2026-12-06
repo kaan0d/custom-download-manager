@@ -87,26 +87,6 @@
     "message": "Take downloads from this browser",
     "description": "check box in the toolbar button's popup: on, downloads go to the app; off, the browser keeps them"
   },
-  "popup_exclude_site": {
-    "message": "Never take downloads from $site$",
-    "description": "switch in the This page tab in the toolbar button's popup: on, this web site's downloads are left to the browser from now on",
-    "placeholders": {
-      "site": {
-        "content": "$1",
-        "example": "example.com"
-      }
-    }
-  },
-  "popup_excluded": {
-    "message": "Downloads from $site$ stay with the browser",
-    "description": "shown under the switch Never take downloads from this site in the toolbar button's popup while it is on",
-    "placeholders": {
-      "site": {
-        "content": "$1",
-        "example": "example.com"
-      }
-    }
-  },
   "popup_open": {
     "message": "Open Custom Download Manager",
     "description": "button in the toolbar button's popup; keep the name Custom Download Manager as it is"
@@ -156,22 +136,6 @@
   "popup_declined_unnamed": {
     "message": "The last download was left to the browser.",
     "description": "in the toolbar button's popup when the last download the browser kept came from a private window (its name isn't kept); followed by why (one of the declined_* texts)"
-  },
-  "declined_file_type": {
-    "message": "Its type isn't in Options → File types.",
-    "description": "why a download stayed with the browser: its file type isn't on the app's list; Options and File types are the app's window and its page, as the app names them"
-  },
-  "declined_site": {
-    "message": "Its site is in Options → File types, sites left to the browser.",
-    "description": "why a download stayed with the browser: its web site is on the app's list of sites not to take downloads from"
-  },
-  "declined_address": {
-    "message": "Its address is in Options → File types, addresses left to the browser.",
-    "description": "why a download stayed with the browser: its address matches the app's list of addresses not to take"
-  },
-  "declined_small": {
-    "message": "It's smaller than the minimum size in Options → File types.",
-    "description": "why a download stayed with the browser: the file is smaller than the app's minimum size setting"
   },
   "declined_browser": {
     "message": "This browser isn't ticked in Options → General.",
@@ -424,10 +388,6 @@
   "popup_page_none": {
     "message": "This isn't a web page: there's nothing to do here.",
     "description": "in the This page tab in the toolbar button's popup when the browser's tab shows one of its own pages (settings, a new tab)"
-  },
-  "popup_exclude_by_rule": {
-    "message": "Left to the browser by a rule in Options",
-    "description": "in the This page tab in the toolbar button's popup, under the switch Never take downloads from this site, when a pattern in Custom Download Manager's Options excludes the site (the switch can't be turned off here)"
   },
   "popup_dl_search": {
     "message": "Search downloads",

@@ -365,7 +365,7 @@ async function showStatus() {
 
 // ---- the rules: Options in the app, kept here between the browser's stops ------------------
 
-// {types, capture, captureOff, excludedSites, excludedAddresses, opened, minKb, torrents, at};
+// {capture, captureOff, torrents, at};
 // null until first asked. `captureOff`: why `capture` is false (a host before #208 doesn't say).
 // `torrents`: false while the app's Torrent settings leave .torrent files to the browser (#1058;
 // a host before it doesn't say, and takes them as listed).
@@ -387,15 +387,10 @@ function refreshRules() {
 
 async function askRules() {
   const reply = await native({ rules: true });
-  if (reply.ok && typeof reply.types === "string") {
+  if (reply.ok) {
     rules = {
-      types: reply.types,
       capture: reply.capture !== false,
       captureOff: typeof reply.captureOff === "string" ? reply.captureOff : "",
-      excludedSites: reply.excludedSites || "",
-      excludedAddresses: Array.isArray(reply.excludedAddresses) ? reply.excludedAddresses : [],
-      opened: reply.opened !== false,
-      minKb: Number(reply.minKb) || 0,
       torrents: reply.torrents !== false,
       at: Date.now(),
     };
@@ -417,13 +412,6 @@ async function currentRules() {
   return r;
 }
 
-function typePatterns(list) {
-  return list
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((t) => new RegExp("^" + t.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*") + "$", "i"));
-}
-
 // A .torrent, as the app tells one (mdm_ipc::capture::is_torrent): its name or an address's
 // path ends in .torrent, or its type is application/x-bittorrent.
 function isTorrent(name, urls, mime) {
@@ -438,66 +426,6 @@ function isTorrent(name, urls, mime) {
   return ends(name) || urls.some((u) => ends(path(u))) || /^\s*application\/x-bittorrent\s*(;|$)/i.test(mime || "");
 }
 
-function extensionOf(name) {
-  const base = name.split(/[\\/]/).pop() || "";
-  const dot = base.lastIndexOf(".");
-  return dot > 0 ? base.slice(dot + 1) : "";
-}
-
-// As the app matches them (mdm_ipc::capture): a pattern's `*` is any run of characters.
-function wildcard(pattern, text) {
-  const re = new RegExp("^" + pattern.toLowerCase().split("*").map((s) => s.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*") + "$");
-  return re.test(text.toLowerCase());
-}
-
-// An address pattern with a scheme is the whole address; without one, the rest after it.
-function addressMatches(pattern, url) {
-  const p = pattern.trim();
-  if (!p) return false;
-  return wildcard(p, p.includes("://") ? url : url.replace(/^[a-z][a-z0-9+.-]*:\/\//i, ""));
-}
-
-// A site pattern against `host`, as the app reads one (mdm_ipc::capture::panel_site_matches):
-// `*` matches anything (#759), and `*.example.com` the domain too; `example.com.` (the root's
-// dot) is `example.com`.
-function siteMatches(host, pattern) {
-  const p = pattern.trim().toLowerCase().replace(/^[^/]*:\/\//, "").split("/")[0].replace(/\.+$/, "");
-  if (!p) return false;
-  host = String(host).toLowerCase().replace(/\.+$/, "");
-  return (p.startsWith("*.") && wildcard(p.slice(2), host)) || wildcard(p, host);
-}
-
-// Whether `host` is on a site of Options' list (mdm_ipc::capture::site_listed): a name without
-// `*` takes its subdomains too, as the Download panels' list does (#1049).
-function siteListed(r, host) {
-  return r.excludedSites.split(/\s+/).some((p) => p && (siteMatches(host, p) || (!p.startsWith("*") && siteMatches(host, `*.${p}`))));
-}
-
-// Which of Options' lists leaves `url` to the browser: "site", "address", or "" (neither).
-function excludedBy(r, url) {
-  let host = "";
-  try {
-    host = new URL(url).hostname.toLowerCase();
-  } catch {
-    return "site";
-  }
-  if (siteListed(r, host)) return "site";
-  if (r.excludedAddresses.some((p) => addressMatches(p, url))) return "address";
-  return "";
-}
-
-// Whether the page a download came from (its referrer) is on a site of Options' list: a file the
-// site serves from another host (a CDN, a mirror) is left to the browser too (#1049). No page
-// known: its own address decides.
-function pageListed(r, page) {
-  if (!/^https?:\/\//i.test(page || "")) return false;
-  try {
-    return siteListed(r, new URL(page).hostname.toLowerCase());
-  } catch {
-    return false;
-  }
-}
-
 // ---- downloads left to the browser: why, for the popup and MDM's log (#208) ----------------
 
 // A host's refusal by Options names the rule (`declined`); one before #208 says it only in its
@@ -505,10 +433,7 @@ function pageListed(r, page) {
 const DECLINED_NAMES = {
   IntegrationOff: "integration-off",
   Browser: "browser",
-  FileType: "file-type",
-  Site: "site",
-  Address: "address",
-  Small: "small",
+  Torrents: "torrents",
 };
 function declinedOf(reply) {
   if (typeof reply.declined === "string" && reply.declined) return reply.declined;
@@ -2226,7 +2151,7 @@ async function pageOf(item, urls) {
 }
 
 // `explicit`: the user asked for this one (the right-click item), so Options' automatic-capture
-// rules (file types, excluded sites) don't apply; the host checks them for everything else.
+// rules (the browser, the Torrent settings) don't apply; the host checks them for everything else.
 // `page`: the web page it was started from (`pageOf`).
 async function handOff(d) {
   const message = {
@@ -2306,15 +2231,8 @@ async function candidate(item, url, clicked = false) {
   const name = (item.filename || "").split(/[\\/]/).pop() || url.split(/[?#]/)[0].split("/").pop() || "";
   const left = (why) => ({ left: why, name });
   if (!r.capture) return left(r.captureOff || "browser");
-  const by = excludedBy(r, first) || excludedBy(r, url) || (pageListed(r, item.referrer) ? "site" : "");
-  if (by) return left(by);
-  const type = extensionOf(name);
-  if (!type || !typePatterns(r.types).some((p) => p.test(type))) return left("file-type");
   // The app's Torrent settings leave torrents to the browser (its own torrent client, #1058).
   if (r.torrents === false && isTorrent(name, [first, url], item.mime)) return left("torrents");
-  // Smaller than Options' minimum (when the browser knows the size already).
-  const size = item.totalBytes > 0 ? item.totalBytes : item.fileSize;
-  if (r.minKb > 0 && size > 0 && size < r.minKb * 1024) return left("small");
   if (!(await siteAccess(first))) return left("site-access");
   return { name };
 }
@@ -2371,11 +2289,6 @@ function addressName(url) {
 }
 
 async function link(url, referrer, incognito, name) {
-  // What the browser opens itself (a PDF, a song) is taken only when Options say so (`opened`,
-  // "Also take files the browser would open"), as in the other browsers.
-  const r = await currentRules();
-  const type = extensionOf(name || url.split(/[?#]/)[0]).toUpperCase();
-  if (r && r.opened === false && OPENED[type]) return { taken: false };
   const filename = name || addressName(url);
   const item = { url, referrer, page: referrer, incognito, ...(filename ? { filename } : {}) };
   const c = await candidate(item, url, true).catch(() => null);
@@ -2386,13 +2299,12 @@ async function link(url, referrer, incognito, name) {
   return { taken: await offer(item, url, c.name).catch(() => false) };
 }
 
-async function magnet(url, page, incognito) {
+async function magnet(url, incognito) {
   if (!/^magnet:\?/i.test(url)) return { taken: false };
   const { paused } = await ext.storage.local.get({ paused: false });
   if (paused) return { taken: false };
   const r = await refreshRules();
   if (!r || !r.capture || r.torrents === false) return { taken: false };
-  if (page && pageListed(r, page)) return { taken: false };
   const reply = await download("file", { url, explicit: true, ...(incognito ? { private: true } : {}) });
   return { taken: Boolean(reply.ok) };
 }
@@ -2551,29 +2463,9 @@ const OPENED_RULE = 1;
 const DRIVE_PRINT_RULE = 2;
 let openedTypes = [];
 
-// Options' excluded sites as the rule needs them, read as the app reads them: `example.com` and
-// `*.example.com` alike are the domain and its subdomains (#1049), a rule's domain condition. As
-// the browser writes a host: no port, punycode. A pattern with another `*` (`*.youtube.*`) is no
-// domain a rule can name: such a site's PDF is made a download, which the browser then keeps.
-function excludedHosts() {
-  const hosts = [];
-  for (const raw of ((rules && rules.excludedSites) || "").split(/\s+/)) {
-    const p = raw.trim().replace(/^[a-z]+:\/\//i, "").split("/")[0].replace(/^\*\./, "");
-    let host = "";
-    try {
-      host = new URL(`http://${p}`).hostname.replace(/\.+$/, "");
-    } catch {
-      continue;
-    }
-    if (host && !host.includes("*") && !hosts.includes(host)) hosts.push(host);
-  }
-  return hosts;
-}
-
 function openedMimes(r) {
-  if (!r || !r.capture || !r.opened) return [];
-  const listed = new Set(r.types.split(/\s+/).map((s) => s.toUpperCase()));
-  return [...new Set(Object.entries(OPENED).flatMap(([k, m]) => (listed.has(k) ? m : [])))];
+  if (!r || !r.capture) return [];
+  return [...new Set(Object.values(OPENED).flat())];
 }
 
 async function syncOpenedRule() {
@@ -2582,7 +2474,6 @@ async function syncOpenedRule() {
   openedTypes = paused || (why && why !== "update-app") ? [] : openedMimes(rules);
   const dnr = ext.declarativeNetRequest;
   if (FIREFOX || !dnr || !dnr.updateSessionRules) return;
-  const hosts = excludedHosts();
   const rule = {
     id: OPENED_RULE,
     priority: 1,
@@ -2596,9 +2487,6 @@ async function syncOpenedRule() {
       // An attachment is a download already, with the server's own name, which "set" would drop
       // (#948): left as it is.
       excludedResponseHeaders: [{ header: "content-disposition", values: ["attachment*"] }],
-      // Options' excluded sites keep opening in the browser: their files, and those their pages
-      // lead to on another host (the page that started the load, #1049).
-      ...(hosts.length ? { excludedRequestDomains: hosts, excludedInitiatorDomains: hosts } : {}),
     },
   };
   try {
@@ -3300,7 +3188,7 @@ async function pageMessage(m, sender) {
     return link(m.url, page || "", Boolean(tab.incognito), name);
   }
   if (m.type === "magnet" && typeof m.url === "string") {
-    return magnet(m.url, page || "", Boolean(tab.incognito));
+    return magnet(m.url, Boolean(tab.incognito));
   }
   // Safari's page.js, at each page: the rules it holds links by, refreshed when old (see `link`).
   if (m.type === "rules") {
@@ -3395,26 +3283,6 @@ async function popupMessage(m) {
     await syncOpenedRule();
     await showStatus();
     return { ok: true };
-  }
-  if (m.type === "exclude-site" && typeof m.host === "string" && m.host) {
-    const reply = await native({ excludeSite: m.host });
-    await refreshRules();
-    return { ok: Boolean(reply.ok) };
-  }
-  // The popup's Undo (#404): the site taken off the excluded sites again, as it was added.
-  if (m.type === "include-site" && typeof m.host === "string" && m.host) {
-    const reply = await native({ includeSite: m.host });
-    await refreshRules();
-    return { ok: Boolean(reply.ok) };
-  }
-  // Are this site's downloads left to the browser by Options' excluded sites (#404), and is it
-  // listed by its own name (Undo takes that off; a pattern of the user's own stays)?
-  if (m.type === "site-excluded" && typeof m.host === "string" && m.host) {
-    const r = await currentRules();
-    const host = m.host.toLowerCase();
-    const sites = ((r && r.excludedSites) || "").split(/\s+/).filter(Boolean);
-    const undo = sites.some((p) => p.toLowerCase() === host);
-    return { excluded: undo || Boolean(r && siteListed(r, host)), undo };
   }
   if (m.type === "open-app") return { ok: Boolean((await native({ open: true })).ok) };
   // The Downloads tab's buttons on a download (#1496).

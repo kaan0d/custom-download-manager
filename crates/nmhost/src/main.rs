@@ -2,10 +2,10 @@
 //!
 //! - Started by the browser: reads native messages (u32 LE length + JSON) from stdin, hands each
 //!   download to the running Custom Download Manager over mdm-ipc (starting Custom Download Manager if needed), answers
-//!   `{"ok": …}`. A download Options says to leave to the browser (file type, excluded site or
-//!   address, browser, integration off: `mdm_ipc::capture`) is answered `{"ok": false}` without
-//!   starting anything, and the extension lets the browser have it. `{"rules": true}` asks for
-//!   the file types to offer: `{"ok": true, "types": "EXE ZIP …"}`.
+//!   `{"ok": …}`. A download Options says to leave to the browser (browser, integration off:
+//!   `mdm_ipc::capture`) is answered `{"ok": false}` without starting anything, and the
+//!   extension lets the browser have it. `{"rules": true}` asks whether this browser's downloads
+//!   are taken: `{"ok": true, "capture": true}`.
 //! - The download button over videos: `{"panel": true, "url": page}` asks whether it may show on
 //!   that page (`{"ok": …}`, Options' rules; with `"compact": …` when it may, its size, #1278);
 //!   `{"video": true, "url": page}` opens the Download
@@ -77,7 +77,7 @@ const CHROME_EXTERNAL_KEY: &str = r"Software\Google\Chrome\Extensions";
 #[derive(Debug, Default, Deserialize, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
 struct Message {
-    /// Only asking for the capture rules (the file types to offer). `hello` (the extension
+    /// Only asking for the capture rules (whether this browser is taken). `hello` (the extension
     /// installed, or the browser started) asks the same and tells the app it is there.
     rules: bool,
     hello: bool,
@@ -101,8 +101,7 @@ struct Message {
     filename: Option<String>,
     /// `filename` is only the address's, the browser having had no other (#948: Chromium, a file
     /// it would show or play, made a download by the extension's rule, which drops the answer's
-    /// own name): Options' file types are checked by it, but the app names the file from the
-    /// server's answer, as with no name at all.
+    /// own name): the app names the file from the server's answer, as with no name at all.
     name_guessed: bool,
     /// Where the browser's redirects from `url` ended.
     final_url: Option<String>,
@@ -144,10 +143,6 @@ struct Message {
     /// for `general`).
     open_options: bool,
     page: Option<String>,
-    /// The toolbar button: leave this site (a host name) to the browser.
-    exclude_site: Option<String>,
-    /// The popup's Undo (#404): take this host name off the excluded sites again.
-    include_site: Option<String>,
     /// The toolbar button: bring Custom Download Manager's window up.
     open: bool,
     /// The extension left a download to the browser by Options' rules (it has them from
@@ -261,24 +256,11 @@ struct Reply {
     /// Custom Download Manager's version (this host comes with it).
     #[serde(skip_serializing_if = "Option::is_none")]
     version: Option<&'static str>,
-    /// For `rules`: Options → File types.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    types: Option<String>,
     /// For `rules`: whether this browser's downloads are taken at all (integration on, the
-    /// browser captured), and the sites and addresses left to the browser; the extension leaves
-    /// those alone without asking (the host checks again at each hand-off).
+    /// browser captured); the extension leaves those alone without asking (the host checks again
+    /// at each hand-off).
     #[serde(skip_serializing_if = "Option::is_none")]
     capture: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    excluded_sites: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    excluded_addresses: Option<Vec<String>>,
-    /// For `rules`: also take listed types the browser would open itself (a PDF, an MP3).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    opened: Option<bool>,
-    /// For `rules`: files smaller than this (KB) stay with the browser.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    min_kb: Option<u64>,
     /// For `rules` when `capture` is false: why (`integration-off`, `browser`).
     #[serde(skip_serializing_if = "Option::is_none")]
     capture_off: Option<&'static str>,
@@ -382,12 +364,7 @@ fn answer(m: Message, rules: &mdm_ipc::capture::CaptureRules) -> Reply {
         return Reply {
             ok: true,
             version: Some(env!("CARGO_PKG_VERSION")),
-            types: Some(rules.auto_types.clone()),
             capture: Some(rules.captures(browser)),
-            excluded_sites: Some(rules.excluded_sites.clone()),
-            excluded_addresses: Some(rules.excluded_addresses.clone()),
-            opened: Some(rules.capture_opened),
-            min_kb: Some(rules.capture_min_kb),
             capture_off: rules.capture_off(browser).map(|d| d.code()),
             torrents: Some(rules.takes_torrents()),
             video_lookup: Some(true),
@@ -465,26 +442,6 @@ fn answer(m: Message, rules: &mdm_ipc::capture::CaptureRules) -> Reply {
     } else if m.open {
         // An empty command: the running app comes to the front (a second launch's).
         Some(mdm_ipc::Command::default())
-    } else if let Some(host) = m
-        .exclude_site
-        .as_deref()
-        .map(str::trim)
-        .filter(|h| !h.is_empty())
-    {
-        Some(mdm_ipc::Command {
-            exclude_site: Some(host.to_owned()),
-            ..Default::default()
-        })
-    } else if let Some(host) = m
-        .include_site
-        .as_deref()
-        .map(str::trim)
-        .filter(|h| !h.is_empty())
-    {
-        Some(mdm_ipc::Command {
-            include_site: Some(host.to_owned()),
-            ..Default::default()
-        })
     } else if m.video {
         match video_command(&m, rules, browser) {
             Ok(cmd) => Some(cmd),
@@ -1012,8 +969,7 @@ fn delivered(cmd: &mdm_ipc::Command) -> Reply {
 }
 
 /// Whether Options let the browser hand `m` over; an explicit request always may. Both
-/// addresses must pass when redirects led elsewhere (an excluded site sending to a CDN), and the
-/// page the download came from (its `referrer`) is on no excluded site either (#1049).
+/// addresses must pass when redirects led elsewhere.
 fn verdict(
     m: &Message,
     rules: &mdm_ipc::capture::CaptureRules,
@@ -1022,18 +978,14 @@ fn verdict(
         return Ok(());
     }
     let (name, browser) = (file_name_of(m), browser(m));
-    let page = m.referrer.as_deref();
-    rules.accepts(&m.url, &name, browser, page)?;
+    rules.accepts(&m.url, &name, browser)?;
     // A .torrent only its type tells (a name of another listed type), as the app's Add torrent
     // would take it (#1058).
     if !rules.takes_torrents() && mdm_ipc::capture::is_torrent(&m.url, &name, m.mime.as_deref()) {
         return Err(mdm_ipc::capture::Declined::Torrents);
     }
-    if rules.too_small(m.size) {
-        return Err(mdm_ipc::capture::Declined::Small);
-    }
     match m.final_url.as_deref().filter(|f| *f != m.url) {
-        Some(f) => rules.accepts(f, &name, browser, page),
+        Some(f) => rules.accepts(f, &name, browser),
         None => Ok(()),
     }
 }
@@ -1763,15 +1715,6 @@ mod tests {
             user_agent: Some(ua.into()),
             ..Default::default()
         };
-        // Not a listed type: left to the browser, nothing delivered.
-        let r = answer(msg("https://example.com/page.html", "page.html"), &rules);
-        assert!(!r.ok && r.error.unwrap().contains("FileType"));
-        // An excluded site.
-        let r = answer(
-            msg("https://dl.update.microsoft.com/kb.exe", "kb.exe"),
-            &rules,
-        );
-        assert!(!r.ok && r.error.unwrap().contains("Site"));
         // The browser off in Options.
         rules.browsers = vec![("Google Chrome".into(), false)];
         let r = answer(
@@ -1790,7 +1733,7 @@ mod tests {
             },
             &rules,
         );
-        assert!(r.ok && r.types.unwrap().contains("ZIP"));
+        assert!(r.ok && r.capture == Some(true));
         assert_eq!(file_name_of(&msg("https://x.org/f/b.rar?x=1", "")), "b.rar");
         // Right-click → Download with Custom Download Manager: any link, whatever Options say.
         let mut page = msg("https://example.com/page.html", "");
@@ -2514,26 +2457,22 @@ mod tests {
 
     #[test]
     fn redirects_are_checked_at_both_ends() {
-        let rules = mdm_ipc::capture::CaptureRules::default();
+        let rules = mdm_ipc::capture::CaptureRules {
+            torrent_handler: Some(false),
+            ..Default::default()
+        };
         let ua = "Mozilla/5.0 (Windows NT 10.0) Chrome/141.0.0.0 Safari/537.36";
         let mut m = Message {
-            url: "https://example.com/get/a.zip".into(),
-            final_url: Some("https://download.windowsupdate.com/a.zip".into()),
-            filename: Some("a.zip".into()),
+            url: "https://example.com/get/a".into(),
+            final_url: Some("https://cdn.example.com/a.torrent".into()),
+            filename: Some("a".into()),
             user_agent: Some(ua.into()),
             ..Default::default()
         };
-        assert_eq!(verdict(&m, &rules), Err(mdm_ipc::capture::Declined::Site));
-        m.final_url = Some("https://cdn.example.com/a.zip".into());
-        assert_eq!(verdict(&m, &rules), Ok(()));
-        // #1049: the page it came from (the referrer) on an excluded site leaves it to the
-        // browser too, wherever the file is; a page elsewhere or none takes it as before.
-        let mut rules = rules;
-        rules.excluded_sites = "example.org".into();
-        m.final_url = None;
-        m.url = "https://cdn.files.test/a.zip".into();
-        m.referrer = Some("https://www.example.org/downloads".into());
-        assert_eq!(verdict(&m, &rules), Err(mdm_ipc::capture::Declined::Site));
+        assert_eq!(
+            verdict(&m, &rules),
+            Err(mdm_ipc::capture::Declined::Torrents)
+        );
         m.explicit = true;
         assert_eq!(
             verdict(&m, &rules),
@@ -2541,9 +2480,7 @@ mod tests {
             "asked for: Options don't apply"
         );
         m.explicit = false;
-        m.referrer = Some("https://other.test/".into());
-        assert_eq!(verdict(&m, &rules), Ok(()));
-        m.referrer = None;
+        m.final_url = Some("https://cdn.example.com/a.zip".into());
         assert_eq!(verdict(&m, &rules), Ok(()));
     }
 
@@ -2556,9 +2493,8 @@ mod tests {
             ..Default::default()
         };
         let r = answer(hello(), &rules);
-        assert!(r.ok && r.capture == Some(true) && r.opened == Some(true));
+        assert!(r.ok && r.capture == Some(true));
         assert_eq!(r.version, Some(env!("CARGO_PKG_VERSION")));
-        assert!(r.excluded_sites.unwrap().contains("windowsupdate"));
         rules.browsers = vec![("Mozilla Firefox".into(), false)];
         assert_eq!(
             answer(hello(), &rules).capture,
@@ -2567,7 +2503,7 @@ mod tests {
         );
         // The wire names.
         let json = serde_json::to_string(&answer(hello(), &rules)).unwrap();
-        assert!(json.contains("\"excludedSites\"") && json.contains("\"capture\":false"));
+        assert!(json.contains("\"capture\":false"));
     }
 
     #[test]
@@ -2576,23 +2512,12 @@ mod tests {
             browsers: vec![("Microsoft Edge".into(), false)],
             ..Default::default()
         };
-        let ua = "Mozilla/5.0 (Windows NT 10.0) Chrome/141.0.0.0 Safari/537.36";
         let msg = |url: &str, name: &str, ua: &str| Message {
             url: url.into(),
             filename: Some(name.into()),
             user_agent: Some(ua.into()),
             ..Default::default()
         };
-        let r = answer(msg("https://x.test/p.png", "p.png", ua), &rules);
-        assert_eq!(
-            (r.ok, r.why, r.declined),
-            (false, Some("options"), Some("file-type"))
-        );
-        // The words older extensions read stay as they were.
-        assert_eq!(
-            r.error.as_deref(),
-            Some("left to the browser by Options (FileType)")
-        );
         let edge = "Mozilla/5.0 (Windows NT 10.0) Chrome/141.0.0.0 Safari/537.36 Edg/141.0.0.0";
         let r = answer(msg("https://x.test/a.zip", "a.zip", edge), &rules);
         assert_eq!(r.declined, Some("browser"));
@@ -2694,8 +2619,8 @@ mod tests {
         let r = answer(m, &rules);
         assert!(r.ok && r.error.is_none(), "noted, nothing delivered");
         assert_eq!(
-            notice_reason("site"),
-            mdm_ipc::capture::Declined::Site.reason()
+            notice_reason("browser"),
+            mdm_ipc::capture::Declined::Browser.reason()
         );
         assert!(notice_reason("site-access").contains("site access"));
         assert_eq!(notice_reason("x\ny"), r#""x y""#);
@@ -2703,10 +2628,10 @@ mod tests {
 
     #[test]
     fn log_lines_name_what_was_left_and_why() {
-        let reason = mdm_ipc::capture::Declined::FileType.reason();
+        let reason = mdm_ipc::capture::Declined::Browser.reason();
         assert_eq!(
             left_line("Waterfox", "x.test", "p.png", reason, false),
-            "browser integration: Waterfox keeps p.png from x.test: its type isn't in Options > File types"
+            "browser integration: Waterfox keeps p.png from x.test: the browser is unticked in Options > General > Capture downloads from the following browsers"
         );
         // A private window's download is never named; nor can a name break the line.
         let private = left_line("Google Chrome", "secret.test", "s.zip", reason, true);

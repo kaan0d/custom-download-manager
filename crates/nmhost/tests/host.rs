@@ -86,10 +86,10 @@ fn run(
     (replies, ok)
 }
 
-/// #382: nothing edited in Options. A model is taken, a picture stays with the browser.
+/// Every file type is taken: a model and a picture both reach the app.
 #[test]
-fn the_default_list_takes_a_model_and_leaves_a_picture() {
-    let dir = data_dir("default-types", serde_json::json!({}));
+fn every_file_type_is_taken() {
+    let dir = data_dir("every-type", serde_json::json!({}));
     let app = fake_app(&dir, "ok");
     let offer = |name: &str| {
         serde_json::json!({
@@ -108,16 +108,16 @@ fn the_default_list_takes_a_model_and_leaves_a_picture() {
         app.recv_timeout(Duration::from_secs(5)).unwrap()["name"],
         "model.Q4_K_M.gguf"
     );
-    assert_ne!(replies[1]["ok"], true, "{:?}", replies[1]);
-    assert!(app.recv_timeout(Duration::from_millis(300)).is_err());
+    assert_eq!(replies[1]["ok"], true, "{:?}", replies[1]);
+    assert_eq!(
+        app.recv_timeout(Duration::from_secs(5)).unwrap()["name"],
+        "photo.jpg"
+    );
 }
 
 #[test]
 fn rules_hand_off_and_the_status_per_browser() {
-    let dir = data_dir(
-        "handoff",
-        serde_json::json!({ "auto_types": "ZIP PDF", "capture_min_kb": 50 }),
-    );
+    let dir = data_dir("handoff", serde_json::json!({}));
     let app = fake_app(&dir, "ok");
     let (replies, ok) = run(
         &dir,
@@ -135,8 +135,7 @@ fn rules_hand_off_and_the_status_per_browser() {
     assert!(ok);
     let rules = &replies[0];
     assert_eq!(rules["ok"], true);
-    assert_eq!(rules["types"], "ZIP PDF");
-    assert_eq!(rules["minKb"], 50);
+    assert_eq!(rules["capture"], true);
     assert_eq!(rules["version"], env!("CARGO_PKG_VERSION"));
     assert_eq!(replies[1]["ok"], true, "{:?}", replies[1]);
     let sent = app.recv_timeout(Duration::from_secs(5)).unwrap();
@@ -156,7 +155,7 @@ fn rules_hand_off_and_the_status_per_browser() {
 
 #[test]
 fn options_and_a_refusing_app_start_nothing() {
-    let dir = data_dir("refuse", serde_json::json!({ "capture_min_kb": 100 }));
+    let dir = data_dir("refuse", serde_json::json!({ "torrent_handler": false }));
     // The app says the command is too large: said back, no second app started (none would
     // answer the fake's port anyway; the host would wait 20 s for one).
     let app = fake_app(&dir, "too-large");
@@ -166,9 +165,9 @@ fn options_and_a_refusing_app_start_nothing() {
         CALLER,
         &[
             serde_json::json!({ "url": "https://x.test/a.zip", "filename": "a.zip", "userAgent": UA }),
-            // Left to the browser by Options: an excluded site, a file under the minimum.
-            serde_json::json!({ "url": "https://dl.update.microsoft.com/kb.exe", "filename": "kb.exe", "userAgent": UA }),
-            serde_json::json!({ "url": "https://x.test/tiny.zip", "filename": "tiny.zip", "size": 2048, "userAgent": UA }),
+            // Left to the browser by Torrent settings.
+            serde_json::json!({ "url": "https://x.test/a.torrent", "filename": "a.torrent", "userAgent": UA }),
+            serde_json::json!({ "url": "https://x.test/b.torrent", "filename": "b.torrent", "userAgent": UA }),
         ],
     );
     assert!(
@@ -191,7 +190,7 @@ fn options_and_a_refusing_app_start_nothing() {
 /// the app. A private window's is logged without its site or name.
 #[test]
 fn what_is_left_to_the_browser_is_logged() {
-    let dir = data_dir("logged", serde_json::json!({ "auto_types": "ZIP" }));
+    let dir = data_dir("logged", serde_json::json!({ "torrent_handler": false }));
     let app = fake_app(&dir, "ok");
     std::fs::create_dir_all(dir.join("logs")).unwrap();
     std::fs::write(dir.join("logs").join("mdm.log"), "an earlier line\n").unwrap();
@@ -199,9 +198,9 @@ fn what_is_left_to_the_browser_is_logged() {
         &dir,
         CALLER,
         &[
-            serde_json::json!({ "url": "https://x.test/p.png", "filename": "p.png", "userAgent": UA }),
-            serde_json::json!({ "url": "https://dl.update.microsoft.com/kb.zip", "filename": "kb.zip", "userAgent": UA }),
-            serde_json::json!({ "url": "https://secret.test/s.png", "filename": "s.png", "userAgent": UA, "private": true }),
+            serde_json::json!({ "url": "https://x.test/p.torrent", "filename": "p.torrent", "userAgent": UA }),
+            serde_json::json!({ "url": "https://dl.test/kb.torrent", "filename": "kb.torrent", "userAgent": UA }),
+            serde_json::json!({ "url": "https://secret.test/s.torrent", "filename": "s.torrent", "userAgent": UA, "private": true }),
             serde_json::json!({ "declined": { "why": "site-access", "site": "y.test", "name": "b.zip" }, "userAgent": UA }),
         ],
     );
@@ -210,9 +209,9 @@ fn what_is_left_to_the_browser_is_logged() {
     assert_eq!(
         declined,
         [
-            serde_json::json!("file-type"),
-            serde_json::json!("site"),
-            serde_json::json!("file-type"),
+            serde_json::json!("torrents"),
+            serde_json::json!("torrents"),
+            serde_json::json!("torrents"),
             serde_json::Value::Null
         ]
     );
@@ -227,15 +226,11 @@ fn what_is_left_to_the_browser_is_logged() {
     assert_eq!(lines[0], "an earlier line");
     assert!(
         lines[1].contains("INFO nmhost")
-            && lines[1].contains(
-                "Google Chrome keeps p.png from x.test: its type isn't in Options > File types"
-            ),
+            && lines[1].contains("Google Chrome keeps p.torrent from x.test: it is a .torrent"),
         "{log}"
     );
     assert!(
-        lines[2].contains(
-            "kb.zip from dl.update.microsoft.com: its site, or the page it came from, is in"
-        ),
+        lines[2].contains("kb.torrent from dl.test: it is a .torrent"),
         "{log}"
     );
     assert!(

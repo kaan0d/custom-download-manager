@@ -8,7 +8,6 @@ pub mod api;
 pub mod browsers;
 pub mod capture;
 pub mod extension;
-pub mod siterules;
 
 use std::io::{BufRead, BufReader, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
@@ -148,13 +147,6 @@ pub struct Command {
     /// That button's "Show", once a download was added: the main window comes up with the newest
     /// download of this address (the video's page as it was looked up, or its file) selected.
     pub show_download: Option<String>,
-    /// From the browser's toolbar button: leave this site's downloads (a host name) to the
-    /// browser from now on (Options → File types → excluded sites).
-    pub exclude_site: Option<String>,
-    /// That button's Undo (#404): the host name `exclude_site` listed is taken off the excluded
-    /// sites again (a pattern of the user's own that covers it stays).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub include_site: Option<String>,
     /// From the browser's toolbar button (#1496, its native host asks): the newest downloads its
     /// popup lists, answered with an [`api::RecentAnswer`] whatever the automation API's switch.
     #[serde(skip_serializing_if = "Option::is_none")]

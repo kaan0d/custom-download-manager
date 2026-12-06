@@ -3185,10 +3185,6 @@ extension	Downloading: {count}	Downloading: {count}
 #. tab in the toolbar button's popup: the list of Custom Download Manager's newest downloads; noun, short
 extension	Downloads	Downloads
 #. text in the browser extension
-#. shown under the switch Never take downloads from this site in the toolbar button's popup while it is on
-#. {site} = a web site's name such as "example.com" (keep the braces as they are)
-extension	Downloads from {site} stay with the browser	Downloads from {site} stay with the browser
-#. text in the browser extension
 #. second line of the tooltip of the download button over a video: dragging its dotted grip moves it to another corner or edge of the video, or outside the video next to it
 extension	Drag the dots to move it to another corner, or outside the video	Drag the dots to move it to another corner, or outside the video
 #. text in the browser extension
@@ -3232,26 +3228,11 @@ extension	How to fix it	How to fix it
 #. why a download stayed with the browser: it is a .torrent file and the app's Torrent settings don't open torrents with Custom Download Manager, so the browser keeps it for the user's own torrent program; keep the setting's name as the app shows it
 extension	It's a torrent, and Open magnet links and .torrent files with Custom Download Manager is off in Torrent settings.	It's a torrent, and Open magnet links and .torrent files with Custom Download Manager is off in Torrent settings.
 #. text in the browser extension
-#. why a download stayed with the browser: the file is smaller than the app's minimum size setting
-extension	It's smaller than the minimum size in Options → File types.	It's smaller than the minimum size in Options → File types.
-#. text in the browser extension
-#. why a download stayed with the browser: its address matches the app's list of addresses not to take
-extension	Its address is in Options → File types, addresses left to the browser.	Its address is in Options → File types, addresses left to the browser.
-#. text in the browser extension
 #. said briefly in the Downloads tab of the toolbar button's popup (the list of Custom Download Manager's newest downloads) when a download's file can't be opened, copied or shared
 extension	Its file is no longer where it was saved (moved or deleted).	Its file is no longer where it was saved (moved or deleted).
 #. text in the browser extension
-#. why a download stayed with the browser: its web site is on the app's list of sites not to take downloads from
-extension	Its site is in Options → File types, sites left to the browser.	Its site is in Options → File types, sites left to the browser.
-#. text in the browser extension
-#. why a download stayed with the browser: its file type isn't on the app's list; Options and File types are the app's window and its page, as the app names them
-extension	Its type isn't in Options → File types.	Its type isn't in Options → File types.
-#. text in the browser extension
 #. a finished download's line in the Downloads tab of the toolbar button's popup (the list of Custom Download Manager's newest downloads): it finished less than a minute ago; lower case where the language allows
 extension	just now	just now
-#. text in the browser extension
-#. in the This page tab in the toolbar button's popup, under the switch Never take downloads from this site, when a pattern in Custom Download Manager's Options excludes the site (the switch can't be turned off here)
-extension	Left to the browser by a rule in Options	Left to the browser by a rule in Options
 #. text in the browser extension
 #. in the toolbar button's popup: the last download the extension let the browser keep instead of handing it to the app; followed by why (one of the declined_* texts)
 #. {name} = a file name (keep the braces as they are)
@@ -3294,10 +3275,6 @@ extension	Most compatible	Most compatible
 #. menu command of the download button over a video: never show the button on this web site again
 #. {site} = a web site's name such as "example.com" (keep the braces as they are)
 extension	Never on {site}	Never on {site}
-#. text in the browser extension
-#. switch in the This page tab in the toolbar button's popup: on, this web site's downloads are left to the browser from now on
-#. {site} = a web site's name such as "example.com" (keep the braces as they are)
-extension	Never take downloads from {site}	Never take downloads from {site}
 #. text in the browser extension
 #. in the Downloads tab of the toolbar button's popup (the list of Custom Download Manager's newest downloads) when no download matches the search; the words searched for follow
 extension	No download's name or address has “{words}”.	No download's name or address has “{words}”.

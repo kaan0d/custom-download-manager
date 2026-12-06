@@ -9,7 +9,7 @@ How the app's pieces fit together.
 | `crates/engine` | `mdm-engine` | Downloads one file over HTTP(S) or FTP(S): probe, segment planner, connection workers, resume state, per-host limits, speed limiter, checksums, proxy scripts |
 | `crates/app` | `mdm-app` | The desktop app (`misterdownloadmanager.exe`, egui): list, one queue, dialogs, tray, settings |
 | `crates/nmhost` | `mdm-nmhost` | The browser's native messaging host: takes captured downloads from the extension and hands them to the app |
-| `crates/ipc` | `mdm-ipc` | The single-instance channel (a token-protected local socket), the data folder, the capture rules shared by the app and the host, and the site rules (#1778: a User-Agent, headers, connections, the browser-like connection, by site pattern) used by the app |
+| `crates/ipc` | `mdm-ipc` | The single-instance channel (a token-protected local socket), the data folder, and the capture rules shared by the app and the host |
 | `crates/geo` | `mdm-geo` | Where a download's server is (#140): an IP-to-country range table built from DB-IP's Lite data (`tools/geo/build.py`), looked up on this computer only, and the countries' flags |
 | `crates/tools` | `mdm-tools` | Video pages through yt-dlp and ffmpeg (run as separate programs); while a network adapter is chosen, their connections go through a proxy of MDM's on 127.0.0.1 that binds them to it (`relay.rs`); each runs in a folder it can write, also its TEMP (`workdir.rs`) |
 | `crates/crash` | `mdm-crash` | Crash and freeze reports: the monitor process, out-of-process minidumps, symbolicated stacks, the report's text and the release logs |
@@ -157,9 +157,9 @@ release job builds the table again from the month's data (`tools/geo/build.py --
 page ──► extension ──native messaging──► mdm-nmhost ──ipc──► app
 ```
 
-The extension asks the host which file types to take, checks each download against them, and
-cancels the browser's download only after the app has accepted it; otherwise the browser keeps
-it, and the extension says why.
+The extension asks the host whether this browser's downloads are taken (every file type, from
+every site), and cancels the browser's download only after the app has accepted it; otherwise the
+browser keeps it, and the extension says why.
 
 A message to the host is at most 1 MB (`mdm_ipc::MAX_MESSAGE`); the host refuses more, and the
 browser lets a host answer no more than that either.

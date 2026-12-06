@@ -25,8 +25,7 @@
 // the file's own answer: filename*, a percent-encoded filename, relative and two redirects, #1427), onetime (a one-time
 // link the browser's own request spent, answering 517 after: MDM goes on where the browser's download ended, #2358), leadon (a page going to the file by script, #374), form (POST, 303), alt (Alt+click leaves it
 // to the browser: a link, a redirect, a page's script, a bot check's page that runs its script first,
-// #1494; Firefox's own default too, #332), sites (a listed
-// site's page linking to a file on another host leaves it to the browser, #1049), opened
+// #1494; Firefox's own default too, #332), opened
 // (a PDF or MP3 the browser would show or play), openedNames
 // (such a video under its server's name, inline or an attachment, #948), pdfs (a PDF a page shows: at a signed address, typed
 // binary/octet-stream, behind a redirect, in a frame, an embed, an object; one the page's script fetches stays the page's;
@@ -68,8 +67,7 @@
 // real sites' players, tools/extension/panel-survey.json; off by default), reconnect (a tab opened while
 // the host couldn't start gets the button once it can, no reload; then MDM started by a click, and
 // reached after it quits and starts again, #474), start (MDM not running: the host starts it),
-// exclude (the toolbar button's "Never take downloads from <site>" says it worked, and is switched
-// off again, #404), recent (the popup's Downloads tab: MDM's downloads with their icons, states and
+// recent (the popup's Downloads tab: MDM's downloads with their icons, states and
 // actions, the toolbar button's count, #1496),
 // byhand (the copy loaded here by hand says so in its popup, with its browser's store, #1613),
 // part (the button's menu's "Download a part from here...": the Download video window, its part
@@ -2379,23 +2377,6 @@ const PANEL_KEPT_MS = 5000 + 1500;
 // Options → General → Download panels, changed as its OK does: the settings saved in
 // downloads.json, which the host reads at each question. Changed with the app stopped, so its own
 // next save doesn't put them back.
-// The extension holding Options' excluded sites with localhost in them or not (it asks them
-// again as its popup opens; else only a minute after it last did, at a download): Chromium's rule
-// for the files the browser would open follows them.
-async function localhostListed(t, listed) {
-  const popup = await t.session.tab(`${t.session.base}popup.html`);
-  try {
-    await until(`the extension's excluded sites ${listed ? "with" : "without"} localhost`, 10000, () =>
-      popup
-        .evaluate(`(globalThis.browser ?? chrome).storage.local.get({ rules: null }).then((v) => Boolean(v.rules) && (v.rules.excludedSites || "").split(/\\s+/).includes("localhost") === ${listed})`)
-        .catch(() => false),
-    );
-    await sleep(300);
-  } finally {
-    await popup.close();
-  }
-}
-
 async function panelSettings(change) {
   await stopApp();
   const file = path.join(data, "downloads.json");
@@ -2992,7 +2973,6 @@ const CASES = {
   // the CDN was asked without any cookie and refused. The link is on `localhost` and the file on
   // 127.0.0.1: IDM, when it runs, leaves 127.0.0.1 alone but would take a file from localhost.
   async chaincookie(t) {
-    await localhostListed(t, false);
     const link = LAB.replace("127.0.0.1", "localhost");
     const tok = `cdn${t.name.replace(/\W/g, "")}`;
     await t.session.navigate(`${link}/cookie?set=${encodeURIComponent(`lnk=${tok}`)}`);
@@ -3423,41 +3403,6 @@ const CASES = {
     return `the browser's own download, MDM untouched: ${done.join(", ")}`;
   },
 
-  // #1049: a site in Options' excluded sites keeps the files its pages link to on another host
-  // (a CDN) in the browser, by the page the download came from (its referrer): a page on
-  // localhost, listed, links to a file on 127.0.0.1, not listed.
-  async sites(t) {
-    const file = `e2e-sites-${t.name}.zip`;
-    const p = `/gen/1M/${file}`;
-    const saved = JSON.parse(fs.readFileSync(path.join(data, "downloads.json"), "utf8").replace(/^﻿/, ""));
-    const was = saved.settings.excluded_sites;
-    await panelSettings({ excluded_sites: "localhost" });
-    try {
-      await t.session.navigate(`http://localhost:${PORT}/page?link=${encodeURIComponent(LAB + p)}`);
-      await t.session.evaluate("document.getElementById('link').click()");
-      const at = path.join(t.dl, file);
-      try {
-        await until(`${file} in the browser's folder`, 20000, () => {
-          const names = fs.readdirSync(t.dl);
-          return names.length === 1 && names[0] === file && fs.statSync(at).size === 1 << 20;
-        });
-      } catch (e) {
-        const item = (await mdmList()).find((d) => d.file === file);
-        e.message += ` (MDM: ${item ? `${item.status} ${item.path}` : "nothing"}; requests: ${(await requests(p)).map(brief).join("; ") || "none"})`;
-        throw e;
-      }
-      await sleep(1500);
-      const item = (await mdmList()).find((d) => d.file === file);
-      if (item) throw new Error(`MDM got it too: ${item.status} ${item.path}`);
-      const all = await requests(p);
-      if (all.length !== 1) throw new Error(`${all.length} requests for it (only the browser's expected): ${all.map(brief).join("; ")}`);
-      fs.rmSync(at);
-    } finally {
-      await panelSettings({ excluded_sites: was });
-    }
-    return "a file on 127.0.0.1 linked from a listed site's page (localhost): the browser's, MDM untouched";
-  },
-
   // Chromium's installed URL exception for Drive's Print tab (#2322). The opened case below
   // downloads real inline PDFs through the same header rule.
   async drivePrint(t) {
@@ -3521,11 +3466,9 @@ const CASES = {
   // query string), sent as S3's binary/octet-stream, behind a redirect to another host, in a
   // frame (of the page's host and of another), an <embed> and an <object>: MDM's, the page
   // stays. A PDF the page's script fetches and shows itself (its own viewer) stays the page's:
-  // taken, the page would get nothing. A listed site's frame stays the browser's (#1049).
+  // taken, the page would get nothing.
   async pdfs(t) {
     if (t.kind === "chromium" && t.session.major < 128) throw new Skip(`${t.name} ${t.session.major}: needs 128 (header conditions)`);
-    // Not the excluded sites a case before listed (the extension asks them only now and then).
-    await localhostListed(t, false);
     // The page on localhost; the files on 127.0.0.1 (another host, as a CDN is; IDM, when it
     // runs, leaves 127.0.0.1 alone).
     const other = `http://localhost:${PORT}`;
@@ -3585,29 +3528,6 @@ const CASES = {
       } catch (e) {
         failed.push(`fetched: ${e.message}`);
         clean();
-      }
-    }
-    // A listed site's frame (#1049): the browser shows it, MDM untouched.
-    {
-      const file = `e2e-listed-${t.name}.pdf`;
-      const saved = JSON.parse(fs.readFileSync(path.join(data, "downloads.json"), "utf8").replace(/^﻿/, ""));
-      const was = saved.settings.excluded_sites;
-      await panelSettings({ excluded_sites: "localhost" });
-      try {
-        await localhostListed(t, true);
-        await t.session.navigate(`${other}/page?link=none`);
-        await t.session.evaluate(`(document.body.insertAdjacentHTML("beforeend", ${JSON.stringify(`<iframe src="${pdf(file)}" width=600 height=400></iframe>`)}), 1)`);
-        await sleep(4000);
-        const item = (await mdmList()).find((d) => d.file === file);
-        if (item) throw new Error(`MDM took it: ${item.status} ${item.path}`);
-        await keptNothing(t.dl);
-        left.push("a listed site's frame: shown by the browser");
-      } catch (e) {
-        failed.push(`listed: ${e.message} [requests: ${(await requests(`/gen/256K/${file}`)).map(brief).join("; ") || "none"}]`);
-        clean();
-      } finally {
-        await panelSettings({ excluded_sites: was });
-        await localhostListed(t, false);
       }
     }
     if (failed.length) throw new Error(`${failed.join(" | ")}${done.length ? ` (taken: ${done.join(", ")})` : ""}`);
@@ -4265,75 +4185,6 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
       return `listed ${all.map((r) => `${r.tag} ${r.name}${r.drm ? " (protected)" : ""}`).join(", ")}; ${file} downloaded with the cookie and referrer; video window: ${opened.join(", ")}`;
     } finally {
       await popup.close();
-    }
-  },
-
-  // #404: the toolbar button's "Never take downloads from localhost" says it worked, with Undo,
-  // in a real popup: MDM lists the site (its saved Options), the popup opened again says the same,
-  // and Undo takes it off. E2E_SHOTS: <lang>-exclude-offer.png, <lang>-exclude-done.png
-  // (E2E_COLOR_SCHEME: light or dark). E2E_EXCLUDE_BEFORE=1: only the pictures, for an older
-  // popup put in the packed extension (nothing it doesn't have is asked of it).
-  async exclude(t) {
-    if (!t.session.tab || !t.session.base) throw new Skip("the popup in a tab of its own: Chromium's");
-    const shots = process.env.E2E_SHOTS ? path.resolve(process.env.E2E_SHOTS) : "";
-    const lang = process.env.E2E_LANG || "en";
-    const before = process.env.E2E_EXCLUDE_BEFORE === "1";
-    const site = "localhost";
-    const page = `http://${site}:${PORT}/page?title=${encodeURIComponent("Lab downloads")}`;
-    const listed = () => {
-      try {
-        const s = JSON.parse(fs.readFileSync(path.join(data, "downloads.json"), "utf8").replace(/^\uFEFF/, "")).settings;
-        return (s.excluded_sites || "").split(/\s+/).includes(site);
-      } catch {
-        return false;
-      }
-    };
-    if (listed()) throw new Error(`${site} is excluded already`);
-    await t.session.navigate(page);
-    const open = () => t.session.tab(`${t.session.base}popup.html?page=${encodeURIComponent(page)}`);
-    const seen = (popup) =>
-      popup.evaluate(`(() => { const v = (id) => { const e = document.getElementById(id); return e && !e.hidden && e.offsetParent !== null; };
-        const sw = document.getElementById("exclude");
-        // An older popup's button (E2E_EXCLUDE_BEFORE), or the switch (#1496): off is the offer.
-        const isSwitch = sw && sw.type === "checkbox";
-        return { offer: v("exclude") && !(isSwitch && sw.checked), offerText: isSwitch ? document.getElementById("exclude-label").textContent : sw.textContent, done: v("excluded"),
-          doneText: document.getElementById("excluded-text") ? document.getElementById("excluded-text").textContent : document.getElementById("excluded").textContent,
-          undo: isSwitch ? Boolean(sw.checked && !sw.disabled) : v("undo") }; })()`);
-    const snap = async (popup, name) => {
-      if (shots && popup.shot) await popup.shot(path.join(shots, `${lang}-${name}.png`));
-    };
-    let popup = await open();
-    try {
-      await until("the popup's offer", 10000, async () => (await seen(popup).catch(() => ({}))).offer);
-      await sleep(300);
-      await snap(popup, "exclude-offer");
-      await popup.evaluate(`document.getElementById("exclude").click(), true`);
-      await until(`${site} in MDM's excluded sites`, 10000, listed);
-      await sleep(500);
-      await snap(popup, "exclude-done");
-      if (before) return "pictures only (E2E_EXCLUDE_BEFORE)";
-      const done = await seen(popup);
-      if (done.offer || !done.done || !done.undo) throw new Error(`after the click: ${JSON.stringify(done)}`);
-      if (!done.doneText.includes(site)) throw new Error(`it says "${done.doneText}"`);
-      await popup.close();
-      // Opened again on the site: the same, not the offer.
-      popup = await open();
-      const again = await until("the popup opened again", 10000, async () => {
-        const s = await seen(popup).catch(() => ({}));
-        return (s.done || s.offer) && s;
-      });
-      if (again.offer || !again.undo) throw new Error(`opened again: ${JSON.stringify(again)}`);
-      await popup.evaluate(`(document.getElementById("undo") || document.getElementById("exclude")).click(), true`);
-      await until(`${site} off MDM's excluded sites`, 10000, () => !listed());
-      const undone = await until("the offer back", 5000, async () => {
-        const s = await seen(popup);
-        return s.offer && !s.done && s;
-      });
-      return `"${done.doneText}", switched on, also when opened again; switched off took ${site} off (the offer back: "${undone.offerText}")`;
-    } finally {
-      await popup.close();
-      // Never left listed for the next case.
-      if (listed()) await ipc({ include_site: site }).catch(() => {});
     }
   },
 
@@ -6118,8 +5969,6 @@ async function run() {
         extension_never_ask: true,
         show_start_dialog: false,
         automation_api: true,
-        // The default types plus XZ; TORRENT for the torrents case (#1058).
-        auto_types: "3GP 7Z AAC ACE AIF APK ARJ ASF AVI BIN BZ2 EXE GZ GZIP IMG ISO LZH M4A M4V MKV MOV MP3 MP4 MPA MPE MPEG MPG MSI MSU OGG OGV PDF PLJ PPS PPT QT R0* R1* RA RAR RM RMVB SEA SIT SITX TAR TIF TIFF TORRENT WAV WMA WMV XZ Z ZIP",
         category_dirs: dirs,
         // Torrent settings' switch decided (off): the instance never settles it from this
         // computer's installer value or associations (#1058).

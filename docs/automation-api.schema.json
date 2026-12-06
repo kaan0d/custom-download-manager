@@ -518,14 +518,6 @@
             "null"
           ]
         },
-        "exclude_site": {
-          "default": null,
-          "description": "From the browser's toolbar button: leave this site's downloads (a host name) to the\nbrowser from now on (Options → File types → excluded sites).",
-          "type": [
-            "string",
-            "null"
-          ]
-        },
         "exit": {
           "default": false,
           "description": "`/exit` (beyond IDM): the running app saves and quits (the installer, before an upgrade\nor an uninstall). Starts nothing when no app runs.",
@@ -570,13 +562,6 @@
             "type": "integer"
           },
           "type": "array"
-        },
-        "include_site": {
-          "description": "That button's Undo (#404): the host name `exclude_site` listed is taken off the excluded\nsites again (a pattern of the user's own that covers it stays).",
-          "type": [
-            "string",
-            "null"
-          ]
         },
         "later": {
           "default": false,
@@ -711,7 +696,7 @@
         },
         "silent": {
           "default": false,
-          "description": "`/n`: silent — no Download File Info dialog.",
+          "description": "`/n`: silent — no corner card asking first.",
           "type": "boolean"
         },
         "size": {
