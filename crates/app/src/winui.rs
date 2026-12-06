@@ -3,14 +3,11 @@
 //! "baseline" is the last pixel row of cap glyphs, as in the spec.
 
 use egui::{
-    Color32, FontFamily, FontId, Painter, Pos2, Rect, Response, Sense, Stroke, StrokeKind, Ui,
-    pos2, vec2,
+    Color32, FontFamily, FontId, Painter, Pos2, Rect, Response, Sense, Stroke, Ui, pos2, vec2,
 };
 
 // Every colour comes from the active theme (crate::palette, #45): these names are its roles.
 crate::theme::themed! {
-    /// Dialog background (light: light-dialogs.md).
-    pub BG => window;
     pub TEXT => text;
     /// Text on the selection.
     pub SELECTION_TEXT => selection_text;
@@ -21,14 +18,6 @@ pub fn tahoma() -> FontId {
     FontId::new(
         crate::theme::metrics().font_dialog,
         FontFamily::Name("tahoma".into()),
-    )
-}
-
-/// Tahoma Bold −13: the Options pages' header titles.
-pub fn tahoma_bold() -> FontId {
-    FontId::new(
-        crate::theme::metrics().font_dialog_bold,
-        FontFamily::Name("tahoma-bold".into()),
     )
 }
 
@@ -67,31 +56,11 @@ pub fn install_fonts(defs: &mut egui::FontDefinitions, font_dir: Option<&std::pa
 // strong letter, and data goes into sentences as isolates (`i18n::ltr`, `i18n::isolate`).
 // - The pixel painters (`fill`, `px`, `solid`) paint where they are told.
 
-/// `caption` as it fits from its pen `x` to the far edge of what the painter may draw on
-/// (the window, or the box it sits in), keeping a 6 px margin, and ending 5 px before x
-/// `until` (a control after the caption): whole, or cut with "..." (true).
-fn fit_caption_until(p: &Painter, x: f32, caption: &str, until: Option<f32>) -> (String, bool) {
-    let clip = p.clip_rect();
-    let edge = clip.right();
-    let end = until.map_or(edge - 6.0, |u| (u - 5.0).min(edge - 6.0));
-    let room = end - x;
-    if text_width(p, caption) <= room {
-        (caption.to_owned(), false)
-    } else {
-        (ellipsize(p, &tahoma(), caption, room.max(0.0)), true)
-    }
-}
-
 /// A widget's id: `key` within its window. Ids are made from a widget's label and place, so the
 /// viewport is part of them: two windows with the same widget in the same place (two progress
 /// windows' Pause buttons) must not share one.
 fn widget_id(ui: &Ui, key: impl std::hash::Hash + std::fmt::Debug) -> egui::Id {
     egui::Id::unique((ui.ctx().viewport_id(), key))
-}
-
-/// Pixel rect from spec numbers (x, y, w, h) relative to `origin`.
-pub fn r(origin: Pos2, x: f32, y: f32, w: f32, h: f32) -> Rect {
-    Rect::from_min_size(origin + vec2(x, y), vec2(w, h))
 }
 
 /// `s` laid out on one line (its direction from its first strong letter, as a file name's).
@@ -172,18 +141,6 @@ pub fn text_font(
     paint_galley(p, x.round(), baseline, g, color)
 }
 
-/// Like [`text_font`] with its left at screen x `left` (text centred in a screen rect).
-pub fn text_at(
-    p: &Painter,
-    font: FontId,
-    left: f32,
-    baseline: f32,
-    s: &str,
-    color: Color32,
-) -> Rect {
-    paint_galley(p, left, baseline, galley(p, font, s, color), color)
-}
-
 /// Paint `g` with its left at screen x `left` and its baseline (last cap row) at `baseline`.
 fn paint_galley(
     p: &Painter,
@@ -244,47 +201,10 @@ pub fn ellipsize(p: &Painter, font: &FontId, s: &str, max: f32) -> String {
     cut(lo)
 }
 
-/// [`text`] on one line that never runs past `right`: cut with "..." when too long, line breaks
-/// shown as spaces. Returns the drawn rect and whether the text was cut (then show it whole with
-/// [`full_on_hover`]).
-pub fn text_fit(
-    p: &Painter,
-    x: f32,
-    baseline: f32,
-    s: &str,
-    color: Color32,
-    right: f32,
-) -> (Rect, bool) {
-    // A one-line label, though the text may come from elsewhere (a site's title, an error): a
-    // line break is a space here, not another row drawn down over the window. Cut means the
-    // whole original, line breaks and all, is shown on hover.
-    let flat;
-    let line = if s.contains(['\n', '\r']) {
-        flat = s.replace("\r\n", " ").replace(['\n', '\r'], " ");
-        flat.as_str()
-    } else {
-        s
-    };
-    let shown = ellipsize(p, &tahoma(), line, (right - x).max(0.0));
-    let cut = shown != s;
-    (text(p, x, baseline, &shown, color), cut)
-}
-
 /// The x of the window's near and far edges, 6 px in: where a text may start and end.
 fn window_edges(p: &Painter) -> (f32, f32) {
     let clip = p.clip_rect();
     (clip.left() + 6.0, clip.right() - 6.0)
-}
-
-/// A tooltip with the whole of a cut text while the pointer is over it (as Windows shows
-/// for truncated list items).
-pub fn full_on_hover(ui: &Ui, rect: Rect, id: impl std::hash::Hash + std::fmt::Debug, full: &str) {
-    ui.interact(
-        rect,
-        ui.scope_id().with(("full-text", id)),
-        egui::Sense::hover(),
-    )
-    .on_hover_text(full);
 }
 
 // ---- row list -------------------------------------------------------------------------------
@@ -700,43 +620,6 @@ pub fn why_disabled(resp: Response, disabled: bool, reason: &str) -> Response {
     }
 }
 
-/// [`text_fit`] that shows the whole text on hover whenever it cut it: the one way to draw a
-/// line that may not fit (no caller can forget the hover). `id` tells the lines apart.
-#[allow(clippy::too_many_arguments)]
-pub fn fit(
-    ui: &Ui,
-    p: &Painter,
-    x: f32,
-    baseline: f32,
-    s: &str,
-    color: Color32,
-    right: f32,
-    id: impl std::hash::Hash + std::fmt::Debug,
-) -> Rect {
-    fit_whole(ui, p, x, baseline, s, s, color, right, id)
-}
-
-/// [`fit`] for a cell that shows one text and tips another: the Link grabber's Status says a
-/// failure in words that fit, while the whole sentence (with the remedy) waits on hover.
-#[allow(clippy::too_many_arguments)]
-pub fn fit_whole(
-    ui: &Ui,
-    p: &Painter,
-    x: f32,
-    baseline: f32,
-    shown: &str,
-    full: &str,
-    color: Color32,
-    right: f32,
-    id: impl std::hash::Hash + std::fmt::Debug,
-) -> Rect {
-    let (rect, cut) = text_fit(p, x, baseline, shown, color, right);
-    if cut || shown != full {
-        full_on_hover(ui, rect, id, full);
-    }
-    rect
-}
-
 /// Text already drawn in `rect` that the user may want to copy (an address, a hash, a path, a
 /// version): its right-click menu copies it whole ([`copy_menu`]), and it shows whole on hover
 /// when `cut`. Taken by the pointer only (labels are no Tab stops).
@@ -809,14 +692,6 @@ pub fn fill(p: &Painter, x0: f32, y0: f32, x1: f32, y1: f32, c: Color32) {
 pub fn px(p: &Painter, x: f32, y: f32, c: Color32) {
     fill(p, x, y, x, y, c);
 }
-fn hline(p: &Painter, x0: f32, x1: f32, y: f32, c: Color32) {
-    fill(p, x0, y, x1, y, c);
-}
-
-/// The rounding of a control's corners (buttons, text boxes, drop-downs), in both modes.
-pub fn control_radius() -> f32 {
-    crate::theme::metrics().control_radius
-}
 
 /// A text box's right-click menu: Cut, Copy, Paste, Delete and Select all, on the box's own
 /// selection, as every Windows, macOS and Linux text box has (Cut and Copy not for passwords). A
@@ -863,552 +738,20 @@ pub fn copy_menu(resp: &Response, text: &str) {
 
 // ---- control states -------------------------------------------------------------------------
 
-/// What a control shows this frame: at rest, under the pointer (hot), with the mouse button held
-/// on it (pressed), or disabled. Every control takes its look from
-/// one of these, so they all answer the pointer the same way.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum State {
-    Normal,
-    Hot,
-    Pressed,
-    Disabled,
-}
-
-impl State {
-    /// From the control's response this frame.
-    pub fn of(resp: &Response, enabled: bool) -> Self {
-        if !enabled {
-            State::Disabled
-        } else if resp.is_pointer_button_down_on() && resp.contains_pointer() {
-            // Held, it looks pressed only while the pointer is on it (as in Windows: moved
-            // off, it lets go without a click).
-            State::Pressed
-        } else if resp.hovered() {
-            State::Hot
-        } else {
-            State::Normal
-        }
-    }
-}
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum ButtonKind {
     Normal,
-    Default,
     Disabled,
-    /// The one answer a window recommends (the default too), filled with the accent as Windows
-    /// 11's accent buttons: the first start's "Yes, download them".
-    Accent,
-}
-
-/// Push button: #333333 fill, 1 px rounded (r 4) border by state, text centred with its
-/// baseline at top+14 (h 21) or top+13 (h 19). `mnemonic` underlines that char index.
-pub fn button(
-    ui: &mut Ui,
-    rc: Rect,
-    label: &str,
-    kind: ButtonKind,
-    focus_rect: bool,
-    mnemonic: Option<usize>,
-) -> Response {
-    // The label is translated here (M16); a mnemonic index points into the English text only,
-    // and becomes the "&" form every button uses.
-    let translated = crate::i18n::t(label);
-    let label = match mnemonic.filter(|_| translated == label) {
-        Some(i) => {
-            let at = label.char_indices().nth(i).map_or(label.len(), |(b, _)| b);
-            format!("{}&{}", &label[..at], &label[at..])
-        }
-        None => translated.to_owned(),
-    };
-    button_face(ui, rc, &label, kind, focus_rect)
-}
-
-/// The width a [`button`] `english` px wide wants for its translated `label`: the label and the
-/// room inside the border; no wider than `english` where the label shows whole in it (a label
-/// that fits as tightly as some English ones do keeps the button as it is), and narrower where the
-/// label needs less.
-fn label_width(p: &Painter, label: &str, english: f32) -> f32 {
-    let shown = crate::i18n::t(label).replace('&', "");
-    let text = text_width(p, &shown);
-    let want = (text + 4.0 + 12.0).ceil();
-    // Whole on the button as it is ([`fit_label`]): it stays.
-    if text <= english - 4.0 {
-        want.min(english)
-    } else {
-        want
-    }
-}
-
-/// A row of [`button`]s at their English places, `(label, English x, English width)` from left
-/// to right (IDM's rows, their gaps not all alike), laid out for their translated labels: the row
-/// keeps its right end, and starts no further left than English x `from` (what is beside it).
-/// Each button is as wide as [`button_fit_width`] says (at most `max`), widening to the left; one
-/// that comes closer than `gap` to the one before it (its English gap, if smaller) pushes it left,
-/// and one pushed past `from` pushes those after it back right, each moved no further than it
-/// must. When the row would not fit, the buttons wider than their label needs give back that room
-/// first (to their label, at least 73 px, Windows' button), then the widest are narrowed, their
-/// labels cut with "..." (whole on hover). Their English (x, width) in the order given, for
-/// [`r`]; in English every button keeps its place. ([`button_row_from_left`]: a row that keeps
-/// its left end.)
-pub fn button_row(
-    p: &Painter,
-    buttons: &[(&str, f32, f32)],
-    gap: f32,
-    from: f32,
-    max: f32,
-) -> Vec<(f32, f32)> {
-    let row: Vec<(f32, f32, f32)> = buttons
-        .iter()
-        .map(|(label, x, w)| (*x, *w, label_width(p, label, *w)))
-        .collect();
-    place_row(&row, gap, from, max)
-}
-
-/// [`button_row`] for a row that keeps its left end and ends no further right than English x
-/// `to`: its buttons widen to the right.
-pub fn button_row_from_left(
-    p: &Painter,
-    buttons: &[(&str, f32, f32)],
-    gap: f32,
-    to: f32,
-    max: f32,
-) -> Vec<(f32, f32)> {
-    // The same row seen in a mirror (x → −x): its left end becomes the right one.
-    let mirrored: Vec<(f32, f32, f32)> = buttons
-        .iter()
-        .rev()
-        .map(|(label, x, w)| (-(x + w), *w, label_width(p, label, *w)))
-        .collect();
-    place_row(&mirrored, gap, -to, max)
-        .into_iter()
-        .rev()
-        .map(|(x, w)| (-(x + w), w))
-        .collect()
-}
-
-/// [`button_row`]'s arithmetic: each button's English (x, width) and the width its label needs.
-fn place_row(row: &[(f32, f32, f32)], gap: f32, from: f32, max: f32) -> Vec<(f32, f32)> {
-    let n = row.len();
-    if n == 0 {
-        return Vec::new();
-    }
-    // Each at least `gap` (or its English gap) from the next.
-    let gaps: Vec<f32> = (1..n)
-        .map(|i| (row[i].0 - (row[i - 1].0 + row[i - 1].1)).min(gap))
-        .collect();
-    // As wide as the label needs, never narrower than in English.
-    let mut widths: Vec<f32> = row
-        .iter()
-        .map(|&(_, w, fit)| fit.clamp(w, max.max(w)))
-        .collect();
-    // Too long for its room even side by side: the overflow taken back one pixel at a time,
-    // first from the room labels don't need (down to their label, or 73 px), then from the widest
-    // of the widened buttons (down to their English width).
-    let right = row[n - 1].0 + row[n - 1].1;
-    let room = right - from - gaps.iter().sum::<f32>();
-    // Never narrower than this: its English width, or less where its label needs less (73 px
-    // at least, Windows' button).
-    let least: Vec<f32> = row
-        .iter()
-        .map(|&(_, w, fit)| w.min(fit.max(73.0)))
-        .collect();
-    // What its label needs (at least `least`).
-    let needs: Vec<f32> = row
-        .iter()
-        .zip(&least)
-        .map(|(&(_, _, fit), &l)| fit.max(l))
-        .collect();
-    let mut over = (widths.iter().sum::<f32>() - room).ceil();
-    // The button with the most room above `low` (or the widest with some), if any; the last
-    // first when alike.
-    let most = |widths: &[f32], low: &[f32], by_width: bool| -> Option<usize> {
-        (0..n)
-            .filter(|&i| widths[i] - low[i] >= 1.0)
-            .max_by(|&a, &b| {
-                let key = |i: usize| {
-                    if by_width {
-                        widths[i]
-                    } else {
-                        widths[i] - low[i]
-                    }
-                };
-                key(a).total_cmp(&key(b)).then(a.cmp(&b))
-            })
-    };
-    while over > 0.0 {
-        let Some(i) = most(&widths, &needs, false).or_else(|| most(&widths, &least, true)) else {
-            break;
-        };
-        widths[i] -= 1.0;
-        over -= 1.0;
-    }
-    // From the right end: each keeps its English right edge while it can, else stands its gap
-    // before the next.
-    let mut xs = vec![0.0; n];
-    let mut limit = f32::INFINITY;
-    for i in (0..n).rev() {
-        xs[i] = (row[i].0 + row[i].1).min(limit) - widths[i];
-        if i > 0 {
-            limit = xs[i] - gaps[i - 1];
-        }
-    }
-    // Then from `from`: those pushed past it come back right, as little as they must.
-    let mut least_x = from;
-    for i in 0..n {
-        xs[i] = xs[i].max(least_x);
-        least_x = xs[i] + widths[i] + gaps.get(i).copied().unwrap_or(0.0);
-    }
-    xs.into_iter().zip(widths).collect()
-}
-
-/// `label` as it fits on a button `rc`: whole, or cut with "..." (true) when it would reach the
-/// border (English labels fit IDM's buttons, so English never changes).
-fn fit_label(p: &Painter, label: &str, rc: Rect) -> (String, bool) {
-    let room = rc.width() - 4.0;
-    if text_width(p, label) <= room {
-        (label.to_owned(), false)
-    } else {
-        (ellipsize(p, &tahoma(), label, room), true)
-    }
-}
-
-/// Classic sunken 13 × 13 checkbox with its caption 5 px to the right (baseline box top + 10).
-pub fn checkbox(
-    ui: &mut Ui,
-    box_min: Pos2,
-    checked: &mut bool,
-    caption: &str,
-    enabled: bool,
-) -> Response {
-    checkbox_until(ui, box_min, checked, caption, enabled, None)
-}
-
-/// [`checkbox`] whose caption also stops before English x `until` (a control after it).
-pub fn checkbox_until(
-    ui: &mut Ui,
-    box_min: Pos2,
-    checked: &mut bool,
-    caption: &str,
-    enabled: bool,
-    until: Option<f32>,
-) -> Response {
-    // Windows 11's check box in both themes (dark mode drew a classic white 3-D box beside the
-    // Windows 11 ones of the same window).
-    checkbox_light_until(
-        ui,
-        box_min,
-        checked,
-        crate::i18n::t(caption),
-        enabled,
-        until,
-    )
 }
 
 // ---- light dialogs (Speed Limiter, Scheduler, Options) ------------------------------------
 // notes/ui-spec/scheduler-and-misc.md "Light dialog control styles".
 
-crate::theme::themed! {
-    pub LIGHT_TEXT => text;
-    pub LIGHT_DISABLED => text_disabled;
-    /// Etched separators: the shadow line and the highlight beside it.
-    pub ETCH_SHADOW => etch_shadow;
-    pub ETCH_LIGHT => etch_light;
-    /// Error text.
-    pub ERROR => error;
-    /// Secondary text (notes, sizes, versions).
-    pub MUTED => muted;
-}
+crate::theme::themed! {}
 
 /// The number in a speed box, brought into `min..=max` (empty: `min`).
 pub fn number_in(value: &str, min: u64, max: u64) -> u64 {
     value.parse::<u64>().unwrap_or(min).clamp(min, max)
-}
-
-/// The baseline (last row of the capitals) of Tahoma −11 text centred in a control `height` tall
-/// at `top`: its 8-row capitals start at `top + floor((height − 8) / 2)`. At 21 px that is the
-/// measured `top + 13` of Windows' controls; every painter that centres a line of text in its box
-/// (buttons, text boxes, read-only fields) uses it, so they agree at any height (a fixed `+ 13`
-/// put text 1–3 px high in the 22–26 px ones).
-pub fn baseline_in(top: f32, height: f32) -> f32 {
-    top + ((height - 8.0) / 2.0).floor() + 7.0
-}
-
-/// A button label's baseline below the button's top: as measured on Windows' buttons at their
-/// usual heights (13), centred ([`baseline_in`]) in taller ones; both modes alike.
-fn button_baseline(height: f32) -> f32 {
-    match height {
-        h if h <= 21.0 => 13.0,
-        h => baseline_in(0.0, h),
-    }
-}
-
-/// A push button in the current theme (dark: IDM's dark buttons; light: Windows 11's), its
-/// (translated) `label` with "&" before the access letter: the letter is underlined and
-/// Alt+letter presses it. Hot and pressed as Windows 11 draws them: a pressed button's label
-/// dims and its darker bottom edge flattens. `default_focus`: the dialog's default button, whose
-/// focus rectangle shows while no other control has the keyboard focus; any control with the
-/// focus shows it.
-fn button_face(
-    ui: &mut Ui,
-    rc: Rect,
-    label: &str,
-    kind: ButtonKind,
-    default_focus: bool,
-) -> Response {
-    let enabled = kind != ButtonKind::Disabled;
-    let sense = if enabled {
-        Sense::click()
-    } else {
-        Sense::hover()
-    };
-    // Keyed by its place, not its label: Pause becoming Resume keeps the focus.
-    let resp = ui.interact(
-        rc,
-        widget_id(ui, ("button", rc.min.x as i32, rc.min.y as i32)),
-        sense,
-    );
-    pass_focus_on(ui, &resp, enabled);
-    expose(
-        &resp,
-        egui::Role::Button,
-        crate::i18n::t(label),
-        enabled,
-        None,
-    );
-    focus_on_press(&resp);
-    // A focused button answers Enter itself (egui clicks it): the dialog's default button,
-    // read after it, doesn't run as well.
-    if resp.has_focus() {
-        take_key(ui, egui::Key::Enter);
-    }
-    let state = State::of(&resp, enabled);
-    let p = ui.painter();
-    let face = button_colors(kind, state, crate::theme::colors());
-    paint_button(p, rc, &face, Shape::Push);
-    // "&Start now": the letter after '&' is underlined and Alt+letter presses it.
-    let (shown, mnemonic) = match label.split_once('&') {
-        Some((before, after)) if !after.is_empty() => (format!("{before}{after}"), Some(before)),
-        _ => (label.to_owned(), None),
-    };
-    // A translation wider than the button ends in "..." and shows whole on hover (UI rule).
-    let (shown, cut) = fit_label(p, &shown, rc);
-    let mnemonic = mnemonic.filter(|_| !cut);
-    let w = text_width(p, &shown);
-    let x = (rc.center().x - w / 2.0).round();
-    // "..." sits on the baseline (no capitals above it): the dots themselves centred.
-    let baseline = if shown.trim() == "..." {
-        rc.top() + (rc.height() / 2.0).round() + 1.0
-    } else {
-        rc.top() + button_baseline(rc.height())
-    };
-    // Centred in a rect on screen: placed by its left, not by an English pen.
-    let drawn = text_at(p, tahoma(), x, baseline, &shown, face.text);
-    let mut pressed_by_key = false;
-    if let Some(before) = mnemonic
-        && let Some(letter) = shown[before.len()..].chars().next()
-    {
-        // Underlined as the menus are (always in a dark classic look; elsewhere once the
-        // keyboard is in use: Alt pressed in this window, as in the main one), while Alt+letter
-        // always works.
-        cues_on_alt(ui);
-        if crate::chrome::cues(ui.ctx()) {
-            let (x0, x1) = char_span(p, &tahoma(), &shown, before.chars().count(), drawn);
-            hline(p, x0, x1, baseline + 3.0, face.text);
-        }
-        pressed_by_key = enabled && mnemonic_pressed(ui, letter);
-    }
-    let resp = if pressed_by_key {
-        let mut r = resp;
-        // A click as egui's own keyboard clicks are (Space or Enter on the focused button):
-        // `clicked()` reads the plain CLICKED flag only with a pointer click in the same pass,
-        // so Alt+letter pressed nothing anywhere.
-        r.flags.insert(egui::response::Flags::FAKE_PRIMARY_CLICKED);
-        r
-    } else {
-        resp
-    };
-    if resp.has_focus() || (default_focus && ui.ctx().memory(|m| m.focused().is_none())) {
-        focus_ring(ui.painter(), rc.shrink(2.0));
-    }
-    if cut {
-        resp.on_hover_text(label.replace('&', ""))
-    } else {
-        resp
-    }
-}
-
-/// A push button's face, edge and bottom line, as `shape` says it is used. Every button and
-/// every part drawn as one comes here.
-fn paint_button(p: &Painter, rc: Rect, face: &Face, shape: Shape) {
-    let m = crate::theme::metrics();
-    let radius = match shape {
-        Shape::Small => control_radius().min((rc.height() / 3.0).floor()),
-        Shape::Push => control_radius(),
-    };
-    p.rect_filled(rc, radius, face.fill);
-    p.rect_stroke(
-        rc,
-        radius,
-        Stroke::new(m.border, face.border),
-        StrokeKind::Inside,
-    );
-    // The bottom edge: a push button's and a drop-down's 3 points in from its ends, a small
-    // part's from its corners (none on one too low for it).
-    if shape != Shape::Small || rc.height() >= 14.0 {
-        let inset = if shape == Shape::Small { radius } else { 3.0 };
-        hline(
-            p,
-            rc.left() + inset,
-            rc.right() - inset - 1.0,
-            rc.bottom() - 1.0,
-            face.bottom,
-        );
-    }
-}
-
-/// What a face drawn by [`paint_button`] is: a push button, a small button-like part (a spin
-/// box's halves, an icon button: its corners no rounder than a third of its height) or a
-/// drop-down.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Shape {
-    Push,
-    Small,
-}
-
-/// A button's colours.
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct Face {
-    fill: Color32,
-    border: Color32,
-    /// The bottom edge (a darker line at rest; flat, the border's own, while pressed).
-    bottom: Color32,
-    text: Color32,
-}
-
-/// A button's colours for `kind` in `state`, from `c` (a theme's variant). The states are
-/// decided here, once for every button: the pressed one flattens its bottom edge.
-fn button_colors(kind: ButtonKind, state: State, c: &crate::palette::Palette) -> Face {
-    let pressed = state == State::Pressed;
-    if kind == ButtonKind::Accent {
-        // The accent filled, a shade lighter under the pointer and darker pressed.
-        let (fill, text) = match state {
-            State::Pressed => (c.button_accent_pressed, c.button_accent_text_pressed),
-            State::Hot => (c.button_accent_hot, c.button_accent_text),
-            _ => (c.button_accent, c.button_accent_text),
-        };
-        return Face {
-            fill,
-            border: fill,
-            bottom: if pressed {
-                fill
-            } else {
-                c.button_accent_bottom
-            },
-            text,
-        };
-    }
-    // Windows 11's buttons: a face a little lighter than the window in dark, a quiet border,
-    // the default button outlined in the accent.
-    let (border, bottom) = match kind {
-        ButtonKind::Normal => (c.button_border, c.button_bottom),
-        ButtonKind::Default | ButtonKind::Accent => {
-            (c.button_default_border, c.button_default_bottom)
-        }
-        ButtonKind::Disabled => (c.button_disabled_border, c.button_disabled_border),
-    };
-    let face = Face {
-        fill: match state {
-            State::Disabled => c.button_disabled,
-            State::Pressed => c.button_pressed,
-            State::Hot => c.button_hot,
-            _ => c.button,
-        },
-        border,
-        bottom,
-        text: match state {
-            State::Disabled => c.text_disabled,
-            State::Pressed => c.button_text_pressed,
-            _ => c.button_text,
-        },
-    };
-    if pressed {
-        Face {
-            bottom: face.border,
-            ..face
-        }
-    } else {
-        face
-    }
-}
-
-/// Alt as an access key's modifier: without Ctrl (Ctrl+Alt is AltGr on Windows, which types).
-fn access_alt(m: &egui::Modifiers) -> bool {
-    m.alt && !m.ctrl && !m.command
-}
-
-/// Whether this pass's input holds Alt, alone or with a key. Read from the events too, not only
-/// from the pass's modifiers: Alt pressed and let go within one pass (X11 often sends a key and
-/// Alt's release together; a screen reader passes a key on with its release, #328) never shows
-/// in those.
-fn alt_in(i: &egui::InputState) -> bool {
-    access_alt(&i.modifiers)
-        || i.events.iter().any(|e| match e {
-            egui::Event::ModifiersChanged(m) => access_alt(m),
-            egui::Event::Key {
-                pressed: true,
-                modifiers,
-                ..
-            } => access_alt(modifiers),
-            _ => false,
-        })
-}
-
-/// Alt in a window with access letters (a dialog's buttons): the keyboard is in use, so the
-/// letters are underlined from now on in every look (Windows' rule; the main window's menu bar
-/// does the same for its Alt). Not on macOS, whose apps have no access keys.
-fn cues_on_alt(ui: &Ui) {
-    if !false && ui.input(alt_in) {
-        crate::chrome::show_cues(ui.ctx());
-    }
-}
-
-/// Alt+`letter` was pressed (and is taken): Latin letters as egui keys, other scripts (Cyrillic,
-/// Greek, Arabic…) as the text typed with Alt held.
-///
-/// Never on macOS: its apps have no access keys (the menu bar there takes no Alt+letter either,
-/// app.rs), and Option, its Alt, types letters (Option+C is "ç"), which the focused box takes
-/// (`without_alt_text`): the same keys must not also press a button.
-pub fn mnemonic_pressed(ui: &Ui, letter: char) -> bool {
-    let upper: String = letter.to_uppercase().collect();
-    if let Some(key) = egui::Key::from_name(&upper)
-        && ui.input_mut(|i| i.consume_key(egui::Modifiers::ALT, key))
-    {
-        return true;
-    }
-    let lower: String = letter.to_lowercase().collect();
-    ui.input_mut(|i| {
-        // A text comes after the key that typed it, which says whether Alt was held: on X11 Alt
-        // is often let go in the same pass, and the pass's own modifiers no longer have it.
-        let pass_alt = access_alt(&i.modifiers);
-        let mut with_alt = false;
-        let mut at = None;
-        for (k, e) in i.events.iter().enumerate() {
-            match e {
-                egui::Event::Key {
-                    pressed: true,
-                    modifiers,
-                    ..
-                } => with_alt = access_alt(modifiers),
-                egui::Event::Text(t) if (with_alt || pass_alt) && t.to_lowercase() == lower => {
-                    at = Some(k);
-                    break;
-                }
-                _ => {}
-            }
-        }
-        at.map(|k| i.events.remove(k)).is_some()
-    })
 }
 
 /// Enter, without a modifier, that no control took first: a dialog's default button. A control
@@ -1512,126 +855,7 @@ pub fn focus_ring(p: &Painter, rc: Rect) {
     }
 }
 
-/// [`checkbox_light`] whose caption must end before English x `until` (a box after it on the
-/// same row).
-pub fn checkbox_light_until(
-    ui: &mut Ui,
-    glyph: Pos2,
-    checked: &mut bool,
-    caption: &str,
-    enabled: bool,
-    until: Option<f32>,
-) -> Response {
-    let caption = crate::i18n::t(caption);
-    let p = ui.painter().clone();
-    // A caption longer than its room ends in "..." at the edge, whole on hover (UI rule).
-    let (shown, cut) = fit_caption_until(&p, glyph.x + 16.0, caption, until);
-    let w = text_width(&p, &shown);
-    // `glyph` is English; the glyph and its caption (after it) are placed on screen.
-    let hit = Rect::from_min_size(glyph, vec2(16.0 + w + 2.0, 13.0));
-    let sense = if enabled {
-        Sense::click()
-    } else {
-        Sense::hover()
-    };
-    let resp = ui.interact(
-        hit,
-        widget_id(ui, ("check-light", glyph.x as i32, glyph.y as i32)),
-        sense,
-    );
-    pass_focus_on(ui, &resp, enabled);
-    let resp = enter_is_not_a_click(ui, resp);
-    focus_on_press(&resp);
-    show_focus(ui, &resp, hit.expand(1.0));
-    if resp.clicked() {
-        *checked = !*checked;
-    }
-    expose(
-        &resp,
-        egui::Role::CheckBox,
-        caption,
-        enabled,
-        Some(*checked),
-    );
-    let rc = Rect::from_min_size(glyph, vec2(13.0, 13.0));
-    check_box_glyph(&p, rc, *checked, State::of(&resp, enabled));
-    let color = if enabled {
-        LIGHT_TEXT()
-    } else {
-        LIGHT_DISABLED()
-    };
-    let drawn = text(&p, glyph.x + 16.0, glyph.y + 10.0, &shown, color);
-    if cut {
-        note_caption(&p, caption, drawn);
-        resp.on_hover_text(caption)
-    } else {
-        resp
-    }
-}
-
 crate::theme::themed! {}
-
-pub fn check_box_glyph(p: &Painter, rc: Rect, checked: bool, state: State) {
-    if checked {
-        p.rect_filled(
-            rc,
-            crate::theme::metrics().check_radius,
-            fluent_accent(state),
-        );
-        p.line(
-            vec![
-                pos2(rc.left() + 3.0, rc.top() + 6.5),
-                pos2(rc.left() + 5.5, rc.top() + 9.0),
-                pos2(rc.left() + 10.0, rc.top() + 3.5),
-            ],
-            Stroke::new(1.4, fluent_mark()),
-        );
-    } else {
-        let (fill_c, border) = fluent_box(state);
-        let m = crate::theme::metrics();
-        if let Some(f) = fill_c {
-            p.rect_filled(rc, m.check_radius, f);
-        }
-        p.rect_stroke(
-            rc,
-            m.check_radius,
-            Stroke::new(m.border, border),
-            StrokeKind::Inside,
-        );
-    }
-}
-
-/// A checked Windows 11 check box's or radio's accent in `state`: lighter under the pointer,
-/// lighter still while pressed, grey when disabled.
-fn fluent_accent(state: State) -> Color32 {
-    let c = crate::theme::colors();
-    match state {
-        State::Disabled => c.check_on_disabled,
-        State::Hot => c.check_on_hot,
-        State::Pressed => c.check_on_pressed,
-        _ => c.check_on,
-    }
-}
-
-/// The mark on a checked box or radio (white on the light accent's blue, dark on the dark's).
-fn fluent_mark() -> Color32 {
-    crate::theme::colors().check_mark
-}
-
-/// An unchecked Windows 11 check box's or radio's fill (none when disabled) and border in
-/// `state`: darker fill under the pointer, darker still and a fainter border while pressed.
-fn fluent_box(state: State) -> (Option<Color32>, Color32) {
-    fluent_box_in(state, crate::theme::colors())
-}
-
-fn fluent_box_in(state: State, c: &crate::palette::Palette) -> (Option<Color32>, Color32) {
-    match state {
-        State::Disabled => (None, c.check_border_disabled),
-        State::Hot => (Some(c.check_hot), c.check_border_hot),
-        State::Pressed => (Some(c.check_pressed), c.check_border_pressed),
-        _ => (Some(c.check), c.check_border),
-    }
-}
 
 /// A held button that repeats, as Windows' spinners and scroll-bar arrows do: true when it is
 /// pressed, then after 0.4 s every 50 ms while it stays held (redraws are asked for to keep
@@ -1691,40 +915,6 @@ pub fn item_icon(_: &Ui, _: &Painter, icon: &ItemIcon, _: Rect, _: Color32, _: b
     match *icon {}
 }
 
-/// A result's mark before its line or word (#2008): it holds, it failed, a warning, or under way
-/// (`crate::icons::Mark`), [`MARK`] points square at English `min` (mirrored in a right-to-left
-/// interface), in the theme's colour for it. Drawn, never a font's check or cross, so it looks
-/// the same with every font and on every system. Its top sits 12 points above the baseline of
-/// the text it leads.
-pub fn state_mark(ui: &Ui, p: &Painter, min: Pos2, mark: crate::icons::Mark) {
-    let rc = Rect::from_min_size(min, vec2(MARK, MARK));
-    paint_icon(ui, p, mark.source(mark.ink()), rc);
-}
-
-/// The room a message line's mark takes before its text ([`note_mark`]): the mark and a gap of 4.
-pub const NOTE_INDENT: f32 = MARK + 4.0;
-
-/// A message line's mark (#2008): an error's, a warning's or a result's [`state_mark`] before a
-/// red, orange or green line, so its meaning doesn't rest on colour alone (a Windows 11 InfoBar's
-/// icon, without the bar). Drawn at English `x` with its top 12 points above `baseline`, the
-/// line's (or a paragraph's first line's); returns the English x its text starts at, so a wrapped
-/// paragraph hangs after the mark. With no `mark`, nothing is drawn and the text keeps `x`.
-pub fn note_mark(
-    ui: &Ui,
-    p: &Painter,
-    x: f32,
-    baseline: f32,
-    mark: Option<crate::icons::Mark>,
-) -> f32 {
-    match mark {
-        Some(mark) => {
-            state_mark(ui, p, pos2(x, baseline - 12.0), mark);
-            x + NOTE_INDENT
-        }
-        None => x,
-    }
-}
-
 /// A download's status icon before its status (#2008: the download list's Status column, the
 /// notification area's panel, the Scheduler's files), [`MARK`] points square at English `min`:
 /// MDM's own (`crate::icons::StatusIcon`, in the state's colour). `on_selection`: drawn on a
@@ -1757,18 +947,6 @@ fn paint_icon(ui: &Ui, p: &Painter, src: egui::ImageSource<'static>, rc: Rect) {
         let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
         p.image(texture.id, rc, uv, Color32::WHITE);
     }
-}
-
-/// What a control is for screen readers (Narrator, NVDA through AccessKit): its role, its name
-/// (the full translated label, "&" taken out), whether it can be used, and for a check box,
-/// radio button, tab or list row whether it is on. Our controls are painted by hand, so egui
-/// can't tell otherwise. Call right after the control's `interact`, before any tooltip.
-/// A line of text a window paints (a status, an error) made readable too: a screen reader and UI
-/// Automation find it as static text at `rc`, by `id`, with `text` as it reads (no mnemonic).
-pub fn readable(ui: &Ui, rc: Rect, id: impl std::hash::Hash + std::fmt::Debug, text: &str) {
-    let resp = ui.interact(rc, widget_id(ui, ("readable", id)), Sense::hover());
-    let text = text.to_owned();
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &text));
 }
 
 /// The window's own node in the accessibility tree carries the window's title: egui leaves the
@@ -1911,22 +1089,6 @@ pub fn wheel_steps(ui: &Ui, id: egui::Id, row_h: f32, page: f32) -> isize {
     let whole = total.trunc();
     ui.ctx().data_mut(|d| d.insert_temp(key, total - whole));
     whole as isize
-}
-
-/// A control greyed while it has the keys hands them to the next one, as in Windows: egui let
-/// them go to nowhere, and Tab then started over from the window's first control (a button
-/// that greys itself when pressed, a box greyed by a choice made from the keyboard). Called
-/// where the control is laid out, so "next" is the one after it.
-pub fn pass_focus_on(ui: &Ui, resp: &Response, enabled: bool) {
-    let id = resp.id;
-    if !enabled
-        && ui
-            .ctx()
-            .memory(|m| m.focused().is_none() && m.had_focus_last_frame(id))
-    {
-        ui.ctx()
-            .memory_mut(|m| m.move_focus(egui::FocusDirection::Next));
-    }
 }
 
 /// A system file or folder dialog titled `title`, for [`start_pick`]: the system draws the title,
@@ -2163,15 +1325,6 @@ pub fn radio_keys(ui: &Ui, group: &[Response]) -> Option<usize> {
         ui.ctx().request_discard("radio group arrow");
     }
     Some(next)
-}
-
-/// Etched horizontal separator in English rect `x, y, w × 2`: `#a0a0a0` over `#ffffff`, the
-/// white line 1 px longer so it covers the far end.
-pub fn etched_h(p: &Painter, x: f32, y: f32, w: f32) {
-    let x = Rect::from_min_size(pos2(x, y), vec2(w, 2.0)).left();
-    hline(p, x, x + w - 2.0, y, ETCH_SHADOW());
-    px(p, x + w - 1.0, y, ETCH_LIGHT());
-    hline(p, x, x + w - 1.0, y + 1.0, ETCH_LIGHT());
 }
 
 /// [`fill`] in English pixels (inclusive): on screen in a mirrored surface.
@@ -2632,21 +1785,6 @@ pub mod caption {
 mod tests {
     use super::*;
 
-    /// #2008: a message line's mark goes at its x, its text after it; no mark, no room taken.
-    #[test]
-    fn a_message_lines_text_hangs_after_its_mark() {
-        let ctx = egui::Context::default();
-        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
-            let p = ui.painter().clone();
-            assert_eq!(note_mark(ui, &p, 11.0, 30.0, None), 11.0);
-            assert_eq!(
-                note_mark(ui, &p, 11.0, 30.0, Some(crate::icons::Mark::Fail)),
-                11.0 + NOTE_INDENT
-            );
-        });
-        out.textures_delta.clear();
-    }
-
     /// #1192: every system dialog `start_pick` shows is counted open while it runs (the freeze
     /// watchdog doesn't take macOS's window thread in it for a frozen window), and closed once
     /// answered, or when the code that shows it panics.
@@ -2700,163 +1838,6 @@ mod tests {
         waited("closed after the panic", &mut || {
             crate::crash::dialogs_open() == 0
         });
-    }
-
-    /// `f` with a painter whose Tahoma is the interface font (as on macOS and Linux).
-    fn with_painter(f: impl FnOnce(&Painter)) {
-        let ctx = egui::Context::default();
-        let mut defs = egui::FontDefinitions::default();
-        install_fonts(&mut defs, None);
-        ctx.set_fonts(defs);
-        let mut f = Some(f);
-        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
-            if let Some(f) = f.take() {
-                f(ui.painter());
-            }
-        });
-        out.textures_delta.clear();
-    }
-
-    #[test]
-    fn a_single_line_label_never_grows_another_row() {
-        with_painter(|p| {
-            // A title that fits is drawn as it is, with nothing to hover.
-            let (rc, cut) = text_fit(p, 11.0, 70.0, "A short title", TEXT(), 489.0);
-            assert!(!cut);
-            assert!(rc.right() <= 489.0);
-            // An empty one draws nothing and is not a cut.
-            let (rc, cut) = text_fit(p, 11.0, 70.0, "", TEXT(), 489.0);
-            assert!(!cut);
-            assert_eq!(rc.width(), 0.0);
-            // A column with room for the "..." alone stays in its column.
-            let right = 11.0 + text_width(p, "...") + 1.0;
-            let (rc, cut) = text_fit(p, 11.0, 70.0, "A title", TEXT(), right);
-            assert!(cut);
-            assert!(rc.right() <= right);
-            // A long title stays one row, whatever it has in it: unbroken, wide Unicode, and
-            // line breaks (a site's title). A cut says the whole original is shown on hover.
-            let cases = [
-                "W".repeat(2000),
-                "日本語".repeat(500),
-                "مرحبا بالعالم ".repeat(100),
-                "🎬".repeat(500),
-                "Short\ntitle".to_owned(),
-                "Short\rtitle".to_owned(),
-                "Long title\r\nwith more than one line\nand a third".to_owned(),
-                "\n".to_owned(),
-                "a\n".repeat(100),
-            ];
-            for s in cases {
-                let (rc, cut) = text_fit(p, 11.0, 70.0, &s, TEXT(), 489.0);
-                assert!(cut, "not cut, so no whole text on hover: {s:?}");
-                assert!(rc.right() <= 489.0, "past its right edge: {s:?}");
-                assert!(rc.height() <= 20.0, "more than one row: {s:?}");
-            }
-        });
-    }
-
-    #[test]
-    fn a_row_keeps_its_english_places_and_uneven_gaps() {
-        // Download File Info's row: gaps of 19 and 18 px, ending at 461.
-        let row = [
-            (97.0, 109.0, 90.0),
-            (225.0, 109.0, 95.0),
-            (352.0, 109.0, 50.0),
-        ];
-        assert_eq!(
-            place_row(&row, 19.0, 11.0, 200.0),
-            vec![(97.0, 109.0), (225.0, 109.0), (352.0, 109.0)]
-        );
-        // The middle one grows: it widens to the left and pushes the first, the gaps kept.
-        let row = [
-            (97.0, 109.0, 90.0),
-            (225.0, 109.0, 150.0),
-            (352.0, 109.0, 50.0),
-        ];
-        assert_eq!(
-            place_row(&row, 19.0, 11.0, 200.0),
-            vec![(56.0, 109.0), (184.0, 150.0), (352.0, 109.0)]
-        );
-        // A button with room before it grows into it without moving the others.
-        let row = [
-            (30.0, 138.0, 100.0),
-            (311.0, 82.0, 120.0),
-            (422.0, 73.0, 60.0),
-        ];
-        assert_eq!(
-            place_row(&row, 8.0, 30.0, 200.0),
-            vec![(30.0, 138.0), (273.0, 120.0), (422.0, 73.0)]
-        );
-        // The last one grows into the room before it, then pushes, `gap` apart.
-        let row = [(311.0, 82.0, 60.0), (422.0, 73.0, 120.0)];
-        assert_eq!(
-            place_row(&row, 8.0, 0.0, 200.0),
-            vec![(285.0, 82.0), (375.0, 120.0)]
-        );
-        // At most `max`.
-        let row = [(311.0, 82.0, 60.0), (422.0, 73.0, 300.0)];
-        assert_eq!(place_row(&row, 8.0, 0.0, 150.0)[1], (345.0, 150.0));
-        // The Scheduler's row: the first, at the row's start, grows; those it reaches move right
-        // as little as they must, the rest keep their places.
-        let english = [21.0, 102.0, 216.0, 297.0, 390.0, 484.0, 565.0];
-        let row: Vec<(f32, f32, f32)> = english
-            .iter()
-            .enumerate()
-            .map(|(i, &x)| (x, 73.0, if i == 0 { 116.0 } else { 60.0 }))
-            .collect();
-        let xs: Vec<f32> = place_row(&row, 8.0, 21.0, 200.0)
-            .iter()
-            .map(|p| p.0)
-            .collect();
-        assert_eq!(xs, [21.0, 145.0, 226.0, 307.0, 390.0, 484.0, 565.0]);
-    }
-
-    #[test]
-    fn a_full_row_takes_room_from_buttons_wider_than_their_label() {
-        // The crash report window's row: 588 px from 16 to 604, gaps of 6, no room to spare.
-        let english = [
-            (16.0, 170.0),
-            (192.0, 110.0),
-            (308.0, 110.0),
-            (424.0, 112.0),
-            (542.0, 62.0),
-        ];
-        let with = |fits: [f32; 5]| -> Vec<(f32, f32, f32)> {
-            english
-                .iter()
-                .zip(fits)
-                .map(|(&(x, w), f)| (x, w, f))
-                .collect()
-        };
-        // English: as it is.
-        let row = with([100.0, 80.0, 75.0, 110.0, 50.0]);
-        assert_eq!(place_row(&row, 6.0, 16.0, 260.0), english.to_vec());
-        // The fourth needs 166: the room is taken from those with the most to spare (the first,
-        // then the third); the row keeps both its ends and its gaps.
-        let row = with([110.0, 100.0, 95.0, 166.0, 50.0]);
-        let placed = place_row(&row, 6.0, 16.0, 260.0);
-        assert_eq!(placed[0], (16.0, 121.0));
-        assert_eq!(placed[1].1, 110.0);
-        assert_eq!(placed[2].1, 105.0);
-        assert_eq!(placed[3].1, 166.0);
-        assert_eq!(placed[4], (542.0, 62.0));
-        for w in placed.windows(2) {
-            assert_eq!(w[1].0 - (w[0].0 + w[0].1), 6.0);
-        }
-        // Not even then: no button goes under 73 px or its label, and the widest widened ones
-        // are narrowed (back to their English width at most).
-        let row = with([200.0, 150.0, 150.0, 250.0, 50.0]);
-        let placed = place_row(&row, 6.0, 16.0, 260.0);
-        let total: f32 = placed.iter().map(|p| p.1).sum::<f32>() + 4.0 * 6.0;
-        assert_eq!(placed[0].0, 16.0);
-        assert_eq!(total, 588.0);
-        assert!(placed.iter().zip(&english).all(|(p, e)| p.1 >= e.1));
-        assert!(
-            placed
-                .iter()
-                .zip(&row)
-                .all(|(p, r)| p.1 < r.2.max(r.1 + 1.0))
-        );
     }
 
     /// A row list drawn headless with AccessKit on: its rows' nodes (role, name, place in the
@@ -3071,45 +2052,6 @@ mod tests {
     }
 
     #[test]
-    fn a_control_greyed_with_the_keys_hands_them_on() {
-        let ctx = egui::Context::default();
-        let a = Rect::from_min_size(pos2(10.0, 10.0), egui::vec2(75.0, 23.0));
-        let b = a.translate(egui::vec2(0.0, 30.0));
-        let mut first_id = None;
-        // Labels from variables: the catalog's extractor takes literal ones as texts to translate.
-        let (one, two) = ("OK", "Cancel");
-        let frame = |enabled: bool, first_id: &mut Option<egui::Id>| {
-            let mut second = None;
-            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
-                let kind = if enabled {
-                    ButtonKind::Normal
-                } else {
-                    ButtonKind::Disabled
-                };
-                let r = button(ui, a, one, kind, false, None);
-                if first_id.is_none() {
-                    r.request_focus();
-                }
-                *first_id = Some(r.id);
-                second = Some(button(ui, b, two, ButtonKind::Normal, false, None).id);
-            });
-            out.textures_delta.clear();
-            second.unwrap()
-        };
-        frame(true, &mut first_id);
-        frame(true, &mut first_id);
-        assert!(ctx.memory(|m| m.has_focus(first_id.unwrap())));
-        // Greyed: the next button has the keys (egui had kept them on the greyed one).
-        let second = frame(false, &mut first_id);
-        frame(false, &mut first_id);
-        assert!(
-            ctx.memory(|m| m.has_focus(second)),
-            "{:?}",
-            ctx.memory(|m| m.focused())
-        );
-    }
-
-    #[test]
     /// egui's context locks itself for `data`, `memory`, `input` and their `_mut`s: asking it
     /// again inside one (`ctx.viewport_id()` to build a key) deadlocks the app at once. The
     /// key is worked out first; this keeps it so in every file of the app.
@@ -3233,21 +2175,6 @@ mod tests {
     }
 
     #[test]
-    fn button_labels_stay_centred_in_taller_buttons() {
-        // The measured heights keep their measured baselines.
-        assert_eq!(button_baseline(21.0), 13.0);
-        assert_eq!(button_baseline(19.0), 13.0);
-        assert_eq!(button_baseline(23.0), 14.0);
-        // Taller: the label moves down by half the extra height.
-        assert_eq!(button_baseline(25.0), 15.0);
-        assert_eq!(button_baseline(27.0), 16.0);
-        // Text boxes and read-only fields centre the same way.
-        assert_eq!(baseline_in(100.0, 21.0), 113.0);
-        assert_eq!(baseline_in(100.0, 23.0), 114.0);
-        assert_eq!(baseline_in(100.0, 26.0), 116.0);
-    }
-
-    #[test]
     fn lines_land_on_whole_pixels_at_any_scaling() {
         let r = Rect::from_min_max(pos2(10.0, 3.0), pos2(11.0, 4.0));
         assert_eq!(snap(1.0, r), r);
@@ -3309,220 +2236,5 @@ mod tests {
             egui::Event::Text("\u{644}".into()),
         ]);
         assert_eq!(chosen, Some(1));
-    }
-
-    /// A dialog's "&Close" button ([`button`]) drawn pass after pass, one pass per entry
-    /// of `passes` after a first empty one: whether it was clicked in any of them, and whether
-    /// the keyboard cues (the underlined letters) were turned on.
-    fn close_by_keys(kind: ButtonKind, passes: Vec<Vec<egui::Event>>) -> (bool, bool) {
-        button_by_keys("&Close", kind, passes)
-    }
-
-    /// [`close_by_keys`] for a button labelled `label`.
-    fn button_by_keys(
-        label: &str,
-        kind: ButtonKind,
-        passes: Vec<Vec<egui::Event>>,
-    ) -> (bool, bool) {
-        let ctx = egui::Context::default();
-        let mut defs = egui::FontDefinitions::default();
-        install_fonts(&mut defs, None);
-        ctx.set_fonts(defs);
-        let rc = Rect::from_min_size(pos2(20.0, 20.0), egui::vec2(73.0, 21.0));
-        let mut clicked = false;
-        let mut t = 0.0;
-        for events in std::iter::once(Vec::new()).chain(passes) {
-            t += 0.05;
-            let raw = egui::RawInput {
-                time: Some(t),
-                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(200.0, 100.0))),
-                events,
-                ..Default::default()
-            };
-            let mut out = ctx.run_ui(raw, |ui| {
-                clicked |= button(ui, rc, label, kind, false, None).clicked();
-            });
-            out.textures_delta.clear();
-        }
-        (clicked, crate::chrome::cues_shown(&ctx))
-    }
-
-    fn key(key: egui::Key, pressed: bool, modifiers: egui::Modifiers) -> egui::Event {
-        egui::Event::Key {
-            key,
-            physical_key: Some(key),
-            pressed,
-            repeat: false,
-            modifiers,
-        }
-    }
-
-    /// Alt+C presses "&Close" and underlines the access letters; C alone, Ctrl+Alt+C (AltGr,
-    /// which types) and Alt+C on a disabled button press nothing. Alt+C presses nothing on macOS,
-    /// where Option types letters. Main pressed nothing anywhere: the button's response was
-    /// flagged as a pointer's click, which egui reads only with a pointer click in that pass.
-    #[test]
-    fn alt_and_an_access_letter_press_the_button() {
-        use egui::{Key, Modifiers};
-        let (alt, none) = (Modifiers::ALT, Modifiers::NONE);
-        let ctrl_alt = Modifiers {
-            ctrl: true,
-            command: !false,
-            ..Modifiers::ALT
-        };
-        // As X11 sends them (GNOME on Xorg, logged): Alt's key and the modifiers in one pass,
-        // C with Alt held, its text and every release in the next.
-        let x11 = vec![
-            vec![
-                key(Key::AltLeft, true, none),
-                egui::Event::ModifiersChanged(alt),
-            ],
-            vec![
-                key(Key::C, true, alt),
-                egui::Event::Text("c".into()),
-                key(Key::AltLeft, false, alt),
-                egui::Event::ModifiersChanged(none),
-                key(Key::C, false, none),
-            ],
-        ];
-        // All in one pass (a screen reader passes keys on with their release, #328).
-        let one_pass = vec![vec![
-            egui::Event::ModifiersChanged(alt),
-            key(Key::C, true, alt),
-            egui::Event::Text("c".into()),
-            key(Key::C, false, alt),
-            egui::Event::ModifiersChanged(none),
-        ]];
-        let plain = vec![vec![
-            key(Key::C, true, none),
-            egui::Event::Text("c".into()),
-            key(Key::C, false, none),
-        ]];
-        let altgr = vec![vec![
-            egui::Event::ModifiersChanged(ctrl_alt),
-            key(Key::C, true, ctrl_alt),
-            egui::Event::Text("c".into()),
-        ]];
-        let alt_alone = vec![vec![
-            key(Key::AltLeft, true, none),
-            egui::Event::ModifiersChanged(alt),
-            key(Key::AltLeft, false, alt),
-            egui::Event::ModifiersChanged(none),
-        ]];
-        let mac = false;
-        assert_eq!(close_by_keys(ButtonKind::Normal, x11), (!mac, !mac), "X11");
-        assert_eq!(
-            close_by_keys(ButtonKind::Normal, one_pass.clone()),
-            (!mac, !mac),
-            "one pass"
-        );
-        assert_eq!(
-            close_by_keys(ButtonKind::Normal, plain),
-            (false, false),
-            "C"
-        );
-        assert_eq!(
-            close_by_keys(ButtonKind::Normal, altgr),
-            (false, false),
-            "AltGr"
-        );
-        assert_eq!(
-            close_by_keys(ButtonKind::Disabled, one_pass),
-            (false, !mac),
-            "disabled"
-        );
-        assert_eq!(
-            close_by_keys(ButtonKind::Normal, alt_alone),
-            (false, !mac),
-            "Alt alone"
-        );
-    }
-
-    /// An access letter of another script, typed with Alt held as X11 sends it (on an Arabic
-    /// layout "ل" is on G's key): Alt is let go in the same pass, so the pass's own modifiers no
-    /// longer hold it and only the key that typed the letter says it was held. Main pressed
-    /// nothing.
-    #[test]
-    fn alt_and_an_access_letter_of_another_script_press_the_button() {
-        use egui::{Key, Modifiers};
-        let (alt, none) = (Modifiers::ALT, Modifiers::NONE);
-        let x11 = vec![
-            vec![
-                key(Key::AltLeft, true, none),
-                egui::Event::ModifiersChanged(alt),
-            ],
-            vec![
-                key(Key::G, true, alt),
-                egui::Event::Text("\u{644}".into()),
-                key(Key::AltLeft, false, alt),
-                egui::Event::ModifiersChanged(none),
-                key(Key::G, false, none),
-            ],
-        ];
-        let typed = vec![vec![
-            key(Key::G, true, none),
-            egui::Event::Text("\u{644}".into()),
-        ]];
-        // "&لصق" (Paste): ل is its access letter.
-        let label = "&\u{644}\u{635}\u{642}";
-        let mac = false;
-        assert_eq!(button_by_keys(label, ButtonKind::Normal, x11).0, !mac);
-        assert!(
-            !button_by_keys(label, ButtonKind::Normal, typed).0,
-            "no Alt"
-        );
-    }
-
-    #[test]
-    fn a_pressed_button_looks_pressed_in_both_themes() {
-        // Issue #7: pressed was #f5f5f5 against hot #f6f6f6, the same to the eye.
-        let theme = &crate::palette::CLASSIC;
-        for c in [&theme.light, &theme.dark] {
-            for kind in [ButtonKind::Normal, ButtonKind::Default] {
-                let rest = button_colors(kind, State::Normal, c);
-                let hot = button_colors(kind, State::Hot, c);
-                let pressed = button_colors(kind, State::Pressed, c);
-                assert_ne!(pressed.text, rest.text, "pressed dims the label");
-                assert_eq!(
-                    pressed.bottom, pressed.border,
-                    "pressed flattens the bottom edge"
-                );
-                assert_ne!(
-                    rest.bottom, rest.border,
-                    "at rest the bottom edge is darker"
-                );
-                assert_ne!(hot.fill, rest.fill, "hot differs from rest");
-            }
-            let disabled = button_colors(ButtonKind::Disabled, State::Disabled, c);
-            let enabled = button_colors(ButtonKind::Normal, State::Normal, c);
-            let gap = |a: Color32, b: Color32| (a.r() as i32 - b.r() as i32).abs();
-            assert!(
-                gap(disabled.text, enabled.text) >= 0x50,
-                "disabled text is clearly dimmer"
-            );
-        }
-    }
-
-    #[test]
-    fn control_states_open_and_tint() {
-        let (light, dark) = (
-            &crate::palette::CLASSIC.light,
-            &crate::palette::CLASSIC.dark,
-        );
-        // Windows 11 boxes: deeper under the pointer, deeper still pressed.
-        // Light: darker under the pointer, darker still pressed. Dark: lighter under the
-        // pointer, lighter still pressed (Windows 11). The three differ; disabled is empty.
-        let fill = |s, c| fluent_box_in(s, c).0.unwrap().r();
-        assert!(
-            fill(State::Pressed, light) < fill(State::Hot, light)
-                && fill(State::Hot, light) < fill(State::Normal, light)
-        );
-        assert!(
-            fill(State::Normal, dark) < fill(State::Hot, dark)
-                && fill(State::Hot, dark) < fill(State::Pressed, dark)
-        );
-        for c in [light, dark] {
-            assert_eq!(fluent_box_in(State::Disabled, c).0, None);
-        }
     }
 }

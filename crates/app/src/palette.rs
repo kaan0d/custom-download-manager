@@ -3,7 +3,7 @@
 //! the painting code holds a colour or a control's size of its own.
 //!
 //! - [`Palette`]: one variant's colours (a theme has a light and a dark one; the mode picks
-//!   which), by role. Each role has a stable key (`"button.hot"`), which theme files use.
+//!   which), by role. Each role has a stable key (`"text.muted"`), which theme files use.
 //! - [`Metrics`]: the sizes a control painter owns (corner radii, border and focus widths, font
 //!   sizes, row heights). Where a window puts its controls stays the window's layout.
 //!
@@ -135,7 +135,6 @@ palette! {
     // ---- window and text ----
     window: "window", "Windows' and dialogs' background" = grey(0x39), grey(0xf0);
     text: "text", "Text and glyphs" = grey(0xff), grey(0x00);
-    text_disabled: "text.disabled", "Disabled text, the one grey of every greyed control and label" = grey(0x8a), grey(0x8a);
     // Dark: #ababab, 4.5:1 on the dark tab page (#a0a0a0 was 4.0:1 there, 4.4:1 on the window).
     muted: "text.muted", "Secondary text: notes, sizes, versions" = grey(0xab), grey(0x6d);
     link: "link", "Text that opens something" = rgb(0x99, 0xc8, 0xff), rgb(0x00, 0x66, 0xcc);
@@ -151,8 +150,6 @@ palette! {
     selection: "selection", "A selection's fill: rows, a chosen day, selected text" = rgb(0x00, 0x78, 0xd4), rgb(0x00, 0x78, 0xd4);
     selection_text: "selection.text", "Text on the selection" = grey(0xff), grey(0xff);
     // ---- group boxes, separators, tabs ----
-    etch_shadow: "etch.shadow", "An etched separator's shadow line" = grey(0x22), grey(0xa0);
-    etch_light: "etch.light", "An etched separator's highlight line" = grey(0x50), grey(0xff);
     tab_page: "tab.page", "A tab page's body" = grey(0x40), grey(0xf9);
     tab: "tab", "An unselected tab, and the page's shadow" = grey(0x33), grey(0xf3);
     // ---- parts without a face of their own ----
@@ -161,35 +158,8 @@ palette! {
     field_readonly: "field.readonly", "A read-only text box's inside" = grey(0x30), grey(0xf3);
     // ---- buttons ----
     button: "button", "A button's face" = grey(0x44), grey(0xfd);
-    button_hot: "button.hot", "A button's face under the pointer" = grey(0x4b), grey(0xf6);
-    button_pressed: "button.pressed", "A button's face pressed" = grey(0x3c), grey(0xf5);
-    button_border: "button.border", "A button's border" = grey(0x55), grey(0xd0);
-    button_bottom: "button.bottom", "A button's bottom edge" = grey(0x4b), grey(0xba);
-    button_text: "button.text", "A button's text" = grey(0xff), grey(0x00);
-    button_text_pressed: "button.text.pressed", "A button's text pressed" = grey(0xc8), grey(0x5d);
-    button_default_border: "button.default.border", "The default button's border" = rgb(0x60, 0xcd, 0xff), rgb(0x00, 0x78, 0xd4);
-    button_default_bottom: "button.default.bottom", "The default button's bottom edge" = rgb(0x4f, 0xb5, 0xe4), rgb(0x00, 0x6b, 0xbe);
-    button_disabled: "button.disabled", "A greyed button's face" = grey(0x3d), grey(0xf9);
-    button_disabled_border: "button.disabled.border", "A greyed button's border" = grey(0x46), grey(0xe9);
-    button_accent: "button.accent", "An accent button's face" = rgb(0x60, 0xcd, 0xff), rgb(0x00, 0x78, 0xd4);
-    button_accent_hot: "button.accent.hot", "An accent button's face under the pointer" = rgb(0x5a, 0xb9, 0xe5), rgb(0x1a, 0x86, 0xd9);
-    button_accent_pressed: "button.accent.pressed", "An accent button's face pressed" = rgb(0x52, 0xa6, 0xd0), rgb(0x00, 0x6c, 0xbe);
-    button_accent_bottom: "button.accent.bottom", "An accent button's bottom edge" = rgb(0x4f, 0xb5, 0xe4), rgb(0x00, 0x5a, 0x9e);
-    button_accent_text: "button.accent.text", "An accent button's text" = grey(0x00), grey(0xff);
-    button_accent_text_pressed: "button.accent.text.pressed", "An accent button's text pressed" = grey(0x1a), rgb(0xe6, 0xf0, 0xfa);
     // ---- check boxes and radios ----
     check: "check", "An unchecked box's or radio's inside" = grey(0x2b), grey(0xf3);
-    check_hot: "check.hot", "Its inside under the pointer" = grey(0x3a), grey(0xea);
-    check_pressed: "check.pressed", "Its inside pressed" = grey(0x47), grey(0xdd);
-    check_border: "check.border", "An unchecked box's or radio's border" = grey(0x9b), grey(0x62);
-    check_border_hot: "check.border.hot", "Its border under the pointer" = grey(0xa0), grey(0x62);
-    check_border_pressed: "check.border.pressed", "Its border pressed" = grey(0x70), grey(0x9a);
-    check_border_disabled: "check.border.disabled", "A greyed unchecked box's border" = grey(0x5a), grey(0xc3);
-    check_on: "check.on", "A checked box's or radio's accent" = rgb(0x60, 0xcd, 0xff), rgb(0x00, 0x78, 0xd4);
-    check_on_hot: "check.on.hot", "The checked accent under the pointer" = rgb(0x5a, 0xbc, 0xe8), rgb(0x1a, 0x86, 0xd9);
-    check_on_pressed: "check.on.pressed", "The checked accent pressed" = rgb(0x52, 0xa6, 0xcc), rgb(0x33, 0x92, 0xdc);
-    check_on_disabled: "check.on.disabled", "A greyed checked box's fill" = grey(0x5a), grey(0xc3);
-    check_mark: "check.mark", "The tick or dot on the checked accent" = grey(0x00), grey(0xff);
     // ---- progress and meters ----
     // ---- lists and tables ----
     list: "list", "The download list's background" = grey(0x39), grey(0xff);
@@ -278,24 +248,17 @@ macro_rules! metrics {
 
 metrics! {
     control_radius: "radius", "Corner radius of buttons, text boxes and drop-downs" = 3.0;
-    part_radius: "radius.part", "Corner radius of a tinted part (an arrow zone, a spin button)" = 2.0;
-    check_radius: "radius.check", "Corner radius of a check box" = 2.0;
-    flyout_radius: "radius.flyout", "Corner radius of a popup in a window (a calendar, a filter box)" = 6.0;
     menu_item_radius: "radius.menu-item", "Corner radius of a menu item under the pointer" = 4.0;
     widget_radius: "radius.egui", "Corner radius of egui's own widgets" = 2.0;
     popup_radius: "radius.popup", "Corner radius of tooltips" = 4.0;
     border: "border", "Width of a control's border" = 1.0;
     focus_line: "focus-line", "Height of a focused text box's accent line" = 2.0;
-    chevron_width: "chevron.width", "Stroke width of a drop-down's chevron" = 1.2;
     font_dialog: "font.dialog", "Dialog text (Tahoma in IDM's dialogs)" = 11.0;
-    font_dialog_bold: "font.dialog.bold", "Options pages' titles" = 13.0;
-    font_code: "font.code", "A sign-in code to type at a service's page" = 22.0;
     font_ui: "font.ui", "Menus and the main window's text (Segoe UI)" = 12.0;
     font_small: "font.small", "egui's small text" = 11.0;
     font_body: "font.body", "egui's body text: tooltips, multi-line boxes" = 12.0;
     font_heading: "font.heading", "egui's headings" = 16.0;
     list_row: "list.row", "Height of a row in the download list" = 17.0;
-    list_header: "list.header", "Height of the download list's column headers" = 24.0;
     tooltip_width: "tooltip.width", "Where a tooltip's text wraps" = 320.0;
     tooltip_margin_x: "tooltip.margin-x", "A tooltip's left and right padding" = 9.0;
     tooltip_margin_top: "tooltip.margin-top", "A tooltip's top padding" = 6.0;

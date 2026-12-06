@@ -13,7 +13,7 @@ use egui::{Pos2, Ui};
 
 use crate::dialogs::{Outcome, window};
 use crate::icons::Icon;
-use crate::winui::{self, ButtonKind, r};
+use crate::winui;
 
 /// The setup's page of the video helpers.
 pub struct Offer {
@@ -729,10 +729,8 @@ struct Own {
 
 const HELPERS: [Helper; 2] = [Helper::YtDlp, Helper::Ffmpeg];
 
-/// Each row's role icon (#2008), the first start's own, and where
-/// its texts and buttons start after it.
-const ROLE_ICON: f32 = 24.0;
-const INSET: f32 = 14.0 + ROLE_ICON + 8.0;
+/// The Helpers window's width.
+const PW: f32 = 500.0;
 
 /// A helper's role icon, as the first start's video helpers show it.
 fn role_icon(h: Helper) -> Icon {
@@ -740,14 +738,6 @@ fn role_icon(h: Helper) -> Icon {
         Helper::YtDlp => Icon::Video,
         Helper::Ffmpeg => Icon::Merge,
     }
-}
-
-/// `icon` at a row's start, its top at window `y` (English), on whole pixels.
-fn paint_role(ui: &Ui, o: Pos2, y: f32, icon: Icon) {
-    use egui::emath::GuiRounding as _;
-    let rc = r(o, 14.0, y - o.y + 4.0, ROLE_ICON, ROLE_ICON)
-        .round_to_pixels(ui.ctx().pixels_per_point());
-    icon.image(true).paint_at(ui, rc);
 }
 
 /// The tool a helper row is.
@@ -1124,15 +1114,18 @@ impl Programs {
                 self.error = None;
             }
         }
+        let key = "video-helpers";
+        let h =
+            12.0 + crate::dialogs::content_h(ctx, key, 330.0) + 8.0 + crate::dialogs::DIALOG_FOOT;
         window(
             ctx,
-            "video-helpers",
+            key,
             // i18n: window title: where MDM takes its helper programs (yt-dlp, ffmpeg) from
             "Helpers",
-            [500.0, 402.0 + 0.0],
+            [PW, h],
             false,
-            winui::BG(),
-            |ui, o| self.body(ui, o, rt),
+            crate::ink::bg(),
+            |ui, o| self.body(ui, o, h, rt),
         )
     }
 
@@ -1194,222 +1187,42 @@ impl Programs {
         }
     }
 
-    fn body(&mut self, ui: &mut Ui, o: Pos2, rt: &tokio::runtime::Handle) -> Outcome<()> {
-        let p = ui.painter().clone();
-        for (k, h) in HELPERS.into_iter().enumerate() {
-            let y = o.y + 8.0 + k as f32 * 78.0;
-            paint_role(ui, o, y, role_icon(h));
-            let name_rc = winui::text_font(
-                &p,
-                winui::tahoma_bold(),
-                o.x + INSET,
-                y + 16.0,
-                h.name(),
-                winui::TEXT(),
-            );
-            // Painted text a screen reader couldn't see before (#1407).
-            winui::readable(ui, name_rc, ("helper-name", k), h.name());
-            let found = self.found[k].as_ref();
-            let chosen = self
-                .dir
-                .as_deref()
-                .and_then(|d| mdm_tools::chosen::chosen(d, h));
-            let mine = chosen.is_some();
-            let checking = self.checking.as_ref().is_some_and(|(c, _)| *c == h);
-            let downloading = self.installing.as_ref().is_some_and(|(i, _)| *i == h);
-            // Whether MDM downloads a copy of its own on this system and processor: yt-dlp
-            // almost everywhere, ffmpeg on Windows
-            // only (MDM's own build, #2316, for x64, ARM64 and 32-bit).
-            let has_own = match h {
-                Helper::YtDlp => mdm_tools::ytdlp_asset().is_some(),
-                Helper::Ffmpeg => mdm_tools::ffmpeg::available(),
-            };
-            // MDM's own copy, where MDM has one for this system and processor: back from the
-            // person's own program, in place of the system's (which may be the person's to keep
-            // up to date, #452, #571), or installed where there is none yet (#1801).
-            let own_button =
-                OwnButton::of(mine, found.map(mdm_tools::Installed::is_system), has_own);
-            let status = match found {
-                _ if downloading => downloading_own(self.dir.as_deref(), tool_of(h)),
-                _ if checking => {
-                    // i18n: Video helpers: a program just chosen is being checked
-                    crate::i18n::t("Checking the program...").to_owned()
-                }
-                Some(i) if mine => crate::i18n::fmt(
-                    // i18n: Video helpers: {path} = the program the person chose, {version} = its version
-                    crate::i18n::t("Your own program: {path} ({version})"),
-                    &[
-                        ("path", &crate::i18n::ltr(&i.exe.display().to_string())),
-                        ("version", &i.version),
-                    ],
-                ),
-                Some(i) if i.is_system() => crate::i18n::fmt(
-                    // i18n: Video helpers: {path} = the system's yt-dlp or ffmpeg
-                    crate::i18n::t("Your system's: {path}"),
-                    &[("path", &crate::i18n::ltr(&i.exe.display().to_string()))],
-                ),
-                Some(i) => crate::i18n::fmt(
-                    // i18n: Video helpers: {version} = the version of MDM's own copy
-                    crate::i18n::t("Custom Download Manager's own copy, version {version}"),
-                    &[("version", &i.version)],
-                ),
-                // Linux and macOS as before: there the system's package manager (or Homebrew)
-                // installs what MDM has no copy of, and MDM finds it.
-                // i18n: Video helpers: no copy of this helper yet
-                None if has_own || !true => crate::i18n::t("Not installed yet").to_owned(),
-                // i18n: Video helpers: MDM can't download this helper on this Windows (ffmpeg on 32-bit Windows); "Use another program" is the button below
-                None => crate::i18n::t(
-                    "MDM has no copy for this system: install it, or use another program",
-                )
-                .to_owned(),
-            };
-            let status_rc = winui::fit(
-                ui,
-                &p,
-                o.x + INSET,
-                y + 36.0,
-                &status,
-                winui::MUTED(),
-                o.x + 486.0,
-                ("helper", k),
-            );
-            winui::readable(ui, status_rc, ("helper-status", k), &status);
-            // Its updates: MDM's own copy's, or the person's to make (#1544).
-            let name_end =
-                o.x + INSET + winui::text_width_font(&p, winui::tahoma_bold(), h.name()) + 10.0;
-            let updates = if found.is_some_and(|i| mine || i.is_system()) {
-                // i18n: Helpers: a program the person chose, or the system's copy: MDM doesn't update it, the person (or their package manager) does
-                Some(crate::i18n::t("Updated by you").to_owned())
-            } else {
-                self.update_status(tool_of(h))
-            };
-            self.update_row(ui, &p, o, y, name_end, tool_of(h), updates, rt);
-            let busy = self.busy();
-            let own_label = own_button.label(tool_of(h));
-            // As wide as their labels in this language (#192), side by side from the left.
-            let [other_at, own_at] = winui::button_row_from_left(
-                &p,
-                &[
-                    ("Use another program...", INSET, 180.0),
-                    (own_label, INSET + 188.0, 180.0),
-                ],
-                8.0,
-                486.0,
-                260.0,
-            )[..] else {
-                unreachable!("two buttons")
-            };
-            // i18n: file picker title; {name} = yt-dlp or ffmpeg
-            let choose = crate::i18n::fmt(crate::i18n::t("Choose {name}"), &[("name", h.name())]);
-            // Not on Android: it runs no program an app saved itself, only the APK's own and
-            // what MDM installs for its Python (MDM's own copy, beside it).
-            let (other_at, own_at) = (other_at, own_at);
-            let other = (true).then(|| {
-                winui::button(
-                    ui,
-                    r(o, other_at.0, y - o.y + 46.0, other_at.1, 21.0),
-                    // i18n: Video helpers: button: pick a program (yt-dlp or ffmpeg) already on the computer
-                    "Use another program...",
-                    if busy {
-                        ButtonKind::Disabled
-                    } else {
-                        ButtonKind::Normal
-                    },
-                    false,
-                    None,
-                )
-            });
-            // The same label on every row: said with its helper's name (#1407), the visible
-            // label first so voice control finds it by what it shows.
-            if let Some(other) = &other {
-                winui::name(
-                    other,
-                    &crate::i18n::fmt(
-                        // i18n: Helpers: the "Use another program..." button's name for a screen reader; {name} = the helper (yt-dlp, ffmpeg)
-                        crate::i18n::t("Use another program for {name}..."),
-                        &[("name", h.name())],
-                    ),
-                );
-            }
-            if other.as_ref().is_some_and(|b| b.clicked()) {
-                winui::start_pick(ui.ctx(), &format!("helper-{}", h.name()), move || {
-                    crate::winui::file_dialog(&choose).pick_file()
-                });
-            }
-            let own_b = winui::button(
-                ui,
-                r(o, own_at.0, y - o.y + 46.0, own_at.1, 21.0),
-                own_label,
-                if own_button != OwnButton::Off && !busy {
-                    ButtonKind::Normal
-                } else {
-                    ButtonKind::Disabled
-                },
-                false,
-                None,
-            );
-            // "Use MDM's own copy" on every row: said with its helper's name (#1407); the
-            // Install labels already carry it.
-            if own_label == "Use MDM's own copy" {
-                winui::name(
-                    &own_b,
-                    &crate::i18n::fmt(
-                        // i18n: Helpers: the "Use MDM's own copy" button's name for a screen reader; {name} = the helper (yt-dlp, ffmpeg)
-                        crate::i18n::t("Use MDM's own copy of {name}"),
-                        &[("name", h.name())],
-                    ),
-                );
-            }
-            if own_b.clicked()
-                && let Some(dir) = self.dir.clone()
-            {
-                match own_button {
-                    OwnButton::Forget => {
-                        self.error = mdm_tools::chosen::forget(&dir, h)
-                            .err()
-                            .map(|e| crate::errors::tools(&e));
-                        self.look();
-                        // Nothing left once the choice is gone: MDM's own comes, as the
-                        // button said.
-                        if self.error.is_none() && self.found[k].is_none() && has_own {
-                            self.install_own(h, dir, rt, ui.ctx());
-                        }
-                    }
-                    OwnButton::Install { .. } => self.install_own(h, dir, rt, ui.ctx()),
-                    OwnButton::Off => {}
-                }
-            }
-            // A line under each, the JavaScript runtime's row below them.
-            winui::etched_h(&p, o.x + 14.0, o.y + 82.0 + k as f32 * 78.0, 472.0);
-        }
-        self.runtime_row(ui, &p, o, HELPERS.len(), rt);
-        winui::etched_h(&p, o.x + 14.0, o.y + 8.0 + 4.0 * 78.0 + 4.0, 472.0);
-        // Automatic updates, on unless turned off (#1544).
-        let mut auto = self.updates.auto;
-        let enabled = self.dir.is_some();
-        winui::checkbox(
-            ui,
-            o + egui::vec2(14.0, 332.0),
-            &mut auto,
-            // i18n: Helpers: checkbox: MDM checks for and installs newer versions of its own yt-dlp, ffmpeg and Node.js by itself
-            "Keep MDM's helpers up to date automatically",
-            enabled,
+    fn body(&mut self, ui: &mut Ui, o: Pos2, h: f32, rt: &tokio::runtime::Handle) -> Outcome<()> {
+        use crate::dialogs::{DIALOG_PAD, foot_of};
+        use crate::i18n::t;
+        use crate::ink::{self, Look};
+        ink::style(ui);
+        let mut acts: Vec<Act> = Vec::new();
+        let room = egui::Rect::from_min_size(
+            o + egui::vec2(DIALOG_PAD, 12.0),
+            egui::vec2(PW - 2.0 * DIALOG_PAD, 2000.0),
         );
-        if auto != self.updates.auto
-            && let Some(dir) = self.dir.as_deref()
-        {
-            mdm_tools::autoupdate::set_auto(dir, auto);
-            self.updates.auto = auto;
-        }
-        let [check_at, close_at] = winui::button_row(
-            &p,
-            &[("Check for updates", 284.0, 123.0), ("Close", 413.0, 77.0)],
-            6.0,
-            14.0,
-            240.0,
-        )[..] else {
-            unreachable!("two buttons")
-        };
+        let page = ui.scope_builder(egui::UiBuilder::new().max_rect(room), |ui| {
+            for (k, h) in HELPERS.into_iter().enumerate() {
+                self.helper_row(ui, k, h, &mut acts);
+            }
+            self.runtime_row(ui, HELPERS.len(), &mut acts);
+            // Automatic updates, on unless turned off (#1544).
+            ui.add_space(8.0);
+            let mut auto = self.updates.auto;
+            ui.add_enabled_ui(self.dir.is_some(), |ui| {
+                // i18n: Helpers: checkbox: MDM checks for and installs newer versions of its own yt-dlp, ffmpeg and Node.js by itself
+                ink::checkbox(
+                    ui,
+                    &mut auto,
+                    t("Keep MDM's helpers up to date automatically"),
+                    true,
+                );
+            });
+            if auto != self.updates.auto
+                && let Some(dir) = self.dir.as_deref()
+            {
+                mdm_tools::autoupdate::set_auto(dir, auto);
+                self.updates.auto = auto;
+            }
+        });
+        crate::dialogs::grow_px(ui.ctx(), "video-helpers", page.response.rect.height());
+
         // MDM's earlier Deno counts as its runtime's own copy: its update brings Node.js (#1570).
         let earlier_deno = self.runtime.as_ref().is_some_and(|r| {
             r.from == mdm_tools::jsruntime::Origin::Own
@@ -1421,168 +1234,354 @@ impl Programs {
                 self.own[*t as usize].current.is_some() || (*t == Tool::Node && earlier_deno)
             })
             .collect();
-        let y = 370.0;
-        // A phone: the two big across the page.
-        let (check_r, close_r) = (
-            r(o, check_at.0, y, check_at.1, 21.0),
-            r(o, close_at.0, y, close_at.1, 21.0),
-        );
+        let foot = foot_of(o, PW, h);
         // What failed, left of the buttons.
         if let Some(e) = &self.error {
-            let x = winui::note_mark(
-                ui,
-                &p,
-                o.x + 14.0,
-                o.y + y + 15.0,
-                Some(crate::icons::Mark::Fail),
+            ui.scope_builder(
+                egui::UiBuilder::new()
+                    .max_rect(egui::Rect::from_min_size(
+                        foot.min + egui::vec2(0.0, 1.0),
+                        egui::vec2(foot.width() - 210.0, foot.height() - 1.0),
+                    ))
+                    .layout(egui::Layout::left_to_right(egui::Align::Center)),
+                |ui| {
+                    ink::text_line(ui, e, ink::sans(12.0), ink::err());
+                },
             );
-            let rc = winui::fit(
-                ui,
-                &p,
-                x,
-                o.y + y + 15.0,
-                e,
-                winui::ERROR(),
-                o.x + check_at.0 - 8.0,
-                "helper-error",
-            );
-            winui::readable(ui, rc, ("helpers", "error"), e);
         }
-        if winui::button(
-            ui,
-            check_r,
-            // i18n: Helpers: button: look for newer versions of MDM's own helpers now, and install them
-            "Check for updates",
-            if own.is_empty() || self.busy() || self.any_update_running() {
-                ButtonKind::Disabled
-            } else {
-                ButtonKind::Normal
-            },
-            false,
-            None,
-        )
-        .clicked()
-            && let Some(dir) = self.dir.clone()
-        {
+        let (close, check) = ink::footer(ui, foot, |ui| {
+            let close = ink::button_sized(ui, t("Close"), Look::Solid, 72.0, 28.0).clicked();
+            ui.add_space(2.0);
+            let check = ui
+                .add_enabled_ui(
+                    !(own.is_empty() || self.busy() || self.any_update_running()),
+                    |ui| {
+                        // i18n: Helpers: button: look for newer versions of MDM's own helpers now, and install them
+                        ink::button_sized(ui, t("Check for updates"), Look::Plain, 0.0, 28.0)
+                            .clicked()
+                    },
+                )
+                .inner;
+            (close, check)
+        });
+        if check && let Some(dir) = self.dir.clone() {
             self.update(own, dir, rt, ui.ctx());
         }
-        let close = winui::button(ui, close_r, "Close", ButtonKind::Default, false, None);
-        if close.clicked() || winui::escape_pressed(ui) || winui::enter_pressed(ui) {
+        for act in acts {
+            self.apply(act, rt, ui.ctx());
+        }
+        if close || winui::escape_pressed(ui) || winui::enter_pressed(ui) {
             Outcome::Done(())
         } else {
             Outcome::Open
         }
     }
 
-    /// A row's update status (`status`, after its name, from `from`) and, for MDM's own copy,
-    /// Update and Go back to its previous version, at the row's right end.
-    #[allow(clippy::too_many_arguments)]
-    fn update_row(
-        &mut self,
-        ui: &mut Ui,
-        p: &egui::Painter,
-        o: Pos2,
-        y: f32,
-        from: f32,
-        t: Tool,
-        status: Option<String>,
-        rt: &tokio::runtime::Handle,
-    ) {
-        let own = &self.own[t as usize];
-        let mut right = o.x + 486.0;
-        let mut back = None;
-        if own.current.is_some() {
-            let back_label = own.previous.as_ref().map(|prev| {
-                crate::i18n::fmt(
-                    // i18n: Helpers: button: use the previous version of a helper again (if the new one misbehaves); {version} = that version
-                    crate::i18n::t("Go back to {version}"),
-                    &[("version", &prev.version)],
-                )
-            });
-            // i18n: Helpers: button: check for a newer version of this helper now and install it
-            let update_label = crate::i18n::t("Update");
-            // "Update" and "Go back to ..." repeat on every row: a screen reader says each
-            // with its helper's name (#1407); the runtime's is "Node.js", not "node".
-            let for_tool = match t {
-                Tool::Node => mdm_tools::jsruntime::Kind::Node.label(),
-                _ => t.name(),
-            };
-            let mut row: Vec<(&str, f32, f32)> = Vec::new();
-            if let Some(l) = &back_label {
-                row.push((l.as_str(), 270.0, 130.0));
+    /// What a press in the window asked for, done once the frame is drawn.
+    fn apply(&mut self, act: Act, rt: &tokio::runtime::Handle, ctx: &egui::Context) {
+        match act {
+            Act::Update(t) => {
+                if let Some(dir) = self.dir.clone() {
+                    self.update(vec![t], dir, rt, ctx);
+                }
             }
-            row.push((update_label, 406.0, 80.0));
-            let placed = winui::button_row(p, &row, 6.0, from - o.x, 200.0);
-            let busy = self.busy()
-                || self
-                    .dir
-                    .as_deref()
-                    .is_some_and(|d| mdm_tools::autoupdate::checking(d, t).is_some());
-            let kind = if busy {
-                ButtonKind::Disabled
-            } else {
-                ButtonKind::Normal
-            };
-            let mut at = placed.iter();
-            if let Some(l) = &back_label
-                && let Some(&(x, w)) = at.next()
-            {
-                right = right.min(o.x + x - 8.0);
-                let resp = winui::button(ui, r(o, x, y - o.y + 4.0, w, 21.0), l, kind, false, None);
-                if let Some(prev) = &own.previous {
+            Act::GoBack(t) => {
+                if let Some(dir) = self.dir.clone() {
+                    self.go_back(t, dir, ctx);
+                }
+            }
+            Act::Choose(h) => {
+                // i18n: file picker title; {name} = yt-dlp or ffmpeg
+                let choose =
+                    crate::i18n::fmt(crate::i18n::t("Choose {name}"), &[("name", h.name())]);
+                winui::start_pick(ctx, &format!("helper-{}", h.name()), move || {
+                    crate::winui::file_dialog(&choose).pick_file()
+                });
+            }
+            Act::ChooseRuntime => {
+                // i18n: file picker title: choose a JavaScript runtime's program (node.exe, deno.exe, qjs.exe, bun.exe)
+                let choose =
+                    crate::i18n::t("Choose a JavaScript runtime (Node.js, Deno, QuickJS or Bun)")
+                        .to_owned();
+                winui::start_pick(ctx, "helper-js-runtime", move || {
+                    crate::winui::file_dialog(&choose).pick_file()
+                });
+            }
+            Act::Own {
+                h,
+                k,
+                button,
+                has_own,
+            } => {
+                let Some(dir) = self.dir.clone() else {
+                    return;
+                };
+                match button {
+                    OwnButton::Forget => {
+                        self.error = mdm_tools::chosen::forget(&dir, h)
+                            .err()
+                            .map(|e| crate::errors::tools(&e));
+                        self.look();
+                        // Nothing left once the choice is gone: MDM's own comes, as the
+                        // button said.
+                        if self.error.is_none() && self.found[k].is_none() && has_own {
+                            self.install_own(h, dir, rt, ctx);
+                        }
+                    }
+                    OwnButton::Install { .. } => self.install_own(h, dir, rt, ctx),
+                    OwnButton::Off => {}
+                }
+            }
+            Act::OwnRuntime { chosen, available } => {
+                let Some(dir) = self.dir.clone() else {
+                    return;
+                };
+                if chosen {
+                    self.error = mdm_tools::jsruntime::forget(&dir)
+                        .err()
+                        .map(|e| crate::errors::tools(&e));
+                    self.look();
+                    // Nothing found once the choice is gone: MDM's own is downloaded (once the
+                    // computer's runtimes, if they must be asked, have answered: Use MDM's own
+                    // copy again then).
+                    if self.runtime.is_none() && !self.probe.wanted && available {
+                        self.install_runtime(dir, rt, ctx);
+                    }
+                } else {
+                    self.install_runtime(dir, rt, ctx);
+                }
+            }
+        }
+    }
+
+    /// One row's head: its icon and name, a note after the name, and at the line's end, for MDM's
+    /// own copy, Update and Go back to its previous version; then its status, and `lower`, the
+    /// buttons under them.
+    #[allow(clippy::too_many_arguments)]
+    fn row(
+        &self,
+        ui: &mut Ui,
+        icon: Icon,
+        title: &str,
+        note: Option<&str>,
+        updating: Option<Tool>,
+        status: &str,
+        acts: &mut Vec<Act>,
+        lower: impl FnOnce(&mut Ui, &mut Vec<Act>),
+    ) {
+        use crate::ink;
+        ink::line(ui, 28.0, |ui| {
+            ink::trailing(
+                ui,
+                |ui| {
+                    if let Some(t) = updating {
+                        self.update_buttons(ui, t, acts);
+                    }
+                },
+                |ui, _| {
+                    let (rc, _) =
+                        ui.allocate_exact_size(egui::vec2(20.0, 20.0), egui::Sense::hover());
+                    icon.image(true).paint_at(ui, rc);
+                    ui.add_space(4.0);
+                    let name = ink::text_line(ui, title, ink::semi(13.0), ink::ink());
+                    ui.add_space(6.0);
+                    if let Some(n) = note {
+                        ink::text_line(ui, n, ink::sans(12.0), ink::mute());
+                    }
+                    name
+                },
+            );
+        });
+        ink::text_line(ui, status, ink::sans(12.0), ink::mute());
+        ui.add_space(4.0);
+        ui.horizontal(|ui| lower(ui, acts));
+        ui.add_space(6.0);
+        ink::rule(ui);
+        ui.add_space(6.0);
+    }
+
+    /// The helper `h`'s row (the `k`th).
+    fn helper_row(&self, ui: &mut Ui, k: usize, h: Helper, acts: &mut Vec<Act>) {
+        use crate::ink::{self, Look};
+        let found = self.found[k].as_ref();
+        let chosen = self
+            .dir
+            .as_deref()
+            .and_then(|d| mdm_tools::chosen::chosen(d, h));
+        let mine = chosen.is_some();
+        let checking = self.checking.as_ref().is_some_and(|(c, _)| *c == h);
+        let downloading = self.installing.as_ref().is_some_and(|(i, _)| *i == h);
+        // Whether MDM downloads a copy of its own on this system and processor: yt-dlp
+        // almost everywhere, ffmpeg on Windows
+        // only (MDM's own build, #2316, for x64, ARM64 and 32-bit).
+        let has_own = match h {
+            Helper::YtDlp => mdm_tools::ytdlp_asset().is_some(),
+            Helper::Ffmpeg => mdm_tools::ffmpeg::available(),
+        };
+        // MDM's own copy, where MDM has one for this system and processor: back from the
+        // person's own program, in place of the system's (which may be the person's to keep
+        // up to date, #452, #571), or installed where there is none yet (#1801).
+        let own_button = OwnButton::of(mine, found.map(mdm_tools::Installed::is_system), has_own);
+        let status = match found {
+            _ if downloading => downloading_own(self.dir.as_deref(), tool_of(h)),
+            _ if checking => {
+                // i18n: Video helpers: a program just chosen is being checked
+                crate::i18n::t("Checking the program...").to_owned()
+            }
+            Some(i) if mine => crate::i18n::fmt(
+                // i18n: Video helpers: {path} = the program the person chose, {version} = its version
+                crate::i18n::t("Your own program: {path} ({version})"),
+                &[
+                    ("path", &crate::i18n::ltr(&i.exe.display().to_string())),
+                    ("version", &i.version),
+                ],
+            ),
+            Some(i) if i.is_system() => crate::i18n::fmt(
+                // i18n: Video helpers: {path} = the system's yt-dlp or ffmpeg
+                crate::i18n::t("Your system's: {path}"),
+                &[("path", &crate::i18n::ltr(&i.exe.display().to_string()))],
+            ),
+            Some(i) => crate::i18n::fmt(
+                // i18n: Video helpers: {version} = the version of MDM's own copy
+                crate::i18n::t("Custom Download Manager's own copy, version {version}"),
+                &[("version", &i.version)],
+            ),
+            // i18n: Video helpers: no copy of this helper yet
+            None if has_own => crate::i18n::t("Not installed yet").to_owned(),
+            // i18n: Video helpers: MDM can't download this helper on this Windows (ffmpeg on 32-bit Windows); "Use another program" is the button below
+            None => crate::i18n::t(
+                "MDM has no copy for this system: install it, or use another program",
+            )
+            .to_owned(),
+        };
+        // Its updates: MDM's own copy's, or the person's to make (#1544).
+        let updates = if found.is_some_and(|i| mine || i.is_system()) {
+            // i18n: Helpers: a program the person chose, or the system's copy: MDM doesn't update it, the person (or their package manager) does
+            Some(crate::i18n::t("Updated by you").to_owned())
+        } else {
+            self.update_status(tool_of(h))
+        };
+        let busy = self.busy();
+        let own_label = own_button.label(tool_of(h));
+        self.row(
+            ui,
+            role_icon(h),
+            h.name(),
+            updates.as_deref(),
+            Some(tool_of(h)),
+            &status,
+            acts,
+            |ui, acts| {
+                let other = ui.add_enabled_ui(!busy, |ui| {
+                    // i18n: Video helpers: button: pick a program (yt-dlp or ffmpeg) already on the computer
+                    ink::button_sized(
+                        ui,
+                        crate::i18n::t("Use another program..."),
+                        Look::Plain,
+                        0.0,
+                        26.0,
+                    )
+                });
+                // The same label on every row: said with its helper's name (#1407), the visible
+                // label first so voice control finds it by what it shows.
+                winui::name(
+                    &other.inner,
+                    &crate::i18n::fmt(
+                        // i18n: Helpers: the "Use another program..." button's name for a screen reader; {name} = the helper (yt-dlp, ffmpeg)
+                        crate::i18n::t("Use another program for {name}..."),
+                        &[("name", h.name())],
+                    ),
+                );
+                if other.inner.clicked() {
+                    acts.push(Act::Choose(h));
+                }
+                let own_b = ui.add_enabled_ui(own_button != OwnButton::Off && !busy, |ui| {
+                    ink::button_sized(ui, crate::i18n::t(own_label), Look::Plain, 0.0, 26.0)
+                });
+                // "Use MDM's own copy" on every row: said with its helper's name (#1407); the
+                // Install labels already carry it.
+                if own_label == "Use MDM's own copy" {
                     winui::name(
-                        &resp,
+                        &own_b.inner,
                         &crate::i18n::fmt(
-                            // i18n: Helpers: the "Go back" button's name for a screen reader; {version} = the earlier version, {name} = the helper (yt-dlp, ffmpeg, Node.js)
-                            crate::i18n::t("Go back to {version} of {name}"),
-                            &[("version", &prev.version), ("name", for_tool)],
+                            // i18n: Helpers: the "Use MDM's own copy" button's name for a screen reader; {name} = the helper (yt-dlp, ffmpeg)
+                            crate::i18n::t("Use MDM's own copy of {name}"),
+                            &[("name", h.name())],
                         ),
                     );
                 }
-                if resp.clicked() {
-                    back = Some(t);
+                if own_b.inner.clicked() {
+                    acts.push(Act::Own {
+                        h,
+                        k,
+                        button: own_button,
+                        has_own,
+                    });
                 }
-            }
-            if let Some(&(x, w)) = at.next() {
-                right = right.min(o.x + x - 8.0);
-                let resp = winui::button(
-                    ui,
-                    r(o, x, y - o.y + 4.0, w, 21.0),
-                    update_label,
-                    kind,
-                    false,
-                    None,
-                );
-                winui::name(
-                    &resp,
-                    &crate::i18n::fmt(
-                        // i18n: Helpers: the Update button's name for a screen reader; {name} = the helper (yt-dlp, ffmpeg, Node.js)
-                        crate::i18n::t("Update {name}"),
-                        &[("name", for_tool)],
-                    ),
-                );
-                if resp.clicked()
-                    && let Some(dir) = self.dir.clone()
-                {
-                    self.update(vec![t], dir, rt, ui.ctx());
-                }
-            }
+            },
+        );
+    }
+
+    /// Update and Go back to the previous version for MDM's own copy of `t`, at a row's right
+    /// end.
+    fn update_buttons(&self, ui: &mut Ui, t: Tool, acts: &mut Vec<Act>) {
+        use crate::ink::{self, Look};
+        let own = &self.own[t as usize];
+        if own.current.is_none() {
+            return;
         }
-        if let Some(s) = &status {
-            let rc = winui::fit(
-                ui,
-                p,
-                from,
-                y + 16.0,
-                s,
-                winui::MUTED(),
-                right,
-                ("helper-update", t as usize),
+        // i18n: Helpers: button: check for a newer version of this helper now and install it
+        let update_label = crate::i18n::t("Update");
+        // "Update" and "Go back to ..." repeat on every row: a screen reader says each
+        // with its helper's name (#1407); the runtime's is "Node.js", not "node".
+        let for_tool = match t {
+            Tool::Node => mdm_tools::jsruntime::Kind::Node.label(),
+            _ => t.name(),
+        };
+        let busy = self.busy()
+            || self
+                .dir
+                .as_deref()
+                .is_some_and(|d| mdm_tools::autoupdate::checking(d, t).is_some());
+        let resp = ui
+            .add_enabled_ui(!busy, |ui| {
+                ink::button_sized(ui, update_label, Look::Plain, 0.0, 24.0)
+            })
+            .inner;
+        winui::name(
+            &resp,
+            &crate::i18n::fmt(
+                // i18n: Helpers: the Update button's name for a screen reader; {name} = the helper (yt-dlp, ffmpeg, Node.js)
+                crate::i18n::t("Update {name}"),
+                &[("name", for_tool)],
+            ),
+        );
+        if resp.clicked() {
+            acts.push(Act::Update(t));
+        }
+        if let Some(prev) = &own.previous {
+            let label = crate::i18n::fmt(
+                // i18n: Helpers: button: use the previous version of a helper again (if the new one misbehaves); {version} = that version
+                crate::i18n::t("Go back to {version}"),
+                &[("version", &prev.version)],
             );
-            winui::readable(ui, rc, ("helper-update", t as usize), s);
-        }
-        if let (Some(t), Some(dir)) = (back, self.dir.clone()) {
-            self.go_back(t, dir, ui.ctx());
+            ui.add_space(4.0);
+            let resp = ui
+                .add_enabled_ui(!busy, |ui| {
+                    ink::button_sized(ui, &label, Look::Plain, 0.0, 24.0)
+                })
+                .inner;
+            winui::name(
+                &resp,
+                &crate::i18n::fmt(
+                    // i18n: Helpers: the "Go back" button's name for a screen reader; {version} = the earlier version, {name} = the helper (yt-dlp, ffmpeg, Node.js)
+                    crate::i18n::t("Go back to {version} of {name}"),
+                    &[("version", &prev.version), ("name", for_tool)],
+                ),
+            );
+            if resp.clicked() {
+                acts.push(Act::GoBack(t));
+            }
         }
     }
 
@@ -1610,56 +1609,21 @@ impl Programs {
     /// (**Use another program...**, any runtime yt-dlp supports: YairDies' idea, #1541), the
     /// computer's own, or MDM's own Node.js, which **Use MDM's own copy** downloads where the
     /// computer has none (and which replaces the Deno earlier versions of MDM installed).
-    fn runtime_row(
-        &mut self,
-        ui: &mut Ui,
-        p: &egui::Painter,
-        o: Pos2,
-        k: usize,
-        rt: &tokio::runtime::Handle,
-    ) {
+    fn runtime_row(&self, ui: &mut Ui, _k: usize, acts: &mut Vec<Act>) {
+        use crate::ink::{self, Look};
         use mdm_tools::jsruntime::{Kind, Origin};
-        let y = o.y + 8.0 + k as f32 * 78.0;
         // i18n: Video helpers: the row of the JavaScript runtime (Node.js, Deno...) yt-dlp needs for YouTube's videos
         let title = crate::i18n::t("JavaScript runtime (for YouTube)");
-        paint_role(ui, o, y, Icon::Script);
-        let title_rc = winui::text_font(
-            p,
-            winui::tahoma_bold(),
-            o.x + INSET,
-            y + 16.0,
-            title,
-            winui::TEXT(),
-        );
-        // Painted text a screen reader couldn't see before (#1407).
-        winui::readable(ui, title_rc, ("helper-name", k), title);
         let runtime = self.runtime.clone();
         // MDM's own Node.js, the one in use.
         let own_node = runtime
             .as_ref()
             .is_some_and(|r| r.from == Origin::Own && r.kind == Kind::Node);
-        // What it is for, in one line after its name; for MDM's own copy, Update and Go back there
-        // instead, and how its updates stand after its version below (the title is long in some
-        // languages, the room beside it short).
-        let after = winui::text_width_font(p, winui::tahoma_bold(), title) + 10.0;
+        // What it is for, in one line after its name; for MDM's own copy, Update and Go back at
+        // the line's end instead, and how its updates stand after its version below.
         let updates = own_node.then(|| self.update_status(Tool::Node)).flatten();
-        if own_node {
-            self.update_row(ui, p, o, y, o.x + INSET + after, Tool::Node, None, rt);
-        } else {
-            // i18n: Video helpers: what the JavaScript runtime is for, after its name (yt-dlp is a program's name)
-            let what = crate::i18n::t("lets yt-dlp list all of YouTube's qualities");
-            let what_rc = winui::fit(
-                ui,
-                p,
-                o.x + INSET + after,
-                y + 16.0,
-                what,
-                winui::MUTED(),
-                o.x + 486.0,
-                ("helper-what", k),
-            );
-            winui::readable(ui, what_rc, ("helper-what", k), what);
-        }
+        // i18n: Video helpers: what the JavaScript runtime is for, after its name (yt-dlp is a program's name)
+        let what = crate::i18n::t("lets yt-dlp list all of YouTube's qualities");
         let available = mdm_tools::jsruntime::available();
         let path_of =
             |r: &mdm_tools::jsruntime::Runtime| crate::i18n::ltr(&r.exe.display().to_string());
@@ -1715,17 +1679,6 @@ impl Programs {
             )
             .to_owned()
         };
-        let status_rc = winui::fit(
-            ui,
-            p,
-            o.x + INSET,
-            y + 36.0,
-            &status,
-            winui::MUTED(),
-            o.x + 486.0,
-            ("helper", k),
-        );
-        winui::readable(ui, status_rc, ("helper-status", k), &status);
         let chosen = runtime.as_ref().is_some_and(|r| r.from == Origin::Chosen);
         // MDM's own copy, as the helpers' rows bring it: back from a chosen runtime, or
         // downloaded where the computer has none ("Install Node.js") or only MDM's earlier Deno
@@ -1742,94 +1695,78 @@ impl Programs {
         let busy = self.busy() || looking;
         // While the computer's runtimes are asked, not yet "Install".
         let own_label = if looking { OwnButton::Off } else { own_button }.label(Tool::Node);
-        let [other_at, own_at] = winui::button_row_from_left(
-            p,
-            &[
-                ("Use another program...", INSET, 180.0),
-                (own_label, INSET + 188.0, 180.0),
-            ],
-            8.0,
-            486.0,
-            260.0,
-        )[..] else {
-            unreachable!("two buttons")
-        };
-        // i18n: file picker title: choose a JavaScript runtime's program (node.exe, deno.exe, qjs.exe, bun.exe)
-        let choose = crate::i18n::t("Choose a JavaScript runtime (Node.js, Deno, QuickJS or Bun)")
-            .to_owned();
-        // Not on Android (as the helpers' rows): the APK's QuickJS is its runtime.
-        let (other_at, own_at) = (other_at, own_at);
-        let other = (true).then(|| {
-            winui::button(
-                ui,
-                r(o, other_at.0, y - o.y + 46.0, other_at.1, 21.0),
-                "Use another program...",
-                if busy {
-                    ButtonKind::Disabled
-                } else {
-                    ButtonKind::Normal
-                },
-                false,
-                None,
-            )
-        });
-        // The same label on every row: said with what it chooses (#1407), the visible label
-        // first so voice control finds it by what it shows.
-        if let Some(other) = &other {
-            winui::name(
-                other,
-                // i18n: Helpers: the "Use another program..." button's name for a screen reader, on the JavaScript runtime's row (Node.js, Deno, QuickJS or Bun)
-                crate::i18n::t("Use another program as the JavaScript runtime..."),
-            );
-        }
-        if other.as_ref().is_some_and(|b| b.clicked()) {
-            winui::start_pick(ui.ctx(), "helper-js-runtime", move || {
-                crate::winui::file_dialog(&choose).pick_file()
-            });
-        }
-        let own_b = winui::button(
+        self.row(
             ui,
-            r(o, own_at.0, y - o.y + 46.0, own_at.1, 21.0),
-            own_label,
-            if own_possible && !busy {
-                ButtonKind::Normal
-            } else {
-                ButtonKind::Disabled
-            },
-            false,
-            None,
-        );
-        // "Use MDM's own copy" on every row: said with its helper's name (#1407); the
-        // Install labels already carry it.
-        if own_label == "Use MDM's own copy" {
-            winui::name(
-                &own_b,
-                &crate::i18n::fmt(
-                    // i18n: Helpers: the "Use MDM's own copy" button's name for a screen reader; {name} = the helper (Node.js)
-                    crate::i18n::t("Use MDM's own copy of {name}"),
-                    &[("name", Kind::Node.label())],
-                ),
-            );
-        }
-        if own_b.clicked()
-            && let Some(dir) = self.dir.clone()
-        {
-            if chosen {
-                self.error = mdm_tools::jsruntime::forget(&dir)
-                    .err()
-                    .map(|e| crate::errors::tools(&e));
-                self.look();
-                // Nothing found once the choice is gone: MDM's own is downloaded (once the
-                // computer's runtimes, if they must be asked, have answered: Use MDM's own copy
-                // again then).
-                if self.runtime.is_none() && !self.probe.wanted && available {
-                    self.install_runtime(dir, rt, ui.ctx());
+            Icon::Script,
+            title,
+            (!own_node).then_some(what),
+            own_node.then_some(Tool::Node),
+            &status,
+            acts,
+            |ui, acts| {
+                let other = ui
+                    .add_enabled_ui(!busy, |ui| {
+                        ink::button_sized(
+                            ui,
+                            crate::i18n::t("Use another program..."),
+                            Look::Plain,
+                            0.0,
+                            26.0,
+                        )
+                    })
+                    .inner;
+                // The same label on every row: said with what it chooses (#1407), the visible
+                // label first so voice control finds it by what it shows.
+                winui::name(
+                    &other,
+                    // i18n: Helpers: the "Use another program..." button's name for a screen reader, on the JavaScript runtime's row (Node.js, Deno, QuickJS or Bun)
+                    crate::i18n::t("Use another program as the JavaScript runtime..."),
+                );
+                if other.clicked() {
+                    acts.push(Act::ChooseRuntime);
                 }
-            } else {
-                self.install_runtime(dir, rt, ui.ctx());
-            }
-        }
+                let own_b = ui
+                    .add_enabled_ui(own_possible && !busy, |ui| {
+                        ink::button_sized(ui, crate::i18n::t(own_label), Look::Plain, 0.0, 26.0)
+                    })
+                    .inner;
+                // "Use MDM's own copy" on every row: said with its helper's name (#1407); the
+                // Install labels already carry it.
+                if own_label == "Use MDM's own copy" {
+                    winui::name(
+                        &own_b,
+                        &crate::i18n::fmt(
+                            // i18n: Helpers: the "Use MDM's own copy" button's name for a screen reader; {name} = the helper (Node.js)
+                            crate::i18n::t("Use MDM's own copy of {name}"),
+                            &[("name", Kind::Node.label())],
+                        ),
+                    );
+                }
+                if own_b.clicked() {
+                    acts.push(Act::OwnRuntime { chosen, available });
+                }
+            },
+        );
     }
+}
+
+/// What a press in the Helpers window asked for.
+enum Act {
+    Update(Tool),
+    GoBack(Tool),
+    Choose(Helper),
+    ChooseRuntime,
+    /// MDM's own copy of helper `h` (the `k`th row): `button` says what it does.
+    Own {
+        h: Helper,
+        k: usize,
+        button: OwnButton,
+        has_own: bool,
+    },
+    OwnRuntime {
+        chosen: bool,
+        available: bool,
+    },
 }
 
 /// MDM's own helpers kept up to date while it runs (#1544): a few seconds after the start, then

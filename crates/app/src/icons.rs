@@ -147,41 +147,6 @@ const CIRCLE_X: &str =
     r#"<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>"#;
 const CIRCLE_ELLIPSIS: &str = r#"<circle cx="12" cy="12" r="10"/><path d="M17 12h.01"/><path d="M12 12h.01"/><path d="M7 12h.01"/>"#;
 
-/// A result's mark before its line or word (`winui::state_mark`): it failed. Drawn
-/// from Lucide's outlines (circle-check, circle-x) in the theme's colour for it, so it looks the
-/// same with every font and on every system, as a font's check and cross symbols don't (#2008).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Mark {
-    Fail,
-}
-
-impl Mark {
-    /// Its colour in the active theme: the success or error text's colour.
-    pub fn ink(self) -> egui::Color32 {
-        let c = crate::theme::colors();
-        match self {
-            Mark::Fail => c.error,
-        }
-    }
-
-    fn body(self) -> &'static str {
-        match self {
-            Mark::Fail => CIRCLE_X,
-        }
-    }
-
-    fn name(self) -> &'static str {
-        match self {
-            Mark::Fail => "mark-fail",
-        }
-    }
-
-    /// The mark inked in `ink` (made once per mark and ink).
-    pub fn source(self, ink: egui::Color32) -> ImageSource<'static> {
-        outline(self.name(), self.body(), ink)
-    }
-}
-
 /// A download's state, for the small icon before its Status text (the download list, the
 /// notification area's panel, the Scheduler's files): a theme's own `st-*` icon where its set
 /// has one, else MDM's own, a Lucide outline in the state's colour (`winui::status_icon`).
@@ -300,17 +265,14 @@ fn outline(name: &'static str, body: &'static str, ink: egui::Color32) -> ImageS
 mod tests {
     use super::*;
 
-    /// Every mark and status icon is drawn by the loaders the app installs, at each size a
+    /// Every status icon is drawn by the loaders the app installs, at each size a
     /// 16-point icon takes (100 % to 300 %), square, with its ink to see.
     #[test]
-    fn every_mark_and_status_icon_draws_at_every_scale() {
+    fn every_status_icon_draws_at_every_scale() {
         let ctx = egui::Context::default();
         egui_extras::install_image_loaders(&ctx);
         let ink = egui::Color32::from_rgb(0x0f, 0x7b, 0x0f);
-        let sources = [Mark::Fail]
-            .map(|m| m.source(ink))
-            .into_iter()
-            .chain(StatusIcon::ALL.map(|s| s.source(ink)));
+        let sources = StatusIcon::ALL.map(|s| s.source(ink));
         for src in sources {
             let ImageSource::Bytes { uri, bytes } = src else {
                 panic!("not bytes")

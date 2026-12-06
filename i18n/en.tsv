@@ -95,9 +95,6 @@
 #. count in playlistdlg.rs
 #. in Download video: a playlist title, then how many of its videos are listed so far ({listed}) of how many ({total})
 @plural	{title}: {listed} of {total} video listed|{title}: {listed} of {total} videos listed	{title}: {listed} of {total} video listed|{title}: {listed} of {total} videos listed
-#. button in standard windows
-#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
-	&Close	&Close
 #. text in a dialog box
 #. Certificate warning: appended to truncated SAN list; {n} = remaining names count
 #. {n} = a number (keep the braces as they are)
@@ -472,10 +469,8 @@
 #. a country's name (where a download's server is)
 	China	China
 #. text in helpers.rs
-#. file picker title: choose a JavaScript runtime's program (node.exe, deno.exe, qjs.exe, bun.exe)
 	Choose a JavaScript runtime (Node.js, Deno, QuickJS or Bun)	Choose a JavaScript runtime (Node.js, Deno, QuickJS or Bun)
 #. text in helpers.rs
-#. file picker title; {name} = yt-dlp or ffmpeg
 #. {name} = a file name (keep the braces as they are)
 	Choose {name}	Choose {name}
 #. text in countries.rs
@@ -484,7 +479,7 @@
 #. text in a download's progress window
 #. column title: the peer's torrent program
 	Client	Client
-#. text in crashui.rs; text in extension.rs; button in helpers.rs; text in ink.rs; text in the Options window; text in setup.rs; text in torrentfiles.rs; text in standard windows
+#. text in crashui.rs; text in extension.rs; text in helpers.rs; text in ink.rs; text in the Options window; text in setup.rs; text in torrentfiles.rs; text in standard windows
 #. the tooltip of a card's or panel's × button
 #. button that closes the torrent file list window
 #. a window's title-bar button: closes the window
@@ -1088,7 +1083,6 @@
 #. text in a dialog box; text in the Add torrent window
 	KBytes/sec	KBytes/sec
 #. text in helpers.rs
-#. Helpers: checkbox: MDM checks for and installs newer versions of its own yt-dlp, ffmpeg and Node.js by itself
 	Keep MDM's helpers up to date automatically	Keep MDM's helpers up to date automatically
 #. message or event log entry in the main window
 	Keep private-window downloads in the list	Keep private-window downloads in the list
@@ -2615,9 +2609,8 @@
 #. {name} = a file name (keep the braces as they are)
 #. the trailing ... means it is still going on: keep it
 	Use another program for {name}...	Use another program for {name}...
-#. text in errors.rs; button in helpers.rs
-#. Video helpers: button: pick a program (yt-dlp or ffmpeg) already on the computer
-#. the trailing ... means it opens a window: keep it
+#. text in errors.rs; text in helpers.rs
+#. the trailing ... means it is still going on: keep it
 	Use another program...	Use another program...
 #. text in torrent downloads
 	Use existing torrent files	Use existing torrent files

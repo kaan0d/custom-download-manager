@@ -92,7 +92,7 @@ combining marks, multi-codepoint clusters and missing glyphs stay with egui, as 
 Every colour and size a control is drawn with comes from the active theme (#45). A theme is a
 light and a dark palette and metrics (`palette.rs`):
 
-- **Palette roles.** `palette.rs` declares each role with a stable key (`"button.hot"`,
+- **Palette roles.** `palette.rs` declares each role with a stable key (`"text.muted"`,
   `"list.row"`, `"caption"`…), a description and the classic look's light and dark values,
   written out (the classic look isn't derived). The shared painters (`winui.rs`, `chrome.rs`,
   `list.rs`, `scrollbar.rs`) read them through `theme::colors()` and `theme::metrics()` and decide
