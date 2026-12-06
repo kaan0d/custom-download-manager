@@ -448,6 +448,27 @@ fn full_path(path: &Path) -> PathBuf {
 mod tests {
     use super::*;
 
+    /// A Windows program is a browser by its file name and folder: Chrome, Chromium and Helium
+    /// all install a `chrome.exe`.
+    #[test]
+    fn windows_programs_by_file_and_folder() {
+        let n = windows_named;
+        assert_eq!(
+            n(r"C:\Program Files\Google\Chrome\Application\chrome.exe"),
+            Some("Google Chrome")
+        );
+        assert_eq!(
+            n(r"C:\Users\a\AppData\Local\imput\Helium\Application\chrome.exe"),
+            Some("Helium")
+        );
+        assert_eq!(
+            n(r"C:\Program Files\Microsoft\Edge\Application\MSEDGE.EXE"),
+            Some("Microsoft Edge")
+        );
+        assert_eq!(n(r"C:\Elsewhere\chrome.exe"), None);
+        assert_eq!(n(r"C:\Program Files\Mozilla Firefox\firefox.exe"), None);
+    }
+
     #[test]
     fn programs_from_open_commands() {
         assert_eq!(
