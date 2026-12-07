@@ -3,13 +3,13 @@
 //! what fixes a page that stopped working.
 //!
 //! - **When:** a check a few seconds after CDM starts, then again while it runs: yt-dlp at most
-//!   every 6 hours, Node.js once a day, ffmpeg once a week (about 7 MB, and
-//!   only when CDM's signed list of the builds it checked names a newer one). When the next check is due is kept in
+//!   every 6 hours, Node.js once a day, ffmpeg once a week (about 80 MB, only
+//!   when its release has a newer stable line). When the next check is due is kept in
 //!   `<tools>/updates.json`, so starting CDM many times asks GitHub nothing more. A check that
 //!   failed is tried again an hour later; it is logged, never shown as an error.
 //! - **How:** each tool's own install (`install_latest` and the like): the release's checksum list
-//!   checked against its publisher's key (yt-dlp, Node.js), or CDM's own signed list
-//!   of the builds it checked (ffmpeg), the program against it, never an older version, installed beside the current one in
+//!   checked against its publisher's key (yt-dlp, Node.js), or only fetched over HTTPS
+//!   (ffmpeg), the program against it, never an older version, installed beside the current one in
 //!   its version's folder.
 //! - **The switch** to the new version happens only while no download, look-up or other run of CDM
 //!   (of any copy of CDM on this computer) is using that helper: a run holds the helper's

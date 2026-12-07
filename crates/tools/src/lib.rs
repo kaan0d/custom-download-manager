@@ -95,8 +95,8 @@ pub enum Error {
     /// Another install of the same helper is under way (here or in another copy of CDM).
     #[error("{0} is being installed or updated already")]
     Busy(String),
-    /// CDM's list of the ffmpeg builds it checked let none in (`ffmpeg`).
-    #[error("CDM's list of checked ffmpeg builds: {0}")]
+    /// No ffmpeg build could be taken from its release (`ffmpeg`).
+    #[error("ffmpeg's release: {0}")]
     FfmpegList(ffmpeg::ListError),
 }
 
@@ -111,7 +111,7 @@ impl Error {
             Error::Download { host, error } => {
                 Some((host.clone(), cdm_engine::fault::of_engine(error)?))
             }
-            // ffmpeg's list of checked builds, which couldn't be fetched: that server, and why.
+            // ffmpeg's checksum list, which couldn't be fetched: that server, and why.
             Error::FfmpegList(ffmpeg::ListError::Unavailable(e)) => e.network(),
             _ => None,
         }

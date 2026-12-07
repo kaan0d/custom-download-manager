@@ -1,53 +1,27 @@
-//! ffmpeg for merging video and audio (D-011, user 2026-10-30), on Windows: CDM's own build
-//! (#2316), ffmpeg made from its source with only what CDM uses (tools/ffmpeg/build.sh, about a
-//! tenth of a general-purpose build) for x64, ARM64 and 32-bit Windows
-//! (`cdm-ffmpeg-<ffmpeg version>-<CDM build>-<win64|winarm64|win32>.zip`, published with each
-//! release of CDM); where the list names none, BtbN's LGPL "shared" build of a stable line
-//! (`…-win64-lgpl-shared-X.Y.zip`, `…-winarm64-…`; none for 32-bit Windows), which MDMs from before
-//! #2316 keep taking. Downloaded on first need, its `bin/` unpacked into `tools/ffmpeg/<version>/`,
-//! switched to atomically, the previous version kept.
+//! ffmpeg for merging video and audio (D-011, user 2026-10-30), on Windows: BtbN's LGPL "shared"
+//! build (ffmpeg.org's download page links to it) of the newest stable line, for x64 and ARM64.
+//! Downloaded on first need, its `bin/` unpacked into `tools/ffmpeg/<line>/`, switched to
+//! atomically, the previous version kept.
 //!
-//! Which build, and the SHA-256 it must have, come from CDM's own list of the builds its
-//! maintainers checked (`ffmpeg-builds.txt`, made by `tools/release/ffmpeg_list.py`), signed with
-//! CDM's release key ([`crate::signed_by_mdm`]) and published with each release of CDM
-//! (release.yml), as its `SHA256SUMS.txt` is. The list must carry that signature, must be no older
-//! than the newest one this copy of CDM has seen (its sequence number, kept in
-//! `tools/ffmpeg/builds-list.json`), and the zip is installed only when its SHA-256 is the one the
-//! list gives. Nothing a release says is trusted on its own (BtbN's checksum file, GitHub's
-//! digest): a list that can't be fetched or checked means no ffmpeg is installed.
+//! The zip is installed only when its SHA-256 is the one the same release's `checksums.sha256`
+//! gives. BtbN signs nothing, so this trusts GitHub's HTTPS and BtbN's release.
 
 use std::path::{Path, PathBuf};
-
-use serde::{Deserialize, Serialize};
 
 use crate::autoupdate::Got;
 use crate::{Error, Installed, mark_downloaded, newer};
 
-/// CDM's signed list of the ffmpeg builds it installs, a file of its latest release; its
-/// signature is the same address with `.sig`.
-const LIST: &str =
-    "https://github.com/anefzaoui/misterdownloadmanager/releases/latest/download/ffmpeg-builds.txt";
-/// The list's first line: what it is, and its format.
-/// Upstream's name: the list is still the one upstream publishes and signs.
-const FORMAT: &str = "mdm-ffmpeg-builds 1";
-/// The newest list's sequence number this copy of CDM has seen, in `tools/ffmpeg/`.
-const SEEN: &str = "builds-list.json";
+/// BtbN's `latest` release: fixed addresses, its files remade each day.
+const RELEASE: &str = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest";
+/// Its checksum list (`hash  name` lines).
+const SUMS: &str = "checksums.sha256";
 
-/// Why CDM's signed list of ffmpeg builds let no build in.
+/// Why BtbN's release let no build in.
 #[derive(Debug, thiserror::Error)]
 pub enum ListError {
-    /// It couldn't be fetched (why).
+    /// Its checksum list couldn't be fetched (why).
     #[error("it couldn't be downloaded ({0})")]
     Unavailable(Box<Error>),
-    /// Its signature isn't by CDM's release key, or it has none.
-    #[error("it isn't signed by CDM's release key")]
-    Unsigned,
-    /// An older list than one already seen: never gone back to.
-    #[error("it is older than one already seen (number {got}, {seen} before)")]
-    Older { got: u64, seen: u64 },
-    /// Not a list this CDM can read (what is wrong).
-    #[error("it can't be read: {0}")]
-    Unreadable(String),
     /// It names no build for this system and processor.
     #[error("it names no build for {0}")]
     NoBuild(String),
@@ -56,8 +30,8 @@ pub enum ListError {
     NotListed,
 }
 
-/// The name of CDM's own Windows build for this processor (`win64`, `winarm64`, `win32`; BtbN's
-/// names for the first two); None off Windows, where the system's ffmpeg is used.
+/// BtbN's name for this processor's Windows build (`win64`, `winarm64`); None where it builds
+/// none, and the person's or the system's ffmpeg is used.
 pub fn build() -> Option<&'static str> {
     build_for(std::env::consts::OS, std::env::consts::ARCH)
 }
@@ -73,27 +47,8 @@ fn build_for(os: &str, arch: &str) -> Option<&'static str> {
     match (os, arch) {
         ("windows", "x86_64") => Some("win64"),
         ("windows", "aarch64") => Some("winarm64"),
-        ("windows", "x86") => Some("win32"),
         _ => None,
     }
-}
-
-/// The version CDM gives its own build named `name` for `build` (`win64`):
-/// `cdm-ffmpeg-9.1-20261203-win64.zip` → `9.1.20261203`, ffmpeg's stable line then the build's
-/// date (tools/ffmpeg/build.sh's `CDM_BUILD`), as BtbN's are numbered. None for another name or
-/// another processor's.
-fn own_version(name: &str, build: &str) -> Option<String> {
-    let rest = name
-        .strip_prefix("cdm-ffmpeg-")?
-        .strip_suffix(&format!("-{build}.zip"))?;
-    let (version, date) = rest.rsplit_once('-')?;
-    let parts: Vec<&str> = version.split('.').collect();
-    let numeric = |v: &str| !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit());
-    let ok = (2..=3).contains(&parts.len())
-        && parts.iter().all(|p| numeric(p))
-        && date.len() == 8
-        && numeric(date);
-    ok.then(|| format!("{}.{}.{date}", parts[0], parts[1]))
 }
 
 /// The stable line of an LGPL shared asset for `build` (`win64`, `winarm64`), named as BtbN's
@@ -113,215 +68,20 @@ fn stable_line<'a>(name: &'a str, build: &str) -> Option<&'a str> {
     (numeric(line) && numeric(version) && of_line && build_ok).then_some(line)
 }
 
-/// One build the list names.
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct Build {
-    /// The system and the processor, as Rust names them (`windows`, `x86_64`).
-    os: String,
-    arch: String,
-    /// CDM's version for it: its stable line, then its build's date (`9.0.20261031`).
-    version: String,
-    sha256: [u8; 32],
-    /// Where it is downloaded from, and its file name (the address's last part).
-    url: String,
-    name: String,
-}
-
-/// CDM's list of the ffmpeg builds it installs.
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) struct List {
-    /// Each new list's is higher than the one before.
-    pub(crate) sequence: u64,
-    /// BtbN's builds (`build` lines): what MDMs from before #2316 install.
-    builds: Vec<Build>,
-    /// CDM's own builds (`own` lines, #2316), taken first.
-    own: Vec<Build>,
-}
-
-/// The list in `text`: [`FORMAT`] first, then `sequence <number>` and a line
-/// `build <os> <arch> <version> <sha256> <address>` for each system BtbN builds for, a line
-/// `own <os> <arch> <version> <sha256> <address>` for each of CDM's own builds (an CDM from
-/// before them passes over these lines and keeps taking BtbN's). Blank lines and `#` comments are
-/// skipped, and lines of another kind left for a later CDM; a line of these kinds that isn't as it should be makes the whole list
-/// unreadable.
-pub(crate) fn parse(text: &str) -> Result<List, ListError> {
-    let bad = |what: String| ListError::Unreadable(what);
-    let mut lines = text
-        .lines()
-        .map(str::trim)
-        .filter(|l| !l.is_empty() && !l.starts_with('#'));
-    let head = lines.next().unwrap_or_default();
-    if head.split_whitespace().ne(FORMAT.split_whitespace()) {
-        return Err(bad("not a list of ffmpeg builds this CDM reads".into()));
-    }
-    let mut sequence = None;
-    let mut builds: Vec<Build> = Vec::new();
-    let mut own: Vec<Build> = Vec::new();
-    for line in lines {
-        let words: Vec<&str> = line.split_whitespace().collect();
-        match words[..] {
-            ["sequence", n] => {
-                let n = n
-                    .parse::<u64>()
-                    .map_err(|_| bad(format!("sequence number {n:?}")))?;
-                if sequence.replace(n).is_some() {
-                    return Err(bad("two sequence numbers".into()));
-                }
-            }
-            [kind @ ("build" | "own"), os, arch, version, sum, url] => {
-                let builds = if kind == "own" { &mut own } else { &mut builds };
-                let numeric = version
-                    .split('.')
-                    .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()));
-                if !numeric {
-                    return Err(bad(format!("version {version:?}")));
-                }
-                let sha256: [u8; 32] = hex::decode(sum)
-                    .ok()
-                    .and_then(|v| v.try_into().ok())
-                    .ok_or_else(|| bad(format!("SHA-256 {sum:?}")))?;
-                let name = url::Url::parse(url)
-                    .ok()
-                    .filter(|u| matches!(u.scheme(), "https" | "http"))
-                    .and_then(|u| Some(u.path_segments()?.next_back()?.to_owned()))
-                    .filter(|n| !n.is_empty())
-                    .ok_or_else(|| bad(format!("address {url:?}")))?;
-                if builds.iter().any(|b| b.os == os && b.arch == arch) {
-                    return Err(bad(format!("two builds for {os} {arch}")));
-                }
-                builds.push(Build {
-                    os: os.into(),
-                    arch: arch.into(),
-                    version: version.into(),
-                    sha256,
-                    url: url.into(),
-                    name,
-                });
-            }
-            ["sequence", ..] | ["build", ..] | ["own", ..] => {
-                return Err(bad(format!("line {line:?}")));
-            }
-            _ => {}
-        }
-    }
-    let sequence = sequence.ok_or_else(|| bad("no sequence number".into()))?;
-    Ok(List {
-        sequence,
-        builds,
-        own,
-    })
-}
-
-impl List {
-    /// Its build for `os` and `arch` (as Rust names them): CDM's own when it names one, which
-    /// must be named as CDM's build for that processor and carry that name's version; else
-    /// BtbN's LGPL shared build for that processor, its version of that build's stable line.
-    fn build_for(&self, os: &str, arch: &str) -> Result<&Build, ListError> {
-        let none = || ListError::NoBuild(format!("{os} {arch}"));
-        let btbn = build_for(os, arch).ok_or_else(none)?;
-        if let Some(own) = self.own.iter().find(|b| b.os == os && b.arch == arch) {
-            let version = own_version(&own.name, btbn).ok_or_else(|| {
-                ListError::Unreadable(format!("{} isn't CDM's build for {btbn}", own.name))
-            })?;
-            if own.version != version {
-                return Err(ListError::Unreadable(format!(
-                    "version {} for {}",
-                    own.version, own.name
-                )));
-            }
-            return Ok(own);
-        }
-        let build = self
-            .builds
-            .iter()
-            .find(|b| b.os == os && b.arch == arch)
-            .ok_or_else(none)?;
-        let line = stable_line(&build.name, btbn).ok_or_else(|| {
-            ListError::Unreadable(format!("{} isn't an LGPL build for {btbn}", build.name))
-        })?;
-        if !build.version.starts_with(&format!("{line}.")) {
-            return Err(ListError::Unreadable(format!(
-                "version {} for ffmpeg {line}",
-                build.version
-            )));
-        }
-        Ok(build)
-    }
-}
-
-/// Where the list comes from, and whose signature it must carry.
-pub(crate) struct Source<'a> {
-    /// The list's address; its signature's is the same with `.sig`.
-    pub list: &'a str,
-    pub signed: &'a (dyn Fn(&[u8], &[u8]) -> bool + Sync),
-}
-
-/// What `tools/ffmpeg/builds-list.json` keeps.
-#[derive(Default, Serialize, Deserialize)]
-struct Seen {
-    sequence: u64,
-}
-
-/// The newest list's sequence number seen in `root` (0 for none).
-fn seen(root: &Path) -> u64 {
-    std::fs::read(root.join(SEEN))
-        .ok()
-        .and_then(|t| serde_json::from_slice::<Seen>(&t).ok())
-        .unwrap_or_default()
-        .sequence
-}
-
-/// The list from `source`, accepted only with its signature and when it is no older than the
-/// newest one seen in `root`, which it then becomes (`tools/ffmpeg/`).
-pub(crate) async fn checked_list(
-    root: &Path,
-    net: &cdm_engine::Options,
-    source: &Source<'_>,
-) -> Result<List, ListError> {
-    let fetched = async {
-        let client = crate::client(net, source.list)?;
-        let text = crate::get_bytes(&client, source.list).await?;
-        let sig = crate::get_bytes(&client, &format!("{}.sig", source.list)).await?;
-        Ok::<_, Error>((text, sig))
-    };
-    let (text, sig) = fetched
-        .await
-        .map_err(|e| ListError::Unavailable(Box::new(e)))?;
-    if !(source.signed)(&text, &sig) {
-        return Err(ListError::Unsigned);
-    }
-    let list =
-        parse(std::str::from_utf8(&text).map_err(|_| ListError::Unreadable("not text".into()))?)?;
-    let seen = seen(root);
-    if list.sequence < seen {
-        return Err(ListError::Older {
-            got: list.sequence,
-            seen,
-        });
-    }
-    if list.sequence > seen {
-        let json = serde_json::to_vec_pretty(&Seen {
-            sequence: list.sequence,
+/// The newest stable line's build for `build` in `sums`: its line, file name and SHA-256.
+fn newest<'a>(sums: &'a str, build: &str) -> Option<(&'a str, &'a str, [u8; 32])> {
+    sums.lines()
+        .filter_map(|l| {
+            let (sum, name) = l.split_once(char::is_whitespace)?;
+            let name = name.trim_start();
+            let sum = hex::decode(sum).ok()?.try_into().ok()?;
+            Some((stable_line(name, build)?, name, sum))
         })
-        .map_err(|e| ListError::Unreadable(e.to_string()))?;
-        let kept = std::fs::create_dir_all(root)
-            .and_then(|()| craft_atomic::atomic_write(&root.join(SEEN), &json));
-        if let Err(e) = kept {
-            return Err(ListError::Unavailable(Box::new(Error::Io(e))));
-        }
-    }
-    Ok(list)
-}
-
-/// The list's address: CDM's latest release's.
-pub(crate) fn list_url() -> String {
-    // The real app's tests only (feature `test-update`, never in a release): a list on a lab
-    // server, signed with the test key CDM_TEST_UPDATE_KEY names (`signed_by_mdm`).
-    #[cfg(feature = "test-update")]
-    if let Ok(url) = std::env::var("CDM_TEST_FFMPEG_LIST") {
-        return url;
-    }
-    LIST.to_owned()
+        .max_by_key(|(line, ..)| {
+            line.split('.')
+                .filter_map(|p| p.parse::<u32>().ok())
+                .collect::<Vec<_>>()
+        })
 }
 
 /// The ffmpeg to use: the person's own (`chosen`, #51), else CDM's install in `dir`
@@ -340,7 +100,7 @@ fn own(dir: &Path) -> Option<Installed> {
         .filter(|i| i.exe.is_file())
 }
 
-/// Install the build CDM's signed list names into `dir` unless the installed one is as new, the
+/// Install BtbN's newest stable build into `dir` unless the installed one is as new, the
 /// zip downloaded with CDM's engine (`net`), counted into `progress`.
 pub async fn install_latest(
     dir: &Path,
@@ -355,7 +115,7 @@ pub async fn install_latest(
     own(dir).ok_or_else(|| Error::Missing("ffmpeg after its install".into()))
 }
 
-/// [`install_latest`] for `autoupdate`: the build the list names, installed when it is newer than
+/// [`install_latest`] for `autoupdate`: that build, installed when it is newer than
 /// the version in use and than `floor` (a version the person went back from), switched to now or
 /// once the runs using ffmpeg end.
 pub(crate) async fn install_with(
@@ -364,37 +124,38 @@ pub(crate) async fn install_with(
     progress: Option<&crate::update::Progress>,
     floor: Option<&str>,
 ) -> Result<Got, Error> {
-    let list = list_url();
-    let source = Source {
-        list: &list,
-        signed: &crate::signed_by_mdm,
-    };
     let system = (std::env::consts::OS, std::env::consts::ARCH);
-    install_from(dir, net, progress, floor, &source, system).await
+    install_from(dir, net, progress, floor, RELEASE, system).await
 }
 
-/// [`install_with`] from the list at `source`, for `system` (its OS and processor, as Rust names
-/// them).
+/// [`install_with`] from the release at `release`, for `system` (its OS and processor, as Rust
+/// names them).
 async fn install_from(
     dir: &Path,
     net: &cdm_engine::Options,
     progress: Option<&crate::update::Progress>,
     floor: Option<&str>,
-    source: &Source<'_>,
+    release: &str,
     (os, arch): (&str, &str),
 ) -> Result<Got, Error> {
-    if build_for(os, arch).is_none() {
+    let Some(btbn) = build_for(os, arch) else {
         return Err(Error::Missing({
             "ffmpeg build for this processor (choose your own ffmpeg in Helpers)".into()
         }));
-    }
+    };
     let root = dir.join("ffmpeg");
     let _installing = crate::autoupdate::installing(&root, "ffmpeg")?;
-    let list = checked_list(&root, net, source)
-        .await
-        .map_err(Error::FfmpegList)?;
-    let build = list.build_for(os, arch).map_err(Error::FfmpegList)?;
-    let version = build.version.clone();
+    let sums_url = format!("{release}/{SUMS}");
+    let sums = async {
+        let client = crate::client(net, &sums_url)?;
+        crate::get_bytes(&client, &sums_url).await
+    }
+    .await
+    .map_err(|e| Error::FfmpegList(ListError::Unavailable(Box::new(e))))?;
+    let sums = String::from_utf8_lossy(&sums);
+    let (line, name, sha256) = newest(&sums, btbn)
+        .ok_or_else(|| Error::FfmpegList(ListError::NoBuild(format!("{os} {arch}"))))?;
+    let version = line.to_owned();
     // Never the same again, never older, never at or below `floor`.
     if own(dir).is_some_and(|c| !newer(&version, &c.version))
         || floor.is_some_and(|f| !newer(&version, f))
@@ -412,19 +173,19 @@ async fn install_from(
             settled,
         });
     }
-    // Download to a file beside the install (CDM's own build: about 7 MB; BtbN's: 80), checked
-    // against the list's SHA-256.
+    // Download to a file beside the install (about 80 MB), checked against the list's SHA-256.
     std::fs::create_dir_all(&root)?;
     // Named by its checksum: one build's cut-off download resumes, never another's.
-    let zip_path = root.join(format!("ffmpeg-{}.zip", hex::encode(&build.sha256[..8])));
-    match crate::fetch_verified(&build.url, &zip_path, build.sha256, net, progress).await {
+    let zip_path = root.join(format!("ffmpeg-{}.zip", hex::encode(&sha256[..8])));
+    let url = format!("{release}/{name}");
+    match crate::fetch_verified(&url, &zip_path, sha256, net, progress).await {
         Err(Error::BadChecksum) => return Err(Error::FfmpegList(ListError::NotListed)),
         got => got?,
     }
-    let res = unpack(&zip_path, &root, &version, &build.url);
+    let res = unpack(&zip_path, &root, &version, &url);
     let _ = std::fs::remove_file(&zip_path);
     let exe = res?;
-    tracing::info!("ffmpeg {version} verified against CDM's signed list and installed");
+    tracing::info!("ffmpeg {version} verified against its release's checksum and installed");
     let settled = Some(crate::autoupdate::settle(
         &root,
         Installed {
@@ -547,238 +308,35 @@ mod tests {
         assert!(!folder.join("LICENSE.txt").exists());
     }
 
-    /// Each processor takes BtbN's build for it, never another's: x64's on x64, ARM64's on
-    /// Windows on ARM; 32-bit Windows (BtbN builds none for it) only CDM's own, other systems
-    /// none.
+    /// Each processor takes BtbN's build for it, of the newest stable line, never another's.
     #[test]
-    fn each_processor_takes_its_own_build() {
+    fn each_processor_takes_its_newest_build() {
         assert_eq!(build_for("windows", "x86_64"), Some("win64"));
         assert_eq!(build_for("windows", "aarch64"), Some("winarm64"));
-        assert_eq!(build_for("windows", "x86"), Some("win32"));
+        assert_eq!(build_for("windows", "x86"), None);
         assert_eq!(build_for("linux", "x86_64"), None);
-        assert_eq!(build_for("macos", "aarch64"), None);
         assert_eq!(available(), build().is_some());
-        assert_eq!(
-            stable_line(
-                "ffmpeg-n9.0.2-57-gd838f9f9ae-winarm64-lgpl-shared-9.0.zip",
-                "winarm64"
-            ),
-            Some("9.0")
+        let (a, b, c) = (
+            hex::encode([1; 32]),
+            hex::encode([2; 32]),
+            hex::encode([3; 32]),
         );
-        // The list's build for each processor is that processor's.
-        let list = parse(&list_text(
-            1,
-            &[
-                (
-                    "x86_64",
-                    &[1; 32],
-                    "https://x/ffmpeg-n9.0.2-1-gabc-win64-lgpl-shared-9.0.zip",
-                ),
-                (
-                    "aarch64",
-                    &[2; 32],
-                    "https://x/ffmpeg-n9.0.2-1-gabc-win64-lgpl-shared-9.0.zip",
-                ),
-            ],
-        ))
-        .unwrap();
-        assert_eq!(list.build_for("windows", "x86_64").unwrap().sha256, [1; 32]);
-        // x64's file named as ARM64's build: refused.
-        assert!(matches!(
-            list.build_for("windows", "aarch64"),
-            Err(ListError::Unreadable(_))
-        ));
-        assert!(matches!(
-            list.build_for("windows", "x86"),
-            Err(ListError::NoBuild(_))
-        ));
-    }
-
-    /// CDM's own build (#2316) is taken before BtbN's for its processor, named as that
-    /// processor's and versioned as its name says; a processor it names none for keeps BtbN's,
-    /// and 32-bit Windows, which BtbN builds none for, has CDM's. A line of it that isn't as it
-    /// should be makes the list unreadable (an CDM from before #2316 passes over these lines).
-    #[test]
-    fn takes_mdms_own_build_first() {
-        let v = |name: &str, build: &str| own_version(name, build);
-        assert_eq!(
-            v("cdm-ffmpeg-9.1-20261203-win64.zip", "win64").as_deref(),
-            Some("9.1.20261203")
+        let sums = format!(
+            "{c}  ffmpeg-master-latest-win64-lgpl-shared.zip\n\
+             {a}  ffmpeg-n9.1-latest-win64-lgpl-shared-9.1.zip\n\
+             {b}  ffmpeg-n10.0-latest-win64-lgpl-shared-10.0.zip\n\
+             {c}  ffmpeg-n11.0-latest-winarm64-lgpl-shared-11.0.zip\n"
         );
         assert_eq!(
-            v("cdm-ffmpeg-9.0.3-20261203-win32.zip", "win32").as_deref(),
-            Some("9.0.20261203")
+            newest(&sums, "win64"),
+            Some((
+                "10.0",
+                "ffmpeg-n10.0-latest-win64-lgpl-shared-10.0.zip",
+                [2; 32]
+            ))
         );
-        for other in [
-            "cdm-ffmpeg-9.1-20261203-win32.zip",
-            "cdm-ffmpeg-9.1-20261203-winarm64.zip",
-            "cdm-ffmpeg-9.1-2026120-win64.zip",
-            "cdm-ffmpeg-9-20261203-win64.zip",
-            "cdm-ffmpeg-9.x-20261203-win64.zip",
-            "cdm-ffmpeg-9.1.2.3-20261203-win64.zip",
-            "ffmpeg-9.1-20261203-win64.zip",
-            "cdm-ffmpeg-9.1-20261203-win64.7z",
-        ] {
-            assert_eq!(v(other, "win64"), None, "{other}");
-        }
-        let btbn = list_text(
-            1,
-            &[
-                (
-                    "x86_64",
-                    &[1; 32],
-                    "https://x/ffmpeg-n9.0.2-1-gabc-win64-lgpl-shared-9.0.zip",
-                ),
-                (
-                    "aarch64",
-                    &[2; 32],
-                    "https://x/ffmpeg-n9.0.2-1-gabc-winarm64-lgpl-shared-9.0.zip",
-                ),
-            ],
-        );
-        let sum = hex::encode([3; 32]);
-        let own = |arch: &str, version: &str, name: &str| {
-            format!("own windows {arch} {version} {sum} https://x/v1/{name}\n")
-        };
-        let list = parse(&format!(
-            "{btbn}{}{}",
-            own(
-                "x86_64",
-                "9.1.20261203",
-                "cdm-ffmpeg-9.1-20261203-win64.zip"
-            ),
-            own("x86", "9.1.20261203", "cdm-ffmpeg-9.1-20261203-win32.zip")
-        ))
-        .unwrap();
-        let x64 = list.build_for("windows", "x86_64").unwrap();
-        assert_eq!(
-            (x64.name.as_str(), x64.sha256),
-            ("cdm-ffmpeg-9.1-20261203-win64.zip", [3; 32])
-        );
-        assert_eq!(
-            list.build_for("windows", "x86").unwrap().version,
-            "9.1.20261203"
-        );
-        // No own build for ARM64 in this list: BtbN's.
-        assert_eq!(
-            list.build_for("windows", "aarch64").unwrap().sha256,
-            [2; 32]
-        );
-        // Another processor's file, or a version its name doesn't give: refused, never BtbN's
-        // in its place.
-        for bad in [
-            own(
-                "x86_64",
-                "9.1.20261203",
-                "cdm-ffmpeg-9.1-20261203-winarm64.zip",
-            ),
-            own(
-                "x86_64",
-                "9.1.20261204",
-                "cdm-ffmpeg-9.1-20261203-win64.zip",
-            ),
-            own(
-                "x86_64",
-                "9.1.20261203",
-                "ffmpeg-n9.1-latest-win64-lgpl-shared-9.1.zip",
-            ),
-        ] {
-            let list = parse(&format!("{btbn}{bad}")).unwrap();
-            assert!(
-                matches!(
-                    list.build_for("windows", "x86_64"),
-                    Err(ListError::Unreadable(_))
-                ),
-                "{bad}"
-            );
-        }
-        for bad in [
-            format!("{btbn}own windows x86_64 9.1.20261203 {sum}\n"),
-            format!(
-                "{btbn}{}",
-                own("x86_64", "9.x.1", "cdm-ffmpeg-9.1-20261203-win64.zip")
-            ),
-            format!(
-                "{btbn}{}{}",
-                own("x86", "9.1.1", "a.zip"),
-                own("x86", "9.1.1", "b.zip")
-            ),
-        ] {
-            assert!(
-                matches!(parse(&bad), Err(ListError::Unreadable(_))),
-                "{bad}"
-            );
-        }
-    }
-
-    /// A list naming a build for each of `builds` (processor, SHA-256, address), Windows', version
-    /// 9.0.20261031, with this sequence number.
-    fn list_text(sequence: u64, builds: &[(&str, &[u8; 32], &str)]) -> String {
-        let mut text = format!("# A test list\n{FORMAT}\nsequence {sequence}\n");
-        for (arch, sum, url) in builds {
-            text += &format!(
-                "build windows {arch} 9.0.20261031 {} {url}\n",
-                hex::encode(sum)
-            );
-        }
-        text
-    }
-
-    /// The list release.yml signs and publishes with each release reads, and names an LGPL
-    /// shared build for each processor CDM installs ffmpeg on, from a dated release of BtbN's
-    /// (whose files stay; its `latest` release's change each day), at an address of GitHub's.
-    #[test]
-    fn the_list_a_release_publishes_reads() {
-        let list = parse(include_str!("../../../tools/release/ffmpeg-builds.txt")).unwrap();
-        assert!(list.sequence > 0);
-        for arch in ["x86_64", "aarch64"] {
-            let build = list.build_for("windows", arch).unwrap();
-            let (repo, tag) = build
-                .url
-                .strip_prefix("https://github.com/")
-                .and_then(|rest| rest.strip_suffix(&format!("/{}", build.name)))
-                .and_then(|rest| rest.split_once("/releases/download/"))
-                .unwrap();
-            assert!(repo.ends_with("/FFmpeg-Builds"), "{repo}");
-            assert!(tag.starts_with("autobuild-"), "{tag}");
-        }
-    }
-
-    /// What isn't a list of this format, or a line of it that isn't as it should be, is
-    /// refused whole; comments, blank lines and lines of a kind a later CDM adds are passed over.
-    #[test]
-    fn lists_that_cant_be_read() {
-        let good = list_text(7, &[("x86_64", &[1; 32], "https://x/a.zip")]);
-        let list = parse(&format!("{good}\n# note\nsigned-by someone\n")).unwrap();
-        assert_eq!(list.sequence, 7);
-        assert_eq!(list.builds[0].name, "a.zip");
-        let sum = hex::encode([1; 32]);
-        for bad in [
-            String::new(),
-            "mdm-ffmpeg-builds 2\nsequence 1\n".into(),
-            format!("sequence 1\n{FORMAT}\n"),
-            format!("{FORMAT}\n"),
-            format!("{FORMAT}\nsequence x\n"),
-            format!("{FORMAT}\nsequence -1\n"),
-            format!("{FORMAT}\nsequence 1\nsequence 2\n"),
-            format!("{FORMAT}\nsequence 1\nbuild windows x86_64 9.0.1 {sum}\n"),
-            format!("{FORMAT}\nsequence 1\nbuild windows x86_64 9.0.x {sum} https://x/a.zip\n"),
-            format!("{FORMAT}\nsequence 1\nbuild windows x86_64 ../9 {sum} https://x/a.zip\n"),
-            format!(
-                "{FORMAT}\nsequence 1\nbuild windows x86_64 9.0.1 {} https://x/a.zip\n",
-                &sum[2..]
-            ),
-            format!("{FORMAT}\nsequence 1\nbuild windows x86_64 9.0.1 {sum} file:///C:/a.zip\n"),
-            format!("{FORMAT}\nsequence 1\nbuild windows x86_64 9.0.1 {sum} https://x/\n"),
-            format!(
-                "{FORMAT}\nsequence 1\nbuild windows x86_64 9.0.1 {sum} https://x/a.zip\nbuild windows x86_64 9.0.1 {sum} https://x/b.zip\n"
-            ),
-        ] {
-            assert!(
-                matches!(parse(&bad), Err(ListError::Unreadable(_))),
-                "{bad:?}"
-            );
-        }
+        assert_eq!(newest(&sums, "winarm64").map(|n| n.0), Some("11.0"));
+        assert_eq!(newest("not a list", "win64"), None);
     }
 
     /// A zip of BtbN's layout holding `exe` as its ffmpeg.exe.
@@ -797,178 +355,58 @@ mod tests {
         w.finish().unwrap();
     }
 
-    /// CDM's own build end to end (#2316): the list's `own` line for 32-bit Windows, which BtbN
-    /// builds none for, is installed under the version its name gives.
+    /// End to end against a lab server: the build the checksum list names is installed; a zip
+    /// that isn't the one it names and no list at all install nothing.
     #[tokio::test]
-    async fn installs_mdms_own_build() {
+    async fn installs_only_the_build_the_checksum_list_names() {
         let files = tempfile::tempdir().unwrap();
         let f = files.path();
-        let name = "cdm-ffmpeg-9.1-20261203-win32.zip";
-        zip_of(&f.join(name), "CDM's own build");
-        let lab = cdm_labserver::LabServer::start(cdm_labserver::Config {
-            files: Some(f.to_owned()),
-            ..Default::default()
-        })
-        .await
-        .unwrap();
-        let key = crate::openpgp::TestKey::new();
-        let public = key.public_armored();
-        let signed = move |data: &[u8], sig: &[u8]| crate::signed_by(&public, data, sig);
+        let x64 = "ffmpeg-n9.1-latest-win64-lgpl-shared-9.1.zip";
+        let arm = "ffmpeg-n9.1-latest-winarm64-lgpl-shared-9.1.zip";
+        zip_of(&f.join(x64), "the listed build");
+        zip_of(&f.join(arm), "another build");
         let sum: [u8; 32] =
-            <sha2::Sha256 as sha2::Digest>::digest(std::fs::read(f.join(name)).unwrap()).into();
-        let text = format!(
-            "{FORMAT}\nsequence 3\nown windows x86 9.1.20261203 {} {}\n",
-            hex::encode(sum),
-            lab.url(&format!("/files/{name}"))
-        );
-        std::fs::write(f.join("list.txt"), &text).unwrap();
-        std::fs::write(f.join("list.txt.sig"), key.sign(text.as_bytes())).unwrap();
-        let tools = tempfile::tempdir().unwrap();
-        let d = tools.path();
-        let got = install(d, &lab.url("/files/list.txt"), "x86", &signed)
-            .await
-            .unwrap();
-        assert_eq!(got.latest, "9.1.20261203");
-        let now = own(d).unwrap();
-        assert_eq!(now.version, "9.1.20261203");
-        assert_eq!(
-            std::fs::read_to_string(&now.exe).unwrap(),
-            "CDM's own build"
-        );
-    }
-
-    /// [`install_from`] for Windows on `arch`, from the list at `list` checked with `signed`.
-    async fn install(
-        dir: &Path,
-        list: &str,
-        arch: &str,
-        signed: &(dyn Fn(&[u8], &[u8]) -> bool + Sync),
-    ) -> Result<Got, Error> {
-        let net = crate::net(cdm_engine::Proxy::None);
-        let source = Source { list, signed };
-        install_from(dir, &net, None, None, &source, ("windows", arch)).await
-    }
-
-    /// End to end against a lab server: a list signed by a key made here (as CDM's release key
-    /// signs the real one) and a zip it names are installed; a zip that isn't the one the list
-    /// names, a list signed by another key, an older list than one already seen and no list at
-    /// all are refused, and nothing of them is installed.
-    #[tokio::test]
-    async fn installs_only_a_build_a_signed_list_names() {
-        let sum = |data: &[u8]| -> [u8; 32] { <sha2::Sha256 as sha2::Digest>::digest(data).into() };
-        let files = tempfile::tempdir().unwrap();
-        let f = files.path();
-        let x64 = "ffmpeg-n9.0.2-39-g7adfbe40dc-win64-lgpl-shared-9.0.zip";
-        let arm = "ffmpeg-n9.0.2-39-g7adfbe40dc-winarm64-lgpl-shared-9.0.zip";
-        zip_of(&f.join(x64), "the checked build");
-        zip_of(&f.join(arm), "a build nobody checked");
+            <sha2::Sha256 as sha2::Digest>::digest(std::fs::read(f.join(x64)).unwrap()).into();
+        std::fs::write(
+            f.join(SUMS),
+            format!(
+                "{}  {x64}\n{}  {arm}\n",
+                hex::encode(sum),
+                hex::encode([7; 32])
+            ),
+        )
+        .unwrap();
         let lab = cdm_labserver::LabServer::start(cdm_labserver::Config {
             files: Some(f.to_owned()),
             ..Default::default()
         })
         .await
         .unwrap();
-        let key = crate::openpgp::TestKey::new();
-        let other = crate::openpgp::TestKey::new();
-        let public = key.public_armored();
-        let signed = move |data: &[u8], sig: &[u8]| crate::signed_by(&public, data, sig);
-        // `name` and its signature by `by`.
-        let publish = |name: &str, text: &str, by: &crate::openpgp::TestKey| {
-            std::fs::write(f.join(name), text).unwrap();
-            std::fs::write(f.join(format!("{name}.sig")), by.sign(text.as_bytes())).unwrap();
-            lab.url(&format!("/files/{name}"))
+        let release = lab.url("/files");
+        let net = crate::net(cdm_engine::Proxy::None);
+        let install = async |dir: &Path, release: &str, arch: &str| {
+            install_from(dir, &net, None, None, release, ("windows", arch)).await
         };
-        let x64_sum = sum(&std::fs::read(f.join(x64)).unwrap());
-        // The ARM64 line names another zip's SHA-256 than the one served.
-        let good = list_text(
-            5,
-            &[
-                ("x86_64", &x64_sum, &lab.url(&format!("/files/{x64}"))),
-                ("aarch64", &[7; 32], &lab.url(&format!("/files/{arm}"))),
-            ],
-        );
 
-        // Accepted: the list's signature is the key's, and the zip is the one it names.
         let tools = tempfile::tempdir().unwrap();
         let d = tools.path();
-        let list = publish("good.txt", &good, &key);
-        let got = install(d, &list, "x86_64", &signed).await.unwrap();
-        assert_eq!(got.latest, "9.0.20261031");
-        assert!(got.settled.is_some());
+        let got = install(d, &release, "x86_64").await.unwrap();
+        assert_eq!(got.latest, "9.1");
         let now = own(d).unwrap();
-        assert_eq!(now.version, "9.0.20261031");
         assert_eq!(
             std::fs::read_to_string(&now.exe).unwrap(),
-            "the checked build"
+            "the listed build"
         );
-        assert_eq!(seen(&d.join("ffmpeg")), 5);
-        // The same list again: nothing new to install.
-        let again = install(d, &list, "x86_64", &signed).await.unwrap();
+        let again = install(d, &release, "x86_64").await.unwrap();
         assert!(again.settled.is_none());
 
-        // A zip that isn't the one the list names: refused, and not kept.
-        let arm_tools = tempfile::tempdir().unwrap();
-        let err = install(arm_tools.path(), &list, "aarch64", &signed).await;
+        let fresh = tempfile::tempdir().unwrap();
+        let err = install(fresh.path(), &release, "aarch64").await;
         assert!(
             matches!(err, Err(Error::FfmpegList(ListError::NotListed))),
             "{err:?}"
         );
-        assert!(own(arm_tools.path()).is_none());
-        let zips: Vec<_> = std::fs::read_dir(arm_tools.path().join("ffmpeg"))
-            .unwrap()
-            .flatten()
-            .filter(|e| e.file_name().to_string_lossy().ends_with(".zip"))
-            .collect();
-        assert!(zips.is_empty(), "{zips:?}");
-
-        // Signed by another key: refused, wherever it came from.
-        let fresh = tempfile::tempdir().unwrap();
-        let forged = publish("forged.txt", &good, &other);
-        let err = install(fresh.path(), &forged, "x86_64", &signed).await;
-        assert!(
-            matches!(err, Err(Error::FfmpegList(ListError::Unsigned))),
-            "{err:?}"
-        );
-        // A signature of another text: refused too.
-        std::fs::write(
-            f.join("forged.txt"),
-            good.replace("sequence 5", "sequence 9"),
-        )
-        .unwrap();
-        std::fs::write(f.join("forged.txt.sig"), key.sign(good.as_bytes())).unwrap();
-        let err = install(fresh.path(), &forged, "x86_64", &signed).await;
-        assert!(
-            matches!(err, Err(Error::FfmpegList(ListError::Unsigned))),
-            "{err:?}"
-        );
-        assert!(own(fresh.path()).is_none());
-
-        // Older than the list seen before (5): refused, though signed.
-        let old = publish("old.txt", &good.replace("sequence 5", "sequence 4"), &key);
-        let err = install(d, &old, "x86_64", &signed).await;
-        assert!(
-            matches!(
-                err,
-                Err(Error::FfmpegList(ListError::Older { got: 4, seen: 5 }))
-            ),
-            "{err:?}"
-        );
-        assert_eq!(seen(&d.join("ffmpeg")), 5);
-
-        // No list (or no signature): nothing installed.
-        let err = install(fresh.path(), &lab.url("/files/none.txt"), "x86_64", &signed).await;
-        assert!(
-            matches!(err, Err(Error::FfmpegList(ListError::Unavailable(_)))),
-            "{err:?}"
-        );
-        std::fs::write(f.join("unsigned.txt"), &good).unwrap();
-        let err = install(
-            fresh.path(),
-            &lab.url("/files/unsigned.txt"),
-            "x86_64",
-            &signed,
-        )
-        .await;
+        let err = install(fresh.path(), &lab.url("/files/gone"), "x86_64").await;
         assert!(
             matches!(err, Err(Error::FfmpegList(ListError::Unavailable(_)))),
             "{err:?}"

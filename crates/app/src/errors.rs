@@ -215,19 +215,19 @@ pub fn tools(e: &cdm_tools::Error) -> String {
     }
 }
 
-/// Why CDM's list of the ffmpeg builds it checked let none in, in the interface language.
+/// Why no ffmpeg build could be taken from its release, in the interface language.
 fn ffmpeg_list(why: &cdm_tools::ffmpeg::ListError) -> String {
     use cdm_tools::ffmpeg::ListError as L;
     match why {
-        L::Unavailable(e) => format!("CDM's list of checked ffmpeg builds could not be downloaded: {error}", error = tools(e)),
-        L::Unsigned => "CDM's list of checked ffmpeg builds isn't signed by CDM's key, so ffmpeg wasn't installed"
-        .to_owned(),
-        L::Older { .. } => "CDM's list of checked ffmpeg builds is older than one already used, so ffmpeg wasn't installed"
-        .to_owned(),
-        L::Unreadable(detail) => format!("CDM's list of checked ffmpeg builds can't be read ({detail})"),
-        L::NoBuild(_) => "CDM's list of checked ffmpeg builds has none for this computer".to_owned(),
-        L::NotListed => "the downloaded ffmpeg isn't the build CDM's list of checked builds names, so it wasn't installed"
-        .to_owned(),
+        L::Unavailable(e) => format!(
+            "the list of ffmpeg builds could not be downloaded: {error}",
+            error = tools(e)
+        ),
+        L::NoBuild(_) => "there is no ffmpeg build for this computer".to_owned(),
+        L::NotListed => {
+            "the downloaded ffmpeg doesn't match its release's checksum, so it wasn't installed"
+                .to_owned()
+        }
     }
 }
 
@@ -520,7 +520,7 @@ mod tests {
         assert!(tools_advice(&disk, "yt-dlp").is_none());
     }
 
-    /// ffmpeg's list of checked builds: each refusal says the list (or the build) is why, and
+    /// ffmpeg's release: each refusal says the list (or the build) is why, and
     /// what to do; one that couldn't be fetched names the server and why, as any helper's does.
     #[test]
     fn ffmpeg_refused_by_its_list_says_why() {
@@ -532,24 +532,18 @@ mod tests {
         })));
         let text = tools(&gone);
         assert!(
-            text.starts_with("CDM's list of checked ffmpeg builds could not be downloaded")
+            text.starts_with("the list of ffmpeg builds could not be downloaded")
                 && text.contains("github.com")
                 && text.contains("404"),
             "the list's download failure isn't worded as expected"
         );
         assert!(tools_advice(&gone, "ffmpeg").unwrap().contains("ffmpeg"));
         for (why, says) in [
-            (L::Unsigned, "isn't signed by CDM's key"),
-            (
-                L::Older { got: 4, seen: 5 },
-                "is older than one already used",
-            ),
-            (L::Unreadable("x".into()), "can't be read (x)"),
             (
                 L::NoBuild("windows x86".into()),
-                "has none for this computer",
+                "no ffmpeg build for this computer",
             ),
-            (L::NotListed, "the downloaded ffmpeg isn't the build"),
+            (L::NotListed, "doesn't match its release's checksum"),
         ] {
             let e = list(why);
             // Fixed words in the failure message: the error's own text never goes to a log.
