@@ -518,7 +518,7 @@ enum AutoStop {
 /// left of it), and, for a new speed limit, a live stream being recorded (starting it again would
 /// end its recording: the limit applies from its next start). A recording counts from the moment
 /// its recorder opens its file, before its first block is written (0 bytes recorded): ffmpeg is
-/// connected and holds what it has read, which a restart would drop. A network adapter change
+/// connected and holds what it has read, which a restart would drop. A network change
 /// still restarts a recording (its next start sets the recording so far aside).
 fn auto_stop_spares(why: AutoStop, live: Option<cdm_tools::video::LiveState>) -> bool {
     use cdm_tools::video::LiveState;
@@ -1782,13 +1782,6 @@ impl App {
         }
     }
 
-    /// Each frame (#35): the route connections take, from the adapter watch. When it changes,
-    /// everything running stops (its connections were held to the route before, or to none;
-    /// sockets that are bound can't leak, this is so they don't wait for a timeout) and the
-    /// torrent session with it; what was stopped so starts again once the route lets it.
-    /// Every 2 s (#40): Torrent settings for the next torrent session, and the running one stopped
-    /// once no torrent has needed it for a minute (none running or sharing, no Add torrent open),
-    /// when Torrent settings say so or their network settings changed.
     /// What each torrent sent and how long it shared, added to its `TorrentSpec` (librqbit
     /// counts only the current run); and the own upload limit of those sharing without a `Run`
     /// (a `Run` sets its own). Saved with the list at most every 10 s.
@@ -2840,8 +2833,8 @@ impl App {
 
     /// The speed limits changed (the Speed Limiter turned on or off, its settings, a download's
     /// own limit): every running video whose limit is now another is stopped and
-    /// started again with it (#708). yt-dlp continues its partial file, as when the network adapter
-    /// changes.
+    /// started again with it (#708). yt-dlp continues its partial file, as after a network
+    /// change.
     fn reapply_helper_limits(&mut self) {
         let changed: Vec<u64> = self
             .items
@@ -2950,7 +2943,7 @@ impl App {
         self.stopped_by_hand.insert(id);
     }
 
-    /// Stop, and not start again by itself for a network adapter, a speed limit or the
+    /// Stop, and not start again by itself for a speed limit or the
     /// download limit (#1164): the user's Stop, Stop All and a queue's stop. A live stream being
     /// recorded is stopped and saved (`Job::save`): what it recorded is kept as a video, the
     /// download then done, as one that ended by itself. Cancel (`stop`) and CDM's own stops
@@ -4158,7 +4151,7 @@ impl App {
         let ffmpeg = tools.as_deref().and_then(cdm_tools::ffmpeg::installed);
         let rate = self.helper_starts(id);
         // The engine downloads the streams with what a file from the page gets (#769): Options'
-        // connections, proxy, network adapter and DNS, the limit for all downloads (shared with
+        // connections, proxy and DNS, the limit for all downloads (shared with
         // every download, not a helper's share), the hosts' learned limits; the video's own
         // speed limit, else the Speed Limiter's for one file. `rate` is yt-dlp's when it
         // downloads the video itself.

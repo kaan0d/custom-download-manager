@@ -7,9 +7,6 @@
 //! for a while so later connections don't race again. A single address is passed through as is.
 //!
 //! The names themselves are always looked up by the system's DNS.
-//!
-//! With a network adapter chosen (#35, `crate::net`), the address race connects through it, and
-//! addresses of an IP family it can't reach are dropped.
 
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
@@ -18,8 +15,6 @@ use std::time::{Duration, Instant};
 
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
 use tokio::task::JoinSet;
-
-use crate::net::Route;
 
 /// Why a lookup failed.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -34,9 +29,6 @@ pub enum DnsError {
         host: String,
         why: String,
     },
-    /// The chosen network adapter is down, or can't reach any address found (#35).
-    #[error(transparent)]
-    Adapter(#[from] crate::net::NetError),
 }
 
 async fn system(host: &str, port: u16) -> Result<Vec<IpAddr>, String> {
@@ -47,24 +39,16 @@ async fn system(host: &str, port: u16) -> Result<Vec<IpAddr>, String> {
         .collect())
 }
 
-/// The resolver for a reqwest client outside the engine (release lists, the update check), so it
-/// follows `route` as downloads do (see `net::client_builder`).
-pub fn client_resolver(route: &Route) -> Arc<dyn Resolve> {
+/// The resolver for a reqwest client outside the engine (`net::client_builder`).
+pub fn client_resolver() -> Arc<dyn Resolve> {
     // Their requests have an overall timeout, no connect timeout of their own.
-    Arc::new(Resolver::new(&[], 443, route, None))
+    Arc::new(Resolver::new(&[], 443, None))
 }
 
-/// `host`'s addresses, those `route` can reach (FTP, and anything outside a download client).
-pub async fn lookup(host: &str, port: u16, route: &Route) -> Result<Vec<IpAddr>, DnsError> {
+/// `host`'s addresses (FTP, and anything outside a download client).
+pub async fn lookup(host: &str, port: u16) -> Result<Vec<IpAddr>, DnsError> {
     if let Ok(ip) = host.trim_matches(['[', ']']).parse::<IpAddr>() {
-        route.check(ip)?;
         return Ok(vec![ip]);
-    }
-    if let Route::Down { label } = route {
-        return Err(crate::net::NetError::Down {
-            label: label.clone(),
-        }
-        .into());
     }
     let found = system(host, port)
         .await
@@ -73,17 +57,7 @@ pub async fn lookup(host: &str, port: u16, route: &Route) -> Result<Vec<IpAddr>,
             host: host.to_owned(),
             why,
         })?;
-    reachable(found, route)
-}
-
-/// `ips` without those `route` can't reach; an error when none is left.
-fn reachable(ips: Vec<IpAddr>, route: &Route) -> Result<Vec<IpAddr>, DnsError> {
-    let first = ips.first().copied();
-    let kept = route.keep(ips);
-    match first {
-        Some(ip) if kept.is_empty() => Err(route.check(ip).unwrap_err().into()),
-        _ => Ok(kept),
-    }
+    Ok(found)
 }
 
 /// Head start each address gets before the next one is tried too (RFC 8305: 250 ms).
@@ -106,9 +80,6 @@ pub(crate) struct Resolver {
     hosts: HashMap<String, Vec<IpAddr>>,
     /// The port the race connects to: the download's (redirects usually keep the scheme).
     port: u16,
-    /// The network adapter connections go through (#35): the race connects through it, and only
-    /// addresses it can reach are handed on.
-    route: Route,
     /// How long a lookup may take (`lookup_limit`); None: as long as the resolver takes.
     limit: Option<Duration>,
     /// Hosts handed on with their addresses of one IP family only (IPv4 when true): this
@@ -120,7 +91,6 @@ impl Resolver {
     pub(crate) fn new(
         hosts: &[(String, Vec<IpAddr>)],
         port: u16,
-        route: &Route,
         connect_timeout: Option<Duration>,
     ) -> Self {
         Resolver {
@@ -129,7 +99,6 @@ impl Resolver {
                 .map(|(h, ips)| (h.to_ascii_lowercase(), ips.clone()))
                 .collect(),
             port,
-            route: route.clone(),
             limit: connect_timeout.map(lookup_limit),
             family: HashMap::new(),
         }
@@ -152,18 +121,11 @@ impl Resolve for Resolver {
         let fixed = self.hosts.get(&host).cloned();
         let kept = self.family.get(&host).copied();
         let port = self.port;
-        let route = self.route.clone();
         let limit = self.limit;
         Box::pin(async move {
             // Its time is left out of the connection's (#140, `server::dns_spent`).
             let started = std::time::Instant::now();
             let found: Result<Addrs, Box<dyn std::error::Error + Send + Sync>> = async {
-                if let Route::Down { label } = &route {
-                    return Err(Box::new(DnsError::from(crate::net::NetError::Down {
-                        label: label.clone(),
-                    }))
-                        as Box<dyn std::error::Error + Send + Sync>);
-                }
                 let lookup = async {
                     Ok::<_, Box<dyn std::error::Error + Send + Sync>>(match fixed {
                         Some(ips) => ips,
@@ -183,10 +145,9 @@ impl Resolve for Resolver {
                         }
                     })??,
                 };
-                // An address of the family the adapter lacks would be connected unbound (#35).
                 found().lock().unwrap().insert(host.clone(), ips.clone());
-                let ips = of_family(kept, reachable(ips, &route)?);
-                let ips = reachable_first(&host, ips, port, &route).await;
+                let ips = of_family(kept, ips);
+                let ips = reachable_first(&host, ips, port).await;
                 // Port 0: reqwest then uses the URL's port (a non-zero port here would win).
                 let addrs: Addrs = Box::new(ips.into_iter().map(|ip| SocketAddr::new(ip, 0)));
                 Ok(addrs)
@@ -211,7 +172,7 @@ fn of_family(kept: Option<bool>, ips: Vec<IpAddr>) -> Vec<IpAddr> {
 }
 
 /// Every address each host was found to have at its last lookup by a client's resolver, before
-/// any is left out (the adapter's family, the family a download keeps the host to): what
+/// any is left out (the family a download keeps the host to): what
 /// [`other_family`] goes by.
 fn found() -> &'static Mutex<HashMap<String, Vec<IpAddr>>> {
     static FOUND: OnceLock<Mutex<HashMap<String, Vec<IpAddr>>>> = OnceLock::new();
@@ -223,8 +184,6 @@ fn found() -> &'static Mutex<HashMap<String, Vec<IpAddr>>> {
 pub(crate) enum OtherFamily {
     /// It has an address of the other family, which the route reaches.
     Has,
-    /// It has addresses of the other family, but the chosen adapter (its label) reaches none.
-    Unreachable(String),
     /// It has none, or the address that refused isn't one of its own: a proxy's (HTTP, SOCKS,
     /// PAC or the system's alike), which the host sees instead of this computer.
     No,
@@ -232,7 +191,7 @@ pub(crate) enum OtherFamily {
 
 /// [`OtherFamily`] for `host`, refused by its address `by`: by the addresses the client's
 /// resolver last found for it, so no lookup is made (and none could differ from the client's).
-pub(crate) fn other_family(host: &str, by: IpAddr, route: &Route) -> OtherFamily {
+pub(crate) fn other_family(host: &str, by: IpAddr) -> OtherFamily {
     let host = host.to_ascii_lowercase();
     let all = found()
         .lock()
@@ -243,16 +202,9 @@ pub(crate) fn other_family(host: &str, by: IpAddr, route: &Route) -> OtherFamily
     if !all.contains(&by) {
         return OtherFamily::No;
     }
-    let others: Vec<IpAddr> = all
-        .into_iter()
-        .filter(|ip| ip.is_ipv4() != by.is_ipv4())
-        .collect();
-    match others.is_empty() {
-        true => OtherFamily::No,
-        false if route.keep(others).is_empty() => {
-            OtherFamily::Unreachable(route.label().unwrap_or_default().to_owned())
-        }
-        false => OtherFamily::Has,
+    match all.into_iter().any(|ip| ip.is_ipv4() != by.is_ipv4()) {
+        true => OtherFamily::Has,
+        false => OtherFamily::No,
     }
 }
 
@@ -262,12 +214,7 @@ fn winners() -> &'static Mutex<HashMap<String, (IpAddr, Instant)>> {
 }
 
 /// `ips` with an address that accepts connections first (unchanged when none answers in time).
-async fn reachable_first(
-    host: &str,
-    mut ips: Vec<IpAddr>,
-    port: u16,
-    route: &Route,
-) -> Vec<IpAddr> {
+async fn reachable_first(host: &str, mut ips: Vec<IpAddr>, port: u16) -> Vec<IpAddr> {
     if ips.len() < 2 {
         return ips;
     }
@@ -279,7 +226,7 @@ async fn reachable_first(
         .map(|(ip, _)| *ip);
     let first = match remembered.and_then(|ip| ips.iter().position(|x| *x == ip)) {
         Some(i) => Some(i),
-        None => race(&ips, port, route).await,
+        None => race(&ips, port).await,
     };
     if let Some(i) = first {
         winners()
@@ -293,10 +240,8 @@ async fn reachable_first(
 }
 
 /// Index of the first address that accepts a TCP connection. Each attempt gets a `STAGGER`
-/// head start; a failed attempt starts the next one at once. The probe sockets are closed. They
-/// connect through `route`, as the download will (an unbound probe would leave by the normal
-/// route).
-async fn race(ips: &[IpAddr], port: u16, route: &Route) -> Option<usize> {
+/// head start; a failed attempt starts the next one at once. The probe sockets are closed.
+async fn race(ips: &[IpAddr], port: u16) -> Option<usize> {
     let deadline = tokio::time::Instant::now() + RACE_BUDGET;
     let mut attempts = JoinSet::new();
     let mut next = 0;
@@ -304,9 +249,8 @@ async fn race(ips: &[IpAddr], port: u16, route: &Route) -> Option<usize> {
         if next < ips.len() {
             let addr = SocketAddr::new(ips[next], port);
             let i = next;
-            let route = route.clone();
             attempts
-                .spawn(async move { crate::net::tcp_connect(&route, addr).await.ok().map(|_| i) });
+                .spawn(async move { tokio::net::TcpStream::connect(addr).await.ok().map(|_| i) });
             next += 1;
         } else if attempts.is_empty() {
             return None;
@@ -342,7 +286,7 @@ mod tests {
         let dead: IpAddr = "192.0.2.1".parse().unwrap();
         let live: IpAddr = "127.0.0.1".parse().unwrap();
         let started = Instant::now();
-        let ips = reachable_first("race.test", vec![dead, live], port, &Route::Any).await;
+        let ips = reachable_first("race.test", vec![dead, live], port).await;
         assert_eq!(ips, vec![live, dead]);
         assert!(
             started.elapsed() < Duration::from_secs(1),
@@ -357,10 +301,7 @@ mod tests {
     async fn one_address_is_not_raced() {
         let ip: IpAddr = "192.0.2.1".parse().unwrap();
         let started = tokio::time::Instant::now();
-        assert_eq!(
-            reachable_first("single.test", vec![ip], 9, &Route::Any).await,
-            vec![ip]
-        );
+        assert_eq!(reachable_first("single.test", vec![ip], 9).await, vec![ip]);
         assert!(started.elapsed() < Duration::from_millis(50));
     }
 
@@ -385,14 +326,13 @@ mod tests {
             ips(&["2001:db8::1"])
         );
         // A resolver keeps only the hosts it was given, whatever their case.
-        let r =
-            Resolver::new(&[], 80, &Route::Any, None).kept_to(&[("Kept.MDM.test".into(), true)]);
+        let r = Resolver::new(&[], 80, None).kept_to(&[("Kept.MDM.test".into(), true)]);
         assert_eq!(r.family.get("kept.mdm.test"), Some(&true));
         assert_eq!(r.family.get("other.mdm.test"), None);
     }
 
     /// #1660: the other family is asked only of a host the refusing address is one of, that
-    /// has an address of the other family, which the adapter reaches.
+    /// has an address of the other family.
     #[test]
     fn the_other_family_is_the_refusing_hosts_own_and_reachable() {
         let ips =
@@ -404,32 +344,13 @@ mod tests {
             ("192.0.2.1".parse().unwrap(), "2001:db8::1".parse().unwrap());
         set("both.other.test", &["192.0.2.1", "2001:db8::1"]);
         set("one.other.test", &["192.0.2.1", "192.0.2.2"]);
-        let any = Route::Any;
-        assert_eq!(other_family("Both.other.test", v6, &any), OtherFamily::Has);
-        assert_eq!(other_family("both.other.test", v4, &any), OtherFamily::Has);
-        assert_eq!(other_family("one.other.test", v4, &any), OtherFamily::No);
+        assert_eq!(other_family("Both.other.test", v6), OtherFamily::Has);
+        assert_eq!(other_family("both.other.test", v4), OtherFamily::Has);
+        assert_eq!(other_family("one.other.test", v4), OtherFamily::No);
         // Never looked up by a client (a proxy was asked), or answered by another address (a
         // proxy's): not the host's own refusal of this computer's address.
-        assert_eq!(
-            other_family("unknown.other.test", v6, &any),
-            OtherFamily::No
-        );
+        assert_eq!(other_family("unknown.other.test", v6), OtherFamily::No);
         let proxy: IpAddr = "198.51.100.7".parse().unwrap();
-        assert_eq!(
-            other_family("both.other.test", proxy, &any),
-            OtherFamily::No
-        );
-        // An adapter with an IPv4 address only can't take the IPv4 host's IPv6 refusal further.
-        let v6_only = Route::Bound(Arc::new(crate::net::Binding {
-            label: "Tunnel".into(),
-            v6: Some("2001:db8::9".parse().unwrap()),
-            ..Default::default()
-        }));
-        if !true {
-            assert_eq!(
-                other_family("both.other.test", v6, &v6_only),
-                OtherFamily::Unreachable("Tunnel".into())
-            );
-        }
+        assert_eq!(other_family("both.other.test", proxy), OtherFamily::No);
     }
 }

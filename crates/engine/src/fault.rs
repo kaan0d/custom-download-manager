@@ -94,11 +94,8 @@ fn one(e: &(dyn StdError + 'static)) -> Fault {
     if e.downcast_ref::<rustls::Error>().is_some() || crate::tls::is_no_roots(e) {
         return Fault::Secure;
     }
-    if let Some(d) = e.downcast_ref::<crate::DnsError>() {
-        return match d {
-            crate::DnsError::Adapter(_) => Fault::Unreachable,
-            _ => Fault::NoSuchHost,
-        };
+    if e.downcast_ref::<crate::DnsError>().is_some() {
+        return Fault::NoSuchHost;
     }
     if let Some(io) = e.downcast_ref::<io::Error>() {
         // An I/O error carrying another (tokio-rustls wraps the handshake's error this way):

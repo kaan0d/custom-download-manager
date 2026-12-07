@@ -59,12 +59,6 @@ pub(crate) struct Browser {
     /// The User-Agent its requests carry: the download's own.
     #[cfg_attr(not(feature = "browser-connection"), allow(dead_code))]
     agent: HeaderValue,
-    #[cfg_attr(not(feature = "browser-connection"), allow(dead_code))]
-    route: crate::net::Route,
-    /// The first address is on this computer, which isn't bound to the adapter (#35): its
-    /// redirects may only lead back here.
-    #[cfg_attr(not(feature = "browser-connection"), allow(dead_code))]
-    stay_here: bool,
     /// The connections whose answers are coming in, by number ([`Lease`]).
     #[cfg(feature = "browser-connection")]
     in_use: Arc<Mutex<Vec<bool>>>,
@@ -148,8 +142,7 @@ impl Stream {
 
 impl Browser {
     /// A client for `url` with `opts`' User-Agent (or the one `headers` carry, which wins as it
-    /// does on CDM's own requests), proxy, DNS and network adapter. Refused when this build has
-    /// none, or when the adapter can't hold its connections (the kill switch, #35).
+    /// does on CDM's own requests), proxy and DNS. Refused when this build has none.
     pub(crate) fn new(opts: &Options, url: &Url, headers: &HeaderMap) -> Result<Browser, Error> {
         let agent = headers
             .get(reqwest::header::USER_AGENT)
@@ -160,12 +153,10 @@ impl Browser {
             .unwrap_or_else(|| HeaderValue::from_static(crate::agent::IE11_USER_AGENT));
         #[cfg(feature = "browser-connection")]
         {
-            let (client, stay_here) = imp::client(opts, url, agent.to_str().unwrap_or(""))?;
+            let client = imp::client(opts, url, agent.to_str().unwrap_or(""))?;
             Ok(Browser {
                 client,
                 agent,
-                route: opts.route.clone(),
-                stay_here,
                 in_use: Default::default(),
                 jar: opts.cookie_jar.clone(),
             })
@@ -315,13 +306,9 @@ fn net_error(e: &wreq::Error) -> Error {
     } else {
         NetKind::Connect
     };
-    // The adapter's refusal (#35) as itself, from wherever it was raised.
     let mut source = std::error::Error::source(e);
     let mut cause = None;
     while let Some(s) = source {
-        if let Some(n) = s.downcast_ref::<crate::net::NetError>() {
-            return Error::Adapter(n.clone());
-        }
         cause = Some(s.to_string());
         source = s.source();
     }
@@ -346,21 +333,14 @@ mod imp {
     use crate::download::{
         Error, Head, Options, Proxy, add_cookies, cancellable, scoped_headers, set_cookies,
     };
-    use crate::net::{self, NetError, Route};
+    use crate::net;
 
     /// How long an idle connection is kept (as the download client's).
     const POOL_IDLE: std::time::Duration = std::time::Duration::from_secs(15);
 
-    /// The client, and whether its connections stay on this computer (unbound).
-    pub(super) fn client(
-        opts: &Options,
-        url: &Url,
-        agent: &str,
-    ) -> Result<(wreq::Client, bool), Error> {
-        let route = &opts.route;
-        net::check_url(route, url)?;
+    pub(super) fn client(opts: &Options, url: &Url, agent: &str) -> Result<wreq::Client, Error> {
         let port = url.port_or_known_default().unwrap_or(443);
-        let (proxy, through_local_proxy) = proxy_for(opts, url)?;
+        let proxy = proxy_for(opts, url)?;
         let mut b = wreq::Client::builder()
             .emulation(emulation_for(agent))
             // Followed in `get`, where credentials are scoped as everywhere in CDM.
@@ -373,7 +353,6 @@ mod imp {
             .dns_resolver(Arc::new(Dns(crate::dns::Resolver::new(
                 &opts.hosts,
                 port,
-                route,
                 Some(opts.connect_timeout),
             )
             .kept_to(&opts.family))));
@@ -381,17 +360,7 @@ mod imp {
             Some(p) => b.proxy(p),
             None => b.no_proxy(),
         };
-        // As the download client (`download::client`): a connection to this computer isn't
-        // bound, and its redirects may then only lead back here.
-        let to_this_computer = through_local_proxy
-            || (net::is_this_computer(url.host_str().unwrap_or_default())
-                && !matches!(opts.proxy, Proxy::Manual { .. }));
-        let b = bind(b, route, to_this_computer)?;
-        let client = b.build().map_err(|e| net_error(&e))?;
-        Ok((
-            client,
-            to_this_computer && !through_local_proxy && !route.is_any(),
-        ))
+        b.build().map_err(|e| net_error(&e))
     }
 
     /// The certificates the connection trusts: Mozilla's, the system's (as CDM's own connection
@@ -418,27 +387,9 @@ mod imp {
             .map_err(|e| net_error(&e))
     }
 
-    /// `builder` held to `route`'s adapter as `net::bind_client` holds CDM's own clients: the
-    /// address on Windows, the device on Linux, the interface on macOS. Elsewhere, refused.
-    fn bind(
-        builder: wreq::ClientBuilder,
-        route: &Route,
-        to_this_computer: bool,
-    ) -> Result<wreq::ClientBuilder, NetError> {
-        match route {
-            Route::Any => Ok(builder),
-            Route::Down { label } => Err(NetError::Down {
-                label: label.clone(),
-            }),
-            Route::Bound(_) if to_this_computer => Ok(builder),
-            Route::Bound(b) => Ok(builder.local_address(b.windows_local())),
-        }
-    }
-
     /// The proxy for `url` as `download::client` picks it (none, the system's, the manual one
-    /// for its scheme), checked against the adapter the same way; and whether it is on this
-    /// computer (its connections then aren't bound).
-    fn proxy_for(opts: &Options, url: &Url) -> Result<(Option<wreq::Proxy>, bool), Error> {
+    /// for its scheme).
+    fn proxy_for(opts: &Options, url: &Url) -> Result<Option<wreq::Proxy>, Error> {
         let (address, login) = match &opts.proxy {
             Proxy::None | Proxy::Direct => (None, None),
             Proxy::System => (net::system_proxy(url), None),
@@ -457,16 +408,12 @@ mod imp {
             }
         };
         let Some(address) = address else {
-            return Ok((None, false));
+            return Ok(None);
         };
         let host = Url::parse(&address)
             .ok()
             .and_then(|u| u.host_str().map(str::to_owned))
             .unwrap_or_default();
-        let local = net::is_this_computer(&host);
-        if !local && let Ok(ip) = host.trim_matches(['[', ']']).parse() {
-            opts.route.check(ip)?;
-        }
         let bad = |_| Error::Net {
             kind: crate::download::NetKind::Connect,
             cause: format!("the proxy {host} can't be used"),
@@ -475,7 +422,7 @@ mod imp {
         if let Some((user, pass)) = login {
             proxy = proxy.basic_auth(&user, &pass);
         }
-        Ok((Some(proxy), local))
+        Ok(Some(proxy))
     }
 
     /// The profile of the browser `agent` names, at its version (the newest profile up to it;
@@ -674,13 +621,6 @@ mod imp {
         let lease = Lease::take(&b.in_use);
         let group = wreq::Group::new(lease.n as u64);
         for _ in 0..=MAX_REDIRECTS {
-            net::check_url(&b.route, &url)?;
-            if b.stay_here && !net::is_this_computer(url.host_str().unwrap_or_default()) {
-                return Err(NetError::Unbound {
-                    label: b.route.label().unwrap_or_default().to_owned(),
-                }
-                .into());
-            }
             // The download's User-Agent in the headers' place, never beside one they carry:
             // wreq's `header` adds a second (#1494).
             let mut sent = headers.clone();

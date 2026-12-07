@@ -2,7 +2,7 @@
 //! (`http_dash_segments`), brought in as yt-dlp's own downloaders for them (hlsnative,
 //! dashsegments) do, by CDM: the pieces listed (an HLS media playlist read as hlsnative reads it,
 //! DASH's from yt-dlp's `fragments`), downloaded several at once (as many as Options →
-//! Connection gives a file) over the engine's connections (proxy, network adapter, DNS), under
+//! Connection gives a file) over the engine's connections (proxy, DNS), under
 //! the speed limits, each kept on disk once whole so that a stop goes on from the pieces there,
 //! AES-128 pieces decrypted with the playlist's key, and joined in order into the file yt-dlp
 //! looks for: what hlsnative would have written. yt-dlp then fixes it up and merges it with ffmpeg

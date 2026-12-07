@@ -198,12 +198,9 @@ pub(crate) async fn latest_release(
     tracing::info!("{repo}: looking for its latest release on {page} instead (#1337)");
     let found = async {
         let url = url::Url::parse(&page).map_err(|e| Error::BadRelease(e.to_string()))?;
-        let hops = cdm_engine::hop_client(net, &url).map_err(|error| match error {
-            cdm_engine::Error::Adapter(a) => Error::Adapter(a),
-            error => Error::Download {
-                host: url.host_str().unwrap_or_default().to_owned(),
-                error,
-            },
+        let hops = cdm_engine::hop_client(net, &url).map_err(|error| Error::Download {
+            host: url.host_str().unwrap_or_default().to_owned(),
+            error,
         })?;
         latest_tag(&hops, web, repo).await
     }

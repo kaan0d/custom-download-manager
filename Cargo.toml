@@ -116,11 +116,8 @@ suppaftp = { version = "12.2.1", default-features = false, features = ["tokio-ru
 tokio-socks = "0.5.3"
 rustls = { version = "0.23.46", default-features = false, features = ["aws-lc-rs", "std", "tls12", "logging"] }
 rustls-platform-verifier = "0.7.1"
-# Network adapter binding (#35, crates/engine/src/net.rs): sockets held to a device (Linux) or
-# an interface index (macOS) need socket2's "all"; the adapter list; the system proxy resolved
-# before a bound client is built. All three are already in the tree (tokio, hyper, librqbit).
-socket2 = { version = "0.6.5", features = ["all"] }
-network-interface = "2.0.5"
+# The lab's and the tools' socket options, and the system proxy (already in the tree).
+socket2 = "0.6.5"
 hyper-util = { version = "0.1.21", default-features = false, features = ["client-proxy-system"] }
 # The release signatures' RSA and Ed25519 checks (crates/tools/src/openpgp.rs): the crypto
 # library rustls brings anyway, with the same features.

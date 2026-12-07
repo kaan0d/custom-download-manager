@@ -7,7 +7,7 @@
 //! one of this server's, on 127.0.0.1: ffmpeg asks it as it would ask the site (a `Range` from
 //! where it seeks), and the server brings those bytes in as CDM's engine brings a file in: in
 //! requests of a few MB at most, several at once ahead of ffmpeg, over the connections Options
-//! gives (proxy, network adapter, DNS), under the download's speed limit and the one for all
+//! gives (proxy, DNS), under the download's speed limit and the one for all
 //! downloads, a new limit taking effect at once. What came is the download's progress.
 //!
 //! An HLS playlist is served with its addresses (pieces, keys, the init piece, a master

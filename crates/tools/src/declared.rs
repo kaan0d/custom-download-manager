@@ -109,7 +109,7 @@ pub fn chosen(videos: &cdm_engine::DeclaredVideos, page: &Url) -> Option<Declare
 
 /// Look the page `page` up as [`resolve::look_up_kept`] does, with the browser's context
 /// `browser`; when yt-dlp read it generically ([`read_generically`]), the page itself is read
-/// (`reader`: Options' proxy, DNS and network adapter, as CDM's own requests) and the video it
+/// (`reader`: Options' proxy and DNS, as CDM's own requests) and the video it
 /// declares ([`chosen`]) is looked up in its place ([`settle`]). The page declaring nothing
 /// clearly, its own look-up stands. A known video site's address (`pages::is_video_page`) is
 /// never read.

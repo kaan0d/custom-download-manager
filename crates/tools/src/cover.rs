@@ -172,8 +172,8 @@ fn ffmetadata(key: &str, value: &str) -> String {
     format!(";FFMETADATA1\n{key}={escaped}\n")
 }
 
-/// The first of `urls` that brings a picture, through `opts` (the download's proxy, DNS and
-/// network adapter): its bytes. Why none did, else.
+/// The first of `urls` that brings a picture, through `opts` (the download's proxy and
+/// DNS): its bytes. Why none did, else.
 pub async fn fetch(urls: &[String], opts: &cdm_engine::Options) -> Result<Vec<u8>, String> {
     let mut why = String::from("the site names no picture of the video");
     for u in urls.iter().take(TRIES) {

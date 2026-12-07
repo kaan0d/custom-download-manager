@@ -22,10 +22,9 @@ pub fn reachable(host: &str) -> bool {
     let Ok(addrs) = (host, 443).to_socket_addrs() else {
         return false;
     };
-    let route = cdm_engine::Route::Any;
     addrs
         .filter(|a| !a.ip().is_unspecified())
-        .any(|a| cdm_engine::net::tcp_connect_blocking(&route, a, CONNECT).is_ok())
+        .any(|a| std::net::TcpStream::connect_timeout(&a, CONNECT).is_ok())
 }
 
 /// Every string in `v` (links sit in `formats[].url`, `requested_formats`, fragments…).
@@ -77,10 +76,8 @@ impl Prober {
             .build()
             .expect("a runtime for the checks");
         // The client belongs to this runtime: made, used and dropped inside it.
-        let route = cdm_engine::Route::Any;
         let client = rt.block_on(async {
-            cdm_engine::net::client_builder(&route, "https://www.googlevideo.com/")
-                .ok()?
+            cdm_engine::net::client_builder()
                 .timeout(Duration::from_secs(8))
                 .build()
                 .ok()

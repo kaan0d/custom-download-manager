@@ -146,9 +146,6 @@ pub struct Options {
     /// 403 over the other one (#1660, a link signed for one family's address). The download's
     /// own: every client it makes follows it, and no other download does. Set by the engine.
     pub family: Vec<(String, bool)>,
-    /// Options → Proxy / Socks → Network adapter (#35): the adapter every connection goes
-    /// through, or none at all.
-    pub route: crate::net::Route,
     /// A service account that unlocks this download's link first (#44, `crate::unlock`): asked
     /// before the first request and when the direct link dies. Not in the resume state (like
     /// the headers): whoever resumes gives it again.
@@ -308,7 +305,6 @@ impl Default for Options {
             verify_overlap: 64,
             hosts: Vec::new(),
             family: Vec::new(),
-            route: Default::default(),
             unlocker: None,
             proxy: Proxy::None,
             global: None,
@@ -447,9 +443,6 @@ pub enum Error {
     TooBigForDrive { size: u64, file_system: String },
     #[error("cancelled")]
     Cancelled,
-    /// The chosen network adapter is down, or can't reach this server (#35).
-    #[error(transparent)]
-    Adapter(#[from] crate::net::NetError),
     /// Another download in this process is writing to the same file.
     #[error("already being downloaded: {0}")]
     InUse(PathBuf),
@@ -565,7 +558,6 @@ impl Error {
                 | Error::DestinationUnavailable(_)
                 | Error::DriveGone
                 | Error::PathTooLong(_)
-                | Error::Adapter(_)
                 | Error::ChecksumMismatch(_)
                 | Error::Cancelled
                 | Error::InUse(_)
@@ -1102,7 +1094,7 @@ pub async fn probe_kept(
     match look_at(other, headers, &once).await {
         // The download of the link reads it (`run_fresh` takes an answer kept for its address).
         Ok((info, kept)) => Ok((info, kept.map(|k| KeptAnswer { url, ..k }))),
-        Err(other @ (Error::Cancelled | Error::Adapter(_))) => Err(other),
+        Err(other @ Error::Cancelled) => Err(other),
         Err(_) => Err(e),
     }
 }
@@ -1254,7 +1246,7 @@ async fn look_at(
                         family = switch;
                         (head, body, Some(b), headers, took)
                     }
-                    Err(other @ (Error::Cancelled | Error::Adapter(_))) => return Err(other),
+                    Err(other @ Error::Cancelled) => return Err(other),
                     // #1422: refused that way too; once more under CDM's own name, the last try.
                     Err(_) => match own.filter(|_| as_own.is_none()) {
                         Some(own) => {
@@ -1272,7 +1264,7 @@ async fn look_at(
                             )
                             .await
                             .map_err(|other| match other {
-                                Error::Cancelled | Error::Adapter(_) => other,
+                                Error::Cancelled => other,
                                 _ => e,
                             })?;
                             crate::agent::remember_own(&asked_at);
@@ -1347,7 +1339,7 @@ async fn look_at(
 }
 
 /// A client for requests to `url`'s server that aren't downloads (a debrid service's API, #44):
-/// the same proxy, DNS and network adapter as `opts`' downloads.
+/// the same proxy and DNS as `opts`' downloads.
 pub fn http_client(opts: &Options, url: &Url) -> Result<Client, Error> {
     client(
         &opts.without_jar(),
@@ -2243,64 +2235,27 @@ fn client_with(
     follow: bool,
 ) -> Result<Client, Error> {
     let port = url.port_or_known_default().unwrap_or(443);
-    let route = &opts.route;
-    // An IP address in the URL never reaches the resolver, which drops what the chosen adapter
-    // can't reach (#35): check it here.
-    net::check_url(route, url)?;
     let builder = Client::builder();
-    // With an adapter chosen, the system's proxy is looked up now, so that it can be checked
-    // (and a proxy on this computer recognised) like the others.
-    let system = match (&opts.proxy, route.is_any()) {
-        (Proxy::System, false) => Some(net::system_proxy(url)),
-        _ => None,
-    };
-    // The proxy that carries every request of this client, when it's on this computer: such a
-    // connection isn't bound; where the proxy sends the traffic is up to it.
-    let mut through_local_proxy = false;
-    let mut check_proxy = |proxy: &str, covers_all: bool| -> Result<(), Error> {
-        let host = Url::parse(proxy)
-            .ok()
-            .and_then(|u| u.host_str().map(str::to_owned))
-            .unwrap_or_default();
-        if net::is_this_computer(&host) {
-            through_local_proxy |= covers_all;
-        } else if let Ok(ip) = host.trim_matches(['[', ']']).parse() {
-            route.check(ip)?;
-        }
-        Ok(())
-    };
     // Whether a proxy carries this download (#140: the address that answers is then the
     // proxy's): known here for each kind of setting.
     let mut proxied = false;
-    let builder = match (&opts.proxy, system) {
-        (Proxy::None | Proxy::Direct, _) => builder.no_proxy(),
-        (Proxy::System, Some(Some(proxy))) => {
-            check_proxy(&proxy, true)?;
-            proxied = true;
-            builder.no_proxy().proxy(reqwest::Proxy::all(&proxy)?)
-        }
-        (Proxy::System, Some(None)) => builder.no_proxy(),
+    let builder = match &opts.proxy {
+        Proxy::None | Proxy::Direct => builder.no_proxy(),
         // reqwest reads the system's proxy by default.
-        (Proxy::System, None) => {
+        Proxy::System => {
             proxied = net::system_proxy(url).is_some();
             builder
         }
-        (
-            Proxy::Manual {
-                url: proxy,
-                login,
-                http,
-                https,
-            },
-            _,
-        ) => {
+        Proxy::Manual {
+            url: proxy,
+            login,
+            http,
+            https,
+        } => {
             let with_login = |p: reqwest::Proxy| match login {
                 Some((user, pass)) => p.basic_auth(user, pass),
                 None => p,
             };
-            if *http || *https {
-                check_proxy(proxy, *http && *https)?;
-            }
             proxied = if url.scheme() == "https" {
                 *https
             } else {
@@ -2316,11 +2271,6 @@ fn client_with(
             b
         }
     };
-    // A connection to this computer isn't bound (#35); its redirects may then only lead back
-    // to this computer, or they would leave unbound.
-    let to_this_computer = through_local_proxy
-        || (net::is_this_computer(url.host_str().unwrap_or_default())
-            && !matches!(opts.proxy, Proxy::Manual { .. }));
     let ports = Arc::new(std::sync::Mutex::new(std::collections::HashMap::new()));
     if let Some(h) = url.host_str() {
         crate::tls::HostPort::record(&mut ports.lock().unwrap(), h, port);
@@ -2334,7 +2284,6 @@ fn client_with(
         port,
         Arc::new(move |info| seen_cert.record_refused_cert(info)),
     );
-    let builder = net::bind_route(builder, route, to_this_computer)?;
     let inner = match opts.post {
         Some(_) => as_get.policy(),
         None => get_policy(),
@@ -2357,33 +2306,13 @@ fn client_with(
     };
     let builder = if !follow {
         builder.redirect(reqwest::redirect::Policy::none())
-    } else if route.is_any() {
+    } else {
         builder.redirect(reqwest::redirect::Policy::custom(move |attempt| {
             if let Some(h) = attempt.url().host_str() {
                 let p = attempt.url().port_or_known_default().unwrap_or(443);
                 crate::tls::HostPort::record(&mut ports.lock().unwrap(), h, p);
             }
             inner.redirect(attempt)
-        }))
-    } else {
-        let route = route.clone();
-        let stay_here = to_this_computer && !through_local_proxy;
-        builder.redirect(reqwest::redirect::Policy::custom(move |attempt| {
-            if let Some(h) = attempt.url().host_str() {
-                let p = attempt.url().port_or_known_default().unwrap_or(443);
-                crate::tls::HostPort::record(&mut ports.lock().unwrap(), h, p);
-            }
-            let refused = net::check_url(&route, attempt.url()).err().or_else(|| {
-                (stay_here && !net::is_this_computer(attempt.url().host_str().unwrap_or(""))).then(
-                    || net::NetError::Unbound {
-                        label: route.label().unwrap_or_default().to_owned(),
-                    },
-                )
-            });
-            match refused {
-                Some(e) => attempt.error(e),
-                None => inner.redirect(attempt),
-            }
         }))
     };
     seen.set_proxied(proxied);
@@ -2393,8 +2322,7 @@ fn client_with(
         // Each connection's opening timed (#140): the download's own, no extra probe.
         .connector_layer(crate::server::Timed(seen.clone()))
         .dns_resolver(Arc::new(
-            dns::Resolver::new(&opts.hosts, port, route, Some(opts.connect_timeout))
-                .kept_to(&opts.family),
+            dns::Resolver::new(&opts.hosts, port, Some(opts.connect_timeout)).kept_to(&opts.family),
         ))
         .http1_only()
         .user_agent(&opts.user_agent)
@@ -2662,7 +2590,6 @@ async fn run_fresh(
                                     break 'first (as_get, client0, (head, body), headers, ttfb);
                                 }
                                 Err(Error::Cancelled) => return Err(Error::Cancelled),
-                                Err(e @ Error::Adapter(_)) => return Err(e),
                                 Err(_) => {}
                             }
                         }
@@ -3953,10 +3880,10 @@ struct FamilySwitch {
 }
 
 impl FamilySwitch {
-    /// Begun when the host has an address of the other family that the chosen adapter reaches
+    /// Begun when the host has an address of the other family
     /// and the refusal came from the host itself (never through a proxy, whose address the host
     /// sees: `dns::other_family`): with `opts` kept to that family. Otherwise what the log
-    /// should say of it, if anything: an adapter that can't reach the other family.
+    /// should say of it, if anything.
     fn begin(
         opts: &Options,
         by: Option<Refuser>,
@@ -3965,18 +3892,13 @@ impl FamilySwitch {
             return Err(None);
         };
         let v4 = !by.is_ipv4();
-        match dns::other_family(&host, by, &opts.route) {
+        match dns::other_family(&host, by) {
             dns::OtherFamily::Has => {
                 let switch = FamilySwitch { host, v4 };
                 let mut kept = opts.clone();
                 switch.keep(&mut kept);
                 Ok((switch, kept))
             }
-            dns::OtherFamily::Unreachable(adapter) => Err(Some(format!(
-                "{host} refused over {}; its {} addresses can't be reached through {adapter}",
-                family_name(!v4),
-                family_name(v4),
-            ))),
             dns::OtherFamily::No => Err(None),
         }
     }
@@ -4071,7 +3993,7 @@ async fn get_over_other_family(
     };
     match again {
         Ok((client, answer)) => Ok(OtherFamilyAsk::Answered(Box::new((client, answer, switch)))),
-        Err(e @ (Error::Cancelled | Error::Adapter(_))) => Err(e),
+        Err(e @ Error::Cancelled) => Err(e),
         Err(_) => Ok(OtherFamilyAsk::No(None)),
     }
 }
@@ -4255,7 +4177,7 @@ impl FirstAsk<'_> {
                 ));
                 Ok((opts, client, answer))
             }
-            Err(e @ (Error::Cancelled | Error::Adapter(_))) => Err(e),
+            Err(e @ Error::Cancelled) => Err(e),
             Err(e) => {
                 shared.event(format!("{host}, asked as Custom Download Manager: {e}"));
                 Err(refused)
@@ -4329,7 +4251,7 @@ async fn browser_first(
     ));
     let (b, asked, switch) = match browser_ask(opts, url, headers, expects, cancel).await {
         Ok(got) => got,
-        Err(e @ (Error::Cancelled | Error::Adapter(_))) => return Err(e),
+        Err(e @ Error::Cancelled) => return Err(e),
         Err(e) => {
             shared.event(format!("{host}, asked the way a browser connects: {e}"));
             return Err(refused);
@@ -4378,7 +4300,7 @@ async fn browser_at_once(
             }
             Ok(Some(got))
         }
-        Err(e @ (Error::Cancelled | Error::Adapter(_))) => Err(e),
+        Err(e @ Error::Cancelled) => Err(e),
         Err(e) => {
             event(format!(
                 "{host}, asked the way a browser connects as its site rule says: {e}; asking on                  Custom Download Manager's own connection"
@@ -4424,7 +4346,7 @@ async fn browser_ask(
         };
         return match again {
             Ok(answer) => Ok((b, answer, Some(switch))),
-            Err(e @ (Error::Cancelled | Error::Adapter(_))) => Err(e),
+            Err(e @ Error::Cancelled) => Err(e),
             // The 403 stands, as `check_first` tells it.
             Err(_) => Err(Error::Status(head.status)),
         };

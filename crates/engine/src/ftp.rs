@@ -94,8 +94,6 @@ pub(crate) struct Site {
     read_timeout: Duration,
     /// `Options::hosts`: fixed addresses for names.
     hosts: Vec<(String, Vec<IpAddr>)>,
-    /// The network adapter its connections go through (#35).
-    route: crate::net::Route,
     /// The SOCKS proxy its connections go through (#1558).
     socks: Option<Socks>,
     tls: Option<tokio_rustls::TlsConnector>,
@@ -149,7 +147,6 @@ impl Site {
             connect_timeout: opts.connect_timeout,
             read_timeout: opts.read_timeout,
             hosts: opts.hosts.clone(),
-            route: opts.route.clone(),
             socks: Socks::for_proxy(&opts.proxy),
             tls,
             epsv: AtomicBool::new(false),
@@ -166,21 +163,7 @@ impl Site {
                 .map_err(|_| net(NetKind::Timeout, ""))?;
         }
         let mut last = net(NetKind::Connect, "the server's name has no address");
-        let mut addrs = self.addresses().await?;
-        // Only those the chosen adapter can reach (#35); else say why none.
-        if let Some(first) = addrs.first() {
-            let refused = self.route.check(first.ip()).err();
-            addrs.retain(|a| self.route.check(a.ip()).is_ok());
-            if let (Some(e), true) = (refused, addrs.is_empty()) {
-                return Err(e.into());
-            }
-        }
-        if let crate::net::Route::Down { label } = &self.route {
-            return Err(crate::net::NetError::Down {
-                label: label.clone(),
-            }
-            .into());
-        }
+        let addrs = self.addresses().await?;
         for addr in addrs {
             match tokio::time::timeout(self.connect_timeout, self.open(addr)).await {
                 Ok(Ok(s)) => return Ok(s),
@@ -209,7 +192,7 @@ impl Site {
         }
         let found = tokio::time::timeout(
             self.connect_timeout,
-            crate::dns::lookup(&self.host, self.port, &self.route),
+            crate::dns::lookup(&self.host, self.port),
         )
         .await
         .map_err(|_| net(NetKind::Timeout, ""))?
@@ -240,7 +223,7 @@ impl Site {
             Target::Addr(addr)
         };
         let stream = socks
-            .connect(&self.route, &target)
+            .connect(&target)
             .await
             .map_err(|e| net(NetKind::Connect, &e.to_string()))?;
         let s = Session::connect_with_stream(stream)
@@ -255,13 +238,13 @@ impl Site {
         } else {
             s.set_mode(Mode::Passive);
         }
-        let (socks, route) = (Arc::new(socks.clone()), Arc::new(self.route.clone()));
+        let socks = Arc::new(socks.clone());
         Ok(s.passive_stream_builder(move |addr| {
-            let (socks, route) = (socks.clone(), route.clone());
+            let socks = socks.clone();
             let data = target.with_port(addr.port());
             // On a task of its own: suppaftp wants a future it can share between threads,
             // which the proxy's handshake isn't; its handle is.
-            let connecting = tokio::spawn(async move { socks.connect(&route, &data).await });
+            let connecting = tokio::spawn(async move { socks.connect(&data).await });
             Box::pin(async move {
                 connecting
                     .await
@@ -275,30 +258,11 @@ impl Site {
         let connect = |e| failure(e, NetKind::Connect);
         let tls =
             || AsyncRustlsConnector::from(self.tls.clone().expect("TLS site has a connector"));
-        let s = match (&self.security, &self.route) {
-            (Security::Implicit, crate::net::Route::Any) => {
-                Session::connect_secure_implicit(addr, tls(), &self.host)
-                    .await
-                    .map_err(connect)?
-            }
-            // suppaftp opens implicit TLS's connection itself (no way to give it a bound one):
-            // refused rather than sent around the adapter.
-            (Security::Implicit, route) => {
-                return Err(crate::net::NetError::NotSupported {
-                    label: route.label().unwrap_or_default().to_owned(),
-                    what: "ftps://".into(),
-                }
-                .into());
-            }
-            (_, crate::net::Route::Any) => Session::connect(addr).await.map_err(connect)?,
-            (_, route) => {
-                let stream = crate::net::tcp_connect(route, addr)
-                    .await
-                    .map_err(|e| connect(FtpError::ConnectionError(e)))?;
-                Session::connect_with_stream(stream)
-                    .await
-                    .map_err(connect)?
-            }
+        let s = match self.security {
+            Security::Implicit => Session::connect_secure_implicit(addr, tls(), &self.host)
+                .await
+                .map_err(connect)?,
+            _ => Session::connect(addr).await.map_err(connect)?,
         };
         let s = self.secure_and_login(s).await?;
         Ok(self.data_mode(s))
@@ -339,19 +303,6 @@ impl Site {
             // A server behind NAT often answers PASV with its private address: connect to
             // the address the session already reached instead.
             s.set_passive_nat_workaround(true);
-        }
-        // Data connections through the chosen adapter too (#35). (Active mode listens on the
-        // control connection's own address, which already is the adapter's.)
-        if !self.route.is_any() {
-            let route = Arc::new(self.route.clone());
-            s = s.passive_stream_builder(move |addr| {
-                let route = route.clone();
-                Box::pin(async move {
-                    crate::net::tcp_connect(&route, addr)
-                        .await
-                        .map_err(FtpError::ConnectionError)
-                })
-            });
         }
         s
     }
@@ -665,13 +616,8 @@ impl Socks {
         })
     }
 
-    /// A connection to `target` through the proxy: to the proxy through `route` (a proxy on this
-    /// computer isn't bound), then the proxy's handshake.
-    async fn connect(
-        &self,
-        route: &crate::net::Route,
-        target: &Target,
-    ) -> std::io::Result<tokio::net::TcpStream> {
+    /// A connection to `target` through the proxy: to the proxy, then its handshake.
+    async fn connect(&self, target: &Target) -> std::io::Result<tokio::net::TcpStream> {
         let other = |e: String| std::io::Error::other(e);
         let at = match self.host.parse::<IpAddr>() {
             Ok(ip) => SocketAddr::new(ip, self.port),
@@ -679,7 +625,7 @@ impl Socks {
                 SocketAddr::new(IpAddr::V4(std::net::Ipv4Addr::LOCALHOST), self.port)
             }
             Err(_) => {
-                let ips = crate::dns::lookup(&self.host, self.port, route)
+                let ips = crate::dns::lookup(&self.host, self.port)
                     .await
                     .map_err(|e| other(e.to_string()))?;
                 SocketAddr::new(
@@ -689,7 +635,7 @@ impl Socks {
                 )
             }
         };
-        let stream = crate::net::tcp_connect(route, at).await.map_err(|e| {
+        let stream = tokio::net::TcpStream::connect(at).await.map_err(|e| {
             other(format!(
                 "the SOCKS proxy {}:{} can't be reached: {e}",
                 self.host, self.port

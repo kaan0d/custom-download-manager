@@ -10,7 +10,7 @@ How the app's pieces fit together.
 | `crates/app` | `cdm-app` | The desktop app (`customdownloadmanager.exe`, egui): list, one queue, dialogs, tray, settings |
 | `crates/nmhost` | `cdm-nmhost` | The browser's native messaging host: takes captured downloads from the extension and hands them to the app |
 | `crates/ipc` | `cdm-ipc` | The single-instance channel (a token-protected local socket), the data folder, and the capture rules shared by the app and the host |
-| `crates/tools` | `cdm-tools` | Video pages through yt-dlp and ffmpeg (run as separate programs); while a network adapter is chosen, their connections go through a proxy of CDM's on 127.0.0.1 that binds them to it (`relay.rs`); each runs in a folder it can write, also its TEMP (`workdir.rs`) |
+| `crates/tools` | `cdm-tools` | Video pages through yt-dlp and ffmpeg (run as separate programs); each runs in a folder it can write, also its TEMP (`workdir.rs`) |
 | `crates/torrent` | `cdm-torrent` | BitTorrent and magnet links through librqbit |
 | `crates/labserver` | `cdm-labserver` | An HTTP Range server with a request log and fault injection, and an FTP/FTPS server with its own faults, for tests and benchmarks |
 | `extension/` | — | The Chromium (MV3) extension, loaded unpacked |

@@ -601,32 +601,6 @@ pub struct Config {
     /// Tests: UDP trackers on this computer or the local network are sent to as well. Off (always,
     /// outside tests): only those on the internet (`udp_tracker_filter`).
     pub local_udp_trackers: bool,
-    /// Options → Proxy / Socks → Network adapter (#35, #143): what holds every socket of the
-    /// session to the adapter. UPnP and local peer discovery are off then: they speak to the
-    /// local network, not through the adapter.
-    pub bind: Option<Bind>,
-}
-
-/// How a session is held to the chosen network adapter (`Config::bind`).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Bind {
-    /// Linux and macOS: its device (librqbit's `bind_device_name`: SO_BINDTODEVICE,
-    /// IP_BOUND_IF), and whether it has IPv4 only.
-    Device { name: String, v4_only: bool },
-    /// Windows: its address (librqbit's `bind_ip`). Windows sends a packet only through the
-    /// adapter that has its source address (strong host model), so a socket bound to it can't
-    /// leave another way; when the address is gone, nothing is sent. One family: IPv4 when the
-    /// adapter has it (IPv6 peers are then skipped), else IPv6.
-    Address(std::net::IpAddr),
-}
-
-impl Bind {
-    fn v4_only(&self) -> bool {
-        match self {
-            Bind::Device { v4_only, .. } => *v4_only,
-            Bind::Address(ip) => ip.is_ipv4(),
-        }
-    }
 }
 
 impl Config {
@@ -650,7 +624,6 @@ impl Config {
             offline: false,
             dht_bootstrap: None,
             local_udp_trackers: false,
-            bind: None,
         }
     }
 }
@@ -885,23 +858,13 @@ fn listener(cfg: &Config, port: u16) -> Option<ListenerOptions> {
     if !cfg.listen || cfg.proxy.is_some() {
         return None;
     }
-    let v4_only = cfg.bind.as_ref().is_some_and(Bind::v4_only);
-    // Offline (tests): loopback only. A set address: that one (with the port asked for). Bound
-    // to an address: on it.
-    let ip = cfg
-        .listen_ip
-        .or(match &cfg.bind {
-            Some(Bind::Address(ip)) => Some(*ip),
-            _ => None,
-        })
-        .or(cfg
-            .offline
-            .then_some(std::net::IpAddr::V4(Ipv4Addr::LOCALHOST)));
+    // Offline (tests): loopback only. A set address: that one (with the port asked for).
+    let ip = cfg.listen_ip.or(cfg
+        .offline
+        .then_some(std::net::IpAddr::V4(Ipv4Addr::LOCALHOST)));
     Some(ListenerOptions {
         // TCP, and uTP on the same port (#1384): many peers (libtorrent's, µTorrent's) take
-        // only uTP. Its UDP socket is bound as the TCP one is, to the chosen adapter (its
-        // device, or its address: `bind_device_name`, `bind_ip`), and it is the one librqbit
-        // dials uTP peers from, so it leaves through that adapter too.
+        // only uTP.
         mode: if cfg.utp {
             ListenerMode::TcpAndUtp
         } else {
@@ -915,13 +878,11 @@ fn listener(cfg: &Config, port: u16) -> Option<ListenerOptions> {
                 any
             }
         },
-        // UPnP forwards a port on the router: not through a chosen adapter (#35), and
-        // pointless (and noisy) on loopback.
+        // UPnP forwards a port on the router: pointless (and noisy) on loopback.
         enable_upnp_port_forwarding: cfg.upnp
             && !cfg.offline
-            && cfg.bind.is_none()
             && ip.is_none_or(|i| !i.is_loopback()),
-        ipv4_only: cfg.offline || v4_only || ip.is_some_and(|i| i.is_ipv4()),
+        ipv4_only: cfg.offline || ip.is_some_and(|i| i.is_ipv4()),
         ..Default::default()
     })
 }
@@ -955,7 +916,6 @@ fn free_for_both(l: &ListenerOptions, port: u16) -> Option<u16> {
         }
         ip => ip,
     };
-    // Without the adapter's device: a port free without it is free with it.
     let udp = UdpSocket::bind_udp((ip, port).into(), BindOpts::default()).ok()?;
     let port = udp.bind_addr().port();
     let tcp = BindOpts {
@@ -995,11 +955,6 @@ impl Torrents {
             // Tests: a budget of the session's own, kept for the process's life.
             Some(max) => Box::leak(Box::new(OpenFiles::new(max))),
             None => librqbit::storage::filesystem::open_files::global(),
-        };
-        let v4_only = cfg.bind.as_ref().is_some_and(Bind::v4_only);
-        let bind_ip = match &cfg.bind {
-            Some(Bind::Address(ip)) => Some(*ip),
-            _ => None,
         };
         // Offline only without one named: a test's DHT on loopback is still on.
         let dht_on = cfg.dht && !proxied && (!cfg.offline || cfg.dht_bootstrap.is_some());
@@ -1045,17 +1000,8 @@ impl Torrents {
             } else {
                 cfg.listen_ip
             },
-            disable_local_service_discovery: cfg.offline
-                || !cfg.lsd
-                || proxied
-                || cfg.bind.is_some(),
-            ipv4_only: cfg.offline || v4_only,
-            // Every socket of the session held to the chosen adapter (#35, #143).
-            bind_device_name: match &cfg.bind {
-                Some(Bind::Device { name, .. }) => Some(name.clone()),
-                _ => None,
-            },
-            bind_ip,
+            disable_local_service_discovery: cfg.offline || !cfg.lsd || proxied,
+            ipv4_only: cfg.offline,
             fastresume: true,
             default_storage_factory: Some(rename_plugin::storage_factory(
                 cfg.state_dir.join("session"),
@@ -2147,175 +2093,6 @@ mod tests {
         }
     }
 
-    /// #143: a session bound to an address (Windows' way of holding it to a network adapter)
-    /// sends everything from that address: its listener, outgoing peer connections (TCP and uTP,
-    /// #1384), the DHT, UDP and HTTP trackers. 127.0.0.2 stands for the adapter's address: Windows and Linux route
-    /// all of 127.0.0.0/8 to loopback (macOS only 127.0.0.1, so not there).
-    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-    async fn a_bound_session_sends_only_from_its_address() {
-        let bound: std::net::IpAddr = Ipv4Addr::new(127, 0, 0, 2).into();
-        let tmp = tempfile::tempdir().unwrap();
-        let src = tmp.path().join("seed").join("set");
-        std::fs::create_dir_all(&src).unwrap();
-        let data: Vec<u8> = (0..200_000u32).map(|i| (i % 241) as u8).collect();
-        std::fs::write(src.join("a.bin"), &data).unwrap();
-        let torrent = make_torrent(&src).await;
-        let seeder = Torrents::start(offline(&tmp.path().join("s1")))
-            .await
-            .unwrap();
-        let hash = seeder
-            .add(&torrent, &src, None, Vec::new(), false)
-            .await
-            .unwrap();
-        let deadline = std::time::Instant::now() + Duration::from_secs(20);
-        while seeder.stats(&hash).unwrap().phase != Phase::Finished {
-            assert!(std::time::Instant::now() < deadline, "seeder never checked");
-            tokio::time::sleep(Duration::from_millis(100)).await;
-        }
-        let seed_addr = seeder.listen_addr().expect("seeder listens");
-
-        let dht = Recorder::udp().await;
-        let udp_tracker = Recorder::udp().await;
-        let http_tracker = Recorder::tcp(
-            b"HTTP/1.1 200 OK\r\nContent-Length: 27\r\n\r\nd8:intervali1800e5:peers0:e",
-        )
-        .await;
-        let other_peer = Recorder::tcp(b"").await;
-        // A peer on UDP only: TCP refused, then uTP's first packet.
-        let utp_peer = Recorder::udp().await;
-        let leecher = Torrents::start(Config {
-            upnp: false,
-            lsd: false,
-            dht: true,
-            dht_bootstrap: Some(vec![dht.addr.to_string()]),
-            bind: Some(Bind::Address(bound)),
-            require_authorization: false,
-            // Its UDP tracker is on loopback.
-            local_udp_trackers: true,
-            ..Config::new(tmp.path().join("s2"))
-        })
-        .await
-        .unwrap();
-        assert_eq!(
-            leecher.listen_addr().map(|a| a.ip()),
-            Some(bound),
-            "it listens on its address only"
-        );
-        // Loopback trackers straight to the session: CDM's own `add` drops them (#40).
-        let out = tmp.path().join("got");
-        let added = leecher
-            .session
-            .add_torrent(
-                AddTorrent::from_bytes(torrent.clone()),
-                Some(AddTorrentOptions {
-                    output_folder: Some(out.to_string_lossy().into_owned()),
-                    overwrite: true,
-                    initial_peers: Some(vec![seed_addr, other_peer.addr, utp_peer.addr]),
-                    trackers: Some(vec![
-                        format!("udp://{}/announce", udp_tracker.addr),
-                        format!("http://{}/announce", http_tracker.addr),
-                    ]),
-                    ..Default::default()
-                }),
-            )
-            .await
-            .unwrap();
-        let h2 = added.into_handle().unwrap().info_hash().as_string();
-        let deadline = std::time::Instant::now() + Duration::from_secs(30);
-        loop {
-            let done = leecher.stats(&h2).unwrap().phase == Phase::Finished;
-            let all = [&dht, &udp_tracker, &http_tracker, &other_peer, &utp_peer]
-                .iter()
-                .all(|r| !r.seen().is_empty());
-            if done && all {
-                break;
-            }
-            assert!(
-                std::time::Instant::now() < deadline,
-                "done {done}; dht {:?} udp {:?} http {:?} peer {:?} uTP peer {:?}",
-                dht.seen(),
-                udp_tracker.seen(),
-                http_tracker.seen(),
-                other_peer.seen(),
-                utp_peer.seen()
-            );
-            tokio::time::sleep(Duration::from_millis(100)).await;
-        }
-        // One file: librqbit writes it straight into the folder.
-        let file = [out.join("a.bin"), out.join("set").join("a.bin")]
-            .into_iter()
-            .find(|p| p.exists())
-            .expect("the file was written");
-        assert_eq!(std::fs::read(file).unwrap(), data);
-        for (what, r) in [
-            ("the DHT", &dht),
-            ("the UDP tracker", &udp_tracker),
-            ("the HTTP tracker", &http_tracker),
-            ("a peer", &other_peer),
-            ("a uTP peer", &utp_peer),
-        ] {
-            let seen = r.seen();
-            assert!(
-                seen.iter().all(|f| f.ip() == bound),
-                "{what} was reached from {seen:?}, not only from {bound}"
-            );
-            eprintln!("#143: {what} reached from {seen:?}");
-        }
-        seeder.stop().await;
-        leecher.stop().await;
-    }
-
-    /// #143: through a SOCKS5 proxy (Torrent settings), the proxy is reached from the bound
-    /// address too, for peers and HTTP trackers alike.
-    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn a_bound_session_reaches_its_proxy_from_its_address() {
-        let bound: std::net::IpAddr = Ipv4Addr::new(127, 0, 0, 2).into();
-        let tmp = tempfile::tempdir().unwrap();
-        let src = tmp.path().join("seed").join("set");
-        std::fs::create_dir_all(&src).unwrap();
-        std::fs::write(src.join("a.bin"), vec![1u8; 20_000]).unwrap();
-        let torrent = make_torrent(&src).await;
-        // It answers nothing: what matters is where the connections come from.
-        let proxy = Recorder::tcp(b"").await;
-        let t = Torrents::start(Config {
-            upnp: false,
-            lsd: false,
-            dht: false,
-            proxy: Some(format!("socks5://{}", proxy.addr)),
-            bind: Some(Bind::Address(bound)),
-            require_authorization: false,
-            ..Config::new(tmp.path().join("s"))
-        })
-        .await
-        .unwrap();
-        t.session
-            .add_torrent(
-                AddTorrent::from_bytes(torrent),
-                Some(AddTorrentOptions {
-                    output_folder: Some(tmp.path().join("got").to_string_lossy().into_owned()),
-                    overwrite: true,
-                    initial_peers: Some(vec![SocketAddr::from((Ipv4Addr::new(10, 9, 8, 7), 6881))]),
-                    trackers: Some(vec!["http://192.0.2.9/announce".into()]),
-                    ..Default::default()
-                }),
-            )
-            .await
-            .unwrap();
-        let deadline = std::time::Instant::now() + Duration::from_secs(20);
-        while proxy.seen().len() < 2 {
-            assert!(
-                std::time::Instant::now() < deadline,
-                "the proxy saw {:?}",
-                proxy.seen()
-            );
-            tokio::time::sleep(Duration::from_millis(100)).await;
-        }
-        let seen = proxy.seen();
-        assert!(seen.iter().all(|f| f.ip() == bound), "{seen:?}");
-        eprintln!("#143: the proxy reached from {seen:?}");
-        t.stop().await;
-    }
-
     /// A UDP tracker whose address, or whose name once looked up (`localhost`), is on this
     /// computer is sent nothing, while the same session's HTTP tracker is asked (it is given to
     /// the session straight, as an address: CDM's own `add` drops trackers on loopback, #40).
@@ -2373,36 +2150,6 @@ mod tests {
         assert!(by_address.seen().is_empty(), "{:?}", by_address.seen());
         assert!(by_name.seen().is_empty(), "{:?}", by_name.seen());
         t.stop().await;
-    }
-
-    /// #143: bound to an address no adapter has (the adapter disconnected): the session doesn't
-    /// start, says why, and nothing was sent; without a listener and a DHT as well.
-    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn a_gone_address_sends_nothing() {
-        let tmp = tempfile::tempdir().unwrap();
-        // TEST-NET-1 (RFC 5737): no adapter has it.
-        let gone: std::net::IpAddr = Ipv4Addr::new(192, 0, 2, 1).into();
-        let dht = Recorder::udp().await;
-        for (n, (listen, dht_on)) in [(true, true), (false, false)].into_iter().enumerate() {
-            let started = Torrents::start(Config {
-                upnp: false,
-                lsd: false,
-                listen,
-                dht: dht_on,
-                dht_bootstrap: Some(vec![dht.addr.to_string()]),
-                bind: Some(Bind::Address(gone)),
-                require_authorization: false,
-                ..Config::new(tmp.path().join(format!("s{n}")))
-            })
-            .await;
-            let Err(TorrentError::Engine(why)) = started else {
-                panic!("started bound to an address that isn't there");
-            };
-            assert!(why.contains("bind"), "says why: {why}");
-            eprintln!("#143: listen {listen}, DHT {dht_on}: {why}");
-        }
-        tokio::time::sleep(Duration::from_millis(300)).await;
-        assert!(dht.seen().is_empty(), "nothing was sent");
     }
 
     #[test]
@@ -6057,8 +5804,8 @@ mod tests {
         assert!(udp_tracker_filter(true).is_none());
     }
 
-    /// #1384: what the session listens on, as Torrent settings say: TCP and uTP by default, on
-    /// the adapter's address or device when one is chosen, nothing with a proxy (SOCKS5 carries
+    /// #1384: what the session listens on, as Torrent settings say: TCP and uTP by default,
+    /// nothing with a proxy (SOCKS5 carries
     /// TCP only, and librqbit's uTP socket is the listener's: no listener, no uTP at all).
     #[test]
     fn the_listener_follows_the_settings() {
@@ -6089,36 +5836,6 @@ mod tests {
             ..Config::new(dir.clone())
         };
         assert!(listener(&not_listening, 0).is_none());
-
-        // Windows: on the adapter's address, IPv4 only, no UPnP.
-        let ip: IpAddr = Ipv4Addr::new(10, 8, 0, 2).into();
-        let address = listener(
-            &Config {
-                bind: Some(Bind::Address(ip)),
-                ..Config::new(dir.clone())
-            },
-            0,
-        )
-        .unwrap();
-        assert!(utp(&address));
-        assert_eq!(address.listen_addr.ip(), ip);
-        assert!(address.ipv4_only && !address.enable_upnp_port_forwarding);
-
-        // Linux and macOS: on every address, the device bound by the session
-        // (`bind_device_name`, which librqbit gives the uTP socket too).
-        let device = listener(
-            &Config {
-                bind: Some(Bind::Device {
-                    name: "tun0".into(),
-                    v4_only: true,
-                }),
-                ..Config::new(dir.clone())
-            },
-            0,
-        )
-        .unwrap();
-        assert!(utp(&device));
-        assert!(device.ipv4_only && !device.enable_upnp_port_forwarding);
 
         // Tests and test tools: loopback.
         let offline = listener(&offline(&dir), 0).unwrap();

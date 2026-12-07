@@ -279,8 +279,6 @@ fn can_hide() -> bool {
 /// The desktop program (`main.rs`).
 pub fn main() -> std::process::ExitCode {
     renderer::mark_start();
-    // PAC's myIpAddress from the routing table, not a UDP socket (a firewall prompt, #35).
-    cdm_engine::net::set_source_lookup(win32::source_address);
     // Whether paths may pass Windows' MAX_PATH (#1102): names are fitted to it while they may
     // not. Linux and macOS have no such switch, only their own fixed limits (naming::Limits).
     cdm_engine::naming::set_long_paths(win32::long_paths_enabled());

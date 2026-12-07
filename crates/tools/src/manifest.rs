@@ -705,7 +705,7 @@ fn ties_are_harmless(formats: &[Format]) -> bool {
 
 /// Read the stream at `url` as yt-dlp would list it, asked as the browser asked for it (`from`:
 /// its page as the Referer, its User-Agent, its Cookie header) through `opts` (Options' proxy,
-/// DNS and network adapter, as CDM's own requests). None whenever the stream isn't one this
+/// DNS, as CDM's own requests). None whenever the stream isn't one this
 /// reads exactly as yt-dlp does, or anything goes wrong: within [`BUDGET`] for both requests.
 pub async fn fetch(url: &str, from: &FromBrowser, opts: &cdm_engine::Options) -> Option<Video> {
     fetch_within(url, from, opts, BUDGET).await
@@ -783,7 +783,7 @@ impl Hops<'_> {
             if origin(&url) != self.origin {
                 self.credentials = false;
             }
-            // A client for this hop's server: its proxy and network adapter are this server's.
+            // A client for this hop's server: its proxy is this server's.
             let client = cdm_engine::hop_client(self.opts, &url).ok()?;
             let mut req = client.get(url.clone());
             if self.credentials {

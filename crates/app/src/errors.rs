@@ -23,7 +23,6 @@ pub fn describe(e: &Error) -> String {
         Error::DiskFull => "the disk is full".to_owned(),
         Error::TooBigForDrive { size, file_system } => format!("{size} is too big for this {file_system} drive (files up to 4 GB)", size = crate::model::size(*size)),
         Error::Cancelled => "cancelled".to_owned(),
-        Error::Adapter(e) => adapter(e),
         Error::InUse(path) => format!("already being downloaded: {path}", path = path.display()),
         Error::DestinationUnavailable(path) => format!("the folder {path} is not available (drive removed or network share offline?)", path = path.display()),
         Error::DriveGone => "the drive or network share is no longer available".to_owned(),
@@ -159,30 +158,6 @@ pub fn torrent(e: &cdm_torrent::TorrentError) -> String {
     }
 }
 
-/// Why the chosen network adapter (#35) didn't let a connection open, in the interface language.
-pub fn adapter(e: &cdm_engine::NetError) -> String {
-    use cdm_engine::NetError as N;
-    match e {
-        N::Down { label } => format!(
-            "the network adapter {adapter} is not connected",
-            adapter = label
-        ),
-        N::Family { label, ip } => format!(
-            "{ip} can't be reached through {adapter}: it has no address of that kind (IPv4 or IPv6)",
-            ip = ip,
-            adapter = label
-        ),
-        N::Unbound { label } => format!(
-            "a server on this computer sent the download elsewhere, which would not go through {adapter}",
-            adapter = label
-        ),
-        N::NotSupported { label, what } => format!(
-            "{what} can't go through a chosen network adapter ({adapter}) yet",
-            adapter = label
-        ),
-    }
-}
-
 /// Why yt-dlp or ffmpeg couldn't be installed, in the interface language (cdm-tools words its
 /// errors in English, for the command line). File and build names stay as they are.
 pub fn tools(e: &cdm_tools::Error) -> String {
@@ -203,7 +178,6 @@ pub fn tools(e: &cdm_tools::Error) -> String {
         E::Missing(what) => format!("the release has no {what}"),
         E::BadRelease(detail) => format!("its release information is not as expected: {detail}"),
         E::Download { error, .. } => describe(error),
-        E::Adapter(e) => adapter(e),
         E::NotTheProgram(name) => format!("this program isn't {name}"),
         E::TooOld {
             name,

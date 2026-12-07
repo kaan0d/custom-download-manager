@@ -84,9 +84,6 @@ pub enum Error {
         host: String,
         error: cdm_engine::Error,
     },
-    /// The chosen network adapter is down or can't reach the server (#35).
-    #[error(transparent)]
-    Adapter(#[from] cdm_engine::NetError),
     /// Another install of the same helper is under way (here or in another copy of CDM).
     #[error("{0} is being installed or updated already")]
     Busy(String),
@@ -114,15 +111,12 @@ impl Error {
 }
 
 /// A client for CDM's own requests to `url`'s server (a release list, its checksums): through
-/// `net`'s proxy (Options → Proxy / Socks), DNS and network adapter, as the engine's downloads
+/// `net`'s proxy (Options → Proxy / Socks), DNS, as the engine's downloads
 /// go (#816: the release list went past the proxy the download itself took).
 pub(crate) fn client(net: &cdm_engine::Options, url: &str) -> Result<reqwest::Client, Error> {
     let parsed = url::Url::parse(url).map_err(|e| Error::BadRelease(e.to_string()))?;
     let host = parsed.host_str().unwrap_or_default().to_owned();
-    cdm_engine::http_client(net, &parsed).map_err(|e| match e {
-        cdm_engine::Error::Adapter(a) => Error::Adapter(a),
-        error => Error::Download { host, error },
-    })
+    cdm_engine::http_client(net, &parsed).map_err(|error| Error::Download { host, error })
 }
 
 /// An installed tool.
