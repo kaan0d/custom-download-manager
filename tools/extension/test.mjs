@@ -3945,7 +3945,6 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
     // Same-document, same-origin parent, and cross-origin relayed full screen.
     assert.equal(w.pageFullscreen({ fullscreenElement: {} }, null, false), true);
     assert.equal(w.pageFullscreen({ webkitFullscreenElement: {} }, null, false), true);
-    assert.equal(w.pageFullscreen({ mozFullScreenElement: {} }, null, false), true);
     assert.equal(w.pageFullscreen({}, { top: null }, false), false);
     assert.equal(w.pageFullscreen({}, { top: { document: { fullscreenElement: {} } } }, false), true);
     const crossWin = {

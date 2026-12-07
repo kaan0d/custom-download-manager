@@ -1040,10 +1040,10 @@
   // player frames can't read `top.document`, so they follow the top frame's `top-fullscreen` relay
   // (`parentFs`) instead of `window.fullScreen` (which is true in browser F11 too).
   function pageFullscreen(doc, win, parentFs) {
-    if (Boolean(doc && (doc.fullscreenElement || doc.webkitFullscreenElement || doc.mozFullScreenElement))) return true;
+    if (Boolean(doc && (doc.fullscreenElement || doc.webkitFullscreenElement))) return true;
     try {
       const topDoc = win && win.top && win.top !== win && win.top.document;
-      if (topDoc && (topDoc.fullscreenElement || topDoc.webkitFullscreenElement || topDoc.mozFullScreenElement)) return true;
+      if (topDoc && (topDoc.fullscreenElement || topDoc.webkitFullscreenElement)) return true;
     } catch {
       return Boolean(parentFs);
     }
@@ -2010,12 +2010,12 @@ button:focus-visible { outline: none; }
   };
 
   // An element's shadow root, closed ones too: a player built as a web component may close its
-  // own (the page's scripts can't reach its <video>; the extension can: Chromium's
-  // dom.openOrClosedShadowRoot, Firefox's openOrClosedShadowRoot for content scripts).
+  // own (the page's scripts can't reach its <video>; the extension can, with
+  // dom.openOrClosedShadowRoot).
   const shadowOf = (n) => {
     try {
       if (ext.dom && typeof ext.dom.openOrClosedShadowRoot === "function") return ext.dom.openOrClosedShadowRoot(n) || null;
-      return n.openOrClosedShadowRoot || null;
+      return n.shadowRoot || null;
     } catch {
       return null;
     }
@@ -3522,12 +3522,12 @@ button:focus-visible { outline: none; }
     }
   }
 
-  const FULLSCREEN_EVENTS = ["fullscreenchange", "webkitfullscreenchange", "mozfullscreenchange"];
+  const FULLSCREEN_EVENTS = ["fullscreenchange", "webkitfullscreenchange"];
   const onFullscreenChange = () => {
     if (!isSubframe) {
       send({
         type: "top-fullscreen",
-        on: Boolean(document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement),
+        on: Boolean(document.fullscreenElement || document.webkitFullscreenElement),
       });
     }
     if (!video) return;

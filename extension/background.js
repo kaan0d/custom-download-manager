@@ -5,8 +5,7 @@
 // download is cancelled, and the address, referrer, cookies, User-Agent, file name, size, type
 // and (for a form) the posted body go to the app through the native messaging host
 // (crates/nmhost). When it can't be reached the download stays with the browser, so nothing is
-// lost, and the toolbar button says why, linking the help page's section for it
-// (docs/browser-help.md). The browser may stop this script whenever it is idle: what must last
+// lost, and the toolbar button says why. The browser may stop this script whenever it is idle: what must last
 // (the rules, the status, the pause) is kept in storage, not in memory.
 
 const ext = globalThis.browser ?? globalThis.chrome;

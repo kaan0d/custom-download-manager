@@ -240,8 +240,7 @@ struct Reply {
     ok: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     error: Option<String>,
-    /// Why it failed, for the extension to say and to link the help page's section
-    /// (docs/browser-help.md): `not-running`, `too-large`, `refused`, `options`.
+    /// Why it failed, for the extension to say: `not-running`, `too-large`, `refused`, `options`.
     #[serde(skip_serializing_if = "Option::is_none")]
     why: Option<&'static str>,
     /// Custom Download Manager's version (this host comes with it).
