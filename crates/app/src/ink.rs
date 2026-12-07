@@ -526,7 +526,9 @@ pub fn chip(ui: &mut Ui, text: &str, count: &str, on: bool) -> Response {
         num(11.0),
         if on { on_amber() } else { mute() },
     );
-    let w = words.size().x + n.size().x + 28.0;
+    // No room between the words and a count that isn't there.
+    let gap = if count.is_empty() { 0.0 } else { 6.0 };
+    let w = words.size().x + n.size().x + gap + 22.0;
     let (rect, resp) = ui.allocate_exact_size(vec2(w, 28.0), Sense::click());
     let p = ui.painter();
     let fill = if on {

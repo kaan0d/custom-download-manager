@@ -460,8 +460,6 @@ enum Cmd {
     AddMagnet,
     /// Add torrent → Open torrent file…: pick a .torrent, then the Add torrent dialog.
     OpenTorrentFile,
-    /// Add torrent → Torrent settings… (sharing after finishing, Windows associations).
-    TorrentSettings,
     /// Right-click → Torrent (#39): read every piece again; ask the trackers again; add
     /// trackers (a window); copy its magnet link.
     TorrentRecheck,
@@ -937,7 +935,6 @@ pub struct App {
     trace: std::collections::VecDeque<f32>,
     trace_at: Instant,
     settings: Settings,
-    speed_settings: Option<dialogs::SpeedSettings>,
     options: Option<crate::options::OptionsDialog>,
     /// The tray icon's downloads panel while it shows (#1365).
     tray_panel: Option<crate::traypanel::Panel>,
@@ -970,7 +967,6 @@ pub struct App {
     torrent_waiting: std::collections::VecDeque<(String, Option<crate::torrents::Remote>)>,
     /// Add torrent closed this frame: the next waiting one opens after a frame without it.
     torrent_closed: bool,
-    torrent_settings: Option<crate::torrentdlg::TorrentSettings>,
     /// Right-click → Torrent → Add trackers… (#39).
     add_trackers: Option<crate::torrentdlg::AddTrackers>,
     torrent_files: Option<crate::torrentfiles::TorrentFiles>,
@@ -1494,7 +1490,6 @@ impl App {
             trace: Default::default(),
             trace_at: Instant::now(),
             settings,
-            speed_settings: None,
             options: None,
             assistive_checked: None,
             deleter: {
@@ -1517,7 +1512,6 @@ impl App {
             torrent_dlg: None,
             torrent_waiting: Default::default(),
             torrent_closed: false,
-            torrent_settings: None,
             add_trackers: None,
             torrent_files: None,
             torrent_resync: HashMap::new(),
@@ -2024,10 +2018,6 @@ impl App {
                     self.corner.finished(i.id, 0, self.settings.notify_secs);
                 }
             }
-            "torrent-settings" => {
-                // A phone: the page Settings → Torrents' row opens, at once.
-                self.run(Cmd::TorrentSettings, None, ctx);
-            }
             // The first download's: Add trackers (a torrent), its right-click menu.
             "add-trackers" if first.is_some() => self.run(Cmd::TorrentAddTrackers, first, ctx),
             // The first download's Torrent → Files... (a torrent).
@@ -2165,7 +2155,6 @@ impl App {
             }
             // The Help menu's windows, for screenshots (#192). updates
             // asks GitHub, as Help → Check for updates does.
-            "speedlimit" => self.run(Cmd::LimiterSettings, None, ctx),
             "delete" if first.is_some() => self.run(Cmd::Remove, first, ctx),
             // Remove with files on every download (screenshots: the finished files it counts).
             "delete-files" => {
@@ -2204,9 +2193,12 @@ impl App {
                     self.open_popup(Popup::Item(Some(id)), egui::pos2(360.0, 220.0));
                 }
             }
-            // `options`, and `options:test` (Test browser integration over it).
+            // `options`, `options:<tab>`, and `options:test` (Test browser integration over it).
             "options" => {
                 self.run(Cmd::Options, None, ctx);
+                if let Some(o) = &mut self.options {
+                    o.on_tab(tab);
+                }
                 if tab == "test" {
                     self.options = self.options.take().map(|o| o.with_tester());
                 }
@@ -3678,8 +3670,7 @@ impl App {
 
     /// Torrent settings' choice taken: sharing, and (`assoc_too`: the desktop's window) the
     /// file associations.
-    fn apply_torrent_choice(&mut self, choice: crate::torrentdlg::TorrentChoice, assoc_too: bool) {
-        let crate::torrentdlg::TorrentChoice { share, assoc } = choice;
+    fn apply_torrent_choice(&mut self, share: bool, assoc: bool, assoc_too: bool) {
         if share != self.settings.torrent_keep_sharing {
             self.settings.torrent_keep_sharing = share;
             self.torrent_host.set_sharing(
@@ -5063,6 +5054,12 @@ impl App {
         }
         let theme = new.always_dark != self.settings.always_dark
             || new.dark_mode_support != self.settings.dark_mode_support;
+        let assoc = new.torrent_associations != self.settings.torrent_associations;
+        self.apply_torrent_choice(
+            new.torrent_keep_sharing,
+            new.torrent_associations == Some(true),
+            assoc,
+        );
         self.settings = new;
         if theme {
             self.theme_checked = None;
@@ -5378,7 +5375,10 @@ impl App {
                 self.dirty = true;
             }
             Cmd::LimiterSettings => {
-                self.speed_settings = Some(dialogs::SpeedSettings::new(&self.settings));
+                self.run(Cmd::Options, None, ctx);
+                if let Some(o) = &mut self.options {
+                    o.on_tab("speed");
+                }
             }
             Cmd::VideoPage => {
                 if self.video_dlg.is_none() {
@@ -5386,12 +5386,6 @@ impl App {
                 }
             }
             Cmd::AddMagnet => self.open_torrent_dialog(None, ctx),
-            Cmd::TorrentSettings => {
-                if self.torrent_settings.is_none() {
-                    self.torrent_settings =
-                        Some(crate::torrentdlg::TorrentSettings::new(&self.settings));
-                }
-            }
             Cmd::TorrentRecheck => {
                 if let Some(id) = target {
                     self.torrent_act(id, crate::torrents::Act::Recheck);
@@ -5859,8 +5853,8 @@ impl App {
             I("Move/Rename (Ctrl-M)", Cmd::MoveRename, movable, false),
             I("Copy address", Cmd::CopyAddress, it.is_some(), false),
             Sep,
-            I("Remove", Cmd::Remove, any_idle, false),
-            I("Remove with files", Cmd::RemoveWithFiles, any_idle, false),
+            I("Delete", Cmd::Remove, any_idle, false),
+            I("Delete with files", Cmd::RemoveWithFiles, any_idle, false),
         ]
     }
 
@@ -5882,6 +5876,7 @@ impl App {
         let live = it.is_some_and(|i| i.live.is_some());
         let any = !chosen.is_empty();
         let any_live = chosen.iter().any(|i| i.live.is_some());
+        let any_idle = chosen.iter().any(|i| i.live.is_none());
         let any_resumable = chosen.iter().any(|i| i.can_start());
         let all_done = any && chosen.iter().all(|i| i.status == Status::Complete);
         let queue_of = |q: &Queue| chosen.iter().all(|i| q.items.contains(&i.id)) && any;
@@ -5927,6 +5922,9 @@ impl App {
                 targets,
             ),
             I("Delete from queue", Cmd::RemoveFromQueue, in_queue, false),
+            Sep,
+            I("Delete", Cmd::Remove, any_idle, false),
+            I("Delete with files", Cmd::RemoveWithFiles, any_idle, false),
             Sep,
             I(
                 "Select &all",
@@ -6783,17 +6781,6 @@ impl App {
                 );
             }
         }
-        if let Some(t) = &mut self.torrent_settings {
-            let out = t.show(ctx);
-            match out {
-                Outcome::Open => {}
-                Outcome::Closed => self.torrent_settings = None,
-                Outcome::Done(choice) => {
-                    self.torrent_settings = None;
-                    self.apply_torrent_choice(choice, true);
-                }
-            }
-        }
         if let Some(d) = &mut self.add_trackers {
             match d.show(ctx) {
                 Outcome::Open => {}
@@ -6883,22 +6870,6 @@ impl App {
                     let new = Settings::merge_changes(&self.settings, &d.from, &new);
                     self.options = None;
                     self.apply_options(new);
-                }
-            }
-        }
-        if let Some(d) = &mut self.speed_settings {
-            match d.show(ctx) {
-                Outcome::Open => {}
-                Outcome::Closed => self.speed_settings = None,
-                Outcome::Done(c) => {
-                    self.settings.speed_limit_kb = c.kb;
-                    self.settings.limiter_on_startup = c.on_startup;
-                    self.settings.global_limit_on = c.global_on;
-                    self.settings.global_limit_kb = c.global_kb;
-                    self.settings.global_only_active = c.only_active;
-                    self.speed_settings = None;
-                    self.apply_speed_limit();
-                    self.dirty = true;
                 }
             }
         }

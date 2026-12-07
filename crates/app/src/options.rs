@@ -1,9 +1,9 @@
-//! Options: one page in the instrument panel look (ink.rs), notifications under the rest. It
+//! Options: tabs in the instrument panel look (ink.rs). It
 //! edits a copy of the settings: Save applies it, Cancel, the close box and Escape discard it.
 
 use egui::{Rect, Ui, vec2};
 
-use crate::dialogs::{Outcome, window};
+use crate::dialogs::{MAX_KB, Outcome, speed_box, window};
 use crate::ink::{self, Look};
 use crate::settings::Settings;
 
@@ -34,14 +34,27 @@ const CLEAR_FINISHED: [&str; 4] = [
     "After 1 day",
 ];
 
-const SIZE: [f32; 2] = [540.0, 640.0];
+/// The tabs, in the order shown, and the names `/show options:<tab>` takes.
+const TABS: [(&str, &str); 5] = [
+    ("General", "general"),
+    ("Downloads", "downloads"),
+    ("Speed limit", "speed"),
+    ("Torrents", "torrents"),
+    ("Notifications", "notifications"),
+];
+
+const SIZE: [f32; 2] = [560.0, 480.0];
 
 pub struct OptionsDialog {
     s: Settings,
     /// The settings it opened with: Save applies only what changed from them.
     pub from: Settings,
+    tab: usize,
     /// The download folder, as typed.
     dir: String,
+    /// Speed limit → the two speeds as typed.
+    kb: String,
+    global_kb: String,
     /// Notifications → How long: the seconds as typed.
     secs: String,
     /// Test browser integration's window, open over Options.
@@ -49,6 +62,13 @@ pub struct OptionsDialog {
 }
 
 impl OptionsDialog {
+    /// Shows the tab called `name` ([`TABS`]); another name keeps the tab.
+    pub fn on_tab(&mut self, name: &str) {
+        if let Some(n) = TABS.iter().position(|t| t.1 == name) {
+            self.tab = n;
+        }
+    }
+
     /// With Test browser integration open over it (`/show options:test`, for screenshots).
     pub fn with_tester(mut self) -> Self {
         self.tester = Some(crate::extension::Tester::new(self.s.advanced_integration));
@@ -59,6 +79,9 @@ impl OptionsDialog {
         let s = settings.clone();
         OptionsDialog {
             from: s.clone(),
+            tab: 0,
+            kb: s.speed_limit_kb.to_string(),
+            global_kb: s.global_limit_kb.to_string(),
             dir: s.save_dir(downloads).display().to_string(),
             secs: s.notify_secs.to_string(),
             s,
@@ -74,29 +97,31 @@ impl OptionsDialog {
             ink::style(ui);
             let all = Rect::from_min_size(o, SIZE.into());
             let body = Rect::from_min_max(
-                all.min + vec2(20.0, 14.0),
-                // To the window's edge: the scroll bar's room is the right margin.
-                egui::pos2(all.right() - 4.0, all.bottom() - 54.0),
+                all.min + vec2(16.0, 14.0),
+                egui::pos2(all.right() - 16.0, all.bottom() - 54.0),
             );
             ui.scope_builder(egui::UiBuilder::new().max_rect(body), |ui| {
-                ui.label(
-                    egui::RichText::new(title)
-                        .font(ink::semi(16.0))
-                        .color(ink::ink()),
-                );
-                ui.add_space(2.0);
+                ui.horizontal(|ui| {
+                    for (i, (label, _)) in TABS.iter().enumerate() {
+                        if ink::chip(ui, label, "", self.tab == i).clicked() {
+                            self.tab = i;
+                        }
+                    }
+                });
+                ui.add_space(10.0);
                 egui::ScrollArea::vertical()
+                    .id_salt(("options-tab", self.tab))
                     .auto_shrink([false, false])
-                    .show(ui, |ui| {
-                        self.general(ui, downloads);
-                        ui.add_space(16.0);
-                        ink::caps(ui, "Notifications");
-                        ui.add_space(4.0);
-                        self.notifications(ui);
+                    .show(ui, |ui| match self.tab {
+                        0 => self.general(ui),
+                        1 => self.downloads(ui, downloads),
+                        2 => self.speed(ui),
+                        3 => self.torrents(ui),
+                        _ => self.notifications(ui),
                     });
             });
             let foot = Rect::from_min_max(
-                egui::pos2(all.left() + 20.0, all.bottom() - 48.0),
+                egui::pos2(all.left() + 16.0, all.bottom() - 48.0),
                 all.max - vec2(16.0, 0.0),
             );
             let (save, cancel) = ink::footer(ui, foot, |ui| {
@@ -128,6 +153,14 @@ impl OptionsDialog {
                         != default.trim_end_matches(['\\', '/']))
                 .then(|| typed.to_owned());
                 s.notify_secs = self.secs.trim().parse().unwrap_or(10).clamp(1, 3600);
+                // An untouched box keeps the setting as it is.
+                let kb = |t: &str| crate::winui::number_in(t, 1, MAX_KB);
+                if self.kb != self.from.speed_limit_kb.to_string() {
+                    s.speed_limit_kb = kb(&self.kb);
+                }
+                if self.global_kb != self.from.global_limit_kb.to_string() {
+                    s.global_limit_kb = kb(&self.global_kb);
+                }
                 Outcome::Done(s)
             }
             Outcome::Closed => Outcome::Closed,
@@ -135,7 +168,7 @@ impl OptionsDialog {
         }
     }
 
-    fn general(&mut self, ui: &mut Ui, downloads: &std::path::Path) {
+    fn general(&mut self, ui: &mut Ui) {
         let portable = cdm_ipc::portable_dir().is_some();
         let s = &mut self.s;
         if portable {
@@ -164,6 +197,10 @@ impl OptionsDialog {
                 ink::toggle(ui, on, label);
             });
         }
+        theme(ui, s);
+    }
+
+    fn downloads(&mut self, ui: &mut Ui, downloads: &std::path::Path) {
         let folder = "Download folder";
         ink::setting(ui, folder, None, |ui| {
             if ink::button(ui, "Browse", Look::Plain).clicked() {
@@ -215,25 +252,58 @@ impl OptionsDialog {
                 }
             },
         );
-        // Theme: dark (always), light (never dark) or as Windows has it.
-        let mut theme = if s.always_dark {
-            0
-        } else if s.dark_mode_support {
-            2
-        } else {
-            1
-        };
-        let themes = [
-            "Dark".to_owned(),
-            "Light".to_owned(),
-            "As the system".to_owned(),
-        ];
-        ink::setting(ui, "Theme", None, |ui| {
-            if ink::select(ui, "opt-theme", &mut theme, &themes, 200.0) {
-                s.always_dark = theme == 0;
-                s.dark_mode_support = theme == 2;
-            }
+    }
+
+    fn speed(&mut self, ui: &mut Ui) {
+        let s = &mut self.s;
+        let limiter = "Speed limiter";
+        let hint = "Some servers drop a very slow download that can't be resumed";
+        ink::setting(ui, limiter, Some(hint), |ui| {
+            ink::toggle(ui, &mut s.speed_limit_on, limiter);
         });
+        let one = "Maximum download speed for one file";
+        ink::setting(ui, one, None, |ui| {
+            ink::unit(ui, "KBytes/sec");
+            speed_box(ui, &mut self.kb, true, one);
+        });
+        let start = "Turn the limiter on at startup";
+        ink::setting(ui, start, None, |ui| {
+            ink::toggle(ui, &mut s.limiter_on_startup, start);
+        });
+        let all = "Limit all downloads together to";
+        let on = s.global_limit_on;
+        ink::setting(ui, all, None, |ui| {
+            ink::toggle(ui, &mut s.global_limit_on, all);
+            ink::unit(ui, "KBytes/sec");
+            speed_box(ui, &mut self.global_kb, on, all);
+        });
+        let only = "Only while I'm using the computer";
+        ink::setting(ui, only, None, |ui| {
+            ui.add_enabled_ui(on, |ui| ink::toggle(ui, &mut s.global_only_active, only));
+        });
+    }
+
+    fn torrents(&mut self, ui: &mut Ui) {
+        let s = &mut self.s;
+        ink::setting(
+            ui,
+            "Keep sharing torrents after they finish",
+            Some("Off: a finished torrent stops, like any download."),
+            |ui| {
+                ink::toggle(ui, &mut s.torrent_keep_sharing, "share");
+            },
+        );
+        let mut assoc = s.torrent_associations == Some(true);
+        ink::setting(
+            ui,
+            "Open magnet links and .torrent files with Custom Download Manager",
+            Some("For your Windows account only. Another app chosen in \"Open with\" stays first."),
+            |ui| {
+                if ink::toggle(ui, &mut assoc, "associations").clicked() {
+                    s.torrent_associations = Some(assoc);
+                }
+            },
+        );
     }
 
     fn notifications(&mut self, ui: &mut Ui) {
@@ -378,6 +448,28 @@ impl OptionsDialog {
             self.tester = None;
         }
     }
+}
+
+/// General → Theme: dark (always), light (never dark) or as Windows has it.
+fn theme(ui: &mut Ui, s: &mut Settings) {
+    let mut theme = if s.always_dark {
+        0
+    } else if s.dark_mode_support {
+        2
+    } else {
+        1
+    };
+    let themes = [
+        "Dark".to_owned(),
+        "Light".to_owned(),
+        "As the system".to_owned(),
+    ];
+    ink::setting(ui, "Theme", None, |ui| {
+        if ink::select(ui, "opt-theme", &mut theme, &themes, 200.0) {
+            s.always_dark = theme == 0;
+            s.dark_mode_support = theme == 2;
+        }
+    });
 }
 
 /// Notifications → Corner: a 2 × 2 picker drawn as a little screen, the chosen corner amber.

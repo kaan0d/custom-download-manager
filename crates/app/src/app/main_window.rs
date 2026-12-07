@@ -18,24 +18,18 @@ const ROW_H: f32 = 48.0;
 /// The seconds of total speed the trace shows.
 pub(super) const TRACE_LEN: usize = 60;
 
-/// What the search box runs when its words match: the commands the old menus had.
-const COMMANDS: [(&str, Cmd); 16] = [
-    ("Open torrent file...", Cmd::OpenTorrentFile),
-    ("Add magnet link...", Cmd::AddMagnet),
-    ("Download video from a page...", Cmd::VideoPage),
-    ("Torrent settings...", Cmd::TorrentSettings),
-    ("Speed limiter settings...", Cmd::LimiterSettings),
-    ("Options", Cmd::Options),
-    ("Turn speed limiter on", Cmd::LimiterOn),
-    ("Turn speed limiter off", Cmd::LimiterOff),
-    ("Resume all", Cmd::ResumeAll),
-    ("Stop all", Cmd::StopAll),
-    ("Start queue", Cmd::StartQueue(0)),
-    ("Stop queue", Cmd::StopQueue(0)),
-    ("Clear finished", Cmd::ClearFinished),
-    ("Delete completed", Cmd::DeleteCompleted),
-    ("Select all", Cmd::SelectAll),
-    ("Exit", Cmd::Exit),
+/// What the search box runs when its words match, under their headings: what is done now.
+/// Settings are Options' (the three-line button).
+const COMMANDS: [(&str, &str, Cmd); 9] = [
+    ("Add", "Open torrent file...", Cmd::OpenTorrentFile),
+    ("Add", "Add magnet link...", Cmd::AddMagnet),
+    ("Add", "Download video from a page...", Cmd::VideoPage),
+    ("Downloads", "Resume all", Cmd::ResumeAll),
+    ("Downloads", "Stop all", Cmd::StopAll),
+    ("Downloads", "Start queue", Cmd::StartQueue(0)),
+    ("Downloads", "Stop queue", Cmd::StopQueue(0)),
+    ("Downloads", "Clear finished", Cmd::ClearFinished),
+    ("App", "Exit", Cmd::Exit),
 ];
 
 /// A download as a row and the inspector show it, read once a frame.
@@ -335,15 +329,21 @@ impl App {
             field.has_focus() || ui.data(|d| d.get_temp::<bool>(open_key)).unwrap_or(false);
         if open {
             let words = self.search.trim().to_lowercase();
-            let matching: Vec<(String, Cmd)> = COMMANDS
-                .iter()
-                .map(|(l, c)| (l.to_string(), *c))
-                .filter(|(l, _)| words.is_empty() || l.to_lowercase().contains(&words))
+            let queue = &self.queues[0];
+            let matching: Vec<(&str, &str, Cmd)> = COMMANDS
+                .into_iter()
+                // Of the queue's two, the one that does something now.
+                .filter(|(_, _, c)| match c {
+                    Cmd::StartQueue(_) => !queue.running && !queue.items.is_empty(),
+                    Cmd::StopQueue(_) => queue.running,
+                    _ => true,
+                })
+                .filter(|(_, l, _)| words.is_empty() || l.to_lowercase().contains(&words))
                 .collect();
             let enter = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             let mut picked = None;
             if enter && !words.is_empty() {
-                picked = matching.first().map(|(_, c)| *c);
+                picked = matching.first().map(|(_, _, c)| *c);
                 open = false;
             }
             let mut over = field.contains_pointer();
@@ -363,11 +363,16 @@ impl App {
                             .inner_margin(egui::Margin::same(4))
                             .show(ui, |ui| {
                                 ui.set_width(search.width() - 8.0);
-                                ink::caps(ui, "Commands");
                                 egui::ScrollArea::vertical()
                                     .max_height(room)
                                     .show(ui, |ui| {
-                                        for (label, c) in &matching {
+                                        let mut under = "";
+                                        for (group, label, c) in &matching {
+                                            if *group != under {
+                                                under = group;
+                                                ui.add_space(4.0);
+                                                ink::caps(ui, group);
+                                            }
                                             let w = ui.available_width();
                                             if ink::nav(ui, label, w).clicked() {
                                                 picked = Some(*c);

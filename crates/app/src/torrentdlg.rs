@@ -27,8 +27,6 @@ const TOP: f32 = 14.0;
 const FOOT: f32 = 52.0;
 const GAP: f32 = 6.0;
 const LABEL_W: f32 = 76.0;
-const SET_W: f32 = 520.0;
-const SET_H: f32 = 190.0;
 const TRACK_W: f32 = 460.0;
 const TRACK_H: f32 = 14.0 + 18.0 + 8.0 + 140.0 + 8.0 + 30.0 + FOOT;
 const LIST_H: f32 = 10.0 * ROW + 4.0;
@@ -984,83 +982,6 @@ impl TorrentDialog {
             ink::panel(),
             egui::Stroke::new(1.0, ink::edge()),
             egui::StrokeKind::Inside,
-        );
-    }
-}
-
-/// Torrent settings (ours, D-018): sharing after a torrent finishes, and whether Windows opens
-/// magnet links and .torrent files with CDM (both off by default).
-pub struct TorrentSettings {
-    share: bool,
-    assoc: bool,
-}
-
-/// What OK gives: keep sharing, associations.
-pub struct TorrentChoice {
-    pub share: bool,
-    pub assoc: bool,
-}
-
-impl TorrentSettings {
-    pub fn new(s: &crate::settings::Settings) -> Self {
-        TorrentSettings {
-            share: s.torrent_keep_sharing,
-            assoc: s.torrent_associations == Some(true),
-        }
-    }
-
-    pub fn show(&mut self, ctx: &egui::Context) -> Outcome<TorrentChoice> {
-        window(
-            ctx,
-            "torrent-settings",
-            "Torrent settings",
-            [SET_W, SET_H],
-            false,
-            ink::bg(),
-            |ui, o| {
-                ink::style(ui);
-                let body = Rect::from_min_size(o + vec2(PAD, TOP), vec2(SET_W - 2.0 * PAD, SET_H));
-                ui.scope_builder(egui::UiBuilder::new().max_rect(body), |ui| self.rows(ui));
-                let foot =
-                    Rect::from_min_size(o + vec2(PAD, SET_H - FOOT), vec2(SET_W - 2.0 * PAD, FOOT));
-                let (ok, cancel) = ink::footer(ui, foot, |ui| {
-                    let ok = ink::button_sized(ui, "OK", Look::Solid, 80.0, 28.0).clicked();
-                    ui.add_space(2.0);
-                    let cancel = ink::button_sized(ui, "Cancel", Look::Plain, 80.0, 28.0).clicked();
-                    (ok, cancel)
-                });
-                if cancel || winui::escape_pressed(ui) {
-                    Outcome::Closed
-                } else if ok || winui::enter_pressed(ui) {
-                    Outcome::Done(TorrentChoice {
-                        share: self.share,
-                        assoc: self.assoc,
-                    })
-                } else {
-                    Outcome::Open
-                }
-            },
-        )
-    }
-
-    /// The settings' lines.
-    fn rows(&mut self, ui: &mut Ui) {
-        ui.spacing_mut().item_spacing.y = 2.0;
-        ink::setting(
-            ui,
-            "Keep sharing torrents after they finish",
-            Some("Off: a finished torrent stops, like any download."),
-            |ui| {
-                ink::toggle(ui, &mut self.share, "share");
-            },
-        );
-        ink::setting(
-            ui,
-            "Open magnet links and .torrent files with Custom Download Manager",
-            Some("For your Windows account only. Another app chosen in \"Open with\" stays first."),
-            |ui| {
-                ink::toggle(ui, &mut self.assoc, "associations");
-            },
         );
     }
 }

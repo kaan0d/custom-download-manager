@@ -11,7 +11,8 @@ its own repository.
 - **Sort by a column head** in the download list: up, down, then back to the order of addition.
 - **Clear finished downloads from the list** (Options): as the window closes, after an hour or
   after a day. The files stay.
-- **Options is one page**, behind a three-line button.
+- **Options in tabs**, behind a three-line button, with the speed limit and torrent settings
+  in it. The search box lists only things to do now.
 - **Clear finished** beside Stop all, as in the extension.
 - **A deleted file shows in the list** (struck through); opening it does nothing.
 - The right-click menu (the download) and the three dots (its file) are apart, and both may
