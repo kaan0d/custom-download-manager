@@ -1,22 +1,24 @@
-//! ffmpeg for merging video and audio (D-011, user 2026-10-30), on Windows: BtbN's LGPL "shared"
-//! build (ffmpeg.org's download page links to it) of the newest stable line, for x64 and ARM64.
-//! Downloaded on first need, its `bin/` unpacked into `tools/ffmpeg/<line>/`, switched to
-//! atomically, the previous version kept.
+//! ffmpeg for merging video and audio (D-011, user 2026-10-30), on Windows: CDM's own build
+//! (#2316), ffmpeg made from its source with only what CDM uses (tools/ffmpeg/build.sh, about a
+//! tenth of a general-purpose build) for x64, ARM64 and 32-bit Windows
+//! (`cdm-ffmpeg-<ffmpeg version>-<CDM build>-<win64|winarm64|win32>.zip`, published by
+//! .github/workflows/ffmpeg.yml). Downloaded on first need, its `bin/` unpacked into
+//! `tools/ffmpeg/<version>/`, switched to atomically, the previous version kept.
 //!
-//! The zip is installed only when its SHA-256 is the one the same release's `checksums.sha256`
-//! gives. BtbN signs nothing, so this trusts GitHub's HTTPS and BtbN's release.
+//! The zip is installed only when its SHA-256 is the one the release's `checksums.sha256` gives.
+//! The list is not signed: this trusts GitHub's HTTPS and this repository's release.
 
 use std::path::{Path, PathBuf};
 
 use crate::autoupdate::Got;
 use crate::{Error, Installed, mark_downloaded, newer};
 
-/// BtbN's `latest` release: fixed addresses, its files remade each day.
-const RELEASE: &str = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest";
+/// This repository's `ffmpeg` release.
+const RELEASE: &str = "https://github.com/kaan0d/custom-download-manager/releases/download/ffmpeg";
 /// Its checksum list (`hash  name` lines).
 const SUMS: &str = "checksums.sha256";
 
-/// Why BtbN's release let no build in.
+/// Why the ffmpeg release let no build in.
 #[derive(Debug, thiserror::Error)]
 pub enum ListError {
     /// Its checksum list couldn't be fetched (why).
@@ -30,8 +32,8 @@ pub enum ListError {
     NotListed,
 }
 
-/// BtbN's name for this processor's Windows build (`win64`, `winarm64`); None where it builds
-/// none, and the person's or the system's ffmpeg is used.
+/// The name of CDM's Windows build for this processor (`win64`, `winarm64`, `win32`); None off
+/// Windows, where the system's ffmpeg is used.
 pub fn build() -> Option<&'static str> {
     build_for(std::env::consts::OS, std::env::consts::ARCH)
 }
@@ -47,41 +49,38 @@ fn build_for(os: &str, arch: &str) -> Option<&'static str> {
     match (os, arch) {
         ("windows", "x86_64") => Some("win64"),
         ("windows", "aarch64") => Some("winarm64"),
+        ("windows", "x86") => Some("win32"),
         _ => None,
     }
 }
 
-/// The stable line of an LGPL shared asset for `build` (`win64`, `winarm64`), named as BtbN's
-/// `latest` release names it (`ffmpeg-n9.0-latest-win64-lgpl-shared-9.0.zip`) or as a dated build
-/// does (`ffmpeg-n9.0.2-47-gb204e94e90-win64-lgpl-shared-9.0.zip`) → `9.0`. Never the development
-/// (`master`, `ffmpeg-N-…`) builds, nor another processor's.
-fn stable_line<'a>(name: &'a str, build: &str) -> Option<&'a str> {
-    let rest = name.strip_prefix("ffmpeg-n")?.strip_suffix(".zip")?;
-    let (head, line) = rest.rsplit_once(&format!("-{build}-lgpl-shared-"))?;
-    let numeric = |v: &str| !v.is_empty() && v.split('.').all(|p| p.parse::<u32>().is_ok());
-    let (version, build) = head.split_once('-')?;
-    let of_line = version == line || version.starts_with(&format!("{line}."));
-    let build_ok = build == "latest"
-        || build.split_once("-g").is_some_and(|(n, hash)| {
-            n.parse::<u32>().is_ok() && hash.chars().all(|c| c.is_ascii_hexdigit())
-        });
-    (numeric(line) && numeric(version) && of_line && build_ok).then_some(line)
+/// The version CDM gives its build named `name` for `build` (`win64`):
+/// `cdm-ffmpeg-9.1-20261203-win64.zip` → `9.1.20261203`, ffmpeg's stable line then the build's
+/// date (tools/ffmpeg/build.sh's `CDM_BUILD`). None for another name or another processor's.
+fn own_version(name: &str, build: &str) -> Option<String> {
+    let rest = name
+        .strip_prefix("cdm-ffmpeg-")?
+        .strip_suffix(&format!("-{build}.zip"))?;
+    let (version, date) = rest.rsplit_once('-')?;
+    let parts: Vec<&str> = version.split('.').collect();
+    let numeric = |v: &str| !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit());
+    let ok = (2..=3).contains(&parts.len())
+        && parts.iter().all(|p| numeric(p))
+        && date.len() == 8
+        && numeric(date);
+    ok.then(|| format!("{}.{}.{date}", parts[0], parts[1]))
 }
 
-/// The newest stable line's build for `build` in `sums`: its line, file name and SHA-256.
-fn newest<'a>(sums: &'a str, build: &str) -> Option<(&'a str, &'a str, [u8; 32])> {
+/// The newest build for `build` in `sums`: its version, file name and SHA-256.
+fn newest<'a>(sums: &'a str, build: &str) -> Option<(String, &'a str, [u8; 32])> {
     sums.lines()
         .filter_map(|l| {
             let (sum, name) = l.split_once(char::is_whitespace)?;
             let name = name.trim_start();
             let sum = hex::decode(sum).ok()?.try_into().ok()?;
-            Some((stable_line(name, build)?, name, sum))
+            Some((own_version(name, build)?, name, sum))
         })
-        .max_by_key(|(line, ..)| {
-            line.split('.')
-                .filter_map(|p| p.parse::<u32>().ok())
-                .collect::<Vec<_>>()
-        })
+        .reduce(|a, b| if newer(&b.0, &a.0) { b } else { a })
 }
 
 /// The ffmpeg to use: the person's own (`chosen`, #51), else CDM's install in `dir`
@@ -100,7 +99,7 @@ fn own(dir: &Path) -> Option<Installed> {
         .filter(|i| i.exe.is_file())
 }
 
-/// Install BtbN's newest stable build into `dir` unless the installed one is as new, the
+/// Install the release's newest build into `dir` unless the installed one is as new, the
 /// zip downloaded with CDM's engine (`net`), counted into `progress`.
 pub async fn install_latest(
     dir: &Path,
@@ -138,7 +137,7 @@ async fn install_from(
     release: &str,
     (os, arch): (&str, &str),
 ) -> Result<Got, Error> {
-    let Some(btbn) = build_for(os, arch) else {
+    let Some(target) = build_for(os, arch) else {
         return Err(Error::Missing({
             "ffmpeg build for this processor (choose your own ffmpeg in Helpers)".into()
         }));
@@ -153,9 +152,8 @@ async fn install_from(
     .await
     .map_err(|e| Error::FfmpegList(ListError::Unavailable(Box::new(e))))?;
     let sums = String::from_utf8_lossy(&sums);
-    let (line, name, sha256) = newest(&sums, btbn)
+    let (version, name, sha256) = newest(&sums, target)
         .ok_or_else(|| Error::FfmpegList(ListError::NoBuild(format!("{os} {arch}"))))?;
-    let version = line.to_owned();
     // Never the same again, never older, never at or below `floor`.
     if own(dir).is_some_and(|c| !newer(&version, &c.version))
         || floor.is_some_and(|f| !newer(&version, f))
@@ -173,7 +171,7 @@ async fn install_from(
             settled,
         });
     }
-    // Download to a file beside the install (about 80 MB), checked against the list's SHA-256.
+    // Download to a file beside the install (about 7 MB), checked against the list's SHA-256.
     std::fs::create_dir_all(&root)?;
     // Named by its checksum: one build's cut-off download resumes, never another's.
     let zip_path = root.join(format!("ffmpeg-{}.zip", hex::encode(&sha256[..8])));
@@ -244,43 +242,6 @@ fn unpack(zip_path: &Path, root: &Path, version: &str, from: &str) -> Result<Pat
 mod tests {
     use super::*;
 
-    fn line(name: &str) -> Option<&str> {
-        stable_line(name, "win64")
-    }
-
-    #[test]
-    fn picks_stable_lgpl_shared_builds_only() {
-        assert_eq!(
-            line("ffmpeg-n9.0-latest-win64-lgpl-shared-9.0.zip"),
-            Some("9.0")
-        );
-        assert_eq!(line("ffmpeg-n9.0-latest-win64-lgpl-9.0.zip"), None);
-        assert_eq!(line("ffmpeg-master-latest-win64-lgpl-shared.zip"), None);
-        assert_eq!(line("ffmpeg-n9.0-latest-win64-gpl-shared-9.0.zip"), None);
-        assert_eq!(line("ffmpeg-n8.1-latest-win64-lgpl-shared-9.0.zip"), None);
-        // A dated build's names (what GitHub calls "latest" while BtbN remakes its own).
-        assert_eq!(
-            line("ffmpeg-n9.0.2-47-gb204e94e90-win64-lgpl-shared-9.0.zip"),
-            Some("9.0")
-        );
-        assert_eq!(
-            line("ffmpeg-n8.1.3-34-ga35157abb9-win64-lgpl-shared-8.1.zip"),
-            Some("8.1")
-        );
-        for other in [
-            "ffmpeg-N-128406-g1fe6854fd9-win64-lgpl-shared.zip",
-            "ffmpeg-n9.0.2-47-gb204e94e90-win64-lgpl-9.0.zip",
-            "ffmpeg-n9.0.2-47-gb204e94e90-win64-gpl-shared-9.0.zip",
-            "ffmpeg-n9.0.2-47-gb204e94e90-linux64-lgpl-shared-9.0.tar.xz",
-            "ffmpeg-n8.1.3-34-ga35157abb9-win64-lgpl-shared-9.0.zip",
-            "ffmpeg-n9.0.2-x-gzz-win64-lgpl-shared-9.0.zip",
-            // Windows on ARM's: not x64's.
-            "ffmpeg-n9.0-latest-winarm64-lgpl-shared-9.0.zip",
-        ] {
-            assert_eq!(line(other), None, "{other}");
-        }
-    }
-
     #[test]
     fn unpacks_only_bin_files() {
         let dir = tempfile::tempdir().unwrap();
@@ -308,38 +269,47 @@ mod tests {
         assert!(!folder.join("LICENSE.txt").exists());
     }
 
-    /// Each processor takes BtbN's build for it, of the newest stable line, never another's.
+    /// Each processor takes the newest build named for it, never another's.
     #[test]
     fn each_processor_takes_its_newest_build() {
         assert_eq!(build_for("windows", "x86_64"), Some("win64"));
         assert_eq!(build_for("windows", "aarch64"), Some("winarm64"));
-        assert_eq!(build_for("windows", "x86"), None);
+        assert_eq!(build_for("windows", "x86"), Some("win32"));
         assert_eq!(build_for("linux", "x86_64"), None);
         assert_eq!(available(), build().is_some());
-        let (a, b, c) = (
-            hex::encode([1; 32]),
-            hex::encode([2; 32]),
-            hex::encode([3; 32]),
+        let v = |name: &str| own_version(name, "win64");
+        assert_eq!(
+            v("cdm-ffmpeg-9.0.3-20261203-win64.zip").as_deref(),
+            Some("9.0.20261203")
         );
+        for other in [
+            "cdm-ffmpeg-9.1-20261203-winarm64.zip",
+            "cdm-ffmpeg-9.1-2026120-win64.zip",
+            "cdm-ffmpeg-9-20261203-win64.zip",
+            "cdm-ffmpeg-9.x-20261203-win64.zip",
+            "ffmpeg-9.1-20261203-win64.zip",
+        ] {
+            assert_eq!(v(other), None, "{other}");
+        }
+        let (a, b) = (hex::encode([1; 32]), hex::encode([2; 32]));
         let sums = format!(
-            "{c}  ffmpeg-master-latest-win64-lgpl-shared.zip\n\
-             {a}  ffmpeg-n9.1-latest-win64-lgpl-shared-9.1.zip\n\
-             {b}  ffmpeg-n10.0-latest-win64-lgpl-shared-10.0.zip\n\
-             {c}  ffmpeg-n11.0-latest-winarm64-lgpl-shared-11.0.zip\n"
+            "{b}  cdm-ffmpeg-10.0-20261203-win64.zip
+             {a}  cdm-ffmpeg-9.1-20261209-win64.zip
+             {a}  cdm-ffmpeg-11.0-20261203-winarm64.zip
+"
         );
         assert_eq!(
             newest(&sums, "win64"),
             Some((
-                "10.0",
-                "ffmpeg-n10.0-latest-win64-lgpl-shared-10.0.zip",
+                "10.0.20261203".to_owned(),
+                "cdm-ffmpeg-10.0-20261203-win64.zip",
                 [2; 32]
             ))
         );
-        assert_eq!(newest(&sums, "winarm64").map(|n| n.0), Some("11.0"));
         assert_eq!(newest("not a list", "win64"), None);
     }
 
-    /// A zip of BtbN's layout holding `exe` as its ffmpeg.exe.
+    /// A zip of the build's layout holding `exe` as its ffmpeg.exe.
     fn zip_of(path: &Path, exe: &str) {
         use std::io::Write;
         let mut w = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
@@ -361,8 +331,8 @@ mod tests {
     async fn installs_only_the_build_the_checksum_list_names() {
         let files = tempfile::tempdir().unwrap();
         let f = files.path();
-        let x64 = "ffmpeg-n9.1-latest-win64-lgpl-shared-9.1.zip";
-        let arm = "ffmpeg-n9.1-latest-winarm64-lgpl-shared-9.1.zip";
+        let x64 = "cdm-ffmpeg-9.1-20261203-win64.zip";
+        let arm = "cdm-ffmpeg-9.1-20261203-winarm64.zip";
         zip_of(&f.join(x64), "the listed build");
         zip_of(&f.join(arm), "another build");
         let sum: [u8; 32] =
@@ -391,7 +361,7 @@ mod tests {
         let tools = tempfile::tempdir().unwrap();
         let d = tools.path();
         let got = install(d, &release, "x86_64").await.unwrap();
-        assert_eq!(got.latest, "9.1");
+        assert_eq!(got.latest, "9.1.20261203");
         let now = own(d).unwrap();
         assert_eq!(
             std::fs::read_to_string(&now.exe).unwrap(),

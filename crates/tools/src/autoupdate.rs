@@ -3,8 +3,8 @@
 //! what fixes a page that stopped working.
 //!
 //! - **When:** a check a few seconds after CDM starts, then again while it runs: yt-dlp at most
-//!   every 6 hours, Node.js once a day, ffmpeg once a week (about 80 MB, only
-//!   when its release has a newer stable line). When the next check is due is kept in
+//!   every 6 hours, Node.js once a day, ffmpeg once a week (about 7 MB, only
+//!   when its release has a newer build). When the next check is due is kept in
 //!   `<tools>/updates.json`, so starting CDM many times asks GitHub nothing more. A check that
 //!   failed is tried again an hour later; it is logged, never shown as an error.
 //! - **How:** each tool's own install (`install_latest` and the like): the release's checksum list

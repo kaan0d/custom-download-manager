@@ -1044,7 +1044,7 @@ impl VideoDialog {
                             ui,
                             match tool {
                                 Tool::YtDlp => "Downloading and verifying yt-dlp...",
-                                Tool::Ffmpeg => "Downloading and verifying ffmpeg (about 80 MB)...",
+                                Tool::Ffmpeg => "Downloading and verifying ffmpeg (about 7 MB)...",
                                 Tool::JsRuntime => {
                                     "Downloading and verifying Node.js (40 to 60 MB)..."
                                 }
@@ -1361,7 +1361,7 @@ impl VideoDialog {
             (Some(_), None) if cdm_tools::ffmpeg::available() => Some((
                 Tool::Ffmpeg,
                 "Install ffmpeg",
-                "The best qualities, MP3, Opus and FLAC need ffmpeg (about 80 MB).",
+                "The best qualities, MP3, Opus and FLAC need ffmpeg (about 7 MB).",
             )),
             (Some(_), None) if true => Some((
                 Tool::Ffmpeg,
