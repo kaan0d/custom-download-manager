@@ -595,6 +595,20 @@
       }
     }
   },
+  "popup_act_retry": {
+    "message": "Retry",
+    "description": "Resume's name on a failed download in the popup's Downloads tab; verb"
+  },
+  "popup_act_retry_named": {
+    "message": "Retry $file$",
+    "description": "screen readers' name of a failed download's Retry button",
+    "placeholders": {
+      "file": {
+        "content": "$1",
+        "example": "report.pdf"
+      }
+    }
+  },
   "popup_act_resume": {
     "message": "Resume",
     "description": "command in the Downloads tab of the toolbar button's popup (the list of Custom Download Manager's newest downloads): goes on with a paused, waiting or failed download; verb"

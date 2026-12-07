@@ -754,7 +754,7 @@ impl Progress {
             }
         }
         if explained {
-            let reason = sentence_start(item.error.as_deref().unwrap_or_default());
+            let reason = sentence_start(item.error.as_deref().unwrap_or("unknown"));
             let g = p.layout(reason, ink::sans(12.0), ink::ink(), w);
             p.galley(area.min + vec2(0.0, FIGURE_H + 4.0), g, ink::ink());
         }
@@ -843,10 +843,12 @@ impl Progress {
         frac: Option<f64>,
     ) -> (Vec<(&'static str, String)>, bool) {
         let web_page = item.got_web_page();
-        // A failure that takes a paragraph to explain: the reason under "Error", in the rows of
-        // the sizes and times, which say nothing then (a site's page, #701; an answer far smaller
-        // than the browser's file, #1460; a video's failed merge, what stays for Resume).
-        let explained = web_page || item.got_other_answer() || item.merge_failed();
+        // A failure's reason goes whole under "Error", in the rows of the sizes and times, which
+        // say nothing then: half a row cut it off.
+        let explained = item.status == Status::Error
+            || web_page
+            || item.got_other_answer()
+            || item.merge_failed();
         let status = match item.status {
             // A live stream being recorded or saved shows no progress of its own: said first.
             _ if let Some(live) = live_status(item.live_state()) => live.to_owned(),
@@ -887,11 +889,7 @@ impl Progress {
             Status::Stopped => "Paused".to_owned(),
             Status::Queued => "Waiting".to_owned(),
             // The site's page instead of the file (#701): why, and what to do, under it.
-            Status::Error if explained => "Error".to_owned(),
-            Status::Error => format!(
-                "Error: {error}",
-                error = item.error.as_deref().unwrap_or("unknown"),
-            ),
+            Status::Error => "Error".to_owned(),
         };
         let rows = vec![
             ("Status", status),
@@ -1512,7 +1510,8 @@ pub(crate) fn pause_button(
         None if endless && status == Status::Downloading => ("Stop and keep", ButtonKind::Normal),
         None => match status {
             Status::Downloading => ("Pause", ButtonKind::Normal),
-            Status::Stopped | Status::Error => ("Resume", ButtonKind::Normal),
+            Status::Stopped => ("Resume", ButtonKind::Normal),
+            Status::Error => ("Retry", ButtonKind::Normal),
             _ => ("Pause", ButtonKind::Disabled),
         },
     }
@@ -1691,8 +1690,8 @@ mod tests {
         assert!(!enabled(Status::Downloading, saving));
         assert_eq!(label(Status::Downloading, None), "Pause");
         assert!(enabled(Status::Downloading, None));
-        for status in [Status::Stopped, Status::Error] {
-            assert_eq!(label(status, None), "Resume");
+        for (status, name) in [(Status::Stopped, "Resume"), (Status::Error, "Retry")] {
+            assert_eq!(label(status, None), name);
             assert!(enabled(status, None));
         }
         for status in [Status::Queued, Status::Complete] {
@@ -1708,9 +1707,8 @@ mod tests {
         let label = |status| pause_button(status, None, true).0;
         assert_eq!(label(Status::Downloading), "Stop and keep");
         assert!(pause_button(Status::Downloading, None, true).1 == ButtonKind::Normal);
-        for status in [Status::Stopped, Status::Error] {
-            assert_eq!(label(status), "Resume");
-        }
+        assert_eq!(label(Status::Stopped), "Resume");
+        assert_eq!(label(Status::Error), "Retry");
         for status in [Status::Queued, Status::Complete] {
             assert_eq!(label(status), "Pause");
             assert!(pause_button(status, None, true).1 == ButtonKind::Disabled);

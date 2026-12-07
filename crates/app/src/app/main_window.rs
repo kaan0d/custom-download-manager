@@ -1112,6 +1112,7 @@ impl App {
             let (label, cmd) = match s.status {
                 _ if s.live => ("Stop", Cmd::Stop),
                 Status::Complete => ("Open", Cmd::Open),
+                Status::Error => ("Retry", Cmd::Resume),
                 _ => ("Resume", Cmd::Resume),
             };
             let w = ui.available_width();

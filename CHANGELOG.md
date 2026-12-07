@@ -6,6 +6,8 @@ its own repository.
 
 ## [Unreleased]
 
+- A failed download says Retry, and its window shows the whole error. The extension writes numbers in English.
+
 ### Added
 
 - **Sort by a column head** in the download list: up, down, then back to the order of addition.

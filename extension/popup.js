@@ -10,7 +10,7 @@ const HELP = "https://github.com/kaan0d/custom-download-manager#build";
 const t = (key, ...subs) => ext.i18n.getMessage(key, subs) || key;
 const $ = (id) => document.getElementById(id);
 const ask = (m) => ext.runtime.sendMessage(m).catch(() => ({ ok: false }));
-const lang = ext.i18n.getUILanguage();
+const lang = "en";
 const query = new URLSearchParams(location.search);
 
 document.documentElement.lang = lang;

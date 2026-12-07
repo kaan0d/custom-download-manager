@@ -8,7 +8,7 @@
 const popupExt = globalThis.browser ?? globalThis.chrome;
 // The browser's text for `key` (its _locales), with its placeholders filled.
 const tx = (key, ...subs) => popupExt.i18n.getMessage(key, subs.map(String)) || key;
-const uiLang = () => popupExt.i18n.getUILanguage();
+const uiLang = () => "en"; // English only, numbers too
 const SVG = "http://www.w3.org/2000/svg";
 
 // ---- icons ---------------------------------------------------------------------------------

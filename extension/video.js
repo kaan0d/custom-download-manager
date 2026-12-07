@@ -93,7 +93,7 @@
     popup_video_hide_fullscreen: "Hide the download button in full screen",
   };
   // Sizes as the browser's language writes them.
-  const lang = ext.i18n.getUILanguage?.() || undefined;
+  const lang = "en";
   // To the background. After the extension was updated or removed, this page's copy of the script
   // is cut off from it (calls throw at once): then it takes itself away.
   const send = (m) => {

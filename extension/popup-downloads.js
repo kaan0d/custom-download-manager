@@ -259,6 +259,7 @@ const Downloads = (() => {
     r.folder.hidden = !a.folder;
     r.pause.hidden = !a.pause;
     r.resume.hidden = !a.resume;
+    r.resume.dataset.label = stateOf(r.d) === "failed" ? "popup_act_retry" : "popup_act_resume";
     for (const b of [r.folder, r.pause, r.resume, r.more]) {
       const label = tx(b.dataset.label === "popup_act_more" ? "popup_act_more_named" : `${b.dataset.label}_named`, d.file || "");
       b.setAttribute("aria-label", label);
@@ -357,7 +358,7 @@ const Downloads = (() => {
       ...item(a.copyLink, "copyLink", "popup_act_copy_link", "link"),
       "-",
       ...item(a.pause, "pause", "popup_act_pause", "pause"),
-      ...item(a.resume, "resume", "popup_act_resume", "play"),
+      ...item(a.resume, "resume", stateOf(r.d) === "failed" ? "popup_act_retry" : "popup_act_resume", "play"),
       ...item(a.again, "again", "popup_act_again", "again"),
       "-",
       ...item(a.remove, "remove", "popup_act_remove", "remove"),
