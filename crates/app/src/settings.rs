@@ -35,6 +35,10 @@ pub struct Settings {
     /// Ask before deleting downloads ("Don't show this dialog again" clears it). Off, Delete only
     /// takes downloads off the list: deleting files from the disk always asks (#1563).
     pub confirm_delete: bool,
+    /// Options: when a finished download leaves the list by itself, its file kept
+    /// (`options::CLEAR_FINISHED`'s order: 0 never, 1 as the window closes, 2 after an hour,
+    /// 3 after a day).
+    pub clear_finished: u8,
     /// The last confirmed ordinary Delete of only unfinished desktop downloads (#2045).
     /// The old `delete_files_too` key applied to finished files too and is never read (#1563).
     pub delete_unfinished_files: bool,
@@ -183,6 +187,7 @@ impl Default for Settings {
             notify_secs: 10,
             notify_corner: 3,
             confirm_delete: true,
+            clear_finished: 0,
             delete_unfinished_files: false,
             window: None,
             window_maximized: false,

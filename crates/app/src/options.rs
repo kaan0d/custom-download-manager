@@ -1,4 +1,4 @@
-//! Options: two sections in the instrument panel look (ink.rs), General and Notifications. It
+//! Options: one page in the instrument panel look (ink.rs), notifications under the rest. It
 //! edits a copy of the settings: Save applies it, Cancel, the close box and Escape discard it.
 
 use egui::{Rect, Ui, vec2};
@@ -26,17 +26,20 @@ pub const NOTIFY_MODES: [(&str, &str); 5] = [
     ("Never", "Downloads show only in the main window"),
 ];
 
-/// The sections, in the side bar's order.
-const SECTIONS: [&str; 2] = ["General", "Notifications"];
+/// "Clear finished downloads", `Settings::clear_finished`'s order.
+const CLEAR_FINISHED: [&str; 4] = [
+    "Off",
+    "When the window closes",
+    "After 1 hour",
+    "After 1 day",
+];
 
-const SIZE: [f32; 2] = [660.0, 590.0];
-const NAV_W: f32 = 160.0;
+const SIZE: [f32; 2] = [540.0, 640.0];
 
 pub struct OptionsDialog {
     s: Settings,
     /// The settings it opened with: Save applies only what changed from them.
     pub from: Settings,
-    section: usize,
     /// The download folder, as typed.
     dir: String,
     /// Notifications → How long: the seconds as typed.
@@ -46,12 +49,6 @@ pub struct OptionsDialog {
 }
 
 impl OptionsDialog {
-    /// Open on section `n` (0 General, 1 Notifications), for `/show options:<section>`.
-    pub fn on_section(mut self, n: usize) -> Self {
-        self.section = n.min(SECTIONS.len() - 1);
-        self
-    }
-
     /// With Test browser integration open over it (`/show options:test`, for screenshots).
     pub fn with_tester(mut self) -> Self {
         self.tester = Some(crate::extension::Tester::new(self.s.advanced_integration));
@@ -62,7 +59,6 @@ impl OptionsDialog {
         let s = settings.clone();
         OptionsDialog {
             from: s.clone(),
-            section: 0,
             dir: s.save_dir(downloads).display().to_string(),
             secs: s.notify_secs.to_string(),
             s,
@@ -77,49 +73,29 @@ impl OptionsDialog {
         let outcome = window(ctx, "options", title, SIZE, false, ink::bg(), |ui, o| {
             ink::style(ui);
             let all = Rect::from_min_size(o, SIZE.into());
-            let nav = Rect::from_min_size(o, vec2(NAV_W, SIZE[1]));
-            ui.painter().rect_filled(nav, 0.0, ink::panel());
-            ui.painter().vline(
-                nav.right(),
-                nav.y_range(),
-                egui::Stroke::new(1.0, ink::edge()),
-            );
-            ui.scope_builder(
-                egui::UiBuilder::new().max_rect(nav.shrink2(vec2(8.0, 14.0))),
-                |ui| {
-                    ui.spacing_mut().item_spacing.y = 2.0;
-                    ui.horizontal(|ui| {
-                        ui.add_space(10.0);
-                        ink::caps(ui, "Options");
-                    });
-                    ui.add_space(4.0);
-                    for (i, name) in SECTIONS.iter().enumerate() {
-                        if ink::nav(ui, name, None, i == self.section, NAV_W - 16.0).clicked() {
-                            self.section = i;
-                        }
-                    }
-                },
-            );
             let body = Rect::from_min_max(
-                egui::pos2(nav.right() + 20.0, all.top() + 14.0),
+                all.min + vec2(20.0, 14.0),
                 egui::pos2(all.right() - 16.0, all.bottom() - 54.0),
             );
             ui.scope_builder(egui::UiBuilder::new().max_rect(body), |ui| {
                 ui.label(
-                    egui::RichText::new(SECTIONS[self.section])
+                    egui::RichText::new(title)
                         .font(ink::semi(16.0))
                         .color(ink::ink()),
                 );
                 ui.add_space(2.0);
                 egui::ScrollArea::vertical()
                     .auto_shrink([false, false])
-                    .show(ui, |ui| match self.section {
-                        0 => self.general(ui, downloads),
-                        _ => self.notifications(ui),
+                    .show(ui, |ui| {
+                        self.general(ui, downloads);
+                        ui.add_space(16.0);
+                        ink::caps(ui, "Notifications");
+                        ui.add_space(4.0);
+                        self.notifications(ui);
                     });
             });
             let foot = Rect::from_min_max(
-                egui::pos2(nav.right() + 20.0, all.bottom() - 48.0),
+                egui::pos2(all.left() + 20.0, all.bottom() - 48.0),
                 all.max - vec2(16.0, 0.0),
             );
             let (save, cancel) = ink::footer(ui, foot, |ui| {
@@ -226,6 +202,18 @@ impl OptionsDialog {
             ink::toggle(ui, &mut s.show_start_dialog, "ask");
         });
         let s = &mut self.s;
+        let mut clear = usize::from(s.clear_finished).min(CLEAR_FINISHED.len() - 1);
+        let ages = CLEAR_FINISHED.map(str::to_owned);
+        ink::setting(
+            ui,
+            "Clear finished downloads from the list",
+            Some("Their files stay on the disk"),
+            |ui| {
+                if ink::select(ui, "opt-clear", &mut clear, &ages, 200.0) {
+                    s.clear_finished = clear as u8;
+                }
+            },
+        );
         // Theme: dark (always), light (never dark) or as Windows has it.
         let mut theme = if s.always_dark {
             0

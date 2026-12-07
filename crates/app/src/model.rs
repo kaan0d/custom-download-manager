@@ -83,6 +83,10 @@ pub struct Item {
     /// added before the column existed have none.
     #[serde(default)]
     pub added: Option<String>,
+    /// When it was first seen complete (unix seconds): what "Clear finished downloads" counts
+    /// from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finished_at: Option<i64>,
     /// A video from a page, downloaded by yt-dlp (its `url` is the page).
     #[serde(default)]
     pub video: Option<VideoSpec>,
@@ -790,6 +794,7 @@ impl Item {
             resumable: None,
             checksum: None,
             added: Some(now_stamp()),
+            finished_at: None,
             video: None,
             torrent: None,
             log: Vec::new(),

@@ -648,21 +648,58 @@ impl App {
         // The columns' heads.
         let head = Rect::from_min_size(pos2(inner.left(), under), vec2(inner.width(), 22.0));
         let cols = columns(head);
-        let p = ui.painter();
-        for (x, label, align) in [
-            (cols.name, "File", Align2::LEFT_CENTER),
-            (cols.pct, "Done", Align2::RIGHT_CENTER),
-            (cols.speed, "Speed", Align2::RIGHT_CENTER),
-            (cols.left, "Left", Align2::RIGHT_CENTER),
+        // The columns' heads sort the list: up, down, then the order of addition again.
+        for (col, x, label, align) in [
+            (0, cols.name, "File", Align2::LEFT_CENTER),
+            (3, cols.pct, "Done", Align2::RIGHT_CENTER),
+            (5, cols.speed, "Speed", Align2::RIGHT_CENTER),
+            (4, cols.left, "Left", Align2::RIGHT_CENTER),
         ] {
-            p.text(
-                pos2(x, head.center().y),
-                align,
-                label.to_uppercase(),
-                ink::semi(9.5),
-                ink::dim(),
-            );
+            let asc = self.list.sort.filter(|s| s.0 == col).map(|s| s.1);
+            let font = ink::semi(9.5);
+            let g = ui
+                .painter()
+                .layout_no_wrap(label.to_uppercase(), font, ink::dim());
+            let at = align.anchor_size(pos2(x, head.center().y), g.size());
+            let hit = at.expand2(vec2(10.0, 5.0));
+            let resp = ui
+                .interact(hit, egui::Id::unique(("sort", col)), Sense::click())
+                .on_hover_cursor(egui::CursorIcon::PointingHand);
+            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
+            let color = if asc.is_some() {
+                ink::amber()
+            } else if resp.hovered() {
+                ink::ink()
+            } else {
+                ink::dim()
+            };
+            let p = ui.painter();
+            p.galley_with_override_text_color(at.min, g, color);
+            if let Some(asc) = asc {
+                // An arrow on the label's free side, pointing the way the values grow.
+                let ax = if col == 0 {
+                    at.right() + 8.0
+                } else {
+                    at.left() - 8.0
+                };
+                let tip = if asc { -2.5 } else { 2.5 };
+                let c = pos2(ax, head.center().y);
+                p.add(egui::Shape::convex_polygon(
+                    vec![
+                        c + vec2(0.0, tip),
+                        c + vec2(3.5, -tip),
+                        c + vec2(-3.5, -tip),
+                    ],
+                    color,
+                    Stroke::NONE,
+                ));
+            }
+            if resp.clicked() {
+                self.list.sort = next_sort(self.list.sort, col);
+                self.dirty = true;
+            }
         }
+        let p = ui.painter();
         p.hline(head.x_range(), head.bottom(), Stroke::new(1.0, ink::edge()));
         let body = Rect::from_min_max(pos2(r.left(), head.bottom()), r.max);
         ui.scope_builder(egui::UiBuilder::new().max_rect(body), |ui| {
@@ -1108,6 +1145,15 @@ impl App {
     }
 }
 
+/// The sort after a click on `col`'s head: ascending, descending, none.
+fn next_sort(sort: Option<(usize, bool)>, col: usize) -> Option<(usize, bool)> {
+    match sort {
+        Some((c, true)) if c == col => Some((col, false)),
+        Some((c, false)) if c == col => None,
+        _ => Some((col, true)),
+    }
+}
+
 /// Where each column's words go in a row `r` wide.
 struct Cols {
     name: f32,
@@ -1376,4 +1422,19 @@ fn empty_state(p: &egui::Painter, r: Rect, heading: &str, line: &str) {
         ink::sans(12.5),
         ink::mute(),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::next_sort;
+
+    #[test]
+    fn a_head_goes_up_down_then_back() {
+        let up = next_sort(None, 0);
+        assert_eq!(up, Some((0, true)));
+        let down = next_sort(up, 0);
+        assert_eq!(down, Some((0, false)));
+        assert_eq!(next_sort(down, 0), None);
+        assert_eq!(next_sort(down, 5), Some((5, true)));
+    }
 }

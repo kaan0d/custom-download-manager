@@ -2197,12 +2197,9 @@ impl App {
                     self.open_popup(Popup::Item(Some(id)), egui::pos2(360.0, 220.0));
                 }
             }
-            // `options`, `options:notifications`, and `options:test` (Test browser integration
-            // over it).
+            // `options`, and `options:test` (Test browser integration over it).
             "options" => {
                 self.run(Cmd::Options, None, ctx);
-                let section = usize::from(tab == "notifications");
-                self.options = self.options.take().map(|o| o.on_section(section));
                 if tab == "test" {
                     self.options = self.options.take().map(|o| o.with_tester());
                 }
@@ -3147,6 +3144,44 @@ impl App {
         self.dirty = true;
     }
 
+    /// Take the finished downloads that `old` picks off the list, their files kept. Not a
+    /// torrent still to be shared, nor one whose checksum warning has yet to be seen.
+    fn clear_finished(&mut self, old: impl Fn(&Item) -> bool) {
+        let sharing = self.settings.torrent_keep_sharing;
+        let ids: Vec<u64> = self
+            .items
+            .iter()
+            .filter(|i| {
+                i.status == Status::Complete
+                    && i.live.is_none()
+                    && i.checksum_warning.is_none()
+                    && !(sharing && i.torrent.is_some())
+                    && old(i)
+            })
+            .map(|i| i.id)
+            .collect();
+        if !ids.is_empty() {
+            self.remove_downloads(&ids, false);
+        }
+    }
+
+    /// Notes when each download finished, and clears the ones past Options' age.
+    fn clear_finished_tick(&mut self, now: i64) {
+        for i in &mut self.items {
+            let done = i.status == Status::Complete;
+            if done != i.finished_at.is_some() {
+                i.finished_at = done.then_some(now);
+                self.dirty = true;
+            }
+        }
+        let age = match self.settings.clear_finished {
+            2 => 60 * 60,
+            3 => 24 * 60 * 60,
+            _ => return,
+        };
+        self.clear_finished(|i| i.finished_at.is_some_and(|at| now - at >= age));
+    }
+
     fn delete_completed(&mut self) {
         let done = self
             .items
@@ -3562,6 +3597,9 @@ impl App {
             let keep = self.settings.close_to_tray;
             let tray = self.tray.is_some();
             let dock = false;
+            if self.settings.clear_finished == 1 {
+                self.clear_finished(|_| true);
+            }
             // The shell's answer, only when it matters (macOS: asked afresh).
             let icon = if keep && tray && !quitting && !dock {
                 self.tray_icon_now()
@@ -7002,6 +7040,10 @@ impl App {
         self.limit_restart_tick();
         // What the last copy ran when its graphics device was lost goes on (#2278).
         self.resume_pending();
+        self.clear_finished_tick(crate::clock::now().timestamp());
+        if self.settings.clear_finished >= 2 {
+            ctx.request_repaint_after(Duration::from_secs(60));
+        }
         // What runs now, for a copy that ends to start again (renderer.rs `start_again`): the
         // downloads aren't the window's, and go on in the next copy.
         crate::interrupted::share_running(
@@ -10401,6 +10443,20 @@ mod delete_tests {
 
     fn asked(app: &App) -> &dialogs::ConfirmDelete {
         app.confirm_delete.as_ref().expect("the question is shown")
+    }
+
+    #[test]
+    fn finished_downloads_leave_the_list_by_age_and_keep_their_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let (items, paths) = three(dir.path());
+        let mut app = app_from_052(items, true);
+        app.settings.clear_finished = 2;
+        app.clear_finished_tick(1_000);
+        app.clear_finished_tick(1_000 + 3_599);
+        assert_eq!(ids(&app), [1, 2, 3], "not an hour yet");
+        app.clear_finished_tick(1_000 + 3_600);
+        assert_eq!(ids(&app), [3], "the unfinished one stays");
+        assert!(paths.iter().all(|p| p.is_file()));
     }
 
     #[test]

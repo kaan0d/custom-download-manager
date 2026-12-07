@@ -6,6 +6,13 @@ its own repository.
 
 ## [Unreleased]
 
+### Added
+
+- **Sort by a column head** in the download list: up, down, then back to the order of addition.
+- **Clear finished downloads from the list** (Options): as the window closes, after an hour or
+  after a day. The files stay.
+- **Options is one page**; Notifications is no longer a section of its own.
+
 ### Changed
 
 - **A simpler app.** One language (English), Windows only, one browser extension for Chromium
