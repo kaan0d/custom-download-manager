@@ -6958,6 +6958,7 @@ impl eframe::App for App {
     }
 
     fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
+        crate::dialogs::publish_main_rect(ui.ctx());
         self.paint_frame(ui, frame);
     }
 }

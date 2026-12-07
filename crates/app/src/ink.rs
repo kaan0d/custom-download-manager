@@ -449,9 +449,59 @@ pub fn select(ui: &mut Ui, id: &str, chosen: &mut usize, options: &[String], w: 
     *chosen != before
 }
 
-/// One setting's line: its control on the right, its words in the room left of it (`hint`
-/// under them, smaller), a rule under it.
-pub fn setting(ui: &mut Ui, label: &str, hint: Option<&str>, control: impl FnOnce(&mut Ui)) {
+/// A line icon: its image's address and SVG ([`glyph`]).
+pub type Glyph = (&'static str, &'static str);
+
+/// A [`Glyph`] from Lucide path data (ISC), drawn white to be tinted.
+macro_rules! glyph {
+    ($name:literal, $body:literal) => {
+        (
+            concat!("bytes://cdm/glyph/", $name, ".svg"),
+            concat!(
+                r##"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">"##,
+                $body,
+                "</svg>"
+            ),
+        )
+    };
+}
+pub(crate) use glyph;
+
+/// One setting's card: its icon, its words (`hint` under them, smaller) and its control on the
+/// right.
+pub fn setting(
+    ui: &mut Ui,
+    icon: Glyph,
+    label: &str,
+    hint: Option<&str>,
+    control: impl FnOnce(&mut Ui),
+) {
+    // The icon sits in the card's left margin, so it takes nothing from the row's width.
+    let card = egui::Frame::new()
+        .fill(panel())
+        .stroke(Stroke::new(1.0, edge()))
+        .corner_radius(CornerRadius::same(8))
+        .inner_margin(egui::Margin {
+            left: 44,
+            right: 14,
+            top: 6,
+            bottom: 6,
+        });
+    let rect = card
+        .show(ui, |ui| setting_row(ui, label, hint, control))
+        .response
+        .rect;
+    let at =
+        egui::Rect::from_center_size(pos2(rect.left() + 23.0, rect.center().y), vec2(18.0, 18.0));
+    egui::Image::new(egui::ImageSource::Bytes {
+        uri: icon.0.into(),
+        bytes: egui::load::Bytes::Static(icon.1.as_bytes()),
+    })
+    .tint(ink())
+    .paint_at(ui, at);
+}
+
+fn setting_row(ui: &mut Ui, label: &str, hint: Option<&str>, control: impl FnOnce(&mut Ui)) {
     let w = ui.available_width();
     ui.allocate_ui_with_layout(
         vec2(w, 0.0),
@@ -467,7 +517,8 @@ pub fn setting(ui: &mut Ui, label: &str, hint: Option<&str>, control: impl FnOnc
                 .layout(label.to_owned(), sans(13.0), ink(), room);
             let under = hint.map(|h| ui.painter().layout(h.to_owned(), sans(11.5), mute(), room));
             let high = words.size().y + under.as_ref().map_or(0.0, |g| g.size().y + 2.0);
-            let pad = ((32.0 - high) / 2.0).max(3.0);
+            // A control taller than a line (the corner picker) has the words at its middle.
+            let pad = ((ui.min_rect().height().max(32.0) - high) / 2.0).max(3.0);
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 ui.set_width(room);
@@ -481,7 +532,6 @@ pub fn setting(ui: &mut Ui, label: &str, hint: Option<&str>, control: impl FnOnc
             });
         },
     );
-    rule(ui);
 }
 
 /// The unit after a number box ("KBytes/sec").

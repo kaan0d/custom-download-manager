@@ -31,6 +31,20 @@ pub(crate) fn foot_of(o: Pos2, w: f32, height: f32) -> egui::Rect {
 const MAIN_RECT: &str = "cdm-main-rect";
 const MAIN_RECT_PX: &str = "cdm-main-rect-px";
 
+/// The main window publishes where it is each frame, for the dialogs to centre on: in points
+/// with the zoom they are measured at, and in screen pixels (#1311).
+pub fn publish_main_rect(ctx: &egui::Context) {
+    let (rc, minimized) = ctx.input(|i| (i.viewport().outer_rect, i.viewport().minimized));
+    if let Some(rc) = rc.filter(|_| minimized != Some(true)) {
+        let zoom = ctx.zoom_factor();
+        let px = rc * ctx.pixels_per_point();
+        ctx.data_mut(|d| {
+            d.insert_temp(egui::Id::unique(MAIN_RECT), (rc, zoom));
+            d.insert_temp(egui::Id::unique(MAIN_RECT_PX), px);
+        });
+    }
+}
+
 /// The main window's outer rect as last published, in screen pixels.
 fn main_rect_px(ctx: &egui::Context) -> Option<egui::Rect> {
     ctx.data(|d| d.get_temp::<egui::Rect>(egui::Id::unique(MAIN_RECT_PX)))

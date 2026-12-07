@@ -43,7 +43,75 @@ const TABS: [(&str, &str); 5] = [
     ("Notifications", "notifications"),
 ];
 
-const SIZE: [f32; 2] = [560.0, 480.0];
+const SIZE: [f32; 2] = [560.0, 560.0];
+
+const POWER: ink::Glyph = ink::glyph!(
+    "power",
+    r#"<path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/>"#
+);
+const CLOSE: ink::Glyph = ink::glyph!(
+    "close",
+    r#"<rect width="18" height="18" x="3" y="3" rx="2"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>"#
+);
+const MINIMIZE: ink::Glyph = ink::glyph!("minimize", r#"<path d="M5 12h14"/><path d="M5 20h14"/>"#);
+const PANEL: ink::Glyph = ink::glyph!(
+    "panel",
+    r#"<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 15h18"/>"#
+);
+const THEME: ink::Glyph = ink::glyph!("theme", r#"<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>"#);
+const FOLDER: ink::Glyph = ink::glyph!(
+    "folder",
+    r#"<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>"#
+);
+const GLOBE: ink::Glyph = ink::glyph!(
+    "globe",
+    r#"<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>"#
+);
+const PLAY: ink::Glyph = ink::glyph!("play", r#"<path d="m6 3 14 9-14 9Z"/>"#);
+const FILE: ink::Glyph = ink::glyph!(
+    "file",
+    r#"<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>"#
+);
+const BROOM: ink::Glyph = ink::glyph!(
+    "broom",
+    r#"<path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/>"#
+);
+const TRASH: ink::Glyph = ink::glyph!(
+    "trash",
+    r#"<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>"#
+);
+const GAUGE: ink::Glyph = ink::glyph!(
+    "gauge",
+    r#"<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>"#
+);
+const USER: ink::Glyph = ink::glyph!(
+    "user",
+    r#"<circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>"#
+);
+const SHARE: ink::Glyph = ink::glyph!(
+    "share",
+    r#"<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4"/><path d="m15.4 6.5-6.8 4"/>"#
+);
+const MAGNET: ink::Glyph = ink::glyph!(
+    "magnet",
+    r#"<path d="m6 15-4-4 6.75-6.77a7.79 7.79 0 0 1 11 11L13 22l-4-4 6.39-6.36a2.14 2.14 0 0 0-3-3L6 15"/><path d="m5 8 4 4"/><path d="m12 15 4 4"/>"#
+);
+const BELL: ink::Glyph = ink::glyph!(
+    "bell",
+    r#"<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>"#
+);
+const CLOCK: ink::Glyph = ink::glyph!(
+    "clock",
+    r#"<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>"#
+);
+const CORNER: ink::Glyph = ink::glyph!(
+    "corner",
+    r#"<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M13 13h4v4h-4z"/>"#
+);
+const SCREEN: ink::Glyph = ink::glyph!(
+    "screen",
+    r#"<rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/>"#
+);
 
 /// The size units offered, smallest first.
 const UNITS: [(&str, u64); 3] = [("KB", 1 << 10), ("MB", 1 << 20), ("GB", 1 << 30)];
@@ -207,6 +275,7 @@ impl OptionsDialog {
         }
         ink::setting(
             ui,
+            POWER,
             "Launch Custom Download Manager on startup",
             Some("Started with the computer, it waits in the notification area"),
             |ui| {
@@ -215,16 +284,25 @@ impl OptionsDialog {
                 });
             },
         );
-        let toggles: [(&str, &mut bool); 3] = [
-            ("Keep running when closing the window", &mut s.close_to_tray),
-            ("Minimize to the notification area", &mut s.minimize_to_tray),
+        let toggles: [(ink::Glyph, &str, &mut bool); 3] = [
             (
+                CLOSE,
+                "Keep running when closing the window",
+                &mut s.close_to_tray,
+            ),
+            (
+                MINIMIZE,
+                "Minimize to the notification area",
+                &mut s.minimize_to_tray,
+            ),
+            (
+                PANEL,
                 "Show downloads when the notification area icon is clicked",
                 &mut s.tray_panel,
             ),
         ];
-        for (label, on) in toggles {
-            ink::setting(ui, label, None, |ui| {
+        for (icon, label, on) in toggles {
+            ink::setting(ui, icon, label, None, |ui| {
                 ink::toggle(ui, on, label);
             });
         }
@@ -233,7 +311,7 @@ impl OptionsDialog {
 
     fn downloads(&mut self, ui: &mut Ui, downloads: &std::path::Path) {
         let folder = "Download folder";
-        ink::setting(ui, folder, None, |ui| {
+        ink::setting(ui, FOLDER, folder, None, |ui| {
             if ink::button(ui, "Browse", Look::Plain).clicked() {
                 let (title, from) = (folder.to_owned(), self.dir.clone());
                 crate::winui::start_pick(ui.ctx(), "options-download-folder", move || {
@@ -254,6 +332,7 @@ impl OptionsDialog {
         let mut test = false;
         ink::setting(
             ui,
+            GLOBE,
             "Take downloads from the browser",
             Some(
                 "Every file the browser downloads comes here. Hold Alt while clicking a link to let the browser download it instead.",
@@ -270,6 +349,7 @@ impl OptionsDialog {
         let mut now = !s.show_start_dialog;
         ink::setting(
             ui,
+            PLAY,
             "Start downloads immediately",
             Some("Off: a card asks where to save each browser download first"),
             |ui| {
@@ -280,6 +360,7 @@ impl OptionsDialog {
         let below = "Leave small files to the browser";
         ink::setting(
             ui,
+            FILE,
             below,
             Some("Files under this size download as usual. Empty or 0: none."),
             |ui| {
@@ -293,6 +374,7 @@ impl OptionsDialog {
         let ages = CLEAR_FINISHED.map(str::to_owned);
         ink::setting(
             ui,
+            BROOM,
             "Clear finished downloads from the list",
             Some("Their files stay on the disk"),
             |ui| {
@@ -303,6 +385,7 @@ impl OptionsDialog {
         );
         ink::setting(
             ui,
+            TRASH,
             "Ask before deleting",
             Some(
                 "The Delete button turns into Sure? first. Deleting files from disk is always asked.",
@@ -317,27 +400,27 @@ impl OptionsDialog {
         let s = &mut self.s;
         let limiter = "Speed limiter";
         let hint = "Some servers drop a very slow download that can't be resumed";
-        ink::setting(ui, limiter, Some(hint), |ui| {
+        ink::setting(ui, GAUGE, limiter, Some(hint), |ui| {
             ink::toggle(ui, &mut s.speed_limit_on, limiter);
         });
         let one = "Maximum download speed for one file";
-        ink::setting(ui, one, None, |ui| {
+        ink::setting(ui, GAUGE, one, None, |ui| {
             ink::unit(ui, "KBytes/sec");
             speed_box(ui, &mut self.kb, true, one);
         });
         let start = "Turn the limiter on at startup";
-        ink::setting(ui, start, None, |ui| {
+        ink::setting(ui, POWER, start, None, |ui| {
             ink::toggle(ui, &mut s.limiter_on_startup, start);
         });
         let all = "Limit all downloads together to";
         let on = s.global_limit_on;
-        ink::setting(ui, all, None, |ui| {
+        ink::setting(ui, GAUGE, all, None, |ui| {
             ink::toggle(ui, &mut s.global_limit_on, all);
             ink::unit(ui, "KBytes/sec");
             speed_box(ui, &mut self.global_kb, on, all);
         });
         let only = "Only while I'm using the computer";
-        ink::setting(ui, only, None, |ui| {
+        ink::setting(ui, USER, only, None, |ui| {
             ui.add_enabled_ui(on, |ui| ink::toggle(ui, &mut s.global_only_active, only));
         });
     }
@@ -346,6 +429,7 @@ impl OptionsDialog {
         let s = &mut self.s;
         ink::setting(
             ui,
+            SHARE,
             "Keep sharing torrents after they finish",
             Some("Off: a finished torrent stops, like any download."),
             |ui| {
@@ -355,6 +439,7 @@ impl OptionsDialog {
         let mut assoc = s.torrent_associations == Some(true);
         ink::setting(
             ui,
+            MAGNET,
             "Open magnet links and .torrent files with Custom Download Manager",
             Some("For your Windows account only. Another app chosen in \"Open with\" stays first."),
             |ui| {
@@ -376,7 +461,7 @@ impl OptionsDialog {
         let mut mode = usize::from(s.notify_mode).min(NOTIFY_MODES.len() - 1);
         let modes = NOTIFY_MODES.map(|(label, _)| label.to_owned());
         let hint = NOTIFY_MODES[mode].1;
-        ink::setting(ui, "Show the panel", Some(hint), |ui| {
+        ink::setting(ui, BELL, "Show the panel", Some(hint), |ui| {
             if ink::select(ui, "opt-notify", &mut mode, &modes, 250.0) {
                 s.notify_mode = mode as u8;
             }
@@ -388,7 +473,7 @@ impl OptionsDialog {
                 "How long it stays after a download finishes"
             };
             let secs = &mut self.secs;
-            ink::setting(ui, label, None, |ui| {
+            ink::setting(ui, CLOCK, label, None, |ui| {
                 ui.label(egui::RichText::new("s").color(ink::mute()));
                 ink::field(ui, secs, 64.0, true, label);
                 for n in [30, 10, 5] {
@@ -400,9 +485,12 @@ impl OptionsDialog {
                 }
             });
         }
-        ink::setting(ui, "Corner", None, |ui| corner(ui, &mut s.notify_corner));
+        ink::setting(ui, CORNER, "Corner", None, |ui| {
+            corner(ui, &mut s.notify_corner)
+        });
         ink::setting(
             ui,
+            SCREEN,
             "Don't show it while a full-screen app or presentation is running",
             None,
             |ui| {
@@ -523,7 +611,7 @@ fn theme(ui: &mut Ui, s: &mut Settings) {
         "Light".to_owned(),
         "As the system".to_owned(),
     ];
-    ink::setting(ui, "Theme", None, |ui| {
+    ink::setting(ui, THEME, "Theme", None, |ui| {
         if ink::select(ui, "opt-theme", &mut theme, &themes, 200.0) {
             s.always_dark = theme == 0;
             s.dark_mode_support = theme == 2;
