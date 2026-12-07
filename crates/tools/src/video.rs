@@ -3914,24 +3914,12 @@ impl VideoJob {
         if engine.is_some() && part.is_none() {
             ours.extend(["--fixup".into(), "force".into()]);
         }
-        // Whose cookies yt-dlp has, for the log (#229): the browser's name only, never a
-        // cookie or the profile (a folder may name the person).
-        let events = match proc::browser_cookies() {
-            Some(b) if !browser.private && cookies.is_none() => vec![(
-                std::time::SystemTime::now(),
-                format!(
-                    "Cookies read from {} on this computer (Options → Sites)",
-                    b.browser
-                ),
-            )],
-            _ => Vec::new(),
-        };
         let progress = Arc::new(Mutex::new(Progress {
             state: State::Running,
             downloaded: 0,
             total: None,
             speed: 0.0,
-            events,
+            events: Vec::new(),
             side_files: Vec::new(),
             sub_problems: Vec::new(),
             engine: None,

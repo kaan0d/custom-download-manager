@@ -33,81 +33,11 @@ pub enum ProcError {
     PathTooLong(std::path::PathBuf),
 }
 
-/// The browsers yt-dlp reads cookies from (`--cookies-from-browser`; yt-dlp's
-/// `cookies.SUPPORTED_BROWSERS`), in the order Options lists them. Safari only on macOS.
-pub const COOKIE_BROWSERS: [&str; 9] = [
-    "firefox", "chrome", "edge", "brave", "opera", "vivaldi", "chromium", "whale", "safari",
-];
-
-/// Options → Sites → Cookies for video sites (#229): the browser whose cookies yt-dlp
-/// reads on this computer, and its profile (a name, or a profile folder: a Chromium fork's
-/// `chromium:<its profile folder>`), for the runs the browser's extension passed no cookies to.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct BrowserCookies {
-    pub browser: String,
-    pub profile: Option<String>,
-}
-
-impl BrowserCookies {
-    /// `browser` (one of [`COOKIE_BROWSERS`]) and its profile; None for any other name.
-    pub fn new(browser: &str, profile: &str) -> Option<Self> {
-        let browser = browser.trim().to_ascii_lowercase();
-        (!browser.is_empty() && COOKIE_BROWSERS.contains(&browser.as_str())).then(|| {
-            BrowserCookies {
-                browser,
-                profile: Some(profile.trim().to_owned()).filter(|p| !p.is_empty()),
-            }
-        })
-    }
-
-    /// yt-dlp's `BROWSER[:PROFILE]`.
-    pub fn spec(&self) -> String {
-        match &self.profile {
-            Some(p) => format!("{}:{p}", self.browser),
-            None => self.browser.clone(),
-        }
-    }
-}
-
-/// The browser yt-dlp reads cookies from, as the app shares it ([`set_browser_cookies`]).
-static BROWSER_COOKIES: std::sync::RwLock<Option<BrowserCookies>> = std::sync::RwLock::new(None);
-
-/// Options → Sites → Cookies for video sites (the app's setting; None: off).
-pub fn set_browser_cookies(chosen: Option<BrowserCookies>) {
-    if *BROWSER_COOKIES.read().unwrap() != chosen {
-        *BROWSER_COOKIES.write().unwrap() = chosen;
-    }
-}
-
-pub fn browser_cookies() -> Option<BrowserCookies> {
-    BROWSER_COOKIES.read().unwrap().clone()
-}
-
-/// The cookies a yt-dlp run with arguments `args` gets from the chosen browser: none when the
-/// run has cookies already, else `--cookies-from-browser BROWSER[:PROFILE]`.
-///
-/// The browser's extension passes the cookies of the very page (or stream) the video was on,
-/// from the window and profile it was in (a private window, a Firefox container), as the
-/// browser sent them a moment ago (`FromBrowser`, written to the file `--cookies` names). Those
-/// win: they are that session's, and reading the whole cookie store of a browser may give
-/// another profile's, an older session's, or nothing at all (Chrome on Windows). The browser's
-/// store is read only for non-private requests when nothing came: a pasted address, Add URL, a
-/// playlist listed later. yt-dlp would merge the two if given both; it never is.
-fn browser_cookie_args(args: &[String], chosen: Option<&BrowserCookies>) -> Vec<String> {
-    let settled = args
-        .iter()
-        .any(|a| a == "--cookies" || a == "--cookies-from-browser" || a == NO_COOKIES);
-    match chosen {
-        Some(c) if !settled => vec!["--cookies-from-browser".into(), c.spec()],
-        _ => Vec::new(),
-    }
-}
-
-/// yt-dlp's "no cookies from any browser": a run told this gets none of the chosen browser's.
+/// yt-dlp's "no cookies from any browser".
 const NO_COOKIES: &str = "--no-cookies-from-browser";
 
 /// `ours` for a run without cookies (#352, #686): the cookie file taken out, with the Google
-/// account it signed in as ([`google_account_args`]), the browser's store refused.
+/// account it signed in as ([`google_account_args`]).
 pub fn without_cookies(ours: &[String]) -> Vec<String> {
     let mut out = Vec::with_capacity(ours.len() + 1);
     let mut args = ours.iter().peekable();
@@ -125,20 +55,10 @@ pub fn without_cookies(ours: &[String]) -> Vec<String> {
     out
 }
 
-/// Does a run with arguments `ours` have cookies (its own, or the chosen browser's)? One told
-/// [`NO_COOKIES`] has none: the chosen browser's store isn't read for it.
-fn with_cookies(ours: &[String], chosen: Option<&BrowserCookies>) -> bool {
-    !ours.iter().any(|a| a == NO_COOKIES)
-        && (chosen.is_some()
-            || ours
-                .iter()
-                .any(|a| a == "--cookies" || a == "--cookies-from-browser"))
-}
-
-/// Does a run of yt-dlp with arguments `ours` send cookies: the browser's extension's (a cookie
-/// file), or those of the browser Options → Sites names?
+/// Does a run of yt-dlp with arguments `ours` send cookies (the browser's extension's)?
 pub fn has_cookies(ours: &[String]) -> bool {
-    with_cookies(ours, browser_cookies().as_ref())
+    ours.iter()
+        .any(|a| a == "--cookies" || a == "--cookies-from-browser")
 }
 
 /// Is a look-up of `url` that failed with cookies (`message`) to be made once more without
@@ -164,8 +84,7 @@ pub struct LookedUp {
 /// (it looks for Deno alone) every video is dropped: "Requested format is not available". The
 /// same page without the cookies lists its qualities, so a look-up that fails this way and had
 /// cookies is made once more without them, as is a YouTube look-up refused for its signed-in
-/// viewer (#686: the bot check, a 403, a PO token; [`refused_with_cookies`]). An unreadable
-/// configured browser store also gets one try without cookies (#2254). If the try fails,
+/// viewer (#686: the bot check, a 403, a PO token; [`refused_with_cookies`]). If the try fails,
 /// the first error is the one told.
 /// A look-up whose secure connection failed for a certificate yt-dlp doesn't trust is made once
 /// more with the system's certificates ([`with_system_certs`], #955).
@@ -192,14 +111,8 @@ pub fn look_up(
         }
         done => done,
     };
-    let retry_without_cookies = |error: &ProcError| {
-        let chosen = browser_cookies();
-        let message = error.to_string();
-        with_cookies(ours, chosen.as_ref())
-            && (refused_with_cookies(url, &message)
-                || (!browser_cookie_args(ours, chosen.as_ref()).is_empty()
-                    && cookie_trouble(&message)))
-    };
+    let retry_without_cookies =
+        |error: &ProcError| has_cookies(ours) && refused_with_cookies(url, &error.to_string());
     match with_system_certs(&SYSTEM_CERTS, || run(ours)) {
         Ok((json, warnings)) => Ok(LookedUp {
             json,
@@ -385,25 +298,6 @@ pub fn missing_js_runtime(warnings: &[String], runtime_here: bool) -> bool {
 /// the helpers' runs look for one ([`js_runtime_found`])?
 pub fn js_runtime_here(exe: &Path) -> bool {
     js_runtime_found(exe).is_some()
-}
-
-/// Does yt-dlp's `WARNING:` (or `ERROR:`) line say it couldn't read the browser's cookies?
-/// Kept on the failure's message (`Spawned::failure`), where `lookup_error` names it.
-pub fn cookie_trouble(line: &str) -> bool {
-    let l = line.to_ascii_lowercase();
-    [
-        "cookie database",
-        "cookies database",
-        "decrypt",
-        "unknown cookie version",
-        "keyring",
-        "secretstorage",
-        "kwallet",
-        "local state",
-        "failed to load cookies",
-    ]
-    .iter()
-    .any(|k| l.contains(k))
 }
 
 /// Text that may go into an argument list: no line breaks or NUL (they would let a page title
@@ -674,28 +568,9 @@ fn helper_command(exe: &Path) -> Command {
     cmd
 }
 
-/// The user's extras and ours, then the chosen browser's cookies when the run has none
-/// ([`browser_cookie_args`]). Reading them, yt-dlp's warnings stay on (a look-up's
-/// `--no-warnings` is dropped): the one saying the browser's cookies couldn't be decrypted is
-/// what explains the site's "sign in" that follows (`Spawned::failure`).
+/// The user's extras, then ours.
 fn layers(cmd: &mut Command, user: &[String], ours: &[String]) -> Result<(), ProcError> {
-    layers_with(cmd, user, ours, browser_cookies().as_ref())
-}
-
-fn layers_with(
-    cmd: &mut Command,
-    user: &[String],
-    ours: &[String],
-    chosen: Option<&BrowserCookies>,
-) -> Result<(), ProcError> {
-    let all: Vec<String> = user.iter().chain(ours).cloned().collect();
-    let from_store = browser_cookie_args(&all, chosen);
-    for a in &all {
-        if from_store.is_empty() || a != "--no-warnings" {
-            cmd.arg(safe(a)?);
-        }
-    }
-    for a in &from_store {
+    for a in user.iter().chain(ours) {
         cmd.arg(safe(a)?);
     }
     Ok(())
@@ -1131,10 +1006,9 @@ impl Spawned {
             .or(tail.back())
             .map(|l| l.trim_start_matches("ERROR:").trim().to_owned())
             .unwrap_or_else(|| "it stopped without saying why".into());
-        let warnings = self.warnings.lock().unwrap();
         ProcError::Failed {
             tool: self.name.clone(),
-            message: with_cookie_trouble(message, &warnings, &tail),
+            message,
         }
     }
 }
@@ -1143,26 +1017,6 @@ impl Drop for Spawned {
     /// Linux, macOS: what still runs of the helper ends, as Windows' job ends it when closed
     /// (`job`), and [`end_all`] no longer has it to end.
     fn drop(&mut self) {}
-}
-
-/// A failure's `message` with what yt-dlp said earlier about the browser's cookies, when that
-/// isn't the message itself (#229): Chrome's cookies it couldn't decrypt are only a warning,
-/// and the site's "sign in" that follows is the error; "failed to load cookies" comes after the
-/// line saying why.
-fn with_cookie_trouble(message: String, warnings: &[String], tail: &VecDeque<String>) -> String {
-    let earlier = warnings
-        .iter()
-        .map(String::as_str)
-        .chain(tail.iter().map(|l| {
-            l.trim_start_matches("ERROR:")
-                .trim_start_matches("WARNING:")
-                .trim()
-        }))
-        .find(|l| cookie_trouble(l) && *l != message && !message.contains(*l));
-    match earlier {
-        Some(why) => format!("{message} ({why})"),
-        None => message,
-    }
 }
 
 /// Start `cmd` supervised: no window, in the job, stdout piped for the caller, stderr kept as a
@@ -1813,20 +1667,9 @@ mod tests {
             .collect()
     }
 
-    fn yt(chosen: Option<&BrowserCookies>, ours: &[&str]) -> Vec<String> {
-        let mut cmd = Command::new("yt-dlp");
-        let ours: Vec<String> = ours.iter().map(|s| s.to_string()).collect();
-        layers_with(&mut cmd, &[], &ours, chosen).unwrap();
-        cmd.get_args()
-            .map(|a| a.to_string_lossy().into_owned())
-            .collect()
-    }
-
-    /// Private requests never inherit Options' normal browser store, but may use their own
-    /// cookie header or jar. Check the final command layers with the store explicitly on.
+    /// Private requests get their own cookie header or jar only, and no store of a browser.
     #[test]
     fn private_video_requests_keep_their_own_cookies_only() {
-        let firefox = BrowserCookies::new("firefox", "normal-profile").unwrap();
         for (private, header, jar) in [
             (true, None, vec![]),
             (true, Some("  "), vec![]),
@@ -1843,73 +1686,17 @@ mod tests {
             };
             let (args, file) = browser.args("https://videos.test/watch").unwrap();
             let mut cmd = Command::new("yt-dlp");
-            layers_with(&mut cmd, &[], &args, Some(&firefox)).unwrap();
+            layers(&mut cmd, &[], &args).unwrap();
             let final_args = args_of(&cmd);
-            assert_eq!(
-                final_args.iter().any(|a| a == "--cookies-from-browser"),
-                !private
-            );
+            assert!(!final_args.iter().any(|a| a == "--cookies-from-browser"));
             assert_eq!(final_args.iter().any(|a| a == "--cookies"), own);
             assert_eq!(final_args.iter().any(|a| a == NO_COOKIES), private && !own);
-            assert_eq!(with_cookies(&args, Some(&firefox)), own || !private);
-            if private && !own {
-                assert!(!has_cookies(&args), "no pointless cookie-free retry");
-            }
+            assert_eq!(has_cookies(&args), own);
             assert_eq!(file.is_some(), own);
             if let Some(file) = file {
                 assert!(std::fs::read_to_string(&file.0).unwrap().contains("sid"));
             }
-            let retry = without_cookies(&args);
-            let refs: Vec<&str> = retry.iter().map(String::as_str).collect();
-            assert!(
-                !yt(Some(&firefox), &refs)
-                    .iter()
-                    .any(|a| a == "--cookies-from-browser")
-            );
         }
-    }
-
-    /// #229: Options → Cookies for video sites. Off: nothing added. On: every run without
-    /// cookies of its own reads the browser's (a pasted address, a look-up), with yt-dlp's
-    /// warnings kept on; a run with the extension's cookies keeps those alone.
-    #[test]
-    fn the_browsers_cookies_only_when_the_extension_sent_none() {
-        assert_eq!(yt(None, &["-J", "--no-warnings"]), ["-J", "--no-warnings"]);
-        let firefox = BrowserCookies::new("Firefox", "").unwrap();
-        assert_eq!(firefox.spec(), "firefox");
-        assert_eq!(
-            yt(Some(&firefox), &["-J", "--no-warnings"]),
-            ["-J", "--cookies-from-browser", "firefox"]
-        );
-        assert_eq!(
-            yt(Some(&firefox), &["-J", "--cookies", "/tmp/c.txt"]),
-            ["-J", "--cookies", "/tmp/c.txt"],
-            "the extension's cookies win"
-        );
-        // A profile by name, or a Chromium fork's profile folder (Helium, Thorium...).
-        let named = BrowserCookies::new("chrome", " Profile 1 ").unwrap();
-        assert_eq!(named.spec(), "chrome:Profile 1");
-        let fork = BrowserCookies::new(
-            "chromium",
-            r"C:\Users\a\AppData\Local\Helium\User Data\Default",
-        )
-        .unwrap();
-        assert_eq!(
-            yt(Some(&fork), &["-f", "b"]),
-            [
-                "-f",
-                "b",
-                "--cookies-from-browser",
-                r"chromium:C:\Users\a\AppData\Local\Helium\User Data\Default"
-            ]
-        );
-        // Only the browsers yt-dlp reads; Off is no browser.
-        assert!(BrowserCookies::new("helium", "").is_none());
-        assert!(BrowserCookies::new("", "x").is_none());
-        // A profile with a line break never reaches yt-dlp.
-        let bad = BrowserCookies::new("firefox", "a\nb").unwrap();
-        let mut cmd = Command::new("yt-dlp");
-        assert!(layers_with(&mut cmd, &[], &[], Some(&bad)).is_err());
     }
 
     /// #360, #852, #1570: the computer's runtimes in yt-dlp's order (Deno, Node.js, QuickJS,
@@ -2188,17 +1975,11 @@ foreach ($d in $env:PATH.Split(';')) {
             without_cookies(&ours),
             ["-J", "--referer", "https://p.test/", NO_COOKIES]
         );
-        let firefox = BrowserCookies::new("firefox", "").unwrap();
-        assert!(with_cookies(&ours, None));
-        assert!(with_cookies(&["-J".to_owned()], Some(&firefox)));
-        assert!(!with_cookies(&["-J".to_owned()], None));
-        // Told so, the chosen browser's cookies aren't read either.
-        assert_eq!(yt(Some(&firefox), &["-J", NO_COOKIES]), ["-J", NO_COOKIES]);
-        // #686: a run made without them has none, the chosen browser's neither, and taking them
-        // out twice is taking them out once.
+        assert!(has_cookies(&ours));
+        // #686: a run made without them has none, and taking them out twice is taking them out
+        // once.
         let plain = without_cookies(&ours);
-        assert!(!with_cookies(&plain, None));
-        assert!(!with_cookies(&plain, Some(&firefox)));
+        assert!(!has_cookies(&plain));
         assert_eq!(without_cookies(&plain), plain);
     }
 
@@ -2241,46 +2022,6 @@ foreach ($d in $env:PATH.Split(';')) {
         ));
         assert!(refused_with_cookies(yt, &none));
         assert!(refused_with_cookies(other, &none), "#352, every site");
-    }
-
-    /// #229: why the browser's cookies didn't help stays on the failure's message.
-    #[test]
-    fn the_cookie_trouble_is_kept_on_the_failure() {
-        let tail: VecDeque<String> = [
-            "[youtube] Extracting URL: https://www.youtube.com/watch?v=x",
-            "Extracted 3 cookies from chrome (41 could not be decrypted)",
-            "ERROR: [youtube] x: Sign in to confirm you're not a bot.",
-        ]
-        .map(String::from)
-        .into();
-        let warnings = vec!["unknown cookie version: \"b'v20'\"".to_owned()];
-        assert_eq!(
-            with_cookie_trouble(
-                "[youtube] x: Sign in to confirm you're not a bot.".into(),
-                &warnings,
-                &tail
-            ),
-            "[youtube] x: Sign in to confirm you're not a bot. (unknown cookie version: \"b'v20'\")"
-        );
-        let copy: VecDeque<String> = [
-            "ERROR: Could not copy Chrome cookie database. See  https://github.com/yt-dlp/yt-dlp/issues/7271  for more info",
-            "ERROR: failed to load cookies",
-        ]
-        .map(String::from)
-        .into();
-        assert!(
-            with_cookie_trouble("failed to load cookies".into(), &[], &copy)
-                .contains("Could not copy Chrome cookie database")
-        );
-        // Nothing about cookies: the message as it was.
-        assert_eq!(
-            with_cookie_trouble(
-                "Video unavailable".into(),
-                &["a warning".into()],
-                &VecDeque::new()
-            ),
-            "Video unavailable"
-        );
     }
 
     /// #955: yt-dlp's words for a certificate its own list doesn't trust (an antivirus or a

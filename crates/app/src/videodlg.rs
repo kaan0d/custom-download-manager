@@ -1342,23 +1342,10 @@ impl VideoDialog {
             {
                 Some((Tool::JsRuntime, "Install Node.js", js_runtime_note()))
             }
-            // CDM installs ffmpeg on Windows only (its own build, #2316: x64, ARM64 and 32-bit);
-            // elsewhere the system's package manager has it, and the note says so instead of a
-            // button. The second note is for a Windows processor CDM has no build for.
             (Some(_), None) if cdm_tools::ffmpeg::available() => Some((
                 Tool::Ffmpeg,
                 "Install ffmpeg",
                 "The best qualities, MP3, Opus and FLAC need ffmpeg (about 7 MB).",
-            )),
-            (Some(_), None) if true => Some((
-                Tool::Ffmpeg,
-                "",
-                "The best qualities, MP3, Opus and FLAC need ffmpeg, which CDM has no copy of for 32-bit Windows: choose your own with Helpers...",
-            )),
-            (Some(_), None) => Some((
-                Tool::Ffmpeg,
-                "",
-                "The best qualities, MP3, Opus and FLAC need ffmpeg: install it with your system's package manager (or Homebrew).",
             )),
             _ => None,
         }
@@ -1882,10 +1869,7 @@ pub(crate) fn request_error(e: &str, browser: &cdm_tools::proc::FromBrowser) -> 
             .cookies
             .as_deref()
             .is_some_and(|c| !c.trim().is_empty());
-    let store = (!browser.private && !sent)
-        .then(cdm_tools::proc::browser_cookies)
-        .flatten();
-    lookup_error(e, sent, store.as_ref())
+    lookup_error(e, sent)
 }
 
 /// The size the server says for a plain file at `page`, asked as the browser would (its Referer,
@@ -1973,73 +1957,16 @@ fn server_sizes(rt: &tokio::runtime::Handle, v: &mut cdm_tools::resolve::Video) 
     }
 }
 
-/// A browser's name as people know it, from yt-dlp's (`chrome`: Chrome).
-pub fn browser_label(name: &str) -> &'static str {
-    match name {
-        "firefox" => "Firefox",
-        "chrome" => "Chrome",
-        "edge" => "Edge",
-        "brave" => "Brave",
-        "opera" => "Opera",
-        "vivaldi" => "Vivaldi",
-        "chromium" => "Chromium",
-        "whale" => "Whale",
-        "safari" => "Safari",
-        _ => "?",
-    }
-}
-
 /// yt-dlp's reason in plain words where it is one users meet often; otherwise its own text.
-/// `sent`: the browser's extension passed the page's cookies; `store`: else, the browser whose
-/// cookies yt-dlp read (Options → Sites → Cookies for video sites, #229).
-pub(crate) fn lookup_error(
-    e: &str,
-    sent: bool,
-    store: Option<&cdm_tools::proc::BrowserCookies>,
-) -> String {
+/// `sent`: the browser's extension passed the page's cookies.
+pub(crate) fn lookup_error(e: &str, sent: bool) -> String {
     let lower = e.to_ascii_lowercase();
-    let browser = store.map_or("?", |b| browser_label(&b.browser));
-    let named = |text: &str| text.replace("{browser}", browser);
-    // The browser's cookies yt-dlp couldn't read come first: the site's "sign in" that follows
-    // is only their result.
-    if store.is_some() && cdm_tools::proc::cookie_trouble(&lower) {
-        return if lower.contains("could not copy chrome cookie database") {
-            named(
-                "yt-dlp can't read {browser}'s cookies while {browser} is open. Close {browser} and look the page up again, or choose Firefox in Options → Sites.",
-            )
-        } else if lower.contains("could not find") {
-            named(
-                "yt-dlp found no cookies of {browser} on this computer. Check the browser and its profile in Options → Sites.",
-            )
-        } else if true && (lower.contains("decrypt") || lower.contains("unknown cookie version")) {
-            named(
-                "{browser} keeps its cookies locked to itself on Windows, so yt-dlp can't read them. Choose Firefox in Options → Sites, or use the Download video button over the video in {browser}.",
-            )
-        } else if ["keyring", "secretstorage", "kwallet", "decrypt"]
-            .iter()
-            .any(|k| lower.contains(k))
-        {
-            named(
-                "yt-dlp couldn't get the key to {browser}'s cookies from the system's keyring. Unlock the keyring and look the page up again.",
-            )
-        } else {
-            format!(
-                "yt-dlp couldn't read {browser}'s cookies: {error}",
-                error = e
-            )
-        };
-    }
     // A site's bot check turned yt-dlp away (#317).
     let plain = if lower.contains("anti-bot") {
-        if store.is_some() {
-            return named(
-                "The site's bot check (Cloudflare) refused yt-dlp, even with {browser}'s cookies. Use the Download video button over the video in {browser}, or try the page again later.",
-            );
-        }
         if sent {
             "The site's bot check (Cloudflare) refused yt-dlp, even with your browser's cookies for this page. Try again later, or from another browser."
         } else {
-            "The site's bot check (Cloudflare) refused yt-dlp. If the page opens in your browser, choose that browser in Options → Sites → Cookies for video sites and look the page up again, or use the Download video button over the video."
+            "The site's bot check (Cloudflare) refused yt-dlp. If the page opens in your browser, use the Download video button over the video there."
         }
     } else if cdm_tools::proc::untrusted_certificate(e) {
         "The site's certificate isn't trusted, by yt-dlp nor by this computer: an antivirus's web filter or a proxy that reads HTTPS may be in the way. Turn its HTTPS scanning off, or add its certificate to the computer's, then look the page up again."
@@ -2053,15 +1980,10 @@ pub(crate) fn lookup_error(
     } else if cdm_tools::proc::cut_short(e) {
         "The site stopped sending the page partway through. Check the connection and look the page up again in a moment."
     } else if asks_sign_in(&lower) {
-        if store.is_some() {
-            return named(
-                "The site wants you signed in, even with {browser}'s cookies. Sign in to it in {browser}, then look the page up again.",
-            );
-        }
         if sent {
             "The site wants you signed in, even with your browser's cookies for this page. Sign in to it in your browser, then try again."
         } else {
-            "This video needs you to be signed in. Use the Download video button over it in your browser, which passes your sign-in on, or choose your browser in Options → Sites → Cookies for video sites."
+            "This video needs you to be signed in. Use the Download video button over it in your browser, which passes your sign-in on."
         }
     } else {
         return plain_tool_error(e);
@@ -2189,11 +2111,11 @@ mod tests {
     #[test]
     fn tool_errors_lose_their_command_line_advice() {
         let ig = "yt-dlp failed: [Instagram] DDmBy_zRria: Unable to download webpage: 166326 bytes read (caused by <IncompleteRead(166326 bytes read)>); please report this issue on https://github.com/yt-dlp/yt-dlp/issues?q= , filling out the appropriate issue template.";
-        let said = lookup_error(ig, false, None);
+        let said = lookup_error(ig, false);
         assert!(!said.contains("github"), "{said}");
         assert!(!said.contains("IncompleteRead"), "{said}");
         let vimeo = "yt-dlp failed: [vimeo] 76979871: The web client only works when logged in. Use --cookies, --cookies-from-browser, --username and --password, --netrc-cmd, or --netrc (vimeo) to provide account credentials.";
-        let said = lookup_error(vimeo, false, None);
+        let said = lookup_error(vimeo, false);
         assert!(!said.contains("--cookies"), "{said}");
         assert_eq!(
             plain_tool_error(
@@ -2315,19 +2237,13 @@ mod tests {
     #[test]
     fn a_bot_check_says_what_to_try() {
         let check = "yt-dlp failed: [generic] Got HTTP Error 403 caused by Cloudflare anti-bot challenge; try again with --extractor-args \"generic:impersonate\"";
-        let none = lookup_error(check, false, None);
+        let none = lookup_error(check, false);
         assert!(none.contains("bot check"), "{none}");
-        assert!(none.contains("Cookies for video sites"), "{none}");
-        let sent = lookup_error(check, true, None);
+        assert!(none.contains("Download video button"), "{none}");
+        let sent = lookup_error(check, true);
         assert!(sent.contains("even with your browser's cookies"), "{sent}");
-        let firefox = cdm_tools::proc::BrowserCookies::new("firefox", "").unwrap();
-        let chrome_had = lookup_error(check, false, Some(&firefox));
-        assert!(
-            chrome_had.contains("even with Firefox's cookies"),
-            "{chrome_had}"
-        );
         assert_eq!(
-            lookup_error("yt-dlp failed: Video unavailable", false, None),
+            lookup_error("yt-dlp failed: Video unavailable", false),
             "yt-dlp failed: Video unavailable"
         );
     }
@@ -2337,68 +2253,18 @@ mod tests {
     #[test]
     fn an_untrusted_certificate_says_what_may_be_in_the_way() {
         let untrusted = "yt-dlp failed: [youtube] X6ek6j1gTQA: Unable to download API page: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer certificate (_ssl.c:1085) (caused by CertificateVerifyError('[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer certificate (_ssl.c:1085)'))";
-        let said = lookup_error(untrusted, false, None);
+        let said = lookup_error(untrusted, false);
         assert!(said.contains("antivirus's web filter"), "{said}");
         let expired = "yt-dlp failed: [generic] Unable to download webpage: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: certificate has expired (_ssl.c:1006)";
-        assert_eq!(lookup_error(expired, false, None), expired);
+        assert_eq!(lookup_error(expired, false), expired);
     }
 
-    /// #229: yt-dlp's refusals and its trouble with a browser's cookies, in CDM's words, saying
-    /// which cookies it had.
+    /// #229: yt-dlp's sign-in refusal in CDM's words, saying which cookies it had.
     #[test]
-    fn cookie_and_sign_in_errors_in_plain_words() {
+    fn sign_in_errors_in_plain_words() {
         let bot = "yt-dlp failed: [youtube] A1WG3x-Ebpk: Sign in to confirm you're not a bot. Use --cookies-from-browser or --cookies for the authentication.";
-        assert!(lookup_error(bot, false, None).contains("Cookies for video sites"));
-        assert!(lookup_error(bot, true, None).contains("even with your browser's cookies"));
-        let firefox = cdm_tools::proc::BrowserCookies::new("firefox", "").unwrap();
-        let chrome = cdm_tools::proc::BrowserCookies::new("chrome", "").unwrap();
-        assert_eq!(
-            lookup_error(bot, false, Some(&firefox)),
-            "The site wants you signed in, even with Firefox's cookies. Sign in to it in Firefox, then look the page up again."
-        );
-        // Chrome's app-bound cookies: only a warning, kept on the error (proc::with_cookie_trouble).
-        let v20 = format!("{bot} (unknown cookie version: \"b'v20'\")");
-        let said = lookup_error(&v20, false, Some(&chrome));
-        assert!(
-            said.starts_with("Chrome keeps its cookies locked"),
-            "{said}"
-        );
-
-        // Linux: the key wasn't in the keyring.
-        let v11 = format!("{bot} (cannot decrypt v11 cookies: no key found)");
-        let said = lookup_error(&v11, false, Some(&chrome));
-        assert!(
-            said.starts_with("Chrome keeps its cookies locked"),
-            "{said}"
-        );
-
-        assert!(
-            lookup_error(
-                "yt-dlp failed: failed to load cookies (Could not copy Chrome cookie database. See  https://github.com/yt-dlp/yt-dlp/issues/7271  for more info)",
-                false,
-                Some(&chrome)
-            )
-            .starts_with("yt-dlp can't read Chrome's cookies while Chrome is open")
-        );
-        assert!(
-            lookup_error(
-                "yt-dlp failed: failed to load cookies (could not find firefox cookies database in 'C:\\p')",
-                false,
-                Some(&firefox)
-            )
-            .starts_with("yt-dlp found no cookies of Firefox")
-        );
-        let keyring = lookup_error(
-            "yt-dlp failed: Sign in (failed to read from keyring)",
-            false,
-            Some(&chrome),
-        );
-        assert!(keyring.contains("system's keyring"), "{keyring}");
-        // Anything else stays yt-dlp's own words.
-        assert_eq!(
-            lookup_error("yt-dlp failed: Video unavailable", false, Some(&firefox)),
-            "yt-dlp failed: Video unavailable"
-        );
+        assert!(lookup_error(bot, false).contains("needs you to be signed in"));
+        assert!(lookup_error(bot, true).contains("even with your browser's cookies"));
     }
 
     fn sub(code: &str, automatic: bool) -> SubChoice {

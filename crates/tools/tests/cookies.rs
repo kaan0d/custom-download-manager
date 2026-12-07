@@ -1,22 +1,20 @@
 //! Whose cookies the real yt-dlp sends (#229), run through `cdm_tools` as the app runs it,
 //! against the lab server (its log keeps each request's `Cookie` header). Nothing leaves this
-//! computer, and no real browser profile is read: Firefox's cookies come from a throwaway
-//! profile folder made for the test.
+//! computer, and no real browser profile is read.
 //!
 //! The cookies of a page on one host of a site reach yt-dlp's request to another host of it
 //! (music.youtube.com's page, www.youtube.com's request): yt-dlp then goes through the lab as its
 //! HTTP proxy, which answers for every host name, so those names never reach the network.
 //!
-//! Ignored: it needs yt-dlp's program, and for the browser part a Firefox profile folder whose
-//! `cookies.sqlite` has the cookie `ff=from-firefox` for 127.0.0.1:
+//! Ignored: it needs yt-dlp's program:
 //!
-//!   CDM_TEST_YTDLP=…\yt-dlp.exe [CDM_TEST_FIREFOX_PROFILE=<folder>] cargo test -p cdm-tools --test cookies -- --ignored --nocapture
+//!   CDM_TEST_YTDLP=…\yt-dlp.exe cargo test -p cdm-tools --test cookies -- --ignored --nocapture
 
 use std::time::{Duration, Instant};
 
 use cdm_ipc::BrowserCookie;
 use cdm_labserver::{Config, LabServer};
-use cdm_tools::proc::{BrowserCookies, FromBrowser, set_browser_cookies};
+use cdm_tools::proc::FromBrowser;
 use cdm_tools::video::{State, Subs, VideoJob};
 
 /// The cookies the lab saw on each request for `path` since `from` (the log's index).
@@ -111,7 +109,6 @@ fn whose_cookies_ytdlp_sends() {
 
     // 1. The extension's cookies: on every request, the download's own look-up included
     //    (it had none before #229, and a page that wants a sign-in failed there).
-    set_browser_cookies(None);
     let at = lab.log().len();
     cdm_tools::resolve::look_up(&exe, &url, &ext).unwrap();
     let seen = cookies_seen(&lab, path, at);
@@ -199,65 +196,4 @@ fn whose_cookies_ytdlp_sends() {
         assert_eq!(host, "www.lab.test");
         assert!(!cookie.contains("SID="), "{cookie:?}");
     }
-
-    let Ok(profile) = std::env::var("CDM_TEST_FIREFOX_PROFILE") else {
-        println!("CDM_TEST_FIREFOX_PROFILE not set: the browser's part not run");
-        return;
-    };
-    // 4. Options → Cookies for video sites: Firefox's (the throwaway profile) when the extension
-    //    sent none: a pasted address, the look-up and the download.
-    set_browser_cookies(BrowserCookies::new("firefox", &profile));
-    let at = lab.log().len();
-    cdm_tools::resolve::look_up(&exe, &url, &FromBrowser::default()).unwrap();
-    let seen = cookies_seen(&lab, path, at);
-    println!("4. look-up, Firefox's: {seen:?}");
-    assert!(!seen.is_empty() && seen.iter().all(|c| c.contains("ff=from-firefox")));
-    let at = lab.log().len();
-    let (state, events) = download(&exe, &url, &FromBrowser::default());
-    let seen = cookies_seen(&lab, path, at);
-    println!("4. download, Firefox's: {state:?} {seen:?} {events:?}");
-    assert!(matches!(state, State::Done(_)), "{state:?}");
-    assert!(
-        seen.iter().all(|c| c.contains("ff=from-firefox")),
-        "{seen:?}"
-    );
-    assert!(
-        events
-            .iter()
-            .any(|e| e.starts_with("Cookies read from firefox on this computer")),
-        "{events:?}"
-    );
-    assert!(
-        !events
-            .iter()
-            .any(|e| e.contains(&profile) || e.contains("from-firefox")),
-        "the log names the browser only"
-    );
-
-    // 5. Both: the extension's alone (that page's, that session's).
-    let at = lab.log().len();
-    let (state, events) = download(&exe, &url, &ext);
-    let seen = cookies_seen(&lab, path, at);
-    println!("5. download, both: {state:?} {seen:?} {events:?}");
-    assert!(matches!(state, State::Done(_)), "{state:?}");
-    assert!(
-        seen.iter()
-            .all(|c| c.contains("ext=from-extension") && !c.contains("ff=")),
-        "{seen:?}"
-    );
-
-    // 6. A profile folder with no cookies: yt-dlp's refusal, kept on the error.
-    let empty = tempfile::tempdir().unwrap();
-    set_browser_cookies(BrowserCookies::new(
-        "firefox",
-        &empty.path().display().to_string(),
-    ));
-    let err = cdm_tools::resolve::look_up(&exe, &url, &FromBrowser::default()).unwrap_err();
-    println!("6. look-up, empty profile: {err}");
-    assert!(
-        err.to_string()
-            .contains("could not find firefox cookies database"),
-        "{err}"
-    );
-    set_browser_cookies(None);
 }

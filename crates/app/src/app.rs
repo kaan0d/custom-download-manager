@@ -7019,7 +7019,6 @@ impl App {
         // runs no `ui`, and the queues, the Scheduler's starts and stops, the download limits,
         // the kill switch, saving the list, the clipboard monitor, the update check, the tray and
         // the taskbar's progress all stood still until the window was restored.
-        crate::settings::share_video_settings(&self.settings);
         self.follow_assistive_technology(ctx);
         self.limit_restart_tick();
         // What the last copy ran when its graphics device was lost goes on (#2278).

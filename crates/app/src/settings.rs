@@ -141,11 +141,6 @@ pub struct Settings {
     /// Download video from a page: the subtitles last chosen (#68), offered again for the
     /// next video when it has that language (none at first).
     pub video_subs: cdm_tools::video::Subs,
-    /// Options → Sites → Cookies for video sites (#229): the browser whose cookies
-    /// yt-dlp reads on this computer when the extension passed none (yt-dlp's name: `firefox`,
-    /// `chrome`...; empty: off, the default), and its profile (a name or a folder; empty: the
-    /// browser's last used). A settings file from before has neither: off.
-    pub video_cookies: String,
 }
 
 /// The browsers Options lists, all captured on.
@@ -218,7 +213,6 @@ impl Default for Settings {
             torrent_dht: true,
             torrent_lsd: true,
             video_subs: Default::default(),
-            video_cookies: String::new(),
         }
     }
 }
@@ -307,19 +301,6 @@ impl Settings {
         self.speed_limit_on
             .then_some(self.speed_limit_kb.max(1) * 1024)
     }
-}
-
-impl Settings {
-    /// Options → Sites → Cookies for video sites, as yt-dlp is given it (None: off, or
-    /// a browser yt-dlp doesn't read).
-    pub fn video_cookies(&self) -> Option<cdm_tools::proc::BrowserCookies> {
-        cdm_tools::proc::BrowserCookies::new(&self.video_cookies, "")
-    }
-}
-
-/// Keep every yt-dlp run on Options' cookies for video sites (cheap when they didn't change).
-pub fn share_video_settings(s: &Settings) {
-    cdm_tools::proc::set_browser_cookies(s.video_cookies());
 }
 
 impl Settings {
