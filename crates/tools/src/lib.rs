@@ -111,7 +111,7 @@ impl Error {
 }
 
 /// A client for CDM's own requests to `url`'s server (a release list, its checksums): through
-/// `net`'s proxy (Options → Proxy / Socks), DNS, as the engine's downloads
+/// `net`'s DNS, as the engine's downloads
 /// go (#816: the release list went past the proxy the download itself took).
 pub(crate) fn client(net: &cdm_engine::Options, url: &str) -> Result<reqwest::Client, Error> {
     let parsed = url::Url::parse(url).map_err(|e| Error::BadRelease(e.to_string()))?;
@@ -208,17 +208,16 @@ pub(crate) async fn signed_list(
 pub const USER_AGENT: &str = concat!("CustomDownloadManager/", env!("CARGO_PKG_VERSION"));
 
 /// How CDM downloads its helpers and its updates: through its own engine (several connections,
-/// resumable), as CDM itself, through `proxy` (Options → Proxy / Socks).
-pub fn net(proxy: cdm_engine::Proxy) -> cdm_engine::Options {
+/// resumable), as CDM itself.
+pub fn net() -> cdm_engine::Options {
     cdm_engine::Options {
         user_agent: USER_AGENT.to_owned(),
         automatic_agent: false,
-        proxy,
         ..Default::default()
     }
 }
 
-/// Download `url` into `path` with CDM's own engine (`net`: its connections, the user's proxy),
+/// Download `url` into `path` with CDM's own engine (`net`: its connections),
 /// counting into `progress`, and accept it only when its SHA-256 is `expected` (the engine checks
 /// it, and so do we, on the finished file). An earlier attempt cut off is resumed from where it
 /// stopped. A file that doesn't match is removed.

@@ -41,7 +41,6 @@ crc32fast.workspace = true
 base64.workspace = true
 hex.workspace = true
 suppaftp.workspace = true
-tokio-socks.workspace = true
 hyper-util.workspace = true
 # The client's connector timed, a layer around it (src/server.rs; already in the tree).
 tower-layer = "0.3.3"

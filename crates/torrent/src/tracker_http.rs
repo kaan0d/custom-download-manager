@@ -2,7 +2,7 @@
 //! the trackers' the rule of `trackers` kept for every address it connects to, not only the one
 //! a torrent names. A tracker's redirect is followed only to a tracker CDM may contact; a name is
 //! looked up and only its addresses on the internet are used; and no request says where it came
-//! from (`Referer`). A proxy's own name (Torrent settings', or the system's) is looked up as it is.
+//! from (`Referer`). The system proxy's own name is looked up as it is.
 //!
 //! UPnP has a client of its own ([`configure_upnp`]): the router is on the local network.
 //! librqbit asks only the device that answered its search, at that device's own address (never
@@ -23,8 +23,6 @@ const MAX_REDIRECTS: usize = 5;
 /// What the session's HTTP client keeps to.
 #[derive(Clone)]
 pub(crate) struct Guard {
-    /// Through Torrent settings' proxy (`trackers::allowed`).
-    proxied: bool,
     /// The proxies' names (lowercase), whose addresses may be anywhere: a proxy on this computer
     /// or the local network is the person's choice.
     proxies: Vec<String>,
@@ -36,16 +34,15 @@ pub(crate) struct Guard {
 }
 
 impl Guard {
-    /// For a session with `proxy` (Torrent settings', `socks5://…`), and the system's proxies
-    /// for HTTP and HTTPS as reqwest finds them.
-    pub(crate) fn new(proxy: Option<&str>) -> Guard {
+    /// With the system's proxies for HTTP and HTTPS as reqwest finds them.
+    pub(crate) fn new() -> Guard {
         let mut proxies: Vec<String> = Vec::new();
         let probes = ["http://tracker.invalid/", "https://tracker.invalid/"];
         let system = probes
             .iter()
             .filter_map(|p| url::Url::parse(p).ok())
             .filter_map(|u| cdm_engine::net::system_proxy(&u));
-        for p in proxy.map(str::to_owned).into_iter().chain(system) {
+        for p in system {
             if let Some(host) = url::Url::parse(&p)
                 .ok()
                 .as_ref()
@@ -58,7 +55,6 @@ impl Guard {
             }
         }
         Guard {
-            proxied: proxy.is_some(),
             proxies,
             judge: trackers::public,
             names: None,
@@ -68,7 +64,6 @@ impl Guard {
     /// `builder` as the session's clients are built: CDM's TLS, no `Referer`, redirects and
     /// names checked.
     pub(crate) fn configure(&self, builder: reqwest::ClientBuilder) -> reqwest::ClientBuilder {
-        let proxied = self.proxied;
         cdm_engine::tls::configure(builder)
             .referer(false)
             .redirect(reqwest::redirect::Policy::custom(move |attempt| {
@@ -76,7 +71,7 @@ impl Guard {
                     return attempt.error("too many redirects");
                 }
                 let first = attempt.previous().first();
-                if first.is_some_and(|first| may_follow(first, attempt.url(), proxied)) {
+                if first.is_some_and(|first| may_follow(first, attempt.url())) {
                     attempt.follow()
                 } else {
                     let to = attempt.url().to_string();
@@ -137,9 +132,9 @@ impl Resolve for NoNames {
 /// Whether a request that began at `first` may follow a redirect to `next`: to a tracker CDM may
 /// contact (`trackers::allowed`), as a torrent naming it would be. A request CDM began at an
 /// address it would refuse a torrent (UPnP's, to the router) stays on that one.
-fn may_follow(first: &url::Url, next: &url::Url, proxied: bool) -> bool {
-    if trackers::allowed(first.as_str(), proxied) {
-        return trackers::allowed(next.as_str(), proxied);
+fn may_follow(first: &url::Url, next: &url::Url) -> bool {
+    if trackers::allowed(first.as_str()) {
+        return trackers::allowed(next.as_str());
     }
     same_place(first, next)
 }
@@ -252,7 +247,7 @@ mod tests {
             } else {
                 trackers::public
             },
-            ..Guard::new(None)
+            ..Guard::new()
         };
         guard
             .configure(reqwest::Client::builder().no_proxy())
@@ -365,7 +360,7 @@ mod tests {
                 "mixed.example".to_owned(),
                 vec![LOOPBACK, public, local],
             )]))),
-            ..Guard::new(None)
+            ..Guard::new()
         };
         let got: Vec<IpAddr> = guard
             .resolve("mixed.example".parse().unwrap())
@@ -376,11 +371,12 @@ mod tests {
         assert_eq!(got, [public]);
         // A proxy's name may lead anywhere: it is the person's own.
         let guard = Guard {
+            proxies: vec!["localhost".to_owned()],
             names: Some(Arc::new(HashMap::from([(
                 "localhost".to_owned(),
                 vec![LOOPBACK],
             )]))),
-            ..Guard::new(Some("socks5://localhost:1080"))
+            ..Guard::new()
         };
         assert!(guard.resolve("localhost".parse().unwrap()).await.is_ok());
         assert!(guard.resolve("127.0.0.1".parse().unwrap()).await.is_err());
@@ -463,7 +459,7 @@ mod tests {
             "https://t2.example.org:8443/a",
             "http://8.8.8.8/a",
         ] {
-            assert!(may_follow(&public, &u(ok), false), "{ok}");
+            assert!(may_follow(&public, &u(ok)), "{ok}");
         }
         for bad in [
             "http://127.0.0.1/a",
@@ -478,17 +474,13 @@ mod tests {
             "ftp://t2.example.org/a",
             "file:///etc/passwd",
         ] {
-            assert!(!may_follow(&public, &u(bad), false), "{bad}");
+            assert!(!may_follow(&public, &u(bad)), "{bad}");
         }
         // The router's own address: only itself.
         let router = u("http://192.168.1.1:5000/rootDesc.xml");
-        assert!(may_follow(
-            &router,
-            &u("http://192.168.1.1:5000/other.xml"),
-            false
-        ));
-        assert!(!may_follow(&router, &u("http://192.168.1.1:80/a"), false));
-        assert!(!may_follow(&router, &u("http://192.168.1.2:5000/a"), false));
-        assert!(!may_follow(&router, &u("file:///etc/passwd"), false));
+        assert!(may_follow(&router, &u("http://192.168.1.1:5000/other.xml")));
+        assert!(!may_follow(&router, &u("http://192.168.1.1:80/a")));
+        assert!(!may_follow(&router, &u("http://192.168.1.2:5000/a")));
+        assert!(!may_follow(&router, &u("file:///etc/passwd")));
     }
 }

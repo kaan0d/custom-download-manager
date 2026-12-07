@@ -426,42 +426,6 @@ async fn a_look_and_its_download_ask_once_more_in_all() {
     );
 }
 
-/// Options → Proxy: the browser-like connection goes through the proxy too. The lab server
-/// stands in for the proxy (it answers by path), so a host that can't exist only works there.
-#[tokio::test]
-async fn it_goes_through_the_proxy() {
-    let s = server("browser_only=1").await;
-    let dir = tempfile::tempdir().unwrap();
-    let out = Download::start(
-        Request {
-            url: "http://nowhere.invalid/gen/512K/p.bin?seed=8"
-                .parse()
-                .unwrap(),
-            headers: Default::default(),
-            dest: Destination::Dir(dir.path().to_owned()),
-        },
-        Options {
-            proxy: cdm_engine::Proxy::Manual {
-                url: s.url(""),
-                login: None,
-                http: true,
-                https: true,
-            },
-            ..opts()
-        },
-    )
-    .wait()
-    .await
-    .expect("downloaded through the proxy");
-    same_content(&out.path, 8, 512 << 10);
-    let log = settled_log(&s).await;
-    assert_eq!(log[0].outcome, "fault:browser_only", "{log:?}");
-    assert!(
-        log[1..].iter().all(|e| e.sec_fetch_mode.is_some()),
-        "{log:?}"
-    );
-}
-
 /// A site that refuses the browser-like connection too (a challenge to solve, say): the
 /// download fails with the bot check's refusal, as before, after one more request only.
 #[tokio::test]

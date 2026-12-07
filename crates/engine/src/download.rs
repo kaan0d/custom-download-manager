@@ -28,7 +28,6 @@ use crate::dns;
 use crate::html;
 use crate::limiter::Limiter;
 use crate::naming;
-use crate::net;
 use crate::planner::{Claim, Planner, WorkerId};
 use crate::sites::{self, PageSays, Refusal};
 use crate::sparse;
@@ -150,8 +149,6 @@ pub struct Options {
     /// before the first request and when the direct link dies. Not in the resume state (like
     /// the headers): whoever resumes gives it again.
     pub unlocker: Option<Arc<dyn crate::unlock::Unlocker>>,
-    /// Options → Proxy / Socks.
-    pub proxy: Proxy,
     /// A limit shared by every download using the same limiter (a global speed cap), on top
     /// of the download's own.
     pub global: Option<Arc<Limiter>>,
@@ -258,28 +255,6 @@ impl std::fmt::Debug for FileHook {
     }
 }
 
-/// Which proxy downloads go through (Options → Proxy / Socks).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub enum Proxy {
-    /// "No proxy/socks" (IDM's default): direct connections. yt-dlp is given no
-    /// proxy setting, so they keep the system's and the environment's (#1616).
-    #[default]
-    None,
-    /// "No proxy/socks" chosen on purpose (#1616): direct connections as [`Proxy::None`], and
-    /// yt-dlp is kept off the system's and the environment's proxy too.
-    Direct,
-    /// "Use system settings": Windows' proxy (and the environment's).
-    System,
-    /// "Manual proxy/socks configuration": `http://host:port` (or `socks5://…`), with an
-    /// optional login, for the listed schemes.
-    Manual {
-        url: String,
-        login: Option<(String, String)>,
-        http: bool,
-        https: bool,
-    },
-}
-
 /// Whether the engine can download `url`: http, https, ftp, ftps (implicit TLS) and ftpes
 /// (explicit TLS). Magnet links are the torrent engine's.
 pub fn supported(url: &Url) -> bool {
@@ -306,7 +281,6 @@ impl Default for Options {
             hosts: Vec::new(),
             family: Vec::new(),
             unlocker: None,
-            proxy: Proxy::None,
             global: None,
             checksum: None,
             shed_slow: true,
@@ -1339,7 +1313,7 @@ async fn look_at(
 }
 
 /// A client for requests to `url`'s server that aren't downloads (a debrid service's API, #44):
-/// the same proxy and DNS as `opts`' downloads.
+/// the same DNS as `opts`' downloads.
 pub fn http_client(opts: &Options, url: &Url) -> Result<Client, Error> {
     client(
         &opts.without_jar(),
@@ -1351,7 +1325,7 @@ pub fn http_client(opts: &Options, url: &Url) -> Result<Client, Error> {
 
 /// A client for one request to `url`'s server, as [`http_client`]'s, that follows no redirect
 /// and adds no `Referer` of its own: its caller follows each hop itself, with a client for that
-/// hop's server (its proxy and adapter checks are that server's), and decides which of its
+/// hop's server (its adapter checks are that server's), and decides which of its
 /// headers go there (the browser's quality menu reading a stream's manifest, cdm-tools'
 /// `manifest`: the browser's cookie never reaches another server).
 pub fn hop_client(opts: &Options, url: &Url) -> Result<Client, Error> {
@@ -2077,7 +2051,7 @@ pub(crate) struct Head {
     /// Where the answer came from, its redirects followed.
     pub(crate) url: Url,
     pub(crate) len: Option<u64>,
-    /// The address that sent it: the server's, or the proxy's when one carried the request
+    /// The server's address that sent it
     /// (`crate::server`, #954).
     pub(crate) from: Option<std::net::SocketAddr>,
 }
@@ -2235,42 +2209,8 @@ fn client_with(
     follow: bool,
 ) -> Result<Client, Error> {
     let port = url.port_or_known_default().unwrap_or(443);
-    let builder = Client::builder();
-    // Whether a proxy carries this download (#140: the address that answers is then the
-    // proxy's): known here for each kind of setting.
-    let mut proxied = false;
-    let builder = match &opts.proxy {
-        Proxy::None | Proxy::Direct => builder.no_proxy(),
-        // reqwest reads the system's proxy by default.
-        Proxy::System => {
-            proxied = net::system_proxy(url).is_some();
-            builder
-        }
-        Proxy::Manual {
-            url: proxy,
-            login,
-            http,
-            https,
-        } => {
-            let with_login = |p: reqwest::Proxy| match login {
-                Some((user, pass)) => p.basic_auth(user, pass),
-                None => p,
-            };
-            proxied = if url.scheme() == "https" {
-                *https
-            } else {
-                *http
-            };
-            let mut b = builder.no_proxy();
-            if *http {
-                b = b.proxy(with_login(reqwest::Proxy::http(proxy.as_str())?));
-            }
-            if *https {
-                b = b.proxy(with_login(reqwest::Proxy::https(proxy.as_str())?));
-            }
-            b
-        }
-    };
+    // Downloads connect straight to the server: no proxy, the system's neither.
+    let builder = Client::builder().no_proxy();
     let ports = Arc::new(std::sync::Mutex::new(std::collections::HashMap::new()));
     if let Some(h) = url.host_str() {
         crate::tls::HostPort::record(&mut ports.lock().unwrap(), h, port);
@@ -2315,7 +2255,6 @@ fn client_with(
             inner.redirect(attempt)
         }))
     };
-    seen.set_proxied(proxied);
     Ok(builder
         // Keep any Referer the download carries instead of replacing it with the redirecting URL (#2110).
         .referer(false)
@@ -4640,7 +4579,7 @@ pub(crate) const PAGE_LINKS_MAX: usize = 8 << 20;
 /// The most of a web page [`page_videos`] reads: what it declares is in its head, or near it.
 const PAGE_VIDEOS_MAX: usize = 2 << 20;
 
-/// The web page at `url`, asked as a download's look asks (`get`: the user's proxy and agent,
+/// The web page at `url`, asked as a download's look asks (`get`: the user's agent,
 /// the redirects and waiting pages it follows), read up to `max` bytes, with the address it came
 /// from. None for an answer that isn't a web page (its body isn't read).
 pub(crate) async fn web_page(

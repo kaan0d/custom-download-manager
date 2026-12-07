@@ -340,8 +340,7 @@ mod imp {
 
     pub(super) fn client(opts: &Options, url: &Url, agent: &str) -> Result<wreq::Client, Error> {
         let port = url.port_or_known_default().unwrap_or(443);
-        let proxy = proxy_for(opts, url)?;
-        let mut b = wreq::Client::builder()
+        let b = wreq::Client::builder()
             .emulation(emulation_for(agent))
             // Followed in `get`, where credentials are scoped as everywhere in CDM.
             .redirect(wreq::redirect::Policy::none())
@@ -355,11 +354,8 @@ mod imp {
                 port,
                 Some(opts.connect_timeout),
             )
-            .kept_to(&opts.family))));
-        b = match proxy {
-            Some(p) => b.proxy(p),
-            None => b.no_proxy(),
-        };
+            .kept_to(&opts.family))))
+            .no_proxy();
         b.build().map_err(|e| net_error(&e))
     }
 
@@ -385,44 +381,6 @@ mod imp {
             .add_der_certs(extra.iter())
             .build()
             .map_err(|e| net_error(&e))
-    }
-
-    /// The proxy for `url` as `download::client` picks it (none, the system's, the manual one
-    /// for its scheme).
-    fn proxy_for(opts: &Options, url: &Url) -> Result<Option<wreq::Proxy>, Error> {
-        let (address, login) = match &opts.proxy {
-            Proxy::None | Proxy::Direct => (None, None),
-            Proxy::System => (net::system_proxy(url), None),
-            Proxy::Manual {
-                url: proxy,
-                login,
-                http,
-                https,
-            } => {
-                let covers = if url.scheme() == "https" {
-                    *https
-                } else {
-                    *http
-                };
-                (covers.then(|| proxy.clone()), login.clone())
-            }
-        };
-        let Some(address) = address else {
-            return Ok(None);
-        };
-        let host = Url::parse(&address)
-            .ok()
-            .and_then(|u| u.host_str().map(str::to_owned))
-            .unwrap_or_default();
-        let bad = |_| Error::Net {
-            kind: crate::download::NetKind::Connect,
-            cause: format!("the proxy {host} can't be used"),
-        };
-        let mut proxy = wreq::Proxy::all(address.as_str()).map_err(bad)?;
-        if let Some((user, pass)) = login {
-            proxy = proxy.basic_auth(&user, &pass);
-        }
-        Ok(Some(proxy))
     }
 
     /// The profile of the browser `agent` names, at its version (the newest profile up to it;

@@ -205,16 +205,10 @@ fn ffmpeg_list(why: &cdm_tools::ffmpeg::ListError) -> String {
     }
 }
 
-/// Why a helper's server (`host`) couldn't be reached, by the kind of failure (#816): a failed
-/// connection through the proxy set in Options is that proxy's. `cause`: the system's words,
+/// Why a helper's server (`host`) couldn't be reached, by the kind of failure (#816). `cause`: the system's words,
 /// kept for a failure of no known kind.
 fn reach(host: &str, fault: cdm_engine::fault::Fault, cause: Option<&str>) -> String {
     use cdm_engine::fault::Fault as F;
-    if connecting(fault)
-        && let Some(proxy) = own_proxy()
-    {
-        return format!("could not connect through the proxy {proxy}", proxy = proxy);
-    }
     let text = match fault {
         F::NoSuchHost => "{host} could not be found: no connection, or a network that blocks it",
         F::Refused => "{host} refused the connection: a firewall, or a network that blocks it",
@@ -243,33 +237,6 @@ fn reach(host: &str, fault: cdm_engine::fault::Fault, cause: Option<&str>) -> St
         _ => String::new(),
     };
     text.replace("{host}", host).replace("{status}", &status)
-}
-
-/// Whether `fault` is a connection that didn't open (through a proxy, the proxy's).
-fn connecting(fault: cdm_engine::fault::Fault) -> bool {
-    use cdm_engine::fault::Fault as F;
-    matches!(
-        fault,
-        F::NoSuchHost | F::Refused | F::Reset | F::Unreachable | F::TimedOut
-    )
-}
-
-/// The address (`host:port`) of the proxy Options → Proxy / Socks sets by hand for secure
-/// connections, which the helpers' all are.
-fn own_proxy() -> Option<String> {
-    match crate::settings::own_net().proxy {
-        cdm_engine::Proxy::Manual {
-            url, https: true, ..
-        } => {
-            let u = url::Url::parse(&url).ok()?;
-            let host = u.host_str()?;
-            Some(match u.port_or_known_default() {
-                Some(port) => format!("{host}:{port}"),
-                None => host.to_owned(),
-            })
-        }
-        _ => None,
-    }
 }
 
 /// The system's words for a network failure of `e` (its deepest cause), without an address.
@@ -301,9 +268,6 @@ pub fn tools_advice(e: &cdm_tools::Error, name: &str) -> Option<String> {
         _ => e.network()?.1,
     };
     let text = match fault {
-        f if connecting(f) && own_proxy().is_some() => {
-            "Check the proxy in Options → {proxy}, or download {name} yourself and choose it in {helpers} → {other}."
-        }
         F::Status(403 | 429) => {
             "Try again in an hour, or download {name} yourself and choose it in {helpers} → {other}."
         }
@@ -311,13 +275,12 @@ pub fn tools_advice(e: &cdm_tools::Error, name: &str) -> Option<String> {
             "Try again later, or download {name} yourself and choose it in {helpers} → {other}."
         }
         _ => {
-            "If you use a proxy, set it in Options → {proxy}. Or download {name} yourself and choose it in {helpers} → {other}."
+            "Check the connection, or download {name} yourself and choose it in {helpers} → {other}."
         }
     };
     let label = |s: &str| s.trim_end_matches(['.', '…']).to_owned();
     Some(
         text.replace("{name}", name)
-            .replace("{proxy}", &label("Proxy / Socks"))
             .replace("{helpers}", &label("Helpers..."))
             .replace("{other}", &label("Use another program...")),
     )

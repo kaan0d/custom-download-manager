@@ -1,6 +1,6 @@
 //! Where a download's server is, as the download sees it (#140): the address that answered, how
 //! long its own connections took to open (no extra probe: every connection the client opens is
-//! timed), whether a proxy stood in between, and the CDN its answer names. The app places the
+//! timed), and the CDN its answer names. The app places the
 //! address on the map (`cdm-geo`, on this computer).
 //!
 //! The round trip: a TCP connection opens in one round trip; over https its TLS handshake takes
@@ -29,12 +29,10 @@ use crate::download::Head;
 /// What the download learnt of its server.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Server {
-    /// The address that answered: the server's, or the proxy's when one carried the request.
+    /// The server's address that answered.
     pub ip: Option<IpAddr>,
     /// The round trip to it, estimated from its connections' opening (see the module).
     pub rtt: Option<Duration>,
-    /// A proxy carried the requests: `ip` is the proxy's, and the round trip is to it.
-    pub proxied: bool,
     /// The CDN the answer names (its headers): the address is one of its servers near the
     /// downloader, not the site owner's.
     pub cdn: Option<&'static str>,
@@ -67,10 +65,6 @@ impl ServerSeen {
         let mut server = s.server.clone();
         server.rtt = s.quickest.map(|d| d / if s.tls { 2 } else { 1 });
         (server.ip.is_some() || server.rtt.is_some()).then_some(server)
-    }
-
-    pub(crate) fn set_proxied(&self, proxied: bool) {
-        self.inner.lock().unwrap().server.proxied = proxied;
     }
 
     fn connected_in(&self, d: Duration) {

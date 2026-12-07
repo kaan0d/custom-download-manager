@@ -4571,36 +4571,29 @@ async fn changed_on_the_server(dated: bool) {
     }
 }
 
-/// #1778: what a paused download's Properties change (its headers and User-Agent, a proxy, the
+/// #1778: what a paused download's Properties change (its headers and User-Agent, the
 /// number of connections), as the app gives them to its resume.
-fn edited(proxy: &LabServer, connections: u32) -> (reqwest::header::HeaderMap, Options) {
+fn edited(connections: u32) -> (reqwest::header::HeaderMap, Options) {
     let mut headers = reqwest::header::HeaderMap::new();
     headers.insert("x-edited", "after-pause".parse().unwrap());
     let opts = Options {
         max_connections: connections,
         user_agent: "Edited/1.0".into(),
-        proxy: cdm_engine::Proxy::Manual {
-            url: proxy.url("").trim_end_matches('/').to_owned(),
-            login: None,
-            http: true,
-            https: true,
-        },
         ..fast_opts()
     };
     (headers, opts)
 }
 
 /// #1778: a paused download resumed after its settings changed goes on with them, for the same
-/// file: every request of the resume carries the new header and User-Agent, goes through the new
-/// proxy (the lab answers as one, by the address's path) on at most the new number of
-/// connections, and the file is whole.
+/// file: every request of the resume carries the new header and User-Agent, on at most the new number
+/// of connections, and the file is whole.
 #[tokio::test]
 async fn a_resume_after_an_edit_goes_on_with_the_new_settings() {
     let s = server("rate=1M").await;
     let (dir, state) = paused(&s, "/gen/8M/edited.bin?seed=1778").await;
+    tokio::time::timeout(SETTLE, s.settled()).await.unwrap();
     s.clear_log();
-    let proxy = server("rate=1M").await;
-    let (headers, opts) = edited(&proxy, 2);
+    let (headers, opts) = edited(2);
     let out = Download::resume(state, headers, opts)
         .unwrap()
         .wait()
@@ -4608,8 +4601,8 @@ async fn a_resume_after_an_edit_goes_on_with_the_new_settings() {
         .expect("the same file goes on");
     assert_eq!(out.path, dir.path().join("edited.bin"));
     assert!(std::fs::read(&out.path).unwrap() == generated(1778, 8 << 20));
-    tokio::time::timeout(SETTLE, proxy.settled()).await.unwrap();
-    let log = proxy.log();
+    tokio::time::timeout(SETTLE, s.settled()).await.unwrap();
+    let log = s.log();
     assert!(!log.is_empty());
     for e in &log {
         assert_eq!(e.user_agent.as_deref(), Some("Edited/1.0"), "{e:?}");
@@ -4624,11 +4617,9 @@ async fn a_resume_after_an_edit_goes_on_with_the_new_settings() {
         );
     }
     assert!(max_concurrent(&log) <= 2, "{}", max_concurrent(&log));
-    tokio::time::timeout(SETTLE, s.settled()).await.unwrap();
-    assert!(s.log().is_empty(), "nothing asked around the new proxy");
 }
 
-/// #1778: changed settings never join two files. Resumed through a proxy that now gives another
+/// #1778: changed settings never join two files. Resumed when the server now gives another
 /// version of the file (its ETag and date changed, `etag_change_every=1`), the download stops on
 /// `FileChanged` before writing anything: what was on the disk stays as it was, for the user to
 /// keep or start over.
@@ -4638,8 +4629,10 @@ async fn a_resume_after_an_edit_refuses_a_changed_file() {
     let (dir, state) = paused(&s, "/gen/8M/edited.bin?seed=1779").await;
     let part = cdm_engine::naming::part_path(&dir.path().join("edited.bin"));
     let before = std::fs::read(&part).unwrap();
-    let proxy = server("rate=1M&etag_change_every=1").await;
-    let (headers, opts) = edited(&proxy, 4);
+    tokio::time::timeout(SETTLE, s.settled()).await.unwrap();
+    s.set_faults(Faults::parse("rate=1M&etag_change_every=1").unwrap());
+    s.clear_log();
+    let (headers, opts) = edited(4);
     let err = Download::resume(state.clone(), headers, opts)
         .unwrap()
         .wait()
@@ -4648,10 +4641,9 @@ async fn a_resume_after_an_edit_refuses_a_changed_file() {
     assert!(matches!(err, cdm_engine::Error::FileChanged), "{err}");
     assert!(std::fs::read(&part).unwrap() == before, "nothing written");
     assert!(state.exists(), "kept, as any stopped download's");
-    tokio::time::timeout(SETTLE, proxy.settled()).await.unwrap();
+    tokio::time::timeout(SETTLE, s.settled()).await.unwrap();
     assert!(
-        proxy
-            .log()
+        s.log()
             .iter()
             .all(|e| e.user_agent.as_deref() == Some("Edited/1.0")),
         "asked with the new settings"

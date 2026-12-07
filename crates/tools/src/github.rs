@@ -374,7 +374,7 @@ mod tests {
             ("SHA2-256SUMS.sig", "SHA2-256SUMS.sig"),
         ];
         let (lab, _dir) = fake_github(&[("yt-dlp/yt-dlp", "2026.10.26", ytdlp_files)]).await;
-        let net = crate::net(cdm_engine::Proxy::None);
+        let net = crate::net();
         let api = lab.url("/gh/api/repos/yt-dlp/yt-dlp/releases/latest");
         let web = lab.url("/gh/web");
         let ytdlp = latest_release(&net, &api, &web, "yt-dlp/yt-dlp", &crate::YTDLP_SUMS)
@@ -418,7 +418,7 @@ mod tests {
     #[tokio::test]
     async fn when_the_pages_fail_too_the_rate_limit_is_the_error() {
         let (lab, _dir) = fake_github(&[]).await;
-        let net = crate::net(cdm_engine::Proxy::None);
+        let net = crate::net();
         let api = lab.url("/gh/api/repos/x/y/releases/latest");
         let err = latest_release(&net, &api, &lab.url("/gh/web"), "x/y", &["a"])
             .await
@@ -449,7 +449,7 @@ mod tests {
         })
         .await
         .unwrap();
-        let net = crate::net(cdm_engine::Proxy::None);
+        let net = crate::net();
         let web = lab.url("/gh/web");
         let found = latest_release(&net, &lab.url("/files/latest.json"), &web, "x/y", &["b"])
             .await

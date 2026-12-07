@@ -96,7 +96,7 @@ proptest = "1.12.0"
 # bot check refused CDM's own connection is asked once more the way a browser connects (its TLS
 # handshake, HTTP/2 settings and header order), on BoringSSL. Builds BoringSSL from source:
 # CMake, a C/C++ compiler, libclang and, on Windows, NASM.
-wreq = { version = "=0.16.4", default-features = false, features = ["webpki-roots", "tokio-rt", "socks", "stream", "gzip", "brotli", "zstd", "deflate"] }
+wreq = { version = "=0.16.4", default-features = false, features = ["webpki-roots", "tokio-rt", "stream", "gzip", "brotli", "zstd", "deflate"] }
 # emulation-compression: the profile's own Accept-Encoding, in Chrome's place and words (#1494).
 wreq-util = { version = "=0.2.1", default-features = false, features = ["emulation", "emulation-compression"] }
 # Its trusted certificates: Mozilla's (as wreq's own default) and the system's, which CDM's own
@@ -105,15 +105,13 @@ rustls-native-certs = "0.8.5"
 webpki-root-certs = "1.0.11"
 webpki-roots = "1.0.12"
 # cookies: a download's own cookie jar (crates/engine/src/cookies.rs, #1540), asked on every redirect.
-reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "stream", "system-proxy", "socks", "cookies"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "stream", "system-proxy", "cookies"] }
 # Cookies kept by their Domain, Path, Secure and expiry rules (RFC 6265), as reqwest's own jar
 # does (already in the tree through reqwest's "cookies").
 cookie_store = { version = "0.22.1", default-features = false }
 # FTP and FTPS (crates/engine/src/ftp.rs), with TLS through the rustls and platform verifier
 # reqwest uses. "deprecated" is what enables implicit FTPS (ftps://, port 990).
 suppaftp = { version = "12.2.1", default-features = false, features = ["tokio-rustls-aws-lc-rs", "deprecated"] }
-# FTP through a SOCKS proxy (#1558); already in the tree through librqbit and wreq.
-tokio-socks = "0.5.3"
 rustls = { version = "0.23.46", default-features = false, features = ["aws-lc-rs", "std", "tls12", "logging"] }
 rustls-platform-verifier = "0.7.1"
 # The lab's and the tools' socket options, and the system proxy (already in the tree).

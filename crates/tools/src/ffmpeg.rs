@@ -353,7 +353,7 @@ mod tests {
         .await
         .unwrap();
         let release = lab.url("/files");
-        let net = crate::net(cdm_engine::Proxy::None);
+        let net = crate::net();
         let install = async |dir: &Path, release: &str, arch: &str| {
             install_from(dir, &net, None, None, release, ("windows", arch)).await
         };

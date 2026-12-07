@@ -616,7 +616,7 @@ mod tests {
         })
         .await
         .unwrap();
-        let net = crate::net(cdm_engine::Proxy::None);
+        let net = crate::net();
         let (index, dist) = (lab.url("/files/index.json"), lab.url("/files/"));
         let source = |signed: fn(&[u8], &[u8]) -> bool| Source {
             index: &index,

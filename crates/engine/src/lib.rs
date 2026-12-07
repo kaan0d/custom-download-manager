@@ -29,8 +29,8 @@ pub mod verify;
 pub use dns::DnsError;
 pub use download::{
     Destination, Download, Error, Event, FileHook, KeptAnswer, NetKind, Options, Outcome,
-    ProbeInfo, Proxy, Request, Snapshot, fetch, hop_client, http_client, page_links, page_videos,
-    probe, probe_kept, supported,
+    ProbeInfo, Request, Snapshot, fetch, hop_client, http_client, page_links, page_videos, probe,
+    probe_kept, supported,
 };
 pub use html::{DeclaredVideo, DeclaredVideos};
 pub use server::Server;

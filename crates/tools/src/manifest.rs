@@ -1452,7 +1452,7 @@ mod tests {
 
     fn fetch_now(url: &str, budget: Duration) -> Option<Video> {
         let rt = tokio::runtime::Runtime::new().unwrap();
-        let opts = crate::net(cdm_engine::Proxy::None);
+        let opts = crate::net();
         rt.block_on(fetch_within(url, &browser(), &opts, budget))
     }
 
@@ -1628,7 +1628,7 @@ mod tests {
             .start_paused(true)
             .build()
             .unwrap();
-        let opts = crate::net(cdm_engine::Proxy::None);
+        let opts = crate::net();
         let url = s.url("/master.m3u8");
         rt.block_on(async {
             let start = tokio::time::Instant::now();
@@ -1743,7 +1743,7 @@ mod tests {
         let s = Server::start(Arc::new(|_: &str| ok(MEDIA)));
         let local = Url::parse(&s.url("/v/v720.m3u8")).unwrap();
         let rt = tokio::runtime::Runtime::new().unwrap();
-        let opts = crate::net(cdm_engine::Proxy::None);
+        let opts = crate::net();
         let from = browser();
         let mut hops = Hops {
             origin: origin(&Url::parse("https://videos.example/master.m3u8").unwrap()),

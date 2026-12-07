@@ -332,7 +332,7 @@ impl Settings {
 
 /// How CDM downloads its own files: its engine, as itself.
 pub fn own_net() -> cdm_engine::Options {
-    cdm_tools::net(cdm_engine::Proxy::None)
+    cdm_tools::net()
 }
 
 #[cfg(test)]

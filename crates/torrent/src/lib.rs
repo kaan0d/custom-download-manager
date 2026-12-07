@@ -19,8 +19,8 @@ pub use librqbit;
 pub use librqbit::PieceOrder;
 use librqbit::api::{Api, TorrentIdOrHash};
 use librqbit::{
-    AddTorrent, AddTorrentOptions, AddTorrentResponse, ConnectionOptions, ListenerMode,
-    ListenerOptions, Session, SessionOptions, SessionPersistenceConfig, TorrentStatsState,
+    AddTorrent, AddTorrentOptions, AddTorrentResponse, ListenerMode, ListenerOptions, Session,
+    SessionOptions, SessionPersistenceConfig, TorrentStatsState,
 };
 
 pub mod authorized_storage;
@@ -322,12 +322,12 @@ fn set_aside_broken(db: &Path, len: usize, why: &str) {
 /// Before librqbit restores its saved torrents (`session.json` and a `<hash>.torrent` for each,
 /// in `dir`), take out the ones the name check refuses, and those saved without their .torrent
 /// (whose names it can't check): the app adds those again itself, through `add` and its own
-/// copy. The rest keep only the trackers CDM may contact (`trackers`, `proxied`), in the list and
+/// copy. The rest keep only the trackers CDM may contact (`trackers`), in the list and
 /// in their .torrent; one whose .torrent can't be filtered is taken out as well. Rewritten
 /// through a temporary file (`replace_file`). A list librqbit couldn't read is set aside
 /// (`set_aside_broken`, #1357); one that can't be opened is left to librqbit, whose error says
 /// why.
-fn prepare_saved(dir: &Path, proxied: bool) {
+fn prepare_saved(dir: &Path) {
     let db = dir.join(SESSION_FILE);
     let Ok(raw) = std::fs::read(&db) else {
         return;
@@ -359,7 +359,7 @@ fn prepare_saved(dir: &Path, proxied: bool) {
             return false;
         };
         // Its trackers filtered, or it is taken out (the app adds it again through `add`).
-        let kept = match trackers::filter_torrent(&bytes, proxied) {
+        let kept = match trackers::filter_torrent(&bytes) {
             Some(filtered) if filtered == bytes => true,
             Some(filtered) => {
                 let tmp = dir.join(format!("{hash}.torrent.cdm-tmp"));
@@ -373,7 +373,7 @@ fn prepare_saved(dir: &Path, proxied: bool) {
         }
         if let Some(list) = entry.get_mut("trackers").and_then(|t| t.as_array_mut()) {
             let before = list.len();
-            list.retain(|t| t.as_str().is_some_and(|t| trackers::allowed(t, proxied)));
+            list.retain(|t| t.as_str().is_some_and(trackers::allowed));
             changed |= list.len() != before;
         }
         true
@@ -580,16 +580,12 @@ pub struct Config {
     pub listen_ip: Option<std::net::IpAddr>,
     /// uTP (#1384): BitTorrent over UDP beside TCP, for the many peers that take only uTP.
     /// librqbit's uTP socket is the listener's, so it is there only while the session listens
-    /// (`listen`, and no proxy: SOCKS5 carries TCP only), for outgoing connections too.
+    /// (`listen`), for outgoing connections too.
     pub utp: bool,
     /// The DHT: finding peers without trackers.
     pub dht: bool,
     /// Local peer discovery (LSD): it tells the local network which torrents this computer has.
     pub lsd: bool,
-    /// A `socks5://` (or `socks5h://`) proxy for peers and HTTP trackers. librqbit sends DHT,
-    /// LSD, UDP trackers, UPnP and incoming connections around it, so with a proxy those are off
-    /// and UDP trackers dropped (`trackers`).
-    pub proxy: Option<String>,
     /// A blocklist CDM converted (`blocklist::convert`, P2P lines): peers in it are refused.
     pub blocklist: Option<PathBuf>,
     /// Tests: no trackers, local peers only, everything on loopback; no DHT unless
@@ -604,7 +600,7 @@ pub struct Config {
 }
 
 impl Config {
-    /// Everything on, as BitTorrent clients usually are; no proxy, no blocklist.
+    /// Everything on, as BitTorrent clients usually are; no blocklist.
     pub fn new(state_dir: PathBuf) -> Config {
         Config {
             // Storage opens only the files CDM hands over; a session that has no grant to give
@@ -619,7 +615,6 @@ impl Config {
             utp: true,
             dht: true,
             lsd: true,
-            proxy: None,
             blocklist: None,
             offline: false,
             dht_bootstrap: None,
@@ -643,7 +638,7 @@ pub struct Lookup {
 pub struct LookupStatus {
     /// The trackers asked (those CDM may contact, `trackers`).
     pub trackers: usize,
-    /// Whether the DHT is asked (Torrent settings, no proxy).
+    /// Whether the DHT is asked (Torrent settings).
     pub dht: bool,
     /// The nodes the DHT knows now: few or none means it can't reach the network.
     pub dht_nodes: usize,
@@ -683,8 +678,6 @@ impl Lookup {
 pub struct Torrents {
     session: Arc<Session>,
     api: Api,
-    /// Through a proxy: UDP trackers are dropped (`trackers::allowed`).
-    proxied: bool,
     /// librqbit's saved state (`session.json`, and each torrent's .torrent and piece map).
     session_dir: PathBuf,
     /// Each checking torrent's bytes checked and when they last moved: librqbit leaves a check
@@ -834,7 +827,7 @@ fn log_network(session: &Session, saved_nodes: bool, utp: bool) {
             a.port()
         ),
         Some(a) => tracing::info!("torrents: listening for peers on {on} {a}"),
-        None => tracing::info!("torrents: not listening for peers (Torrent settings or a proxy)"),
+        None => tracing::info!("torrents: not listening for peers (Torrent settings)"),
     }
     if let Some(dht) = session.get_dht() {
         tracing::info!(
@@ -848,14 +841,13 @@ fn log_network(session: &Session, saved_nodes: bool, utp: bool) {
         );
     } else {
         // Said as plainly as "on": a log silent about it can't be told from an older one.
-        tracing::info!("torrents: DHT off (Torrent settings or a proxy)");
+        tracing::info!("torrents: DHT off (Torrent settings)");
     }
 }
 
-/// How the session listens (Torrent settings, #40): None when it doesn't (switched off, or a
-/// proxy: incoming connections would go around it). On `port` (0: any).
+/// How the session listens (Torrent settings, #40): None when it doesn't (switched off). On `port` (0: any).
 fn listener(cfg: &Config, port: u16) -> Option<ListenerOptions> {
-    if !cfg.listen || cfg.proxy.is_some() {
+    if !cfg.listen {
         return None;
     }
     // Offline (tests): loopback only. A set address: that one (with the port asked for).
@@ -949,7 +941,6 @@ impl Torrents {
         // The single files renamed in Add torrent, for the lists read without waiting
         // (`seen_files`, `files_from_bytes`) before a torrent's storage first asks for them.
         rename_plugin::load_into_memory(&cfg.state_dir.join("session"));
-        let proxied = cfg.proxy.is_some();
         // The torrents' files are opened when used, at most so many at once (#484, #525).
         let budget: &'static OpenFiles = match cfg.open_files {
             // Tests: a budget of the session's own, kept for the process's life.
@@ -957,7 +948,7 @@ impl Torrents {
             None => librqbit::storage::filesystem::open_files::global(),
         };
         // Offline only without one named: a test's DHT on loopback is still on.
-        let dht_on = cfg.dht && !proxied && (!cfg.offline || cfg.dht_bootstrap.is_some());
+        let dht_on = cfg.dht && (!cfg.offline || cfg.dht_bootstrap.is_some());
         let dht = || {
             dht_on.then(|| librqbit::DhtSessionConfig {
                 bootstrap_addrs: Some(bootstrap_nodes(&cfg)),
@@ -982,25 +973,16 @@ impl Torrents {
             .filter(|p| p.is_file())
             .and_then(|p| url::Url::from_file_path(p).ok())
             .map(|u| u.to_string());
-        let guard = tracker_http::Guard::new(cfg.proxy.as_deref());
+        let guard = tracker_http::Guard::new();
         let opts = |port: u16| SessionOptions {
             dht: dht(),
             listen: listener(&cfg, port),
-            connect: cfg.proxy.clone().map(|proxy| ConnectionOptions {
-                proxy_url: Some(proxy),
-                ..Default::default()
-            }),
             blocklist_url: blocklist_url.clone(),
             disable_trackers: cfg.offline,
-            // Behind a proxy, UDP trackers are dropped (they would go around it): their client
-            // sends from loopback, so no UDP can leave. A set listen address: that one (tests,
-            // on loopback). Else librqbit's choice (every address, or loopback offline).
-            udp_tracker_bind_ip: if proxied {
-                Some(std::net::IpAddr::V4(Ipv4Addr::LOCALHOST))
-            } else {
-                cfg.listen_ip
-            },
-            disable_local_service_discovery: cfg.offline || !cfg.lsd || proxied,
+            // A set listen address: that one (tests, on loopback). Else librqbit's choice
+            // (every address, or loopback offline).
+            udp_tracker_bind_ip: cfg.listen_ip,
+            disable_local_service_discovery: cfg.offline || !cfg.lsd,
             ipv4_only: cfg.offline,
             fastresume: true,
             default_storage_factory: Some(rename_plugin::storage_factory(
@@ -1049,7 +1031,7 @@ impl Torrents {
             disable_network_watch: cfg.offline,
             ..Default::default()
         };
-        prepare_saved(&cfg.state_dir.join("session"), proxied);
+        prepare_saved(&cfg.state_dir.join("session"));
         let saved_nodes = dht_on && cfg.state_dir.join("dht.json").is_file();
         let output = cfg.state_dir.join("unsorted");
         // With uTP, a port that UDP has free too (`port_for_both`), else librqbit's choice.
@@ -1129,7 +1111,6 @@ impl Torrents {
         Ok(Torrents {
             session,
             api,
-            proxied,
             session_dir: cfg.state_dir.join("session"),
             checks,
             watch,
@@ -1165,7 +1146,7 @@ impl Torrents {
         let add = match src {
             // Only the trackers CDM may contact (#40, `trackers`).
             Source::Magnet(m) => {
-                let m = trackers::filter_magnet(m, self.proxied);
+                let m = trackers::filter_magnet(m);
                 if let Some(l) = lookup {
                     l.trackers
                         .store(trackers::in_magnet(&m).len(), Ordering::Relaxed);
@@ -1176,7 +1157,7 @@ impl Torrents {
                 // Read here before librqbit reads it (`check_pieces`).
                 check_bytes(b)?;
                 AddTorrent::from_bytes(
-                    trackers::filter_torrent(b, self.proxied).ok_or(TorrentError::NotATorrent)?,
+                    trackers::filter_torrent(b).ok_or(TorrentError::NotATorrent)?,
                 )
             }
         };
@@ -1259,8 +1240,7 @@ impl Torrents {
     ) -> Result<String, TorrentError> {
         let wanted = torrent_hash(torrent)?;
         // One whose trackers can't be read to be checked isn't started.
-        let torrent =
-            trackers::filter_torrent(torrent, self.proxied).ok_or(TorrentError::NotATorrent)?;
+        let torrent = trackers::filter_torrent(torrent).ok_or(TorrentError::NotATorrent)?;
         let opts = AddTorrentOptions {
             paused,
             only_files: files,
@@ -3252,11 +3232,10 @@ mod tests {
     }
 
     /// #40: a kept torrent keeps only the trackers CDM may contact, in session.json and in its
-    /// .torrent (whose info, so its hash, stays the same); with a proxy, UDP ones go too.
-    /// #40: a fixed port is the one listened on; with a proxy nothing listens (incoming
-    /// connections would go around it). Nothing else of the network is on (no DHT, UPnP, LSD).
+    /// .torrent (whose info, so its hash, stays the same).
+    /// #40: a fixed port is the one listened on. Nothing else of the network is on (no DHT, UPnP, LSD).
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn the_port_and_the_proxy_are_honoured() {
+    async fn the_port_is_honoured() {
         let tmp = tempfile::tempdir().unwrap();
         let free = std::net::TcpListener::bind(("127.0.0.1", 0))
             .unwrap()
@@ -3286,14 +3265,6 @@ mod tests {
             "on loopback: {:?}",
             t.listen_addr()
         );
-        t.stop().await;
-        let t = Torrents::start(Config {
-            proxy: Some("socks5://127.0.0.1:9".into()),
-            ..quiet("proxied")
-        })
-        .await
-        .unwrap();
-        assert_eq!(t.listen_addr(), None, "nothing listens behind a proxy");
         t.stop().await;
     }
 
@@ -3445,14 +3416,14 @@ mod tests {
             "output_folder": "x", "only_files": null, "is_paused": true,
         }}});
         std::fs::write(dir.path().join("session.json"), doc.to_string()).unwrap();
-        prepare_saved(dir.path(), true);
+        prepare_saved(dir.path());
         let back: serde_json::Value = serde_json::from_str(
             &std::fs::read_to_string(dir.path().join("session.json")).unwrap(),
         )
         .unwrap();
         assert_eq!(
             back["torrents"]["0"]["trackers"],
-            serde_json::json!(["https://t.example/a"])
+            serde_json::json!(["udp://t.example:1337/a", "https://t.example/a"])
         );
         let rewritten = std::fs::read(dir.path().join(format!("{hash}.torrent"))).unwrap();
         assert_eq!(
@@ -5804,9 +5775,8 @@ mod tests {
         assert!(udp_tracker_filter(true).is_none());
     }
 
-    /// #1384: what the session listens on, as Torrent settings say: TCP and uTP by default,
-    /// nothing with a proxy (SOCKS5 carries
-    /// TCP only, and librqbit's uTP socket is the listener's: no listener, no uTP at all).
+    /// #1384: what the session listens on, as Torrent settings say: TCP and uTP by default
+    /// (librqbit's uTP socket is the listener's: no listener, no uTP at all).
     #[test]
     fn the_listener_follows_the_settings() {
         use std::net::IpAddr;
@@ -5826,11 +5796,6 @@ mod tests {
         let off = listener(&off, 0).unwrap();
         assert!(matches!(off.mode, ListenerMode::TcpOnly), "{off:?}");
 
-        let proxied = Config {
-            proxy: Some("socks5://127.0.0.1:1080".into()),
-            ..Config::new(dir.clone())
-        };
-        assert!(listener(&proxied, 0).is_none(), "no listener, so no uTP");
         let not_listening = Config {
             listen: false,
             ..Config::new(dir.clone())

@@ -9,13 +9,12 @@
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 /// Whether CDM may contact `tracker`.
-pub fn allowed(tracker: &str, proxied: bool) -> bool {
+pub fn allowed(tracker: &str) -> bool {
     let Ok(url) = url::Url::parse(tracker.trim()) else {
         return false;
     };
     match url.scheme() {
-        "http" | "https" => {}
-        "udp" if !proxied => {}
+        "http" | "https" | "udp" => {}
         _ => return false,
     }
     match url.host() {
@@ -176,7 +175,7 @@ fn normalize_magnet_xt<'a>(pair: &'a str, value: &str) -> std::borrow::Cow<'a, s
 /// CDM may contact. Each pair is read decoded, its name as well as its value (`%74r=` is a
 /// `tr=`), with the names as librqbit matches them; the pairs kept stay as they were written
 /// (except lowercase Base32 `urn:btih:` hashes, which are uppercased for `librqbit`).
-pub fn filter_magnet(magnet: &str, proxied: bool) -> String {
+pub fn filter_magnet(magnet: &str) -> String {
     let Some(url) = magnet_url(magnet) else {
         return magnet.to_owned();
     };
@@ -187,7 +186,7 @@ pub fn filter_magnet(magnet: &str, proxied: bool) -> String {
         .filter_map(
             |pair| match url::form_urlencoded::parse(pair.as_bytes()).next() {
                 Some((k, v)) if k == "tr" => {
-                    allowed(&v, proxied).then_some(std::borrow::Cow::Borrowed(pair))
+                    allowed(&v).then_some(std::borrow::Cow::Borrowed(pair))
                 }
                 Some((k, v)) if k == "xt" => Some(normalize_magnet_xt(pair, &v)),
                 Some((k, _)) if MAGNET_KEYS.contains(&k.as_ref()) => {
@@ -203,7 +202,7 @@ pub fn filter_magnet(magnet: &str, proxied: bool) -> String {
 /// A .torrent with only the trackers CDM may contact; everything else byte for byte, so its
 /// info hash is the same. An `announce` or `announce-list` that can't be read goes as a whole.
 /// None when it isn't a bencoded dictionary: the torrent is then refused (`lib.rs`).
-pub fn filter_torrent(bytes: &[u8], proxied: bool) -> Option<Vec<u8>> {
+pub fn filter_torrent(bytes: &[u8]) -> Option<Vec<u8>> {
     let entries = tracker_entries(bytes)?;
     // An `announce-list` replaces `announce` ([`listed`]): when none of its trackers is kept,
     // `announce` goes too, or the torrent would ask a tracker it never named for its peers.
@@ -212,21 +211,19 @@ pub fn filter_torrent(bytes: &[u8], proxied: bool) -> Option<Vec<u8>> {
         .find(|(k, _)| *k == b"announce-list")
         .map(|e| e.1);
     let replaced = list.and_then(list_of_lists).is_some_and(|t| !t.is_empty());
-    let none_kept = list
-        .and_then(|v| kept(v, proxied))
-        .is_some_and(|t| t.is_empty());
+    let none_kept = list.and_then(|v| kept(v)).is_some_and(|t| t.is_empty());
     let mut out = b"d".to_vec();
     for (key, value) in entries {
         match key {
             b"announce" => {
-                let ok = string_at(value).is_some_and(|url| may_contact(url, proxied));
+                let ok = string_at(value).is_some_and(may_contact);
                 if ok && !(replaced && none_kept) {
                     push_string(&mut out, key);
                     out.extend_from_slice(value);
                 }
             }
             b"announce-list" => {
-                let tiers = kept(value, proxied).unwrap_or_default();
+                let tiers = kept(value).unwrap_or_default();
                 if !tiers.is_empty() {
                     push_string(&mut out, key);
                     out.push(b'l');
@@ -252,13 +249,13 @@ pub fn filter_torrent(bytes: &[u8], proxied: bool) -> Option<Vec<u8>> {
 
 /// An `announce-list`'s tiers with only the trackers CDM may contact, and only the tiers left
 /// with one. None when it isn't a list of lists.
-fn kept(value: &[u8], proxied: bool) -> Option<Vec<Vec<&[u8]>>> {
+fn kept(value: &[u8]) -> Option<Vec<Vec<&[u8]>>> {
     Some(
         list_of_lists(value)?
             .into_iter()
             .map(|tier| {
                 tier.into_iter()
-                    .filter(|u| may_contact(u, proxied))
+                    .filter(|u| may_contact(u))
                     .collect::<Vec<_>>()
             })
             .filter(|tier| !tier.is_empty())
@@ -267,8 +264,8 @@ fn kept(value: &[u8], proxied: bool) -> Option<Vec<Vec<&[u8]>>> {
 }
 
 /// [`allowed`] for a tracker as a torrent stores it: bytes, which must be text.
-fn may_contact(url: &[u8], proxied: bool) -> bool {
-    std::str::from_utf8(url).is_ok_and(|u| allowed(u, proxied))
+fn may_contact(url: &[u8]) -> bool {
+    std::str::from_utf8(url).is_ok_and(allowed)
 }
 
 /// A .torrent's trackers, each once, in its order: `announce-list`'s tiers, or `announce` when
@@ -476,7 +473,7 @@ mod tests {
             "udp://tracker.opentrackr.org:1337/announce",
             "http://8.8.8.8/announce",
         ] {
-            assert!(allowed(ok, false), "{ok}");
+            assert!(allowed(ok), "{ok}");
         }
         for bad in [
             "http://127.0.0.1:8080/announce",
@@ -493,13 +490,8 @@ mod tests {
             "wss://t.example/a",
             "not a url",
         ] {
-            assert!(!allowed(bad, false), "{bad}");
+            assert!(!allowed(bad), "{bad}");
         }
-        assert!(
-            !allowed("udp://tracker.example:1337/a", true),
-            "UDP goes around the proxy"
-        );
-        assert!(allowed("https://t.example/a", true));
     }
 
     /// "This" network, the reserved ranges and IPv4 addresses written as IPv6 reach this
@@ -516,22 +508,21 @@ mod tests {
             "http://[::7f00:1]/announce",
             "http://[64:ff9b::a00:1]/announce",
         ] {
-            assert!(!allowed(bad, false), "{bad}");
+            assert!(!allowed(bad), "{bad}");
         }
         // Their public neighbours still pass.
-        assert!(allowed("http://192.0.1.1/announce", false));
-        assert!(allowed("http://198.20.0.1/announce", false));
-        assert!(allowed("http://[2001:4860:4860::8888]/announce", false));
+        assert!(allowed("http://192.0.1.1/announce"));
+        assert!(allowed("http://198.20.0.1/announce"));
+        assert!(allowed("http://[2001:4860:4860::8888]/announce"));
     }
 
     #[test]
     fn magnets_lose_only_the_trackers_dropped() {
         let m = "magnet:?xt=urn:btih:abc&dn=x&tr=udp%3A%2F%2Ft.example%3A1337&tr=http%3A%2F%2F127.0.0.1%2Fa";
         assert_eq!(
-            filter_magnet(m, false),
+            filter_magnet(m),
             "magnet:?xt=urn:btih:abc&dn=x&tr=udp%3A%2F%2Ft.example%3A1337"
         );
-        assert_eq!(filter_magnet(m, true), "magnet:?xt=urn:btih:abc&dn=x");
         assert_eq!(
             in_magnet(&format!("{m}&tr=udp%3A%2F%2Ft.example%3A1337&tr=")),
             ["udp://t.example:1337", "http://127.0.0.1/a"]
@@ -549,7 +540,7 @@ mod tests {
             "magnet:?{hash}&so=0-99999999999&dn=a%20b&%73o=1-99999999999&x.pe=10.0.0.1:6881&\
              ws=http%3A%2F%2F10.0.0.1%2Ff&xl=5&SO=2&{tr}&noequals&&kt=a"
         );
-        let out = filter_magnet(&m, false);
+        let out = filter_magnet(&m);
         assert_eq!(out, format!("magnet:?{hash}&dn=a%20b&{tr}"));
         let read = librqbit::Magnet::parse(&out).unwrap();
         assert_eq!(read.get_select_only(), None);
@@ -562,21 +553,21 @@ mod tests {
             Some(vec![0, 1, 2, 3, 7])
         );
         assert_eq!(
-            librqbit::Magnet::parse(&filter_magnet(&small, false))
+            librqbit::Magnet::parse(&filter_magnet(&small))
                 .unwrap()
                 .get_select_only(),
             None
         );
         // A hybrid link's two hashes both stay.
         let both = format!("magnet:?{hash}&xt=urn:btmh:1220{}", "ab".repeat(32));
-        assert_eq!(filter_magnet(&both, false), both);
+        assert_eq!(filter_magnet(&both), both);
     }
 
     #[test]
     fn lowercase_base32_magnet_is_accepted_by_librqbit() {
         let link = "magnet:?xt=urn:btih:hf35t5nbi3bfw5deuy72cauk4m3effi2&tr=udp%3A%2F%2Ftracker.example.org%3A1337%2Fannounce&dn=Show.S01E04.mkv";
         assert!(librqbit::Magnet::parse(link).is_err());
-        let filtered = filter_magnet(link, false);
+        let filtered = filter_magnet(link);
         assert!(filtered.contains("xt=urn:btih:HF35T5NBI3BFW5DEUY72CAUK4M3EFFI2"));
         let parsed =
             librqbit::Magnet::parse(&filtered).expect("lowercase base32 magnet should parse");
@@ -671,18 +662,13 @@ mod tests {
         .into_bytes();
         t.extend(info);
         t.push(b'e');
-        let out = filter_torrent(&t, false).unwrap();
+        let out = filter_torrent(&t).unwrap();
         let mut want = format!("d13:announce-listll{}ee4:info", s(udp)).into_bytes();
         want.extend(info);
         want.push(b'e');
         assert_eq!(out, want);
-        // With a proxy nothing is left: no tracker keys at all.
-        let mut bare = b"d4:info".to_vec();
-        bare.extend(info);
-        bare.push(b'e');
-        assert_eq!(filter_torrent(&t, true).unwrap(), bare);
-        assert_eq!(filter_torrent(b"not bencode", false), None);
-        assert_eq!(filter_torrent(b"d4:infoi1e", false), None, "unterminated");
+        assert_eq!(filter_torrent(b"not bencode"), None);
+        assert_eq!(filter_torrent(b"d4:infoi1e"), None, "unterminated");
     }
 
     /// Filtering never brings a tracker in: an `announce` that a list replaced stays unused.
@@ -692,13 +678,13 @@ mod tests {
         let (public, local) = ("http://t.example/announce", "http://127.0.0.1/announce");
         // The list names only trackers CDM won't ask: `announce` (not used) doesn't come back.
         let t = format!("d8:announce{}13:announce-listll{}eee", s(public), s(local));
-        let out = filter_torrent(t.as_bytes(), false).unwrap();
+        let out = filter_torrent(t.as_bytes()).unwrap();
         assert_eq!(listed(t.as_bytes()), [local]);
         assert!(listed(&out).is_empty(), "{}", String::from_utf8_lossy(&out));
         assert_eq!(out, b"de");
         // An empty tier is a list all the same.
         let t = format!("d8:announce{}13:announce-listlleee", s(public));
-        assert!(listed(&filter_torrent(t.as_bytes(), false).unwrap()).is_empty());
+        assert!(listed(&filter_torrent(t.as_bytes()).unwrap()).is_empty());
         // With a tracker of the list kept, or no list at all, `announce` stays as it was.
         let t = format!(
             "d8:announce{}13:announce-listll{}{}eee",
@@ -706,12 +692,9 @@ mod tests {
             s(local),
             s(public)
         );
-        assert_eq!(
-            listed(&filter_torrent(t.as_bytes(), false).unwrap()),
-            [public]
-        );
+        assert_eq!(listed(&filter_torrent(t.as_bytes()).unwrap()), [public]);
         let t = format!("d8:announce{}e", s(public));
-        assert_eq!(filter_torrent(t.as_bytes(), false).unwrap(), t.as_bytes());
+        assert_eq!(filter_torrent(t.as_bytes()).unwrap(), t.as_bytes());
     }
 
     /// Hosts no tracker on the internet has, each written after `scheme://` and before
@@ -767,8 +750,8 @@ mod tests {
         for scheme in ["udp", "http", "https"] {
             for host in REFUSED_HOSTS {
                 let t = format!("{scheme}://{host}:6969/announce");
-                for proxied in [false, true] {
-                    assert!(!allowed(&t, proxied), "{t} (proxied: {proxied})");
+                {
+                    assert!(!allowed(&t), "{t}");
                 }
             }
         }
@@ -781,14 +764,10 @@ mod tests {
             "udp://t!example.org:6969/announce",
             "udp://a..example.org:6969/announce",
         ] {
-            assert!(!allowed(t, false), "{t}");
+            assert!(!allowed(t), "{t}");
         }
         for t in KEPT {
-            assert!(allowed(t, false), "{t}");
-        }
-        // A proxy keeps only what goes through it (http and https), as before.
-        for t in KEPT {
-            assert_eq!(allowed(t, true), !t.starts_with("udp:"), "{t}");
+            assert!(allowed(t), "{t}");
         }
     }
 
@@ -814,13 +793,8 @@ mod tests {
         }
         let read = |m: &str| librqbit::Magnet::parse(m).unwrap().trackers;
         assert!(read(&m).len() > KEPT.len(), "{m}");
-        assert_eq!(read(&filter_magnet(&m, false)), KEPT);
-        let through_proxy: Vec<&str> = KEPT
-            .into_iter()
-            .filter(|t| !t.starts_with("udp:"))
-            .collect();
-        assert_eq!(read(&filter_magnet(&m, true)), through_proxy);
-        assert_eq!(in_magnet(&filter_magnet(&m, false)), KEPT);
+        assert_eq!(read(&filter_magnet(&m)), KEPT);
+        assert_eq!(in_magnet(&filter_magnet(&m)), KEPT);
     }
 
     /// What librqbit would read from a filtered .torrent: only trackers CDM may contact, and
@@ -857,25 +831,17 @@ mod tests {
         t.extend(info);
         t.push(b'e');
         assert_eq!(read(&t).len(), refused.len() + 2 * KEPT.len());
-        let out = filter_torrent(&t, false).unwrap();
+        let out = filter_torrent(&t).unwrap();
         assert_eq!(read(&out), KEPT);
         assert_eq!(hash(&out), hash(&t));
-        let through_proxy: Vec<&str> = KEPT
-            .into_iter()
-            .filter(|t| !t.starts_with("udp:"))
-            .collect();
-        assert_eq!(read(&filter_torrent(&t, true).unwrap()), through_proxy);
 
         // Only `announce`, refused in each form: nothing left to ask.
         for r in &refused {
             let mut t = format!("d8:announce{}4:info", s(r)).into_bytes();
             t.extend(info);
             t.push(b'e');
-            for proxied in [false, true] {
-                assert!(
-                    read(&filter_torrent(&t, proxied).unwrap()).is_empty(),
-                    "{r}"
-                );
+            {
+                assert!(read(&filter_torrent(&t).unwrap()).is_empty(), "{r}");
             }
         }
     }
@@ -913,9 +879,9 @@ mod tests {
                 b"ee",
             ]),
         ] {
-            for proxied in [false, true] {
+            {
                 assert_eq!(
-                    filter_torrent(&with(&head), proxied).as_deref(),
+                    filter_torrent(&with(&head)).as_deref(),
                     Some(&bare[..]),
                     "{}",
                     String::from_utf8_lossy(&head)
@@ -928,16 +894,16 @@ mod tests {
             &s(b"udp://tracker.opentrackr.org:1337/announce"),
         ]);
         let t = with(&cat(&[&keep, b"13:announce-listi1e"]));
-        assert_eq!(filter_torrent(&t, false).unwrap(), with(&keep));
+        assert_eq!(filter_torrent(&t).unwrap(), with(&keep));
         // A key given twice is read at its first; the second goes.
         let t = with(&cat(&[b"8:announce", &s(local), &keep]));
-        assert_eq!(filter_torrent(&t, false).unwrap(), bare);
+        assert_eq!(filter_torrent(&t).unwrap(), bare);
         let t = with(&cat(&[&keep, &keep]));
-        assert_eq!(filter_torrent(&t, false).unwrap(), with(&keep));
+        assert_eq!(filter_torrent(&t).unwrap(), with(&keep));
         // As deep as librqbit reads, it is read here too.
         let deep = with(format!("6:nested{}{}", "l".repeat(100), "e".repeat(100)).as_bytes());
         assert!(librqbit::torrent_from_bytes(&deep).is_ok());
-        assert_eq!(filter_torrent(&deep, false).unwrap(), deep);
+        assert_eq!(filter_torrent(&deep).unwrap(), deep);
     }
 
     /// A torrent that repeats `announce-list` or `announce` (fuzzing found one): only the first
@@ -968,8 +934,8 @@ mod tests {
             s(other)
         ));
         assert_eq!(listed(&lists), [local]);
-        for proxied in [false, true] {
-            let out = filter_torrent(&lists, proxied).unwrap();
+        {
+            let out = filter_torrent(&lists).unwrap();
             assert_eq!(out, only_info, "{}", String::from_utf8_lossy(&out));
         }
 
@@ -980,14 +946,14 @@ mod tests {
             s(local),
             s(other)
         ));
-        let out = filter_torrent(&kept, false).unwrap();
+        let out = filter_torrent(&kept).unwrap();
         assert_eq!(out, with(format!("13:announce-listll{}ee", s(public))));
         assert_eq!(listed(&out), [public]);
 
         // `announce` twice, no list: the first, local, is dropped; the second never counted.
         let announces = with(format!("8:announce{}8:announce{}", s(local), s(public)));
         assert_eq!(listed(&announces), [local]);
-        assert_eq!(filter_torrent(&announces, false).unwrap(), only_info);
+        assert_eq!(filter_torrent(&announces).unwrap(), only_info);
 
         // Adding trackers reads the same first list; the second is gone from what's written.
         let more = ["https://c.example/announce".to_owned()];
@@ -1006,8 +972,8 @@ mod tests {
 
         // Whatever is filtered, nothing comes from nowhere.
         for t in [&lists, &kept, &announces] {
-            for proxied in [false, true] {
-                let out = filter_torrent(t, proxied).unwrap();
+            {
+                let out = filter_torrent(t).unwrap();
                 for u in listed(&out) {
                     assert!(listed(t).contains(&u), "{u} came from nowhere");
                 }

@@ -1,12 +1,11 @@
 //! #140: where a download's server is, as the download sees it: the address that answered and
 //! its connections' round trip, from the look (Download File Info) and from the download itself;
-//! a proxy said as such (the address is then the proxy's).
 
 use std::net::{IpAddr, Ipv4Addr};
 use std::time::{Duration, Instant};
 
 use cdm_engine::download::{State, probe};
-use cdm_engine::{Destination, Download, Options, Proxy, Request, Server};
+use cdm_engine::{Destination, Download, Options, Request, Server};
 use cdm_labserver::{Config, Faults, LabServer};
 
 fn opts() -> Options {
@@ -47,7 +46,7 @@ async fn the_look_and_the_download_see_the_server() {
         .unwrap();
     let server = info.server.expect("the look saw the server");
     assert_eq!(server.ip, Some(IpAddr::V4(Ipv4Addr::LOCALHOST)));
-    assert!(!server.proxied && server.cdn.is_none());
+    assert!(server.cdn.is_none());
     let rtt = server.rtt.expect("its connection was timed");
     assert!(rtt < Duration::from_secs(1), "{rtt:?}");
 
@@ -75,7 +74,7 @@ async fn the_look_and_the_download_see_the_server() {
     }
     let seen = seen.expect("the download saw the server");
     assert_eq!(seen.ip, Some(IpAddr::V4(Ipv4Addr::LOCALHOST)));
-    assert!(seen.rtt.is_some() && !seen.proxied);
+    assert!(seen.rtt.is_some());
     d.wait().await.unwrap();
 }
 
@@ -158,31 +157,4 @@ async fn a_resumed_download_is_told_its_server() {
         .await
         .expect("the resumed download saw the server");
     d.wait().await.unwrap();
-}
-
-#[tokio::test]
-async fn through_a_proxy_the_address_is_the_proxys_and_said_so() {
-    // The lab server stands in for the proxy (a proxy is sent the whole address; it answers by
-    // path), so a host that can't exist works only through it.
-    let lab = LabServer::start(Config::default()).await.unwrap();
-    let port = lab.url("/").parse::<url::Url>().unwrap().port().unwrap();
-    let o = Options {
-        proxy: Proxy::Manual {
-            url: format!("http://127.0.0.1:{port}"),
-            login: None,
-            http: true,
-            https: false,
-        },
-        ..opts()
-    };
-    let info = probe(
-        "http://nowhere.invalid/gen/64K?seed=7".parse().unwrap(),
-        Default::default(),
-        &o,
-    )
-    .await
-    .unwrap();
-    let server = info.server.unwrap();
-    assert!(server.proxied, "{server:?}");
-    assert_eq!(server.ip, Some(IpAddr::V4(Ipv4Addr::LOCALHOST)));
 }

@@ -341,7 +341,7 @@ pub fn is_torrent_url(url: &url::Url, name: Option<&str>, mime: Option<&str>) ->
 }
 
 /// A .torrent on the web: its address and the request it goes with (`App::request_parts`: the
-/// browser's cookies and Referer, a site login, Proxy / Socks).
+/// browser's cookies and Referer, a site login).
 #[derive(Clone)]
 pub struct Remote {
     pub url: url::Url,

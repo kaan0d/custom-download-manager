@@ -999,7 +999,7 @@ fn parse_tracker_lines(text: &str) -> Result<Vec<String>, String> {
         }
         // The rule every torrent's trackers follow (#40), told here rather than dropped
         // out of sight.
-        if !cdm_torrent::trackers::allowed(line, false) {
+        if !cdm_torrent::trackers::allowed(line) {
             return Err(format!(
                 "A tracker on this computer or the local network is never contacted: {line}"
             ));

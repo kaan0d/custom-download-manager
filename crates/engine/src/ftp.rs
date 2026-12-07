@@ -15,11 +15,6 @@
 //! anonymous. The path is relative to the login folder (RFC 1738; `%2F` makes it absolute).
 //! TLS uses the system's certificate store, like HTTPS.
 //!
-//! FTP doesn't go through an HTTP proxy. A SOCKS proxy (Options → Proxy / Socks, or a proxy
-//! script's `SOCKS` answer, #1558) carries it: the control connection and, passive always (the
-//! proxy can't take the server's connections back), each data connection, to the address the
-//! control connection reached. With socks5h / socks4a the proxy looks the server's name up.
-//! Implicit TLS (`ftps://`) can't go through one yet (suppaftp opens that connection itself).
 
 use std::net::{IpAddr, SocketAddr};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -94,8 +89,6 @@ pub(crate) struct Site {
     read_timeout: Duration,
     /// `Options::hosts`: fixed addresses for names.
     hosts: Vec<(String, Vec<IpAddr>)>,
-    /// The SOCKS proxy its connections go through (#1558).
-    socks: Option<Socks>,
     tls: Option<tokio_rustls::TlsConnector>,
     /// The server offers `EPSV` (learned from `FEAT`): no address in the answer to get wrong
     /// behind NAT.
@@ -147,7 +140,6 @@ impl Site {
             connect_timeout: opts.connect_timeout,
             read_timeout: opts.read_timeout,
             hosts: opts.hosts.clone(),
-            socks: Socks::for_proxy(&opts.proxy),
             tls,
             epsv: AtomicBool::new(false),
             pool: Mutex::new(Vec::new()),
@@ -157,11 +149,6 @@ impl Site {
 
     /// A new session: connected, secured, logged in, binary.
     async fn connect(&self) -> Result<Session, Error> {
-        if let Some(socks) = &self.socks {
-            return tokio::time::timeout(self.connect_timeout, self.open_through(socks))
-                .await
-                .map_err(|_| net(NetKind::Timeout, ""))?;
-        }
         let mut last = net(NetKind::Connect, "the server's name has no address");
         let addrs = self.addresses().await?;
         for addr in addrs {
@@ -201,57 +188,6 @@ impl Site {
             .into_iter()
             .map(|ip| SocketAddr::new(ip, self.port))
             .collect())
-    }
-
-    /// A new session through the SOCKS proxy (#1558): the server's name for the proxy to look
-    /// up (socks5h, socks4a), else its address looked up here, as without a proxy.
-    async fn open_through(&self, socks: &Socks) -> Result<Session, Error> {
-        if self.security == Security::Implicit {
-            return Err(net(
-                NetKind::Connect,
-                "ftps:// (TLS from the first byte) can't go through a SOCKS proxy yet: use ftpes:// (TLS after connecting) if the server offers it",
-            ));
-        }
-        let target = if socks.remote_dns {
-            Target::Name(self.host.clone(), self.port)
-        } else {
-            let addr = *self
-                .addresses()
-                .await?
-                .first()
-                .ok_or_else(|| net(NetKind::Connect, "the server's name has no address"))?;
-            Target::Addr(addr)
-        };
-        let stream = socks
-            .connect(&target)
-            .await
-            .map_err(|e| net(NetKind::Connect, &e.to_string()))?;
-        let s = Session::connect_with_stream(stream)
-            .await
-            .map_err(|e| failure(e, NetKind::Connect))?;
-        let s = self.secure_and_login(s).await?;
-        // Passive always: the data connections go through the proxy too, to the address the
-        // control connection reached (the port the server answered).
-        let mut s = s;
-        if self.epsv.load(Ordering::Relaxed) {
-            s.set_mode(Mode::ExtendedPassive);
-        } else {
-            s.set_mode(Mode::Passive);
-        }
-        let socks = Arc::new(socks.clone());
-        Ok(s.passive_stream_builder(move |addr| {
-            let socks = socks.clone();
-            let data = target.with_port(addr.port());
-            // On a task of its own: suppaftp wants a future it can share between threads,
-            // which the proxy's handshake isn't; its handle is.
-            let connecting = tokio::spawn(async move { socks.connect(&data).await });
-            Box::pin(async move {
-                connecting
-                    .await
-                    .map_err(|e| FtpError::ConnectionError(std::io::Error::other(e)))?
-                    .map_err(FtpError::ConnectionError)
-            })
-        }))
     }
 
     async fn open(&self, addr: SocketAddr) -> Result<Session, Error> {
@@ -322,7 +258,7 @@ impl Site {
                     })
             })
         };
-        if has("EPSV", None) && (self.passive || self.socks.is_some()) {
+        if has("EPSV", None) && self.passive {
             self.epsv.store(true, Ordering::Relaxed);
             s.set_mode(Mode::ExtendedPassive);
         }
@@ -544,136 +480,6 @@ async fn within<T>(limit: Duration, f: impl Future<Output = Result<T, Error>>) -
     tokio::time::timeout(limit, f)
         .await
         .unwrap_or_else(|_| Err(net(NetKind::Timeout, "")))
-}
-
-/// Where a connection through the SOCKS proxy goes: the server's name (the proxy looks it up)
-/// or its address.
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum Target {
-    Name(String, u16),
-    Addr(SocketAddr),
-}
-
-impl Target {
-    /// The same server on another port (a data connection's).
-    fn with_port(&self, port: u16) -> Target {
-        match self {
-            Target::Name(host, _) => Target::Name(host.clone(), port),
-            Target::Addr(a) => Target::Addr(SocketAddr::new(a.ip(), port)),
-        }
-    }
-}
-
-/// A SOCKS proxy for FTP (#1558).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Socks {
-    host: String,
-    port: u16,
-    /// 5, or 4.
-    version: u8,
-    /// socks5h / socks4a: the proxy looks the server's name up.
-    remote_dns: bool,
-    login: Option<(String, String)>,
-}
-
-impl Socks {
-    /// The SOCKS proxy `proxy` gives the FTP address `url`: Manual's when it is a SOCKS one, a
-    /// proxy script's first answer when it is `SOCKS…`. An HTTP proxy (and the system's
-    /// settings, which name HTTP proxies) carries no FTP: None, straight to the server.
-    pub(crate) fn for_proxy(proxy: &crate::download::Proxy) -> Option<Socks> {
-        use crate::download::Proxy;
-        match proxy {
-            Proxy::Manual {
-                url: address,
-                login,
-                ..
-            } => Socks::parse(address, login.clone()),
-            Proxy::None | Proxy::Direct | Proxy::System => None,
-        }
-    }
-
-    /// `socks5h://user:pass@host:port` and the like; None for another scheme.
-    pub(crate) fn parse(address: &str, login: Option<(String, String)>) -> Option<Socks> {
-        let u = Url::parse(address.trim()).ok()?;
-        let (version, remote_dns) = match u.scheme() {
-            "socks5h" => (5, true),
-            "socks5" => (5, false),
-            "socks4a" => (4, true),
-            "socks4" => (4, false),
-            _ => return None,
-        };
-        let decode = |s: &str| percent_decode_str(s).decode_utf8_lossy().into_owned();
-        let login = login.or_else(|| {
-            (!u.username().is_empty())
-                .then(|| (decode(u.username()), decode(u.password().unwrap_or(""))))
-        });
-        Some(Socks {
-            host: u.host_str()?.trim_matches(['[', ']']).to_owned(),
-            port: u.port().unwrap_or(1080),
-            version,
-            remote_dns,
-            login: login.filter(|_| version == 5),
-        })
-    }
-
-    /// A connection to `target` through the proxy: to the proxy, then its handshake.
-    async fn connect(&self, target: &Target) -> std::io::Result<tokio::net::TcpStream> {
-        let other = |e: String| std::io::Error::other(e);
-        let at = match self.host.parse::<IpAddr>() {
-            Ok(ip) => SocketAddr::new(ip, self.port),
-            Err(_) if crate::net::is_this_computer(&self.host) => {
-                SocketAddr::new(IpAddr::V4(std::net::Ipv4Addr::LOCALHOST), self.port)
-            }
-            Err(_) => {
-                let ips = crate::dns::lookup(&self.host, self.port)
-                    .await
-                    .map_err(|e| other(e.to_string()))?;
-                SocketAddr::new(
-                    *ips.first()
-                        .ok_or_else(|| other(format!("the proxy {} has no address", self.host)))?,
-                    self.port,
-                )
-            }
-        };
-        let stream = tokio::net::TcpStream::connect(at).await.map_err(|e| {
-            other(format!(
-                "the SOCKS proxy {}:{} can't be reached: {e}",
-                self.host, self.port
-            ))
-        })?;
-        let said = |e: tokio_socks::Error| {
-            other(format!(
-                "the SOCKS proxy {}:{} refused: {e}",
-                self.host, self.port
-            ))
-        };
-        let target: tokio_socks::TargetAddr<'_> = match target {
-            Target::Name(host, port) => {
-                tokio_socks::TargetAddr::Domain(host.as_str().into(), *port)
-            }
-            Target::Addr(a) => tokio_socks::TargetAddr::Ip(*a),
-        };
-        if self.version == 4 {
-            return Ok(
-                tokio_socks::tcp::Socks4Stream::connect_with_socket(stream, target)
-                    .await
-                    .map_err(said)?
-                    .into_inner(),
-            );
-        }
-        Ok(match &self.login {
-            Some((user, pass)) => tokio_socks::tcp::Socks5Stream::connect_with_password_and_socket(
-                stream, target, user, pass,
-            )
-            .await
-            .map_err(said)?
-            .into_inner(),
-            None => tokio_socks::tcp::Socks5Stream::connect_with_socket(stream, target)
-                .await
-                .map_err(said)?
-                .into_inner(),
-        })
-    }
 }
 
 fn net(kind: NetKind, cause: &str) -> Error {

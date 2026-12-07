@@ -1110,7 +1110,7 @@ mod tests {
                 })
             })
         }
-        let net = crate::net(cdm_engine::Proxy::None);
+        let net = crate::net();
         // With a runtime the person chose: not CDM's to install.
         crate::chosen::choose_runtime(
             d,
@@ -1172,7 +1172,7 @@ mod tests {
                 })
             })
         }
-        let net = crate::net(cdm_engine::Proxy::None);
+        let net = crate::net();
         let t0 = 2_000_000_000;
         let run = |now| check_with(d, Tool::YtDlp, &net, Why::Auto, now, counted);
         assert!(matches!(run(t0).await.unwrap(), Checked::UpToDate { .. }));
@@ -1215,7 +1215,7 @@ mod tests {
         {
             Box::pin(async { Err(Error::Missing("the release".into())) })
         }
-        let net = crate::net(cdm_engine::Proxy::None);
+        let net = crate::net();
         let t0 = 2_000_000_000;
         assert!(
             check_with(d, Tool::YtDlp, &net, Why::Auto, t0, failing)
@@ -1238,7 +1238,7 @@ mod tests {
     async fn chosen_programs_are_left_alone() {
         let dir = tempfile::tempdir().unwrap();
         let d = dir.path();
-        let net = crate::net(cdm_engine::Proxy::None);
+        let net = crate::net();
         assert_eq!(
             check(d, Tool::YtDlp, &net, Why::Asked, 0).await.unwrap(),
             Checked::NotOurs
@@ -1302,7 +1302,7 @@ mod tests {
                 })
             })
         }
-        let net = crate::net(cdm_engine::Proxy::None);
+        let net = crate::net();
         let t0 = 2_000_000_000;
         assert_eq!(own(d, Tool::YtDlp), None);
         // Nothing of CDM's own: an update check has nothing to update.
@@ -1387,7 +1387,7 @@ mod tests {
         {
             Box::pin(async { Err(Error::BadSignature) })
         }
-        let net = crate::net(cdm_engine::Proxy::None);
+        let net = crate::net();
         assert!(matches!(
             install_own_with(d, Tool::YtDlp, &net, 0, failing).await,
             Err(Error::BadSignature)
@@ -1604,7 +1604,7 @@ mod tests {
         .await
         .unwrap();
         LAB.set(lab.url("")).unwrap();
-        let net = crate::net(cdm_engine::Proxy::None);
+        let net = crate::net();
         let tools = tempfile::tempdir().unwrap();
         let d = tools.path();
         let root = Tool::YtDlp.root(d);

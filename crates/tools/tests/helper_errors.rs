@@ -1,48 +1,27 @@
 //! #816: a helper's download that fails says which server it couldn't reach and how
-//! (`Error::network`), and every request of it, the release list's first, goes through the proxy
-//! Options sets (here one that isn't there: nothing leaves this computer).
+//! (`Error::network`), the release list's first request too. The servers' names are given this
+//! computer's addresses, where nothing listens: nothing leaves it.
 
-use cdm_engine::Proxy;
 use cdm_engine::fault::Fault;
-use std::net::{TcpListener, TcpStream};
 
-/// What keeps the missing proxy's port refusing until the test ends.
-type Held = (TcpListener, TcpStream, TcpStream);
-
-/// Options whose proxy is a port on this computer that refuses every connection, and what keeps
-/// it so until the test ends.
-///
-/// A port bound and let go at once was free for anything to take before the request came:
-/// another program's server, or this test's own connection, whose source port the system may
-/// pick (a connection to itself). Something then answered there, the tunnel failed with words of
-/// its own, and the failure was taken for `Unreachable` (seen once on Windows on ARM). A socket
-/// bound to the port but never listening keeps it, but macOS drops a connection to such a socket
-/// without answering (a timeout), where Linux and Windows refuse it. So the port is the local end
-/// of a connection made here: in use, so nothing can bind it or pick it as a source port, and
-/// connected elsewhere, so a connection to it matches no socket at all and every system refuses
-/// it (a reset).
-fn through_a_missing_proxy() -> (Held, cdm_engine::Options) {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let near = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
-    let (far, _) = listener.accept().unwrap();
-    let port = near.local_addr().unwrap().port();
-    let held = (listener, near, far);
-    let net = cdm_tools::net(Proxy::Manual {
-        url: format!("http://127.0.0.1:{port}"),
-        login: None,
-        http: true,
-        https: true,
-    });
-    (held, net)
+// shortcut: assumes nothing listens on 127.0.0.2:443, pick a held port if a machine has one.
+fn nothing_there() -> cdm_engine::Options {
+    let here: std::net::IpAddr = [127, 0, 0, 2].into();
+    cdm_engine::Options {
+        hosts: ["api.github.com", "github.com"]
+            .map(|h| (h.to_owned(), vec![here]))
+            .to_vec(),
+        ..cdm_tools::net()
+    }
 }
 
 #[tokio::test]
 async fn ytdlp_names_the_server_and_the_failure() {
     let dir = tempfile::tempdir().unwrap();
-    let (_held, net) = through_a_missing_proxy();
+    let net = nothing_there();
     let e = cdm_tools::install_latest(dir.path(), &net, None)
         .await
-        .expect_err("no proxy there");
+        .expect_err("nothing there");
     assert_eq!(
         e.network(),
         Some(("api.github.com".to_owned(), Fault::Refused)),
@@ -56,10 +35,10 @@ async fn ytdlp_names_the_server_and_the_failure() {
 #[tokio::test]
 async fn ffmpeg_names_the_server_and_the_failure() {
     let dir = tempfile::tempdir().unwrap();
-    let (_held, net) = through_a_missing_proxy();
+    let net = nothing_there();
     let e = cdm_tools::ffmpeg::install_latest(dir.path(), &net, None)
         .await
-        .expect_err("no proxy there");
+        .expect_err("nothing there");
     assert!(matches!(e, cdm_tools::Error::FfmpegList(_)), "{e}");
     assert_eq!(
         e.network(),
