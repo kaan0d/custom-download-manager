@@ -1,6 +1,6 @@
 //! The instrument panel look: one warm dark surface, one signal colour (sodium amber), and
-//! Bahnschrift (Windows' DIN face) for words and readouts. Every redesigned window draws with these colours,
-//! fonts and controls, so they read as one system.
+//! Segoe UI for words and readouts, as the browser extension's popup has them. Every window draws
+//! with these colours, fonts and controls, so they read as one system.
 
 use egui::{
     Align2, Color32, CornerRadius, FontFamily, FontId, Response, Sense, Stroke, StrokeKind, Ui,
@@ -27,7 +27,9 @@ colors! {
     mute: (175, 170, 163), (92, 86, 78);
     dim: (117, 113, 107), (121, 115, 106);
     amber: (254, 168, 59), (176, 90, 0);
-    err: (246, 110, 96), (186, 48, 36);
+    err: (255, 153, 164), (196, 43, 28);
+    // Arrived: a finished download's line.
+    ok: (108, 203, 95), (15, 123, 15);
     // The speed trace's band, a step darker than the window.
     scope: (14, 12, 9), (230, 225, 215);
     // Text on an amber fill.
@@ -52,7 +54,7 @@ pub fn amber_a(a: u8) -> Color32 {
     Color32::from_rgba_unmultiplied(r, g, b, a)
 }
 
-/// Words: Bahnschrift, Windows' DIN face, at its regular weight.
+/// Words: Segoe UI at its regular weight.
 pub fn sans(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name(SANS.into()))
 }
@@ -62,12 +64,12 @@ pub fn semi(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name(SEMI.into()))
 }
 
-/// The instrument readouts: big numbers in Bahnschrift's light, condensed cut.
+/// The instrument readouts: big numbers in Segoe UI's light cut.
 pub fn display(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name(DISPLAY.into()))
 }
 
-/// Numbers in rows and columns: Bahnschrift's tabular figures at a medium weight.
+/// Numbers in rows and columns (Segoe UI's figures are all one width).
 pub fn num(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name(NUM.into()))
 }
@@ -84,8 +86,8 @@ pub const NUM: &str = "ink-num";
 pub const MONO: &str = "ink-mono";
 
 /// The families this look adds, each falling back to the interface's own fonts (scripts too).
-/// Bahnschrift is a variable font: each family is one of its instances (weight, width); without
-/// it (Windows before 10) the words fall back to Segoe UI.
+/// Windows 11's Segoe UI Variable is one file: each family is an instance of it (weight, optical
+/// size); Windows 10 has Segoe UI's own files.
 pub fn install_fonts(defs: &mut egui::FontDefinitions, dir: &std::path::Path) {
     use egui::epaint::text::{FontTweak, VariationCoords};
     let fallback = defs
@@ -94,8 +96,8 @@ pub fn install_fonts(defs: &mut egui::FontDefinitions, dir: &std::path::Path) {
         .cloned()
         .unwrap_or_default();
     let read = |files: &[&str]| files.iter().find_map(|f| std::fs::read(dir.join(f)).ok());
-    let bahn = read(&["bahnschrift.ttf"]);
-    // Segoe UI has what Bahnschrift lacks (the arrow of "Tasks → Download").
+    let variable = read(&["SegUIVar.ttf"]);
+    // What the variable face lacks (the arrow of "Tasks → Download").
     let segoe = read(&["segoeui.ttf"]).map(|bytes| {
         defs.font_data.insert(
             "ink-segoe".into(),
@@ -103,31 +105,24 @@ pub fn install_fonts(defs: &mut egui::FontDefinitions, dir: &std::path::Path) {
         );
         "ink-segoe".to_owned()
     });
-    let instances: [(&str, f32, f32); 4] = [
-        (SANS, 380.0, 100.0),
-        (SEMI, 600.0, 100.0),
-        (DISPLAY, 300.0, 75.0),
-        (NUM, 450.0, 100.0),
+    let instances: [(&str, f32, f32, &str); 4] = [
+        (SANS, 400.0, 10.5, "segoeui.ttf"),
+        (SEMI, 600.0, 10.5, "seguisb.ttf"),
+        (DISPLAY, 300.0, 36.0, "segoeuil.ttf"),
+        (NUM, 400.0, 10.5, "segoeui.ttf"),
     ];
-    for (family, wght, wdth) in instances {
-        let mut list = Vec::new();
-        if let Some(bytes) = &bahn {
-            let tweak = FontTweak {
-                coords: VariationCoords::new([(b"wght", wght), (b"wdth", wdth)]),
+    for (family, wght, opsz, own) in instances {
+        let data = match &variable {
+            Some(bytes) => Some(egui::FontData::from_owned(bytes.clone()).tweak(FontTweak {
+                coords: VariationCoords::new([(b"wght", wght), (b"opsz", opsz)]),
                 ..Default::default()
-            };
-            defs.font_data.insert(
-                family.into(),
-                std::sync::Arc::new(egui::FontData::from_owned(bytes.clone()).tweak(tweak)),
-            );
-            list.push(family.to_owned());
-        } else if family == SEMI
-            && let Some(bytes) = read(&["seguisb.ttf", "segoeuib.ttf"])
-        {
-            defs.font_data.insert(
-                family.into(),
-                std::sync::Arc::new(egui::FontData::from_owned(bytes)),
-            );
+            })),
+            None => read(&[own]).map(egui::FontData::from_owned),
+        };
+        let mut list = Vec::new();
+        if let Some(data) = data {
+            defs.font_data
+                .insert(family.into(), std::sync::Arc::new(data));
             list.push(family.to_owned());
         }
         list.extend(segoe.clone());
@@ -519,7 +514,55 @@ pub fn rule(ui: &mut Ui) {
     ui.painter().rect_filled(rect, 0.0, edge());
 }
 
-/// A navigation row (Options' sections, the main window's views): its words, a count on the
+/// A filter's pill, as the extension's popup has them: its words and a count; chosen, solid
+/// amber.
+pub fn chip(ui: &mut Ui, text: &str, count: &str, on: bool) -> Response {
+    let color = if on { on_amber() } else { ink() };
+    let p = ui.painter();
+    let words = p.layout_no_wrap(text.to_owned(), sans(12.0), color);
+    let n = p.layout_no_wrap(
+        count.to_owned(),
+        num(11.0),
+        if on { on_amber() } else { mute() },
+    );
+    let w = words.size().x + n.size().x + 28.0;
+    let (rect, resp) = ui.allocate_exact_size(vec2(w, 28.0), Sense::click());
+    let p = ui.painter();
+    let fill = if on {
+        amber()
+    } else if resp.hovered() {
+        raise()
+    } else {
+        panel()
+    };
+    p.rect(
+        rect,
+        CornerRadius::same(14),
+        fill,
+        Stroke::new(1.0, if on { amber() } else { edge() }),
+        StrokeKind::Inside,
+    );
+    let x = rect.left() + 11.0;
+    let after = x + words.size().x + 6.0;
+    p.galley(
+        pos2(x, rect.center().y - words.size().y / 2.0),
+        words,
+        color,
+    );
+    p.galley(pos2(after, rect.center().y - n.size().y / 2.0), n, color);
+    if resp.has_focus() {
+        p.rect_stroke(
+            rect.expand(2.0),
+            CornerRadius::same(16),
+            Stroke::new(2.0, amber()),
+            StrokeKind::Outside,
+        );
+    }
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, text));
+    resp
+}
+
+/// A navigation row (Options' sections, the main window's commands): its words, a count on the
 /// right; selected, a raised fill with an amber edge.
 pub fn nav(ui: &mut Ui, text: &str, count: Option<&str>, on: bool, w: f32) -> Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(w, 28.0), Sense::click());

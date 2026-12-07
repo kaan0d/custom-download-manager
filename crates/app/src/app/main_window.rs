@@ -1,6 +1,6 @@
 //! The main window in the instrument panel look (ink.rs): a command bar with the search box
-//! (it also runs commands), the total speed's trace over the last minute, the views and the
-//! queue's card on the left, the downloads with a strip per connection, the selected one in the
+//! (it also runs commands), the total speed's trace over the last minute, the downloads under
+//! their filters (and the queue's line) with a strip per connection, the selected one in the
 //! inspector on the right, and a footer.
 
 use egui::{Align2, CornerRadius, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
@@ -13,9 +13,8 @@ use crate::model::{self, Item, Status};
 const HEADER_H: f32 = 44.0;
 const SCOPE_H: f32 = 64.0;
 const FOOTER_H: f32 = 24.0;
-const NAV_W: f32 = 180.0;
 const INSPECTOR_W: f32 = 260.0;
-const ROW_H: f32 = 42.0;
+const ROW_H: f32 = 48.0;
 /// The seconds of total speed the trace shows.
 pub(super) const TRACE_LEN: usize = 60;
 
@@ -87,8 +86,14 @@ fn shown(it: &Item) -> Shown {
     };
     let size = it.size.map(model::size);
     let sub = match it.status {
-        Status::Error => it.error.clone().unwrap_or_else(|| it.status_text()),
-        Status::Complete => format!("{} · {}", host_of(it), size.unwrap_or_default()),
+        Status::Error => format!(
+            "Failed: {}",
+            it.error.clone().unwrap_or_else(|| it.status_text())
+        ),
+        Status::Complete => match &size {
+            Some(s) => format!("{s} · Done"),
+            None => "Done".to_owned(),
+        },
         _ => {
             let got = match &size {
                 Some(s) => format!(
@@ -160,22 +165,19 @@ impl App {
             pos2(full.left(), scope.bottom()),
             pos2(full.right(), foot.top()),
         );
-        // Narrower side panes in a narrow window, so the list keeps room for names.
-        let roomy = full.width() >= 1200.0;
-        let nav_w = if roomy { NAV_W } else { 164.0 };
-        let inspector_w = if roomy { INSPECTOR_W } else { 236.0 };
-        let nav = Rect::from_min_size(body.min, vec2(nav_w, body.height()));
+        // A narrower inspector in a narrow window, so the list keeps room for names.
+        let inspector_w = if full.width() >= 1200.0 {
+            INSPECTOR_W
+        } else {
+            236.0
+        };
         let aside = Rect::from_min_max(pos2(body.right() - inspector_w, body.top()), body.max);
-        let list = Rect::from_min_max(
-            pos2(nav.right(), body.top()),
-            pos2(aside.left(), body.bottom()),
-        );
+        let list = Rect::from_min_max(body.min, pos2(aside.left(), body.bottom()));
 
         let rows: Vec<Shown> = self.shown_items().into_iter().map(shown).collect();
         let ids: Vec<u64> = rows.iter().map(|r| r.id).collect();
         self.selection.retain(&ids);
 
-        self.nav(ui, nav, &mut chosen);
         self.list_pane(ui, list, &rows, &ids, &mut chosen);
         let sel = self
             .selection
@@ -184,10 +186,8 @@ impl App {
             .and_then(|id| rows.iter().find(|r| r.id == id));
         self.inspector(ui, aside, sel, &mut chosen);
         self.footer_bar(ui, foot, rows.len());
-        for (a, b) in [(nav.right(), body), (aside.left(), body)] {
-            ui.painter()
-                .vline(a, b.y_range(), Stroke::new(1.0, ink::edge()));
-        }
+        ui.painter()
+            .vline(aside.left(), body.y_range(), Stroke::new(1.0, ink::edge()));
 
         // Something droppable over the window: the list is where it goes.
         if self.drops.over() || ctx.input(|i| !i.raw.hovered_files.is_empty()) {
@@ -221,7 +221,7 @@ impl App {
     fn header(&mut self, ui: &mut Ui, r: Rect, chosen: &mut Option<(Cmd, Option<u64>)>) {
         let p = ui.painter().clone();
         p.hline(r.x_range(), r.bottom(), Stroke::new(1.0, ink::edge()));
-        brand(&p, pos2(r.left() + 16.0, r.center().y));
+        brand(ui, pos2(r.left() + 14.0, r.center().y));
         // The search box: it filters the list, and lists the commands its words match.
         let search = Rect::from_center_size(
             r.center(),
@@ -511,127 +511,88 @@ impl App {
         }
     }
 
-    fn nav(&mut self, ui: &mut Ui, r: Rect, chosen: &mut Option<(Cmd, Option<u64>)>) {
-        ui.painter().rect_filled(r, 0.0, ink::panel());
+    /// The views, as filter chips from `at`.
+    fn filters(&mut self, ui: &mut Ui) {
         let views = [
-            (View::All, "All downloads"),
+            (View::All, "All"),
             (View::Unfinished, "Unfinished"),
             (View::Finished, "Finished"),
             (View::Queue(0), "Queue"),
         ];
+        for (v, label) in views {
+            let n = self.items.iter().filter(|i| self.in_view(v, i)).count();
+            if matches!(v, View::Queue(_)) && n == 0 && self.view != v {
+                continue;
+            }
+            if ink::chip(ui, label, &n.to_string(), self.view == v).clicked() {
+                self.view = v;
+                self.dirty = true;
+            }
+        }
+    }
+
+    /// The queue's line in `r`: how many wait, what happens when all are done, start or stop.
+    fn queue_line(&mut self, ui: &mut Ui, r: Rect, chosen: &mut Option<(Cmd, Option<u64>)>) {
+        ui.painter().rect(
+            r,
+            CornerRadius::same(8),
+            ink::panel(),
+            Stroke::new(1.0, ink::edge()),
+            StrokeKind::Inside,
+        );
+        let waiting = self.queues[0]
+            .items
+            .iter()
+            .filter(|id| {
+                self.items
+                    .iter()
+                    .any(|i| i.id == **id && i.status != Status::Complete)
+            })
+            .count();
+        let inner = r.shrink2(vec2(10.0, 0.0));
         ui.scope_builder(
-            egui::UiBuilder::new().max_rect(r.shrink2(vec2(8.0, 10.0))),
+            egui::UiBuilder::new()
+                .max_rect(inner)
+                .layout(egui::Layout::right_to_left(egui::Align::Center)),
             |ui| {
-                ui.spacing_mut().item_spacing.y = 2.0;
-                ui.horizontal(|ui| {
-                    ui.add_space(10.0);
-                    ink::caps(ui, "Downloads");
-                });
-                ui.add_space(4.0);
-                for (v, label) in views {
-                    let n = self.items.iter().filter(|i| self.in_view(v, i)).count();
-                    if matches!(v, View::Queue(_)) && n == 0 && self.view != v {
-                        continue;
-                    }
-                    if ink::nav(
+                let running = self.queues[0].running;
+                let (label, cmd) = if running {
+                    ("Stop queue", Cmd::StopQueue(0))
+                } else {
+                    ("Start queue", Cmd::StartQueue(0))
+                };
+                let look = if running { Look::Plain } else { Look::Accent };
+                if ink::button(ui, label, look).clicked() {
+                    *chosen = Some((cmd, None));
+                }
+                let sch = &self.queues[0].schedule;
+                let mut at = if sch.turn_off.is_some() {
+                    2
+                } else if sch.exit_when_done {
+                    1
+                } else {
+                    0
+                };
+                let options = [
+                    "Then nothing".to_owned(),
+                    "Then exit".to_owned(),
+                    "Then turn off the computer".to_owned(),
+                ];
+                if ink::select(ui, "queue-when-done", &mut at, &options, 190.0) {
+                    let sch = &mut self.queues[0].schedule;
+                    sch.exit_when_done = at == 1;
+                    sch.turn_off = (at == 2).then_some(crate::queue::TurnOff::ShutDown);
+                    self.dirty = true;
+                }
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    let s = if waiting == 1 { "file" } else { "files" };
+                    ink::text_line(
                         ui,
-                        label,
-                        Some(&n.to_string()),
-                        self.view == v,
-                        r.width() - 16.0,
-                    )
-                    .clicked()
-                    {
-                        self.view = v;
-                        self.dirty = true;
-                    }
-                }
-                // The queue's card, at the bottom, once something waits in the queue.
-                if self.queues[0].items.is_empty() {
-                    return;
-                }
-                ui.spacing_mut().item_spacing.y = 5.0;
-                let card_h = 150.0;
-                let left = ui.available_height() - card_h;
-                if left > 0.0 {
-                    ui.add_space(left);
-                }
-                egui::Frame::new()
-                    .fill(ink::bg())
-                    .stroke(Stroke::new(1.0, ink::edge()))
-                    .corner_radius(CornerRadius::same(6))
-                    .inner_margin(egui::Margin::same(10))
-                    .show(ui, |ui| {
-                        ui.set_width(r.width() - 16.0 - 20.0);
-                        ink::caps(ui, "Queue");
-                        let waiting = self.queues[0]
-                            .items
-                            .iter()
-                            .filter(|id| {
-                                self.items
-                                    .iter()
-                                    .any(|i| i.id == **id && i.status != Status::Complete)
-                            })
-                            .count() as u64;
-                        ui.label(
-                            egui::RichText::new({
-                                let n = waiting;
-                                if n == 1 {
-                                    format!("{n} file waiting")
-                                } else {
-                                    format!("{n} files waiting")
-                                }
-                            })
-                            .color(ink::ink()),
-                        );
-                        ui.label(
-                            egui::RichText::new("When all are done")
-                                .font(ink::sans(11.5))
-                                .color(ink::mute()),
-                        );
-                        let sch = &self.queues[0].schedule;
-                        let mut at = if sch.turn_off.is_some() {
-                            2
-                        } else if sch.exit_when_done {
-                            1
-                        } else {
-                            0
-                        };
-                        let options = [
-                            "Nothing".to_owned(),
-                            "Exit Custom Download Manager".to_owned(),
-                            "Turn off the computer".to_owned(),
-                        ];
-                        if ink::select(
-                            ui,
-                            "queue-when-done",
-                            &mut at,
-                            &options,
-                            r.width() - 16.0 - 36.0,
-                        ) {
-                            let sch = &mut self.queues[0].schedule;
-                            sch.exit_when_done = at == 1;
-                            sch.turn_off = (at == 2).then_some(crate::queue::TurnOff::ShutDown);
-                            self.dirty = true;
-                        }
-                        let running = self.queues[0].running;
-                        let (label, cmd) = if running {
-                            ("Stop queue", Cmd::StopQueue(0))
-                        } else {
-                            ("Start queue", Cmd::StartQueue(0))
-                        };
-                        if ink::button_sized(
-                            ui,
-                            label,
-                            if running { Look::Plain } else { Look::Accent },
-                            r.width() - 16.0 - 20.0,
-                            28.0,
-                        )
-                        .clicked()
-                        {
-                            *chosen = Some((cmd, None));
-                        }
-                    });
+                        &format!("Queue · {waiting} {s} waiting"),
+                        ink::sans(12.5),
+                        ink::mute(),
+                    );
+                });
             },
         );
     }
@@ -644,20 +605,13 @@ impl App {
         ids: &[u64],
         chosen: &mut Option<(Cmd, Option<u64>)>,
     ) {
-        let title = match self.view {
-            View::Unfinished => "Unfinished",
-            View::Finished => "Finished",
-            View::Queue(_) => "Queue",
-            _ => "All downloads",
-        };
         let inner = r.shrink2(vec2(14.0, 0.0));
-        let top = Rect::from_min_size(inner.min, vec2(inner.width(), 40.0));
-        ui.painter().text(
-            pos2(top.left(), top.center().y),
-            Align2::LEFT_CENTER,
-            title,
-            ink::semi(15.0),
-            ink::ink(),
+        let top = Rect::from_min_size(inner.min, vec2(inner.width(), 46.0));
+        ui.scope_builder(
+            egui::UiBuilder::new()
+                .max_rect(top)
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+            |ui| self.filters(ui),
         );
         ui.scope_builder(
             egui::UiBuilder::new()
@@ -684,8 +638,15 @@ impl App {
                 });
             },
         );
+        // The queue's line, once something waits in the queue.
+        let mut under = top.bottom();
+        if !self.queues[0].items.is_empty() {
+            let line = Rect::from_min_size(pos2(inner.left(), under), vec2(inner.width(), 38.0));
+            self.queue_line(ui, line, chosen);
+            under = line.bottom() + 6.0;
+        }
         // The columns' heads.
-        let head = Rect::from_min_size(pos2(inner.left(), top.bottom()), vec2(inner.width(), 22.0));
+        let head = Rect::from_min_size(pos2(inner.left(), under), vec2(inner.width(), 22.0));
         let cols = columns(head);
         let p = ui.painter();
         for (x, label, align) in [
@@ -743,6 +704,36 @@ impl App {
                         let rect = rect.shrink2(vec2(6.0, 1.0));
                         let on = self.selection.contains(row.id);
                         paint_row(ui, rect, row, on, resp.hovered());
+                        // The row's own menu, behind its three dots.
+                        let dots = Rect::from_center_size(
+                            pos2(rect.right() - 16.0, rect.center().y),
+                            vec2(26.0, 26.0),
+                        );
+                        let more = ui.interact(
+                            dots,
+                            egui::Id::unique(("row-more", row.id)),
+                            Sense::click(),
+                        );
+                        more.widget_info(|| {
+                            egui::WidgetInfo::labeled(egui::Role::Button, true, "More actions")
+                        });
+                        if more.hovered() {
+                            ui.painter()
+                                .rect_filled(dots, CornerRadius::same(6), ink::raise());
+                        }
+                        for dx in [-5.0, 0.0, 5.0] {
+                            ui.painter().circle_filled(
+                                dots.center() + vec2(dx, 0.0),
+                                1.5,
+                                ink::mute(),
+                            );
+                        }
+                        if more.clicked() {
+                            if !on {
+                                self.selection.set(row.id);
+                            }
+                            self.open_popup(Popup::Item(Some(row.id)), dots.left_bottom());
+                        }
                         if resp.clicked() {
                             let m = ui.input(|i| i.modifiers);
                             let pick = if m.shift {
@@ -1128,9 +1119,9 @@ struct Cols {
 fn columns(r: Rect) -> Cols {
     Cols {
         name: r.left() + 42.0,
-        pct: r.right() - 214.0,
-        speed: r.right() - 116.0,
-        left: r.right() - 8.0,
+        pct: r.right() - 240.0,
+        speed: r.right() - 142.0,
+        left: r.right() - 34.0,
     }
 }
 
@@ -1168,16 +1159,21 @@ fn paint_row(ui: &Ui, r: Rect, row: &Shown, on: bool, hover: bool) {
     let barred =
         row.live && !row.parts.is_empty() || (row.status != Status::Complete && row.frac.is_some());
     let top = if barred {
-        r.top() + 11.0
+        r.top() + 12.0
     } else {
-        r.top() + 13.0
+        r.top() + 15.0
     };
-    let font = if on { ink::semi(13.0) } else { ink::sans(13.0) };
-    let g = ink::elide(p, &row.name, font, ink::ink(), name_w);
+    let g = ink::elide(p, &row.name, ink::semi(13.0), ink::ink(), name_w);
     p.galley(pos2(cols.name, top - g.size().y / 2.0), g, ink::ink());
-    let color = if row.failed { ink::err() } else { ink::mute() };
-    let g = ink::elide(p, &row.sub, ink::sans(11.0), color, name_w);
-    p.galley(pos2(cols.name, top + 15.0 - g.size().y / 2.0), g, color);
+    let color = if row.failed {
+        ink::err()
+    } else if row.status == Status::Complete {
+        ink::ok()
+    } else {
+        ink::mute()
+    };
+    let g = ink::elide(p, &row.sub, ink::sans(11.5), color, name_w);
+    p.galley(pos2(cols.name, top + 16.0 - g.size().y / 2.0), g, color);
     // A strip per connection: each part of the file and how much of it is in.
     if row.live && !row.parts.is_empty() {
         let y = r.bottom() - 4.0;
@@ -1319,22 +1315,16 @@ fn menu_label(label: &str) -> String {
         .replace('\u{1}', "&")
 }
 
-/// The app's mark and name: an amber gauge needle in a ring, the name beside it.
-fn brand(p: &egui::Painter, at: Pos2) {
-    let c = at + vec2(7.0, 0.0);
-    p.circle_stroke(c, 7.0, Stroke::new(1.3, ink::amber()));
-    p.line_segment([c, c + vec2(4.0, -4.0)], Stroke::new(1.6, ink::amber()));
-    p.circle_filled(c, 1.6, ink::amber());
-    let g = p.layout_no_wrap("Custom".to_owned(), ink::semi(13.5), ink::ink());
-    let w = g.size().x;
-    let x = at.x + 22.0;
-    p.galley(pos2(x, at.y - g.size().y / 2.0), g, ink::ink());
-    p.text(
-        pos2(x + w + 4.0, at.y),
+/// The app's mark and name: the logo, the name beside it.
+fn brand(ui: &Ui, at: Pos2) {
+    let logo = Rect::from_min_size(at - vec2(0.0, 11.0), vec2(22.0, 22.0));
+    egui::Image::new(egui::include_image!("../../assets/icons/app/cdm-48.png")).paint_at(ui, logo);
+    ui.painter().text(
+        pos2(logo.right() + 9.0, at.y),
         Align2::LEFT_CENTER,
-        "Download Manager",
-        ink::sans(13.5),
-        ink::mute(),
+        "Custom Download Manager",
+        ink::semi(14.0),
+        ink::ink(),
     );
 }
 
@@ -1356,37 +1346,22 @@ fn dashed(p: &egui::Painter, from: f32, to: f32, y: f32) {
     }
 }
 
-/// An empty list: a gauge at rest, its heading and a line under it, in the middle of `r`.
+/// An empty list: a ringed download arrow, its heading and a line under it, in the middle of `r`.
 fn empty_state(p: &egui::Painter, r: Rect, heading: &str, line: &str) {
     let c = pos2(r.center().x, r.top() + r.height() * 0.38);
-    let radius = 32.0;
-    // The dial: 240° of arc around a gap at the bottom, a tick every 20°.
-    let start = 150f32.to_radians();
-    let end = 390f32.to_radians();
-    let pts: Vec<Pos2> = (0..=48)
-        .map(|k| {
-            let a = start + (end - start) * k as f32 / 48.0;
-            c + vec2(a.cos(), a.sin()) * radius
-        })
-        .collect();
-    p.add(egui::Shape::line(pts, Stroke::new(1.5, ink::edge())));
-    for k in 0..=12 {
-        let a = start + (end - start) * k as f32 / 12.0;
-        let dir = vec2(a.cos(), a.sin());
-        let major = k % 3 == 0;
-        let inner = if major { radius - 7.0 } else { radius - 4.0 };
-        p.line_segment(
-            [c + dir * inner, c + dir * (radius - 1.0)],
-            Stroke::new(1.0, if major { ink::mute() } else { ink::edge() }),
-        );
-    }
-    // The needle at rest, on zero.
-    let dir = vec2(start.cos(), start.sin());
-    p.line_segment(
-        [c, c + dir * (radius - 10.0)],
-        Stroke::new(1.6, ink::amber()),
-    );
-    p.circle_filled(c, 3.0, ink::amber());
+    let radius = 28.0;
+    p.circle(c, radius, ink::panel(), Stroke::new(1.0, ink::edge()));
+    let arrow = Stroke::new(1.6, ink::mute());
+    p.line_segment([c + vec2(0.0, -10.0), c + vec2(0.0, 4.0)], arrow);
+    p.add(egui::Shape::line(
+        vec![
+            c + vec2(-6.0, -2.0),
+            c + vec2(0.0, 4.0),
+            c + vec2(6.0, -2.0),
+        ],
+        arrow,
+    ));
+    p.line_segment([c + vec2(-9.0, 10.0), c + vec2(9.0, 10.0)], arrow);
     p.text(
         pos2(c.x, c.y + radius + 20.0),
         Align2::CENTER_CENTER,

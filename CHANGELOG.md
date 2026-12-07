@@ -10,7 +10,8 @@ its own repository.
 
 - **A simpler app.** One language (English), Windows only, one browser extension for Chromium
   browsers that is loaded unpacked (Developer mode, Load unpacked).
-- **The extension and its popup follow the app's look:** warm anthracite and one amber.
+- **App and extension share one look:** warm anthracite, one amber, Segoe UI, filter chips over
+  the download list and a menu behind each row's three dots.
 - **The native host is named `com.customdownloadmanager.host`.** Run Set it up once after the update.
 
 ### Removed
