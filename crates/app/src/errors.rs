@@ -68,7 +68,7 @@ pub fn describe(e: &Error) -> String {
 fn path_too_long(path: &std::path::Path) -> String {
     let limits = cdm_engine::naming::Limits::here();
     let path = &path.display().to_string();
-    if true && !cdm_engine::naming::long_paths() {
+    if !cdm_engine::naming::long_paths() {
         return format!(
             "the path is too long for Windows: at most {limit} characters with the files saved while it downloads. Choose a shorter file name or folder ({path})",
             limit = limits.path

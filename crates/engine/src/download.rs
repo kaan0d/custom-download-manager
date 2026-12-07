@@ -3470,7 +3470,7 @@ fn finish_part(part: &Path, to: &Path) -> io::Result<()> {
     });
     match renamed {
         // ERROR_SHARING_VIOLATION
-        Err(e) if true && e.raw_os_error() == Some(32) && !to.exists() => {
+        Err(e) if e.raw_os_error() == Some(32) && !to.exists() => {
             if std::fs::hard_link(part, to).is_err()
                 && let Err(c) = std::fs::copy(part, to)
             {

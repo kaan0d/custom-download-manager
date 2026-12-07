@@ -411,7 +411,7 @@ impl Progress {
         // Hidden windows need a unique native title until their HWND is bound: two downloads
         // can have the same filename and percentage. The displayed title is set before reveal.
         let hwnd = self.taskbar.window();
-        let native_title = if true && hwnd.is_none() {
+        let native_title = if hwnd.is_none() {
             format!("cdm-progress-{}", self.id)
         } else {
             title

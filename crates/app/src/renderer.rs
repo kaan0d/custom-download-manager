@@ -97,14 +97,8 @@ impl Api {
     }
 }
 
-/// The system's own graphics API, through wgpu (build.rs sets `gpu` where wgpu is built):
-/// Direct3D 12 on Windows, Vulkan on Linux, Metal on macOS. None elsewhere (the BSDs: OpenGL
-/// only).
-pub const GPU: Option<Api> = if !cfg!(gpu) {
-    None
-} else {
-    Some(Api::Direct3D)
-};
+/// The system's own graphics API, through wgpu: Direct3D 12.
+pub const GPU: Option<Api> = Some(Api::Direct3D);
 
 /// What draws when the user chose nothing (the settings' `renderer: None`): Direct3D on Windows
 /// (#89), OpenGL elsewhere (#206: Vulkan and Metal are choices until real cards have tried them).
@@ -135,7 +129,6 @@ pub const WATCH_GL: bool = true;
 /// How long a watched start with the system's API may take to its first frame before CDM starts
 /// again the next way (a driver stuck in its first present, a window that never shows). Generous:
 /// a slow computer just after it starts (#57) can take seconds.
-#[cfg(gpu)]
 const FIRST_FRAME_WITHIN: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// Which graphics adapters a start with the system's API may use.
@@ -1278,7 +1271,6 @@ fn check_gl(gl: &eframe::glow::Context, checked: bool, driver: &str) {
     if let Some((starting, _)) = Way::OpenGl.files() {
         let _ = std::fs::remove_file(starting);
     }
-    #[cfg(gpu)]
     start_again(&format!("OpenGL can't draw CDM here: {details}"));
 }
 
@@ -1302,105 +1294,17 @@ pub fn test_slow_start() {
 
 /// The start of every main-window pass: the system's API's device checked (see `gpu::poll`).
 /// The pass itself is CDM's own work, not the API's (see [`FirstFrameClock`]).
-pub fn frame_begin(ctx: &egui::Context) {
-    pace(ctx);
+pub fn frame_begin() {
     own_work_begin();
-    #[cfg(gpu)]
     gpu::poll();
     stall_test();
     crash_test();
 }
 
-/// wgpu presents without waiting for the refresh, and CDM paces its frames (see [`Swaps`]).
-static PACED: AtomicBool = AtomicBool::new(false);
-
-/// OpenGL's windows swap as [`swap_waits`] says, through [`GlHooks`] (see [`Swaps`]).
-static GL_HOOKED: AtomicBool = AtomicBool::new(false);
-
-/// wgpu presents without waiting for the refresh once CDM paces the frames: its surface takes
-/// the present mode from the app's frame, which the first pass has (none while the app is made).
-pub fn present_unpaced(frame: &mut eframe::Frame) {
-    #[cfg(gpu)]
-    if PACED.load(Ordering::Relaxed)
-        && let Some(mut config) = frame.wgpu_surface_config()
-        && config.present_mode != eframe::wgpu::PresentMode::AutoNoVsync
-    {
-        config.present_mode = eframe::wgpu::PresentMode::AutoNoVsync;
-        frame.set_wgpu_surface_config(config);
-    }
-    #[cfg(not(gpu))]
-    let _ = frame;
-}
-
-/// The shortest time between two frames when CDM paces them: 60 a second, as the screen would.
-const FRAME_PACE: std::time::Duration = std::time::Duration::from_micros(16_667);
-
-/// Which of CDM's windows wait for the screen's refresh when they swap (vsync).
-///
-/// Every window of CDM (the main window, its dialogs, progress windows, menus) draws in one pass
-/// of the main window, each ending with its own swap. Linux on X11 and XWayland, with Mesa
-/// (Intel, AMD, llvmpipe, VMware) as with NVIDIA: with vsync on every window, each swap could
-/// wait for a refresh of its own, so a pass with a dialog and a menu open could take three
-/// refreshes, and a swap to a window the compositor wasn't showing (minimized, covered, behind a
-/// dialog) waited for the compositor's slow timer instead, about a second under XWayland. Under
-/// XWayland with NVIDIA a key typed showed 1 to 2 seconds later (#1025); with Mesa the main
-/// window lagged as it was moved and the download dialog didn't answer clicks, and Mesa's
-/// `vblank_mode=0` (no window waits) made it rare (#347).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Swaps {
-    /// The graphics API's own choice: Windows, macOS, and Wayland (where winit paces the frames
-    /// by the compositor's frame callbacks and eframe never waits in a swap).
-    Own,
-    /// X11 (Xorg): only the main window waits, while it is shown (it doesn't tear, and a pass
-    /// waits one refresh at most); every other window swaps at once. CDM paces the frames
-    /// itself while the main window doesn't wait ([`pace`]).
-    MainOnly,
-    /// XWayland: no window waits, since the compositor may not be showing any one of them (CDM
-    /// can't tell a covered window there), and CDM paces the frames itself. The compositor draws
-    /// every window there, so they don't tear.
-    NoneWait,
-}
-
-/// How CDM's windows swap on this system (see [`Swaps`]).
-fn swaps() -> Swaps {
-    Swaps::Own
-}
-
-/// Whether a window's next swap waits for the screen's refresh (OpenGL: eframe asks before each
-/// swap, [`GlHooks`]). `main`: the main window; `shown`: neither minimized nor covered, as far
-/// as the system says; `vsync`: what eframe gave every window.
-fn swap_waits(swaps: Swaps, main: bool, shown: bool, vsync: bool) -> bool {
-    match swaps {
-        Swaps::Own => vsync,
-        Swaps::MainOnly => vsync && main && shown,
-        Swaps::NoneWait => false,
-    }
-}
-
-/// A window is shown unless the system says it's minimized or covered.
-fn shown(info: &egui::ViewportInfo) -> bool {
-    info.visible() != Some(false)
-}
-
-/// OpenGL's hooks in eframe: each window's swap interval, chosen before each of its swaps
-/// ([`swap_waits`]), and the paints that failed ([`gl_paint_failed`]).
-struct GlHooks(Swaps);
+/// OpenGL's hooks in eframe: the paints that failed ([`gl_paint_failed`]).
+struct GlHooks;
 
 impl eframe::ViewportHooks for GlHooks {
-    fn swap_waits_for_vsync(
-        &self,
-        viewport: egui::ViewportId,
-        info: &egui::ViewportInfo,
-        vsync: bool,
-    ) -> bool {
-        swap_waits(
-            self.0,
-            viewport == egui::ViewportId::ROOT,
-            shown(info),
-            vsync,
-        )
-    }
-
     fn gl_paint_failed(
         &self,
         viewport: egui::ViewportId,
@@ -1468,7 +1372,6 @@ fn after_loss(why: Why, at: u64, losses: &[Option<u64>]) -> bool {
 /// `CDM_TEST_NO_HARDWARE=after-loss` in an off-screen test copy of a debug build: no card's
 /// driver in a start just after a lost card (`/show renderer-lost`), as while its driver resets
 /// (#1974); the starts after drawing on the card again.
-#[cfg(gpu)]
 fn reset_testing() -> bool {
     cfg!(debug_assertions)
         && crate::offscreen()
@@ -1550,66 +1453,6 @@ fn start_again(why: &str) {
     std::process::exit(1);
 }
 
-/// Once the app is made and its driver is known: whether CDM paces the frames, and the log says
-/// so. OpenGL's windows swap through [`GlHooks`] (installed by [`configure`]); wgpu's present
-/// mode is one for every window, so none waits on X11 and XWayland, from the first pass
-/// ([`present_unpaced`]).
-fn pacing_known(cc: &eframe::CreationContext<'_>) {
-    let swaps = swaps();
-    if swaps == Swaps::Own {
-        return;
-    }
-    let gl_vendor: Option<String> = None;
-    #[cfg(gpu)]
-    let gpu_vendor = cc
-        .wgpu_render_state
-        .as_ref()
-        .map(|rs| gpu::vendor_name(&rs.adapter.get_info()));
-    #[cfg(not(gpu))]
-    let gpu_vendor: Option<String> = None;
-    let vendor = gl_vendor.or(gpu_vendor).unwrap_or_default();
-    let gl = cc.gl.is_some();
-    PACED.store(!gl, Ordering::Relaxed);
-    let at_most = (1.0 / FRAME_PACE.as_secs_f64()).round();
-    let system = if swaps == Swaps::NoneWait {
-        "XWayland"
-    } else {
-        "X11"
-    };
-    if gl && swaps == Swaps::MainOnly {
-        tracing::info!(
-            "frame pacing ({vendor}, {system}): only the main window waits for the screen's refresh, while it's shown; while it isn't, CDM spaces the frames itself, {at_most} a second at most"
-        );
-    } else {
-        tracing::info!(
-            "frame pacing ({vendor}, {system}): frames don't wait for the screen's refresh; CDM spaces them itself, {at_most} a second at most"
-        );
-    }
-}
-
-/// While CDM paces the frames: the next waits until [`FRAME_PACE`] has passed since the last
-/// began (a pass only runs when there is something to draw: an idle window waits as before).
-/// With OpenGL, that is while the main window's swap doesn't wait for the refresh.
-fn pace(ctx: &egui::Context) {
-    use std::cell::Cell;
-    use std::time::Instant;
-    thread_local! {
-        static LAST: Cell<Option<Instant>> = const { Cell::new(None) };
-    }
-    let paced = PACED.load(Ordering::Relaxed)
-        || GL_HOOKED.load(Ordering::Relaxed)
-            && !swap_waits(swaps(), true, ctx.input(|i| shown(i.viewport())), true);
-    if !paced {
-        return;
-    }
-    LAST.with(|last| {
-        if let Some(wait) = last.get().and_then(|t| FRAME_PACE.checked_sub(t.elapsed())) {
-            std::thread::sleep(wait);
-        }
-        last.set(Some(Instant::now()));
-    });
-}
-
 /// The first frame was drawn (presented).
 static DRAWN: AtomicBool = AtomicBool::new(false);
 
@@ -1668,8 +1511,6 @@ struct FirstFrameClock {
 }
 
 impl FirstFrameClock {
-    // Only wgpu's ways are watched (none on Android, which draws with OpenGL ES alone).
-    #[cfg(any(gpu, test))]
     fn started(now: std::time::Instant) -> Self {
         FirstFrameClock {
             counted: std::time::Duration::ZERO,
@@ -1746,7 +1587,6 @@ static ACTIVE: OnceLock<Api> = OnceLock::new();
 /// (no driver, `VK_ICD_FILENAMES` pointing at nothing, only a software renderer when a card was
 /// wanted), or something else.
 fn why_failed(e: &eframe::Error) -> Why {
-    #[cfg(gpu)]
     {
         use eframe::egui_wgpu::WgpuError;
         if let eframe::Error::Wgpu(
@@ -1763,10 +1603,8 @@ fn why_failed(e: &eframe::Error) -> Why {
 }
 
 /// What draws now is a software renderer (WARP, lavapipe), for View → Draw with.
-#[cfg(gpu)]
 static SOFTWARE: AtomicBool = AtomicBool::new(false);
 
-#[cfg(gpu)]
 pub fn software() -> bool {
     SOFTWARE.load(Ordering::Relaxed)
 }
@@ -1799,7 +1637,6 @@ pub fn run<A: eframe::App + 'static>(
         if let Ok(mut t) = TRYING.lock() {
             *t = watched;
         }
-        #[cfg(gpu)]
         {
             let this_try = gpu::next_try();
             // Its own clock (none for a way not watched: a failed one's isn't carried over).
@@ -1826,7 +1663,6 @@ pub fn run<A: eframe::App + 'static>(
             Box::new(move |cc| {
                 let make = make.borrow_mut().take().ok_or("the app was already made")?;
                 started(cc, attempt, why_not, gl_checked);
-                pacing_known(cc);
                 // Making the app is CDM's own work, not the API's: off the first frame's clock.
                 own_work_begin();
                 let app = make(cc);
@@ -1880,24 +1716,14 @@ fn configure(opts: &mut eframe::NativeOptions, attempt: Attempt) {
                 opts.stencil_buffer = 255;
             }
         }
-        #[cfg(gpu)]
         Attempt::Gpu(adapters) => {
             opts.renderer = eframe::Renderer::Wgpu;
             opts.wgpu_options = gpu::options(adapters);
         }
-        // Not built here (plan() never asks for it).
-        #[cfg(not(gpu))]
-        Attempt::Gpu(_) => opts.renderer = eframe::Renderer::Glow,
     }
-    PACED.store(false, Ordering::Relaxed);
-    let swaps = swaps();
-    let gl = attempt == Attempt::OpenGl;
-    let hooked = gl && swaps != Swaps::Own;
-    GL_HOOKED.store(hooked, Ordering::Relaxed);
-    // Every OpenGL start: its paints that fail are watched (#1448); with Swaps::Own, the swaps
-    // are eframe's own (swap_waits gives back what eframe gives).
-    if gl {
-        opts.viewport_hooks = Some(std::sync::Arc::new(GlHooks(swaps)));
+    // Every OpenGL start: its paints that fail are watched (#1448).
+    if attempt == Attempt::OpenGl {
+        opts.viewport_hooks = Some(std::sync::Arc::new(GlHooks));
     }
 }
 
@@ -1905,7 +1731,6 @@ fn configure(opts: &mut eframe::NativeOptions, attempt: Attempt) {
 /// `why`: why this way (the plan's reason, or why the way before it didn't start).
 /// `gl_checked`: the plan's (an OpenGL that can't draw CDM starts CDM again without it).
 fn started(cc: &eframe::CreationContext<'_>, attempt: Attempt, why: String, gl_checked: bool) {
-    #[cfg(gpu)]
     let gpu = cc.wgpu_render_state.as_ref().map(|rs| {
         let info = rs.adapter.get_info();
         let driver = [&info.driver, &info.driver_info]
@@ -1917,8 +1742,6 @@ fn started(cc: &eframe::CreationContext<'_>, attempt: Attempt, why: String, gl_c
         mark_adapter(&info.name, Some(driver.as_str()).filter(|d| !d.is_empty()));
         gpu::describe(&info)
     });
-    #[cfg(not(gpu))]
-    let gpu: Option<String> = None;
     use crate::win32::gl_driver;
     let detail = gpu
         .or_else(|| {
@@ -1943,7 +1766,6 @@ fn started(cc: &eframe::CreationContext<'_>, attempt: Attempt, why: String, gl_c
         check_gl(gl, gl_checked, &gl_driver(gl));
     }
     // A software renderer (WARP, lavapipe), chosen or the only adapter: View → Draw with says so.
-    #[cfg(gpu)]
     if let Some(rs) = &cc.wgpu_render_state {
         let cpu = rs.adapter.get_info().device_type == eframe::wgpu::DeviceType::Cpu;
         SOFTWARE.store(cpu, Ordering::Relaxed);
@@ -1951,7 +1773,6 @@ fn started(cc: &eframe::CreationContext<'_>, attempt: Attempt, why: String, gl_c
     // The crash reports say it, and why ("OpenGL on Intel(R) UHD Graphics 620 (4.6.0 - Build …)
     // — Direct3D 12 failed here before: …").
     // Errors are logged, not panics, and a lost graphics card starts CDM again.
-    #[cfg(gpu)]
     if let Some(rs) = &cc.wgpu_render_state {
         gpu::watch_device(&rs.device);
     }
@@ -1960,7 +1781,6 @@ fn started(cc: &eframe::CreationContext<'_>, attempt: Attempt, why: String, gl_c
 
 /// `/show renderer-lost` (off-screen test copies): the system's API's device lost on purpose
 /// (CDM starts again).
-#[cfg(gpu)]
 pub fn test_device_lost() {
     gpu::lose_device();
 }
@@ -1994,7 +1814,6 @@ pub(crate) const LOGIN_GRACE: std::time::Duration = std::time::Duration::from_se
 /// again instead of a crash report: this copy ends here. Otherwise it returns, and the panic is
 /// reported as any other.
 pub fn lost_panic(message: &str, location: &str) {
-    #[cfg(gpu)]
     {
         let testing =
             crate::offscreen() && std::env::var_os("CDM_CRASH_TEST").is_some_and(|v| v == "1");
@@ -2009,7 +1828,6 @@ pub fn lost_panic(message: &str, location: &str) {
 }
 
 /// eframe's wgpu set up for the system's API only: Direct3D 12, Vulkan or Metal.
-#[cfg(gpu)]
 mod gpu {
     use super::{
         Adapters, DRAWN, FIRST_FRAME_WITHIN, GPU, GPU_LOST, Way, Why, clock_counted, file,
@@ -2204,18 +2022,6 @@ mod gpu {
         }
     }
 
-    /// The adapter's vendor and driver as words ("NVIDIA", "radv", "Intel open-source Mesa
-    /// driver"), for the log ([`super::pacing_known`]): NVIDIA's PCI vendor id said by name too.
-    pub fn vendor_name(info: &wgpu::AdapterInfo) -> String {
-        const NVIDIA: u32 = 0x10de;
-        let said = format!("{} {}", info.driver, info.driver_info);
-        if info.vendor == NVIDIA && !said.to_ascii_lowercase().contains("nvidia") {
-            format!("NVIDIA {said}")
-        } else {
-            said
-        }
-    }
-
     pub fn describe(info: &wgpu::AdapterInfo) -> String {
         let mut s = format!("{} on {}", api(), info.name);
         let driver = [&info.driver, &info.driver_info]
@@ -2240,7 +2046,6 @@ mod gpu {
 /// allows. `integrated_first` (macOS, whose order puts no card first): of the cards, a built-in
 /// one before a separate one, as macOS itself picks for a program that asks for little, so a
 /// Mac's separate card can sleep.
-#[cfg(gpu)]
 fn choose(
     list: &[(eframe::wgpu::DeviceType, bool)],
     adapters: Adapters,
@@ -2280,80 +2085,12 @@ mod tests {
     use super::*;
     use std::time::Duration;
 
-    /// X11: only the main window waits for the refresh, and only while it's shown; XWayland:
-    /// none (#347, #1025); elsewhere every window keeps what eframe gave it.
-    #[test]
-    fn one_window_at_most_waits_for_the_refresh() {
-        for (main, shown, waits) in [
-            (true, true, true),
-            (true, false, false),
-            (false, true, false),
-            (false, false, false),
-        ] {
-            assert_eq!(swap_waits(Swaps::MainOnly, main, shown, true), waits);
-            assert!(!swap_waits(Swaps::MainOnly, main, shown, false));
-            assert!(!swap_waits(Swaps::NoneWait, main, shown, true));
-            assert!(swap_waits(Swaps::Own, main, shown, true));
-            assert!(!swap_waits(Swaps::Own, main, shown, false));
-        }
-    }
-
-    /// A window is shown unless the system says it's minimized or covered.
-    #[test]
-    fn a_window_is_shown_unless_minimized_or_covered() {
-        let info = |minimized, occluded| egui::ViewportInfo {
-            minimized,
-            occluded,
-            ..Default::default()
-        };
-        assert!(shown(&info(None, None)));
-        assert!(shown(&info(Some(false), None)));
-        assert!(shown(&info(Some(false), Some(false))));
-        assert!(!shown(&info(Some(true), None)));
-        assert!(!shown(&info(None, Some(true))));
-        assert!(!shown(&info(Some(false), Some(true))));
-    }
-
-    /// The hooks eframe asks: the main window is the root viewport.
-    #[test]
-    fn the_hooks_ask_for_the_main_window_by_its_viewport() {
-        use eframe::ViewportHooks as _;
-        let hooks = GlHooks(Swaps::MainOnly);
-        let info = egui::ViewportInfo::default();
-        assert!(hooks.swap_waits_for_vsync(egui::ViewportId::ROOT, &info, true));
-        let dialog = egui::ViewportId::from_hash_of("dialog");
-        assert!(!hooks.swap_waits_for_vsync(dialog, &info, true));
-        let minimized = egui::ViewportInfo {
-            minimized: Some(true),
-            ..Default::default()
-        };
-        assert!(!hooks.swap_waits_for_vsync(egui::ViewportId::ROOT, &minimized, true));
-    }
-
-    /// Every OpenGL start has the hooks (the paints that fail are watched, #1448), and they
-    /// leave the swaps as eframe gives them where the system's own choice is kept.
+    /// Every OpenGL start has the hooks (the paints that fail are watched, #1448).
     #[test]
     fn every_opengl_start_has_the_hooks() {
-        use eframe::ViewportHooks as _;
         let mut opts = eframe::NativeOptions::default();
         configure(&mut opts, Attempt::OpenGl);
         assert!(opts.viewport_hooks.is_some());
-        let hooks = GlHooks(Swaps::Own);
-        let info = egui::ViewportInfo::default();
-        let dialog = egui::ViewportId::from_hash_of("dialog");
-        for vsync in [true, false] {
-            assert_eq!(hooks.swap_waits_for_vsync(dialog, &info, vsync), vsync);
-        }
-        // A failure eframe tells of, short of a lost device, is only logged (no start again:
-        // this test would end).
-        hooks.gl_paint_failed(egui::ViewportId::ROOT, "test", 1, Duration::ZERO);
-        hooks.gl_paint_failed(dialog, "test", 9, Duration::from_secs(60));
-        #[cfg(gpu)]
-        {
-            let mut opts = eframe::NativeOptions::default();
-            configure(&mut opts, Attempt::Gpu(Adapters::Hardware));
-            assert!(opts.viewport_hooks.is_none());
-        }
     }
 
     /// A paint that fails now and then is passing; one that keeps failing is OpenGL lost, the
@@ -3080,7 +2817,6 @@ mod tests {
         ));
     }
 
-    #[cfg(gpu)]
     #[test]
     fn adapters_in_the_systems_order() {
         use eframe::wgpu::DeviceType::*;

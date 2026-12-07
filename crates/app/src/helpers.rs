@@ -258,13 +258,9 @@ impl Offer {
     }
 
     /// Whether `t` can be installed from here now: missing, not under way, and CDM has a copy of
-    /// it for this system (ffmpeg only on Windows: elsewhere the system's is used).
+    /// it for this system.
     fn installable(&self, t: Tool) -> bool {
-        self.dir.is_some()
-            && self.reading.is_none()
-            && !self.have.of(t)
-            && !self.installing(t)
-            && (t != Tool::Ffmpeg || true)
+        self.dir.is_some() && self.reading.is_none() && !self.have.of(t) && !self.installing(t)
     }
 
     /// Install CDM's own copy of `t` in the background (`cdm_tools::autoupdate::install_own`:
@@ -371,7 +367,7 @@ impl Offer {
         let trail = 124.0;
         let mut pressed = None;
         for (k, tool) in rows.iter().copied().enumerate() {
-            let (icon, name, what) = row_text(tool, self.dir.as_deref());
+            let (icon, name, what) = row_text(tool);
             let top = ui.cursor().min;
             // Its state, at the row's end: there, downloading, or its Install button.
             ui.scope_builder(
@@ -556,7 +552,7 @@ fn install_label(t: Tool) -> &'static str {
 
 /// A helper row's icon, name and what it does, in the interface
 /// language.
-fn row_text(t: Tool, dir: Option<&std::path::Path>) -> (Icon, &'static str, String) {
+fn row_text(t: Tool) -> (Icon, &'static str, String) {
     match t {
         Tool::YtDlp => (
             Icon::Video,
@@ -564,20 +560,12 @@ fn row_text(t: Tool, dir: Option<&std::path::Path>) -> (Icon, &'static str, Stri
             "Reads a page and lists every quality the site offers, up to 4K, from YouTube, Vimeo and over a thousand other sites."
             .to_owned(),
         ),
-        Tool::Ffmpeg => {
-            let ffmpeg_here = dir.and_then(cdm_tools::ffmpeg::installed).is_some();
-            (
-                Icon::Merge,
-                "ffmpeg: joins picture and sound",
-                if true || ffmpeg_here {
-                    "Sites send their best quality as separate video and audio. ffmpeg puts them together into one file that plays anywhere."
-                    .to_owned()
-                } else {
-                    "Sites send their best quality as separate video and audio, and ffmpeg joins them. On this system CDM uses yours: install ffmpeg with your package manager."
-                    .to_owned()
-                },
-            )
-        }
+        Tool::Ffmpeg => (
+            Icon::Merge,
+            "ffmpeg: joins picture and sound",
+            "Sites send their best quality as separate video and audio. ffmpeg puts them together into one file that plays anywhere."
+            .to_owned(),
+        ),
         Tool::Node => (
             Icon::Script,
             "Node.js: unlocks YouTube's qualities",

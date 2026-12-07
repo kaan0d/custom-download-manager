@@ -91,7 +91,6 @@ pub struct Settings {
     /// The first private-window download has come (#1581): the notice that says they are kept,
     /// and where to turn that off, was shown, once (`App::private_added`).
     pub private_notice_shown: bool,
-    pub mv2_extensions: bool,
     pub advanced_integration: bool,
     /// General: "Capture downloads from the following browsers" (name, on).
     pub browsers: Vec<(String, bool)>,
@@ -101,8 +100,6 @@ pub struct Settings {
     pub video_panel_sites: String,
     /// Save to: the one folder every new download goes to (as shown; None: Downloads).
     pub download_dir: Option<String>,
-    /// The folders downloads were saved to, newest first (the Save As drop list).
-    pub folder_history: Vec<String>,
     /// Downloads → "Mark downloaded files as coming from the internet" (#813): Windows' Mark of
     /// the Web, macOS' quarantine, Linux's origin attributes (`webmark`).
     pub mark_downloads: bool,
@@ -194,13 +191,11 @@ impl Default for Settings {
             close_to_tray: true,
             keep_private_downloads: true,
             private_notice_shown: false,
-            mv2_extensions: true,
             advanced_integration: true,
             browsers: BROWSERS.iter().map(|b| (b.to_string(), true)).collect(),
             video_panel: true,
             video_panel_sites: String::new(),
             download_dir: None,
-            folder_history: Vec::new(),
             mark_downloads: true,
             show_start_dialog: true,
             allowed_certs: Vec::new(),

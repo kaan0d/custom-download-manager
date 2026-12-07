@@ -2140,16 +2140,6 @@ fn ensure_folder_with<T>(
     .map(|(v, _)| v)
 }
 
-// ---- the phone's own questions (agent B) ---------------------------------------------------------
-//
-// Each window above, on a phone: a bottom sheet of phonekit's parts (its lines wrapped, never
-// cut; its answers as rows or full-width buttons a finger hits), the same answer handed back.
-// Back, a tap above it or dragging it down is the window's Cancel / No / Close.
-
-impl ExistingFiles {}
-
-impl CreateFolder {}
-
 #[cfg(test)]
 mod tests {
     use super::*;

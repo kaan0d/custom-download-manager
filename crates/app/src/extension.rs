@@ -478,15 +478,11 @@ pub(crate) fn run_host(
 /// This copy runs from a folder that is deleted later (#818): an archive run without extracting
 /// it first (WinRAR, 7-Zip and Windows Explorer extract it to a temporary folder, deleted once it
 /// quits), or anything under the temporary folder. It registers nothing with the browsers, which
-/// would be left with a helper that is gone. Linux's AppImage counts by where the AppImage is:
-/// its mount is always under /tmp, and its helper is registered from a copy outside it.
+/// would be left with a helper that is gone.
 pub fn temporary_copy() -> bool {
     static TEMPORARY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *TEMPORARY.get_or_init(|| {
-        let image = std::env::var_os("APPIMAGE").filter(|i| false && !i.is_empty());
-        let program = image
-            .map(PathBuf::from)
-            .or_else(|| std::env::current_exe().ok());
+        let program = std::env::current_exe().ok();
         program.is_some_and(|p| cdm_ipc::browsers::in_temporary_folder(&p))
     })
 }

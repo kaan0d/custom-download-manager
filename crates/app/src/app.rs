@@ -917,9 +917,6 @@ pub struct App {
     /// The commands wait for a tick with the window (Android's background runner ticks the
     /// app without one: `phone.rs` `background_tick`).
     commands_wait: bool,
-    /// The Helpers window (yt-dlp, ffmpeg) opened from a phone's Options list; on
-    /// the desktop Download video's Helpers... opens it.
-    programs: Option<crate::helpers::Programs>,
     /// "Files already there", opened on its own by `/show existing-files` (screenshots and the
     /// fit check); Add torrent asks it itself.
     shown_existing: Option<crate::dialogs::ExistingFiles>,
@@ -1080,7 +1077,6 @@ pub struct App {
     interrupted: Vec<u64>,
     /// The main window's caption matches the mode.
     caption_set: bool,
-    main_hwnd: Option<isize>,
     list: list::ListState,
     /// The corner panel's cards (Options → Notifications).
     corner: crate::corner::Corner,
@@ -1480,7 +1476,6 @@ impl App {
             setup: None,
             setup_weighed: false,
             commands_wait: false,
-            programs: None,
             shown_existing: None,
             extension: None,
             extension_weighed: false,
@@ -1571,7 +1566,6 @@ impl App {
             interrupted: Vec::new(),
             caption_set: false,
             // The system's title bar is the frame's own: nothing to apply for it.
-            main_hwnd: None,
             list,
             corner: Default::default(),
             popup: None,
@@ -2002,7 +1996,6 @@ impl App {
             "minimized" => ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true)),
             // The system's graphics API's device lost on purpose (Direct3D, Vulkan, Metal); CDM
             // starts again (renderer.rs).
-            #[cfg(gpu)]
             "renderer-lost" if crate::offscreen() => crate::renderer::test_device_lost(),
             "setup" | "helpers" => {
                 let step = if window == "helpers" { "helpers" } else { tab };
@@ -3590,7 +3583,7 @@ impl App {
                 OnClose::Minimize => {
                     tracing::info!("close: no visible tray icon; minimizing to the taskbar");
                     ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-                    crate::dialogs::minimize(ctx, self.main_hwnd);
+                    crate::dialogs::minimize(ctx, None);
                 }
                 OnClose::Quit => {
                     tracing::info!("close: quitting");
@@ -6616,13 +6609,6 @@ impl App {
 
     fn help_dialogs(&mut self, ctx: &egui::Context) {
         self.first_start_setup(ctx);
-        if let Some(d) = &mut self.programs {
-            if !matches!(d.show(ctx, &self.rt), Outcome::Open) {
-                self.programs = None;
-            }
-            // Its Back (Escape) was its own: Options, under it, doesn't close with it.
-            ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
-        }
         if let Some(q) = &mut self.shown_existing
             && !matches!(q.show(ctx), Outcome::Open)
         {
@@ -6964,8 +6950,7 @@ impl eframe::App for App {
     /// is minimized, and a magnet or a download handed over then waited until it was restored
     /// (#162). A command that opens a window gets the UI pass that creates it, minimized or not
     /// (no window is raised or focused for it beyond what the command itself does).
-    fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
-        crate::renderer::present_unpaced(frame);
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         // CDM's own work: not counted as the graphics API's time to its first frame (#280).
         crate::renderer::own_work_begin();
         self.tick(ctx);
@@ -7089,7 +7074,7 @@ impl App {
     fn paint_frame(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         // The freeze watchdog times every frame's drawing, as it times its logic (crash.rs).
         // A lost graphics device is noticed before this frame paints (renderer.rs).
-        crate::renderer::frame_begin(ui.ctx());
+        crate::renderer::frame_begin();
         // Off-screen test runs: no window of ours may become the foreground one (win32.rs). Linux
         // and macOS need no such pass: their off-screen windows open inactive (lib.rs `quiet`)
         // and nothing raises them then (dialogs::raise).

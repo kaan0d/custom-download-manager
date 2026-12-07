@@ -23,8 +23,6 @@ pub struct Selection {
     ids: Vec<u64>,
     focus: Option<u64>,
     anchor: Option<u64>,
-    /// While a selection box is dragged: the selection it adds to.
-    boxing: Option<Vec<u64>>,
 }
 
 impl Selection {
@@ -96,9 +94,6 @@ impl Selection {
     /// selected, as when Explorer changes folder, so no command acts on a download out of sight;
     /// the rest is kept in list order.
     pub fn retain(&mut self, rows: &[u64]) {
-        if self.boxing.is_some() {
-            return;
-        }
         let chosen: HashSet<u64> = self.ids.iter().copied().collect();
         self.ids = rows
             .iter()
