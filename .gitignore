@@ -14,14 +14,13 @@ __pycache__/
 
 node_modules/
 
-# Impeccable (.claude/skills/impeccable): its engine downloads on first use; personal Claude Code settings
-/.claude/skills/impeccable/scripts/bin/
-/.claude/settings.local.json
+# Impeccable's local state.
 /.impeccable/review/
 /.impeccable/hook.cache.json
 /.impeccable/questions/
-# Agents' git worktrees (Claude Code).
-/.claude/worktrees/
 # Keys (API keys, signing keys): never committed.
 /k/
 /development
+
+# Claude Code's folder: settings, skills and worktrees stay local.
+/.claude/
