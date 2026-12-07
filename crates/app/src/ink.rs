@@ -563,38 +563,35 @@ pub fn chip(ui: &mut Ui, text: &str, count: &str, on: bool) -> Response {
     resp
 }
 
-/// A navigation row (Options' sections, the main window's commands): its words, a count on the
-/// right; selected, a raised fill with an amber edge.
-pub fn nav(ui: &mut Ui, text: &str, count: Option<&str>, on: bool, w: f32) -> Response {
+/// A command under the search box, a button as wide as the list: it lights in amber under the
+/// pointer and darkens while held.
+pub fn nav(ui: &mut Ui, text: &str, w: f32) -> Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(w, 28.0), Sense::click());
+    let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+    let held = resp.is_pointer_button_down_on();
+    let lit = held || resp.hovered() || resp.has_focus();
     let p = ui.painter();
-    if on || resp.hovered() {
-        p.rect_filled(rect, CornerRadius::same(6), raise());
-    }
-    if on {
-        p.rect_filled(
-            egui::Rect::from_min_size(rect.min, vec2(2.0, rect.height())),
-            CornerRadius::same(1),
-            amber(),
+    if lit {
+        p.rect(
+            rect,
+            CornerRadius::same(6),
+            if held { amber_a(80) } else { amber_bg() },
+            Stroke::new(1.0, amber_a(90)),
+            StrokeKind::Inside,
         );
     }
     p.text(
-        pos2(rect.left() + 10.0, rect.center().y),
+        // Down a pixel while held, as a pressed key.
+        pos2(
+            rect.left() + 10.0,
+            rect.center().y + if held { 1.0 } else { 0.0 },
+        ),
         Align2::LEFT_CENTER,
         text,
-        if on { semi(13.0) } else { sans(13.0) },
-        if on { ink() } else { mute() },
+        sans(13.0),
+        if lit { amber() } else { ink() },
     );
-    if let Some(c) = count {
-        p.text(
-            pos2(rect.right() - 8.0, rect.center().y),
-            Align2::RIGHT_CENTER,
-            c,
-            mono(11.0),
-            mute(),
-        );
-    }
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, text));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, text));
     resp
 }
 

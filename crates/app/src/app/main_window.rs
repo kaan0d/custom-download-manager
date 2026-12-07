@@ -369,7 +369,7 @@ impl App {
                                     .show(ui, |ui| {
                                         for (label, c) in &matching {
                                             let w = ui.available_width();
-                                            if ink::nav(ui, label, None, false, w).clicked() {
+                                            if ink::nav(ui, label, w).clicked() {
                                                 picked = Some(*c);
                                                 open = false;
                                             }
