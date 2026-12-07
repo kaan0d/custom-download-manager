@@ -104,7 +104,7 @@ pub fn app_picture() -> std::sync::Arc<egui::IconData> {
     .clone()
 }
 
-/// CDM_OFFSCREEN=1, for screenshots and checks (tools/lab/docs-shots.ps1): every window opens
+/// CDM_OFFSCREEN=1, for screenshots and checks (tools/dev/screenshot.ps1): every window opens
 /// far off the screens, never takes the focus and has no taskbar button, and there is no tray
 /// icon and no sound, so nothing shows while it runs. The windows still draw, and PrintWindow
 /// captures them.

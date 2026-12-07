@@ -2,7 +2,7 @@
 # hidden (closed to the notification area) crashed 0.2.4 ("egui backend is implemented incorrectly
 # - the user callback was never called"). This script plays it on a test copy, off the screens:
 #
-#   powershell -File tools/lab/magnet-hidden.ps1 -Exe <dir>\customdownloadmanager.exe [-State hidden] [-Send magnet]
+#   powershell -File tools/dev/magnet-hidden.ps1 -Exe <dir>\customdownloadmanager.exe [-State hidden] [-Send magnet]
 #
 # -Send: what the browser hands over.
 #   magnet    the browser gives a magnet link to Windows, which starts the program with it (the file
@@ -141,7 +141,7 @@ function Run-State([string]$St) {
   @{ next_id = 1; items = @(); version = 2; settings = $settings } | ConvertTo-Json -Depth 4 |
     Set-Content -Encoding Ascii (Join-Path $data "downloads.json")
   if ($NoTorrentEngine) {
-    Set-Content -Encoding Ascii (Join-Path $data "torrents") "not a folder (tools/lab/magnet-hidden.ps1)"
+    Set-Content -Encoding Ascii (Join-Path $data "torrents") "not a folder (tools/dev/magnet-hidden.ps1)"
   }
   $env:CDM_DATA_DIR = $data
   $env:CDM_OFFSCREEN = "1"

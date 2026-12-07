@@ -88,21 +88,17 @@ RULES = [
     Rule(".github/codeql/**", flags=("codeql",), why="CodeQL's configuration"),
 ]
 
-# Read by nothing the pull request CI builds or tests (the website and its workflows, the docs
-# already matched above, notes, the lab and screenshot scripts run by hand, the release-only
+# Read by nothing the pull request CI builds or tests (the docs
+# already matched above, notes, the developer scripts run by hand, the ffmpeg build's
 # scripts).
 INERT = [
     "**/*.md",
     "art/**",
-    ".claude/**",
     ".github/dependabot.yml",
     ".gitignore",
     "LICENSE",
     "tools/dev/**",
-    "tools/lab/**",
     "tools/ffmpeg/**",
-    "tools/release/**",
-    "tools/ui-click.ps1",
 ]
 
 # Lines of a diff that change a help link: help.rs' test reads every crate's and the extension's

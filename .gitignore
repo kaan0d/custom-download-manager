@@ -1,9 +1,6 @@
 # Build output
 /target/
 
-# Local, untracked study material (vendor docs extracted for reading)
-/.study/
-
 # Editor / OS
 .vscode/
 .idea/
@@ -14,10 +11,6 @@ __pycache__/
 
 node_modules/
 
-# Impeccable's local state.
-/.impeccable/review/
-/.impeccable/hook.cache.json
-/.impeccable/questions/
 # Keys (API keys, signing keys): never committed.
 /k/
 /development

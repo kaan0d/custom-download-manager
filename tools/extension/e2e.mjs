@@ -94,7 +94,7 @@
 // under that test name instead, for the run's browsers only (testHost). Your own browser
 // profiles are never used, nor the clipboard. Every process started here is stopped at the end.
 //
-// Linux (the lab's VM, tools/lab/linux-vm): the host's manifests (files) are written instead, and
+// Linux: the host's manifests (files) are written instead, and
 // put back byte for byte at the end (E2E_REPLACE_HOST=1 lets it replace a copy already
 // registered there); the cases that read the app's windows (UI Automation) are skipped.
 //
@@ -143,7 +143,7 @@ const BROWSERS = WIN
       // Helium (#685): installed for the user by its setup, or its zip unpacked anywhere (E2E_HELIUM).
       helium: ["chromium", [process.env.E2E_HELIUM || "", `${local}\\imput\\Helium\\Application\\chrome.exe`].filter(Boolean)],
     }
-  : // Linux (the lab's VM: tools/lab/linux-vm).
+  : // Linux.
     {
       chrome: ["chromium", ["/usr/bin/google-chrome", "/opt/google/chrome/chrome"]],
       brave: ["chromium", ["/usr/bin/brave-browser"]],
@@ -943,7 +943,7 @@ async function streamLookedUp(trigger, manifest, page, cookie) {
   const address = await until("the Download video window's address", 20000, () => videoAddress(pid)).catch((e) => {
     // What the window showed, for the report (PrintWindow: off the screens too).
     const shot = path.join(work, `video-window-${Date.now()}.png`);
-    spawnSync("powershell", ["-NoProfile", "-File", path.join(root, "tools", "lab", "cap-own.ps1"), "-ProcessId", String(pid), "-Title", VIDEO_WINDOW, "-Out", shot]);
+    spawnSync("powershell", ["-NoProfile", "-File", path.join(root, "tools", "dev", "screenshot.ps1"), "-ProcessId", String(pid), "-Title", VIDEO_WINDOW, "-Out", shot]);
     e.message += fs.existsSync(shot) ? ` (the window: ${shot})` : " (no capture)";
     throw e;
   });
@@ -1151,7 +1151,7 @@ async function clickButton(session, b, shot = "", open = false, v = null) {
   const address = await until("the Download video window's address", 10000, () => videoAddress(pid));
   if (shot) {
     await sleep(1500);
-    spawnSync("powershell", ["-NoProfile", "-File", path.join(root, "tools", "lab", "cap-own.ps1"), "-ProcessId", String(pid), "-Title", VIDEO_WINDOW, "-Out", shot]);
+    spawnSync("powershell", ["-NoProfile", "-File", path.join(root, "tools", "dev", "screenshot.ps1"), "-ProcessId", String(pid), "-Title", VIDEO_WINDOW, "-Out", shot]);
   }
   if (!open) appWindows(pid, VIDEO_WINDOW);
   return address;
@@ -2648,7 +2648,7 @@ const CASES = {
         // opens it (what the setting off did too, before #1058).
         if (shots) {
           await sleep(3000);
-          const cap = path.join(root, "tools", "lab", "cap-own.ps1");
+          const cap = path.join(root, "tools", "dev", "screenshot.ps1");
           spawnSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", cap, "-ProcessId", String(pid), "-Title", "Add torrent", "-Out", path.join(shots, `${tag}-torrent-taken.png`)], { stdio: "ignore" });
         }
         appWindows(pid, "Add torrent");
@@ -4010,7 +4010,7 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
     const pid = appPid();
     await until("yt-dlp's lookup (Download Now enabled)", 60000, () => videoReady(pid));
     await sleep(1000);
-    if (shots) spawnSync("powershell", ["-NoProfile", "-File", path.join(root, "tools", "lab", "cap-own.ps1"), "-ProcessId", String(pid), "-Title", VIDEO_WINDOW, "-Out", path.join(shots, `${lang}-video-window.png`)]);
+    if (shots) spawnSync("powershell", ["-NoProfile", "-File", path.join(root, "tools", "dev", "screenshot.ps1"), "-ProcessId", String(pid), "-Title", VIDEO_WINDOW, "-Out", path.join(shots, `${lang}-video-window.png`)]);
     const before = new Set((await mdmList()).map((d) => d.id));
     if (!videoDownloadNow(pid)) throw new Error("no Download Now to press");
     const done = await until("the Download video window's download", 60000, async () => {

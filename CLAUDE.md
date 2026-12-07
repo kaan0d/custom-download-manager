@@ -13,7 +13,7 @@ manager for Windows in Rust (egui + storytold craft-libs). Crates are `cdm-*`, p
 2. The app runs on Windows only. Windows API calls live in `crates/app/src/win32.rs`; the rest of
    the workspace is safe Rust (`unsafe_code = "deny"`).
 3. Fix root causes, keep data contracts aligned between producers and consumers, and verify the
-   whole system end to end after each change. How: the `verify` skill (`.claude/skills/verify`).
+   whole system end to end after each change. How: [docs/VERIFY.md](docs/VERIFY.md).
    Every PR says `Verified:` and `Not verified:`.
 4. Every PR description shows what it changed in screenshots, as many as it takes: each changed
    window and state, before and after, light and dark.

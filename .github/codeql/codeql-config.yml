@@ -7,12 +7,10 @@
 #
 # Rust is analysed without a build (build-mode: none), so these paths apply to it as well.
 paths-ignore:
-  # Third-party code kept as it came: the agent skills' scripts.
-  - .claude
   # cdm-labserver, the local test server the tests and the lab run against; not in any download.
   - crates/labserver
   # The extension's test tooling (unit tests against fake browser APIs, the end-to-end run in
   # real headless browsers, the package check); the extension itself is extension/.
   - tools/extension/*.mjs
-  # Lab scripts driving test machines and browsers by hand.
-  - tools/lab
+  # Developer scripts run by hand.
+  - tools/dev
