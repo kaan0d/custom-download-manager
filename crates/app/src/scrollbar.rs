@@ -17,20 +17,25 @@ enum Part {
 
 /// Bar thickness and arrow-zone length (SM_CXVSCROLL at 96 DPI).
 pub const THICK: f32 = 17.0;
-use crate::theme::themed;
-
-// The active theme's colours (crate::palette, #45).
-themed! {
-    /// Light values from the light progress dialog's table (light-dialogs.md): track #f0f0f0,
-    /// thumb #858585; corner not captured [?].
-    TRACK => scroll_track;
-    pub CORNER => scroll_corner;
-    INK_C => scroll_thumb;
-    /// A pressed arrow or thumb (a dragged thumb too): brighter on the dark track, darker on
-    /// the light one, as Windows 11's bars answer a press.
-    INK_PRESSED => scroll_thumb_pressed;
-    /// The arrow or thumb under the pointer: between rest and pressed.
-    INK_HOT => scroll_thumb_hot;
+#[allow(non_snake_case)]
+fn TRACK() -> Color32 {
+    crate::ink::bg()
+}
+#[allow(non_snake_case)]
+pub fn CORNER() -> Color32 {
+    crate::ink::bg()
+}
+#[allow(non_snake_case)]
+fn INK_C() -> Color32 {
+    crate::ink::dim()
+}
+#[allow(non_snake_case)]
+fn INK_HOT() -> Color32 {
+    crate::ink::mute()
+}
+#[allow(non_snake_case)]
+fn INK_PRESSED() -> Color32 {
+    crate::ink::ink()
 }
 
 /// Measured glyphs over the #17 track, columns = across the bar from v 5 (up/down) or rows =

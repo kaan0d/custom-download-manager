@@ -29,7 +29,6 @@ mod logs;
 mod lookwatch;
 mod model;
 mod options;
-mod palette;
 mod playlistdlg;
 mod progress;
 mod queue;

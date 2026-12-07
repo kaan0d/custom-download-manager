@@ -10,13 +10,23 @@ use egui::{
 /// The palette (OKLCH, hue 70: warm anthracite; the amber at 68), and its light twin: warm
 /// paper and ink, with a deeper amber so it still reads on a light ground.
 macro_rules! colors {
-    ($($f:ident: $dark:expr, $light:expr;)*) => {$(
-        pub fn $f() -> Color32 {
-            let (d, l): ((u8, u8, u8), (u8, u8, u8)) = ($dark, $light);
-            let (r, g, b) = if crate::theme::dark() { d } else { l };
-            Color32::from_rgb(r, g, b)
+    ($($f:ident: $dark:expr, $light:expr;)*) => {
+        $(
+            pub fn $f() -> Color32 {
+                of::$f(crate::theme::dark())
+            }
+        )*
+        /// The same colours for a mode that isn't the current one (egui keeps a style for each).
+        pub mod of {
+            $(
+                pub fn $f(dark: bool) -> egui::Color32 {
+                    let (d, l): ((u8, u8, u8), (u8, u8, u8)) = ($dark, $light);
+                    let (r, g, b) = if dark { d } else { l };
+                    egui::Color32::from_rgb(r, g, b)
+                }
+            )*
         }
-    )*};
+    };
 }
 colors! {
     bg: (17, 15, 13), (240, 236, 228);

@@ -527,14 +527,7 @@ impl Progress {
         if closing {
             self.taskbar.set_window(0);
         }
-        crate::dialogs::keep_theme(
-            ctx,
-            vid,
-            key,
-            &title_now,
-            crate::theme::dark_surface(),
-            !closing,
-        );
+        crate::dialogs::keep_theme(ctx, vid, key, &title_now, crate::theme::dark(), !closing);
         if self.minimized && !self.minimized_sent {
             // Asked for after the reveal, in the same frame: showing a hidden minimized window
             // puts it back on the screen, so the minimize must have the last word.

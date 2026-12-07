@@ -3,71 +3,21 @@
 
 use egui::{CornerRadius, Stroke, Visuals};
 
-use std::cell::Cell;
-use std::sync::RwLock;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-
-use crate::palette::{CLASSIC, Metrics, Palette, Theme};
 
 static DARK: AtomicBool = AtomicBool::new(true);
 
 /// Is the UI in dark mode? IDM: dark when "View → Dark Mode support" is on and Windows' app
-/// mode is dark (IDM 6.37); light otherwise. It picks the active theme's dark or light variant
-/// ([`colors`]); whether that variant is a dark surface is [`dark_surface`].
+/// mode is dark (IDM 6.37); light otherwise. It picks the ink colours' dark or light variant.
 pub fn dark() -> bool {
     DARK.load(Ordering::Relaxed)
-}
-
-// ---- the active theme ------------------------------------------------------------------------
-//
-// Painters read colours and sizes hundreds of times a frame, from every window's thread: each
-// thread keeps a reference to the active theme and looks again only when the generation moved
-// (one atomic load per read, no lock, no allocation). A theme set from a file is leaked: it
-// lives as long as the program (a few KB per change), so a reference to it never dangles.
-
-static ACTIVE: RwLock<&'static Theme> = RwLock::new(&CLASSIC);
-static GENERATION: AtomicU64 = AtomicU64::new(0);
-
-thread_local! {
-    static SEEN: Cell<(u64, &'static Theme)> = const { Cell::new((0, &CLASSIC)) };
-}
-
-/// The active theme.
-pub fn current() -> &'static Theme {
-    let generation = GENERATION.load(Ordering::Acquire);
-    SEEN.with(|seen| {
-        let (at, theme) = seen.get();
-        if at == generation {
-            return theme;
-        }
-        let theme = *ACTIVE.read().unwrap_or_else(|e| e.into_inner());
-        seen.set((generation, theme));
-        theme
-    })
-}
-
-/// The active theme's colours in the current mode.
-pub fn colors() -> &'static Palette {
-    current().palette(dark())
-}
-
-/// The active theme's sizes.
-pub fn metrics() -> &'static Metrics {
-    &current().metrics
-}
-
-/// Is what is drawn now a dark surface (light text on dark)? The classic look's dark variant
-/// is; a theme says for each of its variants. Glyph rendering and the window captions follow it.
-pub fn dark_surface() -> bool {
-    colors().dark
 }
 
 /// Match egui's glyph rendering to the surface: a dark one thickens light-on-dark text
 /// (`TwoCoverageMinusCoverageSq`), which makes black-on-white text look heavy, so a light one
 /// uses plain coverage. The glyph atlas is shared, so this follows the main window's.
 pub fn apply_mode(ctx: &egui::Context) {
-    let dark_surface = dark_surface();
-    let tf = if dark_surface {
+    let tf = if dark() {
         egui::epaint::FontColorTransferFunction::DARK_MODE_DEFAULT
     } else {
         egui::epaint::FontColorTransferFunction::LIGHT_MODE_DEFAULT
@@ -83,7 +33,7 @@ pub fn apply_mode(ctx: &egui::Context) {
     // The window's own theme (caption, DWM): otherwise winit follows the system theme.
     ctx.send_viewport_cmd_to(
         egui::ViewportId::ROOT,
-        egui::ViewportCommand::SetTheme(system_theme(dark_surface)),
+        egui::ViewportCommand::SetTheme(system_theme(dark())),
     );
 }
 
@@ -123,19 +73,6 @@ pub fn system_changed() -> bool {
 fn wanted(dark_mode_support: bool, always_dark: bool, system_dark: bool) -> bool {
     always_dark || (dark_mode_support && system_dark)
 }
-
-/// A module's names for the active theme's colours: `pub NAME => role;` becomes `NAME()`, the
-/// role's colour in the current mode ([`colors`]).
-macro_rules! themed {
-    ($($(#[$m:meta])* $vis:vis $name:ident => $role:ident;)*) => {$(
-        $(#[$m])*
-        #[allow(non_snake_case)]
-        $vis fn $name() -> egui::Color32 {
-            $crate::theme::colors().$role
-        }
-    )*};
-}
-pub(crate) use themed;
 
 /// Windows' Simplified Chinese fonts, best first (#1605): Microsoft YaHei (a collection since
 /// Windows 8, a single font on Windows 7), DengXian (Windows 10 and later), SimSun, SimHei. A
@@ -1100,17 +1037,16 @@ fn sharp_text(defs: &mut egui::FontDefinitions) {
     }
 }
 
-/// egui's text sizes from the theme (tooltips, multi-line boxes).
+/// egui's text sizes (tooltips, multi-line boxes).
 fn text_styles(ctx: &egui::Context) {
-    let m = metrics();
     ctx.all_styles_mut(|s| {
         use egui::{FontId, TextStyle};
         s.text_styles = [
-            (TextStyle::Small, FontId::proportional(m.font_small)),
-            (TextStyle::Body, FontId::proportional(m.font_body)),
-            (TextStyle::Button, FontId::proportional(m.font_body)),
-            (TextStyle::Monospace, FontId::monospace(m.font_body)),
-            (TextStyle::Heading, FontId::proportional(m.font_heading)),
+            (TextStyle::Small, FontId::proportional(11.0)),
+            (TextStyle::Body, FontId::proportional(12.0)),
+            (TextStyle::Button, FontId::proportional(12.0)),
+            (TextStyle::Monospace, FontId::monospace(12.0)),
+            (TextStyle::Heading, FontId::proportional(16.0)),
         ]
         .into();
     });
@@ -1138,22 +1074,20 @@ pub fn apply(ctx: &egui::Context) {
     apply_theme(ctx);
 }
 
-/// egui's own visuals from the active theme: each variant into its egui theme (the mode
-/// switches between them), so tooltips and a multi-line box's scroll bar follow the theme too.
+/// egui's own visuals in the ink colours, so tooltips and a multi-line box's scroll bar match
+/// the windows.
 pub fn apply_theme(ctx: &egui::Context) {
-    let theme = current();
-    let m = &theme.metrics;
-    let radius = |r: f32| CornerRadius::same(r.round().clamp(0.0, 255.0) as u8);
-    let visuals = |base: Visuals, c: &Palette| {
-        let mut v = base;
-        v.panel_fill = c.egui_panel;
-        v.window_fill = c.egui_window;
-        v.extreme_bg_color = c.egui_extreme;
-        v.faint_bg_color = c.egui_faint;
-        v.override_text_color = Some(c.egui_text);
-        v.selection.bg_fill = c.selection;
-        v.selection.stroke = Stroke::new(1.0, c.egui_selection_text);
-        // Square-ish Windows controls rather than egui's rounded ones.
+    let visuals = |mut v: Visuals| {
+        use crate::ink::of;
+        let dark = v.dark_mode;
+        v.panel_fill = of::bg(dark);
+        v.window_fill = of::raise(dark);
+        v.extreme_bg_color = of::panel(dark);
+        v.faint_bg_color = of::panel(dark);
+        v.override_text_color = Some(of::ink(dark));
+        let [r, g, b, _] = of::amber(dark).to_array();
+        v.selection.bg_fill = egui::Color32::from_rgba_unmultiplied(r, g, b, 90);
+        v.selection.stroke = Stroke::new(1.0, of::ink(dark));
         for w in [
             &mut v.widgets.noninteractive,
             &mut v.widgets.inactive,
@@ -1161,23 +1095,19 @@ pub fn apply_theme(ctx: &egui::Context) {
             &mut v.widgets.active,
             &mut v.widgets.open,
         ] {
-            w.corner_radius = radius(m.widget_radius);
+            w.corner_radius = CornerRadius::same(4);
         }
-        v.widgets.inactive.bg_fill = c.egui_widget;
-        v.widgets.inactive.weak_bg_fill = c.egui_widget;
-        // Transparent: egui's own (light widgets have none).
-        if c.egui_widget_border != egui::Color32::TRANSPARENT {
-            v.widgets.inactive.bg_stroke = Stroke::new(1.0, c.egui_widget_border);
-        }
+        v.widgets.inactive.bg_fill = of::raise(dark);
+        v.widgets.inactive.weak_bg_fill = of::raise(dark);
+        v.widgets.inactive.bg_stroke = Stroke::new(1.0, of::edge(dark));
         v.window_corner_radius = CornerRadius::same(0);
         // Tooltips as Windows 11's: rounded corners, a hairline border, roomy padding.
-        v.menu_corner_radius = radius(m.popup_radius);
-        v.window_stroke = Stroke::new(1.0, c.egui_window_border);
+        v.menu_corner_radius = CornerRadius::same(4);
+        v.window_stroke = Stroke::new(1.0, of::edge(dark));
         v
     };
-    ctx.set_visuals_of(egui::Theme::Dark, visuals(Visuals::dark(), &theme.dark));
-    ctx.set_visuals_of(egui::Theme::Light, visuals(Visuals::light(), &theme.light));
-    let margin = |v: f32| v.round().clamp(0.0, 127.0) as i8;
+    ctx.set_visuals_of(egui::Theme::Dark, visuals(Visuals::dark()));
+    ctx.set_visuals_of(egui::Theme::Light, visuals(Visuals::light()));
     ctx.all_styles_mut(|s| {
         // Every scroll area's bar: thin and faint, in room of its own, never over what it
         // scrolls (egui's own floats over the content, wide and bright).
@@ -1195,12 +1125,12 @@ pub fn apply_theme(ctx: &egui::Context) {
             interact_background_opacity: 0.0,
             ..egui::style::ScrollStyle::floating()
         };
-        s.spacing.tooltip_width = m.tooltip_width;
+        s.spacing.tooltip_width = 320.0;
         s.spacing.menu_margin = egui::Margin {
-            left: margin(m.tooltip_margin_x),
-            right: margin(m.tooltip_margin_x),
-            top: margin(m.tooltip_margin_top),
-            bottom: margin(m.tooltip_margin_bottom),
+            left: 9,
+            right: 9,
+            top: 6,
+            bottom: 7,
         };
     });
     text_styles(ctx);

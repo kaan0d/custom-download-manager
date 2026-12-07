@@ -647,7 +647,7 @@ fn dialog_window<T>(
             && crate::win32::dialog_frame(
                 title,
                 now,
-                !crate::theme::dark_surface(),
+                !crate::theme::dark(),
                 scale,
                 owned_by_main(ctx, key, crate::win32::main_in_front),
                 sizable,
@@ -662,7 +662,7 @@ fn dialog_window<T>(
         key,
         title,
         // Every dialog follows the mode (the light dialogs too), its caption the theme's surface.
-        crate::theme::dark_surface(),
+        crate::theme::dark(),
         matches!(out, Outcome::Open),
     );
     // A question takes the focus once it is shown (not while hidden for its theme). Windows

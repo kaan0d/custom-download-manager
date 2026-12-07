@@ -332,7 +332,7 @@ pub fn cues_shown(ctx: &egui::Context) -> bool {
 /// (a menu opened from the keyboard, Tab) come from its keyboard's Enter and Back too. Alt+letter
 /// still works with a keyboard.
 pub fn cues(ctx: &egui::Context) -> bool {
-    crate::theme::colors().access_keys_always || cues_shown(ctx)
+    crate::theme::dark() || cues_shown(ctx)
 }
 
 /// The next item of `level` from `from` in direction `dir`, skipping separators (wraps).
@@ -1322,11 +1322,7 @@ fn popup_level<C: Clone>(
             // off this menu; not while it is on another item, which is the lit one then (#579).
             let opened = open_sub == Some(i) && under.is_none_or(|u| u == i);
             if lit || opened {
-                painter.rect_filled(
-                    slot,
-                    crate::theme::metrics().menu_item_radius,
-                    POPUP_HOVER(),
-                );
+                painter.rect_filled(slot, 4.0, POPUP_HOVER());
             } else {
                 // Spec: an item's normal background is one level lighter than the padding.
                 fill(

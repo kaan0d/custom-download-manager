@@ -231,7 +231,7 @@ fn globe(ink: Color32) -> ImageSource<'static> {
         made.borrow_mut()
             .entry(ink.to_array())
             .or_insert_with(|| {
-                let hex = crate::palette::to_hex(ink);
+                let hex = crate::icons::to_hex(ink);
                 ImageSource::Bytes {
                     uri: format!(
                         "bytes://mdm/browser/globe-{}.svg",

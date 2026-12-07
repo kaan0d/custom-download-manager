@@ -74,10 +74,9 @@ impl Icon {
     /// The ink's two stops, top-left to bottom-right: enabled, its gradient; disabled, the
     /// theme's flat grey (as IDM).
     fn stops(self, enabled: bool) -> (String, String) {
-        use crate::palette::to_hex;
-        let c = crate::theme::colors();
         if !enabled {
-            return (to_hex(c.icon_disabled), to_hex(c.icon_disabled_end));
+            let grey = to_hex(crate::ink::dim());
+            return (grey.clone(), grey);
         }
         let (a, b) = self.gradient();
         (a.to_owned(), b.to_owned())
@@ -102,17 +101,16 @@ impl Icon {
     pub fn source(self, enabled: bool) -> ImageSource<'static> {
         use std::cell::RefCell;
         use std::collections::HashMap;
-        type Key = (Icon, bool, [u8; 4], [u8; 4]);
+        type Key = (Icon, bool, [u8; 4]);
         thread_local! {
             static MADE: RefCell<HashMap<Key, ImageSource<'static>>> = RefCell::default();
         }
-        let c = crate::theme::colors();
-        let (x, y) = if enabled {
-            (egui::Color32::TRANSPARENT, egui::Color32::TRANSPARENT)
+        let x = if enabled {
+            egui::Color32::TRANSPARENT
         } else {
-            (c.icon_disabled, c.icon_disabled_end)
+            crate::ink::dim()
         };
-        let key = (self, enabled, x.to_array(), y.to_array());
+        let key = (self, enabled, x.to_array());
         MADE.with(|made| {
             made.borrow_mut()
                 .entry(key)
@@ -137,6 +135,16 @@ impl Icon {
                 })
                 .clone()
         })
+    }
+}
+
+/// A colour as `#rrggbb`, or `#rrggbbaa` when it isn't opaque.
+pub fn to_hex(c: egui::Color32) -> String {
+    let [r, g, b, a] = c.to_srgba_unmultiplied();
+    if a == 0xff {
+        format!("#{r:02x}{g:02x}{b:02x}")
+    } else {
+        format!("#{r:02x}{g:02x}{b:02x}{a:02x}")
     }
 }
 
@@ -195,12 +203,11 @@ impl StatusIcon {
     /// error colour (as the failed row's text), under way in the accent, stopped and waiting in
     /// the secondary text's grey.
     pub fn ink(self) -> egui::Color32 {
-        let c = crate::theme::colors();
         match self {
-            StatusIcon::Complete | StatusIcon::Seeding => c.success,
-            StatusIcon::Error => c.error,
-            StatusIcon::Downloading | StatusIcon::Checking => c.accent,
-            StatusIcon::Paused | StatusIcon::Queued => c.muted,
+            StatusIcon::Complete | StatusIcon::Seeding => crate::ink::ok(),
+            StatusIcon::Error => crate::ink::err(),
+            StatusIcon::Downloading | StatusIcon::Checking => crate::ink::amber(),
+            StatusIcon::Paused | StatusIcon::Queued => crate::ink::mute(),
         }
     }
 
@@ -244,7 +251,7 @@ fn outline(name: &'static str, body: &'static str, ink: egui::Color32) -> ImageS
         made.borrow_mut()
             .entry((name, ink.to_array()))
             .or_insert_with(|| {
-                let hex = crate::palette::to_hex(ink);
+                let hex = to_hex(ink);
                 let uri: &'static str = Box::leak(
                     format!("bytes://mdm/mark/{name}-{}.svg", hex.trim_start_matches('#'))
                         .into_boxed_str(),

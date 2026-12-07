@@ -6,19 +6,9 @@ use egui::{
     Color32, FontFamily, FontId, Painter, Pos2, Rect, Response, Sense, Stroke, Ui, pos2, vec2,
 };
 
-// Every colour comes from the active theme (crate::palette, #45): these names are its roles.
-crate::theme::themed! {
-    pub TEXT => text;
-    /// Text on the selection.
-    pub SELECTION_TEXT => selection_text;
-}
-
 /// Tahoma −11 ("MS Shell Dlg 2", 8 pt): every dialog body text.
 pub fn tahoma() -> FontId {
-    FontId::new(
-        crate::theme::metrics().font_dialog,
-        FontFamily::Name("tahoma".into()),
-    )
+    FontId::new(11.0, FontFamily::Name("tahoma".into()))
 }
 
 /// Tahoma (IDM's dialogs), Tahoma Bold and Arial Bold from Windows' fonts folder. A family
@@ -115,17 +105,14 @@ pub fn position_in_set(resp: &Response, i: usize, n: usize) {
 
 /// Segoe UI −12: menu bar, toolbar labels.
 pub fn segoe() -> FontId {
-    FontId::proportional(crate::theme::metrics().font_ui)
+    FontId::proportional(12.0)
 }
 
 /// The computer's own interface font (Segoe UI on Windows), whatever View → Font chose: the
 /// "System font" menu item is drawn in it, so it stays readable when a chosen file isn't
 /// (#1489).
 pub fn system_font() -> FontId {
-    FontId::new(
-        crate::theme::metrics().font_ui,
-        FontFamily::Name("system-ui".into()),
-    )
+    FontId::new(12.0, FontFamily::Name("system-ui".into()))
 }
 
 /// Like [`text`] in any font.
@@ -178,7 +165,9 @@ pub fn text_width(p: &Painter, s: &str) -> f32 {
 }
 
 pub fn text_width_font(p: &Painter, font: FontId, s: &str) -> f32 {
-    p.layout_no_wrap(s.to_owned(), font, TEXT()).size().x
+    p.layout_no_wrap(s.to_owned(), font, crate::ink::ink())
+        .size()
+        .x
 }
 
 /// `s` cut with "..." (three periods, as Windows' DT_END_ELLIPSIS) to fit `max` px.
@@ -747,8 +736,6 @@ pub enum ButtonKind {
 // ---- light dialogs (Speed Limiter, Scheduler, Options) ------------------------------------
 // notes/ui-spec/scheduler-and-misc.md "Light dialog control styles".
 
-crate::theme::themed! {}
-
 /// The number in a speed box, brought into `min..=max` (empty: `min`).
 pub fn number_in(value: &str, min: u64, max: u64) -> u64 {
     value.parse::<u64>().unwrap_or(min).clamp(min, max)
@@ -839,7 +826,7 @@ pub fn focus_ring(p: &Painter, rc: Rect) {
     if !keyboard_in_use(p.ctx()) {
         return;
     }
-    let ink = crate::theme::colors().focus_ring;
+    let ink = crate::ink::ink();
     let (l, t, r, b) = (rc.left(), rc.top(), rc.right() - 1.0, rc.bottom() - 1.0);
     let mut x = l;
     while x <= r {
@@ -854,8 +841,6 @@ pub fn focus_ring(p: &Painter, rc: Rect) {
         y += 2.0;
     }
 }
-
-crate::theme::themed! {}
 
 /// A held button that repeats, as Windows' spinners and scroll-bar arrows do: true when it is
 /// pressed, then after 0.4 s every 50 ms while it stays held (redraws are asked for to keep
@@ -918,7 +903,7 @@ pub fn status_icon(
 ) {
     let rc = Rect::from_min_size(min, vec2(MARK, MARK));
     let ink = if on_selection {
-        SELECTION_TEXT()
+        crate::ink::ink()
     } else {
         kind.ink()
     };
@@ -1497,27 +1482,29 @@ fn to_tray_glyph(p: &Painter, c: Pos2, ink: Stroke) {
 pub mod caption {
     use super::*;
 
-    crate::theme::themed! {
-        /// A title bar we draw ourselves (Windows 11's caption, both themes).
-        pub CAPTION_BG => caption;
-        pub CAPTION_INK => caption_text;
-        /// A caption button's hover and pressed tints over the bar: WinUI's caption tokens, as
-        /// Windows Terminal ships them (#0FFFFFFF / #09000000, #0AFFFFFF / #06000000).
-        pub CAPTION_HOVER => caption_hot;
-        pub CAPTION_PRESSED => caption_pressed;
-        /// Close's hover red, and its glyph on it.
-        CLOSE_HOVER => caption_close;
-        CLOSE_INK => caption_close_text;
+    // A title bar we draw ourselves, in the ink colours; Close keeps Windows' red.
+    fn caption_bg() -> Color32 {
+        crate::ink::panel()
     }
-    /// The title and glyphs while the window isn't the active one, and a greyed button's: the
-    /// one disabled ink of every control.
+    fn caption_ink() -> Color32 {
+        crate::ink::ink()
+    }
+    fn caption_hover() -> Color32 {
+        crate::ink::ink().gamma_multiply(0.06)
+    }
+    fn caption_pressed() -> Color32 {
+        crate::ink::ink().gamma_multiply(0.04)
+    }
+    const CLOSE_HOVER: Color32 = Color32::from_rgb(0xc4, 0x2b, 0x1c);
+    const CLOSE_INK: Color32 = Color32::WHITE;
+    /// The title and glyphs while the window isn't the active one, and a greyed button's.
     fn caption_ink_inactive() -> Color32 {
-        crate::theme::colors().caption_text_inactive
+        crate::ink::dim()
     }
     /// Close's hover red with a white glyph; pressed, the red at 0.9 and the glyph at 0.7
     /// (WinUI's, both themes).
     fn close_pressed() -> Color32 {
-        CLOSE_HOVER().gamma_multiply(0.9)
+        CLOSE_HOVER.gamma_multiply(0.9)
     }
 
     /// A drawn title bar's height and one caption button's width, in points (Windows 11's).
@@ -1645,22 +1632,22 @@ pub mod caption {
         let maximized = ui.ctx().input(|i| i.viewport().maximized) == Some(true);
         let fill = match (pressed, hover, close) {
             (true, _, true) => Some(close_pressed()),
-            (false, true, true) => Some(CLOSE_HOVER()),
-            (true, _, false) => Some(CAPTION_PRESSED()),
-            (false, true, false) => Some(CAPTION_HOVER()),
+            (false, true, true) => Some(CLOSE_HOVER),
+            (true, _, false) => Some(caption_pressed()),
+            (false, true, false) => Some(caption_hover()),
             _ => None,
         };
         if let Some(f) = fill {
             p.rect_filled(rc, 0.0, f);
         }
         let ink = if close && pressed {
-            CLOSE_INK().gamma_multiply(0.7)
+            CLOSE_INK.gamma_multiply(0.7)
         } else if close && hover {
-            CLOSE_INK()
+            CLOSE_INK
         } else if !enabled || !active {
             caption_ink_inactive()
         } else {
-            CAPTION_INK()
+            caption_ink()
         };
         b.glyph(p, rc.center().round(), ink, maximized);
         show_focus(ui, &resp, rc.shrink(3.0));
@@ -1696,7 +1683,7 @@ pub mod caption {
             std::sync::LazyLock::new(|| std::env::var_os("CDM_TEST_ACTIVE").is_some());
         let active = *ALWAYS_ACTIVE || ui.ctx().input(|i| i.viewport().focused) != Some(false);
         let p = ui.painter().clone();
-        p.rect_filled(rect, 0.0, CAPTION_BG());
+        p.rect_filled(rect, 0.0, caption_bg());
         let mut pressed = None;
         let mut rects = Vec::with_capacity(buttons.len());
         // From the window's end inwards, each as wide as its kind is.
@@ -1722,7 +1709,7 @@ pub mod caption {
         let room = rect.width() - icon_w - buttons_w - 12.0;
         let shown = ellipsize(&p, &font, title, room.max(0.0));
         let ink = if active {
-            CAPTION_INK()
+            caption_ink()
         } else {
             caption_ink_inactive()
         };
