@@ -478,6 +478,11 @@ enum Cmd {
     Arrange(Option<usize>),
     /// Every download the list shows (Ctrl+A).
     SelectAll,
+    /// Every download that can go on.
+    ResumeAll,
+    /// The finished ones off the list, their files kept.
+    ClearFinished,
+    CopyAddress,
 }
 
 /// A download's standing (a gone one counts as complete: nothing to start).
@@ -779,6 +784,8 @@ fn video_place(item: &Item, items: &[Item]) -> Option<PathBuf> {
 enum Popup {
     /// List right-click on a row, or on blank space (None).
     Item(Option<u64>),
+    /// A row's three dots.
+    More(u64),
 }
 
 // The main window in a phone's layout (Android).
@@ -5205,7 +5212,19 @@ impl App {
             return;
         };
         if i.status == Status::Complete {
-            crate::dialogs::open_download(&i.dest, i.moved_away);
+            // A file that is gone opens nothing and says nothing: its row says so.
+            if self.gone(i) {
+                return;
+            }
+            let (path, moved_away) = (i.dest.clone(), i.moved_away);
+            let on_disk = self.on_disk.clone();
+            crate::launch::spawn("open file", move || {
+                if path.exists() {
+                    crate::dialogs::open_download_now(&path, moved_away);
+                } else {
+                    on_disk.look_now(&[path]);
+                }
+            });
         } else if !self.progress.iter().any(|p| p.id == id) {
             self.progress.push(Progress::new(id));
         } else if let Some(p) = self.progress.iter_mut().find(|p| p.id == id && p.hidden) {
@@ -5237,6 +5256,24 @@ impl App {
             .is_some_and(|i| i.moved_away);
         match cmd {
             Cmd::Exit => self.quit(ctx),
+            Cmd::ResumeAll => {
+                let ids: Vec<u64> = self
+                    .items
+                    .iter()
+                    .filter(|i| i.can_start())
+                    .map(|i| i.id)
+                    .collect();
+                if !ids.is_empty() {
+                    self.selection.set_many(&ids);
+                    self.run(Cmd::Resume, None, ctx);
+                }
+            }
+            Cmd::ClearFinished => self.clear_finished(|_| true),
+            Cmd::CopyAddress => {
+                if let Some(i) = target.and_then(|id| self.items.iter().find(|i| i.id == id)) {
+                    crate::copy_text(ctx, i.url.to_string());
+                }
+            }
             Cmd::Stop => {
                 for id in many {
                     if self.item(id).is_some_and(|i| i.live.is_some()) {
@@ -5775,6 +5812,7 @@ impl App {
         match kind {
             Popup::Item(None) => (self.blank_entries(), None),
             Popup::Item(id) => (self.item_entries(id), id),
+            Popup::More(id) => (self.file_entries(id), Some(id)),
         }
     }
 
@@ -5800,6 +5838,37 @@ impl App {
         ]
     }
 
+    /// The menu behind a row's three dots: what is done with its file. The right-click menu
+    /// ([`Self::item_entries`]) is what is done with the download.
+    fn file_entries(&self, id: u64) -> Vec<MenuEntry<Cmd>> {
+        use MenuEntry::{Item as I, Sep};
+        let chosen = self.chosen(Some(id));
+        let it = (chosen.len() == 1).then(|| chosen[0]);
+        let there = it.is_some_and(|i| !self.gone(i));
+        let done = there && it.is_some_and(|i| i.status == Status::Complete);
+        // A torrent's folder is there while it downloads (#354).
+        let folder = done || there && it.is_some_and(|i| i.torrent.is_some());
+        // Several selected: enabled when one of them can go; the others are said to stay (#333).
+        let movable = chosen.iter().any(|i| can_move(i));
+        let any_idle = chosen.iter().any(|i| i.live.is_none());
+        vec![
+            I("Open", Cmd::Open, done, false),
+            I("Open with...", Cmd::OpenWith, done, false),
+            I("Open folder", Cmd::OpenFolder, folder, false),
+            Sep,
+            I("Move/Rename (Ctrl-M)", Cmd::MoveRename, movable, false),
+            I("Copy address", Cmd::CopyAddress, it.is_some(), false),
+            Sep,
+            I("Remove", Cmd::Remove, any_idle, false),
+            I("Remove with files", Cmd::RemoveWithFiles, any_idle, false),
+        ]
+    }
+
+    /// Its finished file was last seen to be gone from its place (looked at beside the window).
+    fn gone(&self, i: &Item) -> bool {
+        i.status == Status::Complete && self.on_disk.last(&i.dest) == Some(false)
+    }
+
     fn item_entries(&self, id: Option<u64>) -> Vec<MenuEntry<Cmd>> {
         use MenuEntry::{Item as I, Sep, Sub};
         let chosen = if id.is_some() {
@@ -5814,7 +5883,6 @@ impl App {
         let any = !chosen.is_empty();
         let any_live = chosen.iter().any(|i| i.live.is_some());
         let any_resumable = chosen.iter().any(|i| i.can_start());
-        let any_idle = chosen.iter().any(|i| i.live.is_none());
         let all_done = any && chosen.iter().all(|i| i.status == Status::Complete);
         let queue_of = |q: &Queue| chosen.iter().all(|i| q.items.contains(&i.id)) && any;
         let in_queue = self
@@ -5836,37 +5904,18 @@ impl App {
                 )
             })
             .collect();
-        // Several selected: enabled when one of them can go; the others are said to stay (#333).
-        let movable = chosen.iter().any(|i| can_move(i));
         let redo = it.is_some_and(|i| self.can_redownload(i.id));
         let torrent = it.and_then(|i| i.torrent.as_ref().map(|t| (i, t)));
         let mut entries = vec![
-            I("Open", Cmd::Open, done, false),
-            I("Open with...", Cmd::OpenWith, done, false),
-            // A torrent's folder is there while it downloads (#354).
-            I(
-                "Open folder",
-                Cmd::OpenFolder,
-                done || it.is_some_and(|i| i.torrent.is_some()),
-                false,
-            ),
-            Sep,
-            I("Move/Rename (Ctrl-M)", Cmd::MoveRename, movable, false),
-            Sep,
-            I("Redownload", Cmd::Redownload, redo, false),
-            Sep,
             I("Resume Download", Cmd::Resume, any_resumable, false),
             I("Stop Download", Cmd::Stop, any_live, false),
-            Sep,
+            I("Redownload", Cmd::Redownload, redo, false),
             I(
                 "Refresh download address",
                 Cmd::RefreshAddress,
                 sel && !live && !done,
                 false,
             ),
-            Sep,
-            I("Remove", Cmd::Remove, any_idle, false),
-            I("Remove with files", Cmd::RemoveWithFiles, any_idle, false),
             Sep,
             Sub(
                 if in_queue {
@@ -5879,6 +5928,12 @@ impl App {
             ),
             I("Delete from queue", Cmd::RemoveFromQueue, in_queue, false),
             Sep,
+            I(
+                "Select &all",
+                Cmd::SelectAll,
+                !self.shown_ids().is_empty(),
+                false,
+            ),
         ];
         // A torrent's own actions (#39), after Refresh download address.
         if let Some((i, spec)) = torrent {
@@ -8716,6 +8771,7 @@ mod access_key_tests {
         let mut out = Vec::new();
         let mut popups = vec![Popup::Item(None)];
         popups.extend([1, 2, 3].map(|id| Popup::Item(Some(id))));
+        popups.extend([1, 2, 3].map(Popup::More));
         for p in &popups {
             levels(format!("{p:?}"), &app.popup_entries(*p).0, &mut out);
         }
@@ -10443,6 +10499,50 @@ mod delete_tests {
 
     fn asked(app: &App) -> &dialogs::ConfirmDelete {
         app.confirm_delete.as_ref().expect("the question is shown")
+    }
+
+    /// The commands under the search box are buttons: the box losing the focus to the press
+    /// must not take the list away before the click.
+    #[test]
+    fn a_command_under_the_search_box_takes_a_click() {
+        let dir = tempfile::tempdir().unwrap();
+        let (items, _) = three(dir.path());
+        let mut app = app_from_052(items, true);
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        let frame = |app: &mut App, events: Vec<egui::Event>| {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    Pos2::ZERO,
+                    egui::vec2(1100.0, 700.0),
+                )),
+                events,
+                ..Default::default()
+            };
+            // Nothing is drawn here, so the textures it made are given up.
+            ctx.run_ui(input, |ui| app.paint_ink(ui))
+                .textures_delta
+                .clear();
+        };
+        let button = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        let click = |app: &mut App, pos| {
+            frame(app, vec![egui::Event::PointerMoved(pos)]);
+            frame(app, vec![button(pos, true)]);
+            frame(app, vec![button(pos, false)]);
+            frame(app, vec![]);
+        };
+        click(&mut app, egui::pos2(550.0, 22.0));
+        let list = ctx
+            .memory(|m| m.area_rect(egui::Id::unique("main-commands")))
+            .expect("the commands are shown");
+        // The last one is Exit.
+        click(&mut app, egui::pos2(list.center().x, list.bottom() - 16.0));
+        assert!(app.exiting);
     }
 
     #[test]

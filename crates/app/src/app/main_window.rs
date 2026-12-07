@@ -6,7 +6,7 @@
 use egui::{Align2, CornerRadius, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 
 use super::{App, Cmd, Popup, View};
-use crate::chrome::MenuEntry;
+use crate::chrome::{self, MenuKind, PopupResult};
 use crate::ink::{self, Look};
 use crate::model::{self, Item, Status};
 
@@ -19,14 +19,20 @@ const ROW_H: f32 = 48.0;
 pub(super) const TRACE_LEN: usize = 60;
 
 /// What the search box runs when its words match: the commands the old menus had.
-const COMMANDS: [(&str, Cmd); 10] = [
+const COMMANDS: [(&str, Cmd); 16] = [
     ("Open torrent file...", Cmd::OpenTorrentFile),
     ("Add magnet link...", Cmd::AddMagnet),
     ("Download video from a page...", Cmd::VideoPage),
     ("Torrent settings...", Cmd::TorrentSettings),
     ("Speed limiter settings...", Cmd::LimiterSettings),
     ("Options", Cmd::Options),
+    ("Turn speed limiter on", Cmd::LimiterOn),
+    ("Turn speed limiter off", Cmd::LimiterOff),
+    ("Resume all", Cmd::ResumeAll),
     ("Stop all", Cmd::StopAll),
+    ("Start queue", Cmd::StartQueue(0)),
+    ("Stop queue", Cmd::StopQueue(0)),
+    ("Clear finished", Cmd::ClearFinished),
     ("Delete completed", Cmd::DeleteCompleted),
     ("Select all", Cmd::SelectAll),
     ("Exit", Cmd::Exit),
@@ -41,6 +47,8 @@ struct Shown {
     failed: bool,
     status: Status,
     live: bool,
+    /// Finished, and its file no longer at its place.
+    gone: bool,
     pct: String,
     /// How much of it is in, when its size is known.
     frac: Option<f32>,
@@ -123,6 +131,7 @@ fn shown(it: &Item) -> Shown {
         failed: it.status == Status::Error,
         status: it.status,
         live,
+        gone: false,
         pct: it
             .list_fraction()
             .map_or("—".into(), |f| format!("{:.*}%", 0, 100.0 * f)),
@@ -174,7 +183,8 @@ impl App {
         let aside = Rect::from_min_max(pos2(body.right() - inspector_w, body.top()), body.max);
         let list = Rect::from_min_max(body.min, pos2(aside.left(), body.bottom()));
 
-        let rows: Vec<Shown> = self.shown_items().into_iter().map(shown).collect();
+        let mut rows: Vec<Shown> = self.shown_items().into_iter().map(shown).collect();
+        self.mark_gone(&ctx, &mut rows);
         let ids: Vec<u64> = rows.iter().map(|r| r.id).collect();
         self.selection.retain(&ids);
 
@@ -203,6 +213,33 @@ impl App {
         if let Some((c, target)) = chosen {
             self.run(c, target, &ctx);
         }
+    }
+
+    /// Marks the finished rows whose file was deleted or moved away, looked at beside the window.
+    fn mark_gone(&self, ctx: &egui::Context, rows: &mut [Shown]) {
+        let done: Vec<(usize, &Item)> = rows
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| r.status == Status::Complete)
+            .filter_map(|(k, r)| self.items.iter().find(|i| i.id == r.id).map(|i| (k, i)))
+            .collect();
+        if done.is_empty() {
+            return;
+        }
+        let paths: Vec<&std::path::Path> = done.iter().map(|(_, i)| i.dest.as_path()).collect();
+        let there = self.on_disk.there_all(&paths, &self.rt);
+        for ((k, it), there) in done.into_iter().zip(there) {
+            if there == Some(false) {
+                let word = if it.moved_away { "Moved" } else { "Deleted" };
+                rows[k].gone = true;
+                rows[k].sub = match it.size {
+                    Some(z) => format!("{size} · {word}", size = model::size(z)),
+                    None => word.to_owned(),
+                };
+            }
+        }
+        // A file deleted while the window sits idle shows too.
+        ctx.request_repaint_after(std::time::Duration::from_secs(3));
     }
 
     /// The total speed, once a second, for the trace.
@@ -291,7 +328,12 @@ impl App {
         }) {
             field.request_focus();
         }
-        if field.has_focus() || field.lost_focus() {
+        // Open from the box's focus until a click elsewhere: a click on a command takes the
+        // focus from the box before it counts as one.
+        let open_key = egui::Id::unique("main-commands-open");
+        let mut open =
+            field.has_focus() || ui.data(|d| d.get_temp::<bool>(open_key)).unwrap_or(false);
+        if open {
             let words = self.search.trim().to_lowercase();
             let matching: Vec<(String, Cmd)> = COMMANDS
                 .iter()
@@ -299,17 +341,19 @@ impl App {
                 .filter(|(l, _)| words.is_empty() || l.to_lowercase().contains(&words))
                 .collect();
             let enter = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            if enter
-                && !words.is_empty()
-                && let Some((_, c)) = matching.first()
-            {
-                *chosen = Some((*c, None));
-                self.search.clear();
+            let mut picked = None;
+            if enter && !words.is_empty() {
+                picked = matching.first().map(|(_, c)| *c);
+                open = false;
             }
-            if field.has_focus() && !matching.is_empty() {
-                egui::Area::new(egui::Id::unique("main-commands"))
+            let mut over = field.contains_pointer();
+            if !matching.is_empty() {
+                let room = ui.ctx().content_rect().bottom() - search.bottom() - 40.0;
+                let area = egui::Area::new(egui::Id::unique("main-commands"))
                     .order(egui::Order::Foreground)
                     .fixed_pos(pos2(search.left(), search.bottom() + 4.0))
+                    // All of the commands at once where the window is high enough.
+                    .default_height(room + 40.0)
                     .show(ui.ctx(), |ui| {
                         ink::style(ui);
                         egui::Frame::new()
@@ -320,18 +364,32 @@ impl App {
                             .show(ui, |ui| {
                                 ui.set_width(search.width() - 8.0);
                                 ink::caps(ui, "Commands");
-                                for (label, c) in &matching {
-                                    if ink::nav(ui, label, None, false, search.width() - 8.0)
-                                        .clicked()
-                                    {
-                                        *chosen = Some((*c, None));
-                                        self.search.clear();
-                                    }
-                                }
+                                egui::ScrollArea::vertical()
+                                    .max_height(room)
+                                    .show(ui, |ui| {
+                                        for (label, c) in &matching {
+                                            let w = ui.available_width();
+                                            if ink::nav(ui, label, None, false, w).clicked() {
+                                                picked = Some(*c);
+                                                open = false;
+                                            }
+                                        }
+                                    });
                             });
                     });
+                over |= area.response.contains_pointer();
+            }
+            if let Some(c) = picked {
+                *chosen = Some((c, None));
+                self.search.clear();
+                field.surrender_focus();
+            }
+            if ui.input(|i| i.key_pressed(egui::Key::Escape) || (i.pointer.any_pressed() && !over))
+            {
+                open = false;
             }
         }
+        ui.data_mut(|d| d.insert_temp(open_key, open));
         // Options at the right; the speed limiter is the line under the total speed.
         let right = Rect::from_min_max(
             pos2(search.right() + 12.0, r.top()),
@@ -342,7 +400,16 @@ impl App {
                 .max_rect(right)
                 .layout(egui::Layout::right_to_left(egui::Align::Center)),
             |ui| {
-                if ink::button(ui, "Options", Look::Plain).clicked() {
+                let b = ink::button_sized(ui, "", Look::Plain, 34.0, 28.0).on_hover_text("Options");
+                b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Options"));
+                for dy in [-4.5, 0.0, 4.5] {
+                    ui.painter().hline(
+                        (b.rect.center().x - 7.0)..=(b.rect.center().x + 7.0),
+                        b.rect.center().y + dy,
+                        Stroke::new(1.5, ink::ink()),
+                    );
+                }
+                if b.clicked() {
                     *chosen = Some((Cmd::Options, None));
                 }
             },
@@ -618,22 +685,31 @@ impl App {
                 .max_rect(top)
                 .layout(egui::Layout::right_to_left(egui::Align::Center)),
             |ui| {
+                // Short where the chips leave little room.
+                let clear = if top.width() < 600.0 {
+                    "Clear"
+                } else {
+                    "Clear finished"
+                };
+                let any_done = self.items.iter().any(|i| i.status == Status::Complete);
+                ui.add_enabled_ui(any_done, |ui| {
+                    if ink::button(ui, clear, Look::Plain)
+                        .on_hover_text("Finished downloads off the list; their files stay")
+                        .clicked()
+                    {
+                        *chosen = Some((Cmd::ClearFinished, None));
+                    }
+                });
                 let can_stop = self.can_stop_all();
                 ui.add_enabled_ui(can_stop, |ui| {
                     if ink::button(ui, "Stop all", Look::Plain).clicked() {
                         *chosen = Some((Cmd::StopAll, None));
                     }
                 });
-                let resumable: Vec<u64> = self
-                    .items
-                    .iter()
-                    .filter(|i| i.can_start())
-                    .map(|i| i.id)
-                    .collect();
-                ui.add_enabled_ui(!resumable.is_empty(), |ui| {
+                let resumable = self.items.iter().any(|i| i.can_start());
+                ui.add_enabled_ui(resumable, |ui| {
                     if ink::button(ui, "Resume all", Look::Plain).clicked() {
-                        self.selection.set_many(&resumable);
-                        *chosen = Some((Cmd::Resume, None));
+                        *chosen = Some((Cmd::ResumeAll, None));
                     }
                 });
             },
@@ -771,7 +847,7 @@ impl App {
                             if !on {
                                 self.selection.set(row.id);
                             }
-                            self.open_popup(Popup::Item(Some(row.id)), dots.left_bottom());
+                            self.open_popup(Popup::More(row.id), dots.left_bottom());
                         }
                         if resp.clicked() {
                             let m = ui.input(|i| i.modifiers);
@@ -888,7 +964,7 @@ impl App {
                         );
                         if done {
                             ui.label(
-                                egui::RichText::new("finished")
+                                egui::RichText::new(if s.gone { "deleted" } else { "finished" })
                                     .font(ink::num(11.5))
                                     .color(ink::mute()),
                             );
@@ -1000,6 +1076,10 @@ impl App {
             };
             let w = ui.available_width();
             ui.horizontal(|ui| {
+                // Nothing to open once the file is gone.
+                if s.gone {
+                    ui.disable();
+                }
                 if ink::button_sized(ui, label, Look::Accent, (w - 6.0) / 2.0, 28.0).clicked() {
                     *chosen = Some((cmd, Some(s.id)));
                 }
@@ -1077,37 +1157,20 @@ impl App {
         }
     }
 
-    /// The right-click menu (Popup) in this look: its items, a submenu's under its title.
+    /// The open menu (Popup), in a window of its own so it may reach past the main one.
     fn context_menu(&mut self, ctx: &egui::Context, chosen: &mut Option<(Cmd, Option<u64>)>) {
         let Some((kind, at, serial)) = self.popup else {
             return;
         };
         let (entries, target) = self.popup_entries(kind);
-        let mut picked = None;
-        let area = egui::Area::new(egui::Id::unique(("ink-menu", serial)))
-            .order(egui::Order::Foreground)
-            .fixed_pos(at)
-            .constrain(true)
-            .show(ctx, |ui| {
-                ink::style(ui);
-                egui::Frame::new()
-                    .fill(ink::raise())
-                    .stroke(Stroke::new(1.0, ink::edge()))
-                    .corner_radius(CornerRadius::same(8))
-                    .inner_margin(egui::Margin::same(4))
-                    .show(ui, |ui| {
-                        ui.spacing_mut().item_spacing.y = 1.0;
-                        ui.set_min_width(200.0);
-                        menu_items(ui, &entries, 0, &mut picked);
-                    });
-            });
-        if let Some(c) = picked {
-            *chosen = Some((c, target));
-            self.popup = None;
-        } else if ctx.input(|i| i.key_pressed(egui::Key::Escape))
-            || (ctx.input(|i| i.pointer.any_pressed()) && !area.response.contains_pointer())
-        {
-            self.popup = None;
+        let id = format!("popup-{serial}");
+        match chrome::popup(ctx, MenuKind::Context, &id, at, &entries, &|_| None) {
+            PopupResult::Open => {}
+            PopupResult::Chosen(c) => {
+                *chosen = Some((c, target));
+                self.popup = None;
+            }
+            PopupResult::Dismissed => self.popup = None,
         }
     }
 
@@ -1211,9 +1274,19 @@ fn paint_row(ui: &Ui, r: Rect, row: &Shown, on: bool, hover: bool) {
     } else {
         r.top() + 15.0
     };
-    let g = ink::elide(p, &row.name, ink::semi(13.0), ink::ink(), name_w);
-    p.galley(pos2(cols.name, top - g.size().y / 2.0), g, ink::ink());
-    let color = if row.failed {
+    let name_color = if row.gone { ink::dim() } else { ink::ink() };
+    let g = ink::elide(p, &row.name, ink::semi(13.0), name_color, name_w);
+    let wide = g.size().x;
+    p.galley(pos2(cols.name, top - g.size().y / 2.0), g, name_color);
+    // A file that is gone: its name struck through.
+    if row.gone {
+        p.hline(
+            cols.name..=cols.name + wide,
+            top + 1.0,
+            Stroke::new(1.0, name_color),
+        );
+    }
+    let color = if row.failed || row.gone {
         ink::err()
     } else if row.status == Status::Complete {
         ink::ok()
@@ -1253,7 +1326,8 @@ fn paint_row(ui: &Ui, r: Rect, row: &Shown, on: bool, hover: bool) {
         );
     }
     let pct_color = if row.live { ink::amber() } else { ink::mute() };
-    if row.status == Status::Complete {
+    if row.gone {
+    } else if row.status == Status::Complete {
         // Finished: a check, not a percentage.
         let c = pos2(cols.pct - 6.0, r.center().y);
         p.add(egui::Shape::line(
@@ -1287,80 +1361,6 @@ fn paint_row(ui: &Ui, r: Rect, row: &Shown, on: bool, hover: bool) {
         ink::num(12.0),
         ink::mute(),
     );
-}
-
-/// A menu's entries; a submenu's under its title, a step in.
-fn menu_items(ui: &mut Ui, entries: &[MenuEntry<Cmd>], depth: usize, picked: &mut Option<Cmd>) {
-    for e in entries {
-        match e {
-            MenuEntry::Sep => {
-                ui.add_space(3.0);
-                ink::rule(ui);
-                ui.add_space(3.0);
-            }
-            MenuEntry::Item(label, c, enabled, checked) => {
-                let text = menu_label(label);
-                let (rect, resp) = ui.allocate_exact_size(
-                    vec2(ui.available_width(), 26.0),
-                    if *enabled {
-                        Sense::click()
-                    } else {
-                        Sense::hover()
-                    },
-                );
-                let p = ui.painter();
-                if resp.hovered() && *enabled {
-                    p.rect_filled(rect, CornerRadius::same(5), ink::amber_bg());
-                }
-                if *checked {
-                    p.circle_filled(
-                        pos2(rect.left() + 10.0 + depth as f32 * 12.0, rect.center().y),
-                        3.0,
-                        ink::amber(),
-                    );
-                }
-                p.text(
-                    pos2(rect.left() + 20.0 + depth as f32 * 12.0, rect.center().y),
-                    Align2::LEFT_CENTER,
-                    &text,
-                    ink::sans(12.5),
-                    if *enabled {
-                        if resp.hovered() {
-                            ink::amber()
-                        } else {
-                            ink::ink()
-                        }
-                    } else {
-                        ink::dim()
-                    },
-                );
-                resp.widget_info(|| {
-                    egui::WidgetInfo::labeled(egui::Role::MenuItem, *enabled, &text)
-                });
-                if resp.clicked() {
-                    *picked = Some(*c);
-                }
-            }
-            MenuEntry::Sub(label, enabled, children) => {
-                ui.label(
-                    egui::RichText::new(menu_label(label).to_uppercase())
-                        .font(ink::semi(9.5))
-                        .color(ink::dim()),
-                );
-                if *enabled {
-                    menu_items(ui, children, depth + 1, picked);
-                }
-            }
-        }
-    }
-}
-
-/// A menu label, its access key's `&` gone (`&&` is an `&`).
-fn menu_label(label: &str) -> String {
-    label
-        .replace("&&", "\u{1}")
-        .replace('&', "")
-        .replace('\u{1}', "&")
 }
 
 /// The app's mark and name: the logo, the name beside it.
