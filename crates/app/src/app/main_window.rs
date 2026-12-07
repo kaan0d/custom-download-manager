@@ -673,22 +673,20 @@ impl App {
             } else {
                 ink::dim()
             };
+            // The letters' own middle, not their line's; the text is drawn on a whole pixel.
+            let mid = at.min.y.round() + g.mesh_bounds.center().y.round() - 0.5;
             let p = ui.painter();
             p.galley_with_override_text_color(at.min, g, color);
             if let Some(asc) = asc {
-                // An arrow on the label's free side, pointing the way the values grow.
-                let ax = if col == 0 {
-                    at.right() + 8.0
-                } else {
-                    at.left() - 8.0
-                };
-                let tip = if asc { -2.5 } else { 2.5 };
-                let c = pos2(ax, head.center().y);
+                // An arrow left of the label, pointing the way the values grow.
+                let c = pos2(at.left() - 8.0, mid);
+                // As tall as the letters.
+                let tip = if asc { -3.5 } else { 3.5 };
                 p.add(egui::Shape::convex_polygon(
                     vec![
                         c + vec2(0.0, tip),
-                        c + vec2(3.5, -tip),
-                        c + vec2(-3.5, -tip),
+                        c + vec2(4.0, -tip),
+                        c + vec2(-4.0, -tip),
                     ],
                     color,
                     Stroke::NONE,
