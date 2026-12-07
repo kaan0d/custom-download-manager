@@ -61,7 +61,7 @@ PINNED = ROOT / "crates" / "tools" / "keys" / "cdm-release.asc"
 # CDM's release key (crates/tools/src/lib.rs, release.yml).
 FINGERPRINT = "5826D399249DE856EA087D802E293C28E8A69D74"
 REPO = "BtbN/FFmpeg-Builds"
-FORMAT = "cdm-ffmpeg-builds 1"
+FORMAT = "mdm-ffmpeg-builds 1"
 # (system, processor) as Rust names them, and BtbN's name for that build.
 BUILDS = [("windows", "x86_64", "win64"), ("windows", "aarch64", "winarm64")]
 # (system, processor) as Rust names them, and the name of CDM's own build for it.

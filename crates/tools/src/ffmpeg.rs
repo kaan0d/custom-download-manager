@@ -28,7 +28,8 @@ use crate::{Error, Installed, mark_downloaded, newer};
 const LIST: &str =
     "https://github.com/anefzaoui/misterdownloadmanager/releases/latest/download/ffmpeg-builds.txt";
 /// The list's first line: what it is, and its format.
-const FORMAT: &str = "cdm-ffmpeg-builds 1";
+/// Upstream's name: the list is still the one upstream publishes and signs.
+const FORMAT: &str = "mdm-ffmpeg-builds 1";
 /// The newest list's sequence number this copy of CDM has seen, in `tools/ffmpeg/`.
 const SEEN: &str = "builds-list.json";
 
@@ -754,7 +755,7 @@ mod tests {
         let sum = hex::encode([1; 32]);
         for bad in [
             String::new(),
-            "cdm-ffmpeg-builds 2\nsequence 1\n".into(),
+            "mdm-ffmpeg-builds 2\nsequence 1\n".into(),
             format!("sequence 1\n{FORMAT}\n"),
             format!("{FORMAT}\n"),
             format!("{FORMAT}\nsequence x\n"),
