@@ -14,9 +14,7 @@
 //! It solves nothing: no script runs, no challenge is answered. A site that wants its challenge
 //! solved still refuses, and the download fails as before (the browser can take it).
 //!
-//! Everything else stays the engine's: the proxy (`Options::proxy`), the DNS and the network
-//! adapter (`Options::route`: a connection that can't be held to the adapter
-//! isn't made), speed limits, stop and resume (`download.rs` reads its answers like reqwest's).
+//! Everything else stays the engine's: the DNS, speed limits, stop and resume (`download.rs` reads its answers like reqwest's).
 //! It follows redirects itself, as `get` does, so credentials never leave the site.
 //!
 //! A download on it uses as many connections as any other (Options → Connection, the site's
@@ -142,7 +140,7 @@ impl Stream {
 
 impl Browser {
     /// A client for `url` with `opts`' User-Agent (or the one `headers` carry, which wins as it
-    /// does on CDM's own requests), proxy and DNS. Refused when this build has none.
+    /// does on CDM's own requests) and DNS. Refused when this build has none.
     pub(crate) fn new(opts: &Options, url: &Url, headers: &HeaderMap) -> Result<Browser, Error> {
         let agent = headers
             .get(reqwest::header::USER_AGENT)
@@ -213,15 +211,13 @@ pub fn refuses_programs(status: StatusCode, headers: &HeaderMap) -> bool {
 
 /// The browser-like connection for requests of CDM's other parts (a stream's pieces, #1289):
 /// made for an address with the options and headers its requests go with, as a download's is
-/// (the User-Agent of `headers`, else of the options; the proxy, the DNS and the adapter of the
-/// options). Cloned, it is the same connection: requests at the same time each get a connection
+/// (the User-Agent of `headers`, else of the options; the DNS of the options). Cloned, it is the same connection: requests at the same time each get a connection
 /// of its own.
 #[derive(Clone)]
 pub struct Connection(std::sync::Arc<Browser>);
 
 impl Connection {
-    /// Refused when this build has none ([`AVAILABLE`]: `Error::BotCheck`), or when the network
-    /// adapter can't hold its connections (#35).
+    /// Refused when this build has none ([`AVAILABLE`]: `Error::BotCheck`).
     pub fn new(opts: &Options, url: &Url, headers: &HeaderMap) -> Result<Connection, Error> {
         // Its callers decide each request's cookies themselves: no download's jar.
         let opts = Options {
@@ -331,9 +327,8 @@ mod imp {
 
     use super::{Browser, Lease, MAX_REDIRECTS, Stream, net_error};
     use crate::download::{
-        Error, Head, Options, Proxy, add_cookies, cancellable, scoped_headers, set_cookies,
+        Error, Head, Options, add_cookies, cancellable, scoped_headers, set_cookies,
     };
-    use crate::net;
 
     /// How long an idle connection is kept (as the download client's).
     const POOL_IDLE: std::time::Duration = std::time::Duration::from_secs(15);
