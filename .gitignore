@@ -26,3 +26,4 @@ node_modules/
 /k/
 # A signature of the ffmpeg list made by hand (tools/release/ffmpeg_list.py sign): a release file.
 /tools/release/ffmpeg-builds.txt.sig
+/development
