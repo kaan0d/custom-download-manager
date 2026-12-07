@@ -7,6 +7,8 @@
 //!   for a form post that carries `FIELD=VALUE`
 //! - `GET /files/{name}` — a real file from `--files DIR` (Range too; 404 without it): archives
 //!   for the link grabber's tests
+//! - `GET /gh/*` — a fake GitHub (#1337, `github`): its API refusing for its rate limit, its
+//!   release pages, releases from `--files DIR/gh/`
 //! - `GET /stream.php`, `/remote_control.php` — a generated file a server's program sends, typed
 //!   by `type` and named by nothing but a `file=` value (#695, #800)
 //! - `GET /redirect?to=URL[&ttl_ms=N][&uses=N][&code=3xx]` — a redirect (302 unless `code` says)
@@ -481,6 +483,17 @@ impl LabServer {
             .route("/form/{size}", any(form))
             .route("/form/{size}/{*name}", any(form))
             .route("/files/{*name}", get(files))
+            // A fake GitHub: its API rate limited, its release pages (#1337, `github`).
+            .route("/gh/api/{*rest}", get(crate::github::api))
+            .route(
+                "/gh/web/{owner}/{repo}/releases",
+                get(crate::github::releases),
+            )
+            .route(
+                "/gh/web/{owner}/{repo}/releases/{*rest}",
+                get(crate::github::release),
+            )
+            .route("/gh/assets/{*name}", get(crate::github::asset))
             // A file a server's program sends (#695, #800).
             .route("/stream.php", get(script))
             .route("/remote_control.php", get(script))
@@ -740,6 +753,10 @@ POST /form/{size}[/{name}]?need=FIELD=VALUE&see_other=1&<as /gen>
     see_other=1: 303 to /gen/{size}/{name}?<the rest of the query> instead
 GET /files/{name}[?garble=SIZE]   a real file from --files DIR (Range too, its date as
                     Last-Modified and If-Range; 404 without --files)
+GET /gh/api/*       a fake GitHub API, always refusing: 403, x-ratelimit-remaining: 0 (#1337)
+GET /gh/web/OWNER/REPO/releases/latest   302 to .../releases/tag/TAG (TAG: --files DIR/gh/OWNER/REPO/LATEST)
+GET /gh/web/OWNER/REPO/releases/download/TAG/FILE   302 to /gh/assets/OWNER/REPO/TAG/FILE (--files
+                    DIR/gh/OWNER/REPO/TAG/FILE, with Last-Modified), 404 when not there
 GET /stream.php, /remote_control.php?id=N|file=NAME&size=1M&type=MIME|none&magic=mp4|webm|mp3&<as /gen>
     a generated file a server's program sends (#695, #800): no Content-Disposition, Content-Type
     video/mp4 (type= another, none for none at all), magic= its first bytes a media type's
