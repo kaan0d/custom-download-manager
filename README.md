@@ -18,7 +18,7 @@ smaller, friendlier app that keeps the original engine's download speed and reli
 - **One list, one queue:** every download goes to one folder and one queue; when the queue is done
   it can exit the app or turn the computer off.
 - **Browser:** an extension for Chromium browsers hands downloads and page videos to the
-  app.
+  app. Files under a chosen size can stay with the browser, and downloads can start without asking.
 - **Video and torrents:** video pages through yt-dlp and ffmpeg; BitTorrent and magnet links
   through librqbit.
 

@@ -30,10 +30,11 @@ find why, or delete it and say why in the PR.
 |---|---|
 | engine, protocols, errors | `cargo run -p cdm-labserver -- --faults "<fault>"` (GET / lists them) and a real download through it in the app. `tools/dev/labserver-log.ps1` summarizes the server's request log. |
 | a window, dialog or theme | the app with `CDM_DATA_DIR`, the window opened with `/show <window>`, captured with `tools/dev/screenshot.ps1`, light and dark, at more than one interface size |
-| the browser extension | `tools/extension/pack.ps1`, then `node tools/extension/e2e.mjs <browsers> --only=<cases>`; add a case for new behavior |
+| the browser extension | `tools/extension/pack.ps1`, then `node tools/extension/e2e.mjs <browsers> --only=<cases>`; add a case for new behavior. Beside a registered CDM, set `E2E_HOST_NAME=com.cdm.sometest` |
 | videos, live streams | a local HLS stream through the real yt-dlp and ffmpeg |
 | work on the window thread | `cargo test -p cdm-app --test disk_beside_window -- --ignored` |
 | handover to a hidden window | `tools/dev/magnet-hidden.ps1` |
+| startup, exit, tray, handover between copies | `cargo test -p cdm-app --test '*' -- --ignored --test-threads=1` (about 5 minutes; opens windows off screen) |
 
 ## Report
 

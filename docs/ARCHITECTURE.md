@@ -37,7 +37,7 @@ Download
 ```
 
 When every segment is done, the part file is checked against the expected size and renamed into
-place; the file's date can follow the server's.
+place.
 
 An answer with no size and no ranges goes on one connection, written in order (`single_stream`),
 and may never end (an internet radio, a camera feed: `Snapshot::endless`). `Download::keep` ends
@@ -69,70 +69,37 @@ headers, and sessions are pooled per download and reused between segments.
 
 ## App
 
-One egui window painted to fixed pixel coordinates, plus one immediate viewport per dialog.
-`app.rs` holds the state (downloads, the queue, settings, the list's selection) and turns menu,
-toolbar, key and IPC commands into actions. Each dialog is its own module and returns an
-`Outcome` (open, closed, done with a value). Windows API calls are confined to `win32.rs`
-(starting with the session, the browsers' host, show in folder); every
-other file is safe Rust. Fonts come from Windows' Fonts folder (`theme.rs`). Text in a script the
-interface font lacks (a file name, a page title) gets its font the first time it shows: from CDM's
-lists of the system's fonts for each script (the first file there that has the letter; one Han list,
-`theme::han_files`), then from DirectWrite's own fallback (through fontique:
-`egui_system_font_provider`) for what the lists don't name. Latin,
-Greek, Cyrillic and single-codepoint CJK text is drawn by DirectWrite (`win32.rs`, through egui's glyph rasterizer hook):
-View → Text → Smooth in its natural mode, anti-aliased at the size asked for and placed at quarter
-pixels with the font's own advances; Classic (the default) in GDI-classic mode, so each letter's
-hinted shape and whole-pixel width come together. CJK uses the system's face for the script;
-combining marks, multi-codepoint clusters and missing glyphs stay with egui, as do other scripts.
+One egui window, plus one immediate viewport (a window of its own) per dialog. The main window
+publishes where it is each frame, and a dialog opens centred over it, on its screen
+(`dialogs.rs`). `app.rs` holds the state (downloads, the queue, settings, the list's selection)
+and turns button, menu, key and IPC commands into actions. Each dialog is its own module and
+returns an `Outcome` (open, closed, done with a value). The log names every window as it opens and
+closes; the window tests and scripts wait for those lines.
 
-### Themes
+Windows API calls are confined to `win32.rs`; every other file is safe Rust. The window thread
+never touches the disk: file work runs beside it, and `diskwatch.rs` logs a call that does.
 
-Every colour and size a control is drawn with comes from the active theme (#45). A theme is a
-light and a dark palette and metrics (`palette.rs`):
+### Look
 
-- **Palette roles.** `palette.rs` declares each role with a stable key (`"text.muted"`,
-  `"list.row"`, `"caption"`…), a description and the classic look's light and dark values,
-  written out (the classic look isn't derived). The shared painters (`winui.rs`, `chrome.rs`,
-  `list.rs`, `scrollbar.rs`) read them through `theme::colors()` and `theme::metrics()` and decide
-  each control's states from them; no painting code holds a colour of its own.
+`ink.rs` holds the colours and controls of the current design (warm anthracite or paper, one
+amber): chips, buttons, toggles, and the Options cards with their line icons. Some older painters
+(`winui.rs`, `list.rs`, `scrollbar.rs`) still read the roles in `palette.rs`. Options picks dark,
+light or the system's mode.
 
-Where a window puts its controls stays its layout. So do the icons
-before file names (`fileicons.rs`): the Windows shell's system image lists. Each type is looked up once per pixel size, on a background thread. Tango's
-icons (bundled) stand in until the system's icon is ready, and wherever the system has none.
+Fonts come from Windows' Fonts folder (`theme.rs`). Text in a script the interface font lacks (a
+file name, a page title) gets its font the first time it shows: from CDM's lists of the system's
+fonts for each script, then from DirectWrite's own fallback. Latin, Greek, Cyrillic and
+single-codepoint CJK text is drawn by DirectWrite (`win32.rs`, through egui's glyph rasterizer
+hook).
+
+The icons before file names (`fileicons.rs`) are the Windows shell's, looked up once per type and
+size on a background thread.
 
 ### Drawing
 
-The windows are drawn with OpenGL (eframe's glow) or with the system's own graphics API through
-eframe's wgpu with its Direct3D 12 backend only (the default). View → Draw with picks one, from
-the next start (`crates/app/src/renderer.rs`): when the chosen one can't start, the other one is
-tried, so the windows always open. A watched start with the system's API leaves a marker until
-its first frame is drawn: a start that ends before it, one whose
-first frame doesn't come within 10 seconds (CDM then starts again with OpenGL), or a graphics
-card lost twice in 10 minutes is remembered with its reason, which the menu shows. A way that
-can't start within 10 minutes of a lost card isn't remembered: its driver may still be resetting
-(#1974: Direct3D 12 then finds only WARP), so the next start tries it again. With OpenGL,
-a window eframe can't paint (its context can't be made current on it, its frame can't be shown)
-is skipped and painted again 100 ms later; one whose paints keep failing for seconds is a lost
-device too (CDM starts again; twice in 10 minutes, OpenGL is remembered as failing on Windows).
-wgpu-core unwraps some of the driver's results instead of calling the device-lost callback
-(#2128: `PendingWrites::activate` on Direct3D 12's DXGI_ERROR_DEVICE_REMOVED): the panic hook
-(`lib.rs`) hands such a panic, from wgpu's own code, to the same loss handling
-(`renderer::lost_panic`), so it starts CDM again rather than end it.
-The fork's eframe tells CDM through its viewport hooks (`gl_paint_failed`, #1448).
-
-View → Interface size (`scale.rs`, #262) is egui's zoom factor over the display's own scale:
-every window is laid out in points, so it opens that much larger; one larger than the screen
-scrolls.
-
-View → Font (`theme.rs`, #1489) is separate: the font file the interface's text is drawn in
-(`interface_font` in `settings.json`; Segoe UI, the system's own, unless chosen) and
-`interface_text_size`,
-the percent of the theme's sizes the text is drawn at. `theme::font_size` is the one place the
-sizes come from, for egui's text styles and for the custom-drawn Win32 controls alike
-(`winui::tahoma`); the layout's own measurements don't change, so text can overflow where a
-window is tight, but nothing moves. On Windows the DirectWrite rasterizer
-(`win32::classic_text`) draws the chosen file too, and the glyph atlas is rebuilt when the font
-changes.
+The windows are drawn with Direct3D 12 through eframe's wgpu, or with OpenGL (`renderer.rs`).
+When one can't start, the other is tried, and a failed or lost device is remembered with its
+reason. `/renderer` or `CDM_RENDERER` picks one for testing.
 
 ### Data
 
@@ -149,7 +116,8 @@ page ──► extension ──native messaging──► cdm-nmhost ──ipc─
 
 The extension asks the host whether this browser's downloads are taken (every file type, from
 every site), and cancels the browser's download only after the app has accepted it; otherwise the
-browser keeps it, and the extension says why.
+browser keeps it, and the extension says why. The host also leaves a file smaller than the size set
+in Options to the browser (not a `.torrent`, an unknown size, or an explicit request).
 
 A message to the host is at most 1 MB (`cdm_ipc::MAX_MESSAGE`); the host refuses more, and the
 browser lets a host answer no more than that either.
@@ -180,4 +148,7 @@ sound languages of a video.
 ## Tests
 
 `cargo test` runs unit tests and end-to-end downloads against `cdm-labserver` with injected
-faults (slow, dropped and refused connections, servers without ranges, changing files).
+faults (slow, dropped and refused connections, servers without ranges, changing files). Tests that
+open windows are ignored by default (`cargo test -p cdm-app --test '*' -- --ignored
+--test-threads=1`). The extension has `tools/extension/test.mjs` (fake browser APIs) and
+`e2e.mjs` (real headless browsers). See [VERIFY.md](VERIFY.md).
