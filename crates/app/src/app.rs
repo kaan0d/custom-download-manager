@@ -44,6 +44,17 @@ enum Pending {
     Video(Box<crate::videodlg::VideoAdd>),
 }
 
+/// How long the Delete button stays a question.
+const ARMED_FOR: Duration = Duration::from_secs(6);
+
+/// Delete pressed, waiting for the second press.
+struct ArmedDelete {
+    ids: Vec<u64>,
+    /// "Delete with files" asked for it.
+    files: bool,
+    at: Instant,
+}
+
 /// What a new download whose address is already in the list becomes ([`duplicate_step`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum DupStep {
@@ -432,7 +443,6 @@ enum Cmd {
     RemoveWithFiles,
     Resume,
     StopAll,
-    DeleteCompleted,
     /// Start / stop a queue (index into `App::queues`).
     StartQueue(usize),
     StopQueue(usize),
@@ -1051,7 +1061,8 @@ pub struct App {
     tray_wait_icon: Option<Instant>,
     tray_wait_checked: Option<Instant>,
     exiting: bool,
-    confirm_delete: Option<dialogs::ConfirmDelete>,
+    /// Delete pressed and not yet confirmed.
+    armed_delete: Option<ArmedDelete>,
     /// The Columns dialog (header right-click).
     /// Redownload, asking first: the download and the question.
     confirm_redownload: Option<(u64, dialogs::Confirm)>,
@@ -1549,7 +1560,7 @@ impl App {
             tray_wait_icon: None,
             tray_wait_checked: None,
             exiting: false,
-            confirm_delete: None,
+            armed_delete: None,
             confirm_redownload: None,
             downloads,
             dirty: false,
@@ -2164,7 +2175,6 @@ impl App {
                     self.redownload(id);
                 }
             }
-            "delete-completed" => self.run(Cmd::DeleteCompleted, None, ctx),
             "progress" => {
                 if let Some(id) = last
                     && !self.progress.iter().any(|p| p.id == id)
@@ -3080,63 +3090,53 @@ impl App {
         doomed
     }
 
-    /// Delete / Remove / Delete All Completed: asks first whether only the list entries go or
-    /// the files too. Only an all-unfinished selection recalls its last choice; `files` ticks it
-    /// (Shift+Delete, Remove with files). With "Don't show this dialog again" ticked, a plain
-    /// Delete only takes the downloads off the list, never their files; Shift+Delete still asks,
-    /// as nothing leaves the disk unasked (#1563). Running downloads are left alone.
+    /// Delete: with Options' "Ask before deleting", or when files would go from disk (#1563), the
+    /// inspector's button turns into the question ([`Self::armed`]); else the rows leave the
+    /// list. Running downloads are left alone.
     fn ask_delete(&mut self, ids: Vec<u64>, files: bool) {
-        let gone: Vec<&Item> = ids
-            .iter()
-            .filter_map(|id| self.items.iter().find(|i| i.id == *id && i.live.is_none()))
+        let ids: Vec<u64> = ids
+            .into_iter()
+            .filter(|&id| self.item(id).is_some_and(|i| i.live.is_none()))
             .collect();
-        let Some(first) = gone.first() else { return };
+        if ids.is_empty() {
+            return;
+        }
         if self.settings.confirm_delete || files {
-            let unfinished_choice = gone
-                .iter()
-                .all(|i| i.status != Status::Complete)
-                .then_some(self.settings.delete_unfinished_files);
-            // A finished file goes with a ticked box: the window says how many (#1563).
-            let finished = gone.iter().filter(|i| i.status == Status::Complete).count() as u64;
-            self.confirm_delete = Some(dialogs::ConfirmDelete::new(
-                gone.iter().map(|i| i.id).collect(),
-                first.file_name.clone(),
-                unfinished_choice,
+            // The inspector shows what is asked about.
+            self.selection.set_many(&ids);
+            self.armed_delete = Some(ArmedDelete {
+                ids,
                 files,
-                finished,
-            ));
+                at: Instant::now(),
+            });
         } else {
-            let ids: Vec<u64> = gone.into_iter().map(|i| i.id).collect();
             self.remove_downloads(&ids, false);
         }
     }
 
-    /// Yes in the desktop delete question. Only its ordinary, all-unfinished choice is saved.
-    fn confirmed_delete(&mut self, files: bool, dont_show: bool) {
-        let Some(question) = self.confirm_delete.take() else {
-            return;
-        };
-        if question.remember_unfinished {
-            // A queue can finish a download while the question is open. Show the new selection
-            // before deleting any finished file under the unfinished-download preference.
-            if question
-                .ids
-                .iter()
-                .any(|&id| self.item(id).is_some_and(|i| i.status == Status::Complete))
-            {
-                if files {
-                    self.ask_delete(question.ids, false);
-                    return;
-                }
-            } else {
-                self.settings.delete_unfinished_files = files;
-            }
+    /// The question still standing: whether it is about files, how many downloads, and when it
+    /// was asked. It goes with another selection, or by itself after a while.
+    fn armed(&mut self, ctx: &egui::Context) -> Option<(bool, usize, Instant)> {
+        let a = self.armed_delete.as_ref()?;
+        let left = ARMED_FOR.saturating_sub(a.at.elapsed());
+        let selected = self.selection.ids();
+        if left.is_zero()
+            || selected.len() != a.ids.len()
+            || !a.ids.iter().all(|id| selected.contains(id))
+        {
+            self.armed_delete = None;
+            return None;
         }
-        self.remove_downloads(&question.ids, files);
-        if dont_show {
-            self.settings.confirm_delete = false;
+        ctx.request_repaint_after(left);
+        Some((a.files, a.ids.len(), a.at))
+    }
+
+    /// The question answered Yes; `files`: from disk too.
+    fn delete_armed(&mut self, files: bool) {
+        if let Some(a) = self.armed_delete.take() {
+            self.remove_downloads(&a.ids, files);
+            self.dirty = true;
         }
-        self.dirty = true;
     }
 
     /// Take the finished downloads that `old` picks off the list, their files kept. Not a
@@ -3175,16 +3175,6 @@ impl App {
             _ => return,
         };
         self.clear_finished(|i| i.finished_at.is_some_and(|at| now - at >= age));
-    }
-
-    fn delete_completed(&mut self) {
-        let done = self
-            .items
-            .iter()
-            .filter(|i| i.status == Status::Complete)
-            .map(|i| i.id)
-            .collect();
-        self.ask_delete(done, false);
     }
 
     /// The global cap's rate now: on, and (if asked) only while the user is active (input in
@@ -5270,7 +5260,6 @@ impl App {
                 }
             }
             Cmd::StopAll => self.stop_all(),
-            Cmd::DeleteCompleted => self.delete_completed(),
             Cmd::StartQueue(q) => self.start_queue(q),
             Cmd::StopQueue(q) => self.stop_queue(q),
             Cmd::AddToQueue(q) => {
@@ -5806,8 +5795,8 @@ impl App {
             self.arrange_menu(),
             Sep,
             I(
-                "&Delete All Completed",
-                Cmd::DeleteCompleted,
+                "&Clear finished",
+                Cmd::ClearFinished,
                 self.items.iter().any(|i| i.status == Status::Complete),
                 false,
             ),
@@ -6682,15 +6671,6 @@ impl App {
                     let id = *id;
                     self.confirm_redownload = None;
                     self.redownload(id);
-                }
-            }
-        }
-        if let Some(d) = &mut self.confirm_delete {
-            match d.show(ctx) {
-                Outcome::Open => {}
-                Outcome::Closed => self.confirm_delete = None,
-                Outcome::Done((files, dont_show)) => {
-                    self.confirmed_delete(files, dont_show);
                 }
             }
         }
@@ -10446,10 +10426,6 @@ mod delete_tests {
         app.items.iter().map(|i| i.id).collect()
     }
 
-    fn asked(app: &App) -> &dialogs::ConfirmDelete {
-        app.confirm_delete.as_ref().expect("the question is shown")
-    }
-
     /// The commands under the search box are buttons: the box losing the focus to the press
     /// must not take the list away before the click.
     #[test]
@@ -10514,86 +10490,34 @@ mod delete_tests {
         let (items, files) = three(dir.path());
         let mut app = app_from_052(items, false);
         let ctx = egui::Context::default();
-        app.run(Cmd::DeleteCompleted, None, &ctx);
-        assert!(app.confirm_delete.is_none(), "not asked");
-        assert_eq!(ids(&app), [3], "the finished rows went");
         app.run(Cmd::Remove, Some(3), &ctx);
-        assert!(app.confirm_delete.is_none());
-        assert!(app.items.is_empty());
+        assert!(app.armed_delete.is_none(), "not asked");
+        assert_eq!(ids(&app), [1, 2]);
         assert!(app.deleter.finish(Duration::from_secs(10)));
-        for f in &files {
-            assert!(f.exists(), "{} kept", f.display());
-        }
+        assert!(files.iter().all(|f| f.exists()));
     }
 
     #[test]
-    fn deleting_finished_files_does_not_change_the_unfinished_choice() {
+    fn delete_asks_in_place_until_confirmed_or_another_selection() {
         let dir = tempfile::tempdir().unwrap();
         let (items, files) = three(dir.path());
         let mut app = app_from_052(items, true);
         let ctx = egui::Context::default();
-        app.run(Cmd::DeleteCompleted, None, &ctx);
-        let ask = asked(&app);
-        assert!(!ask.files, "Delete All Completed starts unticked");
-        assert_eq!((ask.ids.clone(), ask.finished), (vec![1, 2], 2));
-        // Yes with the box ticked this time: those files go.
-        app.confirmed_delete(true, false);
+        app.run(Cmd::Remove, Some(1), &ctx);
+        assert_eq!(app.armed(&ctx).map(|a| (a.0, a.1)), Some((false, 1)));
+        assert_eq!(ids(&app), [1, 2, 3], "nothing gone before Sure?");
+        app.selection.set(2);
+        assert!(app.armed(&ctx).is_none(), "the question goes");
+        app.delete_armed(true);
+        assert_eq!(ids(&app), [1, 2, 3]);
+        app.run(Cmd::Remove, Some(2), &ctx);
+        app.delete_armed(false);
+        assert_eq!(ids(&app), [1, 3]);
         assert!(app.deleter.finish(Duration::from_secs(10)));
-        assert!(!files[0].exists() && !files[1].exists());
-        // The next Delete starts unticked again.
-        app.run(Cmd::Remove, Some(3), &ctx);
-        assert!(!asked(&app).files, "the tick was not remembered");
-        app.confirm_delete = None;
-        assert!(files[2].exists());
+        assert!(files.iter().all(|f| f.exists()));
     }
 
-    #[test]
-    fn ordinary_unfinished_deletes_remember_the_choice_only_after_yes() {
-        let dir = tempfile::tempdir().unwrap();
-        let (items, _) = three(dir.path());
-        let mut app = app_from_052(items, true);
-        app.ask_delete(vec![3], false);
-        assert!(!asked(&app).files, "the old global preference is ignored");
-        app.confirmed_delete(true, false);
-        assert!(app.settings.delete_unfinished_files);
-        // Use another stopped row, just as if the list had been opened again.
-        app.items[0].status = Status::Stopped;
-        app.ask_delete(vec![1], false);
-        assert!(asked(&app).files);
-        app.ask_delete(vec![1, 2], false);
-        assert!(
-            !asked(&app).files,
-            "a mixed selection always starts unticked"
-        );
-        app.ask_delete(vec![1], true);
-        app.confirmed_delete(false, false);
-        assert!(
-            app.settings.delete_unfinished_files,
-            "Shift+Delete is a one-off"
-        );
-        app.items[0].status = Status::Stopped;
-        app.ask_delete(vec![2], false);
-        assert!(asked(&app).files);
-        app.confirmed_delete(false, false);
-        assert!(!app.settings.delete_unfinished_files);
-    }
-
-    #[test]
-    fn a_download_that_finished_while_delete_was_open_is_asked_about_again() {
-        let dir = tempfile::tempdir().unwrap();
-        let (items, files) = three(dir.path());
-        let mut app = app_from_052(items, true);
-        app.settings.delete_unfinished_files = true;
-        app.ask_delete(vec![3], false);
-        assert!(asked(&app).files);
-        app.items[2].status = Status::Complete;
-        app.confirmed_delete(true, true);
-        assert!(!asked(&app).files);
-        assert_eq!(asked(&app).finished, 1);
-        assert!(app.settings.confirm_delete);
-        assert!(files[2].exists());
-    }
-
+    /// #1563: nothing leaves the disk unasked, whatever Options says.
     #[test]
     fn remove_with_files_asks_even_without_the_question() {
         let dir = tempfile::tempdir().unwrap();
@@ -10602,19 +10526,8 @@ mod delete_tests {
         let ctx = egui::Context::default();
         app.selection.set_many(&[1, 2, 3]);
         app.run(Cmd::RemoveWithFiles, None, &ctx);
-        let ask = asked(&app);
-        assert!(ask.files, "Shift+Delete ticks it, this once");
-        assert_eq!(ask.ids, [1, 2, 3]);
-        assert_eq!(ask.finished, 2, "the window counts the finished files");
-        assert_eq!(app.items.len(), 3, "nothing gone before Yes");
-        app.confirm_delete = None; // No
-        // Its tick is not remembered either: a plain Delete after it asks nothing and keeps
-        // the file.
-        app.selection.set(1);
-        app.run(Cmd::Remove, None, &ctx);
-        assert!(app.confirm_delete.is_none());
-        assert_eq!(ids(&app), [2, 3]);
-        assert!(app.deleter.finish(Duration::from_secs(10)));
+        assert_eq!(app.armed(&ctx).map(|a| (a.0, a.1)), Some((true, 3)));
+        assert_eq!(ids(&app), [1, 2, 3]);
         assert!(files.iter().all(|f| f.exists()));
     }
 
@@ -10645,7 +10558,7 @@ mod delete_tests {
         let mut app = app_from_052(vec![item], false);
         let ctx = egui::Context::default();
         app.run(Cmd::RemoveWithFiles, Some(1), &ctx);
-        app.confirmed_delete(true, false);
+        app.delete_armed(true);
         assert!(app.deleter.finish(Duration::from_secs(10)));
 
         assert!(!main_video.exists(), "main video deleted");

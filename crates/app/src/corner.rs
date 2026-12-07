@@ -14,18 +14,18 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use egui::{Align2, CornerRadius, Pos2, Rect, Stroke, StrokeKind, Vec2, ViewportId, pos2, vec2};
+use egui::{CornerRadius, Pos2, Rect, Stroke, StrokeKind, Vec2, ViewportId, pos2, vec2};
 use url::Url;
 
 use crate::ink::{self, Look};
 use crate::model::{self, Item};
 
 /// The panel's width, a card's heights, and the room between cards and round the panel.
-const W: f32 = 360.0;
-const RUNNING_H: f32 = 74.0;
-const DONE_H: f32 = 112.0;
-const OFFER_H: f32 = 96.0;
-const GAP: f32 = 10.0;
+const W: f32 = 320.0;
+const RUNNING_H: f32 = 58.0;
+const DONE_H: f32 = 88.0;
+const OFFER_H: f32 = 88.0;
+const GAP: f32 = 8.0;
 /// How long a card takes to slide in.
 const SLIDE: Duration = Duration::from_millis(220);
 /// The most cards shown at once; older ones go first.
@@ -440,36 +440,15 @@ fn paint_card(
         StrokeKind::Inside,
     );
     let done = card.kind == Kind::Finished;
-    // The mark: an amber ring, a check in it once finished.
-    let c = pos2(r.left() + 30.0, r.top() + 30.0);
-    p.circle_stroke(c, 13.0, Stroke::new(1.5, ink::amber()));
-    if done {
-        p.circle_filled(c, 13.0, ink::amber_a(36));
-        p.add(egui::Shape::line(
-            vec![
-                c + vec2(-5.0, 0.5),
-                c + vec2(-1.5, 4.0),
-                c + vec2(5.5, -4.0),
-            ],
-            Stroke::new(1.8, ink::amber()),
-        ));
-    } else {
-        // A needle round the dial as far as the file is.
-        let f = item.list_fraction().unwrap_or(0.0) as f32;
-        let a = (-90.0 + 360.0 * f).to_radians();
-        p.line_segment(
-            [c, c + vec2(a.cos(), a.sin()) * 9.0],
-            Stroke::new(1.8, ink::amber()),
-        );
-        p.circle_filled(c, 2.0, ink::amber());
-    }
-    let left = r.left() + 54.0;
-    let room = r.right() - 40.0 - left;
-    let g = ink::elide(&p, &item.file_name, ink::semi(13.5), ink::ink(), room);
-    p.galley(pos2(left, r.top() + 21.0 - g.size().y / 2.0), g, ink::ink());
+    let ext = ink::file_ext(&item.file_name, item.torrent.is_some());
+    ink::file_tile(&p, pos2(r.left() + 24.0, r.top() + 25.0), &ext);
+    let left = r.left() + 48.0;
+    let room = r.right() - 32.0 - left;
+    let g = ink::elide(&p, &item.file_name, ink::semi(13.0), ink::ink(), room);
+    p.galley(pos2(left, r.top() + 17.0 - g.size().y / 2.0), g, ink::ink());
     let sub = if done {
         format!(
-            "Finished · {size}",
+            "{size} · Done",
             size = model::size(item.size.unwrap_or(item.downloaded))
         )
     } else {
@@ -482,19 +461,17 @@ fn paint_card(
             .collect::<Vec<_>>()
             .join(" · ")
     };
-    let g = ink::elide(&p, &sub, ink::num(12.0), ink::mute(), room);
-    p.galley(
-        pos2(left, r.top() + 40.0 - g.size().y / 2.0),
-        g,
-        ink::mute(),
-    );
+    // The list's second line: green once the file is in.
+    let color = if done { ink::ok() } else { ink::mute() };
+    let g = ink::elide(&p, &sub, ink::num(11.5), color, room);
+    p.galley(pos2(left, r.top() + 34.0 - g.size().y / 2.0), g, color);
 
     let close = close_x(ui, r, egui::Id::unique(("corner-close", card.id)));
 
     if done {
         let row = Rect::from_min_size(
-            pos2(left, r.top() + 58.0),
-            vec2(r.right() - 16.0 - left, 32.0),
+            pos2(left, r.top() + 49.0),
+            vec2(r.right() - 10.0 - left, 28.0),
         );
         ui.scope_builder(
             egui::UiBuilder::new()
@@ -502,10 +479,10 @@ fn paint_card(
                 .layout(egui::Layout::left_to_right(egui::Align::Center)),
             |ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
-                if ink::button_sized(ui, "Open", Look::Accent, 72.0, 30.0).clicked() {
+                if ink::button_sized(ui, "Open", Look::Accent, 72.0, 28.0).clicked() {
                     events.push(Event::Open(card.id));
                 }
-                if ink::button_sized(ui, "Open folder", Look::Plain, 72.0, 30.0).clicked() {
+                if ink::button_sized(ui, "Open folder", Look::Plain, 72.0, 28.0).clicked() {
                     events.push(Event::OpenFolder(card.id));
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -515,12 +492,12 @@ fn paint_card(
         );
     } else if let Some(f) = item.list_fraction() {
         let bar = Rect::from_min_size(
-            pos2(left, r.top() + 56.0),
-            vec2(r.right() - 20.0 - left, 4.0),
+            pos2(left, r.top() + 46.0),
+            vec2(r.right() - 12.0 - left, 3.0),
         );
         p.rect_filled(bar, CornerRadius::same(2), ink::raise());
         p.rect_filled(
-            Rect::from_min_size(bar.min, vec2(bar.width() * f as f32, 4.0)),
+            Rect::from_min_size(bar.min, vec2(bar.width() * f as f32, 3.0)),
             CornerRadius::same(2),
             ink::amber(),
         );
@@ -532,7 +509,7 @@ fn paint_card(
 
 /// A card's ×, in its top right corner.
 fn close_x(ui: &mut egui::Ui, r: Rect, id: egui::Id) -> egui::Response {
-    ink::close_x(ui, pos2(r.right() - 20.0, r.top() + 20.0), id)
+    ink::close_x(ui, pos2(r.right() - 16.0, r.top() + 16.0), id)
 }
 
 /// A card's time running down along its foot.
@@ -568,19 +545,15 @@ fn paint_offer(
         Stroke::new(1.0, ink::edge()),
         StrokeKind::Inside,
     );
-    // The mark: an amber ring with an arrow down into it.
-    let c = pos2(r.left() + 30.0, r.top() + 30.0);
-    let arrow = Stroke::new(1.8, ink::amber());
-    p.circle_stroke(c, 13.0, Stroke::new(1.5, ink::amber()));
-    p.line_segment([c + vec2(0.0, -5.5), c + vec2(0.0, 4.0)], arrow);
-    p.add(egui::Shape::line(
-        vec![c + vec2(-4.5, 0.0), c + vec2(0.0, 4.5), c + vec2(4.5, 0.0)],
-        arrow,
-    ));
-    let left = r.left() + 54.0;
-    let room = r.right() - 40.0 - left;
-    let g = ink::elide(&p, &o.name, ink::semi(13.5), ink::ink(), room);
-    p.galley(pos2(left, r.top() + 21.0 - g.size().y / 2.0), g, ink::ink());
+    ink::file_tile(
+        &p,
+        pos2(r.left() + 24.0, r.top() + 25.0),
+        &ink::file_ext(&o.name, false),
+    );
+    let left = r.left() + 48.0;
+    let room = r.right() - 32.0 - left;
+    let g = ink::elide(&p, &o.name, ink::semi(13.0), ink::ink(), room);
+    p.galley(pos2(left, r.top() + 17.0 - g.size().y / 2.0), g, ink::ink());
     let size = o
         .size
         .map_or_else(|| "Size unknown".to_owned(), model::size);
@@ -609,17 +582,17 @@ fn paint_offer(
             .collect::<Vec<_>>()
             .join(" · ")
     };
-    let g = ink::elide(&p, &sub, ink::num(12.0), ink::mute(), room);
+    let g = ink::elide(&p, &sub, ink::num(11.5), ink::mute(), room);
     p.galley(
-        pos2(left, r.top() + 40.0 - g.size().y / 2.0),
+        pos2(left, r.top() + 34.0 - g.size().y / 2.0),
         g,
         ink::mute(),
     );
     let close = close_x(ui, r, egui::Id::unique(("corner-offer-close", o.serial))).clicked();
     let mut cancel = close;
     let row = Rect::from_min_size(
-        pos2(left, r.top() + 56.0),
-        vec2(r.right() - 16.0 - left, 28.0),
+        pos2(left, r.top() + 49.0),
+        vec2(r.right() - 10.0 - left, 28.0),
     );
     ui.scope_builder(
         egui::UiBuilder::new()
@@ -663,7 +636,7 @@ fn paint_offer(
 /// The grip a finished file is dragged out by, into a folder, a mail or a chat: the drop target
 /// decides, as for a file dragged in Explorer, and the download follows a move (#869).
 fn drag_tile(ui: &mut egui::Ui, item: &Item) {
-    let (rect, grip) = ui.allocate_exact_size(vec2(44.0, 30.0), crate::winui::pointer_drag());
+    let (rect, grip) = ui.allocate_exact_size(vec2(34.0, 28.0), crate::winui::pointer_drag());
     let grip = grip.on_hover_text("Drag the file into a folder or an app");
     if grip.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
@@ -689,25 +662,33 @@ fn drag_tile(ui: &mut egui::Ui, item: &Item) {
         Stroke::new(1.0, ink::edge()),
         StrokeKind::Inside,
     );
-    // Six dots of a grip, then the file's type.
-    for k in 0..6 {
-        let d = pos2(
-            rect.left() + 9.0 + (k % 2) as f32 * 4.0,
-            rect.center().y - 4.0 + (k / 2) as f32 * 4.0,
-        );
-        p.circle_filled(d, 1.1, ink::dim());
+    let color = if grip.hovered() {
+        ink::ink()
+    } else {
+        ink::mute()
+    };
+    hand(p, rect.center(), color);
+}
+
+/// An open hand, about 15 × 16 around `c`: four fingers and a thumb on a palm.
+fn hand(p: &egui::Painter, c: Pos2, color: egui::Color32) {
+    let finger = |a: Pos2, b: Pos2| {
+        p.line_segment([a, b], Stroke::new(2.2, color));
+        p.circle_filled(a, 1.1, color);
+    };
+    for (x, top) in [(-3.9, -5.5), (-1.3, -7.0), (1.3, -6.5), (3.9, -4.5)] {
+        finger(c + vec2(x, top), c + vec2(x, 2.0));
     }
-    let ext = std::path::Path::new(&item.file_name)
-        .extension()
-        .and_then(|e| e.to_str())
-        .map(|e| e.chars().take(4).collect::<String>().to_uppercase())
-        .unwrap_or_default();
-    p.text(
-        pos2(rect.right() - 8.0, rect.center().y),
-        Align2::RIGHT_CENTER,
-        ext,
-        ink::semi(9.5),
-        ink::mute(),
+    finger(c + vec2(-7.0, -0.5), c + vec2(-3.5, 4.5));
+    p.rect_filled(
+        Rect::from_min_max(c + vec2(-5.0, 0.5), c + vec2(5.0, 7.5)),
+        CornerRadius {
+            nw: 0,
+            ne: 0,
+            sw: 4,
+            se: 4,
+        },
+        color,
     );
 }
 

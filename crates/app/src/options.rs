@@ -252,6 +252,16 @@ impl OptionsDialog {
                 }
             },
         );
+        ink::setting(
+            ui,
+            "Ask before deleting",
+            Some(
+                "The Delete button turns into Sure? first. Deleting files from disk is always asked.",
+            ),
+            |ui| {
+                ink::toggle(ui, &mut self.s.confirm_delete, "confirm-delete");
+            },
+        );
     }
 
     fn speed(&mut self, ui: &mut Ui) {

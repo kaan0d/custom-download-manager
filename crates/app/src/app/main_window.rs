@@ -60,14 +60,6 @@ struct Shown {
     lanes: Vec<u64>,
 }
 
-fn ext_of(name: &str) -> String {
-    std::path::Path::new(name)
-        .extension()
-        .and_then(|e| e.to_str())
-        .map(|e| e.chars().take(4).collect::<String>().to_uppercase())
-        .unwrap_or_else(|| "·".into())
-}
-
 fn host_of(it: &Item) -> String {
     if it.torrent.is_some() {
         return "Torrent".to_owned();
@@ -121,11 +113,7 @@ fn shown(it: &Item) -> Shown {
     };
     Shown {
         id: it.id,
-        // A torrent of a folder has no extension of its own.
-        ext: match ext_of(&it.file_name) {
-            e if e == "·" && it.torrent.is_some() => "TOR".into(),
-            e => e,
-        },
+        ext: ink::file_ext(&it.file_name, it.torrent.is_some()),
         name: it.file_name.clone(),
         sub,
         failed: it.status == Status::Error,
@@ -1130,14 +1118,54 @@ impl App {
                     *chosen = Some((Cmd::OpenFolder, Some(s.id)));
                 }
             });
+            let half = (w - 6.0) / 2.0;
+            // Delete pressed: this row asks, where the button was.
+            let armed = self.armed(ui.ctx());
             ui.horizontal(|ui| {
-                if ink::button_sized(ui, "Copy address", Look::Plain, (w - 6.0) / 2.0, 28.0)
-                    .clicked()
-                {
-                    ui.ctx().copy_text(url.clone());
+                let Some((files, n, at)) = armed else {
+                    if ink::button_sized(ui, "Copy address", Look::Plain, half, 28.0).clicked() {
+                        ui.ctx().copy_text(url.clone());
+                    }
+                    if ink::button_sized(ui, "Delete", Look::Plain, half, 28.0).clicked() {
+                        *chosen = Some((Cmd::Remove, Some(s.id)));
+                    }
+                    return;
+                };
+                // A double click on Delete must not answer its own question.
+                let ready = at.elapsed() > std::time::Duration::from_millis(350);
+                if files {
+                    if ink::button_sized(ui, "Cancel", Look::Plain, half, 28.0).clicked() {
+                        self.armed_delete = None;
+                    }
+                    let text = if n == 1 {
+                        "Delete file?"
+                    } else {
+                        "Delete files?"
+                    };
+                    if ink::button_sized(ui, text, Look::Danger, half, 28.0).clicked() && ready {
+                        self.delete_armed(true);
+                    }
+                    return;
                 }
-                if ink::button_sized(ui, "Delete", Look::Plain, (w - 6.0) / 2.0, 28.0).clicked() {
-                    *chosen = Some((Cmd::Remove, Some(s.id)));
+                let text = if n == 1 { "With file" } else { "With files" };
+                if ink::button_sized(ui, text, Look::Plain, half, 28.0)
+                    .on_hover_text("Delete from the list and from disk")
+                    .clicked()
+                    && ready
+                {
+                    self.delete_armed(true);
+                }
+                let text = if n == 1 {
+                    "Sure?".to_owned()
+                } else {
+                    format!("Sure? ({n})")
+                };
+                if ink::button_sized(ui, &text, Look::Danger, half, 28.0)
+                    .on_hover_text("Delete from the list; the file stays")
+                    .clicked()
+                    && ready
+                {
+                    self.delete_armed(false);
                 }
             });
         });
@@ -1220,6 +1248,9 @@ impl App {
         if chosen.is_some() || self.popup.is_some() || ctx.memory(|m| m.focused().is_some()) {
             return;
         }
+        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            self.armed_delete = None;
+        }
         let (del, shift_del, enter, all, mv) = ctx.input(|i| {
             (
                 i.key_pressed(egui::Key::Delete) && !i.modifiers.shift,
@@ -1294,22 +1325,7 @@ fn paint_row(ui: &Ui, r: Rect, row: &Shown, on: bool, hover: bool) {
         p.rect_filled(r, CornerRadius::same(6), ink::panel());
     }
     let cols = columns(r);
-    // The file's type, a small tile.
-    let tile = Rect::from_min_size(pos2(r.left() + 6.0, r.center().y - 10.0), vec2(28.0, 20.0));
-    p.rect(
-        tile,
-        CornerRadius::same(4),
-        ink::raise(),
-        Stroke::new(1.0, ink::edge()),
-        StrokeKind::Inside,
-    );
-    p.text(
-        tile.center(),
-        Align2::CENTER_CENTER,
-        &row.ext,
-        ink::semi(8.5),
-        ink::mute(),
-    );
+    ink::file_tile(p, pos2(r.left() + 20.0, r.center().y), &row.ext);
     let name_w = cols.dates.map_or(cols.pct - 50.0, |d| d.0 - 80.0) - cols.name;
     if let Some((added, finished)) = cols.dates {
         for (x, text) in [(added, &row.added), (finished, &row.finished)] {

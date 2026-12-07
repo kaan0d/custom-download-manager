@@ -215,6 +215,8 @@ pub enum Look {
     Accent,
     /// Amber fill, dark words: the one action a dialog is for (Save, Download now).
     Solid,
+    /// Red outline and words: the second press that deletes.
+    Danger,
 }
 
 /// A button `h` high, as wide as its words (at least `min_w`).
@@ -239,6 +241,11 @@ pub fn button_sized(ui: &mut Ui, text: &str, look: Look, min_w: f32, h: f32) -> 
             if hover { amber_hot() } else { amber() },
             amber(),
             on_amber(),
+        ),
+        Look::Danger => (
+            err().gamma_multiply(if hover { 0.28 } else { 0.14 }),
+            err(),
+            err(),
         ),
     };
     let (fill, stroke, color) = if ui.is_enabled() {
@@ -267,6 +274,28 @@ pub fn button_sized(ui: &mut Ui, text: &str, look: Look, min_w: f32, h: f32) -> 
     }
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, text));
     resp
+}
+
+/// A file's type as its tile says it; a torrent of a folder has no extension of its own.
+pub fn file_ext(name: &str, torrent: bool) -> String {
+    std::path::Path::new(name)
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.chars().take(4).collect::<String>().to_uppercase())
+        .unwrap_or_else(|| if torrent { "TOR" } else { "·" }.into())
+}
+
+/// The small tile with a file's type, 28 × 20 around `center`: the list's and the cards'.
+pub fn file_tile(p: &egui::Painter, center: egui::Pos2, ext: &str) {
+    let tile = egui::Rect::from_center_size(center, vec2(28.0, 20.0));
+    p.rect(
+        tile,
+        CornerRadius::same(4),
+        raise(),
+        Stroke::new(1.0, edge()),
+        StrokeKind::Inside,
+    );
+    p.text(tile.center(), Align2::CENTER_CENTER, ext, semi(8.5), mute());
 }
 
 /// A 28 px high [`button_sized`].

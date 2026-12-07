@@ -6,6 +6,8 @@ its own repository.
 
 ## [Unreleased]
 
+- Delete asks in its own button instead of a window ("Ask before deleting" in Options turns it off). Notification cards look like the list, with a hand to drag the file by.
+
 - A failed download says Retry, and its window shows the whole error. The extension writes numbers in English.
 
 ### Added
