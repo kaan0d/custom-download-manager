@@ -291,8 +291,7 @@ class EveryReadIsMapped(unittest.TestCase):
 
     def test_the_scan_finds_the_known_reads(self):
         found = {(c, r) for c, _, r in reads()}
-        for want in [("cdm-ipc", "docs/automation-api.schema.json"),
-                     ("cdm-tools", "tools/installer/cdm.iss")]:
+        for want in [("cdm-ipc", "docs/automation-api.schema.json")]:
             self.assertIn(want, found)
 
     def test_every_read_is_mapped(self):

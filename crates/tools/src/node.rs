@@ -190,7 +190,7 @@ pub fn installed(dir: &Path) -> Option<Installed> {
 pub async fn install_latest(
     dir: &Path,
     net: &cdm_engine::Options,
-    progress: Option<&crate::update::Progress>,
+    progress: Option<&crate::progress::Progress>,
 ) -> Result<Installed, Error> {
     install_with(dir, net, progress, None).await?;
     installed(dir).ok_or_else(|| Error::Missing("Node.js after its install".into()))
@@ -216,7 +216,7 @@ const NODEJS_ORG: Source<'static> = Source {
 pub(crate) async fn install_with(
     dir: &Path,
     net: &cdm_engine::Options,
-    progress: Option<&crate::update::Progress>,
+    progress: Option<&crate::progress::Progress>,
     floor: Option<&str>,
 ) -> Result<crate::autoupdate::Got, Error> {
     install_from(dir, net, progress, floor, &NODEJS_ORG).await
@@ -226,7 +226,7 @@ pub(crate) async fn install_with(
 pub(crate) async fn install_from(
     dir: &Path,
     net: &cdm_engine::Options,
-    progress: Option<&crate::update::Progress>,
+    progress: Option<&crate::progress::Progress>,
     floor: Option<&str>,
     source: &Source<'_>,
 ) -> Result<crate::autoupdate::Got, Error> {

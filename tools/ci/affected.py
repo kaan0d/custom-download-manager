@@ -74,11 +74,6 @@ RULES = [
     # The browser's native host: Windows' registry side.
     Rule("crates/nmhost/**", why="the native host"),
     Rule("docs/automation-api.schema.json", crates=("cdm-ipc",), why="cdm-ipc's tests read the schema"),
-    # cdm-tools' tests read the FFmpeg build list.
-    # Installers: their scripts name the files the updater looks for (cdm-tools' update.rs
-    # reads them).
-    Rule("tools/installer/build.ps1", crates=("cdm-tools",), why="include_str! in update.rs"),
-    Rule("tools/installer/cdm.iss", crates=("cdm-tools",), why="include_str! in update.rs"),
     Rule("tools/installer/**", crates=("cdm-app",), why="the Windows installer"),
     # The browser extension and its tools.
     Rule("extension/**", flags=("extension",), why="the browser extension"),

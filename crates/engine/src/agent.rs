@@ -326,20 +326,6 @@ pub fn automatic() -> String {
     }
 }
 
-/// The browser `automatic` speaks as ("Brave 157"); None until it is found, or when none was.
-pub fn automatic_browser() -> Option<String> {
-    AUTOMATIC
-        .read()
-        .unwrap()
-        .as_ref()
-        .and_then(|(b, _)| b.clone())
-}
-
-/// Whether the default browser has been looked for (`set_automatic`).
-pub fn looked_for() -> bool {
-    AUTOMATIC.read().unwrap().is_some()
-}
-
 /// A current Chrome's User-Agent on this system: when no browser is found.
 pub fn fallback() -> String {
     user_agent(None, Os::this(), this_arch(), now())

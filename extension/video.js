@@ -3486,7 +3486,6 @@ button:focus-visible { outline: none; }
 
   // ---- wiring -----------------------------------------------------------------------------------
   const isDriveHost = typeof location !== "undefined" && /(^|\.)(?:drive|docs)\.google\.com$/.test(location.hostname);
-  const isDriveTop = typeof window !== "undefined" && window === window.top && isDriveHost;
   const isDriveViewer =
     typeof window !== "undefined" &&
     isDriveHost &&

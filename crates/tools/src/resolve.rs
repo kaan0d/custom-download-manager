@@ -1324,12 +1324,6 @@ fn same_download(a: &Choice, b: &Choice) -> bool {
     a.selector.split('/').next() == b.selector.split('/').next()
 }
 
-/// The most compatible quality of video `v` ([`compatible`], #1439), whether its list has a line
-/// of its own or the best line is that very download (`video-get -q compatible`).
-pub fn compatible_choice(v: &Video, can_merge: bool) -> Option<Choice> {
-    compatible(v, can_merge, &sounds(v, can_merge))
-}
-
 /// The most compatible choice (#1439): YouTube's best qualities are AV1 or VP9 with Opus sound,
 /// which Premiere Pro, older TVs and some phones can't read even in an MP4. This is the tallest
 /// H.264 picture the page has (SDR) with its best AAC sound (`sounds`, best first, as yt-dlp's
@@ -2839,10 +2833,6 @@ mod tests {
         let c = choices(&v, true);
         assert!(!c.iter().any(is_compatible));
         assert!(c[0].selector.starts_with("137+140/"));
-        let m = compatible_choice(&v, true).unwrap();
-        assert!(m.selector.starts_with("137+140/"));
-        assert!(same_download(&c[0], &m));
-        assert_eq!(m.label, "Most compatible (H.264 + AAC) · 1080p");
     }
 
     /// #1439: the most compatible line is never a height's pick: `-q 1080` and the window's

@@ -12,8 +12,6 @@
 //!   kept (`/gh/assets/…`), 404 when the release has no such file
 //! - `GET /gh/assets/<owner>/<repo>/<tag>/<file>` — the file (Range too), with its
 //!   `Last-Modified`
-//! - `GET /gh/raw/<owner>/<repo>/<tag>/<path>` — a file of the repository at that tag
-//!   (raw.githubusercontent.com's addresses)
 
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -148,17 +146,4 @@ pub(crate) async fn asset(
     let path = shared.file_path(&format!("gh/{name}"));
     let logged = format!("/gh/assets/{name}");
     serve_file(&shared, peer, &method, &headers, logged, path, true, None).await
-}
-
-/// `GET /gh/raw/<owner>/<repo>/<tag>/<path>`: a file of the repository at a tag.
-pub(crate) async fn raw(
-    State(shared): State<Arc<Shared>>,
-    ConnectInfo(peer): ConnectInfo<SocketAddr>,
-    method: Method,
-    Path(name): Path<String>,
-    headers: HeaderMap,
-) -> Response {
-    let path = shared.file_path(&format!("gh/{name}"));
-    let logged = format!("/gh/raw/{name}");
-    serve_file(&shared, peer, &method, &headers, logged, path, false, None).await
 }

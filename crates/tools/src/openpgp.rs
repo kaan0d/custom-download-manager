@@ -736,7 +736,7 @@ mod tests {
         assert!(!verify(CDM_KEY, data, &sig));
     }
 
-    const CDM_KEY: &[u8] = include_bytes!("../keys/cdm-release.asc");
+    const CDM_KEY: &[u8] = include_bytes!("../tests/fixtures/openpgp-ed25519.asc");
     const YTDLP_KEY: &[u8] = include_bytes!("../keys/yt-dlp.asc");
     const CDM_SUMS: &[u8] = include_bytes!("../tests/fixtures/cdm-SHA256SUMS.txt");
     const CDM_SIG: &[u8] = include_bytes!("../tests/fixtures/cdm-SHA256SUMS.txt.sig");

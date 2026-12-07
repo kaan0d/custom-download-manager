@@ -411,7 +411,7 @@ pub fn available() -> bool {
 pub async fn install_latest(
     dir: &Path,
     net: &cdm_engine::Options,
-    progress: Option<&crate::update::Progress>,
+    progress: Option<&crate::progress::Progress>,
 ) -> Result<Installed, Error> {
     let node = crate::node::install_latest(dir, net, progress).await?;
     retire_deno(dir);

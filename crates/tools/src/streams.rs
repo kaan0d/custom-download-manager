@@ -578,12 +578,6 @@ impl Current {
         self.busy.load(Ordering::Acquire)
     }
 
-    /// Pieces under way (#769), stopped by [`Current::cancel`].
-    pub fn set_pieces(&self, token: Option<CancellationToken>) {
-        self.busy.store(token.is_some(), Ordering::Release);
-        *self.pieces.lock().unwrap() = token;
-    }
-
     /// The download's own speed limit, shared by its pieces' connections.
     pub fn limiter(&self) -> Arc<cdm_engine::limiter::Limiter> {
         self.limiter.clone()

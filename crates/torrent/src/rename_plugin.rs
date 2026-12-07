@@ -67,13 +67,6 @@ pub fn original_single_file_path(torrent: &[u8]) -> Option<PathBuf> {
     Some(first)
 }
 
-/// Extract the original torrent name from bencoded `.torrent` bytes.
-pub fn original_torrent_name(torrent: &[u8]) -> Option<String> {
-    let meta = librqbit::torrent_from_bytes(torrent).ok()?;
-    let info = meta.info.data.validate().ok()?;
-    info.name().map(|n| n.to_string())
-}
-
 /// Load and validate all saved renames from `renames.json` in `session_dir` into memory.
 pub fn load_into_memory(session_dir: &Path) {
     let map = load_disk_map(session_dir);

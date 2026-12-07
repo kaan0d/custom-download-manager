@@ -3,7 +3,7 @@
 # zip). Each build's programs are checked on
 # the machine that built them first (tools/installer/smoke.py): the processor they are for.
 # - A pushed tag vX.Y.Z (matching Cargo.toml's version) publishes a GitHub release with them and
-#   SHA256SUMS.txt, its notes from CHANGELOG.md (Help -> Check for updates sees it at once). The
+#   SHA256SUMS.txt, its notes from CHANGELOG.md. The
 #   release waits for x64 Windows and the extensions: a failed build of another processor
 #   leaves its files out.
 # - Run by hand (Actions -> Release -> Run workflow) it only builds and keeps them as artifacts:
@@ -206,7 +206,6 @@ jobs:
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
-          CDM_RELEASE_KEY: ${{ secrets.CDM_RELEASE_KEY }}
         shell: pwsh
         run: |
           # The release waits for x64 Windows (the names every copy before had): its files or none.
@@ -219,22 +218,6 @@ jobs:
           $files = Get-ChildItem dist -File | Sort-Object Name
           $sums = $files | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" }
           Set-Content -Encoding ascii dist/SHA256SUMS.txt $sums
-          # Signed with CDM's release key (fingerprint 5826D399249DE856EA087D802E293C28E8A69D74):
-          # CDM updates itself only from a list it signed
-          # (crates/tools/src/update.rs; the public key is crates/tools/keys/cdm-release.asc).
-          if ($env:CDM_RELEASE_KEY) {
-            $key = Join-Path $env:RUNNER_TEMP "cdm-release.asc"
-            Set-Content -Encoding ascii $key $env:CDM_RELEASE_KEY
-            gpg --batch --quiet --import $key
-            Remove-Item $key
-            gpg --batch --yes --detach-sign --local-user 5826D399249DE856EA087D802E293C28E8A69D74 `
-              --output dist/SHA256SUMS.txt.sig dist/SHA256SUMS.txt
-            if ($LASTEXITCODE) { throw "signing SHA256SUMS.txt failed" }
-            gpg --batch --verify dist/SHA256SUMS.txt.sig dist/SHA256SUMS.txt
-            if ($LASTEXITCODE) { throw "the signature of SHA256SUMS.txt doesn't verify" }
-          } else {
-            Write-Warning "CDM_RELEASE_KEY isn't set: this release is unsigned, CDM won't update to it by itself."
-          }
           # Notes: the version's section of CHANGELOG.md ("## [X.Y.Z]" up to the next "## "),
           # else GitHub's list of changes since the last tag. First, where the browser add-on is.
           $v = "${{ github.ref_name }}".TrimStart("v")

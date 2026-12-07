@@ -631,12 +631,12 @@ pub fn generation() -> u64 {
 
 /// The checks under way in this copy of CDM: the tools folder and the tool, each with its
 /// download's progress.
-type Checks = Vec<(PathBuf, Tool, Arc<crate::update::Progress>)>;
+type Checks = Vec<(PathBuf, Tool, Arc<crate::progress::Progress>)>;
 static LIVE: Mutex<Checks> = Mutex::new(Vec::new());
 
 /// A check of `tool` in the tools folder `dir` under way here: its download's progress (nothing
 /// yet while it asks).
-pub fn checking(dir: &Path, tool: Tool) -> Option<Arc<crate::update::Progress>> {
+pub fn checking(dir: &Path, tool: Tool) -> Option<Arc<crate::progress::Progress>> {
     LIVE.lock()
         .unwrap()
         .iter()
@@ -648,12 +648,12 @@ pub fn checking(dir: &Path, tool: Tool) -> Option<Arc<crate::update::Progress>> 
 struct Live(PathBuf, Tool);
 
 impl Live {
-    fn start(dir: &Path, tool: Tool) -> Option<(Live, Arc<crate::update::Progress>)> {
+    fn start(dir: &Path, tool: Tool) -> Option<(Live, Arc<crate::progress::Progress>)> {
         let mut live = LIVE.lock().unwrap();
         if live.iter().any(|(d, t, _)| d == dir && *t == tool) {
             return None;
         }
-        let p = Arc::new(crate::update::Progress::default());
+        let p = Arc::new(crate::progress::Progress::default());
         live.push((dir.to_owned(), tool, p.clone()));
         drop(live);
         bump();
@@ -717,7 +717,7 @@ pub struct Got {
 pub type Install = for<'a> fn(
     &'a Path,
     &'a cdm_engine::Options,
-    Option<&'a crate::update::Progress>,
+    Option<&'a crate::progress::Progress>,
     Option<&'a str>,
 ) -> std::pin::Pin<
     Box<dyn std::future::Future<Output = Result<Got, Error>> + Send + 'a>,
@@ -1083,7 +1083,7 @@ mod tests {
         fn installs_node<'a>(
             d: &'a Path,
             _: &'a cdm_engine::Options,
-            _: Option<&'a crate::update::Progress>,
+            _: Option<&'a crate::progress::Progress>,
             _: Option<&'a str>,
         ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Got, Error>> + Send + 'a>>
         {
@@ -1160,7 +1160,7 @@ mod tests {
         fn counted<'a>(
             _: &'a Path,
             _: &'a cdm_engine::Options,
-            _: Option<&'a crate::update::Progress>,
+            _: Option<&'a crate::progress::Progress>,
             _: Option<&'a str>,
         ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Got, Error>> + Send + 'a>>
         {
@@ -1209,7 +1209,7 @@ mod tests {
         fn failing<'a>(
             _: &'a Path,
             _: &'a cdm_engine::Options,
-            _: Option<&'a crate::update::Progress>,
+            _: Option<&'a crate::progress::Progress>,
             _: Option<&'a str>,
         ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Got, Error>> + Send + 'a>>
         {
@@ -1273,7 +1273,7 @@ mod tests {
         fn installs<'a>(
             d: &'a Path,
             n: &'a cdm_engine::Options,
-            p: Option<&'a crate::update::Progress>,
+            p: Option<&'a crate::progress::Progress>,
             _: Option<&'a str>,
         ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Got, Error>> + Send + 'a>>
         {
@@ -1359,7 +1359,7 @@ mod tests {
         fn never<'a>(
             _: &'a Path,
             _: &'a cdm_engine::Options,
-            _: Option<&'a crate::update::Progress>,
+            _: Option<&'a crate::progress::Progress>,
             _: Option<&'a str>,
         ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Got, Error>> + Send + 'a>>
         {
@@ -1381,7 +1381,7 @@ mod tests {
         fn failing<'a>(
             _: &'a Path,
             _: &'a cdm_engine::Options,
-            _: Option<&'a crate::update::Progress>,
+            _: Option<&'a crate::progress::Progress>,
             _: Option<&'a str>,
         ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Got, Error>> + Send + 'a>>
         {
@@ -1560,7 +1560,7 @@ mod tests {
     fn from_lab<'a>(
         dir: &'a Path,
         net: &'a cdm_engine::Options,
-        progress: Option<&'a crate::update::Progress>,
+        progress: Option<&'a crate::progress::Progress>,
         floor: Option<&'a str>,
     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Got, Error>> + Send + 'a>> {
         Box::pin(async move {

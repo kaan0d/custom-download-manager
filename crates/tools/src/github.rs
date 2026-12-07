@@ -18,9 +18,6 @@ use crate::Error;
 
 /// GitHub's own pages.
 pub const WEB: &str = "https://github.com";
-/// GitHub's server of a repository's files as they are at a tag or a branch.
-pub const RAW: &str = "https://raw.githubusercontent.com";
-
 /// What a path segment keeps as it is (RFC 3986's unreserved characters).
 const SEGMENT: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b'-')
@@ -65,15 +62,6 @@ pub fn latest_page(web: &str, repo: &str) -> String {
     format!("{}/{repo}/releases/latest", web.trim_end_matches('/'))
 }
 
-/// `<web>/<repo>/releases/tag/<tag>`: the release's page.
-pub fn release_page(web: &str, repo: &str, tag: &str) -> String {
-    format!(
-        "{}/{repo}/releases/tag/{}",
-        web.trim_end_matches('/'),
-        utf8_percent_encode(tag, SEGMENT)
-    )
-}
-
 /// `<web>/<repo>/releases/download/<tag>/<name>`: release file `name`'s address (GitHub sends it
 /// on to where the file is kept).
 pub fn download_url(web: &str, repo: &str, tag: &str, name: &str) -> String {
@@ -82,16 +70,6 @@ pub fn download_url(web: &str, repo: &str, tag: &str, name: &str) -> String {
         web.trim_end_matches('/'),
         utf8_percent_encode(tag, SEGMENT),
         utf8_percent_encode(name, SEGMENT)
-    )
-}
-
-/// `<raw>/<repo>/<tag>/<path>`: a file of the repository as it is at `tag` (`raw`:
-/// [`RAW`], GitHub's server of them).
-pub fn file_at(raw: &str, repo: &str, tag: &str, path: &str) -> String {
-    format!(
-        "{}/{repo}/{}/{path}",
-        raw.trim_end_matches('/'),
-        utf8_percent_encode(tag, SEGMENT)
     )
 }
 
@@ -324,10 +302,6 @@ mod tests {
             "https://github.com/yt-dlp/yt-dlp/releases/latest"
         );
         assert_eq!(
-            release_page("http://127.0.0.1:9/gh/", "x/y", "v0.6.0"),
-            "http://127.0.0.1:9/gh/x/y/releases/tag/v0.6.0"
-        );
-        assert_eq!(
             download_url(WEB, "yt-dlp/yt-dlp", "2026.10.26", "SHA2-256SUMS.sig"),
             "https://github.com/yt-dlp/yt-dlp/releases/download/2026.10.26/SHA2-256SUMS.sig"
         );
@@ -354,22 +328,18 @@ mod tests {
             download_url(WEB, "x/y", "v1 2", "a/b?.zip"),
             "https://github.com/x/y/releases/download/v1%202/a%2Fb%3F.zip"
         );
-        assert_eq!(
-            file_at(RAW, "x/y", "v0.6.0", "CHANGELOG.md"),
-            "https://raw.githubusercontent.com/x/y/v0.6.0/CHANGELOG.md"
-        );
         // Built and read back, a tag is the same.
         for tag in ["v0.5.2", "2026.10.26.1", "v1+2", "release 1"] {
             assert_eq!(
-                tag_from(&release_page(WEB, "x/y", tag)).as_deref(),
+                tag_from(&format!(
+                    "{WEB}/x/y/releases/tag/{}",
+                    utf8_percent_encode(tag, SEGMENT)
+                ))
+                .as_deref(),
                 Some(tag)
             );
         }
     }
-
-    const CDM: &str = "anefzaoui/misterdownloadmanager";
-    const ZIP: &str = "MisterDownloadManager-9.9.9-x64.zip";
-    const SETUP: &str = "MisterDownloadManager-9.9.9-setup.exe";
 
     /// A release on the fake GitHub: its repository, its tag, its files as (name, fixture).
     type FakeRelease<'a> = (&'a str, &'a str, &'a [(&'a str, &'a str)]);
@@ -398,77 +368,31 @@ mod tests {
         (lab, dir)
     }
 
-    /// #1337 end to end: GitHub's API refuses for its rate limit, so the latest release is found
-    /// on the pages (the tag `releases/latest` redirects to), and its file is downloaded and
-    /// checked as Update now checks it, against the release's list signed by CDM's key; a file
-    /// that isn't the one the list names is still refused. yt-dlp's real signed list is fetched
-    /// the same way and passes yt-dlp's key.
+    /// #1337: GitHub's API refuses for its rate limit, so the latest release is found on the
+    /// pages (the tag `releases/latest` redirects to), and its signed list passes yt-dlp's key.
     #[tokio::test]
     async fn a_rate_limited_api_gives_way_to_the_release_pages() {
-        let cdm_files: &[(&str, &str)] = &[
-            ("SHA256SUMS.txt", "cdm-SHA256SUMS.txt"),
-            ("SHA256SUMS.txt.sig", "cdm-SHA256SUMS.txt.sig"),
-            (ZIP, ZIP),
-            // Not what the signed list says it is.
-            (SETUP, "cdm-SHA256SUMS.txt"),
-        ];
         let ytdlp_files: &[(&str, &str)] = &[
             ("SHA2-256SUMS", "SHA2-256SUMS"),
             ("SHA2-256SUMS.sig", "SHA2-256SUMS.sig"),
         ];
-        let (lab, _dir) = fake_github(&[
-            (CDM, "v9.9.9", cdm_files),
-            ("yt-dlp/yt-dlp", "2026.10.26", ytdlp_files),
-        ])
-        .await;
+        let (lab, _dir) = fake_github(&[("yt-dlp/yt-dlp", "2026.10.26", ytdlp_files)]).await;
         let net = crate::net(cdm_engine::Proxy::None);
-        let api = lab.url(&format!("/gh/api/repos/{CDM}/releases/latest"));
+        let api = lab.url("/gh/api/repos/yt-dlp/yt-dlp/releases/latest");
         let web = lab.url("/gh/web");
-        let names = ["SHA256SUMS.txt", "SHA256SUMS.txt.sig", ZIP, SETUP];
-        let found = latest_release(&net, &api, &web, CDM, &names).await.unwrap();
-        assert_eq!(found.tag, "v9.9.9");
-        assert_eq!(
-            found.files[2],
-            (
-                ZIP.to_owned(),
-                format!("{web}/{CDM}/releases/download/v9.9.9/{ZIP}")
-            )
-        );
+        let ytdlp = latest_release(&net, &api, &web, "yt-dlp/yt-dlp", &crate::YTDLP_SUMS)
+            .await
+            .unwrap();
+        assert_eq!(ytdlp.tag, "2026.10.26");
         // The API first, then the release's page by its redirect, never the page itself.
         let paths: Vec<String> = lab.log().into_iter().map(|e| e.path).collect();
         assert_eq!(
             paths,
             [
-                format!("/gh/api/repos/{CDM}/releases/latest"),
-                format!("/gh/web/{CDM}/releases/latest"),
+                "/gh/api/repos/yt-dlp/yt-dlp/releases/latest",
+                "/gh/web/yt-dlp/yt-dlp/releases/latest",
             ]
         );
-        // Downloaded and checked as Update now does: the signed list, then the file.
-        let dir = tempfile::tempdir().unwrap();
-        let progress = crate::update::Progress::default();
-        let file = crate::update::fetch(&found.files, ZIP, dir.path(), &net, &progress)
-            .await
-            .unwrap();
-        let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("tests/fixtures")
-            .join(ZIP);
-        assert_eq!(
-            std::fs::read(file).unwrap(),
-            std::fs::read(fixture).unwrap()
-        );
-        let wrong = crate::update::fetch(&found.files, SETUP, dir.path(), &net, &progress).await;
-        assert!(matches!(wrong, Err(Error::BadChecksum)), "{wrong:?}");
-        // yt-dlp's release from its pages: its real list, signed by its key.
-        let ytdlp = latest_release(
-            &net,
-            &lab.url("/gh/api/repos/yt-dlp/yt-dlp/releases/latest"),
-            &web,
-            "yt-dlp/yt-dlp",
-            &crate::YTDLP_SUMS,
-        )
-        .await
-        .unwrap();
-        assert_eq!(ytdlp.tag, "2026.10.26");
         let url = |n: &str| ytdlp.files.iter().find(|f| f.0 == n).unwrap().1.clone();
         let client = crate::client(&net, &url("SHA2-256SUMS")).unwrap();
         let sums = crate::signed_list(
@@ -480,12 +404,12 @@ mod tests {
         .await
         .unwrap();
         assert!(crate::sum_for(&sums, "yt-dlp_linux").is_some());
-        // Signed by another key: refused, wherever it came from.
+        // A list the key doesn't accept is refused, wherever it came from.
         let other = crate::signed_list(
             &client,
             &url("SHA2-256SUMS"),
             &url("SHA2-256SUMS.sig"),
-            crate::signed_by_mdm,
+            |_, _| false,
         )
         .await;
         assert!(matches!(other, Err(Error::BadSignature)), "{other:?}");

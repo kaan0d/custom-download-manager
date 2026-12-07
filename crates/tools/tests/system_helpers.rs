@@ -46,14 +46,6 @@ fn check_windows(root: &std::path::Path) {
         root.join("bin/ffmpeg.exe")
     );
 
-    let _rt = tokio::runtime::Runtime::new().unwrap();
-    let _net = cdm_engine::Options {
-        route: cdm_engine::Route::Down {
-            label: "Offline test".into(),
-        },
-        ..Default::default()
-    };
-    assert!(!cdm_tools::refreshable(&dir), "system copy not refreshed");
     assert!(!dir.join("yt-dlp").exists(), "system helper left unmanaged");
 
     // A managed copy still wins over the system copy.
@@ -69,7 +61,6 @@ fn check_windows(root: &std::path::Path) {
     )
     .unwrap();
     assert_eq!(cdm_tools::installed(&dir), Some(own.clone()));
-    assert!(cdm_tools::refreshable(&dir), "a managed copy is refreshed");
 
     // Once managed copy is removed, falls back to system copy.
     std::fs::remove_file(&own.exe).unwrap();

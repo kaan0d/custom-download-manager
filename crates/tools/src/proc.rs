@@ -42,15 +42,6 @@ pub const COOKIE_BROWSERS: [&str; 9] = [
     "firefox", "chrome", "edge", "brave", "opera", "vivaldi", "chromium", "whale", "safari",
 ];
 
-/// The browsers this system offers (Safari is macOS's only).
-pub fn cookie_browsers() -> Vec<&'static str> {
-    COOKIE_BROWSERS
-        .iter()
-        .copied()
-        .filter(|b| *b != "safari" || false)
-        .collect()
-}
-
 /// Options → Sites → Cookies for video sites (#229): the browser whose cookies yt-dlp
 /// reads on this computer, and its profile (a name, or a profile folder: a Chromium fork's
 /// `chromium:<its profile folder>`), for the runs the browser's extension passed no cookies to.
@@ -684,26 +675,6 @@ fn helper_command(exe: &Path) -> Command {
     cmd.env("PYTHONIOENCODING", "utf-8");
     crate::workdir::apply(&mut cmd, crate::workdir::folders());
     cmd
-}
-
-/// yt-dlp started once and let go (`--version`, its output dropped, nothing asked of the
-/// network), so the first look-up after the app's start doesn't pay its cold start: on a phone,
-/// Python and the zipapp read from storage for the first time (#2201). How long it took, None
-/// if it couldn't run.
-pub fn warm_up(exe: &Path) -> Option<Duration> {
-    let started = std::time::Instant::now();
-    let mut cmd = helper_command(exe);
-    cmd.args(["--ignore-config", "--no-update", "--version"])
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null());
-    match cmd.status() {
-        Ok(_) => Some(started.elapsed()),
-        Err(e) => {
-            tracing::info!("yt-dlp not warmed up: {e}");
-            None
-        }
-    }
 }
 
 /// The user's extras and ours, then the chosen browser's cookies when the run has none
@@ -1942,7 +1913,6 @@ mod tests {
         let bad = BrowserCookies::new("firefox", "a\nb").unwrap();
         let mut cmd = Command::new("yt-dlp");
         assert!(layers_with(&mut cmd, &[], &[], Some(&bad)).is_err());
-        assert!(!cookie_browsers().contains(&"safari"));
     }
 
     /// #360, #852, #1570: the computer's runtimes in yt-dlp's order (Deno, Node.js, QuickJS,

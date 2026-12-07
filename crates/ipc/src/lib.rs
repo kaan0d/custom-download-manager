@@ -377,14 +377,6 @@ impl Handover {
     }
 }
 
-/// The data folder set by [`set_data_dir`] (the tests' own), before anything reads it.
-static DATA_DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
-
-/// Use `dir` as the data folder from now on (over `CDM_DATA_DIR`).
-pub fn set_data_dir(dir: PathBuf) {
-    let _ = DATA_DIR.set(full(dir));
-}
-
 /// `dir` as a full path (#834): the helpers run in a folder of their own, and are given paths in
 /// the data folder (their programs, ffmpeg's place, the files CDM writes for them).
 fn full(dir: PathBuf) -> PathBuf {
@@ -401,9 +393,6 @@ fn full(dir: PathBuf) -> PathBuf {
 /// state, the list), and the portable check below reads and writes the disk, so a slow disk
 /// held the window up. A folder given on the command line is still taken first.
 pub fn data_dir() -> Option<PathBuf> {
-    if let Some(dir) = DATA_DIR.get() {
-        return Some(dir.clone());
-    }
     static RESOLVED: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
     once(&RESOLVED, || {
         if let Some(dir) = std::env::var_os("CDM_DATA_DIR") {

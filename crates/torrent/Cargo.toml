@@ -18,7 +18,6 @@ librqbit-dualstack-sockets = "0.7.0"
 # The TLS setup of the session's HTTP clients (trackers, UPnP), CDM's own: a system without CA
 # certificates still starts a session (cdm_engine::tls).
 cdm-engine.workspace = true
-flate2.workspace = true
 # The session's HTTP client: its redirects and the names it looks up checked (tracker_http.rs);
 # librqbit's own reqwest, already in the tree.
 reqwest.workspace = true

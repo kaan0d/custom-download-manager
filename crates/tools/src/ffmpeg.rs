@@ -104,7 +104,7 @@ fn own(dir: &Path) -> Option<Installed> {
 pub async fn install_latest(
     dir: &Path,
     net: &cdm_engine::Options,
-    progress: Option<&crate::update::Progress>,
+    progress: Option<&crate::progress::Progress>,
 ) -> Result<Installed, Error> {
     // The person's own copy: theirs to update (#51).
     if let Some(mine) = crate::chosen::chosen(dir, crate::chosen::Helper::Ffmpeg) {
@@ -120,7 +120,7 @@ pub async fn install_latest(
 pub(crate) async fn install_with(
     dir: &Path,
     net: &cdm_engine::Options,
-    progress: Option<&crate::update::Progress>,
+    progress: Option<&crate::progress::Progress>,
     floor: Option<&str>,
 ) -> Result<Got, Error> {
     let system = (std::env::consts::OS, std::env::consts::ARCH);
@@ -132,7 +132,7 @@ pub(crate) async fn install_with(
 async fn install_from(
     dir: &Path,
     net: &cdm_engine::Options,
-    progress: Option<&crate::update::Progress>,
+    progress: Option<&crate::progress::Progress>,
     floor: Option<&str>,
     release: &str,
     (os, arch): (&str, &str),

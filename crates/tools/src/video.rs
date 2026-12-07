@@ -607,19 +607,6 @@ pub struct Preloaded {
     pub merge: bool,
 }
 
-/// How a run tells whether a media server can be reached and serves a stream, in place of
-/// `servers::reachable` and `servers::Prober` (which ask the servers): set by tests only
-/// (tests/fake_ytdlp.rs), whose servers must never be asked.
-type ServerChecks = (fn(&str) -> bool, fn(&str) -> bool);
-
-static SERVER_CHECKS: std::sync::RwLock<Option<ServerChecks>> = std::sync::RwLock::new(None);
-
-/// Tests only: media servers `alive` says are reachable, serving every stream `serves` says.
-#[doc(hidden)]
-pub fn check_servers_with(alive: fn(&str) -> bool, serves: fn(&str) -> bool) {
-    *SERVER_CHECKS.write().unwrap_or_else(|e| e.into_inner()) = Some((alive, serves));
-}
-
 /// yt-dlp's look-up `json` as a run's page, when it offers `selector` under `label` among its
 /// choices (`resolve::choices` with `merge`, or those in one of its sound's languages, #1961):
 /// the menu offered that very choice from it.
@@ -3204,19 +3191,15 @@ fn moved(
     dead: &std::collections::BTreeSet<String>,
     reroute: bool,
 ) -> servers::Rerouted {
-    let checks = *SERVER_CHECKS.read().unwrap_or_else(|e| e.into_inner());
-    if let (true, Some((alive, serves))) = (reroute, checks) {
-        servers::reroute(info, |h| !dead.contains(h) && alive(h), |l, _| serves(l))
-    } else if reroute {
-        let prober = servers::Prober::new();
-        servers::reroute(
-            info,
-            |h| !dead.contains(h) && servers::reachable(h),
-            |l, h| prober.serves(l, h),
-        )
-    } else {
-        servers::Rerouted::default()
+    if !reroute {
+        return servers::Rerouted::default();
     }
+    let prober = servers::Prober::new();
+    servers::reroute(
+        info,
+        |h| !dead.contains(h) && servers::reachable(h),
+        |l, h| prober.serves(l, h),
+    )
 }
 
 /// yt-dlp's choice (`-O "%()j"` after its format selection) on the page looked up into `file`,

@@ -1281,7 +1281,6 @@ version = "0.5.2"
 dependencies = [
  "anyhow",
  "cdm-engine",
- "flate2",
  "librqbit",
  "librqbit-dualstack-sockets",
  "reqwest",

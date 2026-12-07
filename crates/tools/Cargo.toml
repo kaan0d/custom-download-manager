@@ -42,10 +42,6 @@ tempfile.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 
 [features]
-# Update now's end-to-end tests only, never in a release (tools/installer and release.yml don't
-# turn it on): CDM_TEST_UPDATE_KEY names a test key a fake release's checksum list may be signed
-# with instead of CDM's release key.
-test-update = []
 
 # System helpers use a PATH of their own in a child process, without changing the test runner's.
 [[test]]

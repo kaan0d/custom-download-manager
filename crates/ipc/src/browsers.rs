@@ -171,12 +171,6 @@ pub enum RegView {
 }
 
 impl RegView {
-    /// The order the browsers read them in, the first entry found winning even when it leads
-    /// nowhere: the user's, then the computer's 32-bit view, then its 64-bit one (Chromium's
-    /// `native_process_launcher_win.cc`; Microsoft Edge's and Firefox's documentation, Firefox
-    /// from 64 on).
-    pub const ORDER: [RegView; 3] = [RegView::User, RegView::Machine32, RegView::Machine64];
-
     /// `key` (under `Software\`) in this view, as `reg query` and regedit show it.
     pub fn shown(self, key: &str) -> String {
         match self {

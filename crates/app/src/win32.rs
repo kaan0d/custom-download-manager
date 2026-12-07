@@ -1695,12 +1695,6 @@ pub fn minimize(hwnd: isize) {
     unsafe { PostMessageW(hwnd as HWND, WM_SYSCOMMAND, SC_MINIMIZE as WPARAM, 0) };
 }
 
-thread_local! {
-    /// The colour last given to each resizable window's frame above its drawn title bar.
-    static CAPTION_COLOUR: std::cell::RefCell<std::collections::HashMap<isize, u32>> =
-        Default::default();
-}
-
 /// The window menu (the system menu) of a window framed by [`caption_less`], opened at screen
 /// point `(x, y)` as the system opens it from a caption: right-click on the title bar, a click on
 /// its icon. Its items are enabled as the window's state allows; the command chosen is carried
@@ -7544,14 +7538,6 @@ pub fn graphics_drivers() -> Option<Vec<(String, String, bool)>> {
     }
 }
 
-/// Windows' clipboard sequence number: it changes each time the clipboard does, and asking for
-/// it neither opens the clipboard nor waits for its owner (clipboard.rs: the watch for copied
-/// links reads the clipboard only when it changed).
-pub fn clipboard_sequence() -> u32 {
-    // SAFETY: takes nothing, returns a number.
-    unsafe { windows_sys::Win32::System::DataExchange::GetClipboardSequenceNumber() }
-}
-
 /// Tests only: a clipboard apart from the person's at this computer (#1103).
 ///
 /// Windows keeps one clipboard per window station; the person's is on the interactive one,
@@ -8212,7 +8198,7 @@ pub fn text_rasterizer(
     let glyphs = std::sync::Mutex::new(glyphs);
     Some(
         egui::epaint::text::GlyphRasterizer::new(
-            "mdm::win32::classic_text",
+            "cdm::win32::classic_text",
             move |req: &egui::epaint::text::GlyphRasterizerRequest<'_>| {
                 glyphs.lock().ok()?.glyph(req)
             },

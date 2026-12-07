@@ -94,9 +94,6 @@
 // under that test name instead, for the run's browsers only (testHost). Your own browser
 // profiles are never used, nor the clipboard. Every process started here is stopped at the end.
 //
-// Linux: the host's manifests (files) are written instead, and
-// put back byte for byte at the end (E2E_REPLACE_HOST=1 lets it replace a copy already
-// registered there); the cases that read the app's windows (UI Automation) are skipped.
 //
 // Ports: each server this run starts (the lab server, Firefox's remote protocol) listens on a
 // free port the system picks, so two runs side by side never meet. E2E_PORT=<n> fixes them from
@@ -107,7 +104,7 @@
 // E2E_NAVIGATION_TIMEOUT, 90, for a navigation, a new session or loading the extension) is
 // stopped, and its case and the browser's remaining ones fail with the command's name. Ctrl+C,
 // SIGTERM, a closed console or an uncaught error still stop everything this run started and put
-// the registry (or the host's manifests) back.
+// the registry back.
 //
 // The programs: target/release, or CARGO_TARGET_DIR's release folder when it is set.
 import { spawn, spawnSync } from "node:child_process";
@@ -134,23 +131,13 @@ let chromiumExtension = path.join(root, "target", "extension", "chromium");
 const pf = process.env.ProgramFiles || "C:\\Program Files";
 const pf86 = process.env["ProgramFiles(x86)"] || "C:\\Program Files (x86)";
 const local = process.env.LOCALAPPDATA || "";
-const WIN = process.platform === "win32";
-const BROWSERS = WIN
-  ? {
-      chrome: ["chromium", [`${pf}\\Google\\Chrome\\Application\\chrome.exe`, `${local}\\Google\\Chrome\\Application\\chrome.exe`]],
-      brave: ["chromium", [`${pf}\\BraveSoftware\\Brave-Browser\\Application\\brave.exe`, `${local}\\BraveSoftware\\Brave-Browser\\Application\\brave.exe`]],
-      edge: ["chromium", [`${pf86}\\Microsoft\\Edge\\Application\\msedge.exe`, `${pf}\\Microsoft\\Edge\\Application\\msedge.exe`]],
-      // Helium (#685): installed for the user by its setup, or its zip unpacked anywhere (E2E_HELIUM).
-      helium: ["chromium", [process.env.E2E_HELIUM || "", `${local}\\imput\\Helium\\Application\\chrome.exe`].filter(Boolean)],
-    }
-  : // Linux.
-    {
-      chrome: ["chromium", ["/usr/bin/google-chrome", "/opt/google/chrome/chrome"]],
-      brave: ["chromium", ["/usr/bin/brave-browser"]],
-      edge: ["chromium", ["/usr/bin/microsoft-edge"]],
-      // Helium's .deb (helium-bin), else its tarball or AppImage unpacked anywhere (E2E_HELIUM).
-      helium: ["chromium", [process.env.E2E_HELIUM || "", "/usr/bin/helium", "/opt/helium/helium"].filter(Boolean)],
-    };
+const BROWSERS = {
+  chrome: ["chromium", [`${pf}\\Google\\Chrome\\Application\\chrome.exe`, `${local}\\Google\\Chrome\\Application\\chrome.exe`]],
+  brave: ["chromium", [`${pf}\\BraveSoftware\\Brave-Browser\\Application\\brave.exe`, `${local}\\BraveSoftware\\Brave-Browser\\Application\\brave.exe`]],
+  edge: ["chromium", [`${pf86}\\Microsoft\\Edge\\Application\\msedge.exe`, `${pf}\\Microsoft\\Edge\\Application\\msedge.exe`]],
+  // Helium (#685): installed for the user by its setup, or its zip unpacked anywhere (E2E_HELIUM).
+  helium: ["chromium", [process.env.E2E_HELIUM || "", `${local}\\imput\\Helium\\Application\\chrome.exe`].filter(Boolean)],
+};
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export async function until(what, ms, test) {
@@ -169,19 +156,12 @@ export async function until(what, ms, test) {
 export const PAGE_LOADED = 'document.readyState === "complete" && location.protocol !== "about:"';
 // A process and its children, stopped.
 export function killPid(pid) {
-  if (WIN) return spawnSync("taskkill", ["/T", "/F", "/PID", String(pid)]);
-  spawnSync("pkill", ["-KILL", "-P", String(pid)]);
-  try {
-    process.kill(pid, "SIGKILL");
-  } catch {
-    // Gone already.
-  }
+  spawnSync("taskkill", ["/T", "/F", "/PID", String(pid)]);
 }
 export const killTree = (p) => p && p.exitCode === null && killPid(p.pid);
 // Every process using a test profile: a browser's launcher may exit and leave the browser (Firefox),
 // so its tree is not enough. Only processes naming that folder are stopped.
 export function killProfile(profile) {
-  if (!WIN) return spawnSync("pkill", ["-KILL", "-f", profile]);
   const folder = profile.replace(/'/g, "''");
   spawnSync("powershell", [
     "-NoProfile",
@@ -405,7 +385,6 @@ async function chromium(bin, profile, dl, page, ready, name = "Chromium") {
       // The lab's pages are plain http; a test server's own certificate is taken.
       "--ignore-certificate-errors",
       // Linux: no keyring prompt for the test profile.
-      ...(WIN ? [] : ["--password-store=basic"]),
       // E2E_CHROMIUM_ARGS: more switches, space separated (screenshots: --lang=de, --force-dark-mode).
       ...(process.env.E2E_CHROMIUM_ARGS || "").split(" ").filter(Boolean),
       "about:blank",
@@ -696,20 +675,6 @@ async function mdmList() {
 // The running copies of target/release's app (each with its crash monitor, the same program with
 // --crash-monitor): [pid, is the monitor].
 function appProcesses() {
-  if (!WIN) {
-    // /proc: each process's program and arguments.
-    const found = [];
-    for (const pid of fs.readdirSync("/proc").filter((d) => /^\d+$/.test(d))) {
-      try {
-        if (fs.readlinkSync(`/proc/${pid}/exe`).replace(/ \(deleted\)$/, "") !== appExe) continue;
-        const args = fs.readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0");
-        found.push([Number(pid), args.includes("--crash-monitor")]);
-      } catch {
-        // Gone, or another user's.
-      }
-    }
-    return found;
-  }
   const p = appExe.replace(/'/g, "''");
   const out = spawnSync(
     "powershell",
@@ -820,12 +785,10 @@ async function keptNothing(dl) {
 // ---- the test instance's windows (Windows) ----------------------------------------------------
 
 // Elsewhere they are not read (Win32 and UI Automation): the cases that need them are skipped.
-const NO_UIA = "the app's windows are read through UI Automation (Windows only)";
 
 // Its windows: titles, closing the one titled `close`, and those that show on a screen. Collected
 // in C#: what a PowerShell callback prints is lost.
 function appWindows(pid, close = "", onScreen = false) {
-  if (!WIN) throw new Skip(NO_UIA);
   const script = `
 Add-Type @"
 using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
@@ -859,7 +822,6 @@ public static class W {
 // The address in the Download video window's "Page address" box, read through UI Automation
 // (the app's windows have AccessKit adapters, also off the screens); null while it isn't open.
 function videoAddress(pid) {
-  if (!WIN) throw new Skip(NO_UIA);
   const script = `
 Add-Type -AssemblyName UIAutomationClient; Add-Type -AssemblyName UIAutomationTypes
 $A = [System.Windows.Automation.AutomationElement]
@@ -881,7 +843,6 @@ const VIDEO_WINDOW = "Download video from a page";
 // The Download video window's "Download Now", pressed through UI Automation (its Invoke, as a
 // screen reader does: no pointer, nothing on the screen). Whether it was there to press.
 function videoDownloadNow(pid) {
-  if (!WIN) throw new Skip(NO_UIA);
   const script = `
 Add-Type -AssemblyName UIAutomationClient; Add-Type -AssemblyName UIAutomationTypes
 $A = [System.Windows.Automation.AutomationElement]
@@ -903,7 +864,6 @@ foreach ($w in $A::RootElement.FindAll([System.Windows.Automation.TreeScope]::Ch
 // Whether the Download video window's "Download Now" is enabled: yt-dlp looked the address up
 // and offered something to download (#155). null while the window isn't open.
 function videoReady(pid) {
-  if (!WIN) throw new Skip(NO_UIA);
   const script = `
 Add-Type -AssemblyName UIAutomationClient; Add-Type -AssemblyName UIAutomationTypes
 $A = [System.Windows.Automation.AutomationElement]
@@ -2591,7 +2551,7 @@ const CASES = {
     const asked = await requests(p);
     if (asked.length !== 1) throw new Error(`off: ${asked.length} requests (only the browser's expected): ${asked.map(brief).join("; ")}`);
     if ((await mdmList()).some((d) => d.file === off)) throw new Error("off: CDM took it too");
-    if (WIN && appWindows(appPid()).includes("Add torrent")) throw new Error("off: Add torrent opened");
+    if (appWindows(appPid()).includes("Add torrent")) throw new Error("off: Add torrent opened");
     // CDM's log says why (the host's line, or the extension's notice it wrote down).
     const logged = () => {
       const file = path.join(data, "logs", "cdm.log");
@@ -2637,9 +2597,9 @@ const CASES = {
       await clickLink(t, link(on));
       // Add torrent fetches it with the browser's request (CDM's own request after the browser's).
       // The app started again with the setting (panelSettings): its process now.
-      const pid = WIN ? appPid() : 0;
+      const pid = appPid();
       await until("CDM's request for it", 20000, async () => (await requests(p)).length >= 2);
-      if (WIN) {
+      {
         await until("Add torrent", 15000, () => appWindows(pid).includes("Add torrent")).catch((e) => {
           e.message += ` (its windows: ${JSON.stringify(appWindows(pid))})`;
           throw e;
@@ -2679,7 +2639,7 @@ const CASES = {
       await t.session.mouse((a.l + a.r) / 2, (a.t + a.b) / 2, "click");
     };
     const closeStray = () => {
-      if (WIN && appWindows(appPid()).includes("Add torrent")) appWindows(appPid(), "Add torrent");
+      if (appWindows(appPid()).includes("Add torrent")) appWindows(appPid(), "Add torrent");
     };
     if (t.session.inExtension) await t.session.inExtension("refreshRules().then(() => true)");
     try {
@@ -2688,7 +2648,7 @@ const CASES = {
         throw new Error("off: page.js prevented plain click on magnet link");
       }
       await sleep(2000);
-      if (WIN && appWindows(appPid()).includes("Add torrent")) throw new Error("off: Add torrent opened on plain click");
+      if (appWindows(appPid()).includes("Add torrent")) throw new Error("off: Add torrent opened on plain click");
       if (t.kind === "chromium") {
         await t.session.inExtension(`(async () => {
           const tab = (await chrome.tabs.query({})).find((x) => x.url === ${JSON.stringify(offPage)});
@@ -2696,7 +2656,7 @@ const CASES = {
           await menuClicked({ menuItemId: "cdm-link", linkUrl: ${JSON.stringify(MAGNET)}, pageUrl: tab.url, frameId: 0 }, tab);
           return true;
         })()`);
-        if (WIN) {
+        {
           const pid = appPid();
           await until("Add torrent from menu", 15000, () => appWindows(pid).includes("Add torrent"));
           appWindows(pid, "Add torrent");
@@ -2718,7 +2678,7 @@ const CASES = {
         fs.rmSync(path.join(t.dl, primer), { force: true });
       }
       await clickTrusted(onPage);
-      if (WIN) {
+      {
         const pid = appPid();
         await until("Add torrent on plain click", 15000, () => appWindows(pid).includes("Add torrent")).catch(async (e) => {
           const rules = t.session.inExtension ? await t.session.inExtension("storedRules().then(r => JSON.stringify(r))").catch(() => "?") : "?";
@@ -3830,7 +3790,7 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
       }
       // The buttons: a finished file has all; one deleted from the disk none that needs it.
       const doneMenu = await menuOf(files.done);
-      const wantDone = ["open", "folder", "copyFile", ...(WIN || process.platform === "darwin" ? ["share"] : []), "copyLink", "again", "remove", "del"];
+      const wantDone = ["open", "folder", "copyFile", "share", "copyLink", "again", "remove", "del"];
       if (doneMenu.join() !== wantDone.join()) throw new Error(`a finished file's menu: ${doneMenu}`);
       await snap(p, "dl-menu");
       await p.evaluate(`(document.querySelector(".menu .menu-item").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })), true)`);
@@ -3846,7 +3806,6 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
         ["open", `open (off-screen, not opened): ${donePath}`],
         ["folder", `folder (off-screen, not opened): ${donePath}`],
       ]) {
-        if (act === "share" && !(WIN || process.platform === "darwin")) continue;
         await menuOf(files.done);
         await choose(act);
         await until(`${act} done by CDM`, 10000, () => logged(line).length > 0);
@@ -3999,7 +3958,7 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
     await arrived("Lab lecture week 2.mp4", 1 << 20, "Video");
     said.push("button: Lab lecture week 2.mp4");
     // The Download video window (#695): yt-dlp's look-up of a `file=` address, typed MP4.
-    if (!WIN || !ytdlp) return `${said.join("; ")} (no Download video window: ${WIN ? "no yt-dlp" : NO_UIA})`;
+    if (!ytdlp) return `${said.join("; ")} (no Download video window: no yt-dlp)`;
     const file = `/stream.php?file=e2e-${t.name}.mp4&token=x&seed=13`;
     await t.session.navigate(page(3, file));
     const v3 = await rect(t.session, "#video");
@@ -4050,7 +4009,6 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
   async qualities(t) {
     if (!ytdlp) throw new Skip("no yt-dlp (E2E_YTDLP or PATH)");
     if (!ffmpeg) throw new Skip("no ffmpeg (E2E_FFMPEG or PATH)");
-    if (!WIN) throw new Skip(NO_UIA);
     await stopApp();
     fs.rmSync(path.join(data, "ipc.json"), { force: true });
     spawn(appExe, ["/startup"], { env: process.env, stdio: "ignore", detached: false });
@@ -4216,7 +4174,6 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
   // the second the player is at (the app says so in its log).
   async part(t) {
     if (!ytdlp) throw new Skip("no yt-dlp (E2E_YTDLP or PATH)");
-    if (!WIN) throw new Skip(NO_UIA);
     await stopApp();
     fs.rmSync(path.join(data, "ipc.json"), { force: true });
     spawn(appExe, ["/startup"], { env: process.env, stdio: "ignore", detached: false });
@@ -4588,7 +4545,6 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
     if (!address) throw new Skip("no E2E_VIDEO_PAGE");
     if (!ytdlp) throw new Skip("no yt-dlp (E2E_YTDLP or PATH)");
     if (!ffmpeg) throw new Skip("no ffmpeg (E2E_FFMPEG or PATH)");
-    if (!WIN) throw new Skip(NO_UIA);
     await stopApp();
     fs.rmSync(path.join(data, "ipc.json"), { force: true });
     spawn(appExe, ["/startup"], { env: process.env, stdio: "ignore", detached: false });
@@ -4677,7 +4633,6 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
   async survey(t) {
     const list = process.env.E2E_SURVEY;
     if (!list) throw new Skip("no E2E_SURVEY");
-    if (!WIN) throw new Skip(NO_UIA);
     const wanted = process.env.E2E_SURVEY_ONLY ? new RegExp(process.env.E2E_SURVEY_ONLY, "i") : null;
     const sites = JSON.parse(fs.readFileSync(list, "utf8")).filter((x) => !wanted || wanted.test(x.name));
     const shots = process.env.E2E_SHOTS ? path.resolve(process.env.E2E_SHOTS) : "";
@@ -5011,7 +4966,6 @@ body{margin:0;font:16px system-ui}
 
   // #689: the sample feeds at their sites' addresses (served by the browser's protocol).
   async feeds(t) {
-    if (!WIN) throw new Skip(NO_UIA);
     return feedVideos(t);
   },
 
@@ -5130,12 +5084,11 @@ body{margin:0;font:16px system-ui}
     await arrived(file, 1 << 20, "Compressed", 60000);
     const pids = ourApps();
     if (pids.length !== 1) throw new Error(`${pids.length} instances run after the download`);
-    // Off the screens: read on Windows only (NO_UIA).
-    const shown = WIN ? pids.flatMap((p) => appWindows(p, "", true)) : [];
+    const shown = pids.flatMap((p) => appWindows(p, "", true));
     await keptNothing(t.dl);
     await stopApp();
     if (shown.length) throw new Error(`the instance the host started shows on the screen: ${shown.join(", ")}`);
-    return `started by the host (pid ${pids[0]})${WIN ? ", off the screens" : ""}, stopped`;
+    return `started by the host (pid ${pids[0]}), off the screens, stopped`;
   },
 };
 
@@ -5164,54 +5117,8 @@ const REG_KEYS = ["HKCU", "HKLM"].flatMap((root) => [
 ]).concat([".torrent", "magnet", "CustomDownloadManager.Torrent"].map((k) => [`HKCU\\Software\\Classes\\${k}`, false]));
 const TORRENT_KEYS = new Set(REG_KEYS.filter(([k]) => k.includes("\\Classes\\")).map(([k]) => k));
 
-// Linux and macOS: the host's manifests (`<HOST>.json`) in the home folder's browser folders,
-// found by a walk (each browser family has its own places: crates/ipc browsers.rs host_dirs),
-// as {key: path, bytes}. The walk skips build and package folders.
-function manifestFiles() {
-  const home = process.env.HOME || "";
-  const skip = new Set(["target", "node_modules", ".cargo", ".rustup", ".git", ".cache"]);
-  const found = [];
-  const walk = (dir, depth) => {
-    let entries = [];
-    try {
-      entries = fs.readdirSync(dir, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const e of entries) {
-      const p = path.join(dir, e.name);
-      if (e.isDirectory() && !e.isSymbolicLink() && depth < 6 && !skip.has(e.name)) walk(p, depth + 1);
-      else if (e.name === `${HOST}.json`) found.push(p);
-    }
-  };
-  walk(home, 0);
-  return found;
-}
-function unixSnapshot(extra = []) {
-  return [...new Set([...manifestFiles(), ...extra])].map((key) => ({ key, bytes: fs.existsSync(key) ? fs.readFileSync(key) : null }));
-}
-// The manifests as they were before the run: each one written since is put back or removed.
-function unixRestore(before, written) {
-  const was = new Map(before.map((b) => [b.key, b.bytes]));
-  const changed = [];
-  for (const a of unixSnapshot(written)) {
-    const b = was.get(a.key) ?? null;
-    if ((a.bytes === null && b === null) || (a.bytes && b && a.bytes.equals(b))) continue;
-    changed.push(a.key);
-    if (b) fs.writeFileSync(a.key, b);
-    else fs.rmSync(a.key, { force: true });
-  }
-  const again = new Map(unixSnapshot(written).map((a) => [a.key, a.bytes]));
-  const differ = [...new Set([...was.keys(), ...again.keys()])].filter((k) => {
-    const [x, y] = [was.get(k) ?? null, again.get(k) ?? null];
-    return !((x === null && y === null) || (x && y && x.equals(y)));
-  });
-  return { changed, differ };
-}
-
 // Each key's export (reg export: its values, byte for byte), or null when it isn't there.
 export function regSnapshot(dir) {
-  if (!WIN) return unixSnapshot();
   fs.mkdirSync(dir, { recursive: true });
   return REG_KEYS.map(([key, wow32], i) => {
     const file = path.join(dir, `key${i}.reg`);
@@ -5224,8 +5131,7 @@ export function regSnapshot(dir) {
 
 // The keys as they were before the run: compared byte for byte; one that differs (per user only,
 // never HKLM) is removed and imported again from its copy. What was found, for the summary.
-export function regRestore(before, dir, written = []) {
-  if (!WIN) return unixRestore(before, written);
+export function regRestore(before, dir) {
   const after = regSnapshot(dir);
   const changed = [];
   for (const [i, b] of before.entries()) {
@@ -5255,7 +5161,6 @@ const TEST_HOST_KEYS = {
   helium: "Software\\Chromium\\NativeMessagingHosts",
 };
 function testHost(name, browsers, nmhost) {
-  if (!WIN) throw new Error("E2E_HOST_NAME: Windows only");
   if (!/^[a-z0-9_]+(\.[a-z0-9_]+)+$/.test(name) || name === HOST) throw new Error(`E2E_HOST_NAME: ${name} isn't a test host name`);
   const other = browsers.filter((b) => !TEST_HOST_KEYS[b]);
   if (other.length) throw new Error(`E2E_HOST_NAME: not for ${other.join(", ")}`);
@@ -5368,11 +5273,11 @@ async function run() {
   );
   // A yt-dlp for the streams case (#155): E2E_YTDLP, else one on PATH, chosen as the person's
   // own copy (Helpers: <data>/tools/programs.json), so nothing is downloaded.
-  const found = process.env.E2E_YTDLP || spawnSync(process.platform === "win32" ? "where" : "which", ["yt-dlp"], { encoding: "utf8" }).stdout.split(/\r?\n/)[0];
+  const found = process.env.E2E_YTDLP || spawnSync("where", ["yt-dlp"], { encoding: "utf8" }).stdout.split(/\r?\n/)[0];
   const version = found && fs.existsSync(found) ? spawnSync(found, ["--version"], { encoding: "utf8" }).stdout.trim() : "";
   // An ffmpeg for the qualities case (streams with their sound apart are merged): E2E_FFMPEG,
   // else one on PATH, chosen the same way.
-  const where = (name) => spawnSync(process.platform === "win32" ? "where" : "which", [name], { encoding: "utf8" }).stdout.split(/\r?\n/)[0];
+  const where = (name) => spawnSync("where", [name], { encoding: "utf8" }).stdout.split(/\r?\n/)[0];
   const ffFound = process.env.E2E_FFMPEG || where("ffmpeg");
   const ffVersion = ffFound && fs.existsSync(ffFound) ? (/ffmpeg version (\S+)/.exec(spawnSync(ffFound, ["-version"], { encoding: "utf8" }).stdout) || [])[1] || "" : "";
   const programs = {};
@@ -5397,7 +5302,6 @@ async function run() {
   const results = [];
   let regBefore = null;
   let regCheck = null;
-  let written = [];
   // This run ran `nmhost --register` under the real name: only then is it unregistered at the end
   // (a run stopped before, e.g. by an installed copy's registration, must leave that one alone).
   let registered = false;
@@ -5419,7 +5323,7 @@ async function run() {
       // The registry first: a closed console leaves a few seconds only.
       if (test) testLeft = test.remove();
       else if (registered) spawnSync(nmhost, ["--unregister"]);
-      if (regBefore) regCheck = regRestore(regBefore, path.join(work, "registry", "after"), written);
+      if (regBefore) regCheck = regRestore(regBefore, path.join(work, "registry", "after"));
       if (session) session.close();
       else if (openProfile) killProfile(openProfile);
       await stopApp().catch(() => {});
@@ -5430,8 +5334,8 @@ async function run() {
         const kept = regBefore.filter((b) => b.bytes).map((b) => b.key);
         lines.push(
           regCheck.differ.length
-            ? `${WIN ? "registry" : "host manifests"}: DIFFERS after the run: ${regCheck.differ.join(", ")}`
-            : `${WIN ? "registry" : "host manifests"}: ${regBefore.length} ${WIN ? "keys" : "files"} byte-identical to before the run${regCheck.changed.length ? ` (put back: ${regCheck.changed.join(", ")})` : ""}; present before: ${kept.join(", ") || "none"}`,
+            ? `registry: DIFFERS after the run: ${regCheck.differ.join(", ")}`
+            : `registry: ${regBefore.length} keys byte-identical to before the run${regCheck.changed.length ? ` (put back: ${regCheck.changed.join(", ")})` : ""}; present before: ${kept.join(", ") || "none"}`,
         );
       }
       if (test) lines.push(testLeft.length ? `test host: STILL REGISTERED: ${testLeft.join(", ")}` : `test host: ${test.keys.join(", ")} registered for the run, removed`);
@@ -5445,11 +5349,9 @@ async function run() {
     console.error(`  lab server on ${PORT}`);
     await until("the lab server", 10000, () => fetch(`${LAB}/`).then((r) => r.ok, () => false));
     // An installed Custom Download Manager's registration is never replaced or removed.
-    // Linux and macOS: its manifests (files) are put back byte for byte at the end, so a lab
-    // machine's (E2E_REPLACE_HOST=1) may be replaced while the run lasts. E2E_HOST_NAME never
-    // touches the real name (testHost), so it runs beside an installed copy.
+    // E2E_HOST_NAME never touches the real name (testHost), so it runs beside an installed copy.
     const key = "HKCU\\Software\\Google\\Chrome\\NativeMessagingHosts\\com.customdownloadmanager.host";
-    const installed = WIN ? spawnSync("reg", ["query", key], { stdio: "ignore" }).status === 0 : regSnapshot().some((m) => m.bytes) && process.env.E2E_REPLACE_HOST !== "1";
+    const installed = spawnSync("reg", ["query", key], { stdio: "ignore" }).status === 0;
     if (installed && !process.env.E2E_HOST_NAME) {
       throw new Error("Custom Download Manager's host is already registered (an installed copy): not touching it (E2E_HOST_NAME runs beside it)");
     }
@@ -5459,8 +5361,6 @@ async function run() {
     } else {
       registered = true;
       const reg = spawnSync(nmhost, ["--register"], { encoding: "utf8" });
-      // Where it wrote (Linux, macOS), for the restore.
-      written = [...(reg.stdout || "").matchAll(/^registered \S+ in (.+)$/gm)].map((m) => path.join(m[1].trim(), `${HOST}.json`));
       if (reg.status !== 0) throw new Error(`nmhost --register: ${reg.stderr || reg.stdout}`);
     }
     for (const name of names) {
@@ -5475,12 +5375,6 @@ async function run() {
       fs.rmSync(profile, { recursive: true, force: true });
       fs.mkdirSync(profile, { recursive: true });
       fs.mkdirSync(dl, { recursive: true });
-      // Linux: with --user-data-dir, Chromium reads the host's manifest from that folder.
-      const chromiumManifest = written.find((w) => !/mozilla/i.test(w));
-      if (!WIN && kind === "chromium" && chromiumManifest) {
-        fs.mkdirSync(path.join(profile, "NativeMessagingHosts"), { recursive: true });
-        fs.copyFileSync(chromiumManifest, path.join(profile, "NativeMessagingHosts", `${HOST}.json`));
-      }
       const started = Date.now();
       session = null;
       openProfile = profile;
@@ -5584,7 +5478,7 @@ async function stopRun(why, code) {
 // Run when started, not when another script imports its helpers (tools/readme/browser-shots.mjs).
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   // SIGHUP: the console window closed (Windows gives a few seconds); SIGBREAK: Ctrl+Break.
-  for (const [signal, code] of [["SIGINT", 130], ["SIGTERM", 143], ["SIGHUP", 129], ...(WIN ? [["SIGBREAK", 149]] : [])]) {
+  for (const [signal, code] of [["SIGINT", 130], ["SIGTERM", 143], ["SIGHUP", 129], ["SIGBREAK", 149]]) {
     process.on(signal, () => stopRun(signal, code));
   }
   // Its output gone (the console or a pipe closed) doesn't stop the cleanup.

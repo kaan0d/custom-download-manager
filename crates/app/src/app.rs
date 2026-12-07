@@ -1354,7 +1354,7 @@ fn sort_key(it: &Item, col: usize) -> (f64, String) {
 
 impl App {
     /// Every way CDM is asked to quit comes here: File → Exit, the tray's Exit, `/exit` (the
-    /// command line, a second launch), Update now, and a queue's or a download's "Exit when done".
+    /// command line, a second launch), and a queue's or a download's "Exit when done".
     /// The close that follows quits whatever Options' "Keep running when closing the window" says
     /// (`tray::on_close`); only closing the window itself follows that setting. As the app goes
     /// (`Drop`: `finish`) the downloads stop where they are and the list and the settings are

@@ -1,5 +1,5 @@
 //! The log CDM keeps in release builds too: `<data>/logs/cdm.log`, rolled over at a size into
-//! `mdm.1.log` … `mdm.3.log` (the crash monitor keeps `monitor.log` the same way). Each line is
+//! `cdm.1.log` … `cdm.3.log`. Each line is
 //! handed to the log's own thread, which writes it at once. A report takes the last lines of
 //! CDM's: [`flush`] first, so the file has them all, or, when the disk didn't let them through in
 //! time, the last lines the app kept in memory ([`recent`], sent with a panic or a freeze).
@@ -20,7 +20,7 @@ use std::time::{Duration, Instant};
 
 /// A log file grows to this, then rolls over.
 pub const MAX_BYTES: u64 = 2 * 1024 * 1024;
-/// Rolled-over files kept (`mdm.1.log` newest).
+/// Rolled-over files kept (`cdm.1.log` newest).
 pub const KEEP: usize = 3;
 /// Lines waiting for the log's thread at most; a line logged while this many wait is dropped.
 pub const QUEUE: usize = 10_000;
@@ -32,8 +32,8 @@ pub fn dir(data: &Path) -> PathBuf {
     data.join("logs")
 }
 
-/// The app's log; the monitor's is "monitor".
-pub const APP: &str = "mdm";
+/// The app's log.
+pub const APP: &str = "cdm";
 fn current(dir: &Path, name: &str) -> PathBuf {
     dir.join(format!("{name}.log"))
 }
@@ -268,7 +268,7 @@ impl Inner {
             format!("{n} log lines were dropped")
         };
         let line = format!(
-            "{}  WARN {} log mdm log: {lines} while the disk didn't answer\n",
+            "{}  WARN {} log: {lines} while the disk didn't answer\n",
             chrono::Utc::now().format("%Y-%m-%dT%H:%M:%S%.6fZ"),
             self.name,
         );
@@ -340,7 +340,7 @@ pub fn init(data: &Path, name: &'static str) -> bool {
     let filter = std::env::var("CDM_LOG")
         .ok()
         .and_then(|f| EnvFilter::try_new(f).ok())
-        .unwrap_or_else(|| EnvFilter::new("warn,mdm=info,cdm_app=info,customdownloadmanager=info,cdm_engine=info,cdm_torrent=info,cdm_crash=info,cdm_tools=info,cdm_ipc=info"));
+        .unwrap_or_else(|| EnvFilter::new("warn,cdm_app=info,customdownloadmanager=info,cdm_engine=info,cdm_torrent=info,cdm_tools=info,cdm_ipc=info"));
     tracing_subscriber::fmt()
         .with_writer(writer)
         .with_ansi(false)
@@ -503,7 +503,7 @@ mod tests {
 
     /// The count of lines in a "… dropped" line of the log's own.
     fn dropped_in(line: &str) -> Option<usize> {
-        let (_, said) = line.split_once("  WARN mdm log mdm log: ")?;
+        let (_, said) = line.split_once("  WARN cdm log: ")?;
         if said == "1 log line was dropped while the disk didn't answer" {
             return Some(1);
         }

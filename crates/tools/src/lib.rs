@@ -7,7 +7,6 @@
 
 // Keeping CDM's own helpers up to date (#1544).
 pub mod autoupdate;
-pub mod bgutil;
 pub mod chosen;
 pub mod cover;
 pub mod declared;
@@ -29,6 +28,7 @@ pub mod partserve;
 pub mod pieces;
 pub mod playlist;
 pub mod proc;
+pub mod progress;
 pub mod resolve;
 pub mod roots;
 pub mod servers;
@@ -36,7 +36,6 @@ pub mod streams;
 // System helper discovery, on every system (#452): a copy found on the PATH (a package manager's,
 // Homebrew's, pip's or an installer's), used when CDM has none of its own.
 mod system;
-pub mod update;
 pub mod video;
 pub mod workdir;
 pub mod youtube;
@@ -48,10 +47,6 @@ use sha2::{Digest, Sha256};
 
 /// yt-dlp's release signing key, from its repository (`public.key`).
 const YTDLP_KEY: &str = include_str!("../keys/yt-dlp.asc");
-/// Custom Download Manager's release signing key (Ed25519, fingerprint
-/// 5826D399249DE856EA087D802E293C28E8A69D74): release.yml signs each release's SHA256SUMS.txt
-/// with it (the CDM_RELEASE_KEY secret), and CDM updates itself only from a list it signed.
-const CDM_KEY: &str = include_str!("../keys/cdm-release.asc");
 /// Where releases come from: GitHub's API, else its pages (`github`, #1337).
 const RELEASES: &str = "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest";
 /// yt-dlp's repository on GitHub.
@@ -181,23 +176,6 @@ pub fn signed_by_ytdlp(sums: &[u8], sig: &[u8]) -> bool {
     signed_by(YTDLP_KEY, sums, sig)
 }
 
-/// Whether `sums` (a release's SHA256SUMS.txt) carries a valid signature `sig` by Mister
-/// Download Manager's release key.
-pub fn signed_by_mdm(sums: &[u8], sig: &[u8]) -> bool {
-    if signed_by(CDM_KEY, sums, sig) {
-        return true;
-    }
-    // Update now's end-to-end tests (feature `test-update`, never in a release): a fake
-    // release on a lab server, signed with a test key of their own.
-    #[cfg(feature = "test-update")]
-    if let Some(key) =
-        std::env::var_os("CDM_TEST_UPDATE_KEY").and_then(|p| std::fs::read_to_string(p).ok())
-    {
-        return signed_by(&key, sums, sig);
-    }
-    false
-}
-
 /// Whether `data` carries a valid detached signature `sig` (binary OpenPGP) by the armored
 /// public `key` or one of its subkeys.
 pub fn signed_by(key: &str, data: &[u8], sig: &[u8]) -> bool {
@@ -255,7 +233,7 @@ pub(crate) async fn fetch_verified(
     path: &Path,
     expected: [u8; 32],
     net: &cdm_engine::Options,
-    progress: Option<&update::Progress>,
+    progress: Option<&progress::Progress>,
 ) -> Result<(), Error> {
     use cdm_engine::verify::{Algo, Hash, Origin};
     let url = url::Url::parse(url).map_err(|e| Error::BadRelease(e.to_string()))?;
@@ -343,12 +321,6 @@ pub(crate) fn newer(a: &str, b: &str) -> bool {
     parts(a) > parts(b)
 }
 
-/// Whether the once-per-session update has a yt-dlp to refresh: not the system's, which is its
-/// package manager's to update (#452), and which only an explicit [`install_latest`] replaces.
-pub fn refreshable(dir: &Path) -> bool {
-    installed(dir).is_some_and(|i| !i.is_system())
-}
-
 /// Install the latest yt-dlp release into `dir` unless the installed one is as new, the program
 /// downloaded with CDM's engine (`net`), counted into `progress`. Returns what is installed
 /// afterwards. A system copy doesn't count as installed here: this is the way to get CDM's own
@@ -357,7 +329,7 @@ pub fn refreshable(dir: &Path) -> bool {
 pub async fn install_latest(
     dir: &Path,
     net: &cdm_engine::Options,
-    progress: Option<&update::Progress>,
+    progress: Option<&progress::Progress>,
 ) -> Result<Installed, Error> {
     // The person's own copy: theirs to update (#51).
     if let Some(mine) = chosen::chosen(dir, chosen::Helper::YtDlp) {
@@ -373,7 +345,7 @@ pub async fn install_latest(
 pub(crate) async fn install_with(
     dir: &Path,
     net: &cdm_engine::Options,
-    progress: Option<&update::Progress>,
+    progress: Option<&progress::Progress>,
     floor: Option<&str>,
 ) -> Result<autoupdate::Got, Error> {
     install_from(
@@ -402,7 +374,7 @@ pub(crate) struct Source<'a> {
 pub(crate) async fn install_from(
     dir: &Path,
     net: &cdm_engine::Options,
-    progress: Option<&update::Progress>,
+    progress: Option<&progress::Progress>,
     floor: Option<&str>,
     source: &Source<'_>,
 ) -> Result<autoupdate::Got, Error> {
@@ -586,19 +558,6 @@ mod tests {
     #[test]
     fn a_real_release_checksum_list_is_signed_by_the_pinned_key() {
         assert!(signed_by_ytdlp(SUMS, SIG));
-    }
-
-    #[test]
-    fn cdm_releases_are_checked_against_mdms_own_key() {
-        let sums = include_bytes!("../tests/fixtures/cdm-SHA256SUMS.txt");
-        let sig = include_bytes!("../tests/fixtures/cdm-SHA256SUMS.txt.sig");
-        assert!(signed_by_mdm(sums, sig));
-        let mut forged = sums.to_vec();
-        forged[0] = if forged[0] == b'0' { b'1' } else { b'0' };
-        assert!(!signed_by_mdm(&forged, sig));
-        // Each key signs for itself only.
-        assert!(!signed_by_ytdlp(sums, sig));
-        assert!(!signed_by_mdm(SUMS, SIG));
     }
 
     #[test]

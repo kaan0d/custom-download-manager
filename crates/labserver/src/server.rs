@@ -500,7 +500,6 @@ impl LabServer {
                 get(crate::github::release),
             )
             .route("/gh/assets/{*name}", get(crate::github::asset))
-            .route("/gh/raw/{*name}", get(crate::github::raw))
             // A file a server's program sends (#695, #800).
             .route("/stream.php", get(script))
             .route("/remote_control.php", get(script))
@@ -768,7 +767,6 @@ GET /gh/api/*       a fake GitHub API, always refusing: 403, x-ratelimit-remaini
 GET /gh/web/OWNER/REPO/releases/latest   302 to .../releases/tag/TAG (TAG: --files DIR/gh/OWNER/REPO/LATEST)
 GET /gh/web/OWNER/REPO/releases/download/TAG/FILE   302 to /gh/assets/OWNER/REPO/TAG/FILE (--files
                     DIR/gh/OWNER/REPO/TAG/FILE, with Last-Modified), 404 when not there
-GET /gh/raw/OWNER/REPO/TAG/PATH   --files DIR/gh/OWNER/REPO/TAG/PATH (raw.githubusercontent.com's)
 GET /stream.php, /remote_control.php?id=N|file=NAME&size=1M&type=MIME|none&magic=mp4|webm|mp3&<as /gen>
     a generated file a server's program sends (#695, #800): no Content-Disposition, Content-Type
     video/mp4 (type= another, none for none at all), magic= its first bytes a media type's

@@ -62,7 +62,7 @@ SetupIconFile={#Root}\crates\app\assets\icons\app\mdm.ico
 UninstallDisplayIcon={app}\{#AppExe}
 UninstallDisplayName={#AppName}
 OutputDir={#Root}\target\dist
-; x64's keeps the name it had before there were others: CDM's Update now looks for it by name.
+; x64's name carries no processor.
 #if Arch == "x64"
 OutputBaseFilename=CustomDownloadManager-{#AppVersion}-setup
 #else
@@ -164,9 +164,6 @@ Root: HKA; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueNa
 Filename: "{app}\{#HostExe}"; Parameters: "--register"; Flags: runhidden; Tasks: browser; Check: not IsAdminInstallMode
 Filename: "{app}\{#HostExe}"; Parameters: "--register --all-users"; Flags: runhidden; Tasks: browser; Check: IsAdminInstallMode
 Filename: "{app}\{#AppExe}"; Description: "{cm:Launch}"; Flags: nowait postinstall skipifsilent
-; Update now in CDM runs this setup silently with /relaunch=1: CDM starts again once installed,
-; as the user (not as the administrator an all-users update asked for).
-Filename: "{app}\{#AppExe}"; Parameters: "/updated"; Flags: nowait runasoriginaluser; Check: Relaunch
 
 [UninstallRun]
 Filename: "{app}\{#HostExe}"; Parameters: "--unregister"; Flags: runhidden; RunOnceId: "UnregisterUser"; Check: not IsAdminInstallMode
@@ -179,12 +176,6 @@ Type: files; Name: "{app}\com.customdownloadmanager.host*.json"
 [Code]
 const
   RunningMutex = 'CustomDownloadManager.Running';
-
-{ /relaunch=1 on the command line (CDM's Update now): start CDM again after installing. }
-function Relaunch: Boolean;
-begin
-  Result := ExpandConstant('{param:relaunch|0}') = '1';
-end;
 
 { Ask a running CDM to save and quit, and wait up to 15 s for it. }
 procedure ExitRunningApp(Exe: String);

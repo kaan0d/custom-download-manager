@@ -3,7 +3,7 @@
 //! the painting code holds a colour or a control's size of its own.
 //!
 //! - [`Palette`]: one variant's colours (a theme has a light and a dark one; the mode picks
-//!   which), by role. Each role has a stable key (`"text.muted"`), which theme files use.
+//!   which), by role.
 //! - [`Metrics`]: the sizes a control painter owns (corner radii, border and focus widths, font
 //!   sizes, row heights). Where a window puts its controls stays the window's layout.
 //!
@@ -81,10 +81,10 @@ const fn classic_segments(dark: bool) -> Segments {
     s
 }
 
-/// Declares [`Palette`]: one `Color32` field per role, its theme-file key and what it colours,
+/// Declares [`Palette`]: one `Color32` field per role and what it colours,
 /// with the classic dark and light values.
 macro_rules! palette {
-    ($($field:ident: $key:literal, $doc:literal = $dark:expr, $light:expr;)*) => {
+    ($($field:ident: $doc:literal = $dark:expr, $light:expr;)*) => {
         /// One variant's colours (light or dark), by role, plus the few switches that differ
         /// between IDM's light and dark looks.
         #[derive(Clone, Copy, Debug, PartialEq)]
@@ -102,21 +102,7 @@ macro_rules! palette {
             $(#[doc = $doc] pub $field: Color32,)*
         }
 
-        /// Every role: its key in a theme file and what it colours, in declaration order.
-        // The theme picker and the themes help page (#45, next) list them.
-        #[allow(dead_code)]
-        pub const ROLES: &[(&str, &str)] = &[$(($key, $doc),)*];
-
         impl Palette {
-            /// The colour of the role with this key.
-            #[allow(dead_code)]
-            pub fn role(&self, key: &str) -> Option<Color32> {
-                match key {
-                    $($key => Some(self.$field),)*
-                    _ => None,
-                }
-            }
-
             /// The classic look's dark or light variant.
             const fn classic(dark: bool) -> Self {
                 Self {
@@ -133,128 +119,116 @@ macro_rules! palette {
 
 palette! {
     // ---- window and text ----
-    window: "window", "Windows' and dialogs' background" = grey(0x39), grey(0xf0);
-    text: "text", "Text and glyphs" = grey(0xff), grey(0x00);
+    window: "Windows' and dialogs' background" = grey(0x39), grey(0xf0);
+    text: "Text and glyphs" = grey(0xff), grey(0x00);
     // Dark: #ababab, 4.5:1 on the dark tab page (#a0a0a0 was 4.0:1 there, 4.4:1 on the window).
-    muted: "text.muted", "Secondary text: notes, sizes, versions" = grey(0xab), grey(0x6d);
-    link: "link", "Text that opens something" = rgb(0x99, 0xc8, 0xff), rgb(0x00, 0x66, 0xcc);
+    muted: "Secondary text: notes, sizes, versions" = grey(0xab), grey(0x6d);
+    link: "Text that opens something" = rgb(0x99, 0xc8, 0xff), rgb(0x00, 0x66, 0xcc);
     // Dark: #ff9999, 5:1 on the dark tab page (#ff8080 was 4.3:1 there).
-    error: "error", "Error text" = rgb(0xff, 0x99, 0x99), rgb(0xc4, 0x2b, 0x1c);
+    error: "Error text" = rgb(0xff, 0x99, 0x99), rgb(0xc4, 0x2b, 0x1c);
     // Dark: the error colour (light mode's #c42b1c was 2:1 on the dark dialog).
-    error_strong: "error.strong", "A failed check's message in Options (connection, browser and helper tests)" = rgb(0xff, 0x99, 0x99), rgb(0xc4, 0x2b, 0x1c);
-    warning: "warning", "Warning text" = rgb(0x9d, 0x5d, 0x00), rgb(0x9d, 0x5d, 0x00);
-    success: "success", "Success text (a matching checksum)" = rgb(0x6c, 0xcb, 0x5f), rgb(0x0f, 0x7b, 0x0f);
-    accent: "accent", "The accent: focus lines, open and default controls, filters, links' focus" = rgb(0x60, 0xcd, 0xff), rgb(0x00, 0x78, 0xd4);
-    focus_ring: "focus.ring", "The dotted keyboard focus rectangle" = grey(0xcc), grey(0x0d);
+    error_strong: "A failed check's message in Options (connection, browser and helper tests)" = rgb(0xff, 0x99, 0x99), rgb(0xc4, 0x2b, 0x1c);
+    warning: "Warning text" = rgb(0x9d, 0x5d, 0x00), rgb(0x9d, 0x5d, 0x00);
+    success: "Success text (a matching checksum)" = rgb(0x6c, 0xcb, 0x5f), rgb(0x0f, 0x7b, 0x0f);
+    accent: "The accent: focus lines, open and default controls, filters, links' focus" = rgb(0x60, 0xcd, 0xff), rgb(0x00, 0x78, 0xd4);
+    focus_ring: "The dotted keyboard focus rectangle" = grey(0xcc), grey(0x0d);
     // ---- selection ----
-    selection: "selection", "A selection's fill: rows, a chosen day, selected text" = rgb(0x00, 0x78, 0xd4), rgb(0x00, 0x78, 0xd4);
-    selection_text: "selection.text", "Text on the selection" = grey(0xff), grey(0xff);
+    selection: "A selection's fill: rows, a chosen day, selected text" = rgb(0x00, 0x78, 0xd4), rgb(0x00, 0x78, 0xd4);
+    selection_text: "Text on the selection" = grey(0xff), grey(0xff);
     // ---- group boxes, separators, tabs ----
-    tab_page: "tab.page", "A tab page's body" = grey(0x40), grey(0xf9);
-    tab: "tab", "An unselected tab, and the page's shadow" = grey(0x33), grey(0xf3);
+    tab_page: "A tab page's body" = grey(0x40), grey(0xf9);
+    tab: "An unselected tab, and the page's shadow" = grey(0x33), grey(0xf3);
     // ---- parts without a face of their own ----
     // ---- text boxes ----
-    field: "field", "A text box's or a list's inside" = grey(0x2b), grey(0xff);
-    field_readonly: "field.readonly", "A read-only text box's inside" = grey(0x30), grey(0xf3);
+    field: "A text box's or a list's inside" = grey(0x2b), grey(0xff);
+    field_readonly: "A read-only text box's inside" = grey(0x30), grey(0xf3);
     // ---- buttons ----
-    button: "button", "A button's face" = grey(0x44), grey(0xfd);
+    button: "A button's face" = grey(0x44), grey(0xfd);
     // ---- check boxes and radios ----
-    check: "check", "An unchecked box's or radio's inside" = grey(0x2b), grey(0xf3);
+    check: "An unchecked box's or radio's inside" = grey(0x2b), grey(0xf3);
     // ---- progress and meters ----
     // ---- lists and tables ----
-    list: "list", "The download list's background" = grey(0x39), grey(0xff);
-    header: "header", "Every list's and table's column headers" = grey(0x19), grey(0xff);
-    sorted: "header.sorted", "The sorted column's header" = grey(0x26), grey(0xf0);
+    list: "The download list's background" = grey(0x39), grey(0xff);
+    header: "Every list's and table's column headers" = grey(0x19), grey(0xff);
+    sorted: "The sorted column's header" = grey(0x26), grey(0xf0);
     // ---- scroll bars ----
-    scroll_track: "scroll.track", "A scroll bar's track" = grey(0x17), grey(0xf0);
-    scroll_corner: "scroll.corner", "Where two scroll bars meet" = grey(0x38), grey(0xf0);
-    scroll_thumb: "scroll.thumb", "A scroll bar's thumb and arrows" = grey(0x95), grey(0x85);
-    scroll_thumb_hot: "scroll.thumb.hot", "The thumb or an arrow under the pointer" = grey(0xb0), grey(0x70);
-    scroll_thumb_pressed: "scroll.thumb.pressed", "The thumb or an arrow pressed or dragged" = grey(0xc8), grey(0x5c);
+    scroll_track: "A scroll bar's track" = grey(0x17), grey(0xf0);
+    scroll_corner: "Where two scroll bars meet" = grey(0x38), grey(0xf0);
+    scroll_thumb: "A scroll bar's thumb and arrows" = grey(0x95), grey(0x85);
+    scroll_thumb_hot: "The thumb or an arrow under the pointer" = grey(0xb0), grey(0x70);
+    scroll_thumb_pressed: "The thumb or an arrow pressed or dragged" = grey(0xc8), grey(0x5c);
     // ---- menu bar and menus ----
-    menubar: "menubar", "The menu bar" = grey(0x20), grey(0xff);
-    menubar_line: "menubar.line", "The line under the menu bar" = grey(0x20), grey(0xf0);
+    menubar: "The menu bar" = grey(0x20), grey(0xff);
+    menubar_line: "The line under the menu bar" = grey(0x20), grey(0xf0);
     // ---- toolbar ----
-    toolbar_line: "toolbar.line", "The toolbar's top line" = grey(0x4a), grey(0xa0);
-    toolbar_line_light: "toolbar.line.light", "The highlight under it" = grey(0x39), grey(0xff);
-    icon_disabled: "icon.disabled", "A greyed icon's ink (its start)" = grey(0x9f), grey(0x9f);
-    icon_disabled_end: "icon.disabled.end", "A greyed icon's ink (its end)" = grey(0x9a), grey(0x9a);
+    toolbar_line: "The toolbar's top line" = grey(0x4a), grey(0xa0);
+    toolbar_line_light: "The highlight under it" = grey(0x39), grey(0xff);
+    icon_disabled: "A greyed icon's ink (its start)" = grey(0x9f), grey(0x9f);
+    icon_disabled_end: "A greyed icon's ink (its end)" = grey(0x9a), grey(0x9a);
     // ---- categories tree ----
-    tree: "tree", "The categories tree's background" = grey(0x20), grey(0xff);
+    tree: "The categories tree's background" = grey(0x20), grey(0xff);
     // ---- progress window ----
-    connections: "progress.connections", "The progress window's connections table's background (transparent: a list's, the field's)" = Color32::TRANSPARENT, Color32::TRANSPARENT;
-    piece: "pieces.have", "A torrent piece that is here" = rgb(0x2e, 0x9d, 0x52), rgb(0x2e, 0x9d, 0x52);
+    connections: "The progress window's connections table's background (transparent: a list's, the field's)" = Color32::TRANSPARENT, Color32::TRANSPARENT;
+    piece: "A torrent piece that is here" = rgb(0x2e, 0x9d, 0x52), rgb(0x2e, 0x9d, 0x52);
     // ---- title bars we draw ----
-    caption: "caption", "A title bar CDM draws itself" = grey(0x20), grey(0xff);
-    caption_text: "caption.text", "Its title and glyphs" = grey(0xff), grey(0x00);
-    caption_text_inactive: "caption.text.inactive", "Its title and glyphs while the window isn't the active one, and a greyed button's" = grey(0x8a), grey(0x8a);
-    caption_hot: "caption.hot", "A caption button under the pointer (a tint over the bar)" = rgba(0xff, 0xff, 0xff, 0x0f), rgba(0x00, 0x00, 0x00, 0x09);
-    caption_pressed: "caption.pressed", "A caption button pressed (a tint over the bar)" = rgba(0xff, 0xff, 0xff, 0x0a), rgba(0x00, 0x00, 0x00, 0x06);
-    caption_close: "caption.close", "Close under the pointer" = rgb(0xc4, 0x2b, 0x1c), rgb(0xc4, 0x2b, 0x1c);
-    caption_close_text: "caption.close.text", "Close's glyph under the pointer" = grey(0xff), grey(0xff);
+    caption: "A title bar CDM draws itself" = grey(0x20), grey(0xff);
+    caption_text: "Its title and glyphs" = grey(0xff), grey(0x00);
+    caption_text_inactive: "Its title and glyphs while the window isn't the active one, and a greyed button's" = grey(0x8a), grey(0x8a);
+    caption_hot: "A caption button under the pointer (a tint over the bar)" = rgba(0xff, 0xff, 0xff, 0x0f), rgba(0x00, 0x00, 0x00, 0x09);
+    caption_pressed: "A caption button pressed (a tint over the bar)" = rgba(0xff, 0xff, 0xff, 0x0a), rgba(0x00, 0x00, 0x00, 0x06);
+    caption_close: "Close under the pointer" = rgb(0xc4, 0x2b, 0x1c), rgb(0xc4, 0x2b, 0x1c);
+    caption_close_text: "Close's glyph under the pointer" = grey(0xff), grey(0xff);
     // ---- CDM's green: the "go" actions (Start download, Add link) ----
-    go: "go", "A go action's face (Start download, Add link): CDM's green" = rgb(0x57, 0xcc, 0x5a), rgb(0x57, 0xcc, 0x5a);
+    go: "A go action's face (Start download, Add link): CDM's green" = rgb(0x57, 0xcc, 0x5a), rgb(0x57, 0xcc, 0x5a);
     // ---- other ----
-    drop_edge: "drop-target.edge", "The drop target's edge at rest" = grey(0x8d), grey(0x8d);
+    drop_edge: "The drop target's edge at rest" = grey(0x8d), grey(0x8d);
     // ---- egui's own widgets (tooltips, multi-line boxes' scroll bars) ----
-    egui_panel: "egui.panel", "egui's panel background" = grey(0x2b), grey(0xf0);
-    egui_window: "egui.window", "Tooltips' background" = grey(0x2b), grey(0xf9);
-    egui_window_border: "egui.window.border", "Tooltips' border" = grey(0x1a), grey(0xe5);
-    egui_text: "egui.text", "Tooltips' text" = grey(0xf0), grey(0x00);
-    egui_selection_text: "egui.selection.text", "Selected text's ink in egui's boxes" = grey(0xf0), grey(0xff);
-    egui_extreme: "egui.extreme", "egui's darkest (or lightest) background" = grey(0x1a), grey(0xff);
+    egui_panel: "egui's panel background" = grey(0x2b), grey(0xf0);
+    egui_window: "Tooltips' background" = grey(0x2b), grey(0xf9);
+    egui_window_border: "Tooltips' border" = grey(0x1a), grey(0xe5);
+    egui_text: "Tooltips' text" = grey(0xf0), grey(0x00);
+    egui_selection_text: "Selected text's ink in egui's boxes" = grey(0xf0), grey(0xff);
+    egui_extreme: "egui's darkest (or lightest) background" = grey(0x1a), grey(0xff);
     // Light: egui's own light values (the classic look set only the dark ones).
-    egui_faint: "egui.faint", "egui's faint background" = grey(0x3e), Color32::from_rgba_premultiplied(5, 5, 5, 0);
-    egui_widget: "egui.widget", "egui's widgets at rest" = grey(0x3a), grey(0xe6);
-    egui_widget_border: "egui.widget.border", "Their border (transparent: none)" = grey(0x6a), Color32::TRANSPARENT;
+    egui_faint: "egui's faint background" = grey(0x3e), Color32::from_rgba_premultiplied(5, 5, 5, 0);
+    egui_widget: "egui's widgets at rest" = grey(0x3a), grey(0xe6);
+    egui_widget_border: "Their border (transparent: none)" = grey(0x6a), Color32::TRANSPARENT;
 }
 
-/// Declares [`Metrics`]: one `f32` field per size, its theme-file key and what it sizes, with
+/// Declares [`Metrics`]: one `f32` field per size and what it sizes, with
 /// the classic value.
 macro_rules! metrics {
-    ($($field:ident: $key:literal, $doc:literal = $value:expr;)*) => {
+    ($($field:ident: $doc:literal = $value:expr;)*) => {
         /// The sizes the control painters own, in points.
         #[derive(Clone, Copy, Debug, PartialEq)]
         pub struct Metrics {
             $(#[doc = $doc] pub $field: f32,)*
         }
 
-        /// Every size: its key in a theme file and what it sizes.
-        #[allow(dead_code)]
-        pub const SIZES: &[(&str, &str)] = &[$(($key, $doc),)*];
-
         impl Metrics {
             pub const CLASSIC: Self = Self { $($field: $value,)* };
-
-            #[allow(dead_code)]
-            pub fn get(&self, key: &str) -> Option<f32> {
-                match key {
-                    $($key => Some(self.$field),)*
-                    _ => None,
-                }
-            }
 
         }
     };
 }
 
 metrics! {
-    control_radius: "radius", "Corner radius of buttons, text boxes and drop-downs" = 3.0;
-    menu_item_radius: "radius.menu-item", "Corner radius of a menu item under the pointer" = 4.0;
-    widget_radius: "radius.egui", "Corner radius of egui's own widgets" = 2.0;
-    popup_radius: "radius.popup", "Corner radius of tooltips" = 4.0;
-    border: "border", "Width of a control's border" = 1.0;
-    focus_line: "focus-line", "Height of a focused text box's accent line" = 2.0;
-    font_dialog: "font.dialog", "Dialog text (Tahoma in IDM's dialogs)" = 11.0;
-    font_ui: "font.ui", "Menus and the main window's text (Segoe UI)" = 12.0;
-    font_small: "font.small", "egui's small text" = 11.0;
-    font_body: "font.body", "egui's body text: tooltips, multi-line boxes" = 12.0;
-    font_heading: "font.heading", "egui's headings" = 16.0;
-    list_row: "list.row", "Height of a row in the download list" = 17.0;
-    tooltip_width: "tooltip.width", "Where a tooltip's text wraps" = 320.0;
-    tooltip_margin_x: "tooltip.margin-x", "A tooltip's left and right padding" = 9.0;
-    tooltip_margin_top: "tooltip.margin-top", "A tooltip's top padding" = 6.0;
-    tooltip_margin_bottom: "tooltip.margin-bottom", "A tooltip's bottom padding" = 7.0;
+    control_radius: "Corner radius of buttons, text boxes and drop-downs" = 3.0;
+    menu_item_radius: "Corner radius of a menu item under the pointer" = 4.0;
+    widget_radius: "Corner radius of egui's own widgets" = 2.0;
+    popup_radius: "Corner radius of tooltips" = 4.0;
+    border: "Width of a control's border" = 1.0;
+    focus_line: "Height of a focused text box's accent line" = 2.0;
+    font_dialog: "Dialog text (Tahoma in IDM's dialogs)" = 11.0;
+    font_ui: "Menus and the main window's text (Segoe UI)" = 12.0;
+    font_small: "egui's small text" = 11.0;
+    font_body: "egui's body text: tooltips, multi-line boxes" = 12.0;
+    font_heading: "egui's headings" = 16.0;
+    list_row: "Height of a row in the download list" = 17.0;
+    tooltip_width: "Where a tooltip's text wraps" = 320.0;
+    tooltip_margin_x: "A tooltip's left and right padding" = 9.0;
+    tooltip_margin_top: "A tooltip's top padding" = 6.0;
+    tooltip_margin_bottom: "A tooltip's bottom padding" = 7.0;
 }
 
 /// A whole theme: its two variants and its sizes.
@@ -298,23 +272,6 @@ pub fn to_hex(c: Color32) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn every_role_and_size_has_one_key() {
-        let mut keys: Vec<&str> = ROLES.iter().map(|(k, _)| *k).collect();
-        keys.sort_unstable();
-        let n = keys.len();
-        keys.dedup();
-        assert_eq!(keys.len(), n, "a role key is used twice");
-        let mut sizes: Vec<&str> = SIZES.iter().map(|(k, _)| *k).collect();
-        sizes.sort_unstable();
-        let n = sizes.len();
-        sizes.dedup();
-        assert_eq!(sizes.len(), n, "a size key is used twice");
-        for (k, _) in ROLES {
-            assert!(CLASSIC.light.role(k).is_some());
-        }
-    }
 
     /// The classic look keeps the values the painters had before themes (#45): a few anchors
     /// of each kind, so a slip in the table shows here as well as in the pixel comparison.

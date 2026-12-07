@@ -372,38 +372,6 @@ fn tool_snapshot(p: cdm_tools::video::Progress, url: &Url) -> cdm_engine::Snapsh
 /// What a running download does now, for the line under it (#2201): the stages its figures
 /// alone don't tell. The phone's rows and the notifications name them ([`Stage::label`]).
 // Read by the phone's rows (phone.rs `stage_of`); not every stage is made by every job yet.
-#[allow(dead_code)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Stage {
-    /// The video tool (yt-dlp) is being downloaded and checked, on its first use
-    /// ("Installing the video tool…"): the Download video window's ([`crate::videodlg`]).
-    InstallingTool,
-    /// A video: yt-dlp reads its page and starts ("Getting the video…"); no byte yet. The
-    /// Download video window's Look up too.
-    GettingVideo,
-    /// The bytes come down (the figures say how it goes).
-    Downloading,
-    /// A video: its streams joined into one file ("Merging…").
-    Merging,
-    /// A video: every byte in, yt-dlp's last steps ("Finishing…").
-    Finishing,
-}
-
-#[allow(dead_code)]
-impl Stage {
-    /// What a status line says for it; None for [`Stage::Downloading`] (the
-    /// figures say it).
-    pub fn label(self) -> Option<&'static str> {
-        match self {
-            Stage::InstallingTool => Some("Installing the video tool…"),
-            Stage::GettingVideo => Some("Getting the video…"),
-            Stage::Downloading => None,
-            Stage::Merging => Some("Merging…"),
-            Stage::Finishing => Some("Finishing…"),
-        }
-    }
-}
-
 impl Job {
     /// The engine's view, or one made from yt-dlp's progress (one segment, no connections).
     pub fn snapshot(&self) -> cdm_engine::Snapshot {

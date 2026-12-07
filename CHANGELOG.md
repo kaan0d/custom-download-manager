@@ -15,6 +15,7 @@ its own repository.
 
 ### Removed
 
+- Checking for and installing CDM's own updates.
 - Firefox, Safari, the browser stores' listings, macOS, Linux and Android, the MCP server, the
   global hotkey, hidden settings, proxy scripts (PAC), custom DNS, the crash reporter, rename
   while downloading, moving unfinished downloads, the translation layer, and the fine settings of

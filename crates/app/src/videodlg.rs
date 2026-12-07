@@ -106,7 +106,7 @@ pub struct VideoDialog {
     confirmed: Option<bool>,
     install: Option<(Tool, Slot<cdm_tools::Installed>)>,
     /// How far the helper installing has come (its bytes and its size), shown on the phone.
-    install_progress: Arc<cdm_tools::update::Progress>,
+    install_progress: Arc<cdm_tools::progress::Progress>,
     /// The helper whose install failed last: the phone's page offers Try again for it.
     install_failed: Option<Tool>,
     /// The helpers found (read again when an install ends, not every frame: it reads files).
@@ -324,19 +324,6 @@ impl VideoDialog {
             State::Retry => {}
         }
         self
-    }
-
-    /// What the window is busy with, for a status line (#2201): the video tool installed on
-    /// its first use, or the page being looked up; None when it waits for the user.
-    #[allow(dead_code)]
-    pub fn stage(&self) -> Option<crate::model::Stage> {
-        if self.install.is_some() {
-            Some(crate::model::Stage::InstallingTool)
-        } else if self.lookup.is_some() || self.shared.is_some() {
-            Some(crate::model::Stage::GettingVideo)
-        } else {
-            None
-        }
     }
 
     /// The browser's context, while the address is still the one it came with.
@@ -869,7 +856,7 @@ impl VideoDialog {
         let slot: Slot<cdm_tools::Installed> = Arc::new(Mutex::new(None));
         let (out, ctx) = (slot.clone(), ctx.clone());
         let net = crate::settings::own_net();
-        let progress: Arc<cdm_tools::update::Progress> = Arc::default();
+        let progress: Arc<cdm_tools::progress::Progress> = Arc::default();
         self.install_progress = progress.clone();
         rt.spawn(async move {
             let p = Some(progress.as_ref());

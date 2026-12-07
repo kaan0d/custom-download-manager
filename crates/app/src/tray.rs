@@ -9,7 +9,6 @@
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 
-mod beside;
 mod picture;
 mod watch;
 
@@ -45,7 +44,7 @@ pub enum TrayCmd {
 
 /// Whether a tray shows CDM's icon at all, so hiding a window there can be undone. Windows and
 /// macOS (the menu bar) always have one; on Linux only when a StatusNotifierItem host runs (#59),
-/// asked each time: it may come and go. (Linux's icon itself is made beside the window: `Setup`.)
+/// asked each time: it may come and go.
 pub fn available() -> bool {
     true
 }
@@ -62,7 +61,7 @@ pub enum OnClose {
 }
 
 /// What closing the main window does: `quitting` whether CDM was asked to quit (File → Exit, the
-/// tray's Exit, `/exit`, Update now, a queue's or a download's "Exit when done": `App::quit`),
+/// tray's Exit, `/exit`, a queue's or a download's "Exit when done": `App::quit`),
 /// which quits whatever the rest says; `keep_running` is Options' "Keep running when closing the
 /// window", `tray` whether a tray object exists, `icon` what the shell last said of its icon
 /// ([`Tray::icon`]; Linux: there when a tray host runs), `taskbar` whether a window can wait in the
@@ -153,7 +152,6 @@ struct Native {
 
 impl Tray {
     /// The icon and its menu; events wake `ctx`. None if the shell refuses the icon (logged).
-    /// Linux makes it beside the window instead: [`Setup`].
     pub fn new(ctx: &egui::Context, limiter: bool) -> Option<Tray> {
         let (tx, rx) = channel();
         Some(Tray::with(Native::new(ctx, limiter, tx)?, rx))
@@ -627,7 +625,7 @@ mod tests {
         }
     }
 
-    /// Asked to quit (File → Exit, the tray's Exit, `/exit`, Update now, "Exit when done"), CDM
+    /// Asked to quit (File → Exit, the tray's Exit, `/exit`, "Exit when done"), CDM
     /// quits whatever "Keep running when closing the window" and the shell say; only a plain close
     /// of the window follows them (a finished queue set to exit used to hide CDM in the tray).
     #[test]

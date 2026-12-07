@@ -1,6 +1,6 @@
 //! Helpers installed by a package manager, an installer or the person (#452), on every system:
 //! yt-dlp from pip, winget, scoop, choco or custom folders; ffmpeg from winget, choco or system;
-//! JS runtimes (deno, bun, node); bgutil-pot provider.
+//! JS runtimes (deno, bun, node).
 //!
 //! Windows keeps no copy of its own to find: whatever an installer, package manager (winget, scoop,
 //! choco) or pip put on the PATH or standard directories is found here, as a Unix package manager's

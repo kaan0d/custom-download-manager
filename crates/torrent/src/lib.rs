@@ -621,22 +621,6 @@ pub enum Bind {
 }
 
 impl Bind {
-    /// How a session binds to `route` (#35, #143): `Ok(None)` for [`cdm_engine::Route::Any`],
-    /// or `Err(adapter_label)` when the chosen adapter is gone or has no usable address.
-    pub fn for_route(route: &cdm_engine::Route) -> Result<Option<Bind>, String> {
-        match route {
-            cdm_engine::Route::Any => Ok(None),
-            cdm_engine::Route::Down { label } => Err(label.clone()),
-            // Windows: its address (strong host model, see cdm_engine::net); IPv4 when it has one.
-            cdm_engine::Route::Bound(b) => {
-                b.v4.map(std::net::IpAddr::V4)
-                    .or(b.v6.map(std::net::IpAddr::V6))
-                    .map(|ip| Some(Bind::Address(ip)))
-                    .ok_or_else(|| b.label.clone())
-            }
-        }
-    }
-
     fn v4_only(&self) -> bool {
         match self {
             Bind::Device { v4_only, .. } => *v4_only,

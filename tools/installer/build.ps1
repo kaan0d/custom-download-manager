@@ -1,6 +1,5 @@
 # Builds the Windows release for one processor into target/dist/ (-Arch x64, the default; arm64;
-# x86). The x64 files keep the names they had before there were others, so every copy installed
-# before finds its update (crates/tools/src/update.rs Install::assets_on):
+# x86). The x64 files carry no processor in their names:
 #   CustomDownloadManager-<version>-setup.exe        the installer (tools/installer/cdm.iss)
 #   CustomDownloadManager-<version>-portable.zip     the same programs with a `data` folder (portable
 #                                                    mode: settings beside the exe, no registry)
