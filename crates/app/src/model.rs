@@ -1414,6 +1414,19 @@ pub fn stamp_time(stored: &str) -> Option<chrono::NaiveDateTime> {
     chrono::NaiveDateTime::parse_from_str(stored.trim(), STAMP).ok()
 }
 
+/// A time of the list as it is shown: the hour today, the day with it this year, else the date.
+pub fn when(at: chrono::NaiveDateTime, now: chrono::NaiveDateTime) -> String {
+    use chrono::Datelike;
+    let form = if at.date() == now.date() {
+        "%H:%M"
+    } else if at.year() == now.year() {
+        "%-d %b %H:%M"
+    } else {
+        "%-d %b %Y"
+    };
+    at.format(form).to_string()
+}
+
 /// `13.38%`, as IDM writes it.
 pub fn percent(ratio: f64) -> String {
     format!("{:.*}%", 2, 100.0 * ratio)
@@ -2037,6 +2050,11 @@ mod stamp_tests {
     #[test]
     fn stamps_read_back_and_sort_by_time() {
         let apr = super::stamp_time("Apr 02 08:00:00 2027").unwrap();
+        assert_eq!(super::when(apr, apr), "08:00");
+        let later = super::stamp_time("Oct 28 21:44:12 2027").unwrap();
+        assert_eq!(super::when(apr, later), "2 Apr 08:00");
+        let next = super::stamp_time("Oct 28 21:44:12 2028").unwrap();
+        assert_eq!(super::when(apr, next), "2 Apr 2027");
         let oct = super::stamp_time("Oct 28 21:44:12 2026").unwrap();
         assert!(oct < apr, "October 2026 comes before April 2027");
         assert!(super::stamp_time("not a date").is_none());

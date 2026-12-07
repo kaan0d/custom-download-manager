@@ -8,6 +8,7 @@ use egui::{Align2, CornerRadius, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, pos2
 use super::{App, Cmd, Popup, View};
 use crate::chrome::{self, MenuKind, PopupResult};
 use crate::ink::{self, Look};
+use crate::list;
 use crate::model::{self, Item, Status};
 
 const HEADER_H: f32 = 44.0;
@@ -15,6 +16,8 @@ const SCOPE_H: f32 = 64.0;
 const FOOTER_H: f32 = 24.0;
 const INSPECTOR_W: f32 = 260.0;
 const ROW_H: f32 = 48.0;
+/// The narrowest list that has the two date columns.
+const DATES_FROM: f32 = 700.0;
 /// The seconds of total speed the trace shows.
 pub(super) const TRACE_LEN: usize = 60;
 
@@ -48,6 +51,9 @@ struct Shown {
     frac: Option<f32>,
     speed: String,
     left: String,
+    /// When it was added and when it finished, as shown ("" when not known or not yet).
+    added: String,
+    finished: String,
     /// Each connection's part of the file: how much of it is in, 0..=1.
     parts: Vec<f32>,
     /// Each connection's speed, bytes a second.
@@ -136,9 +142,26 @@ fn shown(it: &Item) -> Shown {
             String::new()
         },
         left: if live { it.time_left() } else { String::new() },
+        added: it
+            .added
+            .as_deref()
+            .and_then(model::stamp_time)
+            .map_or(String::new(), |t| model::when(t, now())),
+        finished: it.finished_at.map_or(String::new(), finished_text),
         parts,
         lanes,
     }
+}
+
+fn now() -> chrono::NaiveDateTime {
+    crate::clock::now().naive_local()
+}
+
+fn finished_text(unix: i64) -> String {
+    let zone = *crate::clock::now().offset();
+    chrono::DateTime::from_timestamp(unix, 0).map_or(String::new(), |t| {
+        model::when(t.with_timezone(&zone).naive_local(), now())
+    })
 }
 
 impl App {
@@ -730,12 +753,17 @@ impl App {
         let head = Rect::from_min_size(pos2(inner.left(), under), vec2(inner.width(), 22.0));
         let cols = columns(head);
         // The columns' heads sort the list: up, down, then the order of addition again.
-        for (col, x, label, align) in [
+        let mut heads = vec![
             (0, cols.name, "File", Align2::LEFT_CENTER),
             (3, cols.pct, "Done", Align2::RIGHT_CENTER),
             (5, cols.speed, "Speed", Align2::RIGHT_CENTER),
             (4, cols.left, "Left", Align2::RIGHT_CENTER),
-        ] {
+        ];
+        if let Some((added, finished)) = cols.dates {
+            heads.push((list::ADDED, added, "Added", Align2::RIGHT_CENTER));
+            heads.push((list::FINISHED, finished, "Finished", Align2::RIGHT_CENTER));
+        }
+        for (col, x, label, align) in heads {
             let asc = self.list.sort.filter(|s| s.0 == col).map(|s| s.1);
             let font = ink::semi(9.5);
             let g = ui
@@ -1062,6 +1090,13 @@ impl App {
                             .on_hover_text(value);
                         ui.add_space(3.0);
                     };
+                    // Here too: a narrow list has no columns for them.
+                    if !s.added.is_empty() {
+                        fact(ui, "Added", &s.added, false);
+                    }
+                    if !s.finished.is_empty() {
+                        fact(ui, "Finished", &s.finished, false);
+                    }
                     fact(ui, "Saved to", &folder, false);
                     fact(ui, "Address", &url, true);
                     if let Some(page) = &page {
@@ -1230,6 +1265,8 @@ struct Cols {
     pct: f32,
     speed: f32,
     left: f32,
+    /// Where Added and Finished end, in a row wide enough to keep the names readable.
+    dates: Option<(f32, f32)>,
 }
 
 fn columns(r: Rect) -> Cols {
@@ -1238,6 +1275,7 @@ fn columns(r: Rect) -> Cols {
         pct: r.right() - 240.0,
         speed: r.right() - 142.0,
         left: r.right() - 34.0,
+        dates: (r.width() >= DATES_FROM).then(|| (r.right() - 394.0, r.right() - 298.0)),
     }
 }
 
@@ -1271,7 +1309,18 @@ fn paint_row(ui: &Ui, r: Rect, row: &Shown, on: bool, hover: bool) {
         ink::semi(8.5),
         ink::mute(),
     );
-    let name_w = cols.pct - 50.0 - cols.name;
+    let name_w = cols.dates.map_or(cols.pct - 50.0, |d| d.0 - 80.0) - cols.name;
+    if let Some((added, finished)) = cols.dates {
+        for (x, text) in [(added, &row.added), (finished, &row.finished)] {
+            p.text(
+                pos2(x, r.center().y),
+                Align2::RIGHT_CENTER,
+                text,
+                ink::num(11.5),
+                ink::mute(),
+            );
+        }
+    }
     let barred =
         row.live && !row.parts.is_empty() || (row.status != Status::Complete && row.frac.is_some());
     let top = if barred {

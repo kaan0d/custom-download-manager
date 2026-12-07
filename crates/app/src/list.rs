@@ -5,7 +5,8 @@
 /// 2 to 7.
 pub const ADDED: usize = 8;
 pub const SAVE_TO: usize = 13;
-const SORTABLE: [usize; 9] = [0, 2, 3, 4, 5, 6, 7, ADDED, SAVE_TO];
+pub const FINISHED: usize = 14;
+const SORTABLE: [usize; 10] = [0, 2, 3, 4, 5, 6, 7, ADDED, SAVE_TO, FINISHED];
 
 #[derive(Default)]
 pub struct ListState {

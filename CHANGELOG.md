@@ -13,6 +13,7 @@ its own repository.
   after a day. The files stay.
 - **Options in tabs**, behind a three-line button, with the speed limit and torrent settings
   in it. The search box lists only things to do now.
+- **Added and Finished columns** in a wide enough list, and both times beside the selected one.
 - **Clear finished** beside Stop all, as in the extension.
 - **A deleted file shows in the list** (struck through); opening it does nothing.
 - The right-click menu (the download) and the three dots (its file) are apart, and both may

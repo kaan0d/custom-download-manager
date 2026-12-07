@@ -1350,6 +1350,7 @@ fn sort_key(it: &Item, col: usize) -> (f64, String) {
         ),
         // Added: the order of addition itself (ids only grow), exact even without a time.
         list::ADDED => (it.id as f64, String::new()),
+        list::FINISHED => (it.finished_at.unwrap_or(0) as f64, String::new()),
         list::SAVE_TO => (0.0, it.save_folder().display().to_string().to_lowercase()),
         _ => (0.0, it.description.to_lowercase()),
     }
