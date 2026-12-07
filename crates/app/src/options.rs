@@ -45,6 +45,30 @@ const TABS: [(&str, &str); 5] = [
 
 const SIZE: [f32; 2] = [560.0, 480.0];
 
+/// The size units offered, smallest first.
+const UNITS: [(&str, u64); 3] = [("KB", 1 << 10), ("MB", 1 << 20), ("GB", 1 << 30)];
+
+/// `bytes` as a number of the largest unit that holds it whole (MB when there is none).
+fn split_size(bytes: u64) -> (String, usize) {
+    if bytes == 0 {
+        return (String::new(), 1);
+    }
+    let unit = UNITS
+        .iter()
+        .rposition(|u| bytes.is_multiple_of(u.1))
+        .unwrap_or(0);
+    ((bytes / UNITS[unit].1).to_string(), unit)
+}
+
+/// The bytes the typed number and its unit name (0 when it is no number).
+fn join_size(number: &str, unit: usize) -> u64 {
+    number
+        .trim()
+        .parse::<u64>()
+        .unwrap_or(0)
+        .saturating_mul(UNITS[unit].1)
+}
+
 pub struct OptionsDialog {
     s: Settings,
     /// The settings it opened with: Save applies only what changed from them.
@@ -57,6 +81,9 @@ pub struct OptionsDialog {
     global_kb: String,
     /// Notifications → How long: the seconds as typed.
     secs: String,
+    /// Downloads → Leave small files to the browser: the number as typed and its unit ([`UNITS`]).
+    below: String,
+    below_unit: usize,
     /// Test browser integration's window, open over Options.
     tester: Option<crate::extension::Tester>,
 }
@@ -77,6 +104,7 @@ impl OptionsDialog {
 
     pub fn new(settings: &Settings, downloads: &std::path::Path) -> Self {
         let s = settings.clone();
+        let (below, below_unit) = split_size(s.browser_below);
         OptionsDialog {
             from: s.clone(),
             tab: 0,
@@ -84,6 +112,8 @@ impl OptionsDialog {
             global_kb: s.global_limit_kb.to_string(),
             dir: s.save_dir(downloads).display().to_string(),
             secs: s.notify_secs.to_string(),
+            below,
+            below_unit,
             s,
             tester: None,
         }
@@ -153,6 +183,7 @@ impl OptionsDialog {
                         != default.trim_end_matches(['\\', '/']))
                 .then(|| typed.to_owned());
                 s.notify_secs = self.secs.trim().parse().unwrap_or(10).clamp(1, 3600);
+                s.browser_below = join_size(&self.below, self.below_unit);
                 // An untouched box keeps the setting as it is.
                 let kb = |t: &str| crate::winui::number_in(t, 1, MAX_KB);
                 if self.kb != self.from.speed_limit_kb.to_string() {
@@ -236,9 +267,27 @@ impl OptionsDialog {
             self.tester = Some(crate::extension::Tester::new(self.s.advanced_integration));
         }
         let s = &mut self.s;
-        ink::setting(ui, "Ask where to save each browser download", None, |ui| {
-            ink::toggle(ui, &mut s.show_start_dialog, "ask");
-        });
+        let mut now = !s.show_start_dialog;
+        ink::setting(
+            ui,
+            "Start downloads immediately",
+            Some("Off: a card asks where to save each browser download first"),
+            |ui| {
+                ink::toggle(ui, &mut now, "start-now");
+            },
+        );
+        s.show_start_dialog = !now;
+        let below = "Leave small files to the browser";
+        ink::setting(
+            ui,
+            below,
+            Some("Files under this size download as usual. Empty or 0: none."),
+            |ui| {
+                let units = UNITS.map(|u| u.0.to_owned());
+                ink::select(ui, "opt-below-unit", &mut self.below_unit, &units, 64.0);
+                ink::field(ui, &mut self.below, 64.0, true, below);
+            },
+        );
         let s = &mut self.s;
         let mut clear = usize::from(s.clear_finished).min(CLEAR_FINISHED.len() - 1);
         let ages = CLEAR_FINISHED.map(str::to_owned);
@@ -517,6 +566,19 @@ fn corner(ui: &mut Ui, at: &mut u8) {
         r.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, on, name));
         if r.clicked() {
             *at = i as u8;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn size_box_keeps_the_size() {
+        for bytes in [0, 512 << 10, 5 << 20, 1536 << 20, 2 << 30] {
+            let (n, unit) = split_size(bytes);
+            assert_eq!(join_size(&n, unit), bytes);
         }
     }
 }

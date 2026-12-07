@@ -419,6 +419,7 @@ const DECLINED_NAMES = {
   IntegrationOff: "integration-off",
   Browser: "browser",
   Torrents: "torrents",
+  Small: "small",
 };
 function declinedOf(reply) {
   if (typeof reply.declined === "string" && reply.declined) return reply.declined;

@@ -2330,8 +2330,8 @@ impl App {
         }) {
             return;
         }
-        // Options → General → "Ask where to save each browser download" off: start (or only
-        // queue) at once. On: a corner card asks first.
+        // Options → Downloads → "Start downloads immediately" on: start (or only queue) at
+        // once. Off: a corner card asks first.
         if cmd.later || cmd.silent || !self.settings.show_start_dialog {
             let later = cmd.later;
             self.add_from_command(url, cmd, later);

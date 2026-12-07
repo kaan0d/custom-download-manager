@@ -959,10 +959,19 @@ fn verdict(
     if !rules.takes_torrents() && cdm_ipc::capture::is_torrent(&m.url, &name, m.mime.as_deref()) {
         return Err(cdm_ipc::capture::Declined::Torrents);
     }
-    match m.final_url.as_deref().filter(|f| *f != m.url) {
-        Some(f) => rules.accepts(f, &name, browser),
-        None => Ok(()),
+    if let Some(f) = m.final_url.as_deref().filter(|f| *f != m.url) {
+        rules.accepts(f, &name, browser)?;
     }
+    // An unknown size is CDM's; a .torrent is a few KB whatever it downloads.
+    let small = m.size.is_some_and(|s| s > 0 && s < rules.browser_below);
+    let torrent = [Some(&m.url), m.final_url.as_ref()]
+        .into_iter()
+        .flatten()
+        .any(|u| cdm_ipc::capture::is_torrent(u, &name, m.mime.as_deref()));
+    if small && !torrent {
+        return Err(cdm_ipc::capture::Declined::Small);
+    }
+    Ok(())
 }
 
 /// Read one native message; None at end of input.
@@ -2758,5 +2767,33 @@ mod tests {
         assert_eq!(c.video_title.unwrap().len(), TITLE_MAX);
         let blank: Message = serde_json::from_str(r#"{"url":"https://x/a","title":" "}"#).unwrap();
         assert_eq!(to_command(blank).video_title, None);
+    }
+
+    #[test]
+    fn small_files_stay_with_the_browser() {
+        let rules = cdm_ipc::capture::CaptureRules {
+            browser_below: 1000,
+            ..Default::default()
+        };
+        let of = |url: &str, size| Message {
+            url: url.into(),
+            size,
+            ..Default::default()
+        };
+        let small = Err(cdm_ipc::capture::Declined::Small);
+        assert_eq!(
+            verdict(&of("https://a.test/a.zip", Some(999)), &rules),
+            small
+        );
+        for size in [Some(1000), Some(0), None] {
+            assert_eq!(verdict(&of("https://a.test/a.zip", size), &rules), Ok(()));
+        }
+        assert_eq!(
+            verdict(&of("https://a.test/a.torrent", Some(9)), &rules),
+            Ok(())
+        );
+        let mut asked = of("https://a.test/a.zip", Some(9));
+        asked.explicit = true;
+        assert_eq!(verdict(&asked, &rules), Ok(()));
     }
 }

@@ -103,8 +103,11 @@ pub struct Settings {
     /// Downloads → "Mark downloaded files as coming from the internet" (#813): Windows' Mark of
     /// the Web, macOS' quarantine, Linux's origin attributes (`webmark`).
     pub mark_downloads: bool,
-    /// Downloads.
+    /// Downloads → "Start downloads immediately", inverted.
     pub show_start_dialog: bool,
+    /// Downloads → "Leave small files to the browser": the size in bytes (0: none); the native
+    /// host reads it (`cdm_ipc::capture`).
+    pub browser_below: u64,
     /// HTTPS sites whose refused certificate the user chose "Always for this site" for (#1964),
     /// pinned to `(host, port, sha256)`. Written even when empty: Options' OK applies only
     /// the keys it changed (`merge_changes`), so a list emptied there must still be a key.
@@ -198,6 +201,7 @@ impl Default for Settings {
             download_dir: None,
             mark_downloads: true,
             show_start_dialog: true,
+            browser_below: 0,
             allowed_certs: Vec::new(),
             automation_api: false,
             torrent_keep_sharing: false,

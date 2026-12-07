@@ -24,6 +24,8 @@ pub struct CaptureRules {
     /// own torrent client (#1058), though TORRENT is in File types. None (not decided yet: an
     /// app that hasn't started since its update): taken, as before (`takes_torrents`).
     pub torrent_handler: Option<bool>,
+    /// Options → Downloads: a file smaller than this many bytes stays with the browser (0: none).
+    pub browser_below: u64,
 }
 
 impl Default for CaptureRules {
@@ -34,6 +36,7 @@ impl Default for CaptureRules {
             video_panel: true,
             video_panel_sites: String::new(),
             torrent_handler: None,
+            browser_below: 0,
         }
     }
 }
@@ -44,13 +47,15 @@ pub enum Declined {
     IntegrationOff,
     Browser,
     Torrents,
+    Small,
 }
 
 impl Declined {
-    pub const ALL: [Declined; 3] = [
+    pub const ALL: [Declined; 4] = [
         Declined::IntegrationOff,
         Declined::Browser,
         Declined::Torrents,
+        Declined::Small,
     ];
 
     /// Its name between the native host and the extension: the host's reply (`declined`), and
@@ -61,6 +66,7 @@ impl Declined {
             Declined::IntegrationOff => "integration-off",
             Declined::Browser => "browser",
             Declined::Torrents => "torrents",
+            Declined::Small => "small",
         }
     }
 
@@ -79,6 +85,9 @@ impl Declined {
             }
             Declined::Torrents => {
                 "it is a .torrent and Tasks > Torrent settings > Open magnet links and .torrent files with Custom Download Manager is off"
+            }
+            Declined::Small => {
+                "it is smaller than the size in Options > Downloads > Leave small files to the browser"
             }
         }
     }

@@ -6,6 +6,8 @@ its own repository.
 
 ## [Unreleased]
 
+- Options → Downloads has "Start downloads immediately" (it replaces "Ask where to save each browser download") and "Leave small files to the browser", with a size in KB, MB or GB.
+
 - Sign-in and bot check errors on videos no longer point to a setting that does not exist. Unused code, the unreachable proxy support among it, is gone.
 
 - Delete asks in its own button instead of a window ("Ask before deleting" in Options turns it off). Notification cards look like the list, with a hand to drag the file by.

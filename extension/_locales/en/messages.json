@@ -129,6 +129,10 @@
     "message": "It's a torrent, and Open magnet links and .torrent files with Custom Download Manager is off in Torrent settings.",
     "description": "why a download stayed with the browser: it is a .torrent file and the app's Torrent settings don't open torrents with Custom Download Manager, so the browser keeps it for the user's own torrent program; keep the setting's name as the app shows it"
   },
+  "declined_small": {
+    "message": "It's smaller than the size set in Options → Downloads.",
+    "description": "why a download stayed with the browser: the app's setting 'Leave small files to the browser' covers its size"
+  },
   "declined_site_access": {
     "message": "The extension isn't allowed to read this site (the browser's site access).",
     "description": "why a download stayed with the browser: the user limited the extension's access to web sites in the browser, so it can't pass the sign-in on"
