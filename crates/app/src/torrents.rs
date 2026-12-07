@@ -60,12 +60,6 @@ pub struct TorrentSpec {
     /// end, and a player reads it before anything plays).
     #[serde(default = "first_and_last_first")]
     pub ends_first: bool,
-    /// The public tracker list it got last (#1776): that list's stamp
-    /// (`cdm_torrent::public_trackers::Cache::stamp`; 0: none yet). Another list (a newer fetch
-    /// that changed, another address) is added again, which adds only its new trackers; the same
-    /// list never twice. A private torrent records it too: it was looked at, and gets nothing.
-    #[serde(default)]
-    pub public_list: u64,
 }
 
 fn subfolder_by_default() -> bool {
@@ -454,7 +448,6 @@ pub enum Act {
     Reannounce,
     /// Trackers to add, by address (kept in its .torrent, `torrent_file`).
     AddTrackers(Vec<String>),
-    /// The public tracker list to add (#1776), unless it is private (`with_public_list`).
     /// The files to download from now on (indexes into the torrent's list); `pause`: it isn't
     /// running in the list (stopped, or finished and shared), so it is held paused, not left to
     /// fetch the files out of sight.
@@ -1746,7 +1739,6 @@ mod tests {
             upload_limit: None,
             in_order: false,
             ends_first: true,
-            public_list: 0,
         }
     }
 
@@ -2177,7 +2169,6 @@ mod tests {
             upload_limit: None,
             in_order: false,
             ends_first: true,
-            public_list: 0,
         };
         let off = SharingLimits::default();
         let ratio2 = SharingLimits {

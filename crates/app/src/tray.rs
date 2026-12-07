@@ -73,30 +73,14 @@ pub enum OnClose {
 /// shell said the icon is gone. No answer, or an old one, hides the window as an icon that is
 /// there does (#750, #718, #754: a shell that couldn't confirm the icon left the window in the
 /// taskbar with the icon right there); such a window still comes back from the icon once the
-/// shell answers, and a second start of CDM always brings it back. On macOS the Dock is that way
-/// back (#1125): CDM's icon stays there while it runs, and a click on it shows the window, so
-/// closing hides the window as Mac apps do, whatever the menu bar shows (an icon behind the
-/// notch, or turned off in System Settings, is no way back).
-pub fn on_close(
-    quitting: bool,
-    keep_running: bool,
-    tray: bool,
-    icon: Icon,
-    taskbar: bool,
-    dock: bool,
-) -> OnClose {
-    if quitting || !keep_running {
-        OnClose::Quit
-    } else if dock {
-        OnClose::Hide
-    } else if !tray {
+/// shell answers, and a second start of CDM always brings it back.
+pub fn on_close(quitting: bool, keep_running: bool, tray: bool, icon: Icon) -> OnClose {
+    if quitting || !keep_running || !tray {
         OnClose::Quit
     } else if icon != Icon::Gone {
         OnClose::Hide
-    } else if taskbar {
-        OnClose::Minimize
     } else {
-        OnClose::Quit
+        OnClose::Minimize
     }
 }
 
@@ -570,58 +554,19 @@ mod tests {
     #[test]
     fn closing_hides_unless_the_shell_says_the_icon_is_gone() {
         for icon in [Icon::There, Icon::Unknown] {
-            assert_eq!(
-                on_close(false, true, true, icon, true, false),
-                OnClose::Hide,
-                "{icon:?}"
-            );
+            assert_eq!(on_close(false, true, true, icon), OnClose::Hide, "{icon:?}");
         }
-        assert_eq!(
-            on_close(false, true, true, Icon::Gone, true, false),
-            OnClose::Minimize
-        );
+        assert_eq!(on_close(false, true, true, Icon::Gone), OnClose::Minimize);
     }
 
-    /// The rest of the close decision, on every system (#457, #59).
+    /// The rest of the close decision (#457, #59).
     #[test]
-    fn closing_quits_with_the_option_off_no_tray_or_nowhere_to_wait() {
-        // No icon and no taskbar to wait in (Linux with no tray host): quit.
-        assert_eq!(
-            on_close(false, true, true, Icon::Gone, false, false),
-            OnClose::Quit
-        );
-        assert_eq!(
-            on_close(false, true, true, Icon::There, false, false),
-            OnClose::Hide
-        );
+    fn closing_quits_with_the_option_off_or_no_tray() {
         // The option off, or no tray object at all: closing quits, whatever the shell says.
         for icon in [Icon::There, Icon::Unknown, Icon::Gone] {
-            assert_eq!(
-                on_close(false, false, true, icon, true, false),
-                OnClose::Quit
-            );
-            assert_eq!(
-                on_close(false, true, false, icon, true, false),
-                OnClose::Quit
-            );
-        }
-    }
-
-    /// #1125: on macOS a click on CDM's icon in the Dock brings the window back, so closing
-    /// leaves CDM running there, as Mac apps do, whatever the menu bar shows of its icon and even
-    /// with no menu bar icon at all. Unticked, "Keep running when closing the window" still quits.
-    #[test]
-    fn on_macos_closing_leaves_mdm_in_the_dock() {
-        for tray in [true, false] {
-            for icon in [Icon::There, Icon::Unknown, Icon::Gone] {
-                assert_eq!(on_close(false, true, tray, icon, true, true), OnClose::Hide);
-                assert_eq!(
-                    on_close(false, false, tray, icon, true, true),
-                    OnClose::Quit
-                );
-                // Cmd+Q, CDM → Quit, Exit when done: quits.
-                assert_eq!(on_close(true, true, tray, icon, true, true), OnClose::Quit);
-            }
+            assert_eq!(on_close(false, false, true, icon), OnClose::Quit);
+            assert_eq!(on_close(false, true, false, icon), OnClose::Quit);
+            assert_eq!(on_close(true, true, true, icon), OnClose::Quit);
         }
     }
 
@@ -633,21 +578,16 @@ mod tests {
         for keep in [true, false] {
             for tray in [true, false] {
                 for icon in [Icon::There, Icon::Unknown, Icon::Gone] {
-                    for taskbar in [true, false] {
-                        assert_eq!(
-                            on_close(true, keep, tray, icon, taskbar, false),
-                            OnClose::Quit,
-                            "{keep} {tray} {icon:?} {taskbar}"
-                        );
-                    }
+                    assert_eq!(
+                        on_close(true, keep, tray, icon),
+                        OnClose::Quit,
+                        "{keep} {tray} {icon:?}"
+                    );
                 }
             }
         }
         // The same window closed by hand, with the defaults: hidden in the tray.
-        assert_eq!(
-            on_close(false, true, true, Icon::There, true, false),
-            OnClose::Hide
-        );
+        assert_eq!(on_close(false, true, true, Icon::There), OnClose::Hide);
     }
 
     /// #1365: 0, 0 is a tray that didn't say where the click was, not the screen's corner.

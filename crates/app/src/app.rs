@@ -39,9 +39,9 @@ pub(crate) enum View {
 enum Pending {
     /// From the browser or the command line.
     Command(Box<ipc::Command>),
-    /// A video from Download video from a page, or the browser's quality menu (`true`), with
+    /// A video from Download video from a page, or the browser's quality menu, with
     /// the menu's look-up: it goes with the new download only, never to the one already there.
-    Video(Box<crate::videodlg::VideoAdd>, bool),
+    Video(Box<crate::videodlg::VideoAdd>),
 }
 
 /// What a new download whose address is already in the list becomes ([`duplicate_step`]).
@@ -238,10 +238,10 @@ enum VideoRoute {
     Look(u64, Pending),
 }
 
-fn video_route(step: DupStep, add: crate::videodlg::VideoAdd, from_menu: bool) -> VideoRoute {
+fn video_route(step: DupStep, add: crate::videodlg::VideoAdd) -> VideoRoute {
     match step {
         DupStep::Add | DupStep::Replace(..) => VideoRoute::Add(Box::new(add)),
-        DupStep::Look(dup) => VideoRoute::Look(dup, Pending::Video(Box::new(add), from_menu)),
+        DupStep::Look(dup) => VideoRoute::Look(dup, Pending::Video(Box::new(add))),
     }
 }
 
@@ -1400,11 +1400,6 @@ impl App {
         // Browser integration: a registration that leads nowhere is repaired (#818); Linux and
         // macOS, which have no installer step, register with each browser here too.
         crate::extension::repair_at_start();
-        // Started with the session where a window can't be hidden (Wayland, #226): minimized.
-        if start == crate::Start::Minimized {
-            tracing::info!("started with the session: minimized (a window can't be hidden here)");
-            ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
-        }
         let mut app = Self::assemble(
             ctx,
             rt,
@@ -3308,16 +3303,8 @@ impl App {
         crate::chrome::hide_menu_windows(ctx);
     }
 
-    /// The main window into the tray: downloads, queues and schedules go on. Wayland can't hide a
-    /// window, so there it goes to the dock / task list instead.
+    /// The main window into the tray: downloads, queues and schedules go on.
     fn hide_to_tray(&mut self, ctx: &egui::Context) {
-        let wayland = false;
-        if wayland {
-            // No window state says "minimized" on Wayland, so the menus close here.
-            self.close_menus(ctx);
-            ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
-            return;
-        }
         ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
         self.hidden = true;
         self.start_trimming();
@@ -3544,7 +3531,6 @@ impl App {
                     }
                     continue;
                 }
-                TrayCmd::Click(..) if false => continue, // AppKit opened the native menu.
                 TrayCmd::Click(..) => {
                     let minimized = ctx.input(|i| i.viewport().minimized == Some(true));
                     // Behind other windows it still reads as shown: only hide when
@@ -3596,18 +3582,16 @@ impl App {
             let quitting = self.exiting;
             let keep = self.settings.close_to_tray;
             let tray = self.tray.is_some();
-            let dock = false;
             if self.settings.clear_finished == 1 {
                 self.clear_finished(|_| true);
             }
-            // The shell's answer, only when it matters (macOS: asked afresh).
-            let icon = if keep && tray && !quitting && !dock {
+            // The shell's answer, only when it matters.
+            let icon = if keep && tray && !quitting {
                 self.tray_icon_now()
             } else {
                 crate::tray::Icon::Gone
             };
-            let taskbar = true;
-            match crate::tray::on_close(quitting, keep, tray, icon, taskbar, dock) {
+            match crate::tray::on_close(quitting, keep, tray, icon) {
                 OnClose::Hide => {
                     tracing::info!("close: hidden to the notification area (tray icon: {icon:?})");
                     ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
@@ -3624,10 +3608,8 @@ impl App {
                 }
             }
         }
-        let can_hide = true;
         let wanted = self.tray.is_some()
             && self.settings.minimize_to_tray
-            && can_hide
             && !self.exiting
             && self.tray_icon() != crate::tray::Icon::Gone;
         // Windows: the minimize command itself is caught (win32), so the window goes straight to
@@ -3964,7 +3946,7 @@ impl App {
 
     /// Download video from a page → Download Now / Later; or the browser's quality menu's
     /// choice. Through the duplicate check first ([`Self::add_video_checked`]).
-    fn add_video(&mut self, add: crate::videodlg::VideoAdd, _from_menu: bool) {
+    fn add_video(&mut self, add: crate::videodlg::VideoAdd) {
         let folder = add
             .dest
             .parent()
@@ -4083,7 +4065,7 @@ impl App {
             });
         }
         // Already in the list in this quality: Options' "If a duplicate download link is added".
-        let step = self.add_video_checked(add, true);
+        let step = self.add_video_checked(add);
         VideoLookupAnswer::of(menu_answer(step, start_now))
     }
 
@@ -4445,7 +4427,7 @@ impl App {
         } else {
             crate::torrent_rename::on_add_torrent(meta);
         }
-        let (kept, public_list) = (meta.torrent.clone(), 0);
+        let kept = meta.torrent.clone();
         if after {
             let (hash, bytes, wake) = (meta.info_hash.clone(), kept, self.ui_ctx.clone());
             crate::torrents::kept_files().change(&meta.info_hash, move || {
@@ -4523,7 +4505,6 @@ impl App {
                 upload_limit: None,
                 in_order: add.in_order,
                 ends_first: true,
-                public_list,
             });
         }
         if let Some(item) = self.items.iter().find(|i| i.id == id)
@@ -6130,11 +6111,7 @@ impl App {
     /// (`from_menu`), through the same check as any other download: the same page in the same
     /// quality is a duplicate, another quality is not. A question opens its own window (CDM's
     /// stays where it is). What became of it.
-    fn add_video_checked(
-        &mut self,
-        mut add: crate::videodlg::VideoAdd,
-        from_menu: bool,
-    ) -> DupStep {
+    fn add_video_checked(&mut self, mut add: crate::videodlg::VideoAdd) -> DupStep {
         // The Subtitles choice is offered again for the next video (#68), whatever comes of
         // this one.
         if let Some(subs) = add.remember.take() {
@@ -6152,8 +6129,8 @@ impl App {
         };
         // Its very address, as any download's; a video only likely the same is added beside it.
         let step = self.duplicate_of(|i| same(i) == Some(SameVideo::Address));
-        match video_route(step, add, from_menu) {
-            VideoRoute::Add(add) => self.add_video(*add, from_menu),
+        match video_route(step, add) {
+            VideoRoute::Add(add) => self.add_video(*add),
             VideoRoute::Look(dup, pending) => self.wait_gone(dup, pending),
         }
         step
@@ -6164,8 +6141,8 @@ impl App {
     fn duplicate_again(&mut self, pending: Pending, ctx: &egui::Context) {
         match pending {
             Pending::Command(cmd) => self.handle_command(*cmd, ctx),
-            Pending::Video(add, from_menu) => {
-                self.add_video_checked(*add, from_menu);
+            Pending::Video(add) => {
+                self.add_video_checked(*add);
             }
         }
     }
@@ -6856,7 +6833,7 @@ impl App {
                     self.video_dlg = None;
                     match out {
                         crate::videodlg::VideoOut::One(add) => {
-                            self.add_video_checked(*add, false);
+                            self.add_video_checked(*add);
                         }
                         crate::videodlg::VideoOut::Many(add) => self.add_playlist(*add),
                     }
@@ -8213,14 +8190,14 @@ mod duplicate_tests {
     fn each_answer_on_both_video_paths() {
         use ipc::api::lookup;
         let slot = InfoSlot::new(Instant::now());
-        for from_menu in [true, false] {
+        {
             let step = duplicate_step(Some((7, false)));
             assert_eq!(
                 step,
                 DupStep::Add,
                 "a duplicate: added under a numbered name"
             );
-            let route = video_route(step, choice(&slot), from_menu);
+            let route = video_route(step, choice(&slot));
             let VideoRoute::Add(add) = &route else {
                 panic!("not added");
             };
@@ -9198,7 +9175,7 @@ mod start_disk_tests {
             })
         });
         let at = Instant::now();
-        app.add_video(add(dir.path(), "Talk.mp4"), true);
+        app.add_video(add(dir.path(), "Talk.mp4"));
         assert!(
             at.elapsed() < AT_ONCE,
             "added without waiting for the folder"
@@ -9235,8 +9212,8 @@ mod start_disk_tests {
     fn two_videos_of_one_name_get_two_names() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = app_with(Vec::new());
-        app.add_video(add(dir.path(), "Talk.mp4"), true);
-        app.add_video(add(dir.path(), "Talk.mp4"), true);
+        app.add_video(add(dir.path(), "Talk.mp4"));
+        app.add_video(add(dir.path(), "Talk.mp4"));
         until(&mut app, App::apply_video_places, |app| {
             app.items.iter().all(|i| !i.number_at_start)
         });

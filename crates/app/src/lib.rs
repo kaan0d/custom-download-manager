@@ -255,25 +255,16 @@ pub enum Start {
     /// Started hidden by the browser host or a background caller ([`cdm_ipc::FROM_HOST`], #1333):
     /// the main window is hidden, without marking an OS session login.
     Hidden,
-    /// Started with the session where a window can't be hidden (Wayland): minimized.
-    Minimized,
 }
 
 /// How a start shows the main window: `at_login` when the startup entry started it, `hidden`
-/// when started hidden from host, `can_hide` where a window can be hidden (not on Wayland).
-fn start_mode(at_login: bool, hidden: bool, can_hide: bool) -> Start {
-    match (at_login, hidden, can_hide) {
-        (true, _, true) => Start::Session,
-        (true, _, false) => Start::Minimized,
-        (false, true, true) => Start::Hidden,
-        (false, true, false) => Start::Minimized,
-        (false, false, _) => Start::Shown,
+/// when started hidden from host.
+fn start_mode(at_login: bool, hidden: bool) -> Start {
+    match (at_login, hidden) {
+        (true, _) => Start::Session,
+        (false, true) => Start::Hidden,
+        (false, false) => Start::Shown,
     }
-}
-
-/// Whether a window can be hidden here (Wayland can't hide one: it can only be minimized).
-fn can_hide() -> bool {
-    true
 }
 
 /// The desktop program (`main.rs`).
@@ -431,9 +422,8 @@ fn app() -> eframe::Result {
     // diskwatch.rs; debug builds log any it makes).
     diskwatch::start();
     // Started with the session (#226) or from host (#1333): in the notification area, not in
-    // front, where a window can be hidden (Linux: known once the window system is chosen above,
-    // with the saved choice).
-    let start = start_mode(at_login, from_host, can_hide());
+    // front.
+    let start = start_mode(at_login, from_host);
     use win32::on_a_screen;
     let saved = loaded
         .settings
@@ -599,15 +589,12 @@ mod tests {
     }
 
     /// Started with the session (#226) or from host (#1333): hidden (the tray decided by
-    /// the app), or minimized where a window can't be hidden; a start by the user shows the window.
+    /// the app); a start by the user shows the window.
     #[test]
     fn a_start_with_the_session_waits_in_the_tray() {
-        assert_eq!(start_mode(true, false, true), Start::Session);
-        assert_eq!(start_mode(true, false, false), Start::Minimized);
-        assert_eq!(start_mode(false, true, true), Start::Hidden);
-        assert_eq!(start_mode(false, true, false), Start::Minimized);
-        assert_eq!(start_mode(false, false, true), Start::Shown);
-        assert_eq!(start_mode(false, false, false), Start::Shown);
+        assert_eq!(start_mode(true, false), Start::Session);
+        assert_eq!(start_mode(false, true), Start::Hidden);
+        assert_eq!(start_mode(false, false), Start::Shown);
     }
 
     /// An off-screen run neither reads the clipboard (Add URL, Batch, the clipboard monitor…)

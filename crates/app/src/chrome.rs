@@ -171,7 +171,6 @@ fn mirror_for_screen_readers<C>(
     entries: &[MenuEntry<C>],
     sub_key: egui::Id,
     hint: &dyn Fn(&C) -> Option<&'static str>,
-    icon: &dyn Fn(&C) -> Option<winui::ItemIcon>,
 ) {
     let Some((Some(hl0), hl1)) =
         ctx.data(|d| d.get_temp::<(Option<usize>, Option<usize>)>(sub_key.with("kb")))
@@ -181,7 +180,7 @@ fn mirror_for_screen_readers<C>(
     if hl0 == usize::MAX {
         return;
     }
-    let size = menu_size(ctx, entries, hint, &|_| None, icon);
+    let size = menu_size(ctx, entries, hint, &|_| None);
     let screen = Rect::from_min_size(place_menu(ctx, at, size, None), size);
     let open_sub = ctx.data(|d| d.get_temp::<usize>(sub_key));
     let sub_screen = ctx.data(|d| d.get_temp::<Rect>(sub_key.with("sub-rect")));
@@ -699,21 +698,6 @@ pub fn popup_with<C: Clone>(
     hint: &dyn Fn(&C) -> Option<&'static str>,
     font: &dyn Fn(&C) -> Option<egui::FontId>,
 ) -> PopupResult<C> {
-    popup_all(ctx, kind, id, pos, entries, hint, font, &|_| None)
-}
-
-/// [`popup_with`] and [`popup_icons`] in one: a shortcut hint, a font and an icon per entry.
-#[allow(clippy::too_many_arguments)]
-fn popup_all<C: Clone>(
-    ctx: &egui::Context,
-    kind: MenuKind,
-    id: &str,
-    pos: Pos2,
-    entries: &[MenuEntry<C>],
-    hint: &dyn Fn(&C) -> Option<&'static str>,
-    font: &dyn Fn(&C) -> Option<egui::FontId>,
-    icon: &dyn Fn(&C) -> Option<winui::ItemIcon>,
-) -> PopupResult<C> {
     let sub_key = egui::Id::unique(("popup-sub", id));
     // The menu windows drawn this pass, kept fresh each pass for [`hide_menu_windows`]: only
     // windows that are still there are ever hidden by it.
@@ -766,7 +750,6 @@ fn popup_all<C: Clone>(
         0,
         hint,
         font,
-        icon,
     );
     mirror_for_screen_readers(
         ctx,
@@ -776,7 +759,6 @@ fn popup_all<C: Clone>(
         entries,
         sub_key,
         hint,
-        icon,
     );
     if let Some(c) = result {
         ctx.data_mut(|d| {
@@ -953,7 +935,6 @@ fn menu_size<C>(
     entries: &[MenuEntry<C>],
     hint: &dyn Fn(&C) -> Option<&'static str>,
     font: &dyn Fn(&C) -> Option<egui::FontId>,
-    icon: &dyn Fn(&C) -> Option<winui::ItemIcon>,
 ) -> egui::Vec2 {
     let painter = ctx.layer_painter(egui::LayerId::background());
     let widest = entries
@@ -992,27 +973,7 @@ fn menu_size<C>(
         })
         .sum();
     let has_sub = entries.iter().any(|e| matches!(e, MenuEntry::Sub(..)));
-    let icons = if has_icons(entries, icon) {
-        ICON_COLUMN
-    } else {
-        0.0
-    };
-    vec2(
-        38.0 + icons + widest + if has_sub { 48.0 } else { 30.0 },
-        h + 6.0,
-    )
-}
-
-/// The room a drop-down list's icons take before its labels (#2008): the 16-point icon and a gap
-/// of 6, as a list row's file-type icon has before its name.
-const ICON_COLUMN: f32 = 22.0;
-
-/// Whether any of `entries` (one level) has an icon.
-fn has_icons<C>(entries: &[MenuEntry<C>], icon: &dyn Fn(&C) -> Option<winui::ItemIcon>) -> bool {
-    entries.iter().any(|e| match e {
-        MenuEntry::Item(_, c, ..) => icon(c).is_some(),
-        _ => false,
-    })
+    vec2(38.0 + widest + if has_sub { 48.0 } else { 30.0 }, h + 6.0)
 }
 
 /// How a borderless window of ours looks and takes the pointer ([`style_popup`]).
@@ -1135,28 +1096,9 @@ fn place_menu(ctx: &egui::Context, at: Pos2, size: egui::Vec2, parent: Option<Re
     at
 }
 
-/// Whether the menu bar's menus share one window per level ([`menu_viewport`]): on X11 and
-/// XWayland, where CDM places its menus itself.
-fn bar_shares_window() -> bool {
-    // Windows and macOS: one window per menu, as before. Native Wayland (CDM_WAYLAND=1) too: a
-    // program can't move its windows there (winit 0.30 has no popup windows on Wayland), so a
-    // shared window would stay where the first menu opened.
-    false
-}
-
-/// The window menu `id`'s level `depth` is drawn in. With `bar_shared` (X11: [`bar_shares_window`])
-/// every menu of the bar is drawn in one window per level, moved and resized as the pointer or
-/// the arrow keys go from title to title, as a submenu's window already is from item to item.
-/// A window of its own for each menu was mapped and unmapped at every switch, and a compositor
-/// that animates new windows (Hyprland, picom with fading) faded each one in, and the last one
-/// out, every time (#277). Other menus: a window of their own, as before.
-fn menu_viewport(kind: MenuKind, id: &str, depth: usize, bar_shared: bool) -> egui::ViewportId {
-    let key = if bar_shared && kind == MenuKind::Bar {
-        "menu-bar"
-    } else {
-        id
-    };
-    egui::ViewportId::from_hash_of(("menu", key, depth))
+/// The window menu `id`'s level `depth` is drawn in: one per menu and level.
+fn menu_viewport(id: &str, depth: usize) -> egui::ViewportId {
+    egui::ViewportId::from_hash_of(("menu", id, depth))
 }
 
 /// The entry under `p` in a menu drawn at `o`, `w` wide: its index, none on a separator or the
@@ -1220,17 +1162,10 @@ fn popup_level<C: Clone>(
     depth: usize,
     hint: &dyn Fn(&C) -> Option<&'static str>,
     font: &dyn Fn(&C) -> Option<egui::FontId>,
-    icon: &dyn Fn(&C) -> Option<winui::ItemIcon>,
 ) {
     // A system dialog waits for this window to close (winui::start_pick, #615).
     winui::menu_drawn(ctx);
-    // A list whose choices have icons: a column for them after the check column (#2008).
-    let label_x = if has_icons(entries, icon) {
-        38.0 + ICON_COLUMN
-    } else {
-        38.0
-    };
-    let size = menu_size(ctx, entries, hint, font, icon);
+    let size = menu_size(ctx, entries, hint, font);
     let kb_key = sub_key.with("kb");
     let kb: Option<usize> = ctx
         .data(|d| d.get_temp::<(Option<usize>, Option<usize>)>(kb_key))
@@ -1256,7 +1191,7 @@ fn popup_level<C: Clone>(
     };
     // (index, slot top) of the submenu to show beside this menu.
     let mut sub_at: Option<(usize, f32)> = None;
-    let vid = menu_viewport(kind, id, depth, bar_shares_window());
+    let vid = menu_viewport(id, depth);
     let parent_vid = ctx.viewport_id();
     // Remembered for hide_menu_windows: the window this level is drawn in, this pass.
     ctx.data_mut(|d| {
@@ -1482,19 +1417,10 @@ fn popup_level<C: Clone>(
                 _ => None,
             }
             .unwrap_or_else(winui::segoe);
-            // Its icon, when the list has them: 16 points at the icon column, centred in the
-            // slot (#2008); greyed with its label.
-            if let MenuEntry::Item(_, c, ..) = e
-                && let Some(ic) = icon(c)
-            {
-                let rc =
-                    Rect::from_min_size(pos2(o.x + 38.0, y + 3.0), vec2(winui::MARK, winui::MARK));
-                winui::item_icon(ui, &painter, &ic, rc, color, enabled);
-            }
             let drawn = text_font(
                 &painter,
                 label_font.clone(),
-                o.x + label_x,
+                o.x + 38.0,
                 y + 14.0,
                 t_visual,
                 color,
@@ -1625,7 +1551,6 @@ fn popup_level<C: Clone>(
             depth + 1,
             hint,
             font,
-            icon,
         );
     }
 }
@@ -1638,43 +1563,9 @@ fn popup_level<C: Clone>(
 mod tests {
     use super::{
         FOCUS_GRACE, FocusVerdict, MenuEntry, MenuFocus, MenuKind, heading_into, item_at,
-        menu_viewport, menu_windows_key,
+        menu_windows_key,
     };
     use egui::{Rect, pos2};
-
-    /// #277: on X11 the menu bar's menus share one window per level, so going from title to
-    /// title moves it (a compositor has no new window to fade in); elsewhere, and for every
-    /// other menu, a window of their own as before.
-    #[test]
-    fn the_bar_menus_share_one_window_on_x11() {
-        let bar = |i: usize, depth, shared| {
-            menu_viewport(MenuKind::Bar, &format!("menu-{i}"), depth, shared)
-        };
-        // Tasks, File, Downloads, View, Help: one window (and one for their submenus).
-        for i in 1..5 {
-            assert_eq!(bar(0, 0, true), bar(i, 0, true));
-            assert_eq!(bar(0, 1, true), bar(i, 1, true));
-        }
-        assert_ne!(bar(0, 0, true), bar(0, 1, true));
-        // Without sharing (Windows, macOS, native Wayland): one per menu, as before.
-        assert_ne!(bar(0, 0, false), bar(1, 0, false));
-        assert_eq!(
-            bar(2, 0, false),
-            egui::ViewportId::from_hash_of(("menu", "menu-2", 0usize))
-        );
-        // A context menu and a drop-down list keep their own window, shared or not.
-        for shared in [true, false] {
-            let ctx = menu_viewport(MenuKind::Context, "popup-1", 0, shared);
-            let list = menu_viewport(MenuKind::List, "drop-x", 0, shared);
-            assert_ne!(ctx, bar(0, 0, shared));
-            assert_ne!(list, bar(0, 0, shared));
-            assert_ne!(ctx, list);
-            assert_eq!(
-                ctx,
-                egui::ViewportId::from_hash_of(("menu", "popup-1", 0usize))
-            );
-        }
-    }
 
     /// The windows a pass drew the menus in are known and [`hide_menu_windows`] hides and
     /// forgets them: with the main window hidden or minimized, the menus must not stay on the
@@ -1868,7 +1759,6 @@ mod tests {
                     0,
                     &|_| None,
                     &|_| None,
-                    &|_| None,
                 );
             });
             out.textures_delta.clear();
@@ -1946,7 +1836,6 @@ mod tests {
                         sub_key,
                         &mut result,
                         0,
-                        &|_| None,
                         &|_| None,
                         &|_| None,
                     );
@@ -2032,7 +1921,6 @@ mod tests {
                         sub_key,
                         &mut result,
                         0,
-                        &|_| None,
                         &|_| None,
                         &|_| None,
                     );

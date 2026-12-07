@@ -905,16 +905,6 @@ pub fn browser_icon(
 /// file-type icons.
 pub const MARK: f32 = 16.0;
 
-/// The icon before a menu item: the same icon the thing has elsewhere in CDM.
-#[derive(Clone, PartialEq)]
-pub enum ItemIcon {}
-
-/// Draws `icon` in the screen rect `rc` ([`MARK`] points square) on whole pixels; `ink` colours a
-/// one-colour icon (a browser CDM has no logo for). Greyed when not `enabled`, as its label is.
-pub fn item_icon(_: &Ui, _: &Painter, icon: &ItemIcon, _: Rect, _: Color32, _: bool) {
-    match *icon {}
-}
-
 /// A download's status icon before its status (#2008: the download list's Status column, the
 /// notification area's panel, the Scheduler's files), [`MARK`] points square at English `min`:
 /// CDM's own (`crate::icons::StatusIcon`, in the state's colour). `on_selection`: drawn on a
@@ -1603,14 +1593,6 @@ pub mod caption {
         }
     }
 
-    /// Windows keeps the window's own title bar in UI Automation (its "TitleBar", built from the
-    /// window's styles, whatever is drawn): its Minimize, Maximize and Close are spoken, and work,
-    /// through the system. Ours would say them a second time, so they stay out of the
-    /// accessibility tree there; only our own button (Hide) is exposed. Brave and VS Code have no
-    /// such TitleBar only because Chromium's own provider replaces the window's; AccessKit's
-    /// doesn't, and the system menu, Alt+Space and taskbar minimize need the styles kept.
-    const SYSTEM_SPEAKS: bool = true;
-
     thread_local! {
         /// The next title bar's Maximize as the window's frame sees it (hot, pressed): where the
         /// frame answers for it (Snap Layouts, win32::drawn_frame), egui never sees the pointer
@@ -1646,7 +1628,7 @@ pub mod caption {
         };
         let resp = ui.interact(rc, widget_id(ui, ("caption-button", b.name())), sense);
         let name = b.name();
-        if b == CaptionButton::ToTray || !SYSTEM_SPEAKS {
+        if b == CaptionButton::ToTray {
             expose(&resp, egui::Role::Button, name, enabled, None);
         } else {
             unspoken(ui, &resp);
@@ -1749,13 +1731,8 @@ pub mod caption {
             .anchor_size(pos2(rect.left() + icon_w, rect.center().y), galley.size());
         p.galley(drawn.min, galley, ink);
         let label = ui.interact(drawn, widget_id(ui, "caption-title"), Sense::hover());
-        // The window's own name says the title to screen readers (where the system speaks for
-        // the title bar); elsewhere the label does.
-        if SYSTEM_SPEAKS {
-            unspoken(ui, &label);
-        } else {
-            expose(&label, egui::Role::Label, title, true, None);
-        }
+        // The window's own name says the title to screen readers.
+        unspoken(ui, &label);
         if shown != title {
             label.on_hover_text(title);
         }

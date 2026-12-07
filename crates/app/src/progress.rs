@@ -489,8 +489,7 @@ impl Progress {
                 action
             }
         });
-        // Elsewhere the window manager is asked for its size at a new interface size (#262).
-        crate::dialogs::follow_scale(ctx, vid, key, shown);
+        crate::dialogs::follow_scale(ctx, vid, key);
         // The glide's frames: while the download runs, its figures move and the window can be
         // seen (minimized, or hidden in the tray where it isn't drawn at all, it waits).
         let minimized = ctx.input_for(vid, |i| i.viewport().minimized) == Some(true);
@@ -535,7 +534,6 @@ impl Progress {
             &title_now,
             crate::theme::dark_surface(),
             !closing,
-            !self.minimized,
         );
         if self.minimized && !self.minimized_sent {
             // Asked for after the reveal, in the same frame: showing a hidden minimized window

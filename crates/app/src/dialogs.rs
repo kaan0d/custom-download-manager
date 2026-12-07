@@ -232,23 +232,14 @@ pub fn scroll<R>(
     crate::scale::pane(ui, id, vec2(size[0], size[1]), body)
 }
 
-/// The interface size changed while window `vid` is open (#262): its size, `shown` points, at
-/// the new scale. Windows' fixed frames are sized again by their owner from the new scale
-/// (`dialog_frame`, `thin_frame`); elsewhere the window manager is asked. True when it changed
-/// since the last call (the caller frames it again).
-pub fn follow_scale(ctx: &egui::Context, vid: ViewportId, key: egui::Id, shown: [f32; 2]) -> bool {
+/// The interface size changed while window `vid` is open (#262): true when it changed since the
+/// last call (the caller frames it again, `dialog_frame`, `thin_frame`).
+pub fn follow_scale(ctx: &egui::Context, vid: ViewportId, key: egui::Id) -> bool {
     let scale = ctx.input_for(vid, |i| i.pixels_per_point);
     let k = key.with("scale-seen");
     let seen = ctx.data(|d| d.get_temp::<f32>(k));
     ctx.data_mut(|d| d.insert_temp(k, scale));
-    let changed = seen.is_some_and(|s| s != scale);
-    if changed && !true {
-        ctx.send_viewport_cmd_to(
-            vid,
-            egui::ViewportCommand::InnerSize(vec2(shown[0], shown[1])),
-        );
-    }
-    changed
+    seen.is_some_and(|s| s != scale)
 }
 
 /// Window chrome shared by every dialog and the progress window: the caption's theme, and when
@@ -263,7 +254,6 @@ pub fn keep_theme(
     title: &str,
     dark: bool,
     open: bool,
-    activate: bool,
 ) {
     let theme_key = key.with("theme");
     let shown_key = key.with("shown");
@@ -330,7 +320,6 @@ pub fn keep_theme(
             ctx.data_mut(|d| d.insert_temp(front_key, tries));
         }
     }
-    let _ = activate;
     // Belt and braces, once per window and theme (until the window is found): asked every frame,
     // the window's thread waited on DWM, or on a busy window of this process while looking for
     // its own, in a stalled system (#633, #583).
@@ -604,7 +593,7 @@ fn dialog_window<T>(
         if close { Outcome::Closed } else { out }
     });
     // A new scale keeps the size the user gave it.
-    let rescaled = follow_scale(ctx, vid, key, now);
+    let rescaled = follow_scale(ctx, vid, key);
     // Give the window IDM's modal-dialog frame (3 px borders, 26 px caption) once it exists,
     // and again at a new size (a dialog that grows: the frame is sized from the client).
     {
@@ -627,7 +616,6 @@ fn dialog_window<T>(
             ctx.data_mut(|d| d.insert_temp(framed, want));
         }
     }
-    let activate = true;
     keep_theme(
         ctx,
         ViewportId::from_hash_of(id),
@@ -636,7 +624,6 @@ fn dialog_window<T>(
         // Every dialog follows the mode (the light dialogs too), its caption the theme's surface.
         crate::theme::dark_surface(),
         matches!(out, Outcome::Open),
-        activate,
     );
     // A question takes the focus once it is shown (not while hidden for its theme). Windows
     // lifts and focuses in `keep_theme` once visible.
@@ -1673,9 +1660,6 @@ fn moved_away_text(path: &Path) -> String {
 /// why not: moved or deleted since (`moved_away`: dragged out to a place CDM couldn't learn,
 /// #869), or `hand`'s error. True when it was handed over. Waits for `hand`, so it runs on a
 /// thread other than the window's.
-/// The file no app could open, last (the phone's "Open" message offers Share and Open folder).
-static OPEN_FAILED: Mutex<Option<PathBuf>> = Mutex::new(None);
-
 fn hand_over(
     path: &Path,
     moved_away: bool,
@@ -1690,8 +1674,6 @@ fn hand_over(
             file = name
         )
     } else if let Err(e) = hand(path) {
-        // The phone's message offers Share and Open folder for it instead (minor 24).
-        *OPEN_FAILED.lock().unwrap_or_else(|e| e.into_inner()) = Some(path.to_owned());
         format!(
             "{file} could not be opened: {error}",
             file = name,
@@ -2290,19 +2272,9 @@ fn ensure_folder_with<T>(
                         error: None,
                     };
                 }
-                match made_without_asking(f) {
-                    Some(Ok(())) => FolderLook {
-                        there: true,
-                        error: None,
-                    },
-                    Some(Err(e)) => FolderLook {
-                        there: false,
-                        error: Some(e),
-                    },
-                    None => FolderLook {
-                        there: false,
-                        error: None,
-                    },
+                FolderLook {
+                    there: false,
+                    error: None,
                 }
             }
         },
@@ -2319,32 +2291,6 @@ fn ensure_folder_with<T>(
         CreateFolder::show,
     )
     .map(|(v, _)| v)
-}
-
-/// A missing download folder made at once, without the Create folder question, when it is CDM's
-/// own: on Android, a folder in CDM's own `Download/CustomDownloadManager` (its category folders,
-/// made the first time one is used). Any other (a path typed in the desktop's layout on a tablet,
-/// a picked folder gone since) is asked about. None: not tried; Some(Err): tried, and why it
-/// failed (the question shows it).
-fn made_without_asking(folder: &Path) -> Option<Result<(), String>> {
-    if !cdm_own_folder(folder) {
-        return None;
-    }
-    Some(match std::fs::create_dir_all(folder) {
-        Ok(()) => {
-            tracing::info!("made the download folder {}", folder.display());
-            Ok(())
-        }
-        Err(e) => {
-            tracing::warn!("the download folder {} not made: {e}", folder.display());
-            Err(e.to_string())
-        }
-    })
-}
-
-/// The desktop's: every missing folder is asked about.
-fn cdm_own_folder(_: &Path) -> bool {
-    false
 }
 
 // ---- the phone's own questions (agent B) ---------------------------------------------------------

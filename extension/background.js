@@ -1,6 +1,5 @@
 // Custom Download Manager's browser extension: the background part (Chrome, Edge, Brave, Opera
-// and Vivaldi run it as a service worker, Firefox as a background script; one file for both, see
-// manifest.json and manifest.firefox.json).
+// and Vivaldi run it as a service worker, see manifest.json).
 //
 // Downloads of the file types Custom Download Manager takes are handed to it: the browser's own
 // download is cancelled, and the address, referrer, cookies, User-Agent, file name, size, type
@@ -367,8 +366,6 @@ async function storedRules() {
 
 // One question at a time: callers meanwhile get its answer.
 let asking = null;
-// When Safari's page.js last had them asked for (once a minute at most, from every page).
-let rulesAskedAt = 0;
 function refreshRules() {
   asking = asking || askRules().finally(() => (asking = null));
   return asking;
@@ -628,16 +625,13 @@ const BYPASS_MS = 10000;
 // together, and only the first lets the browser's download through.
 const BYPASS_PRESS_MS = 2000;
 
-// `clicked`: the download is a link the user just clicked without Alt (Safari's `link`), never
-// one that follows an Alt+click.
-function altClicked(item, url, first, clicked = false) {
+function altClicked(item, url, first) {
   forget(bypass, BYPASS_CHECK_MS);
   const exact = [item.url, url, first].map((u) => u && bypass.get(u)).find(Boolean);
   if (exact) {
     exact.used = true;
     return true;
   }
-  if (clicked) return false;
   const ref = item.referrer || "";
   const now = Date.now();
   for (const [link, b] of bypass) {
@@ -2197,13 +2191,12 @@ function colabRuntimeProxy(...urls) {
 // The file name to offer the app the download under (`{name}`), or why Options leave it to
 // the browser (`{left, name}`), or null: the browser keeps it and there is nothing to say (not a
 // web address, paused, Alt held, a form that can't be posted again, CDM not reached).
-// `clicked`: a link just clicked without Alt (Safari's `link`, see `altClicked`).
-async function candidate(item, url, clicked = false) {
+async function candidate(item, url) {
   if (!/^https?:/i.test(url)) return null; // blob:, data:, file: stay the browser's
   const { paused } = await ext.storage.local.get({ paused: false });
   if (paused) return null;
   const first = firstUrl(item);
-  if (altClicked(item, url, first, clicked) || postOf(first) === null) return null; // Alt; a form not to post again
+  if (altClicked(item, url, first) || postOf(first) === null) return null; // Alt; a form not to post again
   if (DRIVE_PRINT_PDF.test(first) || DRIVE_PRINT_PDF.test(url)) return null;
   if (colabRuntimeProxy(first, url)) return null;
   if (telegramWebStream(first, url)) return null;
@@ -2253,11 +2246,6 @@ async function offer(item, url, name, nameGuessed = false) {
   return Boolean(reply.ok);
 }
 
-// Safari: a link clicked in a page (page.js) that may be a download, offered as the browser's own
-// downloads are: through `candidate` (Options' rules, Alt, pause) then `offer`. `{taken: true}`
-// when the app took it; else page.js lets the click go on, so nothing is lost. The link's file
-// name is its `download` attribute's (`name`), else its address's (Safari names a download only
-// when it starts, which is too late).
 // The name an address gives, readable: the app saves a name as it is told it (the browsers' own
 // downloads come already named), so `My%20file.zip` would stay that.
 function addressName(url) {
@@ -2267,17 +2255,6 @@ function addressName(url) {
   } catch {
     return last; // not valid percent-encoding
   }
-}
-
-async function link(url, referrer, incognito, name) {
-  const filename = name || addressName(url);
-  const item = { url, referrer, page: referrer, incognito, ...(filename ? { filename } : {}) };
-  const c = await candidate(item, url, true).catch(() => null);
-  if (!c || c.left) {
-    leftAlone(c, item, url);
-    return { taken: false };
-  }
-  return { taken: await offer(item, url, c.name).catch(() => false) };
 }
 
 async function magnet(url, incognito) {
@@ -2902,21 +2879,8 @@ async function pageMessage(m, sender) {
     }
     return ans;
   }
-  if (m.type === "link" && typeof m.url === "string") {
-    const name = typeof m.name === "string" ? m.name.split(/[\\/]/).pop().slice(0, 255) : "";
-    return link(m.url, page || "", Boolean(tab.incognito), name);
-  }
   if (m.type === "magnet" && typeof m.url === "string") {
     return magnet(m.url, Boolean(tab.incognito));
-  }
-  // Safari's page.js, at each page: the rules it holds links by, refreshed when old (see `link`).
-  if (m.type === "rules") {
-    const r = await storedRules();
-    if ((!r || Date.now() - r.at > 60000) && Date.now() - rulesAskedAt > 60000) {
-      rulesAskedAt = Date.now();
-      refreshRules().catch(() => {});
-    }
-    return { ok: true };
   }
   // Alt held on a link: as the button went down, and at the click (page.js).
   if (m.type === "bypass" && typeof m.url === "string") {

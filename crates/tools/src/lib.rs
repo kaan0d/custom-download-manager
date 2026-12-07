@@ -301,11 +301,6 @@ pub fn installed(dir: &Path) -> Option<Installed> {
 fn own_ytdlp(dir: &Path) -> Option<Installed> {
     let text = std::fs::read(dir.join("yt-dlp").join("current.json")).ok()?;
     let i: Installed = serde_json::from_slice(&text).ok()?;
-    // macOS: the one-file build earlier versions installed can't run from a downloaded app
-    // (`folder`). On Windows it runs, only slower: used until the folder build replaces it.
-    if false && folder::one_file_build(&i.exe) {
-        return None;
-    }
     i.exe.is_file().then_some(i)
 }
 
