@@ -68,6 +68,7 @@ RULES = [
     Rule("crates/app/**", why="the app runs on Windows first"),
     # Windows- and unix-only files, wherever they are.
     Rule("**/win32.rs", why="Windows-only code"),
+    Rule("**/win32/**", why="Windows-only code"),
     # A crate's manifest can add a dependency for one system only.
     Rule("crates/*/Cargo.toml", why="a crate's manifest"),
     Rule("crates/*/build.rs", why="a build script"),
