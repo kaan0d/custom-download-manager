@@ -4,7 +4,7 @@
 ;
 ; Install for the current user (no administrator rights, %LOCALAPPDATA%\Programs) or for
 ; everyone (Program Files); the wizard asks. Tasks: browser integration (native messaging host
-; for Chrome, Edge, Brave and Firefox), .torrent files and magnet links, start with Windows, a
+; for Chromium browsers), .torrent files and magnet links, start with Windows, a
 ; desktop shortcut. A running CDM is asked to save and quit first (/exit). Uninstalling asks
 ; whether to keep the download list and settings.
 
@@ -32,7 +32,7 @@ AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
 AppPublisher=Kaan Dinç
 AppPublisherURL=https://github.com/kaan0d/custom-download-manager
-AppSupportURL=https://github.com/kaan0d/custom-download-manager
+AppSupportURL=https://github.com/kaan0d/custom-download-manager/issues
 AppUpdatesURL=https://github.com/kaan0d/custom-download-manager/releases
 AppCopyright=Copyright (C) 2026 Ahmed Nefzaoui; modifications (C) 2026 Kaan Dinç
 DefaultDirName={autopf}\{#AppName}
@@ -58,7 +58,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 #endif
 MinVersion=10.0
 WizardStyle=modern
-SetupIconFile={#Root}\crates\app\assets\icons\app\mdm.ico
+SetupIconFile={#Root}\crates\app\assets\icons\app\cdm.ico
 UninstallDisplayIcon={app}\{#AppExe}
 UninstallDisplayName={#AppName}
 OutputDir={#Root}\target\dist
@@ -94,7 +94,7 @@ SignedUninstaller=yes
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [CustomMessages]
-english.TaskBrowser=Set up &browser integration (Chrome, Edge, Brave, Firefox)
+english.TaskBrowser=Set up &browser integration (Chrome, Edge, Brave)
 english.TaskTorrents=Open .&torrent files and magnet links with {#AppName}
 english.TaskStartup=Start {#AppName} when &Windows starts
 english.TaskGroupOther=Other:
