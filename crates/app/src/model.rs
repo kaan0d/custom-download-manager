@@ -368,7 +368,6 @@ fn tool_snapshot(p: cdm_tools::video::Progress, url: &Url) -> cdm_engine::Snapsh
         at_service: None,
         server: engine.server,
         finishing: p.merging.flatten(),
-        kept: None,
         checksum_warning: None,
     }
 }

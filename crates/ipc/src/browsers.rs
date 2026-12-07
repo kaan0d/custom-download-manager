@@ -4,62 +4,29 @@
 
 use std::path::{Path, PathBuf};
 
-/// Which manifest a browser reads: Chromium's (`allowed_origins`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Family {
-    Chromium,
-}
-
 /// A browser CDM knows by name.
 #[derive(Debug)]
 pub struct Browser {
     /// Its name in the app (the offer window, Options).
     pub name: &'static str,
-    pub family: Family,
 }
 
 /// The browsers in the order the window lists them.
 pub const BROWSERS: &[Browser] = &[
     Browser {
         name: "Google Chrome",
-        family: Family::Chromium,
     },
-    Browser {
-        name: "Chromium",
-        family: Family::Chromium,
-    },
+    Browser { name: "Chromium" },
     Browser {
         name: "Microsoft Edge",
-        family: Family::Chromium,
     },
-    Browser {
-        name: "Brave",
-        family: Family::Chromium,
-    },
-    Browser {
-        name: "Vivaldi",
-        family: Family::Chromium,
-    },
-    Browser {
-        name: "Opera",
-        family: Family::Chromium,
-    },
-    Browser {
-        name: "Helium",
-        family: Family::Chromium,
-    },
-    Browser {
-        name: "Thorium",
-        family: Family::Chromium,
-    },
-    Browser {
-        name: "Arc",
-        family: Family::Chromium,
-    },
-    Browser {
-        name: "Cra",
-        family: Family::Chromium,
-    },
+    Browser { name: "Brave" },
+    Browser { name: "Vivaldi" },
+    Browser { name: "Opera" },
+    Browser { name: "Helium" },
+    Browser { name: "Thorium" },
+    Browser { name: "Arc" },
+    Browser { name: "Cra" },
 ];
 
 /// The browser named `name` in the table.
@@ -140,24 +107,14 @@ pub fn manifest_program(manifest: &Path) -> Option<PathBuf> {
 pub const HOST_NAME: &str = "com.customdownloadmanager.host";
 
 /// Windows: the registry keys the browsers look the native host up under (`<key>\HOST_NAME`'s
-/// default value: the manifest's path), under HKCU for one user or HKLM for everyone, each with
-/// the family whose manifest it names. Chromium-branded builds (Chromium, Helium, Thorium, Brave
+/// default value: the manifest's path), under HKCU for one user or HKLM for everyone. Chromium-branded builds (Chromium, Helium, Thorium, Brave
 /// and Brave Origin with every channel) read Chromium's first, then Chrome's, as most other forks
 /// do (Chromium's `launch_context_win.cc`); Brave's own key is kept for builds that read it.
-pub const WINDOWS_HOST_KEYS: [(&str, Family); 4] = [
-    (
-        r"Software\Google\Chrome\NativeMessagingHosts",
-        Family::Chromium,
-    ),
-    (r"Software\Chromium\NativeMessagingHosts", Family::Chromium),
-    (
-        r"Software\Microsoft\Edge\NativeMessagingHosts",
-        Family::Chromium,
-    ),
-    (
-        r"Software\BraveSoftware\Brave-Browser\NativeMessagingHosts",
-        Family::Chromium,
-    ),
+pub const WINDOWS_HOST_KEYS: [&str; 4] = [
+    r"Software\Google\Chrome\NativeMessagingHosts",
+    r"Software\Chromium\NativeMessagingHosts",
+    r"Software\Microsoft\Edge\NativeMessagingHosts",
+    r"Software\BraveSoftware\Brave-Browser\NativeMessagingHosts",
 ];
 
 /// Windows: where a browser reads a registry entry for the native host (#1688). The user's

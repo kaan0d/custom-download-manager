@@ -2418,8 +2418,6 @@ impl App {
         let opts = Options {
             global: Some(self.global.clone()),
             host_limits: Some(self.host_limits.clone()),
-            ignore_mtime: false,
-            server_time: false,
             // The browser's own User-Agent when it handed the download over, else the automatic
             // one (the default browser's, #668).
             user_agent: context

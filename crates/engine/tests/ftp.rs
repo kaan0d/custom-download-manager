@@ -87,23 +87,6 @@ async fn sessions_are_reused_between_parts() {
 }
 
 #[tokio::test]
-async fn active_mode_works_too() {
-    let s = server(FtpConfig {
-        rate: Some(4 << 20),
-        ..FtpConfig::default()
-    })
-    .await;
-    let o = Options {
-        ftp_passive: false,
-        ..opts(&s)
-    };
-    assert_eq!(
-        fetch(&s, "/gen/1M/s4/b.bin", 4, o, HeaderMap::new()).await,
-        1 << 20
-    );
-}
-
-#[tokio::test]
 async fn the_login_comes_from_the_address_or_the_authorization_header() {
     let s = server(FtpConfig {
         login: Some(("ann".into(), "p@ss".into())),
@@ -252,17 +235,6 @@ async fn resume_detects_a_changed_file() {
         .await
         .unwrap_err();
     assert!(matches!(err, Error::FileChanged), "{err}");
-    // Unless modification times are to be ignored.
-    let o = Options {
-        ignore_mtime: true,
-        ..opts(&s)
-    };
-    let out = Download::resume(state, HeaderMap::new(), o)
-        .unwrap()
-        .wait()
-        .await
-        .expect("resumed despite the new date");
-    check(&out.path, 10);
 }
 
 #[tokio::test]

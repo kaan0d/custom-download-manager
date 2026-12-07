@@ -89,7 +89,6 @@ pub enum Browser {
     /// LibreWolf counts as Firefox does; Waterfox, Floorp and Zen count their own versions but
     /// send Firefox's User-Agent (at the Firefox they are built on: CDM's estimate of today's).
     FirefoxFork,
-    Safari,
 }
 
 impl Browser {
@@ -103,7 +102,6 @@ impl Browser {
             Browser::Opera => "Opera",
             Browser::Chromium => "Chromium",
             Browser::Firefox | Browser::FirefoxFork => "Firefox",
-            Browser::Safari => "Safari",
         }
     }
 
@@ -138,8 +136,6 @@ impl Browser {
                 || n == "zen.desktop"
             {
                 Browser::FirefoxFork
-            } else if has("safari") {
-                Browser::Safari
             } else {
                 return None;
             },
@@ -147,33 +143,7 @@ impl Browser {
     }
 
     fn chromium_based(self) -> bool {
-        !matches!(
-            self,
-            Browser::Firefox | Browser::FirefoxFork | Browser::Safari
-        )
-    }
-}
-
-/// The system a User-Agent names.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Os {
-    Windows,
-    Mac,
-    Linux,
-}
-
-impl Os {
-    /// This computer's.
-    pub fn this() -> Os {
-        Os::Windows
-    }
-}
-
-/// This computer's processor as Firefox names it on Linux (`uname -m`'s word).
-pub fn this_arch() -> &'static str {
-    match std::env::consts::ARCH {
-        "x86" => "i686",
-        a => a,
+        !matches!(self, Browser::Firefox | Browser::FirefoxFork)
     }
 }
 
@@ -182,17 +152,14 @@ pub fn this_arch() -> &'static str {
 pub struct Found {
     pub browser: Browser,
     /// Its version as installed ("157.0.8103.39", Brave's "157.1.99.55", Opera's "122.0.5643.24",
-    /// Firefox's "160.0", Safari's "26.1"); None when it couldn't be read (CDM's estimate then).
+    /// Firefox's "160.0"); None when it couldn't be read (CDM's estimate then).
     pub version: Option<String>,
-    /// Firefox built by Ubuntu (its snap) names Ubuntu in its platform: "X11; Ubuntu; Linux …".
-    pub ubuntu: bool,
 }
 
 impl Found {
-    /// "Brave 157", "Firefox 160", "Safari 26.1": the browser as Options shows it.
+    /// "Brave 157", "Firefox 160": the browser as Options shows it.
     pub fn label(&self) -> String {
         match (self.browser, self.version.as_deref()) {
-            (Browser::Safari, Some(v)) => format!("Safari {}", safari_version(v)),
             (Browser::FirefoxFork, _) | (_, None) => self.browser.name().to_owned(),
             (b, Some(v)) => match leading_number(v) {
                 Some(major) => format!("{} {major}", b.name()),
@@ -202,13 +169,14 @@ impl Found {
     }
 }
 
+/// The system part of the User-Agent.
+const WINDOWS: &str = "Windows NT 10.0; Win64; x64";
+
 /// The day Chrome 157 became stable (2026-11-10), and Chrome's and Firefox's rhythm of a new
 /// major version every 4 weeks: `chrome_major` counts from it.
 const CHROME_KNOWN: (u32, u64) = (157, 1_794_268_800);
 /// Firefox 160, the same day.
 const FIREFOX_KNOWN: (u32, u64) = (160, 1_794_268_800);
-/// Safari 26 (2025-09-15), and Safari's one major version a year.
-const SAFARI_KNOWN: (u32, u64) = (26, 1_757_894_400);
 const FOUR_WEEKS: u64 = 28 * 24 * 3600;
 const A_YEAR: u64 = 365 * 24 * 3600;
 
@@ -235,31 +203,15 @@ fn leading_number(s: &str) -> Option<u32> {
     digits.parse().ok().filter(|n| *n > 0)
 }
 
-/// Safari's `Version/` word: its major and minor ("18.6" of "18.6.2", "26.0" of "26").
-fn safari_version(v: &str) -> String {
-    let mut parts = v.trim().split('.').map(|p| p.parse::<u32>().ok());
-    match (parts.next().flatten(), parts.next().flatten()) {
-        (Some(major), Some(minor)) => format!("{major}.{minor}"),
-        (Some(major), None) => format!("{major}.0"),
-        _ => "26.0".into(),
-    }
-}
-
-/// The User-Agent `found` sends on `os` (`arch`: this processor, `this_arch`), at `now` (seconds
+/// The User-Agent `found` sends on Windows, at `now` (seconds
 /// since 1970, for the versions CDM estimates): the reduced User-Agents browsers send today,
 /// whose minor version numbers are zeros. Nothing found, or a browser CDM doesn't know: a
-/// current Chrome's on this system.
-pub fn user_agent(found: Option<&Found>, os: Os, arch: &str, now: u64) -> String {
+/// current Chrome's.
+pub fn user_agent(found: Option<&Found>, now: u64) -> String {
     let browser = found.map_or(Browser::Chrome, |f| f.browser);
     let version = found.and_then(|f| f.version.as_deref());
     let major = version.and_then(leading_number);
     if browser.chromium_based() {
-        let platform = match os {
-            Os::Windows => "Windows NT 10.0; Win64; x64",
-            Os::Mac => "Macintosh; Intel Mac OS X 10_15_7",
-            // Chrome says x86_64 on every Linux since its User-Agent was reduced.
-            Os::Linux => "X11; Linux x86_64",
-        };
         // Opera and Vivaldi count their own versions, not their Chromium's.
         let chrome = match browser {
             Browser::Opera | Browser::Vivaldi => None,
@@ -267,7 +219,7 @@ pub fn user_agent(found: Option<&Found>, os: Os, arch: &str, now: u64) -> String
         }
         .unwrap_or_else(|| chrome_major(now));
         let base = format!(
-            "Mozilla/5.0 ({platform}) AppleWebKit/537.36 (KHTML, like Gecko) \
+            "Mozilla/5.0 ({WINDOWS}) AppleWebKit/537.36 (KHTML, like Gecko) \
              Chrome/{chrome}.0.0.0 Safari/537.36"
         );
         return match (browser, major) {
@@ -276,28 +228,12 @@ pub fn user_agent(found: Option<&Found>, os: Os, arch: &str, now: u64) -> String
             _ => base,
         };
     }
-    if browser == Browser::Safari {
-        let version = version.map_or_else(
-            || format!("{}.0", estimate(SAFARI_KNOWN, A_YEAR, now)),
-            safari_version,
-        );
-        return format!(
-            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 \
-             (KHTML, like Gecko) Version/{version} Safari/605.1.15"
-        );
-    }
     let firefox = match browser {
         Browser::FirefoxFork => None,
         _ => major,
     }
     .unwrap_or_else(|| firefox_major(now));
-    let platform = match os {
-        Os::Windows => "Windows NT 10.0; Win64; x64".to_owned(),
-        Os::Mac => "Macintosh; Intel Mac OS X 10.15".to_owned(),
-        Os::Linux if found.is_some_and(|f| f.ubuntu) => format!("X11; Ubuntu; Linux {arch}"),
-        Os::Linux => format!("X11; Linux {arch}"),
-    };
-    format!("Mozilla/5.0 ({platform}; rv:{firefox}.0) Gecko/20100101 Firefox/{firefox}.0")
+    format!("Mozilla/5.0 ({WINDOWS}; rv:{firefox}.0) Gecko/20100101 Firefox/{firefox}.0")
 }
 
 fn now() -> u64 {
@@ -313,7 +249,7 @@ static AUTOMATIC: RwLock<Option<(Option<String>, String)>> = RwLock::new(None);
 /// The default browser the app found (None: none, or one CDM doesn't know): from now on the
 /// automatic User-Agent is the one it sends.
 pub fn set_automatic(found: Option<Found>) {
-    let agent = user_agent(found.as_ref(), Os::this(), this_arch(), now());
+    let agent = user_agent(found.as_ref(), now());
     *AUTOMATIC.write().unwrap() = Some((found.map(|f| f.label()), agent));
 }
 
@@ -328,7 +264,7 @@ pub fn automatic() -> String {
 
 /// A current Chrome's User-Agent on this system: when no browser is found.
 pub fn fallback() -> String {
-    user_agent(None, Os::this(), this_arch(), now())
+    user_agent(None, now())
 }
 
 #[cfg(test)]
@@ -359,129 +295,57 @@ mod tests {
         Found {
             browser,
             version: version.map(str::to_owned),
-            ubuntu: false,
         }
     }
 
-    fn ua(browser: Browser, version: Option<&str>, os: Os) -> String {
-        user_agent(Some(&found(browser, version)), os, "x86_64", TODAY)
+    fn ua(browser: Browser, version: Option<&str>) -> String {
+        user_agent(Some(&found(browser, version)), TODAY)
     }
 
     #[test]
     fn chromium_browsers_send_the_reduced_user_agent() {
         use Browser::*;
-        use Os::*;
-        assert_eq!(
-            ua(Chrome, Some("157.0.8103.39"), Windows),
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) \
-             Chrome/157.0.0.0 Safari/537.36"
-        );
-        assert_eq!(
-            ua(Chrome, Some("157.0.8103.38"), Linux),
-            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) \
-             Chrome/157.0.0.0 Safari/537.36"
-        );
-        assert_eq!(
-            ua(Chrome, Some("157.0.8103.39"), Mac),
-            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like \
-             Gecko) Chrome/157.0.0.0 Safari/537.36"
-        );
+        let chrome = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like \
+                      Gecko) Chrome/157.0.0.0 Safari/537.36";
+        assert_eq!(ua(Chrome, Some("157.0.8103.39")), chrome);
         // Brave's version is its Chromium's major, then its own; it sends Chrome's agent.
+        assert_eq!(ua(Brave, Some("157.1.99.55")), chrome);
         assert_eq!(
-            ua(Brave, Some("157.1.99.55"), Windows),
-            ua(Chrome, Some("157.0.8103.39"), Windows)
-        );
-        assert_eq!(
-            ua(Chromium, Some("156.0.7000.1"), Linux),
-            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) \
-             Chrome/156.0.0.0 Safari/537.36"
-        );
-        assert_eq!(
-            ua(Edge, Some("157.0.4341.42"), Windows),
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) \
-             Chrome/157.0.0.0 Safari/537.36 Edg/157.0.0.0"
-        );
-        assert_eq!(
-            ua(Edge, Some("157.0.4341.42"), Mac),
-            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like \
-             Gecko) Chrome/157.0.0.0 Safari/537.36 Edg/157.0.0.0"
+            ua(Edge, Some("157.0.4341.42")),
+            format!("{chrome} Edg/157.0.0.0")
         );
         // Opera counts its own version: OPR/ is it, Chrome/ today's Chromium (estimated).
         assert_eq!(
-            ua(Opera, Some("122.0.5643.24"), Windows),
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) \
-             Chrome/157.0.0.0 Safari/537.36 OPR/122.0.0.0"
+            ua(Opera, Some("122.0.5643.24")),
+            format!("{chrome} OPR/122.0.0.0")
         );
         // Opera without a version, and Vivaldi: Chrome's.
-        assert_eq!(ua(Opera, None, Linux), ua(Chrome, Some("157.0.1.2"), Linux));
-        assert_eq!(
-            ua(Vivaldi, Some("7.6.3797.52"), Windows),
-            ua(Chrome, Some("157.0.1.2"), Windows)
-        );
+        assert_eq!(ua(Opera, None), chrome);
+        assert_eq!(ua(Vivaldi, Some("7.6.3797.52")), chrome);
     }
 
     #[test]
-    fn firefox_and_safari_send_their_own() {
+    fn firefox_sends_its_own() {
         use Browser::*;
-        use Os::*;
-        assert_eq!(
-            ua(Firefox, Some("160.0"), Windows),
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:160.0) Gecko/20100101 Firefox/160.0"
-        );
-        assert_eq!(
-            ua(Firefox, Some("140.4.0esr"), Mac),
-            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:140.0) Gecko/20100101 Firefox/140.0"
-        );
-        assert_eq!(
-            ua(Firefox, Some("155.0.1"), Linux),
-            "Mozilla/5.0 (X11; Linux x86_64; rv:155.0) Gecko/20100101 Firefox/155.0"
-        );
-        // Ubuntu's snap, as it was seen sending it (Ubuntu 24.04, Firefox 155.0.1).
-        let snap = Found {
-            ubuntu: true,
-            ..found(Firefox, Some("155.0.1"))
-        };
-        assert_eq!(
-            user_agent(Some(&snap), Linux, "x86_64", TODAY),
-            "Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:155.0) Gecko/20100101 Firefox/155.0"
-        );
-        assert_eq!(
-            user_agent(
-                Some(&found(Firefox, Some("160.0"))),
-                Linux,
-                "aarch64",
-                TODAY
-            ),
-            "Mozilla/5.0 (X11; Linux aarch64; rv:160.0) Gecko/20100101 Firefox/160.0"
-        );
+        let firefox =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:160.0) Gecko/20100101 Firefox/160.0";
+        assert_eq!(ua(Firefox, Some("160.0")), firefox);
         // A fork counts its own version: Firefox's of today instead.
-        assert_eq!(
-            ua(FirefoxFork, Some("6.6.4"), Windows),
-            ua(Firefox, Some("160.0"), Windows)
-        );
-        assert_eq!(
-            ua(Safari, Some("26.1"), Mac),
-            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like \
-             Gecko) Version/26.1 Safari/605.1.15"
-        );
-        assert!(ua(Safari, Some("18.6.2"), Mac).contains(" Version/18.6 Safari/"));
-        assert!(ua(Safari, None, Mac).contains(" Version/27.0 Safari/"));
+        assert_eq!(ua(FirefoxFork, Some("6.6.4")), firefox);
     }
 
     #[test]
     fn nothing_found_is_a_current_chrome_here() {
-        for os in [Os::Windows, Os::Mac, Os::Linux] {
-            assert_eq!(
-                user_agent(None, os, "x86_64", TODAY),
-                ua(Browser::Chrome, Some("157.0.0.0"), os)
-            );
-            // A browser without a version: today's.
-            assert_eq!(
-                ua(Browser::Edge, None, os),
-                ua(Browser::Edge, Some("157.0.0.0"), os)
-            );
-        }
-        assert!(ua(Browser::Firefox, None, Os::Windows).contains("Firefox/160.0"));
+        assert_eq!(
+            user_agent(None, TODAY),
+            ua(Browser::Chrome, Some("157.0.0.0"))
+        );
+        // A browser without a version: today's.
+        assert_eq!(
+            ua(Browser::Edge, None),
+            ua(Browser::Edge, Some("157.0.0.0"))
+        );
+        assert!(ua(Browser::Firefox, None).contains("Firefox/160.0"));
         // Chrome's rhythm, never before the known release nor far past it.
         assert_eq!(chrome_major(0), 157);
         assert_eq!(chrome_major(CHROME_KNOWN.1 + 28 * 86_400), 158);
@@ -513,7 +377,6 @@ mod tests {
             ("com.brave.Browser", Brave),
             ("com.operasoftware.Opera", Opera),
             ("org.mozilla.firefox", Firefox),
-            ("com.apple.Safari", Safari),
         ] {
             assert_eq!(Browser::named(name), Some(b), "{name}");
         }
@@ -532,7 +395,6 @@ mod tests {
             found(Browser::Opera, Some("122.0.1.2")).label(),
             "Opera 122"
         );
-        assert_eq!(found(Browser::Safari, Some("26.1")).label(), "Safari 26.1");
         assert_eq!(found(Browser::Firefox, None).label(), "Firefox");
     }
 }

@@ -65,7 +65,7 @@ const BEST_AFTER: Duration = Duration::from_millis(100);
 /// each receiving connection gets is what one connection can do while they share it (#896).
 const LINK_WINDOW: Duration = Duration::from_secs(1);
 
-/// Shedding a slow connection (`Options::shed_slow`): after `SHED_GRACE` on a response, a
+/// Shedding a slow connection: after `SHED_GRACE` on a response, a
 /// connection under 1/`SHED_RATIO` of what one connection can do (`shed_bar`), with more than
 /// `SHED_LEFT` of work left at its own pace, reconnects. A slow TCP path (or a slow server
 /// slot) rarely survives a new request, and otherwise every free connection can end up stuck
@@ -156,17 +156,8 @@ pub struct Options {
     /// without one, it is checked against the hash its server announces, if any, which only
     /// warns (#2064).
     pub checksum: Option<crate::verify::Hash>,
-    /// Reconnect a connection far slower than the others (see `SHED_*`). Beyond IDM's rule.
-    pub shed_slow: bool,
     /// Connection caps learned per host, shared by the downloads that use the same table.
     pub host_limits: Option<Arc<crate::hosts::HostLimits>>,
-    /// Resume across a changed modification time (IDM: "Ignore file modification time changes
-    /// when resuming a download"): servers that stamp every answer with a new date would
-    /// otherwise make each resume start over. Only an ETag then tells a changed file.
-    pub ignore_mtime: bool,
-    /// Give the finished file the server's date (IDM: "Set file creation date as provided by
-    /// the server"): created and modified times from `Last-Modified`.
-    pub server_time: bool,
     /// The user chose to replace the file already at the destination (#1088: a system Save
     /// dialog's "Replace?" answered Yes): a file there doesn't count as taken, and it is replaced
     /// only as the download completes, so a download that fails or is cancelled leaves it as it
@@ -174,9 +165,6 @@ pub struct Options {
     /// the download takes the next free numbered name. Off: a file there is never replaced.
     /// [`Destination::Dir`] ignores it (the server names that file).
     pub replace_existing: bool,
-    /// FTP data connections: passive (the client connects; IDM's "Use passive mode for FTP",
-    /// on by default), else active (the server connects back).
-    pub ftp_passive: bool,
     /// Certificates (DER) trusted besides the system's for FTPS and HTTPS (tests' own CA).
     pub extra_roots: Vec<Vec<u8>>,
     /// Send every request as POST with this body, the Content-Type coming from the headers (a
@@ -221,10 +209,6 @@ pub struct Options {
     /// flush holds every write to the file (as NTFS's does, #361, #782). None: the real disk.
     #[doc(hidden)]
     pub slow_disk: Option<crate::slowdisk::SlowDisk>,
-    /// Hand the finished download's last resume state back ([`Snapshot::kept`]) instead of only
-    /// removing its file: an archive test that finds damage downloads those parts again from it,
-    /// under the same validators (#1661, [`crate::repair`]). The state file still goes.
-    pub keep_state: bool,
     /// A site rule says so (#1778): the first request goes the way a browser connects (#668,
     /// `crate::browserlike`) at once, not only once the site has refused CDM's own connection.
     /// When that fails (a build without it, a site that refuses it too), CDM's own connection is
@@ -283,12 +267,8 @@ impl Default for Options {
             unlocker: None,
             global: None,
             checksum: None,
-            shed_slow: true,
             host_limits: None,
-            ignore_mtime: false,
-            server_time: false,
             replace_existing: false,
-            ftp_passive: true,
             extra_roots: Vec::new(),
             post: None,
             on_file_created: None,
@@ -298,7 +278,6 @@ impl Default for Options {
             page: None,
             request_cap: None,
             slow_disk: None,
-            keep_state: false,
             browser_first: false,
             allowed_certs: Vec::new(),
             cookie_jar: None,
@@ -916,10 +895,6 @@ pub struct Snapshot {
     /// How far `Verifying` (the bytes checked) or `Merging` has come, 0 to 1, when that is
     /// known (#736).
     pub finishing: Option<f64>,
-    /// Done, with `Options::keep_state`: its last resume state (every byte on disk, the file's
-    /// validators, its final place), for [`crate::repair::reopen`]. None when it had none (a
-    /// server without ranges).
-    pub kept: Option<Arc<ResumeState>>,
     /// Done, though the file doesn't match the checksum its server announced (#2064): the
     /// hash's kind. The file is kept: a server's hash may be of the object as it stores it, not
     /// of what it sent. A hash the user gave, or a published one, fails the download instead.
@@ -1630,7 +1605,6 @@ impl Download {
                 server: None,
                 at_service: None,
                 finishing: None,
-                kept: None,
                 checksum_warning: None,
             }),
             seen: Default::default(),
@@ -2659,13 +2633,6 @@ async fn run_fresh(
             final_url.host_str(),
         )
     };
-    // The server's date for the finished file (Options::server_time): its Last-Modified as
-    // sent, whether or not it is strong enough to resume by.
-    let stamp = opts
-        .server_time
-        .then(|| header_str(h, header::LAST_MODIFIED))
-        .flatten()
-        .and_then(|lm| httpdate::parse_http_date(lm).ok());
 
     let content_type = head
         .headers
@@ -2807,7 +2774,7 @@ async fn run_fresh(
     };
     verify_part(shared, &dest, checksum.as_ref()).await?;
     let replace = replaces(&req.dest, &opts);
-    finish(shared, file, &dest, size, stamp, replace, opts.keep_state)
+    finish(shared, file, &dest, size, replace)
 }
 
 /// Prepare the destination of a new download of `size` bytes (if known), named `name()` in a
@@ -2952,7 +2919,6 @@ async fn run_fresh_ftp(
         last_modified: facts.modified.map(httpdate::fmt_http_date),
         ..Validators::default()
     };
-    let stamp = opts.server_time.then_some(facts.modified).flatten();
     let (dest, _reservation, file) =
         open_destination(&req.dest, size, &opts, || naming::file_name(None, &req.url)).await?;
     downloading(shared, &dest, size, ranges);
@@ -3020,7 +2986,7 @@ async fn run_fresh_ftp(
     };
     verify_part(shared, &dest, opts.checksum.as_ref()).await?;
     let replace = replaces(&req.dest, &opts);
-    finish(shared, file, &dest, size, stamp, replace, opts.keep_state)
+    finish(shared, file, &dest, size, replace)
 }
 
 async fn run_resume(
@@ -3161,8 +3127,7 @@ async fn run_resume(
         match cancellable(&cancel, site.check()).await {
             Ok(facts) => {
                 let modified = facts.modified.map(httpdate::fmt_http_date);
-                let time_changed = !opts.ignore_mtime
-                    && modified.is_some()
+                let time_changed = modified.is_some()
                     && saved.validators.last_modified.is_some()
                     && modified != saved.validators.last_modified;
                 if time_changed || facts.size.is_some_and(|n| n != saved.size) {
@@ -3208,13 +3173,7 @@ async fn run_resume(
     );
     let ctx = Arc::new(Ctx {
         client,
-        validators: Mutex::new({
-            let mut v = saved.validators.clone();
-            if opts.ignore_mtime {
-                v.last_modified = None;
-            }
-            v
-        }),
+        validators: Mutex::new(saved.validators.clone()),
         // A POST's ranges may never have been tried (it came on one connection): one
         // connection asks first, the others follow its 206. So does the browser-like
         // connection's (#668), which may have come on one connection too.
@@ -3245,16 +3204,9 @@ async fn run_resume(
         ftp,
         browser,
     });
-    let stamp = ctx
-        .opts
-        .server_time
-        .then(|| ctx.validators.lock().unwrap().last_modified.clone())
-        .flatten()
-        .and_then(|lm| httpdate::parse_http_date(&lm).ok());
-    let keep = ctx.opts.keep_state;
     segmented(ctx, saved, None).await?;
     verify_part(&shared, &dest, checksum.as_ref()).await?;
-    finish(&shared, file, &dest, size, stamp, replace, keep)
+    finish(&shared, file, &dest, size, replace)
 }
 
 /// Follow the original address again (with its own headers, and a POST download's body) as the
@@ -3363,16 +3315,13 @@ async fn verify_part(
 }
 
 /// Flush and rename the part file to its final name. With `replace` (`Options::replace_existing`)
-/// a file at `dest` is replaced now, as the download completes. With `keep`
-/// (`Options::keep_state`), its last resume state is handed back ([`Snapshot::kept`]).
+/// a file at `dest` is replaced now, as the download completes. With `keep`.
 fn finish(
     shared: &Shared,
     file: Arc<File>,
     dest: &Path,
     size: u64,
-    stamp: Option<std::time::SystemTime>,
     replace: bool,
-    keep: bool,
 ) -> Result<Outcome, Error> {
     shared.every_byte_in();
     shared.set_state(State::Completing);
@@ -3383,15 +3332,6 @@ fn finish(
         sparse::set(&file, false);
     }
     file.sync_all()?;
-    // The server's date (Options::server_time), set before the rename moves the file.
-    if let Some(t) = stamp {
-        let times = std::fs::FileTimes::new().set_modified(t).set_accessed(t);
-        let times = {
-            use std::os::windows::fs::FileTimesExt;
-            times.set_created(t)
-        };
-        let _ = file.set_times(times);
-    }
     drop(file);
     let part = naming::part_path(dest);
     let original = dest;
@@ -3436,20 +3376,7 @@ fn finish(
             other
         }
     };
-    // Only now is the resume state obsolete. Kept, it is the one a re-fetch of damaged parts
-    // goes on from (#1661): only a whole one, of a download not known to refuse ranges (a
-    // resume takes a server's full answer for a changed file and stops), at the file's place
-    // now.
     let state = state_path(original);
-    if keep
-        && shared.view.lock().unwrap().resumable != Some(false)
-        && let Ok(mut s) = ResumeState::load(&state)
-        && s.size == size
-        && s.downloaded() == size
-    {
-        s.dest = dest.clone();
-        shared.view.lock().unwrap().kept = Some(Arc::new(s));
-    }
     let _ = std::fs::remove_file(state);
     let checksum_warning = shared.view.lock().unwrap().checksum_warning;
     Ok(Outcome {
@@ -6788,7 +6715,7 @@ fn yardstick(received: u64, elapsed: Duration) -> Option<u64> {
 fn should_shed(ctx: &Ctx, id: WorkerId, pace: &Pace, at: u64) -> bool {
     let limited = ctx.shared.limiter.get().is_some()
         || ctx.opts.global.as_ref().is_some_and(|g| g.get().is_some());
-    if !ctx.opts.shed_slow || limited || ctx.opts.cap().is_some() {
+    if limited || ctx.opts.cap().is_some() {
         return false;
     }
     let held = ctx.shared.disk_held.lock().unwrap().map(|t| t.elapsed());

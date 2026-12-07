@@ -61,9 +61,7 @@ use serde::{Deserialize, Serialize};
 mod win32;
 
 use cdm_ipc::browsers::HOST_NAME;
-use cdm_ipc::browsers::{
-    Family, Holder, HostEntries, RegView, Repair, WINDOWS_HOST_KEYS, test_registry,
-};
+use cdm_ipc::browsers::{Holder, HostEntries, RegView, Repair, WINDOWS_HOST_KEYS, test_registry};
 use cdm_ipc::extension::chromium_ids;
 
 /// A message from the extension.
@@ -1250,9 +1248,9 @@ fn our_caller(args: &[String]) -> bool {
         .is_some_and(|a| chromium_ids().iter().any(|id| *a == origin(id)))
 }
 
-/// Windows: the manifest beside this exe that a browser of `family` reads, written when it isn't
+/// Windows: the manifest beside this exe that the browsers read, written when it isn't
 /// already what it should be (an installation for everyone can't write there, and needn't).
-fn own_manifest(_family: Family) -> Result<PathBuf, String> {
+fn own_manifest() -> Result<PathBuf, String> {
     let program = this_program()?;
     let (name, value) = (format!("{HOST_NAME}.json"), chromium_manifest(&program));
     let path = exe_dir()?.join(name);
@@ -1341,8 +1339,8 @@ fn register(all_users: bool) -> Result<(), String> {
     } else {
         RegView::User
     };
-    for (key, family) in WINDOWS_HOST_KEYS {
-        let manifest = own_manifest(family)?;
+    for key in WINDOWS_HOST_KEYS {
+        let manifest = own_manifest()?;
         reg_point(view, key, &manifest)?;
         if all_users {
             clear_32_bit(key, &manifest)?;
@@ -1350,7 +1348,7 @@ fn register(all_users: bool) -> Result<(), String> {
     }
     println!(
         "registered {HOST_NAME} for Chrome, Edge, Brave, Helium and the other Chromium browsers ({})",
-        own_manifest(Family::Chromium)?.display()
+        own_manifest()?.display()
     );
     Ok(())
 }
@@ -1367,7 +1365,7 @@ fn repair() -> Result<(), String> {
         reg_value(view, key).map(|v| Holder::of(&cdm_ipc::browsers::registered_manifest(&v)))
     };
     let mut repaired = 0;
-    for (key, family) in WINDOWS_HOST_KEYS {
+    for key in WINDOWS_HOST_KEYS {
         let entries = HostEntries {
             user: holder(RegView::User, key),
             machine32: holder(RegView::Machine32, key),
@@ -1378,7 +1376,7 @@ fn repair() -> Result<(), String> {
         match cdm_ipc::browsers::windows_repair(user.as_ref(), entries.machine()) {
             Repair::Keep => continue,
             Repair::Take => {
-                let manifest = own_manifest(family)?;
+                let manifest = own_manifest()?;
                 reg_point(RegView::User, key, &manifest)?;
                 match (user, entries.in_the_way()) {
                     (None, Some(read)) => println!(
@@ -1409,11 +1407,10 @@ fn unregister(all_users: bool) -> Result<(), String> {
         RegView::User
     };
     let dir = exe_dir()?;
-    for (key, family) in WINDOWS_HOST_KEYS {
+    for key in WINDOWS_HOST_KEYS {
         let entry = format!(r"{key}\{HOST_NAME}");
         let _ = reg_at(&["delete", "/f"], &reg_path(view, &entry));
         // #1688: and the computer's 32-bit one, when it names this copy's manifest.
-        let _ = family;
         let manifest = dir.join(format!("{HOST_NAME}.json"));
         if all_users
             && reg_value(RegView::Machine32, key)

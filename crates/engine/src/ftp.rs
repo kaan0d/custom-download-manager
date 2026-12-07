@@ -1,9 +1,8 @@
 //! FTP and FTPS: `ftp://`, `ftpes://` (explicit TLS: `AUTH TLS` on port 21) and `ftps://`
 //! (implicit TLS, port 990), downloaded like HTTP (`download.rs`): the first connection asks
 //! `SIZE` and `MDTM` and starts `RETR` at byte 0 while further connections fetch parts with
-//! `REST` + `RETR`. Each connection is a control session with its data connection, passive by
-//! default (`EPSV` when the server offers it, else `PASV`), active (`PORT`/`EPRT`) when
-//! `Options::ftp_passive` is off.
+//! `REST` + `RETR`. Each connection is a control session with its data connection, passive
+//! (`EPSV` when the server offers it, else `PASV`).
 //!
 //! A part ends where the next one begins, usually before the end of the file: its data
 //! connection is dropped and the session goes back to the download's pool, where the next
@@ -84,7 +83,6 @@ pub(crate) struct Site {
     user: String,
     pass: String,
     security: Security,
-    passive: bool,
     connect_timeout: Duration,
     read_timeout: Duration,
     /// `Options::hosts`: fixed addresses for names.
@@ -136,7 +134,6 @@ impl Site {
             user,
             pass,
             security,
-            passive: opts.ftp_passive,
             connect_timeout: opts.connect_timeout,
             read_timeout: opts.read_timeout,
             hosts: opts.hosts.clone(),
@@ -229,9 +226,6 @@ impl Site {
     }
 
     fn data_mode(&self, mut s: Session) -> Session {
-        if !self.passive {
-            return s.active_mode(self.read_timeout);
-        }
         if self.epsv.load(Ordering::Relaxed) {
             s.set_mode(Mode::ExtendedPassive);
         } else {
@@ -258,7 +252,7 @@ impl Site {
                     })
             })
         };
-        if has("EPSV", None) && self.passive {
+        if has("EPSV", None) {
             self.epsv.store(true, Ordering::Relaxed);
             s.set_mode(Mode::ExtendedPassive);
         }

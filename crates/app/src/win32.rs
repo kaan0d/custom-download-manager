@@ -6113,7 +6113,6 @@ pub fn default_browser() -> Option<cdm_engine::agent::Found> {
     Some(Found {
         browser,
         version: file_version(&exe),
-        ubuntu: false,
     })
 }
 
@@ -7987,7 +7986,7 @@ fn host_holders() -> Vec<(&'static str, cdm_ipc::browsers::HostEntries)> {
     let test = test_registry().filter(|_| crate::offscreen());
     WINDOWS_HOST_KEYS
         .iter()
-        .map(|(key, _)| {
+        .map(|key| {
             let entry = format!(r"{key}\{HOST_NAME}");
             let holder = |view| {
                 reg_string_at(&reg_place(view, &entry, test.as_deref()))
