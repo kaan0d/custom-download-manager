@@ -100,6 +100,7 @@ INERT = [
     "LICENSE",
     "tools/dev/**",
     "tools/lab/**",
+    "tools/ffmpeg/**",
     "tools/release/**",
     "tools/ui-click.ps1",
 ]
