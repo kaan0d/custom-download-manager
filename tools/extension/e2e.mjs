@@ -278,11 +278,27 @@ export class Pipe extends Commands {
   }
 }
 
+// What the button's pill looks like (in its closed shadow root, which only the browser's own
+// protocol reaches): its size and background.
+const PILL_STYLE = `function () {
+  const p = this.querySelector ? this.querySelector(".pill") : this;
+  if (!p) return null;
+  const r = p.getBoundingClientRect();
+  const s = getComputedStyle(p);
+  return JSON.stringify({ h: r.height, w: r.width, image: s.backgroundImage, color: s.backgroundColor });
+}`;
+
+// A numbered line's place once scrolled into the list's view (a short window leaves it small).
+const inView = async (session, row) => {
+  const p = await session.picks(`[data-choice="${row.choice}"]:not(.top)`);
+  return p.rows.find((r) => r.kind === row.kind && r.choice === row.choice);
+};
+
 const PICKS = (reveal = "") => `function () {
   const m = this.querySelector ? this.querySelector(".menu") : null;
   if (!m || !m.classList.contains("open")) return null;
   const open = m.querySelector('[data-act="window"]');
-  const shown = ${JSON.stringify(reveal)} === "open" ? open : ${JSON.stringify(reveal)} === "row" ? m.querySelector(".rows button[data-choice]") : null;
+  const shown = ${JSON.stringify(reveal)} === "open" ? open : ${JSON.stringify(reveal)} === "row" ? m.querySelector(".rows button[data-choice]") : ${JSON.stringify(reveal)}.startsWith("[") ? m.querySelector(".rows button" + ${JSON.stringify(reveal)}) : null;
   if (shown) shown.scrollIntoView({ block: "nearest" });
   const at = (e) => { const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
   const note = m.querySelector(".note");
@@ -1350,15 +1366,6 @@ async function calmButton(session) {
     const fv = await rect(session, ".post video");
     let b = await hover(session, fv);
     if (!b) throw new Error("no button over the feed's video");
-    if (before) {
-      await until("the whole button in the feed (Full)", 15000, async () => {
-        await session.mouse((fv.l + fv.r) / 2 + (Date.now() % 2), (fv.t + fv.b) / 2);
-        const p = await form();
-        return p && !p.compact ? p : null;
-      });
-      await shoot("feed-before", { l: post.left - 16, t: post.top - 16, r: post.right + 16, b: post.bottom + 16 });
-      return "the feed with Full (as before): the whole button";
-    }
     const inFeed = await until("the round button in the feed", 5000, async () => {
       const p = await form();
       return p && p.compact ? p : null;
@@ -1741,7 +1748,7 @@ async function schemeButton(t) {
   const want = (l, dark, what) => {
     if (before) return;
     if (!l || l.pill !== dark || l.menu !== dark || l.tip !== dark) throw new Error(`${what}: ${JSON.stringify(l)} (want ${dark ? "dark" : "light"} button, menu and tip)`);
-    const bg = dark ? "#0c1a33" : "#fcfcfb";
+    const bg = dark ? "#191714" : "#fcfcfb";
     if (l.bg !== bg) throw new Error(`${what}: its board ${l.bg} (want ${bg})`);
   };
   const done = [];
@@ -1754,7 +1761,7 @@ async function schemeButton(t) {
         const { b, l } = await shown(v);
         want(l, dark, `a ${page} page, a ${sys} system`);
         await shoot(`${page}-page-${sys}-system`, { l: v.l - 24, t: v.t - 76, r: v.r + 24, b: Math.min(v.b, b.b + 100) });
-        done.push(`${sys} system, ${page} page: ${l.bg === "#0c1a33" ? "dark" : l.bg === "#fcfcfb" ? "light" : l.bg}`);
+        done.push(`${sys} system, ${page} page: ${l.bg === "#191714" ? "dark" : l.bg === "#fcfcfb" ? "light" : l.bg}`);
       }
     }
     // Moved outside the player (#1735): on the page itself, where its look shows most.
@@ -4016,7 +4023,6 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
       await until("the test instance, in the notification area", 20000, () => mdmList().then(() => true, () => false));
       const pid = appPid();
       const main = (titles) => titles.filter((x) => /^Custom Download Manager \d/.test(x));
-      const progress = (titles) => titles.find((x) => /^\d+% /.test(x));
       const at = appWindows(pid);
       if (main(at).length) throw new Error(`started in the notification area, its main window shows (${at.join(", ")})`);
       await t.session.navigate(`${LAB}/page?hls=1`);
@@ -4136,11 +4142,12 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
       const row = everything.rows.filter((r) => r.kind === "video").find((r) => /\b360p\b/.test(r.name));
       if (!row) throw new Error(`no 360p in the Video tab: ${JSON.stringify(pictures.rows.map((r) => r.name))}`);
       const picked = Date.now();
-      await t.session.mouse(row.x, row.y, "click");
-      // CDM downloads the stream's manifest, with only the download's progress window.
+      const shown = await inView(t.session, row);
+      await t.session.mouse(shown.x, shown.y, "click");
+      // CDM downloads the stream's manifest, with only the download's card in the corner panel.
       const item = await until("the quality picked, in CDM's list", 15000, async () => (await mdmList()).find((d) => !before.has(d.id)));
       if (item.url !== `${LAB}/hls/master.m3u8`) throw new Error(`CDM downloads ${item.url}, not the stream's manifest`);
-      const opened = await until("the download's progress window", 15000, () => progress(appWindows(pid)));
+      const opened = await until("the download's corner card", 15000, () => appWindows(pid).find((x) => x === "Downloads"));
       const startMs = Date.now() - picked;
       if (await t.session.picks()) throw new Error("the menu stayed open after the pick");
       // A moment more: nothing else comes up after it.
@@ -4162,7 +4169,7 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
       if (!green.acts.some((a) => a.act === "show")) throw new Error(`no "Show": ${JSON.stringify(green)}`);
       if (appWindows(pid).includes(VIDEO_WINDOW)) throw new Error("the click opened the Download video window");
       const list = (rs) => rs.map((r) => `${r.name}${r.size ? ` ${r.size}` : ""}`).join(", ");
-      return `chip "${chipped.chip}"; ${filtered}; the click: ${best.file} (${green.text} · Show); ${looked ? "looking, then " : ""}VIDEO ${pictures.rows.length} (${list(pictures.rows)}), AUDIO ${sounds.rows.length} (${list(sounds.rows)}); "${row.name}" picked: ${item.file} (${item.status}) with its progress window "${opened}" only, the main window hidden; click to rows ${rowsMs} ms, pick to first progress ${startMs} ms; a pass over the button asked nothing, resting on it asked ${restMs} ms later, once`;
+      return `chip "${chipped.chip}"; ${filtered}; the click: ${best.file} (${green.text} · Show); ${looked ? "looking, then " : ""}VIDEO ${pictures.rows.length} (${list(pictures.rows)}), AUDIO ${sounds.rows.length} (${list(sounds.rows)}); "${row.name}" picked: ${item.file} (${item.status}) with its corner card "${opened}" only, the main window hidden; click to rows ${rowsMs} ms, pick to first progress ${startMs} ms; a pass over the button asked nothing, resting on it asked ${restMs} ms later, once`;
     } finally {
       // The next case starts CDM as usual.
       await stopApp();
@@ -4512,7 +4519,8 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
     }
     const row = m.rows.find((r) => r.kind === "audio" && /original/i.test(r.name));
     if (!row) throw new Error(`no original sound in the menu: ${JSON.stringify(m.rows.map((r) => r.name))}`);
-    await t.session.mouse(row.x, row.y, "click");
+    const shown = await inView(t.session, row);
+    await t.session.mouse(shown.x, shown.y, "click");
     const item = await until("the stream, in CDM's list", 60000, async () => (await mdmList()).find((d) => !before.has(d.id)));
     const done = await until("the download's end", 120000, async () => {
       const d = (await mdmList()).find((x) => x.id === item.id);
