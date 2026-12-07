@@ -71,7 +71,7 @@ headers, and sessions are pooled per download and reused between segments.
 
 One egui window, plus one immediate viewport (a window of its own) per dialog. The main window
 publishes where it is each frame, and a dialog opens centred over it, on its screen
-(`dialogs.rs`). `app.rs` holds the state (downloads, the queue, settings, the list's selection)
+(`dialogs.rs`). `app.rs` (its methods in `app/`, one file for each job) holds the state (downloads, the queue, settings, the list's selection)
 and turns button, menu, key and IPC commands into actions. Each dialog is its own module and
 returns an `Outcome` (open, closed, done with a value). The log names every window as it opens and
 closes; the window tests and scripts wait for those lines.
@@ -82,9 +82,9 @@ never touches the disk: file work runs beside it, and `diskwatch.rs` logs a call
 ### Look
 
 `ink.rs` holds the colours and controls of the current design (warm anthracite or paper, one
-amber): chips, buttons, toggles, and the Options cards with their line icons. Some older painters
-(`winui.rs`, `list.rs`, `scrollbar.rs`) still read the roles in `palette.rs`. Options picks dark,
-light or the system's mode.
+amber): chips, buttons, toggles, and the Options cards with their line icons. Menus, tooltips,
+scroll bars and drawn title bars use the same colours. Options picks dark, light or the system's
+mode.
 
 Fonts come from Windows' Fonts folder (`theme.rs`). Text in a script the interface font lacks (a
 file name, a page title) gets its font the first time it shows: from CDM's lists of the system's

@@ -1,0 +1,239 @@
+//! #1563: finished files never inherit an earlier delete choice, and nothing leaves the disk
+//! without the question: a list from 0.5.2 that remembered the box ticked, with the question
+//! turned off, deleted finished files with every Delete All Completed.
+
+use super::*;
+use std::path::Path;
+
+/// An App over `items` with the settings a 0.5.2 list saved: the box remembered ticked, the
+/// question on or off.
+fn app_from_052(items: Vec<Item>, confirm: bool) -> std::mem::ManuallyDrop<App> {
+    let rt = Box::leak(Box::new(
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap(),
+    ));
+    let settings: Settings = serde_json::from_value(serde_json::json!({
+        "confirm_delete": confirm,
+        "delete_files_too": true,
+    }))
+    .unwrap();
+    let loaded = store::Loaded {
+        next_id: 100,
+        items,
+        columns: None,
+        settings,
+        queues: Vec::new(),
+    };
+    let (_, commands) = std::sync::mpsc::channel();
+    // Never dropped: an App saves its list as it goes.
+    std::mem::ManuallyDrop::new(App::assemble(
+        &egui::Context::default(),
+        rt.handle().clone(),
+        commands,
+        loaded,
+        crate::Start::Shown,
+    ))
+}
+
+/// Two finished downloads and a stopped one, each with its file on the disk.
+fn three(dir: &Path) -> (Vec<Item>, [PathBuf; 3]) {
+    let paths = ["a.bin", "b.bin", "c.bin"].map(|n| dir.join(n));
+    let items = paths
+        .iter()
+        .zip([Status::Complete, Status::Complete, Status::Stopped])
+        .enumerate()
+        .map(|(n, (dest, status))| {
+            std::fs::write(dest, b"finished").unwrap();
+            let name = dest.file_name().unwrap().to_string_lossy().into_owned();
+            let url = url::Url::parse(&format!("http://127.0.0.1:9/{name}")).unwrap();
+            let mut i = Item::new(n as u64 + 1, url, dest.clone());
+            i.status = status;
+            i
+        })
+        .collect();
+    (items, paths)
+}
+
+fn ids(app: &App) -> Vec<u64> {
+    app.items.iter().map(|i| i.id).collect()
+}
+
+/// The commands under the search box are buttons: the box losing the focus to the press
+/// must not take the list away before the click.
+#[test]
+fn a_command_under_the_search_box_takes_a_click() {
+    let dir = tempfile::tempdir().unwrap();
+    let (items, _) = three(dir.path());
+    let mut app = app_from_052(items, true);
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let frame = |app: &mut App, events: Vec<egui::Event>| {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                Pos2::ZERO,
+                egui::vec2(1100.0, 700.0),
+            )),
+            events,
+            ..Default::default()
+        };
+        // Nothing is drawn here, so the textures it made are given up.
+        ctx.run_ui(input, |ui| app.paint_ink(ui))
+            .textures_delta
+            .clear();
+    };
+    let button = |pos, pressed| egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: Default::default(),
+    };
+    let click = |app: &mut App, pos| {
+        frame(app, vec![egui::Event::PointerMoved(pos)]);
+        frame(app, vec![button(pos, true)]);
+        frame(app, vec![button(pos, false)]);
+        frame(app, vec![]);
+    };
+    click(&mut app, egui::pos2(550.0, 22.0));
+    let list = ctx
+        .memory(|m| m.area_rect(egui::Id::unique("main-commands")))
+        .expect("the commands are shown");
+    // The last one is Exit.
+    click(&mut app, egui::pos2(list.center().x, list.bottom() - 16.0));
+    assert!(app.exiting);
+}
+
+#[test]
+fn a_link_pasted_into_the_search_box_is_offered_for_download() {
+    let mut app = app_from_052(Vec::new(), true);
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let frame = |app: &mut App, event: egui::Event| {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                Pos2::ZERO,
+                egui::vec2(1100.0, 700.0),
+            )),
+            events: vec![event],
+            ..Default::default()
+        };
+        ctx.run_ui(input, |ui| app.paint_ink(ui))
+            .textures_delta
+            .clear();
+    };
+    // Ctrl+K reaches the box.
+    let key = egui::Event::Key {
+        key: egui::Key::K,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::COMMAND,
+    };
+    frame(&mut app, key);
+    frame(&mut app, egui::Event::PointerGone);
+    frame(&mut app, egui::Event::Paste("words".into()));
+    assert_eq!((app.search.as_str(), app.corner.offered()), ("words", 0));
+    app.search.clear();
+    frame(
+        &mut app,
+        egui::Event::Paste("http://127.0.0.1:9/a.zip".into()),
+    );
+    assert_eq!((app.search.as_str(), app.corner.offered()), ("", 1));
+}
+
+#[test]
+fn finished_downloads_leave_the_list_by_age_and_keep_their_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let (items, paths) = three(dir.path());
+    let mut app = app_from_052(items, true);
+    app.settings.clear_finished = 2;
+    app.clear_finished_tick(1_000);
+    app.clear_finished_tick(1_000 + 3_599);
+    assert_eq!(ids(&app), [1, 2, 3], "not an hour yet");
+    app.clear_finished_tick(1_000 + 3_600);
+    assert_eq!(ids(&app), [3], "the unfinished one stays");
+    assert!(paths.iter().all(|p| p.is_file()));
+}
+
+#[test]
+fn without_the_question_deleting_only_takes_rows_off_the_list() {
+    let dir = tempfile::tempdir().unwrap();
+    let (items, files) = three(dir.path());
+    let mut app = app_from_052(items, false);
+    let ctx = egui::Context::default();
+    app.run(Cmd::Remove, Some(3), &ctx);
+    assert!(app.armed_delete.is_none(), "not asked");
+    assert_eq!(ids(&app), [1, 2]);
+    assert!(app.deleter.finish(Duration::from_secs(10)));
+    assert!(files.iter().all(|f| f.exists()));
+}
+
+#[test]
+fn delete_asks_in_place_until_confirmed_or_another_selection() {
+    let dir = tempfile::tempdir().unwrap();
+    let (items, files) = three(dir.path());
+    let mut app = app_from_052(items, true);
+    let ctx = egui::Context::default();
+    app.run(Cmd::Remove, Some(1), &ctx);
+    assert_eq!(app.armed(&ctx).map(|a| (a.0, a.1)), Some((false, 1)));
+    assert_eq!(ids(&app), [1, 2, 3], "nothing gone before Sure?");
+    app.selection.set(2);
+    assert!(app.armed(&ctx).is_none(), "the question goes");
+    app.delete_armed(true);
+    assert_eq!(ids(&app), [1, 2, 3]);
+    app.run(Cmd::Remove, Some(2), &ctx);
+    app.delete_armed(false);
+    assert_eq!(ids(&app), [1, 3]);
+    assert!(app.deleter.finish(Duration::from_secs(10)));
+    assert!(files.iter().all(|f| f.exists()));
+}
+
+/// #1563: nothing leaves the disk unasked, whatever Options says.
+#[test]
+fn remove_with_files_asks_even_without_the_question() {
+    let dir = tempfile::tempdir().unwrap();
+    let (items, files) = three(dir.path());
+    let mut app = app_from_052(items, false);
+    let ctx = egui::Context::default();
+    app.selection.set_many(&[1, 2, 3]);
+    app.run(Cmd::RemoveWithFiles, None, &ctx);
+    assert_eq!(app.armed(&ctx).map(|a| (a.0, a.1)), Some((true, 3)));
+    assert_eq!(ids(&app), [1, 2, 3]);
+    assert!(files.iter().all(|f| f.exists()));
+}
+
+#[test]
+fn delete_with_files_leaves_unrelated_files_beside_split_video() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    let main_video = d.join("Song.mp4");
+    let chapter_1 = d.join("Song - 01 - Intro.mp4");
+    let user_file = d.join("Song - Live.mp4");
+    std::fs::write(&main_video, b"main").unwrap();
+    std::fs::write(&chapter_1, b"ch1").unwrap();
+    std::fs::write(&user_file, b"user").unwrap();
+
+    let url = url::Url::parse("https://example.com/watch?v=song").unwrap();
+    let mut item = Item::new(1, url, main_video.clone());
+    item.status = Status::Complete;
+    item.video = Some(crate::model::VideoSpec {
+        selector: "best".into(),
+        subs: Default::default(),
+        parts: Vec::new(),
+        named: false,
+        chapter_files: vec![chapter_1.clone()],
+        duration: None,
+        part: None,
+    });
+
+    let mut app = app_from_052(vec![item], false);
+    let ctx = egui::Context::default();
+    app.run(Cmd::RemoveWithFiles, Some(1), &ctx);
+    app.delete_armed(true);
+    assert!(app.deleter.finish(Duration::from_secs(10)));
+
+    assert!(!main_video.exists(), "main video deleted");
+    assert!(!chapter_1.exists(), "chapter file deleted");
+    assert!(user_file.exists(), "Song - Live.mp4 must survive deletion");
+}
