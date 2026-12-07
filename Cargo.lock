@@ -1098,7 +1098,7 @@ dependencies = [
 
 [[package]]
 name = "cdm-app"
-version = "0.5.2"
+version = "0.6.0"
 dependencies = [
  "arboard",
  "base64 0.23.1",
@@ -1142,7 +1142,7 @@ dependencies = [
 
 [[package]]
 name = "cdm-engine"
-version = "0.5.2"
+version = "0.6.0"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -1188,7 +1188,7 @@ dependencies = [
 
 [[package]]
 name = "cdm-ipc"
-version = "0.5.2"
+version = "0.6.0"
 dependencies = [
  "craft-atomic",
  "dirs",
@@ -1200,7 +1200,7 @@ dependencies = [
 
 [[package]]
 name = "cdm-labserver"
-version = "0.5.2"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "aws-lc-rs",
@@ -1229,7 +1229,7 @@ dependencies = [
 
 [[package]]
 name = "cdm-nmhost"
-version = "0.5.2"
+version = "0.6.0"
 dependencies = [
  "cdm-ipc",
  "chrono",
@@ -1240,7 +1240,7 @@ dependencies = [
 
 [[package]]
 name = "cdm-tools"
-version = "0.5.2"
+version = "0.6.0"
 dependencies = [
  "aws-lc-rs",
  "base64 0.23.1",
@@ -1272,7 +1272,7 @@ dependencies = [
 
 [[package]]
 name = "cdm-torrent"
-version = "0.5.2"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "cdm-engine",

@@ -11,16 +11,19 @@ A simplified fork of [Mister Download Manager](https://github.com/anefzaoui/mist
 a fast, segmented download manager for Windows, in Rust (egui). The goal is a
 smaller, friendlier app that keeps the original engine's download speed and reliability.
 
+Download: [latest release](https://github.com/kaan0d/custom-download-manager/releases/latest).
+
 ## Features
 
 - **Engine:** up to 32 connections per file (128 when unlocked), resume after errors and restarts,
   speed limits, HTTP(S) and FTP(S).
 - **One list, one queue:** every download goes to one folder and one queue; when the queue is done
-  it can exit the app or turn the computer off.
+  it can exit the app or turn the computer off. Paste a link into the search box to add one.
 - **Browser:** an extension for Chromium browsers hands downloads and page videos to the
   app. Files under a chosen size can stay with the browser, and downloads can start without asking.
 - **Video and torrents:** video pages through yt-dlp and ffmpeg; BitTorrent and magnet links
   through librqbit.
+- **Updates:** the app says when GitHub has a newer release; it installs nothing by itself.
 
 ## Build
 

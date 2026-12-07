@@ -71,10 +71,12 @@ headers, and sessions are pooled per download and reused between segments.
 
 One egui window, plus one immediate viewport (a window of its own) per dialog. The main window
 publishes where it is each frame, and a dialog opens centred over it, on its screen
-(`dialogs.rs`). `app.rs` (its methods in `app/`, one file for each job) holds the state (downloads, the queue, settings, the list's selection)
+(`dialogs.rs`). `app.rs` (its methods in `app/`, one file for each job) holds the state
+(downloads, the queue, settings, the list's selection)
 and turns button, menu, key and IPC commands into actions. Each dialog is its own module and
 returns an `Outcome` (open, closed, done with a value). The log names every window as it opens and
-closes; the window tests and scripts wait for those lines.
+closes; the window tests and scripts wait for those lines. `update.rs` asks GitHub's releases for
+a newer version at startup (not from a test copy) and from Options.
 
 Windows API calls are confined to `win32.rs`; every other file is safe Rust. The window thread
 never touches the disk: file work runs beside it, and `diskwatch.rs` logs a call that does.
