@@ -1,4 +1,4 @@
-; Custom Download Manager's Windows installer (Inno Setup 6). Built by tools/installer/build.ps1,
+﻿; Custom Download Manager's Windows installer (Inno Setup 6). Built by tools/installer/build.ps1,
 ; which passes /DAppVersion=..., /DArch=... and /DBin=... and, when a certificate is set up,
 ; /DSign with /Smdmsign=...
 ;
@@ -26,15 +26,15 @@
 
 [Setup]
 ; Never change AppId: upgrades and the uninstaller find the installation by it.
-AppId={{667DB4D8-32C2-4487-A0E5-5825BF29778C}
+AppId={{D65E1554-AB9A-46B1-A7B1-7CBA74E5AE61}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
-AppPublisher=Ahmed Nefzaoui
-AppPublisherURL=https://github.com/anefzaoui/misterdownloadmanager
-AppSupportURL=https://github.com/anefzaoui/misterdownloadmanager/issues
-AppUpdatesURL=https://github.com/anefzaoui/misterdownloadmanager/releases
-AppCopyright=Copyright (C) 2026 Ahmed Nefzaoui
+AppPublisher=Kaan Dinç
+AppPublisherURL=https://github.com/kaan0d/custom-download-manager
+AppSupportURL=https://github.com/kaan0d/custom-download-manager
+AppUpdatesURL=https://github.com/kaan0d/custom-download-manager/releases
+AppCopyright=Copyright (C) 2026 Ahmed Nefzaoui; modifications (C) 2026 Kaan Dinç
 DefaultDirName={autopf}\{#AppName}
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
@@ -78,7 +78,7 @@ ChangesAssociations=yes
 ; fallback for anything else holding the files (a browser running the host).
 CloseApplications=yes
 VersionInfoVersion={#AppVersion}
-VersionInfoCompany=Ahmed Nefzaoui
+VersionInfoCompany=Kaan Dinç
 VersionInfoDescription={#AppName} setup
 VersionInfoProductName={#AppName}
 #ifdef Sign

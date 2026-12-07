@@ -27,10 +27,10 @@ fn main() {
         res.set_icon("assets/icons/app/cdm.ico")
             .set("ProductName", "Custom Download Manager")
             .set("FileDescription", "Custom Download Manager")
-            .set("CompanyName", "Ahmed Nefzaoui")
+            .set("CompanyName", "Kaan Dinç")
             .set(
                 "LegalCopyright",
-                "Copyright (C) 2026 Ahmed Nefzaoui. GPL-3.0-or-later.",
+                "Copyright (C) 2026 Ahmed Nefzaoui; modifications (C) 2026 Kaan Dinç. GPL-3.0-or-later.",
             );
         if let Err(e) = res.compile() {
             // A missing resource compiler must not break the build; the window still sets

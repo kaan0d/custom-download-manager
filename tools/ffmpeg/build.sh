@@ -176,7 +176,7 @@ cp "$src/dav1d/COPYING" "$pack/bin/LICENSE-dav1d.txt"
 cp "$src/zlib/LICENSE" "$pack/bin/LICENSE-zlib.txt"
 {
   echo "ffmpeg $FFMPEG_VERSION for Custom Download Manager ($TARGET, CDM build $CDM_BUILD)"
-  echo "https://github.com/anefzaoui/misterdownloadmanager/tree/main/tools/ffmpeg"
+  echo "https://github.com/kaan0d/custom-download-manager/tree/main/tools/ffmpeg"
   echo
   echo "FFmpeg is licensed under the GNU Lesser General Public License 2.1 or later"
   echo "(LICENSE-ffmpeg.txt); this build enables no GPL part. It contains LAME (LGPL),"
