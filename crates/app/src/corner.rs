@@ -166,6 +166,11 @@ impl Corner {
         }
     }
 
+    #[cfg(test)]
+    pub fn offered(&self) -> usize {
+        self.offers.len()
+    }
+
     /// The browser handed over `url` (`cmd`): a card asks whether to download it. `mode`, `secs`:
     /// as for [`Corner::started`]; a card that asks has no time limit while "until the download
     /// finishes" is chosen. The same address again adds no second card.
@@ -633,13 +638,19 @@ fn paint_offer(
     timer_line(&p, r, o.until, o.span, now);
 }
 
+/// Lucide's open hand.
+const HAND: ink::Glyph = ink::glyph!(
+    "hand",
+    r#"<path d="M18 11V6a2 2 0 0 0-4 0"/><path d="M14 10V4a2 2 0 0 0-4 0v2"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>"#
+);
+
 /// The grip a finished file is dragged out by, into a folder, a mail or a chat: the drop target
 /// decides, as for a file dragged in Explorer, and the download follows a move (#869).
 fn drag_tile(ui: &mut egui::Ui, item: &Item) {
     let (rect, grip) = ui.allocate_exact_size(vec2(34.0, 28.0), crate::winui::pointer_drag());
     let grip = grip.on_hover_text("Drag the file into a folder or an app");
     if grip.hovered() {
-        ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
     if grip.drag_started() {
         let files: Vec<(u64, PathBuf)> = vec![(item.id, item.dest.clone())];
@@ -667,29 +678,12 @@ fn drag_tile(ui: &mut egui::Ui, item: &Item) {
     } else {
         ink::mute()
     };
-    hand(p, rect.center(), color);
-}
-
-/// An open hand, about 15 × 16 around `c`: four fingers and a thumb on a palm.
-fn hand(p: &egui::Painter, c: Pos2, color: egui::Color32) {
-    let finger = |a: Pos2, b: Pos2| {
-        p.line_segment([a, b], Stroke::new(2.2, color));
-        p.circle_filled(a, 1.1, color);
-    };
-    for (x, top) in [(-3.9, -5.5), (-1.3, -7.0), (1.3, -6.5), (3.9, -4.5)] {
-        finger(c + vec2(x, top), c + vec2(x, 2.0));
-    }
-    finger(c + vec2(-7.0, -0.5), c + vec2(-3.5, 4.5));
-    p.rect_filled(
-        Rect::from_min_max(c + vec2(-5.0, 0.5), c + vec2(5.0, 7.5)),
-        CornerRadius {
-            nw: 0,
-            ne: 0,
-            sw: 4,
-            se: 4,
-        },
-        color,
-    );
+    egui::Image::new(egui::ImageSource::Bytes {
+        uri: HAND.0.into(),
+        bytes: egui::load::Bytes::Static(HAND.1.as_bytes()),
+    })
+    .tint(color)
+    .paint_at(ui, Rect::from_center_size(rect.center(), vec2(18.0, 18.0)));
 }
 
 #[cfg(test)]
