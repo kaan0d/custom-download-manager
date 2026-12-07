@@ -49,7 +49,8 @@ pub fn needs_sign_in(message: &str) -> bool {
 ///   Error 403: Forbidden", the engine's "server answered 403 Forbidden", a piece's "the server
 ///   answered 403 Forbidden"), or a stream's address the engine asked yt-dlp for again and that
 ///   was refused all the same ("the download link has expired");
-/// - a PO token a signed-in player has to give.
+/// - a PO token a signed-in player has to give;
+/// - "The page needs to be reloaded", seen with a signed-in Premium account's cookies.
 ///
 /// Never a video that needs the sign-in ([`needs_sign_in`]).
 pub fn refused_signed_in(message: &str) -> bool {
@@ -63,6 +64,7 @@ pub fn refused_signed_in(message: &str) -> bool {
         "answered 403",
         "link has expired",
         "po token",
+        "page needs to be reloaded",
     ]
     .iter()
     .any(|k| m.contains(k))
@@ -112,6 +114,9 @@ mod tests {
         // The very words of #686.
         assert!(refused_signed_in(
             "yt-dlp failed: unable to download video data: HTTP Error 403: Forbidden"
+        ));
+        assert!(refused_signed_in(
+            "yt-dlp failed: [youtube] aqz-KE-bpKQ: The page needs to be reloaded."
         ));
         // The video needs the sign-in: the cookies stay, even where YouTube says "sign in".
         for name in ["private.stderr", "age.stderr", "members.stderr"] {
