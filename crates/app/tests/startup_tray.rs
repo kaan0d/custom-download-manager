@@ -183,8 +183,8 @@ fn a_start_with_the_session_waits_in_the_tray() {
             assert!(Instant::now() < until, "not settled:\n{text}");
             std::thread::sleep(Duration::from_millis(200));
         };
-        assert!(tray || false, "Windows always has a notification area");
-        if tray {
+        assert!(tray, "Windows always has a notification area");
+        {
             wait_for(&mut app, &data, "tray icon shown", wait);
             // A few seconds on: still no window (the main one, or any other).
             std::thread::sleep(Duration::from_secs(3));

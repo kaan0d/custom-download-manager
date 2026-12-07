@@ -494,8 +494,8 @@ pub fn temporary_copy() -> bool {
 /// none yet.
 pub fn repair_at_start() {
     // An off-screen test copy repairs nothing, unless a test registry stands in for the real
-    // one (#1688, `cdm_ipc::browsers::test_registry`: Windows only).
-    let test_copy = crate::offscreen() && !(true && cdm_ipc::browsers::test_registry().is_some());
+    // one (#1688, `cdm_ipc::browsers::test_registry`).
+    let test_copy = crate::offscreen() && cdm_ipc::browsers::test_registry().is_none();
     if cdm_ipc::portable_dir().is_some() || test_copy {
         return;
     }

@@ -6959,7 +6959,9 @@ impl eframe::App for App {
 
     fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
         crate::dialogs::publish_main_rect(ui.ctx());
+        crate::dialogs::saw_window("main");
         self.paint_frame(ui, frame);
+        crate::dialogs::log_windows();
     }
 }
 
@@ -9556,9 +9558,11 @@ mod start_disk_tests {
         });
         frame.textures_delta.clear();
         assert!(app.setup_weighed);
+        // With the helpers and the extension already on this machine there is nothing to ask,
+        // and the setup counts as done instead.
         assert!(
-            app.setup.is_some(),
-            "opening the window must offer the setup"
+            app.setup.is_some() || app.settings.helpers_asked,
+            "opening the window must weigh the setup"
         );
     }
 

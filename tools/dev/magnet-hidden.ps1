@@ -8,8 +8,8 @@
 #   magnet    the browser gives a magnet link to Windows, which starts the program with it (the file
 #             association); that second launch passes it to the running copy, which opens Add torrent.
 #   download  the extension gives a download to the native host (customdownloadmanager-nmhost.exe,
-#             beside -Exe), started as Firefox starts it (the manifest's path, then the add-on's
-#             ID) with one native message; the host passes it on and the copy opens Download File
+#             beside -Exe), started as Chrome starts it (the extension's
+#             origin) with one native message; the host passes it on and the copy opens Download File
 #             Info. The address is on 127.0.0.1 port 9, where nothing answers.
 # -State: visible (the window as it opens), hidden (ShowWindow hides it, as the notification area
 #   does), tray (CDM hides it there itself: `/show tray`, after 0.2.4), minimized,
@@ -100,7 +100,7 @@ function Second-Launch([string[]]$ArgList) {
   }
 }
 
-# The native host as Firefox starts it (manifest path, add-on ID), with one native message (a
+# The native host as Chrome starts it (the extension's origin), with one native message (a
 # 32-bit length, then the JSON) on its input; its reply is returned. Through files and cmd's
 # redirections: a .NET input stream would put a byte-order mark before the length.
 function Native-Message([hashtable]$Message) {
@@ -108,8 +108,7 @@ function Native-Message([hashtable]$Message) {
   $msg = [IO.Path]::GetTempFileName(); $out = [IO.Path]::GetTempFileName()
   try {
     [IO.File]::WriteAllBytes($msg, [BitConverter]::GetBytes([uint32]$json.Length) + $json)
-    $manifest = Join-Path (Split-Path $Exe) "firefox-host.json"
-    $p = Start-Process -FilePath "cmd.exe" -PassThru -WindowStyle Hidden -ArgumentList "/d /c `"`"$Host_`" `"$manifest`" integration@customdownloadmanager.com < `"$msg`" > `"$out`"`""
+    $p = Start-Process -FilePath "cmd.exe" -PassThru -WindowStyle Hidden -ArgumentList "/d /c `"`"$Host_`" chrome-extension://oogbclbbninliongijffeeggalppliok/ < `"$msg`" > `"$out`"`""
     if (-not $p.WaitForExit(15000)) { throw "the native host didn't quit" }
     $bytes = [IO.File]::ReadAllBytes($out)
     if ($bytes.Length -lt 4) { return "(no reply)" }
@@ -122,10 +121,10 @@ function Hand-Over {
     Second-Launch @("`"$Magnet`"")
     return "second launch"
   }
-  # What the extension sends for a download it takes over from Firefox (background.js).
+  # What the extension sends for a download it takes over from the browser (background.js).
   Native-Message @{
     url = $Url; filename = "cdm-test-145.zip"; mime = "application/zip"; size = 10485760
-    referrer = "http://127.0.0.1:9/"; user_agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:144.0) Gecko/20100101 Firefox/144.0"
+    referrer = "http://127.0.0.1:9/"; user_agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36"
     brands = @(); v = "0.2.4"; explicit = $true
   }
 }

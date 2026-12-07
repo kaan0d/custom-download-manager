@@ -2,6 +2,7 @@
 //! notes/ui-spec/dialogs.md: "Enter new address to download", "Download File Info",
 //! "Download complete". All coordinates below are client pixels from the spec.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -30,6 +31,30 @@ pub(crate) fn foot_of(o: Pos2, w: f32, height: f32) -> egui::Rect {
 }
 const MAIN_RECT: &str = "cdm-main-rect";
 const MAIN_RECT_PX: &str = "cdm-main-rect-px";
+
+thread_local! {
+    /// The windows drawn in this frame and in the last one ([`saw_window`]).
+    static WINDOWS: std::cell::RefCell<(BTreeSet<String>, BTreeSet<String>)> = Default::default();
+}
+
+/// The window `id` is drawn in this frame.
+pub fn saw_window(id: &str) {
+    WINDOWS.with(|w| w.borrow_mut().0.insert(id.to_owned()));
+}
+
+/// Logs the windows opened and closed since the last frame (the log, and the window tests).
+pub fn log_windows() {
+    WINDOWS.with(|w| {
+        let (now, last) = &mut *w.borrow_mut();
+        for opened in now.difference(last) {
+            tracing::info!("window opened: {opened}");
+        }
+        for closed in last.difference(now) {
+            tracing::info!("window closed: {closed}");
+        }
+        *last = std::mem::take(now);
+    });
+}
 
 /// The main window publishes where it is each frame, for the dialogs to centre on: in points
 /// with the zoom they are measured at, and in screen pixels (#1311).
@@ -523,6 +548,7 @@ fn dialog_window<T>(
     // The window's own id, numbered when it isn't the first of its kind (#1741).
     let id = nth.id(id);
     let id = id.as_str();
+    saw_window(id);
     let key = egui::Id::unique(("dialog-pos", id));
     // The title in the interface language, numbered as the id (Win32 finds the window by it, so
     // it is used as is from here on).

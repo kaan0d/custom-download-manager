@@ -13,8 +13,6 @@
 //!   on the test machine shows the window thread's calls (the verify skill says how).
 //! - Off-screen test copies, `CDM_TEST_SLOW_DISK=<ms>`: every file call, on any thread, waits
 //!   that long first, as such an antivirus makes it wait. The window must go on drawing.
-//! - Off-screen test copies, `CDM_TEST_FRAME_STATS=1`: every 10 s the log says how long the
-//!   window's frames took (each frame's logic and UI, timed as the freeze watchdog times them).
 
 // Linux and macOS: no watch hands calls in ([`call`] and what it uses are Windows' alone).
 

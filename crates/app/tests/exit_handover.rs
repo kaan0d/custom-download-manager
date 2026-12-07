@@ -149,9 +149,9 @@ fn exit_with_the_main_window_only() {
 
 #[test]
 #[ignore = "opens the app's windows (off-screen): needs OpenGL or Direct3D; run with --ignored"]
-fn exit_with_about_open_and_the_main_window_minimized() {
+fn exit_with_options_open_and_the_main_window_minimized() {
     exit_after(&[
-        (&["/show", "about"], Some("window opened: about")),
+        (&["/show", "options"], Some("window opened: options")),
         (&["/show", "minimized"], None),
     ]);
 }
@@ -167,9 +167,9 @@ fn exit_with_add_torrent_open_and_the_main_window_minimized() {
 
 #[test]
 #[ignore = "opens the app's windows (off-screen): needs OpenGL or Direct3D; run with --ignored"]
-fn exit_with_about_open_and_the_main_window_in_the_tray() {
+fn exit_with_options_open_and_the_main_window_in_the_tray() {
     exit_after(&[
-        (&["/show", "about"], Some("window opened: about")),
+        (&["/show", "options"], Some("window opened: options")),
         (&["/show", "tray"], None),
     ]);
 }
@@ -237,11 +237,11 @@ fn many_downloads_at_once_each_arrive_once() {
         .map(|i| format!("http://127.0.0.1:9/cdm-test-1651-{i:03}.zip"))
         .collect();
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        second_launch(&data, &["/show", "about"]);
+        second_launch(&data, &["/show", "options"]);
         wait_for(
             &mut app,
             &data,
-            "window opened: about",
+            "window opened: options",
             Duration::from_secs(30),
         );
         second_launch(&data, &["/show", "minimized"]);

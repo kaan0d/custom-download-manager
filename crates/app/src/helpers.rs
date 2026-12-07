@@ -159,13 +159,12 @@ impl RuntimeProbe {
     }
 }
 
-/// Whether to offer the helpers at this start: never asked, and one of them is missing (ffmpeg
-/// counts only where CDM can install one, Windows; elsewhere the system's is used).
+/// Whether to offer the helpers at this start: never asked, and one of them is missing.
 pub fn worth_asking() -> bool {
     let Some(dir) = cdm_tools::tools_dir() else {
         return false;
     };
-    cdm_tools::installed(&dir).is_none() || (true && cdm_tools::ffmpeg::installed(&dir).is_none())
+    cdm_tools::installed(&dir).is_none() || cdm_tools::ffmpeg::installed(&dir).is_none()
 }
 
 impl Offer {
@@ -1760,7 +1759,7 @@ mod tests {
         if !offer.have.ytdlp {
             assert!(offer.installable(Tool::YtDlp));
         }
-        assert_eq!(offer.installable(Tool::Ffmpeg), true && !offer.have.ffmpeg);
+        assert_eq!(offer.installable(Tool::Ffmpeg), !offer.have.ffmpeg);
         // Nothing was written in the tools folder.
         assert_eq!(std::fs::read_dir(&tools).unwrap().count(), 0);
     }
