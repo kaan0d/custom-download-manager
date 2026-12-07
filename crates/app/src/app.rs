@@ -1175,6 +1175,13 @@ pub(crate) fn mark_hook(url: &url::Url, referrer: Option<&str>) -> cdm_engine::F
     })
 }
 
+/// Whether `s` is something to download: an address CDM fetches, a magnet link or a .torrent.
+fn is_link(s: &str) -> bool {
+    url::Url::parse(s).is_ok_and(|u| cdm_engine::supported(&u))
+        || cdm_torrent::Source::magnet(s).is_some()
+        || torrent_file_path(s)
+}
+
 /// Whether `s` names a .torrent file on this computer (a path, as a file association or a drop
 /// hands it over), not one on the web: by its form, without asking the disk on the window's
 /// thread (#1292). Add torrent reads it beside the window, and says so when it isn't there.
@@ -1421,6 +1428,10 @@ impl App {
             std::sync::Arc::new(crate::resumeread::from_disk),
             move || repaint.request_repaint(),
         );
+        // Not from a test copy (CDM_DATA_DIR): it stays off the internet.
+        if app.settings.check_updates && std::env::var_os("CDM_DATA_DIR").is_none() {
+            crate::update::check(&app.rt, ctx);
+        }
         app
     }
 
@@ -6317,7 +6328,7 @@ impl App {
 
     /// Links or files dropped (on the main window, on the drop target): each address, magnet
     /// link or .torrent file goes the usual way (the corner card, Add torrent).
-    fn dropped(&mut self, items: Vec<String>, ctx: &egui::Context) {
+    pub(crate) fn dropped(&mut self, items: Vec<String>, ctx: &egui::Context) {
         let (links, other): (Vec<String>, Vec<String>) = items
             .into_iter()
             .partition(|s| url::Url::parse(s.trim()).is_ok_and(|u| cdm_engine::supported(&u)));
@@ -6805,7 +6816,7 @@ impl App {
             }
         }
         if let Some(d) = &mut self.options {
-            match d.show(ctx, &self.downloads) {
+            match d.show(ctx, &self.downloads, &self.rt) {
                 Outcome::Open => {}
                 Outcome::Closed => self.options = None,
                 Outcome::Done(new) => {
@@ -10455,6 +10466,44 @@ mod delete_tests {
         // The last one is Exit.
         click(&mut app, egui::pos2(list.center().x, list.bottom() - 16.0));
         assert!(app.exiting);
+    }
+
+    #[test]
+    fn a_link_pasted_into_the_search_box_is_offered_for_download() {
+        let mut app = app_from_052(Vec::new(), true);
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        let frame = |app: &mut App, event: egui::Event| {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    Pos2::ZERO,
+                    egui::vec2(1100.0, 700.0),
+                )),
+                events: vec![event],
+                ..Default::default()
+            };
+            ctx.run_ui(input, |ui| app.paint_ink(ui))
+                .textures_delta
+                .clear();
+        };
+        // Ctrl+K reaches the box.
+        let key = egui::Event::Key {
+            key: egui::Key::K,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::COMMAND,
+        };
+        frame(&mut app, key);
+        frame(&mut app, egui::Event::PointerGone);
+        frame(&mut app, egui::Event::Paste("words".into()));
+        assert_eq!((app.search.as_str(), app.corner.offered()), ("words", 0));
+        app.search.clear();
+        frame(
+            &mut app,
+            egui::Event::Paste("http://127.0.0.1:9/a.zip".into()),
+        );
+        assert_eq!((app.search.as_str(), app.corner.offered()), ("", 1));
     }
 
     #[test]

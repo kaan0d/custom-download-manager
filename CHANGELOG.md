@@ -6,6 +6,13 @@ its own repository.
 
 ## [Unreleased]
 
+## [0.6.0]
+
+The first release of Custom Download Manager.
+
+- Paste a link into the search box (or type it and press Enter) to download it.
+- CDM says when GitHub has a newer version (Options → General).
+
 - Dialogs open over the main window again, on its screen. Each setting in Options is a card with an icon.
 
 - Options → Downloads has "Start downloads immediately" (it replaces "Ask where to save each browser download") and "Leave small files to the browser", with a size in KB, MB or GB.

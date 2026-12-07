@@ -319,7 +319,7 @@ impl App {
                             .font(ink::sans(13.0))
                             .text_color(ink::ink())
                             .hint_text(
-                                egui::RichText::new("Find a download or run a command")
+                                egui::RichText::new("Find a download or paste a link")
                                     .color(ink::dim()),
                             )
                             .desired_width(text_rect.width()),
@@ -327,6 +327,15 @@ impl App {
                 },
             )
             .inner;
+        // A link pasted into the box (or typed, then Enter) is downloaded, not searched for.
+        let pasted = field.has_focus()
+            && ui.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Paste(_))));
+        let entered = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        if (pasted || entered) && super::is_link(self.search.trim()) {
+            let link = std::mem::take(&mut self.search).trim().to_owned();
+            field.surrender_focus();
+            self.dropped(vec![link], ui.ctx());
+        }
         if ui.input_mut(|i| {
             i.consume_key(egui::Modifiers::COMMAND, egui::Key::K)
                 || i.consume_key(egui::Modifiers::COMMAND, egui::Key::F)
@@ -1215,14 +1224,34 @@ impl App {
             p.galley(pos2(x, r.center().y - g.size().y / 2.0), g, ink::mute());
             x += w;
         }
+        let mut right = r.right() - 14.0;
         if let Some(free) = free {
-            p.text(
-                pos2(r.right() - 14.0, r.center().y),
+            let drawn = p.text(
+                pos2(right, r.center().y),
                 Align2::RIGHT_CENTER,
                 format!("{size} free", size = model::size(free)),
                 ink::num(11.0),
                 ink::dim(),
             );
+            right = drawn.left() - 16.0;
+        }
+        if let crate::update::State::Newer(v) = crate::update::state() {
+            let g = p.layout_no_wrap(
+                format!("Version {v} is available"),
+                ink::num(11.0),
+                ink::amber(),
+            );
+            let at = Rect::from_min_size(
+                pos2(right - g.size().x, r.center().y - g.size().y / 2.0),
+                g.size(),
+            );
+            p.galley(at.min, g, ink::amber());
+            let link = ui
+                .interact(at, ui.make_persistent_id("main-update"), Sense::click())
+                .on_hover_cursor(egui::CursorIcon::PointingHand);
+            if link.clicked() {
+                crate::launch::open_page(&crate::update::page());
+            }
         }
     }
 

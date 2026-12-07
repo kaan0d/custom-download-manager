@@ -55,6 +55,7 @@ mod torrentfiles;
 mod torrents;
 mod tray;
 mod traypanel;
+mod update;
 mod version;
 mod videodlg;
 mod videolookup;

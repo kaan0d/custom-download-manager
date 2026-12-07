@@ -45,6 +45,10 @@ const TABS: [(&str, &str); 5] = [
 
 const SIZE: [f32; 2] = [560.0, 560.0];
 
+const UPDATE: ink::Glyph = ink::glyph!(
+    "update",
+    r#"<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>"#
+);
 const POWER: ink::Glyph = ink::glyph!(
     "power",
     r#"<path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/>"#
@@ -188,7 +192,12 @@ impl OptionsDialog {
     }
 
     /// `Done(settings)` on Save.
-    pub fn show(&mut self, ctx: &egui::Context, downloads: &std::path::Path) -> Outcome<Settings> {
+    pub fn show(
+        &mut self,
+        ctx: &egui::Context,
+        downloads: &std::path::Path,
+        rt: &tokio::runtime::Handle,
+    ) -> Outcome<Settings> {
         let title = "Options";
         let modal = self.tester.is_some();
         let outcome = window(ctx, "options", title, SIZE, false, ink::bg(), |ui, o| {
@@ -211,7 +220,7 @@ impl OptionsDialog {
                     .id_salt(("options-tab", self.tab))
                     .auto_shrink([false, false])
                     .show(ui, |ui| match self.tab {
-                        0 => self.general(ui),
+                        0 => self.general(ui, rt),
                         1 => self.downloads(ui, downloads),
                         2 => self.speed(ui),
                         3 => self.torrents(ui),
@@ -267,7 +276,7 @@ impl OptionsDialog {
         }
     }
 
-    fn general(&mut self, ui: &mut Ui) {
+    fn general(&mut self, ui: &mut Ui, rt: &tokio::runtime::Handle) {
         let portable = cdm_ipc::portable_dir().is_some();
         let s = &mut self.s;
         if portable {
@@ -307,6 +316,7 @@ impl OptionsDialog {
             });
         }
         theme(ui, s);
+        updates(ui, s, rt);
     }
 
     fn downloads(&mut self, ui: &mut Ui, downloads: &std::path::Path) {
@@ -616,6 +626,33 @@ fn theme(ui: &mut Ui, s: &mut Settings) {
             s.always_dark = theme == 0;
             s.dark_mode_support = theme == 2;
         }
+    });
+}
+
+/// General → Updates: this version, whether GitHub has a newer one, and asking at each start.
+fn updates(ui: &mut Ui, s: &mut Settings, rt: &tokio::runtime::Handle) {
+    use crate::update::{self, State};
+    let state = update::state();
+    let hint = match &state {
+        State::NotAsked => None,
+        State::Checking => Some("Checking...".to_owned()),
+        State::Latest => Some("This is the newest version".to_owned()),
+        State::Newer(v) => Some(format!("Version {v} is available")),
+        State::Failed => Some("GitHub could not be reached".to_owned()),
+    };
+    let label = format!("Version {}", crate::version::VERSION);
+    ink::setting(ui, UPDATE, &label, hint.as_deref(), |ui| {
+        if matches!(state, State::Newer(_)) {
+            if ink::button(ui, "Download", Look::Accent).clicked() {
+                crate::launch::open_page(&update::page());
+            }
+        } else if ink::button(ui, "Check now", Look::Plain).clicked() {
+            update::check(rt, ui.ctx());
+        }
+    });
+    let at_start = "Check for a new version at startup";
+    ink::setting(ui, UPDATE, at_start, None, |ui| {
+        ink::toggle(ui, &mut s.check_updates, at_start);
     });
 }
 
