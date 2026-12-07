@@ -19,8 +19,8 @@ hat and mustache, since replaced) as the style to follow.
 ## Torrents (mdm-torrent)
 
 Torrents run on [librqbit](https://github.com/ikatson/rqbit) by Igor Katson and its
-contributors (Apache-2.0), built from MDM's copy of it,
-[anefzaoui/rqbit](https://github.com/anefzaoui/rqbit), which adds MDM's own changes and these
+contributors (Apache-2.0), built from CDM's copy of it,
+[kaan0d/rqbit](https://github.com/kaan0d/rqbit), forked from Mister Download Manager's, which adds MDM's own changes and these
 fixes taken from upstream ahead of its next release, each under Apache-2.0 by its author:
 
 | Author | Change (ikatson/rqbit pull request) |

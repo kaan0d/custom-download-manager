@@ -35,7 +35,7 @@ skrifa = { version = "0.44.0", default-features = false, features = ["std"] }
 # A font from the system for a script CDM's own font lists don't name (theme.rs, #1125): the
 # system's own choice (DirectWrite, CoreText) through fontique, in the same egui fork; the font
 # files are mapped, not read into memory.
-egui_system_font_provider = { git = "https://github.com/anefzaoui/egui.git", rev = "32708ba0f3cd1d404ee551249ffa649487eca4c8" }
+egui_system_font_provider = { git = "https://github.com/kaan0d/egui.git", rev = "32708ba0f3cd1d404ee551249ffa649487eca4c8" }
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 dirs = "7.0.0"
 # Gzipped IP blocklists, read to convert them for librqbit (crates/torrent blocklist.rs).
@@ -179,7 +179,7 @@ opt-level = 3
 debug = "line-tables-only"
 
 # storytold's egui fork at the commit craft-libs pins (storytold/egui `next`, 932a73b2, D-003)
-# plus CDM's commits on anefzaoui/egui (branch mdm/next-2026-11-27; the earlier stack on 6d518fc7,
+# plus CDM's commits on kaan0d/egui (branch mdm/next-2026-11-27; the earlier stack on 6d518fc7,
 # branches cdm-accesskit-windows to cdm-shared-texture-deltas, stays as it was). storytold's own
 # now give every window its AccessKit adapter before it is first shown, so screen readers read
 # the dialogs and menus (#89), and keep every window's texture changes in one queue for whichever
@@ -227,31 +227,31 @@ debug = "line-tables-only"
 # mdm/drop-unselected-inflight) a piece in flight that no chosen file needs any more dropped when
 # the choice changes, its late chunks let go unwritten (#2247).
 # Every crate of that repository from the same commit.
-librqbit = { git = "https://github.com/anefzaoui/rqbit.git", rev = "faa364d37d5576c5284279fbbc2d95a5446ca721" }
-librqbit-bencode = { git = "https://github.com/anefzaoui/rqbit.git", rev = "faa364d37d5576c5284279fbbc2d95a5446ca721" }
-librqbit-buffers = { git = "https://github.com/anefzaoui/rqbit.git", rev = "faa364d37d5576c5284279fbbc2d95a5446ca721" }
-librqbit-clone-to-owned = { git = "https://github.com/anefzaoui/rqbit.git", rev = "faa364d37d5576c5284279fbbc2d95a5446ca721" }
-librqbit-core = { git = "https://github.com/anefzaoui/rqbit.git", rev = "faa364d37d5576c5284279fbbc2d95a5446ca721" }
-librqbit-dht = { git = "https://github.com/anefzaoui/rqbit.git", rev = "faa364d37d5576c5284279fbbc2d95a5446ca721" }
-librqbit-lsd = { git = "https://github.com/anefzaoui/rqbit.git", rev = "faa364d37d5576c5284279fbbc2d95a5446ca721" }
-librqbit-peer-protocol = { git = "https://github.com/anefzaoui/rqbit.git", rev = "faa364d37d5576c5284279fbbc2d95a5446ca721" }
-librqbit-sha1-wrapper = { git = "https://github.com/anefzaoui/rqbit.git", rev = "faa364d37d5576c5284279fbbc2d95a5446ca721" }
-librqbit-tracker-comms = { git = "https://github.com/anefzaoui/rqbit.git", rev = "faa364d37d5576c5284279fbbc2d95a5446ca721" }
-librqbit-upnp = { git = "https://github.com/anefzaoui/rqbit.git", rev = "faa364d37d5576c5284279fbbc2d95a5446ca721" }
+librqbit = { git = "https://github.com/kaan0d/rqbit.git", rev = "faa364d37d5576c5284279fbbc2d95a5446ca721" }
+librqbit-bencode = { git = "https://github.com/kaan0d/rqbit.git", rev = "faa364d37d5576c5284279fbbc2d95a5446ca721" }
+librqbit-buffers = { git = "https://github.com/kaan0d/rqbit.git", rev = "faa364d37d5576c5284279fbbc2d95a5446ca721" }
+librqbit-clone-to-owned = { git = "https://github.com/kaan0d/rqbit.git", rev = "faa364d37d5576c5284279fbbc2d95a5446ca721" }
+librqbit-core = { git = "https://github.com/kaan0d/rqbit.git", rev = "faa364d37d5576c5284279fbbc2d95a5446ca721" }
+librqbit-dht = { git = "https://github.com/kaan0d/rqbit.git", rev = "faa364d37d5576c5284279fbbc2d95a5446ca721" }
+librqbit-lsd = { git = "https://github.com/kaan0d/rqbit.git", rev = "faa364d37d5576c5284279fbbc2d95a5446ca721" }
+librqbit-peer-protocol = { git = "https://github.com/kaan0d/rqbit.git", rev = "faa364d37d5576c5284279fbbc2d95a5446ca721" }
+librqbit-sha1-wrapper = { git = "https://github.com/kaan0d/rqbit.git", rev = "faa364d37d5576c5284279fbbc2d95a5446ca721" }
+librqbit-tracker-comms = { git = "https://github.com/kaan0d/rqbit.git", rev = "faa364d37d5576c5284279fbbc2d95a5446ca721" }
+librqbit-upnp = { git = "https://github.com/kaan0d/rqbit.git", rev = "faa364d37d5576c5284279fbbc2d95a5446ca721" }
 # librqbit's uTP (#1384) as merged upstream after 0.7.0, until a release has it
 # (ikatson/librqbit-utp#3, #4): on Windows, one packet sent to a closed port (or one oversized
 # datagram) no longer stops uTP for the whole session, and ringbuf 0.5.
 librqbit-utp = { git = "https://github.com/ikatson/librqbit-utp.git", rev = "06e1c53c8df6edb2830d6aab64a6d4bed8479908" }
-ecolor = { git = "https://github.com/anefzaoui/egui.git", rev = "32708ba0f3cd1d404ee551249ffa649487eca4c8" }
-emath = { git = "https://github.com/anefzaoui/egui.git", rev = "32708ba0f3cd1d404ee551249ffa649487eca4c8" }
-epaint = { git = "https://github.com/anefzaoui/egui.git", rev = "32708ba0f3cd1d404ee551249ffa649487eca4c8" }
-epaint_default_fonts = { git = "https://github.com/anefzaoui/egui.git", rev = "32708ba0f3cd1d404ee551249ffa649487eca4c8" }
-egui = { git = "https://github.com/anefzaoui/egui.git", rev = "32708ba0f3cd1d404ee551249ffa649487eca4c8" }
-egui-winit = { git = "https://github.com/anefzaoui/egui.git", rev = "32708ba0f3cd1d404ee551249ffa649487eca4c8" }
-egui_glow = { git = "https://github.com/anefzaoui/egui.git", rev = "32708ba0f3cd1d404ee551249ffa649487eca4c8" }
-egui-wgpu = { git = "https://github.com/anefzaoui/egui.git", rev = "32708ba0f3cd1d404ee551249ffa649487eca4c8" }
-egui_extras = { git = "https://github.com/anefzaoui/egui.git", rev = "32708ba0f3cd1d404ee551249ffa649487eca4c8" }
-eframe = { git = "https://github.com/anefzaoui/egui.git", rev = "32708ba0f3cd1d404ee551249ffa649487eca4c8" }
+ecolor = { git = "https://github.com/kaan0d/egui.git", rev = "32708ba0f3cd1d404ee551249ffa649487eca4c8" }
+emath = { git = "https://github.com/kaan0d/egui.git", rev = "32708ba0f3cd1d404ee551249ffa649487eca4c8" }
+epaint = { git = "https://github.com/kaan0d/egui.git", rev = "32708ba0f3cd1d404ee551249ffa649487eca4c8" }
+epaint_default_fonts = { git = "https://github.com/kaan0d/egui.git", rev = "32708ba0f3cd1d404ee551249ffa649487eca4c8" }
+egui = { git = "https://github.com/kaan0d/egui.git", rev = "32708ba0f3cd1d404ee551249ffa649487eca4c8" }
+egui-winit = { git = "https://github.com/kaan0d/egui.git", rev = "32708ba0f3cd1d404ee551249ffa649487eca4c8" }
+egui_glow = { git = "https://github.com/kaan0d/egui.git", rev = "32708ba0f3cd1d404ee551249ffa649487eca4c8" }
+egui-wgpu = { git = "https://github.com/kaan0d/egui.git", rev = "32708ba0f3cd1d404ee551249ffa649487eca4c8" }
+egui_extras = { git = "https://github.com/kaan0d/egui.git", rev = "32708ba0f3cd1d404ee551249ffa649487eca4c8" }
+eframe = { git = "https://github.com/kaan0d/egui.git", rev = "32708ba0f3cd1d404ee551249ffa649487eca4c8" }
 winit = { git = "https://github.com/storytold/winit.git", rev = "a517b3846ee8457d84ee4975110bfda6797c44dc" }
 # wgpu-hal 30.0.1 (the v30.0.1 release commit) with one change: a window's Direct3D 12 swap chain
 # is made with DXGI_SCALING_NONE instead of STRETCH, so while a dialog resizes, Windows shows the
@@ -260,11 +260,11 @@ winit = { git = "https://github.com/storytold/winit.git", rev = "a517b3846ee8457
 # the same commit, so there is one copy of each (wgpu-hal's own dependencies are paths in it).
 # Drop them when wgpu offers the scaling mode on SurfaceConfiguration (gfx-rs/wgpu#10196) and
 # CDM asks for it there; moving to a wgpu other than 30.0.1 needs the change on that release.
-naga = { git = "https://github.com/anefzaoui/wgpu.git", rev = "1c6f336e239ff7bc46b4dec194f1d96d3d4f8e04" }
-naga-types = { git = "https://github.com/anefzaoui/wgpu.git", rev = "1c6f336e239ff7bc46b4dec194f1d96d3d4f8e04" }
-wgpu = { git = "https://github.com/anefzaoui/wgpu.git", rev = "1c6f336e239ff7bc46b4dec194f1d96d3d4f8e04" }
-wgpu-core = { git = "https://github.com/anefzaoui/wgpu.git", rev = "1c6f336e239ff7bc46b4dec194f1d96d3d4f8e04" }
-wgpu-core-deps-windows-linux-android = { git = "https://github.com/anefzaoui/wgpu.git", rev = "1c6f336e239ff7bc46b4dec194f1d96d3d4f8e04" }
-wgpu-hal = { git = "https://github.com/anefzaoui/wgpu.git", rev = "1c6f336e239ff7bc46b4dec194f1d96d3d4f8e04" }
-wgpu-naga-bridge = { git = "https://github.com/anefzaoui/wgpu.git", rev = "1c6f336e239ff7bc46b4dec194f1d96d3d4f8e04" }
-wgpu-types = { git = "https://github.com/anefzaoui/wgpu.git", rev = "1c6f336e239ff7bc46b4dec194f1d96d3d4f8e04" }
+naga = { git = "https://github.com/kaan0d/wgpu.git", rev = "1c6f336e239ff7bc46b4dec194f1d96d3d4f8e04" }
+naga-types = { git = "https://github.com/kaan0d/wgpu.git", rev = "1c6f336e239ff7bc46b4dec194f1d96d3d4f8e04" }
+wgpu = { git = "https://github.com/kaan0d/wgpu.git", rev = "1c6f336e239ff7bc46b4dec194f1d96d3d4f8e04" }
+wgpu-core = { git = "https://github.com/kaan0d/wgpu.git", rev = "1c6f336e239ff7bc46b4dec194f1d96d3d4f8e04" }
+wgpu-core-deps-windows-linux-android = { git = "https://github.com/kaan0d/wgpu.git", rev = "1c6f336e239ff7bc46b4dec194f1d96d3d4f8e04" }
+wgpu-hal = { git = "https://github.com/kaan0d/wgpu.git", rev = "1c6f336e239ff7bc46b4dec194f1d96d3d4f8e04" }
+wgpu-naga-bridge = { git = "https://github.com/kaan0d/wgpu.git", rev = "1c6f336e239ff7bc46b4dec194f1d96d3d4f8e04" }
+wgpu-types = { git = "https://github.com/kaan0d/wgpu.git", rev = "1c6f336e239ff7bc46b4dec194f1d96d3d4f8e04" }

@@ -1911,7 +1911,7 @@ checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
 [[package]]
 name = "ecolor"
 version = "0.37.0"
-source = "git+https://github.com/anefzaoui/egui.git?rev=32708ba0f3cd1d404ee551249ffa649487eca4c8#32708ba0f3cd1d404ee551249ffa649487eca4c8"
+source = "git+https://github.com/kaan0d/egui.git?rev=32708ba0f3cd1d404ee551249ffa649487eca4c8#32708ba0f3cd1d404ee551249ffa649487eca4c8"
 dependencies = [
  "bytemuck",
  "emath",
@@ -1920,7 +1920,7 @@ dependencies = [
 [[package]]
 name = "eframe"
 version = "0.37.0"
-source = "git+https://github.com/anefzaoui/egui.git?rev=32708ba0f3cd1d404ee551249ffa649487eca4c8#32708ba0f3cd1d404ee551249ffa649487eca4c8"
+source = "git+https://github.com/kaan0d/egui.git?rev=32708ba0f3cd1d404ee551249ffa649487eca4c8#32708ba0f3cd1d404ee551249ffa649487eca4c8"
 dependencies = [
  "ahash",
  "bytemuck",
@@ -1956,7 +1956,7 @@ dependencies = [
 [[package]]
 name = "egui"
 version = "0.37.0"
-source = "git+https://github.com/anefzaoui/egui.git?rev=32708ba0f3cd1d404ee551249ffa649487eca4c8#32708ba0f3cd1d404ee551249ffa649487eca4c8"
+source = "git+https://github.com/kaan0d/egui.git?rev=32708ba0f3cd1d404ee551249ffa649487eca4c8#32708ba0f3cd1d404ee551249ffa649487eca4c8"
 dependencies = [
  "accesskit",
  "ahash",
@@ -1975,7 +1975,7 @@ dependencies = [
 [[package]]
 name = "egui-wgpu"
 version = "0.37.0"
-source = "git+https://github.com/anefzaoui/egui.git?rev=32708ba0f3cd1d404ee551249ffa649487eca4c8#32708ba0f3cd1d404ee551249ffa649487eca4c8"
+source = "git+https://github.com/kaan0d/egui.git?rev=32708ba0f3cd1d404ee551249ffa649487eca4c8#32708ba0f3cd1d404ee551249ffa649487eca4c8"
 dependencies = [
  "ahash",
  "bytemuck",
@@ -1994,7 +1994,7 @@ dependencies = [
 [[package]]
 name = "egui-winit"
 version = "0.37.0"
-source = "git+https://github.com/anefzaoui/egui.git?rev=32708ba0f3cd1d404ee551249ffa649487eca4c8#32708ba0f3cd1d404ee551249ffa649487eca4c8"
+source = "git+https://github.com/kaan0d/egui.git?rev=32708ba0f3cd1d404ee551249ffa649487eca4c8#32708ba0f3cd1d404ee551249ffa649487eca4c8"
 dependencies = [
  "accesskit_winit",
  "arboard",
@@ -2019,7 +2019,7 @@ dependencies = [
 [[package]]
 name = "egui_extras"
 version = "0.37.0"
-source = "git+https://github.com/anefzaoui/egui.git?rev=32708ba0f3cd1d404ee551249ffa649487eca4c8#32708ba0f3cd1d404ee551249ffa649487eca4c8"
+source = "git+https://github.com/kaan0d/egui.git?rev=32708ba0f3cd1d404ee551249ffa649487eca4c8#32708ba0f3cd1d404ee551249ffa649487eca4c8"
 dependencies = [
  "ahash",
  "egui",
@@ -2035,7 +2035,7 @@ dependencies = [
 [[package]]
 name = "egui_glow"
 version = "0.37.0"
-source = "git+https://github.com/anefzaoui/egui.git?rev=32708ba0f3cd1d404ee551249ffa649487eca4c8#32708ba0f3cd1d404ee551249ffa649487eca4c8"
+source = "git+https://github.com/kaan0d/egui.git?rev=32708ba0f3cd1d404ee551249ffa649487eca4c8#32708ba0f3cd1d404ee551249ffa649487eca4c8"
 dependencies = [
  "bytemuck",
  "egui",
@@ -2047,7 +2047,7 @@ dependencies = [
 [[package]]
 name = "egui_system_font_provider"
 version = "0.37.0"
-source = "git+https://github.com/anefzaoui/egui.git?rev=32708ba0f3cd1d404ee551249ffa649487eca4c8#32708ba0f3cd1d404ee551249ffa649487eca4c8"
+source = "git+https://github.com/kaan0d/egui.git?rev=32708ba0f3cd1d404ee551249ffa649487eca4c8#32708ba0f3cd1d404ee551249ffa649487eca4c8"
 dependencies = [
  "epaint",
  "fontique",
@@ -2067,7 +2067,7 @@ checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
 [[package]]
 name = "emath"
 version = "0.37.0"
-source = "git+https://github.com/anefzaoui/egui.git?rev=32708ba0f3cd1d404ee551249ffa649487eca4c8#32708ba0f3cd1d404ee551249ffa649487eca4c8"
+source = "git+https://github.com/kaan0d/egui.git?rev=32708ba0f3cd1d404ee551249ffa649487eca4c8#32708ba0f3cd1d404ee551249ffa649487eca4c8"
 dependencies = [
  "bytemuck",
 ]
@@ -2136,7 +2136,7 @@ dependencies = [
 [[package]]
 name = "epaint"
 version = "0.37.0"
-source = "git+https://github.com/anefzaoui/egui.git?rev=32708ba0f3cd1d404ee551249ffa649487eca4c8#32708ba0f3cd1d404ee551249ffa649487eca4c8"
+source = "git+https://github.com/kaan0d/egui.git?rev=32708ba0f3cd1d404ee551249ffa649487eca4c8#32708ba0f3cd1d404ee551249ffa649487eca4c8"
 dependencies = [
  "ahash",
  "bytemuck",
@@ -2162,7 +2162,7 @@ dependencies = [
 [[package]]
 name = "epaint_default_fonts"
 version = "0.37.0"
-source = "git+https://github.com/anefzaoui/egui.git?rev=32708ba0f3cd1d404ee551249ffa649487eca4c8#32708ba0f3cd1d404ee551249ffa649487eca4c8"
+source = "git+https://github.com/kaan0d/egui.git?rev=32708ba0f3cd1d404ee551249ffa649487eca4c8#32708ba0f3cd1d404ee551249ffa649487eca4c8"
 
 [[package]]
 name = "equivalent"
@@ -3674,7 +3674,7 @@ dependencies = [
 [[package]]
 name = "librqbit"
 version = "9.1.0"
-source = "git+https://github.com/anefzaoui/rqbit.git?rev=faa364d37d5576c5284279fbbc2d95a5446ca721#faa364d37d5576c5284279fbbc2d95a5446ca721"
+source = "git+https://github.com/kaan0d/rqbit.git?rev=faa364d37d5576c5284279fbbc2d95a5446ca721#faa364d37d5576c5284279fbbc2d95a5446ca721"
 dependencies = [
  "anyhow",
  "arc-swap",
@@ -3737,7 +3737,7 @@ dependencies = [
 [[package]]
 name = "librqbit-bencode"
 version = "9.1.0"
-source = "git+https://github.com/anefzaoui/rqbit.git?rev=faa364d37d5576c5284279fbbc2d95a5446ca721#faa364d37d5576c5284279fbbc2d95a5446ca721"
+source = "git+https://github.com/kaan0d/rqbit.git?rev=faa364d37d5576c5284279fbbc2d95a5446ca721#faa364d37d5576c5284279fbbc2d95a5446ca721"
 dependencies = [
  "anyhow",
  "arrayvec",
@@ -3753,7 +3753,7 @@ dependencies = [
 [[package]]
 name = "librqbit-buffers"
 version = "9.1.0"
-source = "git+https://github.com/anefzaoui/rqbit.git?rev=faa364d37d5576c5284279fbbc2d95a5446ca721#faa364d37d5576c5284279fbbc2d95a5446ca721"
+source = "git+https://github.com/kaan0d/rqbit.git?rev=faa364d37d5576c5284279fbbc2d95a5446ca721#faa364d37d5576c5284279fbbc2d95a5446ca721"
 dependencies = [
  "bytes",
  "librqbit-clone-to-owned",
@@ -3764,7 +3764,7 @@ dependencies = [
 [[package]]
 name = "librqbit-clone-to-owned"
 version = "9.1.0"
-source = "git+https://github.com/anefzaoui/rqbit.git?rev=faa364d37d5576c5284279fbbc2d95a5446ca721#faa364d37d5576c5284279fbbc2d95a5446ca721"
+source = "git+https://github.com/kaan0d/rqbit.git?rev=faa364d37d5576c5284279fbbc2d95a5446ca721#faa364d37d5576c5284279fbbc2d95a5446ca721"
 dependencies = [
  "bytes",
 ]
@@ -3772,7 +3772,7 @@ dependencies = [
 [[package]]
 name = "librqbit-core"
 version = "9.1.0"
-source = "git+https://github.com/anefzaoui/rqbit.git?rev=faa364d37d5576c5284279fbbc2d95a5446ca721#faa364d37d5576c5284279fbbc2d95a5446ca721"
+source = "git+https://github.com/kaan0d/rqbit.git?rev=faa364d37d5576c5284279fbbc2d95a5446ca721#faa364d37d5576c5284279fbbc2d95a5446ca721"
 dependencies = [
  "anyhow",
  "bytes",
@@ -3800,7 +3800,7 @@ dependencies = [
 [[package]]
 name = "librqbit-dht"
 version = "9.1.0"
-source = "git+https://github.com/anefzaoui/rqbit.git?rev=faa364d37d5576c5284279fbbc2d95a5446ca721#faa364d37d5576c5284279fbbc2d95a5446ca721"
+source = "git+https://github.com/kaan0d/rqbit.git?rev=faa364d37d5576c5284279fbbc2d95a5446ca721#faa364d37d5576c5284279fbbc2d95a5446ca721"
 dependencies = [
  "anyhow",
  "backon",
@@ -3847,7 +3847,7 @@ dependencies = [
 [[package]]
 name = "librqbit-lsd"
 version = "9.1.0"
-source = "git+https://github.com/anefzaoui/rqbit.git?rev=faa364d37d5576c5284279fbbc2d95a5446ca721#faa364d37d5576c5284279fbbc2d95a5446ca721"
+source = "git+https://github.com/kaan0d/rqbit.git?rev=faa364d37d5576c5284279fbbc2d95a5446ca721#faa364d37d5576c5284279fbbc2d95a5446ca721"
 dependencies = [
  "anyhow",
  "atoi",
@@ -3866,7 +3866,7 @@ dependencies = [
 [[package]]
 name = "librqbit-peer-protocol"
 version = "9.1.0"
-source = "git+https://github.com/anefzaoui/rqbit.git?rev=faa364d37d5576c5284279fbbc2d95a5446ca721#faa364d37d5576c5284279fbbc2d95a5446ca721"
+source = "git+https://github.com/kaan0d/rqbit.git?rev=faa364d37d5576c5284279fbbc2d95a5446ca721#faa364d37d5576c5284279fbbc2d95a5446ca721"
 dependencies = [
  "anyhow",
  "bitvec",
@@ -3886,7 +3886,7 @@ dependencies = [
 [[package]]
 name = "librqbit-sha1-wrapper"
 version = "9.1.0"
-source = "git+https://github.com/anefzaoui/rqbit.git?rev=faa364d37d5576c5284279fbbc2d95a5446ca721#faa364d37d5576c5284279fbbc2d95a5446ca721"
+source = "git+https://github.com/kaan0d/rqbit.git?rev=faa364d37d5576c5284279fbbc2d95a5446ca721#faa364d37d5576c5284279fbbc2d95a5446ca721"
 dependencies = [
  "assert_cfg",
  "aws-lc-rs",
@@ -3895,7 +3895,7 @@ dependencies = [
 [[package]]
 name = "librqbit-tracker-comms"
 version = "9.1.0"
-source = "git+https://github.com/anefzaoui/rqbit.git?rev=faa364d37d5576c5284279fbbc2d95a5446ca721#faa364d37d5576c5284279fbbc2d95a5446ca721"
+source = "git+https://github.com/kaan0d/rqbit.git?rev=faa364d37d5576c5284279fbbc2d95a5446ca721#faa364d37d5576c5284279fbbc2d95a5446ca721"
 dependencies = [
  "anyhow",
  "async-stream",
@@ -3923,7 +3923,7 @@ dependencies = [
 [[package]]
 name = "librqbit-upnp"
 version = "9.1.0"
-source = "git+https://github.com/anefzaoui/rqbit.git?rev=faa364d37d5576c5284279fbbc2d95a5446ca721#faa364d37d5576c5284279fbbc2d95a5446ca721"
+source = "git+https://github.com/kaan0d/rqbit.git?rev=faa364d37d5576c5284279fbbc2d95a5446ca721#faa364d37d5576c5284279fbbc2d95a5446ca721"
 dependencies = [
  "anyhow",
  "bstr",
@@ -4186,7 +4186,7 @@ checksum = "743fb55ba31b18fb1ecef6bdc9aa2743314978ac084044301a7eee33fb99a20d"
 [[package]]
 name = "naga"
 version = "30.0.1"
-source = "git+https://github.com/anefzaoui/wgpu.git?rev=1c6f336e239ff7bc46b4dec194f1d96d3d4f8e04#1c6f336e239ff7bc46b4dec194f1d96d3d4f8e04"
+source = "git+https://github.com/kaan0d/wgpu.git?rev=1c6f336e239ff7bc46b4dec194f1d96d3d4f8e04#1c6f336e239ff7bc46b4dec194f1d96d3d4f8e04"
 dependencies = [
  "arrayvec",
  "bit-set 0.10.0",
@@ -4210,7 +4210,7 @@ dependencies = [
 [[package]]
 name = "naga-types"
 version = "30.0.1"
-source = "git+https://github.com/anefzaoui/wgpu.git?rev=1c6f336e239ff7bc46b4dec194f1d96d3d4f8e04#1c6f336e239ff7bc46b4dec194f1d96d3d4f8e04"
+source = "git+https://github.com/kaan0d/wgpu.git?rev=1c6f336e239ff7bc46b4dec194f1d96d3d4f8e04#1c6f336e239ff7bc46b4dec194f1d96d3d4f8e04"
 dependencies = [
  "hashbrown 0.17.1",
  "indexmap 2.14.2",
@@ -7593,7 +7593,7 @@ checksum = "a28ac98ddc8b9274cb41bb4d9d4d5c425b6020c50c46f25559911905610b4a88"
 [[package]]
 name = "wgpu"
 version = "30.0.1"
-source = "git+https://github.com/anefzaoui/wgpu.git?rev=1c6f336e239ff7bc46b4dec194f1d96d3d4f8e04#1c6f336e239ff7bc46b4dec194f1d96d3d4f8e04"
+source = "git+https://github.com/kaan0d/wgpu.git?rev=1c6f336e239ff7bc46b4dec194f1d96d3d4f8e04#1c6f336e239ff7bc46b4dec194f1d96d3d4f8e04"
 dependencies = [
  "arrayvec",
  "bitflags 2.13.2",
@@ -7620,7 +7620,7 @@ dependencies = [
 [[package]]
 name = "wgpu-core"
 version = "30.0.1"
-source = "git+https://github.com/anefzaoui/wgpu.git?rev=1c6f336e239ff7bc46b4dec194f1d96d3d4f8e04#1c6f336e239ff7bc46b4dec194f1d96d3d4f8e04"
+source = "git+https://github.com/kaan0d/wgpu.git?rev=1c6f336e239ff7bc46b4dec194f1d96d3d4f8e04#1c6f336e239ff7bc46b4dec194f1d96d3d4f8e04"
 dependencies = [
  "arrayvec",
  "bit-set 0.10.0",
@@ -7651,7 +7651,7 @@ dependencies = [
 [[package]]
 name = "wgpu-core-deps-windows-linux-android"
 version = "30.0.1"
-source = "git+https://github.com/anefzaoui/wgpu.git?rev=1c6f336e239ff7bc46b4dec194f1d96d3d4f8e04#1c6f336e239ff7bc46b4dec194f1d96d3d4f8e04"
+source = "git+https://github.com/kaan0d/wgpu.git?rev=1c6f336e239ff7bc46b4dec194f1d96d3d4f8e04#1c6f336e239ff7bc46b4dec194f1d96d3d4f8e04"
 dependencies = [
  "wgpu-hal",
 ]
@@ -7659,7 +7659,7 @@ dependencies = [
 [[package]]
 name = "wgpu-hal"
 version = "30.0.1"
-source = "git+https://github.com/anefzaoui/wgpu.git?rev=1c6f336e239ff7bc46b4dec194f1d96d3d4f8e04#1c6f336e239ff7bc46b4dec194f1d96d3d4f8e04"
+source = "git+https://github.com/kaan0d/wgpu.git?rev=1c6f336e239ff7bc46b4dec194f1d96d3d4f8e04#1c6f336e239ff7bc46b4dec194f1d96d3d4f8e04"
 dependencies = [
  "arrayvec",
  "bit-set 0.10.0",
@@ -7693,7 +7693,7 @@ dependencies = [
 [[package]]
 name = "wgpu-naga-bridge"
 version = "30.0.1"
-source = "git+https://github.com/anefzaoui/wgpu.git?rev=1c6f336e239ff7bc46b4dec194f1d96d3d4f8e04#1c6f336e239ff7bc46b4dec194f1d96d3d4f8e04"
+source = "git+https://github.com/kaan0d/wgpu.git?rev=1c6f336e239ff7bc46b4dec194f1d96d3d4f8e04#1c6f336e239ff7bc46b4dec194f1d96d3d4f8e04"
 dependencies = [
  "naga",
  "wgpu-types",
@@ -7702,7 +7702,7 @@ dependencies = [
 [[package]]
 name = "wgpu-types"
 version = "30.0.1"
-source = "git+https://github.com/anefzaoui/wgpu.git?rev=1c6f336e239ff7bc46b4dec194f1d96d3d4f8e04#1c6f336e239ff7bc46b4dec194f1d96d3d4f8e04"
+source = "git+https://github.com/kaan0d/wgpu.git?rev=1c6f336e239ff7bc46b4dec194f1d96d3d4f8e04#1c6f336e239ff7bc46b4dec194f1d96d3d4f8e04"
 dependencies = [
  "bitflags 2.13.2",
  "bytemuck",
