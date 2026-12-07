@@ -1601,8 +1601,10 @@ fn connections(ui: &mut Ui, snap: Option<&Snapshot>) {
             .show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 for c in conns {
-                    let (row, resp) = ui
-                        .allocate_exact_size(vec2(list.width() - 8.0, 20.0), egui::Sense::hover());
+                    let (row, resp) = ui.allocate_exact_size(
+                        vec2(ui.available_width() - 8.0, 20.0),
+                        egui::Sense::hover(),
+                    );
                     let p = ui.painter();
                     let y = row.center().y;
                     p.text(

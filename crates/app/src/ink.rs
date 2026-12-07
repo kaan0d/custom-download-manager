@@ -386,13 +386,14 @@ pub fn multiline(
                 .min_scrolled_height(inner.y)
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
+                    let w = ui.available_width();
                     ui.add(
                         egui::TextEdit::multiline(text)
                             .frame(egui::Frame::NONE)
                             .font(mono(12.5))
                             .text_color(ink())
-                            .min_size(inner)
-                            .desired_width(inner.x),
+                            .min_size(vec2(w, inner.y))
+                            .desired_width(w),
                     )
                 })
                 .inner
@@ -594,42 +595,6 @@ pub fn nav(ui: &mut Ui, text: &str, count: Option<&str>, on: bool, w: f32) -> Re
         );
     }
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, text));
-    resp
-}
-
-/// A choice among a few (a radio button row): a ring, its words and a hint under them; chosen,
-/// amber with a faint amber fill.
-pub fn choice(ui: &mut Ui, text: &str, hint: &str, on: bool) -> Response {
-    let w = ui.available_width();
-    let (rect, resp) = ui.allocate_exact_size(vec2(w, 40.0), Sense::click());
-    let p = ui.painter();
-    p.rect(
-        rect,
-        CornerRadius::same(6),
-        if on { amber_bg() } else { Color32::TRANSPARENT },
-        Stroke::new(1.0, if on { amber() } else { edge() }),
-        StrokeKind::Inside,
-    );
-    let c = pos2(rect.left() + 20.0, rect.center().y);
-    p.circle_stroke(c, 6.0, Stroke::new(1.5, if on { amber() } else { mute() }));
-    if on {
-        p.circle_filled(c, 3.5, amber());
-    }
-    p.text(
-        pos2(rect.left() + 40.0, rect.top() + 13.0),
-        Align2::LEFT_CENTER,
-        text,
-        semi(13.0),
-        ink(),
-    );
-    p.text(
-        pos2(rect.left() + 40.0, rect.top() + 28.0),
-        Align2::LEFT_CENTER,
-        hint,
-        sans(11.5),
-        mute(),
-    );
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, on, text));
     resp
 }
 

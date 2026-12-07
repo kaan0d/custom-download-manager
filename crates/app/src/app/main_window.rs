@@ -735,10 +735,14 @@ impl App {
                     for k in range {
                         let row = &rows[k];
                         let (rect, resp) = ui.allocate_exact_size(
-                            vec2(body.width(), ROW_H),
+                            vec2(ui.available_width(), ROW_H),
                             Sense::click_and_drag(),
                         );
-                        let rect = rect.shrink2(vec2(6.0, 1.0));
+                        // Ends where the column heads do, the scroll bar right of it.
+                        let rect = Rect::from_min_max(
+                            rect.min + vec2(6.0, 1.0),
+                            pos2(inner.right(), rect.bottom() - 1.0),
+                        );
                         let on = self.selection.contains(row.id);
                         paint_row(ui, rect, row, on, resp.hovered());
                         // The row's own menu, behind its three dots.

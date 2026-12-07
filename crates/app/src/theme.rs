@@ -1179,6 +1179,22 @@ pub fn apply_theme(ctx: &egui::Context) {
     ctx.set_visuals_of(egui::Theme::Light, visuals(Visuals::light(), &theme.light));
     let margin = |v: f32| v.round().clamp(0.0, 127.0) as i8;
     ctx.all_styles_mut(|s| {
+        // Every scroll area's bar: thin and faint, in room of its own, never over what it
+        // scrolls (egui's own floats over the content, wide and bright).
+        s.spacing.scroll = egui::style::ScrollStyle {
+            bar_width: 8.0,
+            floating_width: 4.0,
+            floating_allocated_width: 12.0,
+            bar_outer_margin: 0.0,
+            handle_min_length: 28.0,
+            dormant_handle_opacity: 0.2,
+            active_handle_opacity: 0.3,
+            interact_handle_opacity: 0.5,
+            dormant_background_opacity: 0.0,
+            active_background_opacity: 0.0,
+            interact_background_opacity: 0.0,
+            ..egui::style::ScrollStyle::floating()
+        };
         s.spacing.tooltip_width = m.tooltip_width;
         s.spacing.menu_margin = egui::Margin {
             left: margin(m.tooltip_margin_x),

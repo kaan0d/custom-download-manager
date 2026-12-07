@@ -75,7 +75,8 @@ impl OptionsDialog {
             let all = Rect::from_min_size(o, SIZE.into());
             let body = Rect::from_min_max(
                 all.min + vec2(20.0, 14.0),
-                egui::pos2(all.right() - 16.0, all.bottom() - 54.0),
+                // To the window's edge: the scroll bar's room is the right margin.
+                egui::pos2(all.right() - 4.0, all.bottom() - 54.0),
             );
             ui.scope_builder(egui::UiBuilder::new().max_rect(body), |ui| {
                 ui.label(
@@ -243,15 +244,14 @@ impl OptionsDialog {
             .color(ink::mute()),
         );
         ui.add_space(12.0);
-        ink::caps(ui, "Show the panel");
-        ui.add_space(4.0);
-        for (i, (label, hint)) in NOTIFY_MODES.iter().enumerate() {
-            if ink::choice(ui, label, hint, usize::from(s.notify_mode) == i).clicked() {
-                s.notify_mode = i as u8;
+        let mut mode = usize::from(s.notify_mode).min(NOTIFY_MODES.len() - 1);
+        let modes = NOTIFY_MODES.map(|(label, _)| label.to_owned());
+        let hint = NOTIFY_MODES[mode].1;
+        ink::setting(ui, "Show the panel", Some(hint), |ui| {
+            if ink::select(ui, "opt-notify", &mut mode, &modes, 250.0) {
+                s.notify_mode = mode as u8;
             }
-            ui.add_space(2.0);
-        }
-        ui.add_space(8.0);
+        });
         if s.notify_mode != 4 {
             let label = if s.notify_mode == 1 {
                 "How long it shows"
