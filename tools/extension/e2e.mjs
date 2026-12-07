@@ -2542,6 +2542,27 @@ const CASES = {
   // and .torrent files with Custom Download Manager" is off, as by default, though TORRENT is in
   // File types (it is in this run's list); with it on, CDM takes it (its Add torrent fetches it)
   // and the browser keeps nothing.
+  // Options' "Leave small files to the browser": under it the browser keeps the download, over
+  // it CDM takes it.
+  async small(t) {
+    await panelSettings({ browser_below: 2 << 20 });
+    try {
+      const under = `e2e-under-${t.name}.zip`;
+      await clickLink(t, `/gen/1M/${under}`);
+      const at = path.join(t.dl, under);
+      await until(`${under} in the browser's folder`, 20000, () => fs.existsSync(at) && fs.statSync(at).size === 1 << 20);
+      await sleep(1500);
+      if ((await mdmList()).some((d) => d.file === under)) throw new Error("under the size: CDM took it too");
+      fs.rmSync(at);
+      const over = `e2e-over-${t.name}.zip`;
+      await clickLink(t, `/gen/4M/${over}`);
+      await arrived(over, 4 << 20);
+      await keptNothing(t.dl);
+      return "1 MB stayed with the browser, 4 MB went to CDM (limit 2 MB)";
+    } finally {
+      await panelSettings({ browser_below: 0 });
+    }
+  },
   async torrents(t) {
     const p = `/gen/16K/tracker-${t.name}/download.php`;
     const link = (name) => `${p}?id=42&cd=${encodeURIComponent(name)}&type=${encodeURIComponent("application/x-bittorrent")}`;
@@ -3768,7 +3789,8 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
       const all = await until("the four downloads in the popup", 20000, async () => {
         const r = await rows();
         const icons = r.filter((x) => x.icon.startsWith("data:image/")).length;
-        return r.length === 4 && icons === 4 && r;
+        // CDM looks at the finished files beside its window: a deleted one shows from a later poll.
+        return r.length === 4 && icons === 4 && r.some((x) => x.state === "gone") && r;
       }).catch(async (e) => {
         e.message += ` (the popup: ${await p.evaluate(ROWS).catch(() => "?")})`;
         throw e;
