@@ -232,7 +232,7 @@ mod tests {
     #[test]
     fn two_threads_open_the_clipboard_at_once_without_a_window() {
         in_private_clipboard(
-            "win32::private_clipboard::tests::two_threads_open_the_clipboard_at_once_without_a_window",
+            "win32::process::private_clipboard::tests::two_threads_open_the_clipboard_at_once_without_a_window",
             |clip| {
                 let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
                 while !open_without_window() {

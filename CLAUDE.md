@@ -10,8 +10,9 @@ manager for Windows in Rust (egui + storytold craft-libs). Crates are `cdm-*`, p
    Internet Download Manager or any other download manager. Never disassemble, decompile,
    debug-attach or patch any IDM file, and never bypass its licensing or trial. Behaviour is
    learned only from public documentation, screenshots and black-box use of a licensed copy.
-2. The app runs on Windows only. Windows API calls live in `crates/app/src/win32.rs`; the rest of
-   the workspace is safe Rust (`unsafe_code = "deny"`).
+2. The app runs on Windows only. Windows API calls live in the `win32` module
+   (`crates/app/src/win32.rs` and `win32/`); the rest of the workspace is safe Rust
+   (`unsafe_code = "deny"`).
 3. Fix root causes, keep data contracts aligned between producers and consumers, and verify the
    whole system end to end after each change. How: [docs/VERIFY.md](docs/VERIFY.md).
    Every PR says `Verified:` and `Not verified:`.

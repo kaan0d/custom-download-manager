@@ -41,7 +41,7 @@ fn the_share_sheet_is_prepared_for_a_file() {
 fn a_file_goes_on_the_clipboard_as_explorer_copies_it() {
     use crate::win32::private_clipboard::in_private_clipboard;
     in_private_clipboard(
-        "win32::fileclip_tests::a_file_goes_on_the_clipboard_as_explorer_copies_it",
+        "win32::shell::fileclip_tests::a_file_goes_on_the_clipboard_as_explorer_copies_it",
         |_| {
             use windows_sys::Win32::System::DataExchange::{
                 CloseClipboard, GetClipboardData, OpenClipboard, RegisterClipboardFormatW,

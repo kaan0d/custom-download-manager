@@ -140,7 +140,7 @@ tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 
 [workspace.lints.rust]
-# Denied everywhere; only crates/app/src/win32.rs (Windows FFI) opts in (D-008).
+# Denied everywhere; only the app's win32 module (win32.rs and win32/, Windows FFI) opts in (D-008).
 unsafe_code = "deny"
 
 [workspace.lints.clippy]

@@ -167,7 +167,7 @@ fn foreign_taskbar_windows_are_never_written_or_framed() {
         Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",
-                "win32::taskbar_tests::foreign_taskbar_window_host",
+                "win32::taskbar::taskbar_tests::foreign_taskbar_window_host",
                 "--ignored",
                 "--nocapture",
             ])

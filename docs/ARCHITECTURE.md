@@ -83,8 +83,8 @@ setup over HTTPS from GitHub, refuses it unless the release's SHA256SUMS.txt lis
 same SHA-256, and runs it from TEMP; the setup asks CDM to quit. `CDM_TEST_UPDATE_BASE` points it
 at a test server in an off-screen test copy only.
 
-Windows API calls are confined to `win32.rs`; every other file is safe Rust. The window thread
-never touches the disk: file work runs beside it, and `diskwatch.rs` logs a call that does.
+Windows API calls are confined to the `win32` module (`win32.rs` and `win32/`, split by
+subject); every other file is safe Rust. The window thread never touches the disk: file work runs beside it, and `diskwatch.rs` logs a call that does.
 
 ### Look
 
