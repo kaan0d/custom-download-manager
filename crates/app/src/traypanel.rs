@@ -24,10 +24,12 @@ use crate::winui;
 /// The panel's width, and the heights of its parts, in points (English layout).
 const W: f32 = 380.0;
 const HEAD: f32 = 32.0;
-const ROW: f32 = 60.0;
+const ROW: f32 = 64.0;
 /// The line saying there is nothing to show, or how many more there are.
 const NOTE: f32 = 30.0;
 const FOOT: f32 = 44.0;
+/// Where a row's words start: after its type's tile, as in the main list.
+const TEXT: f32 = 50.0;
 /// The most downloads listed; the others are counted under them.
 const MOST: usize = 5;
 /// Between the icon and the panel, and between the panel and the screen's edge.
@@ -79,18 +81,18 @@ pub struct Panel {
 #[derive(Debug, PartialEq)]
 pub struct Row {
     pub id: u64,
+    /// The type on its tile, as the main list's ([`ink::file_ext`]).
+    pub ext: String,
     pub name: String,
     /// How far, 0 to 1; None without a size.
     pub fraction: Option<f64>,
-    /// "12.000 MB of 200.000 MB · 1.500 MB/sec · 2 min 6 sec" (as far as known).
+    /// "12.00 MB of 200.00 MB · 1.5 MB/s · 2 min 6 sec" (as far as known).
     pub line: String,
     /// What its Pause button says and whether it can be pressed ([`pause_button`]).
     pub status: Status,
     pub live: Option<LiveState>,
     /// A live stream: its button may read "Stop and save" ([`pause_button`]).
     pub live_stream: bool,
-    /// The icon before the line under its bar (#2008), as the list's Status column has it.
-    pub status_icon: crate::icons::StatusIcon,
 }
 
 impl Panel {
@@ -240,11 +242,11 @@ pub fn place(at: Option<Pos2>, size: Vec2, area: Option<Rect>, screen: Option<Ve
     .round()
 }
 
-/// `item` as a row: how far it is, its speed and time left.
+/// `item` as a row: how far it is, its speed and time left, worded as the main list's.
 fn row(item: &Item) -> Row {
-    let done = model::size3(item.downloaded);
+    let done = model::size(item.downloaded);
     let mut parts = vec![match item.size.filter(|s| *s > 0) {
-        Some(size) => format!("{done} of {size}", size = model::size3(size)),
+        Some(size) => format!("{done} of {size}", size = model::size(size)),
         None => done,
     }];
     if item.live.is_some() {
@@ -257,6 +259,7 @@ fn row(item: &Item) -> Row {
     let live = item.live_state();
     Row {
         id: item.id,
+        ext: ink::file_ext(&item.file_name, item.torrent.is_some()),
         name: item.file_name.clone(),
         fraction: item.fraction(),
         line: parts.join(" · "),
@@ -264,7 +267,6 @@ fn row(item: &Item) -> Row {
         live,
         live_stream: live.is_some()
             || matches!(item.video_helper(), Some(cdm_tools::streams::Helper::Live)),
-        status_icon: item.status_icon(),
     }
 }
 
@@ -349,9 +351,9 @@ fn draw(ui: &mut egui::Ui, p: &egui::Painter, o: Pos2, rows: &[Row], events: &mu
     );
 }
 
-/// One download's row, from `y` down: its file type's icon and its name, its bar with
-/// Pause (or Resume, Stop and save) and Cancel beside it, and how far it is
-/// under them after its status icon; read to screen readers as one line.
+/// One download's row, from `y` down, drawn as the main list's: its type's tile, its name with
+/// Pause (or Resume, Stop and save) and Cancel at its right, how far it is under them and a thin
+/// amber bar; read to screen readers as one line.
 fn draw_row(
     ui: &mut egui::Ui,
     p: &egui::Painter,
@@ -360,31 +362,40 @@ fn draw_row(
     row: &Row,
     events: &mut Vec<Event>,
 ) {
-    // Its file type's icon before its name (#2008), as every other list of downloads has it.
-    crate::fileicons::paint_at(
-        ui,
-        p,
-        crate::fileicons::Kind::File(&row.name),
-        pos2(o.x + 14.0, o.y + y + 4.0),
-        16.0,
-    );
+    let x = o.x + TEXT;
+    // The name left of the two buttons; how far it is and the bar under both.
+    let w = W - TEXT - 14.0;
+    let name_w = w - 2.0 * 64.0 - 18.0;
+    ink::file_tile(p, pos2(o.x + 28.0, o.y + y + ROW / 2.0), &row.ext);
     ink::row_text(
         ui,
         p,
-        pos2(o.x + 14.0 + crate::fileicons::INDENT, o.y + y + 12.0),
-        W - 28.0 - crate::fileicons::INDENT,
+        pos2(x, o.y + y + 19.0),
+        name_w,
         &row.name,
         ink::semi(13.0),
         ink::ink(),
         ("tray-panel-name", row.id),
     );
-    let bar_w = W - 28.0 - 176.0;
-    ink::bar(
+    ink::row_text(
+        ui,
         p,
-        Rect::from_min_size(pos2(o.x + 14.0, o.y + y + 29.0), vec2(bar_w, 4.0)),
-        Some(row.fraction.unwrap_or(0.0) as f32),
-        0.0,
+        pos2(x, o.y + y + 41.0),
+        w,
+        &row.line,
+        ink::sans(11.5),
+        ink::mute(),
+        ("tray-panel-line", row.id),
     );
+    let bar = Rect::from_min_size(pos2(x, o.y + y + 53.0), vec2(w, 3.0));
+    p.rect_filled(bar, egui::CornerRadius::same(2), ink::raise());
+    if let Some(f) = row.fraction {
+        p.rect_filled(
+            Rect::from_min_size(bar.min, vec2(w * f.clamp(0.0, 1.0) as f32, 3.0)),
+            egui::CornerRadius::same(2),
+            ink::amber(),
+        );
+    }
     let (label, kind) = pause_button(row.status, row.live);
     let event = if row.status == Status::Downloading {
         Event::Pause(row.id)
@@ -395,7 +406,7 @@ fn draw_row(
         ui.scope_builder(
             egui::UiBuilder::new()
                 .max_rect(Rect::from_min_size(
-                    pos2(o.x + 14.0, o.y + y + 18.0),
+                    pos2(o.x + 14.0, o.y + y + 6.0),
                     vec2(W - 28.0, 26.0),
                 ))
                 .layout(egui::Layout::right_to_left(egui::Align::Center)),
@@ -414,24 +425,6 @@ fn draw_row(
             },
         );
     });
-    // Its status icon before how far it is (#2008), as the list's Status column has it.
-    winui::status_icon(
-        ui,
-        p,
-        row.status_icon,
-        pos2(o.x + 14.0, o.y + y + 41.0),
-        false,
-    );
-    ink::row_text(
-        ui,
-        p,
-        pos2(o.x + 14.0 + crate::fileicons::INDENT, o.y + y + 49.0),
-        W - 28.0 - crate::fileicons::INDENT,
-        &row.line,
-        ink::sans(12.0),
-        ink::mute(),
-        ("tray-panel-line", row.id),
-    );
     // The row for screen readers: its name, how far, and the line under the bar.
     let whole = Rect::from_min_size(pos2(o.x, o.y + y), vec2(W, ROW));
     let resp = ui.interact(
@@ -587,13 +580,13 @@ mod tests {
             Status::Stopped,
         ));
         assert_eq!(known.fraction, Some(0.25));
-        assert_eq!(known.line, "1.000 MB of 4.000 MB");
+        assert_eq!(known.line, "1.00 MB of 4.00 MB");
+        assert_eq!(known.ext, "ISO");
         assert_eq!(known.status, Status::Stopped);
-        assert_eq!(known.status_icon, crate::icons::StatusIcon::Paused);
         assert!(known.live.is_none() && !known.live_stream);
         let unknown = row(&item(2, None, 3 * 1024, Status::Stopped));
         assert_eq!(unknown.fraction, None);
-        assert_eq!(unknown.line, "3.000 KB");
+        assert_eq!(unknown.line, "3.00 KB");
         assert_eq!(pause_button(known.status, known.live).0, "Resume");
     }
 

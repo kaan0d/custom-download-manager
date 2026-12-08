@@ -878,44 +878,6 @@ pub fn browser_icon(
     crate::browsericons::paint(ui, p, browser, rc, ink);
 }
 
-/// The side of a [`state_mark`] and a [`status_icon`], in points: a 16-point icon, as a list's
-/// file-type icons.
-pub const MARK: f32 = 16.0;
-
-/// A download's status icon before its status (#2008: the download list's Status column, the
-/// notification area's panel, the Scheduler's files), [`MARK`] points square at English `min`:
-/// CDM's own (`crate::icons::StatusIcon`, in the state's colour). `on_selection`: drawn on a
-/// selected row's accent fill.
-pub fn status_icon(
-    ui: &Ui,
-    p: &Painter,
-    kind: crate::icons::StatusIcon,
-    min: Pos2,
-    on_selection: bool,
-) {
-    let rc = Rect::from_min_size(min, vec2(MARK, MARK));
-    let ink = if on_selection {
-        crate::ink::ink()
-    } else {
-        kind.ink()
-    };
-    paint_icon(ui, p, kind.source(ink), rc);
-}
-
-/// An SVG icon in `rc` (on screen) through `p` (so it keeps to a list's clip), rasterized at the
-/// screen's pixel size on whole pixels, so it stays sharp at every scale.
-fn paint_icon(ui: &Ui, p: &Painter, src: egui::ImageSource<'static>, rc: Rect) {
-    use egui::emath::GuiRounding as _;
-    let rc = rc.round_to_pixels(ui.ctx().pixels_per_point());
-    let img = egui::Image::new(src)
-        .fit_to_exact_size(rc.size())
-        .texture_options(egui::TextureOptions::LINEAR);
-    if let Ok(egui::load::TexturePoll::Ready { texture }) = img.load_for_size(ui.ctx(), rc.size()) {
-        let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
-        p.image(texture.id, rc, uv, Color32::WHITE);
-    }
-}
-
 /// The window's own node in the accessibility tree carries the window's title: egui leaves the
 /// root Window node unnamed, so a screen reader met `[frame] ''` where it looks for the window's
 /// name (#1407). The title is passed in, not read back from the OS window — on X11 winit's

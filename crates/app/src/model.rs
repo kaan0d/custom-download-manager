@@ -1246,31 +1246,6 @@ impl Item {
         self.torrent.is_none() && self.snap.as_ref().is_some_and(every_byte_in)
     }
 
-    /// The icon before its status (#2008), for what [`Item::status_text`] says: being moved,
-    /// checked or joined is still under way; a finished torrent connected to peers is seeding. (A file kept though its server's checksum didn't
-    /// match is complete: the list draws the warning mark in its place, #2064.)
-    pub fn status_icon(&self) -> crate::icons::StatusIcon {
-        use crate::icons::StatusIcon as S;
-        if self.torrent_checking().is_some() || self.finishing(true).is_some() {
-            return S::Checking;
-        }
-        match self.status {
-            Status::Complete
-                if self
-                    .torrent
-                    .as_ref()
-                    .is_some_and(|t| t.peers > 0 || t.up_speed > 0.0) =>
-            {
-                S::Seeding
-            }
-            Status::Complete => S::Complete,
-            Status::Error => S::Error,
-            Status::Queued => S::Queued,
-            Status::Stopped => S::Paused,
-            Status::Downloading => S::Downloading,
-        }
-    }
-
     pub fn status_text(&self) -> String {
         if let Some(checking) = self.torrent_checking() {
             return checking;
@@ -1396,7 +1371,7 @@ fn shown(v: f64, step: f64, decimals: usize) -> f64 {
     (v / step * scale).round() / scale
 }
 
-/// The unit `size` and `size3` show `v` in, at `decimals` digits.
+/// The unit `size` shows `v` in, at `decimals` digits.
 fn measure(v: f64, decimals: usize) -> Measure {
     let k = 1024.0;
     if shown(v, k * k * k, decimals) >= 1024.0 || shown(v, k * k, decimals) >= 1024.0 {
@@ -1428,17 +1403,6 @@ fn bytes_text(n: f64) -> String {
         "1 Byte".to_owned()
     } else {
         format!("{n} Bytes")
-    }
-}
-
-/// `200.000 MB` — the progress dialog uses three decimals (and KB below a kilobyte).
-pub fn size3(b: u64) -> String {
-    let v = b as f64;
-    let k = 1024.0;
-    match measure(v, 3) {
-        Measure::Gb => format!("{:.3} GB", v / (k * k * k)),
-        Measure::Mb => format!("{:.3} MB", v / (k * k)),
-        Measure::Kb | Measure::Bytes => format!("{:.3} KB", v / k),
     }
 }
 
@@ -1759,7 +1723,6 @@ mod tests {
         it.snap = Some(super::tool_snapshot(p.clone(), &url));
         // A short word and how far in the list.
         assert_eq!(it.status_text(), "Merging 45%");
-        assert_eq!(it.status_icon(), crate::icons::StatusIcon::Checking);
         assert_eq!(it.finishing(false).as_deref(), Some("Merging... (45%)"));
         assert!(it.past_last_byte());
         p.merging = Some(None);
@@ -1771,7 +1734,6 @@ mod tests {
         s.finishing = Some(0.5);
         it.snap = Some(s);
         assert_eq!(it.status_text(), "Checking 50%");
-        assert_eq!(it.status_icon(), crate::icons::StatusIcon::Checking);
         assert_eq!(it.finishing(false).as_deref(), Some("Verifying... (50%)"));
         assert!(it.past_last_byte());
         // Still coming in (yt-dlp's own connection receiving): a rate and a time left as before.
@@ -1791,27 +1753,13 @@ mod tests {
         assert!(!it.past_last_byte());
     }
 
-    /// #2008: each state its icon before the status: stopped part way is paused, a finished
-    /// torrent connected to peers is seeding.
+    /// #2064: complete though its server's checksum didn't match: a warning, still complete.
     #[test]
-    fn each_state_has_its_status_icon() {
-        use crate::icons::StatusIcon as S;
-        let mut it = video_item(Some(100), 10, Status::Downloading);
+    fn a_checksum_mismatch_is_a_warning_on_a_complete_download() {
+        let mut it = video_item(Some(100), 10, Status::Complete);
         it.video = None;
-        for (status, icon) in [
-            (Status::Downloading, S::Downloading),
-            (Status::Stopped, S::Paused),
-            (Status::Queued, S::Queued),
-            (Status::Error, S::Error),
-            (Status::Complete, S::Complete),
-        ] {
-            it.status = status;
-            assert_eq!(it.status_icon(), icon, "{status:?}");
-        }
-        // #2064: complete though its server's checksum didn't match: a warning, still complete.
         it.checksum_warning = Some(cdm_engine::verify::Algo::Md5);
         assert_eq!(it.status_text(), "Checksum warning");
-        assert_eq!(it.status_icon(), S::Complete);
         let whole = it.checksum_warning_text(false).unwrap();
         assert!(
             whole.starts_with("Downloaded, but the server's MD5 checksum didn't match"),
@@ -1822,14 +1770,6 @@ mod tests {
         it.status = Status::Complete;
         it.checksum_warning = None;
         assert_eq!(it.status_text(), "Complete");
-        let spec: crate::torrents::TorrentSpec = serde_json::from_str(
-            r#"{"hash":"0123456789abcdef0123456789abcdef01234567","folder":"t"}"#,
-        )
-        .unwrap();
-        it.torrent = Some(spec);
-        assert_eq!(it.status_icon(), S::Complete, "no peers: not seeding");
-        it.torrent.as_mut().unwrap().peers = 3;
-        assert_eq!(it.status_icon(), S::Seeding);
     }
 
     /// Without a size there's no share to show: no 0 % (from #384).
