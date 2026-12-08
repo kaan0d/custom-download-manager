@@ -35,6 +35,8 @@
 //!   repair page
 //! - Rapidgator's on its own (`rapidgator`): a premium account's file pages, file hosts whose
 //!   links answer 404 once they expire
+//! - WeTransfer's on its own (`wetransfer`): short links, transfer pages, its API, a file host
+//!   whose signed addresses answer 403 once they expire
 //! - `GET /_log` — the request log as JSON; `DELETE /_log` clears it
 //!
 //! Every request is logged except `/`, `/_log` and `/redirect` (the engine's tests read the log
@@ -64,7 +66,7 @@ use tokio::task::JoinHandle;
 
 use crate::content;
 use crate::faults::{CLEARANCE, Faults, challenge_page, every, has_cookie, parse_flag};
-use crate::{drive, lulustream, mediafire, pages, rapidgator, streams};
+use crate::{drive, lulustream, mediafire, pages, rapidgator, streams, wetransfer};
 
 const CHUNK: u64 = 64 * 1024;
 
@@ -633,7 +635,8 @@ impl Drop for LabServer {
 /// Every address the routes don't have, by its Host header: MediaFire's host names go to the fake
 /// MediaFire (`mediafire`), Rapidgator's to the fake Rapidgator (`rapidgator`), the rest to the
 /// fake Google Drive (`drive`, which answers 404 for any host but Google's). LuluStream's go to
-/// the fake LuluStream (`lulustream`), with the request's body (its form's POST).
+/// the fake LuluStream (`lulustream`), with the request's body (its form's POST), and
+/// WeTransfer's to the fake WeTransfer (`wetransfer`), with its API's JSON.
 async fn by_host(
     State(shared): State<Arc<Shared>>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
@@ -657,6 +660,10 @@ async fn by_host(
     if lulustream::HOSTS.contains(&name) {
         let (name, port) = (name.to_owned(), port.to_owned());
         return lulustream::handle(shared, peer, method, uri, headers, &body, &name, &port).await;
+    }
+    if wetransfer::HOSTS.contains(&name) {
+        let (name, port) = (name.to_owned(), port.to_owned());
+        return wetransfer::handle(shared, peer, method, uri, headers, &body, &name, &port).await;
     }
     drive::handle(State(shared), ConnectInfo(peer), method, uri, headers).await
 }
@@ -903,6 +910,18 @@ LULUSTREAM  a fake one for the engine's tests, on LuluStream's host names (resol
                             /d/CODE_h on lulustream.com; /d/CODE_MODE: a form (op, id, mode, hash)
                             which, posted back, answers with the file's link lasting TTL s
   s1.lulu-files.test        /v/01/CODE_MODE/NAME?t=<expiry unix ms>: the file until then, 403 after
+
+WETRANSFER  a fake one for the engine's tests, on WeTransfer's host names (resolve wetransfer.com,
+    we.tl and download.wetransfer.com to this server); hand-made answers (src/wetransfer.rs)
+  transfer ids: lab<SIZE>t<TTL ms> padded with z to 46, e.g. lab4Mt60000zzz...; security hash 1a2b3c
+  we.tl                     /t-ID: 303 to the transfer's page
+  wetransfer.com            /downloads/ID/1a2b3c: a page that downloads only with its scripts;
+                            POST /api/v4/transfers/ID/download {"security_hash":"1a2b3c",...}
+                            (JSON): {"direct_link": the file's address lasting TTL ms}, 404 for
+                            an unknown transfer; /download/local-bartender?id=...: 404 (only the
+                            browser's service worker answers it)
+  download.wetransfer.com   /t<expiry unix ms>/ID/NAME (file params and faults as /gen): the file
+                            until then, 403 after
 
 HTTPS  --tls serves all of it over HTTPS as localhost, its certificate from a test CA made at start
   (written next to the log, or printed); --tls-cert picks a faulty one (a connection's fault,

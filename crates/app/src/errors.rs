@@ -135,6 +135,7 @@ fn refusal(r: &Refusal) -> String {
             "this is a Google Drive folder, not a file".to_owned()
         }
         Refusal::NeedsBrowser { site } => format!("this {site} link is a web page, not the file: open it in your browser and download from there"),
+        Refusal::Expired { site } => format!("this {site} link has expired or was deleted: ask whoever sent it for a new one"),
         Refusal::NotTaken { site } => format!("{site} didn't give the file this time: try again in a moment"),
         Refusal::Service { service, fault } => format!("{service}: {fault}"),
     }

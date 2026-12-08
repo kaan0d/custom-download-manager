@@ -14,6 +14,7 @@ mod pages;
 pub mod rapidgator;
 mod server;
 mod streams;
+pub mod wetransfer;
 
 pub use faults::Faults;
 pub use server::{Cert, Config, HELP, Held, LabServer, LogEntry, LogSink, SlotHold};
