@@ -1022,6 +1022,10 @@ pub struct App {
     raise_options: bool,
     /// When CDM started.
     started: Instant,
+    /// The queue's daily start and stop: when each last fired (queue.rs `due`).
+    queue_daily: [crate::queue::Daily; 2],
+    /// The queue bar's Start at and Stop at boxes as typed.
+    queue_times: Option<[String; 2]>,
     /// The windows that wait while a full-screen app, a presentation or the locked screen is on
     /// (#1773, hold.rs).
     hold: crate::hold::Hold,
@@ -1630,6 +1634,8 @@ impl App {
             extension_weighed: false,
             raise_options: false,
             started: Instant::now(),
+            queue_daily: [crate::queue::Daily::new(crate::clock::now().naive_local()); 2],
+            queue_times: Default::default(),
             once_certs: Default::default(),
             interactive_starts: Default::default(),
             cert_asks: Default::default(),

@@ -47,6 +47,7 @@ impl App {
         // What the last copy ran when its graphics device was lost goes on (#2278).
         self.resume_pending();
         self.clear_finished_tick(crate::clock::now().timestamp());
+        self.queue_clock_tick();
         self.remove_cancelled();
         if self.settings.clear_finished >= 2 {
             ctx.request_repaint_after(Duration::from_secs(60));
