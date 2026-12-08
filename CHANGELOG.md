@@ -6,6 +6,8 @@ its own repository.
 
 ## [Unreleased]
 
+## [0.7.0]
+
 - Notification cards come on the screen the pointer is on.
 - A video with dubbed sound is offered in its original sound, not in a dub, and no longer as a picture without sound.
 - Browser extension, both from Mister Download Manager: the video button moves only by its six-dot grip (the rest downloads), and it shows over an embedded YouTube player that a page covers with its own layer.
