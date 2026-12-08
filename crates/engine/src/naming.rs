@@ -732,16 +732,13 @@ pub fn long_paths() -> bool {
     LONG_PATHS.load(Ordering::Relaxed)
 }
 
-/// How long a path and each name in it may be, and in what units.
+/// How long a path and each name in it may be, in UTF-16 units (NTFS, exFAT and Windows' paths).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limits {
     /// A whole path's most.
     pub path: usize,
     /// One name's (a file's or a folder's) most.
     pub name: usize,
-    /// Counted in UTF-8 bytes (ext4, APFS and the other Linux and macOS file systems), else in
-    /// UTF-16 units (NTFS, exFAT and Windows' paths).
-    pub bytes: bool,
 }
 
 impl Limits {
@@ -751,17 +748,12 @@ impl Limits {
         Limits {
             path: if long_paths() { LONG_PATH } else { 259 },
             name: 255,
-            bytes: false,
         }
     }
 
     /// `s`'s length in these units.
     pub fn len(&self, s: &str) -> usize {
-        if self.bytes {
-            s.len()
-        } else {
-            s.encode_utf16().count()
-        }
+        s.encode_utf16().count()
     }
 
     fn of(&self, p: &Path) -> usize {
@@ -2100,13 +2092,6 @@ mod tests {
     const WINDOWS: Limits = Limits {
         path: 259,
         name: 255,
-        bytes: false,
-    };
-    /// Linux: names of 255 UTF-8 bytes (ext4).
-    const LINUX: Limits = Limits {
-        path: 4095,
-        name: 255,
-        bytes: true,
     };
 
     /// #1102's post, as CDM named its video: 221 characters, a 250-character temporary file and
@@ -2186,11 +2171,6 @@ mod tests {
             Stems::new(nowhere, []).pick(&name),
             nowhere.join(fit_stem(nowhere, &name).unwrap())
         );
-        // On Linux (no path limit to speak of): names of 255 bytes.
-        let home = Path::new("/home/someone/Videos");
-        let linux = fit_stem_in(home, &name, LINUX).unwrap();
-        assert!(every_file_fits(home, &linux, LINUX), "{linux}");
-        assert!(linux.len() - 4 <= 255 - DUPLICATE - HELPER_FILES, "{linux}");
     }
 
     /// #1102: each of the helpers' suffixes at the 259 limit: a stem whose longest file ends
@@ -2235,49 +2215,35 @@ mod tests {
     }
 
     /// #1102: titles in Chinese, with emoji and accents: cut between characters as they show,
-    /// never inside a UTF-8 sequence or a surrogate pair, counted in UTF-16 units on Windows and
-    /// in bytes on Linux.
+    /// never inside a UTF-8 sequence or a surrogate pair, counted in UTF-16 units.
     #[test]
     fn titles_in_any_script_are_cut_between_characters() {
         let dir = Path::new(r"C:\Users\someone\Videos");
         let cjk = format!("{}.mp4", "下载管理器的长标题".repeat(40));
         let windows = fit_stem_in(dir, &cjk, WINDOWS).unwrap();
         assert!(every_file_fits(dir, &windows, WINDOWS), "{windows}");
-        let home = Path::new("/home/someone/Videos");
-        let linux = fit_stem_in(home, &cjk, LINUX).unwrap();
-        assert!(every_file_fits(home, &linux, LINUX), "{linux}");
-        // Three bytes each on Linux: a third of a name's room in characters.
-        let (w, l) = (stem_and_ext(&windows).0, stem_and_ext(&linux).0);
-        assert_eq!(l.chars().count(), (255 - DUPLICATE - HELPER_FILES) / 3);
         assert_eq!(
-            w.chars().count(),
+            stem_and_ext(&windows).0.chars().count(),
             259 - (dir.as_os_str().len() + 1) - DUPLICATE - HELPER_FILES
         );
-        // A thumb with its skin tone (4 UTF-16 units, 8 bytes), a flag (two letters), a letter
+        // A thumb with its skin tone (4 UTF-16 units), a flag (two letters), a letter
         // and its accent, a woman and a computer joined: kept whole or not at all.
         for unit in ["👍🏽", "🇹🇳", "e\u{301}", "👩\u{200D}💻"] {
             let title = format!("{}.mp4", unit.repeat(200));
-            for (d, limits) in [(Path::new(r"C:\v"), WINDOWS), (Path::new("/v"), LINUX)] {
-                let fitted = fit_stem_in(d, &title, limits).unwrap();
-                let stem = stem_and_ext(&fitted).0;
-                assert!(!stem.is_empty());
-                assert!(
-                    stem.graphemes(true).all(|g| g == unit),
-                    "{unit:?} cut inside: {stem:?}"
-                );
-                assert!(every_file_fits(d, &fitted, limits));
-            }
+            let d = Path::new(r"C:\v");
+            let fitted = fit_stem_in(d, &title, WINDOWS).unwrap();
+            let stem = stem_and_ext(&fitted).0;
+            assert!(!stem.is_empty());
+            assert!(
+                stem.graphemes(true).all(|g| g == unit),
+                "{unit:?} cut inside: {stem:?}"
+            );
+            assert!(every_file_fits(d, &fitted, WINDOWS));
         }
-        // Sanitize's own most is in the same units: 230 bytes on Linux.
-        let clamped = clamp_to(&format!("{}.mp4", "é".repeat(300)), MAX_NAME, LINUX);
-        assert!(
-            clamped.len() <= MAX_NAME && clamped.ends_with(".mp4"),
-            "{clamped}"
-        );
-        assert_eq!(
-            clamped.chars().filter(|c| *c == 'é').count(),
-            (MAX_NAME - 4) / 2
-        );
+        // Sanitize's own most is in the same units.
+        let clamped = clamp_to(&format!("{}.mp4", "é".repeat(300)), MAX_NAME, WINDOWS);
+        assert!(clamped.ends_with(".mp4"), "{clamped}");
+        assert_eq!(WINDOWS.len(&clamped), MAX_NAME);
     }
 
     /// #1102: a folder so deep that no name fits with the helpers' files: none is made up (the

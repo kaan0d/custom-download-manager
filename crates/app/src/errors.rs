@@ -75,15 +75,9 @@ fn path_too_long(path: &std::path::Path) -> String {
         );
     }
     let limit = &limits.name.to_string();
-    if limits.bytes {
-        format!(
-            "the file name is too long: at most {limit} bytes with the files saved while it downloads. Choose a shorter name ({path})"
-        )
-    } else {
-        format!(
-            "the file name is too long: at most {limit} characters with the files saved while it downloads. Choose a shorter name ({path})"
-        )
-    }
+    format!(
+        "the file name is too long: at most {limit} characters with the files saved while it downloads. Choose a shorter name ({path})"
+    )
 }
 
 /// Why the server's certificate was refused (#762, #1964), in words a user can act on.
