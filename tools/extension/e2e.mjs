@@ -48,7 +48,7 @@
 // beforeplay (a video that hasn't played: the stream address its page wrote for the player looked
 // up, only what the page names asked for, "Download best" downloading it, #1826),
 // qualities (the button's menu: a stream's qualities looked up by CDM, with their sizes; the one
-// picked downloads with its progress window only, CDM's main window hidden), page (the menu on a
+// picked downloads with its corner card only, CDM's main window hidden), page (the menu on a
 // real video page, E2E_VIDEO_PAGE, and the line E2E_VIDEO_PICK downloaded: off by default), video (shown,
 // clicked, dragged, kept; "never on the site" in the last browser; the button's clicks go through
 // its menu's "Open in…" to the Download video window, as in csp, hls, streams, sniffed and
@@ -3993,7 +3993,7 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
 
   // The button's qualities' menu on a stream's player: the click has CDM look the stream up
   // (yt-dlp), the menu lists its qualities with their sizes (estimated from the variants' bitrate
-  // and the stream's length), and the one picked downloads with only its progress window: CDM,
+  // and the stream's length), and the one picked downloads with only its corner card: CDM,
   // started in the notification area (as with the session), keeps its main window hidden, and no
   // Download video window opens. Needs a yt-dlp, as streams does, and an ffmpeg: the lab's stream
   // has its sound apart (EXT-X-MEDIA), and without ffmpeg to put them together only the sound is

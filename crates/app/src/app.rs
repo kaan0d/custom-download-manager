@@ -16,7 +16,6 @@ use crate::chrome::{self, MenuEntry};
 use crate::dialogs::{self, Outcome};
 use crate::list;
 use crate::model::{self, Item, Live, Status};
-use crate::progress::{self, Progress};
 use crate::queue::{self, Member, Queue};
 use crate::settings::Settings;
 use crate::store;
@@ -507,6 +506,8 @@ enum Cmd {
     /// The finished ones off the list, their files kept.
     ClearFinished,
     CopyAddress,
+    /// The inspector's Stop and keep: an endless stream ends and what arrived is its file (#1780).
+    Keep,
 }
 
 /// A download's standing (a gone one counts as complete: nothing to start).
@@ -1011,11 +1012,6 @@ pub struct App {
     raise_options: bool,
     /// When CDM started.
     started: Instant,
-    progress: Vec<Progress>,
-    /// Downloads just finished whose progress window shows them whole for a moment
-    /// ([`progress::SHOWN_WHOLE`]) before it gives way to Download complete: each one's id, and
-    /// when it finished.
-    finishing: Vec<(u64, Instant)>,
     /// The windows that wait while a full-screen app, a presentation or the locked screen is on
     /// (#1773, hold.rs).
     hold: crate::hold::Hold,
@@ -1094,8 +1090,7 @@ pub struct App {
     /// popup's list and the automation API's (#1496).
     on_disk: crate::recent::OnDisk,
     /// Videos (#708): yt-dlp take a speed limit only as they start
-    /// (`--limit-rate`). The limits each running one was started under (`helper_limits`), the limit
-    /// set in its progress window without Remember (it lasts until it is stopped), and the ones
+    /// (`--limit-rate`). The limits each running one was started under (`helper_limits`), and the ones
     /// stopped to start again at a new limit, started once their jobs have ended
     /// (`limit_restart_tick`). #769 moves their downloads to the engine, whose limits follow a
     /// change by themselves.
@@ -1378,7 +1373,7 @@ fn menu_needs_window(cmd: &ipc::Command) -> bool {
 /// Where a video just added goes ([`video_goes`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum VideoGoes {
-    /// Downloading now, its progress window up.
+    /// Downloading now.
     Start,
     /// Into the queue, nothing asked.
     MainQueue,
@@ -1585,8 +1580,6 @@ impl App {
             interactive_starts: Default::default(),
             cert_asks: Default::default(),
             cert_ask: None,
-            progress: Vec::new(),
-            finishing: Vec::new(),
             hold: crate::hold::Hold::new(settings.hold_popups),
             search: String::new(),
             trace: Default::default(),
@@ -1887,37 +1880,6 @@ impl App {
     }
 }
 
-/// The finished downloads whose progress windows close at `now` (then Download complete opens):
-/// of the ones just `finished`, those without a window on screen (`shown`), at once. A window on
-/// screen first shows its download whole for a moment ([`progress::SHOWN_WHOLE`]; its bar glides
-/// a little behind the figures and would close short of the end): kept in `finishing` with when
-/// it finished, it closes once that moment is over, unless the download was started again
-/// meanwhile (no longer `complete`): its window stays for the new run.
-fn finished_windows(
-    finished: Vec<u64>,
-    shown: impl Fn(u64) -> bool,
-    complete: impl Fn(u64) -> bool,
-    finishing: &mut Vec<(u64, Instant)>,
-    now: Instant,
-) -> Vec<u64> {
-    let mut close = Vec::new();
-    for id in finished {
-        if shown(id) {
-            finishing.push((id, now));
-        } else {
-            close.push(id);
-        }
-    }
-    finishing.retain(|&(id, at)| {
-        let wait = now.duration_since(at) < progress::SHOWN_WHOLE;
-        if !wait && complete(id) {
-            close.push(id);
-        }
-        wait
-    });
-    close
-}
-
 /// Whether the main window is minimized now (to the taskbar, the Dock, the window list). egui's
 /// window state says so on Windows and X11, read afresh each frame. macOS's isn't read again
 /// while running (egui#3494) and keeps the last minimize CDM asked for, even after a click on the
@@ -2051,10 +2013,6 @@ fn share(cap: u64, other: f64) -> u64 {
     };
     rest.max(half).max(1024)
 }
-
-#[cfg(test)]
-#[path = "app/tests/finished_window_tests.rs"]
-mod finished_window_tests;
 
 #[cfg(test)]
 #[path = "app/tests/drag_carries_tests.rs"]

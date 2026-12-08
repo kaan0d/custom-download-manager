@@ -94,8 +94,7 @@ impl App {
                     }
                     self.stop_by_hand(id);
                 }
-                // Its progress window isn't opened ("Show download progress dialog" or not): it
-                // would take the focus and close the panel under the pointer.
+                // No card for it: it would take the focus and close the panel under the pointer.
                 Event::Resume(id) => {
                     if let Some(p) = &mut self.tray_panel {
                         p.forget(id);

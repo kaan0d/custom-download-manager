@@ -679,7 +679,7 @@ fn dialog_window<T>(
             && let Some(hwnd) = if sizable {
                 crate::win32::resizable_frame(title, [bg.r(), bg.g(), bg.b()])
             } else {
-                crate::win32::thin_frame(title, tall(now), scale, None)
+                crate::win32::thin_frame(title, tall(now), scale)
             }
         {
             ctx.data_mut(|d| {

@@ -8,7 +8,6 @@ impl App {
     pub(super) fn show_named(&mut self, name: &str, ctx: &egui::Context) {
         self.show_window(ctx);
         let first = self.items.first().map(|i| i.id);
-        let last = self.items.last().map(|i| i.id);
         let (window, tab) = name.split_once(':').unwrap_or((name, ""));
         match window {
             // The running download of that file name stopped, as its own Pause does
@@ -229,19 +228,6 @@ impl App {
             "redownload" => {
                 if let Some(id) = first {
                     self.redownload(id);
-                }
-            }
-            "progress" => {
-                if let Some(id) = last
-                    && !self.progress.iter().any(|p| p.id == id)
-                {
-                    self.progress.push(Progress::new(id));
-                }
-                // progress:peers and so on: a torrent's details tab (the docs' screenshots).
-                if let Some(id) = last
-                    && let Some(p) = self.progress.iter_mut().find(|p| p.id == id)
-                {
-                    p.show_tab(tab);
                 }
             }
             // Every download selected and the right-click menu open on them (Move/Rename, #333).

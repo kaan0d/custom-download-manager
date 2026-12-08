@@ -65,7 +65,7 @@ pub struct Settings {
     /// The browser extension is offered at each start until a browser has it, unless "Don't ask
     /// again" was pressed (extension.rs).
     pub extension_never_ask: bool,
-    /// General: Minimize hides the main window, and a download's progress window, to the
+    /// General: Minimize hides the main window to the
     /// notification area, as closing the main window does (#63). On by default (the
     /// maintainer's choice), for existing lists too. Only where a tray shows CDM's icon.
     pub minimize_to_tray: bool,

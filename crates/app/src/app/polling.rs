@@ -100,23 +100,8 @@ impl App {
         if let Some(end) = self.site_waits.next_end(now) {
             ctx.request_repaint_after(end - now + Duration::from_millis(250));
         }
-        let close = finished_windows(
-            finished,
-            |id| self.progress.iter().any(|p| p.id == id && !p.hidden),
-            |id| {
-                self.items
-                    .iter()
-                    .any(|i| i.id == id && i.status == Status::Complete)
-            },
-            &mut self.finishing,
-            now,
-        );
-        for id in close {
-            self.close_finished(id);
-        }
-        // The next one's moment ends without a frame of its own otherwise (nothing runs).
-        if let Some(&(_, at)) = self.finishing.iter().min_by_key(|(_, at)| *at) {
-            ctx.request_repaint_after(progress::SHOWN_WHOLE.saturating_sub(now.duration_since(at)));
+        for id in finished {
+            self.complete_window(id);
         }
         if any_live {
             // The list redraws as its progress clock ticks (every 250 ms), not a fixed
@@ -263,12 +248,6 @@ impl App {
             item.status = Status::Stopped;
             self.dirty = true;
         }
-    }
-
-    /// A finished download's progress window closes, and its corner card comes.
-    pub(super) fn close_finished(&mut self, id: u64) {
-        self.progress.retain(|p| p.id != id);
-        self.complete_window(id);
     }
 
     /// The corner panel's card for finished download `id`.

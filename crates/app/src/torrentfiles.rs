@@ -4,16 +4,16 @@ use std::{
     sync::mpsc::{self, Receiver, TryRecvError},
 };
 
-use egui::{Rect, vec2};
+use egui::{CornerRadius, Rect, Stroke, StrokeKind, Ui, pos2, vec2};
 
 use crate::{
     dialogs::{self, Outcome},
-    ink::{self, Look},
+    ink::{self, Look, Tick},
     model::{Item, Status},
     winui,
 };
 
-type FileRow = (usize, cdm_torrent::FileEntry, bool, u64);
+use crate::torrents::FileRow;
 type FileSnapshot = (
     Vec<cdm_torrent::FileEntry>,
     Option<Vec<usize>>,
@@ -207,13 +207,7 @@ impl TorrentFiles {
                         })
                         .collect();
                     let ticks: Vec<bool> = self.rows.iter().map(|r| r.2).collect();
-                    let events = crate::progress::files_table(
-                        ui,
-                        "torrent-files",
-                        &table_rows,
-                        &ticks,
-                        SHOWN,
-                    );
+                    let events = files_table(ui, "torrent-files", &table_rows, &ticks, SHOWN);
                     if let Some(row) = events.clicked {
                         self.rows[row].2 = !self.rows[row].2;
                         if !self.rows.iter().any(|row| row.2) {
@@ -306,6 +300,192 @@ impl TorrentFiles {
     }
 }
 
+/// A table's row, and the header above them.
+const TABLE_ROW: f32 = 22.0;
+const TABLE_HEAD: f32 = 22.0;
+
+/// What [`files_table`] reports this frame.
+#[derive(Default)]
+struct TableEvents {
+    /// The row whose check box was clicked.
+    clicked: Option<usize>,
+    /// The row a name was double-clicked in.
+    double: Option<usize>,
+}
+
+/// A torrent's files in the room the line has, `shown` rows at once: File, Size and Done
+/// columns, a check box and the file's icon before each name, text cut to its column (whole on
+/// hover), scrolled by the wheel or a slim bar.
+fn files_table(
+    ui: &mut Ui,
+    id: &str,
+    rows: &[Vec<String>],
+    checks: &[bool],
+    shown: usize,
+) -> TableEvents {
+    let cols = [("File", 0.0), ("Size", 84.0), ("Done", 64.0)];
+    let mut out = TableEvents::default();
+    let (outer, _) = ui.allocate_exact_size(
+        vec2(
+            ui.available_width(),
+            TABLE_HEAD + TABLE_ROW * shown as f32 + 2.0,
+        ),
+        egui::Sense::hover(),
+    );
+    ui.painter().rect(
+        outer,
+        CornerRadius::same(6),
+        ink::panel(),
+        Stroke::new(1.0, ink::edge()),
+        StrokeKind::Inside,
+    );
+    let inner = outer.shrink(1.0);
+    let bar = rows.len() > shown;
+    let right = inner.right() - if bar { ink::SCROLL_W } else { 0.0 };
+    // Columns of a set width, the one of none taking what is left.
+    let gap = 8.0;
+    let fixed: f32 = cols.iter().map(|c| c.1).sum();
+    let flex = (right - inner.left() - 20.0 - fixed - gap * (cols.len() - 1) as f32).max(40.0);
+    let mut x = inner.left() + 10.0;
+    let spans: Vec<(f32, f32)> = cols
+        .iter()
+        .map(|c| {
+            let w = if c.1 == 0.0 { flex } else { c.1 };
+            let span = (x, x + w);
+            x += w + gap;
+            span
+        })
+        .collect();
+    let head = Rect::from_min_size(inner.min, vec2(inner.width(), TABLE_HEAD));
+    for (k, ((title, _), (x0, x1))) in cols.iter().zip(&spans).enumerate() {
+        let g = ink::elide(
+            ui.painter(),
+            &title.to_uppercase(),
+            ink::semi(10.0),
+            ink::dim(),
+            x1 - x0,
+        );
+        // The first header stands over the names, after the boxes and icons.
+        let dx = if k == 0 { 44.0 } else { 0.0 };
+        ui.painter().galley(
+            pos2(x0 + dx, head.center().y - g.size().y / 2.0),
+            g,
+            ink::dim(),
+        );
+    }
+    ui.painter().hline(
+        inner.x_range(),
+        head.bottom(),
+        Stroke::new(1.0, ink::edge()),
+    );
+    let key = egui::Id::unique(("torrent-table", id, ui.ctx().viewport_id()));
+    let body = Rect::from_min_max(
+        pos2(inner.left(), head.bottom() + 1.0),
+        pos2(right, inner.bottom()),
+    );
+    let first = first_row(ui, key, body, rows.len(), shown);
+    let clip = ui.painter().with_clip_rect(body);
+    for (k, row) in rows.iter().skip(first).take(shown + 1).enumerate() {
+        let mid = body.top() + TABLE_ROW * k as f32 + TABLE_ROW / 2.0;
+        for (c, cell) in row.iter().enumerate() {
+            let Some(&(x0, x1)) = spans.get(c) else { break };
+            let mut x = x0;
+            // Each name after its check box and its type's icon (#39). Only rows wholly shown
+            // take a click (the one cut off under the frame doesn't).
+            if c == 0 {
+                if let Some(&ticked) = checks.get(first + k) {
+                    let tick = if ticked { Tick::On } else { Tick::Off };
+                    if k < shown
+                        && ink::row_check(
+                            ui,
+                            &clip,
+                            pos2(x, mid - 7.0),
+                            tick,
+                            cell,
+                            (id, first + k),
+                        )
+                    {
+                        out.clicked = Some(first + k);
+                    }
+                }
+                x += 22.0;
+                crate::fileicons::paint_at(
+                    ui,
+                    &clip,
+                    crate::fileicons::Kind::File(cell),
+                    pos2(x, mid - 8.0),
+                    16.0,
+                );
+                x += crate::fileicons::INDENT;
+            }
+            let whole = clip.layout_no_wrap(cell.clone(), ink::sans(12.5), ink::ink());
+            let room = (x1 - x).max(0.0);
+            let cut = whole.size().x > room;
+            let g = if cut {
+                ink::elide(&clip, cell, ink::sans(12.5), ink::ink(), room)
+            } else {
+                whole
+            };
+            let rect = Rect::from_min_size(pos2(x, mid - g.size().y / 2.0), g.size());
+            clip.galley(rect.min, g, ink::ink());
+            winui::copyable(ui, rect.intersect(body), (id, first + k, c), cell, cut);
+        }
+    }
+    if bar {
+        let track = Rect::from_min_max(pos2(right, body.top()), inner.max);
+        let mut pos = first as f32;
+        if ink::scroll_bar(
+            ui,
+            key.with("bar"),
+            track,
+            rows.len() as f32,
+            shown as f32,
+            &mut pos,
+        ) {
+            let first = (pos.round().max(0.0) as usize).min(last_first_row(rows.len(), shown));
+            ui.ctx().data_mut(|d| d.insert_temp(key, first));
+        }
+    }
+    // A name double-clicked: past the check box, short of the scroll bar.
+    let double = ui.input(|i| {
+        i.pointer
+            .button_double_clicked(egui::PointerButton::Primary)
+            .then(|| i.pointer.interact_pos())
+            .flatten()
+    });
+    if let Some(pos) = double
+        && body.contains(pos)
+        && pos.x >= body.left() + 32.0
+    {
+        let row = first + ((pos.y - body.top()) / TABLE_ROW) as usize;
+        out.double = Some(row).filter(|r| *r < rows.len());
+    }
+    out
+}
+
+/// The first row a table of `rows` rows showing `visible` at once can start at: the last ones
+/// fill its body.
+fn last_first_row(rows: usize, visible: usize) -> usize {
+    rows.saturating_sub(visible)
+}
+
+/// The first row the table (`key`) shows: where it was left, moved by the wheel over its
+/// `body`, never past the last rows. The header stays where it is: only the rows scroll.
+fn first_row(ui: &Ui, key: egui::Id, body: Rect, rows: usize, visible: usize) -> usize {
+    let last = last_first_row(rows, visible);
+    let mut first = ui
+        .ctx()
+        .data(|d| d.get_temp::<usize>(key))
+        .unwrap_or(0)
+        .min(last);
+    if ui.rect_contains_pointer(body) {
+        let step = winui::wheel_steps(ui, key, body.height() / visible as f32, visible as f32);
+        first = first.saturating_add_signed(step).min(last);
+        ui.ctx().data_mut(|d| d.insert_temp(key, first));
+    }
+    first
+}
+
 fn read_snapshot(
     torrent: &Path,
     map: Option<&Path>,
@@ -351,6 +531,16 @@ fn map_done(torrent: &[u8], map: Option<&std::path::Path>) -> Option<Vec<u64>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// More rows than fit scroll as far as their last; fewer than fit don't scroll.
+    #[test]
+    fn a_table_scrolls_to_its_last_rows() {
+        assert_eq!(last_first_row(1, 6), 0);
+        assert_eq!(last_first_row(6, 6), 0);
+        assert_eq!(last_first_row(8, 6), 2);
+        assert_eq!(last_first_row(32, 6), 26);
+        assert_eq!(last_first_row(0, 6), 0);
+    }
 
     /// A .torrent of `files` (name, length) in pieces of `piece` bytes, bencoded by hand.
     fn torrent_of(files: &[(&str, u64)], piece: u64) -> Vec<u8> {

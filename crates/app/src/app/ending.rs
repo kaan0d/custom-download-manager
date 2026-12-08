@@ -114,7 +114,7 @@ impl App {
         for &id in ids {
             if self.items.iter().any(|i| i.id == id && i.can_start()) {
                 tracing::info!("download {id}: running when the app last ended, resumed");
-                // As it ran: its progress window isn't opened again (a start nobody asked for).
+                // As it ran: no card for a start nobody asked for.
                 self.start(id, false);
             }
         }

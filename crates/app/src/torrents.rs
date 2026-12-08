@@ -1,7 +1,7 @@
 //! Torrents in the app (M15, D-014). One librqbit session for the whole app, started the first
 //! time a torrent needs it (no listening port or DHT for people who never use torrents). Each
 //! torrent download is a [`Run`]: it starts the session if needed, adds or resumes its torrent,
-//! and reads its progress for the list and the progress window, as the engine's downloads do.
+//! and reads its progress for the list and the inspector, as the engine's downloads do.
 //!
 //! The download list is the truth: on start, torrents the session restored but the list no
 //! longer has are forgotten (their files stay), and the rest wait paused until started.
@@ -145,7 +145,7 @@ pub fn share_ratio(sent: u64, done: u64) -> f64 {
     }
 }
 
-/// [`share_ratio`] as the interface writes it, in the list and the progress window's General tab:
+/// [`share_ratio`] as the interface writes it, in the list and the inspector:
 /// two decimals, `0.00` while it has nothing.
 pub fn share_ratio_text(sent: u64, done: u64) -> String {
     format!("{:.*}", 2, share_ratio(sent, done))
@@ -1298,8 +1298,7 @@ pub struct Run {
     /// Its files' Mark-of-the-Web (#40): 0 not yet, 1 once librqbit created them, 2 finished.
     marked: Arc<std::sync::atomic::AtomicU8>,
     /// Its own limits, bytes/s, (download, upload): the download one from the Speed Limiter's
-    /// "for one file" or the progress window, the upload one from the progress window
-    /// (`TorrentSpec::upload_limit`). Set on the torrent once it is in the session, and again
+    /// "for one file", the upload one `TorrentSpec::upload_limit`. Set on the torrent once it is in the session, and again
     /// on each change.
     limit: Arc<Mutex<(Option<u64>, Option<u64>)>>,
     /// The order its pieces are downloaded in (`TorrentSpec::order`): set once it is in the
@@ -1330,17 +1329,9 @@ fn mark_files(folder: &Path, files: &[cdm_torrent::FileEntry]) {
     }
 }
 
-/// What the progress window's torrent tabs show.
-pub struct Details {
-    /// Each file (padding left out): its index in the torrent's list, its entry, chosen?,
-    /// bytes there.
-    pub files: Vec<(usize, cdm_torrent::FileEntry, bool, u64)>,
-    pub piece_length: u32,
-    pub peers: Vec<cdm_torrent::Peer>,
-    pub trackers: Vec<String>,
-    pub pieces: Vec<bool>,
-    pub stats: Option<cdm_torrent::Stats>,
-}
+/// A torrent's file (padding left out): its index in the torrent's list, its entry, chosen?,
+/// bytes there.
+pub type FileRow = (usize, cdm_torrent::FileEntry, bool, u64);
 
 impl Run {
     /// Start (or resume) `spec`'s torrent, at most `limit` bytes/s down for this torrent (and
@@ -1602,31 +1593,16 @@ impl Run {
         let t = self.session()?;
         t.seen(&self.hash).map(|s| s.fetched)
     }
-
-    pub fn details(&self) -> Details {
-        self.session()
-            .and_then(|t| details_of(&t, &self.hash))
-            .unwrap_or(Details {
-                files: Vec::new(),
-                piece_length: 0,
-                peers: Vec::new(),
-                trackers: Vec::new(),
-                pieces: Vec::new(),
-                stats: None,
-            })
-    }
 }
 
-/// What the progress window's torrent tabs show for `hash`, from the session: a `Run`'s
-/// torrent, or a finished one still shared without a `Run` (None: not in the session). As last
-/// read: the window's thread never waits on librqbit (#693).
-pub fn details_of(t: &Torrents, hash: &str) -> Option<Details> {
-    let stats = t.seen(hash)?;
-    let done = stats.file_done.clone();
-    let (entries, chosen, piece_length) = t.seen_files(hash).unwrap_or_default();
-    let swarm = t.seen_swarm(hash);
-    Some(Details {
-        files: entries
+/// The files the inspector lists for `hash`, from the session: a `Run`'s torrent, or a
+/// finished one still shared without a `Run` (None: not in the session). As last read: the
+/// window's thread never waits on librqbit (#693).
+pub fn files_of(t: &Torrents, hash: &str) -> Option<Vec<FileRow>> {
+    let done = t.seen(hash)?.file_done;
+    let (entries, chosen, _) = t.seen_files(hash)?;
+    Some(
+        entries
             .into_iter()
             .enumerate()
             .filter(|(_, f)| !f.padding)
@@ -1635,12 +1611,7 @@ pub fn details_of(t: &Torrents, hash: &str) -> Option<Details> {
                 (i, f, on, done.get(i).copied().unwrap_or(0))
             })
             .collect(),
-        piece_length,
-        peers: swarm.peers,
-        trackers: swarm.trackers,
-        pieces: swarm.pieces,
-        stats: Some(stats),
-    })
+    )
 }
 
 /// A magnet link for a torrent (what the list shows as its address).

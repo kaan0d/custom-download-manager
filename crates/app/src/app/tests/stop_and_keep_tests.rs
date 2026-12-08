@@ -1,5 +1,5 @@
 //! Stop and keep (#1780), end to end against the lab server: an endless stream (no length, no
-//! ranges) is kept as a finished file only by its progress window's button (`keep_by_hand`).
+//! ranges) is kept as a finished file only by the inspector's button (`keep_by_hand`).
 //! Stop, Stop All and a queue's stop keep nothing, as for any download a server can't resume
 //! (as IDM's do).
 
@@ -105,7 +105,7 @@ fn a_queues_stop_keeps_nothing_of_an_endless_stream() {
     stopped_keeps_nothing("the queue's stop", |app| app.stop_queue(0));
 }
 
-/// The progress window's Stop and keep: the stream is Complete, what arrived its file.
+/// The inspector's Stop and keep: the stream is Complete, what arrived its file.
 #[test]
 fn the_button_keeps_an_endless_stream() {
     let rt = runtime();

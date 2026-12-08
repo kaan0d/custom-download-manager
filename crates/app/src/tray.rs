@@ -38,7 +38,7 @@ pub enum TrayCmd {
     StopQueue,
     Options,
     Exit,
-    /// "Downloads in progress" → a download: its progress window, shown again (#63).
+    /// "Downloads in progress" → a download: the main window, with it selected.
     ShowDownload(u64),
 }
 

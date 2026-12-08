@@ -116,10 +116,7 @@ fn taskbar_button_creation_resends_stalled_progress_on_the_next_tick() {
                     "destroyed HWND forgotten"
                 );
             });
-            assert_eq!(
-                super::thin_frame_on(h as isize, [100.0; 2], 1.0, None),
-                None
-            );
+            assert_eq!(super::thin_frame_on(h as isize, [100.0; 2], 1.0), None);
             assert!(super::write_taskbar_progress(h as isize, Some(250)));
         }
     }
@@ -198,137 +195,12 @@ fn foreign_taskbar_windows_are_never_written_or_framed() {
     }
     assert_eq!(pid, host.0.id());
     assert_ne!(pid, std::process::id());
-    assert_eq!(
-        super::thin_frame_on(window, [548.0, 472.0], 1.0, None),
-        None
-    );
+    assert_eq!(super::thin_frame_on(window, [548.0, 472.0], 1.0), None);
     // The stale binding must be rejected before even borrowing COM, for updates and clears.
     super::TASKBAR.with_borrow_mut(|_| {
         assert!(super::write_taskbar_progress(window, Some(250)));
         assert!(super::write_taskbar_progress(window, None));
     });
-}
-
-#[test]
-fn taskbar_binding_keeps_shell_titles_without_isolates() {
-    use crate::{
-        model::{Item, Status},
-        progress::{Action, Progress},
-    };
-    use egui::{Pos2, ViewportId, vec2};
-    use std::{cell::RefCell, rc::Rc};
-    use windows_sys::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DestroyWindow, SetWindowTextW, WS_POPUP,
-    };
-
-    let windows = Rc::new(RefCell::new(std::collections::HashMap::new()));
-    let titles = Rc::new(RefCell::new(Vec::new()));
-    let owned = windows.clone();
-    let given = titles.clone();
-    egui::Context::set_immediate_viewport_renderer(move |ctx, viewport| {
-        let title = viewport.builder.title.as_deref().unwrap();
-        given.borrow_mut().push(title.to_owned());
-        let wide: Vec<u16> = title.encode_utf16().chain(Some(0)).collect();
-        let hwnd = *owned
-            .borrow_mut()
-            .entry(viewport.ids.this)
-            .or_insert_with(|| {
-                let class: Vec<u16> = "STATIC\0".encode_utf16().collect();
-                // SAFETY: a hidden test window on this thread, using a system class.
-                unsafe {
-                    CreateWindowExW(
-                        0,
-                        class.as_ptr(),
-                        wide.as_ptr(),
-                        WS_POPUP,
-                        -20000,
-                        -20000,
-                        548,
-                        472,
-                        std::ptr::null_mut(),
-                        std::ptr::null_mut(),
-                        std::ptr::null_mut(),
-                        std::ptr::null(),
-                    )
-                }
-            });
-        assert!(!hwnd.is_null());
-        // SAFETY: this test's own window and a terminated title.
-        unsafe { SetWindowTextW(hwnd, wide.as_ptr()) };
-        let input = egui::RawInput {
-            viewport_id: viewport.ids.this,
-            viewports: std::iter::once((viewport.ids.this, egui::ViewportInfo::default()))
-                .collect(),
-            screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, vec2(548.0, 472.0))),
-            ..Default::default()
-        };
-        let mut callback = viewport.viewport_ui_cb;
-        let mut out = ctx.run_ui(input, |ui| callback(ui));
-        out.textures_delta.clear();
-    });
-    let ctx = egui::Context::default();
-    ctx.set_embed_viewports(false);
-    let mut progress = Vec::new();
-    for (n, name) in ["same.bin", "same.bin", "שלום (1).txt"]
-        .into_iter()
-        .enumerate()
-    {
-        let id = u64::from(std::process::id()) * 1000 + n as u64;
-        let mut item = Item::new(id, "https://example.com/a".parse().unwrap(), name.into());
-        item.size = Some(100);
-        item.downloaded = 25;
-        item.status = Status::Downloading;
-        progress.push((Progress::new(id), item));
-    }
-    for opening in 0..3 {
-        for pass in 0..2 {
-            titles.borrow_mut().clear();
-            // show() binds and draws only. Shell writes belong to tick()'s watchdog step.
-            let mut out = super::TASKBAR.with_borrow_mut(|_| {
-                ctx.run_ui(egui::RawInput::default(), |ui| {
-                    for (window, item) in &mut progress {
-                        assert!(matches!(window.show(ui.ctx(), item, None), Action::None));
-                    }
-                })
-            });
-            out.textures_delta.clear();
-            assert_eq!(titles.borrow().len(), progress.len());
-            for ((_, item), title) in progress.iter().zip(titles.borrow().iter()) {
-                let vid = ViewportId::from_hash_of(("progress", item.id));
-                let expected = format!("25% {}", item.file_name);
-                if pass == 0 {
-                    assert_eq!(*title, format!("cdm-progress-{}", item.id));
-                    assert!(
-                        out.viewport_output[&vid].commands.iter().any(|cmd| {
-                            matches!(cmd, egui::ViewportCommand::Title(t) if t == &expected)
-                        }),
-                        "binding must set the shell-safe title before the window is revealed"
-                    );
-                } else {
-                    assert_eq!(*title, expected);
-                }
-                assert!(
-                    !expected
-                        .chars()
-                        .any(|c| ('\u{2066}'..='\u{2069}').contains(&c))
-                );
-            }
-        }
-        if opening == 1 {
-            // Completion can replace the controller too; exercise both lifecycle paths.
-            for (window, item) in &mut progress {
-                *window = Progress::new(item.id);
-            }
-        }
-        for (_, hwnd) in windows.borrow_mut().drain() {
-            // SAFETY: a hidden window created by this test on this thread.
-            unsafe { DestroyWindow(hwnd) };
-        }
-        // Keep the controller and egui's frame cache through a missing pass, without a
-        // close action: keep_theme and the HWND binding must both start fresh on reopening.
-        let mut out = ctx.run_ui(egui::RawInput::default(), |_| {});
-        out.textures_delta.clear();
-    }
 }
 
 #[test]
@@ -376,7 +248,7 @@ fn taskbar_windows_with_equal_titles_keep_their_own_frames() {
         }
         for (i, h) in windows.iter().enumerate() {
             assert_eq!(
-                super::thin_frame_on(*h as isize, [548.0, 472.0], 1.0 + i as f32 * 0.25, None),
+                super::thin_frame_on(*h as isize, [548.0, 472.0], 1.0 + i as f32 * 0.25),
                 Some(*h as isize)
             );
         }
@@ -464,22 +336,4 @@ fn failed_shell_calls_are_retried() {
         true
     });
     assert_eq!(calls, [(1, Some(400))]);
-}
-
-#[test]
-fn a_vanished_window_is_forgotten_without_writing_to_a_recycled_handle() {
-    let mut bar = TaskbarProgress::new();
-    bar.set_window_with(1, |_, _| true);
-    bar.update_with(Some(0.5), |_, _| true);
-    // Even a live, same-process replacement must not receive the old window's clear.
-    super::TASKBAR.with_borrow_mut(|_| bar.window_gone());
-    assert_eq!(bar.window(), None);
-    bar.update_with(Some(0.5), |_, _| panic!("no bound window"));
-    bar.set_window_with(1, |_, _| panic!("the vanished window needs no clear"));
-    let mut calls = Vec::new();
-    bar.update_with(Some(0.5), |h, v| {
-        calls.push((h, v));
-        true
-    });
-    assert_eq!(calls, [(1, Some(500))]);
 }

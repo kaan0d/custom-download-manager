@@ -95,14 +95,6 @@ pub fn name(resp: &Response, name: &str) {
         .accesskit_node_builder(resp.id, |node| node.set_label(name.to_owned()));
 }
 
-/// A control's place among its siblings ("tab 3 of 12"): AccessKit counts from 0.
-pub fn position_in_set(resp: &Response, i: usize, n: usize) {
-    resp.ctx.accesskit_node_builder(resp.id, |node| {
-        node.set_position_in_set(i);
-        node.set_size_of_set(n);
-    });
-}
-
 /// Segoe UI −12: menu bar, toolbar labels.
 pub fn segoe() -> FontId {
     FontId::proportional(12.0)
@@ -1181,25 +1173,6 @@ pub fn picked(ctx: &egui::Context, key: &str) -> Option<std::path::PathBuf> {
     answer
 }
 
-/// A press gives a control the keys, as in Windows (egui focuses only text boxes on a click):
-/// the arrows work in a radio group clicked, Ctrl+C in a field clicked. Its ring shows only
-/// once the keyboard is used ([`keyboard_in_use`]).
-pub fn focus_on_press(resp: &Response) {
-    if resp.is_pointer_button_down_on() && !resp.has_focus() && resp.sense.senses_click() {
-        resp.request_focus();
-    }
-}
-
-/// egui clicks a focused control on Enter as on Space. A check box, radio button or tab answers
-/// Space only, as in Windows: Enter is the dialog's default button (it ticked the box and
-/// pressed OK). Links do open on Enter.
-pub fn enter_is_not_a_click(ui: &Ui, mut resp: Response) -> Response {
-    if resp.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-        resp.flags.remove(egui::response::Flags::CLICKED);
-    }
-    resp
-}
-
 /// A focused control that answers arrow keys (or Escape) itself keeps them: egui otherwise also
 /// moves the focus to the next control on an arrow and drops it on Escape. Call each frame
 /// with the control's response.
@@ -1299,186 +1272,7 @@ pub fn fill_l(p: &Painter, x0: f32, y0: f32, x1: f32, y1: f32, c: Color32) {
     fill(p, a.min(b), y0, a.max(b), y1, c);
 }
 
-/// A strip of tabs the width of the room, 28 high: each its label with room either side, the
-/// chosen one in amber with a line under it. Returns the tab chosen this frame.
-pub fn tabs(ui: &mut Ui, labels: &[&str], selected: usize) -> Option<usize> {
-    let (rc, _) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::hover());
-    let p = ui.painter().clone();
-    p.hline(
-        rc.x_range(),
-        rc.bottom() - 0.5,
-        Stroke::new(1.0, crate::ink::edge()),
-    );
-    let mut x = rc.left();
-    let mut clicked = None;
-    // The strip as a tab list in the accessibility tree, the tabs its children: UI Automation
-    // and AT-SPI read a tab's "of n" from its container, never from the tab itself — so the
-    // count is the strip's, as the download list carries its rows' (list.rs, #1407).
-    let mut strip_ui = ui.new_child(
-        egui::UiBuilder::new()
-            .max_rect(rc)
-            .accessibility_role(egui::accesskit::Role::TabList),
-    );
-    ui.ctx().accesskit_node_builder(strip_ui.unique_id(), |n| {
-        n.set_size_of_set(labels.len());
-    });
-    let ui = &mut strip_ui;
-    for (i, label) in labels.iter().enumerate() {
-        let sel = i == selected;
-        let g = p.layout_no_wrap(
-            (*label).to_owned(),
-            if sel {
-                crate::ink::semi(12.5)
-            } else {
-                crate::ink::sans(12.5)
-            },
-            if sel {
-                crate::ink::ink()
-            } else {
-                crate::ink::mute()
-            },
-        );
-        let hit = Rect::from_min_size(pos2(x, rc.top()), vec2(g.size().x + 24.0, rc.height()));
-        x = hit.right();
-        // Keyed by the control's place and the tab's index, as its place is what it is.
-        // One Tab stop, the chosen tab (Windows' tab control); the arrows choose.
-        let sense = if sel { Sense::click() } else { pointer_only() };
-        let id_of = |ui: &Ui, k: usize| widget_id(ui, ("tab", rc.min.x as i32, rc.min.y as i32, k));
-        let resp = ui.interact(hit, id_of(ui, i), sense);
-        focus_on_press(&resp);
-        expose(&resp, egui::Role::Tab, label, true, Some(sel));
-        // "tab i of n", as a Windows tab control says it (#1407).
-        position_in_set(&resp, i, labels.len());
-        let resp = enter_is_not_a_click(ui, resp);
-        if resp.clicked() && !sel {
-            clicked = Some(i);
-        }
-        if sel {
-            keep_keys(ui, &resp, true, false, false);
-            if resp.has_focus() {
-                let last = labels.len().saturating_sub(1) as isize;
-                let to = if take_key(ui, egui::Key::ArrowRight) {
-                    Some(i as isize + 1)
-                } else if take_key(ui, egui::Key::ArrowLeft) {
-                    Some(i as isize - 1)
-                } else if take_key(ui, egui::Key::Home) {
-                    Some(0)
-                } else if take_key(ui, egui::Key::End) {
-                    Some(last)
-                } else {
-                    None
-                };
-                if let Some(to) = to.map(|t| t.clamp(0, last) as usize).filter(|t| *t != i) {
-                    clicked = Some(to);
-                    let next = id_of(ui, to);
-                    ui.memory_mut(|m| m.request_focus(next));
-                }
-            }
-        }
-        let color = if sel || resp.hovered() {
-            crate::ink::ink()
-        } else {
-            crate::ink::mute()
-        };
-        p.galley(
-            pos2(hit.left() + 12.0, hit.center().y - g.size().y / 2.0),
-            g,
-            color,
-        );
-        if sel {
-            p.hline(
-                hit.shrink2(vec2(8.0, 0.0)).x_range(),
-                rc.bottom() - 1.0,
-                Stroke::new(2.0, crate::ink::amber()),
-            );
-        }
-        if resp.has_focus() {
-            p.rect_stroke(
-                hit.shrink(2.0),
-                egui::CornerRadius::same(4),
-                Stroke::new(1.0, crate::ink::amber()),
-                egui::StrokeKind::Inside,
-            );
-        }
-    }
-    clicked
-}
-
-#[cfg(test)]
-mod tab_list_tests {
-    use super::*;
-    use egui::accesskit::{Role, TreeUpdate};
-
-    fn pass(count: usize, selected: usize) -> TreeUpdate {
-        let ctx = egui::Context::default();
-        let mut defs = egui::FontDefinitions::default();
-        install_fonts(&mut defs, None);
-        ctx.set_fonts(defs);
-        ctx.enable_accesskit();
-        let labels = ["One", "Two", "Three", "Four"];
-        let input = egui::RawInput {
-            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(500.0, 400.0))),
-            ..Default::default()
-        };
-        let mut out = ctx.run_ui(input, |ui| {
-            tabs(ui, &labels[..count], selected);
-        });
-        out.textures_delta.clear();
-        out.platform_output
-            .accesskit_update
-            .expect("AccessKit is on")
-    }
-
-    #[test]
-    fn the_strip_is_a_tab_list_holding_its_tabs() {
-        // UI Automation and AT-SPI read a tab's "of n" from its container (#1407): the strip
-        // says the count, the tabs are its children, each with its place.
-        let u = pass(3, 1);
-        let strip = u
-            .nodes
-            .iter()
-            .find(|(_, n)| n.role() == Role::TabList)
-            .map(|(_, n)| n)
-            .expect("the strip is a tab list");
-        assert_eq!(strip.size_of_set(), Some(3));
-        let mut tabs: Vec<&egui::accesskit::Node> = u
-            .nodes
-            .iter()
-            .filter(|(_, n)| n.role() == Role::Tab)
-            .map(|(_, n)| n)
-            .collect();
-        assert_eq!(tabs.len(), 3);
-        tabs.sort_by_key(|n| n.position_in_set());
-        for (i, tab) in tabs.iter().enumerate() {
-            assert_eq!(tab.position_in_set(), Some(i));
-        }
-        for (id, _) in u.nodes.iter().filter(|(_, n)| n.role() == Role::Tab) {
-            assert!(
-                strip.children().contains(id),
-                "every tab is the tab list's child"
-            );
-        }
-    }
-}
-
-/// The hide-to-tray symbol, as Minimize's dash with an arrow to the right.
-fn to_tray_glyph(p: &Painter, c: Pos2, ink: Stroke) {
-    let at = |x: f32, y: f32| c + vec2(x, y);
-    // The dash, where Minimize's is (y + 0.5 keeps a 1 px line on the pixel grid).
-    p.line_segment([at(-5.0, 0.5), at(1.0, 0.5)], ink);
-    // The arrow from the dash's end, down to the right at 45°, and its open head; the head's
-    // strokes on half pixels, so they stay one pixel wide at 100 %.
-    p.line_segment([at(1.0, 0.5), at(4.5, 4.0)], ink);
-    p.add(egui::Shape::line(
-        vec![at(4.5, 1.5), at(4.5, 4.5), at(1.5, 4.5)],
-        ink,
-    ));
-}
-
-/// A title bar we draw ourselves, with Windows 11's caption buttons (#63). Used on Windows,
-/// where the progress window's frame is ours (win32::progress_frame); Linux and macOS keep the
-/// system's decorations, whose title bars take no buttons of ours (and Wayland places them
-/// itself), so the hide button sits in the tab row there.
+/// A title bar we draw ourselves, with Windows 11's caption buttons (#63).
 pub mod caption {
     use super::*;
 
@@ -1514,14 +1308,12 @@ pub mod caption {
     pub const CAPTION_ICON_W: f32 = 32.0;
 
     /// A caption button of a title bar we draw ourselves, from the window's end inwards: Close,
-    /// Maximize, Minimize, then ours.
+    /// Maximize, Minimize.
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     pub enum CaptionButton {
         Close,
         Maximize,
         Minimize,
-        /// Hide the window in the notification area (#63).
-        ToTray,
     }
 
     impl CaptionButton {
@@ -1531,7 +1323,6 @@ pub mod caption {
                 CaptionButton::Close => "Close",
                 CaptionButton::Maximize => "Maximize",
                 CaptionButton::Minimize => "Minimize",
-                CaptionButton::ToTray => "Hide to the notification area",
             }
         }
 
@@ -1575,7 +1366,6 @@ pub mod caption {
                     p.line_segment([v(-5.0, -5.0), v(5.0, 5.0)], s);
                     p.line_segment([v(-5.0, 5.0), v(5.0, -5.0)], s);
                 }
-                CaptionButton::ToTray => to_tray_glyph(p, c, s),
             }
         }
     }
@@ -1648,11 +1438,7 @@ pub mod caption {
         };
         b.glyph(p, rc.center().round(), ink, maximized);
         show_focus(ui, &resp, rc.shrink(3.0));
-        let clicked = resp.clicked();
-        if b == CaptionButton::ToTray {
-            resp.on_hover_text(name);
-        }
-        clicked
+        resp.clicked()
     }
 
     /// What a drawn title bar did: the button pressed, and where its buttons and its icon are (in

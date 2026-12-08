@@ -84,7 +84,6 @@ impl App {
         for q in &mut self.queues {
             q.items.retain(|i| *i != id);
         }
-        self.progress.retain(|p| p.id != id);
         self.selection.forget(id);
         self.dirty = true;
         doomed
@@ -103,7 +102,6 @@ impl App {
         for id in running {
             self.stop(id);
             self.stopped_by_hand.insert(id);
-            self.progress.retain(|p| p.id != id);
             if !self.cancelled.contains(&id) {
                 self.cancelled.push(id);
             }

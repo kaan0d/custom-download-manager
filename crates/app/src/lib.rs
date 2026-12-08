@@ -30,7 +30,6 @@ mod lookwatch;
 mod model;
 mod options;
 mod playlistdlg;
-mod progress;
 mod queue;
 mod recent;
 mod relocate;

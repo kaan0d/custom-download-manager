@@ -970,10 +970,6 @@ const HTCLIENT: LRESULT = 1;
 const HTCAPTION: LRESULT = 2;
 const HTSYSMENU: LRESULT = 3;
 
-/// The system menu's "Hide to the notification area" (#63): a command id of ours (below
-/// 0xF000, its low 4 bits clear, as WM_SYSCOMMAND wants).
-const SC_HIDE_TO_TRAY: usize = 0x0E10;
-
 /// Where a drawn title bar's parts are, in client pixels (egui publishes them each frame,
 /// `set_caption_hits`): the caption strip's height, the icon (the system menu's place) and the
 /// caption buttons, each [left, top, right, bottom].
@@ -991,8 +987,6 @@ thread_local! {
     /// WM_NCHITTEST can arrive while egui's frame holds the map (re-entered messages).
     static CAPTION_HITS: std::cell::RefCell<std::collections::HashMap<isize, CaptionHits>> =
         Default::default();
-    /// Windows whose system menu's "Hide to the notification area" was chosen.
-    static HIDE_ASKED: std::cell::RefCell<std::collections::HashSet<isize>> = Default::default();
 }
 
 /// Publish where window `hwnd`'s drawn title bar's parts are (client pixels), for its hit test.
@@ -1011,11 +1005,6 @@ pub fn forget_caption(hwnd: isize) {
             m.remove(&hwnd);
         }
     });
-    HIDE_ASKED.with(|s| {
-        if let Ok(mut s) = s.try_borrow_mut() {
-            s.remove(&hwnd);
-        }
-    });
     for set in [&ANIMATING, &FADING] {
         set.with(|s| {
             if let Ok(mut s) = s.try_borrow_mut() {
@@ -1023,11 +1012,6 @@ pub fn forget_caption(hwnd: isize) {
             }
         });
     }
-}
-
-/// Was "Hide to the notification area" chosen in window `hwnd`'s system menu (once)?
-pub fn take_hide_asked(hwnd: isize) -> bool {
-    HIDE_ASKED.with(|s| s.try_borrow_mut().is_ok_and(|mut s| s.remove(&hwnd)))
 }
 
 fn inside(r: &[i32; 4], x: i32, y: i32) -> bool {
@@ -1089,29 +1073,15 @@ fn set_max_button(hwnd: HWND, state: MaxButton) {
 
 /// Give our window titled `title`, whose title bar is drawn by us (winui::caption, #63), its fixed
 /// frame without a caption style ([`caption_less`], #208, #620), the client staying `client`
-/// points (the drawn title bar included) at `scale` pixels per point. With `hide_item` (the
-/// "Hide to the notification area"), the system menu gets it, Alt+Space reaching it
-/// from the keyboard; None takes it out. Call while the window is still hidden, and again when
-/// the size, the scale or the item changes. Returns the window, once applied.
-pub fn thin_frame(
-    title: &str,
-    client: [f32; 2],
-    scale: f32,
-    hide_item: Option<&str>,
-) -> Option<isize> {
-    thin_frame_on(find_own_window(title)? as isize, client, scale, hide_item)
+/// points (the drawn title bar included) at `scale` pixels per point. Call while the window is
+/// still hidden, and again when the size or the scale changes. Returns the window, once applied.
+pub fn thin_frame(title: &str, client: [f32; 2], scale: f32) -> Option<isize> {
+    thin_frame_on(find_own_window(title)? as isize, client, scale)
 }
 
-/// Reapply a frame to the bound window, even when another download has the same title.
-pub fn thin_frame_on(
-    window: isize,
-    client: [f32; 2],
-    scale: f32,
-    hide_item: Option<&str>,
-) -> Option<isize> {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{
-        AppendMenuW, DeleteMenu, GetSystemMenu, IsWindow, MF_BYCOMMAND, MF_STRING,
-    };
+/// [`thin_frame`] on window `window`, when it is one of this process.
+fn thin_frame_on(window: isize, client: [f32; 2], scale: f32) -> Option<isize> {
+    use windows_sys::Win32::UI::WindowsAndMessaging::IsWindow;
     let hwnd = window as HWND;
     let mut pid = 0;
     // SAFETY: queries accepting any handle; pid is a writable local.
@@ -1128,18 +1098,9 @@ pub fn thin_frame_on(
     } else {
         Drawn::Edged
     };
-    // SAFETY: our own window, on its thread; the menu text and the rectangle are locals read
-    // during the calls.
+    // SAFETY: our own window, on its thread.
     unsafe {
         caption_less(hwnd, kind);
-        let menu = GetSystemMenu(hwnd, 0);
-        if !menu.is_null() {
-            DeleteMenu(menu, SC_HIDE_TO_TRAY as u32, MF_BYCOMMAND);
-            if let Some(text) = hide_item {
-                let w: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
-                AppendMenuW(menu, MF_STRING, SC_HIDE_TO_TRAY, w.as_ptr());
-            }
-        }
         // The window is the client and the frame its styles describe round it, for its own DPI:
         // none on Windows 11, the 1 px border on Windows 10 (without the caption style a
         // minimized window has for its animation, [`animation_caption`]).
@@ -1690,14 +1651,6 @@ unsafe extern "system" fn caption_less_proc(
         }
         // Activation changes repaint the non-client area: with lParam -1 the system skips that.
         WM_NCACTIVATE => return unsafe { DefSubclassProc(hwnd, msg, wparam, -1) },
-        WM_SYSCOMMAND if (wparam & 0xFFF0) == SC_HIDE_TO_TRAY => {
-            HIDE_ASKED.with(|s| {
-                if let Ok(mut s) = s.try_borrow_mut() {
-                    s.insert(hwnd as isize);
-                }
-            });
-            return 0;
-        }
         // The window menu from the title bar, which the system opens only from a caption.
         WM_NCRBUTTONUP if wparam as LRESULT == HTCAPTION || wparam as LRESULT == HTSYSMENU => {
             let (x, y) = at(lparam);
@@ -4102,8 +4055,7 @@ fn taskbar_button_created_message() -> u32 {
     })
 }
 
-/// One window's taskbar progress. The cache belongs to the window, not the COM object:
-/// two downloads (or the main window) can have the same fraction and still need an update.
+/// One window's taskbar progress. The cache belongs to the window, not the COM object.
 /// Dropping it clears the indicator before the viewport goes away.
 #[derive(Default)]
 pub struct TaskbarProgress {
@@ -4119,18 +4071,6 @@ impl TaskbarProgress {
             shown: crate::sysprogress::Shown::new(),
             button_generation: 0,
         }
-    }
-
-    pub fn window(&self) -> Option<isize> {
-        (self.window != 0).then_some(self.window)
-    }
-
-    /// A vanished viewport has nothing to clear. Its old HWND may already belong to another
-    /// window of this process, so do not send to it while forgetting the binding.
-    pub fn window_gone(&mut self) {
-        self.window = 0;
-        self.shown.forget();
-        self.button_generation = 0;
     }
 
     pub fn set_window(&mut self, window: isize) {
@@ -4178,7 +4118,7 @@ impl Drop for TaskbarProgress {
     }
 }
 
-/// Aggregate progress on the main window; per-download windows own their own cache and handle.
+/// Aggregate progress on the main window.
 pub fn taskbar_progress(title: &str, progress: Option<f64>) {
     if let Some(hwnd) = find_own_window(title) {
         MAIN_TASKBAR.with_borrow_mut(|bar| {

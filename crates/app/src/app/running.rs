@@ -178,7 +178,7 @@ impl App {
     }
 
     /// A download that starts gets a card in the corner panel, as Options → Notifications says.
-    pub(super) fn progress_window(&mut self, id: u64) {
+    pub(super) fn started_card(&mut self, id: u64) {
         self.corner
             .started(id, self.settings.notify_mode, self.settings.notify_secs);
     }
@@ -322,7 +322,7 @@ impl App {
         item.last_try = Some(model::now_stamp());
         self.dirty = true;
         if show {
-            self.progress_window(id);
+            self.started_card(id);
         }
     }
 
@@ -451,11 +451,10 @@ impl App {
         }
     }
 
-    /// A download's Cancel, in its progress window or the tray icon's panel (#1365): stopped
-    /// (a live recording killed, not saved: `stop`), and its progress window closed.
+    /// A download's Cancel in the tray icon's panel (#1365): stopped (a live recording killed,
+    /// not saved: `stop`).
     pub(crate) fn cancel_download(&mut self, id: u64) {
         self.stop(id);
-        self.progress.retain(|p| p.id != id);
     }
 
     /// The user's Stop (or Pause): it stays stopped, even in a queue that is running (#341).
@@ -464,7 +463,7 @@ impl App {
         self.stopped_by_hand.insert(id);
     }
 
-    /// The progress window's Stop and keep (#1780): an endless stream (no length, no resume: an
+    /// The inspector's Stop and keep (#1780): an endless stream (no length, no resume: an
     /// internet radio, a camera feed) ends where it is and what arrived is its finished file
     /// (`Job::keep`). The only stop that keeps one: Stop, Stop All, a queue's stop, the tray
     /// panel's and the automation API's pause stop it as `stop_by_hand` does, keeping nothing, as

@@ -74,15 +74,8 @@ impl App {
         self.keeper.tick(&self.rt, self.started, Some(ctx));
         self.raise_options_when_shown(ctx);
         self.tray(ctx);
-        // The taskbar button's green bar: everything running, as one. Linux docks and the
-        // macOS Dock show the same on CDM's icon (#1777); a progress window has no icon of
-        // its own there.
-        {
-            crate::win32::taskbar_progress(crate::MAIN_TITLE, self.overall_progress());
-            for window in &mut self.progress {
-                window.update_taskbar(self.items.iter().find(|item| item.id == window.id));
-            }
-        }
+        // The taskbar button's green bar: everything running, as one.
+        crate::win32::taskbar_progress(crate::MAIN_TITLE, self.overall_progress());
         if self
             .ticked
             .is_none_or(|t| t.elapsed() > Duration::from_secs(2))

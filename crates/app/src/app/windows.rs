@@ -307,57 +307,6 @@ impl App {
                 }
             }
         }
-        let mut actions = Vec::new();
-        // A progress window can be hidden in the tray only when there is one to bring it back.
-        // Off-screen test copies have no tray icon: their windows are drawn as if they had one
-        // (the captures and the accessibility checks see the hide button).
-        let tray = (self.tray.is_some() || crate::offscreen()) && crate::tray::available();
-        // The limit each one's download is under (#1191), for its Transfer rate.
-        let running = self.running();
-        let limits: HashMap<u64, model::Limit> = self
-            .progress
-            .iter()
-            .filter_map(|p| {
-                let it = self.items.iter().find(|i| i.id == p.id)?;
-                Some((p.id, self.limit_of(it, running)?))
-            })
-            .collect();
-        for p in &mut self.progress {
-            p.limit = limits.get(&p.id).copied();
-            p.keep_sharing = self.settings.torrent_keep_sharing;
-            if p.host.is_none() {
-                p.host = Some(self.torrent_host.clone());
-            }
-            p.tray = tray;
-            p.minimize_to_tray = self.settings.minimize_to_tray;
-            p.main_shown = !self.hidden;
-            // Hidden: not shown (its window is gone) until the tray or the list brings it back.
-            if p.hidden && tray {
-                continue;
-            }
-            p.hidden = false;
-            if let Some(item) = self.items.iter().find(|i| i.id == p.id) {
-                actions.push((p.id, p.show(ctx, item, item.snap.as_ref())));
-            }
-        }
-        for (id, a) in actions {
-            match a {
-                progress::Action::None => {}
-                progress::Action::Pause => self.stop_by_hand(id),
-                progress::Action::Keep => self.keep_by_hand(id),
-                progress::Action::Resume => self.start(id, true),
-                progress::Action::Cancel => self.cancel_download(id),
-                progress::Action::Close => self.progress.retain(|p| p.id != id),
-                progress::Action::Hide => {
-                    if let Some(p) = self.progress.iter_mut().find(|p| p.id == id) {
-                        p.hidden = true;
-                    }
-                }
-                progress::Action::Choose { files, all, size } => {
-                    self.choose_files(id, files, all, size)
-                }
-            }
-        }
         self.show_corner(ctx);
         self.hold.end();
     }

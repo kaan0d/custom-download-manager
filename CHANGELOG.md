@@ -12,6 +12,9 @@ its own repository.
 - The delete question says what each button does: Remove from list, Delete file too, Cancel. Clear finished can be undone for a few seconds.
 - Enter in the search box only searches; a command runs when the arrow keys picked it.
 - Speeds are shorter and steadier: 795 KB/s, 3.9 MB/s.
+- The download window is gone. A double click on an unfinished download selects it, and the panel on the right shows it: its status, speed and time left, a failure's whole reason (selectable) with Open in browser and Refresh address, and a torrent's files to tick in or out.
+- The panel's Stop button reads Stop and save for a live recording and Stop and keep for an endless stream. A torrent shows what it shared and its peers there; its Peers, Trackers and Pieces views are gone.
+- The tray's Downloads in progress opens the main window with that download selected.
 
 ## [0.7.0]
 

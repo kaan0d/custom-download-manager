@@ -109,7 +109,7 @@ impl App {
     /// The browser's quality menu over a video (crates/nmhost, videolookup.rs): a look-up
     /// started (answered at once, yt-dlp on a thread of its own), a question about one, or the
     /// choice made there, added as Download video's Download Now adds it: CDM's window stays
-    /// where it is, the download's progress window opens (Options' "only add to the queue":
+    /// where it is, the download starts (Options' "only add to the queue":
     /// into the main queue instead, with no queue panel either).
     pub(super) fn quality_menu(&mut self, cmd: &ipc::Command) -> ipc::api::VideoLookupAnswer {
         use ipc::api::{VideoLookupAnswer, lookup};
@@ -215,8 +215,7 @@ impl App {
     }
 
     /// The speed limit a video starts with now (`helper_rate`); the limits it is under
-    /// are kept to tell a change (`reapply_helper_limits`). A limit set in its progress window lasts until it is stopped:
-    /// a start other than for a new limit forgets it.
+    /// are kept to tell a change (`reapply_helper_limits`).
     pub(super) fn helper_starts(&mut self, id: u64) -> Option<u64> {
         // Started again for a new limit (by `limit_restart_tick`, or its queue first): done.
         if let Some(at) = self.limit_restarts.iter().position(|x| *x == id) {
@@ -342,7 +341,7 @@ impl App {
         }
         self.dirty = true;
         if show {
-            self.progress_window(id);
+            self.started_card(id);
         }
     }
 }

@@ -64,17 +64,9 @@ impl App {
                     on_disk.look_now(&[path]);
                 }
             });
-        } else if !self.progress.iter().any(|p| p.id == id) {
-            self.progress.push(Progress::new(id));
-        } else if let Some(p) = self.progress.iter_mut().find(|p| p.id == id && p.hidden) {
-            // Hidden in the tray (#63): back, as it was.
-            p.hidden = false;
         } else {
-            // Open already, behind: to the front.
-            dialogs::raise(
-                &self.ui_ctx,
-                egui::ViewportId::from_hash_of(("progress", id)),
-            );
+            // An unfinished one opens no window: the inspector shows it.
+            self.selection.set(id);
         }
     }
 
@@ -170,6 +162,11 @@ impl App {
             Cmd::Open => {
                 if let Some(id) = target {
                     self.open_item(id);
+                }
+            }
+            Cmd::Keep => {
+                if let Some(id) = target {
+                    self.keep_by_hand(id);
                 }
             }
             Cmd::RefreshAddress => {

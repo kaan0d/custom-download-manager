@@ -692,7 +692,7 @@ fn quality_menu(
         Ok(cmd) => cmd,
         Err(state) => return Reply::lookup(cdm_ipc::api::VideoLookupAnswer::of(state)),
     };
-    // The choice brings its download's progress window up: the app may bring it to the front
+    // The choice may bring a window up: the app may bring it to the front
     // (Windows only, as in `deliver`: Linux and macOS have no foreground lock for a host to
     // lift). A look-up and the questions about it open nothing.
     if ask == MenuAsk::Pick
@@ -856,7 +856,7 @@ fn recent_reply(got: Result<String, cdm_ipc::SendError>) -> Reply {
 }
 
 /// The toolbar button's list: one download acted on, by the running app. Opening the file,
-/// its folder or the share sheet, and a download started again (its progress window), bring a
+/// its folder or the share sheet, and a download started again (its corner card), bring a
 /// window up: the app may bring it to the front, as in `deliver` (Windows only: Linux and
 /// macOS have no foreground lock for a host to lift).
 fn recent_act(act: &cdm_ipc::RecentAct, browser: &str) -> Reply {

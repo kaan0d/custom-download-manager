@@ -110,7 +110,7 @@ pub struct Command {
     /// `/show <window>` (beyond IDM): the running app opens one of its windows by name, for
     /// screenshots and scripted checks (tools/dev/screenshot.ps1): `find`,
     /// `about`, `shortcuts`, `speedlimit`, `properties`, `delete`,
-    /// `progress`, `existing-files`, `video-page`, `video-helpers`, `video-subs`,
+    /// `select:<n>`, `existing-files`, `video-page`, `video-helpers`, `video-subs`,
     /// `torrent-settings`, `add-trackers`, `menu` (the first download's right-click menu),
     /// `options[:general|types|saveto|downloads|connection|logins|sounds|regional|panels]`.
     pub show: Option<String>,

@@ -153,6 +153,175 @@ fn finished_text(unix: i64) -> String {
     })
 }
 
+/// What the inspector says of `it` beyond its name, size and places: how it runs (its status,
+/// its speed with the limit holding it back, `limit`, and the time left), whether it can
+/// resume, why yt-dlp downloads it, and what a torrent shared.
+fn facts_of(it: &Item, limit: Option<model::Limit>) -> Vec<(&'static str, String)> {
+    let mut facts = Vec::new();
+    let live = it.live.is_some() && it.status == Status::Downloading;
+    if live {
+        facts.push(("Status", status_word(it)));
+        // Every byte in (#736): nothing comes in while the file is checked or joined.
+        if !it.past_last_byte() {
+            let rate = model::rate(it.rate());
+            facts.push((
+                "Speed",
+                limit.map_or_else(|| rate.clone(), |l| l.after(&rate)),
+            ));
+        }
+        let left = it.time_left();
+        if !left.is_empty() {
+            facts.push(("Time left", left));
+        }
+    }
+    if it.status != Status::Complete
+        && it.torrent.is_none()
+        && let Some(resumes) = it.resumable
+    {
+        facts.push(("Can resume", if resumes { "Yes" } else { "No" }.to_owned()));
+    }
+    if let Some(why) = it.video_helper() {
+        facts.push(("Downloaded by", helper_line(&why)));
+    }
+    if let Some(t) = &it.torrent {
+        // What it sent in all its runs (#39), against what it has.
+        let mut shared = format!(
+            "{sent} sent · ratio {ratio}",
+            sent = model::size(t.uploaded),
+            ratio = crate::torrents::share_ratio_text(t.uploaded, it.downloaded)
+        );
+        if t.seeded_secs > 0 {
+            shared.push_str(&format!(" · {}", model::time(t.seeded_secs as f64)));
+        }
+        facts.push(("Shared", shared));
+        if live {
+            facts.push(("Peers", format!("{n} connected", n = t.peers)));
+        }
+    }
+    facts
+}
+
+/// A running download's status in words: a live stream recorded or saved, a torrent checking
+/// its files, the file checked or a video joined after the last byte (#736), else whether data
+/// comes in.
+fn status_word(it: &Item) -> String {
+    use cdm_engine::download::{ConnStatus, State};
+    use cdm_tools::video::LiveState;
+    match it.live_state() {
+        Some(LiveState::Saving) => return "Saving...".to_owned(),
+        Some(LiveState::Recording) => return "Recording...".to_owned(),
+        None => {}
+    }
+    if let Some(checking) = it.torrent_checking() {
+        return checking;
+    }
+    if let Some(finishing) = it.finishing(false) {
+        return finishing;
+    }
+    let snap = it.snap.as_ref();
+    let conns = |want: fn(&ConnStatus) -> bool| {
+        snap.is_some_and(|s| s.connections.iter().any(|c| want(&c.status)))
+    };
+    // A video (yt-dlp) has no engine connections: data arriving is the sign.
+    let receiving = conns(|c| matches!(c, ConnStatus::Receiving))
+        || ((it.video.is_some() || it.torrent.is_some()) && it.rate() > 0.0);
+    // Every byte in and none on its way: the last of it written out, the file named.
+    let completing = it.torrent.is_none()
+        && snap.is_some_and(|s| {
+            s.state == State::Completing
+                || (s.size.is_some_and(|t| t > 0 && s.downloaded >= t)
+                    && !conns(|c| matches!(c, ConnStatus::Connecting)))
+        });
+    if completing {
+        "Finishing..."
+    } else if receiving {
+        "Receiving data..."
+    } else {
+        "Connecting..."
+    }
+    .to_owned()
+}
+
+/// Why yt-dlp downloads a video itself rather than CDM's engine (#769), in a few words.
+fn helper_line(why: &cdm_tools::streams::Helper) -> String {
+    use cdm_tools::streams::Helper;
+    match why {
+        Helper::Live => "yt-dlp: a live stream".to_owned(),
+        Helper::Pieces(_) => "yt-dlp: a stream in pieces".to_owned(),
+        Helper::Protocol(protocol) => format!("yt-dlp: {}", protocol.to_ascii_uppercase()),
+        Helper::Protected => "yt-dlp: protected (DRM)".to_owned(),
+        Helper::NoAddress => "yt-dlp".to_owned(),
+    }
+}
+
+/// `s` as a sentence of its own: its first letter a capital. A failure's reason starts in lower
+/// case to follow "Failed: "; alone in a paragraph it starts as a sentence does (#701).
+fn sentence_start(s: &str) -> String {
+    let mut chars = s.chars();
+    let Some(first) = chars.next() else {
+        return String::new();
+    };
+    first.to_uppercase().chain(chars).collect()
+}
+
+/// A torrent's files in the inspector: a box to tick each in or out (#39), its name and how much
+/// of it is there. The choice made this frame ([`toggled`]).
+fn files_list(ui: &mut Ui, files: &[crate::torrents::FileRow]) -> Option<(Vec<usize>, bool, u64)> {
+    ui.add_space(4.0);
+    ink::caps(ui, &format!("Files · {n}", n = files.len()));
+    let mut clicked = None;
+    for (k, (_, f, on, done)) in files.iter().enumerate() {
+        let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 20.0), Sense::hover());
+        let name = f.path.display().to_string();
+        let tick = if *on { ink::Tick::On } else { ink::Tick::Off };
+        let at = pos2(rect.left(), rect.center().y - 7.0);
+        if ink::row_check(ui, ui.painter(), at, tick, &name, ("inspector-file", k)) {
+            clicked = Some(k);
+        }
+        let pct = if !on {
+            "Skipped".to_owned()
+        } else if f.size == 0 {
+            "100%".to_owned()
+        } else {
+            format!("{:.*}%", 0, 100.0 * (*done as f64 / f.size as f64).min(1.0))
+        };
+        let p = ui.painter();
+        let pg = p.layout_no_wrap(pct, ink::num(11.0), ink::mute());
+        let x = rect.left() + 20.0;
+        let room = rect.right() - pg.size().x - 8.0 - x;
+        let color = if *on { ink::ink() } else { ink::mute() };
+        let g = ink::elide(p, &name, ink::sans(12.0), color, room);
+        p.galley(pos2(x, rect.center().y - g.size().y / 2.0), g, color);
+        p.galley(
+            pos2(
+                rect.right() - pg.size().x,
+                rect.center().y - pg.size().y / 2.0,
+            ),
+            pg,
+            ink::mute(),
+        );
+        resp.on_hover_text(format!("{name} · {size}", size = model::size(f.size)));
+    }
+    toggled(files, clicked?)
+}
+
+/// `files` with file `row` ticked or unticked: the files to download from now on, whether that
+/// is every one, and their size together. None when that would leave none (a torrent of
+/// nothing).
+fn toggled(files: &[crate::torrents::FileRow], row: usize) -> Option<(Vec<usize>, bool, u64)> {
+    let mut on: Vec<bool> = files.iter().map(|f| f.2).collect();
+    on[row] = !on[row];
+    if !on.iter().any(|b| *b) {
+        return None;
+    }
+    let chosen = files.iter().zip(&on).filter(|(_, b)| **b);
+    Some((
+        chosen.clone().map(|(f, _)| f.0).collect(),
+        on.iter().all(|b| *b),
+        chosen.map(|(f, _)| f.1.size).sum(),
+    ))
+}
+
 impl App {
     /// The main window, drawn in the whole of `ui`.
     pub(super) fn paint_ink(&mut self, ui: &mut Ui) {
@@ -1031,6 +1200,20 @@ impl App {
             it.save_folder().display().to_string(),
         );
         let of = it.size.map(|z| format!("of {size}", size = model::size(z)));
+        let facts = facts_of(it, self.limit_of(it, self.running()));
+        // A failure's whole reason, and what can get it going again.
+        let error = s
+            .failed
+            .then(|| sentence_start(&it.error.clone().unwrap_or_else(|| it.status_text())));
+        let (web_page, refresh) = (it.got_web_page(), it.torrent.is_none());
+        let (recording, endless) = (it.live_state(), it.endless());
+        // A torrent's files as the session last read them (None: not in it now).
+        let files = it.torrent.as_ref().map(|t| {
+            self.torrent_host
+                .get()
+                .and_then(|session| crate::torrents::files_of(&session, &t.hash))
+        });
+        let mut choose: Option<(Vec<usize>, bool, u64)> = None;
         let bar = Rect::from_min_max(pos2(r.left(), r.bottom() - 80.0), r.max);
         let top = Rect::from_min_max(r.min, pos2(r.right(), bar.top()));
         ui.scope_builder(egui::UiBuilder::new().max_rect(top.shrink(12.0)), |ui| {
@@ -1082,8 +1265,10 @@ impl App {
                     if s.status != Status::Complete
                         && let Some(f) = s.frac
                     {
-                        let (bar, _) =
+                        let (bar, resp) =
                             ui.allocate_exact_size(vec2(ui.available_width(), 4.0), Sense::hover());
+                        // The same bar for a screen reader (#1406).
+                        crate::winui::expose_progress(ui, bar, resp.id, f64::from(f));
                         let p = ui.painter();
                         p.rect_filled(bar, CornerRadius::same(2), ink::raise());
                         let fill = if s.live {
@@ -1142,6 +1327,36 @@ impl App {
                             );
                         }
                     }
+                    if let Some(why) = &error {
+                        ui.add_space(6.0);
+                        ink::caps(ui, "Error");
+                        // Whole and wrapped; it can be selected and copied.
+                        ui.add(
+                            egui::Label::new(
+                                egui::RichText::new(why)
+                                    .font(ink::sans(12.0))
+                                    .color(ink::err()),
+                            )
+                            .wrap()
+                            .selectable(true),
+                        );
+                        ui.add_space(4.0);
+                        let w = ui.available_width();
+                        // The site sent its page instead of the file (#701): the browser gets
+                        // past it, and its download comes back to CDM.
+                        if web_page
+                            && ink::button_sized(ui, "Open in browser", Look::Plain, w, 26.0)
+                                .clicked()
+                        {
+                            crate::launch::open_page(url.as_str());
+                        }
+                        if refresh
+                            && ink::button_sized(ui, "Refresh address", Look::Plain, w, 26.0)
+                                .clicked()
+                        {
+                            *chosen = Some((Cmd::RefreshAddress, Some(s.id)));
+                        }
+                    }
                     ui.add_space(8.0);
                     let fact = |ui: &mut Ui, label: &str, value: &str, mono: bool| {
                         ui.label(
@@ -1160,6 +1375,9 @@ impl App {
                             .on_hover_text(value);
                         ui.add_space(3.0);
                     };
+                    for (label, value) in &facts {
+                        fact(ui, label, value, false);
+                    }
                     // Here too: a narrow list has no columns for them.
                     if !s.added.is_empty() {
                         fact(ui, "Added", &s.added, false);
@@ -1172,19 +1390,46 @@ impl App {
                     if let Some(page) = &page {
                         fact(ui, "From page", page, true);
                     }
+                    match &files {
+                        Some(Some(files)) => choose = files_list(ui, files),
+                        Some(None) => {
+                            ui.add_space(4.0);
+                            ink::caps(ui, "Files");
+                            ui.add(
+                                egui::Label::new(
+                                    egui::RichText::new(
+                                        "Listed while the torrent runs; Files... in its right-click menu lists them now.",
+                                    )
+                                    .font(ink::sans(11.5))
+                                    .color(ink::mute()),
+                                )
+                                .wrap(),
+                            );
+                        }
+                        None => {}
+                    }
                 });
         });
+        if let Some((files, all, size)) = choose {
+            self.choose_files(s.id, files, all, size);
+        }
         // The actions, always in reach at the inspector's foot.
         ui.painter()
             .hline(r.x_range(), bar.top(), Stroke::new(1.0, ink::edge()));
         ui.scope_builder(egui::UiBuilder::new().max_rect(bar.shrink(12.0)), |ui| {
             ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+            // A live recording is saved as it stops, and waits while it is (#1780: an endless
+            // stream is kept only by its own button).
+            use cdm_tools::video::LiveState;
             let (label, cmd) = match s.status {
+                _ if s.live && recording.is_some() => ("Stop and save", Cmd::Stop),
+                _ if s.live && endless => ("Stop and keep", Cmd::Keep),
                 _ if s.live => ("Stop", Cmd::Stop),
                 Status::Complete => ("Open", Cmd::Open),
                 Status::Error => ("Retry", Cmd::Resume),
                 _ => ("Resume", Cmd::Resume),
             };
+            let saving = s.live && recording == Some(LiveState::Saving);
             let w = ui.available_width();
             let half = (w - 6.0) / 2.0;
             // Delete pressed: this row asks, where the buttons were.
@@ -1197,7 +1442,10 @@ impl App {
                 if s.gone {
                     ui.disable();
                 }
-                if ink::button_sized(ui, label, Look::Accent, half, 28.0).clicked() {
+                let main = ui.add_enabled_ui(!saving, |ui| {
+                    ink::button_sized(ui, label, Look::Accent, half, 28.0).clicked()
+                });
+                if main.inner {
                     *chosen = Some((cmd, Some(s.id)));
                 }
                 if ink::button_sized(ui, "Open folder", Look::Plain, half, 28.0).clicked() {
@@ -1615,7 +1863,32 @@ fn empty_state(p: &egui::Painter, r: Rect, heading: &str, line: &str) {
 
 #[cfg(test)]
 mod tests {
-    use super::next_sort;
+    use super::{next_sort, sentence_start, toggled};
+
+    /// A file ticked out or back in: the files left, whether that is all, their size; the last
+    /// one can't go (#39).
+    #[test]
+    fn a_files_tick_chooses_the_rest_but_never_none() {
+        let file = |i: usize, size: u64, on: bool| {
+            let entry = cdm_torrent::FileEntry {
+                path: format!("{i}.bin").into(),
+                size,
+                padding: false,
+            };
+            (i, entry, on, 0)
+        };
+        let files = [file(0, 10, true), file(2, 20, true), file(3, 40, false)];
+        assert_eq!(toggled(&files, 0), Some((vec![2], false, 20)));
+        assert_eq!(toggled(&files, 2), Some((vec![0, 2, 3], true, 70)));
+        let one = [file(0, 10, true), file(1, 5, false)];
+        assert_eq!(toggled(&one, 0), None);
+    }
+
+    #[test]
+    fn a_reason_starts_as_a_sentence() {
+        assert_eq!(sentence_start("the server said 404"), "The server said 404");
+        assert_eq!(sentence_start(""), "");
+    }
 
     #[test]
     fn a_head_goes_up_down_then_back() {

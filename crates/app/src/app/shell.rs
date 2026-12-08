@@ -293,7 +293,7 @@ impl App {
                 tip.push_str(&line);
             }
             t.set_tooltip(&tip);
-            // "Downloads in progress": each running download, to show its progress window (#63).
+            // "Downloads in progress": each running download, to show it in the main window.
             let running: Vec<(u64, String)> = self
                 .items
                 .iter()
@@ -376,10 +376,11 @@ impl App {
                 TrayCmd::StopQueue => Cmd::StopQueue(0),
                 TrayCmd::Options => Cmd::Options,
                 TrayCmd::Exit => Cmd::Exit,
+                // The main window, the download selected in it (the inspector shows it).
                 TrayCmd::ShowDownload(id) => {
-                    if self.item(id).is_some_and(|i| i.live.is_some()) {
-                        self.open_item(id);
-                        ctx.request_ui_pass(egui::ViewportId::ROOT);
+                    if self.item(id).is_some() {
+                        self.selection.set(id);
+                        self.show_window(ctx);
                     }
                     continue;
                 }

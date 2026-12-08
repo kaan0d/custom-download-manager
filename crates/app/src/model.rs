@@ -403,7 +403,7 @@ impl Job {
         }
     }
 
-    /// Stop and keep (#1780), the progress window's button only: an endless stream (an internet
+    /// Stop and keep (#1780), the inspector's button only: an endless stream (an internet
     /// radio, a camera feed: no length, no resume) is stopped and what arrived kept as its
     /// finished file (`Download::keep`); anything else is stopped as [`Job::save`] stops it.
     /// Whether an endless stream was kept.
@@ -986,7 +986,7 @@ impl Item {
                     self.error = Some(error);
                 }
                 // Why it failed, in the log too, once (#1262: 0.5.2's log said nothing of a
-                // video yt-dlp couldn't download, only the progress window did). The site's
+                // video yt-dlp couldn't download, only its window did). The site's
                 // name, not its address: a log is attached to reports, and addresses carry
                 // tokens.
                 if let Some(reason) = reason {
@@ -1063,7 +1063,7 @@ impl Item {
     }
 
     /// It failed because the site sent a web page where its file was expected (a file host's
-    /// countdown or captcha, #701): the browser gets past it, so the progress window offers to
+    /// countdown or captcha, #701): the browser gets past it, so the inspector offers to
     /// open the link there. As its last run ended (the engine's failure, this session only).
     pub fn got_web_page(&self) -> bool {
         self.status == Status::Error
@@ -1071,38 +1071,6 @@ impl Item {
             && self.snap.as_ref().is_some_and(|s| {
                 s.state == State::Failed && matches!(s.failure, Some(cdm_engine::Error::GotWebPage))
             })
-    }
-
-    /// It failed because the server's answer was no larger than a web page where the browser's
-    /// file was larger than any (#1460): the progress window explains it in full under "Error",
-    /// as a site's page. As its last run ended (this session only).
-    pub fn got_other_answer(&self) -> bool {
-        self.status == Status::Error
-            && self.live.is_none()
-            && self.snap.as_ref().is_some_and(|s| {
-                s.state == State::Failed
-                    && matches!(s.failure, Some(cdm_engine::Error::NotTheFile { .. }))
-            })
-    }
-
-    /// Its last run failed joining a video's streams and kept them for Resume
-    /// ([`VideoSpec::parts`]): the progress window explains it in full under "Error", as a
-    /// site's page (#701).
-    pub fn merge_failed(&self) -> bool {
-        self.status == Status::Error && self.video.as_ref().is_some_and(|v| !v.parts.is_empty())
-    }
-
-    /// Where its file comes from, the windows' "Address" (#795): a running video's stream under
-    /// way (its page until the engine has one), a stopped or finished one's first stream of its
-    /// last run; a file's (and a video's never downloaded) own address.
-    pub fn file_address(&self) -> &Url {
-        if self.video.is_none() {
-            return &self.url;
-        }
-        match (&self.live, &self.snap) {
-            (Some(_), Some(s)) => &s.url,
-            _ => self.file_url.as_ref().unwrap_or(&self.url),
-        }
     }
 
     /// The web page it was obtained from (#795): a video's is its own address
@@ -1147,7 +1115,7 @@ impl Item {
     }
 
     /// Running, an answer with no length that can't be resumed (an internet radio, a camera
-    /// feed, #1780): its progress window's Pause button reads "Stop and keep" and keeps what
+    /// feed, #1780): the inspector's Stop button reads "Stop and keep" and keeps what
     /// arrived as its finished file (`Job::keep`); its other stops keep nothing. As its last
     /// snapshot says.
     pub fn endless(&self) -> bool {
@@ -1167,7 +1135,7 @@ impl Item {
             )
     }
 
-    /// The speed shown (bytes a second): the list's Transfer rate, the progress window's, the
+    /// The speed shown (bytes a second): the list's Transfer rate, the inspector's, the
     /// total in the status strip and the tray's tip all show this one ([`Speed`]).
     pub fn rate(&self) -> f64 {
         self.live.as_ref().map_or(0.0, |l| l.speed.shown())
@@ -1373,7 +1341,7 @@ fn shown_downloaded(live: Option<cdm_tools::video::LiveState>, now: u64, shown: 
 }
 
 /// Every byte of a download is in (#736): the last of it is written out (its whole size
-/// received and no connection receiving or connecting, as the progress window's "Finishing..."),
+/// received and no connection receiving or connecting, as the inspector's "Finishing..."),
 /// the file checked, a video's streams joined, or the file named. Nothing comes in any more.
 fn every_byte_in(s: &cdm_engine::Snapshot) -> bool {
     use cdm_engine::download::ConnStatus;
@@ -1555,7 +1523,7 @@ impl Limit {
         }
     }
 
-    /// The progress window's Transfer rate with the limit after the speed `shown` (a
+    /// The inspector's Speed with the limit after the speed `shown` (a
     /// [`rate`]): `512 KB/s (limit: 512 KB/s)`.
     pub fn after(self, shown: &str) -> String {
         let limit = limit_rate(self.rate());
@@ -1647,14 +1615,10 @@ mod file_address_tests {
         assert_eq!(tool_snapshot(p, &page).url.as_str(), STREAM);
     }
 
-    /// Address: a video's stream, its page the web page it was obtained from; a file's own
-    /// address, its referer the page (#795).
+    /// A video's page is the web page it was obtained from; a file's, its referer (#795).
     #[test]
-    fn the_windows_show_the_file_address_and_the_page() {
-        let mut v = video();
-        assert_eq!(v.file_address().as_str(), PAGE);
-        v.file_url = Some(STREAM.parse().unwrap());
-        assert_eq!(v.file_address().as_str(), STREAM);
+    fn the_windows_show_the_page() {
+        let v = video();
         assert_eq!(v.web_page(), Some(PAGE));
 
         let mut f = Item::new(
@@ -1662,7 +1626,6 @@ mod file_address_tests {
             "https://files.example.net/a.zip".parse().unwrap(),
             PathBuf::from("a.zip"),
         );
-        assert_eq!(f.file_address().as_str(), "https://files.example.net/a.zip");
         assert_eq!(f.web_page(), None);
         f.set_referer(Some("https://www.example.com/get".into()));
         assert_eq!(f.web_page(), Some("https://www.example.com/get"));
@@ -1885,7 +1848,7 @@ mod tests {
             ..Default::default()
         };
         it.snap = Some(super::tool_snapshot(p.clone(), &url));
-        // A short word and how far in the list; the progress window says it whole.
+        // A short word and how far in the list.
         assert_eq!(it.status_text(), "Merging 45%");
         assert_eq!(it.status_icon(), crate::icons::StatusIcon::Checking);
         assert_eq!(it.finishing(false).as_deref(), Some("Merging... (45%)"));

@@ -1,6 +1,6 @@
 //! The notification-area icon's panel (#1365): a click on the icon shows, over it, what is
 //! downloading (each download's name, its progress bar, how much has come of how much, its speed
-//! and time left) with the progress window's Pause/Resume (Stop and save for a live recording)
+//! and time left) with Pause/Resume (Stop and save for a live recording)
 //! and Cancel, and a button that opens the main window. A double click on the icon opens the
 //! window straight away. Options → General → "Show downloads when the notification area icon is
 //! clicked" (`Settings::tray_panel`): ticked for new lists, unticked for lists saved before the
@@ -53,11 +53,11 @@ fn viewport() -> ViewportId {
 /// What the panel asks the app to do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Event {
-    /// The progress window's Pause: a live recording is stopped and saved
+    /// Pause: a live recording is stopped and saved
     /// (`App::stop_by_hand`).
     Pause(u64),
     Resume(u64),
-    /// The progress window's Cancel (`App::cancel_download`).
+    /// Cancel: stopped, a live recording not saved (`App::cancel_download`).
     Cancel(u64),
     /// The main window, and the panel closed.
     OpenMain,
@@ -84,10 +84,10 @@ pub struct Row {
     pub fraction: Option<f64>,
     /// "12.000 MB of 200.000 MB · 1.500 MB/sec · 2 min 6 sec" (as far as known).
     pub line: String,
-    /// What its Pause button says and whether it can be pressed (`progress::pause_button`).
+    /// What its Pause button says and whether it can be pressed ([`pause_button`]).
     pub status: Status,
     pub live: Option<LiveState>,
-    /// A live stream: its button may read "Stop and save" (`progress::pause_labels`).
+    /// A live stream: its button may read "Stop and save" ([`pause_button`]).
     pub live_stream: bool,
     /// The icon before the line under its bar (#2008), as the list's Status column has it.
     pub status_icon: crate::icons::StatusIcon,
@@ -240,7 +240,7 @@ pub fn place(at: Option<Pos2>, size: Vec2, area: Option<Rect>, screen: Option<Ve
     .round()
 }
 
-/// `item` as a row: its progress as the progress window gives it.
+/// `item` as a row: how far it is, its speed and time left.
 fn row(item: &Item) -> Row {
     let done = model::size3(item.downloaded);
     let mut parts = vec![match item.size.filter(|s| *s > 0) {
@@ -349,8 +349,8 @@ fn draw(ui: &mut egui::Ui, p: &egui::Painter, o: Pos2, rows: &[Row], events: &mu
     );
 }
 
-/// One download's row, from `y` down: its file type's icon and its name, its bar with the
-/// progress window's Pause (or Resume, Stop and save) and Cancel beside it, and how far it is
+/// One download's row, from `y` down: its file type's icon and its name, its bar with
+/// Pause (or Resume, Stop and save) and Cancel beside it, and how far it is
 /// under them after its status icon; read to screen readers as one line.
 fn draw_row(
     ui: &mut egui::Ui,
@@ -385,7 +385,7 @@ fn draw_row(
         Some(row.fraction.unwrap_or(0.0) as f32),
         0.0,
     );
-    let (label, kind) = crate::progress::pause_button(row.status, row.live, false);
+    let (label, kind) = pause_button(row.status, row.live);
     let event = if row.status == Status::Downloading {
         Event::Pause(row.id)
     } else {
@@ -452,8 +452,52 @@ fn draw_row(
     );
 }
 
+/// The Pause button's label and kind: a live stream being recorded is stopped and saved (the
+/// app's `halt` saves it), and while it is saved the button waits.
+pub(crate) fn pause_button(
+    status: Status,
+    live: Option<LiveState>,
+) -> (&'static str, winui::ButtonKind) {
+    use winui::ButtonKind;
+    match live {
+        Some(LiveState::Recording) => ("Stop and save", ButtonKind::Normal),
+        Some(LiveState::Saving) => ("Stop and save", ButtonKind::Disabled),
+        None => match status {
+            Status::Downloading => ("Pause", ButtonKind::Normal),
+            Status::Stopped => ("Resume", ButtonKind::Normal),
+            Status::Error => ("Retry", ButtonKind::Normal),
+            _ => ("Pause", ButtonKind::Disabled),
+        },
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    /// A live stream being recorded: its Pause button stops and saves it; while it is saved
+    /// the button waits; every other download's is Pause, Resume or Retry.
+    #[test]
+    fn a_recording_live_streams_pause_button_stops_and_saves_it() {
+        use winui::ButtonKind;
+        let label = |status, live| pause_button(status, live).0;
+        let enabled = |status, live| pause_button(status, live).1 != ButtonKind::Disabled;
+        let recording = Some(LiveState::Recording);
+        let saving = Some(LiveState::Saving);
+        assert_eq!(label(Status::Downloading, recording), "Stop and save");
+        assert!(enabled(Status::Downloading, recording));
+        assert_eq!(label(Status::Downloading, saving), "Stop and save");
+        assert!(!enabled(Status::Downloading, saving));
+        assert_eq!(label(Status::Downloading, None), "Pause");
+        assert!(enabled(Status::Downloading, None));
+        for (status, name) in [(Status::Stopped, "Resume"), (Status::Error, "Retry")] {
+            assert_eq!(label(status, None), name);
+            assert!(enabled(status, None));
+        }
+        for status in [Status::Queued, Status::Complete] {
+            assert_eq!(label(status, None), "Pause");
+            assert!(!enabled(status, None));
+        }
+    }
+
     use super::*;
 
     /// Over the icon, inside the work area: above a taskbar at the bottom, under one at the top,
@@ -550,10 +594,7 @@ mod tests {
         let unknown = row(&item(2, None, 3 * 1024, Status::Stopped));
         assert_eq!(unknown.fraction, None);
         assert_eq!(unknown.line, "3.000 KB");
-        assert_eq!(
-            crate::progress::pause_button(known.status, known.live, false).0,
-            "Resume"
-        );
+        assert_eq!(pause_button(known.status, known.live).0, "Resume");
     }
 
     /// Paused from the panel, a download stays listed (with Resume) until it is resumed,

@@ -28,7 +28,7 @@ pub struct Answer {
     pub asked: PathBuf,
     /// Where it goes (None: where it is).
     pub place: Option<PathBuf>,
-    /// The row was waiting to start (`Some(show)`: its progress window shown).
+    /// The row was waiting to start (`Some(show)`: with its card in the corner).
     pub start: Option<bool>,
 }
 
@@ -39,7 +39,7 @@ pub struct VideoPlaces {
     rx: Receiver<(u64, PathBuf, Option<PathBuf>)>,
     /// The place each row's last question was asked for.
     asked: HashMap<u64, PathBuf>,
-    /// The rows waiting to start, and whether their progress window shows then.
+    /// The rows waiting to start, and whether their card shows then.
     waiting: HashMap<u64, bool>,
     /// The rows whose place was just taken for their start: the start goes on (once).
     placed: HashSet<u64>,
@@ -80,7 +80,7 @@ impl VideoPlaces {
         }
     }
 
-    /// Row `id` starts once its place has come (`show`: with its progress window).
+    /// Row `id` starts once its place has come (`show`: with its card in the corner).
     pub fn wait(&mut self, id: u64, show: bool) {
         *self.waiting.entry(id).or_insert(show) |= show;
     }
