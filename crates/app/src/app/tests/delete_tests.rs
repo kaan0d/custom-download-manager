@@ -365,7 +365,46 @@ fn the_menus_delete_a_running_download_as_the_key_does() {
     let ctx = egui::Context::default();
     app.run(Cmd::Remove, Some(3), &ctx);
     assert!(app.armed_delete.is_none(), "not asked");
-    assert!(app.cancelled.contains(&3), "cancelled, to go once stopped");
+    assert!(
+        app.cancelled.contains(&(3, false)),
+        "cancelled, to go once stopped"
+    );
+}
+
+/// Delete with files on a running download asks first, as its files go, and keeps the files
+/// flag through the cancel: a running torrent's data must not stay.
+#[test]
+fn delete_with_files_on_a_running_download_asks_and_keeps_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut items, _) = three(dir.path());
+    let page = url::Url::parse("https://videos.test/watch?v=1").unwrap();
+    let job = cdm_tools::video::VideoJob::start(
+        &dir.path().join("no-yt-dlp.exe"),
+        page.as_str(),
+        "b",
+        dir.path(),
+        "c",
+        None,
+        None,
+        None,
+        &Default::default(),
+        &Default::default(),
+        None,
+    )
+    .unwrap();
+    items[2].status = Status::Downloading;
+    items[2].live = Some(Live::new(model::Job::Video { job, url: page }, 0));
+    let mut app = app_from_052(items, false);
+    let ctx = egui::Context::default();
+    app.run(Cmd::RemoveWithFiles, Some(3), &ctx);
+    assert!(app.cancelled.is_empty(), "not cancelled before the answer");
+    assert!(
+        app.armed_delete
+            .as_ref()
+            .is_some_and(|a| a.files && a.ids == [3])
+    );
+    app.delete_armed(true);
+    assert_eq!(app.cancelled, [(3, true)], "cancelled, its files to go too");
 }
 
 /// A video's page pasted into the search box (or dropped, Ctrl+V'd, given to `/d`) opens

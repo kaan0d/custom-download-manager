@@ -510,7 +510,8 @@ impl App {
             I("Move/Rename (Ctrl-M)", Cmd::MoveRename, movable, false),
             I("Copy address", Cmd::CopyAddress, it.is_some(), false),
             Sep,
-            // A running one is cancelled and goes, as with the Delete key (`ask_delete`).
+            // A running one is cancelled and goes, as with the Delete key (`ask_delete`); with
+            // files, after the question.
             I("Delete", Cmd::Remove, any, false),
             I("Delete with files", Cmd::RemoveWithFiles, any, false),
         ]

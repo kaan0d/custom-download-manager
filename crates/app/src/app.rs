@@ -1164,8 +1164,9 @@ pub struct App {
     exiting: bool,
     /// Delete pressed and not yet confirmed.
     armed_delete: Option<ArmedDelete>,
-    /// Running downloads Delete cancelled, removed once they have stopped.
-    cancelled: Vec<u64>,
+    /// Running downloads Delete cancelled, removed once they have stopped; with their files when
+    /// true.
+    cancelled: Vec<(u64, bool)>,
     /// What the last Clear finished took (each with its place), and when.
     cleared: Option<(Instant, Vec<(usize, serde_json::Value)>)>,
     /// The Columns dialog (header right-click).

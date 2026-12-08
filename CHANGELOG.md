@@ -9,7 +9,7 @@ its own repository.
 - The windows draw their own title bar. In the main window, the menu is at the start of the header and Minimize and Close at its end.
 - The three-line button opens a short menu: Add link, Download video, Open torrent (a file or a magnet link), Resume all, Stop all, Clear finished, Speed limit, When all downloads finish, Theme, Options, Check for updates and Exit.
 - Run over an installed copy, the setup is an update: it keeps your choices and has one Update button.
-- Delete on a running download cancels it and removes it with its part file, without asking. Deleting an unfinished download takes its part file too; a torrent's data stays.
+- Delete on a running download cancels it and removes it with its part file, without asking. Deleting an unfinished download takes its part file too; a torrent's data stays. Delete with files on a running download asks first, then cancels it and deletes its files, a torrent's data too.
 - The delete question says what each button does: Remove from list, Delete file too, Cancel. Clear finished can be undone for a few seconds.
 - Enter in the search box only searches; a command runs when the arrow keys picked it.
 - Speeds are shorter and steadier: 795 KB/s, 3.9 MB/s.

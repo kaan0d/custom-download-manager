@@ -90,21 +90,16 @@ impl App {
 
     /// Delete: with Options' "Ask before deleting", or when files would go from disk (#1563), the
     /// inspector's button turns into the question ([`Self::armed`]); else the rows leave the
-    /// list. Running downloads are cancelled and go without a question.
+    /// list. Running downloads are cancelled and go without a question, unless their files go
+    /// too: then they are asked about with the rest, and cancelled on Yes.
     pub(super) fn ask_delete(&mut self, ids: Vec<u64>, files: bool) {
         // Running ones are cancelled and go with what they had so far, unasked
         // ([`Self::remove_cancelled`] once they have stopped).
         let (running, ids): (Vec<u64>, Vec<u64>) = ids
             .into_iter()
             .filter(|&id| self.listed(id).is_some())
-            .partition(|&id| self.listed(id).is_some_and(|i| i.live.is_some()));
-        for id in running {
-            self.stop(id);
-            self.stopped_by_hand.insert(id);
-            if !self.cancelled.contains(&id) {
-                self.cancelled.push(id);
-            }
-        }
+            .partition(|&id| !files && self.listed(id).is_some_and(|i| i.live.is_some()));
+        self.cancel_to_remove(running, false);
         if ids.is_empty() {
             return;
         }
@@ -121,6 +116,17 @@ impl App {
         }
     }
 
+    /// Stop running downloads, to be removed (with `files`, from disk too) once they have
+    /// stopped.
+    fn cancel_to_remove(&mut self, ids: Vec<u64>, files: bool) {
+        for id in ids {
+            self.stop(id);
+            self.stopped_by_hand.insert(id);
+            self.cancelled.retain(|c| c.0 != id);
+            self.cancelled.push((id, files));
+        }
+    }
+
     /// [`Self::item`] to read only.
     fn listed(&self, id: u64) -> Option<&Item> {
         self.items.iter().find(|i| i.id == id)
@@ -128,20 +134,28 @@ impl App {
 
     /// The downloads Delete cancelled, once their runs have ended.
     pub(super) fn remove_cancelled(&mut self) {
-        let stopped: Vec<u64> = self
+        let stopped: Vec<(u64, bool)> = self
             .cancelled
             .iter()
             .copied()
-            .filter(|&id| self.listed(id).is_none_or(|i| i.live.is_none()))
+            .filter(|&(id, _)| self.listed(id).is_none_or(|i| i.live.is_none()))
             .collect();
         if stopped.is_empty() {
             return;
         }
-        self.remove_by_user(&stopped, false);
+        for files in [false, true] {
+            let ids: Vec<u64> = stopped
+                .iter()
+                .filter(|s| s.1 == files)
+                .map(|s| s.0)
+                .collect();
+            if !ids.is_empty() {
+                self.remove_by_user(&ids, files);
+            }
+        }
         // One a torrent action still holds stays listed, and is tried again.
         let items = &self.items;
-        self.cancelled
-            .retain(|id| items.iter().any(|i| i.id == *id));
+        self.cancelled.retain(|c| items.iter().any(|i| i.id == c.0));
     }
 
     /// [`Self::remove_downloads`] as the user's Delete means it: an unfinished download takes
@@ -235,7 +249,13 @@ impl App {
     /// The question answered Yes; `files`: from disk too.
     pub(super) fn delete_armed(&mut self, files: bool) {
         if let Some(a) = self.armed_delete.take() {
-            self.remove_by_user(&a.ids, files);
+            // Running ones (asked about as their files go) are cancelled first.
+            let (running, rest): (Vec<u64>, Vec<u64>) = a
+                .ids
+                .iter()
+                .partition(|&&id| self.listed(id).is_some_and(|i| i.live.is_some()));
+            self.cancel_to_remove(running, files);
+            self.remove_by_user(&rest, files);
             self.dirty = true;
         }
     }
