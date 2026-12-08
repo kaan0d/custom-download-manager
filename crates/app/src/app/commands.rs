@@ -275,6 +275,7 @@ impl App {
         // The download button over a Google Drive file's player: the file itself, as it was
         // uploaded (segmented and resumable), not the player's re-encoded streams (#34).
         let mut cmd = cmd;
+        link_to_video_page(&mut cmd);
         if let Some(file) = drive_file_behind_player(&cmd) {
             cmd.video_page = None;
             cmd.url = Some(file);

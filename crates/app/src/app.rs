@@ -1266,6 +1266,26 @@ fn is_link(s: &str) -> bool {
         || torrent_file_path(s)
 }
 
+/// A video's page handed over as a plain link (pasted, dropped, Add link, `/d`: a YouTube watch
+/// address, `pages::is_video_page`) is the video, not a web page to save: it becomes the page
+/// Download video looks up, as the browser's video button sends it. Silent and queued adds too:
+/// the page saved as a file is never what was meant, and only that window picks a quality.
+fn link_to_video_page(cmd: &mut ipc::Command) {
+    if cmd.video_page.is_some() || cmd.video_direct {
+        return;
+    }
+    let page = cmd
+        .url
+        .as_deref()
+        .and_then(|u| url::Url::parse(u.trim()).ok())
+        .filter(cdm_tools::pages::is_video_page);
+    if let Some(page) = page {
+        tracing::info!("a video's page as a link: Download video looks it up");
+        cmd.url = None;
+        cmd.video_page = Some(page.to_string());
+    }
+}
+
 /// Whether `s` names a .torrent file on this computer (a path, as a file association or a drop
 /// hands it over), not one on the web: by its form, without asking the disk on the window's
 /// thread (#1292). Add torrent reads it beside the window, and says so when it isn't there.

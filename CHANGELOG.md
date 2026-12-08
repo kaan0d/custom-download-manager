@@ -19,6 +19,7 @@ its own repository.
 - The queue's end reads "When queue ends: do nothing", "exit" or "turn off the computer".
 - A download that never started says Waiting (and its size), with no 0 Bytes, dash or empty bar, and its button says Start.
 - Delete in a row's menus works on a running download as the Delete key does, and the row's three dots have Stop and Resume.
+- A video page's link (a YouTube watch address) pasted, dropped or given to `/d` opens Download video and looks the page up, instead of saving the web page as a file.
 
 ## [0.7.0]
 

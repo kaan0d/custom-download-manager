@@ -367,3 +367,28 @@ fn the_menus_delete_a_running_download_as_the_key_does() {
     assert!(app.armed_delete.is_none(), "not asked");
     assert!(app.cancelled.contains(&3), "cancelled, to go once stopped");
 }
+
+/// A video's page pasted into the search box (or dropped, Ctrl+V'd, given to `/d`) opens
+/// Download video on it; it never becomes a "watch" row that would save the web page. Silent
+/// adds too. A plain file's link is still a download.
+#[test]
+fn a_video_page_link_opens_download_video() {
+    let mut app = app_from_052(Vec::new(), true);
+    let ctx = egui::Context::default();
+    let watch = "https://www.youtube.com/watch?v=Tg6byXUo8RU";
+    app.dropped(vec![watch.to_owned()], &ctx);
+    assert!(app.items.is_empty(), "no row for the page");
+    assert_eq!(app.corner.offered(), 0, "no card for the page");
+    assert!(app.video_dlg.take().is_some(), "Download video opened");
+    let silent = ipc::Command {
+        url: Some(watch.to_owned()),
+        silent: true,
+        later: true,
+        ..Default::default()
+    };
+    app.handle_command(silent, &ctx);
+    assert!(app.items.is_empty() && app.video_dlg.take().is_some());
+    app.dropped(vec!["http://127.0.0.1:9/a.zip".to_owned()], &ctx);
+    assert_eq!(app.corner.offered(), 1);
+    assert!(app.video_dlg.is_none());
+}
