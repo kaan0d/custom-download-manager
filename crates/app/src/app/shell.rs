@@ -15,6 +15,11 @@ impl App {
         let active = crate::win32::idle_seconds() < 60;
         let rate = (s.global_limit_on && (!s.global_only_active || active))
             .then(|| s.global_limit_kb.max(1) * 1024);
+        if let Some(cap) = rate
+            && self.global_cap != rate
+        {
+            self.limit_shown_speeds(cap as f64);
+        }
         self.global_cap = rate;
         let torrents = self.torrent_speed();
         let files = self.file_speed();
@@ -39,6 +44,18 @@ impl App {
         let for_files = rate.map(|cap| share(cap, torrents));
         if self.global.get() != for_files {
             self.global.set(for_files);
+        }
+    }
+
+    /// The limit for all was just set to `cap`: the running downloads' shown speeds come down
+    /// to it together, each by the same share ([`model::Speed::limit`]).
+    fn limit_shown_speeds(&mut self, cap: f64) {
+        let live = || self.items.iter().filter_map(|i| i.live.as_ref());
+        let sum: f64 = live().map(|l| l.speed.average()).sum();
+        if sum > cap {
+            for l in self.items.iter_mut().filter_map(|i| i.live.as_mut()) {
+                l.speed.limit(l.speed.average() * cap / sum);
+            }
         }
     }
 

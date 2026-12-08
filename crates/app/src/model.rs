@@ -678,6 +678,16 @@ impl Speed {
         };
     }
 
+    /// A limit of `rate` bytes a second was just set: the average comes down to it at once, or
+    /// it would show the old, faster pace for another 20 s, as if the limit didn't hold.
+    pub fn limit(&mut self, rate: f64) {
+        if self.average() > rate {
+            self.avg = rate;
+            self.weight = 1.0;
+            self.shown = rate;
+        }
+    }
+
     /// The speed shown (bytes a second).
     pub fn shown(&self) -> f64 {
         self.shown
@@ -1460,13 +1470,13 @@ pub fn size_list(b: u64) -> String {
     size(b).replacen(' ', "  ", 1)
 }
 
-/// `14 sec`, `1 min 22 sec`, `2 hour(s) 5 min`.
+/// `14 sec`, `1 min 22 sec`, `2 h 5 min`.
 pub fn time(secs: f64) -> String {
     let s = secs.round() as u64;
     match s {
         0..60 => format!("{s} sec"),
         60..3600 => format!("{} min {} sec", s / 60, s % 60),
-        _ => format!("{} hour(s) {} min", s / 3600, (s % 3600) / 60),
+        _ => format!("{} h {} min", s / 3600, (s % 3600) / 60),
     }
 }
 
@@ -1871,7 +1881,7 @@ mod tests {
         assert_eq!(size(500), "500 Bytes");
         assert_eq!(time(14.2), "14 sec");
         assert_eq!(time(82.0), "1 min 22 sec");
-        assert_eq!(time(7500.0), "2 hour(s) 5 min");
+        assert_eq!(time(7500.0), "2 h 5 min");
         assert_eq!(rate(12_187_628.0), "11.6 MB/s");
     }
 
@@ -2091,6 +2101,18 @@ mod speed_tests {
             seen.push((t, s.average(), s.shown()));
         }
         (s, seen)
+    }
+
+    /// A limit set on a fast download shows at once, then the average follows the bytes.
+    #[test]
+    fn a_new_limit_shows_at_once() {
+        let (mut s, _) = run(&[1.0, 2.0, 3.0], |t| (t * 4.0 * MB) as u64);
+        s.limit(8.0 * MB);
+        assert!(s.average() > 3.9 * MB, "a higher limit changes nothing");
+        s.limit(MB);
+        assert_eq!((s.average(), s.shown()), (MB, MB));
+        s.read(at(4.0), (13.0 * MB) as u64);
+        assert!((s.average() - MB).abs() < 1.0);
     }
 
     /// 1 MB/s for 5 s, then 3 MB/s.

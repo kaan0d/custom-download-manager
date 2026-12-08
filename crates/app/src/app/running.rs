@@ -361,8 +361,11 @@ impl App {
                 continue;
             }
             i.speed_limit = rate;
-            if let Some(l) = &i.live {
+            if let Some(l) = &mut i.live {
                 l.dl.set_speed_limit(rate);
+                if let Some(rate) = rate {
+                    l.speed.limit(rate as f64);
+                }
             }
             self.dirty = true;
         }
