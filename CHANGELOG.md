@@ -31,7 +31,6 @@ its own repository.
 - A type filter beside the File head shows only Video, Music, Documents, Programs, Compressed or Other files; it works with All, Unfinished, Finished, Queue and the search.
 - The extension build also writes a Chrome Web Store package (cdm-chromium-store.zip, without the manifest's key).
 - Update in an installed copy downloads the new setup from GitHub, checks it against the release's checksums and runs it; it never runs without the button. Portable and zip copies still open the release page.
-- The queue bar has Start at and Stop at times (HH:MM, every day, either may be empty). They act while CDM runs, also from the tray; a time that passed while CDM was closed or the computer slept is skipped until the next day.
 
 ## [0.7.0]
 

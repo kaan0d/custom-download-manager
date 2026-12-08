@@ -880,39 +880,6 @@ impl App {
         self.dirty = true;
     }
 
-    /// The queue bar's daily time box `n` (0 start, 1 stop) with its label before it, in a
-    /// right-to-left line: empty for none, HH:MM otherwise (red until it reads as a time).
-    fn queue_time(&mut self, ui: &mut Ui, n: usize, name: &str) {
-        let sch = &self.queues[0].schedule;
-        let kept = [sch.start_at, sch.stop_at];
-        let texts = self
-            .queue_times
-            .get_or_insert_with(|| kept.map(|t| t.map(crate::queue::hhmm).unwrap_or_default()));
-        let text = &mut texts[n];
-        let bad = |t: &str| !t.trim().is_empty() && crate::queue::parse_hhmm(t).is_none();
-        let was_bad = bad(text);
-        let resp = ink::field_marked(ui, text, 64.0, true, name, was_bad).on_hover_text(
-            "Every day, HH:MM (empty for none). Acts while CDM is running, also in the tray",
-        );
-        let mut now_kept = kept[n];
-        if resp.changed() && !bad(text) {
-            now_kept = crate::queue::parse_hhmm(text);
-            let sch = &mut self.queues[0].schedule;
-            *(if n == 0 {
-                &mut sch.start_at
-            } else {
-                &mut sch.stop_at
-            }) = now_kept;
-            // A time just passed doesn't fire for being set now.
-            self.queue_daily[n] = crate::queue::Daily::new(crate::clock::now().naive_local());
-            self.dirty = true;
-        }
-        if resp.lost_focus() {
-            *text = now_kept.map(crate::queue::hhmm).unwrap_or_default();
-        }
-        ink::unit(ui, name);
-    }
-
     /// The views, as filter chips from `at`; each counts the downloads of the type filter's
     /// kind.
     fn filters(&mut self, ui: &mut Ui) {
@@ -974,34 +941,17 @@ impl App {
                 }
                 let mut at = self.queue_end();
                 let options = QUEUE_ENDS.map(|w| format!("When queue ends: {}", w.to_lowercase()));
-                let w = if r.width() < 900.0 { 200.0 } else { 270.0 };
-                if ink::select(ui, "queue-when-done", &mut at, &options, w) {
+                if ink::select(ui, "queue-when-done", &mut at, &options, 270.0) {
                     self.set_queue_end(at);
-                }
-                // Right to left: Stop at, then Start at.
-                for (n, name) in [(1, "Stop at"), (0, "Start at")] {
-                    self.queue_time(ui, n, name);
                 }
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                     let s = if waiting == 1 { "file" } else { "files" };
-                    let sch = &self.queues[0].schedule;
-                    let times = match (sch.start_at, sch.stop_at) {
-                        (Some(a), Some(b)) => format!(
-                            " · daily {}–{}",
-                            crate::queue::hhmm(a),
-                            crate::queue::hhmm(b)
-                        ),
-                        (Some(a), None) => format!(" · starts daily {}", crate::queue::hhmm(a)),
-                        (None, Some(b)) => format!(" · stops daily {}", crate::queue::hhmm(b)),
-                        (None, None) => String::new(),
-                    };
                     ink::text_line(
                         ui,
-                        &format!("Queue · {waiting} {s} waiting{times}"),
+                        &format!("Queue · {waiting} {s} waiting"),
                         ink::sans(12.5),
                         ink::mute(),
-                    )
-                    .on_hover_text("Start and stop times act while CDM is running");
+                    );
                 });
             },
         );

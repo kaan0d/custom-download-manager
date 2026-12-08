@@ -520,26 +520,6 @@ impl App {
         self.tick_queues();
     }
 
-    /// The queue's daily start and stop, while CDM runs (queue.rs `due`).
-    pub(super) fn queue_clock_tick(&mut self) {
-        let now = crate::clock::now().naive_local();
-        let sch = self.queues[0].schedule.clone();
-        if let Some(at) = sch.start_at
-            && crate::queue::due(at, &mut self.queue_daily[0], now)
-            && !self.queues[0].running
-        {
-            tracing::info!("queue: started at {}", crate::queue::hhmm(at));
-            self.start_queue(0);
-        }
-        if let Some(at) = sch.stop_at
-            && crate::queue::due(at, &mut self.queue_daily[1], now)
-            && self.queues[0].running
-        {
-            tracing::info!("queue: stopped at {}", crate::queue::hhmm(at));
-            self.stop_queue(0);
-        }
-    }
-
     pub(super) fn stop_queue(&mut self, q: usize) {
         self.queues[q].running = false;
         for id in self.queues[q].items.clone() {
