@@ -329,7 +329,10 @@ pub fn set_torrent_handlers(on: bool) {
             // SAFETY: NUL-terminated key and value names (empty: the default value).
             unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, k.as_ptr(), n.as_ptr()) };
         };
-        if get("Software\\Classes\\.torrent", None).as_deref() == Some(TORRENT_PROGID) {
+        // Older installers wrote the ProgID in lower case; Windows' keys ignore case.
+        if get("Software\\Classes\\.torrent", None)
+            .is_some_and(|c| c.trim().eq_ignore_ascii_case(TORRENT_PROGID))
+        {
             value("Software\\Classes\\.torrent", "");
         }
         // Off Default apps' list too (#1091): what this user's registration wrote. A choice made

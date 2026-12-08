@@ -53,3 +53,22 @@ fn the_installer_writes_the_same_entry() {
         r#"ValueName: "CustomDownloadManager"; ValueData: """{app}\{#AppExe}"" /startup""#
     ));
 }
+
+/// The installer names the .torrent ProgID as the app does, and an update leaves the torrent
+/// classes and the startup entry as the user last set them in the app (first install only).
+#[test]
+fn the_installer_matches_the_progid_and_writes_choices_once() {
+    let iss = include_str!("../../../../../tools/installer/cdm.iss");
+    assert!(iss.contains(&format!(r#""Software\Classes\{}""#, super::TORRENT_PROGID)));
+    assert!(!iss.contains("CustomDownloadManager.torrent"));
+    let chosen: Vec<&str> = iss
+        .lines()
+        .filter(|l| l.starts_with("Root:"))
+        .filter(|l| l.contains("Tasks: torrents") || l.contains("Tasks: startup"))
+        .filter(|l| !l.contains("InstallTorrents"))
+        .collect();
+    assert!(chosen.len() > 10);
+    for l in chosen {
+        assert!(l.ends_with("Check: FirstInstall"), "{l}");
+    }
+}
