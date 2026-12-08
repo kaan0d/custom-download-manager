@@ -10,13 +10,14 @@
 #   SHA256SUMS.txt
 # Needs Rust's target for the processor (rustup target add aarch64-pc-windows-msvc / i686-pc-windows-msvc).
 # The programs are built in target/<Rust's target>/release. Nothing is code-signed.
-param([switch]$NoBuild,
+# -NoBuild packs what is built already, from -Bin when given.
+param([switch]$NoBuild, [string]$Bin,
   [ValidateSet("x64", "arm64", "x86")][string]$Arch = "x64")
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $dist = Join-Path $root "target\dist"
 $target = @{ x64 = "x86_64-pc-windows-msvc"; arm64 = "aarch64-pc-windows-msvc"; x86 = "i686-pc-windows-msvc" }[$Arch]
-$bin = Join-Path $root "target\$target\release"
+$bin = if ($Bin) { (Resolve-Path $Bin).Path } else { Join-Path $root "target\$target\release" }
 # The files' names: x64's as before, the others with their processor.
 $suffix = if ($Arch -eq "x64") { "" } else { "-$Arch" }
 

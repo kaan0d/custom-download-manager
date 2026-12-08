@@ -155,6 +155,16 @@ jobs:
       - name: Tests
         run: cargo test ${{ needs.plan.outputs.cargo_args }} ${{ env.TARGET_ARGS }}
 
+      # The packaging and the setup itself, which a release would otherwise be first to run.
+      - name: Setup installs, updates and removes
+        if: matrix.os == 'windows-latest' && !matrix.target
+        shell: pwsh
+        run: |
+          cargo build -p cdm-app -p cdm-nmhost
+          if ($LASTEXITCODE) { throw "cargo build failed" }
+          ./tools/installer/build.ps1 -NoBuild -Bin target/debug
+          ./tools/installer/test.ps1 -Setup (Get-Item target/dist/*-setup.exe).FullName
+
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: github.event_name != 'pull_request' && steps.cargo-cache.outputs.cache-hit != 'true'
         with:

@@ -4273,6 +4273,14 @@ pub fn install_torrents() -> Option<bool> {
     reg_string(r"Software\CustomDownloadManager", "InstallTorrents").map(|v| v.trim() == "1")
 }
 
+/// The setup's torrent box (installer.rs), to apply once: read and removed.
+pub fn take_setup_torrents() -> Option<bool> {
+    let key = r"Software\CustomDownloadManager";
+    let value = reg_string(key, "SetupTorrents")?;
+    reg_delete_value(key, "SetupTorrents");
+    Some(value.trim() == "1")
+}
+
 /// Is this program what Windows opens .torrent files with by their class (the user's or
 /// everyone's, as HKEY_CLASSES_ROOT merges them): the installer's task, or Torrent settings'
 /// switch? A copy elsewhere (another install, a portable one) isn't this one.
@@ -5566,23 +5574,43 @@ pub fn delete_after_exit(exe: &std::path::Path, dir: &std::path::Path) -> std::i
         .map(drop)
 }
 
-/// Whether a copy of the app runs ([`mark_running`]).
-pub fn app_running() -> bool {
+/// The running processes started from the program `exe`, this one left out.
+pub fn processes_of(exe: &std::path::Path) -> Vec<u32> {
     use windows_sys::Win32::Foundation::CloseHandle;
-    use windows_sys::Win32::System::Threading::OpenMutexW;
-    const SYNCHRONIZE: u32 = 0x0010_0000;
-    let name = nul("CustomDownloadManager.Running");
-    // SAFETY: a NUL-terminated name; the handle is closed at once.
-    unsafe {
-        let mutex = OpenMutexW(SYNCHRONIZE, 0, name.as_ptr());
-        if !mutex.is_null() {
-            CloseHandle(mutex);
-        }
-        !mutex.is_null()
+    use windows_sys::Win32::System::ProcessStatus::K32EnumProcesses;
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
+    };
+    let want = exe.display().to_string().replace('/', "\\").to_lowercase();
+    let mut ids = vec![0u32; 8192];
+    let mut bytes = 0u32;
+    // SAFETY: the size is the buffer's, in bytes.
+    if unsafe { K32EnumProcesses(ids.as_mut_ptr(), (ids.len() * 4) as u32, &mut bytes) } == 0 {
+        return Vec::new();
     }
+    ids.truncate(bytes as usize / 4);
+    let me = std::process::id();
+    ids.retain(|&pid| {
+        if pid == me {
+            return false;
+        }
+        // SAFETY: the handle is checked and closed; `len` is the buffer's size in characters.
+        unsafe {
+            let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+            if h.is_null() {
+                return false;
+            }
+            let mut buf = [0u16; 1024];
+            let mut len = buf.len() as u32;
+            let ok = QueryFullProcessImageNameW(h, 0, buf.as_mut_ptr(), &mut len) != 0;
+            CloseHandle(h);
+            ok && String::from_utf16_lossy(&buf[..len as usize]).to_lowercase() == want
+        }
+    });
+    ids
 }
 
-/// A named mutex held while the app runs, so the setup can tell ([`app_running`])
+/// A named mutex held while the app runs, so the setups of releases up to 0.7.0 can tell
 /// and wait for `/exit` to finish before replacing or removing the program. The handle closes
 /// with the process.
 pub fn mark_running() {

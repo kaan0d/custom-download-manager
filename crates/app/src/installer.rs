@@ -2,6 +2,9 @@
 //! (tools/installer/build.ps1 appends them), and the installed copy removes itself with
 //! `/uninstall`. One window for both, for the current user only (no administrator rights).
 //!
+//! Over an installed copy it is an update: one button, that copy's folder and choices kept, the
+//! app closed first. `/quiet` does either without a window (the exit code says how it went).
+//!
 //! The appended part: a zip, its length as 8 bytes (little-endian), then [`MAGIC`].
 //!
 //! `CDM_SETUP_TEST=<folder>` keeps a test run out of the user's system: it installs there, its
@@ -10,7 +13,7 @@
 
 use std::fs;
 use std::io::{self, Read, Seek, SeekFrom};
-use std::path::{Component, Path, PathBuf};
+use std::path::{Component, Path, PathBuf, Prefix};
 use std::sync::{Arc, Mutex};
 
 use egui::{Rect, Stroke, pos2, vec2};
@@ -24,7 +27,10 @@ const HOST: &str = "customdownloadmanager-nmhost.exe";
 const NAME: &str = "Custom Download Manager";
 const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const TITLE: &str = "Custom Download Manager Setup";
-const SIZE: [f32; 2] = [420.0, 400.0];
+const SIZE: [f32; 2] = [420.0, 440.0];
+/// The browsers' entry that says integration was set up.
+const HOST_ENTRY: &str =
+    r"Software\Google\Chrome\NativeMessagingHosts\com.customdownloadmanager.host";
 /// Inno Setup's uninstall entry, which releases up to 0.7.0 wrote.
 const OLD_ENTRY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{D65E1554-AB9A-46B1-A7B1-7CBA74E5AE61}_is1";
 
@@ -94,7 +100,12 @@ fn entry_path(name: &str) -> Option<PathBuf> {
 fn normalize(raw: &str) -> Result<PathBuf, &'static str> {
     let text = raw.trim().trim_matches('"');
     let path = PathBuf::from(text);
-    if !path.is_absolute() || text.starts_with(r"\\") {
+    // A drive letter's: not a share, however its slashes lean.
+    let on_a_drive = matches!(
+        path.components().next(),
+        Some(Component::Prefix(p)) if matches!(p.kind(), Prefix::Disk(_))
+    );
+    if !path.is_absolute() || !on_a_drive {
         return Err("Pick a full folder path on this computer.");
     }
     // The removal's last step runs in cmd, which would read these.
@@ -133,31 +144,64 @@ struct Choices {
     desktop: bool,
 }
 
-/// The boxes as the setup opens: over an installed copy, as that one was left.
-fn choices(dir: &Path) -> Choices {
-    let installed = dir.join(EXE).is_file();
+/// The boxes of a new install; over an installed copy (`update`), what that one has, as no box
+/// is shown then.
+fn choices(dir: &Path, update: bool) -> Choices {
+    if !update {
+        return Choices {
+            browser: true,
+            torrents: true,
+            startup: false,
+            desktop: false,
+        };
+    }
     let linked = shortcut_dirs(dir)
         .is_some_and(|(_, desktop)| desktop.join(format!("{NAME}.lnk")).is_file());
     Choices {
-        browser: true,
-        torrents: crate::win32::reg_get(app_key(), "InstallTorrents").is_none_or(|v| v != "0"),
-        startup: installed && crate::win32::reg_get(RUN, run_value()).is_some(),
-        desktop: installed && linked,
+        browser: crate::win32::reg_get(HOST_ENTRY, "").is_some(),
+        torrents: false,
+        startup: crate::win32::reg_get(RUN, run_value()).is_some(),
+        desktop: linked,
     }
 }
 
-/// Ask a running copy installed in `dir` to save and quit, and wait for it.
-/// shortcut: the mutex is any copy's, so one running from elsewhere costs the whole 15 s wait.
+/// The version of the installed copy, as its uninstall entry says.
+fn installed_version() -> Option<String> {
+    let old = (!testing()).then_some(OLD_ENTRY);
+    [Some(uninstall_key()), old]
+        .into_iter()
+        .flatten()
+        .find_map(|key| crate::win32::reg_get(key, "DisplayVersion"))
+}
+
+/// Close what runs from `dir`, whose files Windows holds while it does: the app is asked to save
+/// and quit, and ended if it hasn't after 10 s; the browsers' host is ended (a browser starts it
+/// again when it needs it).
 fn close_running(dir: &Path) {
-    let exe = dir.join(EXE);
-    if exe.is_file() && crate::win32::app_running() {
+    let (exe, host) = (dir.join(EXE), dir.join(HOST));
+    let pause = || std::thread::sleep(std::time::Duration::from_millis(250));
+    if !crate::win32::processes_of(&exe).is_empty() {
         let _ = std::process::Command::new(&exe).arg("/exit").status();
-        for _ in 0..60 {
-            if !crate::win32::app_running() {
+        for _ in 0..40 {
+            if crate::win32::processes_of(&exe).is_empty() {
                 break;
             }
-            std::thread::sleep(std::time::Duration::from_millis(250));
+            pause();
         }
+    }
+    let left = || {
+        let mut ids = crate::win32::processes_of(&exe);
+        ids.extend(crate::win32::processes_of(&host));
+        ids
+    };
+    for pid in left() {
+        crate::win32::end_process(pid);
+    }
+    for _ in 0..12 {
+        if left().is_empty() {
+            break;
+        }
+        pause();
     }
 }
 
@@ -172,7 +216,12 @@ fn write(to: &Path, from: &mut impl Read) -> io::Result<()> {
     fs::rename(&part, to)
 }
 
-fn install(dir: &Path, choices: Choices, progress: &dyn Fn(f32)) -> Result<(), String> {
+fn install(
+    dir: &Path,
+    choices: Choices,
+    update: bool,
+    progress: &dyn Fn(f32),
+) -> Result<(), String> {
     let say = |what: &'static str| move |e: io::Error| format!("{what}: {e}");
     let me = std::env::current_exe().map_err(say("Cannot find the setup file"))?;
     let mut file = fs::File::open(&me).map_err(say("Cannot read the setup file"))?;
@@ -231,13 +280,16 @@ fn install(dir: &Path, choices: Choices, progress: &dyn Fn(f32)) -> Result<(), S
             return Err("Browser integration could not be set up.".to_owned());
         }
     }
-    // The app reads it at its first start and registers the associations itself.
-    crate::win32::reg_set(
-        app_key(),
-        "InstallTorrents",
-        if choices.torrents { "1" } else { "0" },
-    )
-    .map_err(say("Cannot write the registry"))?;
+    // The app applies it at its next start, once, and registers the associations itself. An
+    // update leaves what the user set in the app.
+    if !update {
+        crate::win32::reg_set(
+            app_key(),
+            "SetupTorrents",
+            if choices.torrents { "1" } else { "0" },
+        )
+        .map_err(say("Cannot write the registry"))?;
+    }
     if choices.startup {
         crate::win32::reg_set(RUN, run_value(), &crate::win32::startup_command(&exe))
             .map_err(say("Cannot add the startup entry"))?;
@@ -304,7 +356,9 @@ fn uninstall(dir: &Path, data: bool, progress: &dyn Fn(f32)) -> Result<(), Strin
         crate::win32::set_torrent_handlers(false);
     }
     crate::win32::reg_delete_value(RUN, run_value());
-    crate::win32::reg_delete_value(app_key(), "InstallTorrents");
+    for value in ["SetupTorrents", "InstallTorrents"] {
+        crate::win32::reg_delete_value(app_key(), value);
+    }
     progress(0.5);
     if let Some((start, desktop)) = shortcut_dirs(dir) {
         for at in [start, desktop] {
@@ -369,10 +423,22 @@ pub fn run(args: &[String]) -> bool {
         if !recorded.is_some_and(|d| Path::new(&d) == dir) {
             return true;
         }
-        if asked("/quiet") {
-            let _ = uninstall(&dir, false, &|_| {});
-            return true;
+    }
+    if asked("/quiet") {
+        let done = match mode {
+            Mode::Uninstall => uninstall(&dir, false, &|_| {}),
+            Mode::Install => {
+                let update = dir.join(EXE).is_file();
+                normalize(&dir.display().to_string())
+                    .map_err(str::to_owned)
+                    .and_then(|dir| install(&dir, choices(&dir, update), update, &|_| {}))
+            }
+        };
+        if let Err(why) = done {
+            eprintln!("{why}");
+            std::process::exit(1);
         }
+        return true;
     }
     window(mode, dir);
     true
@@ -395,6 +461,9 @@ enum State {
 
 struct Setup {
     mode: Mode,
+    /// A copy is installed there already; its version, when its entry says.
+    update: bool,
+    from: Option<String>,
     dir: String,
     choices: Choices,
     wipe: bool,
@@ -419,10 +488,13 @@ fn window(mode: Mode, dir: PathBuf) {
         centered: !crate::offscreen(),
         ..Default::default()
     };
+    let update = mode == Mode::Install && dir.join(EXE).is_file();
     let setup = Setup {
         mode,
+        update,
+        from: installed_version(),
         dir: dir.display().to_string(),
-        choices: choices(&dir),
+        choices: choices(&dir, update),
         wipe: false,
         state: Default::default(),
         hwnd: None,
@@ -453,13 +525,14 @@ impl Setup {
         *self.state.lock().unwrap() = State::Working(0.0);
         let (state, ctx) = (self.state.clone(), ctx.clone());
         let (mode, choices, wipe) = (self.mode, self.choices, self.wipe);
+        let update = self.update;
         std::thread::spawn(move || {
             let progress = |p| {
                 *state.lock().unwrap() = State::Working(p);
                 ctx.request_repaint();
             };
             let done = match mode {
-                Mode::Install => install(&dir, choices, &progress),
+                Mode::Install => install(&dir, choices, update, &progress),
                 Mode::Uninstall => uninstall(&dir, wipe, &progress),
             };
             *state.lock().unwrap() = done.map_or_else(State::Failed, |()| State::Done);
@@ -477,7 +550,10 @@ impl Setup {
                     .fit_to_exact_size(vec2(48.0, 48.0)),
             );
             ui.add_space(8.0);
+            let update = self.update;
             let title = match (state, removing) {
+                (State::Done, false) if update => "Updated",
+                (State::Working(_), false) if update => "Updating",
                 (State::Done, false) => "Ready",
                 (State::Done, true) => "Removed",
                 (State::Working(_), false) => "Installing",
@@ -488,7 +564,12 @@ impl Setup {
             ui.label(egui::RichText::new(title).font(ink::semi(17.0)));
             let sub = match (state, removing) {
                 (State::Done, true) => "Your downloaded files were not touched.".to_owned(),
-                _ => format!("Version {}", env!("CARGO_PKG_VERSION")),
+                _ => match &self.from {
+                    Some(from) if update && from != env!("CARGO_PKG_VERSION") => {
+                        format!("Version {from} → {}", env!("CARGO_PKG_VERSION"))
+                    }
+                    _ => format!("Version {}", env!("CARGO_PKG_VERSION")),
+                },
             };
             ui.label(
                 egui::RichText::new(sub)
@@ -506,7 +587,7 @@ impl Setup {
                         "Also delete my download list and settings",
                         true,
                     );
-                } else {
+                } else if !self.update {
                     ui.horizontal(|ui| {
                         let browse = 76.0;
                         let width = ui.available_width() - browse - ui.spacing().item_spacing.x;
@@ -539,14 +620,6 @@ impl Setup {
                     ink::checkbox(ui, &mut c.startup, "Start when Windows starts", true);
                     ink::checkbox(ui, &mut c.desktop, "Desktop shortcut", true);
                 }
-                if let State::Failed(why) = state {
-                    ui.add_space(8.0);
-                    ui.label(
-                        egui::RichText::new(why)
-                            .font(ink::sans(12.0))
-                            .color(ink::amber()),
-                    );
-                }
             }
             State::Working(p) => {
                 let (rect, _) =
@@ -559,32 +632,48 @@ impl Setup {
         }
     }
 
-    /// The window's one row of buttons, at its bottom.
-    fn buttons(&mut self, ui: &mut egui::Ui, state: &State) {
-        let ctx = ui.ctx().clone();
+    /// What the window's button (and Enter) does now.
+    fn word(&self, state: &State) -> Option<&'static str> {
         let removing = self.mode == Mode::Uninstall;
-        let full = ui.available_width();
-        let close = || ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-        match (state, removing) {
-            (State::Working(_), _) => {}
-            (State::Done, false) => {
-                if ink::button_sized(ui, "Open", Look::Solid, full, 36.0).clicked() {
-                    let _ = std::process::Command::new(Path::new(&self.dir).join(EXE)).spawn();
-                    close();
-                }
-            }
-            (State::Done, true) => {
-                if ink::button_sized(ui, "Close", Look::Solid, full, 36.0).clicked() {
-                    close();
-                }
-            }
-            (_, removing) => {
-                let word = if removing { "Remove" } else { "Install" };
-                if ink::button_sized(ui, word, Look::Solid, full, 36.0).clicked() {
-                    self.start(&ctx);
-                }
-            }
+        match state {
+            State::Working(_) => None,
+            State::Done => Some(if removing { "Close" } else { "Open" }),
+            _ if removing => Some("Remove"),
+            _ => Some(if self.update { "Update" } else { "Install" }),
         }
+    }
+
+    fn press(&mut self, ctx: &egui::Context, state: &State) {
+        if matches!(state, State::Done) {
+            if self.mode == Mode::Install {
+                let _ = std::process::Command::new(Path::new(&self.dir).join(EXE)).spawn();
+            }
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        } else {
+            self.start(ctx);
+        }
+    }
+
+    /// The window's one button at its bottom, and what went wrong above it.
+    fn foot(&mut self, ui: &mut egui::Ui, state: &State) {
+        let ctx = ui.ctx().clone();
+        let area = ui.max_rect();
+        if let State::Failed(why) = state {
+            let galley =
+                ui.painter()
+                    .layout(why.clone(), ink::sans(12.0), ink::amber(), area.width());
+            let at = pos2(area.left(), area.bottom() - 44.0 - galley.size().y);
+            ui.painter().galley(at, galley, ink::amber());
+        }
+        let Some(word) = self.word(state) else {
+            return;
+        };
+        let button = Rect::from_min_max(pos2(area.left(), area.bottom() - 36.0), area.max);
+        ui.scope_builder(egui::UiBuilder::new().max_rect(button), |ui| {
+            if ink::button_sized(ui, word, Look::Solid, area.width(), 36.0).clicked() {
+                self.press(&ctx, state);
+            }
+        });
     }
 }
 
@@ -632,13 +721,24 @@ impl eframe::App for Setup {
             pos2(full.left() + 28.0, full.top() + CAPTION_H + 12.0),
             pos2(full.right() - 28.0, full.bottom() - 20.0),
         );
-        let foot = Rect::from_min_max(pos2(inner.left(), inner.bottom() - 36.0), inner.max);
+        let foot = Rect::from_min_max(pos2(inner.left(), inner.bottom() - 90.0), inner.max);
         ui.scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| {
             self.body(ui, &state)
         });
         ui.scope_builder(egui::UiBuilder::new().max_rect(foot), |ui| {
-            self.buttons(ui, &state)
+            self.foot(ui, &state)
         });
+        let (enter, escape) = ctx.input(|i| {
+            (
+                i.key_pressed(egui::Key::Enter),
+                i.key_pressed(egui::Key::Escape),
+            )
+        });
+        if escape && !working {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        } else if enter && self.word(&state).is_some() {
+            self.press(&ctx, &state);
+        }
     }
 }
 
@@ -657,7 +757,14 @@ mod tests {
             n(r#" "D:\Apps\custom download manager" "#),
             PathBuf::from(r"D:\Apps\custom download manager")
         );
-        for bad in ["", "apps", r"\\server\share", r"D:\a\..\b", r"D:\a&b"] {
+        for bad in [
+            "",
+            "apps",
+            r"\\server\share",
+            "//server/share",
+            r"D:\a\..\b",
+            r"D:\a&b",
+        ] {
             assert!(normalize(bad).is_err(), "{bad}");
         }
     }

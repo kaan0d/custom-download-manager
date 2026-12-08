@@ -143,8 +143,17 @@ impl App {
             // system opens .torrent files with now), and saved for the browser integration. An
             // instance off the screens (a test's, CDM_OFFSCREEN) never reads this computer's
             // installer value or associations: off, unless its list ticked it before.
-            if self.settings.torrent_associations.is_none() {
-                let system = !crate::offscreen();
+            let system = !crate::offscreen();
+            let setup = (system && cdm_ipc::portable_dir().is_none())
+                .then(crate::win32::take_setup_torrents)
+                .flatten();
+            if let Some(on) = setup {
+                self.settings.torrent_associations = Some(on);
+                if !on {
+                    crate::win32::set_torrent_handlers(false);
+                }
+                self.dirty = true;
+            } else if self.settings.torrent_associations.is_none() {
                 let installer = (system && cdm_ipc::portable_dir().is_none())
                     .then(crate::win32::install_torrents)
                     .flatten();
