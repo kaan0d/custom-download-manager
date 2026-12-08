@@ -43,8 +43,7 @@ fn test_screen() -> Option<Vec2> {
 }
 
 /// The monitor's work area around `at` (the screen without the taskbar), in points of the
-/// window being drawn; none where the window manager doesn't say (native Wayland, macOS),
-/// or in an off-screen test run (its windows are far off the screens and must stay there).
+/// window being drawn; none where Windows doesn't say, or in an off-screen test run (its windows are far off the screens and must stay there).
 pub fn work_area(ctx: &egui::Context, at: Pos2) -> Option<Rect> {
     if crate::offscreen() {
         return None;

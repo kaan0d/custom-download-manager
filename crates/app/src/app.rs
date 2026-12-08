@@ -829,8 +829,6 @@ enum Popup {
     More(u64),
 }
 
-// The main window in a phone's layout (Android).
-
 /// Out of sight (hidden to the tray, or minimized, and no other window open: #72, #2446), the
 /// window's memory is given back [`TRIM_QUIET`] after it went (its last frames done, and never
 /// within 5 s of the click that took it away), again 2 minutes after (the clock's ticks page some
@@ -949,7 +947,7 @@ enum AtLogin {
 }
 
 /// `since` the start, and since CDM's tray `icon` was created (None: not yet): whether a tray
-/// `host` shows it (Windows, macOS: always one; Linux: a StatusNotifierWatcher, #59). The
+/// `host` shows it (#59). The
 /// grace counts from the icon, so a slow start of CDM's own doesn't eat the desktop's time.
 fn at_login(since: Duration, icon: Option<Duration>, host: bool) -> AtLogin {
     if icon.is_some() && host {
@@ -1008,8 +1006,7 @@ pub struct App {
     /// extension in one window, and whether this run has weighed it.
     setup: Option<crate::setup::Setup>,
     setup_weighed: bool,
-    /// The commands wait for a tick with the window (Android's background runner ticks the
-    /// app without one: `phone.rs` `background_tick`).
+    /// The commands wait for a tick with the window.
     commands_wait: bool,
     /// "Files already there", opened on its own by `/show existing-files` (screenshots and the
     /// fit check); Add torrent asks it itself.
@@ -1266,8 +1263,8 @@ fn sent_referrer(url: &url::Url, referrer: &str) -> Option<String> {
     Some(format!("{}/", from.origin().ascii_serialization()))
 }
 
-/// Marks each file the engine starts writing as downloaded from the web (Mark-of-the-Web, macOS'
-/// quarantine: `webmark::mark`, as the option and Windows' policy say), as browsers mark theirs.
+/// Marks each file the engine starts writing as downloaded from the web (Mark-of-the-Web:
+/// `webmark::mark`, as the option and Windows' policy say), as browsers mark theirs.
 /// Every download, whatever its address (web, FTP), and
 /// what is extracted from it; the mark names the address without its login (`webmark::source`).
 /// Also what a video's jobs show their saved files to, on their own threads
@@ -1541,8 +1538,7 @@ impl App {
         // Screen readers speak English.
         ctx.set_language(Some("en".to_owned()));
         crate::webmark::set(settings.mark_downloads);
-        // "Launch on startup" is whatever the Run key says (the installer may have set it); on
-        // Linux and macOS, the autostart entry / LaunchAgent.
+        // "Launch on startup" is whatever the Run key says (the installer may have set it).
         // An entry written before #226 (by versions before 0.5.0, or by their installer) starts CDM
         // with its window in front: written again, with the argument that starts it in the
         // notification area. Only an entry for this very program (not one a copy elsewhere
@@ -1553,8 +1549,7 @@ impl App {
                 crate::win32::update_run_at_startup();
             }
         }
-        // Browser integration: a registration that leads nowhere is repaired (#818); Linux and
-        // macOS, which have no installer step, register with each browser here too.
+        // Browser integration: a registration that leads nowhere is repaired (#818).
         crate::extension::repair_at_start();
         let mut app = Self::assemble(
             ctx,
@@ -1939,11 +1934,8 @@ impl App {
     }
 }
 
-/// Whether the main window is minimized now (to the taskbar, the Dock, the window list). egui's
-/// window state says so on Windows and X11, read afresh each frame. macOS's isn't read again
-/// while running (egui#3494) and keeps the last minimize CDM asked for, even after a click on the
-/// Dock brought the window back: AppKit is asked instead. Wayland tells no program its window is
-/// minimized (xdg-shell has no such state): false there, as egui says.
+/// Whether the main window is minimized now (to the taskbar): egui's window state, read afresh
+/// each frame.
 fn main_minimized(ctx: &egui::Context) -> bool {
     ctx.input(|i| i.viewport().minimized == Some(true))
 }
@@ -2005,9 +1997,7 @@ impl Drop for App {
 }
 
 /// How long the session's end may take ([`App::end_session`]): Windows lists a program that
-/// takes 5 s over it as one that keeps the computer from shutting down. Linux's logind gives
-/// 90 s between its SIGTERM and its SIGKILL by default, some desktops less: the same 4 s there.
-/// (macOS: lib.rs.)
+/// takes 5 s over it as one that keeps the computer from shutting down.
 const SESSION_END: Duration = Duration::from_millis(4000);
 
 /// What of [`SESSION_END`] is kept for writing the list, after the downloads' last saves.

@@ -96,8 +96,7 @@ impl Waker {
         self.refused = Some((std::time::Instant::now(), n + 1));
     }
 
-    /// Cancel the wake (CDM is quitting: Linux's alarm would outlive it). The computer may sleep
-    /// again: waited for at most [`QUIT_WAIT`] (the system lets go of it when CDM ends anyway).
+    /// Cancel the wake (CDM is quitting). The computer may sleep again: waited for at most [`QUIT_WAIT`] (the system lets go of it when CDM ends anyway).
     pub fn clear(&mut self) {
         self.clear_within(QUIT_WAIT);
     }

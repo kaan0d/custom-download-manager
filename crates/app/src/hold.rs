@@ -11,18 +11,16 @@
 //! as does every window opened from CDM's menus. Nor is the Turn off countdown: it warns that
 //! the computer is about to turn off, and its Cancel must stay within reach.
 //!
-//! Where the system can't tell (an unknown answer, a desktop without the state, macOS), nothing
+//! Where the system can't tell (an unknown answer), nothing
 //! waits: the windows show as they did before. Options → Downloads turns it off.
 
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
-/// Why pop-ups wait now, as the system tells. A game and presentation mode are Windows' own
-/// states; macOS tells none ([`system`]).
+/// Why pop-ups wait now, as Windows tells ([`system`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Busy {
-    /// A full-screen app or video is in front (Windows: `QUNS_BUSY`; X11: the active window is
-    /// full screen).
+    /// A full-screen app or video is in front (`QUNS_BUSY`).
     FullScreen,
     /// A full-screen Direct3D game (`QUNS_RUNNING_D3D_FULL_SCREEN`).
     Game,

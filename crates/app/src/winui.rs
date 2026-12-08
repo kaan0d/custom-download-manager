@@ -12,7 +12,7 @@ pub fn tahoma() -> FontId {
 }
 
 /// Tahoma (IDM's dialogs), Tahoma Bold and Arial Bold from Windows' fonts folder. A family
-/// whose file isn't there (macOS, Linux) is the interface font's, so drawing with it never fails.
+/// whose file isn't there is the interface font's, so drawing with it never fails.
 pub fn install_fonts(defs: &mut egui::FontDefinitions, font_dir: Option<&std::path::Path>) {
     let ui = defs
         .families
@@ -675,7 +675,7 @@ pub fn px(p: &Painter, x: f32, y: f32, c: Color32) {
 }
 
 /// A text box's right-click menu: Cut, Copy, Paste, Delete and Select all, on the box's own
-/// selection, as every Windows, macOS and Linux text box has (Cut and Copy not for passwords). A
+/// selection, as every Windows text box has (Cut and Copy not for passwords). A
 /// menu window of its own (`chrome::popup`), so short dialogs never cut it off.
 /// A right-click (or Shift+F10) menu with Copy for read-only text `text` shown by `resp` (a
 /// value, a version, an address): the whole text goes to the clipboard. Ctrl+C does the same
@@ -812,9 +812,7 @@ pub fn keyboard_in_use(ctx: &egui::Context) -> bool {
 
 /// The keyboard focus around `rc`: a dotted rectangle, every other pixel, in the theme's ink.
 pub fn focus_ring(p: &Painter, rc: Rect) {
-    // Only once the keyboard is in use in this window, as Windows shows focus rectangles. Never
-    // on a phone (phone.rs): its on-screen keyboard's Enter and Space turned them on, a desktop
-    // mark on a touch screen.
+    // Only once the keyboard is in use in this window, as Windows shows focus rectangles.
     if !keyboard_in_use(p.ctx()) {
         return;
     }
@@ -880,8 +878,7 @@ pub fn browser_icon(
 
 /// The window's own node in the accessibility tree carries the window's title: egui leaves the
 /// root Window node unnamed, so a screen reader met `[frame] ''` where it looks for the window's
-/// name (#1407). The title is passed in, not read back from the OS window — on X11 winit's
-/// `Window::title()` is a stub that returns `""`. Call once a frame on each window's root ui.
+/// name (#1407). The title is passed in, not read back from the OS window. Call once a frame on each window's root ui.
 pub fn name_window(ui: &Ui, title: &str) {
     if title.is_empty() {
         return;
@@ -1091,12 +1088,10 @@ impl egui::Plugin for PickStarter {
 /// `key` at a time; [`picked`] gives its answer on a later frame.
 ///
 /// It starts once every menu is closed (#615): a menu item is chosen in a frame that still
-/// draws its menu, whose window closes only at the end of the next frame. On macOS the dialog
-/// runs in a modal loop on the app's main thread (rfd hands it there), which began before that
-/// frame: the menu's window stayed on top of every window until CDM quit. Every system dialog
-/// starts here, so every menu item that opens one closes its menus first, on every system. And
-/// each is counted open while it runs (`crash::system_dialog`): the freeze watchdog doesn't take
-/// the time macOS's window thread spends in it for a frozen window (#1192).
+/// draws its menu, whose window closes only at the end of the next frame. Every system dialog
+/// starts here, so every menu item that opens one closes its menus first. And each is counted
+/// open while it runs (`crash::system_dialog`): the freeze watchdog doesn't take the time the
+/// window's thread spends in it for a frozen window (#1192).
 pub fn start_pick(
     ctx: &egui::Context,
     key: &str,

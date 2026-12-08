@@ -23,7 +23,7 @@ impl App {
             }
             // Windows: a choice recorded in Default apps for another program stays
             // first, and only the user can change it (#1091): CDM says so and opens
-            // its page there. Linux and macOS: the switch made CDM the default.
+            // its page there.
             if assoc {
                 self.tell_torrent_defaults();
             }

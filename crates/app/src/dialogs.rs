@@ -180,10 +180,6 @@ const PLACED_AFTER_SHOWN: u32 = 4;
 /// on the main window at its actual size, on the main window's screen, whatever the scales of
 /// the screens (#1311): before it is shown, and in its first passes when a new scale resized it.
 /// The safety net under it: a window on no screen is brought onto the main window's.
-///
-/// Elsewhere the builder's place is kept: macOS has one coordinate space in points for every
-/// screen; a Wayland compositor places windows itself; X11 has mostly one scale for every screen
-/// (Xft.dpi).
 fn keep_placed(ctx: &egui::Context, key: egui::Id, title: &str, shown: bool) {
     // Off-screen test runs keep their windows off the screens.
     if crate::offscreen() {
@@ -335,8 +331,7 @@ pub fn keep_theme(
     }
     // Shown (in an earlier frame), once: in front of the other programs' windows, where Windows
     // didn't give it the foreground (#208: Download File Info behind the browser that asked for
-    // it), or on macOS where `makeKeyAndOrderFront:` alone never activates the app behind the
-    // browser or another program. Not in off-screen test runs, whose windows stay out of the way,
+    // it). Not in off-screen test runs, whose windows stay out of the way,
     // and never for passive notices (Download complete). Elsewhere the window manager places a
     // new window and decides on its focus; an app has no say there.
     // Looked for in a few frames at most (its title may change meanwhile: a progress window's).
@@ -436,8 +431,7 @@ pub(crate) fn window<T>(
 }
 
 /// A [`window`] that belongs to the main window, as a dialog to its program (the first start's
-/// setup, #1839): on Linux under X11 (XWayland too) it is the main window's transient
-/// (WM_TRANSIENT_FOR, a dialog's type), so the window manager keeps it over the main window,
+/// setup, #1839): the main window owns it, so it stays over the main window,
 /// centred on it, out of the taskbar and the window switcher, as Windows does with the dialogs
 /// the main window owns (`owned_by_main`). KDE Plasma had shown the first start's windows as
 /// programs of their own, each with its taskbar button. Wayland gives a program no say (winit
@@ -468,7 +462,7 @@ pub(crate) fn window_of_main<T>(
 /// A question that must be answered (Yes / No, a countdown): a `window` that stays above the
 /// app's other windows and takes the focus when it opens, so a click on the dialog that asked
 /// it, or on the main window, never hides it behind them (on Windows it is also owned by the
-/// main window; macOS and Linux have no owner to keep it in front).
+/// main window).
 pub(crate) fn question<T>(
     ctx: &egui::Context,
     id: &str,
@@ -822,7 +816,7 @@ pub fn drawn_title(
 /// `WM_DELETE_WINDOW`). The window must still be painted in that pass, and the request honoured
 /// after it: egui clears a dialog's window to transparent black before each pass, so a pass that
 /// paints nothing leaves a black window on screen until the window is destroyed (#207: one to
-/// several seconds on Linux).
+/// several seconds).
 pub(crate) fn close_requested(ui: &Ui) -> bool {
     ui.ctx().input(|i| i.viewport().close_requested())
 }
@@ -856,8 +850,7 @@ pub fn resolve_path(s: &str) -> PathBuf {
     }
 }
 
-/// IDM's dialog size text, e.g. `60.00  MB` (two spaces, as measured). A phone's screens,
-/// which share it, write it as everywhere else on the phone: one space (`60.00 MB`).
+/// IDM's dialog size text, e.g. `60.00  MB` (two spaces, as measured).
 pub fn dialog_size(b: u64) -> String {
     model::size(b).replacen(' ', "  ", 1)
 }
@@ -1244,7 +1237,7 @@ pub fn minimize(ctx: &egui::Context, hwnd: Option<isize>) {
     ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
 }
 
-/// Select the file in Explorer (Finder, the Linux file manager). A file that is gone: its
+/// Select the file in Explorer. A file that is gone: its
 /// folder, if that is still there.
 /// Bring an open window to the front (and back from the taskbar): asked for again, it came
 /// to nothing while it sat behind the main window.
@@ -1264,8 +1257,7 @@ pub fn raise(ctx: &egui::Context, viewport: ViewportId) {
 /// window comes forward CDM's own way once it shows ([`focus_pending`], each frame), with the
 /// right to the foreground the browser's native host or a second launch passed on, else joined
 /// to the input of the window in front; a refusal even then flashes its taskbar button, as
-/// Windows means a program in the background to ask. Linux and macOS: winit's focus, which sends
-/// no input (X11 `_NET_ACTIVE_WINDOW`, macOS `activateIgnoringOtherApps`, nothing on Wayland).
+/// Windows means a program in the background to ask.
 /// Off-screen test runs never take the focus (lib.rs `offscreen`).
 pub fn focus(ctx: &egui::Context, viewport: ViewportId) {
     if crate::offscreen() {
@@ -1331,9 +1323,7 @@ pub fn focus_pending(ctx: &egui::Context) {
 
 /// A click in the window this pass draws (the main window, a dialog, a progress window; never a
 /// menu's, which leaves the keyboard with the window it opened from) while it hasn't the keyboard
-/// gives it the keyboard: on X11 the window manager may have left the X input focus elsewhere
-/// (unix::take_keyboard_on_click). Windows and macOS: the system gives a clicked window the
-/// keyboard itself.
+/// gives it the keyboard.
 pub fn keyboard_to_click(ctx: &egui::Context) {
     let _ = ctx;
 }
@@ -1409,8 +1399,7 @@ pub fn dragged_out() -> Vec<Followed> {
 /// interface language), as Explorer drags files: Download complete's grip and the list's rows
 /// share it. The files are looked for beside the window, with the drag (#743): those not there
 /// are left out. Where a move took each one comes back to the app (`dragged_out`), however late.
-/// Windows only: dragging files out to another program goes through OLE there; Linux and macOS
-/// have no such drag yet (their window library has no drag source), so nothing starts one there.
+/// Dragging files out to another program goes through OLE.
 pub fn drag_downloads_out(
     ctx: &egui::Context,
     title: &str,

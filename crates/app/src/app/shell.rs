@@ -97,7 +97,7 @@ impl App {
 
     /// Progress of all running downloads together (bytes done / bytes in all), None when
     /// nothing runs or no size is known. For the system's progress on CDM's button or icon
-    /// (sysprogress.rs): the taskbar button on Windows, the dock on Linux and macOS (#1777).
+    /// (sysprogress.rs): the taskbar button (#1777).
     pub(super) fn overall_progress(&self) -> Option<f64> {
         let (done, total) = self
             .items
@@ -158,11 +158,9 @@ impl App {
         ctx.request_repaint();
     }
 
-    /// What the shell says of the tray icon (Linux: there when a tray host is, asked each time:
-    /// the host may come and go). On Windows and macOS the icon itself is asked: the shell can
+    /// What the shell says of the tray icon. The icon itself is asked: the shell can
     /// accept it and still show nothing, and a window hidden with no icon to click has no way
-    /// back. Windows' answer comes from a thread of its own and is never waited for (#747);
-    /// macOS's is a second old at most, for the per-frame minimize path.
+    /// back. The answer comes from a thread of its own and is never waited for (#747).
     pub(super) fn tray_icon(&self) -> crate::tray::Icon {
         if let Some(tray) = &self.tray {
             return tray.icon();
@@ -170,8 +168,7 @@ impl App {
         Self::tray_host()
     }
 
-    /// [`tray_icon`] for the close decision: on macOS asked afresh, as an icon can disappear
-    /// between the cached answer and the close, and hiding then would be a ghost window.
+    /// [`tray_icon`] for the close decision.
     pub(super) fn tray_icon_now(&self) -> crate::tray::Icon {
         if let Some(tray) = &self.tray {
             return tray.icon_now();
@@ -388,13 +385,11 @@ impl App {
             self.run(cmd, None, ctx);
         }
         // Closing hides the window in the tray; downloads and queues go on. When the shell says it
-        // has no icon (Windows, macOS: a tray that exists, and the shell says it has none) the
-        // window goes to the taskbar or the Dock instead: still reachable, downloads still going.
+        // has no icon (a tray that exists, and the shell says it has none) the
+        // window goes to the taskbar instead: still reachable, downloads still going.
         // No answer from the shell is not such a "no" (#750, `tray::on_close`). Everywhere else
         // closing closes, as any window's does: Options' "Keep running when closing the window"
-        // off, no tray at all, or Linux with no tray host (#59: a hidden window couldn't come
-        // back, and one that merely minimized could never be closed). macOS (#1125): the window
-        // stays reachable through the Dock when the menu bar cannot host the icon.
+        // off, or no tray at all (#59: a hidden window couldn't come back).
         // Asked to quit (`quit`: File → Exit, Cmd+Q, CDM → Quit, Exit when done…), the close quits
         // whatever the option.
         if ctx.input(|i| i.viewport().close_requested()) {

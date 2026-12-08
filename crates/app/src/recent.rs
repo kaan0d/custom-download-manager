@@ -70,8 +70,7 @@ pub fn icon_what(key: &str) -> What {
 
 /// Before opening something at the browser popup's request (a file, its folder, the share
 /// sheet, a progress window): pass on the right to come to the front that the browser's native
-/// host gave CDM, so it doesn't open behind the browser (Windows; Linux and macOS have no such
-/// lock to lift).
+/// host gave CDM, so it doesn't open behind the browser.
 pub fn pass_foreground() {
     crate::win32::pass_foreground();
 }

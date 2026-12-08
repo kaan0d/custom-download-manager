@@ -63,8 +63,7 @@ pub fn describe(e: &Error) -> String {
 }
 
 /// Why a download's path is too long (#1102), with the limit that is passed here: Windows'
-/// 259 characters a path while its long paths are off, else a name's 255 (characters on Windows,
-/// bytes on Linux and macOS). The files saved beside it while it downloads count: a part file, a
+/// 259 characters a path while its long paths are off, else a name's 255 characters. The files saved beside it while it downloads count: a part file, a
 /// video's streams and yt-dlp's own.
 fn path_too_long(path: &std::path::Path) -> String {
     let limits = cdm_engine::naming::Limits::here();

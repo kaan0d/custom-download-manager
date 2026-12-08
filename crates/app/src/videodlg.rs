@@ -105,9 +105,9 @@ pub struct VideoDialog {
     /// Adding that many was answered Yes: Download Now (true) or Later goes ahead.
     confirmed: Option<bool>,
     install: Option<(Tool, Slot<cdm_tools::Installed>)>,
-    /// How far the helper installing has come (its bytes and its size), shown on the phone.
+    /// How far the helper installing has come (its bytes and its size).
     install_progress: Arc<cdm_tools::progress::Progress>,
-    /// The helper whose install failed last: the phone's page offers Try again for it.
+    /// The helper whose install failed last.
     install_failed: Option<Tool>,
     /// The helpers found (read again when an install ends, not every frame: it reads files).
     tools: Option<Tools>,
@@ -354,8 +354,7 @@ impl VideoDialog {
         self.sound_pick = kept.unwrap_or(0);
         self.sound_langs = langs;
         let choices = cdm_tools::resolve::choices_in(&v, merge, self.sound_code());
-        // The best, as `video-get` takes it by default (#1240); on a phone, 1080p or less in
-        // H.264 when there is one ([`phone_default`]).
+        // The best, as `video-get` takes it by default (#1240).
         self.chosen = cdm_tools::resolve::pick(&choices, None).map_or(0, |p| p.index);
         self.rows = Default::default();
         self.error = choices
@@ -461,7 +460,7 @@ impl VideoDialog {
         }
     }
 
-    /// The phone's quality sheet open over the page (`/show video-qualities`, its screenshots):
+    /// The quality sheet open over the page (`/show video-qualities`, its screenshots):
     /// over the sample video ([`Self::show_sample`]), or while a look-up that never answers
     /// waits (`loading`: its skeleton).
     pub fn show_qualities(&mut self, loading: bool) {
@@ -866,8 +865,7 @@ impl VideoDialog {
                 Tool::JsRuntime => cdm_tools::jsruntime::install_latest(&dir, &net, p).await,
             };
             let name = tool.name();
-            // What failed and what to do (#816): wrapped in the empty list below. A phone has
-            // no Options or Helpers window: what failed, and to try again (its button).
+            // What failed and what to do (#816): wrapped in the empty list below.
             *out.lock().unwrap() = Some(res.map_err(|e| crate::errors::tools_and_advice(&e, name)));
             ctx.request_repaint();
         });
@@ -966,7 +964,6 @@ impl VideoDialog {
                 },
                 |ui, w| {
                     let edit = ink::field(ui, &mut self.page, w, false, label);
-                    // Not on a phone: the keyboard it opens would cover the page (phone.rs).
                     if !self.focused {
                         edit.request_focus();
                         self.focused = true;
@@ -1324,8 +1321,6 @@ impl VideoDialog {
             (None, _) => Some((
                 Tool::YtDlp,
                 "Install yt-dlp",
-                // A phone downloads yt-dlp's Python zipapp (about 3 MB, run by the APK's Python);
-                // a computer its whole program.
                 "Video lookups use yt-dlp (about 23 MB, checked against its signature).",
             )),
             // #1448, #1470, #1570: YouTube said yt-dlp had no JavaScript runtime, and CDM has a
@@ -1972,10 +1967,7 @@ pub(crate) fn lookup_error(e: &str, sent: bool) -> String {
         "The site's certificate isn't trusted, by yt-dlp nor by this computer: an antivirus's web filter or a proxy that reads HTTPS may be in the way. Turn its HTTPS scanning off, or add its certificate to the computer's, then look the page up again."
     } else if lower.contains("drm") {
         "This video is protected (DRM): no tool can save it."
-    } else if lower.contains("unsupported url")
-    // A phone: the page sent yt-dlp to the site's sign-in page (its address says so), which
-    // has no video: it is the sign-in that is missing (CDM's browser signs in, videophone.rs).
-    {
+    } else if lower.contains("unsupported url") {
         "No video found on this page. Play the video, then use the Download video button over it."
     } else if cdm_tools::proc::cut_short(e) {
         "The site stopped sending the page partway through. Check the connection and look the page up again in a moment."

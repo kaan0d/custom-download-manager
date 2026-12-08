@@ -12,7 +12,7 @@ impl App {
         // draws or closes them once the window is hidden. Closed here, as Windows' menus close
         // with their window. `ui` doesn't run minimized, and a hidden window runs no pass that
         // draws; tick does, so the menus close at once whichever way the window went. Asked
-        // only with a menu open (macOS asks AppKit whether the window is minimized).
+        // only with a menu open.
         if self.popup.is_some() && (self.hidden || main_minimized(ctx)) {
             self.close_menus(ctx);
         }
@@ -112,14 +112,12 @@ impl App {
         // The freeze watchdog times every frame's drawing, as it times its logic (crash.rs).
         // A lost graphics device is noticed before this frame paints (renderer.rs).
         crate::renderer::frame_begin();
-        // Off-screen test runs: no window of ours may become the foreground one (win32.rs). Linux
-        // and macOS need no such pass: their off-screen windows open inactive (lib.rs `quiet`)
-        // and nothing raises them then (dialogs::raise).
+        // Off-screen test runs: no window of ours may become the foreground one (win32.rs).
         if crate::offscreen() {
             crate::win32::keep_from_foreground();
         }
         let ctx = ui.ctx().clone();
-        // Clicked without the keyboard (X11, the main window back from the notification area):
+        // Clicked without the keyboard (the main window back from the notification area):
         // the keyboard comes with the click.
         dialogs::keyboard_to_click(&ctx);
         // Incoming commands and the clock (downloads, queues, Scheduler, saving…): `logic`, just
@@ -129,8 +127,7 @@ impl App {
         self.main_drops(&ctx);
         self.remember_layout(&ctx);
         // Light or dark: IDM follows Windows' app mode (checked every 2 s) unless View → Dark
-        // Mode support is off. Switches live (IDM asks to restart). On Linux the desktop's own
-        // change wakes a frame, and the check runs in it rather than at its next 2 s (#156).
+        // Mode support is off. Switches live (IDM asks to restart).
         let desktop_changed = crate::theme::system_changed();
         if desktop_changed
             || self

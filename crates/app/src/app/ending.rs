@@ -4,17 +4,15 @@ use super::*;
 
 impl App {
     /// The session is ending (Windows: shut down, restart, sign out, or an installer closing
-    /// CDM through the Restart Manager; `win32::on_session_end`. Linux: logout or shutdown,
-    /// whose SIGTERM or lost display `unix::on_session_end` and `unix::on_display_lost` hear):
+    /// CDM through the Restart Manager; `win32::on_session_end`):
     /// what an Exit does at its end, now, within [`SESSION_END`], on the window's thread between
     /// two frames. Nobody is there to answer a question: nothing is asked. The process ends
-    /// right after (lib.rs). Android: the activity is destroyed (`android::activity_ending`).
+    /// right after (lib.rs).
     pub fn end_session(&mut self) {
         self.end_within(SESSION_END);
     }
 
-    /// [`App::end_session`] within `within` (Android's activity ends on its main thread, which
-    /// must answer within 5 s: `android::activity_ending`).
+    /// [`App::end_session`] within `within`.
     pub fn end_within(&mut self, within: Duration) {
         tracing::info!("the session is ending: stopping the downloads and saving the list");
         self.exiting = true;
@@ -37,15 +35,14 @@ impl App {
         let began = Instant::now();
         // The longest first: the downloads save while the rest is done.
         let stopping = self.stop_for_the_end();
-        // yt-dlp and all they started end, and none starts any more (#1301: on
-        // Linux and macOS nothing else ends them with CDM).
+        // yt-dlp and all they started end, and none starts any more (#1301).
         cdm_tools::proc::end_all();
         let left = |cap: Duration| {
             deadline.map_or(cap, |d| {
                 d.saturating_duration_since(Instant::now()).min(cap)
             })
         };
-        // No wake for a queue CDM won't be there to start (Linux's alarm would outlive it).
+        // The computer may sleep again once CDM is gone.
         self.wake.clear();
         self.keep_unseen();
         let until = saves_by(began, deadline);
@@ -108,7 +105,7 @@ impl App {
     }
 
     /// The downloads that were running when CDM last ended without stopping them
-    /// (`crate::interrupted`: Android's ends, a lost graphics device's start again) start again
+    /// (`crate::interrupted`: a lost graphics device's start again) start again
     /// (a start reads its own resume state, as Resume's does).
     pub(crate) fn resume_interrupted(&mut self, ids: &[u64]) {
         for &id in ids {

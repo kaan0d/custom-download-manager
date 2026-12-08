@@ -3,9 +3,6 @@
 //! on the window's thread, froze the window), a folder on a slow or network disk as long; so a
 //! thread of their own reads each ([`Watched`]), the window takes the last answer and is woken
 //! when one changes. The rule of the clipboard's reads (#418) and the torrents' numbers (#693).
-//!
-//! Linux's desktop settings come from the portal's and the theme settings' own threads
-//! (`unix::desktop_dark`), macOS's accent from `launch::Asked`; neither is read here.
 
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
@@ -93,7 +90,6 @@ impl<T: Clone + PartialEq + Send + 'static> Watched<T> {
     }
 
     /// [`Watched::latest`], waiting at most `within` for the first answer.
-    // Windows' system look only: Linux's and macOS's come from their own watchers.
     pub fn first(&self, within: Duration) -> Option<(u64, T)> {
         let start = Instant::now();
         let mut s = self.shared.lock();

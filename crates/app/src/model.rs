@@ -373,8 +373,7 @@ fn tool_snapshot(p: cdm_tools::video::Progress, url: &Url) -> cdm_engine::Snapsh
 }
 
 /// What a running download does now, for the line under it (#2201): the stages its figures
-/// alone don't tell. The phone's rows and the notifications name them ([`Stage::label`]).
-// Read by the phone's rows (phone.rs `stage_of`); not every stage is made by every job yet.
+/// alone don't tell ([`Stage::label`]); not every stage is made by every job yet.
 impl Job {
     /// The engine's view, or one made from yt-dlp's progress (one segment, no connections).
     pub fn snapshot(&self) -> cdm_engine::Snapshot {
@@ -1844,7 +1843,7 @@ mod tests {
     }
 
     /// No download running: the speeds' sum is an empty one, which for f64 is -0.0; it shows
-    /// as no speed, never "-0 KB/s" (the phone's card, Android).
+    /// as no speed, never "-0 KB/s".
     #[test]
     fn no_speed_is_zero_never_negative() {
         let none: f64 = std::iter::empty::<f64>().sum();

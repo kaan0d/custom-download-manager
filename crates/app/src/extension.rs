@@ -7,12 +7,10 @@
 //! host also names the store's extension to it (crates/nmhost). "Don't ask again" stops the
 //! offer; `/show extension` brings it back.
 //!
-//! Safari (macOS) has its extension in the app already (tools/safari): its row says "How to
-//! Add", which opens the steps that turn on an extension Apple hasn't notarized.
 //!
 //! Where it stands (the browsers' folders, the extension's notes) is read beside the window,
 //! never on its thread (#1218): a browser's folder can take seconds to answer (a sleeping disk,
-//! a network home folder, macOS asking the person whether CDM may read another app's data), and
+//! a network home folder), and
 //! the window shows what it read last meanwhile.
 
 use std::path::PathBuf;
@@ -67,7 +65,7 @@ pub struct Extension {
     finding: Option<std::sync::mpsc::Receiver<Browsers>>,
 }
 
-/// The browsers installed: name and program (none for Safari, which comes with macOS).
+/// The browsers installed: name and program.
 type Browsers = Vec<(String, Option<PathBuf>)>;
 
 /// How often the window reads where it stands again: the host marks the extension seen when a
@@ -206,7 +204,7 @@ impl Extension {
         self.follow(Some(ctx));
         ctx.request_repaint_after(LOOK_EVERY);
         // The window is as tall as its words took last frame (a long text, a paragraph
-        // of where it stands, macOS's refusal, #1218).
+        // of where it stands, #1218).
         let key = "extension";
         let h = 14.0 + crate::dialogs::content_h(ctx, key, 250.0) + 12.0 + DIALOG_FOOT;
         window(
@@ -502,8 +500,7 @@ pub fn temporary_copy() -> bool {
 /// At each start, on a thread of its own (not in a portable copy, which registers nothing, nor an
 /// off-screen test run, whose browsers are the person's): a browser's registration that leads
 /// nowhere is repaired for this copy, one that works is left alone, whichever copy it names
-/// (#818). Linux and macOS, which have no installer step, also register with a browser that has
-/// none yet.
+/// (#818).
 pub fn repair_at_start() {
     // An off-screen test copy repairs nothing, unless a test registry stands in for the real
     // one (#1688, `cdm_ipc::browsers::test_registry`).
@@ -579,7 +576,7 @@ pub struct Check {
     /// A path the check names, on a line of its own under it: shortened in the middle when it
     /// doesn't fit, whole on hover.
     pub detail: Option<String>,
-    /// What to do about it, a paragraph under it (macOS's refusal, #1218).
+    /// What to do about it, a paragraph under it (#1218).
     pub how: Option<String>,
     /// The browser whose extension connected, as it named itself: its logo before the line
     /// (#2008). None for the other checks, and for an extension that gave no name.

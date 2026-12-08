@@ -8,13 +8,9 @@
 //! - Debug builds, and any build with `CDM_DISK_WATCH=1`: every file call the program makes is
 //!   seen here ([`call`]), and one made on the window's thread is logged once per file, with
 //!   the calls that led to it. Windows sees them through the program's own import table
-//!   (`win32::watch_disk`). Linux and macOS have no such table to watch (their programs call the
-//!   C library, whose calls can't be watched from inside without a debugger): there `strace -f`
-//!   on the test machine shows the window thread's calls (the verify skill says how).
+//!   (`win32::watch_disk`).
 //! - Off-screen test copies, `CDM_TEST_SLOW_DISK=<ms>`: every file call, on any thread, waits
 //!   that long first, as such an antivirus makes it wait. The window must go on drawing.
-
-// Linux and macOS: no watch hands calls in ([`call`] and what it uses are Windows' alone).
 
 use std::cell::Cell;
 use std::sync::Mutex;

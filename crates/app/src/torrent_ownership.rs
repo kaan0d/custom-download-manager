@@ -20,7 +20,7 @@ pub struct Ownership {
 /// The ledger's format. A newer one than this build knows is read as "keep everything".
 const LEDGER_VERSION: u32 = 2;
 
-/// Volume or device, file index or inode, and creation time (see `win32.rs`, `unix.rs`).
+/// Volume or device, file index or inode, and creation time (see `win32.rs`).
 pub type Identity = [u64; 5];
 
 /// Which object each handed-over file is, for the files whose filesystem tells.
@@ -2060,8 +2060,7 @@ mod tests {
         assert!(!real.join("Set/a.bin").exists());
     }
 
-    /// The folder written differently from how the system names it (case on Windows and
-    /// macOS, a trailing separator, `.` and `..` parts) is still the same folder.
+    /// The folder written differently from how the system names it (case, a trailing separator, `.` and `..` parts) is still the same folder.
     #[test]
     fn direct_a_folder_named_another_way_is_not_taken_for_a_different_one() {
         let tmp = tempfile::tempdir().unwrap();

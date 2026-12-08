@@ -102,7 +102,7 @@ pub struct Settings {
     /// Save to: the one folder every new download goes to (as shown; None: Downloads).
     pub download_dir: Option<String>,
     /// Downloads → "Mark downloaded files as coming from the internet" (#813): Windows' Mark of
-    /// the Web, macOS' quarantine, Linux's origin attributes (`webmark`).
+    /// the Web (`webmark`).
     pub mark_downloads: bool,
     /// Downloads → "Start downloads immediately", inverted.
     pub show_start_dialog: bool,

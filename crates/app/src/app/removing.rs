@@ -20,8 +20,7 @@ impl App {
             .collect();
         self.deleter.delete(doomed);
         let after = self.shown_ids();
-        // A phone (phone.rs) picks nothing after a removal: the row after isn't what the person
-        // picked, and selection mode ends with nothing picked. The desktop picks it, as Explorer.
+        // The row after the removed ones is picked, as Explorer does.
         self.selection.after_removal(&before, &after);
     }
 

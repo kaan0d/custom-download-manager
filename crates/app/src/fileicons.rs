@@ -1,9 +1,8 @@
 //! The icon before a file's name, in every list that shows files (the download list, Download
 //! File Info, Properties, a torrent's files, the Scheduler's): the system's own icon for its type,
-//! the one its file manager shows. Windows' shell (win32.rs), macOS Finder (unix.rs), the Linux
-//! desktop's icon theme (unix.rs, xdgicons.rs). Each type is looked up once per pixel size, on a
+//! the one Explorer shows (win32.rs). Each type is looked up once per pixel size, on a
 //! background thread (a type's first lookup can load its shell handler), and kept. Until its
-//! icon is ready, and wherever the system has none (a Linux desktop without an icon theme), a
+//! icon is ready, and wherever the system has none, a
 //! Tango icon the app carries is drawn (public domain, assets/icons/tango/).
 
 use std::collections::HashMap;
@@ -195,7 +194,7 @@ struct Pictures {
 static PICTURES: LazyLock<Mutex<Pictures>> = LazyLock::new(Default::default);
 
 /// The system's icon for `what` at `px` pixels as a `data:` address for the browser popup's list
-/// (#1496): a PNG (a Linux icon theme's SVG as it is), Tango's where the system has none. None
+/// (#1496): a PNG, Tango's where the system has none. None
 /// while it is looked up: asked now, on a thread of its own as [`paint`]'s are (a type's first
 /// lookup can load its shell handler), and kept, so each type is looked up once per size,
 /// never per file.
@@ -671,8 +670,7 @@ mod tests {
         assert!(shown(&ctx, &none, 16).is_none());
     }
 
-    /// This system's own icons, for real (Windows' shell here; macOS Finder and the Linux
-    /// desktop's theme on their CI runners, where one is installed). Every type at 16 and 32
+    /// This system's own icons, for real (Windows' shell). Every type at 16 and 32
     /// pixels, the sizes at 100 %; larger ones as the system has them (a CI runner's session,
     /// without a desktop, may lack the larger lists). What is missing is named.
     #[test]

@@ -1,8 +1,7 @@
 use super::{EXIT_STOP_WAIT, saves_by};
 use std::time::{Duration, Instant};
 
-/// An Exit waits 10 s for the downloads' last saves; the session's end (4 s on Windows and
-/// Linux) gives them its budget less the list's 1.2 s, and a deadline shorter than the list's
+/// An Exit waits 10 s for the downloads' last saves; the session's end (4 s) gives them its budget less the list's 1.2 s, and a deadline shorter than the list's
 /// share leaves them none past it.
 #[test]
 fn the_session_end_splits_its_budget_between_the_downloads_and_the_list() {

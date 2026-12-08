@@ -125,13 +125,13 @@ pub enum PopupResult<C> {
 }
 
 /// A key or key combination as written in the shortcuts list ("Ctrl+N", "Shift+Delete"), as
-/// this system shows it: macOS's symbols (⌘N, ⇧⌦), elsewhere the key names.
+/// Windows shows it.
 pub fn key_label(spec: &'static str) -> String {
     spec.to_owned()
 }
 
 /// A menu label without the shortcut IDM writes into some labels ("Find (Ctrl-F)"), when the
-/// menu shows the shortcut in its own column, or on a phone (phone.rs), which has no keys for it.
+/// menu shows the shortcut in its own column.
 pub(crate) fn without_shortcut(text: &str) -> &str {
     let t = text.trim_end();
     if let Some(open) = t.rfind(" (")
@@ -328,9 +328,6 @@ pub fn cues_shown(ctx: &egui::Context) -> bool {
 }
 
 /// Whether access letters are underlined: always in dark mode, after [`show_cues`] in light.
-/// Never on a phone (phone.rs): it has no Alt key, and the keys that turn them on elsewhere
-/// (a menu opened from the keyboard, Tab) come from its keyboard's Enter and Back too. Alt+letter
-/// still works with a keyboard.
 pub fn cues(ctx: &egui::Context) -> bool {
     crate::theme::dark() || cues_shown(ctx)
 }
@@ -657,8 +654,7 @@ fn run_target<C: Clone>(
     }
 }
 
-/// What a popup menu is: how its window says so to the window system (X11's window types) and,
-/// on X11, whether it shares its window with others ([`menu_viewport`]).
+/// What a popup menu is: how its window says so to the window system ([`menu_viewport`]).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum MenuKind {
     /// A menu of the menu bar, and its submenus.
@@ -773,8 +769,8 @@ pub fn popup_with<C: Clone>(
     // whose press may be the very click that opened it.
     let pass = ctx.cumulative_pass_nr();
     let shown = sub_key.with("shown");
-    // Focus in the menu's own windows is still ours: on macOS and Linux a click in a menu window
-    // gives that window the focus, and must not count as clicking away.
+    // Focus in the menu's own windows is still ours: a click in a menu window must not count
+    // as clicking away.
     let focused = ctx.input(|i| i.viewport().focused) == Some(true)
         || ctx.data(|d| d.get_temp::<bool>(window_focus).unwrap_or(false));
     let elsewhere = !focused && another_program_in_front();
@@ -831,8 +827,7 @@ pub fn popup_with<C: Clone>(
 
 /// How long the focus may be away from every window of ours before an open menu counts as left,
 /// when the system doesn't say that another program has it ([`another_program_in_front`]).
-/// On Linux a window manager may give a menu's window the focus (KWin, sway, and GNOME under
-/// Wayland give it to a submenu's as it opens). When that submenu closes (the pointer back on
+/// A menu's window may have the focus as a submenu opens. When that submenu closes (the pointer back on
 /// another item of its parent), its window passes the focus on, and for a frame or more no
 /// window of ours has it: counted as the app losing the focus, it closed the whole menu (#250).
 const FOCUS_GRACE: f64 = 0.4;
@@ -841,10 +836,8 @@ const FOCUS_GRACE: f64 = 0.4;
 /// focus away landed outside CDM (the desktop, the taskbar, another program's window), and an
 /// open menu closes on this pass, as Win32's own menus do. Waiting FOCUS_GRACE for it kept a
 /// menu on the screen 0.4 s after such a click (#859): a menu's window never takes the focus on
-/// Windows (WS_EX_NOACTIVATE), so there the grace only ever delayed the close. On Linux the
-/// window manager's active window is asked in popup() itself, whether or not the focus still
-/// says ours (XWayland can leave it with CDM); on macOS nothing knows whose window has it, so
-/// FOCUS_GRACE decides there, as before. On Windows: the foreground window.
+/// Windows (WS_EX_NOACTIVATE), so there the grace only ever delayed the close. Asked of the
+/// foreground window.
 fn another_program_in_front() -> bool {
     crate::win32::foreground_is_another_program()
 }
@@ -873,9 +866,8 @@ impl MenuFocus {
     /// `elsewhere` whether the system said another program has it.
     fn pass(&mut self, focused: bool, elsewhere: bool, now: f64) -> FocusVerdict {
         // Another program's window is in front: no window of ours is about to take the focus
-        // back (#859). Asked before `focused`, which an X11 window can keep saying while the
-        // user is in another program (XWayland leaves the input focus with it); a menu opened
-        // while another program was in front is left alone.
+        // back (#859). Asked before `focused`; a menu opened while another program was in front
+        // is left alone.
         if elsewhere && self.had {
             return FocusVerdict::Left;
         }
@@ -950,7 +942,7 @@ fn menu_size<C>(
             }),
             // View → Font's own entry is drawn in the system font (#1489), so measure it in that
             // font too: a narrow chosen font would otherwise leave View a little too narrow for
-            // "Schriftart" on Linux and macOS.
+            // a long entry.
             MenuEntry::Sub(l, ..) => {
                 let font = if *l == "&Font" {
                     Some(winui::system_font())
@@ -1171,8 +1163,7 @@ fn popup_level<C: Clone>(
         .data(|d| d.get_temp::<(Option<usize>, Option<usize>)>(kb_key))
         .and_then(|(a, b)| if depth == 0 { a } else { b });
     let screen = Rect::from_min_size(place_menu(ctx, at, size, parent), size);
-    // Where this level is, this pass: on a phone the menus are in the window, and a press on
-    // them isn't one away from them (`popup`).
+    // Where this level is, this pass.
     let pass = ctx.cumulative_pass_nr();
     ctx.data_mut(|d| d.insert_temp(sub_key.with(("level-rect", depth)), (screen, pass)));
     if depth == 1 {
@@ -1203,8 +1194,6 @@ fn popup_level<C: Clone>(
     // Set when this pass made the new (hidden) window a menu window: shown below. (Elsewhere a
     // menu's window is created visible.)
     let mut styled = false;
-    // A phone (phone.rs): the menu in the window, over everything, where it was placed (egui
-    // places a window of its own itself, and frames it); not a window of the system's.
     let mut draw = |ui: &mut Ui| {
         // Made a menu window in its own pass, before anything is drawn in it (style_popup).
         styled = style_popup(&title, PopupLook::Menu);
@@ -1606,7 +1595,7 @@ mod tests {
     }
 
     /// The focus over a menu's passes (`(focused, time)` each), as `MenuFocus` judges it, the
-    /// system saying nothing of who has it (Linux, macOS).
+    /// system saying nothing of who has it.
     fn focus_run(passes: &[(bool, f64)]) -> Vec<FocusVerdict> {
         let mut f = MenuFocus::default();
         passes.iter().map(|&(on, t)| f.pass(on, false, t)).collect()
@@ -1627,7 +1616,7 @@ mod tests {
         assert_eq!(f.pass(true, false, 0.0), FocusVerdict::Here);
         assert_eq!(f.pass(true, true, 0.5), FocusVerdict::Left);
         // Away from our windows without another program in front (focus passing between our
-        // own windows): the grace, as on Linux.
+        // own windows): the grace.
         let mut f = MenuFocus::default();
         f.pass(true, false, 0.0);
         assert_eq!(
@@ -1879,8 +1868,7 @@ mod tests {
 
     /// #615: a menu item that opens a system dialog (View → Theme → Add a theme file) is chosen
     /// in a frame that still draws its menu; the dialog starts only once a frame has gone by
-    /// without the menu (whose end closed its window): on macOS, started earlier, the menu's
-    /// window stayed on top of every window until CDM quit.
+    /// without the menu (whose end closed its window), or the menu's window could stay on top.
     #[test]
     fn a_system_dialog_waits_for_the_menu_to_close() {
         let [a, b] = ["a", "b"];

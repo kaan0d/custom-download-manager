@@ -166,8 +166,7 @@ impl App {
         }
     }
 
-    /// What was dropped on the main window (its OLE target on Windows; winit's dropped files on
-    /// macOS and Linux, which hand over files only).
+    /// What was dropped on the main window (its OLE drop target).
     pub(super) fn main_drops(&mut self, ctx: &egui::Context) {
         let got = self.drops.poll(ctx, crate::MAIN_TITLE);
         if !got.is_empty() {

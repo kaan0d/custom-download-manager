@@ -250,7 +250,7 @@ fn a_dialog_gone_without_a_closing_pass_shows_when_it_opens_again() {
 /// #207: a dialog closed by the window manager (its title bar's ×) is painted in the pass
 /// that closes it. The dialog's window is rendered as eframe renders it: its own pass, after
 /// the window was cleared to transparent black. A pass that painted nothing left the window
-/// black on screen until it was destroyed (seconds, on Linux).
+/// black on screen until it was destroyed (seconds).
 #[test]
 fn a_dialog_closed_by_the_window_manager_is_painted_in_its_last_pass() {
     use std::cell::{Cell, RefCell};

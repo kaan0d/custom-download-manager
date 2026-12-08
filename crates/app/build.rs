@@ -13,8 +13,7 @@ fn main() {
     if windows && std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
         println!("cargo:rustc-link-arg-bins=/SUBSYSTEM:WINDOWS,5.02");
     }
-    // The icon and version info are for a Windows program only (not one built on Windows for
-    // Linux or macOS); winresource builds on Windows only.
+    // The icon and version info; winresource builds on Windows only.
     if windows {
         println!("cargo:rerun-if-changed=assets/icons/app/cdm.ico");
         let mut res = winresource::WindowsResource::new();

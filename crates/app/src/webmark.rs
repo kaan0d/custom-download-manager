@@ -1,7 +1,5 @@
 //! The mark a downloaded file carries to say it came from the internet (#813): Windows' Mark of
-//! the Web (the `Zone.Identifier` stream SmartScreen and Office's Protected View read), macOS'
-//! quarantine attribute (Gatekeeper's), Linux's origin attributes (shown by file managers,
-//! enforced by nothing). Every download CDM makes is marked here (the engine's files as they are
+//! the Web (the `Zone.Identifier` stream SmartScreen and Office's Protected View read). Every download CDM makes is marked here (the engine's files as they are
 //! created, extracted files, videos, galleries, torrents), as Options → Downloads → "Mark
 //! downloaded files as coming from the internet" says and, on Windows, as Windows' own policy
 //! for attachments says: browsers save their downloads through Windows' attachment services,
@@ -90,9 +88,7 @@ pub fn mark(path: &Path, url: &str, referrer: Option<&str>) {
 }
 
 /// Tests: that `path` carries the mark of a download from `source` (`referrer`'s page): Windows'
-/// zone stream with both addresses, Linux's origin attributes, macOS' quarantine attribute
-/// (which names no address). A Linux file system without extended attributes keeps none, and
-/// is said and passed.
+/// zone stream with both addresses.
 #[cfg(test)]
 pub fn assert_marked(path: &Path, source: &str, referrer: Option<&str>) {
     {
@@ -174,7 +170,7 @@ mod tests {
     }
 
     /// Every download is marked, with its address as [`source`] says, written so on this
-    /// system (Windows' zone stream, Linux's origin attributes, macOS' quarantine).
+    /// system (Windows' zone stream).
     #[test]
     fn every_download_is_marked_without_a_login() {
         let dir = tempfile::tempdir().unwrap();

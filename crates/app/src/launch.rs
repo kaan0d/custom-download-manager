@@ -10,8 +10,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 /// Hand `target` (a file, a folder or an address) to the system's program for it, on a thread
-/// of its own: the `open` crate waits for the launcher it starts (up to 250 ms each on Windows
-/// and Linux, until it exits on macOS).
+/// of its own: the `open` crate waits for the launcher it starts (up to 250 ms each).
 pub fn open(target: impl AsRef<OsStr>) {
     let target = target.as_ref().to_owned();
     spawn("launch", move || {

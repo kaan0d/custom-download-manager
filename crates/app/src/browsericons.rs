@@ -270,7 +270,7 @@ mod tests {
 
     #[test]
     fn every_browser_mdm_names_has_its_logo() {
-        // The extension window's rows (Arc has no artwork; Cra uses its macOS app icon).
+        // The extension window's rows (Arc has no artwork; Cra uses its own app icon).
         for b in cdm_ipc::browsers::BROWSERS {
             let got = Browser::named(b.name);
             if b.name == "Arc" {

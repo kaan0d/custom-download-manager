@@ -36,8 +36,6 @@ impl App {
                 if self.setup.is_none() {
                     self.setup_done();
                 } else {
-                    // On a phone, smoke.sh fails on this line: the desktop's window, not the
-                    // phone's page.
                     tracing::info!("first start: the setup window");
                 }
             }

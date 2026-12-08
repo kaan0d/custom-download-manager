@@ -1312,8 +1312,7 @@ pub struct Run {
 const TORRENT_ORIGIN: &str = "about:internet";
 
 /// Mark `files` (padding left out) under `folder` as downloaded from the internet, as web
-/// downloads are (Windows' zone, so SmartScreen and Office's Protected View check them; macOS'
-/// quarantine; Linux's origin attribute, which nothing enforces). Every file of the torrent,
+/// downloads are (Windows' zone, so SmartScreen and Office's Protected View check them). Every file of the torrent,
 /// ticked or not: librqbit creates them all.
 fn mark_files(folder: &Path, files: &[cdm_torrent::FileEntry]) {
     for f in files.iter().filter(|f| !f.padding) {

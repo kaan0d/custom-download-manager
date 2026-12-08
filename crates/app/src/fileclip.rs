@@ -4,15 +4,9 @@
 //! drag a real file out of the browser (docs/browser-integration.md says why), so these do that
 //! job, with Show in folder.
 //!
-//! - Windows: the clipboard gets the file as Explorer's Copy puts it (`CF_HDROP`, and
-//!   `Preferred DropEffect` = copy); the share sheet is Windows' own (DataTransferManager),
-//!   for a window of CDM's at the pointer (win32.rs).
-//! - macOS: the pasteboard gets the file's URL, as Finder's Copy does; the share sheet is
-//!   AppKit's picker (unix.rs).
-//! - Linux: the clipboard gets `text/uri-list` and `x-special/gnome-copied-files` (which GNOME's
-//!   and most other file managers paste), served by CDM over X11 (XWayland in a Wayland session)
-//!   while it owns the clipboard (unix.rs). There is no share sheet: no standard one exists
-//!   (xdg-desktop-portal has none; KDE's Purpose is KDE's alone), so Share isn't offered.
+//! The clipboard gets the file as Explorer's Copy puts it (`CF_HDROP`, and
+//! `Preferred DropEffect` = copy); the share sheet is Windows' own (DataTransferManager), for a
+//! window of CDM's at the pointer (win32.rs).
 //!
 //! An off-screen run (CDM_OFFSCREEN, the tests) touches neither: it logs what it would do.
 
@@ -21,7 +15,7 @@ use std::path::Path;
 /// Why a file wasn't handed over.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Refused {
-    /// This system can't (no share sheet on Linux; no X11 display to own the clipboard on).
+    /// This system can't.
     Unsupported,
     /// The system said no (another program holds the clipboard; the share sheet failed).
     Failed(String),
@@ -52,7 +46,7 @@ pub fn copy_file(path: &Path) -> Result<(), Refused> {
     done
 }
 
-/// Offer the file at `path` through the system's share sheet (Windows, macOS), near the
+/// Offer the file at `path` through Windows' share sheet, near the
 /// pointer. Returns once the sheet is asked for: what the user does there is theirs.
 pub fn share(path: &Path) -> Result<(), Refused> {
     let path = std::path::absolute(path).unwrap_or_else(|_| path.to_owned());

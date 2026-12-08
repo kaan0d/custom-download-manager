@@ -7,8 +7,7 @@
 //! share that doesn't answer, 21 s (Windows gives up on it then; found with #1170). Now the window
 //! opens with the list as saved, and each row takes its state when it comes, on a later frame.
 //!
-//! The rows are read one at a time on a thread per place (a drive or a network share; on Linux
-//! and macOS a folder near the root, where mounts are): a place that doesn't answer holds only
+//! The rows are read one at a time on a thread per place (a drive or a network share): a place that doesn't answer holds only
 //! its own rows, never the window or the rows elsewhere. A row started before its state comes
 //! needs none of this: the engine looks for its state as it starts, on its own task
 //! (`Download::resume_or_start`).

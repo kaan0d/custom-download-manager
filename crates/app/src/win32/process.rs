@@ -31,7 +31,7 @@ pub fn trim_working_set() {
 
 /// The OpenGL driver in its own words, for the log and the crash reports (#280): its renderer
 /// (the graphics card) and version, which on Windows carries the driver's build (Intel's
-/// "4.6.0 - Build 31.0.101.…", NVIDIA's "4.6.0 NVIDIA 5xx.xx"). Linux and macOS: unix.rs.
+/// "4.6.0 - Build 31.0.101.…", NVIDIA's "4.6.0 NVIDIA 5xx.xx").
 pub fn gl_driver(gl: &eframe::glow::Context) -> String {
     use eframe::glow::{self, HasContext as _};
     // SAFETY: called while eframe makes the app, with its context current on this thread;

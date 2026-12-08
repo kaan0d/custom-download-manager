@@ -76,7 +76,6 @@ impl App {
             "add-magnet" => self.run(Cmd::AddMagnet, None, ctx),
             // Off-screen test copies: Downloads complete's summary of the list's finished and
             // failed downloads, as a batch's group shows it (#2008's shots of its failed lines).
-            // A download's windows on the phone (agent B's screenshots and checks).
             // The corner panel's card of the list's first finished download (shots and checks).
             "complete" => {
                 if let Some(i) = self.items.iter().find(|i| i.status == Status::Complete) {
@@ -206,7 +205,7 @@ impl App {
                     v.show_sample_adaptive(tab == "runtime");
                 }
             }
-            // The phone's quality sheet over Download video's page: the sample video's
+            // The quality sheet over Download video's page: the sample video's
             // qualities, `video-qualities:loading` while the look-up waits (its skeleton).
             "video-qualities" => {
                 self.run(Cmd::VideoPage, None, ctx);
@@ -239,7 +238,7 @@ impl App {
             // is closed, #615; `/show context:all` left it open, and Move/Rename waited for it).
             "move-rename" => {
                 self.popup = None;
-                // A phone keeps no selection out of selection mode: the first download's.
+                // No download named: the selection's.
                 let target = None;
                 self.run(Cmd::MoveRename, target, ctx);
             }

@@ -1435,7 +1435,6 @@ fn start_again(why: &str) {
     // The downloads aren't the window's: those running go on in the next copy (#2278). Each
     // resumes from its last saved state; the list said them stopped at the next start before.
     crate::interrupted::note_running();
-    // The AppImage file itself on Linux (this program sits in its temporary mount).
     let program = std::env::current_exe().ok();
     let started = program.and_then(|exe| {
         std::process::Command::new(exe)

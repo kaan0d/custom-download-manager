@@ -63,18 +63,12 @@ mod webmark;
 mod win32;
 mod winui;
 
-/// The application's id: Wayland's app_id and X11's WM_CLASS of every window of ours
-/// ([`window_builder`]). The desktop matches a window to the desktop entry whose
-/// `StartupWMClass=` names it (tools/installer/build-linux.sh, in the AppImage and the packages),
-/// so a window pinned to the taskbar or the dock is the launcher's, whatever name an AppImage
-/// manager gave the entry (#940). Also the entry's own name and the program's.
+/// The application's id, given to every window of ours ([`window_builder`]); also the program's
+/// name. Windows reads no such id from a window.
 pub const APP_ID: &str = "customdownloadmanager";
 
 /// A new window's builder: every window of ours starts from it, so each carries [`APP_ID`]
-/// (eframe gives the main window its app name, a dialog nothing). Without it a dialog had no
-/// app_id on Wayland and X11's default WM_CLASS, the program's file name (an AppImage's own name),
-/// so the dock showed it apart from the launcher and the main window (#940). Windows and macOS
-/// have no such id: nothing changes there.
+/// (eframe gives the main window its app name, a dialog nothing).
 pub fn window_builder() -> egui::ViewportBuilder {
     egui::ViewportBuilder::default().with_app_id(APP_ID)
 }
@@ -84,15 +78,13 @@ pub const MAIN_TITLE: &str = concat!("Custom Download Manager ", env!("CARGO_PKG
 
 /// The app icon (art/logo/icon.svg, rendered to the sizes in assets/icons/app), for windows that
 /// show one as IDM's do: the 256 px size, which the system scales down for the title bar, the
-/// taskbar and Alt+Tab at any display scaling. On macOS none: the Dock keeps the app bundle's own
-/// icon (AppIcon.icns, every size, tools/installer/build-macos.sh), which an icon set at run
-/// time would replace.
+/// taskbar and Alt+Tab at any display scaling.
 pub fn app_icon() -> std::sync::Arc<egui::IconData> {
     app_picture()
 }
 
-/// The app icon's picture, the 256 px size, on every system: what CDM draws as a picture (the
-/// crash report window's heading). Not [`app_icon`], empty on macOS. The tray's icon takes the
+/// The app icon's picture, the 256 px size: what CDM draws as a picture (the
+/// crash report window's heading). The tray's icon takes the
 /// hand-made size it is drawn at instead (`tray::picture`, #1161).
 pub fn app_picture() -> std::sync::Arc<egui::IconData> {
     static ICON: std::sync::OnceLock<std::sync::Arc<egui::IconData>> = std::sync::OnceLock::new();
@@ -142,8 +134,7 @@ pub fn clipboard_text() -> clipboard::Read {
 /// The system clipboard's text, read with arboard (under [`clipboard_lock`], [`read_clipboard`]).
 /// An empty clipboard, or one that holds no text (or none arboard can convert), has no text; any
 /// other error is a read that failed now (another program has the clipboard open, the system
-/// refused) and says nothing of what it holds (#1157). On X11, arboard answers an owner that
-/// doesn't answer in time as having no text: the two can't be told apart there.
+/// refused) and says nothing of what it holds (#1157).
 fn system_clipboard_text() -> clipboard::Read {
     let got = arboard::Clipboard::new().and_then(|mut c| c.get_text());
     match got {
@@ -291,7 +282,7 @@ fn start_mode(at_login: bool, hidden: bool) -> Start {
 pub fn main() -> std::process::ExitCode {
     renderer::mark_start();
     // Whether paths may pass Windows' MAX_PATH (#1102): names are fitted to it while they may
-    // not. Linux and macOS have no such switch, only their own fixed limits (naming::Limits).
+    // not.
     cdm_engine::naming::set_long_paths(win32::long_paths_enabled());
     // The local time's offset, asked on a thread of its own from now on (#536).
     clock::start();
@@ -514,14 +505,7 @@ fn app() -> eframe::Result {
         interrupted::share_running(interrupted.iter().copied());
         app.borrow_mut().resume_at_start(interrupted);
         // The session's end saves as an Exit saves, and CDM ends. Windows (shut down, restart,
-        // sign out, an installer's Restart Manager): before Windows is answered. Linux (logout,
-        // shutdown): logind's SIGTERM at the next frame (`Shared::logic`, heard since the start:
-        // `unix::on_session_end`), or the X server going away (GNOME's ends at logout before the
-        // SIGTERM comes) as soon as winit or Xlib finds out (`unix::on_display_lost`); Wayland's
-        // lost connection ends winit's loop, and eframe drops the app, which saves as an Exit
-        // does (unchecked). macOS: AppKit's terminate at logout reaches
-        // eframe as winit's exit, which drops the app (`Drop` saves as an Exit does, and tells
-        // the crash monitor the exit was clean: #1125); signals aren't how macOS ends a session.
+        // sign out, an installer's Restart Manager): before Windows is answered.
         {
             let app = std::rc::Rc::downgrade(&app);
             win32::on_session_end(move |why| end_session(&app, why));
@@ -707,9 +691,7 @@ mod tests {
     /// seconds, and on until the reads have found a text and Copy… has written one a hundred
     /// times each (a busy machine does less in two seconds). Every read finds a whole text that
     /// was copied, and the heap stays whole: without the one lock they share, the process ended
-    /// with STATUS_HEAP_CORRUPTION. Windows only:
-    /// Linux and macOS have no window stations, and arboard keeps their clipboard on its own
-    /// thread there.
+    /// with STATUS_HEAP_CORRUPTION.
     #[test]
     fn clipboard_uses_from_many_threads_at_once_leave_the_heap_whole() {
         use crate::win32::private_clipboard::{

@@ -488,7 +488,7 @@ pub(crate) fn cjk_font_files(c: char) -> Vec<&'static str> {
     }
 }
 
-/// Identifies a fallback face. On Android, regional faces can share a single file.
+/// Identifies a fallback face.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 struct FallbackFile {
     path: std::path::PathBuf,
@@ -713,7 +713,7 @@ impl egui::FontProvider for SystemFallback {
 /// lists and the system's cascade, so it is neither a box nor another font's black-and-white
 /// shape picked for its block (Linux's fontconfig answers by block, [`fallback_font`]). egui
 /// draws colour glyphs of every kind: Segoe UI Emoji's layers (`COLR`) on Windows, Apple Color
-/// Emoji's bitmaps (`sbix`) on macOS, Noto Color Emoji's (`CBDT`) on Linux and Android. An emoji
+/// Emoji's bitmaps (`sbix`), Noto Color Emoji's (`CBDT`). An emoji
 /// the symbol fonts loaded up front have keeps their shape (Segoe UI Symbol has most on
 /// Windows): egui picks a font by the character, not by how it is presented, and those fonts
 /// draw CDM's own marks (✔, ↩), which are colour pictures in the emoji fonts.

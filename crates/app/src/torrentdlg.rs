@@ -524,7 +524,7 @@ impl TorrentDialog {
                             ink::field(ui, &mut self.source, w, false, label)
                         })
                         .inner;
-                    // The keys in the source box, not on a phone (its keyboard would cover the page).
+                    // The keys in the source box.
                     if !self.focused {
                         edit.request_focus();
                         self.focused = true;
@@ -1083,7 +1083,6 @@ impl TrackerBox {
                         |ui| ink::multiline(ui, &mut self.text, vec2(w, 140.0), field_id, field_id),
                     )
                     .inner;
-                // Not on a phone: the keyboard it opens would cover the page.
                 if !std::mem::replace(&mut self.focused, true) {
                     field.request_focus();
                 }
