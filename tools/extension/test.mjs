@@ -968,6 +968,20 @@ const ok = (what) => {
     assert.deepEqual([p.videoLookup, p.private], [{ page: "https://player.test/embed/1", referrer: "https://blog.test/post" }, true]);
     assert.deepEqual(calls.filter((c) => c[0] === "cookies").at(-1)[1], { url: "https://player.test/embed/1", storeId: "1" }, "the page's cookies, from the private store");
     assert.ok(!natives(calls).some((x) => x.video), "never the window's message");
+    // #1965: a YouTube player embedded in a page under the page's own layer (a webinar room).
+    // The page's copy names the embedded video (`embed`): that goes, with the page as referrer,
+    // never a stream of the page's (the room's own is its presenter's camera). Without `embed`,
+    // or naming anything but a watch address, another site's address is the page's, as before.
+    const room = { id: "ours", url: "https://room.test/live/1", frameId: 0, tab: { id: 7, url: "https://room.test/live/1", incognito: false } };
+    const watch = "https://www.youtube.com/watch?v=SzIaCersLFQ";
+    const roomLookup = async (m) => {
+      await ask(listeners, { type: "video-lookup", src: "", title: "Day 5", at: { x: 1, y: 1 }, ...m }, room);
+      return natives(calls).filter((x) => x.videoLookup).at(-1).videoLookup;
+    };
+    assert.deepEqual(await roomLookup({ url: watch, embed: true }), { page: watch, title: "Day 5", referrer: "https://room.test/live/1" });
+    assert.equal((await roomLookup({ url: watch })).page, "https://room.test/live/1", "no `embed`: the page's own");
+    assert.equal((await roomLookup({ url: "https://other.test/watch?v=SzIaCersLFQ", embed: true })).page, "https://room.test/live/1", "not YouTube's");
+    assert.equal((await roomLookup({ url: `${watch}&list=PL1`, embed: true })).page, "https://room.test/live/1", "not one video's");
   }
   // An app whose rules say nothing of it (an older one): the click as it was, no lookup sent.
   {
@@ -2131,6 +2145,23 @@ const videoPageOn = (() => {
   ok("#311: the button sends the video's own page, not the page playing it");
 }
 
+// #1965: a YouTube player embedded in another site's page, under a layer of the page's own (a
+// webinar room): the page's copy shows the button over the player's frame, and names the video
+// its frame plays (its watch address), as the frame's own copy would. An embed of a list names no
+// one video: the page's own, as for any player.
+{
+  const frame = (src) => ({ localName: "iframe", getAttribute: (n) => (n === "src" ? src : null), parentElement: null, parentNode: null, querySelectorAll: () => [] });
+  const room = (src) => videoPageOn({ href: "https://event.room.test/live/1" }, { querySelector: () => null, querySelectorAll: () => [] })(frame(src));
+  assert.equal(room("https://www.youtube.com/embed/SzIaCersLFQ?autoplay=1&controls=0&enablejsapi=1"), "https://www.youtube.com/watch?v=SzIaCersLFQ");
+  assert.equal(room("//www.youtube-nocookie.com/embed/SzIaCersLFQ"), "https://www.youtube.com/watch?v=SzIaCersLFQ", "a scheme-relative src");
+  assert.equal(room("https://youtube.com/embed/SzIaCersLFQ"), "https://www.youtube.com/watch?v=SzIaCersLFQ");
+  assert.equal(room("https://www.youtube.com/embed/videoseries?list=PL1234567890"), "https://event.room.test/live/1", "a list's embed");
+  assert.equal(room("https://www.youtube.com/embed/live_stream?channel=UC123"), "https://event.room.test/live/1", "a channel's live embed");
+  assert.equal(room("https://www.youtube.com.evil.test/embed/SzIaCersLFQ"), "https://event.room.test/live/1", "not YouTube's host");
+  assert.equal(room("https://player.test/embed/SzIaCersLFQ"), "https://event.room.test/live/1", "another site's player");
+  ok("#1965: a YouTube player embedded under a page's layer: the button names its video");
+}
+
 // A page that moves in place (history.pushState): the button sends the address it's at now, not
 // the one the document loaded at; the page's own player names the video on YouTube; nothing goes
 // when nothing names it (the page would be a list of ~50 to yt-dlp).
@@ -2798,6 +2829,7 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
       },
       focus() {},
       blur() {},
+      setPointerCapture() {},
       getAttribute: () => null,
       getBoundingClientRect: () => ({ left: 0, top: 0, right: 640, bottom: 360, width: 640, height: 360 }),
     };
@@ -2969,6 +3001,9 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
       }
     },
     dark: () => ["pill", "menu", "tip"].map((k) => parts[`.${k}`].classList.contains("dark")),
+    // A part of its shadow tree by its selector (#2635: the grip's and the main part's handlers).
+    part: (sel) => parts[sel],
+    stored,
     shown: () => parts[".pill"].classList.contains("shown"),
     // The page restyling its root (a theme switch: its class and colours), as its observers see.
     restyle: (style) => {
@@ -2998,6 +3033,53 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
   await b.move();
   assert.equal(b.display(), "block", "off: the pointer's next move brings it back");
   ok("#670: with the option off, the button shows in full screen once the pointer moves");
+}
+{
+  // #2635: its grip is the one part that moves it; its main part only downloads, by a click, a
+  // tap or a key (a click's detail 1 as well as the keyboard's 0).
+  const b = videoButton();
+  await b.move();
+  const grip = b.part(".grip");
+  const go = b.part(".go");
+  const pill = b.part(".pill");
+  assert.ok(grip.handlers.pointerdown && grip.handlers.pointermove && grip.handlers.pointerup, "the grip takes the pointer");
+  assert.ok(!go.handlers.pointerdown && !go.handlers.pointermove, "the main part takes no drag");
+  const press = (type, x, y) => grip.handlers[type].forEach((f) => f({ type, button: 0, pointerId: 1, isTrusted: true, clientX: x, clientY: y, preventDefault() {} }));
+  // Taken and let go on the spot: nothing at all. (Its early look-up may ask meanwhile.)
+  const handed = () => b.asked.filter((m) => !/^video-(lookup|played)$/.test(m.type)).length;
+  const before = handed();
+  press("pointerdown", 600, 20);
+  press("pointerup", 600, 20);
+  await settle();
+  assert.equal(handed(), before, "a press on the grip downloads nothing");
+  assert.equal(pill.dataset.state, "ready", "nor says it's sending");
+  // Dragged: moved and kept for the site, nothing downloaded.
+  press("pointerdown", 600, 20);
+  press("pointermove", 560, 60);
+  assert.ok(pill.classList.contains("dragging"), "a move past DRAG_PX drags it");
+  press("pointerup", 40, 330);
+  await settle();
+  assert.ok(!pill.classList.contains("dragging"), "let go");
+  assert.ok(b.stored.positions && b.stored.positions["vid.test"], "its spot kept for the site");
+  assert.equal(handed(), before, "a drag downloads nothing");
+  // A page's made-up click does nothing; the user's click downloads (sending, or the look-up asked).
+  for (const f of go.handlers.click) f({ isTrusted: false, detail: 1 });
+  await settle();
+  assert.equal(pill.dataset.state, "ready", "a script's click: nothing");
+  for (const f of go.handlers.click) f({ isTrusted: true, detail: 1 });
+  await settle();
+  assert.ok(handed() > before || pill.dataset.state !== "ready", `the main part's click downloads (${pill.dataset.state})`);
+  // Its grip stays where it is as its quality arrives (a press aimed at it just then missed it):
+  // the skeleton from the moment the look-up is set to start, a short quality as wide as the
+  // skeleton, and the start kept (not the end) while the pointer is on the grip or the main part.
+  const source = readText("../../extension/video.js");
+  assert.ok(/<span class="grip"[^>]*>(<i><\/i>){6}<\/span>\s*<button class="go"/.test(source), "six dots, before the main part and outside it");
+  assert.ok(!/\.grip \{[^}]*visibility: hidden/.test(source) && !/\.pill\.bare \.grip \{ display: none/.test(source), "the grip always shows");
+  const skel = /\.chip\.skel \{ width: (calc\([^)]*\)\))/.exec(source);
+  assert.ok(skel && source.includes(`min-width: ${skel[1]}; text-align: center;`), "a chip at least as wide as its skeleton");
+  assert.ok(source.includes("chipFor(look, t) || (!look && video && lookingFor === video ? { skeleton: true } : null)"), "the skeleton once the look-up is set to start");
+  assert.ok(source.includes('const keepRight = grip.matches(":hover") || go.matches(":hover") ? rtl : pinned.end;'), "the start kept under the pointer on the grip");
+  ok("#2635: only the grip drags the button; its main part's click, tap or key downloads; the grip holds still as the quality arrives");
 }
 {
   // On: it never shows while the page is in full screen: entering it hides a placed button,
@@ -3545,7 +3627,7 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
   assert.ok(/acts\.addEventListener\("click", async \(e\) => \{\s*if \(!e\.isTrusted\) return;/.test(source), "a status's buttons: the user's own clicks");
   // The page's own controls: a key the open menu used doesn't reach the page, and the button (and
   // so its menu) stays where it is while the menu is open.
-  const keys = source.slice(source.indexOf('shadow.addEventListener("keydown"'), source.indexOf("// The main part: a click downloads"));
+  const keys = source.slice(source.indexOf('shadow.addEventListener("keydown"'), source.indexOf("// Its grip moves it (#2635)"));
   assert.equal(keys.match(/e\.stopPropagation\(\)/g).length, 5, "Escape (the menu, the button), Enter and Space, the arrows, ↓ on the button: not the page's too");
   assert.ok(fn("spot").includes("if (menuOpen && auto.v === video && auto.at) return auto.at;"), "spot: still while its menu is open");
   assert.equal(source.match(/innerHTML/g).length, 1, "markup only for the fixed parts");
@@ -3555,7 +3637,7 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
   // #703: asked as the button shows, once it stayed a moment over the same video (previews the
   // pointer only crosses aren't), one per video for the page's life; a plain file never.
   assert.ok(fn("startLook").includes('"video-lookup"'), "sent by startLook alone");
-  assert.ok(/if \(lookingFor === v\) return;[^]*setTimeout\(\(\) => \{[^]*if \(video === v && v\.isConnected && pill\.classList\.contains\("shown"\)\) startLook\(describeNow\(v\)\);\s*\}, LOOK_DELAY_MS\)/.test(fn("scheduleLook")), "scheduleLook: after LOOK_DELAY_MS, the same video still shown, not put off by each move");
+  assert.ok(/if \(lookingFor === v\) return;[^]*setTimeout\(\(\) => \{[^]*if \(video === v && v\.isConnected && pill\.classList\.contains\("shown"\)\) startLook\(describeNow\(v\)\);\s*\/\/[^\n]*\s*if \(video === v\) render\(\);\s*\}, LOOK_DELAY_MS\)/.test(fn("scheduleLook")), "scheduleLook: after LOOK_DELAY_MS, the same video still shown, not put off by each move (#2635: its skeleton redrawn)");
   assert.ok(fn("startLook").includes("if (usable(kept) && !(byUser && kept.state === \"busy\")) return kept;"), "one look-up per video, kept");
   assert.ok(fn("startLook").includes("!STREAM.test(c.d.src)"), "none for a plain file");
   // #1053: the pointer resting on the button starts the look-up (REST_MS), a pass over it doesn't;

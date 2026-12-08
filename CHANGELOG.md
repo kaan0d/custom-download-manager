@@ -6,6 +6,8 @@ its own repository.
 
 ## [Unreleased]
 
+- Browser extension, both from Mister Download Manager: the video button moves only by its six-dot grip (the rest downloads), and it shows over an embedded YouTube player that a page covers with its own layer.
+
 ## [0.6.0]
 
 The first release of Custom Download Manager.
