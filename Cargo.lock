@@ -1138,6 +1138,7 @@ dependencies = [
  "windows-future",
  "windows-sys 0.61.2",
  "winresource",
+ "zip",
 ]
 
 [[package]]

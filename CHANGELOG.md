@@ -7,6 +7,7 @@ its own repository.
 ## [Unreleased]
 
 - The windows draw their own title bar. In the main window, Options is at the start of the header and Minimize and Close at its end.
+- A setup of our own in place of Inno Setup's: one window to install, one to remove, for the current user only. It takes over a copy installed by an earlier setup in place; one installed for all users must be removed first. The setup file is larger than before and, like the releases so far, not code-signed.
 
 ## [0.7.0]
 

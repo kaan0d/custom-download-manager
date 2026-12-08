@@ -7,11 +7,7 @@ const EXE: &str = r"C:\Program Files\Custom Download Manager\customdownloadmanag
 #[test]
 fn the_startup_entry_starts_mdm_in_the_tray() {
     let cmd = startup_command(Path::new(EXE));
-    assert_eq!(
-        cmd,
-        format!("\"{EXE}\" /startup"),
-        "as tools/installer/cdm.iss writes it too"
-    );
+    assert_eq!(cmd, format!("\"{EXE}\" /startup"));
     let args = cdm_ipc::parse_args(&["/startup".to_owned()]).unwrap();
     assert!(args.startup);
     assert!(!startup_outdated(&cmd, Path::new(EXE)));
@@ -43,13 +39,4 @@ fn old_startup_entries_are_rewritten() {
         exe
     ));
     assert!(!startup_outdated("", exe));
-}
-
-/// The installer's "Start when Windows starts" writes the entry Options writes.
-#[test]
-fn the_installer_writes_the_same_entry() {
-    let iss = include_str!("../../../../../tools/installer/cdm.iss");
-    assert!(iss.contains(
-        r#"ValueName: "CustomDownloadManager"; ValueData: """{app}\{#AppExe}"" /startup""#
-    ));
 }

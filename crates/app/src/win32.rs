@@ -4266,8 +4266,8 @@ fn reg_string(key: &str, name: &str) -> Option<String> {
 }
 
 /// What the installer's task "Open .torrent files and magnet links with Custom Download
-/// Manager" was (tools/installer/cdm.iss writes `1` or `0` on every install): None when no
-/// installer wrote it. Only read: the app settles Torrent settings' switch from it once
+/// Manager" was (the setup writes `1` or `0` on every install, installer.rs): None when no
+/// setup wrote it. Only read: the app settles Torrent settings' switch from it once
 /// (`Settings::settle_torrent_handler`, #1058), and an upgrade's value is never asked again.
 pub fn install_torrents() -> Option<bool> {
     reg_string(r"Software\CustomDownloadManager", "InstallTorrents").map(|v| v.trim() == "1")
@@ -4437,8 +4437,7 @@ fn reg_dword_in(
 
 /// The name CDM is listed under in Windows' Default apps: its value in RegisteredApplications,
 /// the same as its Capabilities' ApplicationName (Microsoft: "ApplicationName must always match
-/// the name that is registered under RegisteredApplications"). tools/installer/cdm.iss writes
-/// the same.
+/// the name that is registered under RegisteredApplications").
 pub const REGISTERED_NAME: &str = "Custom Download Manager";
 /// CDM's Capabilities (Default apps' list of what it can open), under HKCU or HKLM.
 const CAPABILITIES: &str = r"Software\CustomDownloadManager\Capabilities";
@@ -4589,7 +4588,7 @@ pub fn set_torrent_handlers(on: bool) {
     }
 }
 
-/// Does everyone's registration (an all-users install, tools/installer/cdm.iss's HKLM) list this
+/// Does everyone's registration (an all-users install, releases up to 0.7.0, HKLM) list this
 /// program with Default apps? Its magnet ProgID's command starts `exe`.
 fn registered_for_everyone(exe: &str) -> bool {
     use windows_sys::Win32::System::Registry::HKEY_LOCAL_MACHINE;
@@ -4726,7 +4725,7 @@ const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 
 /// The startup entry's command for the program `exe`: started with the session, CDM waits in
 /// the notification area (`/startup`, #226).
-fn startup_command(exe: &std::path::Path) -> String {
+pub fn startup_command(exe: &std::path::Path) -> String {
     format!("\"{}\" {}", exe.display(), cdm_ipc::STARTUP)
 }
 
@@ -5438,7 +5437,152 @@ pub mod ole {
     }
 }
 
-/// A named mutex held while the app runs, so the installer can tell (Inno Setup's `AppMutex`)
+fn nul(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain(Some(0)).collect()
+}
+
+/// The current user's registry value `key`\`name` (a string), for the setup (installer.rs).
+pub fn reg_get(key: &str, name: &str) -> Option<String> {
+    reg_string(key, name)
+}
+
+fn reg_set_value(key: &str, name: &str, kind: u32, data: &[u8]) -> std::io::Result<()> {
+    use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, RegSetKeyValueW};
+    let (key, name) = (nul(key), nul(name));
+    // SAFETY: NUL-terminated strings; the size is the data's.
+    let status = unsafe {
+        RegSetKeyValueW(
+            HKEY_CURRENT_USER,
+            key.as_ptr(),
+            name.as_ptr(),
+            kind,
+            data.as_ptr() as *const c_void,
+            data.len() as u32,
+        )
+    };
+    match status {
+        0 => Ok(()),
+        code => Err(std::io::Error::from_raw_os_error(code as i32)),
+    }
+}
+
+/// [`reg_get`] for everyone's (HKLM).
+pub fn reg_get_machine(key: &str, name: &str) -> Option<String> {
+    reg_string_in(
+        windows_sys::Win32::System::Registry::HKEY_LOCAL_MACHINE,
+        key,
+        name,
+    )
+}
+
+/// Write a string value of the current user's, its key made if needed.
+pub fn reg_set(key: &str, name: &str, value: &str) -> std::io::Result<()> {
+    let data: Vec<u8> = nul(value).iter().flat_map(|u| u.to_le_bytes()).collect();
+    reg_set_value(
+        key,
+        name,
+        windows_sys::Win32::System::Registry::REG_SZ,
+        &data,
+    )
+}
+
+/// [`reg_set`] for a number.
+pub fn reg_set_dword(key: &str, name: &str, value: u32) -> std::io::Result<()> {
+    reg_set_value(
+        key,
+        name,
+        windows_sys::Win32::System::Registry::REG_DWORD,
+        &value.to_le_bytes(),
+    )
+}
+
+/// Delete a value of the current user's; one that isn't there is nothing to do.
+pub fn reg_delete_value(key: &str, name: &str) {
+    use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, RegDeleteKeyValueW};
+    let (key, name) = (nul(key), nul(name));
+    // SAFETY: NUL-terminated strings.
+    unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, key.as_ptr(), name.as_ptr()) };
+}
+
+/// Delete a key of the current user's with all under it.
+pub fn reg_delete_tree(key: &str) {
+    use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, RegDeleteTreeW};
+    let key = nul(key);
+    // SAFETY: a NUL-terminated key path.
+    unsafe { RegDeleteTreeW(HKEY_CURRENT_USER, key.as_ptr()) };
+}
+
+/// The user's desktop folder, wherever it was moved (OneDrive).
+pub fn desktop_dir() -> Option<std::path::PathBuf> {
+    reg_string(
+        r"Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders",
+        "Desktop",
+    )
+    .map(std::path::PathBuf::from)
+}
+
+/// A shortcut file `link` that starts `target`.
+pub fn create_shortcut(link: &std::path::Path, target: &std::path::Path) -> std::io::Result<()> {
+    use windows::Win32::System::Com::{
+        CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
+        IPersistFile,
+    };
+    use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
+    use windows::core::{Interface, PCWSTR};
+    let target = nul(&target.display().to_string());
+    let link = nul(&link.display().to_string());
+    // SAFETY: COM on this thread (a second initialising is harmless); the strings end in NUL and
+    // outlive the calls.
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let made = (|| -> windows::core::Result<()> {
+            let shortcut: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
+            shortcut.SetPath(PCWSTR(target.as_ptr()))?;
+            shortcut
+                .cast::<IPersistFile>()?
+                .Save(PCWSTR(link.as_ptr()), true)
+        })();
+        made.map_err(std::io::Error::other)
+    }
+}
+
+/// Once this program has ended, delete it (`exe`) and its folder `dir` if that is then empty:
+/// a hidden cmd tries for up to a minute. `dir` holds none of cmd's own characters
+/// (installer.rs checks).
+pub fn delete_after_exit(exe: &std::path::Path, dir: &std::path::Path) -> std::io::Result<()> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let script = format!(
+        r#"/C "for /l %i in (1,1,60) do (if exist "{exe}" (del /f /q "{exe}" 2>nul & ping -n 2 127.0.0.1 >nul)) & rmdir "{dir}"""#,
+        exe = exe.display(),
+        dir = dir.display()
+    );
+    std::process::Command::new("cmd")
+        // cmd reads its own quotes.
+        .raw_arg(script)
+        .current_dir(std::env::temp_dir())
+        .creation_flags(CREATE_NO_WINDOW)
+        .spawn()
+        .map(drop)
+}
+
+/// Whether a copy of the app runs ([`mark_running`]).
+pub fn app_running() -> bool {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::OpenMutexW;
+    const SYNCHRONIZE: u32 = 0x0010_0000;
+    let name = nul("CustomDownloadManager.Running");
+    // SAFETY: a NUL-terminated name; the handle is closed at once.
+    unsafe {
+        let mutex = OpenMutexW(SYNCHRONIZE, 0, name.as_ptr());
+        if !mutex.is_null() {
+            CloseHandle(mutex);
+        }
+        !mutex.is_null()
+    }
+}
+
+/// A named mutex held while the app runs, so the setup can tell ([`app_running`])
 /// and wait for `/exit` to finish before replacing or removing the program. The handle closes
 /// with the process.
 pub fn mark_running() {
