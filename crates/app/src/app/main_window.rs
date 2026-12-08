@@ -1408,6 +1408,19 @@ impl App {
                         );
                         ui.add_space(4.0);
                     }
+                    // Its own speed limit, changed with a click: up here, in view without
+                    // scrolling past the connections and facts.
+                    ui.add_space(4.0);
+                    ui.horizontal(|ui| {
+                        ink::caps(ui, "Speed limit");
+                        let b = ink::button_sized(ui, &own_limit, Look::Plain, 0.0, 22.0)
+                            .on_hover_text(
+                                "This download's own speed limit, under the one for all downloads",
+                            );
+                        if b.clicked() {
+                            limit_at = Some(b.rect.left_bottom() + vec2(0.0, 2.0));
+                        }
+                    });
                     if !s.lanes.is_empty() {
                         ui.add_space(6.0);
                         ink::caps(ui, "Connections");
@@ -1504,16 +1517,6 @@ impl App {
                     if !s.finished.is_empty() {
                         fact(ui, "Finished", &s.finished, false);
                     }
-                    // Its own speed limit, changed with a click.
-                    ink::caps(ui, "Speed limit");
-                    let b = ink::button_sized(ui, &own_limit, Look::Plain, 0.0, 24.0)
-                        .on_hover_text(
-                            "This download's own speed limit, under the one for all downloads",
-                        );
-                    if b.clicked() {
-                        limit_at = Some(b.rect.left_bottom() + vec2(0.0, 2.0));
-                    }
-                    ui.add_space(3.0);
                     fact(ui, "Saved to", &folder, false);
                     fact(ui, "Address", &url, true);
                     if let Some(page) = &page {
