@@ -376,9 +376,6 @@ fn app() -> eframe::Result {
     // the command goes to the channel; the start's mode once the window system is known (below).
     let at_login = cmd.as_ref().is_some_and(|c| c.startup);
     let from_host = cmd.as_ref().is_some_and(|c| c.hidden);
-    // This launch is CDM: its fonts are looked up while the rest starts (only the instance pays
-    // for them, not a launch that hands its command over).
-    theme::prepare_fonts();
     // The command channel opens now, before the window: the browser's host that started CDM
     // waits for it, and what arrives meanwhile is handled at the first frame. Without it the
     // app still works; it just can't receive commands.

@@ -42,7 +42,7 @@ pub struct Settings {
     pub window: Option<[i32; 4]>,
     pub window_maximized: bool,
     /// A view this version doesn't know (a category's, from before) reads as none.
-    #[serde(deserialize_with = "known_view")]
+    #[serde(deserialize_with = "known")]
     pub view: Option<crate::app::View>,
     /// View → Dark Mode support (IDM 6.37): follow Windows' dark app mode; off = always light.
     pub dark_mode_support: bool,
@@ -51,6 +51,7 @@ pub struct Settings {
     pub always_dark: bool,
     /// View → Draw with (#89): OpenGL or Direct3D (Windows only), used from the next start.
     /// None: CDM's default (`renderer::DEFAULT`), which may change.
+    #[serde(deserialize_with = "known")]
     pub renderer: Option<crate::renderer::Api>,
     // ---- Options (notes/ui-spec/options-dialog.md; IDM 6.42 defaults unless noted) ----
     /// General: start with Windows. IDM's default is on; ours is off until the user asks
@@ -238,9 +239,11 @@ impl Settings {
     }
 }
 
-fn known_view<'de, D: serde::Deserializer<'de>>(
+/// A choice this build doesn't know (a settings file from elsewhere) reads as none, so the rest
+/// of the settings still loads.
+fn known<'de, D: serde::Deserializer<'de>, T: serde::de::DeserializeOwned>(
     d: D,
-) -> Result<Option<crate::app::View>, D::Error> {
+) -> Result<Option<T>, D::Error> {
     let saved = serde_json::Value::deserialize(d)?;
     Ok(serde_json::from_value(saved).unwrap_or(None))
 }
@@ -330,6 +333,20 @@ pub fn own_net() -> cdm_engine::Options {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn an_unknown_renderer_reads_as_none() {
+        let read = |json| {
+            serde_json::from_str::<super::Settings>(json)
+                .unwrap()
+                .renderer
+        };
+        assert_eq!(read(r#"{"renderer":"vulkan"}"#), None);
+        assert_eq!(
+            read(r#"{"renderer":"opengl"}"#),
+            Some(crate::renderer::Api::OpenGl)
+        );
+    }
+
     use std::path::Path;
 
     /// #475: a folder saved into is the one every download takes next time; the default stays

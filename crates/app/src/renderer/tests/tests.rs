@@ -84,27 +84,16 @@ fn the_setting_or_an_override_then_the_other_way() {
     let gpu = Attempt::Gpu(Adapters::Hardware);
     let any = Attempt::Gpu(Adapters::Any);
     let soft = Attempt::Gpu(Adapters::Software);
-    let Some(api) = GPU else {
-        // No wgpu here: OpenGL whatever was asked.
-        for p in [
-            plan(None, None, NONE),
-            plan(Some(Api::Vulkan), None, NONE),
-            plan(None, Some("gpu"), NONE),
-        ] {
-            assert_eq!(p.attempts, [Attempt::OpenGl]);
-            assert!(!p.watched());
-        }
-        return;
-    };
+    let api = GPU;
     // The system's API chosen: it, watched; OpenGL behind it, then a software renderer.
     let p = plan(Some(api), None, NONE);
     assert_eq!(p.attempts, [gpu, Attempt::OpenGl, soft]);
     assert!(p.watched());
-    // ... unless it failed here before: OpenGL, watched on Windows (#847: its failure sends
+    // ... unless it failed here before: OpenGL, watched (#847: its failure sends
     // the next start to the software renderer).
     let p = plan(Some(api), None, k(true, false, false));
     assert_eq!(p.attempts, [Attempt::OpenGl, any]);
-    assert_eq!(p.watched(), WATCH_GL);
+    assert!(p.watched());
     // Nothing chosen: Direct3D (#89), OpenGL on 32-bit Windows.
     let p = plan(None, None, NONE);
     if DEFAULT == Api::Direct3D {
@@ -116,30 +105,17 @@ fn the_setting_or_an_override_then_the_other_way() {
         );
     } else {
         assert_eq!(p.attempts, [Attempt::OpenGl, any]);
-        // Watched on Windows (32-bit), as OpenGL chosen is.
-        assert_eq!(p.watched(), WATCH_GL);
+        // Watched (32-bit), as OpenGL chosen is.
+        assert!(p.watched());
     }
     // The card's start is watched, and OpenGL's where its failure would send the next start
-    // to the software renderer (Windows).
+    // to the software renderer.
     let p = plan(Some(api), None, NONE);
-    let gl_watched = if WATCH_GL {
-        vec![gpu, Attempt::OpenGl]
-    } else {
-        vec![gpu]
-    };
-    assert_eq!(p.watch, gl_watched);
+    assert_eq!(p.watch, [gpu, Attempt::OpenGl]);
     // OpenGL chosen: kept, the system's API only if OpenGL can't start.
     let p = plan(Some(Api::OpenGl), None, NONE);
     assert_eq!(p.attempts, [Attempt::OpenGl, any]);
-    assert_eq!(p.watched(), WATCH_GL);
-    // Another system's API chosen (a settings file from another computer): the default.
-    for other in [Api::Direct3D, Api::Vulkan, Api::Metal]
-        .into_iter()
-        .filter(|&a| a != api)
-    {
-        assert_eq!(plan(Some(other), None, NONE), plan(None, None, NONE));
-        assert_eq!(chosen(Some(other)), DEFAULT);
-    }
+    assert!(p.watched());
     // Overrides win, failure or not, and aren't watched: by the API's own name or `gpu`.
     for name in [api.key(), "gpu", "GPU"] {
         let p = plan(Some(Api::OpenGl), Some(name), k(true, false, false));
@@ -150,22 +126,11 @@ fn the_setting_or_an_override_then_the_other_way() {
     assert_eq!(p.attempts, [Attempt::OpenGl, any]);
     let p = plan(None, Some("software"), NONE);
     assert_eq!(p.attempts, [soft, Attempt::OpenGl]);
-    // An unknown name, or another system's API, is ignored.
+    // An unknown name is ignored.
     let default = plan(None, None, NONE).attempts[0];
     assert_eq!(plan(None, Some("glide"), NONE).attempts[0], default);
-    for other in ["direct3d", "vulkan", "metal"]
-        .into_iter()
-        .filter(|&n| n != api.key())
-    {
-        assert_eq!(plan(None, Some(other), NONE).attempts[0], default);
-    }
-    // Each system's own names.
-    let names: &[(&str, Attempt)] = match api {
-        Api::Direct3D => &[("d3d", gpu), ("dx12", gpu), ("warp", soft)],
-        Api::Vulkan => &[("vk", gpu), ("lavapipe", soft), ("vulkan-software", soft)],
-        _ => &[("metal", gpu)],
-    };
-    for &(name, want) in names {
+    // The API's other names.
+    for (name, want) in [("d3d", gpu), ("dx12", gpu), ("warp", soft)] {
         assert_eq!(plan(None, Some(name), NONE).attempts[0], want, "{name}");
     }
 }
@@ -256,8 +221,7 @@ fn windows_draws_with_warp_once_opengl_failed() {
     assert_eq!(warp.name(), "Direct3D 12 (WARP)");
 }
 
-/// Windows' plans are what they were before Vulkan and Metal (#206): the same attempts for
-/// every setting, failure and override.
+/// The same attempts for every setting, failure and override (#206).
 #[test]
 fn windows_plans_unchanged() {
     let d3d = Attempt::Gpu(Adapters::Hardware);
@@ -281,7 +245,7 @@ fn windows_plans_unchanged() {
         [d3d, gl]
     );
     assert_eq!(plan(None, Some("warp"), NONE).attempts, [warp, gl]);
-    // Another system's API asked for: the default (OpenGL on 32-bit Windows).
+    // An unknown API asked for: the default (OpenGL on 32-bit Windows).
     let default = if DEFAULT == Api::Direct3D { d3d } else { gl };
     assert_eq!(plan(None, Some("vulkan"), NONE).attempts[0], default);
     // Its files keep their names.
@@ -299,11 +263,7 @@ fn windows_plans_unchanged() {
 #[test]
 fn an_opengl_that_cant_draw_mdm_comes_last() {
     let gl = Attempt::OpenGl;
-    let Some(api) = GPU else {
-        // Nothing else to draw with: OpenGL, as before.
-        assert_eq!(plan(None, None, k(true, false, true)).attempts, [gl]);
-        return;
-    };
+    let api = GPU;
     let card = Attempt::Gpu(Adapters::Hardware);
     let any = Attempt::Gpu(Adapters::Any);
     let soft = Attempt::Gpu(Adapters::Software);
@@ -352,25 +312,21 @@ fn an_opengl_that_cant_draw_mdm_comes_last() {
     );
 }
 
-/// The rule: on Windows, OpenGL older than 3.0 can't draw CDM (#835: 2.1 drew garbage);
-/// elsewhere every version is kept.
+/// The rule: OpenGL older than 3.0 can't draw CDM (#835: 2.1 drew garbage).
 #[test]
-fn opengl_older_than_3_cant_draw_mdm_on_windows() {
+fn opengl_older_than_3_cant_draw_mdm() {
     let v = |major, minor| GlVersion {
         major,
         minor,
         embedded: false,
     };
     assert_eq!(
-        gl_unfit(v(2, 1), true).as_deref(),
+        gl_unfit(v(2, 1)).as_deref(),
         Some("OpenGL 2.1 is older than 3.0")
     );
-    assert!(gl_unfit(v(1, 1), true).is_some(), "Windows' own OpenGL 1.1");
+    assert!(gl_unfit(v(1, 1)).is_some(), "Windows' own OpenGL 1.1");
     for ok in [v(3, 0), v(3, 3), v(4, 6)] {
-        assert_eq!(gl_unfit(ok, true), None);
-    }
-    for any in [v(1, 1), v(2, 1), v(4, 6)] {
-        assert_eq!(gl_unfit(any, false), None);
+        assert_eq!(gl_unfit(ok), None);
     }
 }
 
@@ -386,12 +342,7 @@ fn override_from_the_command_line() {
 
 #[test]
 fn settings_names() {
-    for (api, name) in [
-        (Api::OpenGl, "opengl"),
-        (Api::Direct3D, "direct3d"),
-        (Api::Vulkan, "vulkan"),
-        (Api::Metal, "metal"),
-    ] {
+    for (api, name) in [(Api::OpenGl, "opengl"), (Api::Direct3D, "direct3d")] {
         let json = format!("\"{name}\"");
         assert_eq!(serde_json::to_string(&api).unwrap(), json);
         assert_eq!(serde_json::from_str::<Api>(&json).unwrap(), api);
@@ -671,9 +622,7 @@ fn a_busy_login_is_tried_again_at_the_next_start() {
         Verdict::Pass(_)
     ));
     // The plans: the start again passes Direct3D 12 over; the next one tries it first.
-    let Some(api) = GPU else {
-        return;
-    };
+    let api = GPU;
     let known = |now| {
         k(
             matches!(verdict(&login, now, None), Verdict::Pass(_)),
@@ -738,21 +687,14 @@ fn adapters_in_the_systems_order() {
     use eframe::wgpu::DeviceType::*;
     // The main screen's card first; one that can't draw to the window is passed over.
     let l = [(IntegratedGpu, false), (DiscreteGpu, true), (Cpu, true)];
-    assert_eq!(choose(&l, Adapters::Hardware, false), Some(1));
-    assert_eq!(choose(&l, Adapters::Software, false), Some(2));
-    assert_eq!(choose(&l, Adapters::Any, false), Some(1));
+    assert_eq!(choose(&l, Adapters::Hardware), Some(1));
+    assert_eq!(choose(&l, Adapters::Software), Some(2));
+    assert_eq!(choose(&l, Adapters::Any), Some(1));
     // No card: a software renderer only when allowed.
     let warp = [(Cpu, true)];
-    assert_eq!(choose(&warp, Adapters::Hardware, false), None);
-    assert_eq!(choose(&warp, Adapters::Any, false), Some(0));
-    assert_eq!(choose(&l, Adapters::Nothing, false), None);
-    // `integrated_first`: the built-in card before a separate one, whatever the order; the separate one
-    // when it is the only one that fits.
-    let mac = [(DiscreteGpu, true), (IntegratedGpu, true)];
-    assert_eq!(choose(&mac, Adapters::Hardware, true), Some(1));
-    assert_eq!(choose(&mac, Adapters::Hardware, false), Some(0));
-    assert_eq!(choose(&l, Adapters::Hardware, true), Some(1));
-    assert_eq!(choose(&[(VirtualGpu, true)], Adapters::Any, true), Some(0));
+    assert_eq!(choose(&warp, Adapters::Hardware), None);
+    assert_eq!(choose(&warp, Adapters::Any), Some(0));
+    assert_eq!(choose(&l, Adapters::Nothing), None);
 }
 
 /// The first frame's clock counts the API's time only: CDM's own work (making the app, its
@@ -789,10 +731,7 @@ fn the_first_frame_clock_leaves_out_mdms_own_work() {
 /// Why the first way is tried, for the log and the crash reports (#280).
 #[test]
 fn a_plan_says_why() {
-    let Some(api) = GPU else {
-        assert_eq!(plan(Some(Api::OpenGl), None, NONE).because, Because::Chosen);
-        return;
-    };
+    let api = GPU;
     assert_eq!(plan(None, None, NONE).because, Because::Default);
     assert_eq!(plan(Some(api), None, NONE).because, Because::Chosen);
     assert_eq!(plan(Some(Api::OpenGl), None, NONE).because, Because::Chosen);
@@ -808,7 +747,7 @@ fn a_plan_says_why() {
         plan(Some(api), Some("opengl"), k(true, false, false)).because,
         Because::Override
     );
-    // The default fails like a choice where the default is the system's API (Windows).
+    // The default fails like a choice where the default is the system's API.
     let failed_default = plan(None, None, k(true, false, false)).because;
     if DEFAULT == api {
         assert_eq!(failed_default, Because::FailedBefore);

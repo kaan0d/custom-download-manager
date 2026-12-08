@@ -1,5 +1,5 @@
-//! What draws the windows (#89, #206): OpenGL (eframe's glow), or the system's own graphics API
-//! through eframe's wgpu with that one backend only ([`GPU`]): Direct3D 12. View → Draw with
+//! What draws the windows (#89, #206): OpenGL (eframe's glow), or Direct3D 12 through eframe's
+//! wgpu with that one backend only ([`GPU`]). View → Draw with
 //! picks one, from the next start. Direct3D is the default (#89).
 //!
 //! The windows always open: when the chosen way can't start (no driver for it, a virtual
@@ -37,12 +37,12 @@
 //! Testing overrides, in this order: `/renderer <name>` on the command line, then
 //! `CDM_RENDERER=<name>`. Names: `opengl` (`gl`); `direct3d` (`d3d`) or `gpu`; `warp` or
 //! `software`: Direct3D 12 drawn by Microsoft's software renderer (WARP), as on a computer
-//! without a graphics driver. The names of other systems' APIs are ignored. Off-screen test copies also take `CDM_TEST_GL_VERSION=2.1`:
+//! without a graphics driver. Off-screen test copies also take `CDM_TEST_GL_VERSION=2.1`:
 //! the version OpenGL says it is, as an old card's driver does; `CDM_TEST_NO_HARDWARE=1` (no
 //! card's driver; debug builds only, `after-loss`: none in a start just after a lost card, as
 //! while its driver resets: [`reset_testing`]), `CDM_TEST_NO_SOFTWARE=1` (no software renderer
 //! either),
-//! `CDM_TEST_NO_FIRST_FRAME=opengl` (only OpenGL's first frame never comes; `direct3d`, `vulkan`, `metal`: only that API's, on any adapter) and
+//! `CDM_TEST_NO_FIRST_FRAME=opengl` (only OpenGL's first frame never comes; `direct3d`: only that API's, on any adapter) and
 //! `CDM_TEST_GL_STALL=1` (the window stalls once while OpenGL draws, as in a driver's present);
 //! debug builds only, `CDM_TEST_GL_CRASH=1` (CDM crashes once while OpenGL draws, as inside its
 //! driver: [`gl_crash_testing`]).
@@ -60,10 +60,6 @@ pub enum Api {
     OpenGl,
     #[serde(rename = "direct3d")]
     Direct3D,
-    #[serde(rename = "vulkan")]
-    Vulkan,
-    #[serde(rename = "metal")]
-    Metal,
 }
 
 impl Api {
@@ -72,8 +68,6 @@ impl Api {
         match self {
             Api::OpenGl => "OpenGL",
             Api::Direct3D => "Direct3D 12",
-            Api::Vulkan => "Vulkan",
-            Api::Metal => "Metal",
         }
     }
 
@@ -82,38 +76,27 @@ impl Api {
         match self {
             Api::OpenGl => "opengl",
             Api::Direct3D => "direct3d",
-            Api::Vulkan => "vulkan",
-            Api::Metal => "metal",
         }
     }
 }
 
 /// The system's own graphics API, through wgpu: Direct3D 12.
-pub const GPU: Option<Api> = Some(Api::Direct3D);
+pub const GPU: Api = Api::Direct3D;
 
-/// What draws when the user chose nothing (the settings' `renderer: None`): Direct3D on Windows
-/// (#89), OpenGL elsewhere (#206: Vulkan and Metal are choices until real cards have tried them).
-/// 32-bit Windows draws with OpenGL too: there wgpu's Direct3D 12 can't make egui's pipeline
+/// What draws when the user chose nothing (the settings' `renderer: None`): Direct3D (#89).
+/// 32-bit Windows draws with OpenGL: there wgpu's Direct3D 12 can't make egui's pipeline
 /// ("The parameter is incorrect", tried on an NVIDIA card), and the windows CDM opened after
 /// falling back stayed blank.
-pub const DEFAULT: Api = if cfg!(all(windows, not(target_arch = "x86"))) {
+pub const DEFAULT: Api = if cfg!(not(target_arch = "x86")) {
     Api::Direct3D
 } else {
     Api::OpenGl
 };
 
-/// What the setting means here: OpenGL, or this system's API; [`DEFAULT`] when nothing was
-/// chosen, or another system's API was (a settings file brought from another computer).
+/// What the setting means: the choice, or [`DEFAULT`] when nothing was chosen.
 pub fn chosen(setting: Option<Api>) -> Api {
-    setting
-        .filter(|&a| a == Api::OpenGl || Some(a) == GPU)
-        .unwrap_or(DEFAULT)
+    setting.unwrap_or(DEFAULT)
 }
-
-/// OpenGL's starts are watched and its failures remembered, so the next starts draw with the
-/// system's API on its software renderer instead: Windows only (#847: WARP, part of every
-/// Windows 10 and 11, draws CDM right on the cards whose OpenGL froze, crashed or drew garbage).
-pub const WATCH_GL: bool = true;
 
 /// How long a watched start with the system's API may take to its first frame before CDM starts
 /// again the next way (a driver stuck in its first present, a window that never shows). Generous:
@@ -125,7 +108,7 @@ const FIRST_FRAME_WITHIN: std::time::Duration = std::time::Duration::from_secs(1
 pub enum Adapters {
     /// A graphics card's driver only.
     Hardware,
-    /// A software renderer only (Microsoft's WARP, Mesa's lavapipe).
+    /// A software renderer only (Microsoft's WARP).
     Software,
     /// A card first, else a software renderer: the last way to open the windows at all.
     Any,
@@ -146,22 +129,20 @@ impl Attempt {
     pub fn api(self) -> Api {
         match self {
             Attempt::OpenGl => Api::OpenGl,
-            Attempt::Gpu(_) => GPU.unwrap_or(Api::OpenGl),
+            Attempt::Gpu(_) => GPU,
         }
     }
 
     fn name(self) -> &'static str {
-        match (self, GPU) {
-            (Attempt::OpenGl, _) | (_, None) => "OpenGL",
-            (Attempt::Gpu(Adapters::Software), Some(Api::Direct3D)) => "Direct3D 12 (WARP)",
-            (Attempt::Gpu(Adapters::Software), Some(Api::Vulkan)) => "Vulkan (software)",
-            (Attempt::Gpu(Adapters::Software), Some(Api::Metal)) => "Metal (software)",
-            (Attempt::Gpu(_), Some(api)) => api.name(),
+        match self {
+            Attempt::OpenGl => "OpenGL",
+            Attempt::Gpu(Adapters::Software) => "Direct3D 12 (WARP)",
+            Attempt::Gpu(_) => GPU.name(),
         }
     }
 }
 
-/// A testing override's name. Another system's API isn't built here: no attempt.
+/// A testing override's name.
 fn parse(name: &str) -> Option<Attempt> {
     let name = name.trim().to_ascii_lowercase();
     // `<name>-none` (off-screen test copies): that API, with no adapter at all.
@@ -171,18 +152,13 @@ fn parse(name: &str) -> Option<Attempt> {
             _ => None,
         };
     }
-    let (api, adapters) = match name.as_str() {
+    let adapters = match name.as_str() {
         "opengl" | "gl" | "glow" => return Some(Attempt::OpenGl),
-        "direct3d" | "d3d" | "d3d12" | "dx12" => (Some(Api::Direct3D), Adapters::Hardware),
-        "warp" => (Some(Api::Direct3D), Adapters::Software),
-        "vulkan" | "vk" => (Some(Api::Vulkan), Adapters::Hardware),
-        "vulkan-software" | "lavapipe" => (Some(Api::Vulkan), Adapters::Software),
-        "metal" => (Some(Api::Metal), Adapters::Hardware),
-        "gpu" | "wgpu" => (GPU, Adapters::Hardware),
-        "software" => (GPU, Adapters::Software),
+        "direct3d" | "d3d" | "d3d12" | "dx12" | "gpu" | "wgpu" => Adapters::Hardware,
+        "warp" | "software" => Adapters::Software,
         _ => return None,
     };
-    (api.is_some() && api == GPU).then_some(Attempt::Gpu(adapters))
+    Some(Attempt::Gpu(adapters))
 }
 
 /// What the data folder remembers about this computer, read as CDM starts.
@@ -290,11 +266,7 @@ pub fn plan(setting: Option<Api>, overridden: Option<&str>, known: Known) -> Pla
     let forced = overridden.and_then(|o| {
         let a = parse(o);
         if a.is_none() {
-            tracing::warn!(
-                "unknown renderer {o:?} (here: opengl{}): not used",
-                GPU.map(|g| format!(", {}, software", g.key()))
-                    .unwrap_or_default()
-            );
+            tracing::warn!("unknown renderer {o:?} (here: opengl, direct3d, software): not used");
         }
         a
     });
@@ -310,11 +282,10 @@ pub fn plan(setting: Option<Api>, overridden: Option<&str>, known: Known) -> Pla
         Attempt::OpenGl,
         Attempt::Gpu(Adapters::Any),
     );
-    let wants_gpu = Some(chosen(setting)) == GPU;
+    let wants_gpu = chosen(setting) == GPU;
     // OpenGL passed over: it can't draw CDM here, and the software renderer is left to try.
-    let skip_gl = gl_failed && GPU.is_some() && !software_failed;
-    // Only this system's own choices count as chosen (chosen()).
-    let as_set = if setting.is_some_and(|s| s == chosen(setting)) {
+    let skip_gl = gl_failed && !software_failed;
+    let as_set = if setting.is_some() {
         Because::Chosen
     } else {
         Because::Default
@@ -353,10 +324,6 @@ pub fn plan(setting: Option<Api>, overridden: Option<&str>, known: Known) -> Pla
         ),
         None => (vec![gl, any], as_set),
     };
-    let attempts: Vec<Attempt> = attempts
-        .into_iter()
-        .filter(|a| GPU.is_some() || *a == Attempt::OpenGl)
-        .collect();
     let watch = match forced {
         Some(_) => Vec::new(),
         None => attempts
@@ -377,7 +344,7 @@ pub fn plan(setting: Option<Api>, overridden: Option<&str>, known: Known) -> Pla
 /// changes the next start's plan (else a way that never draws would start CDM again and again):
 ///
 /// - the system's API on the card or on its software renderer, before OpenGL;
-/// - OpenGL (Windows, [`WATCH_GL`]), not known to fail here, with the system's API on a software
+/// - OpenGL, not known to fail here, with the system's API on a software
 ///   renderer, or any adapter, after it (#847).
 ///
 /// Never "any adapter" nor a way after OpenGL: OpenGL would come first again.
@@ -389,8 +356,7 @@ fn watchable(attempts: &[Attempt], a: Attempt, known: Known) -> bool {
     match a {
         Attempt::Gpu(Adapters::Hardware | Adapters::Software) => i < gl,
         Attempt::OpenGl => {
-            WATCH_GL
-                && !known.gl_failed
+            !known.gl_failed
                 && attempts[gl..]
                     .iter()
                     .any(|w| matches!(w, Attempt::Gpu(Adapters::Software | Adapters::Any)))
@@ -422,7 +388,7 @@ const FAILED: &str = "failed.txt";
 /// The same two for its software renderer (WARP: `direct3d-software-failed.txt`).
 const SOFTWARE_STARTING: &str = "software-starting";
 const SOFTWARE_FAILED: &str = "software-failed.txt";
-/// The same two for OpenGL (Windows): why it can't draw CDM here; while it is there, OpenGL is
+/// The same two for OpenGL: why it can't draw CDM here; while it is there, OpenGL is
 /// the last way (#835, #847).
 const GL_STARTING: &str = "opengl-starting";
 const GL_FAILED: &str = "opengl-unfit.txt";
@@ -581,9 +547,9 @@ fn set_failed(way: Option<Way>, why: Why, record: Option<Failure>) {
 }
 
 /// The system's API's file `name` in the data folder (`direct3d-failed.txt`,
-/// `vulkan-starting`…). None where there is no such API.
+/// `direct3d-starting`…). None without a data folder.
 fn file(name: &str) -> Option<PathBuf> {
-    let key = GPU?.key();
+    let key = GPU.key();
     cdm_ipc::data_dir().map(|d| d.join(format!("{key}-{name}")))
 }
 
@@ -1149,14 +1115,13 @@ pub struct GlVersion {
     pub embedded: bool,
 }
 
-/// Why this OpenGL can't draw CDM, if it can't: one rule per line, so the policy can widen
-/// (`windows`: on Windows, given apart so each system's rules are tested everywhere).
+/// Why this OpenGL can't draw CDM, if it can't: one rule per line, so the policy can widen.
 ///
-/// - Windows, OpenGL older than 3.0 (#835: Intel's first HD Graphics, OpenGL 2.1, drew the
+/// - OpenGL older than 3.0 (#835: Intel's first HD Graphics, OpenGL 2.1, drew the
 ///   windows as garbage, and Direct3D 12 on WARP drew them right).
-pub fn gl_unfit(v: GlVersion, windows: bool) -> Option<String> {
+pub fn gl_unfit(v: GlVersion) -> Option<String> {
     let name = if v.embedded { "OpenGL ES" } else { "OpenGL" };
-    if windows && (v.major, v.minor) < (3, 0) {
+    if (v.major, v.minor) < (3, 0) {
         return Some(format!("{name} {}.{} is older than 3.0", v.major, v.minor));
     }
     None
@@ -1188,12 +1153,10 @@ pub fn gl_crash_testing() -> bool {
 }
 
 /// [`gl_crash_testing`]: a few seconds after the first frame drawn with OpenGL, CDM crashes with
-/// an access violation, as #1658's driver did. Windows only: elsewhere OpenGL's failures aren't
-/// remembered ([`WATCH_GL`]), so there is nothing for it to test.
+/// an access violation, as #1658's driver did.
 fn crash_test() {
     static DONE: AtomicBool = AtomicBool::new(false);
-    if !WATCH_GL
-        || !gl_crash_testing()
+    if !gl_crash_testing()
         || ACTIVE.get() != Some(&Api::OpenGl)
         || !DRAWN.load(Ordering::Relaxed)
         || since_start() < 5000
@@ -1202,7 +1165,6 @@ fn crash_test() {
         return;
     }
     tracing::warn!("testing: CDM crashes while OpenGL draws");
-    // WATCH_GL is Windows' only (above): no other system gets here.
     crate::win32::crash_now();
 }
 
@@ -1244,11 +1206,11 @@ fn gl_version(gl: &eframe::glow::Context) -> GlVersion {
 /// start's plan passes over it). Known already, OpenGL draws as the last way, the others having
 /// failed, and goes on: the windows always open. `checked`: the plan's `gl_checked`.
 fn check_gl(gl: &eframe::glow::Context, checked: bool, driver: &str) {
-    let Some(why) = gl_unfit(gl_version(gl), true) else {
+    let Some(why) = gl_unfit(gl_version(gl)) else {
         return;
     };
     let known = GL_FAILED_WHY.lock().is_ok_and(|u| u.is_some());
-    if known || !checked || GPU.is_none() {
+    if known || !checked {
         tracing::warn!("{why}: it may draw CDM wrong, but nothing else could start");
         return;
     }
@@ -1310,7 +1272,7 @@ impl eframe::ViewportHooks for GlHooks {
 
 // ---- An OpenGL that stops drawing (#1448) ---------------------------------------------------
 
-/// When a graphics device (Direct3D's, Vulkan's, Metal's; OpenGL's context) is lost twice this
+/// When a graphics device (Direct3D's; OpenGL's context) is lost twice this
 /// close together, its way counts as failing.
 const LOST_AGAIN_WITHIN: std::time::Duration = std::time::Duration::from_secs(600);
 
@@ -1379,9 +1341,9 @@ fn gl_lost(main: bool, in_a_row: u32, failing_for: std::time::Duration) -> bool 
 /// eframe couldn't paint a window with OpenGL (its context couldn't be made current on it, it
 /// has no surface, or its frame couldn't be shown): logged by eframe; once it is lost
 /// ([`gl_lost`]), CDM starts again, as after a lost graphics card; a second loss within 10
-/// minutes is remembered (Windows, [`WATCH_GL`]: the next starts draw with Direct3D 12 on the
-/// card or on WARP), and elsewhere, or where OpenGL already draws as the last way, CDM goes on as
-/// it can rather than start again and again.
+/// minutes is remembered (the next starts draw with Direct3D 12 on the card or on WARP), and
+/// where OpenGL already draws as the last way, CDM goes on as it can rather than start again and
+/// again.
 fn gl_paint_failed(main: bool, error: &str, in_a_row: u32, failing_for: std::time::Duration) {
     static LOST: AtomicBool = AtomicBool::new(false);
     if !gl_lost(main, in_a_row, failing_for) || LOST.swap(true, Ordering::Relaxed) {
@@ -1400,10 +1362,10 @@ fn gl_paint_failed(main: bool, error: &str, in_a_row: u32, failing_for: std::tim
         .and_then(|t| t.trim().parse::<u64>().ok());
     if lost_again(last, now) {
         let details = format!("{why}, twice within 10 minutes");
-        // Elsewhere OpenGL stays the next start's way; and OpenGL that already draws as the last
-        // way (known to fail here, nothing else started) would draw again: no start again.
+        // OpenGL that already draws as the last way (known to fail here, nothing else started)
+        // would draw again: no start again.
         let known = GL_FAILED_WHY.lock().is_ok_and(|u| u.is_some());
-        if !WATCH_GL || known {
+        if known {
             tracing::error!("{details}: not started again (it would draw with OpenGL again)");
             return;
         }
@@ -1641,7 +1603,7 @@ pub fn run<A: eframe::App + 'static>(
         // Why this way: the plan's reason for its first, the last one's failure for another.
         let why_not = match &instead {
             Some(w) => w.clone(),
-            None => plan.because.words(GPU.map_or("", |g| g.name())),
+            None => plan.because.words(GPU.name()),
         };
         result = eframe::run_native(
             name,
@@ -1800,20 +1762,17 @@ pub(crate) const LOGIN_GRACE: std::time::Duration = std::time::Duration::from_se
 /// again instead of a crash report: this copy ends here. Otherwise it returns, and the panic is
 /// reported as any other.
 pub fn lost_panic(message: &str, location: &str) {
-    {
-        let testing =
-            crate::offscreen() && std::env::var_os("CDM_CRASH_TEST").is_some_and(|v| v == "1");
-        let drew_gpu = ACTIVE.get().is_some_and(|&a| Some(a) == GPU);
-        if drew_gpu && wgpu_lost_panic(message, location, testing) {
-            gpu::lost(&format!(
-                "the graphics card was lost: wgpu panicked ({message} at {location})"
-            ));
-        }
+    let testing =
+        crate::offscreen() && std::env::var_os("CDM_CRASH_TEST").is_some_and(|v| v == "1");
+    let drew_gpu = ACTIVE.get().is_some_and(|&a| a == GPU);
+    if drew_gpu && wgpu_lost_panic(message, location, testing) {
+        gpu::lost(&format!(
+            "the graphics card was lost: wgpu panicked ({message} at {location})"
+        ));
     }
-    let _ = (message, location);
 }
 
-/// eframe's wgpu set up for the system's API only: Direct3D 12, Vulkan or Metal.
+/// eframe's wgpu set up for Direct3D 12 only.
 mod gpu {
     use super::{
         Adapters, DRAWN, FIRST_FRAME_WITHIN, GPU, GPU_LOST, Way, Why, clock_counted, file,
@@ -1827,7 +1786,7 @@ mod gpu {
 
     /// The API's name in the log and the crash reports.
     fn api() -> &'static str {
-        GPU.map_or("wgpu", |g| g.name())
+        GPU.name()
     }
 
     /// The number of the try under way (a failed one goes on to the next way in the same
@@ -1963,7 +1922,7 @@ mod gpu {
                     (a.get_info().device_type, fits)
                 })
                 .collect();
-            match super::choose(&kinds, adapters, false) {
+            match super::choose(&kinds, adapters) {
                 Some(i) => Ok(list[i].clone()),
                 None => Err(format!(
                     "no {} {} adapter among [{}]",
@@ -1988,8 +1947,7 @@ mod gpu {
                 max_texture_dimension_2d: 8192,
                 // Direct3D 12 keeps one descriptor heap this large, in the graphics card's memory
                 // and a copy in CDM's: wgpu's default (a million, 32 MB each) is for games. egui
-                // uses one per texture (icons, fonts, file icons): a few hundred. (Vulkan and
-                // Metal size their pools by use; the cap costs them nothing.)
+                // uses one per texture (icons, fonts, file icons): a few hundred.
                 max_non_sampler_bindings: 65_536,
                 ..wgpu::Limits::default()
             },
@@ -2028,12 +1986,7 @@ mod gpu {
 
 /// The adapter to draw with, among (kind, can draw to the window) in the system's order (the
 /// one showing the main screen first): the first fitting one of the kinds `adapters` allows.
-/// `integrated_first`: of the cards, a built-in one before a separate one, whatever the order.
-fn choose(
-    list: &[(eframe::wgpu::DeviceType, bool)],
-    adapters: Adapters,
-    integrated_first: bool,
-) -> Option<usize> {
+fn choose(list: &[(eframe::wgpu::DeviceType, bool)], adapters: Adapters) -> Option<usize> {
     use eframe::wgpu::DeviceType;
     // CDM_TEST_NO_HARDWARE=1 (off-screen test copies): no graphics card's driver, only a
     // software renderer, as over Remote Desktop. CDM_TEST_SOFTWARE_CARD=1: the other way, a
@@ -2045,16 +1998,10 @@ fn choose(
     let soft_card = testing("CDM_TEST_SOFTWARE_CARD");
     let no_soft = testing("CDM_TEST_NO_SOFTWARE");
     let hardware = |t: DeviceType| (t != DeviceType::Cpu || soft_card) && !no_card;
-    let integrated = |t: DeviceType| t == DeviceType::IntegratedGpu && !no_card;
     let software = |t: DeviceType| t == DeviceType::Cpu && !no_soft;
     let first =
         |want: &dyn Fn(DeviceType) -> bool| list.iter().position(|&(t, fits)| fits && want(t));
-    let card = || {
-        integrated_first
-            .then(|| first(&integrated))
-            .flatten()
-            .or_else(|| first(&hardware))
-    };
+    let card = || first(&hardware);
     match adapters {
         Adapters::Hardware => card(),
         Adapters::Software => first(&software),

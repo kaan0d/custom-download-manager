@@ -87,7 +87,7 @@ impl App {
             }
             // The main window minimized, not to the tray (tests of #162).
             "minimized" => ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true)),
-            // The system's graphics API's device lost on purpose (Direct3D, Vulkan, Metal); CDM
+            // The system's graphics API's device lost on purpose (Direct3D); CDM
             // starts again (renderer.rs).
             "renderer-lost" if crate::offscreen() => crate::renderer::test_device_lost(),
             "setup" | "helpers" => {

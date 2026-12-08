@@ -113,7 +113,7 @@ pub(crate) fn han_files() -> Vec<&'static str> {
 /// system's symbol fonts, last in every family's chain, each one that is there.
 const SYMBOL_FONTS: &[&str] = &["seguisym.ttf"];
 
-/// The symbol fonts, in fallback order ([`SYMBOL_FONTS`], [`SYMBOL_PATTERN`]).
+/// The symbol fonts, in fallback order ([`SYMBOL_FONTS`]).
 fn symbol_fonts() -> Vec<egui::FontData> {
     SYMBOL_FONTS
         .iter()
@@ -125,7 +125,7 @@ fn symbol_fonts() -> Vec<egui::FontData> {
 /// collection of them, as the parser egui reads fonts with (skrifa) reads it. A bitmap font (PCF or
 /// BDF, gzipped or not), a Type 1 font, a file cut short, a face the collection doesn't have or
 /// anything else is not one, and egui stops on a font it was given and can't read (#931:
-/// fontconfig named a gzipped PCF font for Japanese; #1412: a BDF font for the symbols).
+/// #931: a gzipped PCF font; #1412: a BDF font).
 fn loadable_font(bytes: &[u8], index: u32) -> bool {
     use skrifa::raw::TableProvider as _;
     let Ok(font) = skrifa::FontRef::from_index(bytes, index) else {
@@ -569,30 +569,6 @@ fn on_demand_tweak() -> egui::FontTweak {
     tweak
 }
 
-/// The first of `candidates` (font files, best first) egui can draw with: its file and
-/// bytes. `looked` holds the files looked at already and whether each was one: a file loaded
-/// already (several languages share a font: Devanagari, the CJK collection) gives nothing new,
-/// and one that wasn't a font egui can draw with is not read again.
-#[cfg(test)]
-fn pick_font(
-    candidates: &[std::path::PathBuf],
-    looked: &mut std::collections::HashMap<std::path::PathBuf, bool>,
-) -> Option<(std::path::PathBuf, Vec<u8>)> {
-    for file in candidates {
-        match looked.get(file) {
-            Some(true) => return None,
-            Some(false) => continue,
-            None => {}
-        }
-        let bytes = read_font(file);
-        looked.insert(file.clone(), bytes.is_some());
-        if let Some(bytes) = bytes {
-            return Some((file.clone(), bytes));
-        }
-    }
-    None
-}
-
 impl egui::FontProvider for ScriptFallback {
     fn font_for(&self, request: &egui::FallbackRequest<'_>) -> Option<egui::FontInsert> {
         let c = request.cluster.chars().next()?;
@@ -912,18 +888,13 @@ pub(crate) mod beside {
     }
 }
 
-/// The computer's own interface font, whatever View → Font chose: Segoe UI as IDM has it on
-/// Windows, the system's own elsewhere.
+/// The computer's own interface font, whatever View → Font chose: Segoe UI as IDM has it.
 fn system_ui_font() -> Option<egui::FontData> {
     read_font(&font_dir().join("segoeui.ttf")).map(font_data)
 }
 
-/// Nothing to start while the window opens: the fonts are read from known files, quickly, when
-/// they load.
-pub fn prepare_fonts() {}
-
 /// IDM draws with Segoe UI 9 pt (12 px at 100 %): the system's own copy, nothing bundled
-/// (elsewhere the system's interface font, [`system_ui_font`]; else egui's default font). View →
+/// (else egui's default font). View →
 /// Font's file, when one is chosen, leads every family in its place. Every family falls back to
 /// the system's font (Tahoma has no Armenian or Georgian), then to the symbol fonts.
 fn font_definitions() -> egui::FontDefinitions {
@@ -1142,12 +1113,11 @@ mod mode_tests {
     }
 }
 
-/// #931: a font the system names that egui can't read (fontconfig answered a gzipped PCF bitmap
-/// font for Japanese) is passed over for the next one, never given to egui, which stops on it.
+/// #931: a font file egui can't read (a gzipped PCF bitmap font) is passed over, never given to
+/// egui, which stops on it.
 #[cfg(test)]
 mod font_file_tests {
-    use super::{loadable_font, pick_font, read_font};
-    use std::collections::HashMap;
+    use super::{loadable_font, read_font};
 
     /// A real TrueType font, and another: egui's own (Ubuntu Light, Hack).
     fn real_ttf(name: &str) -> Vec<u8> {
@@ -1190,45 +1160,6 @@ mod font_file_tests {
         }
     }
 
-    /// fontconfig's answer, best first: its first font egui can read is the one taken. A font
-    /// loaded already for another language gives nothing new; a file refused once isn't read again.
-    #[test]
-    fn the_first_font_egui_can_read_in_fontconfigs_answer_is_taken() {
-        let dir = tempfile::tempdir().unwrap();
-        let file = |name: &str, bytes: &[u8]| {
-            let path = dir.path().join(name);
-            std::fs::write(&path, bytes).unwrap();
-            path
-        };
-        let pcf = file("12x13ja.pcf.gz", &[0x1f, 0x8b, 0x08, 0x00, 1, 2, 3, 4]);
-        let bdf = file("fixed.bdf", b"STARTFONT 2.1\n");
-        let ubuntu = file("Ubuntu-Light.ttf", &real_ttf("Ubuntu-Light"));
-        let hack = file("Hack-Regular.ttf", &real_ttf("Hack"));
-        let gone = dir.path().join("gone.ttf");
-        let candidates = [pcf.clone(), bdf.clone(), ubuntu.clone(), hack.clone()];
-
-        let mut looked = HashMap::new();
-        let (picked, bytes) = pick_font(&candidates, &mut looked).expect("a font");
-        assert_eq!(picked, ubuntu);
-        assert_eq!(bytes, real_ttf("Ubuntu-Light"));
-        assert_eq!(looked.get(&pcf), Some(&false));
-        assert_eq!(looked.get(&bdf), Some(&false));
-        assert!(
-            !looked.contains_key(&hack),
-            "read no further than the first"
-        );
-
-        // Another language whose best answer is the same font: loaded already, nothing new.
-        assert!(pick_font(&[pcf.clone(), ubuntu.clone()], &mut looked).is_none());
-        // A refused file and a missing one are passed over, and the next font is taken.
-        let (picked, _) = pick_font(&[pcf.clone(), gone, hack.clone()], &mut looked).unwrap();
-        assert_eq!(picked, hack);
-        // Nothing egui can read: nothing.
-        assert!(pick_font(std::slice::from_ref(&bdf), &mut HashMap::new()).is_none());
-        assert!(read_font(&bdf).is_none());
-        assert!(read_font(&ubuntu).is_some());
-    }
-
     /// Random bytes (a fixed xorshift, so the tests are the same every run).
     fn random_bytes() -> Vec<u8> {
         let mut x = 0x9e37_79b9u32;
@@ -1245,30 +1176,25 @@ mod font_file_tests {
     /// The start of a BDF bitmap font: read as an sfnt version, "STAR" (0x53544152), #1412's.
     const BDF: &[u8] = b"STARTFONT 2.1\nFONT -misc-fixed-medium-r-normal--13-120-75-75-c-120-iso10646-1\nSIZE 13 75 75\n";
 
-    /// #1412: fontconfig's answer for the symbols, a BDF font first (as on CachyOS), then an
-    /// empty file and random bytes named as fonts: only the TrueType font after them is taken.
+    /// #1412: a BDF font, an empty file and random bytes named as fonts aren't read as ones; a
+    /// TrueType font is.
     #[test]
-    fn a_bdf_an_empty_and_a_random_file_are_passed_over_for_the_truetype_font() {
+    fn only_a_truetype_file_is_read_as_a_font() {
         let dir = tempfile::tempdir().unwrap();
         let file = |name: &str, bytes: &[u8]| {
             let path = dir.path().join(name);
             std::fs::write(&path, bytes).unwrap();
             path
         };
-        let candidates = [
+        for refused in [
             file("symbols.bdf", BDF),
             file("empty.ttf", &[]),
             file("random.otf", &random_bytes()),
-            file("Ubuntu-Light.ttf", &real_ttf("Ubuntu-Light")),
-        ];
-        let mut looked = HashMap::new();
-        let (picked, bytes) = pick_font(&candidates, &mut looked).expect("a font");
-        assert_eq!(picked, candidates[3]);
-        assert_eq!(bytes, real_ttf("Ubuntu-Light"));
-        for refused in &candidates[..3] {
-            assert_eq!(looked.get(refused), Some(&false), "{}", refused.display());
-            assert!(read_font(refused).is_none(), "{}", refused.display());
+            dir.path().join("gone.ttf"),
+        ] {
+            assert!(read_font(&refused).is_none(), "{}", refused.display());
         }
+        assert!(read_font(&file("Ubuntu-Light.ttf", &real_ttf("Ubuntu-Light"))).is_some());
     }
 
     /// #1412: the fonts egui gets are each one it can read, whatever path added them: a BDF font,
