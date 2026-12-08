@@ -6,6 +6,7 @@ its own repository.
 
 ## [Unreleased]
 
+- A video with dubbed sound is offered in its original sound, not in a dub, and no longer as a picture without sound.
 - Browser extension, both from Mister Download Manager: the video button moves only by its six-dot grip (the rest downloads), and it shows over an embedded YouTube player that a page covers with its own layer.
 
 ## [0.6.0]

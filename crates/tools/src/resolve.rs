@@ -1530,17 +1530,28 @@ pub struct SoundLanguage {
 
 /// The languages video `v`'s sound comes in, the original first, then the others by code; none
 /// when the page names fewer than two (a video in one language looks as before). The original is
-/// the language the page says the video is in, when one of its sounds is; else the one a site
-/// ranks above the others (`language_preference`: YouTube's original above its dubs); else the
-/// sound yt-dlp picks by default (an HLS stream's `DEFAULT=YES`). A page that tells none of these
-/// has no original marked, and comes with its first.
+/// the one a site ranks above the others (`language_preference`: YouTube's original above its
+/// dubs); else the language the page says the video is in, when one of its sounds is (YouTube's
+/// can be a dub's: it is the language of the file yt-dlp picked); else the sound yt-dlp picks by
+/// default (an HLS stream's `DEFAULT=YES`). A page that tells none of these has no original
+/// marked, and comes with its first.
 pub fn sound_languages(v: &Video) -> Vec<SoundLanguage> {
     let mut codes: Vec<&str> = Vec::new();
     let ranked = sounds(v, true);
-    let with_picture = v.formats.iter().filter(|f| f.audio && f.video);
-    for f in ranked.iter().copied().chain(with_picture) {
+    for f in &ranked {
         if let Some(code) = f.language.as_deref()
             && !codes.contains(&code)
+        {
+            codes.push(code);
+        }
+    }
+    // A file with picture and sound names its language less exactly (YouTube's `en` beside the
+    // original's `en-US`): no language of its own when a sound alone already speaks it.
+    for f in v.formats.iter().filter(|f| f.audio && f.video) {
+        if let Some(code) = f.language.as_deref()
+            && !codes
+                .iter()
+                .any(|c| base_language(c) == base_language(code))
         {
             codes.push(code);
         }
@@ -1579,13 +1590,12 @@ pub fn sound_languages(v: &Video) -> Vec<SoundLanguage> {
             .find(|f| v.picked.contains(&f.id))
             .and_then(|f| f.language.as_deref())
     };
-    let original = spoken
-        .and_then(|s| codes.iter().copied().find(|c| c.eq_ignore_ascii_case(s)))
+    let original = ranked_first()
+        .or_else(|| spoken.and_then(|s| codes.iter().copied().find(|c| c.eq_ignore_ascii_case(s))))
         .or_else(|| {
             let s = base_language(spoken?);
             codes.iter().copied().find(|c| base_language(c) == s)
         })
-        .or_else(ranked_first)
         .or_else(picked)
         .map(str::to_owned);
     let mut out: Vec<SoundLanguage> = codes

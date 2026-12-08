@@ -1365,3 +1365,31 @@ fn sec_fetch_args_computes_site_from_referer() {
     assert!(!is_forbidden_lookup("HTTP Error 404: Not Found"));
     assert!(!is_forbidden_lookup("[youtube] a403b: Video unavailable"));
 }
+
+/// YouTube as it answers: the page's `language` is the picked file's, which can be a dub's, and
+/// its one file with picture and sound says `en` where the original sound says `en-US`.
+#[test]
+fn the_sites_original_beats_the_page_language() {
+    let page = |language: &str, rank: &str| {
+        parse(
+            format!(
+                r#"{{"title": "t", "language": "{language}", "formats": [
+                {{"format_id": "1", "ext": "m4a", "vcodec": "none", "acodec": "mp4a.40.2", "language": "ar", "language_preference": -1}},
+                {{"format_id": "2", "ext": "m4a", "vcodec": "none", "acodec": "mp4a.40.2", "language": "en-US", "language_preference": {rank}}},
+                {{"format_id": "18", "ext": "mp4", "vcodec": "avc1", "acodec": "mp4a.40.2", "height": 360, "language": "en", "language_preference": -1}}
+                ]}}"#
+            )
+            .as_bytes(),
+        )
+        .unwrap()
+    };
+    let codes = |v: &Video| {
+        sound_languages(v)
+            .into_iter()
+            .map(|l| (l.code, l.original))
+            .collect::<Vec<_>>()
+    };
+    let english_first = vec![("en-US".to_owned(), true), ("ar".to_owned(), false)];
+    assert_eq!(codes(&page("ar", "10")), english_first);
+    assert_eq!(codes(&page("en", "10")), english_first);
+}
