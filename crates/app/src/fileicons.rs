@@ -430,6 +430,32 @@ fn tango_name(what: &What) -> &'static str {
     }
 }
 
+/// The list's type filter's kinds, in its order; 0 is every type.
+pub const FILE_TYPES: [&str; 7] = [
+    "All types",
+    "Video",
+    "Music",
+    "Documents",
+    "Programs",
+    "Compressed",
+    "Other",
+];
+
+/// A file name's kind for the list's type filter (an index into [`FILE_TYPES`], from 1), by its
+/// extension as its icon picks it: disk images count as compressed; no extension is Other.
+pub fn file_type(name: &str) -> usize {
+    let what = What::File(extension(name));
+    match tango_name(&what) {
+        "video-x-generic" => 1,
+        "audio-x-generic" => 2,
+        "text-x-generic" if matches!(&what, What::File(Some(e)) if e == "txt" || e == "md") => 3,
+        n if n.starts_with("x-office-") => 3,
+        "application-x-executable" => 4,
+        "package-x-generic" | "media-optical" => 5,
+        _ => 6,
+    }
+}
+
 /// Tango's image for `what` at `px` pixels: the hand-drawn PNG at 16 and 32, the SVG otherwise.
 fn fallback(what: &What, px: u32) -> ImageSource<'static> {
     tango_source(tango_name(what), px)
@@ -453,6 +479,24 @@ fn tango_source(name: &str, px: u32) -> ImageSource<'static> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The type filter's kinds, by extension in any case; no extension or an unknown one is
+    /// Other.
+    #[test]
+    fn each_file_has_its_type() {
+        let kind = |n| FILE_TYPES[file_type(n)];
+        assert_eq!(kind("Clip.MKV"), "Video");
+        assert_eq!(kind("song.flac"), "Music");
+        assert_eq!(kind("report.pdf"), "Documents");
+        assert_eq!(kind("notes.txt"), "Documents");
+        assert_eq!(kind("sheet.xlsx"), "Documents");
+        assert_eq!(kind("setup.exe"), "Programs");
+        assert_eq!(kind("tool.msi"), "Programs");
+        assert_eq!(kind("photos.zip"), "Compressed");
+        assert_eq!(kind("ubuntu.iso"), "Compressed");
+        assert_eq!(kind("picture.png"), "Other");
+        assert_eq!(kind("Some torrent folder"), "Other");
+    }
 
     fn decoded(url: &str) -> image::RgbaImage {
         use base64::Engine as _;

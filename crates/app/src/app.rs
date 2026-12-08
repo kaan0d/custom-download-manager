@@ -1027,6 +1027,8 @@ pub struct App {
     hold: crate::hold::Hold,
     /// The main window's search box (it filters the list by name, and runs commands).
     search: String,
+    /// The list's type filter: an index into `fileicons::FILE_TYPES`, 0 every type.
+    file_type: usize,
     /// Add link or Ctrl+V on the list: the clipboard asked, its links added once it answers
     /// (`take_paste`); true for Add link, which puts the focus in the search box when there are
     /// none.
@@ -1634,6 +1636,7 @@ impl App {
             cert_ask: None,
             hold: crate::hold::Hold::new(settings.hold_popups),
             search: String::new(),
+            file_type: 0,
             paste: None,
             focus_search: false,
             trace: Default::default(),
@@ -1770,14 +1773,20 @@ impl App {
         ))
     }
 
-    /// The list's rows as drawn: the view's downloads in the list's order whose name has the
-    /// search box's words (Select all and scrolling count these, so they match what is shown).
+    /// The list's rows as drawn: the view's downloads of the type filter's kind in the list's
+    /// order whose name has the search box's words (Select all and scrolling count these, so
+    /// they match what is shown).
     fn shown_items(&self) -> Vec<&Item> {
         let words = self.search.trim().to_lowercase();
         self.view_items()
             .into_iter()
             .filter(|it| words.is_empty() || it.file_name.to_lowercase().contains(&words))
             .collect()
+    }
+
+    /// Whether `i` is of the type filter's kind (every download with no filter).
+    fn of_type(&self, i: &Item) -> bool {
+        self.file_type == 0 || crate::fileicons::file_type(&i.file_name) == self.file_type
     }
 
     /// [`Self::shown_items`]' ids.
@@ -1800,7 +1809,10 @@ impl App {
     /// [`Self::view_ids`]'s downloads themselves (each sort key worked out once, not at
     /// every comparison).
     fn view_items(&self) -> Vec<&Item> {
-        let shown = self.items.iter().filter(|i| self.in_view(self.view, i));
+        let shown = self
+            .items
+            .iter()
+            .filter(|i| self.in_view(self.view, i) && self.of_type(i));
         let Some((col, asc)) = self.list.sort else {
             return shown.collect();
         };

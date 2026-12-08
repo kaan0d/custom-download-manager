@@ -28,6 +28,7 @@ its own repository.
 - The list's column heads and the panel's labels are larger and easier to read, in dark and light.
 - The welcome's video helpers step is short: what they are, their size, and one Download them button.
 - Closing the welcome no longer brings the Add to your browser window at the next start; it is offered again a week after it was last closed.
+- A type filter beside the File head shows only Video, Music, Documents, Programs, Compressed or Other files; it works with All, Unfinished, Finished, Queue and the search.
 
 ## [0.7.0]
 

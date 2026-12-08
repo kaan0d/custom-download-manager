@@ -880,7 +880,8 @@ impl App {
         self.dirty = true;
     }
 
-    /// The views, as filter chips from `at`.
+    /// The views, as filter chips from `at`; each counts the downloads of the type filter's
+    /// kind.
     fn filters(&mut self, ui: &mut Ui) {
         let views = [
             (View::All, "All"),
@@ -889,7 +890,11 @@ impl App {
             (View::Queue(0), "Queue"),
         ];
         for (v, label) in views {
-            let n = self.items.iter().filter(|i| self.in_view(v, i)).count();
+            let n = self
+                .items
+                .iter()
+                .filter(|i| self.in_view(v, i) && self.of_type(i))
+                .count();
             if matches!(v, View::Queue(_)) && n == 0 && self.view != v {
                 continue;
             }
@@ -1023,6 +1028,20 @@ impl App {
             heads.push((list::ADDED, added, "Added", Align2::RIGHT_CENTER));
             heads.push((list::FINISHED, finished, "Finished", Align2::RIGHT_CENTER));
         }
+        // The type filter beside the File head, where the row has room at any width.
+        ui.scope_builder(
+            egui::UiBuilder::new()
+                .max_rect(Rect::from_center_size(
+                    pos2(cols.name + 44.0 + 56.0, head.center().y),
+                    vec2(112.0, 26.0),
+                ))
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+            |ui| {
+                ink::style(ui);
+                let types = crate::fileicons::FILE_TYPES.map(str::to_owned);
+                ink::select(ui, "file-type", &mut self.file_type, &types, 96.0);
+            },
+        );
         for (col, x, label, align) in heads {
             let asc = self.list.sort.filter(|s| s.0 == col).map(|s| s.1);
             let font = ink::semi(10.5);
@@ -1072,20 +1091,17 @@ impl App {
         ui.scope_builder(egui::UiBuilder::new().max_rect(body), |ui| {
             if rows.is_empty() {
                 let searching = !self.search.trim().is_empty();
-                empty_state(
-                    ui.painter(),
-                    body,
-                    if searching {
-                        "Nothing matches"
-                    } else {
-                        "No downloads yet"
-                    },
-                    if searching {
-                        "No download's name has these words."
-                    } else {
-                        "Downloads you start in the browser land here."
-                    },
-                );
+                let (heading, line) = if searching {
+                    ("Nothing matches", "No download's name has these words.")
+                } else if self.file_type != 0 {
+                    ("Nothing matches", "No download here is of this type.")
+                } else {
+                    (
+                        "No downloads yet",
+                        "Downloads you start in the browser land here.",
+                    )
+                };
+                empty_state(ui.painter(), body, heading, line);
                 if ui
                     .interact(body, egui::Id::unique("list-blank"), Sense::click())
                     .secondary_clicked()

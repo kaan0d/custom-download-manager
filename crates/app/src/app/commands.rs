@@ -139,6 +139,14 @@ impl App {
                     }
                 }
             }
+            // The list's type filter: `type:video` (a name of `fileicons::FILE_TYPES`), else
+            // every type.
+            "type" => {
+                self.file_type = crate::fileicons::FILE_TYPES
+                    .iter()
+                    .position(|t| t.eq_ignore_ascii_case(tab))
+                    .unwrap_or(0);
+            }
             "video-page" => self.run(Cmd::VideoPage, None, ctx),
             // Download video from a page → Helpers... (#51).
             "video-helpers" => {
