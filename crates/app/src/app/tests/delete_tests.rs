@@ -130,7 +130,7 @@ fn a_link_pasted_into_the_search_box_is_offered_for_download() {
         repeat: false,
         modifiers: egui::Modifiers::COMMAND,
     };
-    frame(&mut app, key);
+    frame(&mut app, key.clone());
     frame(&mut app, egui::Event::PointerGone);
     frame(&mut app, egui::Event::Paste("words".into()));
     assert_eq!((app.search.as_str(), app.corner.offered()), ("words", 0));
@@ -140,6 +140,19 @@ fn a_link_pasted_into_the_search_box_is_offered_for_download() {
         egui::Event::Paste("http://127.0.0.1:9/a.zip".into()),
     );
     assert_eq!((app.search.as_str(), app.corner.offered()), ("", 1));
+    // Escape in the box clears the words, and the filter with them.
+    frame(&mut app, key);
+    frame(&mut app, egui::Event::Paste("words".into()));
+    assert_eq!(app.search, "words");
+    let esc = egui::Event::Key {
+        key: egui::Key::Escape,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    };
+    frame(&mut app, esc);
+    assert_eq!(app.search, "");
 }
 
 #[test]

@@ -15,6 +15,9 @@ its own repository.
 - The download window is gone. A double click on an unfinished download selects it, and the panel on the right shows it: its status, speed and time left, a failure's whole reason (selectable) with Open in browser and Refresh address, and a torrent's files to tick in or out.
 - The panel's Stop button reads Stop and save for a live recording and Stop and keep for an endless stream. A torrent shows what it shared and its peers there; its Peers, Trackers and Pieces views are gone.
 - The tray's Downloads in progress opens the main window with that download selected.
+- Escape in the search box clears it.
+- The queue's end reads "When queue ends: do nothing", "exit" or "turn off the computer".
+- A download that never started says Waiting (and its size), with no 0 Bytes, dash or empty bar, and its button says Start.
 
 ## [0.7.0]
 

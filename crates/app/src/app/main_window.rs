@@ -36,6 +36,9 @@ const COMMANDS: [(&str, &str, Cmd); 9] = [
     ("App", "Exit", Cmd::Exit),
 ];
 
+/// What happens when the queue is done, in `App::queue_end`'s order.
+pub(super) const QUEUE_ENDS: [&str; 3] = ["Do nothing", "Exit", "Turn off the computer"];
+
 /// A download as a row and the inspector show it, read once a frame.
 struct Shown {
     id: u64,
@@ -86,6 +89,8 @@ fn shown(it: &Item) -> Shown {
         _ => (Vec::new(), Vec::new()),
     };
     let size = it.size.map(model::size);
+    // Nothing in yet and not running: no "0 Bytes", no empty bar, no dash.
+    let started = live || it.downloaded > 0;
     let sub = match it.status {
         Status::Error => format!(
             "Failed: {}",
@@ -109,9 +114,16 @@ fn shown(it: &Item) -> Shown {
                 Status::Queued => "Waiting".to_owned(),
                 _ => "Paused".to_owned(),
             };
-            format!("{state} · {got}")
+            match &size {
+                _ if started => format!("{state} · {got}"),
+                Some(s) => format!("{state} · {s}"),
+                None => state,
+            }
         }
     };
+    let frac = it
+        .list_fraction()
+        .filter(|_| started || it.status == Status::Complete);
     Shown {
         id: it.id,
         ext: ink::file_ext(&it.file_name, it.torrent.is_some()),
@@ -121,10 +133,12 @@ fn shown(it: &Item) -> Shown {
         status: it.status,
         live,
         gone: false,
-        pct: it
-            .list_fraction()
-            .map_or("—".into(), |f| format!("{:.*}%", 0, 100.0 * f)),
-        frac: it.list_fraction().map(|f| f.clamp(0.0, 1.0) as f32),
+        pct: match frac {
+            Some(f) => format!("{:.*}%", 0, 100.0 * f),
+            None if started => "—".into(),
+            None => String::new(),
+        },
+        frac: frac.map(|f| f.clamp(0.0, 1.0) as f32),
         speed: if live {
             model::rate(it.rate())
         } else {
@@ -538,6 +552,12 @@ impl App {
                 },
             )
             .inner;
+        // Escape in the box clears it, and the list's filter with it (egui takes the focus away).
+        if (field.has_focus() || field.lost_focus())
+            && ui.input(|i| i.key_pressed(egui::Key::Escape))
+        {
+            self.search.clear();
+        }
         // A link pasted into the box (or typed, then Enter) is downloaded, not searched for.
         let pasted = field.has_focus()
             && ui.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Paste(_))));
@@ -845,6 +865,25 @@ impl App {
         }
     }
 
+    /// What the queue does when it is done ([`QUEUE_ENDS`]).
+    pub(super) fn queue_end(&self) -> usize {
+        let sch = &self.queues[0].schedule;
+        if sch.turn_off.is_some() {
+            2
+        } else if sch.exit_when_done {
+            1
+        } else {
+            0
+        }
+    }
+
+    pub(super) fn set_queue_end(&mut self, at: usize) {
+        let sch = &mut self.queues[0].schedule;
+        sch.exit_when_done = at == 1;
+        sch.turn_off = (at == 2).then_some(crate::queue::TurnOff::ShutDown);
+        self.dirty = true;
+    }
+
     /// The views, as filter chips from `at`.
     fn filters(&mut self, ui: &mut Ui) {
         let views = [
@@ -899,24 +938,10 @@ impl App {
                 if ink::button(ui, label, look).clicked() {
                     *chosen = Some((cmd, None));
                 }
-                let sch = &self.queues[0].schedule;
-                let mut at = if sch.turn_off.is_some() {
-                    2
-                } else if sch.exit_when_done {
-                    1
-                } else {
-                    0
-                };
-                let options = [
-                    "Then nothing".to_owned(),
-                    "Then exit".to_owned(),
-                    "Then turn off the computer".to_owned(),
-                ];
-                if ink::select(ui, "queue-when-done", &mut at, &options, 190.0) {
-                    let sch = &mut self.queues[0].schedule;
-                    sch.exit_when_done = at == 1;
-                    sch.turn_off = (at == 2).then_some(crate::queue::TurnOff::ShutDown);
-                    self.dirty = true;
+                let mut at = self.queue_end();
+                let options = QUEUE_ENDS.map(|w| format!("When queue ends: {}", w.to_lowercase()));
+                if ink::select(ui, "queue-when-done", &mut at, &options, 270.0) {
+                    self.set_queue_end(at);
                 }
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                     let s = if waiting == 1 { "file" } else { "files" };
@@ -1236,11 +1261,14 @@ impl App {
                             .color(ink::mute()),
                     );
                     ui.add_space(6.0);
+                    let done = s.status == Status::Complete;
+                    // Not started (an empty pct): its size, when known, and nothing else.
+                    let unstarted = !done && s.pct.is_empty();
+                    if !(unstarted && it.size.is_none()) {
                     ui.horizontal(|ui| {
                         let color = if s.live { ink::amber() } else { ink::ink() };
-                        let done = s.status == Status::Complete;
                         let big = match it.size {
-                            Some(z) if done => model::size(z),
+                            Some(z) if done || unstarted => model::size(z),
                             _ => s.pct.clone(),
                         };
                         ui.label(
@@ -1248,9 +1276,16 @@ impl App {
                                 .font(ink::display(28.0))
                                 .color(color),
                         );
-                        if done {
+                        if done || unstarted {
+                            let word = if unstarted {
+                                "not started"
+                            } else if s.gone {
+                                "deleted"
+                            } else {
+                                "finished"
+                            };
                             ui.label(
-                                egui::RichText::new(if s.gone { "deleted" } else { "finished" })
+                                egui::RichText::new(word)
                                     .font(ink::num(11.5))
                                     .color(ink::mute()),
                             );
@@ -1262,6 +1297,7 @@ impl App {
                             );
                         }
                     });
+                    }
                     if s.status != Status::Complete
                         && let Some(f) = s.frac
                     {
@@ -1427,6 +1463,8 @@ impl App {
                 _ if s.live => ("Stop", Cmd::Stop),
                 Status::Complete => ("Open", Cmd::Open),
                 Status::Error => ("Retry", Cmd::Resume),
+                // Never started: nothing to resume.
+                _ if s.pct.is_empty() => ("Start", Cmd::Resume),
                 _ => ("Resume", Cmd::Resume),
             };
             let saving = s.live && recording == Some(LiveState::Saving);
@@ -1863,7 +1901,28 @@ fn empty_state(p: &egui::Painter, r: Rect, heading: &str, line: &str) {
 
 #[cfg(test)]
 mod tests {
-    use super::{next_sort, sentence_start, toggled};
+    use super::{next_sort, sentence_start, shown, toggled};
+    use crate::model::{Item, Status};
+
+    /// A queued download that never started: "Waiting" (with its size when known), no
+    /// "0 Bytes", no percentage and no bar; once data came in, both.
+    #[test]
+    fn an_unstarted_download_says_waiting_and_nothing_more() {
+        let url = url::Url::parse("http://127.0.0.1:9/a.zip").unwrap();
+        let mut it = Item::new(1, url, std::path::PathBuf::from("a.zip"));
+        it.status = Status::Queued;
+        let s = shown(&it);
+        assert_eq!(
+            (s.sub.as_str(), s.pct.as_str(), s.frac),
+            ("Waiting", "", None)
+        );
+        it.size = Some(2048);
+        assert_eq!(shown(&it).sub, "Waiting · 2.00 KB");
+        it.downloaded = 1024;
+        let s = shown(&it);
+        assert!(s.sub.starts_with("Waiting · 1"), "{}", s.sub);
+        assert_eq!((s.pct.as_str(), s.frac), ("50%", Some(0.5)));
+    }
 
     /// A file ticked out or back in: the files left, whether that is all, their size; the last
     /// one can't go (#39).
