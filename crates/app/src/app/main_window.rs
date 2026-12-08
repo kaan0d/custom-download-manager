@@ -1667,21 +1667,34 @@ impl App {
             right = drawn.left() - 16.0;
         }
         if let crate::update::State::Newer(v) = crate::update::state() {
-            let g = p.layout_no_wrap(
-                format!("Version {v} is available"),
-                ink::num(11.0),
-                ink::amber(),
-            );
+            use crate::update::Install;
+            // An installed copy updates itself when this is clicked; another opens the page.
+            let installs = crate::update::can_install();
+            let (text, color) = match crate::update::install_state() {
+                Install::Downloading(Some(f)) => {
+                    (format!("Downloading update {:.0}%", f * 100.0), ink::mute())
+                }
+                Install::Downloading(None) => ("Downloading update...".to_owned(), ink::mute()),
+                Install::Started => ("Starting the setup...".to_owned(), ink::mute()),
+                Install::Failed(why) => (format!("Update failed: {why}"), ink::err()),
+                Install::Idle if installs => (format!("Update to version {v}"), ink::amber()),
+                Install::Idle => (format!("Version {v} is available"), ink::amber()),
+            };
+            let g = p.layout_no_wrap(text, ink::num(11.0), color);
             let at = Rect::from_min_size(
                 pos2(right - g.size().x, r.center().y - g.size().y / 2.0),
                 g.size(),
             );
-            p.galley(at.min, g, ink::amber());
+            p.galley(at.min, g, color);
             let link = ui
                 .interact(at, ui.make_persistent_id("main-update"), Sense::click())
                 .on_hover_cursor(egui::CursorIcon::PointingHand);
             if link.clicked() {
-                crate::launch::open_page(&crate::update::page());
+                match crate::update::install_state() {
+                    Install::Idle if installs => crate::update::install(&self.rt, ui.ctx()),
+                    Install::Downloading(_) | Install::Started => {}
+                    _ => crate::launch::open_page(&crate::update::page()),
+                }
             }
         }
     }

@@ -1,13 +1,23 @@
 //! Whether GitHub's releases have a newer version: asked once as the app starts and by Options →
-//! General → Check now. Only says so and opens the release's page; nothing is installed.
+//! General → Check now. A copy installed by the setup offers Update: only when it is pressed,
+//! this processor's setup is downloaded from the release over HTTPS, checked against the
+//! release's SHA256SUMS.txt and run (it asks this CDM to quit, and over an installed copy it
+//! is an update). A portable or zip copy opens the release's page instead.
 
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use cdm_tools::github;
+use sha2::{Digest, Sha256};
 
 use crate::version::VERSION;
 
 const REPO: &str = "kaan0d/custom-download-manager";
+/// The release's list of checksums.
+const SUMS: &str = "SHA256SUMS.txt";
+/// The most a setup may weigh: an answer past it is not a setup.
+const MOST: usize = 200 << 20;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum State {
@@ -20,7 +30,23 @@ pub enum State {
     Failed,
 }
 
+/// Where Update stands.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum Install {
+    #[default]
+    Idle,
+    /// Downloading the setup: how far, when its size is known.
+    Downloading(Option<f32>),
+    /// Checked and started: it asks CDM to quit.
+    Started,
+    /// Why it was not run.
+    Failed(String),
+}
+
 static STATE: Mutex<State> = Mutex::new(State::NotAsked);
+static INSTALL: Mutex<Install> = Mutex::new(Install::Idle);
+/// This copy was installed by the setup (asked beside the window, with the check).
+static INSTALLED: AtomicBool = AtomicBool::new(false);
 
 pub fn state() -> State {
     STATE.lock().unwrap_or_else(|e| e.into_inner()).clone()
@@ -28,6 +54,20 @@ pub fn state() -> State {
 
 fn set(state: State) {
     *STATE.lock().unwrap_or_else(|e| e.into_inner()) = state;
+}
+
+pub fn install_state() -> Install {
+    INSTALL.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+fn set_install(state: Install) {
+    *INSTALL.lock().unwrap_or_else(|e| e.into_inner()) = state;
+}
+
+/// Whether Update can download and run the setup here: an installed copy with a newer version
+/// found. Otherwise the release's page is the way.
+pub fn can_install() -> bool {
+    INSTALLED.load(Ordering::Relaxed) && matches!(state(), State::Newer(_))
 }
 
 /// The latest release's page.
@@ -43,6 +83,12 @@ pub fn check(rt: &tokio::runtime::Handle, ctx: &egui::Context) {
     set(State::Checking);
     let ctx = ctx.clone();
     rt.spawn(async move {
+        let here = std::env::current_exe().ok();
+        let installed = here
+            .as_deref()
+            .and_then(Path::parent)
+            .is_some_and(installed_by_setup);
+        INSTALLED.store(installed, Ordering::Relaxed);
         let tag = async {
             let url = url::Url::parse(&page()).ok()?;
             let client = cdm_engine::hop_client(&Default::default(), &url).ok()?;
@@ -55,6 +101,168 @@ pub fn check(rt: &tokio::runtime::Handle, ctx: &egui::Context) {
         set(tag.map_or(State::Failed, |t| of_tag(&t, VERSION)));
         ctx.request_repaint();
     });
+}
+
+/// Update, pressed: the newer version's setup downloaded, checked and run, beside the window
+/// ([`install_state`] says how it goes). Nothing without a newer version on an installed copy.
+pub fn install(rt: &tokio::runtime::Handle, ctx: &egui::Context) {
+    let State::Newer(version) = state() else {
+        return;
+    };
+    if !can_install() || matches!(install_state(), Install::Downloading(_) | Install::Started) {
+        return;
+    }
+    let Some(name) = setup_name(&version, std::env::consts::ARCH) else {
+        set_install(Install::Failed("No setup for this processor".into()));
+        return;
+    };
+    set_install(Install::Downloading(None));
+    let ctx = ctx.clone();
+    rt.spawn(async move {
+        let (base, test) = base_of(
+            crate::offscreen(),
+            std::env::var("CDM_TEST_UPDATE_BASE").ok(),
+        );
+        let wake = ctx.clone();
+        let got = fetch_setup(&base, &version, &name, test, move |f| {
+            set_install(Install::Downloading(f));
+            wake.request_repaint();
+        })
+        .await;
+        let done = match got {
+            Ok(bytes) => save(&name, &bytes).map(|path| {
+                tracing::info!("update: running {}", path.display());
+                crate::launch::open(&path);
+            }),
+            Err(e) => Err(e),
+        };
+        match done {
+            Ok(()) => set_install(Install::Started),
+            Err(e) => {
+                tracing::warn!("update: {e}");
+                set_install(Install::Failed(e));
+            }
+        }
+        ctx.request_repaint();
+    });
+}
+
+/// The checked setup written to a folder of its own in TEMP, to be run from there.
+fn save(name: &str, bytes: &[u8]) -> Result<PathBuf, String> {
+    let dir = std::env::temp_dir().join("cdm-update");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Could not save the setup: {e}"))?;
+    let path = dir.join(name);
+    std::fs::write(&path, bytes).map_err(|e| format!("Could not save the setup: {e}"))?;
+    Ok(path)
+}
+
+/// Whether the copy in `dir` was put there by the setup: its uninstaller beside it, and no
+/// `data` folder (a portable copy's). The zips have neither uninstaller nor registration.
+fn installed_by_setup(dir: &Path) -> bool {
+    dir.join("unins000.exe").is_file() && !dir.join("data").is_dir()
+}
+
+/// The setup's file name in release `version` for processor `arch` (`std::env::consts::ARCH`),
+/// as tools/installer/build.ps1 names them; None for a processor with no setup.
+fn setup_name(version: &str, arch: &str) -> Option<String> {
+    let suffix = match arch {
+        "x86_64" => "",
+        "aarch64" => "-arm64",
+        "x86" => "-x86",
+        _ => return None,
+    };
+    Some(format!("CustomDownloadManager-{version}-setup{suffix}.exe"))
+}
+
+/// Where releases are downloaded from, and whether that is a test's server: GitHub, or
+/// CDM_TEST_UPDATE_BASE (`var`) in an off-screen test copy only; never in a normal run.
+fn base_of(offscreen: bool, var: Option<String>) -> (String, bool) {
+    match var {
+        Some(base) if offscreen => (base, true),
+        _ => (github::WEB.to_owned(), false),
+    }
+}
+
+/// An address the download may go to: HTTPS on GitHub or its file servers; a test's server
+/// anywhere.
+fn allowed(url: &url::Url, test: bool) -> bool {
+    let host = url.host_str().unwrap_or_default();
+    test || (url.scheme() == "https"
+        && (host == "github.com" || host.ends_with(".githubusercontent.com")))
+}
+
+/// `name`'s line in a SHA256SUMS.txt: its checksum, lower case.
+fn sum_of(sums: &str, name: &str) -> Option<String> {
+    sums.lines().find_map(|l| {
+        let (hash, file) = l.trim().split_once(char::is_whitespace)?;
+        let file = file.trim_start().trim_start_matches('*');
+        (file == name && hash.len() == 64).then(|| hash.to_ascii_lowercase())
+    })
+}
+
+/// Whether `bytes` are `name` as `sums` lists it; a name not listed is refused.
+fn verify(bytes: &[u8], sums: &str, name: &str) -> Result<(), String> {
+    let want = sum_of(sums, name).ok_or_else(|| format!("{SUMS} has no checksum for {name}"))?;
+    if hex::encode(Sha256::digest(bytes)) == want {
+        Ok(())
+    } else {
+        Err(format!("{name} does not match its checksum"))
+    }
+}
+
+/// Release `version`'s setup `name` and its checksums from `base`, the setup checked against
+/// them. `progress` hears how far the setup's download is.
+async fn fetch_setup(
+    base: &str,
+    version: &str,
+    name: &str,
+    test: bool,
+    progress: impl Fn(Option<f32>),
+) -> Result<Vec<u8>, String> {
+    let policy = reqwest::redirect::Policy::custom(move |a| {
+        if a.previous().len() >= 10 || !allowed(a.url(), test) {
+            a.stop()
+        } else {
+            a.follow()
+        }
+    });
+    let client = reqwest::Client::builder()
+        .redirect(policy)
+        .user_agent(concat!("CustomDownloadManager/", env!("CARGO_PKG_VERSION")))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let tag = format!("v{version}");
+    let get = |file: &str| {
+        let url = github::download_url(base, REPO, &tag, file);
+        let client = client.clone();
+        let file = file.to_owned();
+        async move {
+            let url = url::Url::parse(&url).map_err(|e| e.to_string())?;
+            if !allowed(&url, test) {
+                return Err(format!("Not downloaded: {url} is not HTTPS on GitHub"));
+            }
+            let resp = client.get(url).send().await.map_err(|e| e.to_string())?;
+            if !resp.status().is_success() || !allowed(resp.url(), test) {
+                return Err(format!("{file}: {}", resp.status()));
+            }
+            Ok(resp)
+        }
+    };
+    let sums = get(SUMS).await?.text().await.map_err(|e| e.to_string())?;
+    // Refused before the setup is downloaded at all.
+    sum_of(&sums, name).ok_or_else(|| format!("{SUMS} has no checksum for {name}"))?;
+    let mut resp = get(name).await?;
+    let total = resp.content_length().filter(|n| *n > 0);
+    let mut bytes = Vec::new();
+    while let Some(chunk) = resp.chunk().await.map_err(|e| e.to_string())? {
+        bytes.extend_from_slice(&chunk);
+        if bytes.len() > MOST {
+            return Err(format!("{name} is too large"));
+        }
+        progress(total.map(|t| bytes.len() as f32 / t as f32));
+    }
+    verify(&bytes, &sums, name)?;
+    Ok(bytes)
 }
 
 /// What release `tag` (`vX.Y.Z`) says to version `current`. A tag that is no version (the
@@ -83,5 +291,110 @@ mod tests {
         assert_eq!(of_tag("v0.6.0", "0.6.0"), State::Latest);
         assert_eq!(of_tag("v0.5.2", "0.6.0"), State::Latest);
         assert_eq!(of_tag("ffmpeg", "0.6.0"), State::Latest);
+    }
+
+    /// Each processor's setup as build.ps1 names it; none for one without a setup.
+    #[test]
+    fn the_setup_is_this_processors() {
+        assert_eq!(
+            setup_name("0.8.0", "x86_64").unwrap(),
+            "CustomDownloadManager-0.8.0-setup.exe"
+        );
+        assert_eq!(
+            setup_name("0.8.0", "aarch64").unwrap(),
+            "CustomDownloadManager-0.8.0-setup-arm64.exe"
+        );
+        assert_eq!(
+            setup_name("0.8.0", "x86").unwrap(),
+            "CustomDownloadManager-0.8.0-setup-x86.exe"
+        );
+        assert_eq!(setup_name("0.8.0", "riscv64"), None);
+    }
+
+    /// The checksum must be listed and match; another file's line or a changed byte is refused.
+    #[test]
+    fn the_setup_must_match_its_listed_checksum() {
+        let name = "CustomDownloadManager-0.8.0-setup.exe";
+        let bytes = b"the setup";
+        let sum = hex::encode(Sha256::digest(bytes));
+        let sums = format!("{sum}  {name}\n{sum}  CustomDownloadManager-0.8.0-x64.zip\n");
+        assert_eq!(verify(bytes, &sums, name), Ok(()));
+        assert!(verify(b"the setuq", &sums, name).is_err());
+        let other = format!("{sum}  CustomDownloadManager-0.8.0-x64.zip\n");
+        assert!(verify(bytes, &other, name).is_err(), "missing checksum");
+        assert!(verify(bytes, "", name).is_err());
+        // sha256sum's binary mark and upper case are read too.
+        let upper = format!("{}  *{name}", sum.to_uppercase());
+        assert_eq!(verify(bytes, &upper, name), Ok(()));
+    }
+
+    /// Installed: the uninstaller beside the exe and no portable data folder.
+    #[test]
+    fn only_a_copy_the_setup_installed_updates_itself() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(!installed_by_setup(dir.path()), "a zip's copy");
+        std::fs::write(dir.path().join("unins000.exe"), b"").unwrap();
+        assert!(installed_by_setup(dir.path()));
+        std::fs::create_dir(dir.path().join("data")).unwrap();
+        assert!(!installed_by_setup(dir.path()), "a portable copy");
+    }
+
+    /// The test server's address counts only in an off-screen test copy; only HTTPS on GitHub
+    /// otherwise.
+    #[test]
+    fn a_test_base_works_only_in_a_test_copy() {
+        let var = Some("http://127.0.0.1:9".to_owned());
+        assert_eq!(base_of(false, var.clone()), (github::WEB.to_owned(), false));
+        assert_eq!(base_of(true, None), (github::WEB.to_owned(), false));
+        assert_eq!(base_of(true, var), ("http://127.0.0.1:9".to_owned(), true));
+        let u = |s: &str| url::Url::parse(s).unwrap();
+        assert!(allowed(&u("https://github.com/a"), false));
+        assert!(allowed(
+            &u("https://release-assets.githubusercontent.com/x"),
+            false
+        ));
+        assert!(!allowed(&u("http://github.com/a"), false));
+        assert!(!allowed(&u("https://example.com/a"), false));
+        assert!(!allowed(&u("https://github.com.example.com/a"), false));
+    }
+
+    /// A local server playing the release: the setup downloads and is checked; a changed setup
+    /// or a missing checksum is refused; without the test flag the plain HTTP server is refused.
+    #[tokio::test]
+    async fn the_setup_downloads_from_a_release_and_is_checked() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let name = "CustomDownloadManager-9.9.9-setup.exe";
+        let setup = vec![7u8; 300_000];
+        let mut changed = setup.clone();
+        changed[0] = 8;
+        let sums = format!("{}  {name}\n", hex::encode(Sha256::digest(&setup))).into_bytes();
+        let other = format!("{}  other.zip\n", "0".repeat(64)).into_bytes();
+        // The answers, one per request, in order.
+        let answers = vec![sums.clone(), setup.clone(), sums, changed, other];
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move {
+            for out in answers {
+                let (mut c, _) = listener.accept().await.unwrap();
+                let mut buf = vec![0; 4096];
+                let _ = c.read(&mut buf).await.unwrap();
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    out.len()
+                );
+                c.write_all(head.as_bytes()).await.unwrap();
+                c.write_all(&out).await.unwrap();
+            }
+        });
+        let fetch = |test| fetch_setup(&base, "9.9.9", name, test, |_| {});
+        assert_eq!(fetch(true).await.unwrap(), setup);
+        let e = fetch(true).await.unwrap_err();
+        assert!(e.contains("does not match"), "{e}");
+        let e = fetch(true).await.unwrap_err();
+        assert!(e.contains("no checksum"), "{e}");
+        server.await.unwrap();
+        // Outside a test the local server is never asked.
+        let e = fetch(false).await.unwrap_err();
+        assert!(e.contains("not HTTPS"), "{e}");
     }
 }

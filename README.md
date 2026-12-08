@@ -25,7 +25,9 @@ Download: [latest release](https://github.com/kaan0d/custom-download-manager/rel
   app. Files under a chosen size can stay with the browser, and downloads can start without asking.
 - **Video and torrents:** video pages through yt-dlp and ffmpeg; BitTorrent and magnet links
   through librqbit.
-- **Updates:** the app says when GitHub has a newer release; it installs nothing by itself.
+- **Updates:** the app says when GitHub has a newer release. An installed copy's Update downloads
+  the setup, checks it against the release's SHA256SUMS.txt and runs it; portable and zip copies
+  open the release page. Nothing is installed without pressing Update.
 
 ## Build
 

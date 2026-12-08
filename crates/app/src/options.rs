@@ -632,7 +632,20 @@ fn updates(ui: &mut Ui, s: &mut Settings, rt: &tokio::runtime::Handle) {
     let label = format!("Version {}", crate::version::VERSION);
     ink::setting(ui, UPDATE, &label, hint.as_deref(), |ui| {
         if matches!(state, State::Newer(_)) {
-            if ink::button(ui, "Download", Look::Accent).clicked() {
+            // An installed copy downloads its setup, checks and runs it; another opens the page.
+            if update::can_install() {
+                let busy = !matches!(
+                    update::install_state(),
+                    update::Install::Idle | update::Install::Failed(_)
+                );
+                let pressed = ui
+                    .add_enabled_ui(!busy, |ui| ink::button(ui, "Update", Look::Accent))
+                    .inner
+                    .clicked();
+                if pressed {
+                    update::install(rt, ui.ctx());
+                }
+            } else if ink::button(ui, "Download", Look::Accent).clicked() {
                 crate::launch::open_page(&update::page());
             }
         } else if ink::button(ui, "Check now", Look::Plain).clicked() {

@@ -77,7 +77,11 @@ publishes where it is each frame, and a dialog opens centred over it, on its scr
 and turns button, menu, key and IPC commands into actions. Each dialog is its own module and
 returns an `Outcome` (open, closed, done with a value). The log names every window as it opens and
 closes; the window tests and scripts wait for those lines. `update.rs` asks GitHub's releases for
-a newer version at startup (not from a test copy) and from Options.
+a newer version at startup (not from a test copy) and from Options. On a copy the setup installed
+(its `unins000.exe` beside the exe, no portable `data` folder), Update downloads this processor's
+setup over HTTPS from GitHub, refuses it unless the release's SHA256SUMS.txt lists it with the
+same SHA-256, and runs it from TEMP; the setup asks CDM to quit. `CDM_TEST_UPDATE_BASE` points it
+at a test server in an off-screen test copy only.
 
 Windows API calls are confined to `win32.rs`; every other file is safe Rust. The window thread
 never touches the disk: file work runs beside it, and `diskwatch.rs` logs a call that does.
