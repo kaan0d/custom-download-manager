@@ -9,6 +9,10 @@ its own repository.
 - Notification cards come on the screen the pointer is on.
 - A video with dubbed sound is offered in its original sound, not in a dub, and no longer as a picture without sound.
 - Browser extension, both from Mister Download Manager: the video button moves only by its six-dot grip (the rest downloads), and it shows over an embedded YouTube player that a page covers with its own layer.
+- From Mister Download Manager, downloads: one quiet connection no longer holds up the end; a server's connection limit is no longer learned too low; an answer cut short is not called complete; a compressed answer is saved uncompressed; a download sent by a form recovers.
+- From Mister Download Manager, sites: a link behind a bot check goes on from the browser's final address; iCloud and MediaFire links work; WeTransfer links download directly; a hash-like file name gives way to the page title.
+- From Mister Download Manager, videos: DASH streams list their qualities quickly, and HLS videos of fMP4 pieces can be seeked.
+- From Mister Download Manager, the app: fast downloads hold about 32 MB instead of 256 MB; memory is given back while minimized; torrents pick another port when theirs is taken; moving several downloads no longer freezes the window.
 
 ## [0.6.0]
 
