@@ -9,10 +9,8 @@ pub enum Icon {
     /// Options page headers (IDM draws its own artwork there; ours are Lucide outlines).
     /// The first-start helpers window (ours): yt-dlp finds a page's video,
     Video,
-    /// ffmpeg joins its picture and sound,
+    /// ffmpeg joins its picture and sound.
     Merge,
-    /// and both are checked before they run;
-    Checked,
     /// Node.js runs YouTube's JavaScript (#1570).
     Script,
 }
@@ -38,11 +36,6 @@ impl Icon {
                 r#"<path d="M2 6h5c2.5 0 3.5 1.5 4.5 3.5L13 12h9"/>"#,
                 r#"<path d="M2 18h5c2.5 0 3.5-1.5 4.5-3.5"/><path d="m18 8 4 4-4 4"/>"#,
             ),
-            // Lucide "shield" with a check.
-            Icon::Checked => concat!(
-                r#"<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>"#,
-                r#"<path d="m9 12 2 2 4-4"/>"#,
-            ),
             // Lucide "braces": a piece of code to run.
             Icon::Script => concat!(
                 r#"<path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1"/>"#,
@@ -56,7 +49,6 @@ impl Icon {
         match self {
             Icon::Video => ("#df6a9c", "#b07ad9"),
             Icon::Merge => ("#3d8ee6", "#2bb3a3"),
-            Icon::Checked => ("#3fa864", "#2f7fcf"),
             Icon::Script => ("#e6a817", "#3fa864"),
             // The Options and Scheduler buttons' blues and violets, its neighbours on the band.
         }
@@ -66,7 +58,6 @@ impl Icon {
         match self {
             Icon::Video => "helper-video",
             Icon::Merge => "helper-merge",
-            Icon::Checked => "helper-checked",
             Icon::Script => "helper-script",
         }
     }

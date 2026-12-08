@@ -328,18 +328,17 @@ impl Offer {
         "Download videos from YouTube and 1,000+ sites"
     }
 
-    /// The page's subline, under its headline.
+    /// The page's subline, under its headline: what they are and their size.
     pub fn subline(&self) -> &'static str {
         if self.node {
-            "Three free helpers make it work. Get them now, and saving a video is one click away when you find one."
+            "Three free, official helpers: yt-dlp finds the video, ffmpeg joins picture and sound, Node.js unlocks YouTube. About 140 MB, once, checked before they run."
         } else {
-            "Two free helpers make it work. Get them now, and saving a video is one click away when you find one."
+            "Two free, official helpers: yt-dlp finds the video, ffmpeg joins picture and sound. About 100 MB, once, checked before they run."
         }
     }
 
-    /// The page under the setup window's heading: a row per helper (what it does, and whether
-    /// it is there, its Install button or its progress), the promise that they are official and
-    /// checked, and how it stands.
+    /// The page under the setup window's heading: a line per helper (its name, and whether it
+    /// is there or its progress), how it stands, and one button that gets every missing one.
     pub fn page(&mut self, ui: &mut Ui, rt: &tokio::runtime::Handle) {
         use crate::ink::{self, Look};
         // What is there, read beside the window's thread (#1292).
@@ -362,75 +361,67 @@ impl Offer {
         }
         let rows = self.rows();
         let w = ui.available_width();
-        // The column of the rows' buttons and states.
+        // The column of the rows' states.
         let trail = 124.0;
-        let mut pressed = None;
-        for (k, tool) in rows.iter().copied().enumerate() {
-            let (icon, name, what) = row_text(tool);
-            let top = ui.cursor().min;
-            // Its state, at the row's end: there, downloading, or its Install button.
-            ui.scope_builder(
-                egui::UiBuilder::new()
-                    .max_rect(egui::Rect::from_min_size(
-                        egui::pos2(top.x + w - trail, top.y),
-                        egui::vec2(trail, 28.0),
-                    ))
-                    .layout(egui::Layout::top_down(egui::Align::Max)),
-                |ui| {
-                    if self.have.of(tool) {
-                        ink::text_line(ui, "Installed", ink::semi(12.5), ink::amber());
-                    } else if self.installing(tool) {
-                        let progress = self
-                            .dir
-                            .as_deref()
-                            .and_then(|d| cdm_tools::autoupdate::checking(d, tool));
-                        let f = progress.as_ref().and_then(|p| p.fraction());
-                        let (rc, _) =
-                            ui.allocate_exact_size(egui::vec2(trail, 12.0), egui::Sense::hover());
-                        ink::bar(
-                            ui.painter(),
-                            egui::Rect::from_center_size(rc.center(), egui::vec2(trail, 4.0)),
-                            Some(f.unwrap_or(0.0)),
-                            0.0,
-                        );
-                        let line = match f {
-                            // The last byte is in: its signature and checksum are being checked.
-                            Some(f) if f >= 1.0 => "Checking...".to_owned(),
-                            Some(f) => format!("{}%", (f * 100.0).floor()),
-                            None => "Starting...".to_owned(),
-                        };
-                        ink::text_line(ui, &line, ink::sans(12.0), ink::mute());
-                    } else if self.installable(tool)
-                        && ink::button_sized(ui, install_label(tool), Look::Plain, trail, 28.0)
-                            .clicked()
-                    {
-                        pressed = Some(vec![tool]);
-                    }
-                },
+        for tool in rows.iter().copied() {
+            let (rc, _) = ui.allocate_exact_size(egui::vec2(w, 22.0), egui::Sense::hover());
+            let p = ui.painter();
+            p.text(
+                egui::pos2(rc.left(), rc.center().y),
+                egui::Align2::LEFT_CENTER,
+                display_name(tool),
+                ink::semi(13.0),
+                ink::ink(),
             );
-            ui.scope_builder(
-                egui::UiBuilder::new().max_rect(egui::Rect::from_min_size(
-                    top,
-                    egui::vec2(w - trail - 12.0, 2000.0),
-                )),
-                |ui| {
-                    ui.set_min_height(36.0);
-                    helper_text(ui, icon, name, &what);
-                },
-            );
-            if k + 1 < rows.len() {
-                ui.add_space(4.0);
+            let right = egui::pos2(rc.right(), rc.center().y);
+            if self.have.of(tool) {
+                p.text(
+                    right,
+                    egui::Align2::RIGHT_CENTER,
+                    "Installed",
+                    ink::semi(12.5),
+                    ink::amber(),
+                );
+            } else if self.installing(tool) {
+                let progress = self
+                    .dir
+                    .as_deref()
+                    .and_then(|d| cdm_tools::autoupdate::checking(d, tool));
+                let f = progress.as_ref().and_then(|p| p.fraction());
+                let line = match f {
+                    // The last byte is in: its signature and checksum are being checked.
+                    Some(f) if f >= 1.0 => "Checking...".to_owned(),
+                    Some(f) => format!("{}%", (f * 100.0).floor()),
+                    None => "Starting...".to_owned(),
+                };
+                p.text(
+                    right,
+                    egui::Align2::RIGHT_CENTER,
+                    line,
+                    ink::num(12.0),
+                    ink::mute(),
+                );
+                ink::bar(
+                    p,
+                    egui::Rect::from_center_size(
+                        egui::pos2(rc.right() - 60.0 - trail / 2.0, rc.center().y),
+                        egui::vec2(trail, 4.0),
+                    ),
+                    Some(f.unwrap_or(0.0)),
+                    0.0,
+                );
+            } else {
+                p.text(
+                    right,
+                    egui::Align2::RIGHT_CENTER,
+                    "Not installed",
+                    ink::sans(12.5),
+                    ink::mute(),
+                );
             }
         }
-        // The promise, across the whole width.
-        ui.add_space(6.0);
-        ink::rule(ui);
-        ui.add_space(6.0);
-        let (icon, name, what) = promise(self.node);
-        helper_text(ui, icon, name, what);
 
-        // How it stands, and the one button that gets every missing helper (#1839: each has its
-        // own too), only while more than one is missing.
+        // How it stands, and the one button that gets every missing helper.
         ui.add_space(6.0);
         ink::rule(ui);
         ui.add_space(8.0);
@@ -439,7 +430,6 @@ impl Offer {
             .copied()
             .filter(|tool| self.installable(*tool))
             .collect();
-        let all = missing.len() > 1;
         let (line, color) = if let Some((tool, why, _)) = &self.failed {
             (
                 format!(
@@ -462,14 +452,15 @@ impl Offer {
             )
         } else {
             (
-                "Not now? Get them later: press Ctrl K, then Download video from a page."
-                    .to_owned(),
+                "Not now? Get them later from Download video.".to_owned(),
                 ink::mute(),
             )
         };
         let top = ui.cursor().min;
-        let room = if all { 220.0 } else { 0.0 };
-        if all {
+        let any = !missing.is_empty();
+        let room = if any { 150.0 } else { 0.0 };
+        let mut pressed = false;
+        if any {
             ui.scope_builder(
                 egui::UiBuilder::new()
                     .max_rect(egui::Rect::from_min_size(
@@ -478,24 +469,15 @@ impl Offer {
                     ))
                     .layout(egui::Layout::top_down(egui::Align::Max)),
                 |ui| {
-                    if ink::button_sized(
-                        ui,
-                        "Yes, download them (recommended)",
-                        Look::Accent,
-                        room,
-                        28.0,
-                    )
-                    .clicked()
-                    {
-                        pressed = Some(missing.clone());
-                    }
+                    pressed =
+                        ink::button_sized(ui, "Download them", Look::Accent, room, 28.0).clicked();
                 },
             );
         }
         ui.scope_builder(
             egui::UiBuilder::new().max_rect(egui::Rect::from_min_size(
                 top,
-                egui::vec2(w - room - if all { 12.0 } else { 0.0 }, 2000.0),
+                egui::vec2(w - room - if any { 12.0 } else { 0.0 }, 2000.0),
             )),
             |ui| {
                 ui.set_min_height(28.0);
@@ -511,30 +493,12 @@ impl Offer {
                 }
             },
         );
-        if let Some(tools) = pressed {
-            for tool in tools {
+        if pressed {
+            for tool in missing {
                 self.install(tool, rt, ui.ctx());
             }
         }
     }
-}
-
-/// A helper's icon beside its name and what it does, in the room there is.
-fn helper_text(ui: &mut Ui, icon: Icon, name: &str, what: &str) {
-    use crate::ink;
-    ui.horizontal_top(|ui| {
-        let (rc, _) = ui.allocate_exact_size(egui::vec2(28.0, 28.0), egui::Sense::hover());
-        icon.image(true).paint_at(ui, rc);
-        ui.add_space(4.0);
-        ui.vertical(|ui| {
-            ink::text_line(ui, name, ink::semi(13.0), ink::ink());
-            ui.label(
-                egui::RichText::new(what)
-                    .font(ink::sans(12.0))
-                    .color(ink::mute()),
-            );
-        });
-    });
 }
 
 /// A helper's name as its messages say it.
@@ -543,49 +507,6 @@ fn display_name(t: Tool) -> &'static str {
         Tool::Node => "Node.js",
         t => t.name(),
     }
-}
-
-/// A helper's Install button: "Install yt-dlp" (each one's own, as in Helpers).
-fn install_label(t: Tool) -> &'static str {
-    OwnButton::Install { first: true }.label(t)
-}
-
-/// A helper row's icon, name and what it does, in the interface
-/// language.
-fn row_text(t: Tool) -> (Icon, &'static str, String) {
-    match t {
-        Tool::YtDlp => (
-            Icon::Video,
-            "yt-dlp: finds the video",
-            "Reads a page and lists every quality the site offers, up to 4K, from YouTube, Vimeo and over a thousand other sites."
-            .to_owned(),
-        ),
-        Tool::Ffmpeg => (
-            Icon::Merge,
-            "ffmpeg: joins picture and sound",
-            "Sites send their best quality as separate video and audio. ffmpeg puts them together into one file that plays anywhere."
-            .to_owned(),
-        ),
-        Tool::Node => (
-            Icon::Script,
-            "Node.js: unlocks YouTube's qualities",
-            "YouTube makes yt-dlp run a piece of JavaScript before it lists its videos, and this computer has nothing to run it with. Node.js does."
-            .to_owned(),
-        ),
-    }
-}
-
-/// The promise under the helpers: free, official and checked; three of them with Node.js.
-fn promise(node: bool) -> (Icon, &'static str, &'static str) {
-    (
-        Icon::Checked,
-        "Free, official and checked",
-        if node {
-            "All three are open source. CDM gets them from their official releases with its own downloader and checks each file's signature before it runs. About 140 MB, once."
-        } else {
-            "Both are open source. CDM gets them from their official releases with its own downloader and checks each file's signature before it runs. About 100 MB, once."
-        },
-    )
 }
 
 // ---- Video helpers: CDM's own copies or the person's (#51) ------------------------------------
