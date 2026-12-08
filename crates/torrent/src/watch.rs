@@ -9,18 +9,14 @@
 //! takes the last numbers ([`Watch::get`]) without waiting: a read that hangs holds up nothing
 //! but the next one.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-use crate::{Handle, Stats, Swarm};
+use crate::{Handle, Stats};
 
 /// How often the thread reads the session again.
 pub(crate) const EVERY: Duration = Duration::from_millis(200);
-
-/// How long a torrent's peers, trackers and pieces are read for after they were last asked for
-/// ([`Watch::want`]): only the progress window shows them, and only for its own torrent.
-const WANTED_FOR: Duration = Duration::from_secs(2);
 
 /// One torrent as last read.
 pub(crate) struct Seen {
@@ -30,8 +26,6 @@ pub(crate) struct Seen {
     /// librqbit's handle, for what doesn't wait on its locks (its metadata, its limits, its
     /// piece order). None only in tests.
     pub handle: Option<Handle>,
-    /// Its peers, trackers and pieces, while they are wanted.
-    pub swarm: Option<Swarm>,
 }
 
 /// The last reading of every torrent, and the thread that keeps it.
@@ -41,7 +35,7 @@ pub(crate) struct Watch {
 
 struct Shared {
     state: Mutex<State>,
-    /// Wakes the thread early: closed, or a torrent's details newly wanted.
+    /// Wakes the thread early: closed.
     wake: Condvar,
 }
 
@@ -52,10 +46,6 @@ struct State {
     /// before a put keeps what the put said about that torrent (it read older numbers).
     version: u64,
     put: HashMap<String, u64>,
-    /// The torrents whose details were asked for, and when last.
-    wanted: HashMap<String, Instant>,
-    /// Read again now, not at the next [`EVERY`] (details newly wanted).
-    kicked: bool,
     closed: bool,
 }
 
@@ -72,12 +62,11 @@ fn key(hash: &str) -> String {
 
 impl Watch {
     /// Keep `first` (a reading made before), and read again with `read` every `every` on a
-    /// thread of its own. `read` gets the torrents whose details are wanted and returns every
-    /// torrent there is, by info hash; it may wait (for ever).
+    /// thread of its own. `read` returns every torrent there is, by info hash; it may wait (for ever).
     pub(crate) fn start(
         first: HashMap<String, Arc<Seen>>,
         every: Duration,
-        mut read: impl FnMut(&HashSet<String>) -> HashMap<String, Arc<Seen>> + Send + 'static,
+        mut read: impl FnMut() -> HashMap<String, Arc<Seen>> + Send + 'static,
     ) -> Watch {
         let shared = Arc::new(Shared {
             state: Mutex::new(State {
@@ -91,16 +80,15 @@ impl Watch {
             .name("torrent stats".into())
             .spawn(move || {
                 loop {
-                    let (start, wanted) = {
-                        let mut s = worker.lock();
+                    let start = {
+                        let s = worker.lock();
                         if s.closed {
                             return;
                         }
-                        s.wanted.retain(|_, at| at.elapsed() < WANTED_FOR);
-                        (s.version, s.wanted.keys().cloned().collect::<HashSet<_>>())
+                        s.version
                     };
                     // Not under the lock: the window never waits for this.
-                    let fresh = read(&wanted);
+                    let fresh = read();
                     let s = worker.lock();
                     let mut s = publish(s, start, fresh);
                     if s.closed {
@@ -108,10 +96,9 @@ impl Watch {
                     }
                     s = worker
                         .wake
-                        .wait_timeout_while(s, every, |s| !s.closed && !s.kicked)
+                        .wait_timeout_while(s, every, |s| !s.closed)
                         .unwrap_or_else(PoisonError::into_inner)
                         .0;
-                    s.kicked = false;
                     drop(s);
                 }
             });
@@ -126,17 +113,7 @@ impl Watch {
         self.shared.lock().seen.get(&key(hash)).cloned()
     }
 
-    /// Read its peers, trackers and pieces too, for [`WANTED_FOR`] from now.
-    pub(crate) fn want(&self, hash: &str) {
-        let mut s = self.shared.lock();
-        if s.wanted.insert(key(hash), Instant::now()).is_none() {
-            s.kicked = true;
-            self.shared.wake.notify_all();
-        }
-    }
-
-    /// What a change just made says about the torrent (None: it left the session); its details
-    /// stay as last read until the next reading.
+    /// What a change just made says about the torrent (None: it left the session).
     pub(crate) fn put(&self, hash: &str, seen: Option<Seen>) {
         let mut s = self.shared.lock();
         let k = key(hash);
@@ -144,10 +121,7 @@ impl Watch {
         let v = s.version;
         s.put.insert(k.clone(), v);
         match seen {
-            Some(mut new) => {
-                if new.swarm.is_none() {
-                    new.swarm = s.seen.get(&k).and_then(|old| old.swarm.clone());
-                }
+            Some(new) => {
                 s.seen.insert(k, Arc::new(new));
             }
             None => {
@@ -197,6 +171,7 @@ mod tests {
     use super::*;
     use crate::Phase;
     use std::sync::mpsc;
+    use std::time::Instant;
 
     fn stats(done: u64) -> Stats {
         Stats {
@@ -220,7 +195,6 @@ mod tests {
             stats: stats(done),
             chosen: None,
             handle: None,
-            swarm: None,
         })
     }
 
@@ -235,7 +209,7 @@ mod tests {
         let w = Watch::start(
             HashMap::from([("aa".to_owned(), seen(10))]),
             Duration::from_millis(5),
-            move |_| {
+            move || {
                 reads += 1;
                 if reads == 2 {
                     // The second reading finds the lock held, for as long as the test says.
@@ -293,7 +267,6 @@ mod tests {
                 stats: stats(50),
                 chosen: None,
                 handle: None,
-                swarm: None,
             }),
         );
         w.put("bb", None);
@@ -315,65 +288,5 @@ mod tests {
         ));
         assert_eq!(w.get("aa").unwrap().stats.done, 60);
         assert!(w.get("cc").is_none());
-    }
-
-    /// Details are read only while asked for, and a put keeps the last ones.
-    #[test]
-    fn details_while_wanted() {
-        // Each reading waits for the test's go (`next`): one that ran between the put and the
-        // look at it read stats(1) after the put and was rightly taken whole, and the test, on a
-        // slow runner, saw 1 for the put's 2 (macOS CI).
-        let (go, gate) = mpsc::channel::<()>();
-        let next = || go.send(()).unwrap();
-        let (tx, rx) = mpsc::channel();
-        let w = Watch::start(HashMap::new(), Duration::from_millis(5), move |wanted| {
-            if gate.recv().is_err() {
-                return HashMap::new();
-            }
-            let _ = tx.send(wanted.clone());
-            HashMap::from([(
-                "aa".to_owned(),
-                Arc::new(Seen {
-                    stats: stats(1),
-                    chosen: None,
-                    handle: None,
-                    swarm: wanted.contains("aa").then(|| Swarm {
-                        trackers: vec!["udp://t".into()],
-                        ..Default::default()
-                    }),
-                }),
-            )])
-        });
-        next();
-        assert!(rx.recv().unwrap().is_empty());
-        w.want("AA");
-        // The reading after it may have begun before the want: the one after that has it.
-        let mut readings = 0;
-        loop {
-            next();
-            readings += 1;
-            if rx.recv().unwrap().contains("aa") {
-                break;
-            }
-            assert!(readings < 3, "details never asked for");
-        }
-        // Taken (just after the reading returns); the next reading then waits for its go.
-        let at = Instant::now();
-        while w.get("aa").and_then(|s| s.swarm.clone()).is_none() {
-            assert!(at.elapsed() < Duration::from_secs(5), "details never read");
-            std::thread::sleep(Duration::from_millis(5));
-        }
-        w.put(
-            "aa",
-            Some(Seen {
-                stats: stats(2),
-                chosen: None,
-                handle: None,
-                swarm: None,
-            }),
-        );
-        let got = w.get("aa").unwrap();
-        assert_eq!(got.stats.done, 2);
-        assert_eq!(got.swarm.as_ref().unwrap().trackers, ["udp://t"]);
     }
 }

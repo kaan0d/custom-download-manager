@@ -548,16 +548,6 @@ pub struct Peer {
     pub kind: Option<String>,
 }
 
-/// A torrent's peers, trackers and pieces (the progress window's tabs), as last read
-/// ([`Torrents::seen_swarm`]).
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Swarm {
-    pub peers: Vec<Peer>,
-    pub trackers: Vec<String>,
-    /// Which pieces are there (empty while it isn't checked yet).
-    pub pieces: Vec<bool>,
-}
-
 /// How the session runs (#40: each of these is the person's to choose, Torrent settings).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Config {
@@ -713,10 +703,9 @@ type Readding = std::sync::Mutex<std::collections::HashMap<String, Before>>;
 struct Before {
     stats: Stats,
     chosen: Option<Vec<usize>>,
-    /// The handle taken out of the session: its metadata (the files the progress window lists)
+    /// The handle taken out of the session: its metadata (the files the inspector lists)
     /// stays; its state, files and piece map went with the delete.
     handle: Handle,
-    swarm: Option<Swarm>,
 }
 
 impl Before {
@@ -1188,16 +1177,11 @@ impl Torrents {
         let checks: Arc<Checks> = Default::default();
         let readding: Arc<Readding> = Default::default();
         // The first reading here, so the torrents restored are known from the start.
-        let first = read_all(&session, &api, &checks, &readding, &HashSet::new());
+        let first = read_all(&session, &checks, &readding);
         let watch = {
-            let (session, api, checks, readding) = (
-                session.clone(),
-                api.clone(),
-                checks.clone(),
-                readding.clone(),
-            );
-            watch::Watch::start(first, watch::EVERY, move |wanted| {
-                read_all(&session, &api, &checks, &readding, wanted)
+            let (session, checks, readding) = (session.clone(), checks.clone(), readding.clone());
+            watch::Watch::start(first, watch::EVERY, move || {
+                read_all(&session, &checks, &readding)
             })
         };
         Ok(Torrents {
@@ -1402,17 +1386,6 @@ impl Torrents {
         Some((files, seen.chosen.clone(), piece))
     }
 
-    /// Its peers, trackers and pieces as last read; asking keeps them read for 2 s more (the
-    /// first time, they come with the next reading: empty until then). Never waits, as
-    /// [`Self::seen`].
-    pub fn seen_swarm(&self, hash: &str) -> Swarm {
-        self.watch.want(hash);
-        self.watch
-            .get(hash)
-            .and_then(|s| s.swarm.clone())
-            .unwrap_or_default()
-    }
-
     /// Its librqbit handle as last read: for what doesn't wait on its state (its limits, its
     /// piece order, its metadata). librqbit's own list waits while an add opens the files.
     fn handle(&self, hash: &str) -> Option<Handle> {
@@ -1598,7 +1571,6 @@ impl Torrents {
                 stats: stats_of(&h, hash, &self.checks),
                 chosen: files.clone(),
                 handle: h.clone(),
-                swarm: self.watch.get(hash).and_then(|s| s.swarm.clone()),
             };
             self.readding
                 .lock()
@@ -1991,26 +1963,21 @@ fn pieces_of(api: &Api, i: TorrentIdOrHash) -> Vec<bool> {
     }
 }
 
-/// One torrent read now, for the window's [`Torrents::seen`] (its details only when wanted, by
-/// [`read_all`]). Waits as [`stats_of`] does.
+/// One torrent read now, for the window's [`Torrents::seen`]. Waits as [`stats_of`] does.
 fn read_one(h: &Handle, hash: &str, checks: &Checks, readding: &Readding) -> watch::Seen {
     watch::Seen {
         stats: held(readding, h, hash, stats_of(h, hash, checks)),
         chosen: h.only_files(),
         handle: Some(h.clone()),
-        swarm: None,
     }
 }
 
-/// Every torrent of the session read now, by info hash; with its peers, trackers and pieces
-/// when `wanted`. On the watch's thread (and once as the session starts): it waits as
-/// [`stats_of`] does.
+/// Every torrent of the session read now, by info hash. On the watch's thread (and once as the
+/// session starts): it waits as [`stats_of`] does.
 fn read_all(
     session: &Session,
-    api: &Api,
     checks: &Checks,
     readding: &Readding,
-    wanted: &HashSet<String>,
 ) -> std::collections::HashMap<String, Arc<watch::Seen>> {
     let all: Vec<(String, Handle)> = session.with_torrents(|all| {
         all.map(|(_, h)| (h.info_hash().as_string(), h.clone()))
@@ -2019,39 +1986,17 @@ fn read_all(
     let mut out: std::collections::HashMap<String, watch::Seen> = all
         .into_iter()
         .map(|(hash, h)| {
-            let mut seen = read_one(&h, &hash, checks, readding);
-            if wanted.contains(&hash) {
-                let i = TorrentIdOrHash::Hash(h.info_hash());
-                seen.swarm = Some(Swarm {
-                    peers: peers_of(api, i),
-                    trackers: trackers_of(&h),
-                    pieces: pieces_of(api, i),
-                });
-            }
+            let seen = read_one(&h, &hash, checks, readding);
             (hash, seen)
         })
         .collect();
-    // Being re-added (still there after `read_one`): out of the session, it reads as before;
-    // back but still checked, its pieces too (librqbit has none to show until checked).
+    // Being re-added (still there after `read_one`): out of the session, it reads as before.
     for (hash, b) in readding.lock().unwrap().iter() {
-        match out.get_mut(hash) {
-            Some(seen) => {
-                if b.swarm.is_some() {
-                    seen.swarm = b.swarm.clone();
-                }
-            }
-            None => {
-                out.insert(
-                    hash.clone(),
-                    watch::Seen {
-                        stats: b.stats(),
-                        chosen: b.chosen.clone(),
-                        handle: Some(b.handle.clone()),
-                        swarm: b.swarm.clone(),
-                    },
-                );
-            }
-        }
+        out.entry(hash.clone()).or_insert_with(|| watch::Seen {
+            stats: b.stats(),
+            chosen: b.chosen.clone(),
+            handle: Some(b.handle.clone()),
+        });
     }
     out.into_iter().map(|(h, s)| (h, Arc::new(s))).collect()
 }

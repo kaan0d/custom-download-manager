@@ -2491,7 +2491,6 @@ async fn only_a_reading_of_its_new_handle_ends_a_readd() {
             stats: had.clone(),
             chosen: None,
             handle: old.clone(),
-            swarm: None,
         },
     )]));
     // The handle taken out: as before, and the re-add goes on.
@@ -3053,19 +3052,6 @@ async fn the_window_s_numbers_follow_the_session() {
         .map(|f| f.size)
         .collect();
     assert_eq!(st.file_done, sizes);
-    // Its details come with the next reading once asked for.
-    session.seen_swarm(&hash);
-    let deadline = std::time::Instant::now() + Duration::from_secs(5);
-    let swarm = loop {
-        let s = session.seen_swarm(&hash);
-        if !s.pieces.is_empty() {
-            break s;
-        }
-        assert!(std::time::Instant::now() < deadline, "details never read");
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    };
-    assert_eq!(swarm.pieces, session.pieces(&hash));
-    assert_eq!(swarm.trackers, session.trackers(&hash));
     // A pause and a removal show at once, not at the next reading.
     session.pause(&hash).await.unwrap();
     assert_eq!(session.seen(&hash).unwrap().phase, Phase::Paused);
@@ -3781,7 +3767,7 @@ async fn renamed_single_file_torrent_writes_checks_and_resumes_at_new_name() {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     assert_eq!(resumed.stats(&hash).unwrap().done, data.len() as u64);
-    // The lists read without waiting (the progress window's, Files...) name it the new way
+    // The lists read without waiting (the inspector's, Files...) name it the new way
     // too after the restart: the renames are loaded as the session starts.
     let deadline = std::time::Instant::now() + Duration::from_secs(20);
     let seen = loop {
