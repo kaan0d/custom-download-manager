@@ -1372,6 +1372,40 @@ mod tests {
         );
     }
 
+    /// A video's own speed limit holds its pieces, all connections together.
+    #[test]
+    fn pieces_keep_to_the_download_s_speed_limit() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let lab = rt
+            .block_on(cdm_labserver::LabServer::start(Default::default()))
+            .unwrap();
+        let (list, whole) = lab_playlist(&lab, 8, "rate=4M");
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("v.ts");
+        let opts = cdm_engine::Options {
+            max_connections: 4,
+            ..Default::default()
+        };
+        let started = std::time::Instant::now();
+        let ended = rt.block_on(download(
+            list,
+            path.clone(),
+            "limited".into(),
+            HeaderMap::new(),
+            opts,
+            Arc::new(Limiter::new(Some(256 << 10))),
+            CancellationToken::new(),
+            Arc::new(Shared::default()),
+            Arc::new(|| Err("listed once".into())),
+            None,
+        ));
+        assert!(matches!(ended, Ended::Done(_)), "{ended:?}");
+        // 768 KiB at 256 KiB/s: 3 s.
+        let took = started.elapsed().as_secs_f64();
+        assert!((2.5..6.0).contains(&took), "{took:.1} s");
+        assert!(std::fs::read(&path).unwrap() == whole, "joined whole");
+    }
+
     /// An HLS playlist's pieces from the lab server, each 96 KiB with the seed 100 + its index
     /// and `faults` of its own, and what they join into.
     fn lab_playlist(lab: &cdm_labserver::LabServer, n: u64, faults: &str) -> (Vec<Piece>, Vec<u8>) {

@@ -743,7 +743,14 @@ pub fn fetch(
             }
         };
         current.busy.store(true, Ordering::Release);
-        *current.dl.lock().unwrap() = Some(dl);
+        {
+            // A limit set while it was starting: `set_limit` found no download to give it to.
+            let mut slot = current.dl.lock().unwrap();
+            if dl.speed_limit() != current.limit() {
+                dl.set_speed_limit(current.limit());
+            }
+            *slot = Some(dl);
+        }
         let ended = follow(plan, i, &mut known, current, report);
         let dl = current.dl.lock().unwrap().take();
         let out = dl.map(|dl| engine.handle.block_on(dl.wait()));
