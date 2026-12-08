@@ -1304,6 +1304,13 @@ async fn the_picked_port_is_kept() {
 /// only, uTP left off for the session: the saved one is left for one free for both, whose
 /// UDP the session then holds. Before, CI runners' sessions met a UDP port taken now and
 /// then and never reached a peer on uTP.
+/// #1589: the port the session moves to was once picked by asking UDP for a number and
+/// probing TCP on it, and on Windows the UDP allocator's numbers can run through a range
+/// the system has taken from TCP (Hyper-V's, WSL's, which move as they start and stop) —
+/// every probe failed, and the choice fell back to this test's saved port, taken for UDP:
+/// "the port taken for UDP was kept", once in a full run. Picked from the TCP side now
+/// (`free_for_both`), and a session that still loses uTP is started again on another port
+/// (`UTP_TRIES`), so the port this test reads is one uTP really holds.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_port_taken_for_udp_is_left_for_one_free_for_both() {
     let tmp = tempfile::tempdir().unwrap();
@@ -1327,6 +1334,73 @@ async fn a_port_taken_for_udp_is_left_for_one_free_for_both() {
     );
     t.stop().await;
     drop(taken);
+}
+
+/// #1589: the port picked was free for TCP and UDP, and another program took it for UDP in
+/// the moment before librqbit bound it (here, held in that gap and kept, as the issue's
+/// script did). librqbit then listened on TCP alone, without uTP, for the whole session, and
+/// CDM's check after the start (a UDP bind there failing) took the other program's socket
+/// for uTP's. With uTP required, that start fails, and the session listens on another port,
+/// where uTP itself holds UDP.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_port_taken_for_udp_in_the_gap_is_left_for_another() {
+    let tmp = tempfile::tempdir().unwrap();
+    let state = tmp.path().join("s");
+    std::fs::create_dir_all(&state).unwrap();
+    let held: Arc<std::sync::Mutex<Option<std::net::UdpSocket>>> = Default::default();
+    let hold = held.clone();
+    super::gap::on(&state, move |port| {
+        let mut held = hold.lock().unwrap();
+        if held.is_none() && port != 0 {
+            *held = Some(std::net::UdpSocket::bind((Ipv4Addr::LOCALHOST, port)).unwrap());
+        }
+    });
+    let t = Torrents::start(offline(&state)).await.unwrap();
+    let taken = held
+        .lock()
+        .unwrap()
+        .as_ref()
+        .expect("a port was picked and held in the gap")
+        .local_addr()
+        .unwrap()
+        .port();
+    let got = t.listen_addr().expect("listens").port();
+    assert_ne!(got, taken, "the port taken for UDP in the gap was kept");
+    assert!(
+        std::net::UdpSocket::bind((Ipv4Addr::LOCALHOST, got)).is_err(),
+        "uTP listens on {got}"
+    );
+    t.stop().await;
+}
+
+/// #1589: the TCP probe once bound with the address reuse the socket library sets, as
+/// librqbit's own listeners do, and on Windows reuse, where both sockets set it, lets a bind
+/// take a port another of CDM's sessions is listening on. A port a parallel session held
+/// probed as free, and two sessions could take the same number, the second's uTP left off
+/// for its whole run. The probe binds without the reuse now, and refuses it. (Linux refused
+/// it either way: there the test holds as well.)
+#[tokio::test]
+async fn a_port_another_program_listens_on_is_not_free() {
+    use librqbit_dualstack_sockets::{BindOpts, TcpListener};
+    let l = ListenerOptions {
+        mode: ListenerMode::TcpAndUtp,
+        listen_addr: (std::net::IpAddr::V4(Ipv4Addr::LOCALHOST), 0).into(),
+        ipv4_only: true,
+        ..Default::default()
+    };
+    // Held as a parallel session holds it: through the socket library, with the options
+    // librqbit's listener gives it (the library adds the reuse to every TCP socket).
+    let held = TcpListener::bind_tcp(
+        (std::net::IpAddr::V4(Ipv4Addr::LOCALHOST), 0).into(),
+        BindOpts {
+            request_dualstack: !l.ipv4_only,
+            reuseport: false,
+            ..BindOpts::default()
+        },
+    )
+    .unwrap();
+    let port = held.bind_addr().port();
+    assert_eq!(free_for_both(&l, port, false), None);
 }
 
 /// #650: the DHT starts from several public routers, not librqbit's two alone; a test's
