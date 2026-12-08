@@ -433,3 +433,45 @@ fn ctrl_v_on_the_list_adds_the_clipboards_links() {
     );
     assert_eq!(app.corner.offered(), 2);
 }
+
+/// The three-line button's menu: what can do nothing now is greyed; its submenus' choices are
+/// ticked as set and set what they say.
+#[test]
+fn the_main_menu_greys_what_cannot_act_and_ticks_choices() {
+    let mut app = app_from_052(Vec::new(), true);
+    let ctx = egui::Context::default();
+    let state = |entries: &[MenuEntry<Cmd>], cmd: Cmd| {
+        fn find(entries: &[MenuEntry<Cmd>], cmd: Cmd) -> Option<(bool, bool)> {
+            entries.iter().find_map(|e| match e {
+                MenuEntry::Item(_, c, on, ticked) if *c == cmd => Some((*on, *ticked)),
+                MenuEntry::Sub(_, _, sub) => find(sub, cmd),
+                _ => None,
+            })
+        }
+        find(entries, cmd).expect("in the menu")
+    };
+    let menu = app.main_entries();
+    for cmd in [Cmd::ResumeAll, Cmd::StopAll, Cmd::ClearFinished] {
+        assert_eq!(
+            state(&menu, cmd),
+            (false, false),
+            "{cmd:?} on an empty list"
+        );
+    }
+    for cmd in [
+        Cmd::AddLink,
+        Cmd::OpenTorrentFile,
+        Cmd::AddMagnet,
+        Cmd::Options,
+    ] {
+        assert!(state(&menu, cmd).0, "{cmd:?}");
+    }
+    assert_eq!(state(&menu, Cmd::QueueEnd(0)), (true, true));
+    app.run(Cmd::QueueEnd(2), None, &ctx);
+    app.run(Cmd::Theme(1), None, &ctx);
+    let menu = app.main_entries();
+    assert_eq!(state(&menu, Cmd::QueueEnd(2)), (true, true));
+    assert_eq!(state(&menu, Cmd::QueueEnd(0)), (true, false));
+    assert_eq!(state(&menu, Cmd::Theme(1)), (true, true));
+    assert!(!app.settings.always_dark && !app.settings.dark_mode_support);
+}

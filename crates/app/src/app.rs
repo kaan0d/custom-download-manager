@@ -454,6 +454,12 @@ enum Cmd {
     Exit,
     /// The links in the clipboard added, as if pasted into the search box.
     AddLink,
+    /// The main menu's: ask GitHub for a newer version (Options → General shows the answer);
+    /// what the queue does when it is done (`main_window::QUEUE_ENDS`); the theme
+    /// (`options::THEMES`).
+    CheckUpdates,
+    QueueEnd(usize),
+    Theme(usize),
     Stop,
     Remove,
     /// Shift+Delete: Remove with "Also delete the files from disk" ticked.
@@ -815,6 +821,8 @@ fn video_place(item: &Item, items: &[Item]) -> Option<PathBuf> {
 /// The open popup menu (other than the menu bar's); notes/ui-spec/menus.md "Context menus".
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Popup {
+    /// The three-line button's menu.
+    Main,
     /// List right-click on a row, or on blank space (None).
     Item(Option<u64>),
     /// A row's three dots.

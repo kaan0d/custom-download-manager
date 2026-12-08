@@ -23,7 +23,7 @@ const DATES_FROM: f32 = 700.0;
 pub(super) const TRACE_LEN: usize = 60;
 
 /// What the search box runs when its words match, under their headings: what is done now.
-/// Settings are Options' (the three-line button).
+/// The rest is in the three-line button's menu.
 const COMMANDS: [(&str, &str, Cmd); 9] = [
     ("Add", "Open torrent file...", Cmd::OpenTorrentFile),
     ("Add", "Add magnet link...", Cmd::AddMagnet),
@@ -467,7 +467,7 @@ impl App {
     fn header(&mut self, ui: &mut Ui, r: Rect, chosen: &mut Option<(Cmd, Option<u64>)>) {
         let p = ui.painter().clone();
         p.hline(r.x_range(), r.bottom(), Stroke::new(1.0, ink::edge()));
-        // The header is the window's title bar: Options at its start, Minimize and Close at its
+        // The header is the window's title bar: the menu at its start, Minimize and Close at its
         // end, the system drags and double-clicks the rest of it.
         let menu = Rect::from_center_size(pos2(r.left() + 25.0, r.center().y), vec2(34.0, 28.0));
         let b = ui
@@ -475,8 +475,8 @@ impl App {
                 ink::button_sized(ui, "", Look::Plain, 34.0, 28.0)
             })
             .inner
-            .on_hover_text("Options");
-        b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Options"));
+            .on_hover_text("Menu");
+        b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Menu"));
         for dy in [-4.5, 0.0, 4.5] {
             ui.painter().hline(
                 (b.rect.center().x - 7.0)..=(b.rect.center().x + 7.0),
@@ -485,7 +485,7 @@ impl App {
             );
         }
         if b.clicked() {
-            *chosen = Some((Cmd::Options, None));
+            self.open_popup(Popup::Main, b.rect.left_bottom() + vec2(0.0, 2.0));
         }
         brand(ui, pos2(menu.right() + 10.0, r.center().y));
         let active = ui.input(|i| i.viewport().focused) != Some(false);

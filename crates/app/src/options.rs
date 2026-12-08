@@ -607,24 +607,31 @@ impl OptionsDialog {
     }
 }
 
-/// General → Theme: dark (always), light (never dark) or as Windows has it.
-fn theme(ui: &mut Ui, s: &mut Settings) {
-    let mut theme = if s.always_dark {
+/// The themes, in [`theme_of`]'s order: dark (always), light (never dark) or as Windows has it.
+pub const THEMES: [&str; 3] = ["Dark", "Light", "As the system"];
+
+pub fn theme_of(s: &Settings) -> usize {
+    if s.always_dark {
         0
     } else if s.dark_mode_support {
         2
     } else {
         1
-    };
-    let themes = [
-        "Dark".to_owned(),
-        "Light".to_owned(),
-        "As the system".to_owned(),
-    ];
+    }
+}
+
+pub fn set_theme(s: &mut Settings, theme: usize) {
+    s.always_dark = theme == 0;
+    s.dark_mode_support = theme == 2;
+}
+
+/// General → Theme ([`THEMES`]).
+fn theme(ui: &mut Ui, s: &mut Settings) {
+    let mut theme = theme_of(s);
+    let themes = THEMES.map(str::to_owned);
     ink::setting(ui, THEME, "Theme", None, |ui| {
         if ink::select(ui, "opt-theme", &mut theme, &themes, 200.0) {
-            s.always_dark = theme == 0;
-            s.dark_mode_support = theme == 2;
+            set_theme(s, theme);
         }
     });
 }

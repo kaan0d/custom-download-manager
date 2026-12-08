@@ -69,6 +69,9 @@ impl App {
                 });
                 self.setup_weighed = true;
             }
+            // Add link, as its button: the links in the clipboard (CDM_TEST_CLIPBOARD's file in a
+            // test copy).
+            "add-link" => self.run(Cmd::AddLink, None, ctx),
             // Add torrent with its magnet box empty, as the toolbar's Add magnet link opens it.
             "add-magnet" => self.run(Cmd::AddMagnet, None, ctx),
             // Off-screen test copies: Downloads complete's summary of the list's finished and
@@ -84,6 +87,23 @@ impl App {
             "add-trackers" if first.is_some() => self.run(Cmd::TorrentAddTrackers, first, ctx),
             // The first download's Torrent → Files... (a torrent).
             "torrent-files" if first.is_some() => self.run(Cmd::TorrentFiles, first, ctx),
+            // The three-line button's menu; `menu:main-theme` with its Theme submenu open.
+            "menu" if tab.starts_with("main") => {
+                self.open_popup(Popup::Main, Pos2::new(8.0, 40.0));
+                let sub = match tab {
+                    "main-torrent" => Some("Open torrent"),
+                    "main-queue" => Some("When queue ends"),
+                    "main-theme" => Some("Theme"),
+                    _ => None,
+                };
+                if let Some(i) = sub.and_then(|want| {
+                    self.main_entries()
+                        .iter()
+                        .position(|e| matches!(e, MenuEntry::Sub(name, ..) if *name == want))
+                }) {
+                    chrome::open_sub_at(ctx, &format!("popup-{}", self.popup_serial), i);
+                }
+            }
             // menu:torrent opens it with its Torrent submenu open. A
             // number (menu:3) is the menu bar's, below, with downloads in the list or not.
             "menu" if first.is_some() && !tab.starts_with(|c: char| c.is_ascii_digit()) => {

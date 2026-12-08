@@ -88,6 +88,19 @@ impl App {
         match cmd {
             Cmd::Exit => self.quit(ctx),
             Cmd::AddLink => self.paste = Some((crate::clipboard::Prefill::ask(), true)),
+            Cmd::CheckUpdates => {
+                crate::update::check(&self.rt, ctx);
+                self.run(Cmd::Options, None, ctx);
+                if let Some(o) = &mut self.options {
+                    o.on_tab("general");
+                }
+            }
+            Cmd::QueueEnd(at) => self.set_queue_end(at),
+            Cmd::Theme(theme) => {
+                crate::options::set_theme(&mut self.settings, theme);
+                self.theme_checked = None;
+                self.dirty = true;
+            }
             Cmd::ResumeAll => {
                 let ids: Vec<u64> = self
                     .items
@@ -348,7 +361,76 @@ impl App {
             Popup::Item(None) => (self.blank_entries(), None),
             Popup::Item(id) => (self.item_entries(id), id),
             Popup::More(id) => (self.file_entries(id), Some(id)),
+            Popup::Main => (self.main_entries(), None),
         }
+    }
+
+    /// The three-line button's menu: adding, the whole list, the app's switches, the app.
+    pub(super) fn main_entries(&self) -> Vec<MenuEntry<Cmd>> {
+        use MenuEntry::{Item as I, Sep, Sub};
+        let limited = self.settings.speed_limit_on;
+        let end = self.queue_end();
+        let theme = crate::options::theme_of(&self.settings);
+        vec![
+            I("Add link...", Cmd::AddLink, true, false),
+            I("Download video...", Cmd::VideoPage, true, false),
+            Sub(
+                "Open torrent",
+                true,
+                vec![
+                    I("Torrent file...", Cmd::OpenTorrentFile, true, false),
+                    I("Magnet link...", Cmd::AddMagnet, true, false),
+                ],
+            ),
+            Sep,
+            I(
+                "Resume all",
+                Cmd::ResumeAll,
+                self.items.iter().any(|i| i.can_start()),
+                false,
+            ),
+            I("Stop all", Cmd::StopAll, self.can_stop_all(), false),
+            I(
+                "Clear finished",
+                Cmd::ClearFinished,
+                self.items.iter().any(|i| i.status == Status::Complete),
+                false,
+            ),
+            Sep,
+            I(
+                "Speed limit",
+                if limited {
+                    Cmd::LimiterOff
+                } else {
+                    Cmd::LimiterOn
+                },
+                true,
+                limited,
+            ),
+            Sub(
+                "When queue ends",
+                true,
+                (main_window::QUEUE_ENDS.iter().enumerate())
+                    .map(|(n, l)| I(l, Cmd::QueueEnd(n), true, n == end))
+                    .collect(),
+            ),
+            Sub(
+                "Theme",
+                true,
+                (crate::options::THEMES.iter().enumerate())
+                    .map(|(n, l)| I(l, Cmd::Theme(n), true, n == theme))
+                    .collect(),
+            ),
+            Sep,
+            I("Options...", Cmd::Options, true, false),
+            I(
+                "Check for updates",
+                Cmd::CheckUpdates,
+                crate::update::state() != crate::update::State::Checking,
+                false,
+            ),
+            I("Exit", Cmd::Exit, true, false),
+        ]
     }
 
     /// Right-click on the list's blank space: what applies to the whole list (IDM greys the
