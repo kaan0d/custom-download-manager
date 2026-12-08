@@ -1,5 +1,7 @@
-//! While any download runs (#939), the computer is kept from sleeping by itself (Windows' power
-//! request), so a computer left downloading doesn't fall asleep before the downloads are done.
+//! While any download runs (#939), or a delayed start waits, the computer is kept from sleeping
+//! by itself (Windows' power request), so a computer left downloading doesn't fall asleep before
+//! the downloads are done. The request only stops idle sleep: the user can still sleep, restart
+//! or shut down.
 //! The screen still turns off and locks as the system's settings say. Afterwards the system's
 //! own sleep settings apply again, and "When all downloads finish" can put it to sleep or turn it off.
 
@@ -12,19 +14,26 @@ pub enum Awake {
     /// Downloads are running (#939): a computer left downloading doesn't fall asleep before
     /// they are done, as a browser's downloads keep it awake.
     Downloads,
+    /// A delayed start (the queue's or one download's) is waiting: idle sleep would miss it.
+    Scheduled,
 }
 
 impl Awake {
     fn reason(self) -> String {
         match self {
             Awake::Downloads => "Custom Download Manager is downloading".to_owned(),
+            Awake::Scheduled => "Custom Download Manager has a download scheduled".to_owned(),
         }
     }
 }
 
-/// Why the computer is kept awake now: running downloads, else nothing.
-pub fn why_awake(downloading: bool) -> Option<Awake> {
-    downloading.then_some(Awake::Downloads)
+/// Why the computer is kept awake now: running downloads, else a delayed start, else nothing.
+pub fn why_awake(downloading: bool, scheduled: bool) -> Option<Awake> {
+    if downloading {
+        Some(Awake::Downloads)
+    } else {
+        scheduled.then_some(Awake::Scheduled)
+    }
 }
 
 /// What the app keeps: the wake asked of the system, and whether it keeps the computer awake.
@@ -490,8 +499,15 @@ mod tests {
     /// Downloads keep the computer awake (#939); nothing running lets it sleep.
     #[test]
     fn downloads_keep_the_computer_awake() {
-        assert_eq!(why_awake(false), None);
-        assert_eq!(why_awake(true), Some(Awake::Downloads));
+        assert_eq!(why_awake(false, false), None);
+        assert_eq!(why_awake(true, false), Some(Awake::Downloads));
+        // Downloading names the downloads even while a delayed start waits too.
+        assert_eq!(why_awake(true, true), Some(Awake::Downloads));
+        assert_eq!(why_awake(false, true), Some(Awake::Scheduled));
+        assert_eq!(
+            Awake::Scheduled.reason(),
+            "Custom Download Manager has a download scheduled"
+        );
         let _ = "Custom Download Manager is downloading";
         assert_eq!(
             Awake::Downloads.reason(),

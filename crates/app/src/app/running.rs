@@ -639,9 +639,10 @@ impl App {
             }
         }
         // The computer is kept awake while anything downloads (#939): its own idle sleep would
-        // stop them halfway.
+        // stop them halfway; and while a delayed start waits, which idle sleep would miss.
         let downloading = self.items.iter().any(|i| i.status == Status::Downloading);
-        let why = crate::wake::why_awake(downloading);
+        let scheduled = self.queue_delay.is_some() || !self.delays.is_empty();
+        let why = crate::wake::why_awake(downloading, scheduled);
         self.wake.keep_awake(why);
     }
 
