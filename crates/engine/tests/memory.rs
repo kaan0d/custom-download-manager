@@ -10,6 +10,8 @@ static ALLOC: cap::Cap<std::alloc::System> = cap::Cap::new(std::alloc::System, u
 
 /// The engine's `HOLD_STEADY`: what a download holds for the disk while no flush of its own runs.
 const HOLD_STEADY: usize = 32 << 20;
+/// The engine's `HOLD_MAX`: what it may hold while a flush of its own runs.
+const HOLD_MAX: usize = 256 << 20;
 
 /// The disk holds every write (this test takes the slow disk's gate, as a busy disk or another
 /// program's flush does; no flush of the download's own runs) while 8 connections receive as
@@ -74,6 +76,9 @@ async fn memory_held_for_the_disk_stays_within_its_cap() {
         }
         most
     };
+    // Read while the writes are still held: once they go, the download may flush and then hold
+    // up to `HOLD_MAX`, which it did on the ARM64 runner (177 MiB).
+    let peak_held = ALLOC.max_allocated().saturating_sub(before);
     drop(hold);
     holder.join().unwrap();
     let out = d.wait().await.expect("download succeeds");
@@ -88,11 +93,12 @@ async fn memory_held_for_the_disk_stays_within_its_cap() {
     // ...and no further than the cap, with room for the connections' own receive buffers, the
     // lab server's, and a chunk past the cap per connection.
     assert!(
-        peak <= HOLD_STEADY + (20 << 20),
+        peak_held <= HOLD_STEADY + (20 << 20),
         "{} MiB allocated at most, for {} MiB held",
-        peak >> 20,
+        peak_held >> 20,
         HOLD_STEADY >> 20
     );
+    assert!(peak <= HOLD_MAX + (20 << 20), "{} MiB in all", peak >> 20);
     // The file is whole (read in pieces: this test counts memory).
     assert_eq!(out.size, SIZE);
     let mut f = std::fs::File::open(&out.path).unwrap();
