@@ -1,7 +1,7 @@
 //! The User-Agent CDM sends for the links it is given by hand (#668): the one the default browser
 //! of this computer sends today, at the version installed, so a site sees the browser its user
 //! has rather than a program or a browser from years ago. The app finds that browser once, off
-//! the interface's thread (win32.rs, unix.rs), and hands it here (`set_automatic`); until then,
+//! the interface's thread (win32.rs), and hands it here (`set_automatic`); until then,
 //! or when none is found, CDM speaks as a current Chrome on this system (`fallback`).
 //!
 //! A User-Agent typed in Options, or the one a browser hands over with its download (the

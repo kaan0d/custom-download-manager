@@ -66,7 +66,7 @@ class Rule:
 RULES = [
     # The app itself: Windows is its main system, so any change to it runs there.
     Rule("crates/app/**", why="the app runs on Windows first"),
-    # Windows- and unix-only files, wherever they are.
+    # Windows-only files, wherever they are.
     Rule("**/win32.rs", why="Windows-only code"),
     Rule("**/win32/**", why="Windows-only code"),
     # A crate's manifest can add a dependency for one system only.
