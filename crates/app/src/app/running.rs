@@ -525,6 +525,7 @@ impl App {
     /// Delayed starts that are due start (queue.rs `due`); one whose download or queue has nothing
     /// left to start (deleted, finished, started by hand) is dropped.
     pub(super) fn delay_tick(&mut self) {
+        self.all_finish_tick();
         let now = crate::clock::now().timestamp();
         if let Some(at) = self.queue_delay {
             if self.queues[0].running || self.queues[0].items.is_empty() {
@@ -630,7 +631,6 @@ impl App {
             let members = self.members(now);
             if queue::finished(&self.queues[q], |id| member_in(&members, id)) {
                 self.queues[q].running = false;
-                self.queue_done(q);
             }
         }
         // The computer is kept awake while anything downloads (#939): its own idle sleep would
@@ -640,13 +640,39 @@ impl App {
         self.wake.keep_awake(why);
     }
 
-    /// A queue ran out of work: what its card says to do then.
-    pub(super) fn queue_done(&mut self, q: usize) {
-        let sch = self.queues[q].schedule.clone();
+    /// When all downloads finish (queue.rs `AllFinish`): what the main menu says, once; the
+    /// choice goes back to Do nothing as it is done.
+    pub(super) fn all_finish_tick(&mut self) {
+        let running: std::collections::HashSet<u64> = (self.items.iter())
+            .filter(|i| i.status == Status::Downloading)
+            .map(|i| i.id)
+            .collect();
+        let members = self.members(Instant::now());
+        let queue = &self.queues[0];
+        let waiting = self.queue_delay.is_some()
+            || !self.delays.is_empty()
+            || queue.running
+                && (queue.items.iter()).any(|id| member_in(&members, *id) == Member::Waiting);
+        let ended = |id: u64| match self.items.iter().find(|i| i.id == id) {
+            Some(i) if i.status == Status::Complete => queue::Ended::Finished,
+            Some(i) if i.status == Status::Error && !self.saved_by_hand.contains(&id) => {
+                queue::Ended::Failed
+            }
+            _ => queue::Ended::ByHand,
+        };
+        let mut watch = std::mem::take(&mut self.all_finish);
+        let over = watch.tick(running, ended, waiting);
+        self.all_finish = watch;
+        let what = self.queue_end();
+        if !over || what == 0 {
+            return;
+        }
+        tracing::info!("all downloads finished: {}", main_window::QUEUE_ENDS[what]);
+        let sch = self.queues[0].schedule.clone();
+        self.set_queue_end(0);
         if let Some(mode) = sch.turn_off {
             self.turn_off = Some(dialogs::TurnOffCountdown::new(mode));
         } else if sch.exit_when_done {
-            tracing::info!("when done: exit");
             let ctx = self.ui_ctx.clone();
             self.quit(&ctx);
         }

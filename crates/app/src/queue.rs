@@ -1,6 +1,6 @@
 //! The download queue: it downloads N files at a time in list order; a file that fails moves to
 //! the end and is retried 30 s later; finished files leave the queue; a queue with nothing left
-//! to start or running stops, and then does what its card says (nothing, exit, turn off).
+//! to start or running stops. What happens when every download is over is [`AllFinish`]'s.
 //! The queue, or one download, may also start after a delay ([`DELAYS`], [`due`]).
 
 use std::time::{Duration, Instant};
@@ -35,12 +35,71 @@ pub fn left(at: i64, now: i64) -> String {
     }
 }
 
-/// What the queue does once it is done (the main window's Queue card).
+/// What CDM does once all downloads finish (the main menu's When all downloads finish). Never
+/// kept over a restart: a computer that turned off or slept at a choice made days before would
+/// be a surprise, so every start begins with Do nothing.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Schedule {
+    #[serde(skip)]
     pub exit_when_done: bool,
+    #[serde(skip)]
     pub turn_off: Option<TurnOff>,
+}
+
+/// How a download that was running stopped running.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ended {
+    Finished,
+    /// Failed: over too, as far as the night's run goes (a queue's retries don't hold it up).
+    Failed,
+    /// Stopped or deleted by hand.
+    ByHand,
+}
+
+/// Watches the downloads, tick by tick, for the moment all of them are over: at least one
+/// finished, the last to stop finished or failed (not stopped or deleted by hand), and nothing
+/// runs or waits to start (a queue's waiting downloads, a delayed start).
+#[derive(Debug, Default)]
+pub struct AllFinish {
+    running: std::collections::HashSet<u64>,
+    finished: bool,
+    last: Option<Ended>,
+}
+
+impl AllFinish {
+    /// `running`: the downloads downloading now (a torrent that shares is done); `ended`: how one
+    /// that ran at the last tick and doesn't now ended; `waiting`: work still to start. True once,
+    /// at the tick everything is over.
+    pub fn tick(
+        &mut self,
+        running: std::collections::HashSet<u64>,
+        ended: impl Fn(u64) -> Ended,
+        waiting: bool,
+    ) -> bool {
+        let gone: Vec<Ended> = self
+            .running
+            .difference(&running)
+            .map(|id| ended(*id))
+            .collect();
+        if gone.contains(&Ended::Finished) {
+            self.finished = true;
+        }
+        // Several stopping at once: one by hand makes it the user's stop.
+        if gone.contains(&Ended::ByHand) {
+            self.last = Some(Ended::ByHand);
+        } else if let Some(e) = gone.first() {
+            self.last = Some(*e);
+        }
+        self.running = running;
+        if !self.running.is_empty() || waiting || self.last.is_none() {
+            return false;
+        }
+        let over = self.finished && self.last != Some(Ended::ByHand);
+        self.finished = false;
+        self.last = None;
+        over
+    }
 }
 
 /// "Turn off computer when done" modes, in IDM's combo order.
@@ -48,7 +107,6 @@ pub struct Schedule {
 pub enum TurnOff {
     ShutDown,
     Sleep,
-    Hibernate,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -219,5 +277,72 @@ mod tests {
         assert_eq!(left(now + 61, now), "2 min");
         assert_eq!(left(now + 10, now), "1 min");
         assert_eq!(left(now - 10, now), "1 min");
+    }
+
+    fn ids(v: &[u64]) -> std::collections::HashSet<u64> {
+        v.iter().copied().collect()
+    }
+
+    #[test]
+    fn all_finish_fires_when_the_last_download_finished() {
+        let mut a = AllFinish::default();
+        assert!(!a.tick(ids(&[]), |_| Ended::Finished, false), "nothing ran");
+        assert!(!a.tick(ids(&[1, 2]), |_| Ended::Finished, false));
+        assert!(
+            !a.tick(ids(&[2]), |_| Ended::Finished, false),
+            "2 still runs"
+        );
+        assert!(a.tick(ids(&[]), |_| Ended::Finished, false));
+        assert!(!a.tick(ids(&[]), |_| Ended::Finished, false), "once");
+    }
+
+    #[test]
+    fn all_finish_waits_for_work_still_to_start() {
+        let mut a = AllFinish::default();
+        a.tick(ids(&[1]), |_| Ended::Finished, true);
+        assert!(
+            !a.tick(ids(&[]), |_| Ended::Finished, true),
+            "the queue has more"
+        );
+        assert!(!a.tick(ids(&[2]), |_| Ended::Finished, false));
+        assert!(a.tick(ids(&[]), |_| Ended::Finished, false));
+    }
+
+    #[test]
+    fn all_finish_never_fires_for_a_stop_by_hand() {
+        let mut a = AllFinish::default();
+        a.tick(ids(&[1, 2]), |_| Ended::Finished, false);
+        a.tick(ids(&[2]), |_| Ended::Finished, false);
+        assert!(
+            !a.tick(ids(&[]), |_| Ended::ByHand, false),
+            "the last was stopped"
+        );
+        // Nothing finished: stopped or deleted only.
+        a.tick(ids(&[3]), |_| Ended::Finished, false);
+        assert!(!a.tick(ids(&[]), |_| Ended::ByHand, false));
+        // Two at once, one by hand.
+        a.tick(ids(&[4, 5]), |_| Ended::Finished, false);
+        let how = |id| {
+            if id == 4 {
+                Ended::Finished
+            } else {
+                Ended::ByHand
+            }
+        };
+        assert!(!a.tick(ids(&[]), how, false));
+    }
+
+    #[test]
+    fn all_finish_counts_a_failure_as_over() {
+        let mut a = AllFinish::default();
+        a.tick(ids(&[1, 2]), |_| Ended::Finished, false);
+        a.tick(ids(&[2]), |_| Ended::Finished, false);
+        assert!(
+            a.tick(ids(&[]), |_| Ended::Failed, false),
+            "one finished, the last failed"
+        );
+        // Only failures: nothing was downloaded, nothing to act on.
+        a.tick(ids(&[3]), |_| Ended::Failed, false);
+        assert!(!a.tick(ids(&[]), |_| Ended::Failed, false));
     }
 }

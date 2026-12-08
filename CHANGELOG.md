@@ -7,7 +7,7 @@ its own repository.
 ## [Unreleased]
 
 - The windows draw their own title bar. In the main window, the menu is at the start of the header and Minimize and Close at its end.
-- The three-line button opens a short menu: Add link, Download video, Open torrent (a file or a magnet link), Resume all, Stop all, Clear finished, Speed limit, When queue ends, Theme, Options, Check for updates and Exit.
+- The three-line button opens a short menu: Add link, Download video, Open torrent (a file or a magnet link), Resume all, Stop all, Clear finished, Speed limit, When all downloads finish, Theme, Options, Check for updates and Exit.
 - Run over an installed copy, the setup is an update: it keeps your choices and has one Update button.
 - Delete on a running download cancels it and removes it with its part file, without asking. Deleting an unfinished download takes its part file too; a torrent's data stays.
 - The delete question says what each button does: Remove from list, Delete file too, Cancel. Clear finished can be undone for a few seconds.
@@ -17,7 +17,7 @@ its own repository.
 - The panel's Stop button reads Stop and save for a live recording and Stop and keep for an endless stream. A torrent shows what it shared and its peers there; its Peers, Trackers and Pieces views are gone.
 - The tray's Downloads in progress opens the main window with that download selected.
 - Escape in the search box clears it.
-- The queue's end reads "When queue ends: do nothing", "exit" or "turn off the computer".
+- "When queue ends" is now "When all downloads finish" in the three-line menu: Do nothing, Exit, Sleep or Turn off the computer. It acts once, when the last running download (or torrent) finishes and nothing waits to start, and not when you stop or delete the last one yourself. Sleep and Turn off show a 30 second countdown you can cancel. It goes back to Do nothing afterwards and after a restart; while it is set, the footer shows it and a click there turns it off.
 - A download that never started says Waiting (and its size), with no 0 Bytes, dash or empty bar, and its button says Start.
 - Delete in a row's menus works on a running download as the Delete key does, and the row's three dots have Stop and Resume.
 - A video page's link (a YouTube watch address) pasted, dropped or given to `/d` opens Download video and looks the page up, instead of saving the web page as a file.

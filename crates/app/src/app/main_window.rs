@@ -37,7 +37,7 @@ const COMMANDS: [(&str, &str, Cmd); 9] = [
 ];
 
 /// What happens when the queue is done, in `App::queue_end`'s order.
-pub(super) const QUEUE_ENDS: [&str; 3] = ["Do nothing", "Exit", "Turn off the computer"];
+pub(super) const QUEUE_ENDS: [&str; 4] = ["Do nothing", "Exit", "Sleep", "Turn off the computer"];
 
 /// A download as a row and the inspector show it, read once a frame.
 struct Shown {
@@ -873,7 +873,9 @@ impl App {
     /// What the queue does when it is done ([`QUEUE_ENDS`]).
     pub(super) fn queue_end(&self) -> usize {
         let sch = &self.queues[0].schedule;
-        if sch.turn_off.is_some() {
+        if sch.turn_off == Some(crate::queue::TurnOff::ShutDown) {
+            3
+        } else if sch.turn_off.is_some() {
             2
         } else if sch.exit_when_done {
             1
@@ -885,7 +887,11 @@ impl App {
     pub(super) fn set_queue_end(&mut self, at: usize) {
         let sch = &mut self.queues[0].schedule;
         sch.exit_when_done = at == 1;
-        sch.turn_off = (at == 2).then_some(crate::queue::TurnOff::ShutDown);
+        sch.turn_off = match at {
+            2 => Some(crate::queue::TurnOff::Sleep),
+            3 => Some(crate::queue::TurnOff::ShutDown),
+            _ => None,
+        };
         self.dirty = true;
     }
 
@@ -968,11 +974,6 @@ impl App {
                     if ink::select(ui, "queue-start-in", &mut n, &options, 130.0) && n > 0 {
                         *chosen = Some((Cmd::QueueIn(n - 1), None));
                     }
-                }
-                let mut at = self.queue_end();
-                let options = QUEUE_ENDS.map(|w| format!("When queue ends: {}", w.to_lowercase()));
-                if ink::select(ui, "queue-when-done", &mut at, &options, 270.0) {
-                    self.set_queue_end(at);
                 }
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                     let s = if waiting == 1 { "file" } else { "files" };
@@ -1679,6 +1680,33 @@ impl App {
             *chosen = Some((Cmd::LimiterSettings, None));
         }
         right = hit.left() - 16.0;
+        // When all downloads finish, armed: what it will do; a click sets it back to nothing.
+        let end = self.queue_end();
+        if end != 0 {
+            let text = format!("When all finish: {} ×", QUEUE_ENDS[end].to_lowercase());
+            let hit = p.text(
+                pos2(right, r.center().y),
+                Align2::RIGHT_CENTER,
+                text,
+                ink::num(11.0),
+                ink::amber(),
+            );
+            let b = ui
+                .interact(
+                    hit.expand2(vec2(4.0, 3.0)),
+                    egui::Id::unique("main-all-finish"),
+                    Sense::click(),
+                )
+                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                .on_hover_text("Click: do nothing when all downloads finish");
+            b.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::Role::Button, true, "When all downloads finish")
+            });
+            if b.clicked() {
+                *chosen = Some((Cmd::QueueEnd(0), None));
+            }
+            right = hit.left() - 16.0;
+        }
         if let Some((n, left)) = self.can_undo_clear() {
             ui.ctx().request_repaint_after(left);
             let g = p.layout_no_wrap(format!("Cleared {n} · Undo"), ink::semi(11.0), ink::amber());

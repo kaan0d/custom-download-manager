@@ -91,7 +91,7 @@ impl App {
                 self.open_popup(Popup::Main, Pos2::new(8.0, 40.0));
                 let sub = match tab {
                     "main-torrent" => Some("Open torrent"),
-                    "main-queue" => Some("When queue ends"),
+                    "main-queue" => Some("When all downloads finish"),
                     "main-theme" => Some("Theme"),
                     _ => None,
                 };

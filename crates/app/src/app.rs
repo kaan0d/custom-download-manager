@@ -455,7 +455,7 @@ enum Cmd {
     /// The links in the clipboard added, as if pasted into the search box.
     AddLink,
     /// The main menu's: ask GitHub for a newer version (Options → General shows the answer);
-    /// what the queue does when it is done (`main_window::QUEUE_ENDS`); the theme
+    /// what CDM does when all downloads finish (`main_window::QUEUE_ENDS`); the theme
     /// (`options::THEMES`).
     CheckUpdates,
     QueueEnd(usize),
@@ -1027,6 +1027,8 @@ pub struct App {
     /// The queue's delayed start (Start queue in…): when, in unix seconds. Not kept over a
     /// restart.
     queue_delay: Option<i64>,
+    /// Watches for the moment every download is over (When all downloads finish).
+    all_finish: crate::queue::AllFinish,
     /// Downloads' delayed starts (Start in…), by id: when, in unix seconds.
     delays: HashMap<u64, i64>,
     /// The windows that wait while a full-screen app, a presentation or the locked screen is on
@@ -1636,6 +1638,7 @@ impl App {
             raise_options: false,
             started: Instant::now(),
             queue_delay: None,
+            all_finish: Default::default(),
             delays: HashMap::new(),
             once_certs: Default::default(),
             interactive_starts: Default::default(),

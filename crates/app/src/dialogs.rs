@@ -1125,8 +1125,8 @@ pub fn message(ctx: &egui::Context, id: &str, title: &str, text: &str) -> Outcom
 
 // ---- Turn off computer countdown (ink) ---------------------------------------------------
 
-/// After a queue with "Turn off computer when done": a 30 s countdown that can be cancelled
-/// (or skipped) before the computer shuts down, sleeps or hibernates. IDM's own prompt is
+/// When all downloads finish with Sleep or Turn off the computer: a 30 s countdown that can be cancelled
+/// (or skipped) before the computer shuts down or sleeps. IDM's own prompt is
 /// [unknown] (lab); turning a computer off unannounced is not acceptable.
 pub struct TurnOffCountdown {
     mode: crate::queue::TurnOff,
@@ -1143,7 +1143,7 @@ impl TurnOffCountdown {
         }
     }
 
-    /// `Done` when the time is up or "Turn off now" was pressed; `Closed` on Cancel.
+    /// `Done` when the time is up or "Turn off now" / "Sleep now" was pressed; `Closed` on Cancel.
     pub fn show(&mut self, ctx: &egui::Context) -> Outcome<()> {
         use crate::ink::{self, Look};
         use crate::queue::TurnOff;
@@ -1156,7 +1156,6 @@ impl TurnOffCountdown {
         let line = match self.mode {
             TurnOff::ShutDown => format!("The computer will shut down in {n} seconds."),
             TurnOff::Sleep => format!("The computer will go to sleep in {n} seconds."),
-            TurnOff::Hibernate => format!("The computer will hibernate in {n} seconds."),
         };
         let key = "turn-off";
         let (w, planned) = (DIALOG_W, 34.0);
@@ -1185,8 +1184,11 @@ impl TurnOffCountdown {
                 let (cancel, now) = ink::footer(ui, foot_of(o, w, height), |ui| {
                     let cancel = ink::button_sized(ui, "Cancel", Look::Solid, 72.0, 28.0).clicked();
                     ui.add_space(2.0);
-                    let now =
-                        ink::button_sized(ui, "Turn off now", Look::Plain, 72.0, 28.0).clicked();
+                    let label = match self.mode {
+                        TurnOff::Sleep => "Sleep now",
+                        _ => "Turn off now",
+                    };
+                    let now = ink::button_sized(ui, label, Look::Plain, 72.0, 28.0).clicked();
                     (cancel, now)
                 });
                 if cancel || winui::escape_pressed(ui) || winui::enter_pressed(ui) {
@@ -1200,15 +1202,22 @@ impl TurnOffCountdown {
         )
     }
 
-    /// Shut down, sleep or hibernate now.
+    /// Shut down or sleep now.
     pub fn execute(&self) {
         use crate::queue::TurnOff;
+        // An off-screen test copy never turns the computer off or puts it to sleep.
+        if crate::offscreen() {
+            tracing::info!(
+                "turn off: {:?} (an off-screen test copy only logs it)",
+                self.mode
+            );
+            return;
+        }
         {
             use std::os::windows::process::CommandExt;
             let mut cmd = std::process::Command::new("shutdown");
             match self.mode {
                 TurnOff::ShutDown => cmd.args(["/s", "/t", "0"]),
-                TurnOff::Hibernate => cmd.arg("/h"),
                 TurnOff::Sleep => {
                     if !crate::win32::sleep() {
                         tell_turn_off_failed("Windows refused".to_owned());
@@ -1333,8 +1342,7 @@ pub fn dialog_viewport(id: &str) -> ViewportId {
     ViewportId::from_hash_of(id)
 }
 
-/// Run a shut down / sleep command and say when it fails (hibernation off, a program
-/// holding it up): it did nothing, silently.
+/// Run a shut down command and say when it fails (a program holding it up): it did nothing, silently.
 fn run_or_tell(mut cmd: std::process::Command) {
     std::thread::spawn(move || match cmd.output() {
         Ok(out) if out.status.success() => {}

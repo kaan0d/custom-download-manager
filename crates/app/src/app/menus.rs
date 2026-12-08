@@ -416,7 +416,7 @@ impl App {
                 limited,
             ),
             Sub(
-                "When queue ends",
+                "When all downloads finish",
                 true,
                 (main_window::QUEUE_ENDS.iter().enumerate())
                     .map(|(n, l)| I(l, Cmd::QueueEnd(n), true, n == end))
