@@ -87,6 +87,7 @@ impl App {
             .is_some_and(|i| i.moved_away);
         match cmd {
             Cmd::Exit => self.quit(ctx),
+            Cmd::AddLink => self.paste = Some((crate::clipboard::Prefill::ask(), true)),
             Cmd::ResumeAll => {
                 let ids: Vec<u64> = self
                     .items

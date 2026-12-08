@@ -349,6 +349,7 @@ impl App {
             return;
         }
         self.sample_trace();
+        self.take_paste(&ctx);
         let mut chosen: Option<(Cmd, Option<u64>)> = None;
 
         let header = Rect::from_min_size(full.min, vec2(full.width(), HEADER_H));
@@ -401,6 +402,25 @@ impl App {
         self.keys(&ctx, &ids, &mut chosen);
         if let Some((c, target)) = chosen {
             self.run(c, target, &ctx);
+        }
+    }
+
+    /// Add link's or Ctrl+V's clipboard, once it answers: its links go the way a link pasted into
+    /// the search box does. None in it: nothing, or for Add link the search box to paste into.
+    fn take_paste(&mut self, ctx: &egui::Context) {
+        let Some(text) = self.paste.as_mut().and_then(|(p, _)| p.answer()) else {
+            return;
+        };
+        let button = self.paste.take().is_some_and(|(_, b)| b);
+        self.paste_text(text.as_deref().unwrap_or(""), button, ctx);
+    }
+
+    pub(super) fn paste_text(&mut self, text: &str, button: bool, ctx: &egui::Context) {
+        let links = super::links_in(text);
+        if !links.is_empty() {
+            self.dropped(links, ctx);
+        } else if button {
+            self.focus_search = true;
         }
     }
 
@@ -567,11 +587,27 @@ impl App {
             field.surrender_focus();
             self.dropped(vec![link], ui.ctx());
         }
-        if ui.input_mut(|i| {
-            i.consume_key(egui::Modifiers::COMMAND, egui::Key::K)
-                || i.consume_key(egui::Modifiers::COMMAND, egui::Key::F)
-        }) {
+        if std::mem::take(&mut self.focus_search)
+            || ui.input_mut(|i| {
+                i.consume_key(egui::Modifiers::COMMAND, egui::Key::K)
+                    || i.consume_key(egui::Modifiers::COMMAND, egui::Key::F)
+            })
+        {
             field.request_focus();
+        }
+        // Add link, right of the box: the clipboard's links, else the box to paste into.
+        let add = Rect::from_min_size(
+            pos2(search.right() + 8.0, search.center().y - 14.0),
+            vec2(84.0, 28.0),
+        );
+        let b = ui
+            .scope_builder(egui::UiBuilder::new().max_rect(add), |ui| {
+                ink::button_sized(ui, "Add link", Look::Accent, add.width(), add.height())
+            })
+            .inner
+            .on_hover_text("Add the links in the clipboard (Ctrl+V on the list)");
+        if b.clicked() {
+            *chosen = Some((Cmd::AddLink, None));
         }
         // Open from the box's focus until a click elsewhere: a click on a command takes the
         // focus from the box before it counts as one.
@@ -692,7 +728,7 @@ impl App {
                 crate::win32::CaptionHits {
                     strip_h: (r.bottom() * ppp).round() as i32,
                     icon: [0; 4],
-                    buttons: [menu, search]
+                    buttons: [menu, search, add]
                         .into_iter()
                         .chain(window_buttons)
                         .map(px)
@@ -1652,6 +1688,14 @@ impl App {
         }
         if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
             self.armed_delete = None;
+        }
+        // Ctrl+V on the list (not in a text box): the clipboard's links, read off this thread
+        // (a test copy's from CDM_TEST_CLIPBOARD), as a paste into the search box adds them.
+        if ctx.input(|i| {
+            i.events.iter().any(|e| matches!(e, egui::Event::Paste(_)))
+                || (i.key_pressed(egui::Key::V) && i.modifiers.command_only())
+        }) {
+            self.paste = Some((crate::clipboard::Prefill::ask(), false));
         }
         let (del, shift_del, enter, all, mv) = ctx.input(|i| {
             (

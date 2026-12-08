@@ -452,6 +452,8 @@ fn menu_answer(step: DupStep, start_now: bool) -> &'static str {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Cmd {
     Exit,
+    /// The links in the clipboard added, as if pasted into the search box.
+    AddLink,
     Stop,
     Remove,
     /// Shift+Delete: Remove with "Also delete the files from disk" ticked.
@@ -1017,6 +1019,12 @@ pub struct App {
     hold: crate::hold::Hold,
     /// The main window's search box (it filters the list by name, and runs commands).
     search: String,
+    /// Add link or Ctrl+V on the list: the clipboard asked, its links added once it answers
+    /// (`take_paste`); true for Add link, which puts the focus in the search box when there are
+    /// none.
+    paste: Option<(crate::clipboard::Prefill, bool)>,
+    /// The search box takes the focus on the next frame.
+    focus_search: bool,
     /// The total speed, one a second, for the main window's trace (`main_window::TRACE_LEN`).
     trace: std::collections::VecDeque<f32>,
     trace_at: Instant,
@@ -1257,6 +1265,25 @@ pub(crate) fn mark_hook(url: &url::Url, referrer: Option<&str>) -> cdm_engine::F
     cdm_engine::FileHook::new(move |path: &std::path::Path| {
         crate::webmark::mark(path, &url, referrer.as_deref());
     })
+}
+
+/// The links in a copied text, each once: a whole line that is one (a path with spaces), else the
+/// words of a line that are.
+fn links_in(text: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for line in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
+        let found: Vec<&str> = if is_link(line) {
+            vec![line]
+        } else {
+            line.split_whitespace().filter(|w| is_link(w)).collect()
+        };
+        for link in found {
+            if !out.iter().any(|o| o == link) {
+                out.push(link.to_owned());
+            }
+        }
+    }
+    out
 }
 
 /// Whether `s` is something to download: an address CDM fetches, a magnet link or a .torrent.
@@ -1602,6 +1629,8 @@ impl App {
             cert_ask: None,
             hold: crate::hold::Hold::new(settings.hold_popups),
             search: String::new(),
+            paste: None,
+            focus_search: false,
             trace: Default::default(),
             trace_at: Instant::now(),
             settings,

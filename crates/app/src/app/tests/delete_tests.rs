@@ -392,3 +392,44 @@ fn a_video_page_link_opens_download_video() {
     assert_eq!(app.corner.offered(), 1);
     assert!(app.video_dlg.is_none());
 }
+
+/// Ctrl+V on the list asks the clipboard (off the window's thread) and adds its links as a
+/// paste into the search box does; with none, nothing. Add link puts the focus in the box then.
+#[test]
+fn ctrl_v_on_the_list_adds_the_clipboards_links() {
+    assert_eq!(
+        super::links_in(
+            "see https://a.test/x.zip and https://a.test/x.zip\r\n  C:\\My files\\b.torrent \nwords"
+        ),
+        ["https://a.test/x.zip", r"C:\My files\b.torrent"]
+    );
+    assert!(super::links_in("no links here").is_empty());
+    let mut app = app_from_052(Vec::new(), true);
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let input = egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(
+            Pos2::ZERO,
+            egui::vec2(1100.0, 700.0),
+        )),
+        events: vec![egui::Event::Paste(
+            "ignored: read again off the thread".into(),
+        )],
+        ..Default::default()
+    };
+    ctx.run_ui(input, |ui| app.paint_ink(ui))
+        .textures_delta
+        .clear();
+    assert!(matches!(app.paste, Some((_, false))), "the clipboard asked");
+    app.paste = None;
+    app.paste_text("nothing", false, &ctx);
+    assert!(!app.focus_search && app.corner.offered() == 0);
+    app.paste_text("nothing", true, &ctx);
+    assert!(app.focus_search, "Add link: the box to paste into");
+    app.paste_text(
+        "http://127.0.0.1:9/a.zip\nhttp://127.0.0.1:9/b.zip",
+        false,
+        &ctx,
+    );
+    assert_eq!(app.corner.offered(), 2);
+}
