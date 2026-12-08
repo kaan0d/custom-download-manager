@@ -1,18 +1,26 @@
 use super::{helper_rate, share};
 
-/// #708: a video's limit as it starts: an even share of the limit with the other helpers
-/// running.
+/// #708: a video's limit as it starts: the lower of its own and an even share of the limit with
+/// the other helpers running.
 #[test]
 fn a_helper_starts_under_its_share_of_the_limit() {
     const K: u64 = 1024;
-    assert_eq!(helper_rate(None, 0), None);
-    assert_eq!(helper_rate(Some(500 * K), 0), Some(500 * K));
+    assert_eq!(helper_rate(None, None, 0), None);
+    assert_eq!(helper_rate(None, Some(500 * K), 0), Some(500 * K));
     assert_eq!(
-        helper_rate(Some(500 * K), 1),
+        helper_rate(None, Some(500 * K), 1),
         Some(250 * K),
         "shared by two"
     );
-    assert_eq!(helper_rate(Some(2 * K), 9), Some(K), "never under 1 KB/s");
+    assert_eq!(
+        helper_rate(None, Some(2 * K), 9),
+        Some(K),
+        "never under 1 KB/s"
+    );
+    // Its own limit: alone, or the lower of the two.
+    assert_eq!(helper_rate(Some(100 * K), None, 3), Some(100 * K));
+    assert_eq!(helper_rate(Some(100 * K), Some(500 * K), 1), Some(100 * K));
+    assert_eq!(helper_rate(Some(400 * K), Some(500 * K), 1), Some(250 * K));
 }
 
 #[test]

@@ -140,6 +140,18 @@ impl App {
             Cmd::QueueIn(n) => self.delay(true, &[], n),
             Cmd::StartIn(n) => self.delay(false, &many, n),
             Cmd::CancelQueueDelay => self.queue_delay = None,
+            Cmd::OwnLimit(n) => self.set_own_limit(&many, model::OWN_LIMITS[n]),
+            Cmd::OwnLimitCustom => {
+                let chosen = self.chosen(target);
+                let what = match chosen.as_slice() {
+                    [one] => one.file_name.clone(),
+                    more => format!("{} downloads", more.len()),
+                };
+                let now = chosen.first().and_then(|i| i.speed_limit);
+                if !many.is_empty() {
+                    self.own_limit = Some(dialogs::OwnLimit::new(many.clone(), what, now));
+                }
+            }
             Cmd::CancelDelay => {
                 for id in &many {
                     self.delays.remove(id);
@@ -369,8 +381,36 @@ impl App {
             Popup::Item(None) => (self.blank_entries(), None),
             Popup::Item(id) => (self.item_entries(id), id),
             Popup::More(id) => (self.file_entries(id), Some(id)),
+            Popup::Limit(id) => match self.limit_menu(Some(id)) {
+                MenuEntry::Sub(_, _, entries) => (entries, Some(id)),
+                _ => (Vec::new(), Some(id)),
+            },
             Popup::Main => (self.main_entries(), None),
         }
+    }
+
+    /// Speed limit ▸ for the chosen downloads (`target`, else the selection): the one they all
+    /// have is ticked.
+    pub(super) fn limit_menu(&self, target: Option<u64>) -> MenuEntry<Cmd> {
+        use MenuEntry::{Item as I, Sep, Sub};
+        const LABELS: [&str; 5] = ["&No limit", "100 KB/s", "500 KB/s", "1 MB/s", "5 MB/s"];
+        let chosen = self.chosen(target);
+        let first = chosen.first().map(|i| i.speed_limit);
+        let same = first.filter(|f| chosen.iter().all(|i| i.speed_limit == *f));
+        let mut entries: Vec<MenuEntry<Cmd>> = (LABELS.iter().enumerate())
+            .map(|(n, l)| {
+                I(
+                    l,
+                    Cmd::OwnLimit(n),
+                    true,
+                    same == Some(model::OWN_LIMITS[n]),
+                )
+            })
+            .collect();
+        entries.insert(1, Sep);
+        let custom = same.is_some_and(|s| !model::OWN_LIMITS.contains(&s));
+        entries.extend([Sep, I("&Custom...", Cmd::OwnLimitCustom, true, custom)]);
+        Sub("Speed limit", !chosen.is_empty(), entries)
     }
 
     /// The three-line button's menu: adding, the whole list, the app's switches, the app.
@@ -502,6 +542,7 @@ impl App {
                 chosen.iter().any(|i| i.live.is_some()),
                 false,
             ),
+            self.limit_menu(Some(id)),
             Sep,
             I("Open", Cmd::Open, done, false),
             I("Open with...", Cmd::OpenWith, done, false),
@@ -580,6 +621,8 @@ impl App {
                 targets,
             ),
             I("Delete from queue", Cmd::RemoveFromQueue, in_queue, false),
+            Sep,
+            self.limit_menu(id),
             Sep,
             I("Delete", Cmd::Remove, any, false),
             I("Delete with files", Cmd::RemoveWithFiles, any, false),

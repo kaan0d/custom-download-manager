@@ -234,6 +234,7 @@ impl App {
             crate::requestedit::apply_own(&own, &mut headers, &mut opts);
         }
         opts.checksum = checksum;
+        opts.speed_limit = self.item(id).and_then(|i| i.speed_limit);
         if let Some(once) = self.once_certs.get(&id) {
             opts.allowed_certs.extend(once.iter().cloned());
         }
@@ -325,35 +326,59 @@ impl App {
         }
     }
 
-    /// The speed limit a video (#708) is under, as set (on, and its rate). A change of it
-    /// starts it again (`reapply_helper_limits`).
-    pub(super) fn helper_limits(&self) -> Option<u64> {
+    /// The speed limits video `id` (#708) is under, as set: its own, and the one for all
+    /// downloads (on, and its rate). A change of them starts it again
+    /// (`reapply_helper_limits`).
+    pub(super) fn helper_limits(&self, id: u64) -> (Option<u64>, Option<u64>) {
         let s = &self.settings;
-        s.global_limit_on.then(|| s.global_limit_kb.max(1) * 1024)
+        (
+            self.items
+                .iter()
+                .find(|i| i.id == id)
+                .and_then(|i| i.speed_limit),
+            s.global_limit_on.then(|| s.global_limit_kb.max(1) * 1024),
+        )
     }
 
-    /// The speed limit a video (#708) starts with, bytes/s: an even share, with the other
-    /// videos and galleries running, of the limit as file downloads have it now
-    /// (`apply_global_limit`: what torrents leave of it).
+    /// The speed limit a video (#708) starts with, bytes/s: the lower of its own and an even
+    /// share, with the other videos and galleries running, of the limit as file downloads have
+    /// it now (`apply_global_limit`: what torrents leave of it).
     pub(super) fn helper_rate(&self, id: u64) -> Option<u64> {
         let others = self
             .items
             .iter()
             .filter(|i| i.id != id && i.live.as_ref().is_some_and(|l| l.dl.is_helper()))
             .count() as u64;
-        helper_rate(self.global.get(), others)
+        helper_rate(self.helper_limits(id).0, self.global.get(), others)
     }
 
-    /// The speed limit changed (turned on or off, its settings): every running video whose
-    /// limit is now another is stopped and
-    /// started again with it (#708). yt-dlp continues its partial file, as after a network
+    /// Give downloads `ids` their own speed limit (None: none), kept with the list. A running
+    /// one takes it at once; yt-dlp downloading a video by itself is started again with it
+    /// (its partial file continued).
+    pub(super) fn set_own_limit(&mut self, ids: &[u64], rate: Option<u64>) {
+        for i in self.items.iter_mut().filter(|i| ids.contains(&i.id)) {
+            if i.speed_limit == rate {
+                continue;
+            }
+            i.speed_limit = rate;
+            if let Some(l) = &i.live {
+                l.dl.set_speed_limit(rate);
+            }
+            self.dirty = true;
+        }
+        self.reapply_helper_limits();
+    }
+
+    /// The speed limits changed (the one for all turned on or off, its settings, a download's
+    /// own): every running video whose limits are now others is stopped and
+    /// started again with them (#708). yt-dlp continues its partial file, as after a network
     /// change.
     pub(super) fn reapply_helper_limits(&mut self) {
         let changed: Vec<u64> = self
             .items
             .iter()
             .filter(|i| i.live.as_ref().is_some_and(|l| l.dl.is_helper()))
-            .filter(|i| self.helper_rates.get(&i.id).copied() != Some(self.helper_limits()))
+            .filter(|i| self.helper_rates.get(&i.id).copied() != Some(self.helper_limits(i.id)))
             .map(|i| i.id)
             .collect();
         self.restart_helpers(changed);

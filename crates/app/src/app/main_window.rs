@@ -168,7 +168,8 @@ fn finished_text(unix: i64) -> String {
 }
 
 /// What the inspector says of `it` beyond its name, size and places: how it runs (its status,
-/// its speed with the limit for all downloads, `limit` in bytes/s, and the time left), whether it can
+/// its speed with the limit that holds it: its own, or the one for all downloads, `limit` in
+/// bytes/s, when tighter; and the time left), whether it can
 /// resume, why yt-dlp downloads it, and what a torrent shared.
 fn facts_of(it: &Item, limit: Option<u64>) -> Vec<(&'static str, String)> {
     let mut facts = Vec::new();
@@ -180,11 +181,14 @@ fn facts_of(it: &Item, limit: Option<u64>) -> Vec<(&'static str, String)> {
             let rate = model::rate(it.rate());
             facts.push((
                 "Speed",
-                match limit {
-                    Some(l) => {
+                match (it.speed_limit, limit) {
+                    (Some(own), all) if all.is_none_or(|all| own <= all) => {
+                        format!("{rate} (limit: {})", model::own_limit_text(own))
+                    }
+                    (_, Some(l)) => {
                         format!("{rate} (limit for all downloads: {})", model::limit_rate(l))
                     }
-                    None => rate,
+                    _ => rate,
                 },
             ));
         }
@@ -1317,6 +1321,10 @@ impl App {
                     Some(rows)
                 })
         });
+        let own_limit = it
+            .speed_limit
+            .map_or("No limit".to_owned(), model::own_limit_text);
+        let mut limit_at = None;
         let mut choose: Option<(Vec<usize>, bool, u64)> = None;
         let bar = Rect::from_min_max(pos2(r.left(), r.bottom() - 80.0), r.max);
         let top = Rect::from_min_max(r.min, pos2(r.right(), bar.top()));
@@ -1496,6 +1504,16 @@ impl App {
                     if !s.finished.is_empty() {
                         fact(ui, "Finished", &s.finished, false);
                     }
+                    // Its own speed limit, changed with a click.
+                    ink::caps(ui, "Speed limit");
+                    let b = ink::button_sized(ui, &own_limit, Look::Plain, 0.0, 24.0)
+                        .on_hover_text(
+                            "This download's own speed limit, under the one for all downloads",
+                        );
+                    if b.clicked() {
+                        limit_at = Some(b.rect.left_bottom() + vec2(0.0, 2.0));
+                    }
+                    ui.add_space(3.0);
                     fact(ui, "Saved to", &folder, false);
                     fact(ui, "Address", &url, true);
                     if let Some(page) = &page {
@@ -1523,6 +1541,9 @@ impl App {
         });
         if let Some((files, all, size)) = choose {
             self.choose_files(s.id, files, all, size);
+        }
+        if let Some(at) = limit_at {
+            self.open_popup(Popup::Limit(s.id), at);
         }
         // The actions, always in reach at the inspector's foot.
         ui.painter()

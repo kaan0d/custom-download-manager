@@ -22,6 +22,37 @@ impl App {
                     self.stop_by_hand(id);
                 }
             }
+            // Off-screen test copies: a download's own speed limit, as its menu sets it
+            // (`own-limit:<file name>=<KB/s>`, 0 for none); every running download's speed in the
+            // log (`speeds`), to measure the limits; Resume all (`resume-all`).
+            "own-limit" if crate::offscreen() => {
+                let (name, kb) = tab.split_once('=').unwrap_or((tab, "0"));
+                let rate = kb.parse::<u64>().ok().filter(|k| *k > 0).map(|k| k << 10);
+                let ids: Vec<u64> = (self.items.iter())
+                    .filter(|i| i.file_name.eq_ignore_ascii_case(name))
+                    .map(|i| i.id)
+                    .collect();
+                tracing::info!("own limit: {name} {rate:?} ({} rows)", ids.len());
+                self.set_own_limit(&ids, rate);
+            }
+            "resume-all" if crate::offscreen() => self.run(Cmd::ResumeAll, None, ctx),
+            "speeds" if crate::offscreen() => {
+                for i in &self.items {
+                    let Some(l) = &i.live else { continue };
+                    let snap = l.dl.snapshot();
+                    tracing::info!(
+                        "speed: {} {:.0} B/s, {} bytes, {} connections, limit {:?}",
+                        i.file_name,
+                        i.rate(),
+                        snap.downloaded,
+                        snap.connections.len(),
+                        match &*l.dl {
+                            model::Job::File(d) => d.speed_limit(),
+                            _ => None,
+                        }
+                    );
+                }
+            }
             // The main window into the tray, as closing it does (tests and #72's measurements).
             "tray" => self.hide_to_tray(ctx),
             // Off-screen test copies: the tray icon's downloads panel (#1365's shots and checks),

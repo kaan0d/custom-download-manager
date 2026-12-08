@@ -40,6 +40,7 @@ its own repository.
 - Clear finished with a type filter or a search on clears only the finished downloads shown.
 - A stopped torrent's files are listed in the panel, with the same tick boxes.
 - At the smallest window size the title gives way to the search box.
+- A download can have its own speed limit: right-click → Speed limit (No limit, 100 KB/s, 500 KB/s, 1 MB/s, 5 MB/s or Custom... in KB/s or MB/s), for several selected at once, or from the panel's Speed limit button. It applies at once to a running download, is kept after a restart, and works for files, videos and torrents. The limit for all downloads stays the ceiling, and what a limited download leaves goes to the others.
 - Downloads share the limit for all downloads evenly, also one started while the others already use all of it.
 - While a delayed start waits (the queue's or one download's), the computer does not go to sleep by itself; you can still put it to sleep, restart or shut it down.
 

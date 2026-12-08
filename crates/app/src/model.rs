@@ -173,6 +173,10 @@ pub struct Item {
     /// resume after a restart asks the same way.
     #[serde(default, skip_serializing_if = "OwnRequest::is_empty")]
     pub own: OwnRequest,
+    /// Its own speed limit, bytes/s (right-click → Speed limit, or the inspector), under the
+    /// limit for all downloads together. Saved with the list; None: no limit of its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speed_limit: Option<u64>,
     #[serde(skip)]
     pub live: Option<Live>,
     /// The session's temporary view while a torrent is being checked; never saved.
@@ -421,6 +425,17 @@ impl Job {
         match self {
             Job::Video { job, .. } => job.live_state(),
             _ => None,
+        }
+    }
+
+    /// Its own speed limit, now: a file's and a torrent's at once, and a video's streams the
+    /// engine downloads; yt-dlp downloading by itself takes it only as it starts (the app starts
+    /// it again, `is_helper`).
+    pub fn set_speed_limit(&self, rate: Option<u64>) {
+        match self {
+            Job::File(d) => d.set_speed_limit(rate),
+            Job::Torrent(t) => t.set_speed_limit(rate),
+            Job::Video { job, .. } => job.set_speed_limit(rate),
         }
     }
 
@@ -791,6 +806,7 @@ impl Item {
             private_window: false,
             file_url: None,
             own: OwnRequest::default(),
+            speed_limit: None,
             live: None,
             torrent_check: None,
             snap: None,
@@ -1420,6 +1436,24 @@ pub fn rate(bps: f64) -> String {
 pub fn limit_rate(bps: u64) -> String {
     format!("{} KB/s", (bps / 1024).max(1))
 }
+
+/// A download's own speed limit: whole megabytes as `5 MB/s`, else `100 KB/s`.
+pub fn own_limit_text(bps: u64) -> String {
+    if bps >= 1 << 20 && bps.is_multiple_of(1 << 20) {
+        format!("{} MB/s", bps >> 20)
+    } else {
+        limit_rate(bps)
+    }
+}
+
+/// The speed limits a download can be given at a click (bytes/s); None: no limit of its own.
+pub const OWN_LIMITS: [Option<u64>; 5] = [
+    None,
+    Some(100 << 10),
+    Some(500 << 10),
+    Some(1 << 20),
+    Some(5 << 20),
+];
 
 /// The list's Size column: IDM puts two spaces before the unit (`200.00  MB`).
 pub fn size_list(b: u64) -> String {
@@ -2246,5 +2280,10 @@ mod limit_tests {
         assert_eq!(limit_rate(2048 * KB), "2048 KB/s");
         // Below a kilobyte (a share of the limit for all): never "0 KB/s".
         assert_eq!(limit_rate(100), "1 KB/s");
+        use super::own_limit_text as own;
+        assert_eq!(own(100 * KB), "100 KB/s");
+        assert_eq!(own(1024 * KB), "1 MB/s");
+        assert_eq!(own(5 * 1024 * KB), "5 MB/s");
+        assert_eq!(own(1536 * KB), "1536 KB/s");
     }
 }

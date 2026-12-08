@@ -521,6 +521,9 @@ enum Cmd {
     CopyAddress,
     /// The inspector's Stop and keep: an endless stream ends and what arrived is its file (#1780).
     Keep,
+    /// Speed limit → one of `model::OWN_LIMITS` for the chosen downloads; Custom... asks.
+    OwnLimit(usize),
+    OwnLimitCustom,
 }
 
 /// A download's standing (a gone one counts as complete: nothing to start).
@@ -832,6 +835,8 @@ enum Popup {
     Item(Option<u64>),
     /// A row's three dots.
     More(u64),
+    /// The inspector's speed limit.
+    Limit(u64),
 }
 
 /// Out of sight (hidden to the tray, or minimized, and no other window open: #72, #2446), the
@@ -1081,6 +1086,8 @@ pub struct App {
     torrent_closed: bool,
     /// Right-click → Torrent → Add trackers… (#39).
     add_trackers: Option<crate::torrentdlg::AddTrackers>,
+    /// Speed limit → Custom...: the chosen downloads' own limit, typed.
+    own_limit: Option<dialogs::OwnLimit>,
     torrent_files: Option<crate::torrentfiles::TorrentFiles>,
     /// A stopped torrent's files for the inspector, read beside the window: by hash, folder and
     /// whether it finished.
@@ -1124,7 +1131,7 @@ pub struct App {
     /// stopped to start again at a new limit, started once their jobs have ended
     /// (`limit_restart_tick`). #769 moves their downloads to the engine, whose limits follow a
     /// change by themselves.
-    helper_rates: HashMap<u64, Option<u64>>,
+    helper_rates: HashMap<u64, (Option<u64>, Option<u64>)>,
     /// The rate each running video was started with (`helper_rate`).
     helper_started: HashMap<u64, Option<u64>>,
     limit_restarts: Vec<u64>,
@@ -1679,6 +1686,7 @@ impl App {
             torrent_waiting: Default::default(),
             torrent_closed: false,
             add_trackers: None,
+            own_limit: None,
             torrent_files: None,
             torrent_disk_files: Default::default(),
             torrent_resync: HashMap::new(),
@@ -2052,10 +2060,15 @@ fn sharing_stopped_note(why: crate::torrents::Reached) -> String {
 /// other uses `other`: half of it at least, and what the other leaves when that is more; never
 /// under 1 KB/s (the limiter takes 0 as no limit).
 ///
-/// A video's speed limit as it starts (#708): an even share of `global` (the limit as file
-/// downloads have it now) with the `others` running; never under 1 KB/s.
-fn helper_rate(global: Option<u64>, others: u64) -> Option<u64> {
-    global.map(|g| (g / (others + 1)).max(1024))
+/// A video's speed limit as it starts (#708): the lower of `own` (its own limit) and an even
+/// share of `global` (the limit as file downloads have it now) with the `others` running; never
+/// under 1 KB/s.
+fn helper_rate(own: Option<u64>, global: Option<u64>, others: u64) -> Option<u64> {
+    let share = global.map(|g| (g / (others + 1)).max(1024));
+    match (own, share) {
+        (Some(a), Some(b)) => Some(a.min(b)),
+        (a, b) => a.or(b),
+    }
 }
 
 /// An other side within 15% of its half counts as using its half: measured speeds wobble, and

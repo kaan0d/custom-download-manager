@@ -221,7 +221,7 @@ impl App {
         if let Some(at) = self.limit_restarts.iter().position(|x| *x == id) {
             self.limit_restarts.remove(at);
         }
-        self.helper_rates.insert(id, self.helper_limits());
+        self.helper_rates.insert(id, self.helper_limits(id));
         let rate = self.helper_rate(id);
         self.helper_started.insert(id, rate);
         rate
@@ -253,10 +253,11 @@ impl App {
         let rate = self.helper_starts(id);
         // The engine downloads the streams with what a file from the page gets (#769): Options'
         // connections, proxy and DNS, the limit for all downloads (shared with
-        // every download, not a helper's share), the hosts' learned limits. `rate` is yt-dlp's
-        // when it downloads the video itself.
+        // every download, not a helper's share), the hosts' learned limits; and the video's own
+        // limit. `rate` is yt-dlp's when it downloads the video itself.
         let engine = self.items.iter().find(|i| i.id == id).map(|i| {
-            let opts = self.request_parts(&i.url, None, &i.context).opts;
+            let mut opts = self.request_parts(&i.url, None, &i.context).opts;
+            opts.speed_limit = i.speed_limit;
             cdm_tools::streams::Engine {
                 handle: self.rt.clone(),
                 opts,

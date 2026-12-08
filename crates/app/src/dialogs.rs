@@ -1059,6 +1059,124 @@ pub(crate) fn speed_box(ui: &mut Ui, text: &mut String, on: bool, name: &str) {
     });
 }
 
+/// Speed limit → Custom...: one speed limit for the downloads `ids`, a number in KB/s or MB/s.
+pub struct OwnLimit {
+    pub ids: Vec<u64>,
+    what: String,
+    text: String,
+    mb: bool,
+    focused: bool,
+}
+
+impl OwnLimit {
+    /// For `ids` (`what` names them), starting from the limit they have now (bytes/s), if any.
+    pub fn new(ids: Vec<u64>, what: String, now: Option<u64>) -> Self {
+        let now = now.unwrap_or(500 << 10);
+        let mb = now >= 1 << 20 && now.is_multiple_of(1 << 20);
+        let text = if mb { now >> 20 } else { (now >> 10).max(1) }.to_string();
+        OwnLimit {
+            ids,
+            what,
+            text,
+            mb,
+            focused: false,
+        }
+    }
+
+    /// The limit typed, bytes/s (None while the box is empty or out of range).
+    fn rate(&self) -> Option<u64> {
+        let n = self.text.parse::<u64>().ok()?;
+        let kb = if self.mb { n.checked_mul(1024)? } else { n };
+        (1..=MAX_KB).contains(&kb).then_some(kb << 10)
+    }
+
+    pub fn show(&mut self, ctx: &egui::Context) -> Outcome<u64> {
+        use crate::ink::{self, Look};
+        let (w, height) = (DIALOG_W, 14.0 + 18.0 + 8.0 + 28.0 + 14.0 + DIALOG_FOOT);
+        window(
+            ctx,
+            "own-limit",
+            "Speed limit",
+            [w, height],
+            false,
+            ink::bg(),
+            |ui, o| {
+                ink::style(ui);
+                ink::paragraph(
+                    ui,
+                    o + vec2(DIALOG_PAD, 14.0),
+                    w - 2.0 * DIALOG_PAD,
+                    &format!("Speed limit for {}:", self.what),
+                    ink::sans(13.0),
+                    ink::ink(),
+                );
+                let row = egui::Rect::from_min_size(
+                    o + vec2(DIALOG_PAD, 14.0 + 18.0 + 8.0),
+                    vec2(w - 2.0 * DIALOG_PAD, 28.0),
+                );
+                ui.scope_builder(egui::UiBuilder::new().max_rect(row), |ui| {
+                    ui.horizontal(|ui| {
+                        let bad = self.rate().is_none();
+                        let field = ink::field_marked(ui, &mut self.text, 90.0, true, "Limit", bad);
+                        self.text.retain(|c| c.is_ascii_digit());
+                        self.text.truncate(MAX_KB.to_string().len());
+                        if !std::mem::replace(&mut self.focused, true) {
+                            field.request_focus();
+                        }
+                        ui.add_space(8.0);
+                        if ink::radio(ui, !self.mb, "KB/s", true).clicked() {
+                            self.mb = false;
+                        }
+                        if ink::radio(ui, self.mb, "MB/s", true).clicked() {
+                            self.mb = true;
+                        }
+                    });
+                });
+                let (ok, cancel) = ink::footer(ui, foot_of(o, w, height), |ui| {
+                    let ok = ui
+                        .add_enabled_ui(self.rate().is_some(), |ui| {
+                            ink::button_sized(ui, "OK", Look::Solid, 80.0, 28.0).clicked()
+                        })
+                        .inner;
+                    ui.add_space(2.0);
+                    let cancel = ink::button_sized(ui, "Cancel", Look::Plain, 80.0, 28.0).clicked();
+                    (ok, cancel)
+                });
+                match self.rate() {
+                    _ if cancel || winui::escape_pressed(ui) => Outcome::Closed,
+                    Some(rate) if ok || winui::enter_pressed(ui) => Outcome::Done(rate),
+                    _ => Outcome::Open,
+                }
+            },
+        )
+    }
+}
+
+#[cfg(test)]
+mod own_limit_tests {
+    use super::OwnLimit;
+
+    #[test]
+    fn custom_limits_read_in_kb_or_mb() {
+        let mut d = OwnLimit::new(vec![1], "x".into(), Some(3 << 20));
+        assert_eq!((d.text.as_str(), d.mb), ("3", true));
+        assert_eq!(d.rate(), Some(3 << 20));
+        d.mb = false;
+        assert_eq!(d.rate(), Some(3 << 10));
+        d.text = "0".into();
+        assert_eq!(d.rate(), None, "0 is no limit: not typed here");
+        d.text = String::new();
+        assert_eq!(d.rate(), None);
+        let d = OwnLimit::new(vec![1], "x".into(), None);
+        assert_eq!(
+            (d.text.as_str(), d.mb, d.rate()),
+            ("500", false, Some(500 << 10))
+        );
+        let d = OwnLimit::new(vec![1], "x".into(), Some(1536 << 10));
+        assert_eq!((d.text.as_str(), d.mb), ("1536", false));
+    }
+}
+
 // ---- Paragraphs that grow their dialog -------------------------------------------------------
 
 /// The height a dialog adds for its paragraph `key` (13 px a line beyond the lines its layout
