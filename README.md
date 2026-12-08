@@ -17,8 +17,8 @@ Download: [latest release](https://github.com/kaan0d/custom-download-manager/rel
 
 - **Engine:** up to 32 connections per file (128 when unlocked), resume after errors and restarts,
   one speed limit for all downloads together, HTTP(S) and FTP(S).
-- **One list, one queue:** every download goes to one folder and one queue; when the queue is done
-  it can exit the app or turn the computer off. A type filter (Video, Music, Documents, Programs,
+- **One list, one queue:** every download goes to one folder and one queue; the queue or one
+  download can start after a delay, and when the queue is done it can exit the app or turn the computer off. A type filter (Video, Music, Documents, Programs,
   Compressed, Other) narrows the list. Paste a link into the search box, or use Add link
   or Ctrl+V on the list for the clipboard's links; a video page's link opens Download video.
 - **Browser:** an extension for Chromium browsers hands downloads and page videos to the

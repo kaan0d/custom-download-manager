@@ -184,6 +184,7 @@ impl App {
     }
 
     pub(super) fn start(&mut self, id: u64, show: bool) {
+        self.delays.remove(&id);
         self.stopped_by_hand.remove(&id);
         // Queues never start one whose saving failed (`member_of`): this is the user's start.
         self.saved_by_hand.remove(&id);
@@ -513,11 +514,58 @@ impl App {
     }
 
     pub(super) fn start_queue(&mut self, q: usize) {
+        self.queue_delay = None;
         self.queues[q].running = true;
         for id in &self.queues[q].items {
             self.stopped_by_hand.remove(id);
         }
         self.tick_queues();
+    }
+
+    /// Delayed starts that are due start (queue.rs `due`); one whose download or queue has nothing
+    /// left to start (deleted, finished, started by hand) is dropped.
+    pub(super) fn delay_tick(&mut self) {
+        let now = crate::clock::now().timestamp();
+        if let Some(at) = self.queue_delay {
+            if self.queues[0].running || self.queues[0].items.is_empty() {
+                self.queue_delay = None;
+            } else if crate::queue::due(at, now) {
+                tracing::info!("delayed start: the queue");
+                self.start_queue(0);
+            }
+        }
+        if self.delays.is_empty() {
+            return;
+        }
+        let due: Vec<u64> = (self.delays.iter())
+            .filter(|(_, at)| crate::queue::due(**at, now))
+            .map(|(id, _)| *id)
+            .collect();
+        let items = &self.items;
+        self.delays
+            .retain(|id, _| items.iter().any(|i| i.id == *id && i.can_start()));
+        for id in due {
+            if self.delays.remove(&id).is_some() {
+                tracing::info!("delayed start: download {id}");
+                self.start(id, false);
+            }
+        }
+    }
+
+    /// The queue or the downloads `ids` start after `queue::DELAYS[n]`.
+    pub(super) fn delay(&mut self, queue: bool, ids: &[u64], n: usize) {
+        let Some((_, secs)) = crate::queue::DELAYS.get(n) else {
+            return;
+        };
+        let at = crate::clock::now().timestamp() + secs;
+        if queue {
+            self.queue_delay = Some(at);
+        }
+        for id in ids {
+            if !queue && self.item(*id).is_some_and(|i| i.can_start()) {
+                self.delays.insert(*id, at);
+            }
+        }
     }
 
     pub(super) fn stop_queue(&mut self, q: usize) {

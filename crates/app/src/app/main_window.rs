@@ -379,6 +379,15 @@ impl App {
         let list = Rect::from_min_max(body.min, pos2(aside.left(), body.bottom()));
 
         let mut rows: Vec<Shown> = self.shown_items().into_iter().map(shown).collect();
+        // A delayed start says when, in place of Waiting or Paused.
+        let now = crate::clock::now().timestamp();
+        for r in &mut rows {
+            if let Some(at) = self.delays.get(&r.id) {
+                let rest = r.sub.split_once(" · ").map(|(_, s)| s.to_owned());
+                let when = format!("Starts in {}", crate::queue::left(*at, now));
+                r.sub = rest.map_or(when.clone(), |s| format!("{when} · {s}"));
+            }
+        }
         self.mark_gone(&ctx, &mut rows);
         let ids: Vec<u64> = rows.iter().map(|r| r.id).collect();
         self.selection.retain(&ids);
@@ -939,6 +948,27 @@ impl App {
                 if ink::button(ui, label, look).clicked() {
                     *chosen = Some((cmd, None));
                 }
+                // Start later: a fixed delay, or what is pending with its Cancel.
+                if let Some(at) = self.queue_delay {
+                    if ink::button(ui, "Cancel", Look::Plain).clicked() {
+                        *chosen = Some((Cmd::CancelQueueDelay, None));
+                    }
+                    let left = crate::queue::left(at, crate::clock::now().timestamp());
+                    ink::text_line(
+                        ui,
+                        &format!("Starts in {left}"),
+                        ink::sans(12.5),
+                        ink::ink(),
+                    );
+                } else if !running {
+                    let mut n = 0;
+                    let options: Vec<String> = std::iter::once("Start in…".to_owned())
+                        .chain(crate::queue::DELAYS.iter().map(|(l, _)| (*l).to_owned()))
+                        .collect();
+                    if ink::select(ui, "queue-start-in", &mut n, &options, 130.0) && n > 0 {
+                        *chosen = Some((Cmd::QueueIn(n - 1), None));
+                    }
+                }
                 let mut at = self.queue_end();
                 let options = QUEUE_ENDS.map(|w| format!("When queue ends: {}", w.to_lowercase()));
                 if ink::select(ui, "queue-when-done", &mut at, &options, 270.0) {
@@ -1472,9 +1502,11 @@ impl App {
                 Status::Complete => ("Open", Cmd::Open),
                 Status::Error => ("Retry", Cmd::Resume),
                 // Never started: nothing to resume.
+                _ if self.delays.contains_key(&s.id) => ("Start now", Cmd::Resume),
                 _ if s.pct.is_empty() => ("Start", Cmd::Resume),
                 _ => ("Resume", Cmd::Resume),
             };
+            let delayed = self.delays.contains_key(&s.id);
             let saving = s.live && recording == Some(LiveState::Saving);
             let w = ui.available_width();
             let half = (w - 6.0) / 2.0;
@@ -1494,7 +1526,11 @@ impl App {
                 if main.inner {
                     *chosen = Some((cmd, Some(s.id)));
                 }
-                if ink::button_sized(ui, "Open folder", Look::Plain, half, 28.0).clicked() {
+                if delayed {
+                    if ink::button_sized(ui, "Cancel delay", Look::Plain, half, 28.0).clicked() {
+                        *chosen = Some((Cmd::CancelDelay, Some(s.id)));
+                    }
+                } else if ink::button_sized(ui, "Open folder", Look::Plain, half, 28.0).clicked() {
                     *chosen = Some((Cmd::OpenFolder, Some(s.id)));
                 }
             });

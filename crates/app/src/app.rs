@@ -469,6 +469,11 @@ enum Cmd {
     /// Start / stop a queue (index into `App::queues`).
     StartQueue(usize),
     StopQueue(usize),
+    /// Start the queue, or the chosen downloads, after `queue::DELAYS[n]`; or no longer.
+    QueueIn(usize),
+    StartIn(usize),
+    CancelQueueDelay,
+    CancelDelay,
     /// Download again from the start (File menu, right-click), after asking.
     Redownload,
     /// Move the file or rename it (right-click, Ctrl+M).
@@ -1019,6 +1024,11 @@ pub struct App {
     raise_options: bool,
     /// When CDM started.
     started: Instant,
+    /// The queue's delayed start (Start queue in…): when, in unix seconds. Not kept over a
+    /// restart.
+    queue_delay: Option<i64>,
+    /// Downloads' delayed starts (Start in…), by id: when, in unix seconds.
+    delays: HashMap<u64, i64>,
     /// The windows that wait while a full-screen app, a presentation or the locked screen is on
     /// (#1773, hold.rs).
     hold: crate::hold::Hold,
@@ -1625,6 +1635,8 @@ impl App {
             extension_weighed: false,
             raise_options: false,
             started: Instant::now(),
+            queue_delay: None,
+            delays: HashMap::new(),
             once_certs: Default::default(),
             interactive_starts: Default::default(),
             cert_asks: Default::default(),

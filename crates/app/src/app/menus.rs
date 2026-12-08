@@ -137,6 +137,14 @@ impl App {
             }
             Cmd::StopAll => self.stop_all(),
             Cmd::StartQueue(q) => self.start_queue(q),
+            Cmd::QueueIn(n) => self.delay(true, &[], n),
+            Cmd::StartIn(n) => self.delay(false, &many, n),
+            Cmd::CancelQueueDelay => self.queue_delay = None,
+            Cmd::CancelDelay => {
+                for id in &many {
+                    self.delays.remove(id);
+                }
+            }
             Cmd::StopQueue(q) => self.stop_queue(q),
             Cmd::AddToQueue(q) => {
                 // "Move to queue" for a download already in one: it leaves that queue.
@@ -458,7 +466,7 @@ impl App {
     /// The menu behind a row's three dots: what is done with its file. The right-click menu
     /// ([`Self::item_entries`]) is what is done with the download.
     pub(super) fn file_entries(&self, id: u64) -> Vec<MenuEntry<Cmd>> {
-        use MenuEntry::{Item as I, Sep};
+        use MenuEntry::{Item as I, Sep, Sub};
         let chosen = self.chosen(Some(id));
         let it = (chosen.len() == 1).then(|| chosen[0]);
         let there = it.is_some_and(|i| !self.gone(i));
@@ -473,6 +481,19 @@ impl App {
                 "Resume",
                 Cmd::Resume,
                 chosen.iter().any(|i| i.can_start()),
+                false,
+            ),
+            Sub(
+                "Start in",
+                chosen.iter().any(|i| i.can_start()),
+                (crate::queue::DELAYS.iter().enumerate())
+                    .map(|(n, (l, _))| I(l, Cmd::StartIn(n), true, false))
+                    .collect(),
+            ),
+            I(
+                "Cancel delayed start",
+                Cmd::CancelDelay,
+                chosen.iter().any(|i| self.delays.contains_key(&i.id)),
                 false,
             ),
             I(

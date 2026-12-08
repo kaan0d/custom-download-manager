@@ -1,6 +1,7 @@
 //! The download queue: it downloads N files at a time in list order; a file that fails moves to
 //! the end and is retried 30 s later; finished files leave the queue; a queue with nothing left
 //! to start or running stops, and then does what its card says (nothing, exit, turn off).
+//! The queue, or one download, may also start after a delay ([`DELAYS`], [`due`]).
 
 use std::time::{Duration, Instant};
 
@@ -9,6 +10,30 @@ use serde::{Deserialize, Serialize};
 /// IDM: "If the file that IDM cannot download is left alone in the queue, IDM will retry …
 /// with 30 seconds interval".
 pub const RETRY_DELAY: Duration = Duration::from_secs(30);
+
+/// "Start in…" choices: what the menu says, and the delay in seconds.
+pub const DELAYS: [(&str, i64); 4] = [
+    ("30 minutes", 30 * 60),
+    ("1 hour", 60 * 60),
+    ("2 hours", 2 * 60 * 60),
+    ("4 hours", 4 * 60 * 60),
+];
+
+/// Whether a start delayed until `at` is due at `now` (unix seconds of the wall clock, not a
+/// monotonic clock: a computer that slept through `at` starts it as it wakes).
+pub fn due(at: i64, now: i64) -> bool {
+    now >= at
+}
+
+/// What is left until `at`, rounded up to the minute: "1 h 59 min", "5 min", "2 h".
+pub fn left(at: i64, now: i64) -> String {
+    let mins = ((at - now).max(0) + 59) / 60;
+    match (mins / 60, mins % 60) {
+        (0, m) => format!("{} min", m.max(1)),
+        (h, 0) => format!("{h} h"),
+        (h, m) => format!("{h} h {m} min"),
+    }
+}
 
 /// What the queue does once it is done (the main window's Queue card).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -174,5 +199,25 @@ mod tests {
         let mut qq = q(1, &[1, 2, 3]);
         requeue_failed(&mut qq, 1);
         assert_eq!(qq.items, vec![2, 3, 1]);
+    }
+
+    #[test]
+    fn a_delayed_start_is_due_once_its_time_passed() {
+        let at = 1_000_000;
+        assert!(!due(at, at - 1));
+        assert!(due(at, at));
+        // Asleep past it: due at once on waking.
+        assert!(due(at, at + 5 * 3600));
+    }
+
+    #[test]
+    fn time_left_reads_in_hours_and_minutes() {
+        let now = 1_000_000;
+        assert_eq!(left(now + 2 * 3600 - 60, now), "1 h 59 min");
+        assert_eq!(left(now + 2 * 3600, now), "2 h");
+        assert_eq!(left(now + 30 * 60, now), "30 min");
+        assert_eq!(left(now + 61, now), "2 min");
+        assert_eq!(left(now + 10, now), "1 min");
+        assert_eq!(left(now - 10, now), "1 min");
     }
 }
