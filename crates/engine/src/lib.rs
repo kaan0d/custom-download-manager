@@ -16,6 +16,7 @@ pub mod limiter;
 pub mod naming;
 pub mod net;
 pub mod planner;
+pub mod ram;
 pub mod server;
 pub mod sites;
 #[doc(hidden)]

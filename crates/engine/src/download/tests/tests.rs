@@ -344,6 +344,25 @@ fn connections_sharing_a_line_are_measured_against_their_share() {
     assert!(too_slow(crawl, three, end, 62 << 10, None), "a last piece");
 }
 
+/// #2449: a download holds the most memory for its disk only while a flush holds the writes,
+/// and never more than its share of the memory the computer has free.
+#[test]
+fn memory_for_the_disk_follows_the_flush_and_the_free_memory() {
+    let mib = 1u64 << 20;
+    // Plenty free (or the system can't say): the full ceiling.
+    assert_eq!(hold_ceiling(None), HOLD_MAX);
+    assert_eq!(hold_ceiling(Some(16 << 30)), HOLD_MAX);
+    // 1 GiB free: an eighth of it.
+    assert_eq!(hold_ceiling(Some(1 << 30)), 128 * mib);
+    // Almost nothing free: what a download needs between flushes, no less.
+    assert_eq!(hold_ceiling(Some(64 * mib)), HOLD_STEADY);
+    // Between flushes, `HOLD_STEADY` whatever the ceiling; during one, the ceiling.
+    assert_eq!(budget(HOLD_MAX, false), HOLD_STEADY);
+    assert_eq!(budget(HOLD_MAX, true), HOLD_MAX);
+    assert_eq!(budget(128 * mib, true), 128 * mib);
+    assert_eq!(budget(HOLD_STEADY, true), HOLD_STEADY);
+}
+
 #[test]
 fn flush_step_scales_with_the_file() {
     assert_eq!(sync_bytes(24 << 20), 3 << 19);
