@@ -12,10 +12,6 @@ fn main() {
     let windows = os == "windows";
     if windows && std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
         println!("cargo:rustc-link-arg-bins=/SUBSYSTEM:WINDOWS,5.02");
-        // Said outright: Windows asks for an administrator for a program it takes for a setup
-        // by its name, and the setup file is this program.
-        println!("cargo:rustc-link-arg-bins=/MANIFEST:EMBED");
-        println!("cargo:rustc-link-arg-bins=/MANIFESTUAC:level='asInvoker' uiAccess='false'");
     }
     // The icon and version info are for a Windows program only (not one built on Windows for
     // Linux or macOS); winresource builds on Windows only.

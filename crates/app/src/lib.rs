@@ -21,7 +21,6 @@ mod helpers;
 mod hold;
 mod icons;
 mod ink;
-mod installer;
 mod interrupted;
 mod languages;
 mod launch;
@@ -337,10 +336,6 @@ fn app() -> eframe::Result {
 
     // IDM-style command line; hand it to a running instance if there is one.
     let args: Vec<String> = std::env::args().skip(1).collect();
-    // The setup file, or the installed copy removing itself: no downloads, no instance.
-    if installer::run(&args) {
-        return Ok(());
-    }
     let cmd = cdm_ipc::parse_args(&args);
     // Started again (restart.rs): the old copy may still be closing; this one waits for it
     // rather than handing it anything.

@@ -7,8 +7,7 @@ its own repository.
 ## [Unreleased]
 
 - The windows draw their own title bar. In the main window, Options is at the start of the header and Minimize and Close at its end.
-- A setup of our own in place of Inno Setup's: one window to install, one to remove, for the current user only. It takes over a copy installed by an earlier setup in place; one installed for all users must be removed first. The setup file is larger than before and, like the releases so far, not code-signed.
-- Over an installed copy the setup is an update: one button, the app closed first, your choices kept. Errors show above the button.
+- Run over an installed copy, the setup is an update: it keeps your choices and has one Update button.
 - Delete on a running download cancels it and removes it with its part file, without asking. Deleting an unfinished download takes its part file too; a torrent's data stays.
 - The delete question says what each button does: Remove from list, Delete file too, Cancel. Clear finished can be undone for a few seconds.
 - Enter in the search box only searches; a command runs when the arrow keys picked it.

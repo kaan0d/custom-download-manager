@@ -155,15 +155,27 @@ jobs:
       - name: Tests
         run: cargo test ${{ needs.plan.outputs.cargo_args }} ${{ env.TARGET_ARGS }}
 
-      # The packaging and the setup itself, which a release would otherwise be first to run.
-      - name: Setup installs, updates and removes
+      - name: Installer installs, updates and removes
         if: matrix.os == 'windows-latest' && !matrix.target
         shell: pwsh
         run: |
+          $ErrorActionPreference = "Stop"
           cargo build -p cdm-app -p cdm-nmhost
-          if ($LASTEXITCODE) { throw "cargo build failed" }
-          ./tools/installer/build.ps1 -NoBuild -Bin target/debug
-          ./tools/installer/test.ps1 -Setup (Get-Item target/dist/*-setup.exe).FullName
+          ./tools/extension/pack.ps1 | Out-Null
+          $bin = (Resolve-Path target/debug).Path
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q "/DBin=$bin" tools/installer/cdm.iss
+          if ($LASTEXITCODE) { throw "ISCC failed" }
+          $setup = (Get-ChildItem target/dist/*-setup.exe).FullName
+          $to = Join-Path $env:RUNNER_TEMP "cdm-installed"
+          $run = { param($exe, $list) $p = Start-Process $exe -ArgumentList $list -Wait -PassThru; if ($p.ExitCode) { throw "$exe ended with $($p.ExitCode)" } }
+          $quiet = "/VERYSILENT", "/SUPPRESSMSGBOXES", "/CURRENTUSER"
+          & $run $setup ($quiet + "/DIR=$to")
+          if (-not (Test-Path "$to\customdownloadmanager.exe")) { throw "not installed" }
+          & $run $setup $quiet
+          if (-not (Test-Path "$to\customdownloadmanager.exe")) { throw "not updated in place" }
+          & $run "$to\unins000.exe" $quiet
+          Start-Sleep 5
+          if (Test-Path "$to\customdownloadmanager.exe") { throw "not removed" }
 
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: github.event_name != 'pull_request' && steps.cargo-cache.outputs.cache-hit != 'true'
