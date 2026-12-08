@@ -433,9 +433,7 @@ pub(crate) fn window<T>(
 /// A [`window`] that belongs to the main window, as a dialog to its program (the first start's
 /// setup, #1839): the main window owns it, so it stays over the main window,
 /// centred on it, out of the taskbar and the window switcher, as Windows does with the dialogs
-/// the main window owns (`owned_by_main`). KDE Plasma had shown the first start's windows as
-/// programs of their own, each with its taskbar button. Wayland gives a program no say (winit
-/// has no parent for a window there); macOS and Windows: [`window`].
+/// the main window owns (`owned_by_main`).
 pub(crate) fn window_of_main<T>(
     ctx: &egui::Context,
     id: &str,

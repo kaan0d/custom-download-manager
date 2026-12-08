@@ -377,7 +377,7 @@
             "type": "string"
           },
           "default": {},
-          "description": "The icons the popup lacked, by key: `data:` addresses of PNG pictures (an SVG one for a\nLinux desktop's scalable icon theme), the system's own for each type.",
+          "description": "The icons the popup lacked, by key: `data:` addresses of PNG pictures, the system's own\nfor each type.",
           "type": "object"
         },
         "running": {
@@ -389,7 +389,7 @@
         },
         "share": {
           "default": false,
-          "description": "CDM can open this system's share sheet for a file (Windows, macOS: Linux has none).",
+          "description": "CDM can open the system's share sheet for a file.",
           "type": "boolean"
         },
         "speed": {
@@ -925,7 +925,7 @@
         },
         "store_id": {
           "default": null,
-          "description": "The browser's cookie store the page is in (Firefox's containers): a choice is only taken\nfrom the same one.",
+          "description": "The browser's cookie store the page is in (its `cookieStoreId`): a choice is only taken\nfrom the same one.",
           "type": [
             "string",
             "null"

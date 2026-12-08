@@ -745,9 +745,8 @@ pub struct Limits {
 }
 
 impl Limits {
-    /// This system's. Windows: a path of 259 UTF-16 units (`MAX_PATH` without its NUL) while long
-    /// paths are off, Python's (yt-dlp's) and Explorer's limit, and names of 255. Linux: 4095
-    /// bytes a path (`PATH_MAX` without its NUL) and 255 a name; macOS: 1023 and 255.
+    /// This system's: a path of 259 UTF-16 units (`MAX_PATH` without its NUL) while long paths
+    /// are off, Python's (yt-dlp's) and Explorer's limit, and names of 255.
     pub fn here() -> Limits {
         Limits {
             path: if long_paths() { LONG_PATH } else { 259 },

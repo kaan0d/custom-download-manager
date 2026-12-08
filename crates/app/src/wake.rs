@@ -1,12 +1,12 @@
 //! While any download runs (#939), the computer is kept from sleeping by itself (Windows' power
 //! request), so a computer left downloading doesn't fall asleep before the downloads are done.
 //! The screen still turns off and locks as the system's settings say. Afterwards the system's
-//! own sleep settings apply again, and the queue's "Turn off the computer" can turn it off.
+//! own sleep settings apply again, and "When all downloads finish" can put it to sleep or turn it off.
 
 use std::sync::mpsc::{Receiver, Sender};
 
 /// Why the computer is kept awake: the words the system lists it with (Windows' `powercfg
-/// /requests`, `systemd-inhibit --list`, GNOME's "Some applications are busy").
+/// /requests`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Awake {
     /// Downloads are running (#939): a computer left downloading doesn't fall asleep before

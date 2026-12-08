@@ -1,7 +1,6 @@
 //! The certificates secure connections (HTTPS, FTPS, DNS over TLS or HTTPS) check servers with:
 //! the system's, and Mozilla's ([`mozilla_roots`], the ones Firefox carries) where the system
-//! lacks a server's root (#1546). A system without any (a minimal Linux without the
-//! `ca-certificates` package, #264) still gives every client: plain HTTP and FTP work, and each
+//! lacks a server's root (#1546). A system without any (#264) still gives every client: plain HTTP and FTP work, and each
 //! secure connection fails with [`NO_ROOTS`], which the engine reports as
 //! `Error::NoCertificates`. The torrent session's HTTP clients take the same setup
 //! (cdm-torrent), so a session still starts there: DHT, peers and plain HTTP trackers work,
@@ -27,10 +26,8 @@ pub(crate) fn provider() -> Arc<CryptoProvider> {
     Arc::new(rustls::crypto::aws_lc_rs::default_provider())
 }
 
-/// Whether the system has certificates to check servers with. Windows and macOS always do
-/// (their verifiers ask the system at each connection); Linux reads its CA bundle, which can be
-/// missing. Asked again until it's found, so installing the certificates while CDM runs is seen
-/// by the next download.
+/// Whether the system has certificates to check servers with. Windows always does (its
+/// verifier asks the system at each connection). Asked again until it's found.
 pub fn system_has_roots() -> bool {
     static FOUND: AtomicBool = AtomicBool::new(false);
     if FOUND.load(Ordering::Relaxed) {
@@ -49,11 +46,8 @@ pub fn system_has_roots() -> bool {
 /// time a site needs one, and behind a proxy that often fails: Let's Encrypt's ISRG Root X1 and
 /// X2 on an old Windows 10) refused such sites with "unknown issuer" while Firefox opened them.
 ///
-/// How the system's verifier (rustls-platform-verifier) takes them: on Windows they are asked
-/// only when Windows' own chain ends in a root it doesn't have or doesn't trust, and that chain
-/// is then built and checked by Windows again with them (its policy, the same revocation check);
-/// on macOS they are anchors beside the system's, in the same trust evaluation; on Linux they join
-/// the system's CA bundle (usually Mozilla's list too) in one store. So the system's own roots
+/// How the system's verifier (rustls-platform-verifier) takes them: they are asked only when Windows' own chain ends in a root it doesn't have or doesn't trust, and that chain
+/// is then built and checked by Windows again with them (its policy, the same revocation check). So the system's own roots
 /// stay trusted (an antivirus's or a company's HTTPS inspection keeps working), and a root Mozilla
 /// has is trusted even where the system's store lacks it or was told not to trust it.
 ///
@@ -856,7 +850,7 @@ mod tests {
     }
 
     /// A refused certificate says why (#762): expired, self-signed, for another name; the
-    /// system's own verifier decides (Windows', macOS's, or the CA bundle's on Linux).
+    /// system's own verifier (Windows') decides.
     #[tokio::test]
     async fn a_refused_certificate_says_why() {
         use cdm_labserver::Cert;
@@ -920,7 +914,7 @@ mod tests {
     /// the system refuses it as from an unknown issuer, as an old Windows 10 refused Let's
     /// Encrypt's; with it, the chain is accepted, and a bad certificate is still refused for
     /// what is wrong with it, by the system's own verifier (Windows' chain engine checks the
-    /// chain again with the extra roots, macOS's trust evaluation, webpki on Linux).
+    /// chain again with the extra roots).
     #[tokio::test]
     async fn a_root_only_mozilla_has_is_trusted_and_bad_certificates_still_refused() {
         use cdm_labserver::Cert;

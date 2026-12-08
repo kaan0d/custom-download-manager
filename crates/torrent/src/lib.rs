@@ -923,18 +923,13 @@ fn free_for_both(l: &ListenerOptions, port: u16, from_udp: bool) -> Option<u16> 
 /// dual-stack on IPv6's every address unless `dualstack` is false (a plain IPv6 bind is IPv6
 /// only on Windows, and a port another program has on IPv4 would probe free), and let go of at
 /// once: the port, when it was free. Without the address reuse `librqbit-dualstack-sockets` sets
-/// on every TCP socket, on Windows (#1589): there a bind with it takes a port another socket
-/// that set it too is listening on (another of CDM's sessions), so a probe with it saw such a
-/// port as free, and two sessions could pick the same one. Elsewhere the reuse only lets a bind
-/// take a port whose last connections are still closing (as librqbit's own bind and Rust's
-/// `TcpListener` do), never one something listens on: kept, or the port of the session just
-/// stopped would probe taken for a minute.
+/// on every TCP socket (#1589): on Windows a bind with it takes a port another socket that set
+/// it too is listening on (another of CDM's sessions), so a probe with it saw such a port as
+/// free, and two sessions could pick the same one.
 fn tcp_free(ip: std::net::IpAddr, port: u16, dualstack: bool) -> Option<u16> {
     use socket2::{Domain, Socket, Type};
     let addr = SocketAddr::new(ip, port);
     let socket = Socket::new(Domain::for_address(addr), Type::STREAM, None).ok()?;
-    #[cfg(not(windows))]
-    socket.set_reuse_address(true).ok()?;
     if ip.is_ipv6() {
         socket
             .set_only_v6(!(dualstack && ip.is_unspecified()))

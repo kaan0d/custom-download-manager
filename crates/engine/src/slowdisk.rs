@@ -2,7 +2,7 @@
 //! `Options::slow_disk`, the part file's writes and flushes go through it. It behaves like a
 //! hard disk behind the system's write cache:
 //! - a write lands in the cache, which the disk empties at `rate` bytes/s; once `cache` bytes
-//!   wait there, a write waits for the disk (Windows and Linux hold writers to its pace);
+//!   wait there, a write waits for the disk (Windows holds writers to its pace);
 //! - a flush waits until the disk has written everything waiting, plus `flush_takes`, and
 //!   holds every write to the file meanwhile, as NTFS does (measured in #361).
 //!

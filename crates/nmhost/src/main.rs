@@ -35,20 +35,14 @@
 //!   one older than the list, the answer says so in `appState` (`off`, `old`, `busy`), never
 //!   in a `why` that would mark the browser as not connected.
 //! - `customdownloadmanager-nmhost --register` / `--unregister`: writes / removes the host
-//!   manifests (Chromium's name the extension's origin). Windows: beside
-//!   this exe, with the per-user (HKCU) registry entries the browsers look up; with `--all-users`
+//!   manifests (Chromium's name the extension's origin): beside this exe, with the per-user (HKCU) registry entries the browsers look up; with `--all-users`
 //!   (the installer, installing for everyone, elevated) under HKLM instead, where an entry in
 //!   its 32-bit view naming another manifest, which the browsers would read first, is removed
-//!   (#1688). Linux and macOS: in
-//!   each installed browser's own host folder (the app does it at every start, as there is no
-//!   installer step), or the system-wide ones with `--all-users`. A browser that reads a
-//!   system-wide manifest naming this same program (the .deb's or .rpm's) gets none in the home
-//!   folder: the package manager removes the package's with it (#266).
+//!   (#1688).
 //! - `customdownloadmanager-nmhost --repair`: what the app runs at its start (#818): a browser's
 //!   registration that leads nowhere (its manifest or helper gone: a copy run from inside a zip,
 //!   moved or deleted) is pointed at this copy, for this user; one that works is left alone,
-//!   whichever copy it names. Windows adds none where there was none (the setup's box); Linux
-//!   and macOS write one for a browser without it, as `--register` does.
+//!   whichever copy it names. It adds none where there was none (the setup's box).
 //! - Neither registers a copy in a temporary folder (an archive run without extracting it first,
 //!   whose tool deletes the folder afterwards), nor a portable one.
 
@@ -87,7 +81,7 @@ struct Message {
     google_account: Option<cdm_ipc::GoogleAccount>,
     user_agent: Option<String>,
     /// `navigator.userAgentData` brands: Brave and Opera name themselves there, not in the
-    /// User-Agent; Firefox's forks add the name `runtime.getBrowserInfo` gives ("Zen").
+    /// User-Agent.
     brands: Vec<String>,
     filename: Option<String>,
     /// `filename` is only the address's, the browser having had no other (#948: Chromium, a file
@@ -196,7 +190,7 @@ fn web_header(v: Option<&str>) -> Option<&str> {
 
 /// The quality menu's look-up: the video's page (as the button's click sends it), the video's
 /// own file or its stream's manifest when the page plays one (`src`), the page's title, the
-/// page's referrer, and the cookie store the tab is in (Firefox's containers).
+/// page's referrer, and the cookie store the tab is in (`cookieStoreId`).
 #[derive(Debug, Default, Deserialize, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
 struct LookupAsk {
@@ -693,8 +687,7 @@ fn quality_menu(
         Err(state) => return Reply::lookup(cdm_ipc::api::VideoLookupAnswer::of(state)),
     };
     // The choice may bring a window up: the app may bring it to the front
-    // (Windows only, as in `deliver`: Linux and macOS have no foreground lock for a host to
-    // lift). A look-up and the questions about it open nothing.
+    // (as in `deliver`). A look-up and the questions about it open nothing.
     if ask == MenuAsk::Pick
         && let Some(pid) = cdm_ipc::app_pid()
     {
@@ -857,8 +850,7 @@ fn recent_reply(got: Result<String, cdm_ipc::SendError>) -> Reply {
 
 /// The toolbar button's list: one download acted on, by the running app. Opening the file,
 /// its folder or the share sheet, and a download started again (its corner card), bring a
-/// window up: the app may bring it to the front, as in `deliver` (Windows only: Linux and
-/// macOS have no foreground lock for a host to lift).
+/// window up: the app may bring it to the front, as in `deliver`.
 fn recent_act(act: &cdm_ipc::RecentAct, browser: &str) -> Reply {
     if !cdm_ipc::RECENT_ACTS.contains(&act.act.as_str()) {
         return Reply::failed(

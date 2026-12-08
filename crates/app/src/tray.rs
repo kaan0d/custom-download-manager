@@ -3,8 +3,7 @@
 //! General's "Show downloads when the notification area icon is clicked" unticked, shows the
 //! window again or hides it there while it shows; a double click (Windows) opens the window;
 //! right click shows the menu. The menu's
-//! contents are ours ([unknown] IDM's exact items, lab). Windows, macOS (menu bar) and Linux
-//! (StatusNotifierItem over D-Bus: KDE, GNOME with its AppIndicator extension).
+//! contents are ours ([unknown] IDM's exact items, lab).
 
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
@@ -42,9 +41,8 @@ pub enum TrayCmd {
     ShowDownload(u64),
 }
 
-/// Whether a tray shows CDM's icon at all, so hiding a window there can be undone. Windows and
-/// macOS (the menu bar) always have one; on Linux only when a StatusNotifierItem host runs (#59),
-/// asked each time: it may come and go.
+/// Whether a tray shows CDM's icon at all, so hiding a window there can be undone: Windows
+/// always has one.
 pub fn available() -> bool {
     true
 }
@@ -52,9 +50,9 @@ pub fn available() -> bool {
 /// What closing the main window does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OnClose {
-    /// Hidden in the notification area (the menu bar on macOS); downloads go on.
+    /// Hidden in the notification area; downloads go on.
     Hide,
-    /// Left in the taskbar (the Dock on macOS), minimized: the tray has no icon to come back
+    /// Left in the taskbar, minimized: the tray has no icon to come back
     /// from; downloads go on.
     Minimize,
     Quit,
@@ -64,10 +62,7 @@ pub enum OnClose {
 /// tray's Exit, `/exit`, a queue's or a download's "Exit when done": `App::quit`),
 /// which quits whatever the rest says; `keep_running` is Options' "Keep running when closing the
 /// window", `tray` whether a tray object exists, `icon` what the shell last said of its icon
-/// ([`Tray::icon`]; Linux: there when a tray host runs), `taskbar` whether a window can wait in the
-/// taskbar or the Dock instead (not Linux: #59, a window there that merely minimized could never
-/// be closed), `dock` whether a click on the app's icon in the Dock brings a hidden window back
-/// (macOS, `unix::open_events::dock_reopens`).
+/// ([`Tray::icon`]).
 ///
 /// Never a hidden window with no icon to bring it back: the taskbar (or quitting) only when the
 /// shell said the icon is gone. No answer, or an old one, hides the window as an icon that is
@@ -85,14 +80,13 @@ pub fn on_close(quitting: bool, keep_running: bool, tray: bool, icon: Icon) -> O
 }
 
 /// A left click this soon after a double click is the double click's last release: the
-/// system's double-click time (Windows; the other trays send no double click).
+/// system's double-click time.
 fn double_click() -> std::time::Duration {
     crate::win32::double_click_time()
 }
 
-/// A click's place as the tray gave it (screen pixels), or None where it gave none: a
-/// StatusNotifierItem host may send 0, 0 for "unknown" (GNOME's AppIndicator extension can),
-/// which is no place on any screen's taskbar.
+/// A click's place as the tray gave it (screen pixels), or None for 0, 0 ("unknown"), which is
+/// no place on any screen's taskbar.
 fn click_at(x: f64, y: f64) -> Option<(i32, i32)> {
     let (x, y) = (x.round() as i32, y.round() as i32);
     (x != 0 || y != 0).then_some((x, y))
@@ -101,8 +95,8 @@ fn click_at(x: f64, y: f64) -> Option<(i32, i32)> {
 /// The longest download name in the tray menu, in characters (the rest ends in "…").
 const MENU_NAME_MAX: usize = 48;
 
-/// The tray icon as the window holds it: the icon and its menu (Windows, macOS: made on the
-/// window's thread; Linux: on a thread of its own, see `Setup`), and the commands they send.
+/// The tray icon as the window holds it: the icon and its menu (made on the window's thread),
+/// and the commands they send.
 pub struct Tray {
     native: Held,
     rx: Receiver<TrayCmd>,
@@ -151,7 +145,7 @@ impl Tray {
         }
     }
 
-    /// Run `job` on the icon: here, or on its own thread on Linux (never waiting for it there).
+    /// Run `job` on the icon.
     fn at(&self, job: impl FnOnce(&Native) + Send + 'static) {
         job(&self.native);
     }
@@ -219,15 +213,13 @@ impl Tray {
     }
 }
 
-/// The icon as [`Tray`] holds it: itself (Windows, macOS), or the thread that keeps it (Linux).
+/// The icon as [`Tray`] holds it.
 type Held = Native;
 
 impl Native {
     /// What the shell says of the icon, as the window may act on it: closing, Minimize to the
-    /// notification area and the start with the session ask it every frame. Windows: the last
-    /// answer of the watcher's thread, never waiting for the shell; macOS: the menu bar item's
-    /// frame (AppKit's, asked on the window's thread), a second old at most. Linux has no such
-    /// question: its [`available`] stands for it.
+    /// notification area and the start with the session ask it every frame: the last answer of
+    /// the watcher's thread, never waiting for the shell.
     pub fn icon(&self) -> Icon {
         if let Some(v) = test_visible() {
             return v;
@@ -235,8 +227,7 @@ impl Native {
         watch::icon(self.seen(), std::time::Instant::now())
     }
 
-    /// [`Tray::icon`], for closing: on macOS without the one-second cache (an icon gone since must
-    /// not hide the window); on Windows the same last answer, whose age it weighs.
+    /// [`Tray::icon`], for closing: the same last answer, whose age it weighs.
     pub fn icon_now(&self) -> Icon {
         if let Some(v) = test_visible() {
             return v;
@@ -246,8 +237,7 @@ impl Native {
 
     /// Whether a window hidden in the notification area should come back to the taskbar: the
     /// shell, running and answering, has said for some seconds that it has no icon of CDM's
-    /// (`watch::rescue`). Never on no answer. Windows only: macOS leaves a window hidden in the
-    /// menu bar as it was.
+    /// (`watch::rescue`). Never on no answer.
     pub fn rescue(&self) -> bool {
         test_visible().is_none() && watch::rescue(self.seen(), std::time::Instant::now())
     }
@@ -371,8 +361,7 @@ impl Native {
                 }
                 _ => return,
             };
-            // The window is asked for: a stall from now on is felt (crash.rs, #1126). Seen
-            // during one where the icon's events come on a thread of their own (Linux).
+            // The window is asked for: a stall from now on is felt (crash.rs, #1126).
             let _ = icon_tx.send(cmd);
             icon_ctx.request_repaint();
         }));
@@ -534,9 +523,8 @@ pub(super) fn short(name: &str) -> String {
 }
 
 /// The icon's picture at `px` px: the app icon's hand-made picture of the size the system draws
-/// it at ([`picture`], #1161). Never an empty one: tray-icon takes a 0×0 picture, and macOS then
-/// fails to make the menu bar item of it (it encodes the picture as a PNG, which can't be 0 wide),
-/// so before #529 macOS had no menu bar icon and closing the window quit.
+/// it at ([`picture`], #1161). Never an empty one (#529: an empty picture left a tray with no icon,
+/// and closing the window quit).
 fn picture(px: u32) -> Result<tray_icon::Icon, String> {
     let p = picture::at(px)?;
     if p.size == 0 || p.rgba.len() != (p.size * p.size * 4) as usize {
@@ -606,8 +594,7 @@ mod tests {
         assert!(s.ends_with('…'));
     }
 
-    /// #529: the tray's picture is a real one on every system, macOS's menu bar included (where
-    /// the window icon, `app_icon`, is empty on purpose), at every size it is drawn at (#1161).
+    /// #529: the tray's picture is a real one at every size it is drawn at (#1161).
     #[test]
     fn the_tray_picture_is_never_empty() {
         for px in [16, 20, 24, 28, 32, 40, 44, 48, 256] {

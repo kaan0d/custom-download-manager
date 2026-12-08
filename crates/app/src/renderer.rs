@@ -1,9 +1,6 @@
 //! What draws the windows (#89, #206): OpenGL (eframe's glow), or the system's own graphics API
-//! through eframe's wgpu with that one backend only ([`GPU`]): Direct3D 12 on Windows, Vulkan on
-//! Linux (Wayland and X11 windows alike), Metal on macOS. View → Draw with picks one, from the
-//! next start. Windows draws with Direct3D by default (#89); Linux and macOS keep OpenGL by
-//! default until Vulkan and Metal have clean reports from real graphics cards (#206), as
-//! Direct3D had before it became Windows' default.
+//! through eframe's wgpu with that one backend only ([`GPU`]): Direct3D 12. View → Draw with
+//! picks one, from the next start. Direct3D is the default (#89).
 //!
 //! The windows always open: when the chosen way can't start (no driver for it, a virtual
 //! machine, Remote Desktop), the next is tried, and the reason is logged. A start with the
@@ -16,8 +13,7 @@
 //! and tried again, and a window whose paints keep failing is a lost device ([`gl_lost`]). A way
 //! that can't start just after a loss isn't remembered ([`after_loss`]): the driver may still be
 //! resetting (#1974: Direct3D 12 found only WARP, not the card, and passed the card over for a
-//! month). The same code does all of this on every system: only [`GPU`] and the backend in
-//! `gpu::options` differ.
+//! month).
 //!
 //! A failure isn't remembered for good (#1205: one slow start just after Windows started kept a
 //! laptop on OpenGL from then on). Its file keeps when it happened, on which adapter and driver,
@@ -28,7 +24,7 @@
 //! first frame late in the first minutes of a start with the session is the busy login's more
 //! likely than the API's: it is tried again at the next start ([`verdict`]).
 //!
-//! Windows: a card without Direct3D 12 draws with OpenGL, and with Direct3D 12 on Microsoft's
+//! A card without Direct3D 12 draws with OpenGL, and with Direct3D 12 on Microsoft's
 //! software renderer (WARP) once OpenGL fails here (#847), remembered (`opengl-unfit.txt`, tried
 //! again as above): it can't start, it is too old to draw CDM ([`gl_unfit`], #835), its
 //! first frame doesn't come within [`FIRST_FRAME_WITHIN`], its last start ended before its first
@@ -38,15 +34,10 @@
 //! WARP draws right on those cards, but keeps the processor busier, so OpenGL comes
 //! first. WARP failing too is remembered apart (`direct3d-software-failed.txt`), and OpenGL draws.
 //!
-//! Linux and macOS remember no OpenGL failure ([`WATCH_GL`]): their OpenGL is their default, and
-//! their way out is Vulkan or Metal, chosen in View → Draw with.
-//!
 //! Testing overrides, in this order: `/renderer <name>` on the command line, then
-//! `CDM_RENDERER=<name>`. Names: `opengl` (`gl`); `direct3d` (`d3d`) on Windows, `vulkan` (`vk`)
-//! on Linux, `metal` on macOS, or `gpu` for whichever this system has; `warp` (Windows),
-//! `vulkan-software` (`lavapipe`, Linux) or `software`: the system's API drawn by a software
-//! renderer (Microsoft's WARP, Mesa's lavapipe), as on a computer without a graphics driver.
-//! Another system's name is ignored. Off-screen test copies also take `CDM_TEST_GL_VERSION=2.1`:
+//! `CDM_RENDERER=<name>`. Names: `opengl` (`gl`); `direct3d` (`d3d`) or `gpu`; `warp` or
+//! `software`: Direct3D 12 drawn by Microsoft's software renderer (WARP), as on a computer
+//! without a graphics driver. The names of other systems' APIs are ignored. Off-screen test copies also take `CDM_TEST_GL_VERSION=2.1`:
 //! the version OpenGL says it is, as an old card's driver does; `CDM_TEST_NO_HARDWARE=1` (no
 //! card's driver; debug builds only, `after-loss`: none in a start just after a lost card, as
 //! while its driver resets: [`reset_testing`]), `CDM_TEST_NO_SOFTWARE=1` (no software renderer
@@ -122,8 +113,6 @@ pub fn chosen(setting: Option<Api>) -> Api {
 /// OpenGL's starts are watched and its failures remembered, so the next starts draw with the
 /// system's API on its software renderer instead: Windows only (#847: WARP, part of every
 /// Windows 10 and 11, draws CDM right on the cards whose OpenGL froze, crashed or drew garbage).
-/// Linux and macOS keep their plans: OpenGL is their default (#206), Mesa's software Vulkan is
-/// no better a way out than its OpenGL, and macOS has no software Metal.
 pub const WATCH_GL: bool = true;
 
 /// How long a watched start with the system's API may take to its first frame before CDM starts
@@ -1144,8 +1133,7 @@ fn drivers(way: Way) -> Option<String> {
 }
 
 /// The system's graphics drivers: Windows' adapters and their drivers' versions (DXGI, as
-/// Direct3D 12 sees them); Linux's Vulkan drivers (their manifests, which a driver's update
-/// writes anew) and NVIDIA's version; macOS's own build (Metal's drivers come with macOS).
+/// Direct3D 12 sees them).
 fn system_drivers() -> Option<Vec<(String, String, bool)>> {
     crate::win32::graphics_drivers()
 }
@@ -1165,8 +1153,7 @@ pub struct GlVersion {
 /// (`windows`: on Windows, given apart so each system's rules are tested everywhere).
 ///
 /// - Windows, OpenGL older than 3.0 (#835: Intel's first HD Graphics, OpenGL 2.1, drew the
-///   windows as garbage, and Direct3D 12 on WARP drew them right). Linux and macOS keep it:
-///   no report there, and their old drivers (Mesa's) aren't the same code.
+///   windows as garbage, and Direct3D 12 on WARP drew them right).
 pub fn gl_unfit(v: GlVersion, windows: bool) -> Option<String> {
     let name = if v.embedded { "OpenGL ES" } else { "OpenGL" };
     if windows && (v.major, v.minor) < (3, 0) {
@@ -2040,11 +2027,8 @@ mod gpu {
 }
 
 /// The adapter to draw with, among (kind, can draw to the window) in the system's order (the
-/// one showing the main screen first on Windows; Mesa's device-select layer puts the default
-/// one, or `DRI_PRIME`'s, first on Linux): the first fitting one of the kinds `adapters`
-/// allows. `integrated_first` (macOS, whose order puts no card first): of the cards, a built-in
-/// one before a separate one, as macOS itself picks for a program that asks for little, so a
-/// Mac's separate card can sleep.
+/// one showing the main screen first): the first fitting one of the kinds `adapters` allows.
+/// `integrated_first`: of the cards, a built-in one before a separate one, whatever the order.
 fn choose(
     list: &[(eframe::wgpu::DeviceType, bool)],
     adapters: Adapters,

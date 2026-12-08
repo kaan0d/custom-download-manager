@@ -5,15 +5,8 @@
 //! (and doubles the bytes written). The planner writes at the middle of the file within the
 //! first second, so every large download paid it. A sparse file has no such fill.
 //!
-//! Linux's own NTFS driver (`ntfs3`) fills the same way: a download to an NTFS drive wrote
-//! gigabytes of zeros before its first byte, stood at 0% meanwhile and held up every other
-//! program's disk (14 GB waiting to be written, a third of the time spent waiting on the disk).
-//! It takes the same sparse attribute through its `system.ntfs_attrib` extended attribute.
-//! Elsewhere (`ftruncate` already makes sparse files) this is a no-op.
-//!
 //! The engine's unsafe code: one `DeviceIoControl` call here (and, in its test, one
-//! `GetCompressedFileSizeW`), and the free-space probe's calls in `crate::disk`: two on Windows,
-//! one on macOS (with its CoreFoundation key, and the release of what it returns).
+//! `GetCompressedFileSizeW`), and the free-space probe's two calls in `crate::disk`.
 #![allow(unsafe_code)]
 
 use std::fs::File;
@@ -22,8 +15,8 @@ use std::fs::File;
 pub const MIN_SIZE: u64 = 5 << 20;
 
 /// Mark `file` sparse (before `set_len`) or, once every byte is written, normal again (clearing
-/// allocates any holes still there; Linux's ntfs3 can't and leaves it sparse). False where the
-/// file system can't (FAT, exFAT, and every file system but NTFS on Linux): the download then
+/// allocates any holes still there). False where the file system can't (FAT, exFAT): the
+/// download then
 /// works as before.
 pub fn set(file: &File, sparse: bool) -> bool {
     imp::set(file, sparse)

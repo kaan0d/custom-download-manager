@@ -1,8 +1,8 @@
 //! The browser extension's offer: at a start (a week after it was last closed), until a
 //! browser's extension has reached the app (the native host notes it:
 //! cdm_ipc::extension::seen), a window lists the browsers
-//! installed and opens the extension's page in the one picked (addons.mozilla.org for Firefox
-//! and its family, the Chrome Web Store for Chrome, Edge, Brave, Opera and Vivaldi), with the
+//! installed and opens the extension's page in the one picked (the Chrome Web Store for Chrome,
+//! Edge, Brave, Opera and Vivaldi), with the
 //! tutorial that adds it by hand as the fallback. Chrome may ask by itself too: registering the
 //! host also names the store's extension to it (crates/nmhost). "Don't ask again" stops the
 //! offer; `/show extension` brings it back.
@@ -102,8 +102,7 @@ impl Status {
 
 /// Whether `row` (a browser as the window lists it) is among the browsers seen (as Options
 /// names them). Vivaldi, Chromium, Helium, Thorium, Arc and Cra say they are Chrome (no brand of
-/// their own, or Chrome's on purpose): they share Chrome's status. Firefox's forks give their
-/// own name (`capture::browser_named`).
+/// their own, or Chrome's on purpose): they share Chrome's status.
 fn is_seen(seen: &[String], row: &str) -> bool {
     let named = match row {
         "Brave" => "Brave Browser",

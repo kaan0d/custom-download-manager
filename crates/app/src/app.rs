@@ -908,9 +908,8 @@ impl Trim {
 }
 
 /// Started with the session (#226), the window waits hidden until the notification area is
-/// known: CDM's own tray icon created and a tray there to show it. A desktop's tray can come
-/// after CDM (GNOME's AppIndicator extension at sign-in answered 11.5 s after CDM's icon, on
-/// the lab's VM), and CDM's icon after its own first look: this long they are waited for,
+/// known: CDM's own tray icon created and a tray there to show it. The taskbar can come
+/// after CDM at sign-in, and CDM's icon after its own first look: this long they are waited for,
 /// counted from CDM's icon (from the start while it has none), the window still hidden,
 /// before it shows minimized.
 const TRAY_GRACE: Duration = Duration::from_secs(30);

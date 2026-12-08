@@ -192,8 +192,7 @@ pub struct RecentAct {
 }
 
 /// [`RecentAct::act`]'s values: open the file; show it selected in its folder; put the file on
-/// the clipboard (to paste in a folder, a chat, an upload box); the system's share sheet
-/// (Windows, macOS); stop it (resumable); resume it; download it again from the start; take it
+/// the clipboard (to paste in a folder, a chat, an upload box); the system's share sheet; stop it (resumable); resume it; download it again from the start; take it
 /// off the list (its file kept); take it off the list and delete its file; take every complete
 /// download off the list (their files kept).
 pub const RECENT_ACTS: [&str; 10] = [
@@ -262,7 +261,7 @@ pub struct VideoLookup {
     /// The title of the page the button was clicked on, as [`Command::video_title`] has it: a
     /// video yt-dlp knows only by its address is named by it.
     pub title: Option<String>,
-    /// The browser's cookie store the page is in (Firefox's containers): a choice is only taken
+    /// The browser's cookie store the page is in (its `cookieStoreId`): a choice is only taken
     /// from the same one.
     pub store_id: Option<String>,
 }
@@ -416,15 +415,15 @@ fn once<T: Clone>(cell: &std::sync::OnceLock<T>, make: impl FnOnce() -> T) -> T 
     cell.get_or_init(make).clone()
 }
 
-/// Create the data folder `dir`, readable by its owner only on Linux and macOS (it holds the
-/// command channel's token and the saved logins; a home folder is often open to other users).
+/// Create the data folder `dir` (it holds the command channel's token and the saved logins; the
+/// profile's own access rules keep it to its owner).
 pub fn private_dir(dir: &std::path::Path) -> std::io::Result<()> {
     std::fs::create_dir_all(dir)?;
     Ok(())
 }
 
-/// Write `bytes` to `path` atomically, readable by its owner only (Linux and macOS: mode 0600;
-/// Windows: the profile's own access rules).
+/// Write `bytes` to `path` atomically, readable by its owner only (the profile's own access
+/// rules).
 pub fn private_write(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
     craft_atomic::WriteOptions::default()
         .with_new_file_permissions(craft_atomic::NewFilePermissions::Private)
@@ -767,7 +766,7 @@ enum Given {
 
 /// Close after an answer given before the request was read to its end: no more writing, then
 /// what the client still sends is read and dropped (up to a limit, for a second at most).
-/// Closing with it unread makes the system reset the connection (macOS at once), and a reset can
+/// Closing with it unread makes the system reset the connection, and a reset can
 /// lose the answer before the client reads it.
 fn linger_close(conn: &TcpStream) {
     use std::io::Read;
@@ -875,8 +874,7 @@ pub fn random_token() -> String {
         .collect()
 }
 
-/// The argument every startup entry passes (the Run key, the XDG autostart entry, the
-/// LaunchAgent, the installer's): CDM starts in the notification area ([`Command::startup`]).
+/// The argument every startup entry passes (the Run key, the installer's): CDM starts in the notification area ([`Command::startup`]).
 pub const STARTUP: &str = "/startup";
 
 /// The argument passed when the browser native messaging host starts CDM (#1333): CDM starts
@@ -960,7 +958,7 @@ mod tests {
         assert!(c.later && c.silent && !c.start_queue);
         assert!(parse_args(&a("/s")).unwrap().start_queue);
         assert!(parse_args(&a("/exit")).unwrap().exit);
-        // The startup entries' argument (#226), as written and as a Linux user might.
+        // The startup entries' argument (#226), as written and with two dashes.
         assert!(parse_args(&[STARTUP.into()]).unwrap().startup);
         assert!(parse_args(&a("--startup")).unwrap().startup);
         assert!(!parse_args(&[STARTUP.into()]).unwrap().hidden);

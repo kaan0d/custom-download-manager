@@ -98,8 +98,7 @@ pub struct Options {
     /// Called with the part file's path right after the engine creates it, before any data
     /// is written: once per new download (`Download::start`, `fetch`), never by a resume, which
     /// writes into the part file it finds. The part file is renamed (never copied) to the final
-    /// name, so whatever the hook attaches to it — Windows' Mark of the Web stream, macOS'
-    /// quarantine attribute — stays with the finished file.
+    /// name, so whatever the hook attaches to it (Windows' Mark of the Web stream) stays with the finished file.
     pub on_file_created: Option<FileHook>,
     /// From the browser: the MIME type its own download had. A web page where it had another
     /// type is the server refusing CDM (a firewall's "The requested URL was rejected"), an error

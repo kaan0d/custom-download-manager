@@ -3,16 +3,10 @@
 //! down here, never the 256 px one: Windows shrank that to 16–32 px with a poor filter, and the
 //! icon looked blocky beside the others.
 //!
-//! The size, per system:
-//! - Windows: the notification area's small icon size (`SM_CXSMICON`) at the taskbar's DPI:
-//!   16 px at 100 %, 20 at 125 %, 24 at 150 %, 28 at 175 %, 32 at 200 % (`win32::tray_icon_px`).
-//!   It is asked again as the shell is (`watch`), and the icon drawn again when the scale changes
-//!   or Explorer starts again.
-//! - macOS: 44 px, the menu bar's 22 points (tray-icon's icon height) at 2× (Retina); a 1×
-//!   screen halves it.
-//! - Linux: 32 px. StatusNotifierItem hosts scale the one picture they are given to their size
-//!   (GNOME's AppIndicator extension 16 px a scale, KDE 22): the small design, at most a third
-//!   down at 1×.
+//! The size is the notification area's small icon size (`SM_CXSMICON`) at the taskbar's DPI:
+//! 16 px at 100 %, 20 at 125 %, 24 at 150 %, 28 at 175 %, 32 at 200 % (`win32::tray_icon_px`).
+//! It is asked again as the shell is (`watch`), and the icon drawn again when the scale changes
+//! or Explorer starts again.
 
 /// The hand-made sizes, smallest first.
 pub const MADE: [u32; 8] = [16, 20, 24, 32, 48, 64, 128, 256];

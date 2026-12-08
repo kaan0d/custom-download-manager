@@ -11,8 +11,7 @@
 //! It opens windows, which needs OpenGL or Direct3D, so it runs on request:
 //! `cargo test -p cdm-app --test dht_off_at_launch -- --ignored`.
 //!
-//! Windows only: the test adapter is bound by its address there (Linux binds a device by name,
-//! which a made-up adapter doesn't have).
+//! The test adapter is bound by its address.
 
 use std::path::Path;
 use std::process::{Child, Command};

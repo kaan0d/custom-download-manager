@@ -307,9 +307,8 @@ pub fn windows_repair(user: Option<&Holder>, machine: Option<&Holder>) -> Repair
 
 /// Whether `program` runs from a folder that is deleted soon after it quits (#818), where a
 /// registration would lead the browsers nowhere once it is gone: under the system's temporary
-/// folder (where WinRAR, 7-Zip, Windows Explorer and Linux's archive managers put a program run
-/// from inside an archive, and where macOS moves an app run from its download, App
-/// Translocation), or in an archive tool's own extraction folder wherever its temporary folder
+/// folder (where WinRAR, 7-Zip and Windows Explorer put a program run
+/// from inside an archive), or in an archive tool's own extraction folder wherever its temporary folder
 /// was set.
 pub fn in_temporary_folder(program: &Path) -> bool {
     temporary(program, &temporary_folders())
@@ -366,8 +365,7 @@ fn archive_folder(name: &str) -> bool {
     lower.starts_with("rar$") || seven || explorer
 }
 
-/// `path` with its links and short names resolved (`C:\Users\MEGAPC~1` is `C:\Users\Mega PC`,
-/// macOS' `/tmp` is `/private/tmp`), without Windows' `\\?\` before a drive. A path that isn't
+/// `path` with its links and short names resolved (`C:\Users\MEGAPC~1` is `C:\Users\Mega PC`), without Windows' `\\?\` before a drive. A path that isn't
 /// there (yet) is resolved as far as it is, the rest kept as given, so it compares with a folder
 /// that is; as given when none of it can be read.
 fn full_path(path: &Path) -> PathBuf {

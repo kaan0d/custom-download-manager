@@ -1,8 +1,8 @@
 //! The default browser of this computer and its version (#668), found once when CDM starts, on a
 //! thread of its own (reading a version can start a program: `--version`, bounded in time): its
 //! User-Agent becomes the one CDM sends for links added by hand (`cdm_engine::agent`). Where to
-//! look is each system's (`win32::default_browser`, `unix::default_browser`); reading what they
-//! find (a command line, a `.desktop` file, a version's output) is here, the same everywhere.
+//! look is `win32::default_browser`'s; reading what it finds (a command line, a version's
+//! output) is here.
 
 use std::sync::mpsc;
 

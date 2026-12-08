@@ -490,8 +490,7 @@ pub struct VideoSpec {
 
 /// A running download and its speed measurement.
 pub struct Live {
-    /// Shared with what watches it beside the window: Android's notifications, which keep
-    /// counting while the app is in the background and draws no frames (android.rs `ticker`).
+    /// The running job.
     pub dl: std::sync::Arc<Job>,
     pub speed: Speed,
     /// The engine's last event already copied into the item's log.

@@ -46,7 +46,7 @@ fn a_second_loss_within_ten_minutes_counts() {
 #[test]
 fn wgpus_panic_on_a_lost_device_is_a_lost_card() {
     let unwrapped = "called `Result::unwrap()` on an `Err` value: Lost";
-    // As #2128's report has it (Windows), and as a Linux or macOS build's path would.
+    // As #2128's report has it, and as a Unix-style path would.
     let windows = r"cargo\registry\src\index.crates.io-1949cf8c6b5b557f\wgpu-core-30.0.1\src\device\queue.rs:503:22";
     let unix =
         "/home/me/.cargo/registry/src/index.crates.io-x/wgpu-hal-30.0.1/src/vulkan/device.rs:10:5";
@@ -105,8 +105,7 @@ fn the_setting_or_an_override_then_the_other_way() {
     let p = plan(Some(api), None, k(true, false, false));
     assert_eq!(p.attempts, [Attempt::OpenGl, any]);
     assert_eq!(p.watched(), WATCH_GL);
-    // Nothing chosen: Direct3D on Windows (#89), OpenGL on Linux, macOS (#206) and 32-bit
-    // Windows.
+    // Nothing chosen: Direct3D (#89), OpenGL on 32-bit Windows.
     let p = plan(None, None, NONE);
     if DEFAULT == Api::Direct3D {
         assert_eq!(p.attempts, [gpu, Attempt::OpenGl, soft]);
@@ -747,7 +746,7 @@ fn adapters_in_the_systems_order() {
     assert_eq!(choose(&warp, Adapters::Hardware, false), None);
     assert_eq!(choose(&warp, Adapters::Any, false), Some(0));
     assert_eq!(choose(&l, Adapters::Nothing, false), None);
-    // macOS: the built-in card before a separate one, whatever the order; the separate one
+    // `integrated_first`: the built-in card before a separate one, whatever the order; the separate one
     // when it is the only one that fits.
     let mac = [(DiscreteGpu, true), (IntegratedGpu, true)];
     assert_eq!(choose(&mac, Adapters::Hardware, true), Some(1));

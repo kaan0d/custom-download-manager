@@ -7,8 +7,7 @@
 //! fonts the window doesn't have yet) come down and finish, windows open, and the main window
 //! goes to the notification area: the window thread makes no file call.
 //!
-//! Windows only: the watch and the slow disk go through the program's import table, which only
-//! Windows programs have (diskwatch.rs); Linux is checked with strace on the test machine.
+//! The watch and the slow disk go through the program's import table (diskwatch.rs).
 //! It opens windows, which needs OpenGL or Direct3D, so it runs on request:
 //! `cargo test -p cdm-app --test disk_beside_window -- --ignored`.
 

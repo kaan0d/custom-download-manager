@@ -216,10 +216,10 @@ pub struct RecentAnswer {
     pub running: usize,
     /// The total download speed, bytes per second.
     pub speed: u64,
-    /// The icons the popup lacked, by key: `data:` addresses of PNG pictures (an SVG one for a
-    /// Linux desktop's scalable icon theme), the system's own for each type.
+    /// The icons the popup lacked, by key: `data:` addresses of PNG pictures, the system's own
+    /// for each type.
     pub icons: std::collections::BTreeMap<String, String>,
-    /// CDM can open this system's share sheet for a file (Windows, macOS: Linux has none).
+    /// CDM can open the system's share sheet for a file.
     pub share: bool,
 }
 
@@ -356,7 +356,7 @@ pub mod recent_why {
     /// Not for this download now (resume a complete one, pause one that isn't running, a
     /// torrent busy checking, redownload a video).
     pub const CANT: &str = "cant";
-    /// This system can't (share on Linux; copying a file without an X11 display).
+    /// This system can't (no share sheet).
     pub const UNSUPPORTED: &str = "unsupported";
     /// The system refused (the clipboard held by another program, the share sheet).
     pub const FAILED: &str = "failed";

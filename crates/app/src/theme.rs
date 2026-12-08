@@ -46,12 +46,9 @@ pub fn system_theme(dark: bool) -> egui::SystemTheme {
     }
 }
 
-/// Decide the mode from the setting and the system's: Windows' app mode; on Linux the desktop's
-/// preference (the freedesktop portal), else what the window system reports; on macOS the
-/// appearance the window system reports (light when nothing says). True if it changed.
-/// `always_dark` (View → Always dark, #60): dark whatever the system says, for desktops that
-/// report no preference.
-/// On Windows the registry is read by `lookwatch`'s thread, never this one (#719).
+/// Decide the mode from the setting and Windows' app mode. True if it changed.
+/// `always_dark` (View → Always dark, #60): dark whatever the system says.
+/// The registry is read by `lookwatch`'s thread, never this one (#719).
 pub fn update(dark_mode_support: bool, always_dark: bool, ctx: &egui::Context) -> bool {
     let system_dark = crate::lookwatch::system(ctx).dark;
     let want = wanted(dark_mode_support, always_dark, system_dark);
@@ -59,8 +56,7 @@ pub fn update(dark_mode_support: bool, always_dark: bool, ctx: &egui::Context) -
 }
 
 /// Did the desktop say its look changed since the last call, or the theme files? The watchers
-/// count each change: on Linux the portal's and the theme settings' (`unix::desktop_generation`),
-/// everywhere `lookwatch`'s (Windows' registry, the themes folder, pywal's file). The app's theme
+/// count each change: `lookwatch`'s (Windows' registry, the themes folder, pywal's file). The app's theme
 /// check, otherwise every 2 s, then runs in the frame the change woke (#156, #719).
 pub fn system_changed() -> bool {
     static WATCHED: AtomicU64 = AtomicU64::new(0);
@@ -113,8 +109,8 @@ pub(crate) fn han_files() -> Vec<&'static str> {
     files
 }
 
-/// Marks that neither the interface font nor the script fonts have (✔ ✖ ↩ ⇧ ⌘ ⌥ ⌦, and → on
-/// Linux: #185): the system's symbol fonts, last in every family's chain, each one that is there. macOS keeps ✔ and ✖ in Zapf Dingbats, not in Apple Symbols.
+/// Marks that neither the interface font nor the script fonts have (✔ ✖ ↩ ⇧ ⌘ ⌥ ⌦, #185): the
+/// system's symbol fonts, last in every family's chain, each one that is there.
 const SYMBOL_FONTS: &[&str] = &["seguisym.ttf"];
 
 /// The symbol fonts, in fallback order ([`SYMBOL_FONTS`], [`SYMBOL_PATTERN`]).
@@ -149,7 +145,7 @@ fn loadable_font(bytes: &[u8], index: u32) -> bool {
 
 /// The face of `bytes` the interface draws with (#1483). A single font has one, face 0. A
 /// collection (.ttc) holds a family's faces in the order its maker chose, and its first can be a
-/// display weight: macOS's Songti.ttc starts with Songti SC Black, which made Chinese text heavy
+/// display weight: Songti.ttc starts with Songti SC Black, which made Chinese text heavy
 /// and bold. So face 0 is kept when it reads as regular text ([`regular_face`]: upright, normal
 /// width, from Light to Medium, as the files the tables name on purpose are: Yu Gothic Medium,
 /// Hiragino's W3), and otherwise the collection's face closest to Regular (400) is taken, the
@@ -302,8 +298,7 @@ pub(crate) fn font_dir() -> std::path::PathBuf {
         .unwrap_or_else(|| std::path::PathBuf::from(r"C:\Windows\Fonts"))
 }
 
-/// Resolves a font file path in `dir`. On macOS 15+ (Sequoia / Tahoe), `PingFang.ttc` moved out
-/// of `/System/Library/Fonts/PingFang.ttc` into `/System/Library/AssetsV2/com_apple_MobileAsset_Font*`.
+/// A font file's path in the fonts folder `dir`.
 fn font_path(dir: &std::path::Path, rel: &str) -> std::path::PathBuf {
     dir.join(rel)
 }
@@ -312,9 +307,7 @@ fn font_path(dir: &std::path::Path, rel: &str) -> std::path::PathBuf {
 /// (#405): a file or video named in Bangla, Japanese, Thai... They come from the system on
 /// demand, only when text in that script is shown (kept small for #72).
 ///
-/// Windows and macOS: the blocks below name the system's font for each script. Linux: fontconfig
-/// is asked for a font that has the character (`:charset=`), one question per Unicode block.
-/// The fonts folder is the system's, unless a test names its own.
+/// The blocks below name the system's font for each script. The fonts folder is the system's, unless a test names its own.
 #[derive(Default)]
 struct ScriptFallback {
     dir: Option<std::path::PathBuf>,
@@ -494,7 +487,7 @@ struct FallbackFile {
     path: std::path::PathBuf,
 }
 
-/// Windows and macOS: the first file of the character's list (in the fonts folder `dir`:
+/// The first file of the character's list (in the fonts folder `dir`:
 /// [`fallback_files`]) whose face has it, named
 /// `fallback:<file>`; so a character one file lacks comes from the next (#1605: MS Gothic, the
 /// last of the Han list, was the one font of the Han characters on a Windows without the first
@@ -576,7 +569,7 @@ fn on_demand_tweak() -> egui::FontTweak {
     tweak
 }
 
-/// The first of `candidates` (fontconfig's files, best first) egui can draw with: its file and
+/// The first of `candidates` (font files, best first) egui can draw with: its file and
 /// bytes. `looked` holds the files looked at already and whether each was one: a file loaded
 /// already (several languages share a font: Devanagari, the CJK collection) gives nothing new,
 /// and one that wasn't a font egui can draw with is not read again.
@@ -622,15 +615,14 @@ impl egui::FontProvider for ScriptFallback {
     }
 }
 
-/// Windows and macOS: the system's own font for a letter neither the interface's fonts nor
+/// The system's own font for a letter neither the interface's fonts nor
 /// [`ScriptFallback`]'s lists have (#1125): a script the lists don't name (Syriac, Thaana,
-/// Mongolian, N'Ko, Tifinagh...), or a letter the font they name lacks (Myanmar isn't in
-/// macOS's Arial Unicode). The system chooses as it does for its own apps
-/// (DirectWrite's font fallback, CoreText's cascade), among every font installed, through
+/// Mongolian, N'Ko, Tifinagh...), or a letter the font they name lacks. The system chooses as it does for its own apps
+/// (DirectWrite's font fallback), among every font installed, through
 /// fontique; the font's file is mapped, not read into memory. Asked last, so the lists keep
 /// their faces (a Chinese interface's Chinese glyphs). Made the first time a letter needs it:
 /// listing the system's fonts takes a moment, which a start whose text the lists cover never
-/// spends. Linux has no need: fontconfig is asked for any letter ([`fallback_font`]).
+/// spends.
 #[derive(Default)]
 struct SystemFallback {
     reading: Reading,
@@ -711,9 +703,8 @@ impl egui::FontProvider for SystemFallback {
 /// Colour emoji (#2240): a cluster shown as an emoji (😀, 🎵, a flag, 👍🏽, ❤️) that the fonts
 /// loaded up front don't have gets the system's colour emoji font, asked before the scripts'
 /// lists and the system's cascade, so it is neither a box nor another font's black-and-white
-/// shape picked for its block (Linux's fontconfig answers by block, [`fallback_font`]). egui
-/// draws colour glyphs of every kind: Segoe UI Emoji's layers (`COLR`) on Windows, Apple Color
-/// Emoji's bitmaps (`sbix`), Noto Color Emoji's (`CBDT`). An emoji
+/// shape picked for its block. egui draws colour glyphs of every kind: Segoe UI Emoji's layers
+/// (`COLR`), bitmaps (`sbix`, `CBDT`). An emoji
 /// the symbol fonts loaded up front have keeps their shape (Segoe UI Symbol has most on
 /// Windows): egui picks a font by the character, not by how it is presented, and those fonts
 /// draw CDM's own marks (✔, ↩), which are colour pictures in the emoji fonts.
@@ -828,8 +819,7 @@ fn add_script_fallback(ctx: &egui::Context) {
 }
 
 /// The fonts' files read beside the window's thread once its first frame is drawn (#1292): the
-/// fonts found on demand for text in other scripts (their files, fontconfig's answers, the
-/// system's list of fonts), DirectWrite's faces (win32.rs), and every font file when the
+/// fonts found on demand for text in other scripts (their files, the system's list of fonts), DirectWrite's faces (win32.rs), and every font file when the
 /// language, View → Font or the language list asks for other fonts. An antivirus that checks
 /// each file opened (Bitdefender's) held such an open for 8 s on the window's thread, and the
 /// window froze meanwhile. Here the window draws with what it has (a box for a letter whose
@@ -928,8 +918,8 @@ fn system_ui_font() -> Option<egui::FontData> {
     read_font(&font_dir().join("segoeui.ttf")).map(font_data)
 }
 
-/// Start looking up the system's fonts while the window opens (Linux: [`fc_files`]); Windows and
-/// macOS read theirs from known files, quickly, when the fonts load.
+/// Nothing to start while the window opens: the fonts are read from known files, quickly, when
+/// they load.
 pub fn prepare_fonts() {}
 
 /// IDM draws with Segoe UI 9 pt (12 px at 100 %): the system's own copy, nothing bundled
@@ -1022,8 +1012,7 @@ fn classic_text(ctx: &egui::Context) {
 /// Mono hinting targets black-and-white bitmaps: at small sizes it can distort curves and make
 /// diagonals jagged. Smooth hinting keeps those outlines suited to coverage rendering, while
 /// allowing horizontal grid-fitting so upright strokes stay sharp. Keep whole-pixel glyph origins
-/// and the shaper's advances, so this changes neither layout nor the interface size. Linux and
-/// macOS keep egui's defaults.
+/// and the shaper's advances, so this changes neither layout nor the interface size.
 fn sharp_text(defs: &mut egui::FontDefinitions) {
     for data in defs.font_data.values_mut() {
         let data = std::sync::Arc::make_mut(data);
@@ -1538,7 +1527,7 @@ mod font_file_tests {
 
 /// Every mark a window draws (punctuation, arrows, ✔, quotation marks…: what isn't a letter or a
 /// digit) has a glyph in the font chain, so none comes out as an empty box (#185:
-/// "✔ Connected" in the browser offer window; "→" on Linux).
+/// "✔ Connected" in the browser offer window).
 #[cfg(test)]
 mod glyph_tests {
 
@@ -1659,7 +1648,6 @@ mod glyph_tests {
     /// interface, and in scripts CDM's lists don't name, which only the system's own fallback
     /// finds: before, those stayed boxes. egui's fonts alone have none of them (no Segoe UI here,
     /// so even Arabic and Hebrew must come from a fallback).
-    /// (Linux asks fontconfig, whose answer depends on the fonts a distribution installs.)
     const NAMES: [(&str, &str); 10] = [
         (
             "Arabic",
@@ -1739,8 +1727,7 @@ mod glyph_tests {
     }
 
     /// #2240: emoji in a name (a video's title) are drawn with the system's colour emoji font,
-    /// one for them all, never boxes: Segoe UI Emoji on Windows, Apple Color Emoji on macOS,
-    /// fontconfig's colour font on Linux (where one is installed). egui's own fonts have none.
+    /// one for them all, never boxes: Segoe UI Emoji. egui's own fonts have none.
     #[test]
     fn emoji_are_drawn_with_the_systems_colour_emoji_font() {
         use egui::epaint::text::{Fonts, TextOptions};

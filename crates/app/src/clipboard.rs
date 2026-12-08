@@ -1,7 +1,6 @@
 //! The clipboard's text, read off the window's thread (#418, #661). A read waits for the program
-//! that owns the clipboard: on X11 (and Wayland, through XWayland) until it answers or a time
-//! limit runs out, on Windows until a program that hands its copy over late does so, which a
-//! hung program never does. Read on the window's thread, that wait froze the window.
+//! that owns the clipboard: until a program that hands its copy over late does so, which a hung
+//! program never does. Read on the window's thread, that wait froze the window.
 //!
 //! One thread reads, for everyone: a text box's Paste and the dialogs that open with a copied
 //! link ([`Prefill`]) ask ([`ask`]) and take the answer on a later

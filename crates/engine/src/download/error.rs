@@ -104,7 +104,7 @@ pub enum Error {
     #[error("{0}")]
     Refused(Refusal),
     /// A secure connection (HTTPS, FTPS) on a system without trusted certificates to check
-    /// the server with (a minimal Linux without `ca-certificates`, #264).
+    /// the server with (#264).
     #[error("{}", crate::tls::NO_ROOTS)]
     NoCertificates,
     /// The server's certificate was refused (expired, not trusted, for another name): what a

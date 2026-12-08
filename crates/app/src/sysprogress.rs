@@ -6,7 +6,7 @@
 pub const STEPS: u32 = 1000;
 
 /// What one indicator last showed. `None` means nothing sent yet (or forgotten: the button was
-/// recreated, the dock restarted), so the next value always goes out, a cleared one included.
+/// recreated, Explorer restarted), so the next value always goes out, a cleared one included.
 #[derive(Default)]
 pub struct Shown {
     shown: Option<Option<u32>>,
@@ -70,7 +70,7 @@ mod tests {
             sent.push(v);
             true
         });
-        // Forgotten (the dock restarted): the same value goes out again.
+        // Forgotten (Explorer restarted): the same value goes out again.
         shown.forget();
         shown.update(Some(0.5), |v| {
             sent.push(v);

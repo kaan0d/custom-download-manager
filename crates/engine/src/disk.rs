@@ -16,16 +16,10 @@ pub const FAT32_MAX: u64 = (4 << 30) - 1;
 /// Free space and file system of the volume holding `path`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Volume {
-    /// The bytes a new file may take, as each system counts them for the user: on Windows the
-    /// space this user may use, disk quotas included (GetDiskFreeSpaceExW); on Linux and other
-    /// Unix systems the blocks left to programs that aren't root (statvfs's `f_bavail`); on
-    /// macOS a local volume's capacity "for important usage", which includes the purgeable space
-    /// (caches, local snapshots) the system frees as soon as a program writes. Finder shows the
-    /// same number; statvfs leaves the purgeable space out, and would refuse a download that
-    /// fits. A network volume on macOS has no purgeable space and answers that capacity with 0:
-    /// its statvfs count is used (#623, `free_on_apple`).
+    /// The bytes a new file may take, as Windows counts them for the user: the space this user
+    /// may use, disk quotas included (GetDiskFreeSpaceExW).
     pub free: u64,
-    /// As the system names it (`NTFS`, `FAT32`, `exFAT`; `ext4`, `vfat`; `apfs`, `msdos`), or
+    /// As the system names it (`NTFS`, `FAT32`, `exFAT`), or
     /// empty when it can't tell: the space is still checked.
     pub file_system: String,
 }
@@ -165,7 +159,7 @@ mod imp {
 /// Why a file of `size` bytes can't go on `volume`, if it can't.
 pub fn check(volume: &Volume, size: u64) -> Result<(), Refusal> {
     let fs = volume.file_system.to_ascii_uppercase();
-    // Windows names it FAT32 (or FAT), Linux vfat, macOS msdos.
+    // Windows names it FAT32 (or FAT); VFAT and MSDOS are other systems' names for it.
     if size > FAT32_MAX && matches!(fs.as_str(), "FAT32" | "FAT" | "VFAT" | "MSDOS") {
         return Err(Refusal::TooBigForFileSystem {
             size,

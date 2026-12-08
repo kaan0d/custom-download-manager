@@ -9,8 +9,7 @@
 //! A borderless window of ours, as the drop target is ([`crate::chrome::popup_viewport`], one
 //! frame for both: [`crate::chrome::floating_frame`]). It takes the focus and closes once it loses
 //! it (a click elsewhere), on Escape, on its × or on another click on the icon. The × is the way
-//! that never needs the focus: a Wayland compositor may refuse a new window the focus (its
-//! focus-stealing prevention), and a window that never had it can't lose it.
+//! that never needs the focus: a window that never had it can't lose it.
 
 use std::time::Duration;
 
@@ -34,9 +33,8 @@ const TEXT: f32 = 50.0;
 const MOST: usize = 5;
 /// Between the icon and the panel, and between the panel and the screen's edge.
 const GAP: f32 = 8.0;
-/// Where no work area is known (Linux, macOS) and the tray gave no place for the click: the
-/// height kept free at the top for a desktop's top bar (GNOME's, macOS's menu bar), whose tray
-/// sits at the top right.
+/// Where no work area is known and the tray gave no place for the click: the height kept free
+/// at the top for a bar there.
 const TOP_BAR: f32 = 40.0;
 /// How often its figures are drawn again while it shows.
 pub const BEAT: Duration = Duration::from_millis(500);
@@ -205,14 +203,12 @@ fn height(rows: usize) -> f32 {
 
 /// Where the panel goes for a click at `at`: centred over it and above it, inside the screen's
 /// work area (`area`: the screen without the taskbar), so it sits beside the taskbar wherever
-/// that is (at the bottom, the top or a side). Where the work area isn't known (Linux, macOS),
-/// below the click when there is no room above it (macOS's menu bar, a panel at the top).
+/// that is (at the bottom, the top or a side). Where the work area isn't known (Windows
+/// didn't say), below the click when there is no room above it.
 ///
-/// Where the tray gave no place for the click (a StatusNotifierItem host may send 0, 0): in the
-/// work area's corner at the bottom right, where Windows' own flyouts open
-/// for its taskbar; with no work area either, at the top right under a top bar (GNOME's
-/// tray and macOS's menu bar are at the top right), on the screen `screen` (its size). Native
-/// Wayland places windows itself: there it goes where the compositor puts it.
+/// Where the tray gave no place for the click: in the work area's corner at the bottom right,
+/// where Windows' own flyouts open for its taskbar; with no work area either, at the top right
+/// under a top bar, on the screen `screen` (its size).
 pub fn place(at: Option<Pos2>, size: Vec2, area: Option<Rect>, screen: Option<Vec2>) -> Pos2 {
     match (at, area) {
         (Some(at), Some(a)) => {
@@ -512,13 +508,13 @@ mod tests {
         // At the left: beside it.
         let left = Rect::from_min_max(pos2(60.0, 0.0), pos2(1920.0, 1080.0));
         assert_eq!(place(at(30.0, 1000.0), size, Some(left), None).x, 60.0);
-        // No work area (macOS's menu bar): under the click when there is no room above.
+        // No work area: under the click when there is no room above.
         assert_eq!(
             place(at(1500.0, 12.0), size, None, None),
             pos2(1310.0, 20.0)
         );
         assert_eq!(place(at(100.0, 900.0), size, None, None), pos2(0.0, 692.0));
-        // With the screen known (Linux, macOS), a tray at the bottom right no longer opens the
+        // With the screen known, a tray at the bottom right no longer opens the
         // panel half off it.
         assert_eq!(
             place(at(1800.0, 1060.0), size, None, Some(vec2(1920.0, 1080.0))),

@@ -794,7 +794,7 @@ mod tests {
 
     /// Every window carries the application's id (#940): the main window, the dialogs, the
     /// menus, the crash report. A builder made another way would leave its window apart from the
-    /// launcher in the dock.
+    /// app's taskbar button.
     #[test]
     fn every_window_has_the_app_id() {
         assert_eq!(

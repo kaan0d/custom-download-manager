@@ -12,8 +12,7 @@
 //! is unknown can still come back: from the icon once it answers, and a second start of CDM always
 //! brings the window back (`App::handle_command`).
 
-// The watcher asks Windows' shell; elsewhere only the answers' meaning is used (macOS asks the
-// menu bar on the window's thread, which AppKit wants; Linux asks whether a tray host runs).
+// The watcher asks Windows' shell.
 
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, TryLockError};
 use std::time::{Duration, Instant};
