@@ -22,7 +22,7 @@ pub(super) async fn run_fresh(
     let mut asked_as_mdm = false;
     // It went under CDM's own name, the only one the site's bot check let through (#1422).
     let mut asked_own = false;
-    shared.limiter.set(opts.speed_limit);
+    shared.start_limit(opts.speed_limit);
     let (shared, cancel) = (&shared, &cancel);
     shared.conn(0, |_| {});
     // Probe on connection 0: a plain GET (or the form's POST) whose body becomes the segment
@@ -628,7 +628,7 @@ pub(super) async fn run_fresh_ftp(
     shared: Arc<Shared>,
     cancel: CancellationToken,
 ) -> Result<Outcome, Error> {
-    shared.limiter.set(opts.speed_limit);
+    shared.start_limit(opts.speed_limit);
     let (shared, cancel) = (&shared, &cancel);
     let site = Arc::new(crate::ftp::Site::new(&req.url, &req.headers, &opts)?);
     // Connection 0 asks about the file and receives it from byte 0 (the probe).

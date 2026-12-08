@@ -264,6 +264,167 @@ async fn a_global_cap_is_shared_by_all_downloads() {
     );
 }
 
+/// A download's own limit under the limit for all downloads (the global cap): what each gets,
+/// measured on real downloads. In units of 64 KiB/s, the cap is 10 of them.
+#[tokio::test]
+async fn own_limits_share_the_global_cap() {
+    const U: u64 = 64 << 10;
+    let s = server("").await;
+    // Each case: the cap (None: off), each download's own limit, what each should get.
+    #[allow(clippy::type_complexity)]
+    let cases: [(Option<u64>, &[Option<u64>], &[f64]); 6] = [
+        // The capped one doesn't hold back the share it leaves.
+        (Some(10), &[Some(2), None], &[2.0, 8.0]),
+        (Some(10), &[Some(4), Some(5)], &[4.0, 5.0]),
+        (Some(10), &[Some(8), Some(8)], &[5.0, 5.0]),
+        (Some(10), &[Some(2), None, None], &[2.0, 4.0, 4.0]),
+        // No cap: only A is held; B runs unheld (paced by the server, 1 MiB/s a connection, so
+        // it doesn't finish before it is measured).
+        (None, &[Some(2), None], &[2.0, f64::NAN]),
+        // Its own limit above the cap: the cap still holds.
+        (Some(10), &[Some(20)], &[10.0]),
+    ];
+    let dir = tempfile::tempdir().unwrap();
+    let mut runs = Vec::new();
+    for (c, (cap, own, _)) in cases.iter().enumerate() {
+        let global = Arc::new(cdm_engine::limiter::Limiter::new(cap.map(|k| k * U)));
+        let dls: Vec<Download> = (own.iter().enumerate())
+            .map(|(k, own)| {
+                let pace = if cap.is_none() { "?rate=1M" } else { "" };
+                let req = Request {
+                    url: (s.url(&format!("/gen/256M/c{c}d{k}.bin{pace}")))
+                        .parse()
+                        .unwrap(),
+                    headers: Default::default(),
+                    dest: Destination::Dir(dir.path().to_owned()),
+                };
+                Download::start(
+                    req,
+                    Options {
+                        speed_limit: own.map(|k| k * U),
+                        global: Some(global.clone()),
+                        ..fast_opts()
+                    },
+                )
+            })
+            .collect();
+        runs.push(dls);
+    }
+    // Past the start's burst, then 8 s measured (a download's count moves in steps).
+    let at = |runs: &[Vec<Download>]| -> Vec<Vec<u64>> {
+        (runs.iter())
+            .map(|d| d.iter().map(|d| d.snapshot().downloaded).collect())
+            .collect()
+    };
+    tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+    let (t0, before) = (std::time::Instant::now(), at(&runs));
+    tokio::time::sleep(std::time::Duration::from_secs(8)).await;
+    let (secs, after) = (t0.elapsed().as_secs_f64(), at(&runs));
+    for (c, (cap, _, want)) in cases.iter().enumerate() {
+        let got: Vec<f64> = (0..want.len())
+            .map(|k| (after[c][k] - before[c][k]) as f64 / secs / U as f64)
+            .collect();
+        eprintln!("case {c}: cap {cap:?}, got {got:.2?}, want {want:?}");
+        for (g, w) in got.iter().zip(*want) {
+            if w.is_nan() {
+                // Unheld: far above the limited one.
+                assert!(*g > 8.0, "case {c}: got {got:.2?}");
+            } else {
+                assert!(
+                    (g - w).abs() <= w * 0.3 + 0.3,
+                    "case {c}: got {got:.2?}, want {want:?}"
+                );
+            }
+        }
+        if let Some(cap) = cap {
+            let sum: f64 = got.iter().sum();
+            assert!(sum <= *cap as f64 * 1.15, "case {c}: {sum:.2} over the cap");
+        }
+    }
+    for d in runs.iter().flatten() {
+        d.cancel();
+    }
+}
+
+/// A download that starts while others fill the global cap gets its share too.
+#[tokio::test]
+async fn a_late_download_gets_its_share_of_the_cap() {
+    const U: u64 = 64 << 10;
+    let s = server("").await;
+    let dir = tempfile::tempdir().unwrap();
+    let global = Arc::new(cdm_engine::limiter::Limiter::new(Some(10 * U)));
+    let start = |name: &str| {
+        let req = Request {
+            url: s.url(&format!("/gen/256M/{name}")).parse().unwrap(),
+            headers: Default::default(),
+            dest: Destination::Dir(dir.path().to_owned()),
+        };
+        Download::start(
+            req,
+            Options {
+                global: Some(global.clone()),
+                ..fast_opts()
+            },
+        )
+    };
+    let (a, b) = (start("late-a.bin"), start("late-b.bin"));
+    tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+    let c = start("late-c.bin");
+    tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+    let at = || [&a, &b, &c].map(|d| d.snapshot().downloaded);
+    let (t0, before) = (std::time::Instant::now(), at());
+    tokio::time::sleep(std::time::Duration::from_secs(4)).await;
+    let (secs, after) = (t0.elapsed().as_secs_f64(), at());
+    let got: Vec<f64> = (0..3)
+        .map(|k| (after[k] - before[k]) as f64 / secs / U as f64)
+        .collect();
+    eprintln!("late: got {got:.2?}, want about 3.3 each");
+    for g in &got {
+        assert!((2.0..=4.7).contains(g), "got {got:.2?}");
+    }
+    for d in [a, b, c] {
+        d.cancel();
+    }
+}
+
+/// A limit set while a download runs applies at once, lower or higher, under the global cap.
+#[tokio::test]
+async fn a_new_limit_applies_to_a_running_download() {
+    const U: u64 = 64 << 10;
+    let s = server("").await;
+    let dir = tempfile::tempdir().unwrap();
+    let global = Arc::new(cdm_engine::limiter::Limiter::new(Some(10 * U)));
+    let req = Request {
+        url: s.url("/gen/256M/relimit.bin").parse().unwrap(),
+        headers: Default::default(),
+        dest: Destination::Dir(dir.path().to_owned()),
+    };
+    let dl = Download::start(
+        req,
+        Options {
+            global: Some(global),
+            ..fast_opts()
+        },
+    );
+    let mut rates = Vec::new();
+    // From no limit of its own (the cap's 10) down, then up. A new lower limit settles within
+    // seconds: what connections already paid for at the old rate still comes in.
+    for limit in [2, 6] {
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+        dl.set_speed_limit(Some(limit * U));
+        tokio::time::sleep(std::time::Duration::from_secs(4)).await;
+        let (t0, before) = (std::time::Instant::now(), dl.snapshot().downloaded);
+        tokio::time::sleep(std::time::Duration::from_secs(6)).await;
+        let got = (dl.snapshot().downloaded - before) as f64 / t0.elapsed().as_secs_f64();
+        rates.push((limit as f64, got / U as f64));
+    }
+    eprintln!("relimit: (want, got) {rates:.2?}");
+    for (w, g) in &rates {
+        assert!((g - w).abs() <= w * 0.3 + 0.3, "{rates:.2?}");
+    }
+    dl.cancel();
+}
+
 /// The SHA-256 of generated content `seed` of `size` bytes.
 fn sha256_of(seed: u64, size: usize) -> cdm_engine::verify::Hash {
     let dir = tempfile::tempdir().unwrap();

@@ -478,10 +478,7 @@ async fn fetch_once(
         match chunk {
             Ok(Some(c)) => {
                 let n = c.len() as u64;
-                inner.limiter.acquire(n).await;
-                if let Some(g) = &inner.opts.global {
-                    g.acquire(n).await;
-                }
+                inner.limiter.pay(inner.opts.global.as_deref(), n).await;
                 inner.downloaded.fetch_add(n, Ordering::Relaxed);
                 body.extend_from_slice(&c);
                 if want.is_some_and(|w| body.len() as u64 >= w) {
@@ -697,10 +694,7 @@ async fn pipe_whole(
         match chunk {
             Ok(Some(c)) => {
                 let n = c.len() as u64;
-                inner.limiter.acquire(n).await;
-                if let Some(g) = &inner.opts.global {
-                    g.acquire(n).await;
-                }
+                inner.limiter.pay(inner.opts.global.as_deref(), n).await;
                 inner.downloaded.fetch_add(n, Ordering::Relaxed);
                 if stream.write_all(&c).await.is_err() {
                     return;

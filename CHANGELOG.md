@@ -40,6 +40,7 @@ its own repository.
 - Clear finished with a type filter or a search on clears only the finished downloads shown.
 - A stopped torrent's files are listed in the panel, with the same tick boxes.
 - At the smallest window size the title gives way to the search box.
+- Downloads share the limit for all downloads evenly, also one started while the others already use all of it.
 - While a delayed start waits (the queue's or one download's), the computer does not go to sleep by itself; you can still put it to sleep, restart or shut it down.
 
 ## [0.7.0]

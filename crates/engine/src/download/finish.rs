@@ -38,7 +38,7 @@ pub(super) async fn run_resume(
             family_name(!v4)
         ));
     }
-    shared.limiter.set(opts.speed_limit);
+    shared.start_limit(opts.speed_limit);
     let bad = |what: &str| Error::BadState(format!("{}: {what}", state_file.display()));
     if state_file != state_path(&saved.dest) {
         return Err(bad("does not belong to the file it names"));

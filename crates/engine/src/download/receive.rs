@@ -90,12 +90,7 @@ pub(super) async fn receive(
                 // Pay first: the wait is when other connections may split this segment, and
                 // the claim below then grants only what still belongs to it. Stop ends the
                 // wait (under a low limit it is seconds long; Stop used to wait it out).
-                let paid = async {
-                    ctx.shared.limiter.acquire(want).await;
-                    if let Some(g) = &ctx.opts.global {
-                        g.acquire(want).await;
-                    }
-                };
+                let paid = ctx.shared.limiter.pay(ctx.opts.global.as_deref(), want);
                 let stopped = tokio::select! {
                     _ = ctx.cancel.cancelled() => true,
                     _ = paid => false,
@@ -707,12 +702,7 @@ pub(super) async fn single_stream(
         let Some(chunk) = next? else { break };
         // Stop ends a limiter's wait too (under a low limit it is seconds long); so does Stop
         // and keep, the chunk received still written.
-        let paid = async {
-            shared.limiter.acquire(chunk.len() as u64).await;
-            if let Some(g) = global {
-                g.acquire(chunk.len() as u64).await;
-            }
-        };
+        let paid = shared.limiter.pay(global, chunk.len() as u64);
         tokio::select! {
             biased;
             _ = cancel.cancelled() => return Err(Error::Cancelled),

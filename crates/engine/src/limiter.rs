@@ -23,6 +23,38 @@ pub struct Limiter {
     taken: AtomicU64,
     /// Wakes the waits when the limit changes, so they count what is left at the new rate.
     changed: Notify,
+    /// As the global cap: the downloads' turns, fair in bytes ([`Limiter::pay`]).
+    fair: Mutex<Fair>,
+    /// Wakes the downloads waiting for their turn when the one served is done.
+    next: Notify,
+}
+
+/// Start-time fair queueing of the downloads paying a global cap: each request is tagged where
+/// its download's last one ended in bytes (or now, for one that was idle) and served in tag
+/// order. A download whose chunks are small (a new one, its connections' windows still small)
+/// gets as many bytes as one with big chunks, not as many chunks.
+#[derive(Debug, Default)]
+struct Fair {
+    /// The tag of the request served last.
+    now: u64,
+    /// Where each download's last request ended (by its own limiter's address).
+    ends: std::collections::HashMap<usize, u64>,
+    /// The requests waiting: (tag, number).
+    waiting: std::collections::BTreeSet<(u64, u64)>,
+    count: u64,
+}
+
+/// A request's place among [`Fair::waiting`], given up when it is served or dropped (Stop).
+struct Place<'a> {
+    global: &'a Limiter,
+    at: (u64, u64),
+}
+
+impl Drop for Place<'_> {
+    fn drop(&mut self) {
+        self.global.fair.lock().unwrap().waiting.remove(&self.at);
+        self.global.next.notify_waiters();
+    }
 }
 
 #[derive(Debug)]
@@ -73,6 +105,8 @@ impl Limiter {
             }),
             taken: AtomicU64::new(0),
             changed: Notify::new(),
+            fair: Mutex::new(Fair::default()),
+            next: Notify::new(),
         }
     }
 
@@ -155,6 +189,48 @@ impl Limiter {
         }
     }
 
+    /// Pay for `n` bytes of this download (this is its own limiter): its own limit first, then
+    /// `global`, the limit for all downloads together. The global's rate is shared fairly per
+    /// download in bytes ([`Fair`]), not per connection or chunk: a download its own limit holds
+    /// back still gets all of that limit, and what it leaves goes to the others.
+    pub async fn pay(&self, global: Option<&Limiter>, n: u64) {
+        self.acquire(n).await;
+        if let Some(g) = global {
+            g.acquire_fair(self as *const Limiter as usize, n).await;
+        }
+    }
+
+    /// [`Limiter::acquire`] in download `who`'s fair turn ([`Fair`]).
+    async fn acquire_fair(&self, who: usize, n: u64) {
+        if self.get().is_none() {
+            return self.acquire(n).await;
+        }
+        let place = {
+            let mut f = self.fair.lock().unwrap();
+            let tag = f.ends.get(&who).copied().unwrap_or(0).max(f.now);
+            f.ends.insert(who, tag + n);
+            if f.ends.len() > 256 {
+                let now = f.now;
+                f.ends.retain(|_, end| *end > now);
+            }
+            f.count += 1;
+            let at = (tag, f.count);
+            f.waiting.insert(at);
+            Place { global: self, at }
+        };
+        loop {
+            let mut next = std::pin::pin!(self.next.notified());
+            next.as_mut().enable();
+            if self.fair.lock().unwrap().waiting.first() == Some(&place.at) {
+                break;
+            }
+            next.await;
+        }
+        self.acquire(n).await;
+        let mut f = self.fair.lock().unwrap();
+        f.now = f.now.max(place.at.0);
+    }
+
     /// Wait until `n` more bytes fit under the limit: the limit at each moment of the wait, not
     /// only the one when it started (#621).
     pub async fn acquire(&self, n: u64) {
@@ -176,8 +252,6 @@ impl Limiter {
 mod tests {
     use super::*;
 
-    /// On Tokio's paused clock, as the tests below: the waits are the limiter's alone, not a
-    /// busy machine's.
     #[tokio::test(start_paused = true)]
     async fn limits_average_rate() {
         let l = Limiter::new(Some(400 * 1024));

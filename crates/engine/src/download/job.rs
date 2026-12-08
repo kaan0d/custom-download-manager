@@ -208,6 +208,7 @@ impl Download {
             seen: Default::default(),
             planner: Mutex::new(None),
             limiter: Limiter::new(None),
+            limit_changed: Default::default(),
             best_speed: Default::default(),
             received: Default::default(),
             link: Default::default(),
@@ -254,6 +255,7 @@ impl Download {
 
     /// Change this download's speed limit (bytes/s, None = unlimited) while it runs.
     pub fn set_speed_limit(&self, rate: Option<u64>) {
+        (self.shared.limit_changed).store(true, std::sync::atomic::Ordering::Relaxed);
         self.shared.limiter.set(rate);
     }
 
@@ -352,6 +354,9 @@ pub(super) struct Shared {
     pub(super) seen: std::sync::OnceLock<Arc<crate::server::ServerSeen>>,
     pub(super) planner: Mutex<Option<Planner>>,
     pub(super) limiter: Limiter,
+    /// [`Download::set_speed_limit`] was called: a run starting (again) keeps that limit, not
+    /// the one in its options.
+    pub(super) limit_changed: std::sync::atomic::AtomicBool,
     /// The best speed one connection of this download sustained (`yardstick`), bytes/s: what a good
     /// connection to this server does, the yardstick for shedding (with `link`, `shed_bar`).
     pub(super) best_speed: std::sync::atomic::AtomicU64,
@@ -387,6 +392,16 @@ pub(super) struct Shared {
 }
 
 impl Shared {
+    /// A run starts: the limit in its options, unless one was set since the download began.
+    pub(super) fn start_limit(&self, rate: Option<u64>) {
+        if !self
+            .limit_changed
+            .load(std::sync::atomic::Ordering::Relaxed)
+        {
+            self.limiter.set(rate);
+        }
+    }
+
     /// Stopped while downloading to `dest` (#1328): the connections are closing, and the download
     /// says so at once; what they received and the resume state are written after, and the
     /// place is held for that long (`naming::settling`).

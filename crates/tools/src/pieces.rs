@@ -1024,12 +1024,7 @@ async fn fetch_piece(
             }
         };
         let n = chunk.len() as u64;
-        let paid = async {
-            run.limiter.acquire(n).await;
-            if let Some(g) = &run.global {
-                g.acquire(n).await;
-            }
-        };
+        let paid = run.limiter.pay(run.global.as_deref(), n);
         tokio::select! {
             _ = run.cancel.cancelled() => {
                 undo(got);
