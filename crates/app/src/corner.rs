@@ -90,6 +90,9 @@ pub struct Corner {
     cards: Vec<Card>,
     offers: Vec<OfferCard>,
     serial: u64,
+    /// The pointer (screen pixels) when the latest card came: the panel is on its screen, and
+    /// stays there while the pointer goes elsewhere.
+    pointer: Option<(i32, i32)>,
 }
 
 /// One row of the panel.
@@ -154,6 +157,7 @@ impl Corner {
             None => now,
         };
         let span = span.unwrap_or_default();
+        self.pointer = None;
         self.cards.push(Card {
             id,
             kind,
@@ -186,6 +190,7 @@ impl Corner {
         let span = Duration::from_secs(if mode == 0 { 0 } else { u64::from(secs) });
         let now = Instant::now();
         self.serial += 1;
+        self.pointer = None;
         self.offers.push(OfferCard {
             serial: self.serial,
             name: cdm_engine::naming::sanitize(&name),
@@ -239,7 +244,7 @@ impl Corner {
     }
 
     /// Draw the panel in screen corner `corner` (0 top left, 1 top right, 2 bottom left, 3
-    /// bottom right) of the screen around `near`, without the cards `held` back (a full-screen
+    /// bottom right) of the pointer's screen, without the cards `held` back (a full-screen
     /// app is on); what its cards asked this frame.
     pub fn show(
         &mut self,
@@ -247,7 +252,6 @@ impl Corner {
         items: &[Item],
         held: &[u64],
         corner: u8,
-        near: Pos2,
     ) -> Vec<Event> {
         let now = Instant::now();
         self.cards.retain(|c| {
@@ -289,6 +293,10 @@ impl Corner {
             W,
             heights.iter().sum::<f32>() + GAP * (heights.len() - 1) as f32,
         );
+        let (x, y) = *self
+            .pointer
+            .get_or_insert_with(|| crate::win32::cursor_pos().unwrap_or_default());
+        let near = pos2(x as f32, y as f32) / ctx.pixels_per_point();
         let area = crate::scale::work_area(ctx, near).unwrap_or_else(|| {
             let s = ctx
                 .input(|i| i.viewport().monitor_size)

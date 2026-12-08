@@ -4808,6 +4808,15 @@ pub fn set_run_at_startup(on: bool) {
 #[path = "win32/tests/startup_tests.rs"]
 mod startup_tests;
 
+/// Where the pointer is, in screen pixels.
+pub fn cursor_pos() -> Option<(i32, i32)> {
+    use windows_sys::Win32::Foundation::POINT;
+    use windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos;
+    let mut at = POINT { x: 0, y: 0 };
+    // SAFETY: `at` is a POINT for it to fill.
+    (unsafe { GetCursorPos(&mut at) } != 0).then_some((at.x, at.y))
+}
+
 /// The work area (left, top, right, bottom) of the monitor nearest to screen point (x, y).
 pub fn work_area(x: i32, y: i32) -> Option<[i32; 4]> {
     use windows_sys::Win32::Foundation::POINT;

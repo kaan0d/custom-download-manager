@@ -21,9 +21,6 @@ impl App {
     /// The corner panel while it has cards, and what was asked in it.
     pub(super) fn show_corner(&mut self, ctx: &egui::Context) {
         use crate::corner::Event;
-        let near = ctx
-            .input(|i| i.viewport().outer_rect)
-            .map_or(egui::Pos2::ZERO, |r| r.center());
         // Cards wait during a full-screen app like the other windows that come by themselves.
         let now = Instant::now();
         let held: Vec<u64> = self
@@ -34,7 +31,7 @@ impl App {
             .collect();
         let events = self
             .corner
-            .show(ctx, &self.items, &held, self.settings.notify_corner, near);
+            .show(ctx, &self.items, &held, self.settings.notify_corner);
         for event in events {
             let id = match event {
                 Event::Accept(serial) | Event::Queue(serial) | Event::Decline(serial) => {
