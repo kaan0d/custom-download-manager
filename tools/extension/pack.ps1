@@ -1,6 +1,9 @@
 # Builds the browser extension from extension/ for Chromium browsers (Chrome, Edge, Brave, Opera,
 # Vivaldi): target/extension/chromium/, loaded unpacked (Developer mode, Load unpacked), and
-# target/extension/cdm-chromium.zip, the same folder zipped.
+# target/extension/cdm-chromium.zip, the same folder zipped, and
+# target/extension/cdm-chromium-store.zip for the Chrome Web Store: the same without the
+# manifest's "key", which the store refuses (it gives the extension its own ID; see
+# docs/CHROME-WEB-STORE.md).
 # The manifest gets the app's version (Cargo.toml), so an extension and its app always match.
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
@@ -28,15 +31,27 @@ $json = Get-Content (Join-Path $src "manifest.json") -Raw
 $json = ([regex]'("version"\s*:\s*)"[^"]*"').Replace($json, "`${1}`"$version`"", 1)
 [IO.File]::WriteAllText((Join-Path $dir "manifest.json"), $json, (New-Object Text.UTF8Encoding $false))
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
-# The zip has manifest.json at its root; entries are named with "/" as zip requires.
-$full = (Resolve-Path $dir).Path
-$zip = Join-Path $out "cdm-chromium.zip"
-if (Test-Path $zip) { Remove-Item -LiteralPath $zip -Force }
-$archive = [System.IO.Compression.ZipFile]::Open($zip, [System.IO.Compression.ZipArchiveMode]::Create)
-try {
-  foreach ($f in Get-ChildItem -LiteralPath $full -Recurse -File | Sort-Object FullName) {
-    $name = $f.FullName.Substring($full.Length).TrimStart('\', '/').Replace('\', '/')
-    [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $f.FullName, $name)
-  }
-} finally { $archive.Dispose() }
-"built $out (chromium, cdm-chromium.zip; version $version)"
+# A zip of the folder with manifest.json at its root; entries are named with "/" as zip
+# requires. $manifest: that file's text instead of the folder's.
+function New-Zip([string]$zip, [string]$manifest) {
+  $full = (Resolve-Path $dir).Path
+  if (Test-Path $zip) { Remove-Item -LiteralPath $zip -Force }
+  $archive = [System.IO.Compression.ZipFile]::Open($zip, [System.IO.Compression.ZipArchiveMode]::Create)
+  try {
+    foreach ($f in Get-ChildItem -LiteralPath $full -Recurse -File | Sort-Object FullName) {
+      $name = $f.FullName.Substring($full.Length).TrimStart('\', '/').Replace('\', '/')
+      if ($manifest -and $name -eq "manifest.json") {
+        $w = New-Object IO.StreamWriter ($archive.CreateEntry($name).Open()), (New-Object Text.UTF8Encoding $false)
+        try { $w.Write($manifest) } finally { $w.Dispose() }
+      } else {
+        [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $f.FullName, $name)
+      }
+    }
+  } finally { $archive.Dispose() }
+}
+New-Zip (Join-Path $out "cdm-chromium.zip") ""
+# The store's: no "key" line.
+$store = ([regex]'(?m)^\s*"key"\s*:\s*"[^"]*",\s*').Replace($json, "", 1)
+if ($store -match '"key"') { throw "the manifest's key is still in the store's package" }
+New-Zip (Join-Path $out "cdm-chromium-store.zip") $store
+"built $out (chromium, cdm-chromium.zip, cdm-chromium-store.zip; version $version)"

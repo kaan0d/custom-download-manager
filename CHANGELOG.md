@@ -29,6 +29,7 @@ its own repository.
 - The welcome's video helpers step is short: what they are, their size, and one Download them button.
 - Closing the welcome no longer brings the Add to your browser window at the next start; it is offered again a week after it was last closed.
 - A type filter beside the File head shows only Video, Music, Documents, Programs, Compressed or Other files; it works with All, Unfinished, Finished, Queue and the search.
+- The extension build also writes a Chrome Web Store package (cdm-chromium-store.zip, without the manifest's key).
 
 ## [0.7.0]
 
