@@ -310,7 +310,8 @@ async fn own_limits_share_the_global_cap() {
             .collect();
         runs.push(dls);
     }
-    // Past the start's burst, then 8 s measured (a download's count moves in steps).
+    // Past the start's burst, then 16 s measured: a download's count moves in steps of a few
+    // hundred KiB, 2 s or more of the smallest share (over 8 s it read 1.07 of 2).
     let at = |runs: &[Vec<Download>]| -> Vec<Vec<u64>> {
         (runs.iter())
             .map(|d| d.iter().map(|d| d.snapshot().downloaded).collect())
@@ -318,7 +319,7 @@ async fn own_limits_share_the_global_cap() {
     };
     tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
     let (t0, before) = (std::time::Instant::now(), at(&runs));
-    tokio::time::sleep(std::time::Duration::from_secs(8)).await;
+    tokio::time::sleep(std::time::Duration::from_secs(16)).await;
     let (secs, after) = (t0.elapsed().as_secs_f64(), at(&runs));
     for (c, (cap, _, want)) in cases.iter().enumerate() {
         let got: Vec<f64> = (0..want.len())
@@ -373,7 +374,8 @@ async fn a_late_download_gets_its_share_of_the_cap() {
     tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
     let at = || [&a, &b, &c].map(|d| d.snapshot().downloaded);
     let (t0, before) = (std::time::Instant::now(), at());
-    tokio::time::sleep(std::time::Duration::from_secs(4)).await;
+    // The counts move in steps (above): 4 s was too short.
+    tokio::time::sleep(std::time::Duration::from_secs(8)).await;
     let (secs, after) = (t0.elapsed().as_secs_f64(), at());
     let got: Vec<f64> = (0..3)
         .map(|k| (after[k] - before[k]) as f64 / secs / U as f64)
