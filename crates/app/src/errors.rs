@@ -38,6 +38,7 @@ pub fn describe(e: &Error) -> String {
             "much slower than the other connections; reconnecting".to_owned()
         }
         Error::ChecksumMismatch(algorithm) => format!("the file's {algorithm} checksum doesn't match (the data is kept; redownload it)"),
+        Error::Undecodable { coding, .. } => format!("the server sent the file compressed ({coding}) and it doesn't uncompress: it arrived damaged (download it again)"),
         Error::FtpReply { code, text } => format!("the FTP server answered {code} {reply}", code = code, reply = text),
         Error::Refused(r) => refusal(r),
         Error::NoCertificates => {

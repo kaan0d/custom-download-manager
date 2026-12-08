@@ -13,6 +13,7 @@ name = "labserver"
 path = "src/main.rs"
 
 [dependencies]
+flate2.workspace = true
 anyhow.workspace = true
 aws-lc-rs.workspace = true
 axum.workspace = true
