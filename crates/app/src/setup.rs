@@ -4,8 +4,8 @@
 //! need is left out (the helpers are there), every step can be passed with Next without doing
 //! anything, and nothing is downloaded until one of the helpers' Install buttons is pressed.
 //! Closing the window or Finish ends the setup for good: the app marks the helpers asked
-//! (settings.rs), as the separate windows did. The extension's own window still offers it at
-//! later starts, until a browser has it (extension.rs).
+//! (settings.rs), as the separate windows did. The extension's own window offers it again at a
+//! start a week later, until a browser has it (extension.rs).
 
 use egui::vec2;
 
@@ -62,7 +62,7 @@ impl Need {
 
 /// Whether the setup is due at this start: the helpers were never asked (a first start, or one
 /// that ended before the setup did). A setup finished or closed once never comes back; the
-/// extension alone is offered by its own window (extension.rs).
+/// extension alone is offered again by its own window a week later (extension.rs).
 pub fn due(helpers_asked: bool) -> bool {
     !helpers_asked
 }
@@ -151,6 +151,11 @@ impl Setup {
             extension: need.extension.then(crate::extension::Extension::new),
             flow,
         })
+    }
+
+    /// Whether the extension is one of its steps: once the setup is over, it was offered.
+    pub fn offers_extension(&self) -> bool {
+        self.extension.is_some()
     }
 
     /// Shown at `step` (`/show setup:helpers`).

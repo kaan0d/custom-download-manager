@@ -58,9 +58,12 @@ pub struct Settings {
     pub launch_on_startup: bool,
     /// The video helpers (yt-dlp, ffmpeg) have been offered once, at a start (helpers.rs).
     pub helpers_asked: bool,
-    /// The browser extension is offered at each start until a browser has it, unless "Don't ask
+    /// The browser extension is offered at a start until a browser has it, unless "Don't ask
     /// again" was pressed (extension.rs).
     pub extension_never_ask: bool,
+    /// When the extension was last offered and closed (its window or the first start's step),
+    /// unix seconds: not offered again before [`crate::extension::OFFER_AGAIN`] has passed.
+    pub extension_offered: Option<i64>,
     /// General: Minimize hides the main window to the
     /// notification area, as closing the main window does (#63). On by default (the
     /// maintainer's choice), for existing lists too. Only where a tray shows CDM's icon.
@@ -185,6 +188,7 @@ impl Default for Settings {
             launch_on_startup: false,
             helpers_asked: false,
             extension_never_ask: false,
+            extension_offered: None,
             minimize_to_tray: true,
             tray_panel: true,
             close_to_tray: true,

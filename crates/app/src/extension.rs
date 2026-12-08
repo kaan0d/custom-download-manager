@@ -1,5 +1,6 @@
-//! The browser extension's offer: at each start, until a browser's extension has reached the
-//! app (the native host notes it: cdm_ipc::extension::seen), a window lists the browsers
+//! The browser extension's offer: at a start (a week after it was last closed), until a
+//! browser's extension has reached the app (the native host notes it:
+//! cdm_ipc::extension::seen), a window lists the browsers
 //! installed and opens the extension's page in the one picked (addons.mozilla.org for Firefox
 //! and its family, the Chrome Web Store for Chrome, Edge, Brave, Opera and Vivaldi), with the
 //! tutorial that adds it by hand as the fallback. Chrome may ask by itself too: registering the
@@ -29,14 +30,25 @@ const ROW: f32 = 40.0;
 /// A browser's logo before its name: 16 points, the size of a list's icons.
 const ICON: f32 = 16.0;
 
-/// Whether to offer the extension at this start: browser integration on and registered (not a
-/// portable copy, which registers nothing), no browser's extension seen yet, not refused.
-pub fn worth_asking(settings: &crate::settings::Settings) -> bool {
-    // Android: a phone's browsers take no add-on (links come through Share and Open with).
-    !settings.extension_never_ask
+/// How long after the offer was closed it waits before it comes again: a week.
+pub const OFFER_AGAIN: i64 = 7 * 24 * 3600;
+
+/// Whether to offer the extension at this start (`now`, unix seconds): browser integration on
+/// and registered (not a portable copy, which registers nothing), no browser's extension seen
+/// yet, not refused, and not closed within the last [`OFFER_AGAIN`].
+pub fn worth_asking(settings: &crate::settings::Settings, now: i64) -> bool {
+    offer_due(settings, now)
         && settings.advanced_integration
         && cdm_ipc::portable_dir().is_none()
         && !cdm_ipc::extension::seen()
+}
+
+/// Not refused, and not closed within the last [`OFFER_AGAIN`] before `now`.
+fn offer_due(settings: &crate::settings::Settings, now: i64) -> bool {
+    !settings.extension_never_ask
+        && settings
+            .extension_offered
+            .is_none_or(|at| now - at >= OFFER_AGAIN)
 }
 
 pub struct Extension {
@@ -736,6 +748,20 @@ pub fn checks(advanced: bool) -> Vec<Check> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Closed once (its window, or the welcome's step), the offer waits a week; "Don't ask
+    /// again" ends it.
+    #[test]
+    fn a_closed_offer_waits_a_week() {
+        let mut s = crate::settings::Settings::default();
+        assert!(offer_due(&s, 1_000_000));
+        s.extension_offered = Some(1_000_000);
+        assert!(!offer_due(&s, 1_000_000 + 3600));
+        assert!(!offer_due(&s, 1_000_000 + OFFER_AGAIN - 1));
+        assert!(offer_due(&s, 1_000_000 + OFFER_AGAIN));
+        s.extension_never_ask = true;
+        assert!(!offer_due(&s, 1_000_000 + 10 * OFFER_AGAIN));
+    }
 
     /// #41: Helium says it is Chrome; Zen gives its own name; each row reads its own status.
     #[test]

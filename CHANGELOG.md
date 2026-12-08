@@ -26,6 +26,8 @@ its own repository.
 - Options has four tabs: the torrent settings are at the end of Downloads. "Ask before deleting" says what Delete does to running and unfinished downloads.
 - The tray's Downloads in progress looks like the main list: the same file type tile, sizes (12.00 MB of 200.00 MB), speeds and bar.
 - The list's column heads and the panel's labels are larger and easier to read, in dark and light.
+- The welcome's video helpers step is short: what they are, their size, and one Download them button.
+- Closing the welcome no longer brings the Add to your browser window at the next start; it is offered again a week after it was last closed.
 
 ## [0.7.0]
 

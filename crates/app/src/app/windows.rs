@@ -16,7 +16,8 @@ impl App {
 
     /// The first start's setup (#1839, setup.rs): weighed once per run, shown while it is open.
     /// It is due while the helpers were never asked; its steps are what this start needs.
-    /// Whether it is finished or closed, the helpers count as asked from then on, and the browser extension's own window waits for a later start.
+    /// Whether it is finished or closed, the helpers count as asked from then on, and the
+    /// browser extension, when it was a step, counts as offered: its own window waits a week.
     pub(super) fn first_start_setup(&mut self, ctx: &egui::Context) {
         if !self.setup_weighed {
             if self.hidden || ctx.input(|i| i.viewport().minimized == Some(true)) {
@@ -27,7 +28,7 @@ impl App {
                 let need = crate::setup::Need {
                     helpers: !self.settings.helpers_asked && crate::helpers::worth_asking(),
                     extension: !self.extension_weighed
-                        && crate::extension::worth_asking(&self.settings),
+                        && crate::extension::worth_asking(&self.settings, unix_now()),
                 };
                 tracing::info!("first start's setup: {need:?}");
                 self.setup = crate::setup::Setup::new(need);
@@ -46,6 +47,9 @@ impl App {
         };
         let out = setup.show(ctx, &self.rt);
         if !matches!(out, Outcome::Open) {
+            if setup.offers_extension() {
+                self.settings.extension_offered = Some(unix_now());
+            }
             self.setup = None;
             self.setup_done();
         }
@@ -64,11 +68,11 @@ impl App {
         {
             self.shown_existing = None;
         }
-        // Then the browser extension, once per start until a browser has it (extension.rs): at
-        // a start with no setup (the setup has it as a step).
+        // Then the browser extension, until a browser has it, a week after it was last closed
+        // (extension.rs): at a start with no setup (the setup has it as a step).
         if self.setup.is_none() && self.settings.helpers_asked && !self.extension_weighed {
             self.extension_weighed = true;
-            if crate::extension::worth_asking(&self.settings) {
+            if crate::extension::worth_asking(&self.settings, unix_now()) {
                 self.extension = Some(crate::extension::Extension::new());
             }
         }
@@ -86,7 +90,11 @@ impl App {
                     self.settings.extension_never_ask = true;
                     self.dirty = true;
                 }
-                Outcome::Closed => self.extension = None,
+                Outcome::Closed => {
+                    self.extension = None;
+                    self.settings.extension_offered = Some(unix_now());
+                    self.dirty = true;
+                }
             }
         }
     }
@@ -310,4 +318,9 @@ impl App {
         self.show_corner(ctx);
         self.hold.end();
     }
+}
+
+/// Now, unix seconds, as the extension's offer is timed.
+fn unix_now() -> i64 {
+    crate::clock::now().timestamp()
 }
