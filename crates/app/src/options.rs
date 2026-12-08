@@ -634,10 +634,7 @@ fn updates(ui: &mut Ui, s: &mut Settings, rt: &tokio::runtime::Handle) {
         if matches!(state, State::Newer(_)) {
             // An installed copy downloads its setup, checks and runs it; another opens the page.
             if update::can_install() {
-                let busy = !matches!(
-                    update::install_state(),
-                    update::Install::Idle | update::Install::Failed(_)
-                );
+                let busy = matches!(update::install_state(), update::Install::Downloading(_));
                 let pressed = ui
                     .add_enabled_ui(!busy, |ui| ink::button(ui, "Update", Look::Accent))
                     .inner

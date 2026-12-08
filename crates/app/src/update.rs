@@ -37,7 +37,8 @@ pub enum Install {
     Idle,
     /// Downloading the setup: how far, when its size is known.
     Downloading(Option<f32>),
-    /// Checked and started: it asks CDM to quit.
+    /// Checked and started: it asks CDM to quit. Still here (the wizard cancelled), Update can
+    /// be pressed again.
     Started,
     /// Why it was not run.
     Failed(String),
@@ -109,11 +110,13 @@ pub fn install(rt: &tokio::runtime::Handle, ctx: &egui::Context) {
     let State::Newer(version) = state() else {
         return;
     };
-    if !can_install() || matches!(install_state(), Install::Downloading(_) | Install::Started) {
+    if !can_install() || matches!(install_state(), Install::Downloading(_)) {
         return;
     }
     let Some(name) = setup_name(&version, std::env::consts::ARCH) else {
-        set_install(Install::Failed("No setup for this processor".into()));
+        set_install(Install::Failed(
+            "No setup for this version or processor".into(),
+        ));
         return;
     };
     set_install(Install::Downloading(None));
@@ -129,11 +132,15 @@ pub fn install(rt: &tokio::runtime::Handle, ctx: &egui::Context) {
             wake.request_repaint();
         })
         .await;
-        let done = match got {
-            Ok(bytes) => save(&name, &bytes).map(|path| {
+        let done = match got.and_then(|bytes| save(&name, &bytes)) {
+            // Checked: a setup that could not start (blocked, refused) says so.
+            Ok(path) => tokio::task::spawn_blocking(move || {
                 tracing::info!("update: running {}", path.display());
-                crate::launch::open(&path);
-            }),
+                crate::win32::open_file_shell(&path)
+                    .map_err(|e| format!("Could not start the setup: {e}"))
+            })
+            .await
+            .unwrap_or_else(|e| Err(e.to_string())),
             Err(e) => Err(e),
         };
         match done {
@@ -165,6 +172,12 @@ fn installed_by_setup(dir: &Path) -> bool {
 /// The setup's file name in release `version` for processor `arch` (`std::env::consts::ARCH`),
 /// as tools/installer/build.ps1 names them; None for a processor with no setup.
 fn setup_name(version: &str, arch: &str) -> Option<String> {
+    // It goes into a file name: only what a version is made of.
+    if version.is_empty()
+        || !(version.chars()).all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
+    {
+        return None;
+    }
     let suffix = match arch {
         "x86_64" => "",
         "aarch64" => "-arm64",
@@ -296,6 +309,10 @@ mod tests {
     /// Each processor's setup as build.ps1 names it; none for one without a setup.
     #[test]
     fn the_setup_is_this_processors() {
+        for bad in ["", "1.0/../x", "1.0;x", "1.0 x", "1.0:x"] {
+            assert_eq!(setup_name(bad, "x86_64"), None, "{bad}");
+        }
+        assert!(setup_name("1.0.0-rc1", "x86_64").is_some());
         assert_eq!(
             setup_name("0.8.0", "x86_64").unwrap(),
             "CustomDownloadManager-0.8.0-setup.exe"
