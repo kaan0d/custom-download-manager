@@ -76,7 +76,7 @@ impl TorrentFiles {
         );
         rt.spawn_blocking(move || {
             // Read only the session snapshot, and fall back to disk off the window thread.
-            let snapshot = host
+            let rows = host
                 .get()
                 .and_then(|t| {
                     let (files, chosen, _) = t.seen_files(&hash)?;
@@ -84,15 +84,9 @@ impl TorrentFiles {
                         .seen(&hash)
                         .map(|stats| stats.file_done)
                         .unwrap_or_default();
-                    Some((files, chosen, Some(done)))
+                    Some(file_rows((files, chosen, Some(done)), &folder, complete))
                 })
-                .or_else(|| {
-                    let torrent = crate::torrents::torrent_file(&hash)?;
-                    let map = crate::torrents::state_dir()
-                        .map(|d| cdm_torrent::piece_map_file(&d.join("session"), &hash));
-                    read_snapshot(&torrent, map.as_deref(), chosen)
-                });
-            let rows = snapshot.map(|snapshot| file_rows(snapshot, &folder, complete));
+                .or_else(|| rows_on_disk(&hash, chosen, &folder, complete));
             if tx.send(rows).is_ok() {
                 ctx.request_repaint();
             }
@@ -484,6 +478,20 @@ fn first_row(ui: &Ui, key: egui::Id, body: Rect, rows: usize, visible: usize) ->
         ui.ctx().data_mut(|d| d.insert_temp(key, first));
     }
     first
+}
+
+/// A torrent's files read from disk (its kept .torrent and saved piece map), for one the session
+/// doesn't hold. Not on the window's thread.
+pub fn rows_on_disk(
+    hash: &str,
+    chosen: Option<Vec<usize>>,
+    folder: &Path,
+    complete: bool,
+) -> Option<Vec<FileRow>> {
+    let torrent = crate::torrents::torrent_file(hash)?;
+    let map =
+        crate::torrents::state_dir().map(|d| cdm_torrent::piece_map_file(&d.join("session"), hash));
+    read_snapshot(&torrent, map.as_deref(), chosen).map(|s| file_rows(s, folder, complete))
 }
 
 fn read_snapshot(

@@ -1082,6 +1082,10 @@ pub struct App {
     /// Right-click → Torrent → Add trackers… (#39).
     add_trackers: Option<crate::torrentdlg::AddTrackers>,
     torrent_files: Option<crate::torrentfiles::TorrentFiles>,
+    /// A stopped torrent's files for the inspector, read beside the window: by hash, folder and
+    /// whether it finished.
+    torrent_disk_files:
+        crate::launch::Asked<(String, PathBuf, bool), Option<Vec<crate::torrents::FileRow>>>,
     /// Torrents whose list numbers wait for the session after an action (Recheck, files
     /// chosen; `torrent_resync`), by info hash: true when what the check found goes in the
     /// event log.
@@ -1676,6 +1680,7 @@ impl App {
             torrent_closed: false,
             add_trackers: None,
             torrent_files: None,
+            torrent_disk_files: Default::default(),
             torrent_resync: HashMap::new(),
             torrent_idle_since: None,
             accountant: Default::default(),

@@ -189,16 +189,18 @@ impl App {
         })
     }
 
-    /// Clear finished by hand: [`Self::clear_finished`], kept a moment to be taken back.
+    /// Clear finished by hand: [`Self::clear_finished`] on the downloads shown (a type filter or
+    /// a search keeps the rest), kept a moment to be taken back.
     pub(super) fn clear_finished_by_hand(&mut self) {
+        let shown: std::collections::HashSet<u64> = self.shown_ids().into_iter().collect();
         let before: Vec<(usize, u64, serde_json::Value)> = self
             .items
             .iter()
             .enumerate()
-            .filter(|(_, i)| i.status == Status::Complete)
+            .filter(|(_, i)| i.status == Status::Complete && shown.contains(&i.id))
             .filter_map(|(n, i)| Some((n, i.id, serde_json::to_value(i).ok()?)))
             .collect();
-        self.clear_finished(|_| true);
+        self.clear_finished(|i| shown.contains(&i.id));
         let gone: Vec<(usize, serde_json::Value)> = before
             .into_iter()
             .filter(|(_, id, _)| self.listed(*id).is_none())

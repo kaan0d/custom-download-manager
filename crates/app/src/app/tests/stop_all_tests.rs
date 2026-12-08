@@ -31,3 +31,31 @@ fn nothing_running_stops_nothing() {
     let (stop, by_hand) = stop_all_plan(&queues, [], []);
     assert!(stop.is_empty() && by_hand.is_empty());
 }
+
+/// "When all downloads finish" waits for what will start by itself: a restart for a new limit,
+/// a queue member held only while its site rests, a delayed start. Stop All drops the delays.
+#[test]
+fn what_will_start_by_itself_counts_as_waiting() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut items, _) = super::delete_tests::three(dir.path());
+    items[2].url = url::Url::parse("http://rest.test/c.bin").unwrap();
+    let mut app = super::delete_tests::app_from_052(items, true);
+    app.queues[0].items = vec![3];
+    assert!(!app.something_to_start(), "a stopped queue's member");
+    app.limit_restarts.push(1);
+    assert!(app.something_to_start(), "a restart for a new limit");
+    app.limit_restarts.clear();
+    app.queues[0].running = true;
+    let site = crate::sitewait::site_of(&app.items[2].url).unwrap();
+    app.site_waits.refused(&site, Instant::now());
+    assert!(app.something_to_start(), "held while its site rests");
+    app.stopped_by_hand.insert(3);
+    assert!(!app.something_to_start(), "held by hand");
+    app.queues[0].running = false;
+    app.delays.insert(3, i64::MAX);
+    app.queue_delay = Some(i64::MAX);
+    assert!(app.something_to_start() && app.can_stop_all());
+    app.stop_all();
+    assert!(app.queue_delay.is_none() && app.delays.is_empty());
+    assert!(!app.something_to_start());
+}

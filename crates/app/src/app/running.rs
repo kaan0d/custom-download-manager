@@ -497,6 +497,8 @@ impl App {
         self.items.iter().any(|i| i.live.is_some())
             || self.queues.iter().any(|q| q.running)
             || !self.restarts_pending().is_empty()
+            || self.queue_delay.is_some()
+            || !self.delays.is_empty()
     }
 
     /// Stop All: everything stops, the queues too (#1164), and nothing starts again by itself.
@@ -505,6 +507,9 @@ impl App {
     pub(crate) fn stop_all(&mut self) {
         let live = self.items.iter().filter(|i| i.live.is_some()).map(|i| i.id);
         let (queues, ids) = stop_all_plan(&self.queues, live, self.restarts_pending());
+        // Nor does what a delayed start would start.
+        self.queue_delay = None;
+        self.delays.clear();
         for q in queues {
             self.stop_queue(q);
         }
@@ -640,6 +645,27 @@ impl App {
         self.wake.keep_awake(why);
     }
 
+    /// Something will start by itself: a delayed start, a restart (a new speed limit, a video
+    /// waiting for its place, one waiting for a newer helper), or a running queue's member that
+    /// waits, also one held only while its site rests.
+    pub(super) fn something_to_start(&self) -> bool {
+        let now = Instant::now();
+        let members = self.members(now);
+        let queue = &self.queues[0];
+        let waits = |id: u64| match member_in(&members, id) {
+            Member::Waiting => true,
+            // Held by a resting site, not by hand.
+            Member::Held => (self.items.iter().find(|i| i.id == id))
+                .is_some_and(|i| self.member_of(i, now) != Member::Held),
+            _ => false,
+        };
+        self.queue_delay.is_some()
+            || !self.delays.is_empty()
+            || !self.restarts_pending().is_empty()
+            || !self.healing.is_empty()
+            || queue.running && queue.items.iter().any(|&id| waits(id))
+    }
+
     /// When all downloads finish (queue.rs `AllFinish`): what the main menu says, once; the
     /// choice goes back to Do nothing as it is done.
     pub(super) fn all_finish_tick(&mut self) {
@@ -647,12 +673,7 @@ impl App {
             .filter(|i| i.status == Status::Downloading)
             .map(|i| i.id)
             .collect();
-        let members = self.members(Instant::now());
-        let queue = &self.queues[0];
-        let waiting = self.queue_delay.is_some()
-            || !self.delays.is_empty()
-            || queue.running
-                && (queue.items.iter()).any(|id| member_in(&members, *id) == Member::Waiting);
+        let waiting = self.something_to_start();
         let ended = |id: u64| match self.items.iter().find(|i| i.id == id) {
             Some(i) if i.status == Status::Complete => queue::Ended::Finished,
             Some(i) if i.status == Status::Error && !self.saved_by_hand.contains(&id) => {

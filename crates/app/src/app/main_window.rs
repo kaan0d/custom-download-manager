@@ -501,7 +501,6 @@ impl App {
         if b.clicked() {
             self.open_popup(Popup::Main, b.rect.left_bottom() + vec2(0.0, 2.0));
         }
-        brand(ui, pos2(menu.right() + 10.0, r.center().y));
         let active = ui.input(|i| i.viewport().focused) != Some(false);
         // Under the header's line.
         let strip = Rect::from_min_max(r.min, pos2(r.right(), r.bottom() - 1.0));
@@ -527,6 +526,11 @@ impl App {
         let search = Rect::from_center_size(
             r.center(),
             vec2(380.0_f32.min(r.width() - 520.0).max(220.0), 30.0),
+        );
+        brand(
+            ui,
+            pos2(menu.right() + 10.0, r.center().y),
+            search.left() - 16.0,
         );
         // Painted here, the text box inside it: a magnifier, the words, the key that reaches it.
         let focused = ui.memory(|m| m.has_focus(ui.make_persistent_id("main-search")));
@@ -599,6 +603,11 @@ impl App {
         if (pasted || entered) && super::is_link(self.search.trim()) {
             let link = std::mem::take(&mut self.search).trim().to_owned();
             field.surrender_focus();
+            // The box let the focus go: the list's Ctrl+V must not add the same paste again.
+            ui.input_mut(|i| {
+                i.events.retain(|e| !matches!(e, egui::Event::Paste(_)));
+                i.consume_key(egui::Modifiers::COMMAND, egui::Key::V);
+            });
             self.dropped(vec![link], ui.ctx());
         }
         if std::mem::take(&mut self.focus_search)
@@ -1064,11 +1073,14 @@ impl App {
             egui::UiBuilder::new()
                 .max_rect(Rect::from_center_size(
                     pos2(cols.name + 44.0 + 56.0, head.center().y),
-                    vec2(112.0, 26.0),
+                    vec2(112.0, head.height() - 2.0),
                 ))
                 .layout(egui::Layout::left_to_right(egui::Align::Center)),
             |ui| {
                 ink::style(ui);
+                // Inside the head row, clear of the line under it.
+                ui.spacing_mut().interact_size.y = head.height() - 4.0;
+                ui.spacing_mut().button_padding.y = 1.0;
                 let types = crate::fileicons::FILE_TYPES.map(str::to_owned);
                 ink::select(ui, "file-type", &mut self.file_type, &types, 96.0);
             },
@@ -1275,11 +1287,35 @@ impl App {
             .then(|| sentence_start(&it.error.clone().unwrap_or_else(|| it.status_text())));
         let (web_page, refresh) = (it.got_web_page(), it.torrent.is_none());
         let (recording, endless) = (it.live_state(), it.endless());
-        // A torrent's files as the session last read them (None: not in it now).
+        // A torrent's files as the session last read them; one not in it now, from its kept
+        // .torrent, read beside the window, ticked as chosen (None: not known yet).
         let files = it.torrent.as_ref().map(|t| {
             self.torrent_host
                 .get()
                 .and_then(|session| crate::torrents::files_of(&session, &t.hash))
+                .or_else(|| {
+                    let key = (
+                        t.hash.clone(),
+                        t.folder.clone(),
+                        it.status == Status::Complete,
+                    );
+                    let mut rows = self
+                        .torrent_disk_files
+                        .get(
+                            &key,
+                            std::time::Duration::from_secs(30),
+                            std::time::Duration::ZERO,
+                            Some(ui.ctx()),
+                            |(hash, folder, done)| {
+                                crate::torrentfiles::rows_on_disk(hash, None, folder, *done)
+                            },
+                        )
+                        .flatten()?;
+                    for row in &mut rows {
+                        row.2 = t.files.as_ref().is_none_or(|c| c.contains(&row.0));
+                    }
+                    Some(rows)
+                })
         });
         let mut choose: Option<(Vec<usize>, bool, u64)> = None;
         let bar = Rect::from_min_max(pos2(r.left(), r.bottom() - 80.0), r.max);
@@ -1308,38 +1344,38 @@ impl App {
                     // Not started (an empty pct): its size, when known, and nothing else.
                     let unstarted = !done && s.pct.is_empty();
                     if !(unstarted && it.size.is_none()) {
-                    ui.horizontal(|ui| {
-                        let color = if s.live { ink::amber() } else { ink::ink() };
-                        let big = match it.size {
-                            Some(z) if done || unstarted => model::size(z),
-                            _ => s.pct.clone(),
-                        };
-                        ui.label(
-                            egui::RichText::new(big)
-                                .font(ink::display(28.0))
-                                .color(color),
-                        );
-                        if done || unstarted {
-                            let word = if unstarted {
-                                "not started"
-                            } else if s.gone {
-                                "deleted"
-                            } else {
-                                "finished"
+                        ui.horizontal(|ui| {
+                            let color = if s.live { ink::amber() } else { ink::ink() };
+                            let big = match it.size {
+                                Some(z) if done || unstarted => model::size(z),
+                                _ => s.pct.clone(),
                             };
                             ui.label(
-                                egui::RichText::new(word)
-                                    .font(ink::num(11.5))
-                                    .color(ink::mute()),
+                                egui::RichText::new(big)
+                                    .font(ink::display(28.0))
+                                    .color(color),
                             );
-                        } else if let Some(of) = &of {
-                            ui.label(
-                                egui::RichText::new(of)
-                                    .font(ink::num(11.5))
-                                    .color(ink::mute()),
-                            );
-                        }
-                    });
+                            if done || unstarted {
+                                let word = if unstarted {
+                                    "not started"
+                                } else if s.gone {
+                                    "deleted"
+                                } else {
+                                    "finished"
+                                };
+                                ui.label(
+                                    egui::RichText::new(word)
+                                        .font(ink::num(11.5))
+                                        .color(ink::mute()),
+                                );
+                            } else if let Some(of) = &of {
+                                ui.label(
+                                    egui::RichText::new(of)
+                                        .font(ink::num(11.5))
+                                        .color(ink::mute()),
+                                );
+                            }
+                        });
                     }
                     if s.status != Status::Complete
                         && let Some(f) = s.frac
@@ -1473,7 +1509,7 @@ impl App {
                             ui.add(
                                 egui::Label::new(
                                     egui::RichText::new(
-                                        "Listed while the torrent runs; Files... in its right-click menu lists them now.",
+                                        "Not known yet: listed once the torrent has its file list.",
                                     )
                                     .font(ink::sans(11.5))
                                     .color(ink::mute()),
@@ -1755,7 +1791,10 @@ impl App {
                 .on_hover_cursor(egui::CursorIcon::PointingHand);
             if link.clicked() {
                 match crate::update::install_state() {
-                    Install::Idle if installs => crate::update::install(&self.rt, ui.ctx()),
+                    // Started and still here (the wizard cancelled): again.
+                    Install::Idle | Install::Started if installs => {
+                        crate::update::install(&self.rt, ui.ctx())
+                    }
                     Install::Downloading(_) | Install::Started => {}
                     _ => crate::launch::open_page(&crate::update::page()),
                 }
@@ -1979,17 +2018,20 @@ fn paint_row(ui: &Ui, r: Rect, row: &Shown, on: bool, hover: bool) {
     );
 }
 
-/// The app's mark and name: the logo, the name beside it.
-fn brand(ui: &Ui, at: Pos2) {
+/// The app's mark and name: the logo, the name beside it while it ends before `end` (the
+/// search box), else the short name, else the logo alone.
+fn brand(ui: &Ui, at: Pos2, end: f32) {
     let logo = Rect::from_min_size(at - vec2(0.0, 11.0), vec2(22.0, 22.0));
     egui::Image::new(egui::include_image!("../../assets/icons/app/cdm-48.png")).paint_at(ui, logo);
-    ui.painter().text(
-        pos2(logo.right() + 9.0, at.y),
-        Align2::LEFT_CENTER,
-        "Custom Download Manager",
-        ink::semi(14.0),
-        ink::ink(),
-    );
+    let p = ui.painter();
+    let left = logo.right() + 9.0;
+    let name = ["Custom Download Manager", "CDM"]
+        .into_iter()
+        .map(|n| p.layout_no_wrap(n.to_owned(), ink::semi(14.0), ink::ink()))
+        .find(|g| left + g.size().x <= end);
+    if let Some(g) = name {
+        p.galley(pos2(left, at.y - g.size().y / 2.0), g, ink::ink());
+    }
 }
 
 /// The speed limit's words, as typed: "Limit 500 KB/s".

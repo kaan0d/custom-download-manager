@@ -32,6 +32,14 @@ its own repository.
 - The extension build also writes a Chrome Web Store package (cdm-chromium-store.zip, without the manifest's key).
 - Update in an installed copy downloads the new setup from GitHub, checks it against the release's checksums and runs it; it never runs without the button. Portable and zip copies still open the release page.
 - Start later: the queue bar's Start in… and a download's Start in (its three dots) wait 30 minutes, 1, 2 or 4 hours, then start. The row or the queue bar says when (Starts in 1 h 59 min) with a Cancel; starting by hand or deleting clears it. It works while CDM runs and is not kept over a restart; a time passed while the computer slept starts on waking.
+- An update from the setup no longer turns torrent file and magnet link handling or Start with Windows back on after you turned them off in the app.
+- A link pasted into the search box is added once, not twice.
+- "When all downloads finish" waits for downloads about to start by themselves: a video waiting for its place, a queue whose site asked it to wait, a restart for a new speed limit.
+- Stop all also cancels Start later.
+- If the update's setup cannot start (blocked, or its window was cancelled), Update says why and can be pressed again.
+- Clear finished with a type filter or a search on clears only the finished downloads shown.
+- A stopped torrent's files are listed in the panel, with the same tick boxes.
+- At the smallest window size the title gives way to the search box.
 
 ## [0.7.0]
 

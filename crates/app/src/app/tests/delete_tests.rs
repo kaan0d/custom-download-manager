@@ -7,7 +7,7 @@ use std::path::Path;
 
 /// An App over `items` with the settings a 0.5.2 list saved: the box remembered ticked, the
 /// question on or off.
-fn app_from_052(items: Vec<Item>, confirm: bool) -> std::mem::ManuallyDrop<App> {
+pub(super) fn app_from_052(items: Vec<Item>, confirm: bool) -> std::mem::ManuallyDrop<App> {
     let rt = Box::leak(Box::new(
         tokio::runtime::Builder::new_current_thread()
             .enable_all()
@@ -38,7 +38,7 @@ fn app_from_052(items: Vec<Item>, confirm: bool) -> std::mem::ManuallyDrop<App> 
 }
 
 /// Two finished downloads and a stopped one, each with its file on the disk.
-fn three(dir: &Path) -> (Vec<Item>, [PathBuf; 3]) {
+pub(super) fn three(dir: &Path) -> (Vec<Item>, [PathBuf; 3]) {
     let paths = ["a.bin", "b.bin", "c.bin"].map(|n| dir.join(n));
     let items = paths
         .iter()
@@ -140,6 +140,8 @@ fn a_link_pasted_into_the_search_box_is_offered_for_download() {
         egui::Event::Paste("http://127.0.0.1:9/a.zip".into()),
     );
     assert_eq!((app.search.as_str(), app.corner.offered()), ("", 1));
+    // The list's Ctrl+V doesn't see the same paste once the box lets the focus go.
+    assert!(app.paste.is_none(), "not added a second time");
     // Escape in the box clears the words, and the filter with them.
     frame(&mut app, key);
     frame(&mut app, egui::Event::Paste("words".into()));
@@ -260,6 +262,12 @@ fn deleting_an_unfinished_download_takes_its_part_file_and_clearing_can_be_undon
     let mut app = app_from_052(items, false);
     let ctx = egui::Context::default();
 
+    // A search shows only b.bin: only it is cleared.
+    app.search = "b.bin".into();
+    app.run(Cmd::ClearFinished, None, &ctx);
+    assert_eq!(ids(&app), [1, 3]);
+    app.undo_clear();
+    app.search.clear();
     app.run(Cmd::ClearFinished, None, &ctx);
     assert_eq!(ids(&app), [3]);
     app.undo_clear();
