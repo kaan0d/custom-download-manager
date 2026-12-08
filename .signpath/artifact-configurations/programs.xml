@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Paste into the SignPath project as artifact configuration "programs". The input is the zip of
+     tools/installer/signpath.ps1 -Step Collect: x64/, arm64/, x86/ and uninstaller/. -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <zip-file>
+    <directory path="*" max-matches="unbounded">
+      <pe-file path="*.exe" max-matches="unbounded"
+               product-name="Custom Download Manager" product-version="${version}">
+        <authenticode-sign />
+      </pe-file>
+    </directory>
+  </zip-file>
+</artifact-configuration>

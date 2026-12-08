@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Paste into the SignPath project as artifact configuration "setup". The input is the zip of
+     the installers, one per processor. -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <zip-file>
+    <pe-file path="CustomDownloadManager-${version}-setup*.exe" max-matches="unbounded"
+             product-name="Custom Download Manager" product-version="${version}">
+      <authenticode-sign />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>

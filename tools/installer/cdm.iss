@@ -88,6 +88,12 @@ SignedUninstaller=yes
 #else
   #define SignFlag ""
 #endif
+; Signed outside Inno Setup (signpath.ps1): it writes the uninstaller there to be signed, and
+; takes it from there once it is.
+#ifdef UninstallerDir
+SignedUninstaller=yes
+SignedUninstallerDir={#UninstallerDir}
+#endif
 
 ; English only.
 [Languages]
