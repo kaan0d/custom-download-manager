@@ -812,15 +812,76 @@ enum Popup {
 
 // The main window in a phone's layout (Android).
 
-/// Hidden to the tray, the window's memory is given back 2 s after it hid (its last frames done),
-/// again 2 minutes after it hid (the clock's ticks page some back in, about 5 MB in the first
-/// minute, and the process takes 4 MB more once, about 2 minutes after start), then every
-/// 10 minutes while it stays hidden. `done` is how many times it was given back since hiding.
+/// Out of sight (hidden to the tray, or minimized, and no other window open: #72, #2446), the
+/// window's memory is given back [`TRIM_QUIET`] after it went (its last frames done, and never
+/// within 5 s of the click that took it away), again 2 minutes after (the clock's ticks page some
+/// back in, about 5 MB in the first minute, and the process takes 4 MB more once, about 2 minutes
+/// after start), then every 10 minutes while it stays out of sight. `done` is how many times it
+/// was given back since.
 fn next_trim(done: u32) -> Duration {
     match done {
-        0 => Duration::from_secs(2),
-        1 => Duration::from_secs(118),
+        0 => TRIM_QUIET,
+        1 => Duration::from_secs(115),
         _ => Duration::from_secs(600),
+    }
+}
+
+/// How long every window of CDM's must have been out of sight, with no command from outside
+/// either, before its memory is given back (#2446): the pages a click or a window that comes back
+/// needs are then not taken away under it.
+const TRIM_QUIET: Duration = Duration::from_secs(5);
+
+/// Out of sight, the memory is given back again this long after the last download ended
+/// (#2446): what the downloads paged in (buffers, connections) is unused then.
+const TRIM_AFTER_DOWNLOADS: Duration = Duration::from_secs(20);
+
+/// When to give the windows' memory back to the system (#72, #2446), looked at with each tick
+/// ([`Trim::step`]): only while every window of CDM's is out of sight (hidden to the tray, or
+/// minimized, no other window open), so no visible window is ever trimmed, downloading or not;
+/// on the schedule of [`next_trim`], and [`TRIM_AFTER_DOWNLOADS`] after the downloads end; never
+/// within [`TRIM_QUIET`] of the windows going or of a command from outside.
+#[derive(Debug, Default)]
+struct Trim {
+    /// Since when every window is out of sight (a command from outside counts as a new start).
+    since: Option<Instant>,
+    /// When to give the memory back next.
+    next: Option<Instant>,
+    /// How many times it was given back since the windows went.
+    done: u32,
+    /// Whether a download ran at the last look.
+    running: bool,
+}
+
+impl Trim {
+    /// A tick at `now`: every window out of sight (`away`), a command from outside handled
+    /// (`commanded`), a download running (`running`). True: give the memory back now.
+    fn step(&mut self, now: Instant, away: bool, commanded: bool, running: bool) -> bool {
+        let ended = std::mem::replace(&mut self.running, running) && !running;
+        if !away {
+            self.since = None;
+            self.next = None;
+            return false;
+        }
+        if self.since.is_none() {
+            self.done = 0;
+            self.next = Some(now + next_trim(0));
+        }
+        if commanded || self.since.is_none() {
+            self.since = Some(now);
+        }
+        if ended {
+            let after = now + TRIM_AFTER_DOWNLOADS;
+            self.next = Some(self.next.map_or(after, |t| t.min(after)));
+        }
+        let quiet = self
+            .since
+            .is_some_and(|t| now.duration_since(t) >= TRIM_QUIET);
+        if !quiet || self.next.is_none_or(|t| now < t) {
+            return false;
+        }
+        self.done += 1;
+        self.next = Some(now + next_trim(self.done));
+        true
     }
 }
 
@@ -1060,10 +1121,8 @@ pub struct App {
     /// as in front.
     tray_last_focused: Option<Instant>,
     hidden: bool,
-    /// Hidden to the tray: when to hand the window's memory back to the system next (#72), and
-    /// how many times it was since the window hid.
-    trim_when_hidden: Option<Instant>,
-    trims_since_hidden: u32,
+    /// When to give the windows' memory back to the system, out of sight (#72, #2446).
+    trim: Trim,
     /// Started with the session or from the browser (#226, #1333): hidden until the notification
     /// area is known ([`at_login`]): when, whether started from the browser host, when CDM's
     /// tray icon was first seen, and when it was last looked at.
@@ -1571,9 +1630,7 @@ impl App {
             tray_last_focused: None,
             // Started with the session (#226) or from host (#1333): hidden from the first frame.
             hidden: matches!(start, crate::Start::Session | crate::Start::Hidden),
-            trim_when_hidden: matches!(start, crate::Start::Session | crate::Start::Hidden)
-                .then(|| Instant::now() + next_trim(0)),
-            trims_since_hidden: 0,
+            trim: Trim::default(),
             tray_wait: matches!(start, crate::Start::Session | crate::Start::Hidden)
                 .then(Instant::now),
             tray_wait_browser: start == crate::Start::Hidden,

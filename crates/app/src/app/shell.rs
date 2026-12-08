@@ -123,22 +123,27 @@ impl App {
     pub(super) fn hide_to_tray(&mut self, ctx: &egui::Context) {
         ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
         self.hidden = true;
-        self.start_trimming();
     }
 
-    /// Hidden, the window's memory sits unused until it shows again: give it back to the system
-    /// (#72), on the schedule of `next_trim`. Windows pages it back in from RAM when it's touched
-    /// again. Both ways into the tray (closing the window, and Minimize when it goes there).
-    pub(super) fn start_trimming(&mut self) {
-        self.trims_since_hidden = 0;
-        self.trim_when_hidden = Some(Instant::now() + next_trim(0));
+    /// Out of sight, the windows' memory sits unused until one shows again: it goes back to the
+    /// system when [`Trim`] says (#72, #2446). `away`: every window of CDM's out of sight now;
+    /// `commanded`: a command from outside came in at this tick. Windows pages the memory back in
+    /// from RAM when it's touched again.
+    pub(super) fn trim_tick(&mut self, away: bool, commanded: bool) {
+        let running = self.items.iter().any(|i| i.status == Status::Downloading);
+        if self.trim.step(Instant::now(), away, commanded, running) {
+            tracing::debug!(
+                "out of sight: memory given back (#{}, downloads running: {running})",
+                self.trim.done
+            );
+            trim_memory();
+        }
     }
 
     /// The window back from the tray (or from minimized), in front.
     pub(super) fn show_window(&mut self, ctx: &egui::Context) {
         // Asked for (a second launch, the tray icon): no start with the session or browser to settle.
         self.tray_wait = None;
-        self.trim_when_hidden = None;
         self.hidden = false;
         // The freeze watchdog: from here a stall is seen (no longer the computer's, #1126).
         ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
@@ -224,7 +229,6 @@ impl App {
                     since.as_millis()
                 );
                 self.tray_wait = None;
-                self.trim_when_hidden = None;
                 self.hidden = false;
                 ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
                 ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
@@ -312,7 +316,6 @@ impl App {
                 "hidden, and the shell has no tray icon of CDM's: back in the taskbar, minimized"
             );
             self.hidden = false;
-            self.trim_when_hidden = None;
             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
             ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
         }
@@ -435,17 +438,11 @@ impl App {
             tracing::info!("minimized to the notification area");
             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
             self.hidden = true;
-            self.start_trimming();
         }
         // Hidden, the window gets no paint messages: keep the clock (queues, scheduler,
         // download limits) running.
         if self.hidden {
             ctx.request_repaint_after(Duration::from_secs(1));
-            if self.trim_when_hidden.is_some_and(|t| Instant::now() >= t) {
-                trim_memory();
-                self.trims_since_hidden += 1;
-                self.trim_when_hidden = Some(Instant::now() + next_trim(self.trims_since_hidden));
-            }
         }
     }
 

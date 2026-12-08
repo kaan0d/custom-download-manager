@@ -106,6 +106,10 @@ impl App {
                 ctx.request_repaint_after(after);
             }
         }
+        // Out of sight (no window of ours to be seen), the memory goes back to the system (#2446).
+        let away =
+            (self.hidden || main_minimized(ctx)) && ctx.input(|i| i.raw.viewports.len()) <= 1;
+        self.trim_tick(away, handled);
         ctx.request_repaint_after(Duration::from_secs(2));
     }
 
