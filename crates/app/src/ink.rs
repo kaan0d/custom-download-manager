@@ -544,7 +544,7 @@ fn setting_row(ui: &mut Ui, label: &str, hint: Option<&str>, control: impl FnOnc
     );
 }
 
-/// The unit after a number box ("KBytes/sec").
+/// The unit after a number box ("KB/s").
 pub fn unit(ui: &mut Ui, text: &str) -> Response {
     ui.label(egui::RichText::new(text).font(sans(12.5)).color(mute()))
 }

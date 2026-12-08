@@ -148,8 +148,7 @@ pub struct OptionsDialog {
     tab: usize,
     /// The download folder, as typed.
     dir: String,
-    /// Speed limit → the two speeds as typed.
-    kb: String,
+    /// Speed limit → the limit as typed.
     global_kb: String,
     /// Notifications → How long: the seconds as typed.
     secs: String,
@@ -180,7 +179,6 @@ impl OptionsDialog {
         OptionsDialog {
             from: s.clone(),
             tab: 0,
-            kb: s.speed_limit_kb.to_string(),
             global_kb: s.global_limit_kb.to_string(),
             dir: s.save_dir(downloads).display().to_string(),
             secs: s.notify_secs.to_string(),
@@ -263,9 +261,6 @@ impl OptionsDialog {
                 s.browser_below = join_size(&self.below, self.below_unit);
                 // An untouched box keeps the setting as it is.
                 let kb = |t: &str| crate::winui::number_in(t, 1, MAX_KB);
-                if self.kb != self.from.speed_limit_kb.to_string() {
-                    s.speed_limit_kb = kb(&self.kb);
-                }
                 if self.global_kb != self.from.global_limit_kb.to_string() {
                     s.global_limit_kb = kb(&self.global_kb);
                 }
@@ -408,25 +403,12 @@ impl OptionsDialog {
 
     fn speed(&mut self, ui: &mut Ui) {
         let s = &mut self.s;
-        let limiter = "Speed limiter";
-        let hint = "Some servers drop a very slow download that can't be resumed";
-        ink::setting(ui, GAUGE, limiter, Some(hint), |ui| {
-            ink::toggle(ui, &mut s.speed_limit_on, limiter);
-        });
-        let one = "Maximum download speed for one file";
-        ink::setting(ui, GAUGE, one, None, |ui| {
-            ink::unit(ui, "KBytes/sec");
-            speed_box(ui, &mut self.kb, true, one);
-        });
-        let start = "Turn the limiter on at startup";
-        ink::setting(ui, POWER, start, None, |ui| {
-            ink::toggle(ui, &mut s.limiter_on_startup, start);
-        });
         let all = "Limit all downloads together to";
+        let hint = "Torrents and videos too. Some servers drop a very slow download that can't be resumed.";
         let on = s.global_limit_on;
-        ink::setting(ui, GAUGE, all, None, |ui| {
+        ink::setting(ui, GAUGE, all, Some(hint), |ui| {
             ink::toggle(ui, &mut s.global_limit_on, all);
-            ink::unit(ui, "KBytes/sec");
+            ink::unit(ui, "KB/s");
             speed_box(ui, &mut self.global_kb, on, all);
         });
         let only = "Only while I'm using the computer";

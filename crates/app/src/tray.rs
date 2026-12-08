@@ -278,7 +278,7 @@ impl Native {
         let downloads = Submenu::new(downloads_label, false);
         menu.append(&downloads).ok();
         menu.append(&PredefinedMenuItem::separator()).ok();
-        let limiter_label = mark("Speed Limiter");
+        let limiter_label = mark("Speed limit");
         let limiter_menu = Submenu::new(limiter_label, true);
         let on_label = mark("Turn on");
         let off_label = mark("Turn off");

@@ -528,8 +528,8 @@ pub struct Engine {
     pub opts: cdm_engine::Options,
 }
 
-/// The engine's download under way and its speed limit, shared with [`crate::video::VideoJob`]:
-/// a new limit applies to it at once, and Stop cancels it.
+/// The engine's download under way and the speed limit it started with, shared with
+/// [`crate::video::VideoJob`]: Stop cancels it.
 pub struct Current {
     dl: Mutex<Option<Download>>,
     /// A stream in pieces under way: Stop cancels it.
@@ -549,14 +549,6 @@ impl Current {
             limit: Mutex::new(limit),
             limiter: Arc::new(cdm_engine::limiter::Limiter::new(limit)),
             busy: AtomicBool::new(false),
-        }
-    }
-
-    pub fn set_limit(&self, rate: Option<u64>) {
-        *self.limit.lock().unwrap() = rate;
-        self.limiter.set(rate);
-        if let Some(dl) = self.dl.lock().unwrap().as_ref() {
-            dl.set_speed_limit(rate);
         }
     }
 

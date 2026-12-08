@@ -444,7 +444,6 @@ impl App {
     pub(super) fn start_torrent(&mut self, id: u64, show: bool) {
         let auto_share = self.settings.torrent_keep_sharing;
         let known = self.session_hashes();
-        let limit = self.settings.speed_limit();
         let (host, rt) = (self.torrent_host.clone(), self.rt.clone());
         let protected = self.claimed_paths(Some(id));
         let Some(item) = self.item(id) else { return };
@@ -458,7 +457,7 @@ impl App {
         if item.torrent.is_none() {
             return;
         }
-        let run = crate::torrents::Run::start(&host, &rt, item, known, limit, share, protected);
+        let run = crate::torrents::Run::start(&host, &rt, item, known, share, protected);
         item.note(if item.downloaded > 0 {
             "Resumed"
         } else {

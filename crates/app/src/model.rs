@@ -434,25 +434,6 @@ impl Job {
             _ => false,
         }
     }
-
-    /// The speed limit can change while a file downloads, and while the engine downloads a
-    /// video's streams (#769); yt-dlp downloading by itself takes it at the start
-    /// (the app starts them again, `is_helper`); a torrent's applies to the whole torrent session.
-    pub fn set_speed_limit(&self, rate: Option<u64>) {
-        match self {
-            Job::File(d) => d.set_speed_limit(rate),
-            Job::Torrent(t) => t.set_speed_limit(rate),
-            Job::Video { job, .. } => job.set_speed_limit(rate),
-        }
-    }
-
-    pub fn speed_limit(&self) -> Option<u64> {
-        match self {
-            Job::File(d) => d.speed_limit(),
-            Job::Torrent(t) => t.speed_limit(),
-            Job::Video { job, .. } => job.speed_limit(),
-        }
-    }
 }
 
 /// A subtitle language a video came without, in the interface language (#68).
@@ -1478,78 +1459,6 @@ pub fn limit_rate(bps: u64) -> String {
     format!("{} KB/s", (bps / 1024).max(1))
 }
 
-/// The speed limit that holds a running download back (#1191): what its Transfer rate says
-/// beside the speed, so a limiter left on is not forgotten.
-///
-/// It names the limit, not that the download is "limited": the speed measured goes a little
-/// above and below a limit it runs at, and a download slower than its limit (a slow server) is
-/// under that limit all the same, so comparing the two would flicker or claim too much.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Limit {
-    /// At most this many bytes a second for this download: its own limit (its progress
-    /// window's Speed Limiter tab, or remembered for the file), else the Speed Limiter's for one
-    /// file.
-    One(u64),
-    /// This many bytes a second for all downloads together (Speed Limiter settings, beyond
-    /// IDM), the tighter one for this download.
-    All(u64),
-}
-
-impl Limit {
-    /// The limit that binds a download whose own limit is `one`, while the limit for all
-    /// downloads together is `all` (both bytes/s, None: off) and `running` downloads share it
-    /// (this one among them). Its own binds unless that many downloads, each at it, would go
-    /// over the shared one: then each gets less than its own, and the shared one binds.
-    pub fn binding(one: Option<u64>, all: Option<u64>, running: usize) -> Option<Limit> {
-        match (one, all) {
-            (None, None) => None,
-            (Some(one), None) => Some(Limit::One(one)),
-            (None, Some(all)) => Some(Limit::All(all)),
-            (Some(one), Some(all)) => {
-                let together = one.saturating_mul(running.max(1) as u64);
-                Some(if together <= all {
-                    Limit::One(one)
-                } else {
-                    Limit::All(all)
-                })
-            }
-        }
-    }
-
-    /// Bytes a second.
-    pub fn rate(self) -> u64 {
-        match self {
-            Limit::One(r) | Limit::All(r) => r,
-        }
-    }
-
-    /// The inspector's Speed with the limit after the speed `shown` (a
-    /// [`rate`]): `512 KB/s (limit: 512 KB/s)`.
-    pub fn after(self, shown: &str) -> String {
-        let limit = limit_rate(self.rate());
-        match self {
-            Limit::One(_) => format!("{shown} (limit: {limit})"),
-            Limit::All(_) => format!("{shown} (limit for all downloads: {limit})"),
-        }
-    }
-}
-
-/// The status strip's and the tray tip's word that the Speed Limiter is on (#1191), whatever
-/// runs: the limit for one download (`one`, Downloads → Speed Limiter → Turn on) and the limit
-/// for all downloads together (`all`, while it applies), bytes/s. None while both are off.
-pub fn limiter_hint(one: Option<u64>, all: Option<u64>) -> Option<String> {
-    Some(match (one, all) {
-        (None, None) => return None,
-        (Some(one), None) => format!("Speed Limiter: {} per download", limit_rate(one)),
-        (None, Some(all)) => format!("Speed Limiter: {} for all downloads", limit_rate(all)),
-        (Some(one), Some(all)) => format!(
-            "Speed Limiter: {} per download, {} for all",
-            limit_rate(one),
-            limit_rate(all)
-        ),
-    })
-}
-
 /// The list's Size column: IDM puts two spaces before the unit (`200.00  MB`).
 pub fn size_list(b: u64) -> String {
     size(b).replacen(' ', "  ", 1)
@@ -2386,54 +2295,12 @@ mod speed_tests {
     }
 }
 
-/// Which speed limit a download's Transfer rate names, and how (#1191).
+/// How a speed limit reads (#1191).
 #[cfg(test)]
 mod limit_tests {
-    use super::{Limit, limit_rate};
+    use super::limit_rate;
 
     const KB: u64 = 1024;
-
-    #[test]
-    fn its_own_limit_binds_until_the_shared_one_is_tighter() {
-        assert_eq!(Limit::binding(None, None, 1), None);
-        assert_eq!(
-            Limit::binding(Some(10 * KB), None, 3),
-            Some(Limit::One(10 * KB))
-        );
-        assert_eq!(
-            Limit::binding(None, Some(500 * KB), 3),
-            Some(Limit::All(500 * KB))
-        );
-        // One download at 10 KB/s under 500 KB/s for all: its own limit holds it.
-        assert_eq!(
-            Limit::binding(Some(10 * KB), Some(500 * KB), 1),
-            Some(Limit::One(10 * KB))
-        );
-        // 50 of them at 10 KB/s fill 500 KB/s exactly: still their own.
-        assert_eq!(
-            Limit::binding(Some(10 * KB), Some(500 * KB), 50),
-            Some(Limit::One(10 * KB))
-        );
-        // 51 would take more than 500 KB/s together: the shared limit holds them.
-        assert_eq!(
-            Limit::binding(Some(10 * KB), Some(500 * KB), 51),
-            Some(Limit::All(500 * KB))
-        );
-        // Its own above the shared one: the shared one, even alone.
-        assert_eq!(
-            Limit::binding(Some(800 * KB), Some(500 * KB), 1),
-            Some(Limit::All(500 * KB))
-        );
-        // No count (asked before it runs) counts it alone; no overflow at the top.
-        assert_eq!(
-            Limit::binding(Some(10 * KB), Some(500 * KB), 0),
-            Some(Limit::One(10 * KB))
-        );
-        assert_eq!(
-            Limit::binding(Some(u64::MAX), Some(500 * KB), 2),
-            Some(Limit::All(500 * KB))
-        );
-    }
 
     #[test]
     fn limits_read_as_typed() {

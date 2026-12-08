@@ -1110,7 +1110,7 @@ pub struct App {
     /// stopped to start again at a new limit, started once their jobs have ended
     /// (`limit_restart_tick`). #769 moves their downloads to the engine, whose limits follow a
     /// change by themselves.
-    helper_rates: HashMap<u64, (Option<u64>, Option<u64>)>,
+    helper_rates: HashMap<u64, Option<u64>>,
     /// The rate each running video was started with (`helper_rate`).
     helper_started: HashMap<u64, Option<u64>>,
     limit_restarts: Vec<u64>,
@@ -1532,9 +1532,6 @@ impl App {
     ) -> Self {
         crate::theme::apply(ctx);
         let mut settings = loaded.settings;
-        if settings.limiter_on_startup {
-            settings.speed_limit_on = true;
-        }
         // Screen readers speak English.
         ctx.set_language(Some("en".to_owned()));
         crate::webmark::set(settings.mark_downloads);
@@ -1788,29 +1785,16 @@ impl App {
         self.shown_items().iter().map(|it| it.id).collect()
     }
 
-    /// How many downloads run now: the ones sharing the limit for all downloads together.
-    fn running(&self) -> usize {
-        self.items.iter().filter(|i| i.live.is_some()).count()
+    /// The speed limit holding a running download back (#1191): the one for all downloads
+    /// together, while it applies (bytes/s).
+    fn limit_of(&self, it: &Item) -> Option<u64> {
+        it.live.as_ref().and(self.global_cap)
     }
 
-    /// The speed limit holding a running download back (#1191, `model::Limit::binding`): its
-    /// own as its job has it now (a video's as it was started with,
-    /// `helper_limits`), against the limit for all downloads together while that applies,
-    /// shared by `running` downloads ([`Self::running`]).
-    fn limit_of(&self, it: &Item, running: usize) -> Option<model::Limit> {
-        let live = it.live.as_ref()?;
-        let one = if live.dl.is_helper() {
-            self.helper_limits().0
-        } else {
-            live.dl.speed_limit()
-        };
-        model::Limit::binding(one, self.global_cap, running)
-    }
-
-    /// The Speed Limiter's word for the status strip and the tray's tip (#1191), while either
-    /// of its limits is on (`model::limiter_hint`).
+    /// The tray tip's word that the speed limit applies (#1191).
     fn limiter_hint(&self) -> Option<String> {
-        model::limiter_hint(self.settings.speed_limit(), self.global_cap)
+        self.global_cap
+            .map(|all| format!("Speed limit: {} for all downloads", model::limit_rate(all)))
     }
 
     /// [`Self::view_ids`]'s downloads themselves (each sort key worked out once, not at
@@ -2046,15 +2030,10 @@ fn sharing_stopped_note(why: crate::torrents::Reached) -> String {
 /// other uses `other`: half of it at least, and what the other leaves when that is more; never
 /// under 1 KB/s (the limiter takes 0 as no limit).
 ///
-/// A video's speed limit as it starts (#708): the lower of `one` (its own limit,
-/// else the one for one file) and an even share of `global` (the limit for all downloads as file
+/// A video's speed limit as it starts (#708): an even share of `global` (the limit as file
 /// downloads have it now) with the `others` running; never under 1 KB/s.
-fn helper_rate(one: Option<u64>, global: Option<u64>, others: u64) -> Option<u64> {
-    let share = global.map(|g| (g / (others + 1)).max(1024));
-    match (one, share) {
-        (Some(a), Some(b)) => Some(a.min(b)),
-        (a, b) => a.or(b),
-    }
+fn helper_rate(global: Option<u64>, others: u64) -> Option<u64> {
+    global.map(|g| (g / (others + 1)).max(1024))
 }
 
 /// An other side within 15% of its half counts as using its half: measured speeds wobble, and

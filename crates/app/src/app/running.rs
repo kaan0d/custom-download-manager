@@ -232,8 +232,6 @@ impl App {
         {
             crate::requestedit::apply_own(&own, &mut headers, &mut opts);
         }
-        // The file's own remembered limit, else the Speed Limiter's.
-        opts.speed_limit = self.settings.speed_limit();
         opts.checksum = checksum;
         if let Some(once) = self.once_certs.get(&id) {
             opts.allowed_certs.extend(once.iter().cloned());
@@ -326,45 +324,27 @@ impl App {
         }
     }
 
-    /// Apply the Speed Limiter's "for one file" setting to every running download, file or
-    /// torrent. Videos and galleries start again at their new limit (`reapply_helper_limits`).
-    pub(super) fn apply_speed_limit(&mut self) {
-        let limit = self.settings.speed_limit();
-        for i in &self.items {
-            if let Some(l) = &i.live {
-                l.dl.set_speed_limit(limit);
-            }
-        }
-        self.reapply_helper_limits();
-    }
-
-    /// The limits a video (#708) is under, as a file download's are set: the Speed Limiter's
-    /// for one file, and the limit for all downloads together, when on. A change of these
+    /// The speed limit a video (#708) is under, as set (on, and its rate). A change of it
     /// starts it again (`reapply_helper_limits`).
-    pub(super) fn helper_limits(&self) -> (Option<u64>, Option<u64>) {
+    pub(super) fn helper_limits(&self) -> Option<u64> {
         let s = &self.settings;
-        (
-            s.speed_limit(),
-            s.global_limit_on.then(|| s.global_limit_kb.max(1) * 1024),
-        )
+        s.global_limit_on.then(|| s.global_limit_kb.max(1) * 1024)
     }
 
-    /// The speed limit a video (#708) starts with, bytes/s: the lower of its limit
-    /// for one file (`helper_limits`) and an even share, with the other videos and galleries
-    /// running, of the limit for all downloads together as file downloads have it now
+    /// The speed limit a video (#708) starts with, bytes/s: an even share, with the other
+    /// videos and galleries running, of the limit as file downloads have it now
     /// (`apply_global_limit`: what torrents leave of it).
     pub(super) fn helper_rate(&self, id: u64) -> Option<u64> {
-        let (one, _) = self.helper_limits();
         let others = self
             .items
             .iter()
             .filter(|i| i.id != id && i.live.as_ref().is_some_and(|l| l.dl.is_helper()))
             .count() as u64;
-        helper_rate(one, self.global.get(), others)
+        helper_rate(self.global.get(), others)
     }
 
-    /// The speed limits changed (the Speed Limiter turned on or off, its settings, a download's
-    /// own limit): every running video whose limit is now another is stopped and
+    /// The speed limit changed (turned on or off, its settings): every running video whose
+    /// limit is now another is stopped and
     /// started again with it (#708). yt-dlp continues its partial file, as after a network
     /// change.
     pub(super) fn reapply_helper_limits(&mut self) {

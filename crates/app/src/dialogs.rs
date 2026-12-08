@@ -1051,7 +1051,7 @@ pub fn cert_warning(
 
 // ---- Speed Limiter's boxes (Options → Speed limit) ----------------------------------------
 
-/// The most KBytes/sec a speed box takes.
+/// The most KB/s a speed box takes.
 pub(crate) const MAX_KB: u64 = 9_999_999;
 
 /// A speed box: digits only, brought back into range when it loses the focus, red while out of it.

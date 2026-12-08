@@ -244,19 +244,19 @@ impl App {
             !crate::offscreen() || std::env::var_os("CDM_TEST_TRAY").is_some_and(|v| v == "1");
         if self.tray.is_none() && self.tray_limiter.is_none() && wanted {
             {
-                self.tray = crate::tray::Tray::new(ctx, self.settings.speed_limit_on);
+                self.tray = crate::tray::Tray::new(ctx, self.settings.global_limit_on);
                 if self.tray.is_some() {
                     tracing::info!("tray icon shown");
                 }
             }
             // The limiter the menu is made with (set again below once it changes).
-            self.tray_limiter = Some(self.settings.speed_limit_on);
+            self.tray_limiter = Some(self.settings.global_limit_on);
         }
         if let Some(t) = &self.tray
-            && self.tray_limiter != Some(self.settings.speed_limit_on)
+            && self.tray_limiter != Some(self.settings.global_limit_on)
         {
-            t.set_limiter(self.settings.speed_limit_on);
-            self.tray_limiter = Some(self.settings.speed_limit_on);
+            t.set_limiter(self.settings.global_limit_on);
+            self.tray_limiter = Some(self.settings.global_limit_on);
         }
         if let (Some(t), Some(q)) = (&self.tray, self.queues.first()) {
             t.set_queue(q.running);

@@ -253,13 +253,10 @@ impl App {
         let rate = self.helper_starts(id);
         // The engine downloads the streams with what a file from the page gets (#769): Options'
         // connections, proxy and DNS, the limit for all downloads (shared with
-        // every download, not a helper's share), the hosts' learned limits; the video's own
-        // speed limit, else the Speed Limiter's for one file. `rate` is yt-dlp's when it
-        // downloads the video itself.
-        let one_file = self.helper_limits().0;
+        // every download, not a helper's share), the hosts' learned limits. `rate` is yt-dlp's
+        // when it downloads the video itself.
         let engine = self.items.iter().find(|i| i.id == id).map(|i| {
-            let mut opts = self.request_parts(&i.url, None, &i.context).opts;
-            opts.speed_limit = one_file;
+            let opts = self.request_parts(&i.url, None, &i.context).opts;
             cdm_tools::streams::Engine {
                 handle: self.rt.clone(),
                 opts,

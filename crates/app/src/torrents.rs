@@ -1297,10 +1297,6 @@ pub struct Run {
     folder: PathBuf,
     /// Its files' Mark-of-the-Web (#40): 0 not yet, 1 once librqbit created them, 2 finished.
     marked: Arc<std::sync::atomic::AtomicU8>,
-    /// Its own limits, bytes/s, (download, upload): the download one from the Speed Limiter's
-    /// "for one file", the upload one `TorrentSpec::upload_limit`. Set on the torrent once it is in the session, and again
-    /// on each change.
-    limit: Arc<Mutex<(Option<u64>, Option<u64>)>>,
     /// The order its pieces are downloaded in (`TorrentSpec::order`): set once it is in the
     /// session, and again on each change.
     order: Arc<Mutex<cdm_torrent::PieceOrder>>,
@@ -1334,24 +1330,22 @@ fn mark_files(folder: &Path, files: &[cdm_torrent::FileEntry]) {
 pub type FileRow = (usize, cdm_torrent::FileEntry, bool, u64);
 
 impl Run {
-    /// Start (or resume) `spec`'s torrent, at most `limit` bytes/s down for this torrent (and
-    /// its own upload limit, `spec.upload_limit`).
+    /// Start (or resume) `spec`'s torrent, with its own upload limit (`spec.upload_limit`);
+    /// its download is under the limit for all downloads (`Host::set_cap`).
     pub fn start(
         host: &Host,
         rt: &tokio::runtime::Handle,
         item: &crate::model::Item,
         known: HashSet<String>,
-        limit: Option<u64>,
         keep_sharing: bool,
         protected: Vec<PathBuf>,
     ) -> Run {
         let spec = item.torrent.as_ref().expect("torrent run has a spec");
         let (dest, url) = (item.dest.clone(), item.url.clone());
         let state = Arc::new(Mutex::new(RunState::Starting));
-        let own = Arc::new(Mutex::new((limit, spec.upload_limit)));
         let order = Arc::new(Mutex::new(spec.order()));
         let busy = host.busy.clone();
-        let (out, host, spec2, own2) = (state.clone(), host.clone(), spec.clone(), own.clone());
+        let (out, host, spec2) = (state.clone(), host.clone(), spec.clone());
         let order2 = order.clone();
         rt.spawn(async move {
             let res = async {
@@ -1396,13 +1390,12 @@ impl Run {
             .await;
             match res {
                 Ok(t) => {
-                    // Under the limit's lock, so a change made meanwhile (set_speed_limit) is
-                    // either seen here or applied there once it is Ready. librqbit keeps a
-                    // torrent's limits only while the session runs: set them each start.
-                    let own = own2.lock().unwrap();
+                    // Under the order's lock, so a change made meanwhile (set_order) is either
+                    // seen here or applied there once it is Ready. librqbit keeps a torrent's
+                    // limits only while the session runs: set them each start.
                     let order = order2.lock().unwrap();
                     *out.lock().unwrap() = RunState::Ready(t.clone());
-                    let _ = t.set_torrent_limits(&spec2.hash, own.0, own.1);
+                    let _ = t.set_torrent_limits(&spec2.hash, None, spec2.upload_limit);
                     // Added just now: still checking its files, no piece asked for yet.
                     let _ = t.set_order(&spec2.hash, *order);
                 }
@@ -1418,7 +1411,6 @@ impl Run {
             keep_sharing,
             folder: spec.folder.clone(),
             marked: Arc::new(std::sync::atomic::AtomicU8::new(0)),
-            limit: own,
             order,
             busy,
             last: Mutex::new((0, None)),
@@ -1561,20 +1553,6 @@ impl Run {
                 self.pause_in_background(&t);
             }
         }
-    }
-
-    /// This torrent's own download limit (#39: not every torrent's): now if it is in the
-    /// session, else once it is.
-    pub fn set_speed_limit(&self, rate: Option<u64>) {
-        let mut own = self.limit.lock().unwrap();
-        own.0 = rate;
-        if let Some(t) = self.session() {
-            let _ = t.set_torrent_limits(&self.hash, own.0, own.1);
-        }
-    }
-
-    pub fn speed_limit(&self) -> Option<u64> {
-        self.limit.lock().unwrap().0
     }
 
     /// The order its pieces are downloaded in (#39): now if it is in the session, else once it

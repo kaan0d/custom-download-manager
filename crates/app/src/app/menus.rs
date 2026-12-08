@@ -222,8 +222,8 @@ impl App {
                 }
             }
             Cmd::LimiterOn | Cmd::LimiterOff => {
-                self.settings.speed_limit_on = cmd == Cmd::LimiterOn;
-                self.apply_speed_limit();
+                self.settings.global_limit_on = cmd == Cmd::LimiterOn;
+                self.reapply_helper_limits();
                 self.dirty = true;
             }
             Cmd::LimiterSettings => {
@@ -368,7 +368,7 @@ impl App {
     /// The three-line button's menu: adding, the whole list, the app's switches, the app.
     pub(super) fn main_entries(&self) -> Vec<MenuEntry<Cmd>> {
         use MenuEntry::{Item as I, Sep, Sub};
-        let limited = self.settings.speed_limit_on;
+        let limited = self.settings.global_limit_on;
         let end = self.queue_end();
         let theme = crate::options::theme_of(&self.settings);
         vec![

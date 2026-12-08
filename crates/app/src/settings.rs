@@ -6,14 +6,10 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
-    /// Downloads → Speed Limiter → Turn on / Turn off.
-    pub speed_limit_on: bool,
-    /// "Maximum download speed for one file", KBytes/sec (IDM default 10).
-    pub speed_limit_kb: u64,
-    /// "Always turn on Speed Limiter on … startup".
-    pub limiter_on_startup: bool,
-    /// Beyond IDM (D-012): one limit for all downloads together, optionally only while the
-    /// user is at the computer. Off by default.
+    /// The speed limit: one for all downloads together (torrents share it, `App::apply_global_limit`),
+    /// KB/s, optionally only while the user is at the computer. Off by default; on or off as last
+    /// left. (The limit for one file and "on at startup" were dropped; a list that saved them
+    /// keeps this one.)
     pub global_limit_on: bool,
     pub global_limit_kb: u64,
     pub global_only_active: bool,
@@ -170,9 +166,6 @@ impl Settings {
 impl Default for Settings {
     fn default() -> Self {
         Settings {
-            speed_limit_on: false,
-            speed_limit_kb: 10,
-            limiter_on_startup: false,
             global_limit_on: false,
             global_limit_kb: 500,
             global_only_active: false,
@@ -297,12 +290,6 @@ impl Settings {
             ..cdm_torrent::Config::new(state_dir)
         }
     }
-
-    /// The per-download limit new downloads start with, bytes/s.
-    pub fn speed_limit(&self) -> Option<u64> {
-        self.speed_limit_on
-            .then_some(self.speed_limit_kb.max(1) * 1024)
-    }
 }
 
 impl Settings {
@@ -416,12 +403,32 @@ mod tests {
     fn a_dialog_keeps_what_changed_elsewhere_meanwhile() {
         let from = super::Settings::default();
         let mut live = from.clone();
-        live.speed_limit_on = !from.speed_limit_on; // the toolbar, while Options was open
+        live.global_limit_on = !from.global_limit_on; // the footer, while Options was open
         let mut to = from.clone();
-        to.speed_limit_kb = 3; // Options
+        to.global_limit_kb = 3; // Options
         let out = super::Settings::merge_changes(&live, &from, &to);
-        assert_eq!(out.speed_limit_on, live.speed_limit_on);
-        assert_eq!(out.speed_limit_kb, 3);
+        assert_eq!(out.global_limit_on, live.global_limit_on);
+        assert_eq!(out.global_limit_kb, 3);
+    }
+
+    /// The one speed limit: a list that saved the limit for one file and the limit for all
+    /// downloads keeps the latter as it was; one that had only the per-file limit on is not
+    /// limited now.
+    #[test]
+    fn the_limit_for_all_downloads_is_the_one_kept() {
+        let old: super::Settings = serde_json::from_value(serde_json::json!({
+            "speed_limit_on": true, "speed_limit_kb": 10, "limiter_on_startup": true,
+            "global_limit_on": true, "global_limit_kb": 800, "global_only_active": true,
+        }))
+        .unwrap();
+        assert!(old.global_limit_on && old.global_only_active);
+        assert_eq!(old.global_limit_kb, 800);
+        let saved = serde_json::to_value(&old).unwrap();
+        assert!(saved.get("speed_limit_kb").is_none(), "{saved}");
+        let per_file: super::Settings =
+            serde_json::from_value(serde_json::json!({"speed_limit_on": true})).unwrap();
+        assert!(!per_file.global_limit_on);
+        assert_eq!(super::Settings::default().global_limit_kb, 500);
     }
 
     use super::*;

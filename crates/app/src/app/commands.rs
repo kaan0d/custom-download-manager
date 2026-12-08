@@ -890,7 +890,7 @@ impl App {
             self.theme_checked = None;
         }
         crate::webmark::set(self.settings.mark_downloads);
-        self.apply_speed_limit();
+        self.reapply_helper_limits();
         self.dirty = true;
     }
 }

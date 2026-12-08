@@ -4166,16 +4166,6 @@ impl VideoJob {
         }
     }
 
-    /// A new speed limit (bytes/s): the engine's download takes it at once (#769). yt-dlp
-    /// downloading by itself took its limit as it started.
-    pub fn set_speed_limit(&self, rate: Option<u64>) {
-        self.current.set_limit(rate);
-    }
-
-    pub fn speed_limit(&self) -> Option<u64> {
-        self.current.limit()
-    }
-
     /// Why yt-dlp downloads this one itself (#769: a live stream, RTMP…), as far as known: a new
     /// speed limit then takes starting it again.
     pub fn helper(&self) -> Option<crate::streams::Helper> {

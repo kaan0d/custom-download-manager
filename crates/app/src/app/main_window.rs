@@ -168,9 +168,9 @@ fn finished_text(unix: i64) -> String {
 }
 
 /// What the inspector says of `it` beyond its name, size and places: how it runs (its status,
-/// its speed with the limit holding it back, `limit`, and the time left), whether it can
+/// its speed with the limit for all downloads, `limit` in bytes/s, and the time left), whether it can
 /// resume, why yt-dlp downloads it, and what a torrent shared.
-fn facts_of(it: &Item, limit: Option<model::Limit>) -> Vec<(&'static str, String)> {
+fn facts_of(it: &Item, limit: Option<u64>) -> Vec<(&'static str, String)> {
     let mut facts = Vec::new();
     let live = it.live.is_some() && it.status == Status::Downloading;
     if live {
@@ -180,7 +180,12 @@ fn facts_of(it: &Item, limit: Option<model::Limit>) -> Vec<(&'static str, String
             let rate = model::rate(it.rate());
             facts.push((
                 "Speed",
-                limit.map_or_else(|| rate.clone(), |l| l.after(&rate)),
+                match limit {
+                    Some(l) => {
+                        format!("{rate} (limit for all downloads: {})", model::limit_rate(l))
+                    }
+                    None => rate,
+                },
             ));
         }
         let left = it.time_left();
@@ -358,7 +363,7 @@ impl App {
             pos2(full.left(), header.bottom()),
             vec2(full.width(), SCOPE_H),
         );
-        self.scope(ui, scope, &mut chosen);
+        self.scope(ui, scope);
         let foot = Rect::from_min_max(pos2(full.left(), full.bottom() - FOOTER_H), full.max);
         let body = Rect::from_min_max(
             pos2(full.left(), scope.bottom()),
@@ -385,7 +390,7 @@ impl App {
             .or_else(|| self.selection.ids().first().copied())
             .and_then(|id| rows.iter().find(|r| r.id == id));
         self.inspector(ui, aside, sel, &mut chosen);
-        self.footer_bar(ui, foot, rows.len());
+        self.footer_bar(ui, foot, rows.len(), &mut chosen);
         ui.painter()
             .vline(aside.left(), body.y_range(), Stroke::new(1.0, ink::edge()));
 
@@ -739,13 +744,13 @@ impl App {
         }
     }
 
-    fn scope(&self, ui: &mut Ui, r: Rect, chosen: &mut Option<(Cmd, Option<u64>)>) {
+    fn scope(&self, ui: &mut Ui, r: Rect) {
         let p = ui.painter().clone();
         p.rect_filled(r, 0.0, ink::scope());
         p.hline(r.x_range(), r.bottom(), Stroke::new(1.0, ink::edge()));
         let total: f64 = self.items.iter().map(Item::rate).sum();
 
-        // The readout: the number, its unit small beside it, the limit under them while on.
+        // The readout: the number, its unit small beside it.
         let left = r.left() + 16.0;
         let text = model::rate(total);
         let (number, unit) = text.rsplit_once(' ').unwrap_or((&text, ""));
@@ -754,8 +759,7 @@ impl App {
         let color = if live { ink::amber() } else { ink::ink() };
         let g = p.layout_no_wrap(number.to_owned(), ink::display(30.0), color);
         let w = g.size().x;
-        let limited = self.settings.speed_limit_on;
-        let top = r.top() + 6.0;
+        let top = r.top() + 12.0;
         let base = top + g.size().y;
         p.galley(pos2(left - 1.0, top), g, color);
         p.text(
@@ -765,50 +769,6 @@ impl App {
             ink::sans(12.0),
             ink::mute(),
         );
-        // The speed limiter, small under it: a click turns it on or off, a right-click opens
-        // its settings.
-        let hit = p.text(
-            pos2(left, r.bottom() - 9.0),
-            Align2::LEFT_CENTER,
-            if limited {
-                limit_text(self.settings.speed_limit_kb)
-            } else {
-                "No limit".to_owned()
-            },
-            ink::num(10.5),
-            if limited {
-                ink::amber_a(200)
-            } else {
-                ink::dim()
-            },
-        );
-        let b = ui
-            .interact(
-                hit.expand(3.0),
-                egui::Id::unique("main-limiter"),
-                Sense::click(),
-            )
-            .on_hover_cursor(egui::CursorIcon::PointingHand);
-        if b.hovered() {
-            ui.painter().hline(
-                hit.x_range(),
-                hit.bottom() + 1.0,
-                Stroke::new(1.0, ink::dim()),
-            );
-        }
-        if b.clicked() {
-            *chosen = Some((
-                if limited {
-                    Cmd::LimiterOff
-                } else {
-                    Cmd::LimiterOn
-                },
-                None,
-            ));
-        }
-        if b.secondary_clicked() {
-            *chosen = Some((Cmd::LimiterSettings, None));
-        }
 
         // How many run and wait.
         let running = self.items.iter().filter(|i| i.live.is_some()).count();
@@ -1261,7 +1221,7 @@ impl App {
             it.save_folder().display().to_string(),
         );
         let of = it.size.map(|z| format!("of {size}", size = model::size(z)));
-        let facts = facts_of(it, self.limit_of(it, self.running()));
+        let facts = facts_of(it, self.limit_of(it));
         // A failure's whole reason, and what can get it going again.
         let error = s
             .failed
@@ -1576,7 +1536,13 @@ impl App {
         });
     }
 
-    fn footer_bar(&mut self, ui: &mut Ui, r: Rect, shown: usize) {
+    fn footer_bar(
+        &mut self,
+        ui: &mut Ui,
+        r: Rect,
+        shown: usize,
+        chosen: &mut Option<(Cmd, Option<u64>)>,
+    ) {
         let free = self.free_space();
         let p = ui.painter();
         p.rect_filled(r, 0.0, ink::bg());
@@ -1621,6 +1587,50 @@ impl App {
             x += w;
         }
         let mut right = r.right() - 14.0;
+        // The speed limit, at the right end: a click turns it on or off, a right-click opens
+        // its settings.
+        let s = &self.settings;
+        let limited = s.global_limit_on;
+        let (text, color) = if limited {
+            (limit_text(s.global_limit_kb), ink::amber())
+        } else {
+            ("No limit".to_owned(), ink::mute())
+        };
+        let hit = p.text(
+            pos2(right, r.center().y),
+            Align2::RIGHT_CENTER,
+            text,
+            ink::num(11.0),
+            color,
+        );
+        let b = ui
+            .interact(
+                hit.expand2(vec2(4.0, 3.0)),
+                egui::Id::unique("main-limiter"),
+                Sense::click(),
+            )
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+            .on_hover_text("Click: speed limit on or off. Right-click: its settings.");
+        b.widget_info(|| {
+            egui::WidgetInfo::selected(egui::Role::CheckBox, true, limited, "Speed limit")
+        });
+        if b.hovered() {
+            p.hline(hit.x_range(), hit.bottom() + 1.0, Stroke::new(1.0, color));
+        }
+        if b.clicked() {
+            *chosen = Some((
+                if limited {
+                    Cmd::LimiterOff
+                } else {
+                    Cmd::LimiterOn
+                },
+                None,
+            ));
+        }
+        if b.secondary_clicked() {
+            *chosen = Some((Cmd::LimiterSettings, None));
+        }
+        right = hit.left() - 16.0;
         if let Some((n, left)) = self.can_undo_clear() {
             ui.ctx().request_repaint_after(left);
             let g = p.layout_no_wrap(format!("Cleared {n} · Undo"), ink::semi(11.0), ink::amber());
@@ -1893,9 +1903,9 @@ fn brand(ui: &Ui, at: Pos2) {
     );
 }
 
-/// The speed limit's words, like "Limit 5 MB/s".
+/// The speed limit's words, as typed: "Limit 500 KB/s".
 fn limit_text(kb: u64) -> String {
-    format!("Limit {rate}", rate = model::rate(kb as f64 * 1024.0))
+    format!("Limit {}", model::limit_rate(kb.max(1) * 1024))
 }
 
 /// A dashed line across a trace, faint.
