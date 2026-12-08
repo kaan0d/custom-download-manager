@@ -418,6 +418,8 @@ pub struct Host {
     running: Arc<Mutex<Option<Config>>>,
     /// The global cap (D-012), bytes/s: every torrent together stays under it (`set_cap`).
     cap: Arc<Mutex<Option<u64>>>,
+    /// The torrents' upload limit, bytes/s (`set_up_cap`).
+    up_cap: Arc<Mutex<Option<u64>>>,
     /// The torrents an action is busy with (`act`): taken out of the session and added again,
     /// or paused a moment. Their `Run` shows them checking meanwhile.
     busy: Arc<Mutex<HashSet<String>>>,
@@ -486,6 +488,7 @@ impl Host {
             wanted: Arc::new(Mutex::new(None)),
             running: Arc::new(Mutex::new(None)),
             cap: Arc::new(Mutex::new(None)),
+            up_cap: Arc::new(Mutex::new(None)),
             busy: Arc::new(Mutex::new(HashSet::new())),
             outcomes: Arc::new(Mutex::new(Vec::new())),
             deleting: Arc::new(Mutex::new(HashMap::new())),
@@ -713,6 +716,14 @@ impl Host {
         }
     }
 
+    /// Torrents' upload limit, every torrent together (None: none). Cheap, as [`Self::set_cap`].
+    pub fn set_up_cap(&self, rate: Option<u64>) {
+        *self.up_cap.lock().unwrap() = rate;
+        if let Some(t) = self.get() {
+            t.set_upload_limit(rate);
+        }
+    }
+
     /// The settings for the next session (Torrent settings changed, or at start).
     pub fn set_config(&self, mut cfg: Option<Config>) {
         if let Some(cfg) = &mut cfg {
@@ -756,6 +767,7 @@ impl Host {
             }
         }
         t.set_download_limit(*self.cap.lock().unwrap());
+        t.set_upload_limit(*self.up_cap.lock().unwrap());
         let t = Arc::new(t);
         *cell = Some(t.clone());
         *self.running.lock().unwrap() = Some(cfg);
@@ -1677,7 +1689,7 @@ mod tests {
         let s = crate::settings::Settings {
             torrent_dht: false,
             torrent_lsd: false,
-            torrent_upnp: false,
+            torrent_open_port: false,
             torrent_incoming: false,
             ..Default::default()
         };

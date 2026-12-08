@@ -75,7 +75,7 @@ async fn the_window_draws_on_while_every_file_call_waits() {
     let settings = serde_json::json!({
        "update_check": false, "helpers_asked": true,
         "extension_never_ask": true, "clipboard_autostart": false,
-        "torrent_dht": false, "torrent_lsd": false, "torrent_upnp": false,
+        "torrent_dht": false, "torrent_lsd": false, "torrent_open_port": false,
         "torrent_incoming": false,
         "category_dirs": [["General", files.to_string_lossy()]],
     });

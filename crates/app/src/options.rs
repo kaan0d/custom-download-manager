@@ -35,10 +35,11 @@ const CLEAR_FINISHED: [&str; 4] = [
 ];
 
 /// The tabs, in the order shown, and the names `/show options:<tab>` takes.
-const TABS: [(&str, &str); 4] = [
+const TABS: [(&str, &str); 5] = [
     ("General", "general"),
     ("Downloads", "downloads"),
     ("Speed limit", "speed"),
+    ("Torrents", "torrents"),
     ("Notifications", "notifications"),
 ];
 
@@ -149,6 +150,8 @@ pub struct OptionsDialog {
     dir: String,
     /// Speed limit → the limit as typed.
     global_kb: String,
+    /// Torrents' upload limit as typed, KB/s; empty: none.
+    up_kb: String,
     /// Notifications → How long: the seconds as typed.
     secs: String,
     /// Downloads → Leave small files to the browser: the number as typed and its unit ([`UNITS`]).
@@ -179,6 +182,10 @@ impl OptionsDialog {
             from: s.clone(),
             tab: 0,
             global_kb: s.global_limit_kb.to_string(),
+            up_kb: match s.torrent_upload_kb {
+                0 => String::new(),
+                kb => kb.to_string(),
+            },
             dir: s.save_dir(downloads).display().to_string(),
             secs: s.notify_secs.to_string(),
             below,
@@ -220,6 +227,7 @@ impl OptionsDialog {
                         0 => self.general(ui, rt),
                         1 => self.downloads(ui, downloads),
                         2 => self.speed(ui),
+                        3 => self.torrents(ui),
                         _ => self.notifications(ui),
                     });
             });
@@ -259,6 +267,7 @@ impl OptionsDialog {
                 s.browser_below = join_size(&self.below, self.below_unit);
                 // An untouched box keeps the setting as it is.
                 let kb = |t: &str| crate::winui::number_in(t, 1, MAX_KB);
+                s.torrent_upload_kb = upload_kb(&self.up_kb);
                 if self.global_kb != self.from.global_limit_kb.to_string() {
                     s.global_limit_kb = kb(&self.global_kb);
                 }
@@ -397,7 +406,6 @@ impl OptionsDialog {
                 ink::toggle(ui, &mut self.s.confirm_delete, "confirm-delete");
             },
         );
-        self.torrents(ui);
     }
 
     fn speed(&mut self, ui: &mut Ui) {
@@ -416,7 +424,6 @@ impl OptionsDialog {
         });
     }
 
-    /// Downloads' torrent settings, at its end.
     fn torrents(&mut self, ui: &mut Ui) {
         let s = &mut self.s;
         ink::setting(
@@ -426,6 +433,36 @@ impl OptionsDialog {
             Some("Off: a finished torrent stops, like any download."),
             |ui| {
                 ink::toggle(ui, &mut s.torrent_keep_sharing, "share");
+            },
+        );
+        let up = "Limit upload speed to";
+        ink::setting(
+            ui,
+            GAUGE,
+            up,
+            Some(
+                "Empty: no limit. Peers send less to those who send little, so a low limit can slow your downloads. At least 16 KB/s.",
+            ),
+            |ui| {
+                ink::unit(ui, "KB/s");
+                let resp = ink::field(ui, &mut self.up_kb, 90.0, true, up);
+                self.up_kb.retain(|c| c.is_ascii_digit());
+                self.up_kb.truncate(MAX_KB.to_string().len());
+                if resp.lost_focus() {
+                    self.up_kb = match upload_kb(&self.up_kb) {
+                        0 => String::new(),
+                        kb => kb.to_string(),
+                    };
+                }
+            },
+        );
+        ink::setting(
+            ui,
+            GLOBE,
+            "Open a port on the router (UPnP)",
+            Some("Lets more peers connect to you. A change applies once no torrent is running."),
+            |ui| {
+                ink::toggle(ui, &mut s.torrent_open_port, "open-port");
             },
         );
         let mut assoc = s.torrent_associations == Some(true);
@@ -691,6 +728,15 @@ fn corner(ui: &mut Ui, at: &mut u8) {
         if r.clicked() {
             *at = i as u8;
         }
+    }
+}
+
+/// The upload limit typed, KB/s: empty or 0 is none (0), else at least what the torrent
+/// engine can hold to.
+fn upload_kb(typed: &str) -> u64 {
+    match typed.trim().parse::<u64>() {
+        Ok(0) | Err(_) => 0,
+        Ok(kb) => kb.clamp(cdm_torrent::MIN_RATE / 1024, MAX_KB),
     }
 }
 

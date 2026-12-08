@@ -41,6 +41,9 @@ impl App {
             self.torrent_cap = (want, Instant::now());
         }
         self.torrent_host.set_cap(self.torrent_cap.0);
+        let up = self.settings.torrent_upload_kb;
+        self.torrent_host
+            .set_up_cap((up > 0).then(|| up.saturating_mul(1024)));
         let for_files = rate.map(|cap| share(cap, torrents));
         if self.global.get() != for_files {
             self.global.set(for_files);

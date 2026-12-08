@@ -13,6 +13,7 @@ its own repository.
 - The delete question says what each button does: Remove from list, Delete file too, Cancel. Clear finished can be undone for a few seconds.
 - Enter in the search box only searches; a command runs when the arrow keys picked it.
 - Speeds are shorter and steadier: 795 KB/s, 3.9 MB/s.
+- A torrent's speed and time left follow what its peers send, not the whole pieces finished. A new speed limit shows at once, and the Speed limit button is under the progress bar.
 - The download window is gone. A double click on an unfinished download selects it, and the panel on the right shows it: its status, speed and time left, a failure's whole reason (selectable) with Open in browser and Refresh address, and a torrent's files to tick in or out.
 - The panel's Stop button reads Stop and save for a live recording and Stop and keep for an endless stream. A torrent shows what it shared and its peers there; its Peers, Trackers and Pieces views are gone.
 - The tray's Downloads in progress opens the main window with that download selected.
@@ -23,7 +24,8 @@ its own repository.
 - A video page's link (a YouTube watch address) pasted, dropped or given to `/d` opens Download video and looks the page up, instead of saving the web page as a file.
 - An Add link button beside the search box, and Ctrl+V on the list, add the links in the clipboard (magnet links and .torrent paths too).
 - The speed limit is one limit for all downloads together, torrents and videos included (500 KB/s unless you set another); the limit for one file and "Turn the limiter on at startup" are gone, and on or off is kept as you left it. If your limit for all downloads was on, it stays on. The footer shows it (Limit 500 KB/s or No limit): a click turns it on or off, a right-click opens its settings.
-- Options has four tabs: the torrent settings are at the end of Downloads. "Ask before deleting" says what Delete does to running and unfinished downloads.
+- Options has five tabs. Torrents has: keep sharing after they finish (off), an upload speed limit (none), opening a port on the router (UPnP) and opening magnet links and .torrent files. "Ask before deleting" says what Delete does to running and unfinished downloads.
+- CDM no longer asks the router to open a port for torrents unless you turn that on, also when you had an earlier version.
 - The tray's Downloads in progress looks like the main list: the same file type tile, sizes (12.00 MB of 200.00 MB), speeds and bar.
 - The list's column heads and the panel's labels are larger and easier to read, in dark and light.
 - The welcome's video helpers step is short: what they are, their size, and one Download them button.

@@ -134,10 +134,14 @@ pub struct Settings {
     /// says nothing (`settle_torrent_handler`).
     #[serde(rename = "torrent_associations", skip_serializing)]
     pub torrent_associations_before: bool,
-    /// The torrent engine's network (`torrent_config`): incoming connections, the router's UPnP
-    /// port mapping, the DHT, peers on the local network. All on; no window shows them.
+    /// Torrents → "Limit upload speed to": KB/s, every torrent together (0: no limit).
+    pub torrent_upload_kb: u64,
+    /// Torrents → "Open a port on the router (UPnP)": off. A new key, so the `torrent_upnp: true`
+    /// every list saved before (never shown in a window) doesn't keep it on.
+    pub torrent_open_port: bool,
+    /// The torrent engine's network (`torrent_config`): incoming connections, the DHT, peers on
+    /// the local network. All on; no window shows them.
     pub torrent_incoming: bool,
-    pub torrent_upnp: bool,
     pub torrent_dht: bool,
     pub torrent_lsd: bool,
     /// Download video from a page: the subtitles last chosen (#68), offered again for the
@@ -208,8 +212,9 @@ impl Default for Settings {
             torrent_keep_sharing: false,
             torrent_associations: None,
             torrent_associations_before: false,
+            torrent_upload_kb: 0,
+            torrent_open_port: false,
             torrent_incoming: true,
-            torrent_upnp: true,
             torrent_dht: true,
             torrent_lsd: true,
             video_subs: Default::default(),
@@ -291,7 +296,7 @@ impl Settings {
     pub fn torrent_config(&self, state_dir: std::path::PathBuf) -> cdm_torrent::Config {
         cdm_torrent::Config {
             listen: self.torrent_incoming,
-            upnp: self.torrent_upnp,
+            upnp: self.torrent_open_port,
             dht: self.torrent_dht,
             lsd: self.torrent_lsd,
             ..cdm_torrent::Config::new(state_dir)

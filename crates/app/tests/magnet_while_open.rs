@@ -101,7 +101,7 @@ fn a_magnet_handed_over_while_add_torrent_is_open_opens_after_it() {
     let settings = serde_json::json!({
         "update_check": false, "helpers_asked": true,
         "extension_never_ask": true,
-        "torrent_dht": false, "torrent_lsd": false, "torrent_upnp": false,
+        "torrent_dht": false, "torrent_lsd": false, "torrent_open_port": false,
         "torrent_incoming": false,
     });
     std::fs::write(

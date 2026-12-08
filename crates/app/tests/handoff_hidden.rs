@@ -72,7 +72,7 @@ fn hand_overs_while(away: &str) {
     let settings = serde_json::json!({
         "update_check": false, "helpers_asked": true,
         "extension_never_ask": true, "minimize_to_tray": false,
-        "torrent_dht": false, "torrent_lsd": false, "torrent_upnp": false,
+        "torrent_dht": false, "torrent_lsd": false, "torrent_open_port": false,
         "torrent_incoming": false,
     });
     std::fs::write(
@@ -147,7 +147,7 @@ fn browser_hand_over_when_started_from_host() {
         "minimize_to_tray": false,
         "torrent_dht": false,
         "torrent_lsd": false,
-        "torrent_upnp": false,
+        "torrent_open_port": false,
         "torrent_incoming": false,
     });
     std::fs::write(

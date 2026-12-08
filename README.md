@@ -104,7 +104,9 @@ to download, and on its own only for:
   nodejs.org for newer ones and installs them; off in the Helpers window.
 - **Torrents:** while one downloads or is shared, CDM talks to its trackers and peers (who see your
   IP address and get pieces from you), public DHT nodes (libtorrent.org, transmissionbt.com,
-  bittorrent.com, utorrent.com) and the local network, and asks the router (UPnP) to open a port.
+  bittorrent.com, utorrent.com) and the local network. It asks the router (UPnP) to open a port only
+  if you turn that on in Options → Torrents; sharing after a download finishes is off until you
+  turn it on there too.
 
 The browser extension hands the app a download's address, cookies and headers on this computer.
 Third parties' policies: [GitHub](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement),

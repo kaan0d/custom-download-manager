@@ -65,7 +65,7 @@ fn data_folder(root: &Path) -> PathBuf {
     let settings = serde_json::json!({
         "update_check": false, "helpers_asked": true,
         "extension_never_ask": true, "minimize_to_tray": false,
-        "torrent_dht": false, "torrent_lsd": false, "torrent_upnp": false,
+        "torrent_dht": false, "torrent_lsd": false, "torrent_open_port": false,
         "torrent_incoming": false,
         "category_dirs": [["General", downloads.to_string_lossy()]],
     });

@@ -104,7 +104,7 @@ fn data(dir: &Path, name: &str, close_to_tray: bool) -> PathBuf {
     let settings = serde_json::json!({
         "update_check": false, "helpers_asked": true,
         "extension_never_ask": true, "close_to_tray": close_to_tray,
-        "torrent_dht": false, "torrent_lsd": false, "torrent_upnp": false,
+        "torrent_dht": false, "torrent_lsd": false, "torrent_open_port": false,
         "torrent_incoming": false,
     });
     std::fs::write(
