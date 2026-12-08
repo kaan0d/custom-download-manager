@@ -930,7 +930,13 @@ impl Item {
             // file checked, joined or named; the rate the download ended on isn't one any more.
             live.speed.clear(Instant::now(), self.downloaded);
         } else {
-            live.speed.read(Instant::now(), self.downloaded);
+            // A torrent's speed is what its peers send: its bytes done grow a whole piece at a
+            // time, which under a speed limit read as three times the limit, then almost 0.
+            let came = match &*live.dl {
+                Job::Torrent(t) => t.fetched().unwrap_or(0),
+                _ => self.downloaded,
+            };
+            live.speed.read(Instant::now(), came);
         }
         let seen = live.seen;
         for e in s.events.iter().filter(|e| e.seq > seen) {
@@ -1152,7 +1158,13 @@ impl Item {
             return None;
         }
         let size = self.size?;
-        self.live.as_ref()?.speed.seconds_left(size)
+        let speed = &self.live.as_ref()?.speed;
+        if self.torrent.is_some() {
+            // Its meter counts the peers' bytes (`update`), not the bytes done.
+            let left = size.saturating_sub(self.downloaded) as f64;
+            return (speed.shown() > 1.0).then(|| left / speed.shown());
+        }
+        speed.seconds_left(size)
     }
 
     /// How much has come, 0 to 1, or None without a size to take a share of (a live stream,
