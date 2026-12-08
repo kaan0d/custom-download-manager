@@ -115,6 +115,10 @@ impl App {
     /// own (a copy to another drive takes a while), one not started just takes the new place.
     /// A failure says why.
     pub(super) fn start_move(&mut self, id: u64, target: PathBuf) {
+        // Asked again while it moves: the first move stands.
+        if self.moving.iter().any(|(moving, ..)| *moving == id) {
+            return;
+        }
         let Some(item) = self.item(id) else { return };
         if torrent_shares_folder(item) {
             self.notice = Some((
@@ -214,6 +218,20 @@ impl App {
 
     /// Moves that finished: the download takes its new place, or the user is told why not.
     pub(super) fn poll_moves(&mut self) {
+        let mut placed = Vec::new();
+        self.placing.retain(|rx| match rx.try_recv() {
+            Ok(p) => {
+                placed.extend(p);
+                false
+            }
+            Err(e) => e == std::sync::mpsc::TryRecvError::Empty,
+        });
+        for (id, target) in placed {
+            // It may have started or been removed while the folder was looked at.
+            if self.items.iter().any(|i| i.id == id && can_move(i)) {
+                self.start_move(id, target);
+            }
+        }
         let mut done = Vec::new();
         self.moving.retain(|(id, target, rx)| match rx.try_recv() {
             Ok(r) => {
@@ -427,9 +445,11 @@ impl App {
         });
     }
 
-    /// The several downloads' new folder: each that can go goes there, under its own name.
+    /// The several downloads' new folder: each that can go goes there, under its own name. The
+    /// names are picked on a thread of their own (a sleeping drive or a network folder takes
+    /// seconds to answer); [`Self::poll_moves`] moves each.
     pub(super) fn move_many_to(&mut self, ids: Vec<u64>, dir: PathBuf) {
-        let mut taken = std::collections::HashSet::new();
+        let mut names = Vec::new();
         let mut stay = None;
         for id in ids {
             let Some(item) = self.items.iter().find(|i| i.id == id) else {
@@ -439,15 +459,24 @@ impl App {
                 stay = stay.or(Some(why));
                 continue;
             }
-            if item.dest.parent() == Some(dir.as_path()) {
-                continue;
+            if item.dest.parent() != Some(dir.as_path()) {
+                names.push((id, item.file_name.clone()));
             }
-            let target = place_in(&dir, &item.file_name, &mut taken);
-            self.start_move(id, target);
         }
-        self.dirty = true;
         if let Some(why) = stay {
             self.notice = Some(cant_move_notice(why));
         }
+        let (tx, rx) = std::sync::mpsc::channel();
+        let wake = self.ui_ctx.clone();
+        std::thread::spawn(move || {
+            let mut taken = std::collections::HashSet::new();
+            let placed = names
+                .into_iter()
+                .map(|(id, name)| (id, place_in(&dir, &name, &mut taken)))
+                .collect();
+            let _ = tx.send(placed);
+            wake.request_repaint();
+        });
+        self.placing.push(rx);
     }
 }

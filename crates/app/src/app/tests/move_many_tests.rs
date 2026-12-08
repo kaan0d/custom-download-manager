@@ -20,3 +20,15 @@ fn a_selection_gets_a_free_name_each() {
         .collect();
     assert_eq!(names, ["a (1).zip", "a (2).zip", "b.bin", "b (1).bin"]);
 }
+
+/// A name over the path limit is numbered after it is shortened: two of them get two names, and
+/// the search ends.
+#[test]
+fn two_names_too_long_for_the_folder_still_get_apart() {
+    let dir = tempfile::tempdir().unwrap();
+    let name = format!("{}.bin", "a".repeat(400));
+    let mut taken = std::collections::HashSet::new();
+    let first = place_in(dir.path(), &name, &mut taken);
+    let second = place_in(dir.path(), &name, &mut taken);
+    assert_ne!(first, second);
+}

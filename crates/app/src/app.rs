@@ -569,6 +569,9 @@ fn halt_saved(
 /// A file move's answer, from its thread.
 type MoveDone = std::sync::mpsc::Receiver<Result<(), String>>;
 
+/// Where each download of a selection goes, from the thread that looks at the folder.
+type Placed = std::sync::mpsc::Receiver<Vec<(u64, PathBuf)>>;
+
 /// Whether Move/Rename can take a download now ([`Item::move_refused`]).
 fn can_move(i: &Item) -> bool {
     i.move_refused().is_none()
@@ -633,14 +636,17 @@ fn place_in(
     name: &str,
     taken: &mut std::collections::HashSet<PathBuf>,
 ) -> PathBuf {
-    let (stem, ext) = match name.rfind('.') {
-        Some(i) if i > 0 => (&name[..i], &name[i..]),
-        _ => (name, ""),
+    // Shortened to the folder's path limit before it is numbered: numbering the whole name and
+    // shortening it after cut " (n)" off again on every try, for ever.
+    let fitted = cdm_engine::naming::fit_name(dir, name).unwrap_or_else(|| name.to_owned());
+    let (stem, ext) = match fitted.rfind('.') {
+        Some(i) if i > 0 => (&fitted[..i], &fitted[i..]),
+        _ => (fitted.as_str(), ""),
     };
-    let mut at = cdm_engine::naming::destination(dir, name);
+    let mut at = cdm_engine::naming::unique_path(dir, &fitted);
     let mut n = 1u32;
     while !taken.insert(at.clone()) {
-        at = cdm_engine::naming::destination(dir, &format!("{stem} ({n}){ext}"));
+        at = cdm_engine::naming::unique_path(dir, &format!("{stem} ({n}){ext}"));
         n += 1;
     }
     at
@@ -1105,6 +1111,8 @@ pub struct App {
     save_failed: Option<String>,
     /// Finished files being moved (Move/Rename, Properties → Move): where to, and the answer.
     moving: Vec<(u64, PathBuf, MoveDone)>,
+    /// Selections whose names in their new folder are being picked.
+    placing: Vec<Placed>,
     /// A finished queue asked to turn the computer off: the countdown, cancellable.
     turn_off: Option<dialogs::TurnOffCountdown>,
     /// The global speed cap shared by every download (Speed Limiter settings).
@@ -1622,6 +1630,7 @@ impl App {
             file_confirmation: None,
             save_failed: None,
             moving: Vec::new(),
+            placing: Vec::new(),
             turn_off: None,
             global: std::sync::Arc::new(cdm_engine::limiter::Limiter::new(None)),
             host_limits: Default::default(),
