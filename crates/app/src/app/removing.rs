@@ -91,7 +91,7 @@ impl App {
 
     /// Delete: with Options' "Ask before deleting", or when files would go from disk (#1563), the
     /// inspector's button turns into the question ([`Self::armed`]); else the rows leave the
-    /// list. Running downloads are left alone.
+    /// list. Running downloads are cancelled and go without a question.
     pub(super) fn ask_delete(&mut self, ids: Vec<u64>, files: bool) {
         // Running ones are cancelled and go with what they had so far, unasked
         // ([`Self::remove_cancelled`] once they have stopped).

@@ -18,6 +18,7 @@ its own repository.
 - Escape in the search box clears it.
 - The queue's end reads "When queue ends: do nothing", "exit" or "turn off the computer".
 - A download that never started says Waiting (and its size), with no 0 Bytes, dash or empty bar, and its button says Start.
+- Delete in a row's menus works on a running download as the Delete key does, and the row's three dots have Stop and Resume.
 
 ## [0.7.0]
 

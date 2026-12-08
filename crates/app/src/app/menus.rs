@@ -384,8 +384,21 @@ impl App {
         let folder = done || there && it.is_some_and(|i| i.torrent.is_some());
         // Several selected: enabled when one of them can go; the others are said to stay (#333).
         let movable = chosen.iter().any(|i| can_move(i));
-        let any_idle = chosen.iter().any(|i| i.live.is_none());
+        let any = !chosen.is_empty();
         vec![
+            I(
+                "Resume",
+                Cmd::Resume,
+                chosen.iter().any(|i| i.can_start()),
+                false,
+            ),
+            I(
+                "Stop",
+                Cmd::Stop,
+                chosen.iter().any(|i| i.live.is_some()),
+                false,
+            ),
+            Sep,
             I("Open", Cmd::Open, done, false),
             I("Open with...", Cmd::OpenWith, done, false),
             I("Open folder", Cmd::OpenFolder, folder, false),
@@ -393,8 +406,9 @@ impl App {
             I("Move/Rename (Ctrl-M)", Cmd::MoveRename, movable, false),
             I("Copy address", Cmd::CopyAddress, it.is_some(), false),
             Sep,
-            I("Delete", Cmd::Remove, any_idle, false),
-            I("Delete with files", Cmd::RemoveWithFiles, any_idle, false),
+            // A running one is cancelled and goes, as with the Delete key (`ask_delete`).
+            I("Delete", Cmd::Remove, any, false),
+            I("Delete with files", Cmd::RemoveWithFiles, any, false),
         ]
     }
 
@@ -416,7 +430,6 @@ impl App {
         let live = it.is_some_and(|i| i.live.is_some());
         let any = !chosen.is_empty();
         let any_live = chosen.iter().any(|i| i.live.is_some());
-        let any_idle = chosen.iter().any(|i| i.live.is_none());
         let any_resumable = chosen.iter().any(|i| i.can_start());
         let all_done = any && chosen.iter().all(|i| i.status == Status::Complete);
         let queue_of = |q: &Queue| chosen.iter().all(|i| q.items.contains(&i.id)) && any;
@@ -463,8 +476,8 @@ impl App {
             ),
             I("Delete from queue", Cmd::RemoveFromQueue, in_queue, false),
             Sep,
-            I("Delete", Cmd::Remove, any_idle, false),
-            I("Delete with files", Cmd::RemoveWithFiles, any_idle, false),
+            I("Delete", Cmd::Remove, any, false),
+            I("Delete with files", Cmd::RemoveWithFiles, any, false),
             Sep,
             I(
                 "Select &all",

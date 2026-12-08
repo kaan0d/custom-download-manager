@@ -320,3 +320,50 @@ fn enter_in_the_search_box_runs_only_a_command_picked_with_the_arrows() {
     frame(&mut app, key(egui::Key::Enter, plain));
     assert!(app.exiting);
 }
+
+/// The row's three dots and its right-click menu delete a running download as the Delete key
+/// does: it is cancelled and goes, unasked. The dots have Stop and Resume too.
+#[test]
+fn the_menus_delete_a_running_download_as_the_key_does() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut items, _) = three(dir.path());
+    let page = url::Url::parse("https://videos.test/watch?v=1").unwrap();
+    // A run of a yt-dlp that isn't there: it fails at once, on its own thread (no network).
+    let job = cdm_tools::video::VideoJob::start(
+        &dir.path().join("no-yt-dlp.exe"),
+        page.as_str(),
+        "b",
+        dir.path(),
+        "c",
+        None,
+        None,
+        None,
+        &Default::default(),
+        &Default::default(),
+        None,
+    )
+    .unwrap();
+    items[2].status = Status::Downloading;
+    items[2].live = Some(Live::new(model::Job::Video { job, url: page }, 0));
+    let mut app = app_from_052(items, true);
+    let on = |entries: Vec<MenuEntry<Cmd>>, cmd: Cmd| {
+        entries
+            .iter()
+            .find_map(|e| match e {
+                MenuEntry::Item(_, c, enabled, _) if *c == cmd => Some(*enabled),
+                _ => None,
+            })
+            .expect("in the menu")
+    };
+    for cmd in [Cmd::Remove, Cmd::RemoveWithFiles] {
+        assert!(on(app.file_entries(3), cmd), "{cmd:?} in the dots");
+        assert!(on(app.item_entries(Some(3)), cmd), "{cmd:?} on right-click");
+    }
+    assert!(on(app.file_entries(3), Cmd::Stop));
+    assert!(!on(app.file_entries(3), Cmd::Resume));
+    assert!(!on(app.file_entries(1), Cmd::Stop), "a finished one");
+    let ctx = egui::Context::default();
+    app.run(Cmd::Remove, Some(3), &ctx);
+    assert!(app.armed_delete.is_none(), "not asked");
+    assert!(app.cancelled.contains(&3), "cancelled, to go once stopped");
+}
