@@ -35,11 +35,10 @@ const CLEAR_FINISHED: [&str; 4] = [
 ];
 
 /// The tabs, in the order shown, and the names `/show options:<tab>` takes.
-const TABS: [(&str, &str); 5] = [
+const TABS: [(&str, &str); 4] = [
     ("General", "general"),
     ("Downloads", "downloads"),
     ("Speed limit", "speed"),
-    ("Torrents", "torrents"),
     ("Notifications", "notifications"),
 ];
 
@@ -221,7 +220,6 @@ impl OptionsDialog {
                         0 => self.general(ui, rt),
                         1 => self.downloads(ui, downloads),
                         2 => self.speed(ui),
-                        3 => self.torrents(ui),
                         _ => self.notifications(ui),
                     });
             });
@@ -393,12 +391,13 @@ impl OptionsDialog {
             TRASH,
             "Ask before deleting",
             Some(
-                "The Delete button turns into Sure? first. Deleting files from disk is always asked.",
+                "Delete asks first. A running download is cancelled and removed without asking, and an unfinished one takes its part file (a torrent's data stays). Deleting a finished file from disk is always asked.",
             ),
             |ui| {
                 ink::toggle(ui, &mut self.s.confirm_delete, "confirm-delete");
             },
         );
+        self.torrents(ui);
     }
 
     fn speed(&mut self, ui: &mut Ui) {
@@ -417,6 +416,7 @@ impl OptionsDialog {
         });
     }
 
+    /// Downloads' torrent settings, at its end.
     fn torrents(&mut self, ui: &mut Ui) {
         let s = &mut self.s;
         ink::setting(

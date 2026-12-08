@@ -23,6 +23,7 @@ its own repository.
 - A video page's link (a YouTube watch address) pasted, dropped or given to `/d` opens Download video and looks the page up, instead of saving the web page as a file.
 - An Add link button beside the search box, and Ctrl+V on the list, add the links in the clipboard (magnet links and .torrent paths too).
 - The speed limit is one limit for all downloads together, torrents and videos included (500 KB/s unless you set another); the limit for one file and "Turn the limiter on at startup" are gone, and on or off is kept as you left it. If your limit for all downloads was on, it stays on. The footer shows it (Limit 500 KB/s or No limit): a click turns it on or off, a right-click opens its settings.
+- Options has four tabs: the torrent settings are at the end of Downloads. "Ask before deleting" says what Delete does to running and unfinished downloads.
 
 ## [0.7.0]
 
