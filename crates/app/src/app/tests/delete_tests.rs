@@ -237,3 +237,73 @@ fn delete_with_files_leaves_unrelated_files_beside_split_video() {
     assert!(!chapter_1.exists(), "chapter file deleted");
     assert!(user_file.exists(), "Song - Live.mp4 must survive deletion");
 }
+
+#[test]
+fn deleting_an_unfinished_download_takes_its_part_file_and_clearing_can_be_undone() {
+    let dir = tempfile::tempdir().unwrap();
+    let (items, files) = three(dir.path());
+    let part = cdm_engine::naming::part_path(&files[2]);
+    std::fs::write(&part, b"so far").unwrap();
+    let mut app = app_from_052(items, false);
+    let ctx = egui::Context::default();
+
+    app.run(Cmd::ClearFinished, None, &ctx);
+    assert_eq!(ids(&app), [3]);
+    app.undo_clear();
+    assert_eq!(ids(&app), [1, 2, 3], "back in their places");
+
+    app.run(Cmd::Remove, Some(3), &ctx);
+    assert_eq!(ids(&app), [1, 2]);
+    let start = std::time::Instant::now();
+    while part.exists() && start.elapsed() < std::time::Duration::from_secs(10) {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert!(!part.exists());
+    assert!(files.iter().all(|f| f.is_file()), "no whole file goes");
+}
+
+/// Words that name a command ("it" is in Exit) must only search on Enter.
+#[test]
+fn enter_in_the_search_box_runs_only_a_command_picked_with_the_arrows() {
+    let dir = tempfile::tempdir().unwrap();
+    let (items, _) = three(dir.path());
+    let mut app = app_from_052(items, true);
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let frame = |app: &mut App, event: egui::Event| {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                Pos2::ZERO,
+                egui::vec2(1100.0, 700.0),
+            )),
+            events: vec![event],
+            ..Default::default()
+        };
+        ctx.run_ui(input, |ui| app.paint_ink(ui))
+            .textures_delta
+            .clear();
+    };
+    let key = |key, modifiers| egui::Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers,
+    };
+    let plain = egui::Modifiers::NONE;
+    let search = |app: &mut App| {
+        frame(app, key(egui::Key::K, egui::Modifiers::COMMAND));
+        frame(app, egui::Event::PointerGone);
+        app.search.clear();
+        frame(app, egui::Event::Text("it".into()));
+        frame(app, egui::Event::PointerGone);
+    };
+    search(&mut app);
+    frame(&mut app, key(egui::Key::Enter, plain));
+    assert!(!app.exiting);
+    assert_eq!(app.search, "it");
+    search(&mut app);
+    frame(&mut app, key(egui::Key::ArrowDown, plain));
+    frame(&mut app, key(egui::Key::Enter, plain));
+    assert!(app.exiting);
+}

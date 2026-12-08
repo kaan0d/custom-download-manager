@@ -94,10 +94,20 @@ impl App {
     /// inspector's button turns into the question ([`Self::armed`]); else the rows leave the
     /// list. Running downloads are left alone.
     pub(super) fn ask_delete(&mut self, ids: Vec<u64>, files: bool) {
-        let ids: Vec<u64> = ids
+        // Running ones are cancelled and go with what they had so far, unasked
+        // ([`Self::remove_cancelled`] once they have stopped).
+        let (running, ids): (Vec<u64>, Vec<u64>) = ids
             .into_iter()
-            .filter(|&id| self.item(id).is_some_and(|i| i.live.is_none()))
-            .collect();
+            .filter(|&id| self.listed(id).is_some())
+            .partition(|&id| self.listed(id).is_some_and(|i| i.live.is_some()));
+        for id in running {
+            self.stop(id);
+            self.stopped_by_hand.insert(id);
+            self.progress.retain(|p| p.id != id);
+            if !self.cancelled.contains(&id) {
+                self.cancelled.push(id);
+            }
+        }
         if ids.is_empty() {
             return;
         }
@@ -110,7 +120,101 @@ impl App {
                 at: Instant::now(),
             });
         } else {
-            self.remove_downloads(&ids, false);
+            self.remove_by_user(&ids, false);
+        }
+    }
+
+    /// [`Self::item`] to read only.
+    fn listed(&self, id: u64) -> Option<&Item> {
+        self.items.iter().find(|i| i.id == id)
+    }
+
+    /// The downloads Delete cancelled, once their runs have ended.
+    pub(super) fn remove_cancelled(&mut self) {
+        let stopped: Vec<u64> = self
+            .cancelled
+            .iter()
+            .copied()
+            .filter(|&id| self.listed(id).is_none_or(|i| i.live.is_none()))
+            .collect();
+        if stopped.is_empty() {
+            return;
+        }
+        self.remove_by_user(&stopped, false);
+        // One a torrent action still holds stays listed, and is tried again.
+        let items = &self.items;
+        self.cancelled
+            .retain(|id| items.iter().any(|i| i.id == *id));
+    }
+
+    /// [`Self::remove_downloads`] as the user's Delete means it: an unfinished download takes
+    /// its part file and state with it, as nothing can resume it once it is off the list. Not a
+    /// torrent's data (finished files may be among it), nor files another download's place
+    /// shares.
+    fn remove_by_user(&mut self, ids: &[u64], files: bool) {
+        let (partial, rest): (Vec<u64>, Vec<u64>) = ids.iter().partition(|&&id| {
+            !files
+                && self.listed(id).is_some_and(|i| {
+                    i.status != Status::Complete
+                        && i.torrent.is_none()
+                        && !self.items.iter().any(|o| o.id != id && o.dest == i.dest)
+                })
+        });
+        if !rest.is_empty() {
+            self.remove_downloads(&rest, files);
+        }
+        if !partial.is_empty() {
+            self.remove_downloads(&partial, true);
+        }
+    }
+
+    /// Whether the delete question is about a whole file (or a torrent's data) that could stay.
+    pub(super) fn armed_has_files(&self) -> bool {
+        self.armed_delete.as_ref().is_some_and(|a| {
+            a.ids.iter().any(|&id| {
+                self.listed(id)
+                    .is_some_and(|i| i.status == Status::Complete || i.torrent.is_some())
+            })
+        })
+    }
+
+    /// Clear finished by hand: [`Self::clear_finished`], kept a moment to be taken back.
+    pub(super) fn clear_finished_by_hand(&mut self) {
+        let before: Vec<(usize, u64, serde_json::Value)> = self
+            .items
+            .iter()
+            .enumerate()
+            .filter(|(_, i)| i.status == Status::Complete)
+            .filter_map(|(n, i)| Some((n, i.id, serde_json::to_value(i).ok()?)))
+            .collect();
+        self.clear_finished(|_| true);
+        let gone: Vec<(usize, serde_json::Value)> = before
+            .into_iter()
+            .filter(|(_, id, _)| self.listed(*id).is_none())
+            .map(|(n, _, item)| (n, item))
+            .collect();
+        if !gone.is_empty() {
+            self.cleared = Some((Instant::now(), gone));
+        }
+    }
+
+    /// How many the last Clear finished took, and for how much longer it can be taken back.
+    pub(super) fn can_undo_clear(&mut self) -> Option<(usize, Duration)> {
+        let (at, gone) = self.cleared.as_ref()?;
+        let left = UNDO_FOR.saturating_sub(at.elapsed());
+        if left.is_zero() {
+            self.cleared = None;
+            return None;
+        }
+        Some((gone.len(), left))
+    }
+
+    pub(super) fn undo_clear(&mut self) {
+        for (n, item) in self.cleared.take().map(|c| c.1).unwrap_or_default() {
+            if let Ok(item) = serde_json::from_value::<Item>(item) {
+                self.items.insert(n.min(self.items.len()), item);
+                self.dirty = true;
+            }
         }
     }
 
@@ -134,7 +238,7 @@ impl App {
     /// The question answered Yes; `files`: from disk too.
     pub(super) fn delete_armed(&mut self, files: bool) {
         if let Some(a) = self.armed_delete.take() {
-            self.remove_downloads(&a.ids, files);
+            self.remove_by_user(&a.ids, files);
             self.dirty = true;
         }
     }

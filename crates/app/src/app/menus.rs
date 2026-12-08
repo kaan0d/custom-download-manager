@@ -107,7 +107,7 @@ impl App {
                     self.run(Cmd::Resume, None, ctx);
                 }
             }
-            Cmd::ClearFinished => self.clear_finished(|_| true),
+            Cmd::ClearFinished => self.clear_finished_by_hand(),
             Cmd::CopyAddress => {
                 if let Some(i) = target.and_then(|id| self.items.iter().find(|i| i.id == id)) {
                     crate::copy_text(ctx, i.url.to_string());

@@ -60,6 +60,8 @@ enum Pending {
 
 /// How long the Delete button stays a question.
 const ARMED_FOR: Duration = Duration::from_secs(6);
+/// How long Clear finished can be taken back.
+const UNDO_FOR: Duration = Duration::from_secs(6);
 
 /// Delete pressed, waiting for the second press.
 struct ArmedDelete {
@@ -1141,6 +1143,10 @@ pub struct App {
     exiting: bool,
     /// Delete pressed and not yet confirmed.
     armed_delete: Option<ArmedDelete>,
+    /// Running downloads Delete cancelled, removed once they have stopped.
+    cancelled: Vec<u64>,
+    /// What the last Clear finished took (each with its place), and when.
+    cleared: Option<(Instant, Vec<(usize, serde_json::Value)>)>,
     /// The Columns dialog (header right-click).
     /// Redownload, asking first: the download and the question.
     confirm_redownload: Option<(u64, dialogs::Confirm)>,
@@ -1649,6 +1655,8 @@ impl App {
             tray_wait_checked: None,
             exiting: false,
             armed_delete: None,
+            cancelled: Vec::new(),
+            cleared: None,
             confirm_redownload: None,
             downloads,
             dirty: false,

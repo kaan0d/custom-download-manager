@@ -456,13 +456,14 @@ impl Offer {
             )
         } else if self.installed_here && missing.is_empty() {
             (
-                "All set: on a page with a video, use Tasks → Download video from a page."
+                "All set: on a page with a video, press Ctrl K and pick Download video from a page."
                     .to_owned(),
                 ink::amber(),
             )
         } else {
             (
-                "Not now? Get them later from Tasks → Download video from a page.".to_owned(),
+                "Not now? Get them later: press Ctrl K, then Download video from a page."
+                    .to_owned(),
                 ink::mute(),
             )
         };

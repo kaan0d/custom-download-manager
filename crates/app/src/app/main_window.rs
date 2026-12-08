@@ -402,10 +402,34 @@ impl App {
                 })
                 .filter(|(_, l, _)| words.is_empty() || l.to_lowercase().contains(&words))
                 .collect();
+            // Enter only searches, unless the arrows picked a command: a file's name must not
+            // stop the downloads or quit the app.
+            let at_key = egui::Id::unique("main-commands-at");
+            let (before, mut at): (String, Option<usize>) =
+                ui.data(|d| d.get_temp(at_key)).unwrap_or_default();
+            if before != words {
+                at = None;
+            }
+            let (down, up) = ui.input(|i| {
+                (
+                    i.key_pressed(egui::Key::ArrowDown),
+                    i.key_pressed(egui::Key::ArrowUp),
+                )
+            });
+            let last = matching.len().checked_sub(1);
+            if let Some(last) = last {
+                if down {
+                    at = Some(at.map_or(0, |n| (n + 1).min(last)));
+                } else if up {
+                    at = at.and_then(|n| n.checked_sub(1));
+                }
+                at = at.map(|n| n.min(last));
+            }
+            ui.data_mut(|d| d.insert_temp(at_key, (words.clone(), at)));
             let enter = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             let mut picked = None;
-            if enter && !words.is_empty() {
-                picked = matching.first().map(|(_, _, c)| *c);
+            if enter {
+                picked = at.and_then(|n| matching.get(n)).map(|(_, _, c)| *c);
                 open = false;
             }
             let mut over = field.contains_pointer();
@@ -429,14 +453,26 @@ impl App {
                                     .max_height(room)
                                     .show(ui, |ui| {
                                         let mut under = "";
-                                        for (group, label, c) in &matching {
+                                        for (n, (group, label, c)) in matching.iter().enumerate() {
                                             if *group != under {
                                                 under = group;
                                                 ui.add_space(4.0);
                                                 ink::caps(ui, group);
                                             }
                                             let w = ui.available_width();
-                                            if ink::nav(ui, label, w).clicked() {
+                                            let row = ink::nav(ui, label, w);
+                                            if at == Some(n) {
+                                                ui.painter().rect_stroke(
+                                                    row.rect,
+                                                    CornerRadius::same(6),
+                                                    Stroke::new(1.0, ink::amber()),
+                                                    StrokeKind::Inside,
+                                                );
+                                                if down || up {
+                                                    row.scroll_to_me(None);
+                                                }
+                                            }
+                                            if row.clicked() {
                                                 picked = Some(*c);
                                                 open = false;
                                             }
@@ -1150,70 +1186,71 @@ impl App {
                 _ => ("Resume", Cmd::Resume),
             };
             let w = ui.available_width();
+            let half = (w - 6.0) / 2.0;
+            // Delete pressed: this row asks, where the buttons were.
+            if let Some((files, n, at)) = self.armed(ui.ctx()) {
+                self.ask_buttons(ui, files, n, at, w);
+                return;
+            }
             ui.horizontal(|ui| {
                 // Nothing to open once the file is gone.
                 if s.gone {
                     ui.disable();
                 }
-                if ink::button_sized(ui, label, Look::Accent, (w - 6.0) / 2.0, 28.0).clicked() {
+                if ink::button_sized(ui, label, Look::Accent, half, 28.0).clicked() {
                     *chosen = Some((cmd, Some(s.id)));
                 }
-                if ink::button_sized(ui, "Open folder", Look::Plain, (w - 6.0) / 2.0, 28.0)
-                    .clicked()
-                {
+                if ink::button_sized(ui, "Open folder", Look::Plain, half, 28.0).clicked() {
                     *chosen = Some((Cmd::OpenFolder, Some(s.id)));
                 }
             });
-            let half = (w - 6.0) / 2.0;
-            // Delete pressed: this row asks, where the button was.
-            let armed = self.armed(ui.ctx());
             ui.horizontal(|ui| {
-                let Some((files, n, at)) = armed else {
-                    if ink::button_sized(ui, "Copy address", Look::Plain, half, 28.0).clicked() {
-                        ui.ctx().copy_text(url.clone());
-                    }
-                    if ink::button_sized(ui, "Delete", Look::Plain, half, 28.0).clicked() {
-                        *chosen = Some((Cmd::Remove, Some(s.id)));
-                    }
-                    return;
-                };
-                // A double click on Delete must not answer its own question.
-                let ready = at.elapsed() > std::time::Duration::from_millis(350);
-                if files {
-                    if ink::button_sized(ui, "Cancel", Look::Plain, half, 28.0).clicked() {
-                        self.armed_delete = None;
-                    }
-                    let text = if n == 1 {
-                        "Delete file?"
-                    } else {
-                        "Delete files?"
-                    };
-                    if ink::button_sized(ui, text, Look::Danger, half, 28.0).clicked() && ready {
-                        self.delete_armed(true);
-                    }
-                    return;
+                if ink::button_sized(ui, "Copy address", Look::Plain, half, 28.0).clicked() {
+                    ui.ctx().copy_text(url.clone());
                 }
-                let text = if n == 1 { "With file" } else { "With files" };
-                if ink::button_sized(ui, text, Look::Plain, half, 28.0)
-                    .on_hover_text("Delete from the list and from disk")
-                    .clicked()
-                    && ready
-                {
-                    self.delete_armed(true);
-                }
-                let text = if n == 1 {
-                    "Sure?".to_owned()
-                } else {
-                    format!("Sure? ({n})")
-                };
-                if ink::button_sized(ui, &text, Look::Danger, half, 28.0)
-                    .on_hover_text("Delete from the list; the file stays")
-                    .clicked()
-                    && ready
-                {
-                    self.delete_armed(false);
+                if ink::button_sized(ui, "Delete", Look::Plain, half, 28.0).clicked() {
+                    *chosen = Some((Cmd::Remove, Some(s.id)));
                 }
             });
+        });
+    }
+
+    /// The delete question's answers. A file on the disk can be kept (Remove from list) only
+    /// when there is a whole one; what an unfinished download left goes with it.
+    fn ask_buttons(&mut self, ui: &mut Ui, files: bool, n: usize, at: std::time::Instant, w: f32) {
+        let half = (w - 6.0) / 2.0;
+        // A double click on Delete must not answer its own question.
+        let ready = at.elapsed() > std::time::Duration::from_millis(350);
+        if !files {
+            let text = if n == 1 {
+                "Remove from list".to_owned()
+            } else {
+                format!("Remove {n} from list")
+            };
+            let look = if self.armed_has_files() {
+                Look::Accent
+            } else {
+                Look::Danger
+            };
+            if ink::button_sized(ui, &text, look, w, 28.0).clicked() && ready {
+                self.delete_armed(false);
+            }
+        }
+        ui.horizontal(|ui| {
+            let offer = files || self.armed_has_files();
+            let cancel = if offer { half } else { w };
+            if ink::button_sized(ui, "Cancel", Look::Plain, cancel, 28.0).clicked() {
+                self.armed_delete = None;
+            }
+            let text = match (files, n) {
+                (true, 1) => "Delete file",
+                (true, _) => "Delete files",
+                (false, 1) => "Delete file too",
+                (false, _) => "Delete files too",
+            };
+            if offer && ink::button_sized(ui, text, Look::Danger, half, 28.0).clicked() && ready {
+                self.delete_armed(true);
+            }
         });
     }
 
@@ -1262,6 +1299,19 @@ impl App {
             x += w;
         }
         let mut right = r.right() - 14.0;
+        if let Some((n, left)) = self.can_undo_clear() {
+            ui.ctx().request_repaint_after(left);
+            let g = p.layout_no_wrap(format!("Cleared {n} · Undo"), ink::semi(11.0), ink::amber());
+            let at = Rect::from_min_size(pos2(x + 16.0, r.center().y - g.size().y / 2.0), g.size());
+            p.galley(at.min, g, ink::amber());
+            let undo = ui
+                .interact(at, ui.make_persistent_id("main-undo-clear"), Sense::click())
+                .on_hover_cursor(egui::CursorIcon::PointingHand);
+            undo.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Undo"));
+            if undo.clicked() {
+                self.undo_clear();
+            }
+        }
         if let Some(free) = free {
             let drawn = p.text(
                 pos2(right, r.center().y),

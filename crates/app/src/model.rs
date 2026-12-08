@@ -1493,22 +1493,21 @@ pub fn size3(b: u64) -> String {
     }
 }
 
-/// `11.623 MB/sec`, `512.000 KB/sec` (IDM's progress dialog uses three decimals). No speed
-/// (negative zero, which an empty sum of speeds is, or not a number) is `0.000 KB/sec`.
+/// `11.6 MB/s`, `512 KB/s`: short enough not to flicker. No speed (negative zero, which an empty
+/// sum of speeds is, or not a number) is `0 KB/s`.
 pub fn rate(bps: f64) -> String {
-    let bps = if bps > 0.0 { bps } else { 0.0 };
-    let mb = shown(bps, 1024.0, 3) >= 1024.0;
-    if mb {
-        format!("{:.3} MB/sec", bps / (1024.0 * 1024.0))
+    let kb = if bps > 0.0 { bps / 1024.0 } else { 0.0 };
+    // From where whole KB/s would take four digits.
+    if kb >= 999.5 {
+        format!("{:.1} MB/s", kb / 1024.0)
     } else {
-        format!("{:.3} KB/sec", bps / 1024.0)
+        format!("{kb:.0} KB/s")
     }
 }
 
-/// A speed limit as the user typed it, in whole KBytes/sec: `512 KB/sec`, `2048 KB/sec` (the
-/// Speed Limiter's boxes take KBytes/sec).
+/// A speed limit as the user typed it, in whole KB/s: `512 KB/s`, `2048 KB/s`.
 pub fn limit_rate(bps: u64) -> String {
-    format!("{} KB/sec", (bps / 1024).max(1))
+    format!("{} KB/s", (bps / 1024).max(1))
 }
 
 /// The speed limit that holds a running download back (#1191): what its Transfer rate says
@@ -1557,7 +1556,7 @@ impl Limit {
     }
 
     /// The progress window's Transfer rate with the limit after the speed `shown` (a
-    /// [`rate`]): `512.000 KB/sec (limit: 512 KB/sec)`.
+    /// [`rate`]): `512 KB/s (limit: 512 KB/s)`.
     pub fn after(self, shown: &str) -> String {
         let limit = limit_rate(self.rate());
         match self {
@@ -2029,18 +2028,18 @@ mod tests {
         assert_eq!(time(14.2), "14 sec");
         assert_eq!(time(82.0), "1 min 22 sec");
         assert_eq!(time(7500.0), "2 hour(s) 5 min");
-        assert_eq!(rate(12_187_628.0), "11.623 MB/sec");
+        assert_eq!(rate(12_187_628.0), "11.6 MB/s");
     }
 
     /// No download running: the speeds' sum is an empty one, which for f64 is -0.0; it shows
-    /// as no speed, never "-0.000 KB/sec" (the phone's card, Android).
+    /// as no speed, never "-0 KB/s" (the phone's card, Android).
     #[test]
     fn no_speed_is_zero_never_negative() {
         let none: f64 = std::iter::empty::<f64>().sum();
         assert!(none.is_sign_negative(), "an empty f64 sum is -0.0");
-        assert_eq!(rate(none), "0.000 KB/sec");
-        assert_eq!(rate(f64::NAN), "0.000 KB/sec");
-        assert_eq!(rate(-1.0), "0.000 KB/sec");
+        assert_eq!(rate(none), "0 KB/s");
+        assert_eq!(rate(f64::NAN), "0 KB/s");
+        assert_eq!(rate(-1.0), "0 KB/s");
     }
 }
 
@@ -2475,9 +2474,9 @@ mod limit_tests {
 
     #[test]
     fn limits_read_as_typed() {
-        assert_eq!(limit_rate(512 * KB), "512 KB/sec");
-        assert_eq!(limit_rate(2048 * KB), "2048 KB/sec");
-        // Below a kilobyte (a share of the limit for all): never "0 KB/sec".
-        assert_eq!(limit_rate(100), "1 KB/sec");
+        assert_eq!(limit_rate(512 * KB), "512 KB/s");
+        assert_eq!(limit_rate(2048 * KB), "2048 KB/s");
+        // Below a kilobyte (a share of the limit for all): never "0 KB/s".
+        assert_eq!(limit_rate(100), "1 KB/s");
     }
 }
