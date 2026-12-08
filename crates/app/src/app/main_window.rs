@@ -1025,10 +1025,10 @@ impl App {
         }
         for (col, x, label, align) in heads {
             let asc = self.list.sort.filter(|s| s.0 == col).map(|s| s.1);
-            let font = ink::semi(9.5);
+            let font = ink::semi(10.5);
             let g = ui
                 .painter()
-                .layout_no_wrap(label.to_uppercase(), font, ink::dim());
+                .layout_no_wrap(label.to_uppercase(), font, ink::mute());
             let at = align.anchor_size(pos2(x, head.center().y), g.size());
             let hit = at.expand2(vec2(10.0, 5.0));
             let resp = ui
@@ -1040,7 +1040,7 @@ impl App {
             } else if resp.hovered() {
                 ink::ink()
             } else {
-                ink::dim()
+                ink::mute()
             };
             // The letters' own middle, not their line's; the text is drawn on a whole pixel.
             let mid = at.min.y.round() + g.mesh_bounds.center().y.round() - 0.5;
@@ -1391,11 +1391,7 @@ impl App {
                     }
                     ui.add_space(8.0);
                     let fact = |ui: &mut Ui, label: &str, value: &str, mono: bool| {
-                        ui.label(
-                            egui::RichText::new(label.to_uppercase())
-                                .font(ink::semi(9.5))
-                                .color(ink::dim()),
-                        );
+                        ink::caps(ui, label);
                         let text = egui::RichText::new(value)
                             .font(if mono {
                                 ink::mono(11.0)

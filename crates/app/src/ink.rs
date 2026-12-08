@@ -207,7 +207,7 @@ pub fn caps_text(text: &str, color: Color32) -> egui::WidgetText {
         &text.to_uppercase(),
         0.0,
         egui::TextFormat {
-            font_id: semi(10.0),
+            font_id: semi(10.5),
             color,
             extra_letter_spacing: 1.1,
             ..Default::default()
