@@ -30,11 +30,10 @@ pub mod playlist;
 pub mod proc;
 pub mod progress;
 pub mod resolve;
-pub mod roots;
 pub mod servers;
 pub mod streams;
-// System helper discovery, on every system (#452): a copy found on the PATH (a package manager's,
-// Homebrew's, pip's or an installer's), used when CDM has none of its own.
+// System helper discovery (#452): a copy found on the PATH (a package manager's, pip's or an
+// installer's), used when CDM has none of its own.
 mod system;
 pub mod video;
 pub mod workdir;
@@ -131,7 +130,7 @@ pub struct Installed {
 const SYSTEM: &str = "system";
 
 impl Installed {
-    /// Whether this is the system's copy (Linux and macOS), kept current by its package manager.
+    /// Whether this is the system's copy, kept current by whoever installed it.
     pub fn is_system(&self) -> bool {
         self.version == SYSTEM
     }
@@ -142,24 +141,19 @@ pub fn tools_dir() -> Option<PathBuf> {
     cdm_ipc::data_dir().map(|d| d.join("tools"))
 }
 
-/// yt-dlp's file name for this system and processor in its releases; None where it publishes
-/// none (the system's yt-dlp, or one chosen in Helpers, works there).
+/// yt-dlp's file name for this processor in its releases; None where it publishes none (the
+/// system's yt-dlp, or one chosen in Helpers, works there).
 pub fn ytdlp_asset() -> Option<&'static str> {
-    ytdlp_asset_for(std::env::consts::OS, std::env::consts::ARCH)
+    ytdlp_asset_for(std::env::consts::ARCH)
 }
 
-/// yt-dlp's file name in its releases for a system and a processor, as Rust names them
-/// (`std::env::consts`). On Windows and macOS, its folder build (why, in `folder`): Windows on
-/// ARM and 32-bit Windows have their own; macOS's is one for both processors. On Linux, the
-/// single program for that processor.
-fn ytdlp_asset_for(os: &str, arch: &str) -> Option<&'static str> {
-    match (os, arch) {
-        ("windows", "x86_64") => Some("yt-dlp_win.zip"),
-        ("windows", "aarch64") => Some("yt-dlp_win_arm64.zip"),
-        ("windows", "x86") => Some("yt-dlp_win_x86.zip"),
-        ("macos", _) => Some("yt-dlp_macos.zip"),
-        ("linux", "x86_64") => Some("yt-dlp_linux"),
-        ("linux", "aarch64") => Some("yt-dlp_linux_aarch64"),
+/// yt-dlp's file name in its releases for a processor, as Rust names it (`std::env::consts`):
+/// its folder build (why, in `folder`).
+fn ytdlp_asset_for(arch: &str) -> Option<&'static str> {
+    match arch {
+        "x86_64" => Some("yt-dlp_win.zip"),
+        "aarch64" => Some("yt-dlp_win_arm64.zip"),
+        "x86" => Some("yt-dlp_win_x86.zip"),
         _ => None,
     }
 }
@@ -389,8 +383,8 @@ pub(crate) async fn install_from(
     if let Some(current) = own_ytdlp(dir)
         && !newer(&release.tag, &current.version)
         // The same release again only as the folder build, in place of the one-file one that
-        // earlier versions of CDM installed on Windows (#1053).
-        && !(folder::BUILD && folder::one_file_build(&current.exe))
+        // earlier versions of CDM installed (#1053).
+        && !folder::one_file_build(&current.exe)
     {
         return Ok(none()); // never the same again, never older
     }
@@ -399,7 +393,7 @@ pub(crate) async fn install_from(
     }
     // Already here (staged, or kept after going back): switched to, not downloaded again.
     if let Some(here) = autoupdate::kept(&root, &release.tag)
-        && !(folder::BUILD && folder::one_file_build(&here.exe))
+        && !folder::one_file_build(&here.exe)
     {
         let settled = Some(autoupdate::settle(&root, here)?);
         return Ok(autoupdate::Got { latest, settled });
@@ -567,30 +561,22 @@ mod tests {
         assert!(sum_for(&sums, "yt-dlp.ex").is_none());
     }
 
-    /// Each system and processor CDM is published for takes yt-dlp's own build for it, and the
-    /// release's signed list has a checksum for each (a real release's list).
+    /// Each processor CDM is published for takes yt-dlp's own build for it, and the release's
+    /// signed list has a checksum for each (a real release's list).
     #[test]
     fn ytdlp_has_a_build_for_each_processor() {
         let sums = String::from_utf8_lossy(SUMS);
-        for (os, arch, asset) in [
-            ("windows", "x86_64", "yt-dlp_win.zip"),
-            ("windows", "aarch64", "yt-dlp_win_arm64.zip"),
-            ("windows", "x86", "yt-dlp_win_x86.zip"),
-            ("linux", "x86_64", "yt-dlp_linux"),
-            ("linux", "aarch64", "yt-dlp_linux_aarch64"),
-            ("macos", "aarch64", "yt-dlp_macos.zip"),
-            ("macos", "x86_64", "yt-dlp_macos.zip"),
+        for (arch, asset) in [
+            ("x86_64", "yt-dlp_win.zip"),
+            ("aarch64", "yt-dlp_win_arm64.zip"),
+            ("x86", "yt-dlp_win_x86.zip"),
         ] {
-            assert_eq!(ytdlp_asset_for(os, arch), Some(asset), "{os} {arch}");
+            assert_eq!(ytdlp_asset_for(arch), Some(asset), "{arch}");
             assert!(sum_for(&sums, asset).is_some(), "{asset} not in the list");
         }
         // No build of yt-dlp's own: the system's, or one chosen in Helpers.
-        assert_eq!(ytdlp_asset_for("linux", "riscv64"), None);
-        assert_eq!(ytdlp_asset_for("freebsd", "x86_64"), None);
-        assert_eq!(
-            ytdlp_asset(),
-            ytdlp_asset_for(std::env::consts::OS, std::env::consts::ARCH)
-        );
+        assert_eq!(ytdlp_asset_for("riscv64"), None);
+        assert_eq!(ytdlp_asset(), ytdlp_asset_for(std::env::consts::ARCH));
     }
 
     #[test]

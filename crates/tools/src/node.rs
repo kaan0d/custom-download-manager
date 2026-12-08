@@ -4,14 +4,13 @@
 //! the computer's own first, is `jsruntime`'s choice; this is CDM's own copy.
 //!
 //! - **Which release:** the newest long-term support (LTS) release in nodejs.org's own list
-//!   (`dist/index.json`) that has a build for this system and processor: 64-bit Windows (x64,
-//!   ARM64), macOS (Intel, Apple silicon) and Linux (x64, ARM64) take the newest LTS; 32-bit
-//!   Windows the newest LTS line that still builds for it (Node.js 22).
+//!   (`dist/index.json`) that has a build for this processor: 64-bit Windows (x64, ARM64) takes
+//!   the newest LTS; 32-bit Windows the newest LTS line that still builds for it (Node.js 22).
 //! - **How it is checked:** the release's `SHASUMS256.txt` must carry a valid signature
 //!   (`SHASUMS256.txt.sig`) by one of Node.js's releasers, whose keys are pinned in
 //!   `keys/node/` (the active releasers of github.com/nodejs/release-keys); the archive must then
 //!   match the SHA-256 that list gives for it, as yt-dlp's program matches its signed list.
-//! - **Where it goes:** only the program (`node.exe`, `bin/node`) is taken out of the archive,
+//! - **Where it goes:** only the program (`node.exe`) is taken out of the archive,
 //!   into `tools/node/<version>/`, and switched to atomically beside the previous version
 //!   (`autoupdate`), which is kept to go back to. Never an older version.
 
@@ -54,15 +53,13 @@ pub fn signed_by_node(sums: &[u8], sig: &[u8]) -> bool {
 }
 
 /// A Node.js build for one system and processor: the name nodejs.org's list gives it in a
-/// release's `files`, and its archive's platform part (`node-v<version>-<platform>.<ext>`).
+/// release's `files`, and its archive's platform part (`node-v<version>-<platform>.zip`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Build {
     /// In `index.json`'s `files`.
     listed: &'static str,
     /// In the archive's name.
     platform: &'static str,
-    /// The archive's extension.
-    ext: &'static str,
     /// The oldest release taken for it ([`OLDEST`]).
     oldest: &'static str,
 }
@@ -74,10 +71,9 @@ pub struct Build {
 const OLDEST: &str = "26.0.0";
 const OLDEST_WIN_X86: &str = "22.0.0";
 
-/// Node.js's build for this system and processor; None where nodejs.org has none CDM takes
-/// (other processors; Linux with musl isn't told apart yet, and gets the glibc build).
+/// Node.js's build for this processor; None where nodejs.org has none CDM takes.
 pub fn build() -> Option<Build> {
-    build_for(std::env::consts::OS, std::env::consts::ARCH)
+    build_for(std::env::consts::ARCH)
 }
 
 /// Whether CDM downloads a Node.js of its own on this system ([`build`]).
@@ -85,16 +81,12 @@ pub fn available() -> bool {
     build().is_some()
 }
 
-/// [`build`] for a system and a processor, as Rust names them (`std::env::consts`).
-fn build_for(os: &str, arch: &str) -> Option<Build> {
-    let (listed, platform, ext) = match (os, arch) {
-        ("windows", "x86_64") => ("win-x64-zip", "win-x64", "zip"),
-        ("windows", "aarch64") => ("win-arm64-zip", "win-arm64", "zip"),
-        ("windows", "x86") => ("win-x86-zip", "win-x86", "zip"),
-        ("macos", "x86_64") => ("osx-x64-tar", "darwin-x64", "tar.gz"),
-        ("macos", "aarch64") => ("osx-arm64-tar", "darwin-arm64", "tar.gz"),
-        ("linux", "x86_64") => ("linux-x64", "linux-x64", "tar.gz"),
-        ("linux", "aarch64") => ("linux-arm64", "linux-arm64", "tar.gz"),
+/// [`build`] for a processor, as Rust names it (`std::env::consts`).
+fn build_for(arch: &str) -> Option<Build> {
+    let (listed, platform) = match arch {
+        "x86_64" => ("win-x64-zip", "win-x64"),
+        "aarch64" => ("win-arm64-zip", "win-arm64"),
+        "x86" => ("win-x86-zip", "win-x86"),
         _ => return None,
     };
     let oldest = if platform == "win-x86" {
@@ -105,7 +97,6 @@ fn build_for(os: &str, arch: &str) -> Option<Build> {
     Some(Build {
         listed,
         platform,
-        ext,
         oldest,
     })
 }
@@ -113,17 +104,12 @@ fn build_for(os: &str, arch: &str) -> Option<Build> {
 impl Build {
     /// The archive's name for `version` (`26.13.1`): `node-v26.13.1-win-x64.zip`.
     fn archive(&self, version: &str) -> String {
-        format!("node-v{version}-{}.{}", self.platform, self.ext)
+        format!("node-v{version}-{}.zip", self.platform)
     }
 
     /// The program's path inside that archive.
     fn program_in(&self, version: &str) -> String {
-        let top = format!("node-v{version}-{}", self.platform);
-        if self.ext == "zip" {
-            format!("{top}/node.exe")
-        } else {
-            format!("{top}/bin/node")
-        }
+        format!("node-v{version}-{}/node.exe", self.platform)
     }
 }
 
@@ -174,9 +160,8 @@ fn plain_version(v: &str) -> bool {
             .all(|p| !p.is_empty() && p.len() <= 6 && p.bytes().all(|b| b.is_ascii_digit()))
 }
 
-/// `node.exe` on Windows, `node` elsewhere.
 fn program() -> String {
-    format!("node{}", std::env::consts::EXE_SUFFIX)
+    "node.exe".into()
 }
 
 /// CDM's own Node.js in the tools folder `dir` (`dir/node/current.json`), if any and still there.
@@ -269,11 +254,7 @@ pub(crate) async fn install_from(
     let url = format!("{folder}{archive}");
     std::fs::create_dir_all(&root)?;
     // Named by its checksum: one release's cut-off download resumes, never another's.
-    let path = root.join(format!(
-        "node-{}.{}",
-        hex::encode(&expected[..8]),
-        build.ext
-    ));
+    let path = root.join(format!("node-{}.zip", hex::encode(&expected[..8])));
     crate::fetch_verified(&url, &path, expected, net, progress).await?;
     let res = unpack(&path, &root, &version, &build, &url);
     let _ = std::fs::remove_file(&path);
@@ -313,7 +294,7 @@ fn unpack(
     let exe = folder.join(program());
     // Written beside, then put in place: a cut-off unpack never leaves half a program.
     let part = folder.join(format!("{}.part", program()));
-    let written = copy_program(archive, &inside, build, &part);
+    let written = copy_program(archive, &inside, &part);
     if written.is_err() {
         let _ = std::fs::remove_file(&part);
     }
@@ -324,35 +305,16 @@ fn unpack(
 }
 
 /// [`unpack`]'s copy of the archive's entry `inside` (its exact name) into `part`.
-fn copy_program(archive: &Path, inside: &str, build: &Build, part: &Path) -> Result<(), Error> {
+fn copy_program(archive: &Path, inside: &str, part: &Path) -> Result<(), Error> {
     let missing = || Error::Missing(format!("{inside} in the release"));
     let mut out = std::fs::File::create(part)?;
-    if build.ext == "zip" {
-        let mut zip = zip::ZipArchive::new(std::fs::File::open(archive)?)
-            .map_err(|e| Error::BadRelease(e.to_string()))?;
-        let mut entry = zip.by_name(inside).map_err(|_| missing())?;
-        if !entry.is_file() {
-            return Err(missing());
-        }
-        std::io::copy(&mut entry, &mut out)?;
-    } else {
-        let gz = flate2::read::GzDecoder::new(std::fs::File::open(archive)?);
-        let mut tar = tar::Archive::new(gz);
-        let mut found = false;
-        for entry in tar.entries()? {
-            let mut entry = entry?;
-            if entry.header().entry_type().is_file()
-                && entry.path().ok().is_some_and(|p| p == Path::new(inside))
-            {
-                std::io::copy(&mut entry, &mut out)?;
-                found = true;
-                break;
-            }
-        }
-        if !found {
-            return Err(missing());
-        }
+    let mut zip = zip::ZipArchive::new(std::fs::File::open(archive)?)
+        .map_err(|e| Error::BadRelease(e.to_string()))?;
+    let mut entry = zip.by_name(inside).map_err(|_| missing())?;
+    if !entry.is_file() {
+        return Err(missing());
     }
+    std::io::copy(&mut entry, &mut out)?;
     out.sync_all()?;
     Ok(())
 }
@@ -368,65 +330,24 @@ mod tests {
     const SIG_RSA: &[u8] = include_bytes!("../tests/fixtures/node/v26.13.0-SHASUMS256.txt.sig");
 
     #[test]
-    fn each_system_takes_its_own_build() {
-        for (os, arch, listed, archive, inside) in [
-            (
-                "windows",
-                "x86_64",
-                "win-x64-zip",
-                "node-v26.13.1-win-x64.zip",
-                "node-v26.13.1-win-x64/node.exe",
-            ),
-            (
-                "windows",
-                "aarch64",
-                "win-arm64-zip",
-                "node-v26.13.1-win-arm64.zip",
-                "node-v26.13.1-win-arm64/node.exe",
-            ),
-            (
-                "windows",
-                "x86",
-                "win-x86-zip",
-                "node-v26.13.1-win-x86.zip",
-                "node-v26.13.1-win-x86/node.exe",
-            ),
-            (
-                "macos",
-                "aarch64",
-                "osx-arm64-tar",
-                "node-v26.13.1-darwin-arm64.tar.gz",
-                "node-v26.13.1-darwin-arm64/bin/node",
-            ),
-            (
-                "macos",
-                "x86_64",
-                "osx-x64-tar",
-                "node-v26.13.1-darwin-x64.tar.gz",
-                "node-v26.13.1-darwin-x64/bin/node",
-            ),
-            (
-                "linux",
-                "x86_64",
-                "linux-x64",
-                "node-v26.13.1-linux-x64.tar.gz",
-                "node-v26.13.1-linux-x64/bin/node",
-            ),
-            (
-                "linux",
-                "aarch64",
-                "linux-arm64",
-                "node-v26.13.1-linux-arm64.tar.gz",
-                "node-v26.13.1-linux-arm64/bin/node",
-            ),
+    fn each_processor_takes_its_own_build() {
+        for (arch, platform) in [
+            ("x86_64", "win-x64"),
+            ("aarch64", "win-arm64"),
+            ("x86", "win-x86"),
         ] {
-            let b = build_for(os, arch).unwrap();
-            assert_eq!(b.listed, listed, "{os} {arch}");
-            assert_eq!(b.archive("26.13.1"), archive);
-            assert_eq!(b.program_in("26.13.1"), inside);
+            let b = build_for(arch).unwrap();
+            assert_eq!(b.listed, format!("{platform}-zip"), "{arch}");
+            assert_eq!(
+                b.archive("26.13.1"),
+                format!("node-v26.13.1-{platform}.zip")
+            );
+            assert_eq!(
+                b.program_in("26.13.1"),
+                format!("node-v26.13.1-{platform}/node.exe")
+            );
         }
-        assert_eq!(build_for("linux", "riscv64"), None);
-        assert_eq!(build_for("freebsd", "x86_64"), None);
+        assert_eq!(build_for("riscv64"), None);
         assert_eq!(available(), build().is_some());
     }
 
@@ -435,23 +356,12 @@ mod tests {
     /// pre-release, 32-bit Windows the newest LTS line still built for it.
     #[test]
     fn the_newest_lts_with_a_build_is_picked() {
-        let win = build_for("windows", "x86_64").unwrap();
+        let win = build_for("x86_64").unwrap();
         assert_eq!(newest_lts(INDEX_SAMPLE, &win).unwrap(), "26.13.1");
-        let x86 = build_for("windows", "x86").unwrap();
+        let x86 = build_for("x86").unwrap();
         assert_eq!(newest_lts(INDEX_SAMPLE, &x86).unwrap(), "22.23.5");
-        for (os, arch) in [("linux", "aarch64"), ("macos", "aarch64")] {
-            let b = build_for(os, arch).unwrap();
-            assert_eq!(newest_lts(INDEX_SAMPLE, &b).unwrap(), "26.13.1");
-            let sums = String::from_utf8_lossy(SUMS_ED25519);
-            assert!(sum_for(&sums, &b.archive("26.13.1")).is_some(), "{os}");
-        }
-        assert!(
-            sum_for(
-                &String::from_utf8_lossy(SUMS_ED25519),
-                &win.archive("26.13.1")
-            )
-            .is_some()
-        );
+        let sums = String::from_utf8_lossy(SUMS_ED25519);
+        assert!(sum_for(&sums, &win.archive("26.13.1")).is_some());
         // An old release, however listed, is never picked: a list naming only 18 or 24 for
         // 64-bit Windows offers nothing; 32-bit Windows takes nothing older than 22.
         let old =
@@ -521,61 +431,36 @@ mod tests {
         out
     }
 
-    fn tar_gz_with(entries: &[(&str, &[u8])]) -> Vec<u8> {
-        let gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
-        let mut t = tar::Builder::new(gz);
-        for (n, data) in entries {
-            let mut h = tar::Header::new_gnu();
-            h.set_size(data.len() as u64);
-            h.set_mode(0o755);
-            h.set_cksum();
-            t.append_data(&mut h, n, *data).unwrap();
-        }
-        t.into_inner().unwrap().finish().unwrap()
-    }
-
-    /// Only the program comes out, from either kind of archive; an archive without it is
-    /// refused and leaves nothing.
+    /// Only the program comes out of the archive; an archive without it is refused and leaves
+    /// nothing.
     #[test]
     fn unpacks_the_program_alone() {
         let dir = tempfile::tempdir().unwrap();
-        for (b, archive) in [
-            (
-                build_for("windows", "x86_64").unwrap(),
-                zip_with(&[
-                    ("node-v26.13.1-win-x64/node.exe", b"node"),
-                    ("node-v26.13.1-win-x64/npm.cmd", b"npm"),
-                ]),
-            ),
-            (
-                build_for("linux", "x86_64").unwrap(),
-                tar_gz_with(&[
-                    ("node-v26.13.1-linux-x64/bin/npm", b"npm"),
-                    ("node-v26.13.1-linux-x64/bin/node", b"node"),
-                ]),
-            ),
-        ] {
-            let root = dir.path().join(b.platform);
-            std::fs::create_dir_all(&root).unwrap();
-            let path = root.join("a");
-            std::fs::write(&path, &archive).unwrap();
-            let exe = unpack(&path, &root, "26.13.1", &b, "https://x/").unwrap();
-            assert_eq!(exe, root.join("26.13.1").join(program()));
-            assert_eq!(std::fs::read(&exe).unwrap(), b"node");
-            let left: Vec<_> = std::fs::read_dir(exe.parent().unwrap())
-                .unwrap()
-                .flatten()
-                .map(|e| e.file_name())
-                .collect();
-            assert_eq!(left.len(), 1, "{left:?}");
-            assert!(unpack(&path, &root, "../x", &b, "https://x/").is_err());
-            // Another version's archive: its program isn't where this one's is.
-            assert!(matches!(
-                unpack(&path, &root, "26.13.2", &b, "https://x/"),
-                Err(Error::Missing(_))
-            ));
-            assert!(!root.join("26.13.2").join(program()).exists());
-        }
+        let b = build_for("x86_64").unwrap();
+        let archive = zip_with(&[
+            ("node-v26.13.1-win-x64/node.exe", b"node"),
+            ("node-v26.13.1-win-x64/npm.cmd", b"npm"),
+        ]);
+        let root = dir.path().join(b.platform);
+        std::fs::create_dir_all(&root).unwrap();
+        let path = root.join("a");
+        std::fs::write(&path, &archive).unwrap();
+        let exe = unpack(&path, &root, "26.13.1", &b, "https://x/").unwrap();
+        assert_eq!(exe, root.join("26.13.1").join(program()));
+        assert_eq!(std::fs::read(&exe).unwrap(), b"node");
+        let left: Vec<_> = std::fs::read_dir(exe.parent().unwrap())
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name())
+            .collect();
+        assert_eq!(left.len(), 1, "{left:?}");
+        assert!(unpack(&path, &root, "../x", &b, "https://x/").is_err());
+        // Another version's archive: its program isn't where this one's is.
+        assert!(matches!(
+            unpack(&path, &root, "26.13.2", &b, "https://x/"),
+            Err(Error::Missing(_))
+        ));
+        assert!(!root.join("26.13.2").join(program()).exists());
     }
 
     /// The whole install against a release served on a lab server as nodejs.org serves it: the
@@ -589,11 +474,7 @@ mod tests {
         };
         let version = "26.13.1";
         let inside = b.program_in(version);
-        let archive = if b.ext == "zip" {
-            zip_with(&[(&inside, b"a Node.js, as far as this test goes")])
-        } else {
-            tar_gz_with(&[(&inside, b"a Node.js, as far as this test goes")])
-        };
+        let archive = zip_with(&[(&inside, b"a Node.js, as far as this test goes")]);
         let name = b.archive(version);
         let sum = hex::encode(<sha2::Sha256 as sha2::Digest>::digest(&archive));
         let files = tempfile::tempdir().unwrap();

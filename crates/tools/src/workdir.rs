@@ -28,7 +28,7 @@ pub struct Folders {
 }
 
 /// The variables a temporary folder is read from: Python reads all three, in this order, on
-/// every system; Windows' programs read TMP and TEMP, Linux's and macOS's TMPDIR.
+/// every system; Windows' programs read TMP and TEMP.
 pub const TEMP_VARS: [&str; 3] = ["TMPDIR", "TEMP", "TMP"];
 
 /// `p` as a full path (against CDM's working folder; unchanged if that can't be read): a helper
@@ -65,7 +65,7 @@ pub fn writable(dir: &Path) -> bool {
 }
 
 /// The folder for the helpers: the person's temporary folder `user` when a file can be made in
-/// it, else `<data>/work` (made, private to the user on Linux and macOS).
+/// it, else `<data>/work` (made first).
 pub fn choose(user: &Path, data: Option<&Path>) -> Folders {
     let user = absolute(user);
     if writable(&user) {

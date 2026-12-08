@@ -32,10 +32,9 @@ pub enum ListError {
     NotListed,
 }
 
-/// The name of CDM's Windows build for this processor (`win64`, `winarm64`, `win32`); None off
-/// Windows, where the system's ffmpeg is used.
+/// The name of CDM's build for this processor (`win64`, `winarm64`, `win32`).
 pub fn build() -> Option<&'static str> {
-    build_for(std::env::consts::OS, std::env::consts::ARCH)
+    build_for(std::env::consts::ARCH)
 }
 
 /// Whether CDM downloads an ffmpeg of its own on this system ([`build`]). Where it doesn't, the
@@ -44,12 +43,12 @@ pub fn available() -> bool {
     build().is_some()
 }
 
-/// [`build`] for a system and a processor, as Rust names them (`std::env::consts`).
-fn build_for(os: &str, arch: &str) -> Option<&'static str> {
-    match (os, arch) {
-        ("windows", "x86_64") => Some("win64"),
-        ("windows", "aarch64") => Some("winarm64"),
-        ("windows", "x86") => Some("win32"),
+/// [`build`] for a processor, as Rust names it (`std::env::consts`).
+fn build_for(arch: &str) -> Option<&'static str> {
+    match arch {
+        "x86_64" => Some("win64"),
+        "aarch64" => Some("winarm64"),
+        "x86" => Some("win32"),
         _ => None,
     }
 }
@@ -123,21 +122,19 @@ pub(crate) async fn install_with(
     progress: Option<&crate::progress::Progress>,
     floor: Option<&str>,
 ) -> Result<Got, Error> {
-    let system = (std::env::consts::OS, std::env::consts::ARCH);
-    install_from(dir, net, progress, floor, RELEASE, system).await
+    install_from(dir, net, progress, floor, RELEASE, std::env::consts::ARCH).await
 }
 
-/// [`install_with`] from the release at `release`, for `system` (its OS and processor, as Rust
-/// names them).
+/// [`install_with`] from the release at `release`, for the processor `arch` (as Rust names it).
 async fn install_from(
     dir: &Path,
     net: &cdm_engine::Options,
     progress: Option<&crate::progress::Progress>,
     floor: Option<&str>,
     release: &str,
-    (os, arch): (&str, &str),
+    arch: &str,
 ) -> Result<Got, Error> {
-    let Some(target) = build_for(os, arch) else {
+    let Some(target) = build_for(arch) else {
         return Err(Error::Missing({
             "ffmpeg build for this processor (choose your own ffmpeg in Helpers)".into()
         }));
@@ -153,7 +150,7 @@ async fn install_from(
     .map_err(|e| Error::FfmpegList(ListError::Unavailable(Box::new(e))))?;
     let sums = String::from_utf8_lossy(&sums);
     let (version, name, sha256) = newest(&sums, target)
-        .ok_or_else(|| Error::FfmpegList(ListError::NoBuild(format!("{os} {arch}"))))?;
+        .ok_or_else(|| Error::FfmpegList(ListError::NoBuild(format!("windows {arch}"))))?;
     // Never the same again, never older, never at or below `floor`.
     if own(dir).is_some_and(|c| !newer(&version, &c.version))
         || floor.is_some_and(|f| !newer(&version, f))
@@ -272,10 +269,10 @@ mod tests {
     /// Each processor takes the newest build named for it, never another's.
     #[test]
     fn each_processor_takes_its_newest_build() {
-        assert_eq!(build_for("windows", "x86_64"), Some("win64"));
-        assert_eq!(build_for("windows", "aarch64"), Some("winarm64"));
-        assert_eq!(build_for("windows", "x86"), Some("win32"));
-        assert_eq!(build_for("linux", "x86_64"), None);
+        assert_eq!(build_for("x86_64"), Some("win64"));
+        assert_eq!(build_for("aarch64"), Some("winarm64"));
+        assert_eq!(build_for("x86"), Some("win32"));
+        assert_eq!(build_for("riscv64"), None);
         assert_eq!(available(), build().is_some());
         let v = |name: &str| own_version(name, "win64");
         assert_eq!(
@@ -355,7 +352,7 @@ mod tests {
         let release = lab.url("/files");
         let net = crate::net();
         let install = async |dir: &Path, release: &str, arch: &str| {
-            install_from(dir, &net, None, None, release, ("windows", arch)).await
+            install_from(dir, &net, None, None, release, arch).await
         };
 
         let tools = tempfile::tempdir().unwrap();

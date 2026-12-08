@@ -1,23 +1,13 @@
-//! yt-dlp's folder build on Windows and macOS, unpacked once by CDM.
+//! yt-dlp's folder build, unpacked once by CDM.
 //!
-//! yt-dlp publishes each of these systems' programs twice. The one-file builds (`yt-dlp.exe`,
-//! `yt-dlp_macos`) unpack their Python into a new temporary folder at every start:
-//! - on Windows that is most of each run's start (#1053): about 1.3 s before it answers
-//!   `--version`, against 0.5 s for the folder build, and as much more on every look-up of the
-//!   browser's video button;
-//! - on macOS (#330, #339), an app still marked as downloaded by the browser passes that mark to
-//!   what it and its children create, so the Python just unpacked carries it, and macOS refuses to
-//!   load the library ("Python.framework is damaged", PYI-…): every look-up failed. CDM has no
-//!   hand in that temporary folder.
+//! yt-dlp publishes its program twice. The one-file build (`yt-dlp.exe`) unpacks its Python into
+//! a new temporary folder at every start, which is most of each run's start (#1053): about 1.3 s
+//! before it answers `--version`, against 0.5 s for the folder build, and as much more on every
+//! look-up of the browser's video button.
 //!
-//! The folder builds (`yt-dlp_win.zip`, `yt-dlp_macos.zip`) unpack nothing when they run: CDM
-//! unpacks one once, after checking the archive against yt-dlp's signed checksum list, into its
-//! own tools folder. On macOS the mark is taken off those files and no others: never the app,
-//! never a download (they are marked on purpose: `mark_downloaded`), never a program the person
-//! chose; on Windows the program is marked as downloaded, as the one-file build was. Linux keeps
-//! the single program for now (its start there wasn't measured for #1053, and a system's own
-//! yt-dlp, unpacked by its package manager, is used there when CDM has none) and doesn't compile
-//! the install (`#[cfg]` below); the unpacking is portable and tested everywhere.
+//! The folder builds (`yt-dlp_win.zip`) unpack nothing when they run: CDM unpacks one once, after
+//! checking the archive against yt-dlp's signed checksum list, into its own tools folder; the
+//! program is marked as downloaded, as the one-file build was.
 
 use std::path::Path;
 
@@ -25,8 +15,6 @@ use std::path::Path;
 use crate::make_current;
 use crate::{Error, Installed};
 
-/// Whether this system installs the folder build.
-pub(crate) const BUILD: bool = true;
 /// The folder build's program, beside its `_internal` folder: each Windows archive names it for
 /// its processor (`yt-dlp_win_arm64.zip` holds `yt-dlp_arm64.exe`, `yt-dlp_win_x86.zip`
 /// `yt-dlp_x86.exe`; checked against yt-dlp 2026.10.26's archives).
@@ -44,16 +32,15 @@ fn bad(e: impl std::fmt::Display) -> Error {
 }
 
 /// Whether `exe` is the one-file build, which earlier versions of CDM installed: nothing beside
-/// it. CDM gets the folder build in its place, the same release too (`install_latest`); on
-/// macOS, where it can't run, it is treated as not installed meanwhile.
+/// it. CDM gets the folder build in its place, the same release too (`install_latest`).
 pub(crate) fn one_file_build(exe: &Path) -> bool {
     !exe.with_file_name(INTERNAL).is_dir()
 }
 
 /// Install the verified archive `zip`, downloaded `from` there, as `version` of yt-dlp
 /// (`dir/yt-dlp/<version>/`; beside a folder of that name already there, the one-file build it
-/// replaces), macOS's mark taken off the files just unpacked, and make it current. Unpacked to
-/// one side first, so a failure leaves what was installed.
+/// replaces) and make it current. Unpacked to one side
+/// first, so a failure leaves what was installed.
 #[cfg(test)]
 pub(crate) fn put_folder(
     dir: &Path,
@@ -91,7 +78,6 @@ pub(crate) fn place_folder(
             }
         })
         .and_then(|()| {
-            clear_mark(&unpacking);
             crate::mark_downloaded(&unpacking.join(PROGRAM), from);
             // The same version again: beside the one-file build it replaces (`one_file_build`),
             // which may be running a look-up now (Windows can't remove a running program); it
@@ -119,8 +105,8 @@ pub(crate) fn place_folder(
     })
 }
 
-/// Unpack `zip` into `dest`, keeping the files' permissions. An entry that would land outside
-/// `dest`, by its name or by a link, refuses the whole archive.
+/// Unpack `zip` into `dest`. An entry whose name would land outside `dest` refuses the whole
+/// archive.
 fn unpack(zip: &[u8], dest: &Path) -> Result<(), Error> {
     let mut archive = zip::ZipArchive::new(std::io::Cursor::new(zip)).map_err(bad)?;
     for i in 0..archive.len() {
@@ -142,38 +128,28 @@ fn unpack(zip: &[u8], dest: &Path) -> Result<(), Error> {
     Ok(())
 }
 
-/// Elsewhere no such mark exists on these files.
-fn clear_mark(_folder: &Path) {}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::io::Write;
 
-    /// An archive with the folder build's layout: `files` are (name, contents, mode).
-    fn archive(files: &[(&str, &[u8], u32)], links: &[(&str, &str)]) -> Vec<u8> {
+    /// An archive with the folder build's layout: `files` are (name, contents).
+    fn archive(files: &[(&str, &[u8])]) -> Vec<u8> {
         let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
-        for (name, data, mode) in files {
-            let opts = zip::write::SimpleFileOptions::default().unix_permissions(*mode);
-            zip.start_file(*name, opts).unwrap();
-            zip.write_all(data).unwrap();
-        }
-        for (name, target) in links {
-            zip.add_symlink(*name, *target, zip::write::SimpleFileOptions::default())
+        for (name, data) in files {
+            zip.start_file(*name, zip::write::SimpleFileOptions::default())
                 .unwrap();
+            zip.write_all(data).unwrap();
         }
         zip.finish().unwrap().into_inner()
     }
 
     fn good() -> Vec<u8> {
-        archive(
-            &[
-                (PROGRAM, b"program", 0o755),
-                ("_internal/Python", b"library", 0o644),
-                ("_internal/lib/data.txt", b"data", 0o644),
-            ],
-            &[],
-        )
+        archive(&[
+            (PROGRAM, b"program"),
+            ("_internal/Python", b"library"),
+            ("_internal/lib/data.txt", b"data"),
+        ])
     }
 
     #[test]
@@ -255,7 +231,7 @@ mod tests {
     #[test]
     fn an_archive_without_the_program_installs_nothing() {
         let dir = tempfile::tempdir().unwrap();
-        let zip = archive(&[("_internal/Python", b"x", 0o644)], &[]);
+        let zip = archive(&[("_internal/Python", b"x")]);
         assert!(put_folder(dir.path(), "2026.10.26", &zip, "https://x/").is_err());
         assert!(!dir.path().join("yt-dlp/current.json").exists());
         assert!(!dir.path().join("yt-dlp/2026.10.26").exists());
@@ -265,14 +241,11 @@ mod tests {
     #[test]
     fn nothing_lands_outside_the_install() {
         let dir = tempfile::tempdir().unwrap();
-        let zip = archive(
-            &[
-                (PROGRAM, b"p", 0o755),
-                ("_internal/ok", b"y", 0o644),
-                ("../escaped", b"x", 0o644),
-            ],
-            &[],
-        );
+        let zip = archive(&[
+            (PROGRAM, b"p"),
+            ("_internal/ok", b"y"),
+            ("../escaped", b"x"),
+        ]);
         assert!(put_folder(dir.path(), "2026.10.26", &zip, "https://x/").is_err());
         assert!(!dir.path().join("yt-dlp/escaped").exists());
         assert!(!dir.path().join("escaped").exists());

@@ -1,10 +1,6 @@
-//! Helpers installed by a package manager, an installer or the person (#452), on every system:
-//! yt-dlp from pip, winget, scoop, choco or custom folders; ffmpeg from winget, choco or system;
-//! JS runtimes (deno, bun, node).
-//!
-//! Windows keeps no copy of its own to find: whatever an installer, package manager (winget, scoop,
-//! choco) or pip put on the PATH or standard directories is found here, as a Unix package manager's
-//! or Homebrew's copy is.
+//! Helpers installed by a package manager, an installer or the person (#452): yt-dlp from pip,
+//! winget, scoop, choco or custom folders; ffmpeg from winget, choco or system; JS runtimes (deno,
+//! bun, node). Whatever those put on the PATH or in their standard folders is found here.
 
 use std::path::{Path, PathBuf};
 
@@ -12,10 +8,7 @@ use crate::Installed;
 
 /// Folders beyond the PATH to look in, and to give a helper for its own tools:
 ///
-/// - On Unix: the package managers' ([`PACKAGE_DIRS`]), Flatpak (`~/.local/share/flatpak/exports/bin`,
-///   `/var/lib/flatpak/exports/bin`), Nix (`~/.nix-profile/bin`, `/nix/var/nix/profiles/default/bin`),
-///   and user tool directories (`~/.local/bin`, `~/.cargo/bin`, `~/.bun/bin`, `~/.deno/bin`).
-/// - On Windows: winget links (`%LOCALAPPDATA%\Microsoft\WinGet\Links`), the person's own Scoop
+/// - winget links (`%LOCALAPPDATA%\Microsoft\WinGet\Links`), the person's own Scoop
 ///   shims (`%USERPROFILE%\scoop\shims`), tool managers (`%USERPROFILE%\.cargo\bin`,
 ///   `%USERPROFILE%\.bun\bin`, `%USERPROFILE%\.deno\bin`), pip Scripts folders
 ///   (`%LOCALAPPDATA%\Python\*\Scripts`, `%APPDATA%\Python\Python*\Scripts`), and Chocolatey's
@@ -103,7 +96,7 @@ fn find_in(name: &str, dirs: impl IntoIterator<Item = PathBuf>) -> Option<PathBu
         .find(|exe| runnable(exe))
 }
 
-/// `yt-dlp.exe` on Windows, `yt-dlp` elsewhere.
+/// `yt-dlp.exe` for `yt-dlp`.
 pub(crate) fn program_name(name: &str) -> String {
     format!("{name}{}", std::env::consts::EXE_SUFFIX)
 }

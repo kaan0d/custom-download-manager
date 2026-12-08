@@ -1,6 +1,5 @@
 //! Supervised helper processes (yt-dlp): every child is in a Windows Job Object of
-//! its own that kills it when we exit (even on a crash), or on Linux and macOS in a process group
-//! of its own that CDM's end kills ([`end_all`]), runs without a console window, gets its
+//! its own that kills it when we exit (even on a crash), runs without a console window, gets its
 //! arguments in fixed layers (the user's extras, ours, then the fixed ones and `--` before the
 //! URL) with CR / LF / NUL refused, keeps only a short stderr tail for messages.
 
@@ -173,16 +172,6 @@ fn cert_args(system: bool) -> &'static [&'static str] {
         &["--compat-options", "no-certifi"]
     } else {
         &[]
-    }
-}
-
-/// [`cert_args`] on `cmd`; with the system's, also the system's roots in a file where yt-dlp's
-/// Python can't read the system's store itself: on macOS it never reads the Keychain, and on
-/// Linux its own OpenSSL looks in the folder it was built with ([`crate::roots`], #2330).
-fn certs(cmd: &mut Command, system: bool) {
-    cmd.args(cert_args(system));
-    if system {
-        crate::roots::give_system_roots(cmd);
     }
 }
 
@@ -685,22 +674,17 @@ fn runtime_dirs() -> Vec<PathBuf> {
 /// helper crosses no mount point on its way, even when Windows holds the helper to stricter
 /// rules than CDM. Every other folder stays as it was written.
 ///
-/// On Linux and macOS the package managers' folders follow, when the PATH lacks them (#659): a
-/// helper found there ([`crate::system`]) looks there for its own tools too (yt-dlp for Deno
-/// and ffmpeg), even when CDM was opened from Finder, whose PATH has no Homebrew.
 fn usable_dirs(path: &std::ffi::OsStr) -> Vec<PathBuf> {
-    #[allow(unused_mut)]
-    let mut dirs: Vec<PathBuf> = std::env::split_paths(path)
+    std::env::split_paths(path)
         .filter_map(|dir| usable_dir(&dir))
-        .collect();
-    dirs
+        .collect()
 }
 
 fn usable_dir(dir: &Path) -> Option<PathBuf> {
     if !std::fs::metadata(dir).ok()?.is_dir() {
         return None;
     }
-    // Only Windows refuses mount points (Redirection Guard); elsewhere a link is just followed.
+    // Windows refuses some mount points (Redirection Guard).
     if dir.is_absolute()
         && dir.ancestors().any(reparse_point)
         && let Ok(real) = std::fs::canonicalize(dir)
@@ -887,7 +871,7 @@ pub fn ytdlp(
     cmd.arg("--ignore-config");
     cmd.args(["--no-exec", "--no-update"]);
     cmd.args(js_runtime_args(exe));
-    certs(&mut cmd, SYSTEM_CERTS.load(Ordering::Relaxed));
+    cmd.args(cert_args(SYSTEM_CERTS.load(Ordering::Relaxed)));
     cmd.args(UTF8);
     cmd.arg("--");
     cmd.arg(safe(url)?);
@@ -907,7 +891,7 @@ pub fn ytdlp_info(
     cmd.arg("--ignore-config");
     cmd.args(["--no-exec", "--no-update"]);
     cmd.args(js_runtime_args(exe));
-    certs(&mut cmd, SYSTEM_CERTS.load(Ordering::Relaxed));
+    cmd.args(cert_args(SYSTEM_CERTS.load(Ordering::Relaxed)));
     cmd.args(UTF8);
     cmd.arg("--load-info-json");
     cmd.arg(info);
@@ -924,21 +908,13 @@ fn new_job() -> Option<win32job::Job> {
     win32job::Job::create_with_limit_info(&info).ok()
 }
 
-/// The helpers that run (#1301), and whether CDM is ending ([`end_all`]): after that, no helper
-/// starts.
-struct Running {
-    ended: bool,
-}
+/// Whether CDM is ending ([`end_all`], #1301): after that, no helper starts.
+static ENDED: Mutex<bool> = Mutex::new(false);
 
-static RUNNING: Mutex<Running> = Mutex::new(Running { ended: false });
-
-/// CDM ends (an Exit, the session's end, a command line's Ctrl+C or SIGTERM): every helper that
-/// runs ends with all it started, and none starts after. Windows' job objects end them with CDM
-/// in any case; on Linux and macOS each helper's process group is killed here, as nothing ends it
-/// when CDM's process goes (#1301).
+/// CDM ends (an Exit, the session's end, a command line's Ctrl+C): no helper starts after. Those
+/// running end with CDM, by their job objects.
 pub fn end_all() {
-    let mut running = RUNNING.lock().unwrap_or_else(|e| e.into_inner());
-    running.ended = true;
+    *ENDED.lock().unwrap_or_else(|e| e.into_inner()) = true;
 }
 
 /// A running helper with its stderr tail.
@@ -958,9 +934,8 @@ pub struct Spawned {
 }
 
 impl Spawned {
-    /// End the helper and everything it started: on Windows its job, on Linux and macOS its
-    /// process group (#1301: `yt_dlp_linux` is a launcher whose child downloads, as `yt-dlp.exe`
-    /// is, #61). A helper dropped ends the same way, as its job closes on Windows.
+    /// End the helper and everything it started, by its job (`yt-dlp.exe` is a launcher whose
+    /// child downloads, #61). A helper dropped ends the same way, as its job closes.
     pub fn kill(&mut self) {
         let _ = self.child.kill();
         drop(self.job.take());
@@ -1013,12 +988,6 @@ impl Spawned {
     }
 }
 
-impl Drop for Spawned {
-    /// Linux, macOS: what still runs of the helper ends, as Windows' job ends it when closed
-    /// (`job`), and [`end_all`] no longer has it to end.
-    fn drop(&mut self) {}
-}
-
 /// Start `cmd` supervised: no window, in the job, stdout piped for the caller, stderr kept as a
 /// tail, with a PATH it can walk ([`with_usable_path`], #508), in a folder it can write that is
 /// also its TEMP ([`crate::workdir`], #834: never CDM's install folder).
@@ -1036,8 +1005,8 @@ pub fn spawn(mut cmd: Command, name: &str) -> Result<Spawned, ProcError> {
     // The helpers it runs, held before it starts (#1544).
     let hold = crate::autoupdate::Hold::of_command(&cmd);
     // Under the lock: `end_all` either came first (nothing starts) or finds it to end.
-    let running = RUNNING.lock().unwrap_or_else(|e| e.into_inner());
-    if running.ended {
+    let ended = ENDED.lock().unwrap_or_else(|e| e.into_inner());
+    if *ended {
         return Err(ProcError::Start(
             name.to_owned(),
             std::io::Error::other("Custom Download Manager is closing"),
@@ -1074,7 +1043,7 @@ pub fn spawn(mut cmd: Command, name: &str) -> Result<Spawned, ProcError> {
     } else {
         stderr_done.store(true, std::sync::atomic::Ordering::Release);
     }
-    drop(running);
+    drop(ended);
     Ok(Spawned {
         child,
         tail,
@@ -1126,8 +1095,8 @@ const ASK_EVERY: Duration = Duration::from_millis(100);
 /// UTF-8), its `\n` kept, at most `max_line` bytes at a time (the rest of a longer one comes
 /// next).
 ///
-/// The reading thread ends with the output: once the helper's job (Windows) or process group
-/// (Linux, macOS) is ended ([`Spawned::kill`]), with whatever held it.
+/// The reading thread ends with the output: once the helper's job is ended ([`Spawned::kill`]),
+/// with whatever held it.
 pub struct Output {
     lines: std::sync::mpsc::Receiver<Vec<u8>>,
     /// When the helper was first seen ended, and when it was last asked.
@@ -1849,12 +1818,8 @@ mod tests {
         std::fs::create_dir_all(&b).unwrap();
         std::fs::write(&file, b"").unwrap();
         let join = |dirs: &[&PathBuf]| std::env::join_paths(dirs).unwrap();
-        // What the helper gets: those, then (on Linux and macOS) the package folders (#659).
-        let given = |dirs: &[&PathBuf]| {
-            #[allow(unused_mut)]
-            let mut all: Vec<PathBuf> = dirs.iter().map(|d| d.to_path_buf()).collect();
-            std::env::join_paths(all).unwrap()
-        };
+        // What the helper gets.
+        let given = join;
 
         let plain = join(&[&b, &a]);
         assert_eq!(child_path(&plain).unwrap(), given(&[&b, &a]));
@@ -2278,7 +2243,6 @@ foreach ($d in $env:PATH.Split(';')) {
         assert_eq!(size(), after_kill, "the child ended with the helper");
     }
 
-    /// #1301: the same on Linux and macOS, where `yt_dlp_linux` is a launcher whose child
     /// #1521: a helper's output is read to its end while the helper runs, and once the helper
     /// has ended, for [`AFTER_END`] more at most: an output something else still holds open
     /// ends the reading then, said; one closed ends it at once.
