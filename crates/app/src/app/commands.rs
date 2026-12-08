@@ -134,19 +134,24 @@ impl App {
                     chrome::open_sub_at(ctx, &format!("popup-{}", self.popup_serial), i);
                 }
             }
-            // menu:torrent opens it with its Torrent submenu open. A
+            // `menu:row` the first download's menu; `menu:torrent`, `menu:speed` with that
+            // submenu open. A
             // number (menu:3) is the menu bar's, below, with downloads in the list or not.
             "menu" if first.is_some() && !tab.starts_with(|c: char| c.is_ascii_digit()) => {
                 if let Some(id) = first {
                     self.selection.set(id);
                 }
                 self.open_popup(Popup::Item(first), Pos2::new(240.0, 150.0));
-                let wanted = "Torrent";
+                let wanted = if tab == "speed" {
+                    "Speed limit"
+                } else {
+                    "Torrent"
+                };
                 let sub = self
                     .item_entries(first)
                     .iter()
                     .position(|e| matches!(e, MenuEntry::Sub(name, ..) if *name == wanted));
-                if let (Some(i), "torrent" | "sendto") = (sub, tab) {
+                if let (Some(i), "torrent" | "sendto" | "speed") = (sub, tab) {
                     let id = format!("popup-{}", self.popup_serial);
                     chrome::open_sub_at(ctx, &id, i);
                 }
