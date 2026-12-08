@@ -1158,6 +1158,8 @@ pub struct App {
     interrupted: Vec<u64>,
     /// The main window's caption matches the mode.
     caption_set: bool,
+    /// The main window, once its frame is ours ([`crate::win32::resizable_frame`]).
+    frame: Option<isize>,
     list: list::ListState,
     /// The corner panel's cards (Options → Notifications).
     corner: crate::corner::Corner,
@@ -1656,6 +1658,7 @@ impl App {
             ticked: None,
             interrupted: Vec::new(),
             caption_set: false,
+            frame: None,
             // The system's title bar is the frame's own: nothing to apply for it.
             list,
             corner: Default::default(),

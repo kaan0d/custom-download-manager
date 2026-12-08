@@ -155,6 +155,9 @@ impl App {
                 {
                     self.caption_set =
                         crate::win32::caption_dark(crate::MAIN_TITLE, crate::theme::dark());
+                    let bg = crate::ink::bg();
+                    self.frame =
+                        crate::win32::resizable_frame(crate::MAIN_TITLE, [bg.r(), bg.g(), bg.b()]);
                     // The menus Windows draws (the tray icon's, the window menu) too (#682).
                     crate::win32::menus_dark(crate::theme::dark());
                 }

@@ -1615,11 +1615,8 @@ pub mod caption {
         };
         let resp = ui.interact(rc, widget_id(ui, ("caption-button", b.name())), sense);
         let name = b.name();
-        if b == CaptionButton::ToTray {
-            expose(&resp, egui::Role::Button, name, enabled, None);
-        } else {
-            unspoken(ui, &resp);
-        }
+        // No system button stands behind ours (the frame has no caption): screen readers get these.
+        expose(&resp, egui::Role::Button, name, enabled, None);
         let p = ui.painter();
         let (frame_hot, frame_pressed) = if b == CaptionButton::Maximize {
             FRAME_MAX.with(|c| c.get())
@@ -1666,6 +1663,27 @@ pub mod caption {
         pub icon: Rect,
     }
 
+    /// `buttons` from `rect`'s end inwards, as high as it is: the one pressed, and their places.
+    pub fn end_buttons(
+        ui: &mut Ui,
+        rect: Rect,
+        buttons: &[(CaptionButton, bool)],
+        active: bool,
+    ) -> (Option<CaptionButton>, Vec<Rect>) {
+        let mut pressed = None;
+        let mut rects = Vec::with_capacity(buttons.len());
+        for (b, enabled) in buttons {
+            let x0 = rect.right() - CAPTION_BUTTON_W * (rects.len() + 1) as f32;
+            let rc =
+                Rect::from_min_size(pos2(x0, rect.top()), vec2(CAPTION_BUTTON_W, rect.height()));
+            if caption_button(ui, rc, *b, *enabled, active) {
+                pressed = Some(*b);
+            }
+            rects.push(rc);
+        }
+        (pressed, rects)
+    }
+
     /// A title bar we draw ourselves (where the window's frame is ours: win32::thin_frame): the
     /// window's icon and `title`, then `buttons` (each with its enabled state) from the window's end
     /// inwards. The title is exposed as the bar's label. The rest of the bar
@@ -1684,20 +1702,8 @@ pub mod caption {
         let active = *ALWAYS_ACTIVE || ui.ctx().input(|i| i.viewport().focused) != Some(false);
         let p = ui.painter().clone();
         p.rect_filled(rect, 0.0, caption_bg());
-        let mut pressed = None;
-        let mut rects = Vec::with_capacity(buttons.len());
-        // From the window's end inwards, each as wide as its kind is.
-        let mut from_end = 0.0;
-        for (b, enabled) in buttons {
-            let bw = CAPTION_BUTTON_W;
-            let x0 = rect.right() - from_end - bw;
-            from_end += bw;
-            let rc = Rect::from_min_size(pos2(x0, rect.top()), vec2(bw, rect.height()));
-            if caption_button(ui, rc, *b, *enabled, active) {
-                pressed = Some(*b);
-            }
-            rects.push(rc);
-        }
+        let (pressed, rects) = end_buttons(ui, rect, buttons, active);
+        let from_end = CAPTION_BUTTON_W * rects.len() as f32;
         // The frame's word on Maximize holds for this bar only.
         FRAME_MAX.with(|c| c.set((false, false)));
         let buttons_w = from_end;

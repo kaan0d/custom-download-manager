@@ -1150,6 +1150,26 @@ pub fn thin_frame_on(
     Some(hwnd as isize)
 }
 
+/// Frame our window titled `title`, whose title bar is drawn by us, without a caption style
+/// ([`caption_less`]), still resizable. The strip of its sizing frame above that bar takes
+/// `colour` (Windows 11; Windows 10 keeps the system's). Returns the window, once applied.
+pub fn resizable_frame(title: &str, colour: [u8; 3]) -> Option<isize> {
+    use windows_sys::Win32::Graphics::Dwm::{DWMWA_CAPTION_COLOR, DwmSetWindowAttribute};
+    let hwnd = find_own_window(title)?;
+    let colour = u32::from_le_bytes([colour[0], colour[1], colour[2], 0]);
+    // SAFETY: our own window, on its thread; the attribute is read from a local during the call.
+    unsafe {
+        caption_less(hwnd, Drawn::Sizable);
+        DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_CAPTION_COLOR as u32,
+            &colour as *const u32 as *const c_void,
+            size_of::<u32>() as u32,
+        );
+    }
+    Some(hwnd as isize)
+}
+
 /// Windows 11 (build 22000 on). Every window whose title bar is ours and that keeps its size
 /// (the progress window, a style theme's dialogs) is framed without a caption style on every
 /// version ([`thin_frame`]): with the caption style hidden by our WM_NCCALCSIZE, a Windows 11

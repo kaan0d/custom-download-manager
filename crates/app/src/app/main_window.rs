@@ -10,6 +10,7 @@ use crate::chrome::{self, MenuKind, PopupResult};
 use crate::ink::{self, Look};
 use crate::list;
 use crate::model::{self, Item, Status};
+use crate::winui::caption::{self, CaptionButton};
 
 const HEADER_H: f32 = 44.0;
 const SCOPE_H: f32 = 64.0;
@@ -263,7 +264,48 @@ impl App {
     fn header(&mut self, ui: &mut Ui, r: Rect, chosen: &mut Option<(Cmd, Option<u64>)>) {
         let p = ui.painter().clone();
         p.hline(r.x_range(), r.bottom(), Stroke::new(1.0, ink::edge()));
-        brand(ui, pos2(r.left() + 14.0, r.center().y));
+        // The header is the window's title bar: Options at its start, Minimize and Close at its
+        // end, the system drags and double-clicks the rest of it.
+        let menu = Rect::from_center_size(pos2(r.left() + 25.0, r.center().y), vec2(34.0, 28.0));
+        let b = ui
+            .scope_builder(egui::UiBuilder::new().max_rect(menu), |ui| {
+                ink::button_sized(ui, "", Look::Plain, 34.0, 28.0)
+            })
+            .inner
+            .on_hover_text("Options");
+        b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Options"));
+        for dy in [-4.5, 0.0, 4.5] {
+            ui.painter().hline(
+                (b.rect.center().x - 7.0)..=(b.rect.center().x + 7.0),
+                b.rect.center().y + dy,
+                Stroke::new(1.5, ink::ink()),
+            );
+        }
+        if b.clicked() {
+            *chosen = Some((Cmd::Options, None));
+        }
+        brand(ui, pos2(menu.right() + 10.0, r.center().y));
+        let active = ui.input(|i| i.viewport().focused) != Some(false);
+        // Under the header's line.
+        let strip = Rect::from_min_max(r.min, pos2(r.right(), r.bottom() - 1.0));
+        let (pressed, window_buttons) = caption::end_buttons(
+            ui,
+            strip,
+            &[
+                (CaptionButton::Close, true),
+                (CaptionButton::Minimize, true),
+            ],
+            active,
+        );
+        match pressed {
+            Some(CaptionButton::Close) => ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close),
+            Some(CaptionButton::Minimize) => {
+                if let Some(hwnd) = self.frame {
+                    crate::win32::minimize(hwnd);
+                }
+            }
+            _ => {}
+        }
         // The search box: it filters the list, and lists the commands its words match.
         let search = Rect::from_center_size(
             r.center(),
@@ -415,30 +457,25 @@ impl App {
             }
         }
         ui.data_mut(|d| d.insert_temp(open_key, open));
-        // Options at the right; the speed limiter is the line under the total speed.
-        let right = Rect::from_min_max(
-            pos2(search.right() + 12.0, r.top()),
-            pos2(r.right() - 10.0, r.bottom()),
-        );
-        ui.scope_builder(
-            egui::UiBuilder::new()
-                .max_rect(right)
-                .layout(egui::Layout::right_to_left(egui::Align::Center)),
-            |ui| {
-                let b = ink::button_sized(ui, "", Look::Plain, 34.0, 28.0).on_hover_text("Options");
-                b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Options"));
-                for dy in [-4.5, 0.0, 4.5] {
-                    ui.painter().hline(
-                        (b.rect.center().x - 7.0)..=(b.rect.center().x + 7.0),
-                        b.rect.center().y + dy,
-                        Stroke::new(1.5, ink::ink()),
-                    );
-                }
-                if b.clicked() {
-                    *chosen = Some((Cmd::Options, None));
-                }
-            },
-        );
+        if let Some(hwnd) = self.frame {
+            let ppp = ui.ctx().pixels_per_point();
+            let px = |rc: Rect| {
+                [rc.left(), rc.top(), rc.right(), rc.bottom()].map(|v| (v * ppp).round() as i32)
+            };
+            crate::win32::set_caption_hits(
+                hwnd,
+                crate::win32::CaptionHits {
+                    strip_h: (r.bottom() * ppp).round() as i32,
+                    icon: [0; 4],
+                    buttons: [menu, search]
+                        .into_iter()
+                        .chain(window_buttons)
+                        .map(px)
+                        .collect(),
+                    max_button: None,
+                },
+            );
+        }
     }
 
     fn scope(&self, ui: &mut Ui, r: Rect, chosen: &mut Option<(Cmd, Option<u64>)>) {

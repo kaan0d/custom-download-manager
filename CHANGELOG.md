@@ -6,6 +6,8 @@ its own repository.
 
 ## [Unreleased]
 
+- The windows draw their own title bar. In the main window, Options is at the start of the header and Minimize and Close at its end.
+
 ## [0.7.0]
 
 - Notification cards come on the screen the pointer is on.

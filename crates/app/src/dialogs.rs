@@ -573,6 +573,9 @@ fn dialog_window<T>(
     } else {
         shown_size(ctx, client)
     };
+    // The window holds our title bar over the dialog's own layout.
+    let cap = crate::winui::caption::CAPTION_H;
+    let tall = |s: [f32; 2]| [s[0], s[1] + cap];
     // Its size now (resized by the user), as the last pass drew it.
     let now_key = key.with("size-now");
     let now = if sizable {
@@ -585,7 +588,7 @@ fn dialog_window<T>(
     let mut builder = crate::window_builder()
         .with_visible(false)
         .with_title(title)
-        .with_inner_size(shown)
+        .with_inner_size(tall(shown))
         // The thin frame trims the sizing borders and keeps the size fixed; one the user
         // resizes keeps them.
         .with_resizable(sizable)
@@ -593,7 +596,7 @@ fn dialog_window<T>(
         // One the user resizes can fill the screen too.
         .with_maximize_button(sizable);
     if let Some(least) = least {
-        builder = builder.with_min_inner_size([least[0], least[1]]);
+        builder = builder.with_min_inner_size(tall(least));
     }
     // Every dialog carries the app icon: without one Windows draws its generic placeholder.
     builder = crate::quiet(builder.with_icon(crate::app_icon()));
@@ -602,21 +605,41 @@ fn dialog_window<T>(
     }
     // Its place in the cascade (#1741), for `place` and `keep_placed`.
     ctx.data_mut(|d| d.insert_temp(key.with("cascade"), nth.cascade()));
-    if let Some(p) = place(ctx, key, shown) {
+    if let Some(p) = place(ctx, key, tall(shown)) {
         builder = builder.with_position(p);
     }
     let out = ctx.show_viewport_immediate(vid, builder, |ui, _| {
         keyboard_to_click(ui.ctx());
         crate::winui::name_window(ui, title);
         // Painted in the pass that closes it too (see close_requested).
-        let close = close_requested(ui);
+        let mut close = close_requested(ui);
         let out = egui::CentralPanel::no_frame()
             .frame(egui::Frame::new().fill(bg))
             .show(ui, |ui| {
+                use crate::winui::caption::CaptionButton;
+                let full = ui.max_rect();
+                let mut buttons = vec![(CaptionButton::Close, true)];
+                if sizable {
+                    buttons.push((CaptionButton::Maximize, true));
+                }
+                if minimize {
+                    buttons.push((CaptionButton::Minimize, true));
+                }
+                let hwnd = ui.ctx().data(|d| d.get_temp::<isize>(key.with("hwnd")));
+                match drawn_title(ui, full.min, full.width(), title, &buttons, hwnd) {
+                    Some(CaptionButton::Close) => close = true,
+                    Some(CaptionButton::Minimize) => {
+                        if let Some(hwnd) = hwnd {
+                            crate::win32::minimize(hwnd);
+                        }
+                    }
+                    _ => {}
+                }
+                let under = egui::Rect::from_min_max(full.min + vec2(0.0, cap), full.max);
                 // A window the user resizes is laid out at the size it has, never under its least.
                 let client = match least {
                     Some(least) => {
-                        let has = ui.max_rect().size();
+                        let has = under.size();
                         let shown = [has.x.max(least[0]), has.y.max(least[1])];
                         ui.ctx().data_mut(|d| d.insert_temp(now_key, shown));
                         shown
@@ -624,7 +647,7 @@ fn dialog_window<T>(
                     None => client,
                 };
                 // The layout, scrolled when the window is smaller.
-                let mut rest = ui.new_child(egui::UiBuilder::new().max_rect(ui.max_rect()));
+                let mut rest = ui.new_child(egui::UiBuilder::new().max_rect(under));
                 scroll(&mut rest, key, client, |ui, o| body(ui, o, client))
             })
             .inner;
@@ -646,14 +669,23 @@ fn dialog_window<T>(
         if (rescaled || ctx.data(|d| d.get_temp::<[f32; 2]>(framed)) != Some(want))
             && crate::win32::dialog_frame(
                 title,
-                now,
+                tall(now),
                 !crate::theme::dark(),
                 scale,
                 owned_by_main(ctx, key, crate::win32::main_in_front),
                 sizable,
             )
+            // Then the system's caption off: the title bar is ours.
+            && let Some(hwnd) = if sizable {
+                crate::win32::resizable_frame(title, [bg.r(), bg.g(), bg.b()])
+            } else {
+                crate::win32::thin_frame(title, tall(now), scale, None)
+            }
         {
-            ctx.data_mut(|d| d.insert_temp(framed, want));
+            ctx.data_mut(|d| {
+                d.insert_temp(framed, want);
+                d.insert_temp(key.with("hwnd"), hwnd);
+            });
         }
     }
     keep_theme(
@@ -690,6 +722,9 @@ fn dialog_window<T>(
             && crate::win32::main_should_come_back()
         {
             let _ = crate::win32::bring_own_forward(crate::MAIN_TITLE);
+        }
+        if let Some(hwnd) = ctx.data(|d| d.get_temp::<isize>(key.with("hwnd"))) {
+            crate::win32::forget_caption(hwnd);
         }
         forget_window(ctx, vid, key);
     }
