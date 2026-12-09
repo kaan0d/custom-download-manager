@@ -373,30 +373,6 @@
     "message": "This isn't a web page: there's nothing to do here.",
     "description": "in the This page tab in the toolbar button's popup when the browser's tab shows one of its own pages (settings, a new tab)"
   },
-  "popup_dl_search": {
-    "message": "Search downloads",
-    "description": "placeholder of the search box in the Downloads tab of the toolbar button's popup (the list of Custom Download Manager's newest downloads); it finds downloads by their name or address"
-  },
-  "popup_dl_filters": {
-    "message": "Show",
-    "description": "name of the row of filters in the Downloads tab of the toolbar button's popup (the list of Custom Download Manager's newest downloads) (All, Running, Done, Failed), read by screen readers; verb"
-  },
-  "popup_dl_all": {
-    "message": "All",
-    "description": "filter in the Downloads tab of the toolbar button's popup (the list of Custom Download Manager's newest downloads): every download; short"
-  },
-  "popup_dl_running": {
-    "message": "Running",
-    "description": "filter in the Downloads tab of the toolbar button's popup (the list of Custom Download Manager's newest downloads): the downloads downloading now; short"
-  },
-  "popup_dl_done_filter": {
-    "message": "Done",
-    "description": "filter in the Downloads tab of the toolbar button's popup (the list of Custom Download Manager's newest downloads): the finished downloads; short"
-  },
-  "popup_dl_failed_filter": {
-    "message": "Failed",
-    "description": "filter in the Downloads tab of the toolbar button's popup (the list of Custom Download Manager's newest downloads): the downloads that failed; short"
-  },
   "popup_dl_clear": {
     "message": "Clear finished",
     "description": "button in the Downloads tab of the toolbar button's popup (the list of Custom Download Manager's newest downloads): takes the finished downloads off the list (their files stay); short"
@@ -498,24 +474,6 @@
   "popup_dl_none_text": {
     "message": "What you download with Custom Download Manager shows up here.",
     "description": "in the Downloads tab of the toolbar button's popup (the list of Custom Download Manager's newest downloads) when the app has no downloads; keep the name Custom Download Manager as it is"
-  },
-  "popup_dl_no_match": {
-    "message": "Nothing matches",
-    "description": "in the Downloads tab of the toolbar button's popup (the list of Custom Download Manager's newest downloads) when no download matches the search or the filter"
-  },
-  "popup_dl_no_match_text": {
-    "message": "No download's name or address has “$words$”.",
-    "description": "in the Downloads tab of the toolbar button's popup (the list of Custom Download Manager's newest downloads) when no download matches the search; the words searched for follow",
-    "placeholders": {
-      "words": {
-        "content": "$1",
-        "example": "report"
-      }
-    }
-  },
-  "popup_dl_show_all": {
-    "message": "Show all downloads",
-    "description": "button in the Downloads tab of the toolbar button's popup (the list of Custom Download Manager's newest downloads): clears the search and the filter"
   },
   "popup_list_off": {
     "message": "Custom Download Manager isn't running",

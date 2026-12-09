@@ -34,19 +34,6 @@
 
     <!-- Downloads: CDM's newest downloads, live (#1496). -->
     <section id="panel-downloads" class="panel downloads" role="tabpanel" aria-labelledby="tab-downloads">
-      <!-- Search and filters stay in CDM; the popup lists the newest 10 only. -->
-      <div class="dl-tools" hidden>
-        <label class="search">
-          <span class="search-ico" data-icon="search"></span>
-          <input id="dl-search" type="search" autocomplete="off" spellcheck="false" data-i18n-placeholder="popup_dl_search" data-i18n-label="popup_dl_search">
-        </label>
-        <div id="dl-filters" class="chips" role="radiogroup" data-i18n-label="popup_dl_filters">
-          <button type="button" class="chip" role="radio" aria-checked="true" data-filter="all"><span data-i18n="popup_dl_all"></span><span class="n"></span></button>
-          <button type="button" class="chip" role="radio" aria-checked="false" tabindex="-1" data-filter="running"><span data-i18n="popup_dl_running"></span><span class="n"></span></button>
-          <button type="button" class="chip" role="radio" aria-checked="false" tabindex="-1" data-filter="done"><span data-i18n="popup_dl_done_filter"></span><span class="n"></span></button>
-          <button type="button" class="chip" role="radio" aria-checked="false" tabindex="-1" data-filter="failed"><span data-i18n="popup_dl_failed_filter"></span><span class="n"></span></button>
-        </div>
-      </div>
       <div class="dl-scroll" id="dl-scroll">
         <ul id="dl-list" class="dl-list" data-i18n-label="popup_tab_downloads"></ul>
         <div id="dl-empty" class="empty" hidden>

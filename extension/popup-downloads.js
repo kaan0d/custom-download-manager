@@ -15,8 +15,6 @@ const Downloads = (() => {
   const keepOpen = params.has("page") || params.has("w") || params.has("keep");
   const s = {
     port: null,
-    filter: "all",
-    search: "",
     answered: false,
     list: null,
     appState: null,
@@ -49,7 +47,7 @@ const Downloads = (() => {
   function ask() {
     if (!s.port) return;
     const px = Math.min(64, Math.max(16, Math.round(ICON * (window.devicePixelRatio || 1))));
-    s.port.postMessage({ type: "ask", ask: { filter: s.filter, search: s.search, limit: LIMIT, px } });
+    s.port.postMessage({ type: "ask", ask: { limit: LIMIT, px } });
   }
 
   function onList(m) {
@@ -75,30 +73,25 @@ const Downloads = (() => {
   function render() {
     const list = s.list;
     const counts = (list && list.counts) || { all: 0, running: 0, done: 0, failed: 0 };
-    for (const chip of document.querySelectorAll("#dl-filters .chip")) {
-      const n = counts[chip.dataset.filter];
-      chip.querySelector(".n").textContent = list && n ? String(n) : "";
-    }
     const running = list ? Number(list.running) || 0 : 0;
     const pill = $("tab-running");
     pill.hidden = !running;
     pill.textContent = running ? String(running) : "";
     pill.title = running ? tx("popup_dl_running_count", running) : "";
-    // The search and the filters while there is a list to search; Clear finished.
-    document.querySelector(".dl-tools").hidden = !list;
+    // Clear finished.
     $("dl-clear").disabled = !list || !counts.done;
     $("dl-clear").hidden = !list;
     const downloads = list ? list.downloads || [] : [];
     drawRows(downloads);
     drawEmpty(list, downloads);
-    const total = list ? counts[s.filter] || 0 : 0;
+    const total = list ? counts.all || 0 : 0;
     const more = $("dl-more");
     more.hidden = !list || total <= downloads.length;
     more.textContent = more.hidden ? "" : tx("popup_dl_more", downloads.length, total);
   }
 
   // Why the list is empty, and what to do: not answered yet, CDM not running, too old, not
-  // reached, nothing yet, nothing that matches.
+  // reached, nothing yet.
   function drawEmpty(list, downloads) {
     const box = $("dl-empty");
     const button = $("dl-empty-act");
@@ -108,7 +101,6 @@ const Downloads = (() => {
     else if (s.appState === "old") look = { ico: "alert", title: "popup_list_old", text: "popup_list_old_text" };
     else if (s.appState === "busy") look = { ico: "download", title: "popup_list_busy", text: "" };
     else if (!list) look = { ico: "alert", title: "popup_list_unreached", text: s.why ? `status_${String(s.why).replace(/-/g, "_")}` : "", act: "popup_fix", run: () => openHelp() };
-    else if (!downloads.length && (s.search || s.filter !== "all")) look = { ico: "search", title: "popup_dl_no_match", text: s.search ? "popup_dl_no_match_text" : "", sub: [s.search], act: "popup_dl_show_all", run: showAll };
     else if (!downloads.length) look = { ico: "download", title: "popup_dl_none", text: "popup_dl_none_text" };
     box.hidden = !look;
     box.classList.toggle("busy", Boolean(look && look.busy));
@@ -306,10 +298,6 @@ const Downloads = (() => {
       case "ArrowDown":
         return go(Math.min(lis.length - 1, at + 1));
       case "ArrowUp":
-        if (at === 0) {
-          e.preventDefault();
-          return document.querySelector('#dl-filters .chip[tabindex="0"]').focus();
-        }
         return go(at - 1);
       case "Home":
         return go(0, 0);
@@ -417,67 +405,12 @@ const Downloads = (() => {
     popupExt.tabs.create({ url: "https://github.com/kaan0d/custom-download-manager#build" });
   }
 
-  function showAll() {
-    const input = $("dl-search");
-    input.value = "";
-    s.search = "";
-    setFilter("all");
-    input.focus();
-  }
-
-  function setFilter(f) {
-    s.filter = f;
-    for (const chip of document.querySelectorAll("#dl-filters .chip")) {
-      const on = chip.dataset.filter === f;
-      chip.setAttribute("aria-checked", String(on));
-      chip.tabIndex = on ? 0 : -1;
-    }
-    ask();
-  }
-
   // ---- start ------------------------------------------------------------------------------------
 
   function start() {
     if (s.shown) return;
     s.shown = true;
-    const search = $("dl-search");
-    let typing = null;
-    search.addEventListener("input", () => {
-      clearTimeout(typing);
-      typing = setTimeout(() => {
-        s.search = search.value.trim();
-        ask();
-      }, 180);
-    });
-    search.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && search.value) {
-        e.preventDefault();
-        e.stopPropagation();
-        search.value = "";
-        s.search = "";
-        ask();
-      } else if (e.key === "ArrowDown") {
-        const first = $("dl-list").querySelector("li.dl button:not([hidden])");
-        if (first) {
-          e.preventDefault();
-          first.focus();
-        }
-      }
-    });
-    const chips = () => [...document.querySelectorAll("#dl-filters .chip")];
-    roving($("dl-filters"), chips, { axis: "x", onMove: (el) => setFilter(el.dataset.filter) });
-    for (const chip of chips()) chip.addEventListener("click", () => setFilter(chip.dataset.filter));
-    $("dl-filters").addEventListener("keydown", (e) => {
-      if (e.key === "ArrowDown") {
-        const first = $("dl-list").querySelector("li.dl button:not([hidden])");
-        if (first) {
-          e.preventDefault();
-          first.focus();
-        }
-      }
-    });
-    const list = $("dl-list");
-    list.addEventListener("keydown", listKeys);
+
     list.addEventListener("focusin", (e) => {
       const li = e.target.closest("li.dl");
       if (li && s.current !== li.dataset.id) {
