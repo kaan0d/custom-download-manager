@@ -162,6 +162,8 @@ jobs:
           $ErrorActionPreference = "Stop"
           cargo build -p cdm-app -p cdm-nmhost
           ./tools/extension/pack.ps1 | Out-Null
+          # The cached target/ holds the last version's setup too: only this build's is run.
+          Remove-Item target/dist -Recurse -Force -ErrorAction Ignore
           $bin = (Resolve-Path target/debug).Path
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q "/DBin=$bin" tools/installer/cdm.iss
           if ($LASTEXITCODE) { throw "ISCC failed" }
