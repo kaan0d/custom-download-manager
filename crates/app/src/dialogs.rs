@@ -1177,6 +1177,118 @@ mod own_limit_tests {
     }
 }
 
+/// Start in → Custom...: how long until the queue (no `ids`) or the downloads `ids` start, a
+/// number of minutes or hours.
+pub struct StartLater {
+    pub ids: Vec<u64>,
+    text: String,
+    hours: bool,
+    focused: bool,
+}
+
+impl StartLater {
+    pub fn new(ids: Vec<u64>) -> Self {
+        StartLater {
+            ids,
+            text: "45".into(),
+            hours: false,
+            focused: false,
+        }
+    }
+
+    /// The delay typed, in seconds (None while the box is empty or out of range: at most a week).
+    fn secs(&self) -> Option<i64> {
+        let n = self.text.parse::<i64>().ok()?;
+        let secs = n.checked_mul(if self.hours { 3600 } else { 60 })?;
+        (60..=7 * 24 * 3600).contains(&secs).then_some(secs)
+    }
+
+    pub fn show(&mut self, ctx: &egui::Context) -> Outcome<i64> {
+        use crate::ink::{self, Look};
+        let (w, height) = (DIALOG_W, 14.0 + 18.0 + 8.0 + 28.0 + 14.0 + DIALOG_FOOT);
+        window(
+            ctx,
+            "start-later",
+            "Start in",
+            [w, height],
+            false,
+            ink::bg(),
+            |ui, o| {
+                ink::style(ui);
+                let what = if self.ids.is_empty() {
+                    "Start the queue in:"
+                } else {
+                    "Start the downloads in:"
+                };
+                ink::paragraph(
+                    ui,
+                    o + vec2(DIALOG_PAD, 14.0),
+                    w - 2.0 * DIALOG_PAD,
+                    what,
+                    ink::sans(13.0),
+                    ink::ink(),
+                );
+                let row = egui::Rect::from_min_size(
+                    o + vec2(DIALOG_PAD, 14.0 + 18.0 + 8.0),
+                    vec2(w - 2.0 * DIALOG_PAD, 28.0),
+                );
+                ui.scope_builder(egui::UiBuilder::new().max_rect(row), |ui| {
+                    ui.horizontal(|ui| {
+                        let bad = self.secs().is_none();
+                        let field = ink::field_marked(ui, &mut self.text, 90.0, true, "Time", bad);
+                        self.text.retain(|c| c.is_ascii_digit());
+                        self.text.truncate(5);
+                        if !std::mem::replace(&mut self.focused, true) {
+                            field.request_focus();
+                        }
+                        ui.add_space(8.0);
+                        if ink::radio(ui, !self.hours, "minutes", true).clicked() {
+                            self.hours = false;
+                        }
+                        if ink::radio(ui, self.hours, "hours", true).clicked() {
+                            self.hours = true;
+                        }
+                    });
+                });
+                let (ok, cancel) = ink::footer(ui, foot_of(o, w, height), |ui| {
+                    let ok = ui
+                        .add_enabled_ui(self.secs().is_some(), |ui| {
+                            ink::button_sized(ui, "OK", Look::Solid, 80.0, 28.0).clicked()
+                        })
+                        .inner;
+                    ui.add_space(2.0);
+                    let cancel = ink::button_sized(ui, "Cancel", Look::Plain, 80.0, 28.0).clicked();
+                    (ok, cancel)
+                });
+                match self.secs() {
+                    _ if cancel || winui::escape_pressed(ui) => Outcome::Closed,
+                    Some(secs) if ok || winui::enter_pressed(ui) => Outcome::Done(secs),
+                    _ => Outcome::Open,
+                }
+            },
+        )
+    }
+}
+
+#[cfg(test)]
+mod start_later_tests {
+    use super::StartLater;
+
+    #[test]
+    fn a_custom_delay_reads_in_minutes_or_hours() {
+        let mut d = StartLater::new(vec![]);
+        assert_eq!(d.secs(), Some(45 * 60));
+        d.hours = true;
+        assert_eq!(d.secs(), Some(45 * 3600));
+        d.text = "0".into();
+        assert_eq!(d.secs(), None, "less than a minute is no delay");
+        d.text = "200".into();
+        assert_eq!(d.secs(), None, "more than a week is out of range");
+        d.text = String::new();
+        assert_eq!(d.secs(), None);
+    }
+}
+
 // ---- Paragraphs that grow their dialog -------------------------------------------------------
 
 /// The height a dialog adds for its paragraph `key` (13 px a line beyond the lines its layout

@@ -6,6 +6,12 @@ its own repository.
 
 ## [Unreleased]
 
+- Double-clicking the title bar no longer maximizes the window. Minimize minimizes to the taskbar (the old "minimize to the notification area" option is off again until you turn it on).
+- The speed limit for all downloads is a small line under the total speed (click turns it on or off); the button at the bottom right and the menu entry are gone. The three-line menu holds only the app's own switches: When all downloads finish, Theme, Options, Check for updates, Exit.
+- Ctrl+V on the list no longer adds the clipboard's links, and pasting a link into the search box only fills it; Enter downloads it. Add link still reads the clipboard.
+- Queue: choose how many files download at once (1 to 16); Start in has a Custom choice, for the queue and for single downloads. Queued downloads have a coloured outline, and a download with its own speed limit shows its speed in amber.
+- Right-click on the blank space of the list opens its menu also when the list has downloads. The thin lighter line round the window is gone.
+
 ## [0.8.0]
 
 - CDM's own requests no longer use the system proxy; downloads and torrent trackers connect directly.

@@ -66,8 +66,10 @@ pub struct Settings {
     /// unix seconds: not offered again before [`crate::extension::OFFER_AGAIN`] has passed.
     pub extension_offered: Option<i64>,
     /// General: Minimize hides the main window to the
-    /// notification area, as closing the main window does (#63). On by default (the
-    /// maintainer's choice), for existing lists too. Only where a tray shows CDM's icon.
+    /// notification area, as closing the main window does (#63). Off by default (a normal
+    /// minimize), for every copy. Only where a tray shows CDM's icon.
+    // Stored under a new name: the old key held the old default (on) for every copy.
+    #[serde(rename = "hide_on_minimize")]
     pub minimize_to_tray: bool,
     /// General: closing the main window keeps CDM running, hidden in the notification area (else
     /// closing quits). On by default, for existing lists too, in every copy. Only where a tray
@@ -194,7 +196,7 @@ impl Default for Settings {
             helpers_asked: false,
             extension_never_ask: false,
             extension_offered: None,
-            minimize_to_tray: true,
+            minimize_to_tray: false,
             tray_panel: true,
             close_to_tray: true,
             keep_private_downloads: true,

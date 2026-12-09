@@ -285,7 +285,9 @@ pub(super) fn thin_frame_on(window: isize, client: [f32; 2], scale: f32) -> Opti
 /// ([`caption_less`]), still resizable. The strip of its sizing frame above that bar takes
 /// `colour` (Windows 11; Windows 10 keeps the system's). Returns the window, once applied.
 pub fn resizable_frame(title: &str, colour: [u8; 3]) -> Option<isize> {
-    use windows_sys::Win32::Graphics::Dwm::{DWMWA_CAPTION_COLOR, DwmSetWindowAttribute};
+    use windows_sys::Win32::Graphics::Dwm::{
+        DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR, DwmSetWindowAttribute,
+    };
     let hwnd = find_own_window(title)?;
     let colour = u32::from_le_bytes([colour[0], colour[1], colour[2], 0]);
     // SAFETY: our own window, on its thread; the attribute is read from a local during the call.
@@ -294,6 +296,13 @@ pub fn resizable_frame(title: &str, colour: [u8; 3]) -> Option<isize> {
         DwmSetWindowAttribute(
             hwnd,
             DWMWA_CAPTION_COLOR as u32,
+            &colour as *const u32 as *const c_void,
+            size_of::<u32>() as u32,
+        );
+        // The 1 px line round the window, in the same colour: not a lighter line above the bar.
+        DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_BORDER_COLOR as u32,
             &colour as *const u32 as *const c_void,
             size_of::<u32>() as u32,
         );
@@ -852,6 +861,8 @@ pub(super) unsafe extern "system" fn caption_less_proc(
             unsafe { PostMessageW(hwnd, WM_SYSCOMMAND, SC_CLOSE as WPARAM, 0) };
             return 0;
         }
+        // A double click on the title bar does nothing: the window keeps its size.
+        WM_NCLBUTTONDBLCLK if wparam as LRESULT == HTCAPTION => return 0,
         // Maximize: pressed and released on it toggles the window (the system's own button would
         // draw itself over ours).
         WM_NCLBUTTONDOWN | WM_NCLBUTTONDBLCLK if sizable && wparam as LRESULT == HT_MAX => {

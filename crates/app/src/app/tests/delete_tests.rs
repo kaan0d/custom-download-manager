@@ -99,9 +99,9 @@ fn a_command_under_the_search_box_takes_a_click() {
     let list = ctx
         .memory(|m| m.area_rect(egui::Id::unique("main-commands")))
         .expect("the commands are shown");
-    // The last one is Exit.
+    // The last one is Clear finished: the two finished downloads leave the list.
     click(&mut app, egui::pos2(list.center().x, list.bottom() - 16.0));
-    assert!(app.exiting);
+    assert_eq!(app.items.len(), 1, "the finished ones are cleared");
 }
 
 #[test]
@@ -135,13 +135,25 @@ fn a_link_pasted_into_the_search_box_is_offered_for_download() {
     frame(&mut app, egui::Event::Paste("words".into()));
     assert_eq!((app.search.as_str(), app.corner.offered()), ("words", 0));
     app.search.clear();
+    // A pasted link only fills the box; Enter downloads it.
     frame(
         &mut app,
         egui::Event::Paste("http://127.0.0.1:9/a.zip".into()),
     );
+    assert_eq!(
+        (app.search.as_str(), app.corner.offered()),
+        ("http://127.0.0.1:9/a.zip", 0)
+    );
+    let enter = egui::Event::Key {
+        key: egui::Key::Enter,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    };
+    frame(&mut app, enter);
     assert_eq!((app.search.as_str(), app.corner.offered()), ("", 1));
-    // The list's Ctrl+V doesn't see the same paste once the box lets the focus go.
-    assert!(app.paste.is_none(), "not added a second time");
+    assert!(app.paste.is_none(), "nothing read from the clipboard");
     // Escape in the box clears the words, and the filter with them.
     frame(&mut app, key);
     frame(&mut app, egui::Event::Paste("words".into()));
@@ -283,7 +295,7 @@ fn deleting_an_unfinished_download_takes_its_part_file_and_clearing_can_be_undon
     assert!(files.iter().all(|f| f.is_file()), "no whole file goes");
 }
 
-/// Words that name a command ("it" is in Exit) must only search on Enter.
+/// Words that name a command ("clear" is in Clear finished) must only search on Enter.
 #[test]
 fn enter_in_the_search_box_runs_only_a_command_picked_with_the_arrows() {
     let dir = tempfile::tempdir().unwrap();
@@ -316,17 +328,17 @@ fn enter_in_the_search_box_runs_only_a_command_picked_with_the_arrows() {
         frame(app, key(egui::Key::K, egui::Modifiers::COMMAND));
         frame(app, egui::Event::PointerGone);
         app.search.clear();
-        frame(app, egui::Event::Text("it".into()));
+        frame(app, egui::Event::Text("clear".into()));
         frame(app, egui::Event::PointerGone);
     };
     search(&mut app);
     frame(&mut app, key(egui::Key::Enter, plain));
-    assert!(!app.exiting);
-    assert_eq!(app.search, "it");
+    assert_eq!(app.items.len(), 3, "nothing was cleared");
+    assert_eq!(app.search, "clear");
     search(&mut app);
     frame(&mut app, key(egui::Key::ArrowDown, plain));
     frame(&mut app, key(egui::Key::Enter, plain));
-    assert!(app.exiting);
+    assert_eq!(app.items.len(), 1, "the picked command ran");
 }
 
 /// The row's three dots and its right-click menu delete a running download as the Delete key
@@ -440,8 +452,8 @@ fn a_video_page_link_opens_download_video() {
     assert!(app.video_dlg.is_none());
 }
 
-/// Ctrl+V on the list asks the clipboard (off the window's thread) and adds its links as a
-/// paste into the search box does; with none, nothing. Add link puts the focus in the box then.
+/// Ctrl+V on the list does nothing. Add link asks the clipboard (off the window's thread) and
+/// adds its links; with none, it puts the focus in the box.
 #[test]
 fn ctrl_v_on_the_list_adds_the_clipboards_links() {
     assert_eq!(
@@ -467,8 +479,7 @@ fn ctrl_v_on_the_list_adds_the_clipboards_links() {
     ctx.run_ui(input, |ui| app.paint_ink(ui))
         .textures_delta
         .clear();
-    assert!(matches!(app.paste, Some((_, false))), "the clipboard asked");
-    app.paste = None;
+    assert!(app.paste.is_none(), "a paste on the list asks nothing");
     app.paste_text("nothing", false, &ctx);
     assert!(!app.focus_search && app.corner.offered() == 0);
     app.paste_text("nothing", true, &ctx);
@@ -498,21 +509,32 @@ fn the_main_menu_greys_what_cannot_act_and_ticks_choices() {
         find(entries, cmd).expect("in the menu")
     };
     let menu = app.main_entries();
-    for cmd in [Cmd::ResumeAll, Cmd::StopAll, Cmd::ClearFinished] {
-        assert_eq!(
-            state(&menu, cmd),
-            (false, false),
-            "{cmd:?} on an empty list"
-        );
-    }
+    // What the search box lists, and the speed limit, are not in this menu.
+    let has = |entries: &[MenuEntry<Cmd>], cmd: Cmd| {
+        fn find(entries: &[MenuEntry<Cmd>], cmd: Cmd) -> bool {
+            entries.iter().any(|e| match e {
+                MenuEntry::Item(_, c, ..) => *c == cmd,
+                MenuEntry::Sub(_, _, sub) => find(sub, cmd),
+                _ => false,
+            })
+        }
+        find(entries, cmd)
+    };
     for cmd in [
         Cmd::AddLink,
         Cmd::OpenTorrentFile,
         Cmd::AddMagnet,
-        Cmd::Options,
+        Cmd::VideoPage,
+        Cmd::ResumeAll,
+        Cmd::StopAll,
+        Cmd::ClearFinished,
+        Cmd::LimiterOn,
+        Cmd::LimiterOff,
     ] {
-        assert!(state(&menu, cmd).0, "{cmd:?}");
+        assert!(!has(&menu, cmd), "{cmd:?}");
     }
+    assert!(state(&menu, Cmd::Options).0);
+    assert!(state(&menu, Cmd::Exit).0);
     assert_eq!(state(&menu, Cmd::QueueEnd(0)), (true, true));
     app.run(Cmd::QueueEnd(2), None, &ctx);
     app.run(Cmd::Theme(1), None, &ctx);

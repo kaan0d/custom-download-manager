@@ -201,6 +201,17 @@ impl App {
                 }
             }
         }
+        if let Some(d) = &mut self.start_later {
+            match d.show(ctx) {
+                Outcome::Open => {}
+                Outcome::Closed => self.start_later = None,
+                Outcome::Done(secs) => {
+                    let ids = std::mem::take(&mut d.ids);
+                    self.start_later = None;
+                    self.delay_secs(ids.is_empty(), &ids, secs);
+                }
+            }
+        }
         if let Some(d) = &mut self.add_trackers {
             match d.show(ctx) {
                 Outcome::Open => {}

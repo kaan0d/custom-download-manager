@@ -23,8 +23,8 @@ const DATES_FROM: f32 = 700.0;
 pub(super) const TRACE_LEN: usize = 60;
 
 /// What the search box runs when its words match, under their headings: what is done now.
-/// The rest is in the three-line button's menu.
-const COMMANDS: [(&str, &str, Cmd); 9] = [
+/// The three-line button's menu has the app's own switches and Exit.
+const COMMANDS: [(&str, &str, Cmd); 8] = [
     ("Add", "Open torrent file...", Cmd::OpenTorrentFile),
     ("Add", "Add magnet link...", Cmd::AddMagnet),
     ("Add", "Download video from a page...", Cmd::VideoPage),
@@ -33,7 +33,6 @@ const COMMANDS: [(&str, &str, Cmd); 9] = [
     ("Downloads", "Start queue", Cmd::StartQueue(0)),
     ("Downloads", "Stop queue", Cmd::StopQueue(0)),
     ("Downloads", "Clear finished", Cmd::ClearFinished),
-    ("App", "Exit", Cmd::Exit),
 ];
 
 /// What happens when the queue is done, in `App::queue_end`'s order.
@@ -54,6 +53,10 @@ struct Shown {
     /// How much of it is in, when its size is known.
     frac: Option<f32>,
     speed: String,
+    /// It has a speed limit of its own: its speed is drawn in another colour.
+    limited: bool,
+    /// It waits in the queue: its row has an outline.
+    queued: bool,
     left: String,
     /// When it was added and when it finished, as shown ("" when not known or not yet).
     added: String,
@@ -144,6 +147,8 @@ fn shown(it: &Item) -> Shown {
         } else {
             String::new()
         },
+        limited: it.speed_limit.is_some(),
+        queued: false,
         left: if live { it.time_left() } else { String::new() },
         added: it
             .added
@@ -367,7 +372,7 @@ impl App {
             pos2(full.left(), header.bottom()),
             vec2(full.width(), SCOPE_H),
         );
-        self.scope(ui, scope);
+        self.scope(ui, scope, &mut chosen);
         let foot = Rect::from_min_max(pos2(full.left(), full.bottom() - FOOTER_H), full.max);
         let body = Rect::from_min_max(
             pos2(full.left(), scope.bottom()),
@@ -386,6 +391,7 @@ impl App {
         // A delayed start says when, in place of Waiting or Paused.
         let now = crate::clock::now().timestamp();
         for r in &mut rows {
+            r.queued = r.status != Status::Complete && self.queues[0].items.contains(&r.id);
             if let Some(at) = self.delays.get(&r.id) {
                 let rest = r.sub.split_once(" · ").map(|(_, s)| s.to_owned());
                 let when = format!("Starts in {}", crate::queue::left(*at, now));
@@ -586,8 +592,10 @@ impl App {
                             .font(ink::sans(13.0))
                             .text_color(ink::ink())
                             .hint_text(
-                                egui::RichText::new("Find a download or paste a link")
-                                    .color(ink::dim()),
+                                egui::RichText::new(
+                                    "Find a download, or type a link and press Enter",
+                                )
+                                .color(ink::dim()),
                             )
                             .desired_width(text_rect.width()),
                     )
@@ -600,18 +608,12 @@ impl App {
         {
             self.search.clear();
         }
-        // A link pasted into the box (or typed, then Enter) is downloaded, not searched for.
-        let pasted = field.has_focus()
-            && ui.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Paste(_))));
+        // A link typed or pasted into the box, then Enter, is downloaded, not searched for. A
+        // paste alone only fills the box.
         let entered = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-        if (pasted || entered) && super::is_link(self.search.trim()) {
+        if entered && super::is_link(self.search.trim()) {
             let link = std::mem::take(&mut self.search).trim().to_owned();
             field.surrender_focus();
-            // The box let the focus go: the list's Ctrl+V must not add the same paste again.
-            ui.input_mut(|i| {
-                i.events.retain(|e| !matches!(e, egui::Event::Paste(_)));
-                i.consume_key(egui::Modifiers::COMMAND, egui::Key::V);
-            });
             self.dropped(vec![link], ui.ctx());
         }
         if std::mem::take(&mut self.focus_search)
@@ -632,7 +634,7 @@ impl App {
                 ink::button_sized(ui, "Add link", Look::Accent, add.width(), add.height())
             })
             .inner
-            .on_hover_text("Add the links in the clipboard (Ctrl+V on the list)");
+            .on_hover_text("Add the links in the clipboard");
         if b.clicked() {
             *chosen = Some((Cmd::AddLink, None));
         }
@@ -766,7 +768,7 @@ impl App {
         }
     }
 
-    fn scope(&self, ui: &mut Ui, r: Rect) {
+    fn scope(&self, ui: &mut Ui, r: Rect, chosen: &mut Option<(Cmd, Option<u64>)>) {
         let p = ui.painter().clone();
         p.rect_filled(r, 0.0, ink::scope());
         p.hline(r.x_range(), r.bottom(), Stroke::new(1.0, ink::edge()));
@@ -781,7 +783,7 @@ impl App {
         let color = if live { ink::amber() } else { ink::ink() };
         let g = p.layout_no_wrap(number.to_owned(), ink::display(30.0), color);
         let w = g.size().x;
-        let top = r.top() + 12.0;
+        let top = r.top() + 6.0;
         let base = top + g.size().y;
         p.galley(pos2(left - 1.0, top), g, color);
         p.text(
@@ -791,6 +793,49 @@ impl App {
             ink::sans(12.0),
             ink::mute(),
         );
+
+        // The speed limit for all downloads, small under the readout: a click turns it on or
+        // off, a right-click opens its settings.
+        let limited = self.settings.global_limit_on;
+        let (text, color) = if limited {
+            (limit_text(self.settings.global_limit_kb), ink::amber())
+        } else {
+            ("No limit".to_owned(), ink::dim())
+        };
+        let hit = p.text(
+            pos2(left, r.bottom() - 6.0),
+            Align2::LEFT_BOTTOM,
+            text,
+            ink::num(10.0),
+            color,
+        );
+        let b = ui
+            .interact(
+                hit.expand2(vec2(4.0, 3.0)),
+                egui::Id::unique("main-limiter"),
+                Sense::click(),
+            )
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+            .on_hover_text("Click: speed limit on or off. Right-click: its settings.");
+        b.widget_info(|| {
+            egui::WidgetInfo::selected(egui::Role::CheckBox, true, limited, "Speed limit")
+        });
+        if b.hovered() {
+            p.hline(hit.x_range(), hit.bottom() + 1.0, Stroke::new(1.0, color));
+        }
+        if b.clicked() {
+            *chosen = Some((
+                if limited {
+                    Cmd::LimiterOff
+                } else {
+                    Cmd::LimiterOn
+                },
+                None,
+            ));
+        }
+        if b.secondary_clicked() {
+            *chosen = Some((Cmd::LimiterSettings, None));
+        }
 
         // How many run and wait.
         let running = self.items.iter().filter(|i| i.live.is_some()).count();
@@ -983,10 +1028,22 @@ impl App {
                     let mut n = 0;
                     let options: Vec<String> = std::iter::once("Start in…".to_owned())
                         .chain(crate::queue::DELAYS.iter().map(|(l, _)| (*l).to_owned()))
+                        .chain(["Custom…".to_owned()])
                         .collect();
                     if ink::select(ui, "queue-start-in", &mut n, &options, 130.0) && n > 0 {
-                        *chosen = Some((Cmd::QueueIn(n - 1), None));
+                        *chosen = Some(if n > crate::queue::DELAYS.len() {
+                            (Cmd::QueueInCustom, None)
+                        } else {
+                            (Cmd::QueueIn(n - 1), None)
+                        });
                     }
+                }
+                // How many files the queue downloads at the same time.
+                let at_once = self.queues[0].files_at_once.clamp(1, 16);
+                let mut k = at_once as usize - 1;
+                let counts: Vec<String> = (1..=16).map(|n| format!("{n} at a time")).collect();
+                if ink::select(ui, "queue-at-once", &mut k, &counts, 120.0) {
+                    *chosen = Some((Cmd::QueueAtOnce(k as u32 + 1), None));
                 }
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                     let s = if waiting == 1 { "file" } else { "files" };
@@ -1157,6 +1214,15 @@ impl App {
                     self.open_popup(Popup::Item(None), at);
                 }
                 return;
+            }
+            // The blank space under the rows, and between them: made before the rows, so a row
+            // takes its own clicks.
+            if ui
+                .interact(body, egui::Id::unique("list-blank"), Sense::click())
+                .secondary_clicked()
+                && let Some(at) = ui.ctx().pointer_interact_pos()
+            {
+                self.open_popup(Popup::Item(None), at);
             }
             egui::ScrollArea::vertical()
                 .id_salt("main-list")
@@ -1696,50 +1762,6 @@ impl App {
             x += w;
         }
         let mut right = r.right() - 14.0;
-        // The speed limit, at the right end: a click turns it on or off, a right-click opens
-        // its settings.
-        let s = &self.settings;
-        let limited = s.global_limit_on;
-        let (text, color) = if limited {
-            (limit_text(s.global_limit_kb), ink::amber())
-        } else {
-            ("No limit".to_owned(), ink::mute())
-        };
-        let hit = p.text(
-            pos2(right, r.center().y),
-            Align2::RIGHT_CENTER,
-            text,
-            ink::num(11.0),
-            color,
-        );
-        let b = ui
-            .interact(
-                hit.expand2(vec2(4.0, 3.0)),
-                egui::Id::unique("main-limiter"),
-                Sense::click(),
-            )
-            .on_hover_cursor(egui::CursorIcon::PointingHand)
-            .on_hover_text("Click: speed limit on or off. Right-click: its settings.");
-        b.widget_info(|| {
-            egui::WidgetInfo::selected(egui::Role::CheckBox, true, limited, "Speed limit")
-        });
-        if b.hovered() {
-            p.hline(hit.x_range(), hit.bottom() + 1.0, Stroke::new(1.0, color));
-        }
-        if b.clicked() {
-            *chosen = Some((
-                if limited {
-                    Cmd::LimiterOff
-                } else {
-                    Cmd::LimiterOn
-                },
-                None,
-            ));
-        }
-        if b.secondary_clicked() {
-            *chosen = Some((Cmd::LimiterSettings, None));
-        }
-        right = hit.left() - 16.0;
         // When all downloads finish, armed: what it will do; a click sets it back to nothing.
         let end = self.queue_end();
         if end != 0 {
@@ -1851,14 +1873,6 @@ impl App {
         if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
             self.armed_delete = None;
         }
-        // Ctrl+V on the list (not in a text box): the clipboard's links, read off this thread
-        // (a test copy's from CDM_TEST_CLIPBOARD), as a paste into the search box adds them.
-        if ctx.input(|i| {
-            i.events.iter().any(|e| matches!(e, egui::Event::Paste(_)))
-                || (i.key_pressed(egui::Key::V) && i.modifiers.command_only())
-        }) {
-            self.paste = Some((crate::clipboard::Prefill::ask(), false));
-        }
         let (del, shift_del, enter, all, mv) = ctx.input(|i| {
             (
                 i.key_pressed(egui::Key::Delete) && !i.modifiers.shift,
@@ -1931,6 +1945,15 @@ fn paint_row(ui: &Ui, r: Rect, row: &Shown, on: bool, hover: bool) {
         );
     } else if hover {
         p.rect_filled(r, CornerRadius::same(6), ink::panel());
+    }
+    // In the queue: an outline in its own colour, over the selection's.
+    if row.queued {
+        p.rect_stroke(
+            r,
+            CornerRadius::same(6),
+            Stroke::new(1.5, ink::queue()),
+            StrokeKind::Inside,
+        );
     }
     let cols = columns(r);
     ink::file_tile(p, pos2(r.left() + 20.0, r.center().y), &row.ext);
@@ -2031,7 +2054,11 @@ fn paint_row(ui: &Ui, r: Rect, row: &Shown, on: bool, hover: bool) {
         Align2::RIGHT_CENTER,
         &row.speed,
         ink::num(12.0),
-        ink::ink(),
+        if row.limited {
+            ink::amber()
+        } else {
+            ink::ink()
+        },
     );
     p.text(
         pos2(cols.left, r.center().y),

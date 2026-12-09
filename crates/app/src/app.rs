@@ -472,6 +472,11 @@ enum Cmd {
     /// Start the queue, or the chosen downloads, after `queue::DELAYS[n]`; or no longer.
     QueueIn(usize),
     StartIn(usize),
+    /// Start in → Custom...: for the queue, and for the chosen downloads.
+    QueueInCustom,
+    StartInCustom,
+    /// The number of files the queue downloads at once.
+    QueueAtOnce(u32),
     CancelQueueDelay,
     CancelDelay,
     /// Download again from the start (File menu, right-click), after asking.
@@ -1088,6 +1093,8 @@ pub struct App {
     add_trackers: Option<crate::torrentdlg::AddTrackers>,
     /// Speed limit → Custom...: the chosen downloads' own limit, typed.
     own_limit: Option<dialogs::OwnLimit>,
+    /// Start in → Custom...: a delay typed, for the queue or the chosen downloads.
+    start_later: Option<dialogs::StartLater>,
     torrent_files: Option<crate::torrentfiles::TorrentFiles>,
     /// A stopped torrent's files for the inspector, read beside the window: by hash, folder and
     /// whether it finished.
@@ -1687,6 +1694,7 @@ impl App {
             torrent_closed: false,
             add_trackers: None,
             own_limit: None,
+            start_later: None,
             torrent_files: None,
             torrent_disk_files: Default::default(),
             torrent_resync: HashMap::new(),

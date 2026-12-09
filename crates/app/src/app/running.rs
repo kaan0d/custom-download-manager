@@ -591,6 +591,11 @@ impl App {
         let Some((_, secs)) = crate::queue::DELAYS.get(n) else {
             return;
         };
+        self.delay_secs(queue, ids, *secs);
+    }
+
+    /// The queue, or the downloads `ids`, start `secs` seconds from now.
+    pub(super) fn delay_secs(&mut self, queue: bool, ids: &[u64], secs: i64) {
         let at = crate::clock::now().timestamp() + secs;
         if queue {
             self.queue_delay = Some(at);

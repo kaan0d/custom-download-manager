@@ -38,6 +38,8 @@ colors! {
     dim: (117, 113, 107), (121, 115, 106);
     amber: (254, 168, 59), (176, 90, 0);
     err: (255, 153, 164), (196, 43, 28);
+    // The queue: the outline of the downloads that wait in it.
+    queue: (108, 170, 255), (16, 90, 200);
     // Arrived: a finished download's line.
     ok: (108, 203, 95), (15, 123, 15);
     // The speed trace's band, a step darker than the window.

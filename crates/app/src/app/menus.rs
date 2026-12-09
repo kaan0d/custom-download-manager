@@ -139,6 +139,16 @@ impl App {
             Cmd::StartQueue(q) => self.start_queue(q),
             Cmd::QueueIn(n) => self.delay(true, &[], n),
             Cmd::StartIn(n) => self.delay(false, &many, n),
+            Cmd::QueueInCustom => self.start_later = Some(dialogs::StartLater::new(Vec::new())),
+            Cmd::StartInCustom => {
+                if !many.is_empty() {
+                    self.start_later = Some(dialogs::StartLater::new(many.clone()));
+                }
+            }
+            Cmd::QueueAtOnce(n) => {
+                self.queues[0].files_at_once = n.max(1);
+                self.dirty = true;
+            }
             Cmd::CancelQueueDelay => self.queue_delay = None,
             Cmd::OwnLimit(n) => self.set_own_limit(&many, model::OWN_LIMITS[n]),
             Cmd::OwnLimitCustom => {
@@ -413,48 +423,13 @@ impl App {
         Sub("Speed limit", !chosen.is_empty(), entries)
     }
 
-    /// The three-line button's menu: adding, the whole list, the app's switches, the app.
+    /// The three-line button's menu: the app's switches and the app. What the search box lists
+    /// (adding, the whole list) is not here.
     pub(super) fn main_entries(&self) -> Vec<MenuEntry<Cmd>> {
         use MenuEntry::{Item as I, Sep, Sub};
-        let limited = self.settings.global_limit_on;
         let end = self.queue_end();
         let theme = crate::options::theme_of(&self.settings);
         vec![
-            I("Add link...", Cmd::AddLink, true, false),
-            I("Download video...", Cmd::VideoPage, true, false),
-            Sub(
-                "Open torrent",
-                true,
-                vec![
-                    I("Torrent file...", Cmd::OpenTorrentFile, true, false),
-                    I("Magnet link...", Cmd::AddMagnet, true, false),
-                ],
-            ),
-            Sep,
-            I(
-                "Resume all",
-                Cmd::ResumeAll,
-                self.items.iter().any(|i| i.can_start()),
-                false,
-            ),
-            I("Stop all", Cmd::StopAll, self.can_stop_all(), false),
-            I(
-                "Clear finished",
-                Cmd::ClearFinished,
-                self.items.iter().any(|i| i.status == Status::Complete),
-                false,
-            ),
-            Sep,
-            I(
-                "Speed limit",
-                if limited {
-                    Cmd::LimiterOff
-                } else {
-                    Cmd::LimiterOn
-                },
-                true,
-                limited,
-            ),
             Sub(
                 "When all downloads finish",
                 true,
@@ -528,6 +503,7 @@ impl App {
                 chosen.iter().any(|i| i.can_start()),
                 (crate::queue::DELAYS.iter().enumerate())
                     .map(|(n, (l, _))| I(l, Cmd::StartIn(n), true, false))
+                    .chain([Sep, I("&Custom...", Cmd::StartInCustom, true, false)])
                     .collect(),
             ),
             I(
