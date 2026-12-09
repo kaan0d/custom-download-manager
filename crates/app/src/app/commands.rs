@@ -55,35 +55,19 @@ impl App {
             }
             // The main window into the tray, as closing it does (tests and #72's measurements).
             "tray" => self.hide_to_tray(ctx),
-            // Off-screen test copies: the tray icon's downloads panel (#1365's shots and checks),
-            // as a click on the icon opens it, here beside the main window (a posted click has
-            // no icon to land on); `tray-panel:paused` with its first download paused from it,
-            // `tray-panel:idle` with every download stopped (nothing running).
+            // Off-screen test copies: a click on the tray icon (its cards in the corner);
+            // `tray-panel:idle` with every download stopped first (nothing running).
             "tray-panel" if crate::offscreen() => {
-                let at = ctx
-                    .input(|i| i.viewport().outer_rect)
-                    .map_or(egui::pos2(600.0, 400.0), |r| {
-                        r.min + egui::vec2(600.0, 400.0)
-                    });
-                let mut panel = crate::traypanel::Panel::new(Some(at));
-                let running: Vec<u64> = self
-                    .items
-                    .iter()
-                    .filter(|i| i.live.is_some())
-                    .map(|i| i.id)
-                    .collect();
-                match tab {
-                    "paused" => {
-                        if let Some(id) = running.first() {
-                            panel.paused(*id);
-                            self.stop_by_hand(*id);
-                        }
-                    }
-                    "idle" => running.iter().for_each(|id| self.stop_by_hand(*id)),
-                    _ => {}
+                if tab == "idle" {
+                    let running: Vec<u64> = self
+                        .items
+                        .iter()
+                        .filter(|i| i.live.is_some())
+                        .map(|i| i.id)
+                        .collect();
+                    running.iter().for_each(|id| self.stop_by_hand(*id));
                 }
-                self.tray_panel = Some(panel);
-                ctx.request_ui_pass(egui::ViewportId::ROOT);
+                self.toggle_tray_cards(ctx);
             }
             // The main window minimized, not to the tray (tests of #162).
             "minimized" => ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true)),

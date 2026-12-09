@@ -974,7 +974,8 @@ pub enum PopupLook {
     /// A menu: never activated (the main window keeps the focus), small rounded corners and
     /// the menu's border, no open animation.
     Menu,
-    /// A small floating window (the drop target): activated as any window, rounded corners.
+    /// A small floating window: activated as any window, rounded corners. None is drawn now.
+    #[allow(dead_code)]
     Floating,
 }
 
@@ -1004,6 +1005,7 @@ pub fn style_popup(title: &str, look: PopupLook) -> bool {
     {
         use crate::win32::Popup;
         let kind = match look {
+            PopupLook::Floating => Popup::Floating,
             PopupLook::Menu => Popup::Menu {
                 border: u32::from_le_bytes([
                     POPUP_BORDER().r(),
@@ -1012,22 +1014,9 @@ pub fn style_popup(title: &str, look: PopupLook) -> bool {
                     0,
                 ]),
             },
-            PopupLook::Floating => Popup::Floating,
         };
         crate::win32::popup_window(title, kind)
     }
-}
-
-/// The frame of a small floating window of ours ([`PopupLook::Floating`]: the tray icon's panel,
-/// #1365), filling `rect`: the ink window colour and its edge.
-pub fn floating_frame(p: &egui::Painter, rect: Rect) {
-    p.rect_filled(rect, 0.0, crate::ink::bg());
-    p.rect_stroke(
-        rect,
-        0.0,
-        egui::Stroke::new(1.0, crate::ink::edge()),
-        egui::StrokeKind::Inside,
-    );
 }
 
 /// Show the borderless window `vid` [`style_popup`] just styled (from its parent's pass).

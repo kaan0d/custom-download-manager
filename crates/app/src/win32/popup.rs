@@ -33,6 +33,7 @@ pub enum Popup {
     /// A small floating window (the drop target, droptarget.rs): activated when clicked, as
     /// any window; Windows 11's rounded corners, border and shadow, as it had with its caption
     /// style.
+    #[allow(dead_code)]
     Floating,
 }
 

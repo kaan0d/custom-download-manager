@@ -1171,6 +1171,7 @@ impl Item {
     /// some HLS, a server that doesn't say): no percentage rather than 0 %. A video reads at
     /// most 99.9 % until the file is finished: another stream or the merge may still follow
     /// (#344), and the sizes beside it stay the real ones.
+    #[cfg(test)]
     pub fn fraction(&self) -> Option<f64> {
         self.fraction_of(self.downloaded)
     }

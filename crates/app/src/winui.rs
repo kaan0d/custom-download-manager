@@ -717,14 +717,6 @@ pub fn copy_menu(resp: &Response, text: &str) {
     }
 }
 
-// ---- control states -------------------------------------------------------------------------
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum ButtonKind {
-    Normal,
-    Disabled,
-}
-
 // ---- light dialogs (Speed Limiter, Scheduler, Options) ------------------------------------
 // notes/ui-spec/scheduler-and-misc.md "Light dialog control styles".
 

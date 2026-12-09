@@ -460,12 +460,6 @@ impl App {
         }
     }
 
-    /// A download's Cancel in the tray icon's panel (#1365): stopped (a live recording killed,
-    /// not saved: `stop`).
-    pub(crate) fn cancel_download(&mut self, id: u64) {
-        self.stop(id);
-    }
-
     /// The user's Stop (or Pause): it stays stopped, even in a queue that is running (#341).
     pub(crate) fn stop_by_hand(&mut self, id: u64) {
         self.halt(id, false);

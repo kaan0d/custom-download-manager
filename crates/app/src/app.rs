@@ -1061,11 +1061,6 @@ pub struct App {
     trace_at: Instant,
     settings: Settings,
     options: Option<crate::options::OptionsDialog>,
-    /// The tray icon's downloads panel while it shows (#1365).
-    tray_panel: Option<crate::traypanel::Panel>,
-    /// When the panel last closed by losing the focus: a click on the icon then is the click
-    /// that took the focus from it, and closes it rather than opening it again.
-    tray_panel_closed: Option<Instant>,
     /// Links and files dropped on the main window.
     drops: crate::droptarget::Drops,
     /// When `follow_assistive_technology` last asked (#131).
@@ -1694,8 +1689,6 @@ impl App {
             gone_known: None,
             state_reads: Default::default(),
             video_places: crate::videoplace::VideoPlaces::new(std::sync::Arc::new(video_place)),
-            tray_panel: None,
-            tray_panel_closed: None,
             drops: Default::default(),
             video_dlg: None,
             lookups: Default::default(),

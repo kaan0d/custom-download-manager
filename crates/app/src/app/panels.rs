@@ -4,18 +4,32 @@ use super::*;
 
 impl App {
     /// A click on the tray icon with Options' "Show downloads when the notification area icon is
-    /// clicked" ticked (#1365): the panel at `at` (screen, points; None where the tray didn't
-    /// say), or closed when it shows, or just closed by this very click (which took the focus
-    /// from it).
-    pub(super) fn toggle_tray_panel(&mut self, at: Option<egui::Pos2>, ctx: &egui::Context) {
-        let just_closed = self
-            .tray_panel_closed
-            .take()
-            .is_some_and(|t| t.elapsed() < Duration::from_millis(400));
-        if self.tray_panel.take().is_none() && !just_closed {
-            self.tray_panel = Some(crate::traypanel::Panel::new(at));
-            ctx.request_ui_pass(egui::ViewportId::ROOT);
+    /// clicked" ticked (#1365): each running download as a card in the corner, or the cards gone
+    /// when they all show. With nothing running, a note says so.
+    pub(super) fn toggle_tray_cards(&mut self, ctx: &egui::Context) {
+        let running: Vec<u64> = self
+            .items
+            .iter()
+            .filter(|i| i.live.is_some())
+            .map(|i| i.id)
+            .collect();
+        let shown = self.corner.ids();
+        if running.is_empty() {
+            self.corner.note(
+                "Downloads",
+                "No download is running.".to_owned(),
+                Vec::new(),
+                crate::corner::NoteTag::Plain,
+                5,
+            );
+        } else if running.iter().all(|id| shown.contains(id)) {
+            running.iter().for_each(|&id| self.corner.forget(id));
+        } else {
+            // Until each download finishes, as Options' "until the download finishes".
+            running.iter().for_each(|&id| self.corner.started(id, 0, 0));
         }
+        // A hidden or minimized main window runs its pass only when asked.
+        ctx.request_ui_pass(egui::ViewportId::ROOT);
     }
 
     /// The corner panel while it has cards, and what was asked in it.
@@ -84,48 +98,6 @@ impl App {
                     self.selection.set(id);
                 }
                 _ => {}
-            }
-        }
-    }
-
-    /// The tray icon's downloads panel while it shows (#1365), and what was asked in it.
-    pub(super) fn show_tray_panel(&mut self, ctx: &egui::Context) {
-        let Some(panel) = &mut self.tray_panel else {
-            return;
-        };
-        use crate::traypanel::Event;
-        for event in panel.show(ctx, &self.items) {
-            tracing::info!("tray panel: {event:?}");
-            match event {
-                Event::Pause(id) => {
-                    if let Some(p) = &mut self.tray_panel {
-                        p.paused(id);
-                    }
-                    self.stop_by_hand(id);
-                }
-                // No card for it: it would take the focus and close the panel under the pointer.
-                Event::Resume(id) => {
-                    if let Some(p) = &mut self.tray_panel {
-                        p.forget(id);
-                    }
-                    self.start(id, false);
-                }
-                Event::Cancel(id) => {
-                    if let Some(p) = &mut self.tray_panel {
-                        p.forget(id);
-                    }
-                    self.cancel_download(id);
-                }
-                Event::OpenMain => {
-                    self.tray_panel = None;
-                    self.show_window(ctx);
-                    return;
-                }
-                Event::Close => {
-                    self.tray_panel = None;
-                    self.tray_panel_closed = Some(Instant::now());
-                    return;
-                }
             }
         }
     }

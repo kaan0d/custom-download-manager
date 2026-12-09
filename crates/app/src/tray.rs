@@ -1,5 +1,5 @@
 //! The notification-area icon (IDM: "IDM menu pops up when you right click on IDM icon"
-//! [IDM-doc]). Left click shows the downloads panel (traypanel.rs, #1365), or, with Options →
+//! [IDM-doc]). Left click shows the running downloads as cards in the corner (corner.rs, #1365), or, with Options →
 //! General's "Show downloads when the notification area icon is clicked" unticked, shows the
 //! window again or hides it there while it shows; a double click (Windows) opens the window;
 //! right click shows the menu. The menu's

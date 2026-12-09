@@ -341,13 +341,6 @@ impl App {
         if let (Some(t), Some(q)) = (&self.tray, self.queues.first()) {
             t.set_queue(q.running);
         }
-        // The panel is drawn in the main window's pass, which a hidden or minimized main window
-        // runs only when asked (#1365): asked until the panel is on the screen. From then on
-        // eframe runs that pass with each of the panel's frames (its beat, an input on it), as it
-        // does for any window of ours that shows, so nothing is asked every frame.
-        if self.tray_panel.as_ref().is_some_and(|p| !p.up(ctx)) {
-            ctx.request_ui_pass(egui::ViewportId::ROOT);
-        }
         if let Some(t) = &self.tray {
             let mut tip = match self.activity() {
                 Some(a) => format!("{}\n{a}", crate::MAIN_TITLE),
@@ -413,19 +406,16 @@ impl App {
                     self.show_window(ctx);
                     continue;
                 }
-                // A click on the icon: the downloads panel there (#1365), or with Options' "Show
-                // downloads when the notification area icon is clicked" unticked the window shown
-                // or hidden, as before.
-                TrayCmd::Click(at) if self.settings.tray_panel => {
-                    let at =
-                        at.map(|(x, y)| egui::pos2(x as f32, y as f32) / ctx.pixels_per_point());
-                    self.toggle_tray_panel(at, ctx);
+                // A click on the icon: the running downloads as cards in the corner (#1365), or
+                // with Options' "Show downloads when the notification area icon is clicked"
+                // unticked the window shown or hidden, as before.
+                TrayCmd::Click(_) if self.settings.tray_panel => {
+                    self.toggle_tray_cards(ctx);
                     continue;
                 }
-                // The panel's double click: the window (the click before it opened the panel).
+                // A double click: the window (the click before it showed the cards).
                 TrayCmd::DoubleClick => {
                     if self.settings.tray_panel {
-                        self.tray_panel = None;
                         self.show_window(ctx);
                     }
                     continue;
