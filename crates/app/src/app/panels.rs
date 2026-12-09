@@ -62,11 +62,23 @@ impl App {
                     continue;
                 }
                 Event::Note(serial, button) => {
-                    if let Some(crate::corner::NoteTag::Redownload(id)) =
-                        self.corner.take_note(serial)
-                        && button == 0
-                    {
-                        self.redownload(id);
+                    use crate::corner::NoteTag;
+                    match (self.corner.take_note(serial), button) {
+                        (Some(NoteTag::Redownload(id)), 0) => self.redownload(id),
+                        (Some(NoteTag::Setup), 0) => {
+                            self.setup = crate::setup::Setup::new(crate::setup::Need::ALL);
+                        }
+                        (Some(NoteTag::Extension), 0) => {
+                            self.setup = crate::setup::Setup::new(crate::setup::Need {
+                                helpers: false,
+                                extension: true,
+                            });
+                        }
+                        (Some(NoteTag::Extension), _) => {
+                            self.settings.extension_never_ask = true;
+                            self.dirty = true;
+                        }
+                        _ => {}
                     }
                     continue;
                 }

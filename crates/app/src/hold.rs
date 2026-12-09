@@ -45,8 +45,6 @@ impl Busy {
 /// A window that can wait: what it is, unique among those open at once.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PopUp {
-    /// The browser extension's offer, once per start.
-    Extension,
     /// A download's card in the corner panel.
     Card(u64),
 }
@@ -286,7 +284,7 @@ mod tests {
     fn waiting_windows_show_one_by_one_in_the_order_they_came() {
         let t0 = Instant::now();
         let mut h = Hold::default();
-        let (a, b, c) = (PopUp::Extension, PopUp::Card(7), PopUp::Card(3));
+        let (a, b, c) = (PopUp::Card(11), PopUp::Card(7), PopUp::Card(3));
         let busy = Some(Busy::FullScreen);
         // They come in this order, a pass apart; each pass asks them in code order (c, b, a).
         pass(&mut h, t0, busy, &[a]);
@@ -341,7 +339,7 @@ mod tests {
     fn turned_off_everything_shows_at_once_as_before() {
         let t0 = Instant::now();
         let mut h = Hold::default();
-        let (a, b) = (PopUp::Card(1), PopUp::Extension);
+        let (a, b) = (PopUp::Card(1), PopUp::Card(11));
         pass(&mut h, t0, Some(Busy::Presentation), &[a]);
         assert_eq!(h.waiting(), 1);
         h.on = false;

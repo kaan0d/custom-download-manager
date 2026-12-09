@@ -288,7 +288,6 @@ impl App {
                     dir.join("poster.jpg"),
                 ]));
             }
-            "extension" => self.extension = Some(crate::extension::Extension::new()),
             // As the right-click menu's item: its menu closes (a dialog starts once every menu
             // is closed, #615; `/show context:all` left it open, and Move/Rename waited for it).
             "move-rename" => {

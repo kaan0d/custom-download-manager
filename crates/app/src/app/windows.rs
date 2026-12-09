@@ -31,13 +31,21 @@ impl App {
                         && crate::extension::worth_asking(&self.settings, unix_now()),
                 };
                 tracing::info!("first start's setup: {need:?}");
-                self.setup = crate::setup::Setup::new(need);
                 self.extension_weighed = true;
-                if self.setup.is_none() {
-                    self.setup_done();
-                } else {
-                    tracing::info!("first start: the setup window");
+                // A card in the corner offers it; the window opens when it is asked for.
+                if crate::setup::Setup::new(need).is_some() {
+                    if need.extension {
+                        self.settings.extension_offered = Some(unix_now());
+                    }
+                    self.corner.note(
+                        "Set up Custom Download Manager",
+                        "Video downloads need two free helpers, and your browser needs the extension to hand downloads over.".to_owned(),
+                        vec!["Set up", "Not now"],
+                        crate::corner::NoteTag::Setup,
+                        60,
+                    );
                 }
+                self.setup_done();
             }
         }
         let Some(setup) = &mut self.setup else {
@@ -49,7 +57,6 @@ impl App {
                 self.settings.extension_offered = Some(unix_now());
             }
             self.setup = None;
-            self.setup_done();
         }
     }
 
@@ -66,33 +73,22 @@ impl App {
         {
             self.shown_existing = None;
         }
-        // Then the browser extension, until a browser has it, a week after it was last closed
-        // (extension.rs): at a start with no setup (the setup has it as a step).
+        // Then the browser extension, until a browser has it, a week after it was last offered
+        // (extension.rs): at a start with no setup (the setup has it as a step). A card in the
+        // corner, as the setup's is.
         if self.setup.is_none() && self.settings.helpers_asked && !self.extension_weighed {
             self.extension_weighed = true;
             if crate::extension::worth_asking(&self.settings, unix_now()) {
-                self.extension = Some(crate::extension::Extension::new());
-            }
-        }
-        // It offers itself at start: it waits during a full-screen app (#1773).
-        if self.extension.is_some()
-            && self
-                .hold
-                .lets(crate::hold::PopUp::Extension, Instant::now())
-            && let Some(d) = &mut self.extension
-        {
-            match d.show(ctx) {
-                Outcome::Open => {}
-                Outcome::Done(()) => {
-                    self.extension = None;
-                    self.settings.extension_never_ask = true;
-                    self.dirty = true;
-                }
-                Outcome::Closed => {
-                    self.extension = None;
-                    self.settings.extension_offered = Some(unix_now());
-                    self.dirty = true;
-                }
+                self.settings.extension_offered = Some(unix_now());
+                self.dirty = true;
+                self.corner.note(
+                    "Browser extension",
+                    "Add Custom Download Manager to your browser to download from its pages."
+                        .to_owned(),
+                    vec!["Set up", "Don't ask again"],
+                    crate::corner::NoteTag::Extension,
+                    60,
+                );
             }
         }
     }

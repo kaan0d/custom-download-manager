@@ -460,6 +460,8 @@ enum Cmd {
     /// what CDM does when all downloads finish (`main_window::QUEUE_ENDS`); the theme
     /// (`options::THEMES`).
     CheckUpdates,
+    /// Help → Set up: the video helpers and the browser extension, in one window (setup.rs).
+    SetUp,
     QueueEnd(usize),
     Theme(usize),
     Stop,
@@ -1026,8 +1028,7 @@ pub struct App {
     /// "Files already there", opened on its own by `/show existing-files` (screenshots and the
     /// fit check); Add torrent asks it itself.
     shown_existing: Option<crate::dialogs::ExistingFiles>,
-    /// The browser extension's offer (extension.rs), and whether this run has weighed it.
-    extension: Option<crate::extension::Extension>,
+    /// Whether this run has weighed the browser extension's offer (extension.rs).
     extension_weighed: bool,
     /// Options was asked for from outside (the extension's Button settings..., `/show`): it comes
     /// to the front once shown, or it would open behind the browser (#77).
@@ -1654,7 +1655,6 @@ impl App {
             setup_weighed: false,
             commands_wait: false,
             shown_existing: None,
-            extension: None,
             extension_weighed: false,
             raise_options: false,
             started: Instant::now(),

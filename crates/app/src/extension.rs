@@ -19,10 +19,8 @@ use std::time::Duration;
 
 use egui::Ui;
 
-use crate::dialogs::{Outcome, window};
 use crate::winui;
 
-const W: f32 = 440.0;
 /// A browser's row.
 const ROW: f32 = 40.0;
 /// A browser's logo before its name: 16 points, the size of a list's icons.
@@ -194,61 +192,7 @@ impl Extension {
         self.shown.as_ref()
     }
 
-    /// Open until closed; Done when "Don't ask again" was pressed.
-    pub fn show(&mut self, ctx: &egui::Context) -> Outcome<()> {
-        use crate::dialogs::{DIALOG_FOOT, DIALOG_PAD, foot_of};
-        use crate::ink::{self, Look};
-        // The host marks the extension seen when a browser starts it: look again now and then
-        // (each browser's own, as each adds it), beside the window.
-        self.follow(Some(ctx));
-        ctx.request_repaint_after(LOOK_EVERY);
-        // The window is as tall as its words took last frame (a long text, a paragraph
-        // of where it stands, #1218).
-        let key = "extension";
-        let h = 16.0 + crate::dialogs::content_h(ctx, key, 250.0) + 12.0 + DIALOG_FOOT;
-        window(
-            ctx,
-            key,
-            "Add Custom Download Manager to your browser",
-            [W, h],
-            false,
-            ink::bg(),
-            |ui, o| {
-                ink::style(ui);
-                let room = egui::Rect::from_min_size(
-                    o + egui::vec2(DIALOG_PAD, 16.0),
-                    egui::vec2(W - 2.0 * DIALOG_PAD, 2000.0),
-                );
-                let page = ui.scope_builder(egui::UiBuilder::new().max_rect(room), |ui| {
-                    ink::heading(ui, headline(), subline());
-                    ui.add_space(8.0);
-                    self.content(ui)
-                });
-                crate::dialogs::grow_px(ui.ctx(), key, page.response.rect.height());
-                let connected = page.inner;
-                let foot = foot_of(o, W, h);
-                let (close, never) = ink::footer(ui, foot, |ui| {
-                    let close = ink::button_sized(ui, "Close", Look::Solid, 72.0, 28.0).clicked();
-                    // Only while no extension has reached CDM.
-                    let never = !connected && {
-                        ui.add_space(2.0);
-                        ink::button_sized(ui, "Don't ask again", Look::Plain, 0.0, 28.0).clicked()
-                    };
-                    (close, never)
-                });
-                if never {
-                    Outcome::Done(())
-                } else if close || winui::enter_pressed(ui) || winui::escape_pressed(ui) {
-                    Outcome::Closed
-                } else {
-                    Outcome::Open
-                }
-            },
-        )
-    }
-
-    /// The first start's setup page (setup.rs): the browsers' rows and where it stands, as in
-    /// this window.
+    /// The first start's setup page (setup.rs): the browsers' rows and where it stands.
     pub fn page(&mut self, ui: &mut Ui) {
         // Where it stands, read again now and then beside the window (as `show` does).
         self.follow(Some(ui.ctx()));

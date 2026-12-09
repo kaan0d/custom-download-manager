@@ -76,6 +76,10 @@ pub enum NoteTag {
     Plain,
     /// Download this one again from the start.
     Redownload(u64),
+    /// The first start's offer: the video helpers and the browser extension (setup.rs).
+    Setup,
+    /// A week on, the browser extension offered again (extension.rs).
+    Extension,
 }
 
 /// What the app tells or asks, in a card of its own.
