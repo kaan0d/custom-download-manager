@@ -411,7 +411,8 @@ const Downloads = (() => {
     if (s.shown) return;
     s.shown = true;
 
-    list.addEventListener("focusin", (e) => {
+    $("dl-list").addEventListener("keydown", listKeys);
+    $("dl-list").addEventListener("focusin", (e) => {
       const li = e.target.closest("li.dl");
       if (li && s.current !== li.dataset.id) {
         s.current = li.dataset.id;

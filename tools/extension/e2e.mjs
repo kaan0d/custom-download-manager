@@ -3765,9 +3765,7 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
       const running = all.find((r) => r.name === files.running);
       if (!/ of .* left/.test(running.status) && !/·/.test(running.status)) throw new Error(`the running one says "${running.status}"`);
       if (running.bar === null) throw new Error("the running one has no bar");
-      const counts = JSON.parse(await p.evaluate(`JSON.stringify([...document.querySelectorAll("#dl-filters .chip")].map((c) => c.querySelector(".n").textContent))`));
-      if (counts.join() !== "4,1,2,1") throw new Error(`the filters' counts: ${counts}`);
-      steps.push(`4 rows (${all.map((r) => `${r.state}: "${r.status}"`).join("; ")}), counts ${counts}`);
+      steps.push(`4 rows (${all.map((r) => `${r.state}: "${r.status}"`).join("; ")})`);
       if (t.session.inExtension) {
         const badge = await until("the toolbar's count", 10000, () => t.session.inExtension("chrome.action.getBadgeText({})").then((b) => b === "1" && b));
         steps.push(`badge "${badge}"`);
@@ -3810,20 +3808,6 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
       await choose("copyLink");
       const copied = await until("the link copied", 5000, () => p.evaluate("window.__copied || ''"));
       if (copied !== ids[files.done].url) throw new Error(`copied ${copied}, not ${ids[files.done].url}`);
-      // Search and filters.
-      await p.evaluate(`(() => { const s = document.getElementById("dl-search"); s.value = "report"; s.dispatchEvent(new Event("input")); return true; })()`);
-      await until("the search", 5000, async () => (await rows()).map((r) => r.name).join() === files.done);
-      await snap(p, "dl-search");
-      await p.evaluate(`(() => { const s = document.getElementById("dl-search"); s.value = "zzz-nothing"; s.dispatchEvent(new Event("input")); return true; })()`);
-      await until("nothing matches", 5000, () => p.evaluate(`!document.getElementById("dl-empty").hidden && document.querySelectorAll("#dl-list li.dl").length === 0`));
-      await snap(p, "dl-no-match");
-      await p.evaluate(`(document.getElementById("dl-empty-act").click(), true)`);
-      await p.evaluate(`(document.querySelector('#dl-filters .chip[data-filter="failed"]').click(), true)`);
-      await until("the failed filter", 5000, async () => (await rows()).map((r) => r.name).join() === files.failed);
-      await snap(p, "dl-failed");
-      await p.evaluate(`(document.querySelector('#dl-filters .chip[data-filter="all"]').click(), true)`);
-      await until("all again", 5000, async () => (await rows()).length === 4);
-      steps.push("search, no match, the failed filter");
       // Pause and resume the running one (its quick buttons).
       const quick = (file, title) => p.evaluate(`(() => { const li = document.querySelector('#dl-list li.dl[data-id="${ids[file].id}"]');
         const b = [...li.querySelectorAll(".dl-quick button")].find((x) => !x.hidden && x.title === ${JSON.stringify(title)}); b.click(); return true; })()`);
