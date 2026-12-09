@@ -24,7 +24,7 @@ const ROW_H: f32 = 32.0;
 /// The column titles' height.
 const HEAD_H: f32 = 24.0;
 /// The narrowest list that has the Added column.
-const DATES_FROM: f32 = 960.0;
+const DATES_FROM: f32 = 820.0;
 /// The seconds of total speed the trace shows.
 pub(super) const TRACE_LEN: usize = 60;
 
@@ -1698,26 +1698,26 @@ struct Cols {
 fn columns(r: Rect) -> Cols {
     let mut x = r.right() - 34.0;
     let added = (r.width() >= DATES_FROM).then(|| {
-        x -= 104.0;
+        x -= 92.0;
         x
     });
-    x -= 88.0;
+    x -= 80.0;
     let left = x;
-    x -= 88.0;
+    x -= 80.0;
     let speed = x;
-    x -= 160.0;
+    x -= 132.0;
     let status = x;
-    x -= 96.0;
+    x -= 88.0;
     Cols {
         check: r.left() + 16.0,
         tile: r.left() + 44.0,
         name: r.left() + 62.0,
         name_end: x - 16.0,
         // The numbers end at one line each.
-        size: x + 76.0,
+        size: x + 68.0,
         status,
-        speed: speed + 72.0,
-        left: left + 72.0,
+        speed: speed + 64.0,
+        left: left + 64.0,
         added,
     }
 }

@@ -440,7 +440,7 @@ fn app() -> eframe::Result {
         .filter(|[x, y, w, h]| *w <= 16384 && *h <= 16384 && on_a_screen(x + 40, y + 10));
     // The main window's panes (filters, table) need this much to stay readable.
     let min = [800.0 * z, 480.0 * z];
-    let size = saved.map_or([1000.0 * z, 620.0 * z], |[_, _, w, h]| {
+    let size = saved.map_or([880.0 * z, 550.0 * z], |[_, _, w, h]| {
         [(w as f32).max(min[0]), (h as f32).max(min[1])]
     });
     let mut viewport = quiet(
