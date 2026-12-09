@@ -11,6 +11,12 @@ use crate::ink::{self, Look};
 /// A command chosen in the window, and the files ticked in it.
 type Chosen = Option<(Cmd, Option<u64>)>;
 type Picked = Option<(Vec<usize>, bool, u64)>;
+/// The Settings tab's trackers: the box while it asks, what it gave, and a wish to open it.
+type TrackersAsk<'a> = (
+    &'a mut Option<crate::torrentdlg::AddTrackers>,
+    &'a mut Outcome<Vec<String>>,
+    &'a mut bool,
+);
 
 const W: f32 = 480.0;
 const H: f32 = 480.0;
@@ -28,6 +34,11 @@ const CONNECTIONS: [u32; 9] = [1, 2, 4, 6, 8, 12, 16, 24, 32];
 
 fn key(id: u64) -> String {
     format!("details-{id}")
+}
+
+/// The tab download `id`'s window shows: 0 Info, 1 Settings.
+pub(super) fn details_tab(ctx: &egui::Context, id: u64, tab: usize) {
+    ctx.data_mut(|d| d.insert_temp(egui::Id::unique(("details-tab", id)), tab));
 }
 
 impl App {
@@ -79,6 +90,7 @@ impl App {
             .position(|l| *l == it.speed_limit)
             .unwrap_or(LIMITS.len() - 1);
         let own_connections = it.own.connections;
+        let torrent = it.torrent.is_some();
         let big = match it.size {
             Some(z) if s.status == Status::Complete => model::size(z),
             _ => s.pct.clone(),
@@ -93,6 +105,11 @@ impl App {
         let mut own = self.own_limit.take_if(|o| o.ids == [id]);
         let took_own = own.is_some();
         let mut own_out = Outcome::Open;
+        // The trackers to add, asked for in the same tab.
+        let mut trackers = self.add_trackers.take_if(|a| a.id == id);
+        let took_trackers = trackers.is_some();
+        let mut trackers_out = Outcome::Open;
+        let mut want_trackers = false;
         let mut choose: Option<(Vec<usize>, bool, u64)> = None;
         let tab_key = egui::Id::unique(("details-tab", id));
         let open_key = egui::Id::unique(("details-connections", id));
@@ -143,6 +160,11 @@ impl App {
                                 own_connections,
                                 (&mut set_limit, &mut set_connections),
                                 (&mut own, &mut own_out),
+                                torrent.then_some((
+                                    &mut trackers,
+                                    &mut trackers_out,
+                                    &mut want_trackers,
+                                )),
                             );
                         }
                     });
@@ -210,6 +232,18 @@ impl App {
                 Outcome::Open if !chosen_other => self.own_limit = own,
                 _ => {}
             }
+        }
+        if took_trackers {
+            match trackers_out {
+                Outcome::Done(list) => {
+                    self.torrent_act(id, crate::torrents::Act::AddTrackers(list))
+                }
+                Outcome::Open => self.add_trackers = trackers,
+                Outcome::Closed => {}
+            }
+        }
+        if want_trackers {
+            self.add_trackers = Some(crate::torrentdlg::AddTrackers::new(id));
         }
         if let Some(n) = set_limit {
             if n < model::OWN_LIMITS.len() {
@@ -435,6 +469,7 @@ fn settings_tab(
     own_connections: Option<u32>,
     (set_limit, set_connections): (&mut Option<usize>, &mut Option<Option<u32>>),
     (own, own_out): (&mut Option<crate::dialogs::OwnLimit>, &mut Outcome<u64>),
+    trackers: Option<TrackersAsk>,
 ) {
     let row = |ui: &mut Ui, label: &str, hint: &str, add: &mut dyn FnMut(&mut Ui)| {
         ui.horizontal(|ui| {
@@ -491,4 +526,22 @@ fn settings_tab(
             }
         },
     );
+    // A torrent's own trackers: a box in place of a window.
+    if let Some((asking, out, want)) = trackers {
+        row(
+            ui,
+            "Trackers",
+            "Added to the torrent, after the trackers it has.",
+            &mut |ui| {
+                if asking.is_none()
+                    && ink::button_sized(ui, "Add trackers…", Look::Plain, 0.0, 28.0).clicked()
+                {
+                    *want = true;
+                }
+            },
+        );
+        if let Some(d) = asking {
+            *out = d.bar(ui);
+        }
+    }
 }

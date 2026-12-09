@@ -27,8 +27,6 @@ const TOP: f32 = 16.0;
 const FOOT: f32 = 52.0;
 const GAP: f32 = 8.0;
 const LABEL_W: f32 = 76.0;
-const TRACK_W: f32 = 460.0;
-const TRACK_H: f32 = 16.0 + 18.0 + 8.0 + 140.0 + 8.0 + 30.0 + FOOT;
 const LIST_H: f32 = 10.0 * ROW + 4.0;
 
 type Slot = Arc<Mutex<Option<Result<Meta, String>>>>;
@@ -1036,111 +1034,19 @@ impl TrackerBox {
         }
         Ok(out)
     }
-
-    #[allow(clippy::too_many_arguments)]
-    fn show(
-        &mut self,
-        ctx: &egui::Context,
-        window_id: &str,
-        title: &str,
-        prompt: &str,
-        hint: &str,
-        field_id: &str,
-        allow_empty: bool,
-    ) -> Outcome<Vec<String>> {
-        // The prompt and the note under the box are laid out at their width: a long name or a
-        // reason takes more lines, and the window grows by them (`dialogs::grow_px`).
-        let (more_prompt, more_note) = (
-            crate::dialogs::grow_extra(ctx, window_id),
-            crate::dialogs::grow_extra(ctx, &format!("{window_id}-note")),
-        );
-        let height = TRACK_H + more_prompt + more_note;
-        window(
-            ctx,
-            window_id,
-            title,
-            [TRACK_W, height],
-            false,
-            ink::bg(),
-            |ui, o| {
-                ink::style(ui);
-                let w = TRACK_W - 2.0 * PAD;
-                let prompt_h = ink::paragraph(
-                    ui,
-                    o + vec2(PAD, TOP),
-                    w,
-                    prompt,
-                    ink::sans(13.0),
-                    ink::ink(),
-                );
-                crate::dialogs::grow_px(ui.ctx(), window_id, prompt_h - 18.0);
-                let box_at = o + vec2(PAD, TOP + 18.0 + more_prompt + 8.0);
-                let before = self.text.clone();
-                let field = ui
-                    .scope_builder(
-                        egui::UiBuilder::new()
-                            .max_rect(Rect::from_min_size(box_at, vec2(w, 140.0))),
-                        |ui| ink::multiline(ui, &mut self.text, vec2(w, 140.0), field_id, field_id),
-                    )
-                    .inner;
-                if !std::mem::replace(&mut self.focused, true) {
-                    field.request_focus();
-                }
-                if self.text != before {
-                    self.error = None;
-                }
-                let (line, color) = match &self.error {
-                    Some(e) => (e.as_str(), ink::err()),
-                    None => (hint, ink::mute()),
-                };
-                let note_h = ink::paragraph(
-                    ui,
-                    box_at + vec2(0.0, 140.0 + 8.0),
-                    w,
-                    line,
-                    ink::sans(12.0),
-                    color,
-                );
-                crate::dialogs::grow_px(ui.ctx(), &format!("{window_id}-note"), note_h - 30.0);
-                let foot = Rect::from_min_size(o + vec2(PAD, height - FOOT), vec2(w, FOOT));
-                let (ok, cancel) = ink::footer(ui, foot, |ui| {
-                    let ok = ink::button_sized(ui, "OK", Look::Solid, 80.0, 28.0).clicked();
-                    ui.add_space(2.0);
-                    let cancel = ink::button_sized(ui, "Cancel", Look::Plain, 80.0, 28.0).clicked();
-                    (ok, cancel)
-                });
-                // Enter is a new line in the box: only OK adds them.
-                if cancel || winui::escape_pressed(ui) {
-                    Outcome::Closed
-                } else if ok {
-                    match self.addresses(allow_empty) {
-                        Ok(list) => Outcome::Done(list),
-                        Err(e) => {
-                            self.error = Some(e);
-                            Outcome::Open
-                        }
-                    }
-                } else {
-                    Outcome::Open
-                }
-            },
-        )
-    }
 }
 
 /// Right-click → Torrent → Add trackers… (#39): tracker addresses, one a line, for download `id`.
 /// OK gives them once each is one CDM may contact (`cdm_torrent::trackers::allowed`).
 pub struct AddTrackers {
     pub id: u64,
-    name: String,
     box_: TrackerBox,
 }
 
 impl AddTrackers {
-    pub fn new(id: u64, name: &str) -> Self {
+    pub fn new(id: u64) -> Self {
         AddTrackers {
             id,
-            name: name.to_owned(),
             box_: TrackerBox::new(String::new()),
         }
     }
@@ -1151,20 +1057,52 @@ impl AddTrackers {
         self.box_.addresses(false)
     }
 
-    pub fn show(&mut self, ctx: &egui::Context) -> Outcome<Vec<String>> {
-        let prompt = format!(
-            "Trackers to add to {name}, one address a line:",
-            name = self.name
+    /// The box and its Add and Cancel in place of a window (the download window's Settings):
+    /// Done with the addresses once each is one CDM may contact.
+    pub fn bar(&mut self, ui: &mut egui::Ui) -> Outcome<Vec<String>> {
+        let w = ui.available_width();
+        let before = self.box_.text.clone();
+        let field = ink::multiline(
+            ui,
+            &mut self.box_.text,
+            vec2(w, 84.0),
+            "add-trackers",
+            "add-trackers",
         );
-        self.box_.show(
-            ctx,
-            "add-trackers",
-            "Add trackers",
-            &prompt,
-            "Kept with the torrent, after the trackers it has.",
-            "add-trackers",
-            false,
-        )
+        if !std::mem::replace(&mut self.box_.focused, true) {
+            field.request_focus();
+        }
+        if self.box_.text != before {
+            self.box_.error = None;
+        }
+        if let Some(e) = &self.box_.error {
+            ui.label(
+                egui::RichText::new(e.as_str())
+                    .font(ink::sans(11.5))
+                    .color(ink::err()),
+            );
+        }
+        let (add, cancel) = ui
+            .horizontal(|ui| {
+                let add = ink::button_sized(ui, "Add", Look::Solid, 72.0, 28.0).clicked();
+                let cancel = ink::button_sized(ui, "Cancel", Look::Plain, 72.0, 28.0).clicked();
+                (add, cancel)
+            })
+            .inner;
+        // Enter is a new line in the box: only Add adds them.
+        if cancel {
+            Outcome::Closed
+        } else if add {
+            match self.box_.addresses(false) {
+                Ok(list) => Outcome::Done(list),
+                Err(e) => {
+                    self.box_.error = Some(e);
+                    Outcome::Open
+                }
+            }
+        } else {
+            Outcome::Open
+        }
     }
 }
 
@@ -1382,7 +1320,7 @@ mod tests {
         ] {
             assert!(parse_tracker_lines(bad).is_err(), "{bad:?}");
         }
-        let mut d = AddTrackers::new(1, "x");
+        let mut d = AddTrackers::new(1);
         d.box_.text =
             " http://t.example/announce \n\nudp://t.example:1337\nhttp://t.example/announce".into();
         assert_eq!(

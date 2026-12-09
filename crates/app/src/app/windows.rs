@@ -181,30 +181,6 @@ impl App {
                 );
             }
         }
-        if let Some(d) = &mut self.add_trackers {
-            match d.show(ctx) {
-                Outcome::Open => {}
-                Outcome::Closed => self.add_trackers = None,
-                Outcome::Done(list) => {
-                    let id = d.id;
-                    self.add_trackers = None;
-                    self.torrent_act(id, crate::torrents::Act::AddTrackers(list));
-                }
-            }
-        }
-        let mut torrent_files_selection = None;
-        if let Some(d) = &mut self.torrent_files {
-            match d.show(ctx) {
-                Outcome::Open => {
-                    torrent_files_selection = d.take_selection().map(|selection| (d.id, selection));
-                }
-                Outcome::Closed => self.torrent_files = None,
-                Outcome::Done(_) => self.torrent_files = None,
-            }
-        }
-        if let Some((id, (files, all, size))) = torrent_files_selection {
-            self.choose_files(id, files, all, size);
-        }
         // The next torrent handed over while Add torrent was open (#507), a frame after it
         // closed: that frame without it closes its window, and the next one opens as a window
         // of its own (opened in the same frame, the closed window would only change its

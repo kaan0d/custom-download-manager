@@ -292,24 +292,25 @@ impl App {
                     self.toggle_torrent_order(id, matches!(cmd, Cmd::TorrentInOrder));
                 }
             }
+            // Its files are listed in its own window, and the trackers are added in its Settings.
             Cmd::TorrentAddTrackers => {
                 let torrent = |i: &&Item| i.torrent.is_some();
                 if let Some(i) = target
                     .and_then(|id| self.items.iter().find(|i| i.id == id))
                     .filter(torrent)
                 {
-                    self.add_trackers =
-                        Some(crate::torrentdlg::AddTrackers::new(i.id, &i.file_name));
+                    let id = i.id;
+                    self.add_trackers = Some(crate::torrentdlg::AddTrackers::new(id));
+                    self.show_details(id);
+                    super::details::details_tab(ctx, id, 1);
                 }
             }
             Cmd::TorrentFiles => {
-                if let Some(item) = target.and_then(|id| self.items.iter().find(|i| i.id == id)) {
-                    self.torrent_files = crate::torrentfiles::TorrentFiles::new(
-                        item,
-                        &self.torrent_host,
-                        &self.rt,
-                        ctx,
-                    );
+                if let Some(id) =
+                    target.filter(|id| self.item(*id).is_some_and(|i| i.torrent.is_some()))
+                {
+                    self.show_details(id);
+                    super::details::details_tab(ctx, id, 0);
                 }
             }
             Cmd::TorrentCopyMagnet => {

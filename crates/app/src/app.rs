@@ -1093,7 +1093,6 @@ pub struct App {
     own_limit: Option<dialogs::OwnLimit>,
     /// Start in → Custom...: a delay typed, for the queue or the chosen downloads.
     start_later: Option<dialogs::StartLater>,
-    torrent_files: Option<crate::torrentfiles::TorrentFiles>,
     /// A stopped torrent's files for the download window, read beside the window: by hash, folder and
     /// whether it finished.
     torrent_disk_files:
@@ -1698,7 +1697,6 @@ impl App {
             add_trackers: None,
             own_limit: None,
             start_later: None,
-            torrent_files: None,
             torrent_disk_files: Default::default(),
             torrent_resync: HashMap::new(),
             torrent_idle_since: None,

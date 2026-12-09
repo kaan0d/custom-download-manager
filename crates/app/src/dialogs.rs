@@ -1666,12 +1666,7 @@ pub fn told() -> Vec<(&'static str, String)> {
 
 /// Open a downloaded file with its program, or say why not (moved or deleted since, no
 /// program for it): on a thread of its own, as the file may be on a drive slow to answer
-/// (#743). Returns at once.
-pub fn open_file(path: &Path) {
-    open_download(path, false);
-}
-
-/// [`open_file`] for a download: `moved_away`, its file was dragged out of Download complete to
+/// (#743). Returns at once. `moved_away`: its file was dragged out of Download complete to
 /// a place CDM couldn't learn (#869), which is said when it isn't there.
 pub fn open_download(path: &Path, moved_away: bool) {
     let path = path.to_owned();
@@ -1751,12 +1746,7 @@ fn hand_over(
 /// Show the file selected in the file manager (its folder, when the file is gone). Returns at
 /// once: whether the file and its folder are there is looked at on a thread of its own, as a
 /// sleeping hard disk, a USB drive or a network folder can take seconds to answer (#751: 8 s,
-/// on the window's thread, froze it).
-pub fn show_in_folder(path: &Path) {
-    show_download_in_folder(path, false);
-}
-
-/// [`show_in_folder`] for a download: `moved_away`, its file was dragged out of Download
+/// on the window's thread, froze it). `moved_away`: its file was dragged out of Download
 /// complete to a place CDM couldn't learn (#869): when it isn't there, that is said instead of
 /// opening the folder it left.
 pub fn show_download_in_folder(path: &Path, moved_away: bool) {
@@ -1770,7 +1760,7 @@ pub fn show_download_in_folder(path: &Path, moved_away: bool) {
     });
 }
 
-/// [`show_in_folder`], on the thread it runs on.
+/// Show the file in the file manager, on the thread it runs on.
 fn show_in_folder_now(path: &Path) {
     {
         use std::os::windows::process::CommandExt;

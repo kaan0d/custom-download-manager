@@ -990,17 +990,6 @@ pub fn wheel_taken(ui: &Ui) -> bool {
         == Some(pass)
 }
 
-/// [`wheel_rows`] in whole rows, the rest kept under `id` for the next turn of the wheel (a
-/// trackpad's small moves add up).
-pub fn wheel_steps(ui: &Ui, id: egui::Id, row_h: f32, page: f32) -> isize {
-    let key = id.with("wheel-rest");
-    let rest: f32 = ui.ctx().data(|d| d.get_temp(key)).unwrap_or(0.0);
-    let total = rest + wheel_rows(ui, row_h, page);
-    let whole = total.trunc();
-    ui.ctx().data_mut(|d| d.insert_temp(key, total - whole));
-    whole as isize
-}
-
 /// A system file or folder dialog titled `title`, for [`start_pick`]: the system draws the title,
 /// so it goes without isolates (#919).
 pub fn file_dialog(title: &str) -> rfd::FileDialog {

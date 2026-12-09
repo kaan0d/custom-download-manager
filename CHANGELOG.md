@@ -6,6 +6,7 @@ its own repository.
 
 ## [Unreleased]
 
+- A torrent's Files and Add trackers no longer open windows of their own: Torrent → Files opens the download's window, whose Info tab lists the files with their tick boxes, and Add trackers is a box in its Settings tab.
 - Start in → Custom and Speed limit → Custom no longer open a window: the number is asked for in a row under the toolbar, or in the download's own Settings tab for its speed limit.
 - A click on the notification area icon shows the running downloads as cards in the corner (the same cards a started download gets), and a second click hides them. The icon's own downloads panel is gone.
 - What the app tells (a move that was refused, a file that could not be deleted) and "Download again?" are cards in the corner panel, not windows. A card goes by itself after a while.
