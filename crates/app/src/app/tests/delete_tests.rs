@@ -379,10 +379,9 @@ fn the_menus_delete_a_running_download_as_the_key_does() {
             })
             .expect("in the menu")
     };
-    for cmd in [Cmd::Remove] {
-        assert!(on(app.file_entries(3), cmd), "{cmd:?} in the dots");
-        assert!(on(app.item_entries(Some(3)), cmd), "{cmd:?} on right-click");
-    }
+    let cmd = Cmd::Remove;
+    assert!(on(app.file_entries(3), cmd), "{cmd:?} in the dots");
+    assert!(on(app.item_entries(Some(3)), cmd), "{cmd:?} on right-click");
     assert!(on(app.file_entries(3), Cmd::Stop));
     assert!(!on(app.file_entries(3), Cmd::Resume));
     assert!(!on(app.file_entries(1), Cmd::Stop), "a finished one");

@@ -50,6 +50,69 @@ impl App {
         }
     }
 
+    /// "Share the speed equally" ([`crate::equalshare`]), once a second: while two or more
+    /// downloads run, each file download is held to an equal part of their speed together (or
+    /// to its own limit, if lower); otherwise each has only its own limit.
+    pub(super) fn share_equally(&mut self) {
+        use crate::equalshare::{Flow, level};
+        if self.equal.1.elapsed() < Duration::from_secs(1) {
+            return;
+        }
+        self.equal.1 = Instant::now();
+        let on = self.settings.share_equally && self.global_cap.is_none();
+        let flows: Vec<(u64, Flow, Option<u64>)> = self
+            .items
+            .iter()
+            .filter(|i| i.status == Status::Downloading)
+            .filter_map(|i| {
+                let l = i.live.as_ref()?;
+                let file = match &*l.dl {
+                    model::Job::File(d) => Some(d),
+                    _ => None,
+                };
+                // What the sharing gave it last: the limit the engine has, if it is not its own.
+                let held = file
+                    .and_then(|d| d.speed_limit())
+                    .filter(|c| Some(*c) != i.speed_limit);
+                let flow = Flow {
+                    rate: i.rate(),
+                    cap: held.map(|c| c as f64),
+                    own: i.speed_limit.map(|o| o as f64),
+                    holdable: file.is_some(),
+                };
+                Some((i.id, flow, file.and(held)))
+            })
+            .collect();
+        let total: f64 = flows.iter().map(|f| f.1.rate).sum();
+        let capacity = if on {
+            self.equal.0.look(total, flows.len())
+        } else {
+            self.equal.0 = Default::default();
+            None
+        };
+        let part = capacity.and_then(|c| {
+            let all: Vec<Flow> = flows.iter().map(|f| f.1).collect();
+            level(c, &all)
+        });
+        for (id, _, _) in &flows {
+            let Some(i) = self.items.iter().find(|i| i.id == *id) else {
+                continue;
+            };
+            let Some(model::Job::File(d)) = i.live.as_ref().map(|l| &*l.dl) else {
+                continue;
+            };
+            let own = i.speed_limit;
+            let want = match (part, own) {
+                (Some(s), Some(o)) => Some((s as u64).min(o)),
+                (Some(s), None) => Some(s as u64),
+                (None, o) => o,
+            };
+            if d.speed_limit() != want {
+                d.set_speed_limit(want);
+            }
+        }
+    }
+
     /// The limit for all was just set to `cap`: the running downloads' shown speeds come down
     /// to it together, each by the same share ([`model::Speed::limit`]).
     fn limit_shown_speeds(&mut self, cap: f64) {

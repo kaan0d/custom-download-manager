@@ -1123,6 +1123,9 @@ pub struct App {
     /// File downloads' smoothed speed, when measured, and the global limiter's byte count
     /// then (`file_speed`).
     file_speed: (f64, Instant, u64),
+    /// "Share the speed equally" ([`crate::equalshare`]): the estimate of the line, and when the
+    /// downloads were last looked at.
+    equal: (crate::equalshare::Capacity, Instant),
     /// Startup work for torrents done (associations refreshed, sharing resumed).
     torrents_started: bool,
     /// The torrent session, started on first use (D-014).
@@ -1706,6 +1709,7 @@ impl App {
             torrent_cap: (None, Instant::now()),
             global_cap: None,
             file_speed: (0.0, Instant::now(), 0),
+            equal: (Default::default(), Instant::now()),
             torrents_started: false,
             torrent_host,
             free_space: Default::default(),

@@ -11,6 +11,7 @@ mod deleter;
 mod dialogs;
 mod diskwatch;
 mod droptarget;
+mod equalshare;
 mod errors;
 mod extension;
 mod fileclip;

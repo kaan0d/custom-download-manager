@@ -71,6 +71,7 @@ impl App {
         }
         self.show_private_notice();
         self.apply_global_limit();
+        self.share_equally();
         // CDM's own helpers kept up to date (#1544), a server's too (its image doesn't hold them).
         self.keeper.tick(&self.rt, self.started, Some(ctx));
         self.raise_options_when_shown(ctx);

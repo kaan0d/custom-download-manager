@@ -12,6 +12,9 @@ pub struct Settings {
     /// keeps this one.)
     pub global_limit_on: bool,
     pub global_limit_kb: u64,
+    /// Options → Speed: while two or more downloads run, each file download is held to an equal
+    /// part of the speed they have together ([`crate::equalshare`]). Not with a limit for all.
+    pub share_equally: bool,
     pub global_only_active: bool,
     /// Options → Downloads: "Don't show pop-ups while a full-screen app or presentation is
     /// running" (#1773, hold.rs): Download complete and CDM's other windows that come up by
@@ -181,6 +184,7 @@ impl Default for Settings {
         Settings {
             global_limit_on: false,
             global_limit_kb: 500,
+            share_equally: false,
             global_only_active: false,
             hold_popups: true,
             notify_mode: 0,

@@ -433,6 +433,18 @@ impl OptionsDialog {
         ink::setting(ui, USER, only, None, |ui| {
             ui.add_enabled_ui(on, |ui| ink::toggle(ui, &mut s.global_only_active, only));
         });
+        let equal = "Share the speed equally";
+        ink::setting(
+            ui,
+            SHARE,
+            equal,
+            Some(
+                "While several files download, each gets an equal part of the speed you have, instead of one running fast and the rest slow. A slower server leaves its part to the others. Not used with a limit for all downloads.",
+            ),
+            |ui| {
+                ink::toggle(ui, &mut s.share_equally, equal);
+            },
+        );
     }
 
     fn torrents(&mut self, ui: &mut Ui) {

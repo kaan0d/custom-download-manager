@@ -6,6 +6,8 @@ its own repository.
 
 ## [Unreleased]
 
+- Delete is one command. Options has "Delete also deletes the file" (off by default; when on, deleting files is always asked first). Delete with files and Shift+Delete are gone.
+- Options → Speed: "Share the speed equally". While two or more downloads run, each file download is held to an equal part of the speed you have; one whose server is slower leaves its part to the others. Off by default, and not used together with a limit for all downloads.
 - Double-clicking the title bar no longer maximizes the window. Minimize minimizes to the taskbar (the old "minimize to the notification area" option is off again until you turn it on).
 - The speed limit for all downloads is a small line under the total speed (click turns it on or off); the button at the bottom right and the menu entry are gone. The three-line menu holds only the app's own switches: When all downloads finish, Theme, Options, Check for updates, Exit.
 - Ctrl+V on the list no longer adds the clipboard's links, and pasting a link into the search box only fills it; Enter downloads it. Add link still reads the clipboard.
