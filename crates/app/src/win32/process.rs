@@ -111,6 +111,23 @@ pub fn end_process(pid: u32) -> bool {
     }
 }
 
+/// The processors' idle time and all their time since Windows started (100 ns units, summed over
+/// every processor), for how busy they are: the first frame's watch (renderer.rs).
+pub fn processor_times() -> Option<(u64, u64)> {
+    use windows_sys::Win32::Foundation::FILETIME;
+    use windows_sys::Win32::System::Threading::GetSystemTimes;
+    let mut idle = FILETIME {
+        dwLowDateTime: 0,
+        dwHighDateTime: 0,
+    };
+    let (mut kernel, mut user) = (idle, idle);
+    // SAFETY: three valid FILETIMEs to write.
+    let ok = unsafe { GetSystemTimes(&mut idle, &mut kernel, &mut user) } != 0;
+    let value = |t: FILETIME| (u64::from(t.dwHighDateTime) << 32) | u64::from(t.dwLowDateTime);
+    // The kernel's time counts the idle time too.
+    ok.then(|| (value(idle), value(kernel).saturating_add(value(user))))
+}
+
 /// The crash test's access violation (CDM_CRASH_TEST=1, `/show crash-test:crash`).
 pub fn crash_now() {
     // SAFETY: none: a write through a null pointer, on purpose, to test the crash reports.

@@ -375,7 +375,10 @@ fn failure_files_old_and_new() {
         f.details,
         "Direct3D 12 drew no first frame within 10 s (11 s after start)"
     );
-    assert_eq!((f.when, f.tries, f.at_login), (1_000, 1, false));
+    assert_eq!(
+        (f.when, f.tries, f.at_login, f.busy),
+        (1_000, 1, false, false)
+    );
     assert_eq!((f.adapter, f.drivers, f.drew), (None, None, None));
     // Test builds before 0.5.0 and #835's: one line, the older reason.
     let unfit = Failure::read("OpenGL 2.1 is older than 3.0 (Intel)", Why::TooOld, 5);
@@ -388,6 +391,7 @@ fn failure_files_old_and_new() {
         when: 1_763_000_000,
         tries: 3,
         at_login: true,
+        busy: true,
         adapter: Some("NVIDIA GeForce RTX 4060 Laptop GPU".into()),
         driver: Some("32.0.15.6224".into()),
         drivers: Some("NVIDIA GeForce RTX 4060 Laptop GPU 32.0.15.6224".into()),
@@ -421,6 +425,7 @@ fn failed(why: Why, when: u64, tries: u32) -> Failure {
         when,
         tries,
         at_login: false,
+        busy: false,
         adapter: None,
         driver: None,
         drivers: Some("Card 1.0".into()),
@@ -642,6 +647,112 @@ fn a_busy_login_is_tried_again_at_the_next_start() {
             Attempt::Gpu(Adapters::Software)
         ]
     );
+}
+
+/// A first frame late while the processors were saturated (another program's work): CDM
+/// starts again at once with the next way, and tries the system's API again at the next
+/// start a few minutes on, as after a busy login; late there again, it counts as any failure.
+#[test]
+fn a_busy_computers_late_first_frame_is_tried_again_at_the_next_start() {
+    let t0 = 1_763_000_000;
+    let grace = LOGIN_GRACE.as_secs();
+    let busy = Failure {
+        busy: true,
+        ..failed(Why::NoFirstFrame, t0, 1)
+    };
+    assert_eq!(
+        verdict(&busy, t0 + 5, None),
+        Verdict::Pass(Again {
+            since: t0,
+            at: Some(t0 + grace),
+            on_update: true,
+            next_start: true
+        })
+    );
+    assert_eq!(
+        verdict(&busy, t0 + grace, None),
+        Verdict::Retry(Retry::Busy)
+    );
+    // Twice in a row: counted as any late first frame.
+    let again = Failure {
+        tries: 2,
+        ..busy.clone()
+    };
+    assert!(matches!(
+        verdict(&again, t0 + grace, None),
+        Verdict::Pass(_)
+    ));
+    // Late on a computer with time to spare: a week, as before.
+    let idle = failed(Why::NoFirstFrame, t0, 1);
+    assert!(matches!(verdict(&idle, t0 + grace, None), Verdict::Pass(_)));
+    // Only a late first frame: a start that ended before it waits, busy or not.
+    let ended = Failure {
+        busy: true,
+        ..failed(Why::EndedEarly, t0, 1)
+    };
+    assert!(matches!(
+        verdict(&ended, t0 + grace, None),
+        Verdict::Pass(_)
+    ));
+    assert!(busy.said(t0 + 5).contains("while the processors were busy"));
+    let back = Failure::read(&busy.text(), Why::Other, 0);
+    assert!(back.busy);
+    assert!(!Failure::read("no-first-frame\nlate", Why::Other, 0).busy);
+}
+
+/// How busy the processors were between two readings of their counters.
+#[test]
+fn processors_busy_between_two_readings() {
+    assert_eq!(busy_between((100, 1000), (350, 2000)), Some(0.75));
+    assert_eq!(busy_between((0, 0), (0, 1000)), Some(1.0));
+    assert_eq!(busy_between((0, 0), (1000, 1000)), Some(0.0));
+    // Nothing passed, or counters that went back: unknown.
+    assert_eq!(busy_between((5, 10), (5, 10)), None);
+    assert_eq!(busy_between((5, 10), (4, 20)), None);
+    assert_eq!(busy_between((5, 10), (6, 9)), None);
+    assert_eq!(busy_between((0, 0), (12, 10)), Some(0.0));
+    let a = processor_times().expect("the processors' times");
+    assert!(a.1 >= a.0, "{a:?}");
+}
+
+/// The first frame's watch: the API's time counts in full while the processors have time to
+/// spare, a sixth while they are saturated, so a busy computer's slow start isn't taken for
+/// the API failing, and a driver stuck in its first present is still caught.
+#[test]
+fn the_first_frame_watch_weighs_a_saturated_computers_time() {
+    let s = |n: u64| Duration::from_secs(n);
+    let mut idle = FirstFrameWatch::default();
+    for t in 1..=9 {
+        idle.look(s(t), Some(0.2));
+    }
+    assert!(!idle.late());
+    idle.look(s(10), Some(0.2));
+    assert!(idle.late() && !idle.busy());
+    let mut unknown = FirstFrameWatch::default();
+    unknown.look(s(10), None);
+    assert!(unknown.late() && !unknown.busy());
+    let mut busy = FirstFrameWatch::default();
+    for t in 1..=59 {
+        busy.look(s(t), Some(0.99));
+    }
+    assert!(!busy.late());
+    busy.look(s(60), Some(1.0));
+    assert!(busy.late() && busy.busy());
+    let mut mixed = FirstFrameWatch::default();
+    mixed.look(s(5), Some(0.1));
+    mixed.look(s(34), Some(0.95));
+    assert!(!mixed.late());
+    mixed.look(s(35), Some(0.95));
+    assert_eq!(mixed.weighed(), s(10));
+    assert!(mixed.late() && mixed.busy());
+    let mut paused = FirstFrameWatch::default();
+    paused.look(s(3), Some(1.0));
+    paused.look(s(3), Some(1.0));
+    assert_eq!(paused.weighed(), s(3) / 6);
+    let mut moment = FirstFrameWatch::default();
+    moment.look(s(2), Some(1.0));
+    moment.look(s(12), Some(0.1));
+    assert!(moment.late() && !moment.busy());
 }
 
 /// The crash report's words for a failure: when, on what, and when it is tried again.
