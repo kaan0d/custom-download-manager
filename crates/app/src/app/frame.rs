@@ -65,6 +65,7 @@ impl App {
         self.apply_video_places();
         self.apply_gone_looks(ctx);
         self.poll(ctx);
+        self.offer_update();
         // What failed in any window, told here (dialogs::tell).
         if let Some((title, text)) = dialogs::told().pop() {
             self.notice = Some((title, text));

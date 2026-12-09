@@ -32,6 +32,40 @@ impl App {
         ctx.request_ui_pass(egui::ViewportId::ROOT);
     }
 
+    /// A newer version found (the check at start, or Options' Check now): a card in the corner
+    /// tells of it once, with Update (an installed copy) or Download (the release's page).
+    pub(super) fn offer_update(&mut self) {
+        let crate::update::State::Newer(v) = crate::update::state() else {
+            return;
+        };
+        if self.update_offered.as_deref() == Some(v.as_str()) {
+            return;
+        }
+        let install = crate::update::can_install();
+        let how = if install {
+            "Update downloads it, checks it and runs its setup."
+        } else {
+            "Download opens its page."
+        };
+        self.corner.note(
+            "Update available",
+            format!("Custom Download Manager {v} is out. {how}"),
+            vec![if install { "Update" } else { "Download" }, "Later"],
+            crate::corner::NoteTag::Update,
+            120,
+        );
+        self.update_offered = Some(v);
+    }
+
+    /// Update (or Download), pressed: the setup of an installed copy, else the release's page.
+    pub(super) fn update_now(&mut self, ctx: &egui::Context) {
+        if crate::update::can_install() {
+            crate::update::install(&self.rt, ctx);
+        } else {
+            crate::launch::open_page(&crate::update::page());
+        }
+    }
+
     /// The corner panel while it has cards, and what was asked in it.
     pub(super) fn show_corner(&mut self, ctx: &egui::Context) {
         use crate::corner::Event;
@@ -74,6 +108,7 @@ impl App {
                                 extension: true,
                             });
                         }
+                        (Some(NoteTag::Update), 0) => self.update_now(ctx),
                         (Some(NoteTag::Extension), _) => {
                             self.settings.extension_never_ask = true;
                             self.dirty = true;

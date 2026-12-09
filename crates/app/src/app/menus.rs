@@ -93,6 +93,7 @@ impl App {
                     adding::AddDownload::new(&self.settings.save_dir(&self.downloads))
                 });
             }
+            Cmd::UpdateNow => self.update_now(ctx),
             Cmd::SetUp => {
                 self.setup = crate::setup::Setup::new(crate::setup::Need::ALL);
             }
@@ -519,12 +520,16 @@ impl App {
             }
             _ => vec![
                 I("Set up video and browser...", Cmd::SetUp, true, false),
-                I(
-                    "Check for updates",
-                    Cmd::CheckUpdates,
-                    crate::update::state() != crate::update::State::Checking,
-                    false,
-                ),
+                if matches!(crate::update::state(), crate::update::State::Newer(_)) {
+                    I("Update to the new version", Cmd::UpdateNow, true, false)
+                } else {
+                    I(
+                        "Check for updates",
+                        Cmd::CheckUpdates,
+                        crate::update::state() != crate::update::State::Checking,
+                        false,
+                    )
+                },
             ],
         }
     }

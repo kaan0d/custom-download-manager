@@ -80,6 +80,8 @@ pub enum NoteTag {
     Setup,
     /// A week on, the browser extension offered again (extension.rs).
     Extension,
+    /// A newer version of CDM is out (update.rs).
+    Update,
 }
 
 /// What the app tells or asks, in a card of its own.
