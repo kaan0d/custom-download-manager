@@ -13,16 +13,16 @@ use crate::list;
 use crate::model::{self, Item, Status};
 use crate::winui::caption::{self, CaptionButton};
 
-const HEADER_H: f32 = 40.0;
-const TOOLBAR_H: f32 = 52.0;
+const HEADER_H: f32 = 36.0;
+const TOOLBAR_H: f32 = 46.0;
 /// The row under the toolbar that asks for a custom delay or speed limit.
-const QUICK_H: f32 = 40.0;
+const QUICK_H: f32 = 36.0;
 /// The menu bar's menus, in the order of `App::bar_entries`.
 pub(super) const BAR: [&str; 4] = ["File", "Tasks", "Tools", "Help"];
 const FOOTER_H: f32 = 24.0;
-const ROW_H: f32 = 36.0;
+const ROW_H: f32 = 32.0;
 /// The column titles' height.
-const HEAD_H: f32 = 26.0;
+const HEAD_H: f32 = 24.0;
 /// The narrowest list that has the Added column.
 const DATES_FROM: f32 = 960.0;
 /// The seconds of total speed the trace shows.

@@ -6,6 +6,8 @@ its own repository.
 
 ## [Unreleased]
 
+- A tighter main window: shorter header, toolbar, rows and column titles, and a smaller first size (1000 × 620, at least 800 × 480).
+- The browser extension's popup lists the newest 10 downloads, without search and filters (CDM's window has them).
 - The interface font is Inter, drawn smooth (no pixel snapping), instead of Segoe UI. Figures in columns keep Segoe's equal-width digits.
 ## [0.8.1]
 
