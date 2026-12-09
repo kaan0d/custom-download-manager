@@ -89,6 +89,10 @@ impl App {
         let mut chosen: Option<(Cmd, Option<u64>)> = None;
         let mut set_limit: Option<usize> = None;
         let mut set_connections: Option<Option<u32>> = None;
+        // A custom limit asked for in this window's own Settings tab, not under the toolbar.
+        let mut own = self.own_limit.take_if(|o| o.ids == [id]);
+        let took_own = own.is_some();
+        let mut own_out = Outcome::Open;
         let mut choose: Option<(Vec<usize>, bool, u64)> = None;
         let tab_key = egui::Id::unique(("details-tab", id));
         let open_key = egui::Id::unique(("details-connections", id));
@@ -131,9 +135,14 @@ impl App {
                         } else {
                             settings_tab(
                                 ui,
-                                own_limit,
+                                if own.is_some() {
+                                    LIMITS.len() - 1
+                                } else {
+                                    own_limit
+                                },
                                 own_connections,
                                 (&mut set_limit, &mut set_connections),
+                                (&mut own, &mut own_out),
                             );
                         }
                     });
@@ -193,6 +202,15 @@ impl App {
                 Outcome::Open
             }
         });
+        // Set, Cancel, or another choice in the list ends the boxes; else they stay.
+        if took_own {
+            let chosen_other = set_limit.is_some_and(|n| n < model::OWN_LIMITS.len());
+            match own_out {
+                Outcome::Done(rate) => self.set_own_limit(&[id], Some(rate)),
+                Outcome::Open if !chosen_other => self.own_limit = own,
+                _ => {}
+            }
+        }
         if let Some(n) = set_limit {
             if n < model::OWN_LIMITS.len() {
                 self.set_own_limit(&[id], model::OWN_LIMITS[n]);
@@ -416,6 +434,7 @@ fn settings_tab(
     own_limit: usize,
     own_connections: Option<u32>,
     (set_limit, set_connections): (&mut Option<usize>, &mut Option<Option<u32>>),
+    (own, own_out): (&mut Option<crate::dialogs::OwnLimit>, &mut Outcome<u64>),
 ) {
     let row = |ui: &mut Ui, label: &str, hint: &str, add: &mut dyn FnMut(&mut Ui)| {
         ui.horizontal(|ui| {
@@ -448,6 +467,14 @@ fn settings_tab(
             }
         },
     );
+    // Custom: its number, in place of a window.
+    if let Some(d) = own {
+        ui.horizontal(|ui| {
+            ui.add_space(120.0);
+            *own_out = d.bar(ui);
+        });
+        ui.add_space(8.0);
+    }
     let mut n = own_connections
         .and_then(|c| CONNECTIONS.iter().position(|x| *x >= c))
         .map_or(0, |p| p + 1);

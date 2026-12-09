@@ -3,6 +3,7 @@
 //! downloads as a table under their filters (and the queue's line), and a footer. A download's
 //! own window opens on a double-click.
 
+use crate::dialogs;
 use egui::{Align2, CornerRadius, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 
 use super::{App, Cmd, Popup, View};
@@ -14,6 +15,8 @@ use crate::winui::caption::{self, CaptionButton};
 
 const HEADER_H: f32 = 40.0;
 const TOOLBAR_H: f32 = 52.0;
+/// The row under the toolbar that asks for a custom delay or speed limit.
+const QUICK_H: f32 = 40.0;
 /// The menu bar's menus, in the order of `App::bar_entries`.
 pub(super) const BAR: [&str; 4] = ["File", "Tasks", "Tools", "Help"];
 const FOOTER_H: f32 = 24.0;
@@ -420,10 +423,20 @@ impl App {
         );
         self.toolbar(ui, toolbar, &mut chosen);
         let foot = Rect::from_min_max(pos2(full.left(), full.bottom() - FOOTER_H), full.max);
+        // A custom speed limit or start time is asked for in a row under the toolbar.
+        let quick = self.quick_kind();
+        let quick_h = if quick.is_some() { QUICK_H } else { 0.0 };
         let body = Rect::from_min_max(
-            pos2(full.left(), toolbar.bottom()),
+            pos2(full.left(), toolbar.bottom() + quick_h),
             pos2(full.right(), foot.top()),
         );
+        if let Some(start_in) = quick {
+            let strip = Rect::from_min_size(
+                pos2(full.left(), toolbar.bottom()),
+                vec2(full.width(), quick_h),
+            );
+            self.quick_bar(ui, strip, start_in);
+        }
         let list = body;
 
         let mut rows: Vec<Shown> = self.shown_items().into_iter().map(shown).collect();
@@ -458,6 +471,72 @@ impl App {
         self.keys(&ctx, &ids, &mut chosen);
         if let Some((c, target)) = chosen {
             self.run(c, target, &ctx);
+        }
+    }
+
+    /// The row of boxes under the toolbar, if one is asked for: true for Start in's custom
+    /// delay, false for a custom speed limit (not the one a download's own window shows).
+    fn quick_kind(&self) -> Option<bool> {
+        if self.start_later.is_some() {
+            Some(true)
+        } else if self
+            .own_limit
+            .as_ref()
+            .is_some_and(|o| !matches!(o.ids.as_slice(), [id] if self.details.contains(id)))
+        {
+            Some(false)
+        } else {
+            None
+        }
+    }
+
+    /// The custom delay or speed limit's boxes in `strip`.
+    fn quick_bar(&mut self, ui: &mut Ui, strip: Rect, start_in: bool) {
+        ui.painter().rect_filled(strip, 0.0, ink::panel());
+        ui.painter().hline(
+            strip.x_range(),
+            strip.bottom(),
+            Stroke::new(1.0, ink::edge()),
+        );
+        let mut delay = dialogs::Outcome::Open;
+        let mut limit = dialogs::Outcome::Open;
+        ui.scope_builder(
+            egui::UiBuilder::new()
+                .max_rect(strip.shrink2(vec2(16.0, 6.0)))
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+            |ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                let say = |ui: &mut Ui, text: &str| {
+                    ui.label(
+                        egui::RichText::new(text)
+                            .font(ink::sans(12.5))
+                            .color(ink::ink()),
+                    );
+                };
+                if start_in && let Some(d) = &mut self.start_later {
+                    say(ui, d.prompt());
+                    delay = d.bar(ui);
+                } else if let Some(d) = &mut self.own_limit {
+                    say(ui, &d.prompt());
+                    limit = d.bar(ui);
+                }
+            },
+        );
+        match delay {
+            dialogs::Outcome::Open => {}
+            dialogs::Outcome::Closed => self.start_later = None,
+            dialogs::Outcome::Done(secs) => {
+                let ids = self.start_later.take().map(|d| d.ids).unwrap_or_default();
+                self.delay_secs(ids.is_empty(), &ids, secs);
+            }
+        }
+        match limit {
+            dialogs::Outcome::Open => {}
+            dialogs::Outcome::Closed => self.own_limit = None,
+            dialogs::Outcome::Done(rate) => {
+                let ids = self.own_limit.take().map(|d| d.ids).unwrap_or_default();
+                self.set_own_limit(&ids, Some(rate));
+            }
         }
     }
 

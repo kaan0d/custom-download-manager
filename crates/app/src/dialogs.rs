@@ -1059,7 +1059,8 @@ pub(crate) fn speed_box(ui: &mut Ui, text: &mut String, on: bool, name: &str) {
     });
 }
 
-/// Speed limit → Custom...: one speed limit for the downloads `ids`, a number in KB/s or MB/s.
+/// Speed limit → Custom...: one speed limit for the downloads `ids`, a number in KB/s or MB/s,
+/// asked for in a row of boxes ([`OwnLimit::bar`]) in the main window or the download's window.
 pub struct OwnLimit {
     pub ids: Vec<u64>,
     what: String,
@@ -1090,65 +1091,39 @@ impl OwnLimit {
         (1..=MAX_KB).contains(&kb).then_some(kb << 10)
     }
 
-    pub fn show(&mut self, ctx: &egui::Context) -> Outcome<u64> {
+    /// What the limit is for, in the words that ask for it.
+    pub fn prompt(&self) -> String {
+        format!("Speed limit for {}:", self.what)
+    }
+
+    /// Its boxes in a row, in place of a window: the number, KB/s or MB/s, Set and Cancel.
+    /// Done with the limit, bytes/s, on Set or Enter.
+    pub fn bar(&mut self, ui: &mut Ui) -> Outcome<u64> {
         use crate::ink::{self, Look};
-        let (w, height) = (DIALOG_W, 16.0 + 18.0 + 8.0 + 28.0 + 16.0 + DIALOG_FOOT);
-        window(
-            ctx,
-            "own-limit",
-            "Speed limit",
-            [w, height],
-            false,
-            ink::bg(),
-            |ui, o| {
-                ink::style(ui);
-                ink::paragraph(
-                    ui,
-                    o + vec2(DIALOG_PAD, 16.0),
-                    w - 2.0 * DIALOG_PAD,
-                    &format!("Speed limit for {}:", self.what),
-                    ink::sans(13.0),
-                    ink::ink(),
-                );
-                let row = egui::Rect::from_min_size(
-                    o + vec2(DIALOG_PAD, 16.0 + 18.0 + 8.0),
-                    vec2(w - 2.0 * DIALOG_PAD, 28.0),
-                );
-                ui.scope_builder(egui::UiBuilder::new().max_rect(row), |ui| {
-                    ui.horizontal(|ui| {
-                        let bad = self.rate().is_none();
-                        let field = ink::field_marked(ui, &mut self.text, 90.0, true, "Limit", bad);
-                        self.text.retain(|c| c.is_ascii_digit());
-                        self.text.truncate(MAX_KB.to_string().len());
-                        if !std::mem::replace(&mut self.focused, true) {
-                            field.request_focus();
-                        }
-                        ui.add_space(8.0);
-                        if ink::radio(ui, !self.mb, "KB/s", true).clicked() {
-                            self.mb = false;
-                        }
-                        if ink::radio(ui, self.mb, "MB/s", true).clicked() {
-                            self.mb = true;
-                        }
-                    });
-                });
-                let (ok, cancel) = ink::footer(ui, foot_of(o, w, height), |ui| {
-                    let ok = ui
-                        .add_enabled_ui(self.rate().is_some(), |ui| {
-                            ink::button_sized(ui, "OK", Look::Solid, 80.0, 28.0).clicked()
-                        })
-                        .inner;
-                    ui.add_space(2.0);
-                    let cancel = ink::button_sized(ui, "Cancel", Look::Plain, 80.0, 28.0).clicked();
-                    (ok, cancel)
-                });
-                match self.rate() {
-                    _ if cancel || winui::escape_pressed(ui) => Outcome::Closed,
-                    Some(rate) if ok || winui::enter_pressed(ui) => Outcome::Done(rate),
-                    _ => Outcome::Open,
-                }
-            },
-        )
+        let bad = self.rate().is_none();
+        let field = ink::field_marked(ui, &mut self.text, 80.0, true, "Limit", bad);
+        self.text.retain(|c| c.is_ascii_digit());
+        self.text.truncate(MAX_KB.to_string().len());
+        if !std::mem::replace(&mut self.focused, true) {
+            field.request_focus();
+        }
+        if ink::radio(ui, !self.mb, "KB/s", true).clicked() {
+            self.mb = false;
+        }
+        if ink::radio(ui, self.mb, "MB/s", true).clicked() {
+            self.mb = true;
+        }
+        let set = ui
+            .add_enabled_ui(self.rate().is_some(), |ui| {
+                ink::button_sized(ui, "Set", Look::Solid, 56.0, 28.0).clicked()
+            })
+            .inner;
+        let cancel = ink::button_sized(ui, "Cancel", Look::Plain, 64.0, 28.0).clicked();
+        match self.rate() {
+            _ if cancel || winui::escape_pressed(ui) => Outcome::Closed,
+            Some(rate) if set || winui::enter_pressed(ui) => Outcome::Done(rate),
+            _ => Outcome::Open,
+        }
     }
 }
 
@@ -1178,7 +1153,7 @@ mod own_limit_tests {
 }
 
 /// Start in → Custom...: how long until the queue (no `ids`) or the downloads `ids` start, a
-/// number of minutes or hours.
+/// number of minutes or hours, asked for in a row of boxes ([`StartLater::bar`]) under the toolbar.
 pub struct StartLater {
     pub ids: Vec<u64>,
     text: String,
@@ -1203,70 +1178,43 @@ impl StartLater {
         (60..=7 * 24 * 3600).contains(&secs).then_some(secs)
     }
 
-    pub fn show(&mut self, ctx: &egui::Context) -> Outcome<i64> {
+    /// What the delay is for, in the words that ask for it.
+    pub fn prompt(&self) -> &'static str {
+        if self.ids.is_empty() {
+            "Start the queue in:"
+        } else {
+            "Start the downloads in:"
+        }
+    }
+
+    /// Its boxes in a row, in place of a window: the number, minutes or hours, Set and Cancel.
+    /// Done with the delay, seconds, on Set or Enter.
+    pub fn bar(&mut self, ui: &mut Ui) -> Outcome<i64> {
         use crate::ink::{self, Look};
-        let (w, height) = (DIALOG_W, 16.0 + 18.0 + 8.0 + 28.0 + 16.0 + DIALOG_FOOT);
-        window(
-            ctx,
-            "start-later",
-            "Start in",
-            [w, height],
-            false,
-            ink::bg(),
-            |ui, o| {
-                ink::style(ui);
-                let what = if self.ids.is_empty() {
-                    "Start the queue in:"
-                } else {
-                    "Start the downloads in:"
-                };
-                ink::paragraph(
-                    ui,
-                    o + vec2(DIALOG_PAD, 16.0),
-                    w - 2.0 * DIALOG_PAD,
-                    what,
-                    ink::sans(13.0),
-                    ink::ink(),
-                );
-                let row = egui::Rect::from_min_size(
-                    o + vec2(DIALOG_PAD, 16.0 + 18.0 + 8.0),
-                    vec2(w - 2.0 * DIALOG_PAD, 28.0),
-                );
-                ui.scope_builder(egui::UiBuilder::new().max_rect(row), |ui| {
-                    ui.horizontal(|ui| {
-                        let bad = self.secs().is_none();
-                        let field = ink::field_marked(ui, &mut self.text, 90.0, true, "Time", bad);
-                        self.text.retain(|c| c.is_ascii_digit());
-                        self.text.truncate(5);
-                        if !std::mem::replace(&mut self.focused, true) {
-                            field.request_focus();
-                        }
-                        ui.add_space(8.0);
-                        if ink::radio(ui, !self.hours, "minutes", true).clicked() {
-                            self.hours = false;
-                        }
-                        if ink::radio(ui, self.hours, "hours", true).clicked() {
-                            self.hours = true;
-                        }
-                    });
-                });
-                let (ok, cancel) = ink::footer(ui, foot_of(o, w, height), |ui| {
-                    let ok = ui
-                        .add_enabled_ui(self.secs().is_some(), |ui| {
-                            ink::button_sized(ui, "OK", Look::Solid, 80.0, 28.0).clicked()
-                        })
-                        .inner;
-                    ui.add_space(2.0);
-                    let cancel = ink::button_sized(ui, "Cancel", Look::Plain, 80.0, 28.0).clicked();
-                    (ok, cancel)
-                });
-                match self.secs() {
-                    _ if cancel || winui::escape_pressed(ui) => Outcome::Closed,
-                    Some(secs) if ok || winui::enter_pressed(ui) => Outcome::Done(secs),
-                    _ => Outcome::Open,
-                }
-            },
-        )
+        let bad = self.secs().is_none();
+        let field = ink::field_marked(ui, &mut self.text, 80.0, true, "Time", bad);
+        self.text.retain(|c| c.is_ascii_digit());
+        self.text.truncate(5);
+        if !std::mem::replace(&mut self.focused, true) {
+            field.request_focus();
+        }
+        if ink::radio(ui, !self.hours, "minutes", true).clicked() {
+            self.hours = false;
+        }
+        if ink::radio(ui, self.hours, "hours", true).clicked() {
+            self.hours = true;
+        }
+        let set = ui
+            .add_enabled_ui(self.secs().is_some(), |ui| {
+                ink::button_sized(ui, "Set", Look::Solid, 56.0, 28.0).clicked()
+            })
+            .inner;
+        let cancel = ink::button_sized(ui, "Cancel", Look::Plain, 64.0, 28.0).clicked();
+        match self.secs() {
+            _ if cancel || winui::escape_pressed(ui) => Outcome::Closed,
+            Some(secs) if set || winui::enter_pressed(ui) => Outcome::Done(secs),
+            _ => Outcome::Open,
+        }
     }
 }
 
