@@ -216,6 +216,7 @@ pub(super) async fn run_resume(
         advertised: true,
         range_answered: Default::default(),
         digest_learned: Default::default(),
+        vetting: Default::default(),
         as_get,
         web_page_ok,
         never_page,

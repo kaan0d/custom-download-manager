@@ -555,6 +555,9 @@ pub(super) struct Ctx {
     /// Signalled when a download without a digest learns its version's from a validated part
     /// (`digest_agrees`): an answer from another copy waits for it (`await_digest`, #1577).
     pub(super) digest_learned: tokio::sync::Notify,
+    /// One comparison of another dated copy with the download's at a time (`vet_dated_copy`,
+    /// #2730): the connections that meet it meanwhile wait for its outcome.
+    pub(super) vetting: tokio::sync::Mutex<()>,
     /// Where a POST download's redirects turned into GETs (refreshing the target).
     pub(super) as_get: AsGet,
     /// The file itself is a web page; otherwise an HTML answer is a sign-in wall or an error.
