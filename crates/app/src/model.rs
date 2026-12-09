@@ -173,7 +173,7 @@ pub struct Item {
     /// resume after a restart asks the same way.
     #[serde(default, skip_serializing_if = "OwnRequest::is_empty")]
     pub own: OwnRequest,
-    /// Its own speed limit, bytes/s (right-click → Speed limit, or the inspector), under the
+    /// Its own speed limit, bytes/s (right-click → Speed limit, or its window), under the
     /// limit for all downloads together. Saved with the list; None: no limit of its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub speed_limit: Option<u64>,
@@ -406,7 +406,7 @@ impl Job {
         }
     }
 
-    /// Stop and keep (#1780), the inspector's button only: an endless stream (an internet
+    /// Stop and keep (#1780), the download window's button only: an endless stream (an internet
     /// radio, a camera feed: no length, no resume) is stopped and what arrived kept as its
     /// finished file (`Download::keep`); anything else is stopped as [`Job::save`] stops it.
     /// Whether an endless stream was kept.
@@ -1126,7 +1126,7 @@ impl Item {
     }
 
     /// Running, an answer with no length that can't be resumed (an internet radio, a camera
-    /// feed, #1780): the inspector's Stop button reads "Stop and keep" and keeps what
+    /// feed, #1780): the download window's Stop button reads "Stop and keep" and keeps what
     /// arrived as its finished file (`Job::keep`); its other stops keep nothing. As its last
     /// snapshot says.
     pub fn endless(&self) -> bool {
@@ -1146,7 +1146,7 @@ impl Item {
             )
     }
 
-    /// The speed shown (bytes a second): the list's Transfer rate, the inspector's, the
+    /// The speed shown (bytes a second): the list's Transfer rate, the download window's, the
     /// total in the status strip and the tray's tip all show this one ([`Speed`]).
     pub fn rate(&self) -> f64 {
         self.live.as_ref().map_or(0.0, |l| l.speed.shown())
@@ -1333,7 +1333,7 @@ fn shown_downloaded(live: Option<cdm_tools::video::LiveState>, now: u64, shown: 
 }
 
 /// Every byte of a download is in (#736): the last of it is written out (its whole size
-/// received and no connection receiving or connecting, as the inspector's "Finishing..."),
+/// received and no connection receiving or connecting, as the download window's "Finishing..."),
 /// the file checked, a video's streams joined, or the file named. Nothing comes in any more.
 fn every_byte_in(s: &cdm_engine::Snapshot) -> bool {
     use cdm_engine::download::ConnStatus;

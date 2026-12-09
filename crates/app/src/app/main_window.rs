@@ -66,7 +66,7 @@ const COMMANDS: [(&str, &str, Cmd); 8] = [
 /// What happens when the queue is done, in `App::queue_end`'s order.
 pub(super) const QUEUE_ENDS: [&str; 4] = ["Do nothing", "Exit", "Sleep", "Turn off the computer"];
 
-/// A download as a row and the inspector show it, read once a frame.
+/// A download as a row and the download window show it, read once a frame.
 pub(super) struct Shown {
     pub(super) id: u64,
     ext: String,
@@ -215,7 +215,7 @@ fn finished_text(unix: i64) -> String {
     })
 }
 
-/// What the inspector says of `it` beyond its name, size and places: how it runs (its status,
+/// What the download window says of `it` beyond its name, size and places: how it runs (its status,
 /// its speed with the limit that holds it: its own, or the one for all downloads, `limit` in
 /// bytes/s, when tighter; and the time left), whether it can
 /// resume, why yt-dlp downloads it, and what a torrent shared.
@@ -335,7 +335,7 @@ pub(super) fn sentence_start(s: &str) -> String {
     first.to_uppercase().chain(chars).collect()
 }
 
-/// A torrent's files in the inspector: a box to tick each in or out (#39), its name and how much
+/// A torrent's files in the download window: a box to tick each in or out (#39), its name and how much
 /// of it is there. The choice made this frame ([`toggled`]).
 pub(super) fn files_list(
     ui: &mut Ui,
@@ -1212,13 +1212,13 @@ impl App {
             if rows.is_empty() {
                 let searching = !self.search.trim().is_empty();
                 let (heading, line) = if searching {
-                    ("Nothing matches", "No download's name has these words.")
+                    ("No matches", "No download has these words in its name.")
                 } else if self.file_type != 0 {
-                    ("Nothing matches", "No download here is of this type.")
+                    ("No matches", "No download of this type.")
                 } else {
                     (
                         "No downloads yet",
-                        "Downloads you start in the browser land here.",
+                        "Downloads from your browser and links you add appear here.",
                     )
                 };
                 empty_state(ui.painter(), body, heading, line);

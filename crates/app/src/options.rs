@@ -291,7 +291,7 @@ impl OptionsDialog {
             ui,
             POWER,
             "Launch Custom Download Manager on startup",
-            Some("Started with the computer, it waits in the notification area"),
+            Some("Starts with Windows and waits in the notification area"),
             |ui| {
                 ui.add_enabled_ui(!portable, |ui| {
                     ink::toggle(ui, &mut s.launch_on_startup, "startup");
@@ -350,7 +350,7 @@ impl OptionsDialog {
             GLOBE,
             "Take downloads from the browser",
             Some(
-                "Every file the browser downloads comes here. Hold Alt while clicking a link to let the browser download it instead.",
+                "CDM takes the files your browser downloads. Hold Alt while clicking a link to leave it to the browser.",
             ),
             |ui| {
                 ink::toggle(ui, &mut s.advanced_integration, "browser");
@@ -366,7 +366,7 @@ impl OptionsDialog {
             ui,
             PLAY,
             "Start downloads immediately",
-            Some("Off: a card asks where to save each browser download first"),
+            Some("Off: ask where to save each download from the browser"),
             |ui| {
                 ink::toggle(ui, &mut now, "start-now");
             },
@@ -381,9 +381,7 @@ impl OptionsDialog {
             ui,
             GAUGE,
             "Connections per download",
-            Some(
-                "More can be faster, but some servers refuse many. A download's own setting wins.",
-            ),
+            Some("More can be faster, but some servers refuse many. A download can set its own."),
             |ui| {
                 if ink::select(ui, "opt-connections", &mut at, &counts, 80.0) {
                     s.connections = CONNECTIONS[at];
@@ -395,7 +393,7 @@ impl OptionsDialog {
             ui,
             FILE,
             below,
-            Some("Files under this size download as usual. Empty or 0: none."),
+            Some("Files under this size are left to the browser. Empty or 0: none."),
             |ui| {
                 let units = UNITS.map(|u| u.0.to_owned());
                 ink::select(ui, "opt-below-unit", &mut self.below_unit, &units, 64.0);
@@ -409,7 +407,7 @@ impl OptionsDialog {
             ui,
             BROOM,
             "Clear finished downloads from the list",
-            Some("Their files stay on the disk"),
+            Some("The files stay on the disk"),
             |ui| {
                 if ink::select(ui, "opt-clear", &mut clear, &ages, 200.0) {
                     s.clear_finished = clear as u8;
@@ -421,7 +419,7 @@ impl OptionsDialog {
             TRASH,
             "Ask before deleting",
             Some(
-                "Delete asks first. A running download is cancelled and removed without asking, and an unfinished one takes its part file (a torrent's data stays). Deleting files from the disk is always asked.",
+                "Ask before removing a download. A running one is cancelled and removed without asking, and an unfinished one's partial file goes with it. Deleting files from the disk is always asked.",
             ),
             |ui| {
                 ink::toggle(ui, &mut self.s.confirm_delete, "confirm-delete");
@@ -432,7 +430,7 @@ impl OptionsDialog {
             TRASH,
             "Delete also deletes the file",
             Some(
-                "On: Delete takes the downloaded file off the disk too (always asked first). Off: Delete only takes the download off the list. A torrent's data stays either way.",
+                "On: Delete also removes the file from the disk, after asking. Off: Delete only removes the download from the list. A torrent's data stays either way.",
             ),
             |ui| {
                 ink::toggle(ui, &mut self.s.delete_files, "delete-files");
@@ -460,7 +458,7 @@ impl OptionsDialog {
             SHARE,
             equal,
             Some(
-                "While several files download, each gets an equal part of the speed you have, instead of one running fast and the rest slow. A slower server leaves its part to the others. Not used with a limit for all downloads.",
+                "While several files download, each gets an equal part of the speed. A slower server leaves its part to the others. Not used together with a limit for all downloads.",
             ),
             |ui| {
                 ink::toggle(ui, &mut s.share_equally, equal);
@@ -485,7 +483,7 @@ impl OptionsDialog {
             GAUGE,
             up,
             Some(
-                "Empty: no limit. Peers send less to those who send little, so a low limit can slow your downloads. At least 16 KB/s.",
+                "Empty: no limit. A low limit can slow your downloads, because peers send less to those who send little. At least 16 KB/s.",
             ),
             |ui| {
                 ink::unit(ui, "KB/s");

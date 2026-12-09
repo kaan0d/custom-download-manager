@@ -4,7 +4,7 @@
 
 use cdm_engine::{CertProblem, CertRefusal, Error, NetKind, Refusal};
 
-/// The sentence the list, the inspector and Properties show for `e`.
+/// The sentence the list and the download window show for `e`.
 pub fn describe(e: &Error) -> String {
     match e {
         Error::Http(h) => http(h),

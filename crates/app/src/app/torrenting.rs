@@ -502,7 +502,7 @@ impl App {
             .act(&self.rt, known, &spec, dest, protected, act);
     }
 
-    /// Files ticked or unticked in the inspector or the Files window (#39): the torrent downloads `files`
+    /// Files ticked or unticked in the download window or the Files window (#39): the torrent downloads `files`
     /// from now on (`all`: every one), `size` together. Kept with it (`TorrentSpec::files`); the
     /// session changes now. One that isn't running in the list and gains files is held paused
     /// (Resume fetches them): nothing downloads out of sight.

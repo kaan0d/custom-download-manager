@@ -456,7 +456,7 @@ impl App {
                 TrayCmd::StopQueue => Cmd::StopQueue(0),
                 TrayCmd::Options => Cmd::Options,
                 TrayCmd::Exit => Cmd::Exit,
-                // The main window, the download selected in it (the inspector shows it).
+                // The main window, the download selected in it (its window shows it).
                 TrayCmd::ShowDownload(id) => {
                     if self.item(id).is_some() {
                         self.selection.set(id);

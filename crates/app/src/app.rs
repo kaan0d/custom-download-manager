@@ -526,7 +526,7 @@ enum Cmd {
     /// The finished ones off the list, their files kept.
     ClearFinished,
     CopyAddress,
-    /// The inspector's Stop and keep: an endless stream ends and what arrived is its file (#1780).
+    /// The download window's Stop and keep: an endless stream ends and what arrived is its file (#1780).
     Keep,
     /// Speed limit → one of `model::OWN_LIMITS` for the chosen downloads; Custom... asks.
     OwnLimit(usize),
@@ -1096,7 +1096,7 @@ pub struct App {
     /// Start in → Custom...: a delay typed, for the queue or the chosen downloads.
     start_later: Option<dialogs::StartLater>,
     torrent_files: Option<crate::torrentfiles::TorrentFiles>,
-    /// A stopped torrent's files for the inspector, read beside the window: by hash, folder and
+    /// A stopped torrent's files for the download window, read beside the window: by hash, folder and
     /// whether it finished.
     torrent_disk_files:
         crate::launch::Asked<(String, PathBuf, bool), Option<Vec<crate::torrents::FileRow>>>,
