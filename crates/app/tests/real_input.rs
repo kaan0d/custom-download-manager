@@ -399,6 +399,30 @@ fn mouse_and_keyboard_drive_the_main_window() {
         (search_value(&s).as_deref() != Some("") || rows(&s) != 3).then(|| dump(&s))
     });
 
+    // The footer's views filter the list: Finished has none of the three here, All has them back.
+    d.click("Button", "Finished", 0, false);
+    until("the Finished view", WAIT, || {
+        let s = d.seen();
+        (rows(&s) == 3).then(|| dump(&s))
+    });
+    d.click("Button", "All", 0, false);
+    until("the All view", WAIT, || {
+        let s = d.seen();
+        (rows(&s) != 3).then(|| dump(&s))
+    });
+
+    // Options, in the menu bar, opens its window.
+    d.click("Button", "Options", 0, false);
+    until("the Options window", WAIT, || {
+        let w = d.windows();
+        (!w.iter().any(|t| t.contains("Options"))).then(|| {
+            w.join(
+                "
+",
+            )
+        })
+    });
+
     // Resized to its smallest (lib.rs: 860 × 520 at 100 %), the window lays itself out again:
     // the close button at its new right edge, the menu bar and the rows still there.
     d.run(&["-Do", "size", "-Width", "860", "-Height", "520"]);
