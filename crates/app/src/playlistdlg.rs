@@ -4,8 +4,8 @@
 //!
 //! Built for lists of six and of six thousand alike: the entries arrive in the background and
 //! are taken a frame at a time; only the rows in view are drawn (winui::row_list); a list whose
-//! size isn't known (a channel) is listed a page at a time, with Load more; adding thousands is
-//! asked first; and the app adds them in batches (App::add_playlist).
+//! size isn't known (a channel) is listed a page at a time, with Load more; the app adds them in batches
+//! (App::add_playlist), and the button says how many.
 
 use std::path::{Path, PathBuf};
 
@@ -13,12 +13,8 @@ use cdm_tools::playlist::{Entry, Listing, PAGE};
 use cdm_tools::resolve::ListPage;
 use egui::{Sense, Ui, pos2, vec2};
 
-use crate::dialogs::{Confirm, Outcome};
 use crate::ink::{self, Look, Tick};
 use crate::winui;
-
-/// Adding more than this many downloads at once is asked first.
-pub const CONFIRM_ABOVE: usize = 500;
 
 /// What Download adds: one video download per chosen entry, all alike.
 pub struct PlaylistAdd {
@@ -138,7 +134,6 @@ pub struct PlaylistView {
     /// The chosen quality saves only the sound.
     sound: bool,
     error: Option<String>,
-    confirm: Option<(Confirm, bool)>,
 }
 
 impl PlaylistView {
@@ -167,7 +162,6 @@ impl PlaylistView {
             ext: "mp4",
             sound: false,
             error: None,
-            confirm: None,
         };
         v.list_from(1);
         v
@@ -223,7 +217,6 @@ impl PlaylistView {
             ext: picks[pick].ext,
             sound: picks[pick].sound_only(),
             error: None,
-            confirm: None,
         }
     }
 
@@ -301,11 +294,6 @@ impl PlaylistView {
     /// Fewer listed than the site says the list has.
     fn short(&self) -> bool {
         self.total.is_some_and(|t| (self.entries.len() as u64) < t)
-    }
-
-    /// The question before adding many is open.
-    pub fn asking(&self) -> bool {
-        self.confirm.is_some()
     }
 
     /// Listing (a spinner, how far) or listed (the title, how many), as the window's status line.
@@ -511,39 +499,6 @@ impl PlaylistView {
         if let Some(p) = picks.get(self.pick.min(picks.len().saturating_sub(1))) {
             self.ext = p.ext;
             self.sound = p.sound_only();
-        }
-    }
-
-    /// Download now (`start_now`) or Later was clicked: true when that many are asked about
-    /// first ([`Self::answer`] then says when it's Yes).
-    pub fn ask(&mut self, start_now: bool) -> bool {
-        if self.chosen <= CONFIRM_ABOVE {
-            return false;
-        }
-        let text = format!(
-            "Add {n} downloads to the list? Each video gets its own row.",
-            n = (self.chosen as u64)
-        );
-        let title = "Add many downloads";
-        self.confirm = Some((Confirm::new(title, text), start_now));
-        true
-    }
-
-    /// The question, while it's asked: `Some(start_now)` once it's answered Yes (the video
-    /// window then closes as Download does: by its own Done, so it opens afresh next time).
-    pub fn answer(&mut self, ctx: &egui::Context) -> Option<bool> {
-        let (c, start_now) = self.confirm.as_mut()?;
-        let start_now = *start_now;
-        match c.show(ctx) {
-            Outcome::Open => None,
-            Outcome::Closed => {
-                self.confirm = None;
-                None
-            }
-            Outcome::Done(()) => {
-                self.confirm = None;
-                Some(start_now)
-            }
         }
     }
 

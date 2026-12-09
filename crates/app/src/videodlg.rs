@@ -102,8 +102,6 @@ pub struct VideoDialog {
     looking: Option<(PathBuf, cdm_tools::proc::FromBrowser)>,
     /// The page is a playlist or a channel: its videos (#69).
     list: Option<crate::playlistdlg::PlaylistView>,
-    /// Adding that many was answered Yes: Download now (true) or Later goes ahead.
-    confirmed: Option<bool>,
     install: Option<(Tool, Slot<cdm_tools::Installed>)>,
     /// How far the helper installing has come (its bytes and its size).
     install_progress: Arc<cdm_tools::progress::Progress>,
@@ -225,7 +223,6 @@ impl VideoDialog {
             declared: None,
             looking: None,
             list: None,
-            confirmed: None,
             install: None,
             install_progress: Default::default(),
             install_failed: None,
@@ -655,13 +652,6 @@ impl VideoDialog {
                 }
                 Ok(_) => {}
             }
-        }
-        // A playlist's question before adding many (#69): Yes goes ahead in the window's frame.
-        if let Some(list) = &mut self.list
-            && let Some(now) = list.answer(ctx)
-        {
-            self.confirmed = Some(now);
-            ctx.request_repaint();
         }
         let out = window(
             ctx,
@@ -1258,9 +1248,14 @@ impl VideoDialog {
                     ink::button_sized(ui, "Later", Look::Plain, 72.0, 28.0).clicked()
                 })
                 .inner;
+            // A list says how many it adds, in place of a question before it does.
+            let (label, width) = match self.list.as_ref().map(|l| l.chosen()) {
+                Some(n) if n > 1 => (format!("Download {n} videos"), 148.0),
+                _ => ("Download now".to_owned(), 112.0),
+            };
             let now = ui
                 .add_enabled_ui(ready, |ui| {
-                    let b = ink::button_sized(ui, "Download now", Look::Solid, 112.0, 28.0);
+                    let b = ink::button_sized(ui, &label, Look::Solid, width, 28.0);
                     match &why {
                         Some(why) => b.on_disabled_hover_text(why),
                         None => b,
@@ -1282,24 +1277,10 @@ impl VideoDialog {
             },
         );
         let now = now || (ready && winui::enter_pressed(ui));
-        // Escape answers the playlist's question first, when it's asked.
-        let asking = self.list.as_ref().is_some_and(|l| l.asking());
-        if cancel || (winui::escape_pressed(ui) && !asking) {
+        if cancel || winui::escape_pressed(ui) {
             return Outcome::Closed;
         }
         if ready && (now || later) {
-            // A playlist of many asks first; Yes comes back as `confirmed`.
-            if let Some(list) = &mut self.list
-                && list.ask(now)
-            {
-                return Outcome::Open;
-            }
-            self.start_now = Some(now);
-            return Outcome::Done(());
-        }
-        if let Some(now) = self.confirmed.take()
-            && ready
-        {
             self.start_now = Some(now);
             return Outcome::Done(());
         }
