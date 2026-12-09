@@ -33,6 +33,8 @@ colors! {
     panel: (25, 23, 20), (250, 248, 243);
     raise: (36, 33, 30), (228, 223, 213);
     edge: (48, 45, 42), (206, 200, 189);
+    // A line a tick lighter than the others: above the column titles.
+    edge2: (61, 59, 55), (190, 184, 172);
     ink: (242, 238, 230), (32, 29, 25);
     mute: (175, 170, 163), (92, 86, 78);
     dim: (117, 113, 107), (121, 115, 106);
@@ -42,8 +44,6 @@ colors! {
     queue: (108, 170, 255), (16, 90, 200);
     // Arrived: a finished download's line.
     ok: (108, 203, 95), (15, 123, 15);
-    // The speed trace's band, a step darker than the window.
-    scope: (14, 12, 9), (230, 225, 215);
     // Text on an amber fill.
     on_amber: (17, 15, 13), (255, 250, 240);
     // The solid button's hover fill.
@@ -182,8 +182,8 @@ pub fn style(ui: &mut Ui) {
     v.selection.stroke = Stroke::new(1.0, amber());
     v.text_cursor.stroke = Stroke::new(1.5, amber());
     v.hyperlink_color = amber();
-    v.menu_corner_radius = CornerRadius::same(8);
-    v.window_corner_radius = CornerRadius::same(8);
+    v.menu_corner_radius = CornerRadius::ZERO;
+    v.window_corner_radius = CornerRadius::ZERO;
     v.popup_shadow = egui::Shadow {
         offset: [0, 12],
         blur: 32,
@@ -201,7 +201,7 @@ pub fn style(ui: &mut Ui) {
         w.weak_bg_fill = fill;
         w.bg_stroke = Stroke::new(1.0, stroke);
         w.fg_stroke = Stroke::new(1.0, ink());
-        w.corner_radius = CornerRadius::same(6);
+        w.corner_radius = CornerRadius::ZERO;
     }
     v.widgets.noninteractive.fg_stroke = Stroke::new(1.0, mute());
     let s = ui.style_mut();
@@ -283,7 +283,7 @@ pub fn button_sized(ui: &mut Ui, text: &str, look: Look, min_w: f32, h: f32) -> 
     let p = ui.painter();
     p.rect(
         rect,
-        CornerRadius::same(6),
+        CornerRadius::ZERO,
         fill,
         Stroke::new(1.0, stroke),
         StrokeKind::Inside,
@@ -292,7 +292,7 @@ pub fn button_sized(ui: &mut Ui, text: &str, look: Look, min_w: f32, h: f32) -> 
     if resp.has_focus() {
         p.rect_stroke(
             rect.expand(2.0),
-            CornerRadius::same(8),
+            CornerRadius::ZERO,
             Stroke::new(2.0, amber()),
             StrokeKind::Outside,
         );
@@ -315,7 +315,7 @@ pub fn file_tile(p: &egui::Painter, center: egui::Pos2, ext: &str) {
     let tile = egui::Rect::from_center_size(center, vec2(28.0, 20.0));
     p.rect(
         tile,
-        CornerRadius::same(4),
+        CornerRadius::ZERO,
         raise(),
         Stroke::new(1.0, edge()),
         StrokeKind::Inside,
@@ -401,7 +401,7 @@ fn field_box(
     let resp = egui::Frame::new()
         .fill(panel())
         .stroke(Stroke::new(1.0, if bad { err() } else { edge() }))
-        .corner_radius(CornerRadius::same(6))
+        .corner_radius(CornerRadius::ZERO)
         // The text box is already as tall as a control (`interact_size`): 2 px round it.
         .inner_margin(egui::Margin::symmetric(10, 0))
         .show(ui, |ui| {
@@ -431,7 +431,7 @@ pub fn multiline(
     let resp = egui::Frame::new()
         .fill(panel())
         .stroke(Stroke::new(1.0, edge()))
-        .corner_radius(CornerRadius::same(6))
+        .corner_radius(CornerRadius::ZERO)
         .inner_margin(egui::Margin::symmetric(10, 6))
         .show(ui, |ui| {
             egui::ScrollArea::vertical()
@@ -474,6 +474,23 @@ pub fn select(ui: &mut Ui, id: &str, chosen: &mut usize, options: &[String], w: 
     *chosen != before
 }
 
+/// Controls in `ui` drawn flat: no fill, no outline, square corners (a drop-down is its words
+/// and an arrow).
+pub fn flat(ui: &mut Ui) {
+    let v = ui.visuals_mut();
+    for w in [
+        &mut v.widgets.inactive,
+        &mut v.widgets.hovered,
+        &mut v.widgets.active,
+        &mut v.widgets.open,
+    ] {
+        w.bg_fill = Color32::TRANSPARENT;
+        w.weak_bg_fill = Color32::TRANSPARENT;
+        w.bg_stroke = Stroke::NONE;
+        w.corner_radius = CornerRadius::ZERO;
+    }
+}
+
 /// A line icon: its image's address and SVG ([`glyph`]).
 pub type Glyph = (&'static str, &'static str);
 
@@ -514,9 +531,9 @@ pub fn tool_button(
 ) -> (Response, f32) {
     let g = ui
         .painter()
-        .layout_no_wrap(label.to_owned(), sans(11.5), ink());
-    let w = (g.size().x + 16.0).max(56.0);
-    let rect = egui::Rect::from_min_size(at, vec2(w, 44.0));
+        .layout_no_wrap(label.to_owned(), sans(13.0), ink());
+    let w = 14.0 + 16.0 + 7.0 + g.size().x + 14.0;
+    let rect = egui::Rect::from_min_size(at, vec2(w, 30.0));
     let sense = if enabled {
         Sense::click()
     } else {
@@ -530,21 +547,21 @@ pub fn tool_button(
     } else {
         ink()
     };
-    if enabled && resp.hovered() {
-        ui.painter()
-            .rect_filled(rect, CornerRadius::same(6), raise());
-    }
-    let mark =
-        egui::Rect::from_center_size(pos2(rect.center().x, rect.top() + 14.0), vec2(18.0, 18.0));
-    paint_glyph(ui, icon, mark, color);
-    ui.painter().galley_with_override_text_color(
-        pos2(
-            rect.center().x - g.size().x / 2.0,
-            rect.bottom() - 6.0 - g.size().y,
-        ),
-        g,
-        color,
+    let mark = egui::Rect::from_center_size(
+        pos2(rect.left() + 14.0 + 8.0, rect.center().y),
+        vec2(16.0, 16.0),
     );
+    paint_glyph(ui, icon, mark, color);
+    let text = pos2(mark.right() + 7.0, rect.center().y - g.size().y / 2.0);
+    if enabled && resp.hovered() {
+        // Flat: no box, the label is underlined.
+        ui.painter().hline(
+            text.x..=(text.x + g.size().x),
+            text.y + g.size().y + 1.0,
+            Stroke::new(1.0, color),
+        );
+    }
+    ui.painter().galley_with_override_text_color(text, g, color);
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
     (resp, w)
 }
@@ -562,7 +579,7 @@ pub fn setting(
     let card = egui::Frame::new()
         .fill(panel())
         .stroke(Stroke::new(1.0, edge()))
-        .corner_radius(CornerRadius::same(8))
+        .corner_radius(CornerRadius::ZERO)
         .inner_margin(egui::Margin {
             left: 48,
             right: 16,
@@ -655,7 +672,7 @@ pub fn close_x(ui: &mut Ui, center: egui::Pos2, id: egui::Id) -> Response {
     let x = egui::Rect::from_center_size(center, vec2(22.0, 22.0));
     let close = ui.interact(x, id, Sense::click()).on_hover_text("Close");
     if close.hovered() {
-        p.rect_filled(x, CornerRadius::same(5), raise());
+        p.rect_filled(x, CornerRadius::ZERO, raise());
     }
     let k = 4.0;
     let color = if close.hovered() { ink() } else { mute() };
@@ -694,7 +711,7 @@ pub fn chip(ui: &mut Ui, text: &str, count: &str, on: bool) -> Response {
     };
     p.rect(
         rect,
-        CornerRadius::same(6),
+        CornerRadius::ZERO,
         fill,
         Stroke::new(1.0, if on { mute() } else { edge() }),
         StrokeKind::Inside,
@@ -710,7 +727,7 @@ pub fn chip(ui: &mut Ui, text: &str, count: &str, on: bool) -> Response {
     if resp.has_focus() {
         p.rect_stroke(
             rect.expand(2.0),
-            CornerRadius::same(8),
+            CornerRadius::ZERO,
             Stroke::new(2.0, amber()),
             StrokeKind::Outside,
         );
@@ -730,7 +747,7 @@ pub fn nav(ui: &mut Ui, text: &str, w: f32) -> Response {
     if lit {
         p.rect(
             rect,
-            CornerRadius::same(6),
+            CornerRadius::ZERO,
             if held { amber_a(80) } else { amber_bg() },
             Stroke::new(1.0, amber_a(90)),
             StrokeKind::Inside,
@@ -775,7 +792,7 @@ pub fn bar(p: &egui::Painter, rc: egui::Rect, fraction: Option<f32>, time: f64) 
             ((t * 1.4 - 0.4).max(0.0), (t * 1.4).min(1.0))
         }
     };
-    p.rect_filled(rc, CornerRadius::same(2), raise());
+    p.rect_filled(rc, CornerRadius::ZERO, raise());
     if to > from {
         let w = rc.width();
         p.rect_filled(
@@ -783,7 +800,7 @@ pub fn bar(p: &egui::Painter, rc: egui::Rect, fraction: Option<f32>, time: f64) 
                 pos2(rc.left() + from * w, rc.top()),
                 pos2(rc.left() + to * w, rc.bottom()),
             ),
-            CornerRadius::same(2),
+            CornerRadius::ZERO,
             amber(),
         );
     }
@@ -820,7 +837,7 @@ pub fn scroll_bar(
     let hot = resp.hovered() || resp.dragged();
     ui.painter().rect_filled(
         egui::Rect::from_min_size(pos2(track.center().x - 2.0, top), vec2(4.0, thumb)),
-        CornerRadius::same(2),
+        CornerRadius::ZERO,
         if hot { mute() } else { dim() },
     );
     changed
@@ -860,7 +877,7 @@ fn tick_glyph(p: &egui::Painter, rc: egui::Rect, tick: Tick, hot: bool, enabled:
     };
     p.rect(
         rc,
-        CornerRadius::same(4),
+        CornerRadius::ZERO,
         fill,
         Stroke::new(1.0, stroke),
         StrokeKind::Inside,
@@ -954,7 +971,7 @@ pub fn checkbox(ui: &mut Ui, on: &mut bool, text: &str, enabled: bool) -> Respon
     if resp.has_focus() {
         p.rect_stroke(
             rect,
-            CornerRadius::same(4),
+            CornerRadius::ZERO,
             Stroke::new(1.5, amber()),
             StrokeKind::Outside,
         );
@@ -994,7 +1011,7 @@ pub fn radio(ui: &mut Ui, on: bool, text: &str, enabled: bool) -> Response {
     if resp.has_focus() {
         p.rect_stroke(
             rect,
-            CornerRadius::same(4),
+            CornerRadius::ZERO,
             Stroke::new(1.5, amber()),
             StrokeKind::Outside,
         );

@@ -552,7 +552,7 @@ fn paint_note(
     let p = ui.painter().clone();
     p.rect(
         r,
-        CornerRadius::same(10),
+        CornerRadius::ZERO,
         ink::panel(),
         Stroke::new(1.0, ink::edge()),
         StrokeKind::Inside,
@@ -622,7 +622,7 @@ fn paint_card(
     let p = ui.painter().clone();
     p.rect(
         r,
-        CornerRadius::same(10),
+        CornerRadius::ZERO,
         ink::panel(),
         Stroke::new(1.0, ink::edge()),
         StrokeKind::Inside,
@@ -683,10 +683,10 @@ fn paint_card(
             pos2(left, r.top() + 46.0),
             vec2(r.right() - 12.0 - left, 3.0),
         );
-        p.rect_filled(bar, CornerRadius::same(2), ink::raise());
+        p.rect_filled(bar, CornerRadius::ZERO, ink::raise());
         p.rect_filled(
             Rect::from_min_size(bar.min, vec2(bar.width() * f as f32, 3.0)),
-            CornerRadius::same(2),
+            CornerRadius::ZERO,
             ink::amber(),
         );
     }
@@ -728,7 +728,7 @@ fn paint_offer(
     let p = ui.painter().clone();
     p.rect(
         r,
-        CornerRadius::same(10),
+        CornerRadius::ZERO,
         ink::panel(),
         Stroke::new(1.0, ink::edge()),
         StrokeKind::Inside,
@@ -847,7 +847,7 @@ fn drag_tile(ui: &mut egui::Ui, item: &Item) {
     let p = ui.painter();
     p.rect(
         rect,
-        CornerRadius::same(6),
+        CornerRadius::ZERO,
         if grip.hovered() {
             ink::raise()
         } else {

@@ -444,7 +444,7 @@ impl App {
         Sub("Speed limit", !chosen.is_empty(), entries)
     }
 
-    /// The menu bar's menu `n` ([`main_window::BAR`]): File, Tasks, Tools, Help.
+    /// The menu bar's menu `n` ([`main_window::BAR`]): File, Tasks, Tools, (Options opens its window), Help.
     pub(super) fn bar_entries(&self, n: usize) -> Vec<MenuEntry<Cmd>> {
         use MenuEntry::{Item as I, Sep, Sub};
         let queue = &self.queues[0];

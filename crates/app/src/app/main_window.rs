@@ -13,16 +13,18 @@ use crate::list;
 use crate::model::{self, Item, Status};
 use crate::winui::caption::{self, CaptionButton};
 
-const HEADER_H: f32 = 36.0;
-const TOOLBAR_H: f32 = 46.0;
+const HEADER_H: f32 = 40.0;
+const TOOLBAR_H: f32 = 42.0;
 /// The row under the toolbar that asks for a custom delay or speed limit.
 const QUICK_H: f32 = 36.0;
 /// The menu bar's menus, in the order of `App::bar_entries`.
-pub(super) const BAR: [&str; 4] = ["File", "Tasks", "Tools", "Help"];
-const FOOTER_H: f32 = 24.0;
-const ROW_H: f32 = 32.0;
+/// Options is no menu: it opens its window.
+pub(super) const BAR: [&str; 5] = ["File", "Tasks", "Tools", "Options", "Help"];
+const OPTIONS_AT: usize = 3;
+const FOOTER_H: f32 = 30.0;
+const ROW_H: f32 = 38.0;
 /// The column titles' height.
-const HEAD_H: f32 = 24.0;
+const HEAD_H: f32 = 34.0;
 /// The narrowest list that has the Added column.
 const DATES_FROM: f32 = 820.0;
 /// The seconds of total speed the trace shows.
@@ -47,10 +49,6 @@ const START_QUEUE: ink::Glyph = ink::glyph!(
 const STOP_QUEUE: ink::Glyph = ink::glyph!(
     "list-x",
     r#"<path d="M16 5H3"/><path d="M11 12H3"/><path d="M16 19H3"/><path d="m15.5 9.5 5 5"/><path d="m20.5 9.5-5 5"/>"#
-);
-const SETTINGS: ink::Glyph = ink::glyph!(
-    "settings",
-    r#"<path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/>"#
 );
 
 /// What the search box runs when its words match, under their headings: what is done now.
@@ -456,13 +454,13 @@ impl App {
         self.selection.retain(&ids);
 
         self.list_pane(ui, list, &rows, &ids, &mut chosen);
-        self.footer_bar(ui, foot, rows.len(), &mut chosen);
+        self.footer_bar(ui, foot, &mut chosen);
 
         // Something droppable over the window: the list is where it goes.
         if self.drops.over() || ctx.input(|i| !i.raw.hovered_files.is_empty()) {
             ui.painter().rect_stroke(
                 list.shrink(2.0),
-                CornerRadius::same(6),
+                CornerRadius::ZERO,
                 Stroke::new(2.0, ink::amber()),
                 StrokeKind::Inside,
             );
@@ -618,13 +616,23 @@ impl App {
             let resp = ui.interact(rect, egui::Id::unique(("bar", n)), Sense::click());
             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
             let open = matches!(self.popup, Some((Popup::Bar(k), ..)) if k == n);
+            let at = rect.center() - g.size() / 2.0;
             if open || resp.hovered() {
-                p.rect_filled(rect, CornerRadius::same(6), ink::raise());
+                // Flat: an amber line under the word.
+                p.hline(
+                    at.x..=(at.x + g.size().x),
+                    at.y + g.size().y + 1.0,
+                    Stroke::new(1.0, ink::amber()),
+                );
             }
-            p.galley(rect.center() - g.size() / 2.0, g, ink::ink());
+            p.galley(at, g, ink::ink());
             // Another menu is open: the pointer over this one moves it here.
             let other = matches!(self.popup, Some((Popup::Bar(k), ..)) if k != n);
-            if resp.clicked() && !open || resp.hovered() && other {
+            if n == OPTIONS_AT {
+                if resp.clicked() {
+                    *chosen = Some((Cmd::Options, None));
+                }
+            } else if resp.clicked() && !open || resp.hovered() && other {
                 self.open_popup(Popup::Bar(n), rect.left_bottom() + vec2(0.0, 2.0));
             }
             x = rect.right() + 2.0;
@@ -663,12 +671,10 @@ impl App {
         // Painted here, the text box inside it: a magnifier, the words, the key that reaches it.
         let focused = ui.memory(|m| m.has_focus(ui.make_persistent_id("main-search")));
         let p = ui.painter();
-        p.rect(
-            search,
-            CornerRadius::same(6),
-            ink::panel(),
+        p.hline(
+            search.x_range(),
+            search.bottom(),
             Stroke::new(1.0, if focused { ink::amber() } else { ink::edge() }),
-            StrokeKind::Inside,
         );
         let glass = pos2(search.left() + 15.0, search.center().y - 1.0);
         p.circle_stroke(glass, 4.5, Stroke::new(1.3, ink::mute()));
@@ -678,18 +684,8 @@ impl App {
         );
         let key = p.layout_no_wrap("Ctrl K".to_owned(), ink::num(10.0), ink::dim());
         let cap = Rect::from_min_size(
-            pos2(
-                search.right() - 6.0 - key.size().x - 10.0,
-                search.center().y - 9.0,
-            ),
-            vec2(key.size().x + 10.0, 18.0),
-        );
-        p.rect(
-            cap,
-            CornerRadius::same(4),
-            ink::raise(),
-            Stroke::new(1.0, ink::edge()),
-            StrokeKind::Inside,
+            pos2(search.right() - 6.0 - key.size().x, search.center().y - 9.0),
+            vec2(key.size().x, 18.0),
         );
         p.galley(cap.center() - key.size() / 2.0, key, ink::dim());
         let text_rect = Rect::from_min_max(
@@ -798,7 +794,7 @@ impl App {
                         egui::Frame::new()
                             .fill(ink::raise())
                             .stroke(Stroke::new(1.0, ink::edge()))
-                            .corner_radius(CornerRadius::same(8))
+                            .corner_radius(CornerRadius::ZERO)
                             .inner_margin(egui::Margin::same(4))
                             .show(ui, |ui| {
                                 ui.set_width(search.width() - 8.0);
@@ -817,7 +813,7 @@ impl App {
                                             if at == Some(n) {
                                                 ui.painter().rect_stroke(
                                                     row.rect,
-                                                    CornerRadius::same(6),
+                                                    CornerRadius::ZERO,
                                                     Stroke::new(1.0, ink::amber()),
                                                     StrokeKind::Inside,
                                                 );
@@ -871,9 +867,8 @@ impl App {
     /// The commands that act on the whole list, as buttons, and the total speed at the end.
     fn toolbar(&mut self, ui: &mut Ui, r: Rect, chosen: &mut Option<(Cmd, Option<u64>)>) {
         let p = ui.painter().clone();
-        p.rect_filled(r, 0.0, ink::scope());
         p.hline(r.x_range(), r.bottom(), Stroke::new(1.0, ink::edge()));
-        let y = r.center().y - 22.0;
+        let y = r.center().y - 15.0;
         let mut x = r.left() + 10.0;
         let resumable = self.items.iter().any(|i| i.can_start());
         let can_stop = self.can_stop_all();
@@ -889,10 +884,9 @@ impl App {
             (RESUME, "Resume all", resumable, false, Cmd::ResumeAll),
             (STOP, "Stop all", can_stop, false, Cmd::StopAll),
             (queue_icon, queue_label, queue_on, false, queue_cmd),
-            (SETTINGS, "Options", true, false, Cmd::Options),
         ];
         for (n, (icon, label, enabled, accent, cmd)) in buttons.into_iter().enumerate() {
-            if n == 1 || n == 4 {
+            if n == 1 {
                 p.vline(
                     x + 4.0,
                     (r.top() + 12.0)..=(r.bottom() - 12.0),
@@ -907,58 +901,75 @@ impl App {
             x += w + 2.0;
         }
         // The total speed, as wide as it needs, when the buttons leave room for it.
-        let width = 360.0_f32;
+        let width = 280.0_f32;
         if r.right() - x > width + 16.0 {
-            let at = Rect::from_min_max(
-                pos2(r.right() - width - 12.0, r.top()),
-                pos2(r.right(), r.bottom()),
-            );
+            let at =
+                Rect::from_min_max(pos2(r.left(), r.top()), pos2(r.right() - 16.0, r.bottom()));
             self.scope(ui, at, chosen);
         }
     }
 
+    /// The total speed, flat, in `r` ending at its right: the number with its unit, a small trace
+    /// of the last minute, and the speed limit for all downloads.
     fn scope(&self, ui: &mut Ui, r: Rect, chosen: &mut Option<(Cmd, Option<u64>)>) {
         let p = ui.painter().clone();
         let total: f64 = self.items.iter().map(Item::rate).sum();
-
-        // The readout: the number, its unit small beside it.
-        let left = r.left() + 4.0;
         let text = model::rate(total);
         let (number, unit) = text.rsplit_once(' ').unwrap_or((&text, ""));
         let number = if total > 0.0 { number } else { "0" };
         let live = self.items.iter().any(|i| i.live.is_some());
         let color = if live { ink::amber() } else { ink::ink() };
-        let g = p.layout_no_wrap(number.to_owned(), ink::display(24.0), color);
-        let w = g.size().x;
-        let top = r.top() + 3.0;
-        let base = top + g.size().y;
-        p.galley(pos2(left - 1.0, top), g, color);
-        p.text(
-            pos2(left + w + 5.0, base - 6.0),
-            Align2::LEFT_BOTTOM,
-            unit,
-            ink::sans(12.0),
-            ink::mute(),
-        );
-
-        // The speed limit for all downloads, small under the readout: a click turns it on or
-        // off, a right-click opens its settings.
         let limited = self.settings.global_limit_on;
-        let (text, color) = if limited {
+        let (limit, limit_color) = if limited {
             (limit_text(self.settings.global_limit_kb), ink::amber())
         } else {
             ("No limit".to_owned(), ink::dim())
         };
-        let hit = p.text(
-            pos2(left, r.bottom() - 3.0),
-            Align2::LEFT_BOTTOM,
-            text,
-            ink::num(10.0),
-            color,
-        );
+        let num = p.layout_no_wrap(number.to_owned(), ink::display(20.0), color);
+        let unit = p.layout_no_wrap(unit.to_owned(), ink::sans(12.0), ink::mute());
+        let lim = p.layout_no_wrap(limit, ink::num(11.0), limit_color);
+        let plot_w = 96.0;
+        let width = num.size().x + 5.0 + unit.size().x + 14.0 + plot_w + 14.0 + lim.size().x;
+        let cy = r.center().y;
+        let mut x = r.right() - width;
+        let num_h = num.size().y;
+        let base = cy + num_h / 2.0;
+        let unit_h = unit.size().y;
+        p.galley(pos2(x, cy - num_h / 2.0), num.clone(), color);
+        x += num.size().x + 5.0;
+        p.galley(pos2(x, base - unit_h - 4.0), unit.clone(), ink::mute());
+        x += unit.size().x + 14.0;
+
+        // The trace, from a minute ago to now.
+        let plot = Rect::from_min_size(pos2(x, cy - 9.0), vec2(plot_w, 18.0));
+        x += plot_w + 14.0;
+        dashed(&p, plot.left(), plot.right(), plot.bottom());
+        let most = self.trace.iter().copied().fold(0.0f32, f32::max);
+        let n = self.trace.len();
+        let step = plot.width() / (TRACE_LEN - 1) as f32;
+        let pts: Vec<Pos2> = self
+            .trace
+            .iter()
+            .enumerate()
+            .map(|(i, v)| {
+                let at = plot.right() - (n - 1 - i) as f32 * step;
+                let h = if most > 0.0 { v / most } else { 0.0 };
+                pos2(at, plot.bottom() - h * (plot.height() - 2.0))
+            })
+            .collect();
+        if pts.len() > 1 {
+            let last = *pts.last().expect("two points");
+            p.add(egui::Shape::line(pts, Stroke::new(1.3, ink::amber())));
+            p.circle_filled(last, 2.0, ink::amber());
+        }
+
+        // The speed limit for all downloads: a click turns it on or off, a right-click opens
+        // its settings.
+        let hit = Rect::from_min_size(pos2(x, cy - lim.size().y / 2.0), lim.size());
+        p.galley(hit.min, lim, limit_color);
         let b = ui
             .interact(
-                hit.expand2(vec2(4.0, 3.0)),
+                hit.expand2(vec2(4.0, 6.0)),
                 egui::Id::unique("main-limiter"),
                 Sense::click(),
             )
@@ -968,7 +979,11 @@ impl App {
             egui::WidgetInfo::selected(egui::Role::CheckBox, true, limited, "Speed limit")
         });
         if b.hovered() {
-            p.hline(hit.x_range(), hit.bottom() + 1.0, Stroke::new(1.0, color));
+            p.hline(
+                hit.x_range(),
+                hit.bottom() + 1.0,
+                Stroke::new(1.0, limit_color),
+            );
         }
         if b.clicked() {
             *chosen = Some((
@@ -982,56 +997,6 @@ impl App {
         }
         if b.secondary_clicked() {
             *chosen = Some((Cmd::LimiterSettings, None));
-        }
-
-        // The trace, from a minute ago to now, right of the readout.
-        let plot = Rect::from_min_max(
-            pos2(r.left() + 120.0, r.top() + 8.0),
-            pos2(r.right() - 12.0, r.bottom() - 8.0),
-        );
-        if plot.width() < 80.0 {
-            return;
-        }
-        dashed(&p, plot.left(), plot.right(), plot.top());
-        p.hline(plot.x_range(), plot.bottom(), Stroke::new(1.0, ink::edge()));
-        let most = self.trace.iter().copied().fold(0.0f32, f32::max);
-        let n = self.trace.len();
-        let step = plot.width() / (TRACE_LEN - 1) as f32;
-        let pts: Vec<Pos2> = self
-            .trace
-            .iter()
-            .enumerate()
-            .map(|(i, v)| {
-                let x = plot.right() - (n - 1 - i) as f32 * step;
-                let h = if most > 0.0 { v / most } else { 0.0 };
-                pos2(x, plot.bottom() - h * (plot.height() - 2.0))
-            })
-            .collect();
-        if pts.len() > 1 {
-            // Under the line, amber fading to nothing at the bottom.
-            let mut mesh = egui::Mesh::default();
-            for w in pts.windows(2) {
-                let i = mesh.vertices.len() as u32;
-                mesh.colored_vertex(w[0], ink::amber_a(60));
-                mesh.colored_vertex(w[1], ink::amber_a(60));
-                mesh.colored_vertex(pos2(w[1].x, plot.bottom()), ink::amber_a(0));
-                mesh.colored_vertex(pos2(w[0].x, plot.bottom()), ink::amber_a(0));
-                mesh.add_triangle(i, i + 1, i + 2);
-                mesh.add_triangle(i, i + 2, i + 3);
-            }
-            p.add(egui::Shape::mesh(mesh));
-            let last = *pts.last().expect("two points");
-            p.add(egui::Shape::line(pts, Stroke::new(1.3, ink::amber())));
-            p.circle_filled(last, 2.5, ink::amber());
-        }
-        if most > 0.0 {
-            p.text(
-                pos2(plot.left() + 6.0, plot.top() + 2.0),
-                Align2::LEFT_TOP,
-                format!("peak {rate}", rate = model::rate(f64::from(most))),
-                ink::num(11.0),
-                ink::mute(),
-            );
         }
     }
 
@@ -1062,34 +1027,11 @@ impl App {
 
     /// The views, as filter chips from `at`; each counts the downloads of the type filter's
     /// kind.
-    fn filters(&mut self, ui: &mut Ui) {
-        let views = [
-            (View::All, "All"),
-            (View::Unfinished, "Unfinished"),
-            (View::Finished, "Finished"),
-            (View::Queue(0), "Queue"),
-        ];
-        for (v, label) in views {
-            let n = self
-                .items
-                .iter()
-                .filter(|i| self.in_view(v, i) && self.of_type(i))
-                .count();
-            if matches!(v, View::Queue(_)) && n == 0 && self.view != v {
-                continue;
-            }
-            if ink::chip(ui, label, &n.to_string(), self.view == v).clicked() {
-                self.view = v;
-                self.dirty = true;
-            }
-        }
-    }
-
     /// The queue's line in `r`: how many wait, what happens when all are done, start or stop.
     fn queue_line(&mut self, ui: &mut Ui, r: Rect, chosen: &mut Option<(Cmd, Option<u64>)>) {
         ui.painter().rect(
             r,
-            CornerRadius::same(8),
+            CornerRadius::ZERO,
             ink::panel(),
             Stroke::new(1.0, ink::edge()),
             StrokeKind::Inside,
@@ -1173,37 +1115,12 @@ impl App {
         chosen: &mut Option<(Cmd, Option<u64>)>,
     ) {
         let inner = r.shrink2(vec2(14.0, 0.0));
-        let top = Rect::from_min_size(inner.min, vec2(inner.width(), 40.0));
-        ui.scope_builder(
-            egui::UiBuilder::new()
-                .max_rect(top)
-                .layout(egui::Layout::left_to_right(egui::Align::Center)),
-            |ui| self.filters(ui),
-        );
-        ui.scope_builder(
-            egui::UiBuilder::new()
-                .max_rect(top)
-                .layout(egui::Layout::right_to_left(egui::Align::Center)),
-            |ui| {
-                let any_done = self.items.iter().any(|i| i.status == Status::Complete);
-                ui.add_enabled_ui(any_done, |ui| {
-                    if ink::button(ui, "Clear finished", Look::Plain)
-                        .on_hover_text("Finished downloads off the list; their files stay")
-                        .clicked()
-                    {
-                        *chosen = Some((Cmd::ClearFinished, None));
-                    }
-                });
-                let types = crate::fileicons::FILE_TYPES.map(str::to_owned);
-                ink::select(ui, "file-type", &mut self.file_type, &types, 96.0);
-            },
-        );
         // The queue's line, once something waits in the queue.
-        let mut under = top.bottom();
+        let mut under = inner.top() + 6.0;
         if !self.queues[0].items.is_empty() {
             let line = Rect::from_min_size(pos2(inner.left(), under), vec2(inner.width(), 36.0));
             self.queue_line(ui, line, chosen);
-            under = line.bottom() + 6.0;
+            under = line.bottom();
         }
         // The columns' titles, over the rows' own width: they sort the list (up, down, then
         // the order of addition again), and the tick box before them picks all or none.
@@ -1211,6 +1128,8 @@ impl App {
             pos2(inner.left() + 6.0, under),
             pos2(inner.right(), under + HEAD_H),
         );
+        ui.painter()
+            .hline(head.x_range(), head.top(), Stroke::new(1.0, ink::edge2()));
         let cols = columns(head);
         // Each title: its key, where it starts (right: where it ends) and its words.
         let mut heads = vec![
@@ -1357,7 +1276,7 @@ impl App {
                         });
                         if more.hovered() {
                             ui.painter()
-                                .rect_filled(dots, CornerRadius::same(6), ink::raise());
+                                .rect_filled(dots, CornerRadius::ZERO, ink::raise());
                         }
                         for dx in [-5.0, 0.0, 5.0] {
                             ui.painter().circle_filled(
@@ -1481,15 +1400,9 @@ impl App {
         )
     }
 
-    fn footer_bar(
-        &mut self,
-        ui: &mut Ui,
-        r: Rect,
-        shown: usize,
-        chosen: &mut Option<(Cmd, Option<u64>)>,
-    ) {
+    fn footer_bar(&mut self, ui: &mut Ui, r: Rect, chosen: &mut Option<(Cmd, Option<u64>)>) {
         let free = self.free_space();
-        let p = ui.painter();
+        let p = &ui.painter().clone();
         p.rect_filled(r, 0.0, ink::bg());
         p.hline(r.x_range(), r.top(), Stroke::new(1.0, ink::edge()));
         // A dot that says whether anything moves: amber and breathing while it does.
@@ -1505,14 +1418,7 @@ impl App {
         } else {
             p.circle_filled(dot, 2.5, ink::dim());
         }
-        let mut parts = vec![{
-            let n = shown as u64;
-            if n == 1 {
-                format!("{n} download")
-            } else {
-                format!("{n} downloads")
-            }
-        }];
+        let mut parts: Vec<String> = Vec::new();
         let selected = self.selection.ids().len() as u64;
         if selected > 0 {
             parts.push(format!("{selected} selected"));
@@ -1524,8 +1430,70 @@ impl App {
         if self.queues[0].running {
             parts.push("Queue running".to_owned());
         }
-        let mut x = dot.x + 12.0;
+        let mut x = dot.x + 14.0;
+        // The views, each with how many it holds: they filter the list.
+        let views = [
+            (View::All, "All"),
+            (View::Unfinished, "Unfinished"),
+            (View::Finished, "Finished"),
+            (View::Queue(0), "Queue"),
+        ];
+        for (v, label) in views {
+            let n = self
+                .items
+                .iter()
+                .filter(|i| self.in_view(v, i) && self.of_type(i))
+                .count();
+            if matches!(v, View::Queue(_)) && n == 0 && self.view != v {
+                continue;
+            }
+            let on = self.view == v;
+            let word = p.layout_no_wrap(
+                label.to_owned(),
+                if on { ink::semi(12.0) } else { ink::sans(12.0) },
+                if on { ink::ink() } else { ink::mute() },
+            );
+            let count = p.layout_no_wrap(n.to_string(), ink::num(11.0), ink::dim());
+            let w = word.size().x + 5.0 + count.size().x;
+            let at = Rect::from_min_size(pos2(x, r.top()), vec2(w, r.height()));
+            let resp = ui
+                .interact(
+                    at.expand2(vec2(6.0, 0.0)),
+                    egui::Id::unique(("view", label)),
+                    Sense::click(),
+                )
+                .on_hover_cursor(egui::CursorIcon::PointingHand);
+            resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, label));
+            let p = ui.painter();
+            let color = if on { ink::ink() } else { ink::mute() };
+            p.galley_with_override_text_color(
+                pos2(x, r.center().y - word.size().y / 2.0),
+                word,
+                color,
+            );
+            p.galley(
+                pos2(x + w - count.size().x, r.center().y - count.size().y / 2.0),
+                count,
+                ink::dim(),
+            );
+            if on {
+                p.hline(
+                    at.x_range(),
+                    r.bottom() - 1.0,
+                    Stroke::new(2.0, ink::amber()),
+                );
+            }
+            if resp.clicked() {
+                self.view = v;
+                self.dirty = true;
+            }
+            x += w + 18.0;
+        }
+        let p = &ui.painter().clone();
         for (k, part) in parts.into_iter().enumerate() {
+            if k == 0 {
+                x += 4.0;
+            }
             if k > 0 {
                 p.circle_filled(pos2(x + 7.0, r.center().y), 1.2, ink::dim());
                 x += 14.0;
@@ -1585,6 +1553,58 @@ impl App {
                 ink::dim(),
             );
             right = drawn.left() - 16.0;
+        }
+        // Clear finished: plain words, dim while nothing is finished.
+        {
+            let any_done = self.items.iter().any(|i| i.status == Status::Complete);
+            let color = if any_done { ink::ink() } else { ink::dim() };
+            let drawn = ui.painter().text(
+                pos2(right, r.center().y),
+                Align2::RIGHT_CENTER,
+                "Clear finished",
+                ink::sans(12.0),
+                color,
+            );
+            if any_done {
+                let b = ui
+                    .interact(
+                        drawn.expand2(vec2(4.0, 6.0)),
+                        egui::Id::unique("main-clear-finished"),
+                        Sense::click(),
+                    )
+                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                    .on_hover_text("Finished downloads off the list; their files stay");
+                b.widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::Role::Button, true, "Clear finished")
+                });
+                if b.hovered() {
+                    ui.painter().hline(
+                        drawn.x_range(),
+                        drawn.bottom() + 1.0,
+                        Stroke::new(1.0, color),
+                    );
+                }
+                if b.clicked() {
+                    *chosen = Some((Cmd::ClearFinished, None));
+                }
+            }
+            right = drawn.left() - 16.0;
+        }
+        // The list's type, a plain drop-down.
+        {
+            let types = crate::fileicons::FILE_TYPES.map(str::to_owned);
+            let at =
+                Rect::from_min_max(pos2(right - 110.0, r.top()), pos2(right, r.bottom() - 1.0));
+            ui.scope_builder(
+                egui::UiBuilder::new()
+                    .max_rect(at)
+                    .layout(egui::Layout::right_to_left(egui::Align::Center)),
+                |ui| {
+                    ink::flat(ui);
+                    ink::select(ui, "file-type", &mut self.file_type, &types, 96.0);
+                },
+            );
+            right = at.left() - 8.0;
         }
         if let crate::update::State::Newer(v) = crate::update::state() {
             use crate::update::Install;
@@ -1714,7 +1734,7 @@ fn columns(r: Rect) -> Cols {
         name: r.left() + 62.0,
         name_end: x - 16.0,
         // The numbers end at one line each.
-        size: x + 68.0,
+        size: x + 48.0,
         status,
         speed: speed + 64.0,
         left: left + 64.0,
@@ -1727,9 +1747,22 @@ fn check_box(p: &egui::Painter, c: Pos2, on: bool, hover: bool) {
     let rc = Rect::from_center_size(c, vec2(16.0, 16.0));
     p.rect(
         rc,
-        CornerRadius::same(4),
-        if on { ink::ink() } else { ink::panel() },
-        Stroke::new(1.0, if on || hover { ink::mute() } else { ink::dim() }),
+        CornerRadius::ZERO,
+        if on {
+            ink::amber()
+        } else {
+            egui::Color32::TRANSPARENT
+        },
+        Stroke::new(
+            1.0,
+            if on {
+                ink::amber()
+            } else if hover {
+                ink::mute()
+            } else {
+                ink::dim()
+            },
+        ),
         StrokeKind::Inside,
     );
     if on {
@@ -1746,22 +1779,24 @@ fn check_box(p: &egui::Painter, c: Pos2, on: bool, hover: bool) {
 
 fn paint_row(ui: &Ui, r: Rect, row: &Shown, on: bool, hover: bool) {
     let p = ui.painter();
+    // Selected: an amber bar at the row's edge, no fill. Hover: the line under it a tick lighter.
+    p.hline(
+        r.x_range(),
+        r.bottom() - 0.5,
+        Stroke::new(1.0, if hover { ink::edge2() } else { ink::edge() }),
+    );
     if on {
-        p.rect(
-            r,
-            CornerRadius::same(6),
-            ink::raise(),
-            Stroke::new(1.0, ink::dim()),
-            StrokeKind::Inside,
+        p.rect_filled(
+            Rect::from_min_size(r.min, vec2(3.0, r.height())),
+            CornerRadius::ZERO,
+            ink::amber(),
         );
-    } else if hover {
-        p.rect_filled(r, CornerRadius::same(6), ink::panel());
     }
     // In the queue: an outline in its own colour, over the selection's.
     if row.queued {
         p.rect_stroke(
             r,
-            CornerRadius::same(6),
+            CornerRadius::ZERO,
             Stroke::new(1.5, ink::queue()),
             StrokeKind::Inside,
         );
@@ -1771,7 +1806,13 @@ fn paint_row(ui: &Ui, r: Rect, row: &Shown, on: bool, hover: bool) {
     check_box(p, pos2(cols.check, mid), on, false);
     ink::file_tile(p, pos2(cols.tile, mid), &row.ext);
     let name_w = cols.name_end - cols.name;
-    let name_color = if row.gone { ink::dim() } else { ink::ink() };
+    let name_color = if row.gone {
+        ink::dim()
+    } else if on {
+        ink::amber()
+    } else {
+        ink::ink()
+    };
     let g = ink::elide(p, &row.name, ink::semi(13.0), name_color, name_w);
     let wide = g.size().x;
     p.galley(pos2(cols.name, mid - 7.0 - g.size().y / 2.0), g, name_color);
@@ -1837,10 +1878,10 @@ fn paint_row(ui: &Ui, r: Rect, row: &Shown, on: bool, hover: bool) {
     );
     if bar && let Some(f) = row.frac {
         let track = Rect::from_min_size(pos2(cols.status, mid + 6.0), vec2(120.0, 3.0));
-        p.rect_filled(track, CornerRadius::same(2), ink::raise());
+        p.rect_filled(track, CornerRadius::ZERO, ink::raise());
         p.rect_filled(
             Rect::from_min_size(track.min, vec2(track.width() * f, 3.0)),
-            CornerRadius::same(2),
+            CornerRadius::ZERO,
             if row.failed {
                 ink::err()
             } else if row.live {

@@ -156,7 +156,7 @@ impl App {
                     "tasks-end" => (1, Some("When all downloads finish")),
                     "tools" => (2, None),
                     "tools-theme" => (2, Some("Theme")),
-                    _ => (3, None),
+                    _ => (4, None),
                 };
                 self.open_popup(Popup::Bar(bar), Pos2::new(40.0 + 56.0 * bar as f32, 38.0));
                 if let Some(i) = sub.and_then(|want| {
