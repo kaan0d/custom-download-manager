@@ -6,6 +6,7 @@ its own repository.
 
 ## [Unreleased]
 
+- Quieter main window: labels and column titles in sentence case, filters and the selected row in neutral tones (amber is kept for the main action, the speed trace and progress), filter chips with the same corners as buttons, and times without a zero unit (`5 h`, not `5 h 0 min`).
 - Options → Downloads: "Connections per download" (1 to 32, default 8). A download's own setting still wins.
 - Delete is one command. Options has "Delete also deletes the file" (off by default; when on, deleting files is always asked first). Delete with files and Shift+Delete are gone.
 - Options → Speed: "Share the speed equally". While two or more downloads run, each file download is held to an equal part of the speed you have; one whose server is slower leaves its part to the others. Off by default, and not used together with a limit for all downloads.

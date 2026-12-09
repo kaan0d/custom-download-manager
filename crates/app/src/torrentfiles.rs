@@ -352,13 +352,7 @@ fn files_table(
         .collect();
     let head = Rect::from_min_size(inner.min, vec2(inner.width(), TABLE_HEAD));
     for (k, ((title, _), (x0, x1))) in cols.iter().zip(&spans).enumerate() {
-        let g = ink::elide(
-            ui.painter(),
-            &title.to_uppercase(),
-            ink::semi(10.0),
-            ink::dim(),
-            x1 - x0,
-        );
+        let g = ink::elide(ui.painter(), title, ink::semi(10.0), ink::dim(), x1 - x0);
         // The first header stands over the names, after the boxes and icons.
         let dx = if k == 0 { 44.0 } else { 0.0 };
         ui.painter().galley(

@@ -1482,13 +1482,19 @@ pub fn size_list(b: u64) -> String {
     size(b).replacen(' ', "  ", 1)
 }
 
-/// `14 sec`, `1 min 22 sec`, `2 h 5 min`.
+/// `14 sec`, `1 min 22 sec`, `2 h 5 min`; a unit at zero is left out (`2 min`, `5 h`).
 pub fn time(secs: f64) -> String {
     let s = secs.round() as u64;
     match s {
         0..60 => format!("{s} sec"),
-        60..3600 => format!("{} min {} sec", s / 60, s % 60),
-        _ => format!("{} h {} min", s / 3600, (s % 3600) / 60),
+        60..3600 => match s % 60 {
+            0 => format!("{} min", s / 60),
+            sec => format!("{} min {sec} sec", s / 60),
+        },
+        _ => match (s % 3600) / 60 {
+            0 => format!("{} h", s / 3600),
+            min => format!("{} h {min} min", s / 3600),
+        },
     }
 }
 
@@ -1894,6 +1900,8 @@ mod tests {
         assert_eq!(time(14.2), "14 sec");
         assert_eq!(time(82.0), "1 min 22 sec");
         assert_eq!(time(7500.0), "2 h 5 min");
+        assert_eq!(time(18000.0), "5 h");
+        assert_eq!(time(120.0), "2 min");
         assert_eq!(rate(12_187_628.0), "11.6 MB/s");
     }
 

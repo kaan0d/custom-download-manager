@@ -795,7 +795,7 @@ impl TorrentDialog {
         // The column titles, above the list.
         let (head, _) = ui.allocate_exact_size(vec2(ui.available_width(), 14.0), Sense::hover());
         let p = ui.painter().clone();
-        let title = |s: &str| s.to_uppercase();
+        let title = |s: &str| s.to_owned();
         p.text(
             pos2(head.left() + 6.0 + 30.0, head.center().y),
             egui::Align2::LEFT_CENTER,

@@ -863,9 +863,9 @@ impl App {
             p.text(
                 pos2(x + 12.0, r.top() + 18.0),
                 Align2::LEFT_CENTER,
-                label.to_uppercase(),
-                ink::semi(9.5),
-                ink::dim(),
+                label,
+                ink::semi(11.0),
+                ink::mute(),
             );
             p.text(
                 pos2(x + 12.0, r.bottom() - 10.0),
@@ -914,7 +914,6 @@ impl App {
             p.add(egui::Shape::mesh(mesh));
             let last = *pts.last().expect("two points");
             p.add(egui::Shape::line(pts, Stroke::new(1.3, ink::amber())));
-            p.circle_filled(last, 5.0, ink::amber_a(50));
             p.circle_filled(last, 2.5, ink::amber());
         }
         if most > 0.0 {
@@ -922,8 +921,8 @@ impl App {
                 pos2(plot.right() - 4.0, plot.top() + 2.0),
                 Align2::RIGHT_TOP,
                 format!("peak {rate}", rate = model::rate(f64::from(most))),
-                ink::num(10.0),
-                ink::dim(),
+                ink::num(11.0),
+                ink::mute(),
             );
         }
     }
@@ -1008,8 +1007,7 @@ impl App {
                 } else {
                     ("Start queue", Cmd::StartQueue(0))
                 };
-                let look = if running { Look::Plain } else { Look::Accent };
-                if ink::button(ui, label, look).clicked() {
+                if ink::button(ui, label, Look::Plain).clicked() {
                     *chosen = Some((cmd, None));
                 }
                 // Start later: a fixed delay, or what is pending with its Cancel.
@@ -1148,10 +1146,10 @@ impl App {
         );
         for (col, x, label, align) in heads {
             let asc = self.list.sort.filter(|s| s.0 == col).map(|s| s.1);
-            let font = ink::semi(10.5);
+            let font = ink::semi(11.5);
             let g = ui
                 .painter()
-                .layout_no_wrap(label.to_uppercase(), font, ink::mute());
+                .layout_no_wrap(label.to_owned(), font, ink::mute());
             let at = align.anchor_size(pos2(x, head.center().y), g.size());
             let hit = at.expand2(vec2(10.0, 5.0));
             let resp = ui
@@ -1648,7 +1646,7 @@ impl App {
                     ui.disable();
                 }
                 let main = ui.add_enabled_ui(!saving, |ui| {
-                    ink::button_sized(ui, label, Look::Accent, half, 28.0).clicked()
+                    ink::button_sized(ui, label, Look::Plain, half, 28.0).clicked()
                 });
                 if main.inner {
                     *chosen = Some((cmd, Some(s.id)));
@@ -1915,8 +1913,8 @@ fn paint_row(ui: &Ui, r: Rect, row: &Shown, on: bool, hover: bool) {
         p.rect(
             r,
             CornerRadius::same(6),
-            ink::amber_bg(),
-            Stroke::new(1.0, ink::amber_a(90)),
+            ink::raise(),
+            Stroke::new(1.0, ink::dim()),
             StrokeKind::Inside,
         );
     } else if hover {
@@ -2003,7 +2001,7 @@ fn paint_row(ui: &Ui, r: Rect, row: &Shown, on: bool, hover: bool) {
             if row.failed { ink::err() } else { ink::dim() },
         );
     }
-    let pct_color = if row.live { ink::amber() } else { ink::mute() };
+    let pct_color = if row.live { ink::ink() } else { ink::mute() };
     if row.gone {
     } else if row.status == Status::Complete {
         // Finished: a check, not a percentage.

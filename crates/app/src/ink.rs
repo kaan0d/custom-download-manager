@@ -197,7 +197,7 @@ pub fn style(ui: &mut Ui) {
     s.override_font_id = Some(sans(13.0));
 }
 
-/// A small upper-case label (a section's or a value's name).
+/// A small quiet label (a section's or a value's name), in sentence case.
 pub fn caps(ui: &mut Ui, text: &str) -> Response {
     ui.label(caps_text(text, mute()))
 }
@@ -206,12 +206,11 @@ pub fn caps(ui: &mut Ui, text: &str) -> Response {
 pub fn caps_text(text: &str, color: Color32) -> egui::WidgetText {
     let mut job = LayoutJob::default();
     job.append(
-        &text.to_uppercase(),
+        text,
         0.0,
         egui::TextFormat {
-            font_id: semi(10.5),
+            font_id: semi(11.5),
             color,
-            extra_letter_spacing: 1.1,
             ..Default::default()
         },
     );
@@ -606,34 +605,27 @@ pub fn rule(ui: &mut Ui) {
     ui.painter().rect_filled(rect, 0.0, edge());
 }
 
-/// A filter's pill, as the extension's popup has them: its words and a count; chosen, solid
-/// amber.
+/// A filter's chip: its words and a count; chosen, a step up with a stronger hairline.
 pub fn chip(ui: &mut Ui, text: &str, count: &str, on: bool) -> Response {
-    let color = if on { on_amber() } else { ink() };
+    let color = ink();
     let p = ui.painter();
     let words = p.layout_no_wrap(text.to_owned(), sans(12.0), color);
-    let n = p.layout_no_wrap(
-        count.to_owned(),
-        num(11.0),
-        if on { on_amber() } else { mute() },
-    );
+    let n = p.layout_no_wrap(count.to_owned(), num(11.0), mute());
     // No room between the words and a count that isn't there.
     let gap = if count.is_empty() { 0.0 } else { 6.0 };
     let w = words.size().x + n.size().x + gap + 22.0;
     let (rect, resp) = ui.allocate_exact_size(vec2(w, 28.0), Sense::click());
     let p = ui.painter();
-    let fill = if on {
-        amber()
-    } else if resp.hovered() {
+    let fill = if on || resp.hovered() {
         raise()
     } else {
         panel()
     };
     p.rect(
         rect,
-        CornerRadius::same(14),
+        CornerRadius::same(6),
         fill,
-        Stroke::new(1.0, if on { amber() } else { edge() }),
+        Stroke::new(1.0, if on { mute() } else { edge() }),
         StrokeKind::Inside,
     );
     let x = rect.left() + 11.0;
@@ -647,7 +639,7 @@ pub fn chip(ui: &mut Ui, text: &str, count: &str, on: bool) -> Response {
     if resp.has_focus() {
         p.rect_stroke(
             rect.expand(2.0),
-            CornerRadius::same(16),
+            CornerRadius::same(8),
             Stroke::new(2.0, amber()),
             StrokeKind::Outside,
         );
