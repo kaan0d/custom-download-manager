@@ -531,12 +531,8 @@ fn the_menu_bar_greys_what_cannot_act_and_ticks_choices() {
         assert!(!state(&tasks, cmd).0, "{cmd:?}");
     }
     assert!(!state(&tasks, Cmd::StopQueue(0)).0);
-    for cmd in [
-        Cmd::AddLink,
-        Cmd::OpenTorrentFile,
-        Cmd::AddMagnet,
-        Cmd::VideoPage,
-    ] {
+    // One window adds anything; a magnet link and a video's page are typed into it.
+    for cmd in [Cmd::AddLink, Cmd::OpenTorrentFile] {
         assert!(state(&file, cmd).0, "{cmd:?}");
     }
     assert!(state(&file, Cmd::Options).0);

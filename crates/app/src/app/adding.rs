@@ -1,5 +1,7 @@
-//! The Add download window: an address, a folder and a file name; the download starts at once
-//! or waits in the queue.
+//! The Add download window, the one place to add anything: an address, a folder and a file name;
+//! the download starts at once or waits in the queue. A magnet link, a .torrent or a video's
+//! page is known from the address: the window says so, and Next goes on to the window that
+//! picks the files or the quality (Add torrent, Download video), which has its own folder.
 
 use egui::{Align2, vec2};
 
@@ -29,9 +31,41 @@ impl AddDownload {
         }
     }
 
-    fn valid(&self) -> bool {
-        url::Url::parse(self.url.trim()).is_ok_and(|u| cdm_engine::supported(&u))
+    /// The address typed, as a test copy's `/show add-link:<kind>` does.
+    pub(super) fn type_url(&mut self, url: &str) {
+        self.url = url.to_owned();
     }
+
+    /// What the address is, None while it is not one CDM can download.
+    fn kind(&self) -> Option<Kind> {
+        let s = self.url.trim();
+        if cdm_torrent::Source::magnet(s).is_some() || super::torrent_file_path(s) {
+            return Some(Kind::Torrent);
+        }
+        let u = url::Url::parse(s).ok().filter(cdm_engine::supported)?;
+        Some(if u.path().to_ascii_lowercase().ends_with(".torrent") {
+            Kind::Torrent
+        } else if cdm_tools::pages::is_video_page(&u) {
+            Kind::Video
+        } else {
+            Kind::File
+        })
+    }
+
+    fn valid(&self) -> bool {
+        self.kind().is_some()
+    }
+}
+
+/// What an address in the window is.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Kind {
+    /// A file: downloaded here.
+    File,
+    /// A torrent (magnet link or .torrent): its own window picks the files.
+    Torrent,
+    /// A video's page: its own window picks the quality.
+    Video,
 }
 
 impl App {
@@ -58,6 +92,7 @@ impl App {
             |ui, o| {
                 ink::style(ui);
                 let inner = W - 2.0 * DIALOG_PAD;
+                let kind = add.kind();
                 let rows = [
                     ("Address", 0, "add-url"),
                     ("Save in", 1, "add-dir"),
@@ -76,47 +111,74 @@ impl App {
                         o + vec2(DIALOG_PAD, y + 18.0),
                         vec2(inner, 28.0),
                     );
-                    ui.scope_builder(egui::UiBuilder::new().max_rect(at), |ui| {
-                        let bad = n == 0 && !add.url.trim().is_empty() && !add.valid();
-                        let text = match n {
-                            0 => &mut add.url,
-                            1 => &mut add.dir,
-                            _ => &mut add.name,
+                    // The folder and the name are for a file; a torrent or a video asks its own.
+                    let here = n == 0 || matches!(kind, None | Some(Kind::File));
+                    if n == 0
+                        && let Some(k) = kind.filter(|k| *k != Kind::File)
+                    {
+                        let hint = match k {
+                            Kind::Torrent => "A torrent: you pick its files next.",
+                            _ => "A video page: you pick the quality next.",
                         };
-                        let w = if n == 1 { inner - 84.0 } else { inner };
-                        let r = ink::field_marked(ui, text, w, false, name, bad);
-                        if n == 0 && dialogs::focus_when_shown(ui.ctx(), "add-download") {
-                            r.request_focus();
-                        }
-                        if n == 1 {
-                            let from = std::path::PathBuf::from(add.dir.trim());
-                            let b = egui::Rect::from_min_size(
-                                at.right_top() - vec2(76.0, 0.0),
-                                vec2(76.0, 28.0),
-                            );
-                            let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(b));
-                            if ink::button_sized(&mut ui, "Browse...", Look::Plain, 76.0, 28.0)
-                                .clicked()
-                            {
-                                crate::winui::start_pick(ui.ctx(), "add-dir", move || {
-                                    crate::winui::file_dialog("Save in")
-                                        .set_directory(from)
-                                        .pick_folder()
-                                });
+                        ui.painter().text(
+                            o + vec2(W - DIALOG_PAD, y),
+                            Align2::RIGHT_TOP,
+                            hint,
+                            ink::sans(11.5),
+                            ink::mute(),
+                        );
+                    }
+                    ui.scope_builder(egui::UiBuilder::new().max_rect(at), |ui| {
+                        ui.add_enabled_ui(here, |ui| {
+                            let bad = n == 0 && !add.url.trim().is_empty() && !add.valid();
+                            let text = match n {
+                                0 => &mut add.url,
+                                1 => &mut add.dir,
+                                _ => &mut add.name,
+                            };
+                            let w = if n == 1 { inner - 84.0 } else { inner };
+                            let r = ink::field_marked(ui, text, w, false, name, bad);
+                            if n == 0 && dialogs::focus_when_shown(ui.ctx(), "add-download") {
+                                r.request_focus();
                             }
-                        }
+                            if n == 1 {
+                                let from = std::path::PathBuf::from(add.dir.trim());
+                                let b = egui::Rect::from_min_size(
+                                    at.right_top() - vec2(76.0, 0.0),
+                                    vec2(76.0, 28.0),
+                                );
+                                let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(b));
+                                if ink::button_sized(&mut ui, "Browse...", Look::Plain, 76.0, 28.0)
+                                    .clicked()
+                                {
+                                    crate::winui::start_pick(ui.ctx(), "add-dir", move || {
+                                        crate::winui::file_dialog("Save in")
+                                            .set_directory(from)
+                                            .pick_folder()
+                                    });
+                                }
+                            }
+                        });
                     });
                 }
-                let ready = add.valid() && !add.dir.trim().is_empty();
+                let goes_on = matches!(kind, Some(Kind::Torrent | Kind::Video));
+                let ready = add.valid() && (goes_on || !add.dir.trim().is_empty());
                 let pick = ink::footer(ui, foot_of(o, W, H), |ui| {
                     let mut pick = Pick::Open;
                     ui.add_enabled_ui(ready, |ui| {
-                        if ink::button_sized(ui, "Download now", Look::Solid, 112.0, 28.0).clicked()
-                        {
-                            pick = Pick::Now;
-                        }
-                        if ink::button_sized(ui, "Later", Look::Plain, 72.0, 28.0).clicked() {
-                            pick = Pick::Later;
+                        if goes_on {
+                            if ink::button_sized(ui, "Next", Look::Solid, 112.0, 28.0).clicked() {
+                                pick = Pick::Now;
+                            }
+                        } else {
+                            if ink::button_sized(ui, "Download now", Look::Solid, 112.0, 28.0)
+                                .clicked()
+                            {
+                                pick = Pick::Now;
+                            }
+                            if ink::button_sized(ui, "Later", Look::Plain, 72.0, 28.0).clicked() {
+                                pick = Pick::Later;
+                            }
                         }
                     });
                     if ink::button_sized(ui, "Cancel", Look::Plain, 72.0, 28.0).clicked() {
@@ -139,6 +201,10 @@ impl App {
         match out {
             Outcome::Open => self.add = Some(add),
             Outcome::Closed => {}
+            Outcome::Done(_) if matches!(add.kind(), Some(Kind::Torrent | Kind::Video)) => {
+                // Their own window goes on from the address (the window that picks files or quality).
+                self.dropped(vec![add.url.trim().to_owned()], ctx);
+            }
             Outcome::Done(now) => {
                 let name = add.name.trim();
                 self.handle_command(
@@ -162,4 +228,33 @@ enum Pick {
     Now,
     Later,
     Cancel,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn kind(address: &str) -> Option<Kind> {
+        let mut add = AddDownload::new(std::path::Path::new("C:/Test"));
+        add.type_url(address);
+        add.kind()
+    }
+
+    /// The address tells which window goes on from it: a torrent, a video's page, or a file here.
+    #[test]
+    fn the_address_says_what_it_is() {
+        assert_eq!(kind("https://a.test/x.zip"), Some(Kind::File));
+        assert_eq!(
+            kind("magnet:?xt=urn:btih:c12fe1c06bba254a9dc9f519b335aa7c1367a88a"),
+            Some(Kind::Torrent)
+        );
+        assert_eq!(kind(r"C:\Test\a.torrent"), Some(Kind::Torrent));
+        assert_eq!(kind("https://a.test/b.torrent"), Some(Kind::Torrent));
+        assert_eq!(
+            kind("https://www.youtube.com/watch?v=aqz-KE-bpKQ"),
+            Some(Kind::Video)
+        );
+        assert_eq!(kind("not an address"), None);
+        assert_eq!(kind(""), None);
+    }
 }

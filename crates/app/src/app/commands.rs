@@ -85,7 +85,21 @@ impl App {
                 self.setup_weighed = true;
             }
             // Add link, as its button: the Add download window.
-            "add-link" => self.run(Cmd::AddLink, None, ctx),
+            // `add-link:magnet` and `add-link:video` with that kind of address typed (screenshots).
+            "add-link" => {
+                self.run(Cmd::AddLink, None, ctx);
+                let typed = match tab {
+                    "magnet" => "magnet:?xt=urn:btih:c12fe1c06bba254a9dc9f519b335aa7c1367a88a",
+                    "video" => "https://www.youtube.com/watch?v=aqz-KE-bpKQ",
+                    "file" => "https://example.com/files/sample.zip",
+                    _ => "",
+                };
+                if let Some(add) = &mut self.add
+                    && !typed.is_empty()
+                {
+                    add.type_url(typed);
+                }
+            }
             // Add torrent with its magnet box empty, as the toolbar's Add magnet link opens it.
             "add-magnet" => self.run(Cmd::AddMagnet, None, ctx),
             // Off-screen test copies: Downloads complete's summary of the list's finished and

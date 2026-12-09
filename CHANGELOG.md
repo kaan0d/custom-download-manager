@@ -6,6 +6,7 @@ its own repository.
 
 ## [Unreleased]
 
+- Add download is the one place to add anything. A magnet link, a .torrent or a video's page typed into it is known (a line says so) and Next goes on to the window that picks the files or the quality. File → Add magnet link and Download video from a page are gone from the menu.
 - The first start no longer opens a setup window by itself, and the browser extension's offer a week later no longer opens a window: a card in the corner offers each, and Set up opens the one setup window. Help → Set up video and browser opens it any time.
 - Download video of a playlist no longer asks "Add many downloads" before it adds more than 500: the button says how many it adds ("Download 12 videos").
 - A torrent's Files and Add trackers no longer open windows of their own: Torrent → Files opens the download's window, whose Info tab lists the files with their tick boxes, and Add trackers is a box in its Settings tab.
