@@ -6,7 +6,11 @@ its own repository.
 
 ## [Unreleased]
 
+## [0.8.3]
+
+- Square check boxes, radio buttons and switches (amber when on), menus lit by an amber bar and amber words instead of a fill, dialogs' lists between two lines, a flat queue line, and no round shapes left in the main window.
 - The flat look reaches every window: Options, Add download, Details and the cards have words for buttons (amber for the main action), underlined text boxes, tabs with an amber underline, square switches, settings between hairlines, and no rounded corners left. The popup's menu and questions in the extension are flat too.
+
 ## [0.8.2]
 
 - The browser extension's popup uses Inter too (bundled, Latin).
