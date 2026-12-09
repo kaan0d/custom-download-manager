@@ -278,10 +278,6 @@ fn rows(seen: &[Seen]) -> usize {
         .count()
 }
 
-fn has(seen: &[Seen], kind: &str, name: &str) -> bool {
-    seen.iter().any(|s| s.kind == kind && s.name == name)
-}
-
 fn search_value(seen: &[Seen]) -> Option<String> {
     // The search box: the header's unnamed text box.
     seen.iter()
