@@ -116,6 +116,8 @@ impl App {
             // The first download's: Add trackers (a torrent), its right-click menu.
             "add-trackers" if first.is_some() => self.run(Cmd::TorrentAddTrackers, first, ctx),
             // The first download's Torrent → Files... (a torrent).
+            // The first download's own window.
+            "details" if first.is_some() => self.run(Cmd::Details, first, ctx),
             "torrent-files" if first.is_some() => self.run(Cmd::TorrentFiles, first, ctx),
             // The three-line button's menu; `menu:main-theme` with its Theme submenu open.
             "menu" if tab.starts_with("main") => {

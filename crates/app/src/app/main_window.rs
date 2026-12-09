@@ -15,7 +15,6 @@ use crate::winui::caption::{self, CaptionButton};
 const HEADER_H: f32 = 44.0;
 const SCOPE_H: f32 = 64.0;
 const FOOTER_H: f32 = 24.0;
-const INSPECTOR_W: f32 = 260.0;
 const ROW_H: f32 = 48.0;
 /// The narrowest list that has the two date columns.
 const DATES_FROM: f32 = 700.0;
@@ -39,19 +38,19 @@ const COMMANDS: [(&str, &str, Cmd); 8] = [
 pub(super) const QUEUE_ENDS: [&str; 4] = ["Do nothing", "Exit", "Sleep", "Turn off the computer"];
 
 /// A download as a row and the inspector show it, read once a frame.
-struct Shown {
-    id: u64,
+pub(super) struct Shown {
+    pub(super) id: u64,
     ext: String,
-    name: String,
+    pub(super) name: String,
     sub: String,
-    failed: bool,
-    status: Status,
-    live: bool,
+    pub(super) failed: bool,
+    pub(super) status: Status,
+    pub(super) live: bool,
     /// Finished, and its file no longer at its place.
-    gone: bool,
-    pct: String,
+    pub(super) gone: bool,
+    pub(super) pct: String,
     /// How much of it is in, when its size is known.
-    frac: Option<f32>,
+    pub(super) frac: Option<f32>,
     speed: String,
     /// It has a speed limit of its own: its speed is drawn in another colour.
     limited: bool,
@@ -59,12 +58,12 @@ struct Shown {
     queued: bool,
     left: String,
     /// When it was added and when it finished, as shown ("" when not known or not yet).
-    added: String,
-    finished: String,
+    pub(super) added: String,
+    pub(super) finished: String,
     /// Each connection's part of the file: how much of it is in, 0..=1.
-    parts: Vec<f32>,
+    pub(super) parts: Vec<f32>,
     /// Each connection's speed, bytes a second.
-    lanes: Vec<u64>,
+    pub(super) lanes: Vec<u64>,
 }
 
 fn host_of(it: &Item) -> String {
@@ -74,7 +73,7 @@ fn host_of(it: &Item) -> String {
     it.url.host_str().unwrap_or_default().to_owned()
 }
 
-fn shown(it: &Item) -> Shown {
+pub(super) fn shown(it: &Item) -> Shown {
     let live = it.live.is_some() && it.status == Status::Downloading;
     let (parts, lanes) = match &it.live {
         Some(l) if live => {
@@ -176,7 +175,7 @@ fn finished_text(unix: i64) -> String {
 /// its speed with the limit that holds it: its own, or the one for all downloads, `limit` in
 /// bytes/s, when tighter; and the time left), whether it can
 /// resume, why yt-dlp downloads it, and what a torrent shared.
-fn facts_of(it: &Item, limit: Option<u64>) -> Vec<(&'static str, String)> {
+pub(super) fn facts_of(it: &Item, limit: Option<u64>) -> Vec<(&'static str, String)> {
     let mut facts = Vec::new();
     let live = it.live.is_some() && it.status == Status::Downloading;
     if live {
@@ -284,7 +283,7 @@ fn helper_line(why: &cdm_tools::streams::Helper) -> String {
 
 /// `s` as a sentence of its own: its first letter a capital. A failure's reason starts in lower
 /// case to follow "Failed: "; alone in a paragraph it starts as a sentence does (#701).
-fn sentence_start(s: &str) -> String {
+pub(super) fn sentence_start(s: &str) -> String {
     let mut chars = s.chars();
     let Some(first) = chars.next() else {
         return String::new();
@@ -294,7 +293,10 @@ fn sentence_start(s: &str) -> String {
 
 /// A torrent's files in the inspector: a box to tick each in or out (#39), its name and how much
 /// of it is there. The choice made this frame ([`toggled`]).
-fn files_list(ui: &mut Ui, files: &[crate::torrents::FileRow]) -> Option<(Vec<usize>, bool, u64)> {
+pub(super) fn files_list(
+    ui: &mut Ui,
+    files: &[crate::torrents::FileRow],
+) -> Option<(Vec<usize>, bool, u64)> {
     ui.add_space(4.0);
     ink::caps(ui, &format!("Files · {n}", n = files.len()));
     let mut clicked = None;
@@ -378,14 +380,7 @@ impl App {
             pos2(full.left(), scope.bottom()),
             pos2(full.right(), foot.top()),
         );
-        // A narrower inspector in a narrow window, so the list keeps room for names.
-        let inspector_w = if full.width() >= 1200.0 {
-            INSPECTOR_W
-        } else {
-            236.0
-        };
-        let aside = Rect::from_min_max(pos2(body.right() - inspector_w, body.top()), body.max);
-        let list = Rect::from_min_max(body.min, pos2(aside.left(), body.bottom()));
+        let list = body;
 
         let mut rows: Vec<Shown> = self.shown_items().into_iter().map(shown).collect();
         // A delayed start says when, in place of Waiting or Paused.
@@ -403,15 +398,7 @@ impl App {
         self.selection.retain(&ids);
 
         self.list_pane(ui, list, &rows, &ids, &mut chosen);
-        let sel = self
-            .selection
-            .one()
-            .or_else(|| self.selection.ids().first().copied())
-            .and_then(|id| rows.iter().find(|r| r.id == id));
-        self.inspector(ui, aside, sel, &mut chosen);
         self.footer_bar(ui, foot, rows.len(), &mut chosen);
-        ui.painter()
-            .vline(aside.left(), body.y_range(), Stroke::new(1.0, ink::edge()));
 
         // Something droppable over the window: the list is where it goes.
         if self.drops.over() || ctx.input(|i| !i.raw.hovered_files.is_empty()) {
@@ -1316,48 +1303,17 @@ impl App {
         });
     }
 
-    fn inspector(
+    /// A torrent's files as the session last read them; one not in it now, from its kept
+    /// .torrent, read beside the window, ticked as chosen (None: not a torrent; Some(None): not
+    /// known yet).
+    pub(super) fn torrent_rows(
         &mut self,
-        ui: &mut Ui,
-        r: Rect,
-        sel: Option<&Shown>,
-        chosen: &mut Option<(Cmd, Option<u64>)>,
-    ) {
-        ui.painter().rect_filled(r, 0.0, ink::panel());
-        let Some(s) = sel else {
-            let p = ui.painter();
-            let c = r.center() - vec2(0.0, 18.0);
-            p.circle_stroke(c, 16.0, Stroke::new(1.0, ink::edge()));
-            p.circle_stroke(c, 9.0, Stroke::new(1.0, ink::edge()));
-            p.circle_filled(c, 2.5, ink::dim());
-            p.text(
-                r.center() + vec2(0.0, 14.0),
-                Align2::CENTER_CENTER,
-                "Select a download to see it here",
-                ink::sans(12.0),
-                ink::dim(),
-            );
-            return;
-        };
-        let Some(it) = self.items.iter().find(|i| i.id == s.id) else {
-            return;
-        };
-        let (url, page, folder) = (
-            it.url.to_string(),
-            it.web_page().map(str::to_owned),
-            it.save_folder().display().to_string(),
-        );
-        let of = it.size.map(|z| format!("of {size}", size = model::size(z)));
-        let facts = facts_of(it, self.limit_of(it));
-        // A failure's whole reason, and what can get it going again.
-        let error = s
-            .failed
-            .then(|| sentence_start(&it.error.clone().unwrap_or_else(|| it.status_text())));
-        let (web_page, refresh) = (it.got_web_page(), it.torrent.is_none());
-        let (recording, endless) = (it.live_state(), it.endless());
-        // A torrent's files as the session last read them; one not in it now, from its kept
-        // .torrent, read beside the window, ticked as chosen (None: not known yet).
-        let files = it.torrent.as_ref().map(|t| {
+        id: u64,
+        ctx: &egui::Context,
+    ) -> Option<Option<Vec<crate::torrents::FileRow>>> {
+        let it = self.items.iter().find(|i| i.id == id)?;
+        let t = it.torrent.as_ref()?;
+        Some(
             self.torrent_host
                 .get()
                 .and_then(|session| crate::torrents::files_of(&session, &t.hash))
@@ -1373,7 +1329,7 @@ impl App {
                             &key,
                             std::time::Duration::from_secs(30),
                             std::time::Duration::ZERO,
-                            Some(ui.ctx()),
+                            Some(ctx),
                             |(hash, folder, done)| {
                                 crate::torrentfiles::rows_on_disk(hash, None, folder, *done)
                             },
@@ -1383,313 +1339,8 @@ impl App {
                         row.2 = t.files.as_ref().is_none_or(|c| c.contains(&row.0));
                     }
                     Some(rows)
-                })
-        });
-        let own_limit = it
-            .speed_limit
-            .map_or("No limit".to_owned(), model::own_limit_text);
-        let mut limit_at = None;
-        let mut choose: Option<(Vec<usize>, bool, u64)> = None;
-        let bar = Rect::from_min_max(pos2(r.left(), r.bottom() - 80.0), r.max);
-        let top = Rect::from_min_max(r.min, pos2(r.right(), bar.top()));
-        ui.scope_builder(egui::UiBuilder::new().max_rect(top.shrink(12.0)), |ui| {
-            ui.spacing_mut().item_spacing.y = 3.0;
-            egui::ScrollArea::vertical()
-                .id_salt("main-inspector")
-                .auto_shrink([false, false])
-                .show(ui, |ui| {
-                    ui.add(
-                        egui::Label::new(
-                            egui::RichText::new(&s.name)
-                                .font(ink::semi(13.5))
-                                .color(ink::ink()),
-                        )
-                        .wrap(),
-                    );
-                    ui.label(
-                        egui::RichText::new(host_of(it))
-                            .font(ink::sans(11.5))
-                            .color(ink::mute()),
-                    );
-                    ui.add_space(6.0);
-                    let done = s.status == Status::Complete;
-                    // Not started (an empty pct): its size, when known, and nothing else.
-                    let unstarted = !done && s.pct.is_empty();
-                    if !(unstarted && it.size.is_none()) {
-                        ui.horizontal(|ui| {
-                            let color = if s.live { ink::amber() } else { ink::ink() };
-                            let big = match it.size {
-                                Some(z) if done || unstarted => model::size(z),
-                                _ => s.pct.clone(),
-                            };
-                            ui.label(
-                                egui::RichText::new(big)
-                                    .font(ink::display(28.0))
-                                    .color(color),
-                            );
-                            if done || unstarted {
-                                let word = if unstarted {
-                                    "not started"
-                                } else if s.gone {
-                                    "deleted"
-                                } else {
-                                    "finished"
-                                };
-                                ui.label(
-                                    egui::RichText::new(word)
-                                        .font(ink::num(11.5))
-                                        .color(ink::mute()),
-                                );
-                            } else if let Some(of) = &of {
-                                ui.label(
-                                    egui::RichText::new(of)
-                                        .font(ink::num(11.5))
-                                        .color(ink::mute()),
-                                );
-                            }
-                        });
-                    }
-                    if s.status != Status::Complete
-                        && let Some(f) = s.frac
-                    {
-                        let (bar, resp) =
-                            ui.allocate_exact_size(vec2(ui.available_width(), 4.0), Sense::hover());
-                        // The same bar for a screen reader (#1406).
-                        crate::winui::expose_progress(ui, bar, resp.id, f64::from(f));
-                        let p = ui.painter();
-                        p.rect_filled(bar, CornerRadius::same(2), ink::raise());
-                        let fill = if s.live {
-                            ink::amber()
-                        } else if s.failed {
-                            ink::err()
-                        } else {
-                            ink::mute()
-                        };
-                        p.rect_filled(
-                            Rect::from_min_size(bar.min, vec2(bar.width() * f, bar.height())),
-                            CornerRadius::same(2),
-                            fill,
-                        );
-                        ui.add_space(4.0);
-                    }
-                    // Its own speed limit, changed with a click: up here, in view without
-                    // scrolling past the connections and facts.
-                    ui.add_space(4.0);
-                    ui.horizontal(|ui| {
-                        ink::caps(ui, "Speed limit");
-                        let b = ink::button_sized(ui, &own_limit, Look::Plain, 0.0, 22.0)
-                            .on_hover_text(
-                                "This download's own speed limit, under the one for all downloads",
-                            );
-                        if b.clicked() {
-                            limit_at = Some(b.rect.left_bottom() + vec2(0.0, 2.0));
-                        }
-                    });
-                    if !s.lanes.is_empty() {
-                        ui.add_space(6.0);
-                        ink::caps(ui, "Connections");
-                        for (k, part) in s.parts.iter().enumerate() {
-                            let (rect, _) = ui.allocate_exact_size(
-                                vec2(ui.available_width(), 14.0),
-                                Sense::hover(),
-                            );
-                            let p = ui.painter();
-                            p.text(
-                                pos2(rect.left(), rect.center().y),
-                                Align2::LEFT_CENTER,
-                                (k + 1).to_string(),
-                                ink::num(11.0),
-                                ink::dim(),
-                            );
-                            let bar = Rect::from_min_max(
-                                pos2(rect.left() + 18.0, rect.center().y - 2.0),
-                                pos2(rect.right() - 72.0, rect.center().y + 2.0),
-                            );
-                            p.rect_filled(bar, CornerRadius::same(2), ink::raise());
-                            p.rect_filled(
-                                Rect::from_min_size(
-                                    bar.min,
-                                    vec2(bar.width() * part, bar.height()),
-                                ),
-                                CornerRadius::same(2),
-                                ink::amber(),
-                            );
-                            let rate = s
-                                .lanes
-                                .get(k)
-                                .map_or("—".into(), |b| model::rate(*b as f64));
-                            p.text(
-                                pos2(rect.right(), rect.center().y),
-                                Align2::RIGHT_CENTER,
-                                rate,
-                                ink::num(11.0),
-                                ink::mute(),
-                            );
-                        }
-                    }
-                    if let Some(why) = &error {
-                        ui.add_space(6.0);
-                        ink::caps(ui, "Error");
-                        // Whole and wrapped; it can be selected and copied.
-                        ui.add(
-                            egui::Label::new(
-                                egui::RichText::new(why)
-                                    .font(ink::sans(12.0))
-                                    .color(ink::err()),
-                            )
-                            .wrap()
-                            .selectable(true),
-                        );
-                        ui.add_space(4.0);
-                        let w = ui.available_width();
-                        // The site sent its page instead of the file (#701): the browser gets
-                        // past it, and its download comes back to CDM.
-                        if web_page
-                            && ink::button_sized(ui, "Open in browser", Look::Plain, w, 26.0)
-                                .clicked()
-                        {
-                            crate::launch::open_page(url.as_str());
-                        }
-                        if refresh
-                            && ink::button_sized(ui, "Refresh address", Look::Plain, w, 26.0)
-                                .clicked()
-                        {
-                            *chosen = Some((Cmd::RefreshAddress, Some(s.id)));
-                        }
-                    }
-                    ui.add_space(8.0);
-                    let fact = |ui: &mut Ui, label: &str, value: &str, mono: bool| {
-                        ink::caps(ui, label);
-                        let text = egui::RichText::new(value)
-                            .font(if mono {
-                                ink::mono(11.0)
-                            } else {
-                                ink::sans(12.0)
-                            })
-                            .color(ink::ink());
-                        ui.add(egui::Label::new(text).truncate())
-                            .on_hover_text(value);
-                        ui.add_space(3.0);
-                    };
-                    for (label, value) in &facts {
-                        fact(ui, label, value, false);
-                    }
-                    // Here too: a narrow list has no columns for them.
-                    if !s.added.is_empty() {
-                        fact(ui, "Added", &s.added, false);
-                    }
-                    if !s.finished.is_empty() {
-                        fact(ui, "Finished", &s.finished, false);
-                    }
-                    fact(ui, "Saved to", &folder, false);
-                    fact(ui, "Address", &url, true);
-                    if let Some(page) = &page {
-                        fact(ui, "From page", page, true);
-                    }
-                    match &files {
-                        Some(Some(files)) => choose = files_list(ui, files),
-                        Some(None) => {
-                            ui.add_space(4.0);
-                            ink::caps(ui, "Files");
-                            ui.add(
-                                egui::Label::new(
-                                    egui::RichText::new(
-                                        "Not known yet: listed once the torrent has its file list.",
-                                    )
-                                    .font(ink::sans(11.5))
-                                    .color(ink::mute()),
-                                )
-                                .wrap(),
-                            );
-                        }
-                        None => {}
-                    }
-                });
-        });
-        if let Some((files, all, size)) = choose {
-            self.choose_files(s.id, files, all, size);
-        }
-        if let Some(at) = limit_at {
-            self.open_popup(Popup::Limit(s.id), at);
-        }
-        // The actions, always in reach at the inspector's foot.
-        ui.painter()
-            .hline(r.x_range(), bar.top(), Stroke::new(1.0, ink::edge()));
-        ui.scope_builder(egui::UiBuilder::new().max_rect(bar.shrink(12.0)), |ui| {
-            ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
-            // A live recording is saved as it stops, and waits while it is (#1780: an endless
-            // stream is kept only by its own button).
-            use cdm_tools::video::LiveState;
-            let (label, cmd) = match s.status {
-                _ if s.live && recording.is_some() => ("Stop and save", Cmd::Stop),
-                _ if s.live && endless => ("Stop and keep", Cmd::Keep),
-                _ if s.live => ("Stop", Cmd::Stop),
-                Status::Complete => ("Open", Cmd::Open),
-                Status::Error => ("Retry", Cmd::Resume),
-                // Never started: nothing to resume.
-                _ if self.delays.contains_key(&s.id) => ("Start now", Cmd::Resume),
-                _ if s.pct.is_empty() => ("Start", Cmd::Resume),
-                _ => ("Resume", Cmd::Resume),
-            };
-            let delayed = self.delays.contains_key(&s.id);
-            let saving = s.live && recording == Some(LiveState::Saving);
-            let w = ui.available_width();
-            let half = (w - 6.0) / 2.0;
-            // Delete pressed: this row asks, where the buttons were.
-            if let Some((files, n, at)) = self.armed(ui.ctx()) {
-                self.ask_buttons(ui, files, n, at, w);
-                return;
-            }
-            ui.horizontal(|ui| {
-                // Nothing to open once the file is gone.
-                if s.gone {
-                    ui.disable();
-                }
-                let main = ui.add_enabled_ui(!saving, |ui| {
-                    ink::button_sized(ui, label, Look::Plain, half, 28.0).clicked()
-                });
-                if main.inner {
-                    *chosen = Some((cmd, Some(s.id)));
-                }
-                if delayed {
-                    if ink::button_sized(ui, "Cancel delay", Look::Plain, half, 28.0).clicked() {
-                        *chosen = Some((Cmd::CancelDelay, Some(s.id)));
-                    }
-                } else if ink::button_sized(ui, "Open folder", Look::Plain, half, 28.0).clicked() {
-                    *chosen = Some((Cmd::OpenFolder, Some(s.id)));
-                }
-            });
-            ui.horizontal(|ui| {
-                if ink::button_sized(ui, "Copy address", Look::Plain, half, 28.0).clicked() {
-                    ui.ctx().copy_text(url.clone());
-                }
-                if ink::button_sized(ui, "Delete", Look::Plain, half, 28.0).clicked() {
-                    *chosen = Some((Cmd::Remove, Some(s.id)));
-                }
-            });
-        });
-    }
-
-    /// The delete question's answers. A file on the disk can be kept (Remove from list) only
-    /// when there is a whole one; what an unfinished download left goes with it.
-    fn ask_buttons(&mut self, ui: &mut Ui, files: bool, n: usize, at: std::time::Instant, w: f32) {
-        let half = (w - 6.0) / 2.0;
-        // A double click on Delete must not answer its own question.
-        let ready = at.elapsed() > std::time::Duration::from_millis(350);
-        ui.horizontal(|ui| {
-            if ink::button_sized(ui, "Cancel", Look::Plain, half, 28.0).clicked() {
-                self.armed_delete = None;
-            }
-            let text = match (files, n) {
-                (true, 1) => "Delete file".to_owned(),
-                (true, n) => format!("Delete {n} files"),
-                (false, 1) => "Remove from list".to_owned(),
-                (false, n) => format!("Remove {n}"),
-            };
-            if ink::button_sized(ui, &text, Look::Danger, half, 28.0).clicked() && ready {
-                self.delete_armed(files);
-            }
-        });
+                }),
+        )
     }
 
     fn footer_bar(

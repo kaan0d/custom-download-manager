@@ -89,7 +89,7 @@ impl App {
     }
 
     /// Delete: with Options' "Ask before deleting", or when files would go from disk (#1563), the
-    /// inspector's button turns into the question ([`Self::armed`]); else the rows leave the
+    /// question window asks ([`Self::armed`]); else the rows leave the
     /// list. Running downloads are cancelled and go without a question, unless their files go
     /// too: then they are asked about with the rest, and cancelled on Yes.
     pub(super) fn ask_delete(&mut self, ids: Vec<u64>, files: bool) {
@@ -104,7 +104,7 @@ impl App {
             return;
         }
         if self.settings.confirm_delete || files {
-            // The inspector shows what is asked about.
+            // The question names what is asked about.
             self.selection.set_many(&ids);
             self.armed_delete = Some(ArmedDelete {
                 ids,
@@ -236,6 +236,69 @@ impl App {
         }
         ctx.request_repaint_after(left);
         Some((a.files, a.ids.len(), a.at))
+    }
+
+    /// The delete question's window, while one stands ([`Self::armed`]).
+    pub(super) fn delete_question_window(&mut self, ctx: &egui::Context) {
+        let Some((files, n, _)) = self.armed(ctx) else {
+            self.delete_question = None;
+            return;
+        };
+        if self.delete_question.is_none() {
+            let first = self
+                .armed_delete
+                .as_ref()
+                .and_then(|a| a.ids.first())
+                .and_then(|id| self.items.iter().find(|i| i.id == *id));
+            let name = first.map(|i| i.file_name.clone()).unwrap_or_default();
+            let unfinished = first.is_some_and(|i| i.status != Status::Complete);
+            let (title, yes, text) = match (files, n) {
+                (true, 1) => (
+                    "Delete",
+                    "Delete file",
+                    format!("Delete \"{name}\" and its file from the disk? This cannot be undone."),
+                ),
+                (true, n) => (
+                    "Delete",
+                    "Delete files",
+                    format!(
+                        "Delete {n} downloads and their files from the disk? This cannot be undone."
+                    ),
+                ),
+                (false, 1) if unfinished => (
+                    "Remove",
+                    "Remove",
+                    format!(
+                        "Remove \"{name}\" from the list? What was downloaded so far is deleted."
+                    ),
+                ),
+                (false, 1) => (
+                    "Remove",
+                    "Remove",
+                    format!("Remove \"{name}\" from the list? Its file stays on the disk."),
+                ),
+                (false, n) => (
+                    "Remove",
+                    "Remove",
+                    format!("Remove {n} downloads from the list? Finished files stay on the disk."),
+                ),
+            };
+            self.delete_question = Some(dialogs::Confirm::danger(title, text, yes));
+        }
+        let Some(question) = &mut self.delete_question else {
+            return;
+        };
+        match question.show(ctx) {
+            Outcome::Open => {}
+            Outcome::Closed => {
+                self.armed_delete = None;
+                self.delete_question = None;
+            }
+            Outcome::Done(()) => {
+                self.delete_question = None;
+                self.delete_armed(files);
+            }
+        }
     }
 
     /// The question answered Yes; `files`: from disk too.

@@ -1935,11 +1935,31 @@ pub fn clear_preview_leftover(file: &Path) -> bool {
 pub struct Confirm {
     title: &'static str,
     text: String,
+    /// The words of the two buttons, and whether the first one is the dangerous one.
+    yes: &'static str,
+    no: &'static str,
+    danger: bool,
 }
 
 impl Confirm {
     pub fn new(title: &'static str, text: String) -> Self {
-        Confirm { title, text }
+        Confirm {
+            title,
+            text,
+            yes: "Yes",
+            no: "No",
+            danger: false,
+        }
+    }
+
+    /// A question whose buttons say what they do, the first one in the warning colour.
+    pub fn danger(title: &'static str, text: String, yes: &'static str) -> Self {
+        Confirm {
+            yes,
+            no: "Cancel",
+            danger: true,
+            ..Self::new(title, text)
+        }
     }
 
     pub fn show(&mut self, ctx: &egui::Context) -> Outcome<()> {
@@ -1973,14 +1993,19 @@ impl Confirm {
                     vec2(inner, DIALOG_FOOT),
                 );
                 let (yes, no) = ink::footer(ui, foot, |ui| {
-                    let yes = ink::button_sized(ui, "Yes", Look::Solid, 72.0, 28.0).clicked();
+                    let look = if self.danger {
+                        Look::Danger
+                    } else {
+                        Look::Solid
+                    };
+                    let yes = ink::button_sized(ui, self.yes, look, 88.0, 28.0).clicked();
                     ui.add_space(2.0);
-                    let no = ink::button_sized(ui, "No", Look::Plain, 72.0, 28.0).clicked();
+                    let no = ink::button_sized(ui, self.no, Look::Plain, 88.0, 28.0).clicked();
                     (yes, no)
                 });
                 if no || winui::escape_pressed(ui) {
                     Outcome::Closed
-                } else if yes || winui::enter_pressed(ui) {
+                } else if yes || (!self.danger && winui::enter_pressed(ui)) {
                     Outcome::Done(())
                 } else {
                     Outcome::Open

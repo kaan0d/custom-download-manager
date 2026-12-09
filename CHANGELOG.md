@@ -6,6 +6,7 @@ its own repository.
 
 ## [Unreleased]
 
+- A download opens in its own window on a double-click (an unfinished one; a finished one opens its file): its progress, facts, connections and its own speed limit and connection count. The side panel is gone, so the list uses the whole width, and Delete asks in a small window.
 - Quieter main window: labels and column titles in sentence case, filters and the selected row in neutral tones (amber is kept for the main action, the speed trace and progress), filter chips with the same corners as buttons, and times without a zero unit (`5 h`, not `5 h 0 min`).
 - Options → Downloads: "Connections per download" (1 to 32, default 8). A download's own setting still wins.
 - Delete is one command. Options has "Delete also deletes the file" (off by default; when on, deleting files is always asked first). Delete with files and Shift+Delete are gone.

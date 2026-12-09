@@ -105,6 +105,8 @@ impl App {
         self.hold.on = self.settings.hold_popups;
         self.hold.begin(now, crate::hold::system);
         self.help_dialogs(ctx);
+        self.delete_question_window(ctx);
+        self.details_windows(ctx);
         if let Some((id, d)) = &mut self.confirm_redownload {
             match d.show(ctx) {
                 Outcome::Open => {}

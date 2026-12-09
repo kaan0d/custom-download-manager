@@ -23,6 +23,7 @@ use crate::winui;
 use cdm_ipc as ipc;
 
 mod commands;
+mod details;
 mod duplicates;
 mod ending;
 mod frame;
@@ -57,12 +58,12 @@ enum Pending {
     Video(Box<crate::videodlg::VideoAdd>),
 }
 
-/// How long the Delete button stays a question.
-const ARMED_FOR: Duration = Duration::from_secs(6);
+/// How long the delete question stands.
+const ARMED_FOR: Duration = Duration::from_secs(600);
 /// How long Clear finished can be taken back.
 const UNDO_FOR: Duration = Duration::from_secs(6);
 
-/// Delete pressed, waiting for the second press.
+/// Delete pressed, the question waiting for its answer.
 struct ArmedDelete {
     ids: Vec<u64>,
     /// "Delete with files" asked for it.
@@ -486,6 +487,8 @@ enum Cmd {
     AddToQueue(usize),
     RemoveFromQueue,
     Open,
+    /// The download's own window.
+    Details,
     OpenWith,
     OpenFolder,
     /// Header right-click → Columns..., View → Customize URL List...: the Columns dialog.
@@ -839,8 +842,6 @@ enum Popup {
     Item(Option<u64>),
     /// A row's three dots.
     More(u64),
-    /// The inspector's speed limit.
-    Limit(u64),
 }
 
 /// Out of sight (hidden to the tray, or minimized, and no other window open: #72, #2446), the
@@ -1184,6 +1185,11 @@ pub struct App {
     exiting: bool,
     /// Delete pressed and not yet confirmed.
     armed_delete: Option<ArmedDelete>,
+    /// The window that asks it.
+    delete_question: Option<dialogs::Confirm>,
+    /// The downloads whose own window is open (double-click), and the one to bring to the front.
+    details: Vec<u64>,
+    details_raise: Option<u64>,
     /// Running downloads Delete cancelled, removed once they have stopped; with their files when
     /// true.
     cancelled: Vec<(u64, bool)>,
@@ -1739,6 +1745,9 @@ impl App {
             tray_wait_checked: None,
             exiting: false,
             armed_delete: None,
+            delete_question: None,
+            details: Vec::new(),
+            details_raise: None,
             cancelled: Vec::new(),
             cleared: None,
             confirm_redownload: None,

@@ -65,8 +65,9 @@ impl App {
                 }
             });
         } else {
-            // An unfinished one opens no window: the inspector shows it.
+            // An unfinished one has nothing to open: its own window shows it.
             self.selection.set(id);
+            self.show_details(id);
         }
     }
 
@@ -205,6 +206,11 @@ impl App {
             Cmd::Open => {
                 if let Some(id) = target {
                     self.open_item(id);
+                }
+            }
+            Cmd::Details => {
+                if let Some(id) = target {
+                    self.show_details(id);
                 }
             }
             Cmd::Keep => {
@@ -390,10 +396,6 @@ impl App {
             Popup::Item(None) => (self.blank_entries(), None),
             Popup::Item(id) => (self.item_entries(id), id),
             Popup::More(id) => (self.file_entries(id), Some(id)),
-            Popup::Limit(id) => match self.limit_menu(Some(id)) {
-                MenuEntry::Sub(_, _, entries) => (entries, Some(id)),
-                _ => (Vec::new(), Some(id)),
-            },
             Popup::Main => (self.main_entries(), None),
         }
     }
@@ -575,6 +577,8 @@ impl App {
         let redo = it.is_some_and(|i| self.can_redownload(i.id));
         let torrent = it.and_then(|i| i.torrent.as_ref().map(|t| (i, t)));
         let mut entries = vec![
+            I("Details", Cmd::Details, sel, false),
+            Sep,
             I("Resume Download", Cmd::Resume, any_resumable, false),
             I("Stop Download", Cmd::Stop, any_live, false),
             I("Redownload", Cmd::Redownload, redo, false),
