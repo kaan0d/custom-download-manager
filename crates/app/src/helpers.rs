@@ -325,7 +325,7 @@ impl Offer {
 
     /// The page's headline, for the setup window.
     pub fn headline(&self) -> &'static str {
-        "Download videos from YouTube and 1,000+ sites"
+        "Download videos from YouTube and other sites"
     }
 
     /// The page's subline, under its headline: what they are and their size.

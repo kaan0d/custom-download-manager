@@ -840,7 +840,7 @@ pub enum Tick {
 fn tick_glyph(p: &egui::Painter, rc: egui::Rect, tick: Tick, hot: bool, enabled: bool) {
     let on = tick != Tick::Off;
     let (fill, stroke) = match (on, enabled) {
-        (true, true) => (amber(), amber()),
+        (true, true) => (ink(), ink()),
         (true, false) => (dim(), dim()),
         (false, _) => (panel(), if hot { mute() } else { edge() }),
     };
@@ -851,7 +851,7 @@ fn tick_glyph(p: &egui::Painter, rc: egui::Rect, tick: Tick, hot: bool, enabled:
         Stroke::new(1.0, stroke),
         StrokeKind::Inside,
     );
-    let mark = Stroke::new(1.8, on_amber());
+    let mark = Stroke::new(1.8, bg());
     match tick {
         Tick::On => {
             p.line(
@@ -949,7 +949,7 @@ pub fn checkbox(ui: &mut Ui, on: &mut bool, text: &str, enabled: bool) -> Respon
     resp
 }
 
-/// A labelled radio button, amber ringed when chosen.
+/// A labelled radio button, ringed in the ink when chosen.
 pub fn radio(ui: &mut Ui, on: bool, text: &str, enabled: bool) -> Response {
     let g = ui.painter().layout_no_wrap(
         text.to_owned(),
@@ -962,7 +962,7 @@ pub fn radio(ui: &mut Ui, on: bool, text: &str, enabled: bool) -> Response {
     let ring = if !enabled {
         dim()
     } else if on {
-        amber()
+        ink()
     } else if resp.hovered() {
         mute()
     } else {
@@ -970,7 +970,7 @@ pub fn radio(ui: &mut Ui, on: bool, text: &str, enabled: bool) -> Response {
     };
     p.circle_stroke(c, 6.5, Stroke::new(1.5, ring));
     if on {
-        p.circle_filled(c, 3.5, if enabled { amber() } else { dim() });
+        p.circle_filled(c, 3.5, if enabled { ink() } else { dim() });
     }
     p.galley(
         pos2(rect.left() + 22.0, rect.center().y - g.size().y / 2.0),
