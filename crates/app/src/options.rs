@@ -141,6 +141,9 @@ fn join_size(number: &str, unit: usize) -> u64 {
         .saturating_mul(UNITS[unit].1)
 }
 
+/// Downloads → Connections per download: the choices.
+const CONNECTIONS: [u32; 9] = [1, 2, 4, 6, 8, 12, 16, 24, 32];
+
 pub struct OptionsDialog {
     s: Settings,
     /// The settings it opened with: Save applies only what changed from them.
@@ -369,6 +372,24 @@ impl OptionsDialog {
             },
         );
         s.show_start_dialog = !now;
+        let mut at = CONNECTIONS
+            .iter()
+            .position(|&n| n >= s.connections)
+            .unwrap_or(CONNECTIONS.len() - 1);
+        let counts = CONNECTIONS.map(|n| n.to_string());
+        ink::setting(
+            ui,
+            GAUGE,
+            "Connections per download",
+            Some(
+                "More can be faster, but some servers refuse many. A download's own setting wins.",
+            ),
+            |ui| {
+                if ink::select(ui, "opt-connections", &mut at, &counts, 80.0) {
+                    s.connections = CONNECTIONS[at];
+                }
+            },
+        );
         let below = "Leave small files to the browser";
         ink::setting(
             ui,

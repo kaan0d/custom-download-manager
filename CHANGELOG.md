@@ -6,6 +6,7 @@ its own repository.
 
 ## [Unreleased]
 
+- Options → Downloads: "Connections per download" (1 to 32, default 8). A download's own setting still wins.
 - Delete is one command. Options has "Delete also deletes the file" (off by default; when on, deleting files is always asked first). Delete with files and Shift+Delete are gone.
 - Options → Speed: "Share the speed equally". While two or more downloads run, each file download is held to an equal part of the speed you have; one whose server is slower leaves its part to the others. Off by default, and not used together with a limit for all downloads.
 - Double-clicking the title bar no longer maximizes the window. Minimize minimizes to the taskbar (the old "minimize to the notification area" option is off again until you turn it on).

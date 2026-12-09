@@ -530,6 +530,10 @@ impl App {
         }
         let opts = Options {
             global: Some(self.global.clone()),
+            max_connections: self
+                .settings
+                .connections
+                .clamp(1, cdm_engine::download::MAX_CONNECTIONS),
             host_limits: Some(self.host_limits.clone()),
             // The browser's own User-Agent when it handed the download over, else the automatic
             // one (the default browser's, #668).
