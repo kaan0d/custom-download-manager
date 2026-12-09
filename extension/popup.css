@@ -1,6 +1,7 @@
 /* The toolbar button's popup (#1496): The app's own look: warm anthracite and paper, one sodium amber. 400 px wide by default;
    it reflows from 360 px up to the 800 px a browser allows (container
    queries on .shell), right to left, at any zoom. */
+@font-face { font-family: "Inter"; src: url("fonts/Inter.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 :root {
   --popup-w: 400px;
   --popup-h: 548px;

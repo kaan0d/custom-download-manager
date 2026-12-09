@@ -6,11 +6,15 @@ its own repository.
 
 ## [Unreleased]
 
+## [0.8.2]
+
+- The browser extension's popup uses Inter too (bundled, Latin).
 - The browser extension's popup in the same flat look: sharp corners, words instead of buttons, amber underline on the open tab, lines between downloads.
 - A flatter main window with sharp corners: Options in the menu bar, one toolbar row with the speed readout at its right, the filters, type and Clear finished in a footer, a search with only an underline, and the selected row marked by an amber bar.
 - A tighter main window: shorter header, toolbar, rows and column titles, and a smaller first size (880 × 550, at least 800 × 480).
 - The browser extension's popup lists the newest 10 downloads, without search and filters (CDM's window has them).
 - The interface font is Inter, drawn smooth (no pixel snapping), instead of Segoe UI. Figures in columns keep Segoe's equal-width digits.
+
 ## [0.8.1]
 
 - A newer version is told by a card in the corner, with Update (an installed copy downloads its setup, checks it and runs it) or Download (opens the release page). Help → Update to the new version does the same.

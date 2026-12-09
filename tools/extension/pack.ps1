@@ -24,6 +24,8 @@ foreach ($f in "background.js", "video.js", "page.js", "popup.html", "popup.css"
   Copy-Item (Join-Path $src $f) $dir
 }
 Copy-Item (Join-Path $src "icons") (Join-Path $dir "icons") -Recurse
+# Inter (OFL), the interface font, Latin subset.
+Copy-Item (Join-Path $src "fonts") (Join-Path $dir "fonts") -Recurse
 # Its texts (English).
 Copy-Item (Join-Path $src "_locales") (Join-Path $dir "_locales") -Recurse
 $json = Get-Content (Join-Path $src "manifest.json") -Raw
