@@ -439,7 +439,7 @@ fn app() -> eframe::Result {
         .window
         .filter(|_| scale::test_zoom().is_none() && !offscreen())
         .filter(|[x, y, w, h]| *w <= 16384 && *h <= 16384 && on_a_screen(x + 40, y + 10));
-    // The main window's panes (views, list, inspector) need this much to stay readable.
+    // The main window's panes (filters, table) need this much to stay readable.
     let min = [860.0 * z, 520.0 * z];
     let size = saved.map_or([1100.0 * z, 680.0 * z], |[_, _, w, h]| {
         [(w as f32).max(min[0]), (h as f32).max(min[1])]

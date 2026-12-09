@@ -3767,7 +3767,7 @@ async fn renamed_single_file_torrent_writes_checks_and_resumes_at_new_name() {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     assert_eq!(resumed.stats(&hash).unwrap().done, data.len() as u64);
-    // The lists read without waiting (the inspector's, Files...) name it the new way
+    // The lists read without waiting (the download window's, Files...) name it the new way
     // too after the restart: the renames are loaded as the session starts.
     let deadline = std::time::Instant::now() + Duration::from_secs(20);
     let seen = loop {

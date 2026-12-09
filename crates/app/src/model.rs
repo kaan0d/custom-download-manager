@@ -1074,7 +1074,7 @@ impl Item {
     }
 
     /// It failed because the site sent a web page where its file was expected (a file host's
-    /// countdown or captcha, #701): the browser gets past it, so the inspector offers to
+    /// countdown or captcha, #701): the browser gets past it, so the download window offers to
     /// open the link there. As its last run ended (the engine's failure, this session only).
     pub fn got_web_page(&self) -> bool {
         self.status == Status::Error

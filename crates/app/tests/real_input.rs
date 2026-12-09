@@ -1,5 +1,5 @@
 //! The main window driven by window messages, as the mouse and the keyboard send them: a click
-//! selects a row, the three-line button opens the menu, the search box takes typing and Esc
+//! selects a row, a menu bar button opens its menu, the search box takes typing and Esc
 //! clears it, Delete asks before removing, a right-click opens a row's menu, and the window
 //! resized to its smallest still draws everything. The real app, off the screens, with a data
 //! folder of its own; what it shows is read through UI Automation (egui's AccessKit tree).
@@ -352,8 +352,8 @@ fn mouse_and_keyboard_drive_the_main_window() {
         (menus(&d) != 0).then(|| d.windows().join("\n"))
     });
 
-    // The three-line button opens the menu.
-    d.click("Button", "Menu", 0, false);
+    // A menu bar button opens its menu.
+    d.click("Button", "File", 0, false);
     until("the menu", WAIT, || {
         (menus(&d) != 1).then(|| d.windows().join("\n"))
     });

@@ -472,7 +472,7 @@ impl App {
         self.stopped_by_hand.insert(id);
     }
 
-    /// The inspector's Stop and keep (#1780): an endless stream (no length, no resume: an
+    /// The download window's Stop and keep (#1780): an endless stream (no length, no resume: an
     /// internet radio, a camera feed) ends where it is and what arrived is its finished file
     /// (`Job::keep`). The only stop that keeps one: Stop, Stop All, a queue's stop, the tray
     /// panel's and the automation API's pause stop it as `stop_by_hand` does, keeping nothing, as

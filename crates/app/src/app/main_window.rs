@@ -1,7 +1,7 @@
-//! The main window in the instrument panel look (ink.rs): a command bar with the search box
-//! (it also runs commands), the total speed's trace over the last minute, the downloads under
-//! their filters (and the queue's line) with a strip per connection, the selected one in the
-//! inspector on the right, and a footer.
+//! The main window in the instrument panel look (ink.rs): a menu bar with the search box
+//! (it also runs commands), a toolbar with the total speed's trace over the last minute, the
+//! downloads as a table under their filters (and the queue's line), and a footer. A download's
+//! own window opens on a double-click.
 
 use egui::{Align2, CornerRadius, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 
@@ -51,7 +51,7 @@ const SETTINGS: ink::Glyph = ink::glyph!(
 );
 
 /// What the search box runs when its words match, under their headings: what is done now.
-/// The three-line button's menu has the app's own switches and Exit.
+/// The menu bar has the app's own switches and Exit.
 const COMMANDS: [(&str, &str, Cmd); 8] = [
     ("Add", "Open torrent file...", Cmd::OpenTorrentFile),
     ("Add", "Add magnet link...", Cmd::AddMagnet),
@@ -349,7 +349,7 @@ pub(super) fn files_list(
         let name = f.path.display().to_string();
         let tick = if *on { ink::Tick::On } else { ink::Tick::Off };
         let at = pos2(rect.left(), rect.center().y - 7.0);
-        if ink::row_check(ui, ui.painter(), at, tick, &name, ("inspector-file", k)) {
+        if ink::row_check(ui, ui.painter(), at, tick, &name, ("download-file", k)) {
             clicked = Some(k);
         }
         let pct = if !on {

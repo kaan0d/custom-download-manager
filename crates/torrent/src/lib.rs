@@ -703,7 +703,7 @@ type Readding = std::sync::Mutex<std::collections::HashMap<String, Before>>;
 struct Before {
     stats: Stats,
     chosen: Option<Vec<usize>>,
-    /// The handle taken out of the session: its metadata (the files the inspector lists)
+    /// The handle taken out of the session: its metadata (the files the download window lists)
     /// stays; its state, files and piece map went with the delete.
     handle: Handle,
 }

@@ -1,7 +1,7 @@
 //! Torrents in the app (M15, D-014). One librqbit session for the whole app, started the first
 //! time a torrent needs it (no listening port or DHT for people who never use torrents). Each
 //! torrent download is a [`Run`]: it starts the session if needed, adds or resumes its torrent,
-//! and reads its progress for the list and the inspector, as the engine's downloads do.
+//! and reads its progress for the list and the download window, as the engine's downloads do.
 //!
 //! The download list is the truth: on start, torrents the session restored but the list no
 //! longer has are forgotten (their files stay), and the rest wait paused until started.
@@ -145,7 +145,7 @@ pub fn share_ratio(sent: u64, done: u64) -> f64 {
     }
 }
 
-/// [`share_ratio`] as the interface writes it, in the list and the inspector:
+/// [`share_ratio`] as the interface writes it, in the list and the download window:
 /// two decimals, `0.00` while it has nothing.
 pub fn share_ratio_text(sent: u64, done: u64) -> String {
     format!("{:.*}", 2, share_ratio(sent, done))
@@ -1603,7 +1603,7 @@ impl Run {
     }
 }
 
-/// The files the inspector lists for `hash`, from the session: a `Run`'s torrent, or a
+/// The files the download window lists for `hash`, from the session: a `Run`'s torrent, or a
 /// finished one still shared without a `Run` (None: not in the session). As last read: the
 /// window's thread never waits on librqbit (#693).
 pub fn files_of(t: &Torrents, hash: &str) -> Option<Vec<FileRow>> {
