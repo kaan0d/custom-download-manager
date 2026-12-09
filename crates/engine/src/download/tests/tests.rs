@@ -393,6 +393,26 @@ async fn network_errors_read_plainly() {
     );
 }
 
+/// #2935: the page a download is renewed from is asked once even when it is both the
+/// browser's tab and the Referer; the page (another host) never gets the file's
+/// Authorization, and a new link back on the file's host keeps it.
+#[test]
+fn a_page_is_asked_once_and_credentials_stay_with_their_host() {
+    let page = Url::parse("https://www.example.com/watch/1").unwrap();
+    let opts = Options {
+        page: Some(page.clone()),
+        ..Default::default()
+    };
+    let mut headers = HeaderMap::new();
+    headers.insert(header::REFERER, page.as_str().parse().unwrap());
+    headers.insert(header::AUTHORIZATION, "Bearer x".parse().unwrap());
+    assert_eq!(pages_of(&opts, &headers), vec![page.clone()]);
+    let old = Url::parse("https://files.example.net/f/Film.mkv?token=old").unwrap();
+    let link = Url::parse("https://files.example.net/f/Film.mkv?token=new").unwrap();
+    assert!(!scoped_headers(&headers, &old, &page).contains_key(header::AUTHORIZATION));
+    assert!(scoped_headers(&headers, &old, &link).contains_key(header::AUTHORIZATION));
+}
+
 #[test]
 fn retry_after_seconds_or_date() {
     let mut h = HeaderMap::new();
