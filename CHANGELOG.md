@@ -51,6 +51,7 @@ its own repository.
 - Notification cards come on the screen the pointer is on.
 - A video with dubbed sound is offered in its original sound, not in a dub, and no longer as a picture without sound.
 - Browser extension, both from Mister Download Manager: the video button moves only by its six-dot grip (the rest downloads), and it shows over an embedded YouTube player that a page covers with its own layer.
+- From Mister Download Manager: the window no longer hangs for good when Explorer restarts and announces its taskbar twice (winit fix).
 - From Mister Download Manager: a download whose address expired, on any site, is renewed from the page it was started from when that page lists the same file again.
 - From Mister Download Manager: a CDN whose servers each keep their own copy of a file, under their own dates and with no ETag, no longer stops a resume as a changed file; the copies' bytes are compared and, if the same, the download goes on.
 - From Mister Download Manager: a file name cut to fit its path is never empty and never a Windows device name (CON, NUL, COM1...).
