@@ -115,21 +115,29 @@ impl App {
             }
             // The first download's: Add trackers (a torrent), its right-click menu.
             "add-trackers" if first.is_some() => self.run(Cmd::TorrentAddTrackers, first, ctx),
-            // The first download's Torrent → Files... (a torrent).
             // The first download's own window.
             "details" if first.is_some() => self.run(Cmd::Details, first, ctx),
+            // The first download's Torrent → Files... (a torrent).
             "torrent-files" if first.is_some() => self.run(Cmd::TorrentFiles, first, ctx),
-            // The three-line button's menu; `menu:main-theme` with its Theme submenu open.
-            "menu" if tab.starts_with("main") => {
-                self.open_popup(Popup::Main, Pos2::new(8.0, 40.0));
-                let sub = match tab {
-                    "main-torrent" => Some("Open torrent"),
-                    "main-queue" => Some("When all downloads finish"),
-                    "main-theme" => Some("Theme"),
-                    _ => None,
+            // The menu bar's menus: `menu:file`, `menu:tasks`, `menu:tools`, `menu:help`;
+            // `menu:tasks-end` and `menu:tools-theme` with their submenu open.
+            "menu"
+                if matches!(
+                    tab,
+                    "file" | "tasks" | "tasks-end" | "tools" | "tools-theme" | "help"
+                ) =>
+            {
+                let (bar, sub) = match tab {
+                    "file" => (0, None),
+                    "tasks" => (1, None),
+                    "tasks-end" => (1, Some("When all downloads finish")),
+                    "tools" => (2, None),
+                    "tools-theme" => (2, Some("Theme")),
+                    _ => (3, None),
                 };
+                self.open_popup(Popup::Bar(bar), Pos2::new(40.0 + 56.0 * bar as f32, 38.0));
                 if let Some(i) = sub.and_then(|want| {
-                    self.main_entries()
+                    self.bar_entries(bar)
                         .iter()
                         .position(|e| matches!(e, MenuEntry::Sub(name, ..) if *name == want))
                 }) {

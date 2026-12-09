@@ -12,14 +12,43 @@ use crate::list;
 use crate::model::{self, Item, Status};
 use crate::winui::caption::{self, CaptionButton};
 
-const HEADER_H: f32 = 44.0;
-const SCOPE_H: f32 = 64.0;
+const HEADER_H: f32 = 40.0;
+const TOOLBAR_H: f32 = 52.0;
+/// The menu bar's menus, in the order of `App::bar_entries`.
+pub(super) const BAR: [&str; 4] = ["File", "Tasks", "Tools", "Help"];
 const FOOTER_H: f32 = 24.0;
-const ROW_H: f32 = 48.0;
-/// The narrowest list that has the two date columns.
-const DATES_FROM: f32 = 700.0;
+const ROW_H: f32 = 36.0;
+/// The column titles' height.
+const HEAD_H: f32 = 26.0;
+/// The narrowest list that has the Added column.
+const DATES_FROM: f32 = 960.0;
 /// The seconds of total speed the trace shows.
 pub(super) const TRACE_LEN: usize = 60;
+
+const ADD_LINK: ink::Glyph = ink::glyph!(
+    "link",
+    r#"<path d="m11 6 1.5-1.5a5 5 0 0 1 8.415 3.51A5 5 0 0 1 19.5 11.5L18 13"/><path d="m13 18-1.5 1.5a5 5 0 0 1-8.415-3.51A5 5 0 0 1 4.5 12.5L6 11"/><path d="m9 15 6-6"/>"#
+);
+const RESUME: ink::Glyph = ink::glyph!(
+    "play",
+    r#"<path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/>"#
+);
+const STOP: ink::Glyph = ink::glyph!(
+    "square",
+    r#"<rect width="18" height="18" x="3" y="3" rx="2"/>"#
+);
+const START_QUEUE: ink::Glyph = ink::glyph!(
+    "list-start",
+    r#"<path d="M3 5h6"/><path d="M3 12h13"/><path d="M3 19h13"/><path d="m16 8-3-3 3-3"/><path d="M21 19V7a2 2 0 0 0-2-2h-6"/>"#
+);
+const STOP_QUEUE: ink::Glyph = ink::glyph!(
+    "list-x",
+    r#"<path d="M16 5H3"/><path d="M11 12H3"/><path d="M16 19H3"/><path d="m15.5 9.5 5 5"/><path d="m20.5 9.5-5 5"/>"#
+);
+const SETTINGS: ink::Glyph = ink::glyph!(
+    "settings",
+    r#"<path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/>"#
+);
 
 /// What the search box runs when its words match, under their headings: what is done now.
 /// The three-line button's menu has the app's own switches and Exit.
@@ -49,6 +78,11 @@ pub(super) struct Shown {
     /// Finished, and its file no longer at its place.
     pub(super) gone: bool,
     pub(super) pct: String,
+    /// Its host (a torrent: "Torrent"), its size as the Size column shows it, and its state in
+    /// a word for the Status column.
+    host: String,
+    size_text: String,
+    state: String,
     /// How much of it is in, when its size is known.
     pub(super) frac: Option<f32>,
     speed: String,
@@ -135,6 +169,16 @@ pub(super) fn shown(it: &Item) -> Shown {
         status: it.status,
         live,
         gone: false,
+        host: host_of(it),
+        size_text: it.size.map_or(String::new(), model::size),
+        state: match it.status {
+            _ if live => "Downloading",
+            Status::Complete => "Finished",
+            Status::Error => "Failed",
+            Status::Queued => "Waiting",
+            _ => "Paused",
+        }
+        .to_owned(),
         pct: match frac {
             Some(f) => format!("{:.*}%", 0, 100.0 * f),
             None if started => "—".into(),
@@ -370,14 +414,14 @@ impl App {
 
         let header = Rect::from_min_size(full.min, vec2(full.width(), HEADER_H));
         self.header(ui, header, &mut chosen);
-        let scope = Rect::from_min_size(
+        let toolbar = Rect::from_min_size(
             pos2(full.left(), header.bottom()),
-            vec2(full.width(), SCOPE_H),
+            vec2(full.width(), TOOLBAR_H),
         );
-        self.scope(ui, scope, &mut chosen);
+        self.toolbar(ui, toolbar, &mut chosen);
         let foot = Rect::from_min_max(pos2(full.left(), full.bottom() - FOOTER_H), full.max);
         let body = Rect::from_min_max(
-            pos2(full.left(), scope.bottom()),
+            pos2(full.left(), toolbar.bottom()),
             pos2(full.right(), foot.top()),
         );
         let list = body;
@@ -391,6 +435,7 @@ impl App {
                 let rest = r.sub.split_once(" · ").map(|(_, s)| s.to_owned());
                 let when = format!("Starts in {}", crate::queue::left(*at, now));
                 r.sub = rest.map_or(when.clone(), |s| format!("{when} · {s}"));
+                r.state = when;
             }
         }
         self.mark_gone(&ctx, &mut rows);
@@ -452,6 +497,7 @@ impl App {
             if there == Some(false) {
                 let word = if it.moved_away { "Moved" } else { "Deleted" };
                 rows[k].gone = true;
+                rows[k].state = word.to_owned();
                 rows[k].sub = match it.size {
                     Some(z) => format!("{size} · {word}", size = model::size(z)),
                     None => word.to_owned(),
@@ -478,25 +524,32 @@ impl App {
     fn header(&mut self, ui: &mut Ui, r: Rect, chosen: &mut Option<(Cmd, Option<u64>)>) {
         let p = ui.painter().clone();
         p.hline(r.x_range(), r.bottom(), Stroke::new(1.0, ink::edge()));
-        // The header is the window's title bar: the menu at its start, Minimize and Close at its
-        // end, the system drags and double-clicks the rest of it.
-        let menu = Rect::from_center_size(pos2(r.left() + 25.0, r.center().y), vec2(34.0, 28.0));
-        let b = ui
-            .scope_builder(egui::UiBuilder::new().max_rect(menu), |ui| {
-                ink::button_sized(ui, "", Look::Plain, 34.0, 28.0)
-            })
-            .inner
-            .on_hover_text("Menu");
-        b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Menu"));
-        for dy in [-4.5, 0.0, 4.5] {
-            ui.painter().hline(
-                (b.rect.center().x - 7.0)..=(b.rect.center().x + 7.0),
-                b.rect.center().y + dy,
-                Stroke::new(1.5, ink::ink()),
-            );
-        }
-        if b.clicked() {
-            self.open_popup(Popup::Main, b.rect.left_bottom() + vec2(0.0, 2.0));
+        // The header is the window's title bar: the logo and the menus at its start, the search
+        // box, Minimize and Close at its end, the system drags and double-clicks the rest of it.
+        let logo =
+            Rect::from_min_size(pos2(r.left() + 12.0, r.center().y - 11.0), vec2(22.0, 22.0));
+        egui::Image::new(egui::include_image!("../../assets/icons/app/cdm-48.png"))
+            .paint_at(ui, logo);
+        let mut bar = Vec::new();
+        let mut x = logo.right() + 10.0;
+        for (n, label) in BAR.into_iter().enumerate() {
+            let g = p.layout_no_wrap(label.to_owned(), ink::sans(13.0), ink::ink());
+            let rect =
+                Rect::from_min_size(pos2(x, r.center().y - 14.0), vec2(g.size().x + 20.0, 28.0));
+            let resp = ui.interact(rect, egui::Id::unique(("bar", n)), Sense::click());
+            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
+            let open = matches!(self.popup, Some((Popup::Bar(k), ..)) if k == n);
+            if open || resp.hovered() {
+                p.rect_filled(rect, CornerRadius::same(6), ink::raise());
+            }
+            p.galley(rect.center() - g.size() / 2.0, g, ink::ink());
+            // Another menu is open: the pointer over this one moves it here.
+            let other = matches!(self.popup, Some((Popup::Bar(k), ..)) if k != n);
+            if resp.clicked() && !open || resp.hovered() && other {
+                self.open_popup(Popup::Bar(n), rect.left_bottom() + vec2(0.0, 2.0));
+            }
+            x = rect.right() + 2.0;
+            bar.push(rect);
         }
         let active = ui.input(|i| i.viewport().focused) != Some(false);
         // Under the header's line.
@@ -519,16 +572,15 @@ impl App {
             }
             _ => {}
         }
-        // The search box: it filters the list, and lists the commands its words match.
-        let search = Rect::from_center_size(
-            r.center(),
-            vec2(380.0_f32.min(r.width() - 520.0).max(220.0), 30.0),
-        );
-        brand(
-            ui,
-            pos2(menu.right() + 10.0, r.center().y),
-            search.left() - 16.0,
-        );
+        // The search box, right of the menus: it filters the list, and lists the commands its
+        // words match.
+        let end = window_buttons
+            .iter()
+            .map(|b| b.left())
+            .fold(r.right(), f32::min)
+            - 12.0;
+        let width = 300.0_f32.min(end - x - 16.0).max(160.0);
+        let search = Rect::from_min_size(pos2(end - width, r.center().y - 14.0), vec2(width, 28.0));
         // Painted here, the text box inside it: a magnifier, the words, the key that reaches it.
         let focused = ui.memory(|m| m.has_focus(ui.make_persistent_id("main-search")));
         let p = ui.painter();
@@ -578,12 +630,7 @@ impl App {
                             .margin(egui::Margin::ZERO)
                             .font(ink::sans(13.0))
                             .text_color(ink::ink())
-                            .hint_text(
-                                egui::RichText::new(
-                                    "Find a download, or type a link and press Enter",
-                                )
-                                .color(ink::dim()),
-                            )
+                            .hint_text(egui::RichText::new("Search").color(ink::dim()))
                             .desired_width(text_rect.width()),
                     )
                 },
@@ -610,20 +657,6 @@ impl App {
             })
         {
             field.request_focus();
-        }
-        // Add link, right of the box: the clipboard's links, else the box to paste into.
-        let add = Rect::from_min_size(
-            pos2(search.right() + 8.0, search.center().y - 14.0),
-            vec2(84.0, 28.0),
-        );
-        let b = ui
-            .scope_builder(egui::UiBuilder::new().max_rect(add), |ui| {
-                ink::button_sized(ui, "Add link", Look::Accent, add.width(), add.height())
-            })
-            .inner
-            .on_hover_text("Add the links in the clipboard");
-        if b.clicked() {
-            *chosen = Some((Cmd::AddLink, None));
         }
         // Open from the box's focus until a click elsewhere: a click on a command takes the
         // focus from the box before it counts as one.
@@ -744,8 +777,9 @@ impl App {
                 crate::win32::CaptionHits {
                     strip_h: (r.bottom() * ppp).round() as i32,
                     icon: [0; 4],
-                    buttons: [menu, search, add]
+                    buttons: bar
                         .into_iter()
+                        .chain([search])
                         .chain(window_buttons)
                         .map(px)
                         .collect(),
@@ -755,22 +789,69 @@ impl App {
         }
     }
 
-    fn scope(&self, ui: &mut Ui, r: Rect, chosen: &mut Option<(Cmd, Option<u64>)>) {
+    /// The commands that act on the whole list, as buttons, and the total speed at the end.
+    fn toolbar(&mut self, ui: &mut Ui, r: Rect, chosen: &mut Option<(Cmd, Option<u64>)>) {
         let p = ui.painter().clone();
         p.rect_filled(r, 0.0, ink::scope());
         p.hline(r.x_range(), r.bottom(), Stroke::new(1.0, ink::edge()));
+        let y = r.center().y - 22.0;
+        let mut x = r.left() + 10.0;
+        let resumable = self.items.iter().any(|i| i.can_start());
+        let can_stop = self.can_stop_all();
+        let queue = &self.queues[0];
+        let (queue_icon, queue_label, queue_cmd) = if queue.running {
+            (STOP_QUEUE, "Stop queue", Cmd::StopQueue(0))
+        } else {
+            (START_QUEUE, "Start queue", Cmd::StartQueue(0))
+        };
+        let queue_on = queue.running || !queue.items.is_empty();
+        let buttons = [
+            (ADD_LINK, "Add link", true, true, Cmd::AddLink),
+            (RESUME, "Resume all", resumable, false, Cmd::ResumeAll),
+            (STOP, "Stop all", can_stop, false, Cmd::StopAll),
+            (queue_icon, queue_label, queue_on, false, queue_cmd),
+            (SETTINGS, "Options", true, false, Cmd::Options),
+        ];
+        for (n, (icon, label, enabled, accent, cmd)) in buttons.into_iter().enumerate() {
+            if n == 1 || n == 4 {
+                p.vline(
+                    x + 4.0,
+                    (r.top() + 12.0)..=(r.bottom() - 12.0),
+                    Stroke::new(1.0, ink::edge()),
+                );
+                x += 9.0;
+            }
+            let (b, w) = ink::tool_button(ui, pos2(x, y), icon, label, enabled, accent);
+            if b.clicked() {
+                *chosen = Some((cmd, None));
+            }
+            x += w + 2.0;
+        }
+        // The total speed, as wide as it needs, when the buttons leave room for it.
+        let width = 360.0_f32;
+        if r.right() - x > width + 16.0 {
+            let at = Rect::from_min_max(
+                pos2(r.right() - width - 12.0, r.top()),
+                pos2(r.right(), r.bottom()),
+            );
+            self.scope(ui, at, chosen);
+        }
+    }
+
+    fn scope(&self, ui: &mut Ui, r: Rect, chosen: &mut Option<(Cmd, Option<u64>)>) {
+        let p = ui.painter().clone();
         let total: f64 = self.items.iter().map(Item::rate).sum();
 
         // The readout: the number, its unit small beside it.
-        let left = r.left() + 16.0;
+        let left = r.left() + 4.0;
         let text = model::rate(total);
         let (number, unit) = text.rsplit_once(' ').unwrap_or((&text, ""));
         let number = if total > 0.0 { number } else { "0" };
         let live = self.items.iter().any(|i| i.live.is_some());
         let color = if live { ink::amber() } else { ink::ink() };
-        let g = p.layout_no_wrap(number.to_owned(), ink::display(30.0), color);
+        let g = p.layout_no_wrap(number.to_owned(), ink::display(24.0), color);
         let w = g.size().x;
-        let top = r.top() + 6.0;
+        let top = r.top() + 3.0;
         let base = top + g.size().y;
         p.galley(pos2(left - 1.0, top), g, color);
         p.text(
@@ -790,7 +871,7 @@ impl App {
             ("No limit".to_owned(), ink::dim())
         };
         let hit = p.text(
-            pos2(left, r.bottom() - 6.0),
+            pos2(left, r.bottom() - 3.0),
             Align2::LEFT_BOTTOM,
             text,
             ink::num(10.0),
@@ -824,49 +905,10 @@ impl App {
             *chosen = Some((Cmd::LimiterSettings, None));
         }
 
-        // How many run and wait.
-        let running = self.items.iter().filter(|i| i.live.is_some()).count();
-        let queued = self.queues[0]
-            .items
-            .iter()
-            .filter(|id| {
-                self.items
-                    .iter()
-                    .any(|i| i.id == **id && i.status != Status::Complete && i.live.is_none())
-            })
-            .count();
-        let stats: Vec<(&str, usize)> = [("Running", running), ("Queued", queued)]
-            .into_iter()
-            .collect();
-        let cell = 76.0;
-        let stats_left = r.right() - 12.0 - cell * stats.len() as f32;
-        for (k, (label, n)) in stats.iter().enumerate() {
-            let x = stats_left + k as f32 * cell;
-            p.vline(
-                x,
-                (r.top() + 14.0)..=(r.bottom() - 14.0),
-                Stroke::new(1.0, ink::edge()),
-            );
-            p.text(
-                pos2(x + 12.0, r.top() + 18.0),
-                Align2::LEFT_CENTER,
-                label,
-                ink::semi(11.0),
-                ink::mute(),
-            );
-            p.text(
-                pos2(x + 12.0, r.bottom() - 10.0),
-                Align2::LEFT_BOTTOM,
-                n.to_string(),
-                ink::display(20.0),
-                ink::ink(),
-            );
-        }
-
-        // The trace, from a minute ago to now, between the readout and the stats.
+        // The trace, from a minute ago to now, right of the readout.
         let plot = Rect::from_min_max(
-            pos2(r.left() + 190.0, r.top() + 10.0),
-            pos2(stats_left - 16.0, r.bottom() - 10.0),
+            pos2(r.left() + 120.0, r.top() + 8.0),
+            pos2(r.right() - 12.0, r.bottom() - 8.0),
         );
         if plot.width() < 80.0 {
             return;
@@ -1052,7 +1094,7 @@ impl App {
         chosen: &mut Option<(Cmd, Option<u64>)>,
     ) {
         let inner = r.shrink2(vec2(14.0, 0.0));
-        let top = Rect::from_min_size(inner.min, vec2(inner.width(), 46.0));
+        let top = Rect::from_min_size(inner.min, vec2(inner.width(), 40.0));
         ui.scope_builder(
             egui::UiBuilder::new()
                 .max_rect(top)
@@ -1064,88 +1106,78 @@ impl App {
                 .max_rect(top)
                 .layout(egui::Layout::right_to_left(egui::Align::Center)),
             |ui| {
-                // Short where the chips leave little room.
-                let clear = if top.width() < 600.0 {
-                    "Clear"
-                } else {
-                    "Clear finished"
-                };
                 let any_done = self.items.iter().any(|i| i.status == Status::Complete);
                 ui.add_enabled_ui(any_done, |ui| {
-                    if ink::button(ui, clear, Look::Plain)
+                    if ink::button(ui, "Clear finished", Look::Plain)
                         .on_hover_text("Finished downloads off the list; their files stay")
                         .clicked()
                     {
                         *chosen = Some((Cmd::ClearFinished, None));
                     }
                 });
-                let can_stop = self.can_stop_all();
-                ui.add_enabled_ui(can_stop, |ui| {
-                    if ink::button(ui, "Stop all", Look::Plain).clicked() {
-                        *chosen = Some((Cmd::StopAll, None));
-                    }
-                });
-                let resumable = self.items.iter().any(|i| i.can_start());
-                ui.add_enabled_ui(resumable, |ui| {
-                    if ink::button(ui, "Resume all", Look::Plain).clicked() {
-                        *chosen = Some((Cmd::ResumeAll, None));
-                    }
-                });
+                let types = crate::fileicons::FILE_TYPES.map(str::to_owned);
+                ink::select(ui, "file-type", &mut self.file_type, &types, 96.0);
             },
         );
         // The queue's line, once something waits in the queue.
         let mut under = top.bottom();
         if !self.queues[0].items.is_empty() {
-            let line = Rect::from_min_size(pos2(inner.left(), under), vec2(inner.width(), 38.0));
+            let line = Rect::from_min_size(pos2(inner.left(), under), vec2(inner.width(), 36.0));
             self.queue_line(ui, line, chosen);
             under = line.bottom() + 6.0;
         }
-        // The columns' heads.
-        let head = Rect::from_min_size(pos2(inner.left(), under), vec2(inner.width(), 22.0));
-        let cols = columns(head);
-        // The columns' heads sort the list: up, down, then the order of addition again.
-        let mut heads = vec![
-            (0, cols.name, "File", Align2::LEFT_CENTER),
-            (3, cols.pct, "Done", Align2::RIGHT_CENTER),
-            (5, cols.speed, "Speed", Align2::RIGHT_CENTER),
-            (4, cols.left, "Left", Align2::RIGHT_CENTER),
-        ];
-        if let Some((added, finished)) = cols.dates {
-            heads.push((list::ADDED, added, "Added", Align2::RIGHT_CENTER));
-            heads.push((list::FINISHED, finished, "Finished", Align2::RIGHT_CENTER));
-        }
-        // The type filter beside the File head, where the row has room at any width.
-        ui.scope_builder(
-            egui::UiBuilder::new()
-                .max_rect(Rect::from_center_size(
-                    pos2(cols.name + 44.0 + 56.0, head.center().y),
-                    vec2(112.0, head.height() - 2.0),
-                ))
-                .layout(egui::Layout::left_to_right(egui::Align::Center)),
-            |ui| {
-                ink::style(ui);
-                // Inside the head row, clear of the line under it.
-                ui.spacing_mut().interact_size.y = head.height() - 4.0;
-                ui.spacing_mut().button_padding.y = 1.0;
-                let types = crate::fileicons::FILE_TYPES.map(str::to_owned);
-                ink::select(ui, "file-type", &mut self.file_type, &types, 96.0);
-            },
+        // The columns' titles, over the rows' own width: they sort the list (up, down, then
+        // the order of addition again), and the tick box before them picks all or none.
+        let head = Rect::from_min_max(
+            pos2(inner.left() + 6.0, under),
+            pos2(inner.right(), under + HEAD_H),
         );
-        for (col, x, label, align) in heads {
+        let cols = columns(head);
+        let mut heads = vec![
+            (0, cols.name, "Name"),
+            (2, cols.size, "Size"),
+            (3, cols.status, "Status"),
+            (5, cols.speed, "Speed"),
+            (4, cols.left, "Time left"),
+        ];
+        if let Some(added) = cols.added {
+            heads.push((list::ADDED, added, "Added"));
+        }
+        let picked = !ids.is_empty() && self.selection.ids().len() == ids.len();
+        let all = ui.interact(
+            Rect::from_center_size(pos2(cols.check, head.center().y), vec2(24.0, 24.0)),
+            egui::Id::unique("select-all-ticks"),
+            Sense::click(),
+        );
+        all.widget_info(|| {
+            egui::WidgetInfo::selected(egui::Role::CheckBox, true, picked, "Select all")
+        });
+        check_box(
+            ui.painter(),
+            pos2(cols.check, head.center().y),
+            picked,
+            all.hovered(),
+        );
+        if all.clicked() {
+            if picked {
+                self.selection.retain(&Vec::new());
+            } else {
+                self.selection.apply(crate::selection::Pick::All, ids);
+            }
+        }
+        for (col, x, label) in heads {
             let asc = self.list.sort.filter(|s| s.0 == col).map(|s| s.1);
             let font = ink::semi(11.5);
             let g = ui
                 .painter()
                 .layout_no_wrap(label.to_owned(), font, ink::mute());
-            let at = align.anchor_size(pos2(x, head.center().y), g.size());
+            let at = Align2::LEFT_CENTER.anchor_size(pos2(x, head.center().y), g.size());
             let hit = at.expand2(vec2(10.0, 5.0));
             let resp = ui
                 .interact(hit, egui::Id::unique(("sort", col)), Sense::click())
                 .on_hover_cursor(egui::CursorIcon::PointingHand);
             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
-            let color = if asc.is_some() {
-                ink::amber()
-            } else if resp.hovered() {
+            let color = if asc.is_some() || resp.hovered() {
                 ink::ink()
             } else {
                 ink::mute()
@@ -1155,15 +1187,14 @@ impl App {
             let p = ui.painter();
             p.galley_with_override_text_color(at.min, g, color);
             if let Some(asc) = asc {
-                // An arrow left of the label, pointing the way the values grow.
-                let c = pos2(at.left() - 8.0, mid);
-                // As tall as the letters.
-                let tip = if asc { -3.5 } else { 3.5 };
+                // An arrow right of the label, pointing the way the values grow.
+                let c = pos2(at.right() + 9.0, mid);
+                let tip = if asc { -3.0 } else { 3.0 };
                 p.add(egui::Shape::convex_polygon(
                     vec![
                         c + vec2(0.0, tip),
-                        c + vec2(4.0, -tip),
-                        c + vec2(-4.0, -tip),
+                        c + vec2(3.5, -tip),
+                        c + vec2(-3.5, -tip),
                     ],
                     color,
                     Stroke::NONE,
@@ -1219,9 +1250,9 @@ impl App {
                             vec2(ui.available_width(), ROW_H),
                             Sense::click_and_drag(),
                         );
-                        // Ends where the column heads do, the scroll bar right of it.
+                        // Ends where the column titles do, the scroll bar right of it.
                         let rect = Rect::from_min_max(
-                            rect.min + vec2(6.0, 1.0),
+                            pos2(head.left(), rect.top() + 1.0),
                             pos2(inner.right(), rect.bottom() - 1.0),
                         );
                         let on = self.selection.contains(row.id);
@@ -1256,7 +1287,29 @@ impl App {
                             }
                             self.open_popup(Popup::More(row.id), dots.left_bottom());
                         }
-                        if resp.clicked() {
+                        // The tick box: this row in or out of the selection, the others as they are.
+                        let tick = ui.interact(
+                            Rect::from_center_size(
+                                pos2(columns(rect).check, rect.center().y),
+                                vec2(24.0, 24.0),
+                            ),
+                            egui::Id::unique(("row-tick", row.id)),
+                            Sense::click(),
+                        );
+                        tick.widget_info(|| {
+                            egui::WidgetInfo::selected(egui::Role::CheckBox, true, on, "Select")
+                        });
+                        if tick.hovered() {
+                            check_box(
+                                ui.painter(),
+                                pos2(columns(rect).check, rect.center().y),
+                                on,
+                                true,
+                            );
+                        }
+                        if tick.clicked() {
+                            self.selection.apply(crate::selection::Pick::Toggle(k), ids);
+                        } else if resp.clicked() {
                             let m = ui.input(|i| i.modifiers);
                             let pick = if m.shift {
                                 crate::selection::Pick::Range {
@@ -1378,6 +1431,10 @@ impl App {
         let selected = self.selection.ids().len() as u64;
         if selected > 0 {
             parts.push(format!("{selected} selected"));
+        }
+        let running = self.items.iter().filter(|i| i.live.is_some()).count();
+        if running > 0 {
+            parts.push(format!("{running} running"));
         }
         if self.queues[0].running {
             parts.push("Queue running".to_owned());
@@ -1538,23 +1595,66 @@ fn next_sort(sort: Option<(usize, bool)>, col: usize) -> Option<(usize, bool)> {
     }
 }
 
-/// Where each column's words go in a row `r` wide.
+/// Where each column goes in a row `r` wide: the tick, the file's tile, then the words'
+/// left edges.
 struct Cols {
+    check: f32,
+    tile: f32,
     name: f32,
-    pct: f32,
+    /// Where the name has to end.
+    name_end: f32,
+    size: f32,
+    status: f32,
     speed: f32,
     left: f32,
-    /// Where Added and Finished end, in a row wide enough to keep the names readable.
-    dates: Option<(f32, f32)>,
+    added: Option<f32>,
 }
 
 fn columns(r: Rect) -> Cols {
+    let mut x = r.right() - 34.0;
+    let added = (r.width() >= DATES_FROM).then(|| {
+        x -= 104.0;
+        x
+    });
+    x -= 88.0;
+    let left = x;
+    x -= 88.0;
+    let speed = x;
+    x -= 160.0;
+    let status = x;
+    x -= 84.0;
     Cols {
-        name: r.left() + 42.0,
-        pct: r.right() - 240.0,
-        speed: r.right() - 142.0,
-        left: r.right() - 34.0,
-        dates: (r.width() >= DATES_FROM).then(|| (r.right() - 394.0, r.right() - 298.0)),
+        check: r.left() + 16.0,
+        tile: r.left() + 44.0,
+        name: r.left() + 62.0,
+        name_end: x - 14.0,
+        size: x,
+        status,
+        speed,
+        left,
+        added,
+    }
+}
+
+/// A tick box centred at `c`: filled when `on`.
+fn check_box(p: &egui::Painter, c: Pos2, on: bool, hover: bool) {
+    let rc = Rect::from_center_size(c, vec2(16.0, 16.0));
+    p.rect(
+        rc,
+        CornerRadius::same(4),
+        if on { ink::ink() } else { ink::panel() },
+        Stroke::new(1.0, if on || hover { ink::mute() } else { ink::dim() }),
+        StrokeKind::Inside,
+    );
+    if on {
+        p.add(egui::Shape::line(
+            vec![
+                c + vec2(-3.5, 0.0),
+                c + vec2(-1.0, 2.5),
+                c + vec2(3.5, -2.5),
+            ],
+            Stroke::new(1.7, ink::bg()),
+        ));
     }
 }
 
@@ -1581,102 +1681,92 @@ fn paint_row(ui: &Ui, r: Rect, row: &Shown, on: bool, hover: bool) {
         );
     }
     let cols = columns(r);
-    ink::file_tile(p, pos2(r.left() + 20.0, r.center().y), &row.ext);
-    let name_w = cols.dates.map_or(cols.pct - 50.0, |d| d.0 - 80.0) - cols.name;
-    if let Some((added, finished)) = cols.dates {
-        for (x, text) in [(added, &row.added), (finished, &row.finished)] {
-            p.text(
-                pos2(x, r.center().y),
-                Align2::RIGHT_CENTER,
-                text,
-                ink::num(11.5),
-                ink::mute(),
-            );
-        }
-    }
-    let barred =
-        row.live && !row.parts.is_empty() || (row.status != Status::Complete && row.frac.is_some());
-    let top = if barred {
-        r.top() + 12.0
-    } else {
-        r.top() + 15.0
-    };
+    let mid = r.center().y;
+    check_box(p, pos2(cols.check, mid), on, false);
+    ink::file_tile(p, pos2(cols.tile, mid), &row.ext);
+    let name_w = cols.name_end - cols.name;
     let name_color = if row.gone { ink::dim() } else { ink::ink() };
     let g = ink::elide(p, &row.name, ink::semi(13.0), name_color, name_w);
     let wide = g.size().x;
-    p.galley(pos2(cols.name, top - g.size().y / 2.0), g, name_color);
+    p.galley(pos2(cols.name, mid - 7.0 - g.size().y / 2.0), g, name_color);
     // A file that is gone: its name struck through.
     if row.gone {
         p.hline(
             cols.name..=cols.name + wide,
-            top + 1.0,
+            mid - 6.0,
             Stroke::new(1.0, name_color),
         );
     }
-    let color = if row.failed || row.gone {
+    // Under the name: why it failed or where its file went, else where it comes from.
+    let (under, color) = if row.failed || row.gone {
+        (&row.sub, ink::err())
+    } else {
+        (&row.host, ink::mute())
+    };
+    let g = ink::elide(p, under, ink::sans(11.0), color, name_w);
+    p.galley(pos2(cols.name, mid + 8.0 - g.size().y / 2.0), g, color);
+
+    let size = if row.size_text.is_empty() {
+        ("Unknown", ink::dim())
+    } else {
+        (row.size_text.as_str(), ink::mute())
+    };
+    p.text(
+        pos2(cols.size, mid),
+        Align2::LEFT_CENTER,
+        size.0,
+        ink::num(12.0),
+        size.1,
+    );
+    // The state, with how much is in and a thin bar under it.
+    let bar = row.status != Status::Complete && row.frac.is_some();
+    let y = if bar { mid - 6.0 } else { mid };
+    let mut x = cols.status;
+    if !row.pct.is_empty() && row.status != Status::Complete {
+        let color = if row.live { ink::ink() } else { ink::mute() };
+        let w = p
+            .text(
+                pos2(x, y),
+                Align2::LEFT_CENTER,
+                &row.pct,
+                ink::num(12.0),
+                color,
+            )
+            .width();
+        x += w + 6.0;
+    }
+    let color = if row.failed {
         ink::err()
-    } else if row.status == Status::Complete {
-        ink::ok()
+    } else if row.live {
+        ink::ink()
     } else {
         ink::mute()
     };
-    let g = ink::elide(p, &row.sub, ink::sans(11.5), color, name_w);
-    p.galley(pos2(cols.name, top + 16.0 - g.size().y / 2.0), g, color);
-    // A strip per connection: each part of the file and how much of it is in.
-    if row.live && !row.parts.is_empty() {
-        let y = r.bottom() - 4.0;
-        let n = row.parts.len().min(16);
-        let gap = 2.0;
-        let w = ((name_w - gap * (n as f32 - 1.0)) / n as f32).max(2.0);
-        for (k, part) in row.parts.iter().take(n).enumerate() {
-            let x = cols.name + k as f32 * (w + gap);
-            let bar = Rect::from_min_size(pos2(x, y - 1.5), vec2(w, 3.0));
-            p.rect_filled(bar, CornerRadius::same(2), ink::raise());
-            p.rect_filled(
-                Rect::from_min_size(bar.min, vec2(w * part, 3.0)),
-                CornerRadius::same(2),
-                ink::amber(),
-            );
-        }
-    }
-    // Paused, waiting or failed: one thin bar of how much is in.
-    if !row.live
-        && row.status != Status::Complete
-        && let Some(f) = row.frac
-    {
-        let bar = Rect::from_min_size(pos2(cols.name, r.bottom() - 6.0), vec2(name_w, 2.0));
-        p.rect_filled(bar, CornerRadius::same(2), ink::raise());
+    p.text(
+        pos2(x, y),
+        Align2::LEFT_CENTER,
+        &row.state,
+        ink::sans(12.0),
+        color,
+    );
+    if bar && let Some(f) = row.frac {
+        let track = Rect::from_min_size(pos2(cols.status, mid + 6.0), vec2(120.0, 3.0));
+        p.rect_filled(track, CornerRadius::same(2), ink::raise());
         p.rect_filled(
-            Rect::from_min_size(bar.min, vec2(name_w * f, 2.0)),
+            Rect::from_min_size(track.min, vec2(track.width() * f, 3.0)),
             CornerRadius::same(2),
-            if row.failed { ink::err() } else { ink::dim() },
-        );
-    }
-    let pct_color = if row.live { ink::ink() } else { ink::mute() };
-    if row.gone {
-    } else if row.status == Status::Complete {
-        // Finished: a check, not a percentage.
-        let c = pos2(cols.pct - 6.0, r.center().y);
-        p.add(egui::Shape::line(
-            vec![
-                c + vec2(-4.5, 0.0),
-                c + vec2(-1.5, 3.0),
-                c + vec2(4.5, -3.5),
-            ],
-            Stroke::new(1.5, ink::dim()),
-        ));
-    } else {
-        p.text(
-            pos2(cols.pct, r.center().y),
-            Align2::RIGHT_CENTER,
-            &row.pct,
-            ink::num(12.0),
-            pct_color,
+            if row.failed {
+                ink::err()
+            } else if row.live {
+                ink::amber()
+            } else {
+                ink::dim()
+            },
         );
     }
     p.text(
-        pos2(cols.speed, r.center().y),
-        Align2::RIGHT_CENTER,
+        pos2(cols.speed, mid),
+        Align2::LEFT_CENTER,
         &row.speed,
         ink::num(12.0),
         if row.limited {
@@ -1686,27 +1776,20 @@ fn paint_row(ui: &Ui, r: Rect, row: &Shown, on: bool, hover: bool) {
         },
     );
     p.text(
-        pos2(cols.left, r.center().y),
-        Align2::RIGHT_CENTER,
+        pos2(cols.left, mid),
+        Align2::LEFT_CENTER,
         &row.left,
         ink::num(12.0),
         ink::mute(),
     );
-}
-
-/// The app's mark and name: the logo, the name beside it while it ends before `end` (the
-/// search box), else the short name, else the logo alone.
-fn brand(ui: &Ui, at: Pos2, end: f32) {
-    let logo = Rect::from_min_size(at - vec2(0.0, 11.0), vec2(22.0, 22.0));
-    egui::Image::new(egui::include_image!("../../assets/icons/app/cdm-48.png")).paint_at(ui, logo);
-    let p = ui.painter();
-    let left = logo.right() + 9.0;
-    let name = ["Custom Download Manager", "CDM"]
-        .into_iter()
-        .map(|n| p.layout_no_wrap(n.to_owned(), ink::semi(14.0), ink::ink()))
-        .find(|g| left + g.size().x <= end);
-    if let Some(g) = name {
-        p.galley(pos2(left, at.y - g.size().y / 2.0), g, ink::ink());
+    if let Some(x) = cols.added {
+        p.text(
+            pos2(x, mid),
+            Align2::LEFT_CENTER,
+            &row.added,
+            ink::num(11.5),
+            ink::mute(),
+        );
     }
 }
 

@@ -478,6 +478,63 @@ macro_rules! glyph {
 }
 pub(crate) use glyph;
 
+/// `icon` painted in `rect`, tinted `color`.
+pub fn paint_glyph(ui: &Ui, icon: Glyph, rect: egui::Rect, color: Color32) {
+    egui::Image::new(egui::ImageSource::Bytes {
+        uri: icon.0.into(),
+        bytes: egui::load::Bytes::Static(icon.1.as_bytes()),
+    })
+    .tint(color)
+    .paint_at(ui, rect);
+}
+
+/// A toolbar button with its corner at `at`: the icon over its words, no frame until the
+/// pointer is over it. Amber when it is the main action. Its answer, and its width.
+pub fn tool_button(
+    ui: &mut Ui,
+    at: egui::Pos2,
+    icon: Glyph,
+    label: &str,
+    enabled: bool,
+    accent: bool,
+) -> (Response, f32) {
+    let g = ui
+        .painter()
+        .layout_no_wrap(label.to_owned(), sans(11.5), ink());
+    let w = (g.size().x + 16.0).max(56.0);
+    let rect = egui::Rect::from_min_size(at, vec2(w, 44.0));
+    let sense = if enabled {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let resp = ui.interact(rect, egui::Id::unique(("tool", label)), sense);
+    let color = if !enabled {
+        dim()
+    } else if accent {
+        amber()
+    } else {
+        ink()
+    };
+    if enabled && resp.hovered() {
+        ui.painter()
+            .rect_filled(rect, CornerRadius::same(6), raise());
+    }
+    let mark =
+        egui::Rect::from_center_size(pos2(rect.center().x, rect.top() + 14.0), vec2(18.0, 18.0));
+    paint_glyph(ui, icon, mark, color);
+    ui.painter().galley_with_override_text_color(
+        pos2(
+            rect.center().x - g.size().x / 2.0,
+            rect.bottom() - 6.0 - g.size().y,
+        ),
+        g,
+        color,
+    );
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
+    (resp, w)
+}
+
 /// One setting's card: its icon, its words (`hint` under them, smaller) and its control on the
 /// right.
 pub fn setting(

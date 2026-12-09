@@ -95,7 +95,7 @@ fn a_command_under_the_search_box_takes_a_click() {
         frame(app, vec![button(pos, false)]);
         frame(app, vec![]);
     };
-    click(&mut app, egui::pos2(550.0, 22.0));
+    click(&mut app, egui::pos2(840.0, 20.0));
     let list = ctx
         .memory(|m| m.area_rect(egui::Id::unique("main-commands")))
         .expect("the commands are shown");
@@ -497,10 +497,10 @@ fn ctrl_v_on_the_list_adds_the_clipboards_links() {
     assert_eq!(app.corner.offered(), 2);
 }
 
-/// The three-line button's menu: what can do nothing now is greyed; its submenus' choices are
-/// ticked as set and set what they say.
+/// The menu bar's menus: what can do nothing now is greyed; the submenus' choices are ticked as
+/// set and set what they say.
 #[test]
-fn the_main_menu_greys_what_cannot_act_and_ticks_choices() {
+fn the_menu_bar_greys_what_cannot_act_and_ticks_choices() {
     let mut app = app_from_052(Vec::new(), true);
     let ctx = egui::Context::default();
     let state = |entries: &[MenuEntry<Cmd>], cmd: Cmd| {
@@ -513,39 +513,35 @@ fn the_main_menu_greys_what_cannot_act_and_ticks_choices() {
         }
         find(entries, cmd).expect("in the menu")
     };
-    let menu = app.main_entries();
-    // What the search box lists, and the speed limit, are not in this menu.
-    let has = |entries: &[MenuEntry<Cmd>], cmd: Cmd| {
-        fn find(entries: &[MenuEntry<Cmd>], cmd: Cmd) -> bool {
-            entries.iter().any(|e| match e {
-                MenuEntry::Item(_, c, ..) => *c == cmd,
-                MenuEntry::Sub(_, _, sub) => find(sub, cmd),
-                _ => false,
-            })
-        }
-        find(entries, cmd)
-    };
+    let (file, tasks, tools) = (app.bar_entries(0), app.bar_entries(1), app.bar_entries(2));
+    // Nothing in the list: what acts on it is greyed.
+    for cmd in [
+        Cmd::ResumeAll,
+        Cmd::StopAll,
+        Cmd::ClearFinished,
+        Cmd::SelectAll,
+    ] {
+        assert!(!state(&tasks, cmd).0, "{cmd:?}");
+    }
+    assert!(!state(&tasks, Cmd::StopQueue(0)).0);
     for cmd in [
         Cmd::AddLink,
         Cmd::OpenTorrentFile,
         Cmd::AddMagnet,
         Cmd::VideoPage,
-        Cmd::ResumeAll,
-        Cmd::StopAll,
-        Cmd::ClearFinished,
-        Cmd::LimiterOn,
-        Cmd::LimiterOff,
     ] {
-        assert!(!has(&menu, cmd), "{cmd:?}");
+        assert!(state(&file, cmd).0, "{cmd:?}");
     }
-    assert!(state(&menu, Cmd::Options).0);
-    assert!(state(&menu, Cmd::Exit).0);
-    assert_eq!(state(&menu, Cmd::QueueEnd(0)), (true, true));
+    assert!(state(&file, Cmd::Options).0);
+    assert!(state(&file, Cmd::Exit).0);
+    assert_eq!(state(&tasks, Cmd::QueueEnd(0)), (true, true));
+    // The speed limit for all: off, and a click turns it on.
+    assert_eq!(state(&tools, Cmd::LimiterOn), (true, false));
     app.run(Cmd::QueueEnd(2), None, &ctx);
     app.run(Cmd::Theme(1), None, &ctx);
-    let menu = app.main_entries();
-    assert_eq!(state(&menu, Cmd::QueueEnd(2)), (true, true));
-    assert_eq!(state(&menu, Cmd::QueueEnd(0)), (true, false));
-    assert_eq!(state(&menu, Cmd::Theme(1)), (true, true));
+    let (tasks, tools) = (app.bar_entries(1), app.bar_entries(2));
+    assert_eq!(state(&tasks, Cmd::QueueEnd(2)), (true, true));
+    assert_eq!(state(&tasks, Cmd::QueueEnd(0)), (true, false));
+    assert_eq!(state(&tools, Cmd::Theme(1)), (true, true));
     assert!(!app.settings.always_dark && !app.settings.dark_mode_support);
 }

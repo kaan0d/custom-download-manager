@@ -836,8 +836,8 @@ fn video_place(item: &Item, items: &[Item]) -> Option<PathBuf> {
 /// The open popup menu (other than the menu bar's); notes/ui-spec/menus.md "Context menus".
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Popup {
-    /// The three-line button's menu.
-    Main,
+    /// One of the menu bar's menus (`main_window::BAR`).
+    Bar(usize),
     /// List right-click on a row, or on blank space (None).
     Item(Option<u64>),
     /// A row's three dots.

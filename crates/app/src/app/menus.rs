@@ -396,7 +396,7 @@ impl App {
             Popup::Item(None) => (self.blank_entries(), None),
             Popup::Item(id) => (self.item_entries(id), id),
             Popup::More(id) => (self.file_entries(id), Some(id)),
-            Popup::Main => (self.main_entries(), None),
+            Popup::Bar(n) => (self.bar_entries(n), None),
         }
     }
 
@@ -424,37 +424,89 @@ impl App {
         Sub("Speed limit", !chosen.is_empty(), entries)
     }
 
-    /// The three-line button's menu: the app's switches and the app. What the search box lists
-    /// (adding, the whole list) is not here.
-    pub(super) fn main_entries(&self) -> Vec<MenuEntry<Cmd>> {
+    /// The menu bar's menu `n` ([`main_window::BAR`]): File, Tasks, Tools, Help.
+    pub(super) fn bar_entries(&self, n: usize) -> Vec<MenuEntry<Cmd>> {
         use MenuEntry::{Item as I, Sep, Sub};
-        let end = self.queue_end();
-        let theme = crate::options::theme_of(&self.settings);
-        vec![
-            Sub(
-                "When all downloads finish",
-                true,
-                (main_window::QUEUE_ENDS.iter().enumerate())
-                    .map(|(n, l)| I(l, Cmd::QueueEnd(n), true, n == end))
-                    .collect(),
-            ),
-            Sub(
-                "Theme",
-                true,
-                (crate::options::THEMES.iter().enumerate())
-                    .map(|(n, l)| I(l, Cmd::Theme(n), true, n == theme))
-                    .collect(),
-            ),
-            Sep,
-            I("Options...", Cmd::Options, true, false),
-            I(
+        let queue = &self.queues[0];
+        match n {
+            0 => vec![
+                I("Add link", Cmd::AddLink, true, false),
+                I("Open torrent file...", Cmd::OpenTorrentFile, true, false),
+                I("Add magnet link...", Cmd::AddMagnet, true, false),
+                I("Download video from a page...", Cmd::VideoPage, true, false),
+                Sep,
+                I("Options...", Cmd::Options, true, false),
+                Sep,
+                I("Exit", Cmd::Exit, true, false),
+            ],
+            1 => {
+                let end = self.queue_end();
+                vec![
+                    I(
+                        "Resume all",
+                        Cmd::ResumeAll,
+                        self.items.iter().any(|i| i.can_start()),
+                        false,
+                    ),
+                    I("Stop all", Cmd::StopAll, self.can_stop_all(), false),
+                    Sep,
+                    I(
+                        "Start queue",
+                        Cmd::StartQueue(0),
+                        !queue.running && !queue.items.is_empty(),
+                        false,
+                    ),
+                    I("Stop queue", Cmd::StopQueue(0), queue.running, false),
+                    Sub(
+                        "When all downloads finish",
+                        true,
+                        (main_window::QUEUE_ENDS.iter().enumerate())
+                            .map(|(n, l)| I(l, Cmd::QueueEnd(n), true, n == end))
+                            .collect(),
+                    ),
+                    Sep,
+                    I(
+                        "Select all",
+                        Cmd::SelectAll,
+                        !self.shown_ids().is_empty(),
+                        false,
+                    ),
+                    I(
+                        "Clear finished",
+                        Cmd::ClearFinished,
+                        self.items.iter().any(|i| i.status == Status::Complete),
+                        false,
+                    ),
+                ]
+            }
+            2 => {
+                let theme = crate::options::theme_of(&self.settings);
+                let on = self.settings.global_limit_on;
+                vec![
+                    I(
+                        "Limit all downloads",
+                        if on { Cmd::LimiterOff } else { Cmd::LimiterOn },
+                        true,
+                        on,
+                    ),
+                    I("Speed limit settings...", Cmd::LimiterSettings, true, false),
+                    Sep,
+                    Sub(
+                        "Theme",
+                        true,
+                        (crate::options::THEMES.iter().enumerate())
+                            .map(|(n, l)| I(l, Cmd::Theme(n), true, n == theme))
+                            .collect(),
+                    ),
+                ]
+            }
+            _ => vec![I(
                 "Check for updates",
                 Cmd::CheckUpdates,
                 crate::update::state() != crate::update::State::Checking,
                 false,
-            ),
-            I("Exit", Cmd::Exit, true, false),
-        ]
+            )],
+        }
     }
 
     /// Right-click on the list's blank space: what applies to the whole list (IDM greys the
