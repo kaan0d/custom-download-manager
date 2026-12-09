@@ -1199,8 +1199,6 @@ pub struct App {
     /// What the last Clear finished took (each with its place), and when.
     cleared: Option<(Instant, Vec<(usize, serde_json::Value)>)>,
     /// The Columns dialog (header right-click).
-    /// Redownload, asking first: the download and the question.
-    confirm_redownload: Option<(u64, dialogs::Confirm)>,
     downloads: PathBuf,
     dirty: bool,
     last_save: Instant,
@@ -1754,7 +1752,6 @@ impl App {
             details_raise: None,
             cancelled: Vec::new(),
             cleared: None,
-            confirm_redownload: None,
             downloads,
             dirty: false,
             last_save: Instant::now(),

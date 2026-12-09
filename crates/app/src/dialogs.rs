@@ -1318,39 +1318,6 @@ pub(crate) fn content_h(ctx: &egui::Context, key: &str, planned: f32) -> f32 {
     }
 }
 
-// ---- Message (ink) --------------------------------------------------------------------------
-
-/// A notice with OK, sized to its text ("Cannot find …"): one line when it
-/// fits, wrapped and taller when it doesn't (a long path or reason is never cut off).
-pub fn message(ctx: &egui::Context, id: &str, title: &str, text: &str) -> Outcome<()> {
-    use crate::ink::{self, Look};
-    let (w, planned) = (DIALOG_W, 17.0);
-    let extra = grow_extra(ctx, id);
-    let height = 16.0 + planned + 16.0 + DIALOG_FOOT + extra;
-    window(ctx, id, title, [w, height], false, ink::bg(), |ui, o| {
-        ink::style(ui);
-        let shown = ink::paragraph(
-            ui,
-            o + vec2(DIALOG_PAD, 16.0),
-            w - 2.0 * DIALOG_PAD,
-            text,
-            ink::sans(13.0),
-            ink::ink(),
-        );
-        grow_px(ui.ctx(), id, shown - planned);
-        let ok = ink::footer(ui, foot_of(o, w, height), |ui| {
-            ink::button_sized(ui, "OK", Look::Solid, 72.0, 28.0).clicked()
-        });
-        let keys =
-            ui.input(|i| i.key_pressed(egui::Key::Enter) || i.key_pressed(egui::Key::Escape));
-        if ok || keys {
-            Outcome::Closed
-        } else {
-            Outcome::Open
-        }
-    })
-}
-
 // ---- Turn off computer countdown (ink) ---------------------------------------------------
 
 /// When all downloads finish with Sleep or Turn off the computer: a 30 s countdown that can be cancelled

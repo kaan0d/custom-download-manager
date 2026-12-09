@@ -8,6 +8,10 @@
 //! never loses it (the browser gave its own copy up). Save as picks its name and folder first;
 //! Cancel with other offers waiting asks whether to cancel them too.
 //!
+//! A note is a card too: what the app tells (a move that was refused, a file that could not
+//! be deleted) or asks (Download again?) in place of a window of its own. It has a title, a
+//! few lines of text and, for a question, buttons; its time up closes it unanswered.
+//!
 //! A borderless window that never takes the focus ([`crate::chrome::PopupLook::Menu`]): a card
 //! that comes while you type never steals the keys.
 
@@ -65,6 +69,28 @@ struct OfferCard {
     asking: bool,
 }
 
+/// What a note is about, given back with the button pressed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NoteTag {
+    /// Only told: no button.
+    Plain,
+    /// Download this one again from the start.
+    Redownload(u64),
+}
+
+/// What the app tells or asks, in a card of its own.
+struct NoteCard {
+    serial: u64,
+    title: String,
+    text: String,
+    /// The first is the main one.
+    buttons: Vec<&'static str>,
+    tag: NoteTag,
+    born: Instant,
+    until: Instant,
+    span: Duration,
+}
+
 /// What a card asks the app to do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Event {
@@ -82,6 +108,8 @@ pub enum Event {
     SaveAs(u64),
     /// An offer's Cancel, and the answer Yes to cancelling every other waiting one too.
     DeclineAll(u64),
+    /// A note's button (its serial, the button's place in its list): [`Corner::take_note`].
+    Note(u64, usize),
 }
 
 /// The panel's cards; nothing shows while there are none.
@@ -89,6 +117,7 @@ pub enum Event {
 pub struct Corner {
     cards: Vec<Card>,
     offers: Vec<OfferCard>,
+    notes: Vec<NoteCard>,
     serial: u64,
     /// The pointer (screen pixels) when the latest card came: the panel is on its screen, and
     /// stays there while the pointer goes elsewhere.
@@ -99,13 +128,15 @@ pub struct Corner {
 enum Slot<'a> {
     Card(&'a Card),
     Offer(&'a OfferCard),
+    Note(&'a NoteCard),
 }
 
 impl Slot<'_> {
-    fn height(&self) -> f32 {
+    fn height(&self, ctx: &egui::Context) -> f32 {
         match self {
             Slot::Card(c) => card_h(c.kind),
             Slot::Offer(_) => OFFER_H,
+            Slot::Note(n) => note_h(ctx, n),
         }
     }
 }
@@ -206,6 +237,47 @@ impl Corner {
         });
     }
 
+    /// Tell or ask: a note with `title` and `text`, and `buttons` (none: only told). It goes
+    /// after `secs`, unanswered. The same words again add no second note. Its serial.
+    pub fn note(
+        &mut self,
+        title: &str,
+        text: String,
+        buttons: Vec<&'static str>,
+        tag: NoteTag,
+        secs: u64,
+    ) -> u64 {
+        if let Some(n) = self
+            .notes
+            .iter()
+            .find(|n| n.title == title && n.text == text)
+        {
+            return n.serial;
+        }
+        tracing::info!("window opened: note-card {title}");
+        let now = Instant::now();
+        self.serial += 1;
+        self.pointer = None;
+        let span = Duration::from_secs(secs);
+        self.notes.push(NoteCard {
+            serial: self.serial,
+            title: title.to_owned(),
+            text,
+            buttons,
+            tag,
+            born: now,
+            until: now + span,
+            span,
+        });
+        self.serial
+    }
+
+    /// The note answered: what it was about.
+    pub fn take_note(&mut self, serial: u64) -> Option<NoteTag> {
+        let at = self.notes.iter().position(|n| n.serial == serial)?;
+        Some(self.notes.remove(at).tag)
+    }
+
     /// An offer's Save as box starts in this folder (none: the app's) with this name.
     pub fn save_start(&self, serial: u64) -> Option<(Option<PathBuf>, String)> {
         let o = self.offers.iter().find(|o| o.serial == serial)?;
@@ -260,6 +332,7 @@ impl Corner {
                     .iter()
                     .any(|i| i.id == c.id && (c.kind == Kind::Finished || i.live.is_some()))
         });
+        self.notes.retain(|n| now < n.until);
         let mut events: Vec<Event> = self
             .offers
             .iter()
@@ -277,18 +350,26 @@ impl Corner {
             .iter()
             .filter(|c| !held.contains(&c.id))
             .collect();
-        let skip = cards.len().saturating_sub(MOST - offers.len());
-        // The offers nearest the screen's edge, a question before news.
+        let notes: Vec<&NoteCard> = self
+            .notes
+            .iter()
+            .take(MOST.saturating_sub(offers.len()).max(1))
+            .collect();
+        let skip = cards
+            .len()
+            .saturating_sub(MOST.saturating_sub(offers.len() + notes.len()));
+        // The offers and notes nearest the screen's edge, a question before news.
         let slots: Vec<Slot> = cards
             .into_iter()
             .skip(skip)
             .map(Slot::Card)
+            .chain(notes.into_iter().map(Slot::Note))
             .chain(offers.into_iter().map(Slot::Offer))
             .collect();
         if slots.is_empty() {
             return events;
         }
-        let heights: Vec<f32> = slots.iter().map(Slot::height).collect();
+        let heights: Vec<f32> = slots.iter().map(|s| s.height(ctx)).collect();
         let size = vec2(
             W,
             heights.iter().sum::<f32>() + GAP * (heights.len() - 1) as f32,
@@ -319,6 +400,8 @@ impl Corner {
         let mut hovered = Vec::new();
         let mut hovered_offers = Vec::new();
         let mut asked = Vec::new();
+        let mut hovered_notes = Vec::new();
+        let mut closed_notes = Vec::new();
         let others = self.offers.len().saturating_sub(1);
         let mut styled = false;
         ctx.show_viewport_immediate(viewport(), builder, |ui, _| {
@@ -336,6 +419,7 @@ impl Corner {
                 let born = match slot {
                     Slot::Card(c) => c.born,
                     Slot::Offer(o) => o.born,
+                    Slot::Note(n) => n.born,
                 };
                 let k = (now.duration_since(born).as_secs_f32() / SLIDE.as_secs_f32()).min(1.0);
                 let ease = 1.0 - (1.0 - k).powi(3);
@@ -359,6 +443,19 @@ impl Corner {
                         }
                         if paint_card(ui, r, card, item, now, &mut events) {
                             closed.push(card.id);
+                        }
+                    }
+                    Slot::Note(note) => {
+                        let resp = ui.interact(
+                            r,
+                            egui::Id::unique(("corner-note", note.serial)),
+                            egui::Sense::hover(),
+                        );
+                        if resp.hovered() {
+                            hovered_notes.push(note.serial);
+                        }
+                        if paint_note(ui, r, note, now, &mut events) {
+                            closed_notes.push(note.serial);
                         }
                     }
                     Slot::Offer(offer) => {
@@ -394,6 +491,14 @@ impl Corner {
         for u in until.flatten() {
             *u = (*u).max(held_for);
         }
+        for n in self
+            .notes
+            .iter_mut()
+            .filter(|n| hovered_notes.contains(&n.serial))
+        {
+            n.until = n.until.max(held_for);
+        }
+        self.notes.retain(|n| !closed_notes.contains(&n.serial));
         self.cards.retain(|c| !closed.contains(&c.id));
         for o in self.offers.iter_mut().filter(|o| asked.contains(&o.serial)) {
             o.asking = true;
@@ -411,6 +516,70 @@ fn answered(o: OfferCard) -> (Url, cdm_ipc::Command) {
         cmd.name = Some(o.name);
     }
     (o.url, cmd)
+}
+
+/// A note's height: its title, its lines of text, and a row of buttons for a question.
+fn note_h(ctx: &egui::Context, n: &NoteCard) -> f32 {
+    let text = note_text(ctx, &n.text);
+    let buttons = if n.buttons.is_empty() { 0.0 } else { 40.0 };
+    (34.0 + text.size().y + 14.0 + buttons).ceil()
+}
+
+/// A note's text laid out in the width its card leaves.
+fn note_text(ctx: &egui::Context, text: &str) -> std::sync::Arc<egui::Galley> {
+    ctx.layer_painter(egui::LayerId::background()).layout(
+        text.to_owned(),
+        ink::sans(11.5),
+        ink::mute(),
+        W - 48.0,
+    )
+}
+
+/// One note in `r`; true when its × was pressed.
+fn paint_note(
+    ui: &mut egui::Ui,
+    r: Rect,
+    n: &NoteCard,
+    now: Instant,
+    events: &mut Vec<Event>,
+) -> bool {
+    let p = ui.painter().clone();
+    p.rect(
+        r,
+        CornerRadius::same(10),
+        ink::panel(),
+        Stroke::new(1.0, ink::edge()),
+        StrokeKind::Inside,
+    );
+    let left = r.left() + 16.0;
+    let g = ink::elide(&p, &n.title, ink::semi(13.0), ink::ink(), W - 48.0);
+    p.galley(pos2(left, r.top() + 17.0 - g.size().y / 2.0), g, ink::ink());
+    let text = note_text(ui.ctx(), &n.text);
+    let below = r.top() + 34.0 + text.size().y;
+    p.galley(pos2(left, r.top() + 34.0), text, ink::mute());
+    let close = close_x(ui, r, egui::Id::unique(("corner-note-close", n.serial)));
+    if !n.buttons.is_empty() {
+        let row = Rect::from_min_size(
+            pos2(left, below + 10.0),
+            vec2(r.right() - 10.0 - left, 28.0),
+        );
+        ui.scope_builder(
+            egui::UiBuilder::new()
+                .max_rect(row)
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+            |ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                for (k, label) in n.buttons.iter().enumerate() {
+                    let look = if k == 0 { Look::Solid } else { Look::Plain };
+                    if ink::button_sized(ui, label, look, 104.0, 28.0).clicked() {
+                        events.push(Event::Note(n.serial, k));
+                    }
+                }
+            },
+        );
+    }
+    timer_line(&p, r, Some(n.until), n.span, now);
+    close.clicked()
 }
 
 fn card_h(kind: Kind) -> f32 {
@@ -726,6 +895,28 @@ mod tests {
         );
         c.finished(2, 4, 10);
         assert!(!c.cards.iter().any(|k| k.id == 2), "never: its card goes");
+    }
+
+    #[test]
+    fn a_note_shows_once_and_answers_with_what_it_is_about() {
+        let mut c = Corner::default();
+        let a = c.note(
+            "Download again",
+            "Again?".into(),
+            vec!["Yes"],
+            NoteTag::Redownload(7),
+            30,
+        );
+        let b = c.note(
+            "Download again",
+            "Again?".into(),
+            vec!["Yes"],
+            NoteTag::Redownload(7),
+            30,
+        );
+        assert_eq!(a, b, "the same words add no second note");
+        assert_eq!(c.take_note(a), Some(NoteTag::Redownload(7)));
+        assert!(c.take_note(a).is_none());
     }
 
     #[test]

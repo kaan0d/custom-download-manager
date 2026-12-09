@@ -321,6 +321,24 @@ impl App {
                 let all = self.items.iter().map(|i| i.id).collect();
                 self.ask_delete(all, true);
             }
+            // The same, asked first: a card in the corner.
+            "redownload-ask" if first.is_some() => self.run(Cmd::Redownload, first, ctx),
+            "note-ask" => {
+                self.corner.note(
+                    "Download again",
+                    "Download \"Sample file.zip\" again from the start? A finished file is replaced when the new download completes.".to_owned(),
+                    vec!["Download again", "Cancel"],
+                    crate::corner::NoteTag::Redownload(0),
+                    30,
+                );
+            }
+            // What the app tells, in a card in the corner (screenshots).
+            "note" => {
+                self.notice = Some((
+                    "Custom Download Manager",
+                    "Cannot move \"Sample file.zip\": another program is using it. It stays where it is.".to_owned(),
+                ));
+            }
             // Redownload of the first download, its question answered Yes (checks of a slow disk:
             // the window never waits for its old files to go).
             "redownload" => {

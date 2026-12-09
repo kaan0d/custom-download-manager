@@ -350,8 +350,13 @@ impl App {
                         "Download \"{name}\" again from the start? A finished file is replaced when the new download completes.",
                         name = item.file_name
                     );
-                    let title = "Redownload";
-                    self.confirm_redownload = Some((id, dialogs::Confirm::new(title, text)));
+                    self.corner.note(
+                        "Download again",
+                        text,
+                        vec!["Download again", "Cancel"],
+                        crate::corner::NoteTag::Redownload(id),
+                        30,
+                    );
                 }
             }
             Cmd::MoveRename => {

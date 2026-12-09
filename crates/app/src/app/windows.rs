@@ -108,17 +108,6 @@ impl App {
         self.delete_question_window(ctx);
         self.add_window(ctx);
         self.details_windows(ctx);
-        if let Some((id, d)) = &mut self.confirm_redownload {
-            match d.show(ctx) {
-                Outcome::Open => {}
-                Outcome::Closed => self.confirm_redownload = None,
-                Outcome::Done(()) => {
-                    let id = *id;
-                    self.confirm_redownload = None;
-                    self.redownload(id);
-                }
-            }
-        }
         if let Some(t) = &mut self.turn_off {
             match t.show(ctx) {
                 Outcome::Open => {}
@@ -139,11 +128,10 @@ impl App {
                 Outcome::Closed => self.file_confirmation.take().unwrap().answer(false),
             }
         }
-        if self.file_confirmation.is_none()
-            && let Some((title, text)) = &self.notice
-            && !matches!(dialogs::message(ctx, "notice", title, text), Outcome::Open)
-        {
-            self.notice = None;
+        // What the app tells is a card in the corner, not a window.
+        if let Some((title, text)) = self.notice.take() {
+            self.corner
+                .note(title, text, Vec::new(), crate::corner::NoteTag::Plain, 12);
         }
         if !self.torrents_started {
             self.torrents_started = true;

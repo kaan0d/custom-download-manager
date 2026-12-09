@@ -47,6 +47,15 @@ impl App {
                     self.offer_save_as(serial);
                     continue;
                 }
+                Event::Note(serial, button) => {
+                    if let Some(crate::corner::NoteTag::Redownload(id)) =
+                        self.corner.take_note(serial)
+                        && button == 0
+                    {
+                        self.redownload(id);
+                    }
+                    continue;
+                }
                 Event::DeclineAll(_) => {
                     // Yes: every waiting offer goes, this one with them.
                     drop(self.corner.take_all());
