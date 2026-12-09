@@ -23,9 +23,6 @@ const MAX_REDIRECTS: usize = 5;
 /// What the session's HTTP client keeps to.
 #[derive(Clone)]
 pub(crate) struct Guard {
-    /// The proxies' names (lowercase), whose addresses may be anywhere: a proxy on this computer
-    /// or the local network is the person's choice.
-    proxies: Vec<String>,
     /// Which resolved addresses may be used: `trackers::public`. Tests pass another one, with
     /// their trackers on loopback.
     judge: fn(IpAddr) -> bool,
@@ -34,38 +31,19 @@ pub(crate) struct Guard {
 }
 
 impl Guard {
-    /// With the system's proxies for HTTP and HTTPS as reqwest finds them.
     pub(crate) fn new() -> Guard {
-        let mut proxies: Vec<String> = Vec::new();
-        let probes = ["http://tracker.invalid/", "https://tracker.invalid/"];
-        let system = probes
-            .iter()
-            .filter_map(|p| url::Url::parse(p).ok())
-            .filter_map(|u| cdm_engine::net::system_proxy(&u));
-        for p in system {
-            if let Some(host) = url::Url::parse(&p)
-                .ok()
-                .as_ref()
-                .and_then(url::Url::host_str)
-            {
-                let host = host.trim_matches(['[', ']']).to_ascii_lowercase();
-                if !proxies.contains(&host) {
-                    proxies.push(host);
-                }
-            }
-        }
         Guard {
-            proxies,
             judge: trackers::public,
             names: None,
         }
     }
 
-    /// `builder` as the session's clients are built: CDM's TLS, no `Referer`, redirects and
-    /// names checked.
+    /// `builder` as the session's clients are built: CDM's TLS, no `Referer`, no proxy,
+    /// redirects and names checked.
     pub(crate) fn configure(&self, builder: reqwest::ClientBuilder) -> reqwest::ClientBuilder {
         cdm_engine::tls::configure(builder)
             .referer(false)
+            .no_proxy()
             .redirect(reqwest::redirect::Policy::custom(move |attempt| {
                 if attempt.previous().len() > MAX_REDIRECTS {
                     return attempt.error("too many redirects");
@@ -142,7 +120,6 @@ fn may_follow(first: &url::Url, next: &url::Url) -> bool {
 impl Resolve for Guard {
     fn resolve(&self, name: Name) -> Resolving {
         let host = name.as_str().trim_matches(['[', ']']).to_ascii_lowercase();
-        let any = self.proxies.contains(&host);
         let (judge, names) = (self.judge, self.names.clone());
         Box::pin(async move {
             // An address written as one (reqwest asks here for those too, through a SOCKS proxy
@@ -155,8 +132,7 @@ impl Resolve for Guard {
             } else {
                 tokio::net::lookup_host((host.as_str(), 0)).await?.collect()
             };
-            let kept: Vec<SocketAddr> =
-                found.into_iter().filter(|a| any || judge(a.ip())).collect();
+            let kept: Vec<SocketAddr> = found.into_iter().filter(|a| judge(a.ip())).collect();
             if kept.is_empty() {
                 return Err(format!(
                     "{host} leads only to this computer or the local network, which CDM doesn't \
@@ -247,7 +223,6 @@ mod tests {
             } else {
                 trackers::public
             },
-            ..Guard::new()
         };
         guard
             .configure(reqwest::Client::builder().no_proxy())
@@ -369,16 +344,7 @@ mod tests {
             .map(|a| a.ip())
             .collect();
         assert_eq!(got, [public]);
-        // A proxy's name may lead anywhere: it is the person's own.
-        let guard = Guard {
-            proxies: vec!["localhost".to_owned()],
-            names: Some(Arc::new(HashMap::from([(
-                "localhost".to_owned(),
-                vec![LOOPBACK],
-            )]))),
-            ..Guard::new()
-        };
-        assert!(guard.resolve("localhost".parse().unwrap()).await.is_ok());
+        // Loopback is never one.
         assert!(guard.resolve("127.0.0.1".parse().unwrap()).await.is_err());
     }
 

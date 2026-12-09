@@ -1160,7 +1160,6 @@ dependencies = [
  "hex",
  "http",
  "httpdate",
- "hyper-util",
  "md-5",
  "percent-encoding",
  "proptest",

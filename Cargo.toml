@@ -114,9 +114,9 @@ cookie_store = { version = "0.22.1", default-features = false }
 suppaftp = { version = "12.2.1", default-features = false, features = ["tokio-rustls-aws-lc-rs", "deprecated"] }
 rustls = { version = "0.23.46", default-features = false, features = ["aws-lc-rs", "std", "tls12", "logging"] }
 rustls-platform-verifier = "0.7.1"
-# The lab's and the tools' socket options, and the system proxy (already in the tree).
+# The lab's and the tools' socket options (already in the tree).
 socket2 = "0.6.5"
-hyper-util = { version = "0.1.21", default-features = false, features = ["client-proxy-system"] }
+hyper-util = { version = "0.1.21", default-features = false }
 # The release signatures' RSA and Ed25519 checks (crates/tools/src/openpgp.rs): the crypto
 # library rustls brings anyway, with the same features.
 aws-lc-rs = { version = "1.19.0", default-features = false, features = ["aws-lc-sys", "prebuilt-nasm"] }
