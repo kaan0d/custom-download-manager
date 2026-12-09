@@ -35,6 +35,9 @@ fixes taken from upstream ahead of its next release, each under Apache-2.0 by it
 | Martin Bruse | a file's progress counted with its piece, past an empty file (#656) |
 | Adam Greenwell | a read-only file handle on a Windows sharing violation (#645) |
 
+Bundled font: Inter (variable) by the Inter Project Authors, SIL Open Font License 1.1
+(`crates/app/assets/fonts/`, licence beside it).
+
 System resources used at run time and **not** bundled: Windows fonts (Segoe UI, Tahoma,
 Arial) and each system's own file-type icons (the Windows shell's, macOS Finder's, the Linux
 desktop's icon theme).

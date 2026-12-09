@@ -6,6 +6,7 @@ its own repository.
 
 ## [Unreleased]
 
+- The interface font is Inter, drawn smooth (no pixel snapping), instead of Segoe UI. Figures in columns keep Segoe's equal-width digits.
 ## [0.8.1]
 
 - A newer version is told by a card in the corner, with Update (an installed copy downloads its setup, checks it and runs it) or Download (opens the release page). Help → Update to the new version does the same.

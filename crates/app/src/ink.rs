@@ -91,6 +91,9 @@ pub fn mono(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name(MONO.into()))
 }
 
+/// Inter (SIL Open Font License, assets/fonts/OFL.txt): the variable font, weight and optical size.
+const INTER: &[u8] = include_bytes!("../assets/fonts/InterVariable.ttf");
+
 pub const SANS: &str = "ink-sans";
 pub const SEMI: &str = "ink-semi";
 pub const DISPLAY: &str = "ink-display";
@@ -118,18 +121,29 @@ pub fn install_fonts(defs: &mut egui::FontDefinitions, dir: &std::path::Path) {
         "ink-segoe".to_owned()
     });
     let instances: [(&str, f32, f32, &str); 4] = [
-        (SANS, 400.0, 10.5, "segoeui.ttf"),
-        (SEMI, 600.0, 10.5, "seguisb.ttf"),
-        (DISPLAY, 300.0, 36.0, "segoeuil.ttf"),
+        (SANS, 400.0, 14.0, "segoeui.ttf"),
+        (SEMI, 600.0, 14.0, "seguisb.ttf"),
+        (DISPLAY, 300.0, 32.0, "segoeuil.ttf"),
         (NUM, 400.0, 10.5, "segoeui.ttf"),
     ];
     for (family, wght, opsz, own) in instances {
-        let data = match &variable {
-            Some(bytes) => Some(egui::FontData::from_owned(bytes.clone()).tweak(FontTweak {
+        let data = if family != NUM {
+            // Words and big numbers are Inter, unhinted at fractional positions (smooth).
+            Some(egui::FontData::from_static(INTER).tweak(FontTweak {
                 coords: VariationCoords::new([(b"wght", wght), (b"opsz", opsz)]),
+                hinting: Some(false),
+                subpixel_binning: Some(true),
                 ..Default::default()
-            })),
-            None => read(&[own]).map(egui::FontData::from_owned),
+            }))
+        } else {
+            // Figures in columns: Segoe's are all one width.
+            match &variable {
+                Some(bytes) => Some(egui::FontData::from_owned(bytes.clone()).tweak(FontTweak {
+                    coords: VariationCoords::new([(b"wght", wght), (b"opsz", opsz)]),
+                    ..Default::default()
+                })),
+                None => read(&[own]).map(egui::FontData::from_owned),
+            }
         };
         let mut list = Vec::new();
         if let Some(data) = data {

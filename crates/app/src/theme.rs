@@ -985,7 +985,11 @@ fn classic_text(ctx: &egui::Context) {
 /// allowing horizontal grid-fitting so upright strokes stay sharp. Keep whole-pixel glyph origins
 /// and the shaper's advances, so this changes neither layout nor the interface size.
 fn sharp_text(defs: &mut egui::FontDefinitions) {
-    for data in defs.font_data.values_mut() {
+    for (name, data) in defs.font_data.iter_mut() {
+        // Inter (ink.rs) is drawn smooth, not snapped.
+        if [crate::ink::SANS, crate::ink::SEMI, crate::ink::DISPLAY].contains(&name.as_str()) {
+            continue;
+        }
         let data = std::sync::Arc::make_mut(data);
         data.tweak.hinting_target =
             egui::epaint::text::HintingTarget::Smooth(egui::epaint::text::SmoothHinting {
