@@ -169,11 +169,11 @@ impl Setup {
     pub fn show(&mut self, ctx: &egui::Context, rt: &tokio::runtime::Handle) -> Outcome<()> {
         let step = self.flow.step();
         // As tall as the step's words took last frame.
-        let h = 14.0 + crate::dialogs::content_h(ctx, "setup", PAGE) + 12.0 + DIALOG_FOOT;
+        let h = 16.0 + crate::dialogs::content_h(ctx, "setup", PAGE) + 12.0 + DIALOG_FOOT;
         let out = crate::dialogs::window_of_main(
             ctx,
             "setup",
-            "Welcome to Custom Download Manager",
+            "Set up Custom Download Manager",
             [W, h],
             false,
             ink::bg(),
@@ -210,7 +210,7 @@ impl Setup {
             name = names[self.flow.at()]
         );
         let room = egui::Rect::from_min_size(
-            o + vec2(DIALOG_PAD, 14.0),
+            o + vec2(DIALOG_PAD, 16.0),
             vec2(W - 2.0 * DIALOG_PAD, 2000.0),
         );
         let at = self.flow.at();

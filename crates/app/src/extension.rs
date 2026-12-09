@@ -205,7 +205,7 @@ impl Extension {
         // The window is as tall as its words took last frame (a long text, a paragraph
         // of where it stands, #1218).
         let key = "extension";
-        let h = 14.0 + crate::dialogs::content_h(ctx, key, 250.0) + 12.0 + DIALOG_FOOT;
+        let h = 16.0 + crate::dialogs::content_h(ctx, key, 250.0) + 12.0 + DIALOG_FOOT;
         window(
             ctx,
             key,
@@ -216,7 +216,7 @@ impl Extension {
             |ui, o| {
                 ink::style(ui);
                 let room = egui::Rect::from_min_size(
-                    o + egui::vec2(DIALOG_PAD, 14.0),
+                    o + egui::vec2(DIALOG_PAD, 16.0),
                     egui::vec2(W - 2.0 * DIALOG_PAD, 2000.0),
                 );
                 let page = ui.scope_builder(egui::UiBuilder::new().max_rect(room), |ui| {
@@ -286,13 +286,7 @@ impl Extension {
                 ink::trailing(
                     ui,
                     |ui| {
-                        let add = ink::button_sized(
-                            ui,
-                            label,
-                            if k == 0 { Look::Accent } else { Look::Plain },
-                            0.0,
-                            28.0,
-                        );
+                        let add = ink::button_sized(ui, label, Look::Plain, 0.0, 28.0);
                         // This browser's extension is there already: said, before its button.
                         if is_seen(&seen, name) {
                             ui.add_space(8.0);

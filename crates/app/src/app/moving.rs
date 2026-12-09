@@ -400,7 +400,7 @@ impl App {
             return;
         };
         let dir = dir.unwrap_or_else(|| self.settings.save_dir(&self.downloads));
-        let title = "Save As".to_owned();
+        let title = "Save as".to_owned();
         self.offer_save_for = Some(serial);
         winui::start_pick(&self.ui_ctx, "app-offer-save-as", move || {
             // Off-screen test runs have no Save As box to answer: that folder, the same name.

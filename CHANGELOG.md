@@ -6,7 +6,7 @@ its own repository.
 
 ## [Unreleased]
 
-- Add link opens an Add download window with the address (filled from the clipboard when it holds a link), the folder and an optional file name; Download starts it, Add to queue lets it wait.
+- Add link opens an Add download window with the address (filled from the clipboard when it holds a link), the folder and an optional file name; Download now starts it, Later lets it wait in the queue.
 - New main window layout: a menu bar (File, Tasks, Tools, Help) with the search box at its end, a toolbar with icons for the whole-list commands and the total speed, and a table with a tick box column and Name, Size, Status (with a thin progress bar), Speed, Time left and Added columns in tighter rows.
 - A download opens in its own window on a double-click (an unfinished one; a finished one opens its file): its progress, facts, connections and its own speed limit and connection count. The side panel is gone, so the list uses the whole width, and Delete asks in a small window.
 - Quieter main window: labels and column titles in sentence case, filters and the selected row in neutral tones (amber is kept for the main action, the speed trace and progress), filter chips with the same corners as buttons, and times without a zero unit (`5 h`, not `5 h 0 min`).

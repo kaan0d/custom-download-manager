@@ -1133,15 +1133,16 @@ impl App {
             pos2(inner.right(), under + HEAD_H),
         );
         let cols = columns(head);
+        // Each title: its key, where it starts (right: where it ends) and its words.
         let mut heads = vec![
-            (0, cols.name, "Name"),
-            (2, cols.size, "Size"),
-            (3, cols.status, "Status"),
-            (5, cols.speed, "Speed"),
-            (4, cols.left, "Time left"),
+            (0, cols.name, false, "Name"),
+            (2, cols.size, true, "Size"),
+            (3, cols.status, false, "Status"),
+            (5, cols.speed, true, "Speed"),
+            (4, cols.left, true, "Time left"),
         ];
         if let Some(added) = cols.added {
-            heads.push((list::ADDED, added, "Added"));
+            heads.push((list::ADDED, added, false, "Added"));
         }
         let picked = !ids.is_empty() && self.selection.ids().len() == ids.len();
         let all = ui.interact(
@@ -1165,13 +1166,18 @@ impl App {
                 self.selection.apply(crate::selection::Pick::All, ids);
             }
         }
-        for (col, x, label) in heads {
+        for (col, x, right, label) in heads {
             let asc = self.list.sort.filter(|s| s.0 == col).map(|s| s.1);
             let font = ink::semi(11.5);
             let g = ui
                 .painter()
                 .layout_no_wrap(label.to_owned(), font, ink::mute());
-            let at = Align2::LEFT_CENTER.anchor_size(pos2(x, head.center().y), g.size());
+            let side = if right {
+                Align2::RIGHT_CENTER
+            } else {
+                Align2::LEFT_CENTER
+            };
+            let at = side.anchor_size(pos2(x, head.center().y), g.size());
             let hit = at.expand2(vec2(10.0, 5.0));
             let resp = ui
                 .interact(hit, egui::Id::unique(("sort", col)), Sense::click())
@@ -1622,16 +1628,17 @@ fn columns(r: Rect) -> Cols {
     let speed = x;
     x -= 160.0;
     let status = x;
-    x -= 84.0;
+    x -= 96.0;
     Cols {
         check: r.left() + 16.0,
         tile: r.left() + 44.0,
         name: r.left() + 62.0,
-        name_end: x - 14.0,
-        size: x,
+        name_end: x - 16.0,
+        // The numbers end at one line each.
+        size: x + 76.0,
         status,
-        speed,
-        left,
+        speed: speed + 72.0,
+        left: left + 72.0,
         added,
     }
 }
@@ -1713,7 +1720,7 @@ fn paint_row(ui: &Ui, r: Rect, row: &Shown, on: bool, hover: bool) {
     };
     p.text(
         pos2(cols.size, mid),
-        Align2::LEFT_CENTER,
+        Align2::RIGHT_CENTER,
         size.0,
         ink::num(12.0),
         size.1,
@@ -1766,7 +1773,7 @@ fn paint_row(ui: &Ui, r: Rect, row: &Shown, on: bool, hover: bool) {
     }
     p.text(
         pos2(cols.speed, mid),
-        Align2::LEFT_CENTER,
+        Align2::RIGHT_CENTER,
         &row.speed,
         ink::num(12.0),
         if row.limited {
@@ -1777,7 +1784,7 @@ fn paint_row(ui: &Ui, r: Rect, row: &Shown, on: bool, hover: bool) {
     );
     p.text(
         pos2(cols.left, mid),
-        Align2::LEFT_CENTER,
+        Align2::RIGHT_CENTER,
         &row.left,
         ink::num(12.0),
         ink::mute(),

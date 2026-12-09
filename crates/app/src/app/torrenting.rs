@@ -278,7 +278,7 @@ impl App {
         ));
     }
 
-    /// Add torrent → Download Now / Later. The download added, if one was.
+    /// Add torrent → Download now / Later. The download added, if one was.
     pub(super) fn add_torrent(&mut self, add: crate::torrentdlg::TorrentAdd) -> Option<u64> {
         let meta = &add.meta;
         let folder = meta.folder_in_with_subfolder(&add.dir, add.create_subfolder);

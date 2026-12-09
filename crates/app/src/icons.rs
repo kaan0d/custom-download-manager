@@ -1,13 +1,10 @@
-//! Toolbar icons: Lucide outlines (ISC licence, assets/icons/lucide/, v1.63.0) composed into
-//! IDM 6.42's toolbar roles, stroked with the two-tone diagonal gradients measured from IDM's
-//! "Neon" toolbar (tools/pixel/gradients.py). IDM's own images are never used (D-001).
+//! The helper rows' icons: line drawings in the muted ink of the theme, greyed when disabled.
 
 use egui::{Image, ImageSource};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Icon {
-    /// Options page headers (IDM draws its own artwork there; ours are Lucide outlines).
-    /// The first-start helpers window (ours): yt-dlp finds a page's video,
+    /// yt-dlp finds a page's video,
     Video,
     /// ffmpeg joins its picture and sound.
     Merge,
@@ -19,14 +16,6 @@ impl Icon {
     /// SVG body (24 × 24 user space, Lucide path data).
     fn body(self) -> &'static str {
         match self {
-            // Lucide "globe".
-            // Lucide "file-type".
-            // Lucide "folder-open".
-            // Lucide "network".
-            // Lucide "key-round".
-            // Lucide "volume-2".
-            // Lucide "calendar-clock".
-            // Lucide "package".
             // A screen with a play mark.
             Icon::Video => {
                 r#"<rect x="2" y="4" width="20" height="16" rx="3"/><path d="M10 8.5v7l6-3.5z"/>"#
@@ -44,16 +33,6 @@ impl Icon {
         }
     }
 
-    /// The enabled gradient, top-left → bottom-right (measured from IDM 6.42).
-    fn gradient(self) -> (&'static str, &'static str) {
-        match self {
-            Icon::Video => ("#df6a9c", "#b07ad9"),
-            Icon::Merge => ("#3d8ee6", "#2bb3a3"),
-            Icon::Script => ("#e6a817", "#3fa864"),
-            // The Options and Scheduler buttons' blues and violets, its neighbours on the band.
-        }
-    }
-
     fn name(self) -> &'static str {
         match self {
             Icon::Video => "helper-video",
@@ -62,21 +41,19 @@ impl Icon {
         }
     }
 
-    /// The ink's two stops, top-left to bottom-right: enabled, its gradient; disabled, the
-    /// theme's flat grey (as IDM).
-    fn stops(self, enabled: bool) -> (String, String) {
-        if !enabled {
-            let grey = to_hex(crate::ink::dim());
-            return (grey.clone(), grey);
-        }
-        let (a, b) = self.gradient();
-        (a.to_owned(), b.to_owned())
+    /// The line's colour: the muted ink, or the dim one when disabled.
+    fn ink(enabled: bool) -> String {
+        to_hex(if enabled {
+            crate::ink::mute()
+        } else {
+            crate::ink::dim()
+        })
     }
 
-    /// The SVG for this icon, inked from `a` to `b`.
-    fn svg(self, a: &str, b: &str) -> String {
+    /// The SVG for this icon, drawn in `ink`.
+    fn svg(self, ink: &str) -> String {
         format!(
-            r#"<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="url(#g)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="2" y1="2" x2="22" y2="22"><stop offset="0" stop-color="{a}"/><stop offset="1" stop-color="{b}"/></linearGradient></defs>{}</svg>"#,
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="{ink}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">{}</svg>"#,
             self.body()
         )
     }
@@ -92,36 +69,29 @@ impl Icon {
     pub fn source(self, enabled: bool) -> ImageSource<'static> {
         use std::cell::RefCell;
         use std::collections::HashMap;
-        type Key = (Icon, bool, [u8; 4]);
+        type Key = (Icon, bool, String);
         thread_local! {
             static MADE: RefCell<HashMap<Key, ImageSource<'static>>> = RefCell::default();
         }
-        let x = if enabled {
-            egui::Color32::TRANSPARENT
-        } else {
-            crate::ink::dim()
-        };
-        let key = (self, enabled, x.to_array());
+        let ink = Self::ink(enabled);
+        let key = (self, enabled, ink.clone());
         MADE.with(|made| {
             made.borrow_mut()
                 .entry(key)
                 .or_insert_with(|| {
-                    let (a, b) = self.stops(enabled);
                     // Keyed by its ink too: another theme's icon is another texture. Kept for
                     // the program's life, as its texture is (a few per theme).
                     let uri: &'static str = Box::leak(
                         format!(
-                            "bytes://mdm/toolbar/{}-{}-{}{}.svg",
+                            "bytes://cdm/icons/{}-{}.svg",
                             self.name(),
-                            if enabled { "on" } else { "off" },
-                            a.trim_start_matches('#'),
-                            b.trim_start_matches('#'),
+                            ink.trim_start_matches('#'),
                         )
                         .into_boxed_str(),
                     );
                     ImageSource::Bytes {
                         uri: uri.into(),
-                        bytes: egui::load::Bytes::Shared(self.svg(&a, &b).into_bytes().into()),
+                        bytes: egui::load::Bytes::Shared(self.svg(&ink).into_bytes().into()),
                     }
                 })
                 .clone()

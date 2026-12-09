@@ -514,7 +514,7 @@ impl PlaylistView {
         }
     }
 
-    /// Download Now (`start_now`) or Later was clicked: true when that many are asked about
+    /// Download now (`start_now`) or Later was clicked: true when that many are asked about
     /// first ([`Self::answer`] then says when it's Yes).
     pub fn ask(&mut self, start_now: bool) -> bool {
         if self.chosen <= CONFIRM_ABOVE {

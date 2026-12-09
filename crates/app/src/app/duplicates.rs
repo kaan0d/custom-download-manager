@@ -132,7 +132,7 @@ impl App {
         }
     }
 
-    /// Download video's Download Now / Later, or the browser's quality menu's choice
+    /// Download video's Download now / Later, or the browser's quality menu's choice
     /// (`from_menu`), through the same check as any other download: the same page in the same
     /// quality is a duplicate, another quality is not. A question opens its own window (CDM's
     /// stays where it is). What became of it.

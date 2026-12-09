@@ -27,7 +27,7 @@ impl App {
             .with_shared_lookup(shared)
     }
 
-    /// Download video from a page → Download Now / Later; or the browser's quality menu's
+    /// Download video from a page → Download now / Later; or the browser's quality menu's
     /// choice. Through the duplicate check first ([`Self::add_video_checked`]).
     pub(super) fn add_video(&mut self, add: crate::videodlg::VideoAdd) {
         let folder = add
@@ -108,7 +108,7 @@ impl App {
 
     /// The browser's quality menu over a video (crates/nmhost, videolookup.rs): a look-up
     /// started (answered at once, yt-dlp on a thread of its own), a question about one, or the
-    /// choice made there, added as Download video's Download Now adds it: CDM's window stays
+    /// choice made there, added as Download video's Download now adds it: CDM's window stays
     /// where it is, the download starts (Options' "only add to the queue":
     /// into the main queue instead, with no queue panel either).
     pub(super) fn quality_menu(&mut self, cmd: &ipc::Command) -> ipc::api::VideoLookupAnswer {
@@ -154,7 +154,7 @@ impl App {
 
     /// A playlist's videos (#69), one download each, into its folder: names picked apart from
     /// one another and from the other downloads there (naming::Stems), added at once and saved
-    /// once, then queued (Download Now starts the main queue, so its "N at the same time"
+    /// once, then queued (Download now starts the main queue, so its "N at the same time"
     /// applies). The folder isn't read here, on the window's thread (a sleeping drive or a
     /// network folder held it): each video is numbered on past its files as it starts, beside
     /// the window (`video_place`), as Download video's are.

@@ -17,7 +17,7 @@ use crate::winui;
 
 type Slot<T> = Arc<Mutex<Option<Result<T, String>>>>;
 
-/// What Download Now or Later adds: a video, or a playlist's (#69). Both boxed: each is large,
+/// What Download now or Later adds: a video, or a playlist's (#69). Both boxed: each is large,
 /// and they differ in size.
 pub enum VideoOut {
     One(Box<VideoAdd>),
@@ -102,7 +102,7 @@ pub struct VideoDialog {
     looking: Option<(PathBuf, cdm_tools::proc::FromBrowser)>,
     /// The page is a playlist or a channel: its videos (#69).
     list: Option<crate::playlistdlg::PlaylistView>,
-    /// Adding that many was answered Yes: Download Now (true) or Later goes ahead.
+    /// Adding that many was answered Yes: Download now (true) or Later goes ahead.
     confirmed: Option<bool>,
     install: Option<(Tool, Slot<cdm_tools::Installed>)>,
     /// How far the helper installing has come (its bytes and its size).
@@ -120,7 +120,7 @@ pub struct VideoDialog {
     rows: winui::RowList,
     error: Option<String>,
     focused: bool,
-    /// Download Now (true) or Later, once chosen.
+    /// Download now (true) or Later, once chosen.
     start_now: Option<bool>,
     /// Look the page up as soon as yt-dlp is there (opened for a page).
     auto_look: bool,
@@ -159,7 +159,7 @@ pub struct VideoDialog {
 /// The window's width and its room round the rows.
 const WIDTH: f32 = 520.0;
 const PAD: f32 = 16.0;
-const TOP: f32 = 14.0;
+const TOP: f32 = 16.0;
 /// The bottom bar: a rule and the buttons.
 const FOOT: f32 = 52.0;
 /// The space between rows, a row's height (a field's, a button's), a check box row's and the
@@ -691,7 +691,7 @@ impl VideoDialog {
         }
     }
 
-    /// What Download Now or Later adds: a playlist's videos, each its own download, or the
+    /// What Download now or Later adds: a playlist's videos, each its own download, or the
     /// video looked up (none when there is nothing to add).
     fn added(&self) -> Option<VideoOut> {
         let folder = self.save_folder();
@@ -1206,7 +1206,7 @@ impl VideoDialog {
                 let w = ui.available_width();
                 let name =
                     ink::field_marked(ui, &mut self.name, w, false, "File name", problem.is_some());
-                // Checked as it is typed: a name too long is red and says why, before Download Now.
+                // Checked as it is typed: a name too long is red and says why, before Download now.
                 if let Some(problem) = problem {
                     name.on_hover_text(problem);
                 }
@@ -1222,7 +1222,7 @@ impl VideoDialog {
         self.part_row(ui, ffmpeg);
     }
 
-    /// Download Now, Later, Cancel and Helpers... in the window's bottom bar; what the window
+    /// Download now, Later, Cancel and Helpers... in the window's bottom bar; what the window
     /// is done with when one is chosen.
     fn buttons(&mut self, ui: &mut Ui, foot: Rect) -> Outcome<()> {
         let busy = self.lookup.is_some() || self.install.is_some();
@@ -1238,7 +1238,7 @@ impl VideoDialog {
                     && !self.name.trim().is_empty()
             }
         };
-        // A part whose times can't be (#1662): said on Download Now.
+        // A part whose times can't be (#1662): said on Download now.
         let part_problem = self.part().err();
         let name_problem = self.name_problem();
         let ready = chosen && !busy && !stale && part_problem.is_none() && name_problem.is_none();
@@ -1260,7 +1260,7 @@ impl VideoDialog {
                 .inner;
             let now = ui
                 .add_enabled_ui(ready, |ui| {
-                    let b = ink::button_sized(ui, "Download Now", Look::Solid, 112.0, 28.0);
+                    let b = ink::button_sized(ui, "Download now", Look::Solid, 112.0, 28.0);
                     match &why {
                         Some(why) => b.on_disabled_hover_text(why),
                         None => b,
@@ -1556,7 +1556,7 @@ fn time_box(
     }
 }
 
-/// Why Download Now is greyed while Part's times can't be (#1662), in English.
+/// Why Download now is greyed while Part's times can't be (#1662), in English.
 fn part_problem_text(problem: cdm_tools::part::Problem) -> &'static str {
     use cdm_tools::part::Problem;
     match problem {

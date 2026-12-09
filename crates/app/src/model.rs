@@ -1137,7 +1137,7 @@ impl Item {
                 .is_some_and(cdm_engine::Snapshot::endless)
     }
 
-    /// Resume / Download Now may start it: not running, and not finished.
+    /// Resume / Download now may start it: not running, and not finished.
     pub fn can_start(&self) -> bool {
         self.live.is_none()
             && matches!(

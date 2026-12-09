@@ -550,22 +550,22 @@ pub fn setting(
         .stroke(Stroke::new(1.0, edge()))
         .corner_radius(CornerRadius::same(8))
         .inner_margin(egui::Margin {
-            left: 44,
-            right: 14,
-            top: 6,
-            bottom: 6,
+            left: 48,
+            right: 16,
+            top: 8,
+            bottom: 8,
         });
     let rect = card
         .show(ui, |ui| setting_row(ui, label, hint, control))
         .response
         .rect;
     let at =
-        egui::Rect::from_center_size(pos2(rect.left() + 23.0, rect.center().y), vec2(18.0, 18.0));
+        egui::Rect::from_center_size(pos2(rect.left() + 24.0, rect.center().y), vec2(18.0, 18.0));
     egui::Image::new(egui::ImageSource::Bytes {
         uri: icon.0.into(),
         bytes: egui::load::Bytes::Static(icon.1.as_bytes()),
     })
-    .tint(ink())
+    .tint(mute())
     .paint_at(ui, at);
 }
 
@@ -577,7 +577,7 @@ fn setting_row(ui: &mut Ui, label: &str, hint: Option<&str>, control: impl FnOnc
         |ui| {
             ui.set_min_height(32.0);
             control(ui);
-            ui.add_space(20.0);
+            ui.add_space(16.0);
             // The words laid out first, so their block sits centred on the control's line.
             let room = ui.available_width();
             let words = ui
@@ -586,7 +586,7 @@ fn setting_row(ui: &mut Ui, label: &str, hint: Option<&str>, control: impl FnOnc
             let under = hint.map(|h| ui.painter().layout(h.to_owned(), sans(11.5), mute(), room));
             let high = words.size().y + under.as_ref().map_or(0.0, |g| g.size().y + 2.0);
             // A control taller than a line (the corner picker) has the words at its middle.
-            let pad = ((ui.min_rect().height().max(32.0) - high) / 2.0).max(3.0);
+            let pad = ((ui.min_rect().height().max(32.0) - high) / 2.0).max(4.0);
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 ui.set_width(room);

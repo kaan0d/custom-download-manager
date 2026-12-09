@@ -49,6 +49,26 @@ const UPDATE: ink::Glyph = ink::glyph!(
     "update",
     r#"<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>"#
 );
+const NETWORK: ink::Glyph = ink::glyph!(
+    "network",
+    r#"<rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/>"#
+);
+const UPLOAD: ink::Glyph = ink::glyph!(
+    "upload",
+    r#"<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>"#
+);
+const PLUG: ink::Glyph = ink::glyph!(
+    "plug",
+    r#"<path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>"#
+);
+const INFO: ink::Glyph = ink::glyph!(
+    "info",
+    r#"<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>"#
+);
+const FILE_X: ink::Glyph = ink::glyph!(
+    "file-x",
+    r#"<path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="m14.5 12.5-5 5"/><path d="m9.5 12.5 5 5"/>"#
+);
 const POWER: ink::Glyph = ink::glyph!(
     "power",
     r#"<path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/>"#
@@ -379,7 +399,7 @@ impl OptionsDialog {
         let counts = CONNECTIONS.map(|n| n.to_string());
         ink::setting(
             ui,
-            GAUGE,
+            NETWORK,
             "Connections per download",
             Some("More can be faster, but some servers refuse many. A download can set its own."),
             |ui| {
@@ -427,7 +447,7 @@ impl OptionsDialog {
         );
         ink::setting(
             ui,
-            TRASH,
+            FILE_X,
             "Delete also deletes the file",
             Some(
                 "On: Delete also removes the file from the disk, after asking. Off: Delete only removes the download from the list. A torrent's data stays either way.",
@@ -470,7 +490,7 @@ impl OptionsDialog {
         let s = &mut self.s;
         ink::setting(
             ui,
-            SHARE,
+            UPLOAD,
             "Keep sharing torrents after they finish",
             Some("Off: a finished torrent stops, like any download."),
             |ui| {
@@ -500,7 +520,7 @@ impl OptionsDialog {
         );
         ink::setting(
             ui,
-            GLOBE,
+            PLUG,
             "Open a port on the router (UPnP)",
             Some("Lets more peers connect to you. A change applies once no torrent is running."),
             |ui| {
@@ -642,7 +662,7 @@ impl OptionsDialog {
                         if first.is_some_and(|c| c.why == Some("not-installed"))
                             && cdm_ipc::portable_dir().is_none()
                             && !crate::extension::temporary_copy()
-                            && ink::button(ui, "Set it up", Look::Accent).clicked()
+                            && ink::button(ui, "Set it up", Look::Plain).clicked()
                         {
                             set_up = true;
                         }
@@ -709,19 +729,19 @@ fn updates(ui: &mut Ui, s: &mut Settings, rt: &tokio::runtime::Handle) {
         State::Failed => Some("GitHub could not be reached".to_owned()),
     };
     let label = format!("Version {}", crate::version::VERSION);
-    ink::setting(ui, UPDATE, &label, hint.as_deref(), |ui| {
+    ink::setting(ui, INFO, &label, hint.as_deref(), |ui| {
         if matches!(state, State::Newer(_)) {
             // An installed copy downloads its setup, checks and runs it; another opens the page.
             if update::can_install() {
                 let busy = matches!(update::install_state(), update::Install::Downloading(_));
                 let pressed = ui
-                    .add_enabled_ui(!busy, |ui| ink::button(ui, "Update", Look::Accent))
+                    .add_enabled_ui(!busy, |ui| ink::button(ui, "Update", Look::Plain))
                     .inner
                     .clicked();
                 if pressed {
                     update::install(rt, ui.ctx());
                 }
-            } else if ink::button(ui, "Download", Look::Accent).clicked() {
+            } else if ink::button(ui, "Download", Look::Plain).clicked() {
                 crate::launch::open_page(&update::page());
             }
         } else if ink::button(ui, "Check now", Look::Plain).clicked() {

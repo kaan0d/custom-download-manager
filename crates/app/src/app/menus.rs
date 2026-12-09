@@ -635,8 +635,8 @@ impl App {
         let mut entries = vec![
             I("Details", Cmd::Details, sel, false),
             Sep,
-            I("Resume Download", Cmd::Resume, any_resumable, false),
-            I("Stop Download", Cmd::Stop, any_live, false),
+            I("Resume download", Cmd::Resume, any_resumable, false),
+            I("Stop download", Cmd::Stop, any_live, false),
             I("Redownload", Cmd::Redownload, redo, false),
             I(
                 "Refresh download address",

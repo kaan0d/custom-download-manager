@@ -111,11 +111,11 @@ impl App {
                 let pick = ink::footer(ui, foot_of(o, W, H), |ui| {
                     let mut pick = Pick::Open;
                     ui.add_enabled_ui(ready, |ui| {
-                        if ink::button_sized(ui, "Download", Look::Solid, 88.0, 28.0).clicked() {
+                        if ink::button_sized(ui, "Download now", Look::Solid, 112.0, 28.0).clicked()
+                        {
                             pick = Pick::Now;
                         }
-                        if ink::button_sized(ui, "Add to queue", Look::Plain, 104.0, 28.0).clicked()
-                        {
+                        if ink::button_sized(ui, "Later", Look::Plain, 72.0, 28.0).clicked() {
                             pick = Pick::Later;
                         }
                     });

@@ -526,7 +526,7 @@ fn choose(d: &mut VideoDialog, row: usize) {
 
 /// #1662: Part ticked, its times typed: the download is that part (its share of the size,
 /// no subtitles), File name says it and follows the times while it is CDM's, and goes back
-/// with Part; a name typed stays. Times that can't be hold Download Now.
+/// with Part; a name typed stays. Times that can't be hold Download now.
 #[test]
 fn a_part_is_added_with_its_name_and_size() {
     let mut d = looked_up();
@@ -721,7 +721,7 @@ fn a_dubbed_video_offers_its_languages() {
     assert_eq!(c.label, "Audio only original M4A");
     assert_eq!(c.selector, "140-1/ba[language=de]/ba");
     assert_eq!(c.language.as_deref(), Some("de"));
-    // What Download Now adds takes that language's sound.
+    // What Download now adds takes that language's sound.
     let Some(VideoOut::One(add)) = d.added() else {
         panic!("one video")
     };
@@ -733,7 +733,7 @@ fn a_dubbed_video_offers_its_languages() {
 }
 
 /// #1102: a typed name too long for its folder (with the files saved beside it while it
-/// downloads) holds Download Now as it is typed, not failing once started; shortened, it goes.
+/// downloads) holds Download now as it is typed, not failing once started; shortened, it goes.
 #[test]
 fn a_typed_name_too_long_holds_download_now() {
     let mut d = looked_up();

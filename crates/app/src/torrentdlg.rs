@@ -23,17 +23,17 @@ const ROW: f32 = 24.0;
 const WIDTH: f32 = 560.0;
 const HEIGHT: f32 = 552.0;
 const PAD: f32 = 16.0;
-const TOP: f32 = 14.0;
+const TOP: f32 = 16.0;
 const FOOT: f32 = 52.0;
 const GAP: f32 = 6.0;
 const LABEL_W: f32 = 76.0;
 const TRACK_W: f32 = 460.0;
-const TRACK_H: f32 = 14.0 + 18.0 + 8.0 + 140.0 + 8.0 + 30.0 + FOOT;
+const TRACK_H: f32 = 16.0 + 18.0 + 8.0 + 140.0 + 8.0 + 30.0 + FOOT;
 const LIST_H: f32 = 10.0 * ROW + 4.0;
 
 type Slot = Arc<Mutex<Option<Result<Meta, String>>>>;
 
-/// What Download Now / Later adds.
+/// What Download now / Later adds.
 pub struct TorrentAdd {
     /// Paths present when the existing-file question was answered.
     pub existing: Vec<crate::torrent_ownership::Consent>,
@@ -717,7 +717,7 @@ impl TorrentDialog {
         });
     }
 
-    /// Download in order, and Download Now / Later / Cancel.
+    /// Download in order, and Download now / Later / Cancel.
     fn buttons(&mut self, ui: &mut Ui, foot: Rect) -> Outcome<()> {
         let has = self.meta.is_some();
         let busy = self.lookup.is_some();
@@ -736,7 +736,7 @@ impl TorrentDialog {
                 .inner;
             let now = ui
                 .add_enabled_ui(ready, |ui| {
-                    ink::button_sized(ui, "Download Now", Look::Solid, 112.0, 28.0).clicked()
+                    ink::button_sized(ui, "Download now", Look::Solid, 112.0, 28.0).clicked()
                 })
                 .inner;
             (now, later, cancel)

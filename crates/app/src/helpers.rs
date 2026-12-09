@@ -470,7 +470,7 @@ impl Offer {
                     .layout(egui::Layout::top_down(egui::Align::Max)),
                 |ui| {
                     pressed =
-                        ink::button_sized(ui, "Download them", Look::Accent, room, 28.0).clicked();
+                        ink::button_sized(ui, "Download them", Look::Plain, room, 28.0).clicked();
                 },
             );
         }

@@ -971,11 +971,11 @@ pub fn cert_warning(
     // The words take what they take: the window is as tall as they are, from the frame before.
     let (w, planned) = (460.0, 150.0);
     let inner = w - 2.0 * DIALOG_PAD;
-    let height = 14.0 + planned + 14.0 + DIALOG_FOOT + extra;
+    let height = 16.0 + planned + 16.0 + DIALOG_FOOT + extra;
     let body = |ui: &mut Ui, o: Pos2| {
         ink::style(ui);
         let left = o.x + DIALOG_PAD;
-        let mut y = o.y + 14.0;
+        let mut y = o.y + 16.0;
         let site_line = format!("Site: {site}", site = site);
         y += ink::paragraph(
             ui,
@@ -1011,7 +1011,7 @@ pub fn cert_warning(
         y += fp_h + 10.0;
         let ask = "Continue anyway?";
         y += ink::paragraph(ui, pos2(left, y), inner, ask, ink::semi(13.0), ink::ink());
-        grow_px(ctx, &grow, y - o.y - 14.0 - planned);
+        grow_px(ctx, &grow, y - o.y - 16.0 - planned);
 
         let (once, always, cancel) = ink::footer(ui, foot_of(o, w, height), |ui| {
             let cancel = ink::button_sized(ui, "Cancel", Look::Solid, 72.0, 28.0).clicked();
@@ -1092,7 +1092,7 @@ impl OwnLimit {
 
     pub fn show(&mut self, ctx: &egui::Context) -> Outcome<u64> {
         use crate::ink::{self, Look};
-        let (w, height) = (DIALOG_W, 14.0 + 18.0 + 8.0 + 28.0 + 14.0 + DIALOG_FOOT);
+        let (w, height) = (DIALOG_W, 16.0 + 18.0 + 8.0 + 28.0 + 16.0 + DIALOG_FOOT);
         window(
             ctx,
             "own-limit",
@@ -1104,14 +1104,14 @@ impl OwnLimit {
                 ink::style(ui);
                 ink::paragraph(
                     ui,
-                    o + vec2(DIALOG_PAD, 14.0),
+                    o + vec2(DIALOG_PAD, 16.0),
                     w - 2.0 * DIALOG_PAD,
                     &format!("Speed limit for {}:", self.what),
                     ink::sans(13.0),
                     ink::ink(),
                 );
                 let row = egui::Rect::from_min_size(
-                    o + vec2(DIALOG_PAD, 14.0 + 18.0 + 8.0),
+                    o + vec2(DIALOG_PAD, 16.0 + 18.0 + 8.0),
                     vec2(w - 2.0 * DIALOG_PAD, 28.0),
                 );
                 ui.scope_builder(egui::UiBuilder::new().max_rect(row), |ui| {
@@ -1205,7 +1205,7 @@ impl StartLater {
 
     pub fn show(&mut self, ctx: &egui::Context) -> Outcome<i64> {
         use crate::ink::{self, Look};
-        let (w, height) = (DIALOG_W, 14.0 + 18.0 + 8.0 + 28.0 + 14.0 + DIALOG_FOOT);
+        let (w, height) = (DIALOG_W, 16.0 + 18.0 + 8.0 + 28.0 + 16.0 + DIALOG_FOOT);
         window(
             ctx,
             "start-later",
@@ -1222,14 +1222,14 @@ impl StartLater {
                 };
                 ink::paragraph(
                     ui,
-                    o + vec2(DIALOG_PAD, 14.0),
+                    o + vec2(DIALOG_PAD, 16.0),
                     w - 2.0 * DIALOG_PAD,
                     what,
                     ink::sans(13.0),
                     ink::ink(),
                 );
                 let row = egui::Rect::from_min_size(
-                    o + vec2(DIALOG_PAD, 14.0 + 18.0 + 8.0),
+                    o + vec2(DIALOG_PAD, 16.0 + 18.0 + 8.0),
                     vec2(w - 2.0 * DIALOG_PAD, 28.0),
                 );
                 ui.scope_builder(egui::UiBuilder::new().max_rect(row), |ui| {
@@ -1326,12 +1326,12 @@ pub fn message(ctx: &egui::Context, id: &str, title: &str, text: &str) -> Outcom
     use crate::ink::{self, Look};
     let (w, planned) = (DIALOG_W, 17.0);
     let extra = grow_extra(ctx, id);
-    let height = 14.0 + planned + 14.0 + DIALOG_FOOT + extra;
+    let height = 16.0 + planned + 16.0 + DIALOG_FOOT + extra;
     window(ctx, id, title, [w, height], false, ink::bg(), |ui, o| {
         ink::style(ui);
         let shown = ink::paragraph(
             ui,
-            o + vec2(DIALOG_PAD, 14.0),
+            o + vec2(DIALOG_PAD, 16.0),
             w - 2.0 * DIALOG_PAD,
             text,
             ink::sans(13.0),
@@ -1388,7 +1388,7 @@ impl TurnOffCountdown {
         let key = "turn-off";
         let (w, planned) = (DIALOG_W, 34.0);
         let extra = grow_extra(ctx, key);
-        let height = 14.0 + planned + 14.0 + DIALOG_FOOT + extra;
+        let height = 16.0 + planned + 16.0 + DIALOG_FOOT + extra;
         question(
             ctx,
             key,
@@ -1401,7 +1401,7 @@ impl TurnOffCountdown {
                 let text = format!("{}\n{line}", "The download queue is done.");
                 let shown = ink::paragraph(
                     ui,
-                    o + vec2(DIALOG_PAD, 14.0),
+                    o + vec2(DIALOG_PAD, 16.0),
                     w - 2.0 * DIALOG_PAD,
                     &text,
                     ink::sans(13.0),
@@ -1702,7 +1702,7 @@ pub fn show_confirmation(ctx: &egui::Context, ask: &Confirmation) -> Outcome<boo
     let id = "torrent-file-permission";
     let (w, planned) = (DIALOG_W, 51.0);
     let extra = grow_extra(ctx, id);
-    let height = 14.0 + planned + 14.0 + DIALOG_FOOT + extra;
+    let height = 16.0 + planned + 16.0 + DIALOG_FOOT + extra;
     question(
         ctx,
         id,
@@ -1714,7 +1714,7 @@ pub fn show_confirmation(ctx: &egui::Context, ask: &Confirmation) -> Outcome<boo
             ink::style(ui);
             let shown = ink::paragraph(
                 ui,
-                o + vec2(DIALOG_PAD, 14.0),
+                o + vec2(DIALOG_PAD, 16.0),
                 w - 2.0 * DIALOG_PAD,
                 &ask.text,
                 ink::sans(13.0),
@@ -1968,7 +1968,7 @@ impl Confirm {
         // The words are laid out at their width: more lines than planned grow the window.
         let (w, planned) = (DIALOG_W, 34.0);
         let extra = grow_extra(ctx, &key);
-        let height = 14.0 + planned + 14.0 + DIALOG_FOOT + extra;
+        let height = 16.0 + planned + 16.0 + DIALOG_FOOT + extra;
         question(
             ctx,
             &key,
@@ -1981,7 +1981,7 @@ impl Confirm {
                 let inner = w - 2.0 * DIALOG_PAD;
                 let shown = ink::paragraph(
                     ui,
-                    o + vec2(DIALOG_PAD, 14.0),
+                    o + vec2(DIALOG_PAD, 16.0),
                     inner,
                     &self.text,
                     ink::sans(13.0),
@@ -2041,12 +2041,12 @@ impl CreateFolder {
         use crate::ink::{self, Look};
         let folder = self.folder.display().to_string();
         let (w, inner) = (DIALOG_W, DIALOG_W - 2.0 * DIALOG_PAD);
-        let height = 14.0
+        let height = 16.0
             + 17.0
             + 24.0
             + 17.0
             + if self.error.is_some() { 22.0 } else { 0.0 }
-            + 14.0
+            + 16.0
             + DIALOG_FOOT;
         question_nth(
             ctx,
@@ -2062,7 +2062,7 @@ impl CreateFolder {
                 let left = o.x + DIALOG_PAD;
                 let _ = ink::paragraph(
                     ui,
-                    pos2(left, o.y + 14.0),
+                    pos2(left, o.y + 16.0),
                     inner,
                     "This folder does not exist:",
                     ink::sans(13.0),
@@ -2071,7 +2071,7 @@ impl CreateFolder {
                 ink::row_text(
                     ui,
                     &p,
-                    pos2(left, o.y + 14.0 + 17.0 + 12.0),
+                    pos2(left, o.y + 16.0 + 17.0 + 12.0),
                     inner,
                     &folder,
                     ink::mono(12.0),
@@ -2080,7 +2080,7 @@ impl CreateFolder {
                 );
                 let _ = ink::paragraph(
                     ui,
-                    pos2(left, o.y + 14.0 + 17.0 + 24.0),
+                    pos2(left, o.y + 16.0 + 17.0 + 24.0),
                     inner,
                     "Do you want to create it?",
                     ink::sans(13.0),
@@ -2090,7 +2090,7 @@ impl CreateFolder {
                     ink::row_text(
                         ui,
                         &p,
-                        pos2(left, o.y + 14.0 + 17.0 + 24.0 + 17.0 + 12.0),
+                        pos2(left, o.y + 16.0 + 17.0 + 24.0 + 17.0 + 12.0),
                         inner,
                         e,
                         ink::sans(12.0),
@@ -2183,7 +2183,7 @@ impl ExistingFiles {
         let extra = grow_extra(ctx, key);
         let planned = 17.0 + 24.0 + if more.is_some() { 17.0 } else { 0.0 } + 8.0 + 34.0 + 17.0;
         let (w, inner) = (DIALOG_W, DIALOG_W - 2.0 * DIALOG_PAD);
-        let height = 14.0 + planned + 14.0 + DIALOG_FOOT + extra;
+        let height = 16.0 + planned + 16.0 + DIALOG_FOOT + extra;
         question(
             ctx,
             key,
@@ -2195,7 +2195,7 @@ impl ExistingFiles {
                 ink::style(ui);
                 let p = ui.painter().clone();
                 let left = o.x + DIALOG_PAD;
-                let mut y = o.y + 14.0;
+                let mut y = o.y + 16.0;
                 y += ink::paragraph(
                     ui,
                     pos2(left, y),
@@ -2252,7 +2252,7 @@ impl ExistingFiles {
                     ink::sans(12.0),
                     ink::mute(),
                 );
-                grow_px(ui.ctx(), key, y - o.y - 14.0 - planned);
+                grow_px(ui.ctx(), key, y - o.y - 16.0 - planned);
                 // No is the default: a file the user didn't mean to give up stays as it is.
                 let (yes, no) = ink::footer(ui, foot_of(o, w, height), |ui| {
                     let no = ink::button_sized(ui, "No", Look::Solid, 72.0, 28.0).clicked();
