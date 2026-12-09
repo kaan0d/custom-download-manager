@@ -967,7 +967,7 @@ pub fn cert_warning(
     let extra = grow_extra(ctx, &grow);
     let site = site_label(&info.host, info.port);
     let fp = format_fingerprint(&info.sha256);
-    let title = "Security Alert";
+    let title = "Certificate not trusted";
     // The words take what they take: the window is as tall as they are, from the frame before.
     let (w, planned) = (460.0, 150.0);
     let inner = w - 2.0 * DIALOG_PAD;

@@ -164,12 +164,12 @@ const TOP: f32 = 16.0;
 const FOOT: f32 = 52.0;
 /// The space between rows, a row's height (a field's, a button's), a check box row's and the
 /// note line's.
-const GAP: f32 = 6.0;
+const GAP: f32 = 8.0;
 const ROW: f32 = 28.0;
 const SMALL: f32 = 24.0;
 const NOTE_H: f32 = 16.0;
 /// The choices list: six rows.
-const ROW_H: f32 = 26.0;
+const ROW_H: f32 = 24.0;
 const LIST_H: f32 = 6.0 * ROW_H + 4.0;
 /// The labels' column, and where the controls start after it.
 const LABEL_W: f32 = 88.0;

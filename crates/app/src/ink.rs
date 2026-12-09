@@ -314,7 +314,7 @@ pub fn button(ui: &mut Ui, text: &str, look: Look) -> Response {
     button_sized(ui, text, look, 0.0, 28.0)
 }
 
-/// An on/off switch, 32 × 18: amber when on.
+/// An on/off switch, 32 × 18: filled with the ink when on.
 pub fn toggle(ui: &mut Ui, on: &mut bool, name: &str) -> Response {
     let (rect, mut resp) = ui.allocate_exact_size(vec2(32.0, 18.0), Sense::click());
     if resp.clicked() {
@@ -323,12 +323,12 @@ pub fn toggle(ui: &mut Ui, on: &mut bool, name: &str) -> Response {
     }
     let t = ui.ctx().animate_bool_with_time(resp.id, *on, 0.12);
     let p = ui.painter();
-    let fill = if *on { amber() } else { raise() };
+    let fill = if *on { ink() } else { raise() };
     p.rect(
         rect,
         CornerRadius::same(9),
         fill,
-        Stroke::new(1.0, if *on { amber() } else { edge() }),
+        Stroke::new(1.0, if *on { ink() } else { edge() }),
         StrokeKind::Inside,
     );
     let x = egui::lerp(rect.left() + 9.0..=rect.right() - 9.0, t);
@@ -956,7 +956,7 @@ pub fn radio(ui: &mut Ui, on: bool, text: &str, enabled: bool) -> Response {
         sans(12.5),
         if enabled { ink() } else { dim() },
     );
-    let (rect, resp) = ui.allocate_exact_size(vec2(22.0 + g.size().x, 24.0), Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(vec2(22.0 + g.size().x + 16.0, 24.0), Sense::click());
     let p = ui.painter();
     let c = pos2(rect.left() + 7.0, rect.center().y);
     let ring = if !enabled {

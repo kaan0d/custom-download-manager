@@ -114,6 +114,32 @@ impl App {
             }
             // The first download's: Add trackers (a torrent), its right-click menu.
             "add-trackers" if first.is_some() => self.run(Cmd::TorrentAddTrackers, first, ctx),
+            // Off-screen test copies: the windows that need a failing server or a queue's end.
+            "cert" if crate::offscreen() => {
+                let info = cdm_engine::CertInfo {
+                    host: "files.example.org".into(),
+                    port: 443,
+                    sha256: "ab12".repeat(16),
+                    problem: cdm_engine::CertProblem::Untrusted,
+                    expired_since: None,
+                    self_signed: true,
+                    issuer: Some("files.example.org".into()),
+                    subject_cn: Some("files.example.org".into()),
+                    san: vec!["files.example.org".into()],
+                    not_before: Some("2026-01-01".into()),
+                    not_after: Some("2027-01-01".into()),
+                };
+                let id = self.items.first().map_or(0, |i| i.id);
+                self.cert_asks
+                    .push_back((id, info, "The certificate is signed by itself".into()));
+            }
+            "turn-off" if crate::offscreen() => {
+                self.turn_off = Some(dialogs::TurnOffCountdown::new(
+                    crate::queue::TurnOff::ShutDown,
+                ));
+            }
+            "queue-custom" => self.run(Cmd::QueueInCustom, None, ctx),
+            "own-limit-custom" if first.is_some() => self.run(Cmd::OwnLimitCustom, first, ctx),
             // The first download's own window.
             "details" if first.is_some() => self.run(Cmd::Details, first, ctx),
             // The first download's Torrent → Files... (a torrent).
