@@ -34,8 +34,9 @@ pub struct Settings {
     /// Options → Notifications: the screen corner the panel shows in (0 top left, 1 top right,
     /// 2 bottom left, 3 bottom right).
     pub notify_corner: u8,
-    /// Ask before deleting downloads (the Delete button asks in place). Off, Delete only
-    /// takes downloads off the list: deleting files from the disk always asks (#1563).
+    /// No longer asked in Options: Delete asks only when files or an unfinished download's part
+    /// would be lost (#1563), the rest leaves the list and can be taken back. Kept so a saved
+    /// list reads as before.
     pub confirm_delete: bool,
     /// Delete also deletes the downloaded file from the disk (off: only the list entry goes;
     /// a running or unfinished download always loses its part file).

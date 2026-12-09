@@ -88,9 +88,9 @@ impl App {
         doomed
     }
 
-    /// Delete: with Options' "Ask before deleting", or when files would go from disk (#1563), the
-    /// question window asks ([`Self::armed`]); else the rows leave the
-    /// list. Running downloads are cancelled and go without a question, unless their files go
+    /// Delete: when files would go from disk (#1563) or an unfinished download's part would,
+    /// the question window asks ([`Self::armed`]); else the rows leave the list, and can be
+    /// taken back. Running downloads are cancelled and go without a question, unless their files go
     /// too: then they are asked about with the rest, and cancelled on Yes.
     pub(super) fn ask_delete(&mut self, ids: Vec<u64>, files: bool) {
         // Running ones are cancelled and go with what they had so far, unasked
@@ -103,7 +103,14 @@ impl App {
         if ids.is_empty() {
             return;
         }
-        if self.settings.confirm_delete || files {
+        // Asked only when something would be lost: files from the disk, or the part of a
+        // download that cannot go on once it is off the list. Rows that only leave the list
+        // go at once and can be taken back (the footer's Undo).
+        let loses = |id| {
+            self.listed(id)
+                .is_some_and(|i| i.status != Status::Complete && i.torrent.is_none())
+        };
+        if files || ids.iter().any(|&id| loses(id)) {
             // The question names what is asked about.
             self.selection.set_many(&ids);
             self.armed_delete = Some(ArmedDelete {
@@ -172,7 +179,11 @@ impl App {
                 })
         });
         if !rest.is_empty() {
+            let before = (!files).then(|| self.snapshot(|i| rest.contains(&i.id)));
             self.remove_downloads(&rest, files);
+            if let Some(before) = before {
+                self.keep_for_undo(before);
+            }
         }
         if !partial.is_empty() {
             self.remove_downloads(&partial, true);
@@ -183,14 +194,23 @@ impl App {
     /// a search keeps the rest), kept a moment to be taken back.
     pub(super) fn clear_finished_by_hand(&mut self) {
         let shown: std::collections::HashSet<u64> = self.shown_ids().into_iter().collect();
-        let before: Vec<(usize, u64, serde_json::Value)> = self
-            .items
+        let before = self.snapshot(|i| i.status == Status::Complete && shown.contains(&i.id));
+        self.clear_finished(|i| shown.contains(&i.id));
+        self.keep_for_undo(before);
+    }
+
+    /// The rows `pick` chooses, as they are now: place, id and saved form.
+    fn snapshot(&self, pick: impl Fn(&Item) -> bool) -> Vec<(usize, u64, serde_json::Value)> {
+        self.items
             .iter()
             .enumerate()
-            .filter(|(_, i)| i.status == Status::Complete && shown.contains(&i.id))
+            .filter(|(_, i)| pick(i))
             .filter_map(|(n, i)| Some((n, i.id, serde_json::to_value(i).ok()?)))
-            .collect();
-        self.clear_finished(|i| shown.contains(&i.id));
+            .collect()
+    }
+
+    /// What of `before` has left the list is kept a moment to be taken back.
+    fn keep_for_undo(&mut self, before: Vec<(usize, u64, serde_json::Value)>) {
         let gone: Vec<(usize, serde_json::Value)> = before
             .into_iter()
             .filter(|(_, id, _)| self.listed(*id).is_none())
@@ -201,7 +221,7 @@ impl App {
         }
     }
 
-    /// How many the last Clear finished took, and for how much longer it can be taken back.
+    /// How many the last removal or Clear finished took, and for how much longer it can be taken back.
     pub(super) fn can_undo_clear(&mut self) -> Option<(usize, Duration)> {
         let (at, gone) = self.cleared.as_ref()?;
         let left = UNDO_FOR.saturating_sub(at.elapsed());

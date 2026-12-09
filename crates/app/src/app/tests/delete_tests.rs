@@ -189,28 +189,33 @@ fn without_the_question_deleting_only_takes_rows_off_the_list() {
     let (items, files) = three(dir.path());
     let mut app = app_from_052(items, false);
     let ctx = egui::Context::default();
-    app.run(Cmd::Remove, Some(3), &ctx);
+    app.run(Cmd::Remove, Some(2), &ctx);
     assert!(app.armed_delete.is_none(), "not asked");
-    assert_eq!(ids(&app), [1, 2]);
+    assert_eq!(ids(&app), [1, 3]);
     assert!(app.deleter.finish(Duration::from_secs(10)));
     assert!(files.iter().all(|f| f.exists()));
+    assert_eq!(app.can_undo_clear().map(|u| u.0), Some(1));
+    app.undo_clear();
+    assert_eq!(ids(&app), [1, 2, 3], "taken back to its place");
 }
 
 #[test]
-fn delete_asks_in_place_until_confirmed_or_another_selection() {
+fn delete_asks_in_place_only_when_a_part_would_be_lost() {
     let dir = tempfile::tempdir().unwrap();
     let (items, files) = three(dir.path());
     let mut app = app_from_052(items, true);
     let ctx = egui::Context::default();
-    app.run(Cmd::Remove, Some(1), &ctx);
+    // The unfinished download's part goes with it: asked.
+    app.run(Cmd::Remove, Some(3), &ctx);
     assert_eq!(app.armed(&ctx).map(|a| (a.0, a.1)), Some((false, 1)));
-    assert_eq!(ids(&app), [1, 2, 3], "nothing gone before Sure?");
+    assert_eq!(ids(&app), [1, 2, 3], "nothing gone before the answer");
     app.selection.set(2);
     assert!(app.armed(&ctx).is_none(), "the question goes");
     app.delete_armed(true);
     assert_eq!(ids(&app), [1, 2, 3]);
+    // A finished one only leaves the list: not asked.
     app.run(Cmd::Remove, Some(2), &ctx);
-    app.delete_armed(false);
+    assert!(app.armed_delete.is_none());
     assert_eq!(ids(&app), [1, 3]);
     assert!(app.deleter.finish(Duration::from_secs(10)));
     assert!(files.iter().all(|f| f.exists()));
@@ -290,6 +295,8 @@ fn deleting_an_unfinished_download_takes_its_part_file_and_clearing_can_be_undon
     assert_eq!(ids(&app), [1, 2, 3], "back in their places");
 
     app.run(Cmd::Remove, Some(3), &ctx);
+    assert_eq!(ids(&app), [1, 2, 3], "asked: its part goes with it");
+    app.delete_armed(false);
     assert_eq!(ids(&app), [1, 2]);
     let start = std::time::Instant::now();
     while part.exists() && start.elapsed() < std::time::Duration::from_secs(10) {

@@ -100,10 +100,6 @@ const BROOM: ink::Glyph = ink::glyph!(
     "broom",
     r#"<path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/>"#
 );
-const TRASH: ink::Glyph = ink::glyph!(
-    "trash",
-    r#"<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>"#
-);
 const GAUGE: ink::Glyph = ink::glyph!(
     "gauge",
     r#"<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>"#
@@ -432,17 +428,6 @@ impl OptionsDialog {
                 if ink::select(ui, "opt-clear", &mut clear, &ages, 200.0) {
                     s.clear_finished = clear as u8;
                 }
-            },
-        );
-        ink::setting(
-            ui,
-            TRASH,
-            "Ask before deleting",
-            Some(
-                "Ask before removing a download. A running one is cancelled and removed without asking, and an unfinished one's partial file goes with it. Deleting files from the disk is always asked.",
-            ),
-            |ui| {
-                ink::toggle(ui, &mut self.s.confirm_delete, "confirm-delete");
             },
         );
         ink::setting(

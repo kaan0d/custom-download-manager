@@ -1486,7 +1486,7 @@ impl App {
         }
         if let Some((n, left)) = self.can_undo_clear() {
             ui.ctx().request_repaint_after(left);
-            let g = p.layout_no_wrap(format!("Cleared {n} · Undo"), ink::semi(11.0), ink::amber());
+            let g = p.layout_no_wrap(format!("Removed {n} · Undo"), ink::semi(11.0), ink::amber());
             let at = Rect::from_min_size(pos2(x + 16.0, r.center().y - g.size().y / 2.0), g.size());
             p.galley(at.min, g, ink::amber());
             let undo = ui
