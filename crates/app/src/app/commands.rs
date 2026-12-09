@@ -318,6 +318,36 @@ impl App {
                 let all = self.items.iter().map(|i| i.id).collect();
                 self.ask_delete(all, true);
             }
+            // Off-screen test copies: the .torrent file at `torrent-add:<path>` added, stopped, in
+            // the Save to folder (a torrent for checks of its window, no network).
+            "torrent-add" if crate::offscreen() => {
+                let meta = std::fs::read(tab).ok().and_then(|bytes| {
+                    let src = cdm_torrent::Source::File(bytes);
+                    let wait = Duration::from_secs(5);
+                    let (host, known) = (self.torrent_host.clone(), self.session_hashes());
+                    self.rt.block_on(async move {
+                        host.session(known)
+                            .await
+                            .ok()?
+                            .metadata(&src, wait, None)
+                            .await
+                            .ok()
+                    })
+                });
+                tracing::info!("torrent-add: metadata {}", meta.is_some());
+                if let Some(meta) = meta {
+                    self.add_torrent(crate::torrentdlg::TorrentAdd {
+                        existing: Vec::new(),
+                        meta,
+                        dir: self.settings.save_dir(&self.downloads),
+                        create_subfolder: true,
+                        files: None,
+                        start_now: false,
+                        from_magnet: false,
+                        in_order: false,
+                    });
+                }
+            }
             // The same, asked first: a card in the corner.
             "redownload-ask" if first.is_some() => self.run(Cmd::Redownload, first, ctx),
             "note-ask" => {

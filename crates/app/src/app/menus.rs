@@ -167,6 +167,12 @@ impl App {
                 let now = chosen.first().and_then(|i| i.speed_limit);
                 if !many.is_empty() {
                     self.own_limit = Some(dialogs::OwnLimit::new(many.clone(), what, now));
+                    // Its own window asks in its Settings tab: shown there.
+                    if let [id] = many.as_slice()
+                        && self.details.contains(id)
+                    {
+                        super::details::details_tab(ctx, *id, 1);
+                    }
                 }
             }
             Cmd::CancelDelay => {

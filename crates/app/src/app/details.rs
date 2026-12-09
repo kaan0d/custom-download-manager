@@ -505,7 +505,6 @@ fn settings_tab(
     // Custom: its number, in place of a window.
     if let Some(d) = own {
         ui.horizontal(|ui| {
-            ui.add_space(120.0);
             *own_out = d.bar(ui);
         });
         ui.add_space(8.0);
