@@ -126,8 +126,7 @@ impl App {
                     }
                 }
             }
-            Cmd::Remove => self.ask_delete(many, false),
-            Cmd::RemoveWithFiles => self.ask_delete(many, true),
+            Cmd::Remove => self.ask_delete(many, self.settings.delete_files),
             Cmd::Resume => {
                 for id in many {
                     if self.item(id).is_some_and(|i| i.can_start()) {
@@ -530,7 +529,6 @@ impl App {
             // A running one is cancelled and goes, as with the Delete key (`ask_delete`); with
             // files, after the question.
             I("Delete", Cmd::Remove, any, false),
-            I("Delete with files", Cmd::RemoveWithFiles, any, false),
         ]
     }
 
@@ -601,7 +599,6 @@ impl App {
             self.limit_menu(id),
             Sep,
             I("Delete", Cmd::Remove, any, false),
-            I("Delete with files", Cmd::RemoveWithFiles, any, false),
             Sep,
             I(
                 "Select &all",

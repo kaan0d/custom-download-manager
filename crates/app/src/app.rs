@@ -463,7 +463,6 @@ enum Cmd {
     Stop,
     Remove,
     /// Shift+Delete: Remove with "Also delete the files from disk" ticked.
-    RemoveWithFiles,
     Resume,
     StopAll,
     /// Start / stop a queue (index into `App::queues`).

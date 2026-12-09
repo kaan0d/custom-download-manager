@@ -1678,35 +1678,18 @@ impl App {
         let half = (w - 6.0) / 2.0;
         // A double click on Delete must not answer its own question.
         let ready = at.elapsed() > std::time::Duration::from_millis(350);
-        if !files {
-            let text = if n == 1 {
-                "Remove from list".to_owned()
-            } else {
-                format!("Remove {n} from list")
-            };
-            let look = if self.armed_has_files() {
-                Look::Accent
-            } else {
-                Look::Danger
-            };
-            if ink::button_sized(ui, &text, look, w, 28.0).clicked() && ready {
-                self.delete_armed(false);
-            }
-        }
         ui.horizontal(|ui| {
-            let offer = files || self.armed_has_files();
-            let cancel = if offer { half } else { w };
-            if ink::button_sized(ui, "Cancel", Look::Plain, cancel, 28.0).clicked() {
+            if ink::button_sized(ui, "Cancel", Look::Plain, half, 28.0).clicked() {
                 self.armed_delete = None;
             }
             let text = match (files, n) {
-                (true, 1) => "Delete file",
-                (true, _) => "Delete files",
-                (false, 1) => "Delete file too",
-                (false, _) => "Delete files too",
+                (true, 1) => "Delete file".to_owned(),
+                (true, n) => format!("Delete {n} files"),
+                (false, 1) => "Remove from list".to_owned(),
+                (false, n) => format!("Remove {n}"),
             };
-            if offer && ink::button_sized(ui, text, Look::Danger, half, 28.0).clicked() && ready {
-                self.delete_armed(true);
+            if ink::button_sized(ui, &text, Look::Danger, half, 28.0).clicked() && ready {
+                self.delete_armed(files);
             }
         });
     }
@@ -1873,23 +1856,16 @@ impl App {
         if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
             self.armed_delete = None;
         }
-        let (del, shift_del, enter, all, mv) = ctx.input(|i| {
+        let (del, enter, all, mv) = ctx.input(|i| {
             (
-                i.key_pressed(egui::Key::Delete) && !i.modifiers.shift,
-                // Windows reports Shift+Delete as Cut.
-                i.modifiers.shift
-                    && !i.modifiers.command
-                    && (i.events.iter().any(|e| matches!(e, egui::Event::Cut))
-                        || i.key_pressed(egui::Key::Delete)),
+                i.key_pressed(egui::Key::Delete),
                 i.key_pressed(egui::Key::Enter) && i.modifiers.is_none(),
                 i.key_pressed(egui::Key::A) && i.modifiers.command,
                 (i.key_pressed(egui::Key::M) && i.modifiers.command)
                     || i.key_pressed(egui::Key::F2),
             )
         });
-        *chosen = if shift_del {
-            Some((Cmd::RemoveWithFiles, None))
-        } else if del {
+        *chosen = if del {
             Some((Cmd::Remove, None))
         } else if all {
             self.selection.set_many(ids);

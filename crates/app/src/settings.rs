@@ -31,6 +31,9 @@ pub struct Settings {
     /// Ask before deleting downloads (the Delete button asks in place). Off, Delete only
     /// takes downloads off the list: deleting files from the disk always asks (#1563).
     pub confirm_delete: bool,
+    /// Delete also deletes the downloaded file from the disk (off: only the list entry goes;
+    /// a running or unfinished download always loses its part file).
+    pub delete_files: bool,
     /// Options → General: ask GitHub for a newer version as the app starts.
     pub check_updates: bool,
     /// Options: when a finished download leaves the list by itself, its file kept
@@ -184,6 +187,7 @@ impl Default for Settings {
             notify_secs: 10,
             notify_corner: 3,
             confirm_delete: true,
+            delete_files: false,
             check_updates: true,
             clear_finished: 0,
             window: None,

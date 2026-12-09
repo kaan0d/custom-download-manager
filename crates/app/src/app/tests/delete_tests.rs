@@ -224,7 +224,9 @@ fn remove_with_files_asks_even_without_the_question() {
     let mut app = app_from_052(items, false);
     let ctx = egui::Context::default();
     app.selection.set_many(&[1, 2, 3]);
-    app.run(Cmd::RemoveWithFiles, None, &ctx);
+    app.settings.delete_files = true;
+    app.run(Cmd::Remove, None, &ctx);
+    app.settings.delete_files = false;
     assert_eq!(app.armed(&ctx).map(|a| (a.0, a.1)), Some((true, 3)));
     assert_eq!(ids(&app), [1, 2, 3]);
     assert!(files.iter().all(|f| f.exists()));
@@ -256,7 +258,9 @@ fn delete_with_files_leaves_unrelated_files_beside_split_video() {
 
     let mut app = app_from_052(vec![item], false);
     let ctx = egui::Context::default();
-    app.run(Cmd::RemoveWithFiles, Some(1), &ctx);
+    app.settings.delete_files = true;
+    app.run(Cmd::Remove, Some(1), &ctx);
+    app.settings.delete_files = false;
     app.delete_armed(true);
     assert!(app.deleter.finish(Duration::from_secs(10)));
 
@@ -375,7 +379,7 @@ fn the_menus_delete_a_running_download_as_the_key_does() {
             })
             .expect("in the menu")
     };
-    for cmd in [Cmd::Remove, Cmd::RemoveWithFiles] {
+    for cmd in [Cmd::Remove] {
         assert!(on(app.file_entries(3), cmd), "{cmd:?} in the dots");
         assert!(on(app.item_entries(Some(3)), cmd), "{cmd:?} on right-click");
     }
@@ -416,7 +420,9 @@ fn delete_with_files_on_a_running_download_asks_and_keeps_files() {
     items[2].live = Some(Live::new(model::Job::Video { job, url: page }, 0));
     let mut app = app_from_052(items, false);
     let ctx = egui::Context::default();
-    app.run(Cmd::RemoveWithFiles, Some(3), &ctx);
+    app.settings.delete_files = true;
+    app.run(Cmd::Remove, Some(3), &ctx);
+    app.settings.delete_files = false;
     assert!(app.cancelled.is_empty(), "not cancelled before the answer");
     assert!(
         app.armed_delete

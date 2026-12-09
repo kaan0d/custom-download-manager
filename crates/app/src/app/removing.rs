@@ -179,16 +179,6 @@ impl App {
         }
     }
 
-    /// Whether the delete question is about a whole file (or a torrent's data) that could stay.
-    pub(super) fn armed_has_files(&self) -> bool {
-        self.armed_delete.as_ref().is_some_and(|a| {
-            a.ids.iter().any(|&id| {
-                self.listed(id)
-                    .is_some_and(|i| i.status == Status::Complete || i.torrent.is_some())
-            })
-        })
-    }
-
     /// Clear finished by hand: [`Self::clear_finished`] on the downloads shown (a type filter or
     /// a search keeps the rest), kept a moment to be taken back.
     pub(super) fn clear_finished_by_hand(&mut self) {

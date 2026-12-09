@@ -400,10 +400,21 @@ impl OptionsDialog {
             TRASH,
             "Ask before deleting",
             Some(
-                "Delete asks first. A running download is cancelled and removed without asking, and an unfinished one takes its part file (a torrent's data stays). Deleting a finished file from disk is always asked.",
+                "Delete asks first. A running download is cancelled and removed without asking, and an unfinished one takes its part file (a torrent's data stays). Deleting files from the disk is always asked.",
             ),
             |ui| {
                 ink::toggle(ui, &mut self.s.confirm_delete, "confirm-delete");
+            },
+        );
+        ink::setting(
+            ui,
+            TRASH,
+            "Delete also deletes the file",
+            Some(
+                "On: Delete takes the downloaded file off the disk too (always asked first). Off: Delete only takes the download off the list. A torrent's data stays either way.",
+            ),
+            |ui| {
+                ink::toggle(ui, &mut self.s.delete_files, "delete-files");
             },
         );
     }
