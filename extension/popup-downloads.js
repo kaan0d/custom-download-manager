@@ -7,7 +7,7 @@
 const Downloads = (() => {
   const $ = (id) => document.getElementById(id);
   // The most rows asked for: the newest; the rest are in CDM's own list.
-  const LIMIT = 60;
+  const LIMIT = 10;
   // The icons' size in CSS pixels (popup.css .dl-icon).
   const ICON = 24;
   const params = new URLSearchParams(location.search);

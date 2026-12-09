@@ -34,7 +34,8 @@
 
     <!-- Downloads: CDM's newest downloads, live (#1496). -->
     <section id="panel-downloads" class="panel downloads" role="tabpanel" aria-labelledby="tab-downloads">
-      <div class="dl-tools">
+      <!-- Search and filters stay in CDM; the popup lists the newest 10 only. -->
+      <div class="dl-tools" hidden>
         <label class="search">
           <span class="search-ico" data-icon="search"></span>
           <input id="dl-search" type="search" autocomplete="off" spellcheck="false" data-i18n-placeholder="popup_dl_search" data-i18n-label="popup_dl_search">
