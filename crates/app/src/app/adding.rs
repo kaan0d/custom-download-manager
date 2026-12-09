@@ -45,6 +45,9 @@ impl App {
         {
             add.url = link;
         }
+        if let Some(dir) = crate::winui::picked(ctx, "add-dir") {
+            add.dir = dir.display().to_string();
+        }
         let out = dialogs::window(
             ctx,
             "add-download",
@@ -80,9 +83,27 @@ impl App {
                             1 => &mut add.dir,
                             _ => &mut add.name,
                         };
-                        let r = ink::field_marked(ui, text, inner, false, name, bad);
+                        let w = if n == 1 { inner - 84.0 } else { inner };
+                        let r = ink::field_marked(ui, text, w, false, name, bad);
                         if n == 0 && dialogs::focus_when_shown(ui.ctx(), "add-download") {
                             r.request_focus();
+                        }
+                        if n == 1 {
+                            let from = std::path::PathBuf::from(add.dir.trim());
+                            let b = egui::Rect::from_min_size(
+                                at.right_top() - vec2(76.0, 0.0),
+                                vec2(76.0, 28.0),
+                            );
+                            let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(b));
+                            if ink::button_sized(&mut ui, "Browse...", Look::Plain, 76.0, 28.0)
+                                .clicked()
+                            {
+                                crate::winui::start_pick(ui.ctx(), "add-dir", move || {
+                                    crate::winui::file_dialog("Save in")
+                                        .set_directory(from)
+                                        .pick_folder()
+                                });
+                            }
                         }
                     });
                 }

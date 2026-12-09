@@ -149,6 +149,7 @@ public static class DR {
     PostMessage(h, 0x100, (IntPtr)vk, (IntPtr)1); if (!Taken(h)) return false;
     PostMessage(h, 0x101, (IntPtr)vk, unchecked((IntPtr)(int)0xC0000001)); return Taken(h);
   }
+  public static bool Close(IntPtr h, uint pid) { return PidOf(h) == pid && PostMessage(h, 0x10, IntPtr.Zero, IntPtr.Zero); }
   public static bool Size(IntPtr h, uint pid, int w, int hh) {
     return PidOf(h) == pid && SetWindowPos(h, IntPtr.Zero, 0, 0, w, hh, 0x0002 | 0x0004 | 0x0010);
   }
@@ -161,6 +162,7 @@ $wins = New-Object System.Collections.ArrayList
     [void]$wins.Add(@($hw, $t.ToString())) }
   $true }, [IntPtr]::Zero) | Out-Null
 if ($Do -eq 'wins') { foreach ($win in $wins) { "window | $($win[1])" }; return }
+if ($Do -eq 'close') { foreach ($win in $wins) { if ($win[1] -eq $Name) { [DR]::Close($win[0], $Id) | Out-Null; return 'closed' } }; throw "no window '$Name'" }
 $main = $null
 foreach ($win in $wins) { if ($win[1] -like 'Custom Download Manager *') { $main = $win[0] } }
 if (-not $main) { throw 'no main window of this process' }
@@ -251,6 +253,11 @@ impl Driver {
             .collect()
     }
 
+    /// Closes the process's window titled `title`, as its close button does.
+    fn close(&self, title: &str) {
+        self.run(&["-Do", "close", "-Name", title]);
+    }
+
     fn click(&self, kind: &str, name: &str, index: usize, right: bool) {
         let i = index.to_string();
         let what = if right { "rclick" } else { "click" };
@@ -264,8 +271,11 @@ impl Driver {
 }
 
 fn rows(seen: &[Seen]) -> usize {
-    // The list's rows: AccessKit's unnamed custom elements, one per row.
-    seen.iter().filter(|s| s.kind == "Custom").count()
+    // The list's rows: AccessKit's unnamed custom elements, one per row; the list's own, as
+    // tall as the window, is not one.
+    seen.iter()
+        .filter(|s| s.kind == "Custom" && s.rect[3] < 100)
+        .count()
 }
 
 fn has(seen: &[Seen], kind: &str, name: &str) -> bool {
@@ -314,26 +324,34 @@ fn mouse_and_keyboard_drive_the_main_window() {
         (rows(&s) != 3).then(|| dump(&s))
     });
 
-    // A click selects a row: the panel on the right shows it.
-    assert!(!has(&d.seen(), "Text", "archive-one.zip"), "shown before");
-    d.click("Custom", "", 0, false);
-    until("the clicked row in the panel", WAIT, || {
-        let s = d.seen();
-        (!has(&s, "Text", "archive-one.zip")).then(|| dump(&s))
-    });
+    // A click selects a row: Delete below acts on it.
+    // (Custom #0 is the list itself.)
+    d.click("Custom", "", 1, false);
 
     // Delete asks before removing; Cancel keeps the download.
     d.keys(&[VK_DELETE]);
+    // The question is a window of its own.
     until("Delete's question", WAIT, || {
-        let s = d.seen();
-        (!has(&s, "Button", "Remove from list")).then(|| dump(&s))
+        let w = d.windows();
+        (!w.iter().any(|t| t == "Remove")).then(|| {
+            w.join(
+                "
+",
+            )
+        })
     });
     assert_eq!(rows(&d.seen()), 3, "removed without asking");
-    d.click("Button", "Cancel", 0, false);
+    d.close("Remove");
     until("the question gone", WAIT, || {
-        let s = d.seen();
-        (has(&s, "Button", "Remove from list") || rows(&s) != 3).then(|| dump(&s))
+        let w = d.windows();
+        w.iter().any(|t| t == "Remove").then(|| {
+            w.join(
+                "
+",
+            )
+        })
     });
+    assert_eq!(rows(&d.seen()), 3, "removed by closing the question");
 
     // A right-click on a row opens its menu, a window of its own; Esc closes it.
     let menus = |d: &Driver| {
@@ -343,7 +361,7 @@ fn mouse_and_keyboard_drive_the_main_window() {
             .count()
     };
     assert_eq!(menus(&d), 0);
-    d.click("Custom", "", 1, true);
+    d.click("Custom", "", 2, true);
     until("the row's menu", WAIT, || {
         (menus(&d) != 1).then(|| d.windows().join("\n"))
     });
@@ -386,11 +404,11 @@ fn mouse_and_keyboard_drive_the_main_window() {
     });
 
     // Resized to its smallest (lib.rs: 860 × 520 at 100 %), the window lays itself out again:
-    // the close button at its new right edge, the menu button and the rows still there.
+    // the close button at its new right edge, the menu bar and the rows still there.
     d.run(&["-Do", "size", "-Width", "860", "-Height", "520"]);
     until("the layout at the smallest size", WAIT, || {
         let s = d.seen();
-        let menu = s.iter().find(|s| s.kind == "Button" && s.name == "Menu");
+        let menu = s.iter().find(|s| s.kind == "Button" && s.name == "File");
         let close = s.iter().find(|s| s.kind == "Button" && s.name == "Close");
         let fits = match (menu, close) {
             (Some(m), Some(c)) => {

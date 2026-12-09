@@ -100,8 +100,7 @@ impl App {
                 });
                 self.setup_weighed = true;
             }
-            // Add link, as its button: the links in the clipboard (CDM_TEST_CLIPBOARD's file in a
-            // test copy).
+            // Add link, as its button: the Add download window.
             "add-link" => self.run(Cmd::AddLink, None, ctx),
             // Add torrent with its magnet box empty, as the toolbar's Add magnet link opens it.
             "add-magnet" => self.run(Cmd::AddMagnet, None, ctx),
@@ -115,8 +114,6 @@ impl App {
             }
             // The first download's: Add trackers (a torrent), its right-click menu.
             "add-trackers" if first.is_some() => self.run(Cmd::TorrentAddTrackers, first, ctx),
-            // The Add download window.
-            "add" => self.run(Cmd::AddLink, None, ctx),
             // The first download's own window.
             "details" if first.is_some() => self.run(Cmd::Details, first, ctx),
             // The first download's Torrent → Files... (a torrent).
