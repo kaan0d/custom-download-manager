@@ -115,6 +115,8 @@ impl App {
             }
             // The first download's: Add trackers (a torrent), its right-click menu.
             "add-trackers" if first.is_some() => self.run(Cmd::TorrentAddTrackers, first, ctx),
+            // The Add download window.
+            "add" => self.run(Cmd::AddLink, None, ctx),
             // The first download's own window.
             "details" if first.is_some() => self.run(Cmd::Details, first, ctx),
             // The first download's Torrent → Files... (a torrent).

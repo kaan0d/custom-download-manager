@@ -22,6 +22,7 @@ use crate::store;
 use crate::winui;
 use cdm_ipc as ipc;
 
+mod adding;
 mod commands;
 mod details;
 mod duplicates;
@@ -1051,6 +1052,8 @@ pub struct App {
     /// (`take_paste`); true for Add link, which puts the focus in the search box when there are
     /// none.
     paste: Option<(crate::clipboard::Prefill, bool)>,
+    /// The Add download window, while it is open.
+    add: Option<adding::AddDownload>,
     /// The search box takes the focus on the next frame.
     focus_search: bool,
     /// The total speed, one a second, for the main window's trace (`main_window::TRACE_LEN`).
@@ -1674,6 +1677,7 @@ impl App {
             search: String::new(),
             file_type: 0,
             paste: None,
+            add: None,
             focus_search: false,
             trace: Default::default(),
             trace_at: Instant::now(),
