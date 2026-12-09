@@ -1059,14 +1059,14 @@ pub fn apply_theme(ctx: &egui::Context) {
             &mut v.widgets.active,
             &mut v.widgets.open,
         ] {
-            w.corner_radius = CornerRadius::same(4);
+            w.corner_radius = CornerRadius::ZERO;
         }
         v.widgets.inactive.bg_fill = of::raise(dark);
         v.widgets.inactive.weak_bg_fill = of::raise(dark);
         v.widgets.inactive.bg_stroke = Stroke::new(1.0, of::edge(dark));
-        v.window_corner_radius = CornerRadius::same(0);
+        v.window_corner_radius = CornerRadius::ZERO;
         // Tooltips as Windows 11's: rounded corners, a hairline border, roomy padding.
-        v.menu_corner_radius = CornerRadius::same(4);
+        v.menu_corner_radius = CornerRadius::ZERO;
         v.window_stroke = Stroke::new(1.0, of::edge(dark));
         v
     };

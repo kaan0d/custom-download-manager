@@ -745,7 +745,7 @@ fn corner(ui: &mut Ui, at: &mut u8) {
     let p = ui.painter().clone();
     p.rect(
         rect,
-        egui::CornerRadius::same(6),
+        egui::CornerRadius::ZERO,
         ink::panel(),
         egui::Stroke::new(1.0, ink::edge()),
         egui::StrokeKind::Inside,
@@ -770,7 +770,7 @@ fn corner(ui: &mut Ui, at: &mut u8) {
         } else {
             ink::bg()
         };
-        p.rect_filled(cell.shrink(2.0), egui::CornerRadius::same(3), fill);
+        p.rect_filled(cell.shrink(2.0), egui::CornerRadius::ZERO, fill);
         r.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, on, name));
         if r.clicked() {
             *at = i as u8;

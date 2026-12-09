@@ -976,7 +976,7 @@ impl TorrentDialog {
     fn frame(p: &egui::Painter, rc: Rect) {
         p.rect(
             rc,
-            egui::CornerRadius::same(6),
+            egui::CornerRadius::ZERO,
             ink::panel(),
             egui::Stroke::new(1.0, ink::edge()),
             egui::StrokeKind::Inside,

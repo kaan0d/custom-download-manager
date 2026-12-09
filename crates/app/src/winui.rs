@@ -371,7 +371,7 @@ pub fn row_list(
     let p = ui.painter().clone();
     p.rect(
         rc,
-        egui::CornerRadius::same(6),
+        egui::CornerRadius::ZERO,
         crate::ink::panel(),
         Stroke::new(1.0, crate::ink::edge()),
         egui::StrokeKind::Inside,
@@ -507,12 +507,12 @@ pub fn row_list(
             None
         };
         if let Some(f) = fill {
-            clip.rect_filled(row, egui::CornerRadius::same(4), f);
+            clip.rect_filled(row, egui::CornerRadius::ZERO, f);
         }
         if selected && in_view {
             clip.rect_filled(
                 Rect::from_min_size(row.min + vec2(0.0, 3.0), vec2(2.0, row.height() - 6.0)),
-                egui::CornerRadius::same(1),
+                egui::CornerRadius::ZERO,
                 crate::ink::amber(),
             );
         }
@@ -577,7 +577,7 @@ pub fn row_list(
     {
         p.rect_stroke(
             area,
-            egui::CornerRadius::same(5),
+            egui::CornerRadius::ZERO,
             Stroke::new(1.0, crate::ink::amber()),
             egui::StrokeKind::Inside,
         );

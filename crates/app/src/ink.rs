@@ -46,8 +46,6 @@ colors! {
     ok: (108, 203, 95), (15, 123, 15);
     // Text on an amber fill.
     on_amber: (17, 15, 13), (255, 250, 240);
-    // The solid button's hover fill.
-    amber_hot: (255, 186, 96), (150, 74, 0);
 }
 
 fn amber_rgb() -> [u8; 3] {
@@ -255,40 +253,26 @@ pub fn button_sized(ui: &mut Ui, text: &str, look: Look, min_w: f32, h: f32) -> 
     let w = (galley.size().x + 22.0).max(min_w);
     let (rect, resp) = ui.allocate_exact_size(vec2(w, h), Sense::click());
     let hover = resp.hovered() && ui.is_enabled();
-    let (fill, stroke, color) = match look {
-        Look::Plain => (if hover { raise() } else { panel() }, edge(), ink()),
-        Look::Accent => (
-            if hover { amber_a(60) } else { amber_bg() },
-            amber(),
-            amber(),
-        ),
-        Look::Solid => (
-            if hover { amber_hot() } else { amber() },
-            amber(),
-            on_amber(),
-        ),
-        Look::Danger => (
-            err().gamma_multiply(if hover { 0.28 } else { 0.14 }),
-            err(),
-            err(),
-        ),
-    };
-    let (fill, stroke, color) = if ui.is_enabled() {
-        (fill, stroke, color)
-    } else if look == Look::Solid {
-        (panel(), edge(), dim())
+    // Flat: words only. The main actions are amber, the plain ones ink; the pointer underlines.
+    let color = if !ui.is_enabled() {
+        dim()
     } else {
-        (fill, stroke, dim())
+        match look {
+            Look::Plain => ink(),
+            Look::Accent | Look::Solid => amber(),
+            Look::Danger => err(),
+        }
     };
     let p = ui.painter();
-    p.rect(
-        rect,
-        CornerRadius::ZERO,
-        fill,
-        Stroke::new(1.0, stroke),
-        StrokeKind::Inside,
-    );
-    p.galley_with_override_text_color(rect.center() - galley.size() / 2.0, galley, color);
+    let at = rect.center() - galley.size() / 2.0;
+    if hover || (look == Look::Solid && ui.is_enabled() && resp.is_pointer_button_down_on()) {
+        p.hline(
+            at.x..=(at.x + galley.size().x),
+            at.y + galley.size().y + 1.0,
+            Stroke::new(1.0, color),
+        );
+    }
+    p.galley_with_override_text_color(at, galley, color);
     if resp.has_focus() {
         p.rect_stroke(
             rect.expand(2.0),
@@ -337,24 +321,24 @@ pub fn toggle(ui: &mut Ui, on: &mut bool, name: &str) -> Response {
     }
     let t = ui.ctx().animate_bool_with_time(resp.id, *on, 0.12);
     let p = ui.painter();
-    let fill = if *on { ink() } else { raise() };
+    // Square: amber filled when on, an outline when off.
     p.rect(
         rect,
-        CornerRadius::same(9),
-        fill,
-        Stroke::new(1.0, if *on { ink() } else { edge() }),
+        CornerRadius::ZERO,
+        if *on { amber() } else { Color32::TRANSPARENT },
+        Stroke::new(1.0, if *on { amber() } else { dim() }),
         StrokeKind::Inside,
     );
-    let x = egui::lerp(rect.left() + 9.0..=rect.right() - 9.0, t);
-    p.circle_filled(
-        pos2(x, rect.center().y),
-        6.5,
-        if *on { bg() } else { mute() },
+    let x = egui::lerp(rect.left() + 8.0..=rect.right() - 8.0, t);
+    p.rect_filled(
+        egui::Rect::from_center_size(pos2(x, rect.center().y), vec2(10.0, 10.0)),
+        CornerRadius::ZERO,
+        if *on { on_amber() } else { mute() },
     );
     if resp.has_focus() {
         p.rect_stroke(
             rect.expand(2.0),
-            CornerRadius::same(11),
+            CornerRadius::ZERO,
             Stroke::new(2.0, amber()),
             StrokeKind::Outside,
         );
@@ -398,12 +382,10 @@ fn field_box(
     name: &str,
     bad: bool,
 ) -> Response {
-    let resp = egui::Frame::new()
-        .fill(panel())
-        .stroke(Stroke::new(1.0, if bad { err() } else { edge() }))
+    let shown = egui::Frame::new()
         .corner_radius(CornerRadius::ZERO)
-        // The text box is already as tall as a control (`interact_size`): 2 px round it.
-        .inner_margin(egui::Margin::symmetric(10, 0))
+        // The text box is already as tall as a control (`interact_size`).
+        .inner_margin(egui::Margin::symmetric(2, 0))
         .show(ui, |ui| {
             ui.add(
                 egui::TextEdit::singleline(text)
@@ -411,12 +393,26 @@ fn field_box(
                     .font(font)
                     .text_color(ink())
                     .align(egui::Align2::LEFT_CENTER)
-                    .desired_width(w - 20.0),
+                    .desired_width(w - 4.0),
             )
-        })
-        .inner;
+        });
+    let resp = shown.inner;
+    underline(ui, shown.response.rect, resp.has_focus(), bad);
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, name));
     resp
+}
+
+/// The line under a flat text box: amber while it has the focus, red when its content is wrong.
+fn underline(ui: &Ui, rect: egui::Rect, focused: bool, bad: bool) {
+    let color = if bad {
+        err()
+    } else if focused {
+        amber()
+    } else {
+        edge2()
+    };
+    ui.painter()
+        .hline(rect.x_range(), rect.bottom() - 0.5, Stroke::new(1.0, color));
 }
 
 /// A text box `size` big for several lines (a list typed one a line), scrolling when it is full.
@@ -428,11 +424,9 @@ pub fn multiline(
     name: &str,
 ) -> Response {
     let inner = size - vec2(22.0, 14.0);
-    let resp = egui::Frame::new()
-        .fill(panel())
-        .stroke(Stroke::new(1.0, edge()))
+    let shown = egui::Frame::new()
         .corner_radius(CornerRadius::ZERO)
-        .inner_margin(egui::Margin::symmetric(10, 6))
+        .inner_margin(egui::Margin::symmetric(2, 6))
         .show(ui, |ui| {
             egui::ScrollArea::vertical()
                 .id_salt(id)
@@ -451,8 +445,9 @@ pub fn multiline(
                     )
                 })
                 .inner
-        })
-        .inner;
+        });
+    let resp = shown.inner;
+    underline(ui, shown.response.rect, resp.has_focus(), false);
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::MultilineTextInput, true, name));
     resp
 }
@@ -461,16 +456,20 @@ pub fn multiline(
 pub fn select(ui: &mut Ui, id: &str, chosen: &mut usize, options: &[String], w: f32) -> bool {
     let before = *chosen;
     let shown = options.get(*chosen).cloned().unwrap_or_default();
-    egui::ComboBox::from_id_salt(id)
-        .width(w)
-        .height(320.0)
-        .selected_text(egui::RichText::new(shown).font(sans(13.0)).color(ink()))
-        .show_ui(ui, |ui| {
-            style(ui);
-            for (i, o) in options.iter().enumerate() {
-                ui.selectable_value(chosen, i, egui::RichText::new(o).font(sans(13.0)));
-            }
-        });
+    ui.scope(|ui| {
+        flat(ui);
+        egui::ComboBox::from_id_salt(id)
+            .width(w)
+            .height(320.0)
+            .selected_text(egui::RichText::new(shown).font(sans(13.0)).color(ink()))
+            .show_ui(ui, |ui| {
+                style(ui);
+                flat(ui);
+                for (i, o) in options.iter().enumerate() {
+                    ui.selectable_value(chosen, i, egui::RichText::new(o).font(sans(13.0)));
+                }
+            });
+    });
     *chosen != before
 }
 
@@ -577,12 +576,10 @@ pub fn setting(
 ) {
     // The icon sits in the card's left margin, so it takes nothing from the row's width.
     let card = egui::Frame::new()
-        .fill(panel())
-        .stroke(Stroke::new(1.0, edge()))
         .corner_radius(CornerRadius::ZERO)
         .inner_margin(egui::Margin {
-            left: 48,
-            right: 16,
+            left: 36,
+            right: 4,
             top: 8,
             bottom: 8,
         });
@@ -591,7 +588,12 @@ pub fn setting(
         .response
         .rect;
     let at =
-        egui::Rect::from_center_size(pos2(rect.left() + 24.0, rect.center().y), vec2(18.0, 18.0));
+        egui::Rect::from_center_size(pos2(rect.left() + 14.0, rect.center().y), vec2(18.0, 18.0));
+    ui.painter().hline(
+        rect.x_range(),
+        rect.bottom() - 0.5,
+        Stroke::new(1.0, edge()),
+    );
     egui::Image::new(egui::ImageSource::Bytes {
         uri: icon.0.into(),
         bytes: egui::load::Bytes::Static(icon.1.as_bytes()),
@@ -695,35 +697,36 @@ pub fn rule(ui: &mut Ui) {
 
 /// A filter's chip: its words and a count; chosen, a step up with a stronger hairline.
 pub fn chip(ui: &mut Ui, text: &str, count: &str, on: bool) -> Response {
-    let color = ink();
     let p = ui.painter();
-    let words = p.layout_no_wrap(text.to_owned(), sans(12.0), color);
-    let n = p.layout_no_wrap(count.to_owned(), num(11.0), mute());
-    // No room between the words and a count that isn't there.
-    let gap = if count.is_empty() { 0.0 } else { 6.0 };
-    let w = words.size().x + n.size().x + gap + 22.0;
-    let (rect, resp) = ui.allocate_exact_size(vec2(w, 28.0), Sense::click());
-    let p = ui.painter();
-    let fill = if on || resp.hovered() {
-        raise()
-    } else {
-        panel()
-    };
-    p.rect(
-        rect,
-        CornerRadius::ZERO,
-        fill,
-        Stroke::new(1.0, if on { mute() } else { edge() }),
-        StrokeKind::Inside,
+    let color = if on { ink() } else { mute() };
+    let words = p.layout_no_wrap(
+        text.to_owned(),
+        if on { semi(12.5) } else { sans(12.5) },
+        color,
     );
-    let x = rect.left() + 11.0;
-    let after = x + words.size().x + 6.0;
-    p.galley(
+    let n = p.layout_no_wrap(count.to_owned(), num(11.0), dim());
+    // No room between the words and a count that isn't there.
+    let gap = if count.is_empty() { 0.0 } else { 5.0 };
+    let w = words.size().x + n.size().x + gap + 20.0;
+    let (rect, resp) = ui.allocate_exact_size(vec2(w, 28.0), Sense::click());
+    let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+    let p = ui.painter();
+    let x = rect.left() + 10.0;
+    let after = x + words.size().x + gap;
+    let color = if resp.hovered() { ink() } else { color };
+    p.galley_with_override_text_color(
         pos2(x, rect.center().y - words.size().y / 2.0),
         words,
         color,
     );
-    p.galley(pos2(after, rect.center().y - n.size().y / 2.0), n, color);
+    p.galley(pos2(after, rect.center().y - n.size().y / 2.0), n, dim());
+    if on {
+        p.hline(
+            (rect.left() + 10.0)..=(rect.right() - 10.0),
+            rect.bottom() - 1.0,
+            Stroke::new(2.0, amber()),
+        );
+    }
     if resp.has_focus() {
         p.rect_stroke(
             rect.expand(2.0),
@@ -745,12 +748,10 @@ pub fn nav(ui: &mut Ui, text: &str, w: f32) -> Response {
     let lit = held || resp.hovered() || resp.has_focus();
     let p = ui.painter();
     if lit {
-        p.rect(
-            rect,
+        p.rect_filled(
+            egui::Rect::from_min_size(rect.min, vec2(3.0, rect.height())),
             CornerRadius::ZERO,
-            if held { amber_a(80) } else { amber_bg() },
-            Stroke::new(1.0, amber_a(90)),
-            StrokeKind::Inside,
+            amber(),
         );
     }
     p.text(

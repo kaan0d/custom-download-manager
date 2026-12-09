@@ -332,7 +332,7 @@ fn info_tab(
         let (bar, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 6.0), Sense::hover());
         crate::winui::expose_progress(ui, bar, resp.id, f64::from(f));
         let p = ui.painter();
-        p.rect_filled(bar, CornerRadius::same(3), ink::raise());
+        p.rect_filled(bar, CornerRadius::ZERO, ink::raise());
         let fill = if s.live {
             ink::amber()
         } else if s.failed {
@@ -342,7 +342,7 @@ fn info_tab(
         };
         p.rect_filled(
             Rect::from_min_size(bar.min, vec2(bar.width() * f, bar.height())),
-            CornerRadius::same(3),
+            CornerRadius::ZERO,
             fill,
         );
     }
@@ -426,10 +426,10 @@ fn info_tab(
                     pos2(rect.left() + 20.0, rect.center().y - 2.0),
                     pos2(rect.right() - 76.0, rect.center().y + 2.0),
                 );
-                p.rect_filled(bar, CornerRadius::same(2), ink::raise());
+                p.rect_filled(bar, CornerRadius::ZERO, ink::raise());
                 p.rect_filled(
                     Rect::from_min_size(bar.min, vec2(bar.width() * part, bar.height())),
-                    CornerRadius::same(2),
+                    CornerRadius::ZERO,
                     ink::amber(),
                 );
                 let rate = s

@@ -1029,12 +1029,13 @@ impl App {
     /// kind.
     /// The queue's line in `r`: how many wait, what happens when all are done, start or stop.
     fn queue_line(&mut self, ui: &mut Ui, r: Rect, chosen: &mut Option<(Cmd, Option<u64>)>) {
-        ui.painter().rect(
-            r,
+        // Flat: a line under it and a bar in the queue's colour at its start.
+        ui.painter()
+            .hline(r.x_range(), r.bottom(), Stroke::new(1.0, ink::edge()));
+        ui.painter().rect_filled(
+            Rect::from_min_size(r.min, vec2(3.0, r.height())),
             CornerRadius::ZERO,
-            ink::panel(),
-            Stroke::new(1.0, ink::edge()),
-            StrokeKind::Inside,
+            ink::queue(),
         );
         let waiting = self.queues[0]
             .items
