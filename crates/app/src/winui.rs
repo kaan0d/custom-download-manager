@@ -369,12 +369,15 @@ pub fn row_list(
     let mut ev = RowEvents::default();
     let id = widget_id(ui, ("row-list", id));
     let p = ui.painter().clone();
-    p.rect(
-        rc,
-        egui::CornerRadius::ZERO,
-        crate::ink::panel(),
+    p.hline(
+        rc.x_range(),
+        rc.top() + 0.5,
         Stroke::new(1.0, crate::ink::edge()),
-        egui::StrokeKind::Inside,
+    );
+    p.hline(
+        rc.x_range(),
+        rc.bottom() - 0.5,
+        Stroke::new(1.0, crate::ink::edge()),
     );
     let inner = rc.shrink(1.0);
     let page = (((inner.height() - 2.0) / row_h).floor() as usize).max(1);
@@ -497,23 +500,23 @@ pub fn row_list(
         let row = Rect::from_min_max(pos2(inner.left(), top), pos2(right, top + row_h));
         let r = rows_ui.interact(row, id.with(i), pointer_only());
         let selected = st.selected == Some(i);
-        let fill = if !in_view {
-            None
-        } else if selected && focused {
-            Some(crate::ink::amber_bg())
-        } else if selected || r.hovered() {
-            Some(crate::ink::raise())
-        } else {
-            None
-        };
-        if let Some(f) = fill {
-            clip.rect_filled(row, egui::CornerRadius::ZERO, f);
+        // Flat: no fill; the chosen row has an amber bar, the one under the pointer a lighter line.
+        if r.hovered() && in_view && !selected {
+            clip.hline(
+                row.x_range(),
+                row.bottom() - 0.5,
+                egui::Stroke::new(1.0, crate::ink::edge2()),
+            );
         }
         if selected && in_view {
             clip.rect_filled(
-                Rect::from_min_size(row.min + vec2(0.0, 3.0), vec2(2.0, row.height() - 6.0)),
+                Rect::from_min_size(row.min, vec2(3.0, row.height())),
                 egui::CornerRadius::ZERO,
-                crate::ink::amber(),
+                if focused {
+                    crate::ink::amber()
+                } else {
+                    crate::ink::mute()
+                },
             );
         }
         // A screen reader moving the focus to a row (#1190) selects it, as a click does, and

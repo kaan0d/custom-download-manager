@@ -27,10 +27,6 @@ fn POPUP_SEP() -> Color32 {
     ink::edge()
 }
 #[allow(non_snake_case)]
-fn POPUP_HOVER() -> Color32 {
-    ink::raise()
-}
-#[allow(non_snake_case)]
 fn POPUP_ITEM() -> Color32 {
     ink::panel()
 }
@@ -1300,7 +1296,20 @@ fn popup_level<C: Clone>(
             // off this menu; not while it is on another item, which is the lit one then (#579).
             let opened = open_sub == Some(i) && under.is_none_or(|u| u == i);
             if lit || opened {
-                painter.rect_filled(slot, 4.0, POPUP_HOVER());
+                // Flat: no fill, an amber bar at the item's edge and amber words.
+                fill(
+                    &painter,
+                    slot.left(),
+                    y,
+                    slot.right() - 1.0,
+                    y + SLOT - 1.0,
+                    POPUP_ITEM(),
+                );
+                painter.rect_filled(
+                    Rect::from_min_size(slot.min, vec2(2.0, slot.height())),
+                    0.0,
+                    crate::ink::amber(),
+                );
             } else {
                 // Spec: an item's normal background is one level lighter than the padding.
                 fill(
@@ -1312,10 +1321,12 @@ fn popup_level<C: Clone>(
                     POPUP_ITEM(),
                 );
             }
-            let color = if enabled {
-                TEXT()
-            } else {
+            let color = if !enabled {
                 TEXT_DISABLED_MENU()
+            } else if lit || opened {
+                crate::ink::amber()
+            } else {
+                TEXT()
             };
             // Bullets, check marks and arrows (light mode: dark cores, not pure black).
             let glyph = if enabled {

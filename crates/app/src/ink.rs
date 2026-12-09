@@ -53,11 +53,6 @@ fn amber_rgb() -> [u8; 3] {
     [a.r(), a.g(), a.b()]
 }
 
-/// Amber at 14 %: a selected row's or an accent button's fill.
-pub fn amber_bg() -> Color32 {
-    amber_a(if crate::theme::dark() { 36 } else { 40 })
-}
-
 /// Amber at `a` (0–255), for fills under a line.
 pub fn amber_a(a: u8) -> Color32 {
     let [r, g, b] = amber_rgb();
@@ -872,9 +867,9 @@ pub enum Tick {
 fn tick_glyph(p: &egui::Painter, rc: egui::Rect, tick: Tick, hot: bool, enabled: bool) {
     let on = tick != Tick::Off;
     let (fill, stroke) = match (on, enabled) {
-        (true, true) => (ink(), ink()),
+        (true, true) => (amber(), amber()),
         (true, false) => (dim(), dim()),
-        (false, _) => (panel(), if hot { mute() } else { edge() }),
+        (false, _) => (Color32::TRANSPARENT, if hot { mute() } else { dim() }),
     };
     p.rect(
         rc,
@@ -883,7 +878,7 @@ fn tick_glyph(p: &egui::Painter, rc: egui::Rect, tick: Tick, hot: bool, enabled:
         Stroke::new(1.0, stroke),
         StrokeKind::Inside,
     );
-    let mark = Stroke::new(1.8, bg());
+    let mark = Stroke::new(1.8, on_amber());
     match tick {
         Tick::On => {
             p.line(
@@ -993,16 +988,24 @@ pub fn radio(ui: &mut Ui, on: bool, text: &str, enabled: bool) -> Response {
     let c = pos2(rect.left() + 7.0, rect.center().y);
     let ring = if !enabled {
         dim()
-    } else if on {
-        ink()
     } else if resp.hovered() {
         mute()
     } else {
-        edge()
+        dim()
     };
-    p.circle_stroke(c, 6.5, Stroke::new(1.5, ring));
+    // Square, like the check boxes: an outline, an amber block inside when chosen.
+    p.rect_stroke(
+        egui::Rect::from_center_size(c, vec2(14.0, 14.0)),
+        CornerRadius::ZERO,
+        Stroke::new(1.0, if on && enabled { amber() } else { ring }),
+        StrokeKind::Inside,
+    );
     if on {
-        p.circle_filled(c, 3.5, if enabled { ink() } else { dim() });
+        p.rect_filled(
+            egui::Rect::from_center_size(c, vec2(8.0, 8.0)),
+            CornerRadius::ZERO,
+            if enabled { amber() } else { dim() },
+        );
     }
     p.galley(
         pos2(rect.left() + 22.0, rect.center().y - g.size().y / 2.0),

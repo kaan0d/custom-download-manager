@@ -960,7 +960,11 @@ impl App {
         if pts.len() > 1 {
             let last = *pts.last().expect("two points");
             p.add(egui::Shape::line(pts, Stroke::new(1.3, ink::amber())));
-            p.circle_filled(last, 2.0, ink::amber());
+            p.rect_filled(
+                Rect::from_center_size(last, vec2(4.0, 4.0)),
+                CornerRadius::ZERO,
+                ink::amber(),
+            );
         }
 
         // The speed limit for all downloads: a click turns it on or off, a right-click opens
@@ -1275,15 +1279,18 @@ impl App {
                         more.widget_info(|| {
                             egui::WidgetInfo::labeled(egui::Role::Button, true, "More actions")
                         });
-                        if more.hovered() {
-                            ui.painter()
-                                .rect_filled(dots, CornerRadius::ZERO, ink::raise());
-                        }
                         for dx in [-5.0, 0.0, 5.0] {
-                            ui.painter().circle_filled(
-                                dots.center() + vec2(dx, 0.0),
-                                1.5,
-                                ink::mute(),
+                            ui.painter().rect_filled(
+                                Rect::from_center_size(
+                                    dots.center() + vec2(dx, 0.0),
+                                    vec2(3.0, 3.0),
+                                ),
+                                CornerRadius::ZERO,
+                                if more.hovered() {
+                                    ink::amber()
+                                } else {
+                                    ink::mute()
+                                },
                             );
                         }
                         if more.clicked() {
@@ -1412,12 +1419,24 @@ impl App {
         if live {
             let t = ui.input(|i| i.time) as f32;
             let a = (0.5 + 0.5 * (t * 2.4).sin()) * 70.0;
-            p.circle_filled(dot, 5.0, ink::amber_a(a as u8));
-            p.circle_filled(dot, 2.5, ink::amber());
+            p.rect_filled(
+                Rect::from_center_size(dot, vec2(10.0, 10.0)),
+                CornerRadius::ZERO,
+                ink::amber_a(a as u8),
+            );
+            p.rect_filled(
+                Rect::from_center_size(dot, vec2(5.0, 5.0)),
+                CornerRadius::ZERO,
+                ink::amber(),
+            );
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(50));
         } else {
-            p.circle_filled(dot, 2.5, ink::dim());
+            p.rect_filled(
+                Rect::from_center_size(dot, vec2(5.0, 5.0)),
+                CornerRadius::ZERO,
+                ink::dim(),
+            );
         }
         let mut parts: Vec<String> = Vec::new();
         let selected = self.selection.ids().len() as u64;
@@ -1496,7 +1515,11 @@ impl App {
                 x += 4.0;
             }
             if k > 0 {
-                p.circle_filled(pos2(x + 7.0, r.center().y), 1.2, ink::dim());
+                p.rect_filled(
+                    Rect::from_center_size(pos2(x + 7.0, r.center().y), vec2(2.0, 2.0)),
+                    CornerRadius::ZERO,
+                    ink::dim(),
+                );
                 x += 14.0;
             }
             let g = p.layout_no_wrap(part, ink::num(11.0), ink::mute());

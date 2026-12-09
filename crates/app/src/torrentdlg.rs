@@ -974,12 +974,15 @@ impl TorrentDialog {
 
     /// The list's empty box.
     fn frame(p: &egui::Painter, rc: Rect) {
-        p.rect(
-            rc,
-            egui::CornerRadius::ZERO,
-            ink::panel(),
+        p.hline(
+            rc.x_range(),
+            rc.top() + 0.5,
             egui::Stroke::new(1.0, ink::edge()),
-            egui::StrokeKind::Inside,
+        );
+        p.hline(
+            rc.x_range(),
+            rc.bottom() - 0.5,
+            egui::Stroke::new(1.0, ink::edge()),
         );
     }
 }
