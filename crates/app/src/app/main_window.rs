@@ -918,8 +918,8 @@ impl App {
         }
         if most > 0.0 {
             p.text(
-                pos2(plot.right() - 4.0, plot.top() + 2.0),
-                Align2::RIGHT_TOP,
+                pos2(plot.left() + 6.0, plot.top() + 2.0),
+                Align2::LEFT_TOP,
                 format!("peak {rate}", rate = model::rate(f64::from(most))),
                 ink::num(11.0),
                 ink::mute(),
