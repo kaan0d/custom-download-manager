@@ -8,7 +8,7 @@ use egui::{Align2, CornerRadius, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, pos2
 
 use super::{App, Cmd, Popup, View};
 use crate::chrome::{self, MenuKind, PopupResult};
-use crate::ink::{self, Look};
+use crate::ink;
 use crate::list;
 use crate::model::{self, Item, Status};
 use crate::winui::caption::{self, CaptionButton};
@@ -1049,54 +1049,6 @@ impl App {
         }
     }
 
-    /// The queue's controls, a row under its card while it is open: how many files at a time, and
-    /// a delayed start.
-    fn queue_controls(&mut self, ui: &mut Ui, r: Rect, chosen: &mut Option<(Cmd, Option<u64>)>) {
-        ui.painter()
-            .rect_filled(r, CornerRadius::ZERO, ink::ink().gamma_multiply(0.025));
-        let running = self.queues[0].running;
-        let at_once = self.queues[0].files_at_once.clamp(1, 16);
-        let delay = self.queue_delay;
-        ui.scope_builder(
-            egui::UiBuilder::new()
-                .max_rect(r.shrink2(vec2(QUEUE_INDENT + 20.0, 4.0)))
-                .layout(egui::Layout::left_to_right(egui::Align::Center)),
-            |ui| {
-                ui.spacing_mut().item_spacing.x = 10.0;
-                let mut k = at_once as usize - 1;
-                let counts: Vec<String> = (1..=16).map(|n| format!("{n} at a time")).collect();
-                if ink::select(ui, "queue-at-once", &mut k, &counts, 120.0) {
-                    *chosen = Some((Cmd::QueueAtOnce(k as u32 + 1), None));
-                }
-                if let Some(at) = delay {
-                    let left = crate::queue::left(at, crate::clock::now().timestamp());
-                    ink::text_line(
-                        ui,
-                        &format!("Starts in {left}"),
-                        ink::sans(12.5),
-                        ink::ink(),
-                    );
-                    if ink::button(ui, "Cancel", Look::Plain).clicked() {
-                        *chosen = Some((Cmd::CancelQueueDelay, None));
-                    }
-                } else if !running {
-                    let mut n = 0;
-                    let options: Vec<String> = std::iter::once("Start in…".to_owned())
-                        .chain(crate::queue::DELAYS.iter().map(|(l, _)| (*l).to_owned()))
-                        .chain(["Custom…".to_owned()])
-                        .collect();
-                    if ink::select(ui, "queue-start-in", &mut n, &options, 130.0) && n > 0 {
-                        *chosen = Some(if n > crate::queue::DELAYS.len() {
-                            (Cmd::QueueInCustom, None)
-                        } else {
-                            (Cmd::QueueIn(n - 1), None)
-                        });
-                    }
-                }
-            },
-        );
-    }
-
     fn list_pane(
         &mut self,
         ui: &mut Ui,
@@ -1108,12 +1060,8 @@ impl App {
     ) {
         let inner = r.shrink2(vec2(14.0, 0.0));
         let under = inner.top();
-        // The queue's card, and its controls under it while it is opened, come before the rows.
-        let lead = match card {
-            None => 0,
-            Some(_) if self.queue_open => 2,
-            Some(_) => 1,
-        };
+        // The queue's card comes before the rows.
+        let lead = usize::from(card.is_some());
         let queued = if card.is_some() {
             rows.iter().filter(|r| r.queued).count()
         } else {
@@ -1273,11 +1221,7 @@ impl App {
                             }
                         }
                         if let (true, Some(card)) = (e < lead, card) {
-                            if e == 0 {
-                                self.queue_head(ui, slot, card);
-                            } else {
-                                self.queue_controls(ui, slot, chosen);
-                            }
+                            self.queue_head(ui, slot, card);
                             continue;
                         }
                         let k = e - lead;

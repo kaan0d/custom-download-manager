@@ -480,6 +480,32 @@ impl App {
                     ),
                     I("Pause queue", Cmd::StopQueue(0), queue.running, false),
                     Sub(
+                        "Files at a time",
+                        true,
+                        (1..=16)
+                            .map(|n| {
+                                I(
+                                    crate::chrome::label(&n.to_string()),
+                                    Cmd::QueueAtOnce(n),
+                                    true,
+                                    n == queue.files_at_once.clamp(1, 16),
+                                )
+                            })
+                            .collect(),
+                    ),
+                    if self.queue_delay.is_some() {
+                        I("Cancel delayed start", Cmd::CancelQueueDelay, true, false)
+                    } else {
+                        Sub(
+                            "Start queue in",
+                            !queue.running && !queue.items.is_empty(),
+                            (crate::queue::DELAYS.iter().enumerate())
+                                .map(|(n, (l, _))| I(l, Cmd::QueueIn(n), true, false))
+                                .chain([I("Custom...", Cmd::QueueInCustom, true, false)])
+                                .collect(),
+                        )
+                    },
+                    Sub(
                         "When all downloads finish",
                         true,
                         (main_window::QUEUE_ENDS.iter().enumerate())
