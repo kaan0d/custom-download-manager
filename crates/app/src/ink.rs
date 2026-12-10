@@ -734,36 +734,6 @@ pub fn chip(ui: &mut Ui, text: &str, count: &str, on: bool) -> Response {
     resp
 }
 
-/// A command under the search box, a button as wide as the list: it lights in amber under the
-/// pointer and darkens while held.
-pub fn nav(ui: &mut Ui, text: &str, w: f32) -> Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(w, 28.0), Sense::click());
-    let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
-    let held = resp.is_pointer_button_down_on();
-    let lit = held || resp.hovered() || resp.has_focus();
-    let p = ui.painter();
-    if lit {
-        p.rect_filled(
-            egui::Rect::from_min_size(rect.min, vec2(3.0, rect.height())),
-            CornerRadius::ZERO,
-            amber(),
-        );
-    }
-    p.text(
-        // Down a pixel while held, as a pressed key.
-        pos2(
-            rect.left() + 10.0,
-            rect.center().y + if held { 1.0 } else { 0.0 },
-        ),
-        Align2::LEFT_CENTER,
-        text,
-        sans(13.0),
-        if lit { amber() } else { ink() },
-    );
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, text));
-    resp
-}
-
 /// A dialog's bottom bar in `r`: a rule along its top, then `buttons` laid out right to left,
 /// centred in its height.
 pub fn footer<R>(ui: &mut Ui, r: egui::Rect, buttons: impl FnOnce(&mut Ui) -> R) -> R {

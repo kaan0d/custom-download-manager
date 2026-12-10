@@ -446,7 +446,7 @@ impl Offer {
             )
         } else if self.installed_here && missing.is_empty() {
             (
-                "All set: on a page with a video, press Ctrl K and pick Download video from a page."
+                "All set: on a page with a video, open File and pick Download video from a page."
                     .to_owned(),
                 ink::amber(),
             )

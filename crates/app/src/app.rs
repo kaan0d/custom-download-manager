@@ -1049,18 +1049,10 @@ pub struct App {
     /// The windows that wait while a full-screen app, a presentation or the locked screen is on
     /// (#1773, hold.rs).
     hold: crate::hold::Hold,
-    /// The main window's search box (it filters the list by name, and runs commands).
-    search: String,
     /// The list's type filter: an index into `fileicons::FILE_TYPES`, 0 every type.
     file_type: usize,
-    /// Add link or Ctrl+V on the list: the clipboard asked, its links added once it answers
-    /// (`take_paste`); true for Add link, which puts the focus in the search box when there are
-    /// none.
-    paste: Option<(crate::clipboard::Prefill, bool)>,
     /// The Add download window, while it is open.
     add: Option<adding::AddDownload>,
-    /// The search box takes the focus on the next frame.
-    focus_search: bool,
     /// The total speed, one a second, for the main window's trace (`main_window::TRACE_LEN`).
     trace: std::collections::VecDeque<f32>,
     trace_at: Instant,
@@ -1682,11 +1674,8 @@ impl App {
             cert_asks: Default::default(),
             cert_ask: None,
             hold: crate::hold::Hold::new(settings.hold_popups),
-            search: String::new(),
             file_type: 0,
-            paste: None,
             add: None,
-            focus_search: false,
             trace: Default::default(),
             trace_at: Instant::now(),
             settings,
@@ -1825,14 +1814,9 @@ impl App {
     }
 
     /// The list's rows as drawn: the view's downloads of the type filter's kind in the list's
-    /// order whose name has the search box's words (Select all and scrolling count these, so
-    /// they match what is shown).
+    /// order (Select all and scrolling count these, so they match what is shown).
     fn shown_items(&self) -> Vec<&Item> {
-        let words = self.search.trim().to_lowercase();
-        self.view_items()
-            .into_iter()
-            .filter(|it| words.is_empty() || it.file_name.to_lowercase().contains(&words))
-            .collect()
+        self.view_items().into_iter().collect()
     }
 
     /// Whether `i` is of the type filter's kind (every download with no filter).

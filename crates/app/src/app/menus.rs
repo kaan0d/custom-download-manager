@@ -452,6 +452,8 @@ impl App {
             0 => vec![
                 I("Add link", Cmd::AddLink, true, false),
                 I("Open torrent file...", Cmd::OpenTorrentFile, true, false),
+                I("Add magnet link...", Cmd::AddMagnet, true, false),
+                I("Download video from a page...", Cmd::VideoPage, true, false),
                 Sep,
                 I("Options...", Cmd::Options, true, false),
                 Sep,

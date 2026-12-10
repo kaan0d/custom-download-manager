@@ -136,7 +136,7 @@ The toolbar button's popup lists CDM's newest downloads (#1496). While it is ope
 `background.js` keeps one native port to the host (`connectNative`: one helper process, not one
 per question) and asks every second `{"recent": …}`; the host asks the running app
 (`cdm_ipc::RecentAsk`), which answers with `cdm_ipc::api::RecentAnswer`: the newest downloads
-that match the search and the filter, the counts of each filter, and the system's icons for the
+that match the filter, the counts of each filter, and the system's icons for the
 file types the popup lacks (`fileicons.rs`, PNG `data:` addresses, each type once per size), the
 whole within 512 KB. The popup's buttons send `{"downloadAct": …}` (`cdm_ipc::RecentAct`): the
 app opens the file or its folder, puts the file on the clipboard or opens the share sheet

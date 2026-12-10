@@ -60,115 +60,6 @@ fn ids(app: &App) -> Vec<u64> {
     app.items.iter().map(|i| i.id).collect()
 }
 
-/// The commands under the search box are buttons: the box losing the focus to the press
-/// must not take the list away before the click.
-#[test]
-fn a_command_under_the_search_box_takes_a_click() {
-    let dir = tempfile::tempdir().unwrap();
-    let (items, _) = three(dir.path());
-    let mut app = app_from_052(items, true);
-    let ctx = egui::Context::default();
-    crate::theme::apply(&ctx);
-    let frame = |app: &mut App, events: Vec<egui::Event>| {
-        let input = egui::RawInput {
-            screen_rect: Some(egui::Rect::from_min_size(
-                Pos2::ZERO,
-                egui::vec2(1100.0, 700.0),
-            )),
-            events,
-            ..Default::default()
-        };
-        // Nothing is drawn here, so the textures it made are given up.
-        ctx.run_ui(input, |ui| app.paint_ink(ui))
-            .textures_delta
-            .clear();
-    };
-    let button = |pos, pressed| egui::Event::PointerButton {
-        pos,
-        button: egui::PointerButton::Primary,
-        pressed,
-        modifiers: Default::default(),
-    };
-    let click = |app: &mut App, pos| {
-        frame(app, vec![egui::Event::PointerMoved(pos)]);
-        frame(app, vec![button(pos, true)]);
-        frame(app, vec![button(pos, false)]);
-        frame(app, vec![]);
-    };
-    click(&mut app, egui::pos2(840.0, 20.0));
-    let list = ctx
-        .memory(|m| m.area_rect(egui::Id::unique("main-commands")))
-        .expect("the commands are shown");
-    // The last one is Clear finished: the two finished downloads leave the list.
-    click(&mut app, egui::pos2(list.center().x, list.bottom() - 16.0));
-    assert_eq!(app.items.len(), 1, "the finished ones are cleared");
-}
-
-#[test]
-fn a_link_pasted_into_the_search_box_is_offered_for_download() {
-    let mut app = app_from_052(Vec::new(), true);
-    let ctx = egui::Context::default();
-    crate::theme::apply(&ctx);
-    let frame = |app: &mut App, event: egui::Event| {
-        let input = egui::RawInput {
-            screen_rect: Some(egui::Rect::from_min_size(
-                Pos2::ZERO,
-                egui::vec2(1100.0, 700.0),
-            )),
-            events: vec![event],
-            ..Default::default()
-        };
-        ctx.run_ui(input, |ui| app.paint_ink(ui))
-            .textures_delta
-            .clear();
-    };
-    // Ctrl+K reaches the box.
-    let key = egui::Event::Key {
-        key: egui::Key::K,
-        physical_key: None,
-        pressed: true,
-        repeat: false,
-        modifiers: egui::Modifiers::COMMAND,
-    };
-    frame(&mut app, key.clone());
-    frame(&mut app, egui::Event::PointerGone);
-    frame(&mut app, egui::Event::Paste("words".into()));
-    assert_eq!((app.search.as_str(), app.corner.offered()), ("words", 0));
-    app.search.clear();
-    // A pasted link only fills the box; Enter downloads it.
-    frame(
-        &mut app,
-        egui::Event::Paste("http://127.0.0.1:9/a.zip".into()),
-    );
-    assert_eq!(
-        (app.search.as_str(), app.corner.offered()),
-        ("http://127.0.0.1:9/a.zip", 0)
-    );
-    let enter = egui::Event::Key {
-        key: egui::Key::Enter,
-        physical_key: None,
-        pressed: true,
-        repeat: false,
-        modifiers: egui::Modifiers::NONE,
-    };
-    frame(&mut app, enter);
-    assert_eq!((app.search.as_str(), app.corner.offered()), ("", 1));
-    assert!(app.paste.is_none(), "nothing read from the clipboard");
-    // Escape in the box clears the words, and the filter with them.
-    frame(&mut app, key);
-    frame(&mut app, egui::Event::Paste("words".into()));
-    assert_eq!(app.search, "words");
-    let esc = egui::Event::Key {
-        key: egui::Key::Escape,
-        physical_key: None,
-        pressed: true,
-        repeat: false,
-        modifiers: egui::Modifiers::NONE,
-    };
-    frame(&mut app, esc);
-    assert_eq!(app.search, "");
-}
-
 #[test]
 fn finished_downloads_leave_the_list_by_age_and_keep_their_files() {
     let dir = tempfile::tempdir().unwrap();
@@ -283,12 +174,6 @@ fn deleting_an_unfinished_download_takes_its_part_file_and_clearing_can_be_undon
     let mut app = app_from_052(items, false);
     let ctx = egui::Context::default();
 
-    // A search shows only b.bin: only it is cleared.
-    app.search = "b.bin".into();
-    app.run(Cmd::ClearFinished, None, &ctx);
-    assert_eq!(ids(&app), [1, 3]);
-    app.undo_clear();
-    app.search.clear();
     app.run(Cmd::ClearFinished, None, &ctx);
     assert_eq!(ids(&app), [3]);
     app.undo_clear();
@@ -304,52 +189,6 @@ fn deleting_an_unfinished_download_takes_its_part_file_and_clearing_can_be_undon
     }
     assert!(!part.exists());
     assert!(files.iter().all(|f| f.is_file()), "no whole file goes");
-}
-
-/// Words that name a command ("clear" is in Clear finished) must only search on Enter.
-#[test]
-fn enter_in_the_search_box_runs_only_a_command_picked_with_the_arrows() {
-    let dir = tempfile::tempdir().unwrap();
-    let (items, _) = three(dir.path());
-    let mut app = app_from_052(items, true);
-    let ctx = egui::Context::default();
-    crate::theme::apply(&ctx);
-    let frame = |app: &mut App, event: egui::Event| {
-        let input = egui::RawInput {
-            screen_rect: Some(egui::Rect::from_min_size(
-                Pos2::ZERO,
-                egui::vec2(1100.0, 700.0),
-            )),
-            events: vec![event],
-            ..Default::default()
-        };
-        ctx.run_ui(input, |ui| app.paint_ink(ui))
-            .textures_delta
-            .clear();
-    };
-    let key = |key, modifiers| egui::Event::Key {
-        key,
-        physical_key: None,
-        pressed: true,
-        repeat: false,
-        modifiers,
-    };
-    let plain = egui::Modifiers::NONE;
-    let search = |app: &mut App| {
-        frame(app, key(egui::Key::K, egui::Modifiers::COMMAND));
-        frame(app, egui::Event::PointerGone);
-        app.search.clear();
-        frame(app, egui::Event::Text("clear".into()));
-        frame(app, egui::Event::PointerGone);
-    };
-    search(&mut app);
-    frame(&mut app, key(egui::Key::Enter, plain));
-    assert_eq!(app.items.len(), 3, "nothing was cleared");
-    assert_eq!(app.search, "clear");
-    search(&mut app);
-    frame(&mut app, key(egui::Key::ArrowDown, plain));
-    frame(&mut app, key(egui::Key::Enter, plain));
-    assert_eq!(app.items.len(), 1, "the picked command ran");
 }
 
 /// The row's three dots and its right-click menu delete a running download as the Delete key
@@ -439,7 +278,7 @@ fn delete_with_files_on_a_running_download_asks_and_keeps_files() {
     assert_eq!(app.cancelled, [(3, true)], "cancelled, its files to go too");
 }
 
-/// A video's page pasted into the search box (or dropped, Ctrl+V'd, given to `/d`) opens
+/// A video's page dropped (or given to `/d`) opens
 /// Download video on it; it never becomes a "watch" row that would save the web page. Silent
 /// adds too. A plain file's link is still a download.
 #[test]
@@ -464,10 +303,9 @@ fn a_video_page_link_opens_download_video() {
     assert!(app.video_dlg.is_none());
 }
 
-/// Ctrl+V on the list does nothing. Add link asks the clipboard (off the window's thread) and
-/// adds its links; with none, it puts the focus in the box.
+/// The links in a text are found, and no more than once each.
 #[test]
-fn ctrl_v_on_the_list_adds_the_clipboards_links() {
+fn the_links_in_a_text_are_found() {
     assert_eq!(
         super::links_in(
             "see https://a.test/x.zip and https://a.test/x.zip\r\n  C:\\My files\\b.torrent \nwords"
@@ -475,33 +313,6 @@ fn ctrl_v_on_the_list_adds_the_clipboards_links() {
         ["https://a.test/x.zip", r"C:\My files\b.torrent"]
     );
     assert!(super::links_in("no links here").is_empty());
-    let mut app = app_from_052(Vec::new(), true);
-    let ctx = egui::Context::default();
-    crate::theme::apply(&ctx);
-    let input = egui::RawInput {
-        screen_rect: Some(egui::Rect::from_min_size(
-            Pos2::ZERO,
-            egui::vec2(1100.0, 700.0),
-        )),
-        events: vec![egui::Event::Paste(
-            "ignored: read again off the thread".into(),
-        )],
-        ..Default::default()
-    };
-    ctx.run_ui(input, |ui| app.paint_ink(ui))
-        .textures_delta
-        .clear();
-    assert!(app.paste.is_none(), "a paste on the list asks nothing");
-    app.paste_text("nothing", false, &ctx);
-    assert!(!app.focus_search && app.corner.offered() == 0);
-    app.paste_text("nothing", true, &ctx);
-    assert!(app.focus_search, "Add link: the box to paste into");
-    app.paste_text(
-        "http://127.0.0.1:9/a.zip\nhttp://127.0.0.1:9/b.zip",
-        false,
-        &ctx,
-    );
-    assert_eq!(app.corner.offered(), 2);
 }
 
 /// The menu bar's menus: what can do nothing now is greyed; the submenus' choices are ticked as

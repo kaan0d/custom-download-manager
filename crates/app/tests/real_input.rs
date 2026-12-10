@@ -1,6 +1,6 @@
 //! The main window driven by window messages, as the mouse and the keyboard send them: a click
-//! selects a row, a menu bar button opens its menu, the search box takes typing and Esc
-//! clears it, Delete asks before removing, a right-click opens a row's menu, and the window
+//! selects a row, a menu bar button opens its menu, the footer's views filter the list,
+//! Delete asks before removing, a right-click opens a row's menu, and the window
 //! resized to its smallest still draws everything. The real app, off the screens, with a data
 //! folder of its own; what it shows is read through UI Automation (egui's AccessKit tree).
 //! Every window touched is found by the test copy's process id (and checked again before each
@@ -198,7 +198,6 @@ struct Seen {
     kind: String,
     name: String,
     rect: [i32; 4],
-    value: String,
 }
 
 impl Driver {
@@ -239,7 +238,6 @@ impl Driver {
                     kind: p[0].into(),
                     name: p[1].into(),
                     rect: r.try_into().ok()?,
-                    value: p.get(3).unwrap_or(&"").to_string(),
                 })
             })
             .collect()
@@ -276,13 +274,6 @@ fn rows(seen: &[Seen]) -> usize {
     seen.iter()
         .filter(|s| s.kind == "Custom" && s.rect[3] < 100)
         .count()
-}
-
-fn search_value(seen: &[Seen]) -> Option<String> {
-    // The search box: the header's unnamed text box.
-    seen.iter()
-        .find(|s| s.kind == "Edit" && s.name.is_empty())
-        .map(|s| s.value.clone())
 }
 
 fn dump(seen: &[Seen]) -> String {
@@ -374,29 +365,6 @@ fn mouse_and_keyboard_drive_the_main_window() {
     d.keys(&[VK_ESCAPE]);
     until("the menu closed", WAIT, || {
         (menus(&d) != 0).then(|| d.windows().join("\n"))
-    });
-
-    // The search box takes typing (each key's text before the next key) and narrows the list;
-    // Esc clears it.
-    assert!(search_value(&d.seen()).is_some(), "no search box");
-    d.click("Edit", "", 0, false);
-    let mut typed = String::new();
-    for c in "two".chars() {
-        d.keys(&[c.to_ascii_uppercase() as u8]);
-        typed.push(c);
-        until("the typed text", WAIT, || {
-            let s = d.seen();
-            (search_value(&s).as_deref() != Some(&typed)).then(|| dump(&s))
-        });
-    }
-    until("the list narrowed", WAIT, || {
-        let s = d.seen();
-        (rows(&s) != 1).then(|| dump(&s))
-    });
-    d.keys(&[VK_ESCAPE]);
-    until("the search cleared", WAIT, || {
-        let s = d.seen();
-        (search_value(&s).as_deref() != Some("") || rows(&s) != 3).then(|| dump(&s))
     });
 
     // The footer's views filter the list: Finished has none of the three here, All has them back.

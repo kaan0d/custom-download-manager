@@ -51,19 +51,6 @@ const STOP_QUEUE: ink::Glyph = ink::glyph!(
     r#"<path d="M16 5H3"/><path d="M11 12H3"/><path d="M16 19H3"/><path d="m15.5 9.5 5 5"/><path d="m20.5 9.5-5 5"/>"#
 );
 
-/// What the search box runs when its words match, under their headings: what is done now.
-/// The menu bar has the app's own switches and Exit.
-const COMMANDS: [(&str, &str, Cmd); 8] = [
-    ("Add", "Open torrent file...", Cmd::OpenTorrentFile),
-    ("Add", "Add magnet link...", Cmd::AddMagnet),
-    ("Add", "Download video from a page...", Cmd::VideoPage),
-    ("Downloads", "Resume all", Cmd::ResumeAll),
-    ("Downloads", "Stop all", Cmd::StopAll),
-    ("Downloads", "Start queue", Cmd::StartQueue(0)),
-    ("Downloads", "Stop queue", Cmd::StopQueue(0)),
-    ("Downloads", "Clear finished", Cmd::ClearFinished),
-];
-
 /// What happens when the queue is done, in `App::queue_end`'s order.
 pub(super) const QUEUE_ENDS: [&str; 4] = ["Do nothing", "Exit", "Sleep", "Turn off the computer"];
 
@@ -410,7 +397,6 @@ impl App {
             return;
         }
         self.sample_trace();
-        self.take_paste(&ctx);
         let mut chosen: Option<(Cmd, Option<u64>)> = None;
 
         let header = Rect::from_min_size(full.min, vec2(full.width(), HEADER_H));
@@ -538,25 +524,6 @@ impl App {
         }
     }
 
-    /// Add link's or Ctrl+V's clipboard, once it answers: its links go the way a link pasted into
-    /// the search box does. None in it: nothing, or for Add link the search box to paste into.
-    fn take_paste(&mut self, ctx: &egui::Context) {
-        let Some(text) = self.paste.as_mut().and_then(|(p, _)| p.answer()) else {
-            return;
-        };
-        let button = self.paste.take().is_some_and(|(_, b)| b);
-        self.paste_text(text.as_deref().unwrap_or(""), button, ctx);
-    }
-
-    pub(super) fn paste_text(&mut self, text: &str, button: bool, ctx: &egui::Context) {
-        let links = super::links_in(text);
-        if !links.is_empty() {
-            self.dropped(links, ctx);
-        } else if button {
-            self.focus_search = true;
-        }
-    }
-
     /// Marks the finished rows whose file was deleted or moved away, looked at beside the window.
     fn mark_gone(&self, ctx: &egui::Context, rows: &mut [Shown]) {
         let done: Vec<(usize, &Item)> = rows
@@ -659,189 +626,6 @@ impl App {
             }
             _ => {}
         }
-        // The search box, right of the menus: it filters the list, and lists the commands its
-        // words match.
-        let end = window_buttons
-            .iter()
-            .map(|b| b.left())
-            .fold(r.right(), f32::min)
-            - 12.0;
-        let width = 300.0_f32.min(end - x - 16.0).max(160.0);
-        let search = Rect::from_min_size(pos2(end - width, r.center().y - 14.0), vec2(width, 28.0));
-        // Painted here, the text box inside it: a magnifier, the words, the key that reaches it.
-        let focused = ui.memory(|m| m.has_focus(ui.make_persistent_id("main-search")));
-        let p = ui.painter();
-        p.hline(
-            search.x_range(),
-            search.bottom(),
-            Stroke::new(1.0, if focused { ink::amber() } else { ink::edge() }),
-        );
-        let glass = pos2(search.left() + 15.0, search.center().y - 1.0);
-        p.circle_stroke(glass, 4.5, Stroke::new(1.3, ink::mute()));
-        p.line_segment(
-            [glass + vec2(3.3, 3.3), glass + vec2(6.5, 6.5)],
-            Stroke::new(1.5, ink::mute()),
-        );
-        let key = p.layout_no_wrap("Ctrl K".to_owned(), ink::num(10.0), ink::dim());
-        let cap = Rect::from_min_size(
-            pos2(search.right() - 6.0 - key.size().x, search.center().y - 9.0),
-            vec2(key.size().x, 18.0),
-        );
-        p.galley(cap.center() - key.size() / 2.0, key, ink::dim());
-        let text_rect = Rect::from_min_max(
-            pos2(search.left() + 28.0, search.center().y - 8.0),
-            pos2(cap.left() - 6.0, search.center().y + 9.0),
-        );
-        let field = ui
-            .scope_builder(
-                egui::UiBuilder::new()
-                    .max_rect(text_rect)
-                    .layout(egui::Layout::left_to_right(egui::Align::Center)),
-                |ui| {
-                    ui.add(
-                        egui::TextEdit::singleline(&mut self.search)
-                            .id(ui.make_persistent_id("main-search"))
-                            .frame(egui::Frame::NONE)
-                            .margin(egui::Margin::ZERO)
-                            .font(ink::sans(13.0))
-                            .text_color(ink::ink())
-                            .hint_text(egui::RichText::new("Search").color(ink::dim()))
-                            .desired_width(text_rect.width()),
-                    )
-                },
-            )
-            .inner;
-        // Escape in the box clears it, and the list's filter with it (egui takes the focus away).
-        if (field.has_focus() || field.lost_focus())
-            && ui.input(|i| i.key_pressed(egui::Key::Escape))
-        {
-            self.search.clear();
-        }
-        // A link typed or pasted into the box, then Enter, is downloaded, not searched for. A
-        // paste alone only fills the box.
-        let entered = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-        if entered && super::is_link(self.search.trim()) {
-            let link = std::mem::take(&mut self.search).trim().to_owned();
-            field.surrender_focus();
-            self.dropped(vec![link], ui.ctx());
-        }
-        if std::mem::take(&mut self.focus_search)
-            || ui.input_mut(|i| {
-                i.consume_key(egui::Modifiers::COMMAND, egui::Key::K)
-                    || i.consume_key(egui::Modifiers::COMMAND, egui::Key::F)
-            })
-        {
-            field.request_focus();
-        }
-        // Open from the box's focus until a click elsewhere: a click on a command takes the
-        // focus from the box before it counts as one.
-        let open_key = egui::Id::unique("main-commands-open");
-        let mut open =
-            field.has_focus() || ui.data(|d| d.get_temp::<bool>(open_key)).unwrap_or(false);
-        if open {
-            let words = self.search.trim().to_lowercase();
-            let queue = &self.queues[0];
-            let matching: Vec<(&str, &str, Cmd)> = COMMANDS
-                .into_iter()
-                // Of the queue's two, the one that does something now.
-                .filter(|(_, _, c)| match c {
-                    Cmd::StartQueue(_) => !queue.running && !queue.items.is_empty(),
-                    Cmd::StopQueue(_) => queue.running,
-                    _ => true,
-                })
-                .filter(|(_, l, _)| words.is_empty() || l.to_lowercase().contains(&words))
-                .collect();
-            // Enter only searches, unless the arrows picked a command: a file's name must not
-            // stop the downloads or quit the app.
-            let at_key = egui::Id::unique("main-commands-at");
-            let (before, mut at): (String, Option<usize>) =
-                ui.data(|d| d.get_temp(at_key)).unwrap_or_default();
-            if before != words {
-                at = None;
-            }
-            let (down, up) = ui.input(|i| {
-                (
-                    i.key_pressed(egui::Key::ArrowDown),
-                    i.key_pressed(egui::Key::ArrowUp),
-                )
-            });
-            let last = matching.len().checked_sub(1);
-            if let Some(last) = last {
-                if down {
-                    at = Some(at.map_or(0, |n| (n + 1).min(last)));
-                } else if up {
-                    at = at.and_then(|n| n.checked_sub(1));
-                }
-                at = at.map(|n| n.min(last));
-            }
-            ui.data_mut(|d| d.insert_temp(at_key, (words.clone(), at)));
-            let enter = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            let mut picked = None;
-            if enter {
-                picked = at.and_then(|n| matching.get(n)).map(|(_, _, c)| *c);
-                open = false;
-            }
-            let mut over = field.contains_pointer();
-            if !matching.is_empty() {
-                let room = ui.ctx().content_rect().bottom() - search.bottom() - 40.0;
-                let area = egui::Area::new(egui::Id::unique("main-commands"))
-                    .order(egui::Order::Foreground)
-                    .fixed_pos(pos2(search.left(), search.bottom() + 4.0))
-                    // All of the commands at once where the window is high enough.
-                    .default_height(room + 40.0)
-                    .show(ui.ctx(), |ui| {
-                        ink::style(ui);
-                        egui::Frame::new()
-                            .fill(ink::raise())
-                            .stroke(Stroke::new(1.0, ink::edge()))
-                            .corner_radius(CornerRadius::ZERO)
-                            .inner_margin(egui::Margin::same(4))
-                            .show(ui, |ui| {
-                                ui.set_width(search.width() - 8.0);
-                                egui::ScrollArea::vertical()
-                                    .max_height(room)
-                                    .show(ui, |ui| {
-                                        let mut under = "";
-                                        for (n, (group, label, c)) in matching.iter().enumerate() {
-                                            if *group != under {
-                                                under = group;
-                                                ui.add_space(4.0);
-                                                ink::caps(ui, group);
-                                            }
-                                            let w = ui.available_width();
-                                            let row = ink::nav(ui, label, w);
-                                            if at == Some(n) {
-                                                ui.painter().rect_stroke(
-                                                    row.rect,
-                                                    CornerRadius::ZERO,
-                                                    Stroke::new(1.0, ink::amber()),
-                                                    StrokeKind::Inside,
-                                                );
-                                                if down || up {
-                                                    row.scroll_to_me(None);
-                                                }
-                                            }
-                                            if row.clicked() {
-                                                picked = Some(*c);
-                                                open = false;
-                                            }
-                                        }
-                                    });
-                            });
-                    });
-                over |= area.response.contains_pointer();
-            }
-            if let Some(c) = picked {
-                *chosen = Some((c, None));
-                self.search.clear();
-                field.surrender_focus();
-            }
-            if ui.input(|i| i.key_pressed(egui::Key::Escape) || (i.pointer.any_pressed() && !over))
-            {
-                open = false;
-            }
-        }
-        ui.data_mut(|d| d.insert_temp(open_key, open));
         if let Some(hwnd) = self.frame {
             let ppp = ui.ctx().pixels_per_point();
             let px = |rc: Rect| {
@@ -852,12 +636,7 @@ impl App {
                 crate::win32::CaptionHits {
                     strip_h: (r.bottom() * ppp).round() as i32,
                     icon: [0; 4],
-                    buttons: bar
-                        .into_iter()
-                        .chain([search])
-                        .chain(window_buttons)
-                        .map(px)
-                        .collect(),
+                    buttons: bar.into_iter().chain(window_buttons).map(px).collect(),
                     max_button: None,
                 },
             );
@@ -1217,10 +996,7 @@ impl App {
         let body = Rect::from_min_max(pos2(r.left(), head.bottom()), r.max);
         ui.scope_builder(egui::UiBuilder::new().max_rect(body), |ui| {
             if rows.is_empty() {
-                let searching = !self.search.trim().is_empty();
-                let (heading, line) = if searching {
-                    ("No matches", "No download has these words in its name.")
-                } else if self.file_type != 0 {
+                let (heading, line) = if self.file_type != 0 {
                     ("No matches", "No download of this type.")
                 } else {
                     (

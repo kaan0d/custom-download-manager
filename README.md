@@ -20,8 +20,7 @@ Download: [latest release](https://github.com/kaan0d/custom-download-manager/rel
   fairly, HTTP(S) and FTP(S).
 - **One list, one queue:** every download goes to one folder and one queue; the queue or one
   download can start after a delay, and when all downloads finish CDM can exit, sleep or turn the computer off (once, after a cancellable countdown). A type filter (Video, Music, Documents, Programs,
-  Compressed, Other) narrows the list. Type or paste a link into the search box and press Enter, or use Add link
-  for the clipboard's links; a video page's link opens Download video. A double-click opens a
+  Compressed, Other) narrows the list. Add link takes a link or the clipboard's links, File has magnet links and video pages; a video page's link opens Download video. A double-click opens a
   download's own window.
 - **Browser:** an extension for Chromium browsers hands downloads and page videos to the
   app. Files under a chosen size can stay with the browser, and downloads can start without asking.
