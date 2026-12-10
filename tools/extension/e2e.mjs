@@ -1964,12 +1964,20 @@ async function feedVideos(t) {
     let posts = 0;
     let files = 0;
     let told = 0;
+    let blocked = 0;
     for (let i = 0; i < count; i++) {
       const want = await s.evaluate(`(() => { const v = ${VIDEOS}[${i}]; v.scrollIntoView({ block: "center" });
         const e = v.getAttribute("data-expect");
         return e === "page" ? location.href : e === "none" ? (/^https?:/.test(v.currentSrc) ? v.currentSrc : null) : e.replaceAll("{origin}", location.origin); })()`);
       await sleep(150);
       const v = await s.evaluate(`(() => { const r = ${VIDEOS}[${i}].getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; })()`);
+      // A video the browser's own content blocker hid (Edge's, once its filter lists have loaded:
+      // it hides the sample's "Promoted" player under random attribute names) has no box, and
+      // nothing the page or the extension did: counted, not a miss of the button.
+      if (v.l === v.r && v.t === v.b && (await s.evaluate(`(() => { for (let a = ${VIDEOS}[${i}]; a; a = a.parentElement) if (getComputedStyle(a).display === "none") return true; return false; })()`))) {
+        blocked++;
+        continue;
+      }
       let b = await buttonOver(s, v);
       if (!b) throw new Error(`${f}: no button over video ${i + 1}`);
       if (want) {
@@ -2018,7 +2026,7 @@ async function feedVideos(t) {
       }
       await s.mouse(2, 2);
     }
-    done.push(`${f.replace(/\.html$/, "")} ${[posts && `${posts} named`, files && `${files} file`, told && `${told} told`].filter(Boolean).join("/")}`);
+    done.push(`${f.replace(/\.html$/, "")} ${[posts && `${posts} named`, files && `${files} file`, told && `${told} told`, blocked && `${blocked} hidden by the browser's blocker`].filter(Boolean).join("/")}`);
   }
   return `each video's own address, its file, or "${openPost}": ${done.join(", ")}${again ? ` (${again} click(s) the button never took, made again)` : ""}`;
 }
