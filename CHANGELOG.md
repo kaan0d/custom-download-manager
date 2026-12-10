@@ -10,6 +10,7 @@ its own repository.
 - Options is a menu now: Limit all downloads, Speed limit settings, Theme and Advanced (the Options window). The Tools menu is gone; its items moved there, and File no longer has Options.
 - The toolbar's Resume all and Stop all are one button: Pause while something runs or waits to start, else Resume. The queue's button reads Start queue, Pause queue while it runs, Resume queue after a pause, and Start queue again once it ended. The Tasks menu uses the same words.
 - Bulk add, at the bottom left of the Add download window, takes many links, one on each line, into one folder: Download now or Later (the queue). Torrents and video pages in the list go on to their own windows.
+- A download added with Later shows its real name and size in the list at once, not only after it starts: its server is asked in the background when the address alone doesn't name the file.
 
 - The title bar has no band above it any more: the resizable windows' client is the whole window (their edges still size them), and no window has the system's border line round it.
 

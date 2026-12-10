@@ -373,3 +373,45 @@ fn the_queue_button_follows_the_queue() {
     app.queue_paused = false;
     assert_eq!(app.queue_verb().0, "Start queue");
 }
+
+/// A queued download whose name was only its address's guess takes the name and size its server
+/// gave; one that started meanwhile, or was named by hand, keeps its own.
+#[test]
+fn a_queued_download_takes_the_name_its_server_gave() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app_from_052(Vec::new(), true);
+    let url = url::Url::parse("http://127.0.0.1:9/get?id=7").unwrap();
+    let ids: Vec<u64> = (0..2)
+        .map(|_| {
+            let dest = dir.path().join("get");
+            let id = app.push_item(
+                url.clone(),
+                dest,
+                String::new(),
+                None,
+                None,
+                Default::default(),
+                "test",
+            );
+            app.item(id).unwrap().status = Status::Queued;
+            id
+        })
+        .collect();
+    app.item(ids[0]).unwrap().name_from_url = true;
+    let info = |name: &str| cdm_engine::ProbeInfo {
+        final_url: url.clone(),
+        size: Some(1234),
+        file_name: name.to_owned(),
+        server: None,
+        web_page: false,
+    };
+    for id in &ids {
+        app.name_asks.0.send((*id, info("report.pdf"))).unwrap();
+    }
+    app.poll_lookups();
+    let b = app.item(ids[1]).unwrap().file_name.clone();
+    let a = app.item(ids[0]).unwrap();
+    assert_eq!((a.file_name.as_str(), a.size), ("report.pdf", Some(1234)));
+    assert_eq!(a.dest, dir.path().join("report.pdf"));
+    assert_eq!(b, "get", "named by hand: kept");
+}

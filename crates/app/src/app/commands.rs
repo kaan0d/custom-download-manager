@@ -573,7 +573,14 @@ https://example.com/files/b.zip
             "from the command line"
         };
         let size = cmd.size;
+        // A queued download with only its address's guess for a name asks its server now: the
+        // list shows the real name and size before it ever starts.
+        let lookup = (later && guessed).then(|| self.request_parts(&url, None, &cmd));
+        let asked = url.clone();
         let id = self.push_item(url, dest, String::new(), size, None, cmd, source);
+        if let Some(parts) = lookup {
+            self.look_up(id, asked, parts);
+        }
         self.name_guessed(id, guessed);
         self.number_at_start(id);
         self.selection.set(id);
@@ -582,6 +589,43 @@ https://example.com/files/b.zip
             self.dirty = true;
         } else {
             self.start(id, true);
+        }
+    }
+
+    /// Download `id`'s name and size asked of its server, a few at a time (`poll_lookups` takes
+    /// the answer); a server that doesn't answer leaves the guess.
+    fn look_up(&self, id: u64, url: url::Url, parts: RequestParts) {
+        let (tx, slots) = (self.name_asks.0.clone(), self.lookup_slots.clone());
+        self.rt.spawn(async move {
+            let Ok(_slot) = slots.acquire().await else {
+                return;
+            };
+            if let Ok(info) = cdm_engine::probe(url, parts.headers, &parts.opts).await {
+                let _ = tx.send((id, info));
+            }
+        });
+    }
+
+    /// The names and sizes the servers gave queued downloads: a download still queued under its
+    /// guess takes them (one started meanwhile gets its own from its run).
+    pub(super) fn poll_lookups(&mut self) {
+        while let Ok((id, info)) = self.name_asks.1.try_recv() {
+            let Some(item) = self.items.iter_mut().find(|i| i.id == id) else {
+                continue;
+            };
+            if item.status != Status::Queued || !item.name_from_url || item.live.is_some() {
+                continue;
+            }
+            let name = cdm_engine::naming::sanitize(&info.file_name);
+            if let (false, Some(dir)) = (name.is_empty(), item.dest.parent()) {
+                item.dest = cdm_engine::naming::guess(dir, &name);
+                item.file_name = item
+                    .dest
+                    .file_name()
+                    .map_or(name, |n| n.to_string_lossy().into_owned());
+            }
+            item.size = item.size.or(info.size);
+            self.dirty = true;
         }
     }
 

@@ -6,6 +6,7 @@ impl App {
     /// Pull engine progress into the rows; open "Download complete" when one finishes.
     pub(super) fn poll(&mut self, ctx: &egui::Context) {
         self.poll_moves();
+        self.poll_lookups();
         self.poll_dragged_out();
         self.poll_previews();
         if !self.moving.is_empty() {

@@ -601,6 +601,12 @@ fn halt_saved(
 type MoveDone = std::sync::mpsc::Receiver<Result<(), String>>;
 
 /// Where each download of a selection goes, from the thread that looks at the folder.
+/// The way to send a probe's answer, and where it is taken (`App::poll_lookups`).
+type NameAsks = (
+    std::sync::mpsc::Sender<(u64, cdm_engine::ProbeInfo)>,
+    std::sync::mpsc::Receiver<(u64, cdm_engine::ProbeInfo)>,
+);
+
 type Placed = std::sync::mpsc::Receiver<Vec<(u64, PathBuf)>>;
 
 /// Whether Move/Rename can take a download now ([`Item::move_refused`]).
@@ -1156,6 +1162,10 @@ pub struct App {
     moving: Vec<(u64, PathBuf, MoveDone)>,
     /// Selections whose names in their new folder are being picked.
     placing: Vec<Placed>,
+    /// Queued downloads' names and sizes, asked of their servers off the window's thread: what
+    /// came back (`poll_lookups`), the way to send one, and how many are asked at once.
+    name_asks: NameAsks,
+    lookup_slots: Arc<tokio::sync::Semaphore>,
     /// A finished queue asked to turn the computer off: the countdown, cancellable.
     turn_off: Option<dialogs::TurnOffCountdown>,
     /// The global speed cap shared by every download (Speed Limiter settings).
@@ -1734,6 +1744,8 @@ impl App {
             save_failed: None,
             moving: Vec::new(),
             placing: Vec::new(),
+            name_asks: std::sync::mpsc::channel(),
+            lookup_slots: Arc::new(tokio::sync::Semaphore::new(4)),
             turn_off: None,
             global: std::sync::Arc::new(cdm_engine::limiter::Limiter::new(None)),
             host_limits: Default::default(),
