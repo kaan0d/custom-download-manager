@@ -1,4 +1,4 @@
-# The release workflow's SignPath steps (docs/CODE-SIGNING.md). SignPath signs uploaded files, so
+# The release workflow's SignPath steps. SignPath signs uploaded files, so
 # the installers are packed again around what it signed:
 #   -Step Collect  from the builds' zips in -From: the programs and Inno Setup's uninstaller into
 #                  target/signpath/programs (signing request 1)

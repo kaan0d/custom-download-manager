@@ -45,8 +45,7 @@ tools/installer/build.ps1                   # Windows installer and portable zip
 Browser integration from a build: run `tools/extension/pack.ps1`, register the native messaging host
 with `target/release/customdownloadmanager-nmhost --register` (undo with `--unregister`), then turn on
 Developer mode in `chrome://extensions` and use **Load unpacked** on `target/extension/chromium`.
-The Chrome Web Store package is `target/extension/cdm-chromium-store.zip`; see
-[docs/CHROME-WEB-STORE.md](docs/CHROME-WEB-STORE.md).
+The Chrome Web Store package is `target/extension/cdm-chromium-store.zip`.
 
 ## Usage
 

@@ -2,8 +2,7 @@
 # Vivaldi): target/extension/chromium/, loaded unpacked (Developer mode, Load unpacked), and
 # target/extension/cdm-chromium.zip, the same folder zipped, and
 # target/extension/cdm-chromium-store.zip for the Chrome Web Store: the same without the
-# manifest's "key", which the store refuses (it gives the extension its own ID; see
-# docs/CHROME-WEB-STORE.md).
+# manifest's "key", which the store refuses (it gives the extension its own ID).
 # The manifest gets the app's version (Cargo.toml), so an extension and its app always match.
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)

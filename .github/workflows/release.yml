@@ -176,7 +176,7 @@ jobs:
           name: extension
           path: target/dist/*
 
-  # Code signing by SignPath Foundation (docs/CODE-SIGNING.md), skipped until the repository
+  # Code signing by SignPath Foundation, skipped until the repository
   # variable SIGNPATH_ORGANIZATION_ID is set. Two requests, each approved by hand: the programs
   # with the uninstaller, then the installers made from them.
   sign:
