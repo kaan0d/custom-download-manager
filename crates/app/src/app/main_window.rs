@@ -1121,7 +1121,7 @@ impl App {
     ) {
         let inner = r.shrink2(vec2(14.0, 0.0));
         // The queue's line, once something waits in the queue.
-        let mut under = inner.top() + 6.0;
+        let mut under = inner.top();
         if !self.queues[0].items.is_empty() {
             let line = Rect::from_min_size(pos2(inner.left(), under), vec2(inner.width(), 36.0));
             self.queue_line(ui, line, chosen);
