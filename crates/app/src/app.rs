@@ -1051,6 +1051,9 @@ pub struct App {
     /// The queue was paused by hand (Pause queue, Pause all): its button says Resume queue until
     /// it starts again.
     queue_paused: bool,
+    /// The list shows the queue's downloads under its line (opened with its arrow); closed, the
+    /// line alone stands for them.
+    queue_open: bool,
     /// Watches for the moment every download is over (When all downloads finish).
     all_finish: crate::queue::AllFinish,
     /// Downloads' delayed starts (Start in…), by id: when, in unix seconds.
@@ -1683,6 +1686,7 @@ impl App {
             started: Instant::now(),
             queue_delay: None,
             queue_paused: false,
+            queue_open: false,
             all_finish: Default::default(),
             delays: HashMap::new(),
             once_certs: Default::default(),

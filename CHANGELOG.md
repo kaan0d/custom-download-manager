@@ -12,6 +12,7 @@ its own repository.
 - Bulk add, at the bottom left of the Add download window, takes many links, one on each line, into one folder: Download now or Later (the queue). Torrents and video pages in the list go on to their own windows.
 - A download added with Later shows its real name and size in the list at once, not only after it starts: its server is asked in the background when the address alone doesn't name the file.
 - Downloads waiting in the queue are in one soft frame as a run, not each in its own bright outline. Add download and Bulk add have a Clear button that empties what was typed.
+- The queue's line has an arrow: shut, it is one line (how many files wait, their size, the next one); open, the queued downloads stand together under it in their frame. The frame's lines are all one pixel and a little outside the rows.
 
 - The title bar has no band above it any more: the resizable windows' client is the whole window (their edges still size them), and no window has the system's border line round it.
 

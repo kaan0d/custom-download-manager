@@ -38,6 +38,7 @@ impl App {
             "resume-all" if crate::offscreen() => self.run(Cmd::ResumeAll, None, ctx),
             // Off-screen test copies: six downloads waiting in the queue (`queued-demo`), for a look
             // at the queue's frame.
+            "queue-open" if crate::offscreen() => self.queue_open = true,
             "queued-demo" if crate::offscreen() => {
                 for n in 1..=6 {
                     let url = format!("http://127.0.0.1:9/files/demo-{n}.zip");

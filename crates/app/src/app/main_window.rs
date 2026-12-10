@@ -433,6 +433,14 @@ impl App {
                 r.state = when;
             }
         }
+        // The queue's downloads stand together under its line, and only there when it is opened
+        // (its own view always shows them).
+        if !matches!(self.view, View::Queue(_)) {
+            rows.sort_by_key(|r| !r.queued);
+            if !self.queue_open {
+                rows.retain(|r| !r.queued);
+            }
+        }
         self.mark_gone(&ctx, &mut rows);
         let ids: Vec<u64> = rows.iter().map(|r| r.id).collect();
         self.selection.retain(&ids);
@@ -829,7 +837,51 @@ impl App {
                     .any(|i| i.id == **id && i.status != Status::Complete)
             })
             .count();
-        let inner = r.shrink2(vec2(10.0, 0.0));
+        // The arrow opens and closes the queue's downloads under the line; the controls laid
+        // over the line after it take their own clicks.
+        let toggle = ui
+            .interact(r, egui::Id::unique("queue-line"), Sense::click())
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
+        toggle.widget_info(|| {
+            egui::WidgetInfo::selected(
+                egui::Role::Button,
+                true,
+                self.queue_open,
+                "Queue's downloads",
+            )
+        });
+        if toggle.clicked() {
+            self.queue_open = !self.queue_open;
+        }
+        let c = pos2(r.left() + 16.0, r.center().y);
+        let (tip, side) = if self.queue_open {
+            (3.0, 4.5)
+        } else {
+            (4.5, 3.0)
+        };
+        let arrow = if self.queue_open {
+            vec![
+                c + vec2(-side, -tip + 1.0),
+                c + vec2(side, -tip + 1.0),
+                c + vec2(0.0, tip),
+            ]
+        } else {
+            vec![
+                c + vec2(-3.0, -side),
+                c + vec2(-3.0, side),
+                c + vec2(tip - 1.0, 0.0),
+            ]
+        };
+        let hot = toggle.hovered();
+        ui.painter().add(egui::Shape::convex_polygon(
+            arrow,
+            if hot { ink::amber() } else { ink::mute() },
+            Stroke::NONE,
+        ));
+        let inner = Rect::from_min_max(
+            pos2(r.left() + 30.0, r.top()),
+            pos2(r.right() - 10.0, r.bottom()),
+        );
         ui.scope_builder(
             egui::UiBuilder::new()
                 .max_rect(inner)
@@ -875,12 +927,25 @@ impl App {
                 }
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                     let s = if waiting == 1 { "file" } else { "files" };
-                    ink::text_line(
-                        ui,
-                        &format!("Queue · {waiting} {s} waiting"),
-                        ink::sans(12.5),
-                        ink::mute(),
-                    );
+                    let mut text = format!("Queue · {waiting} {s}");
+                    let todo = || {
+                        let queue = &self.queues[0];
+                        queue.items.iter().filter_map(|id| {
+                            self.items
+                                .iter()
+                                .find(|i| i.id == *id && i.status != Status::Complete)
+                        })
+                    };
+                    let total: u64 = todo().filter_map(|i| i.size).sum();
+                    if total > 0 {
+                        text.push_str(&format!(" · {}", model::size(total)));
+                    }
+                    if !self.queue_open
+                        && let Some(next) = todo().next()
+                    {
+                        text.push_str(&format!(" · Next: {}", next.file_name));
+                    }
+                    ink::text_line(ui, &text, ink::sans(12.5), ink::mute());
                 });
             },
         );
@@ -989,8 +1054,17 @@ impl App {
         }
         let p = ui.painter();
         p.hline(head.x_range(), head.bottom(), Stroke::new(1.0, ink::edge()));
-        let body = Rect::from_min_max(pos2(r.left(), head.bottom()), r.max);
+        // A few pixels off the title line and the window's end: the queue's frame stands outside
+        // its rows and must not be cut off there.
+        let body = Rect::from_min_max(
+            pos2(r.left(), head.bottom() + 7.0),
+            pos2(r.right(), r.bottom() - 8.0),
+        );
         ui.scope_builder(egui::UiBuilder::new().max_rect(body), |ui| {
+            if rows.is_empty() && !self.queues[0].items.is_empty() && !self.queue_open {
+                // Only the queue's downloads, and they are shut under its line.
+                return;
+            }
             if rows.is_empty() {
                 let (heading, line) = if self.file_type != 0 {
                     ("No matches", "No download of this type.")
@@ -1019,6 +1093,11 @@ impl App {
             {
                 self.open_popup(Popup::Item(None), at);
             }
+            // The queue's frame stands outside its rows, past the scroll area's own clip.
+            let outer = ui.painter().with_clip_rect(Rect::from_min_max(
+                pos2(body.left(), body.top() - 4.0),
+                pos2(body.right(), body.bottom() + 4.0),
+            ));
             egui::ScrollArea::vertical()
                 .id_salt("main-list")
                 .auto_shrink([false, false])
@@ -1039,7 +1118,7 @@ impl App {
                             i.and_then(|i| rows.get(i)).is_some_and(|r| r.queued)
                         };
                         let run = (queued_at(k.checked_sub(1)), queued_at(Some(k + 1)));
-                        paint_row(ui, rect, row, on, resp.hovered(), run);
+                        paint_row(ui, &outer, rect, row, on, resp.hovered(), run);
                         // The row's own menu, behind its three dots.
                         let dots = Rect::from_center_size(
                             pos2(rect.right() - 16.0, rect.center().y),
@@ -1576,10 +1655,21 @@ fn check_box(p: &egui::Painter, c: Pos2, on: bool, hover: bool) {
 }
 
 /// `run`: whether the row above and the row below are in the queue too (its frame goes on).
-fn paint_row(ui: &Ui, r: Rect, row: &Shown, on: bool, hover: bool, run: (bool, bool)) {
+fn paint_row(
+    ui: &Ui,
+    frame: &egui::Painter,
+    r: Rect,
+    row: &Shown,
+    on: bool,
+    hover: bool,
+    run: (bool, bool),
+) {
     // Half the space between two rows: each row takes its half of the frame's sides, so they meet
     // without drawing over each other.
     let reach = 1.0 + ui.spacing().item_spacing.y / 2.0;
+    let ppp = ui.ctx().pixels_per_point();
+    // How far the queue's frame stands outside the rows.
+    const OUT: f32 = 3.0;
     let p = ui.painter();
     // Selected: an amber bar at the row's edge, no fill. Hover: the line under it a tick lighter.
     p.hline(
@@ -1594,27 +1684,23 @@ fn paint_row(ui: &Ui, r: Rect, row: &Shown, on: bool, hover: bool, run: (bool, b
             ink::amber(),
         );
     }
-    // In the queue: one soft frame around a run of them, over the selection's.
+    // In the queue: one soft frame around a run of them, a little outside the rows, over the
+    // selection's. Every line is one device pixel, on the pixel's middle, so none is thicker.
     if row.queued {
-        let s = Stroke::new(1.0, ink::queue().gamma_multiply(0.45));
+        let s = Stroke::new(1.0 / ppp, ink::queue().gamma_multiply(0.45));
+        let snap = |v: f32| ((v * ppp).floor() + 0.5) / ppp;
         let (above, below) = run;
-        let top = if above {
-            r.top() - reach
-        } else {
-            r.top() + 0.5
-        };
-        let bottom = if below {
-            r.bottom() + reach
-        } else {
-            r.bottom() - 0.5
-        };
-        p.vline(r.left() + 0.5, top..=bottom, s);
-        p.vline(r.right() - 0.5, top..=bottom, s);
+        let (left, right) = (snap(r.left() - OUT), snap(r.right() + OUT));
+        let (top, bottom) = (snap(r.top() - OUT), snap(r.bottom() + OUT));
+        let from = if above { r.top() - reach } else { top };
+        let to = if below { r.bottom() + reach } else { bottom };
+        frame.vline(left, from..=to, s);
+        frame.vline(right, from..=to, s);
         if !above {
-            p.hline(r.x_range(), r.top() + 0.5, s);
+            frame.hline(left..=right, top, s);
         }
         if !below {
-            p.hline(r.x_range(), r.bottom() - 0.5, s);
+            frame.hline(left..=right, bottom, s);
         }
     }
     let cols = columns(r);
