@@ -9,7 +9,7 @@
 ; whether to keep the download list and settings.
 
 #ifndef AppVersion
-  #define AppVersion "0.8.3"
+  #define AppVersion "0.8.4"
 #endif
 #define AppName "Custom Download Manager"
 #define AppExe "customdownloadmanager.exe"

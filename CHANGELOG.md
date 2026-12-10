@@ -6,6 +6,8 @@ its own repository.
 
 ## [Unreleased]
 
+## [0.8.4]
+
 - The Speed and Time left columns are wider, so "4 h 25 min +73" and "123.4 MB/s" fit without touching.
 - The queue card's progress bar is amber, like the rest of the app; the last blue colour is gone.
 - The search box and its Ctrl+K and Ctrl+F are gone, and with them the list's filter by name, the commands listed under the box and adding a link by typing it there. Add magnet link and Download video from a page are in the File menu, beside Add link and Open torrent file.
