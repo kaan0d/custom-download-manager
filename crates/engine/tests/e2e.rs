@@ -989,20 +989,22 @@ async fn timed(s: &LabServer, path: &str, seed: u64, opts: Options) -> std::time
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_silent_connection_does_not_hold_the_end() {
-    // Every third answer goes quiet for 15 s after its first 256 KiB (a path that stalls: Wi-Fi,
+    // Every third answer goes quiet for 60 s after its first 256 KiB (a path that stalls: Wi-Fi,
     // a congested route, a CDN waiting on its origin), then goes on. Its connection kept its
     // last piece until the silence ended (or its read timed out, 30 s): it is only judged when
     // data arrives, the others cut its part down to a piece too small to split and stopped, and
     // the download sat at 99.9%.
     for conns in [8, 32] {
-        let s = server("rate=4M&hang_every=3&hang_after=256K&hang_ms=15000").await;
+        let s = server("rate=4M&hang_every=3&hang_after=256K&hang_ms=60000").await;
         let opts = Options {
             max_connections: conns,
             ..fast_opts()
         };
         let took = timed(&s, "/gen/16M/quiet.bin?seed=41", 41, opts).await;
+        // Done in 2 s here, 13 s on a slow, busy runner; waiting for the silence or the 30 s
+        // read timeout takes 30 s at least.
         assert!(
-            took < std::time::Duration::from_secs(10),
+            took < std::time::Duration::from_secs(25),
             "{conns} connections: the download waited for a silent one ({took:?})"
         );
     }
