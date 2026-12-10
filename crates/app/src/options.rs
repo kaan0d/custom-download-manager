@@ -254,12 +254,20 @@ impl OptionsDialog {
                 egui::pos2(all.left() + 16.0, all.bottom() - 48.0),
                 all.max - vec2(16.0, 0.0),
             );
-            let (save, cancel) = ink::footer(ui, foot, |ui| {
-                let save = ink::button_sized(ui, "Save", Look::Solid, 80.0, 28.0);
-                ui.add_space(4.0);
-                let cancel = ink::button_sized(ui, "Cancel", Look::Plain, 80.0, 28.0);
-                (save.clicked(), cancel.clicked())
-            });
+            // No rule above the buttons here.
+            let (save, cancel) = ui
+                .scope_builder(
+                    egui::UiBuilder::new()
+                        .max_rect(foot)
+                        .layout(egui::Layout::right_to_left(egui::Align::Center)),
+                    |ui| {
+                        let save = ink::button_sized(ui, "Save", Look::Solid, 80.0, 28.0);
+                        ui.add_space(4.0);
+                        let cancel = ink::button_sized(ui, "Cancel", Look::Plain, 80.0, 28.0);
+                        (save.clicked(), cancel.clicked())
+                    },
+                )
+                .inner;
             if modal {
                 Outcome::Open
             } else if cancel || crate::winui::escape_pressed(ui) {
@@ -714,7 +722,8 @@ fn updates(ui: &mut Ui, s: &mut Settings, rt: &tokio::runtime::Handle) {
         State::Failed => Some("GitHub could not be reached".to_owned()),
     };
     let label = format!("Version {}", crate::version::VERSION);
-    ink::setting(ui, INFO, &label, hint.as_deref(), |ui| {
+    // The hint sits beside the button, so the row keeps one height whether it is there or not.
+    ink::setting(ui, INFO, &label, None, |ui| {
         if matches!(state, State::Newer(_)) {
             // An installed copy downloads its setup, checks and runs it; another opens the page.
             if update::can_install() {
@@ -731,6 +740,14 @@ fn updates(ui: &mut Ui, s: &mut Settings, rt: &tokio::runtime::Handle) {
             }
         } else if ink::button(ui, "Check now", Look::Plain).clicked() {
             update::check(rt, ui.ctx());
+        }
+        if let Some(hint) = &hint {
+            ui.add_space(12.0);
+            ui.label(
+                egui::RichText::new(hint)
+                    .font(ink::sans(11.5))
+                    .color(ink::mute()),
+            );
         }
     });
     let at_start = "Check for a new version at startup";

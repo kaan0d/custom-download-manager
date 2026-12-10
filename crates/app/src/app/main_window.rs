@@ -1133,8 +1133,6 @@ impl App {
             pos2(inner.left() + 6.0, under),
             pos2(inner.right(), under + HEAD_H),
         );
-        ui.painter()
-            .hline(head.x_range(), head.top(), Stroke::new(1.0, ink::edge2()));
         let cols = columns(head);
         // Each title: its key, where it starts (right: where it ends) and its words.
         let mut heads = vec![
