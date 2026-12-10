@@ -39,6 +39,24 @@ impl App {
             // Off-screen test copies: six downloads waiting in the queue (`queued-demo`), for a look
             // at the queue's frame.
             "queue-open" if crate::offscreen() => self.queue_open = true,
+            // Off-screen test copies: one download that is not in the queue (`plain-demo`), and the
+            // theme (`theme:<n>`, Options' order).
+            "plain-demo" if crate::offscreen() => {
+                let url = format!("http://127.0.0.1:9/files/plain-{}.zip", self.items.len());
+                self.handle_command(
+                    ipc::Command {
+                        url: Some(url),
+                        silent: true,
+                        ..Default::default()
+                    },
+                    ctx,
+                );
+            }
+            "theme" if crate::offscreen() => {
+                if let Ok(n) = tab.parse() {
+                    self.run(Cmd::Theme(n), None, ctx);
+                }
+            }
             "queued-demo" if crate::offscreen() => {
                 for n in 1..=6 {
                     let url = format!("http://127.0.0.1:9/files/demo-{n}.zip");

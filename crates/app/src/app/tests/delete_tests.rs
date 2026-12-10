@@ -442,7 +442,7 @@ fn the_queue_card_counts_what_is_left() {
     app.item(ids[0]).unwrap().status = Status::Complete;
     app.queues[0].items = ids.clone();
     let card = app.queue_card().expect("two are left");
-    assert_eq!((card.files, card.done, card.waiting), (3, 1, 2));
+    assert_eq!((card.files, card.done, card.left), (3, 1, 200));
     assert_eq!(card.ids, ids[1..]);
     assert_eq!(card.size, Some(200));
     app.item(ids[1]).unwrap().status = Status::Complete;

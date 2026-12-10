@@ -435,16 +435,23 @@ impl App {
         }
         // The queue is one card in the list, its downloads standing together under it when it
         // is opened (its own view shows them as any list).
-        let card = if matches!(self.view, View::All | View::Unfinished) {
+        let mut card = if matches!(self.view, View::All | View::Unfinished) {
             self.queue_card()
         } else {
             None
         };
-        if card.is_some() {
-            rows.sort_by_key(|r| !r.queued);
-            if !self.queue_open {
-                rows.retain(|r| !r.queued);
+        if let Some(card) = &mut card {
+            // The card stands where the list's order puts its first download, the others
+            // together after it (none while it is shut).
+            card.at = rows.iter().position(|r| r.queued).unwrap_or(0);
+            let (queued, mut rest): (Vec<Shown>, Vec<Shown>) =
+                rows.drain(..).partition(|r| r.queued);
+            if self.queue_open {
+                let tail = rest.split_off(card.at);
+                rest.extend(queued);
+                rest.extend(tail);
             }
+            rows = rest;
         }
         self.mark_gone(&ctx, &mut rows);
         let ids: Vec<u64> = rows.iter().map(|r| r.id).collect();
@@ -853,14 +860,18 @@ impl App {
             running: todo.iter().filter(|i| i.live.is_some()).count(),
             size: sized.then(|| todo.iter().filter_map(|i| i.size).sum()),
             rate: todo.iter().map(|i| i.rate()).sum(),
-            secs: todo.iter().filter_map(|i| i.seconds_left()).sum(),
-            waiting: todo.iter().filter(|i| i.live.is_none()).count(),
+            left: todo
+                .iter()
+                .filter_map(|i| i.size.map(|s| s.saturating_sub(i.downloaded)))
+                .sum(),
+            unsure: !sized,
             added: items
                 .iter()
                 .filter_map(|i| i.added.as_deref().and_then(model::stamp_time))
                 .min()
                 .map_or(String::new(), |t| model::when(t, now())),
             ids: todo.iter().map(|i| i.id).collect(),
+            at: 0,
             next: todo
                 .iter()
                 .find(|i| i.live.is_none())
@@ -1022,13 +1033,14 @@ impl App {
                 ink::num(12.0),
                 ink::ink(),
             );
-            let mut left = if card.secs > 0.0 {
-                model::time(card.secs)
+            // When all of them are done at the speed now: what is left over the speed.
+            let mut left = if card.left > 0 {
+                model::time(card.left as f64 / card.rate)
             } else {
                 String::new()
             };
-            if card.waiting > 0 {
-                left = format!("{left} +{}", card.waiting).trim().to_owned();
+            if card.unsure && !left.is_empty() {
+                left.push('+');
             }
             p.text(
                 pos2(cols.left, mid),
@@ -1060,8 +1072,8 @@ impl App {
     ) {
         let inner = r.shrink2(vec2(14.0, 0.0));
         let under = inner.top();
-        // The queue's card comes before the rows.
         let lead = usize::from(card.is_some());
+        let at = card.map_or(0, |c| c.at);
         let queued = if card.is_some() {
             rows.iter().filter(|r| r.queued).count()
         } else {
@@ -1161,7 +1173,7 @@ impl App {
             pos2(r.right(), r.bottom() - 8.0),
         );
         ui.scope_builder(egui::UiBuilder::new().max_rect(body), |ui| {
-            if rows.is_empty() && lead == 0 {
+            if rows.is_empty() && card.is_none() {
                 let (heading, line) = if self.file_type != 0 {
                     ("No matches", "No download of this type.")
                 } else {
@@ -1200,7 +1212,7 @@ impl App {
                 .show_rows(ui, ROW_H, rows.len() + lead, |ui, range| {
                     let mut frame: Option<(usize, Rect, Rect)> = None;
                     let mut kids: Option<(Rect, Rect)> = None;
-                    let group_end = lead + queued;
+                    let group_end = at + lead + queued;
                     let mut e_last = 0;
                     for e in range {
                         e_last = e + 1;
@@ -1213,22 +1225,22 @@ impl App {
                             pos2(head.left(), rect.top() + 1.0),
                             pos2(inner.right(), rect.bottom() - 1.0),
                         );
-                        if e < group_end {
+                        if card.is_some() && (at..group_end).contains(&e) {
                             let from = frame.map_or(slot, |f| f.1);
                             frame = Some((frame.map_or(e, |f| f.0), from, slot));
-                            if e >= lead {
+                            if e > at {
                                 kids = Some((kids.map_or(slot, |k| k.0), slot));
                             }
                         }
-                        if let (true, Some(card)) = (e < lead, card) {
+                        if let (true, Some(card)) = (e == at, card) {
                             self.queue_head(ui, slot, card);
                             continue;
                         }
-                        let k = e - lead;
+                        let k = if card.is_some() && e > at { e - 1 } else { e };
                         let row = &rows[k];
                         let on = self.selection.contains(row.id);
                         let mut rect = slot;
-                        if card.is_some() && row.queued {
+                        if card.is_some() && row.queued && self.queue_open {
                             // Under the queue's card: in its frame, stepped in.
                             rect.min.x += QUEUE_INDENT;
                         }
@@ -1334,7 +1346,7 @@ impl App {
                     // The queue's frame, once, over the pieces on show, and its guide line along
                     // the downloads under the card.
                     if let Some((first, from, to)) = frame {
-                        queue_frame(&outer, from, to, first == 0, e_last >= group_end);
+                        queue_frame(&outer, from, to, first == at, e_last >= group_end);
                     }
                     if let Some((from, to)) = kids {
                         queue_guide(&outer, from, to);
@@ -1711,16 +1723,18 @@ pub(super) struct QueueCard {
     pub(super) running: usize,
     /// The size of the files not done, when they are all known.
     pub(super) size: Option<u64>,
-    /// The speeds of the files coming in, added; their times left, added, and how many files
-    /// have not started.
+    /// The speeds of the files coming in, added; the bytes all the files not done still need
+    /// (those of a size not known not counted, `unsure` then).
     pub(super) rate: f64,
-    pub(super) secs: f64,
-    pub(super) waiting: usize,
+    pub(super) left: u64,
+    pub(super) unsure: bool,
     /// When the first of them was added, as a row says it.
     pub(super) added: String,
     pub(super) next: Option<String>,
     /// The files not done: what the card's tick box selects.
     pub(super) ids: Vec<u64>,
+    /// Where it stands in the list: the number of rows before it.
+    pub(super) at: usize,
 }
 
 /// The queue's frame, whole: from the first of its pieces (`first`, a slot: the card, its controls
