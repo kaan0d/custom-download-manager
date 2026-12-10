@@ -3942,6 +3942,8 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
     // An earlier browser's files of the same names off the list and the disk: they'd be numbered.
     const earlier = (await mdmList()).filter((d) => /^Lab lecture/.test(d.file)).map((d) => d.id);
     if (earlier.length) await ipc({ action: "delete", ids: earlier });
+    // And the files an earlier browser's run left when the app's list was started over between.
+    for (const f of fs.existsSync(downloads) ? fs.readdirSync(downloads) : []) if (/^Lab lecture/.test(f)) fs.rmSync(path.join(downloads, f), { force: true });
     // The list: named after the page, typed by its server.
     await t.session.navigate(page(1, `/remote_control.php?id=${t.name}&seed=11`));
     const at = await t.session.evaluate("location.href");
