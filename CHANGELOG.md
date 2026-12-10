@@ -6,6 +6,8 @@ its own repository.
 
 ## [Unreleased]
 
+- Update installs without a setup window: Update downloads and checks the setup, runs it silently and CDM restarts as the new version. A setup that cannot close CDM in time stops and leaves it running; one that fails after CDM quit starts the old version again, which says the update failed and where the setup's log is.
+
 ## [0.8.3]
 
 - Square check boxes, radio buttons and switches (amber when on), menus lit by an amber bar and amber words instead of a fill, dialogs' lists between two lines, a flat queue line, and no round shapes left in the main window.

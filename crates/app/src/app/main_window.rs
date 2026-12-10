@@ -1639,7 +1639,7 @@ impl App {
                     (format!("Downloading update {:.0}%", f * 100.0), ink::mute())
                 }
                 Install::Downloading(None) => ("Downloading update...".to_owned(), ink::mute()),
-                Install::Started => ("Starting the setup...".to_owned(), ink::mute()),
+                Install::Started => ("Updating, CDM restarts...".to_owned(), ink::mute()),
                 Install::Failed(why) => (format!("Update failed: {why}"), ink::err()),
                 Install::Idle if installs => (format!("Update to version {v}"), ink::amber()),
                 Install::Idle => (format!("Version {v} is available"), ink::amber()),
@@ -1655,8 +1655,8 @@ impl App {
                 .on_hover_cursor(egui::CursorIcon::PointingHand);
             if link.clicked() {
                 match crate::update::install_state() {
-                    // Started and still here (the wizard cancelled): again.
-                    Install::Idle | Install::Started if installs => {
+                    // A failed one can be tried again.
+                    Install::Idle | Install::Failed(_) if installs => {
                         crate::update::install(&self.rt, ui.ctx())
                     }
                     Install::Downloading(_) | Install::Started => {}

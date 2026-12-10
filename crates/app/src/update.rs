@@ -1,8 +1,11 @@
 //! Whether GitHub's releases have a newer version: asked once as the app starts and by Options →
 //! General → Check now. A copy installed by the setup offers Update: only when it is pressed,
 //! this processor's setup is downloaded from the release over HTTPS, checked against the
-//! release's SHA256SUMS.txt and run (it asks this CDM to quit, and over an installed copy it
-//! is an update). A portable or zip copy opens the release's page instead.
+//! release's SHA256SUMS.txt and run silently (`/VERYSILENT /RELAUNCH`: no wizard; it asks this
+//! CDM to quit, replaces the files and starts the new version). A setup that stops early leaves
+//! this CDM running with the reason; one that fails after CDM quit starts the old CDM again
+//! (tools/installer/cdm.iss) and the next start says so ([`failed_earlier`]). A portable or zip
+//! copy opens the release's page instead.
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -37,10 +40,9 @@ pub enum Install {
     Idle,
     /// Downloading the setup: how far, when its size is known.
     Downloading(Option<f32>),
-    /// Checked and started: it asks CDM to quit. Still here (the wizard cancelled), Update can
-    /// be pressed again.
+    /// The setup runs: it asks CDM to quit and starts the new version, so this one goes away.
     Started,
-    /// Why it was not run.
+    /// Why it did not finish, with the setup's log named. Update can be pressed again.
     Failed(String),
 }
 
@@ -134,13 +136,12 @@ pub fn install(rt: &tokio::runtime::Handle, ctx: &egui::Context) {
         .await;
         let done = match got.and_then(|bytes| save(&name, &bytes)) {
             // Checked: a setup that could not start (blocked, refused) says so.
-            Ok(path) => tokio::task::spawn_blocking(move || {
-                tracing::info!("update: running {}", path.display());
-                crate::win32::open_file_shell(&path)
-                    .map_err(|e| format!("Could not start the setup: {e}"))
-            })
-            .await
-            .unwrap_or_else(|e| Err(e.to_string())),
+            Ok(path) => {
+                let target = version.clone();
+                tokio::task::spawn_blocking(move || run_setup(&path, &target))
+                    .await
+                    .unwrap_or_else(|e| Err(e.to_string()))
+            }
             Err(e) => Err(e),
         };
         match done {
@@ -152,6 +153,90 @@ pub fn install(rt: &tokio::runtime::Handle, ctx: &egui::Context) {
         }
         ctx.request_repaint();
     });
+}
+
+/// The file in the data folder that says an update to a version was started: still there at the
+/// next start with this version still running, the update did not finish.
+fn pending_file() -> Option<PathBuf> {
+    cdm_ipc::data_dir().map(|d| d.join("update-pending"))
+}
+
+/// The setup's own log of the update ([`run_setup`]).
+pub fn log_file() -> PathBuf {
+    std::env::temp_dir().join("cdm-update").join("setup.log")
+}
+
+/// At start: the version an earlier run began to update to and did not reach, once (None: no
+/// update was under way, or it arrived). The note is cleared by this.
+pub fn failed_earlier() -> Option<String> {
+    let file = pending_file()?;
+    let target = std::fs::read_to_string(&file).ok()?;
+    let _ = std::fs::remove_file(&file);
+    let target = target.trim();
+    matches!(of_tag(target, VERSION), State::Newer(_)).then(|| target.to_owned())
+}
+
+/// What a setup's exit code says (Inno Setup's): the ones that mean something to a user.
+fn why_it_stopped(code: i32) -> &'static str {
+    match code {
+        5 => "it was cancelled",
+        8 => "CDM did not close in time (it may still be finishing a download or a save)",
+        1 | 2 => "it could not start",
+        _ => "it stopped",
+    }
+}
+
+/// Run the checked `setup` for `version` with no window and wait for it. It asks this CDM to quit
+/// and replaces the files; the new version starts by itself. An error: the setup did not start or
+/// stopped before it was done; the version is then not marked as pending, and this CDM, still
+/// here or started again by the setup, says why.
+fn run_setup(setup: &Path, version: &str) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    let log = log_file();
+    let pending = pending_file();
+    if let Some(file) = &pending {
+        let _ = std::fs::write(file, version);
+    }
+    let forget = || {
+        if let Some(file) = &pending {
+            let _ = std::fs::remove_file(file);
+        }
+    };
+    tracing::info!(
+        "update: running {} silently, log {}",
+        setup.display(),
+        log.display()
+    );
+    let mut cmd = std::process::Command::new(setup);
+    cmd.args([
+        "/VERYSILENT",
+        "/SUPPRESSMSGBOXES",
+        "/NORESTART",
+        "/RELAUNCH",
+    ])
+    .raw_arg(format!("/LOG=\"{}\"", log.display()));
+    if let Some(dir) = setup.parent() {
+        cmd.current_dir(dir);
+    }
+    let mut child = cmd.spawn().map_err(|e| {
+        forget();
+        format!("Could not start the setup: {e}")
+    })?;
+    set_install(Install::Started);
+    let status = child.wait().map_err(|e| {
+        forget();
+        format!("Could not wait for the setup: {e}")
+    })?;
+    if status.success() {
+        return Ok(());
+    }
+    forget();
+    let code = status.code().unwrap_or(-1);
+    Err(format!(
+        "{} (code {code}). Its log: {}",
+        why_it_stopped(code),
+        log.display()
+    ))
 }
 
 /// The checked setup written to a folder of its own in TEMP, to be run from there.

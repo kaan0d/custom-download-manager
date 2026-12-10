@@ -1603,6 +1603,17 @@ impl App {
         if app.settings.check_updates && std::env::var_os("CDM_DATA_DIR").is_none() {
             crate::update::check(&app.rt, ctx);
         }
+        // An update an earlier run began and that did not arrive (a setup that failed after
+        // this CDM quit, and started it again).
+        if let Some(version) = crate::update::failed_earlier() {
+            app.notice = Some((
+                "Update failed",
+                format!(
+                    "The update to version {version} did not finish, so this version is still the one running. Update again from the main window or Options. The setup's log: {}",
+                    crate::update::log_file().display()
+                ),
+            ));
+        }
         app
     }
 

@@ -80,7 +80,10 @@ closes; the window tests and scripts wait for those lines. `update.rs` asks GitH
 a newer version at startup (not from a test copy) and from Options. On a copy the setup installed
 (its `unins000.exe` beside the exe, no portable `data` folder), Update downloads this processor's
 setup over HTTPS from GitHub, refuses it unless the release's SHA256SUMS.txt lists it with the
-same SHA-256, and runs it from TEMP; the setup asks CDM to quit. `CDM_TEST_UPDATE_BASE` points it
+same SHA-256, and runs it from TEMP with no window (`/VERYSILENT /RELAUNCH`); the setup asks CDM
+to quit, replaces the files and starts the new version. It stops without touching CDM if CDM does
+not quit within 30 s, and starts the old CDM again if it fails afterwards (cdm.iss); the data
+folder's `update-pending` file makes the next start say the update failed (`update::failed_earlier`). `CDM_TEST_UPDATE_BASE` points it
 at a test server in an off-screen test copy only.
 
 Windows API calls are confined to the `win32` module (`win32.rs` and `win32/`, split by

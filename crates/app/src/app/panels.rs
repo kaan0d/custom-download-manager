@@ -43,7 +43,7 @@ impl App {
         }
         let install = crate::update::can_install();
         let how = if install {
-            "Update downloads it, checks it and runs its setup."
+            "Update downloads and installs it, and CDM restarts by itself."
         } else {
             "Download opens its page."
         };

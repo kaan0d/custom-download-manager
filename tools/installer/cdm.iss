@@ -176,6 +176,8 @@ Root: HKA; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueNa
 Filename: "{app}\{#HostExe}"; Parameters: "--register"; Flags: runhidden; Tasks: browser; Check: not IsAdminInstallMode
 Filename: "{app}\{#HostExe}"; Parameters: "--register --all-users"; Flags: runhidden; Tasks: browser; Check: IsAdminInstallMode
 Filename: "{app}\{#AppExe}"; Description: "{cm:Launch}"; Flags: nowait postinstall skipifsilent
+; The app's own Update runs this setup silently with /RELAUNCH: the new version starts by itself.
+Filename: "{app}\{#AppExe}"; Description: "{cm:Launch}"; Flags: nowait postinstall runasoriginaluser skipifnotsilent; Check: RelaunchAsked
 
 [UninstallRun]
 Filename: "{app}\{#HostExe}"; Parameters: "--unregister"; Flags: runhidden; RunOnceId: "UnregisterUser"; Check: not IsAdminInstallMode
@@ -189,7 +191,23 @@ Type: files; Name: "{app}\com.customdownloadmanager.host*.json"
 const
   RunningMutex = 'CustomDownloadManager.Running';
 
-{ Ask a running CDM to save and quit, and wait up to 15 s for it. }
+var
+  WasRunning, Installed: Boolean;
+
+{ The app's own Update runs this setup with no window and /RELAUNCH: it starts the new version
+  at the end, and the old one again when the setup fails after asking it to quit. }
+function RelaunchAsked(): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), '/RELAUNCH') = 0 then
+      Result := True;
+end;
+
+{ Ask a running CDM to save and quit, and wait up to 30 s for it (it stops what it downloads
+  and saves its list). }
 procedure ExitRunningApp(Exe: String);
 var
   Code, Waited: Integer;
@@ -198,11 +216,32 @@ begin
   begin
     Exec(Exe, '/exit', '', SW_HIDE, ewWaitUntilTerminated, Code);
     Waited := 0;
-    while CheckForMutexes(RunningMutex) and (Waited < 15000) do
+    while CheckForMutexes(RunningMutex) and (Waited < 30000) do
     begin
       Sleep(250);
       Waited := Waited + 250;
     end;
+  end;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssPostInstall then
+    Installed := True;
+end;
+
+{ The setup stopped after it had asked CDM to quit, for an update that asked to start it: the
+  version that was running starts again, and says at its start that the update failed. }
+procedure DeinitializeSetup();
+var
+  Code: Integer;
+  Exe: String;
+begin
+  if RelaunchAsked() and WasRunning and (not Installed) then
+  begin
+    Exe := ExpandConstant('{app}\{#AppExe}');
+    if FileExists(Exe) and not CheckForMutexes(RunningMutex) then
+      Exec(Exe, '', '', SW_SHOW, ewNoWait, Code);
   end;
 end;
 
@@ -238,8 +277,13 @@ end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
-  ExitRunningApp(ExpandConstant('{app}\{#AppExe}'));
   Result := '';
+  WasRunning := CheckForMutexes(RunningMutex);
+  ExitRunningApp(ExpandConstant('{app}\{#AppExe}'));
+  { Still busy after the wait: stop here, and never close it by force over its downloads (the
+    Restart Manager would). The update can be run again. }
+  if CheckForMutexes(RunningMutex) then
+    Result := 'Custom Download Manager did not close in time. Let it finish what it is doing, then update again.';
 end;
 
 function InitializeUninstall(): Boolean;
