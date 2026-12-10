@@ -74,7 +74,7 @@ pub(super) struct Shown {
     speed: String,
     /// It has a speed limit of its own: its speed is drawn in another colour.
     limited: bool,
-    /// It waits in the queue: its row has an outline.
+    /// It waits in the queue: its row sits under the queue's card.
     queued: bool,
     left: String,
     /// When it was added and when it finished, as shown ("" when not known or not yet).
@@ -1009,7 +1009,7 @@ impl App {
         p.rect_filled(
             Rect::from_min_size(track.min, vec2(track.width() * frac, 3.0)),
             CornerRadius::ZERO,
-            ink::queue(),
+            ink::amber(),
         );
         // The speed of the files coming in, and their times left added (the files not started
         // as +N); when the first of them was added.

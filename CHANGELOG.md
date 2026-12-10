@@ -6,6 +6,7 @@ its own repository.
 
 ## [Unreleased]
 
+- The queue card's progress bar is amber, like the rest of the app; the last blue colour is gone.
 - The search box and its Ctrl+K and Ctrl+F are gone, and with them the list's filter by name, the commands listed under the box and adding a link by typing it there. Add magnet link and Download video from a page are in the File menu, beside Add link and Open torrent file.
 - Options is a menu now: Limit all downloads, Speed limit settings, Theme and Advanced (the Options window). The Tools menu is gone; its items moved there, and File no longer has Options.
 - The toolbar's Resume all and Stop all are one button: Pause while something runs or waits to start, else Resume. The queue's button reads Start queue, Pause queue while it runs, Resume queue after a pause, and Start queue again once it ended. The Tasks menu uses the same words.
