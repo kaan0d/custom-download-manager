@@ -6,6 +6,8 @@ its own repository.
 
 ## [Unreleased]
 
+- The speed limit beside the total speed is shown only: clicking or right-clicking it no longer turns it on or off or opens its settings (Options > Limit all downloads does).
+
 ## [0.8.4]
 
 - The Speed and Time left columns are wider, so "4 h 25 min +73" and "123.4 MB/s" fit without touching.

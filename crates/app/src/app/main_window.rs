@@ -710,13 +710,13 @@ impl App {
         if r.right() - x > width + 16.0 {
             let at =
                 Rect::from_min_max(pos2(r.left(), r.top()), pos2(r.right() - 16.0, r.bottom()));
-            self.scope(ui, at, chosen);
+            self.scope(ui, at);
         }
     }
 
     /// The total speed, flat, in `r` ending at its right: the number with its unit, a small trace
     /// of the last minute, and the speed limit for all downloads.
-    fn scope(&self, ui: &mut Ui, r: Rect, chosen: &mut Option<(Cmd, Option<u64>)>) {
+    fn scope(&self, ui: &Ui, r: Rect) {
         let p = ui.painter().clone();
         let total: f64 = self.items.iter().map(Item::rate).sum();
         let text = model::rate(total);
@@ -772,41 +772,8 @@ impl App {
             );
         }
 
-        // The speed limit for all downloads: a click turns it on or off, a right-click opens
-        // its settings.
-        let hit = Rect::from_min_size(pos2(x, cy - lim.size().y / 2.0), lim.size());
-        p.galley(hit.min, lim, limit_color);
-        let b = ui
-            .interact(
-                hit.expand2(vec2(4.0, 6.0)),
-                egui::Id::unique("main-limiter"),
-                Sense::click(),
-            )
-            .on_hover_cursor(egui::CursorIcon::PointingHand)
-            .on_hover_text("Click: speed limit on or off. Right-click: its settings.");
-        b.widget_info(|| {
-            egui::WidgetInfo::selected(egui::Role::CheckBox, true, limited, "Speed limit")
-        });
-        if b.hovered() {
-            p.hline(
-                hit.x_range(),
-                hit.bottom() + 1.0,
-                Stroke::new(1.0, limit_color),
-            );
-        }
-        if b.clicked() {
-            *chosen = Some((
-                if limited {
-                    Cmd::LimiterOff
-                } else {
-                    Cmd::LimiterOn
-                },
-                None,
-            ));
-        }
-        if b.secondary_clicked() {
-            *chosen = Some((Cmd::LimiterSettings, None));
-        }
+        // The speed limit for all downloads, shown only (Options > Limit all downloads sets it).
+        p.galley(pos2(x, cy - lim.size().y / 2.0), lim, limit_color);
     }
 
     /// What the queue does when it is done ([`QUEUE_ENDS`]).
