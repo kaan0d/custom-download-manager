@@ -433,9 +433,14 @@ impl App {
                 r.state = when;
             }
         }
-        // The queue's downloads stand together under its line, and only there when it is opened
-        // (its own view always shows them).
-        if !matches!(self.view, View::Queue(_)) {
+        // The queue is one card in the list, its downloads standing together under it when it
+        // is opened (its own view shows them as any list).
+        let card = if matches!(self.view, View::All | View::Unfinished) {
+            self.queue_card()
+        } else {
+            None
+        };
+        if card.is_some() {
             rows.sort_by_key(|r| !r.queued);
             if !self.queue_open {
                 rows.retain(|r| !r.queued);
@@ -445,7 +450,7 @@ impl App {
         let ids: Vec<u64> = rows.iter().map(|r| r.id).collect();
         self.selection.retain(&ids);
 
-        self.list_pane(ui, list, &rows, &ids, &mut chosen);
+        self.list_pane(ui, list, &rows, &ids, card.as_ref(), &mut chosen);
         self.footer_bar(ui, foot, &mut chosen);
 
         // Something droppable over the window: the list is where it goes.
@@ -818,85 +823,217 @@ impl App {
 
     /// The views, as filter chips from `at`; each counts the downloads of the type filter's
     /// kind.
-    /// The queue's line in `r`: how many wait, what happens when all are done, start or stop.
-    fn queue_line(&mut self, ui: &mut Ui, r: Rect, chosen: &mut Option<(Cmd, Option<u64>)>) {
-        // Flat: a line under it and a bar in the queue's colour at its start.
-        ui.painter()
-            .hline(r.x_range(), r.bottom(), Stroke::new(1.0, ink::edge()));
-        ui.painter().rect_filled(
-            Rect::from_min_size(r.min, vec2(3.0, r.height())),
+    /// The queue's card, None while nothing of the main queue is left to download.
+    fn queue_card(&self) -> Option<QueueCard> {
+        let queue = &self.queues[0];
+        let items: Vec<&Item> = queue
+            .items
+            .iter()
+            .filter_map(|id| self.items.iter().find(|i| i.id == *id))
+            .filter(|i| self.of_type(i))
+            .collect();
+        let todo: Vec<&Item> = items
+            .iter()
+            .copied()
+            .filter(|i| i.status != Status::Complete)
+            .collect();
+        if todo.is_empty() {
+            return None;
+        }
+        let sized = todo.iter().all(|i| i.size.is_some());
+        Some(QueueCard {
+            files: items.len(),
+            done: items.len() - todo.len(),
+            running: todo.iter().filter(|i| i.live.is_some()).count(),
+            size: sized.then(|| todo.iter().filter_map(|i| i.size).sum()),
+            left: sized.then(|| {
+                todo.iter()
+                    .filter_map(|i| i.size.map(|s| s.saturating_sub(i.downloaded)))
+                    .sum()
+            }),
+            rate: todo.iter().map(|i| i.rate()).sum(),
+            next: todo
+                .iter()
+                .find(|i| i.live.is_none())
+                .or(todo.first())
+                .map(|i| i.file_name.clone()),
+        })
+    }
+
+    /// The queue's card in `r`, as a download's row: an arrow that opens and closes the queue's
+    /// downloads, its name and what it holds, the size, how far along, the speed and the time
+    /// left of all of them, and its Start, Pause or Resume.
+    fn queue_head(
+        &mut self,
+        ui: &mut Ui,
+        r: Rect,
+        card: &QueueCard,
+        chosen: &mut Option<(Cmd, Option<u64>)>,
+    ) {
+        let open = self.queue_open;
+        let toggle = ui
+            .interact(r, egui::Id::unique("queue-card"), Sense::click())
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
+        toggle.widget_info(|| {
+            egui::WidgetInfo::selected(egui::Role::Button, true, open, "Queue's downloads")
+        });
+        if toggle.clicked() {
+            self.queue_open = !open;
+        }
+        if toggle.secondary_clicked()
+            && let Some(at) = ui.ctx().pointer_interact_pos()
+        {
+            self.open_popup(Popup::Item(None), at);
+        }
+        let p = ui.painter();
+        p.rect_filled(r, CornerRadius::ZERO, ink::queue().gamma_multiply(0.07));
+        let cols = columns(r);
+        let mid = r.center().y;
+        // The arrow: right when shut, down when open.
+        let c = pos2(cols.check, mid);
+        let arrow = if open {
+            vec![
+                c + vec2(-4.5, -2.0),
+                c + vec2(4.5, -2.0),
+                c + vec2(0.0, 3.0),
+            ]
+        } else {
+            vec![
+                c + vec2(-2.5, -4.5),
+                c + vec2(-2.5, 4.5),
+                c + vec2(3.0, 0.0),
+            ]
+        };
+        p.add(egui::Shape::convex_polygon(
+            arrow,
+            if toggle.hovered() {
+                ink::amber()
+            } else {
+                ink::ink()
+            },
+            Stroke::NONE,
+        ));
+        ink::file_tile(p, pos2(cols.tile, mid), "Q");
+        let name_w = cols.name_end - cols.name;
+        let g = ink::elide(p, "Queue", ink::semi(13.0), ink::ink(), name_w);
+        p.galley(pos2(cols.name, mid - 7.0 - g.size().y / 2.0), g, ink::ink());
+        let queue = &self.queues[0];
+        let mut sub = format!(
+            "{} {} · {} at a time",
+            card.files,
+            if card.files == 1 { "file" } else { "files" },
+            queue.files_at_once.clamp(1, 16)
+        );
+        if card.running > 0 {
+            sub = format!("{} · {} running", sub, card.running);
+        }
+        if !open && let Some(next) = &card.next {
+            sub = format!("{sub} · Next: {next}");
+        }
+        let g = ink::elide(p, &sub, ink::sans(11.0), ink::mute(), name_w);
+        p.galley(
+            pos2(cols.name, mid + 8.0 - g.size().y / 2.0),
+            g,
+            ink::mute(),
+        );
+        let (size, color) = match card.size {
+            Some(n) => (model::size(n), ink::mute()),
+            None => ("Unknown".to_owned(), ink::dim()),
+        };
+        p.text(
+            pos2(cols.size, mid),
+            Align2::RIGHT_CENTER,
+            size,
+            ink::num(12.0),
+            color,
+        );
+        // The state in a word, and how many are done, with a thin bar under them.
+        let state = if let Some(at) = self.queue_delay {
+            format!(
+                "Starts in {}",
+                crate::queue::left(at, crate::clock::now().timestamp())
+            )
+        } else if queue.running {
+            "Downloading".to_owned()
+        } else if self.queue_paused {
+            "Paused".to_owned()
+        } else {
+            "Waiting".to_owned()
+        };
+        let line = if card.done > 0 {
+            format!("{state} · {} of {} done", card.done, card.files)
+        } else {
+            state
+        };
+        let color = if queue.running {
+            ink::ink()
+        } else {
+            ink::mute()
+        };
+        p.text(
+            pos2(cols.status, mid - 6.0),
+            Align2::LEFT_CENTER,
+            line,
+            ink::sans(12.0),
+            color,
+        );
+        let track = Rect::from_min_size(pos2(cols.status, mid + 6.0), vec2(120.0, 3.0));
+        p.rect_filled(track, CornerRadius::ZERO, ink::raise());
+        let frac = card.done as f32 / card.files.max(1) as f32;
+        p.rect_filled(
+            Rect::from_min_size(track.min, vec2(track.width() * frac, 3.0)),
             CornerRadius::ZERO,
             ink::queue(),
         );
-        let waiting = self.queues[0]
-            .items
-            .iter()
-            .filter(|id| {
-                self.items
-                    .iter()
-                    .any(|i| i.id == **id && i.status != Status::Complete)
-            })
-            .count();
-        // The arrow opens and closes the queue's downloads under the line; the controls laid
-        // over the line after it take their own clicks.
-        let toggle = ui
-            .interact(r, egui::Id::unique("queue-line"), Sense::click())
-            .on_hover_cursor(egui::CursorIcon::PointingHand);
-        toggle.widget_info(|| {
-            egui::WidgetInfo::selected(
-                egui::Role::Button,
-                true,
-                self.queue_open,
-                "Queue's downloads",
-            )
-        });
-        if toggle.clicked() {
-            self.queue_open = !self.queue_open;
+        if card.rate > 0.0 {
+            p.text(
+                pos2(cols.speed, mid),
+                Align2::RIGHT_CENTER,
+                model::rate(card.rate),
+                ink::num(12.0),
+                ink::ink(),
+            );
+            if let Some(left) = card.left {
+                p.text(
+                    pos2(cols.left, mid),
+                    Align2::RIGHT_CENTER,
+                    model::time(left as f64 / card.rate),
+                    ink::num(12.0),
+                    ink::mute(),
+                );
+            }
         }
-        let c = pos2(r.left() + 16.0, r.center().y);
-        let (tip, side) = if self.queue_open {
-            (3.0, 4.5)
-        } else {
-            (4.5, 3.0)
-        };
-        let arrow = if self.queue_open {
-            vec![
-                c + vec2(-side, -tip + 1.0),
-                c + vec2(side, -tip + 1.0),
-                c + vec2(0.0, tip),
-            ]
-        } else {
-            vec![
-                c + vec2(-3.0, -side),
-                c + vec2(-3.0, side),
-                c + vec2(tip - 1.0, 0.0),
-            ]
-        };
-        let hot = toggle.hovered();
-        ui.painter().add(egui::Shape::convex_polygon(
-            arrow,
-            if hot { ink::amber() } else { ink::mute() },
-            Stroke::NONE,
-        ));
-        let inner = Rect::from_min_max(
-            pos2(r.left() + 30.0, r.top()),
-            pos2(r.right() - 10.0, r.bottom()),
-        );
+        // Start, Pause or Resume, in the Added column's place.
+        if let Some(x) = cols.added {
+            let (label, cmd) = self.queue_verb();
+            let btn = Rect::from_min_size(pos2(x - 4.0, mid - 12.0), vec2(80.0, 24.0));
+            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(btn));
+            if ink::button_sized(&mut child, label, Look::Plain, 80.0, 24.0).clicked() {
+                *chosen = Some((cmd, None));
+            }
+        }
+    }
+
+    /// The queue's controls, a row under its card while it is open: how many files at a time, and
+    /// a delayed start.
+    fn queue_controls(&mut self, ui: &mut Ui, r: Rect, chosen: &mut Option<(Cmd, Option<u64>)>) {
+        ui.painter()
+            .rect_filled(r, CornerRadius::ZERO, ink::queue().gamma_multiply(0.03));
+        let running = self.queues[0].running;
+        let at_once = self.queues[0].files_at_once.clamp(1, 16);
+        let delay = self.queue_delay;
         ui.scope_builder(
             egui::UiBuilder::new()
-                .max_rect(inner)
-                .layout(egui::Layout::right_to_left(egui::Align::Center)),
+                .max_rect(r.shrink2(vec2(QUEUE_INDENT + 20.0, 4.0)))
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
             |ui| {
-                let running = self.queues[0].running;
-                let (label, cmd) = self.queue_verb();
-                if ink::button(ui, label, Look::Plain).clicked() {
-                    *chosen = Some((cmd, None));
+                ui.spacing_mut().item_spacing.x = 10.0;
+                let mut k = at_once as usize - 1;
+                let counts: Vec<String> = (1..=16).map(|n| format!("{n} at a time")).collect();
+                if ink::select(ui, "queue-at-once", &mut k, &counts, 120.0) {
+                    *chosen = Some((Cmd::QueueAtOnce(k as u32 + 1), None));
                 }
-                // Start later: a fixed delay, or what is pending with its Cancel.
-                if let Some(at) = self.queue_delay {
-                    if ink::button(ui, "Cancel", Look::Plain).clicked() {
-                        *chosen = Some((Cmd::CancelQueueDelay, None));
-                    }
+                if let Some(at) = delay {
                     let left = crate::queue::left(at, crate::clock::now().timestamp());
                     ink::text_line(
                         ui,
@@ -904,6 +1041,9 @@ impl App {
                         ink::sans(12.5),
                         ink::ink(),
                     );
+                    if ink::button(ui, "Cancel", Look::Plain).clicked() {
+                        *chosen = Some((Cmd::CancelQueueDelay, None));
+                    }
                 } else if !running {
                     let mut n = 0;
                     let options: Vec<String> = std::iter::once("Start in…".to_owned())
@@ -918,35 +1058,6 @@ impl App {
                         });
                     }
                 }
-                // How many files the queue downloads at the same time.
-                let at_once = self.queues[0].files_at_once.clamp(1, 16);
-                let mut k = at_once as usize - 1;
-                let counts: Vec<String> = (1..=16).map(|n| format!("{n} at a time")).collect();
-                if ink::select(ui, "queue-at-once", &mut k, &counts, 120.0) {
-                    *chosen = Some((Cmd::QueueAtOnce(k as u32 + 1), None));
-                }
-                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                    let s = if waiting == 1 { "file" } else { "files" };
-                    let mut text = format!("Queue · {waiting} {s}");
-                    let todo = || {
-                        let queue = &self.queues[0];
-                        queue.items.iter().filter_map(|id| {
-                            self.items
-                                .iter()
-                                .find(|i| i.id == *id && i.status != Status::Complete)
-                        })
-                    };
-                    let total: u64 = todo().filter_map(|i| i.size).sum();
-                    if total > 0 {
-                        text.push_str(&format!(" · {}", model::size(total)));
-                    }
-                    if !self.queue_open
-                        && let Some(next) = todo().next()
-                    {
-                        text.push_str(&format!(" · Next: {}", next.file_name));
-                    }
-                    ink::text_line(ui, &text, ink::sans(12.5), ink::mute());
-                });
             },
         );
     }
@@ -957,16 +1068,22 @@ impl App {
         r: Rect,
         rows: &[Shown],
         ids: &[u64],
+        card: Option<&QueueCard>,
         chosen: &mut Option<(Cmd, Option<u64>)>,
     ) {
         let inner = r.shrink2(vec2(14.0, 0.0));
-        // The queue's line, once something waits in the queue.
-        let mut under = inner.top();
-        if !self.queues[0].items.is_empty() {
-            let line = Rect::from_min_size(pos2(inner.left(), under), vec2(inner.width(), 36.0));
-            self.queue_line(ui, line, chosen);
-            under = line.bottom();
-        }
+        let under = inner.top();
+        // The queue's card, and its controls under it while it is opened, come before the rows.
+        let lead = match card {
+            None => 0,
+            Some(_) if self.queue_open => 2,
+            Some(_) => 1,
+        };
+        let queued = if card.is_some() {
+            rows.iter().filter(|r| r.queued).count()
+        } else {
+            0
+        };
         // The columns' titles, over the rows' own width: they sort the list (up, down, then
         // the order of addition again), and the tick box before them picks all or none.
         let head = Rect::from_min_max(
@@ -1061,11 +1178,7 @@ impl App {
             pos2(r.right(), r.bottom() - 8.0),
         );
         ui.scope_builder(egui::UiBuilder::new().max_rect(body), |ui| {
-            if rows.is_empty() && !self.queues[0].items.is_empty() && !self.queue_open {
-                // Only the queue's downloads, and they are shut under its line.
-                return;
-            }
-            if rows.is_empty() {
+            if rows.is_empty() && lead == 0 {
                 let (heading, line) = if self.file_type != 0 {
                     ("No matches", "No download of this type.")
                 } else {
@@ -1101,24 +1214,45 @@ impl App {
             egui::ScrollArea::vertical()
                 .id_salt("main-list")
                 .auto_shrink([false, false])
-                .show_rows(ui, ROW_H, rows.len(), |ui, range| {
-                    for k in range {
-                        let row = &rows[k];
+                .show_rows(ui, ROW_H, rows.len() + lead, |ui, range| {
+                    for e in range {
                         let (rect, resp) = ui.allocate_exact_size(
                             vec2(ui.available_width(), ROW_H),
                             Sense::click_and_drag(),
                         );
                         // Ends where the column titles do, the scroll bar right of it.
-                        let rect = Rect::from_min_max(
+                        let slot = Rect::from_min_max(
                             pos2(head.left(), rect.top() + 1.0),
                             pos2(inner.right(), rect.bottom() - 1.0),
                         );
+                        if let (true, Some(card)) = (e < lead, card) {
+                            // Frame: the card's, its controls', or on from the one above.
+                            let below = if e == 0 { lead == 2 } else { queued > 0 };
+                            queue_frame(&outer, slot, e > 0, below);
+                            if e == 0 {
+                                self.queue_head(ui, slot, card, chosen);
+                            } else {
+                                self.queue_controls(ui, slot, chosen);
+                            }
+                            continue;
+                        }
+                        let k = e - lead;
+                        let row = &rows[k];
                         let on = self.selection.contains(row.id);
-                        let queued_at = |i: Option<usize>| {
-                            i.and_then(|i| rows.get(i)).is_some_and(|r| r.queued)
-                        };
-                        let run = (queued_at(k.checked_sub(1)), queued_at(Some(k + 1)));
-                        paint_row(ui, &outer, rect, row, on, resp.hovered(), run);
+                        let mut rect = slot;
+                        if card.is_some() && row.queued {
+                            // Under the queue's card: in its frame, stepped in.
+                            queue_frame(&outer, slot, true, k + 1 < queued);
+                            rect.min.x += QUEUE_INDENT;
+                            let ppp = ui.ctx().pixels_per_point();
+                            let x = ((slot.left() + 14.0) * ppp).floor() / ppp + 0.5 / ppp;
+                            outer.vline(
+                                x,
+                                (slot.top() - 3.0)..=(slot.bottom() + 3.0),
+                                Stroke::new(1.0 / ppp, ink::queue().gamma_multiply(0.25)),
+                            );
+                        }
+                        paint_row(ui, rect, row, on, resp.hovered());
                         // The row's own menu, behind its three dots.
                         let dots = Rect::from_center_size(
                             pos2(rect.right() - 16.0, rect.center().y),
@@ -1579,6 +1713,46 @@ fn next_sort(sort: Option<(usize, bool)>, col: usize) -> Option<(usize, bool)> {
 
 /// Where each column goes in a row `r` wide: the tick, the file's tile, then the words'
 /// left edges.
+/// How far the queue's downloads step in under its card.
+const QUEUE_INDENT: f32 = 20.0;
+
+/// What the queue's card says of the queue.
+pub(super) struct QueueCard {
+    files: usize,
+    done: usize,
+    running: usize,
+    /// The size of the files not done, when they are all known; the bytes still to come.
+    size: Option<u64>,
+    left: Option<u64>,
+    rate: f64,
+    next: Option<String>,
+}
+
+/// One piece of the queue's frame, around `slot` (the card, its controls or one download):
+/// a soft line a little outside, one device pixel wide everywhere, and the sides run on over the
+/// gap to the piece above (`above`) or below (`below`), so the whole is one frame. Drawn with a
+/// painter that is not cut at the list's edge.
+fn queue_frame(p: &egui::Painter, slot: Rect, above: bool, below: bool) {
+    const OUT: f32 = 3.0;
+    let ppp = p.ctx().pixels_per_point();
+    // Half the space between two rows: each piece takes its half, so they meet.
+    let reach = 1.0 + p.ctx().global_style().spacing.item_spacing.y / 2.0;
+    let s = Stroke::new(1.0 / ppp, ink::queue().gamma_multiply(0.45));
+    let snap = |v: f32| ((v * ppp).floor() + 0.5) / ppp;
+    let (left, right) = (snap(slot.left() - OUT), snap(slot.right() + OUT));
+    let (top, bottom) = (snap(slot.top() - OUT), snap(slot.bottom() + OUT));
+    let from = if above { slot.top() - reach } else { top };
+    let to = if below { slot.bottom() + reach } else { bottom };
+    p.vline(left, from..=to, s);
+    p.vline(right, from..=to, s);
+    if !above {
+        p.hline(left..=right, top, s);
+    }
+    if !below {
+        p.hline(left..=right, bottom, s);
+    }
+}
+
 struct Cols {
     check: f32,
     tile: f32,
@@ -1654,22 +1828,7 @@ fn check_box(p: &egui::Painter, c: Pos2, on: bool, hover: bool) {
     }
 }
 
-/// `run`: whether the row above and the row below are in the queue too (its frame goes on).
-fn paint_row(
-    ui: &Ui,
-    frame: &egui::Painter,
-    r: Rect,
-    row: &Shown,
-    on: bool,
-    hover: bool,
-    run: (bool, bool),
-) {
-    // Half the space between two rows: each row takes its half of the frame's sides, so they meet
-    // without drawing over each other.
-    let reach = 1.0 + ui.spacing().item_spacing.y / 2.0;
-    let ppp = ui.ctx().pixels_per_point();
-    // How far the queue's frame stands outside the rows.
-    const OUT: f32 = 3.0;
+fn paint_row(ui: &Ui, r: Rect, row: &Shown, on: bool, hover: bool) {
     let p = ui.painter();
     // Selected: an amber bar at the row's edge, no fill. Hover: the line under it a tick lighter.
     p.hline(
@@ -1683,25 +1842,6 @@ fn paint_row(
             CornerRadius::ZERO,
             ink::amber(),
         );
-    }
-    // In the queue: one soft frame around a run of them, a little outside the rows, over the
-    // selection's. Every line is one device pixel, on the pixel's middle, so none is thicker.
-    if row.queued {
-        let s = Stroke::new(1.0 / ppp, ink::queue().gamma_multiply(0.45));
-        let snap = |v: f32| ((v * ppp).floor() + 0.5) / ppp;
-        let (above, below) = run;
-        let (left, right) = (snap(r.left() - OUT), snap(r.right() + OUT));
-        let (top, bottom) = (snap(r.top() - OUT), snap(r.bottom() + OUT));
-        let from = if above { r.top() - reach } else { top };
-        let to = if below { r.bottom() + reach } else { bottom };
-        frame.vline(left, from..=to, s);
-        frame.vline(right, from..=to, s);
-        if !above {
-            frame.hline(left..=right, top, s);
-        }
-        if !below {
-            frame.hline(left..=right, bottom, s);
-        }
     }
     let cols = columns(r);
     let mid = r.center().y;
