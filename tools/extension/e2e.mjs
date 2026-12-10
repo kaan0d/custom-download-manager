@@ -278,6 +278,26 @@ export class Pipe extends Commands {
   }
 }
 
+// The same over a WebSocket (--remote-debugging-port): Microsoft Edge exits at once when given
+// --remote-debugging-pipe, so there the browser's own address file in the profile says where.
+export class Socket extends Commands {
+  constructor(ws, { browser = "the browser", stop }) {
+    super(browser, stop);
+    this.ws = ws;
+    ws.onmessage = (e) => {
+      const m = JSON.parse(String(e.data));
+      if (process.env.E2E_DEBUG && m.method) console.error("cdp", m.method, JSON.stringify(m.params).slice(0, 300));
+      if (!this.answer(m.id, m.error && (m.error.message || JSON.stringify(m.error)), m.result) && m.method) {
+        for (const f of this.listeners) f(m);
+      }
+    };
+    ws.onclose = () => this.fail(new BrowserGone(`${browser} closed its socket`));
+  }
+  send(method, params = {}, sessionId) {
+    return this.command(method, (id) => this.ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) })));
+  }
+}
+
 // What the button's pill looks like (in its closed shadow root, which only the browser's own
 // protocol reaches): its size and background.
 const PILL_STYLE = `function () {
@@ -391,7 +411,7 @@ async function chromium(bin, profile, dl, page, ready, name = "Chromium") {
     bin,
     [
       "--headless",
-      "--remote-debugging-pipe",
+      name === "edge" ? "--remote-debugging-port=0" : "--remote-debugging-pipe",
       "--enable-unsafe-extension-debugging",
       `--user-data-dir=${profile}`,
       "--no-first-run",
@@ -407,13 +427,26 @@ async function chromium(bin, profile, dl, page, ready, name = "Chromium") {
     ],
     { env: process.env, stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"], windowsHide: true },
   );
-  const cdp = new Pipe(proc, {
-    browser: name,
-    stop: () => {
-      killTree(proc);
-      killProfile(profile);
-    },
-  });
+  const stop = () => {
+    killTree(proc);
+    killProfile(profile);
+  };
+  let cdp;
+  if (name === "edge") {
+    const file = path.join(profile, "DevToolsActivePort");
+    const [port, socket] = await until("Edge's DevTools address", 20000, () => {
+      const lines = fs.existsSync(file) ? fs.readFileSync(file, "utf8").split(String.fromCharCode(10)).map((l) => l.trim()).filter(Boolean) : [];
+      return lines.length >= 2 && lines;
+    });
+    const ws = new WebSocket(`ws://127.0.0.1:${port}${socket}`);
+    await new Promise((ok, no) => {
+      ws.onopen = ok;
+      ws.onerror = () => no(new Error("Edge's DevTools socket didn't open"));
+    });
+    cdp = new Socket(ws, { browser: name, stop });
+  } else {
+    cdp = new Pipe(proc, { browser: name, stop });
+  }
   try {
     const { product } = await cdp.send("Browser.getVersion");
     const major = Number((/\/(\d+)\./.exec(product) || [])[1]) || 0;
