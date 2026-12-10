@@ -591,6 +591,7 @@ fn paint_note(
                         events.push(Event::Note(n.serial, k));
                     }
                 }
+                dividers(ui, row, n.buttons.len(), w);
             },
         );
     }
@@ -604,6 +605,20 @@ fn button_row(r: Rect, top: f32) -> Rect {
         pos2(r.left() + 10.0, top),
         pos2(r.right() - 10.0, top + 28.0),
     )
+}
+
+/// The thin upright lines between `n` buttons of width `w` sharing `row`, as in the main window's
+/// toolbar.
+fn dividers(ui: &egui::Ui, row: Rect, n: usize, w: f32) {
+    let gap = ui.spacing().item_spacing.x;
+    for k in 1..n {
+        let x = row.left() + k as f32 * (w + gap) - gap / 2.0;
+        ui.painter().vline(
+            x.round() + 0.5,
+            (row.top() + 7.0)..=(row.bottom() - 7.0),
+            Stroke::new(1.0, ink::edge()),
+        );
+    }
 }
 
 /// The width of each of `n` buttons sharing a row, after `reserve` for whatever ends it.
@@ -653,7 +668,16 @@ fn paint_card(
     );
     let done = card.kind == Kind::Finished;
     let ext = ink::file_ext(&item.file_name, item.torrent.is_some());
-    ink::file_tile(&p, pos2(r.left() + 24.0, r.top() + 25.0), &ext);
+    let tile = pos2(r.left() + 24.0, r.top() + 25.0);
+    if done {
+        drag_grip(
+            ui,
+            Rect::from_center_size(tile, vec2(36.0, 30.0)),
+            card,
+            item,
+        );
+    }
+    ink::file_tile(&p, tile, &ext);
     let left = r.left() + 48.0;
     let room = r.right() - 32.0 - left;
     let g = ink::elide(&p, &item.file_name, ink::semi(13.0), ink::ink(), room);
@@ -688,16 +712,14 @@ fn paint_card(
                 .layout(egui::Layout::left_to_right(egui::Align::Center)),
             |ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
-                let w = share(ui, 2, 34.0 + 8.0);
+                let w = share(ui, 2, 0.0);
                 if ink::button_sized(ui, "Open", Look::Accent, w, 28.0).clicked() {
                     events.push(Event::Open(card.id));
                 }
                 if ink::button_sized(ui, "Open folder", Look::Plain, w, 28.0).clicked() {
                     events.push(Event::OpenFolder(card.id));
                 }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    drag_tile(ui, item);
-                });
+                dividers(ui, row, 2, w);
             },
         );
     } else if let Some(f) = item.list_fraction() {
@@ -815,6 +837,7 @@ fn paint_offer(
                 if ink::button_sized(ui, "No", Look::Plain, w, 28.0).clicked() {
                     events.push(Event::Decline(o.serial));
                 }
+                dividers(ui, row, 2, w);
                 return;
             }
             if ink::button_sized(ui, "Download", Look::Solid, w, 28.0).clicked() {
@@ -826,6 +849,7 @@ fn paint_offer(
             if ink::button_sized(ui, "Cancel", Look::Plain, w, 28.0).clicked() {
                 cancel = true;
             }
+            dividers(ui, row, 3, w);
         },
     );
     if close && asking {
@@ -841,19 +865,21 @@ fn paint_offer(
     timer_line(&p, r, o.until, o.span, now);
 }
 
-/// Lucide's open hand.
-const POINTER: ink::Glyph = ink::glyph!(
-    "pointer",
-    r#"<path d="M4.04 4.69a.5.5 0 0 1 .65-.65l16 6.5a.5.5 0 0 1-.06.95l-6.12 1.58a2 2 0 0 0-1.44 1.44l-1.58 6.12a.5.5 0 0 1-.95.06z"/>"#
-);
-
-/// The grip a finished file is dragged out by, into a folder, a mail or a chat: the drop target
-/// decides, as for a file dragged in Explorer, and the download follows a move (#869).
-fn drag_tile(ui: &mut egui::Ui, item: &Item) {
-    let (rect, grip) = ui.allocate_exact_size(vec2(34.0, 28.0), crate::winui::pointer_drag());
-    let grip = grip.on_hover_text("Drag the file into a folder or an app");
+/// A finished file's type tile is the grip it is dragged out by, into a folder, a mail or a chat:
+/// the drop target decides, as for a file dragged in Explorer, and the download follows a move
+/// (#869).
+fn drag_grip(ui: &mut egui::Ui, rect: Rect, card: &Card, item: &Item) {
+    let grip = ui
+        .interact(
+            rect,
+            egui::Id::unique(("corner-drag", card.id)),
+            crate::winui::pointer_drag(),
+        )
+        .on_hover_text("Drag the file into a folder or an app");
     if grip.hovered() {
-        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
+        ui.painter()
+            .rect_filled(rect, CornerRadius::ZERO, ink::raise());
     }
     if grip.drag_started() {
         let files: Vec<(u64, PathBuf)> = vec![(item.id, item.dest.clone())];
@@ -864,29 +890,6 @@ fn drag_tile(ui: &mut egui::Ui, item: &Item) {
             crate::dialogs::DraggedFrom::Complete,
         );
     }
-    let p = ui.painter();
-    p.rect(
-        rect,
-        CornerRadius::ZERO,
-        if grip.hovered() {
-            ink::raise()
-        } else {
-            ink::bg()
-        },
-        Stroke::new(1.0, ink::edge()),
-        StrokeKind::Inside,
-    );
-    let color = if grip.hovered() {
-        ink::ink()
-    } else {
-        ink::mute()
-    };
-    egui::Image::new(egui::ImageSource::Bytes {
-        uri: POINTER.0.into(),
-        bytes: egui::load::Bytes::Static(POINTER.1.as_bytes()),
-    })
-    .tint(color)
-    .paint_at(ui, Rect::from_center_size(rect.center(), vec2(18.0, 18.0)));
 }
 
 #[cfg(test)]

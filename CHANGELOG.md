@@ -6,7 +6,7 @@ its own repository.
 
 ## [Unreleased]
 
-- The corner cards' buttons share the card's width equally, each word centred in its share, and a finished file's drag tile shows a pointer instead of a hand.
+- The corner cards' buttons share the card's width equally, each word centred in its share, with a thin line between them as in the main window's toolbar. A finished file is dragged out by its type tile (PDF, ZIP), and the separate grip is gone.
 - The speed limit beside the total speed is shown only: clicking or right-clicking it no longer turns it on or off or opens its settings (Options > Limit all downloads does).
 
 ## [0.8.4]
