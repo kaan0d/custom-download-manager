@@ -1805,9 +1805,10 @@ fn columns(r: Rect) -> Cols {
         x -= 92.0;
         x
     });
-    x -= 80.0;
+    // Time left holds "4 h 25 min +73", Speed "123.4 MB/s".
+    x -= 136.0;
     let left = x;
-    x -= 80.0;
+    x -= 96.0;
     let speed = x;
     x -= 132.0;
     let status = x;
@@ -1820,8 +1821,8 @@ fn columns(r: Rect) -> Cols {
         // The numbers end at one line each.
         size: x + 48.0,
         status,
-        speed: speed + 64.0,
-        left: left + 64.0,
+        speed: speed + 80.0,
+        left: left + 120.0,
         added,
     }
 }
