@@ -37,13 +37,7 @@ impl App {
                     if need.extension {
                         self.settings.extension_offered = Some(unix_now());
                     }
-                    self.corner.note(
-                        "Set up Custom Download Manager",
-                        "Video downloads need two free helpers, and your browser needs the extension to hand downloads over.".to_owned(),
-                        vec!["Set up", "Not now"],
-                        crate::corner::NoteTag::Setup,
-                        60,
-                    );
+                    self.setup_card();
                 }
                 self.setup_done();
             }
@@ -58,6 +52,28 @@ impl App {
             }
             self.setup = None;
         }
+    }
+
+    /// The first start's card offering the setup.
+    pub(super) fn setup_card(&mut self) {
+        self.corner.note(
+            "Set up Custom Download Manager",
+            "Video downloads need two free helpers, and your browser needs the extension to hand downloads over.".to_owned(),
+            vec!["Set up", "Not now"],
+            crate::corner::NoteTag::Setup,
+            60,
+        );
+    }
+
+    /// The card offering the browser extension.
+    pub(super) fn extension_card(&mut self) {
+        self.corner.note(
+            "Browser extension",
+            "Add Custom Download Manager to your browser to download from its pages.".to_owned(),
+            vec!["Set up", "Don't ask again"],
+            crate::corner::NoteTag::Extension,
+            60,
+        );
     }
 
     /// The setup is over (finished, closed, or nothing to ask): not asked again.
@@ -81,14 +97,7 @@ impl App {
             if crate::extension::worth_asking(&self.settings, unix_now()) {
                 self.settings.extension_offered = Some(unix_now());
                 self.dirty = true;
-                self.corner.note(
-                    "Browser extension",
-                    "Add Custom Download Manager to your browser to download from its pages."
-                        .to_owned(),
-                    vec!["Set up", "Don't ask again"],
-                    crate::corner::NoteTag::Extension,
-                    60,
-                );
+                self.extension_card();
             }
         }
     }

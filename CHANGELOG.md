@@ -6,6 +6,7 @@ its own repository.
 
 ## [Unreleased]
 
+- The corner cards' buttons start where their text starts: the first word lines up with the title and the lines above it, in every card, instead of sitting a different way in from it in each.
 - The speed limit beside the total speed is shown only: clicking or right-clicking it no longer turns it on or off or opens its settings (Options > Limit all downloads does).
 
 ## [0.8.4]

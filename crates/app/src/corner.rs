@@ -578,8 +578,8 @@ fn paint_note(
     let close = close_x(ui, r, egui::Id::unique(("corner-note-close", n.serial)));
     if !n.buttons.is_empty() {
         let row = Rect::from_min_size(
-            pos2(left, below + 10.0),
-            vec2(r.right() - 10.0 - left, 28.0),
+            pos2(left - LABEL_INSET, below + 10.0),
+            vec2(r.right() - 10.0 - left + LABEL_INSET, 28.0),
         );
         ui.scope_builder(
             egui::UiBuilder::new()
@@ -589,7 +589,7 @@ fn paint_note(
                 ui.spacing_mut().item_spacing.x = 8.0;
                 for (k, label) in n.buttons.iter().enumerate() {
                     let look = if k == 0 { Look::Solid } else { Look::Plain };
-                    if ink::button_sized(ui, label, look, 104.0, 28.0).clicked() {
+                    if ink::button_sized(ui, label, look, 0.0, 28.0).clicked() {
                         events.push(Event::Note(n.serial, k));
                     }
                 }
@@ -599,6 +599,10 @@ fn paint_note(
     timer_line(&p, r, Some(n.until), n.span, now);
     close.clicked()
 }
+
+/// How far a word button's label sits inside its box (`ink::button_sized` pads it by 11 on each
+/// side): a row of them starts this far left, so its first word lines up with the card's text.
+const LABEL_INSET: f32 = 11.0;
 
 fn card_h(kind: Kind) -> f32 {
     match kind {
@@ -670,8 +674,8 @@ fn paint_card(
 
     if done {
         let row = Rect::from_min_size(
-            pos2(left, r.top() + 49.0),
-            vec2(r.right() - 10.0 - left, 28.0),
+            pos2(left - LABEL_INSET, r.top() + 49.0),
+            vec2(r.right() - 10.0 - left + LABEL_INSET, 28.0),
         );
         ui.scope_builder(
             egui::UiBuilder::new()
@@ -679,10 +683,10 @@ fn paint_card(
                 .layout(egui::Layout::left_to_right(egui::Align::Center)),
             |ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
-                if ink::button_sized(ui, "Open", Look::Accent, 72.0, 28.0).clicked() {
+                if ink::button_sized(ui, "Open", Look::Accent, 0.0, 28.0).clicked() {
                     events.push(Event::Open(card.id));
                 }
-                if ink::button_sized(ui, "Open folder", Look::Plain, 72.0, 28.0).clicked() {
+                if ink::button_sized(ui, "Open folder", Look::Plain, 0.0, 28.0).clicked() {
                     events.push(Event::OpenFolder(card.id));
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -791,8 +795,8 @@ fn paint_offer(
     let close = close_x(ui, r, egui::Id::unique(("corner-offer-close", o.serial))).clicked();
     let mut cancel = close;
     let row = Rect::from_min_size(
-        pos2(left, r.top() + 49.0),
-        vec2(r.right() - 10.0 - left, 28.0),
+        pos2(left - LABEL_INSET, r.top() + 49.0),
+        vec2(r.right() - 10.0 - left + LABEL_INSET, 28.0),
     );
     ui.scope_builder(
         egui::UiBuilder::new()
@@ -801,21 +805,21 @@ fn paint_offer(
         |ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
             if asking {
-                if ink::button_sized(ui, "Yes", Look::Solid, 72.0, 28.0).clicked() {
+                if ink::button_sized(ui, "Yes", Look::Solid, 0.0, 28.0).clicked() {
                     events.push(Event::DeclineAll(o.serial));
                 }
-                if ink::button_sized(ui, "No", Look::Plain, 72.0, 28.0).clicked() {
+                if ink::button_sized(ui, "No", Look::Plain, 0.0, 28.0).clicked() {
                     events.push(Event::Decline(o.serial));
                 }
                 return;
             }
-            if ink::button_sized(ui, "Download", Look::Solid, 84.0, 28.0).clicked() {
+            if ink::button_sized(ui, "Download", Look::Solid, 0.0, 28.0).clicked() {
                 events.push(Event::Accept(o.serial));
             }
-            if ink::button_sized(ui, "Save as…", Look::Plain, 72.0, 28.0).clicked() {
+            if ink::button_sized(ui, "Save as…", Look::Plain, 0.0, 28.0).clicked() {
                 events.push(Event::SaveAs(o.serial));
             }
-            if ink::button_sized(ui, "Cancel", Look::Plain, 72.0, 28.0).clicked() {
+            if ink::button_sized(ui, "Cancel", Look::Plain, 0.0, 28.0).clicked() {
                 cancel = true;
             }
         },

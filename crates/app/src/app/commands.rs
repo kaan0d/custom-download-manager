@@ -401,6 +401,15 @@ https://example.com/files/b.zip
                     30,
                 );
             }
+            // Off-screen test copies: each kind of corner card (screenshots).
+            "card" if crate::offscreen() => match tab {
+                "setup" => self.setup_card(),
+                "extension" => self.extension_card(),
+                "update" => self.update_card("9.9.9", true),
+                "update-page" => self.update_card("9.9.9", false),
+                "idle" | "running" => self.toggle_tray_cards(ctx),
+                _ => {}
+            },
             // What the app tells, in a card in the corner (screenshots).
             "note" => {
                 self.notice = Some((

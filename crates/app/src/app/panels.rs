@@ -41,7 +41,12 @@ impl App {
         if self.update_offered.as_deref() == Some(v.as_str()) {
             return;
         }
-        let install = crate::update::can_install();
+        self.update_card(&v, crate::update::can_install());
+        self.update_offered = Some(v);
+    }
+
+    /// The card telling of version `v`, with Update when this copy can `install` it.
+    pub(super) fn update_card(&mut self, v: &str, install: bool) {
         let how = if install {
             "Update downloads and installs it, and CDM restarts by itself."
         } else {
@@ -54,7 +59,6 @@ impl App {
             crate::corner::NoteTag::Update,
             120,
         );
-        self.update_offered = Some(v);
     }
 
     /// Update (or Download), pressed: the setup of an installed copy, else the release's page.
