@@ -577,19 +577,17 @@ fn paint_note(
     p.galley(pos2(left, r.top() + 34.0), text, ink::mute());
     let close = close_x(ui, r, egui::Id::unique(("corner-note-close", n.serial)));
     if !n.buttons.is_empty() {
-        let row = Rect::from_min_size(
-            pos2(left - LABEL_INSET, below + 10.0),
-            vec2(r.right() - 10.0 - left + LABEL_INSET, 28.0),
-        );
+        let row = button_row(r, below + 10.0);
         ui.scope_builder(
             egui::UiBuilder::new()
                 .max_rect(row)
                 .layout(egui::Layout::left_to_right(egui::Align::Center)),
             |ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
+                let w = share(ui, n.buttons.len(), 0.0);
                 for (k, label) in n.buttons.iter().enumerate() {
                     let look = if k == 0 { Look::Solid } else { Look::Plain };
-                    if ink::button_sized(ui, label, look, 0.0, 28.0).clicked() {
+                    if ink::button_sized(ui, label, look, w, 28.0).clicked() {
                         events.push(Event::Note(n.serial, k));
                     }
                 }
@@ -600,9 +598,19 @@ fn paint_note(
     close.clicked()
 }
 
-/// How far a word button's label sits inside its box (`ink::button_sized` pads it by 11 on each
-/// side): a row of them starts this far left, so its first word lines up with the card's text.
-const LABEL_INSET: f32 = 11.0;
+/// A card's row of buttons: across the whole card, each button an equal share of it.
+fn button_row(r: Rect, top: f32) -> Rect {
+    Rect::from_min_max(
+        pos2(r.left() + 10.0, top),
+        pos2(r.right() - 10.0, top + 28.0),
+    )
+}
+
+/// The width of each of `n` buttons sharing a row, after `reserve` for whatever ends it.
+fn share(ui: &egui::Ui, n: usize, reserve: f32) -> f32 {
+    let gap = ui.spacing().item_spacing.x;
+    (ui.available_width() - reserve - gap * (n as f32 - 1.0)) / n as f32
+}
 
 fn card_h(kind: Kind) -> f32 {
     match kind {
@@ -673,20 +681,18 @@ fn paint_card(
     let close = close_x(ui, r, egui::Id::unique(("corner-close", card.id)));
 
     if done {
-        let row = Rect::from_min_size(
-            pos2(left - LABEL_INSET, r.top() + 49.0),
-            vec2(r.right() - 10.0 - left + LABEL_INSET, 28.0),
-        );
+        let row = button_row(r, r.top() + 49.0);
         ui.scope_builder(
             egui::UiBuilder::new()
                 .max_rect(row)
                 .layout(egui::Layout::left_to_right(egui::Align::Center)),
             |ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
-                if ink::button_sized(ui, "Open", Look::Accent, 0.0, 28.0).clicked() {
+                let w = share(ui, 2, 34.0 + 8.0);
+                if ink::button_sized(ui, "Open", Look::Accent, w, 28.0).clicked() {
                     events.push(Event::Open(card.id));
                 }
-                if ink::button_sized(ui, "Open folder", Look::Plain, 0.0, 28.0).clicked() {
+                if ink::button_sized(ui, "Open folder", Look::Plain, w, 28.0).clicked() {
                     events.push(Event::OpenFolder(card.id));
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -794,32 +800,30 @@ fn paint_offer(
     );
     let close = close_x(ui, r, egui::Id::unique(("corner-offer-close", o.serial))).clicked();
     let mut cancel = close;
-    let row = Rect::from_min_size(
-        pos2(left - LABEL_INSET, r.top() + 49.0),
-        vec2(r.right() - 10.0 - left + LABEL_INSET, 28.0),
-    );
+    let row = button_row(r, r.top() + 49.0);
     ui.scope_builder(
         egui::UiBuilder::new()
             .max_rect(row)
             .layout(egui::Layout::left_to_right(egui::Align::Center)),
         |ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
+            let w = share(ui, if asking { 2 } else { 3 }, 0.0);
             if asking {
-                if ink::button_sized(ui, "Yes", Look::Solid, 0.0, 28.0).clicked() {
+                if ink::button_sized(ui, "Yes", Look::Solid, w, 28.0).clicked() {
                     events.push(Event::DeclineAll(o.serial));
                 }
-                if ink::button_sized(ui, "No", Look::Plain, 0.0, 28.0).clicked() {
+                if ink::button_sized(ui, "No", Look::Plain, w, 28.0).clicked() {
                     events.push(Event::Decline(o.serial));
                 }
                 return;
             }
-            if ink::button_sized(ui, "Download", Look::Solid, 0.0, 28.0).clicked() {
+            if ink::button_sized(ui, "Download", Look::Solid, w, 28.0).clicked() {
                 events.push(Event::Accept(o.serial));
             }
-            if ink::button_sized(ui, "Save as…", Look::Plain, 0.0, 28.0).clicked() {
+            if ink::button_sized(ui, "Save as…", Look::Plain, w, 28.0).clicked() {
                 events.push(Event::SaveAs(o.serial));
             }
-            if ink::button_sized(ui, "Cancel", Look::Plain, 0.0, 28.0).clicked() {
+            if ink::button_sized(ui, "Cancel", Look::Plain, w, 28.0).clicked() {
                 cancel = true;
             }
         },
@@ -838,9 +842,9 @@ fn paint_offer(
 }
 
 /// Lucide's open hand.
-const HAND: ink::Glyph = ink::glyph!(
-    "hand",
-    r#"<path d="M18 11V6a2 2 0 0 0-4 0"/><path d="M14 10V4a2 2 0 0 0-4 0v2"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>"#
+const POINTER: ink::Glyph = ink::glyph!(
+    "pointer",
+    r#"<path d="M4.04 4.69a.5.5 0 0 1 .65-.65l16 6.5a.5.5 0 0 1-.06.95l-6.12 1.58a2 2 0 0 0-1.44 1.44l-1.58 6.12a.5.5 0 0 1-.95.06z"/>"#
 );
 
 /// The grip a finished file is dragged out by, into a folder, a mail or a chat: the drop target
@@ -878,8 +882,8 @@ fn drag_tile(ui: &mut egui::Ui, item: &Item) {
         ink::mute()
     };
     egui::Image::new(egui::ImageSource::Bytes {
-        uri: HAND.0.into(),
-        bytes: egui::load::Bytes::Static(HAND.1.as_bytes()),
+        uri: POINTER.0.into(),
+        bytes: egui::load::Bytes::Static(POINTER.1.as_bytes()),
     })
     .tint(color)
     .paint_at(ui, Rect::from_center_size(rect.center(), vec2(18.0, 18.0)));
