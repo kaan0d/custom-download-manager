@@ -1971,15 +1971,15 @@ async function feedVideos(t) {
         return e === "page" ? location.href : e === "none" ? (/^https?:/.test(v.currentSrc) ? v.currentSrc : null) : e.replaceAll("{origin}", location.origin); })()`);
       await sleep(150);
       const v = await s.evaluate(`(() => { const r = ${VIDEOS}[${i}].getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; })()`);
-      // A video the browser's own content blocker hid (Edge's, once its filter lists have loaded:
-      // it hides the sample's "Promoted" player under random attribute names) has no box, and
+      // A video the browser's own content blocker hid (Edge's, once its filter lists have loaded: it
+      // hides the samples' ad players, even inside a shadow root) has no box, and
       // nothing the page or the extension did: counted, not a miss of the button.
-      if (v.l === v.r && v.t === v.b && (await s.evaluate(`(() => { for (let a = ${VIDEOS}[${i}]; a; a = a.parentElement) if (getComputedStyle(a).display === "none") return true; return false; })()`))) {
+      if (v.l === v.r && v.t === v.b && (await s.evaluate(`(() => { for (let a = ${VIDEOS}[${i}]; a; a = a.parentElement || a.getRootNode().host) if (getComputedStyle(a).display === "none") return true; return false; })()`))) {
         blocked++;
         continue;
       }
       let b = await buttonOver(s, v);
-      if (!b) throw new Error(`${f}: no button over video ${i + 1}`);
+      if (!b) throw new Error(`${f}: no button over video ${i + 1} (its box ${JSON.stringify(v)})`);
       if (want) {
         // What the button says meanwhile, for the report when no window opens.
         // A click the button never took (it said nothing: headless Firefox now and then drops
