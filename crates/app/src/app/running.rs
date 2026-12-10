@@ -540,8 +540,20 @@ impl App {
         }
     }
 
+    /// The main queue's one button: Pause while it runs, Resume after a pause, else Start.
+    pub(super) fn queue_verb(&self) -> (&'static str, Cmd) {
+        if self.queues[0].running {
+            ("Pause queue", Cmd::StopQueue(0))
+        } else if self.queue_paused {
+            ("Resume queue", Cmd::StartQueue(0))
+        } else {
+            ("Start queue", Cmd::StartQueue(0))
+        }
+    }
+
     pub(super) fn start_queue(&mut self, q: usize) {
         self.queue_delay = None;
+        self.queue_paused = false;
         self.queues[q].running = true;
         for id in &self.queues[q].items {
             self.stopped_by_hand.remove(id);
@@ -602,6 +614,7 @@ impl App {
     }
 
     pub(super) fn stop_queue(&mut self, q: usize) {
+        self.queue_paused = true;
         self.queues[q].running = false;
         for id in self.queues[q].items.clone() {
             self.halt(id, false);

@@ -359,3 +359,17 @@ fn the_menu_bar_greys_what_cannot_act_and_ticks_choices() {
     assert_eq!(state(&tools, Cmd::Theme(1)), (true, true));
     assert!(!app.settings.always_dark && !app.settings.dark_mode_support);
 }
+
+/// The queue's button: Start at first, Pause while it runs, Resume after a pause, Start again
+/// once the queue ended by itself.
+#[test]
+fn the_queue_button_follows_the_queue() {
+    let mut app = app_from_052(Vec::new(), true);
+    assert_eq!(app.queue_verb().0, "Start queue");
+    app.queues[0].running = true;
+    assert_eq!(app.queue_verb(), ("Pause queue", Cmd::StopQueue(0)));
+    app.stop_queue(0);
+    assert_eq!(app.queue_verb(), ("Resume queue", Cmd::StartQueue(0)));
+    app.queue_paused = false;
+    assert_eq!(app.queue_verb().0, "Start queue");
+}

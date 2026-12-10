@@ -466,15 +466,19 @@ impl App {
                         self.items.iter().any(|i| i.can_start()),
                         false,
                     ),
-                    I("Stop all", Cmd::StopAll, self.can_stop_all(), false),
+                    I("Pause all", Cmd::StopAll, self.can_stop_all(), false),
                     Sep,
                     I(
-                        "Start queue",
+                        if self.queue_paused {
+                            "Resume queue"
+                        } else {
+                            "Start queue"
+                        },
                         Cmd::StartQueue(0),
                         !queue.running && !queue.items.is_empty(),
                         false,
                     ),
-                    I("Stop queue", Cmd::StopQueue(0), queue.running, false),
+                    I("Pause queue", Cmd::StopQueue(0), queue.running, false),
                     Sub(
                         "When all downloads finish",
                         true,

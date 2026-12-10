@@ -646,16 +646,22 @@ impl App {
         let resumable = self.items.iter().any(|i| i.can_start());
         let can_stop = self.can_stop_all();
         let queue = &self.queues[0];
-        let (queue_icon, queue_label, queue_cmd) = if queue.running {
-            (STOP_QUEUE, "Stop queue", Cmd::StopQueue(0))
+        let (queue_label, queue_cmd) = self.queue_verb();
+        let queue_icon = if queue.running {
+            STOP_QUEUE
         } else {
-            (START_QUEUE, "Start queue", Cmd::StartQueue(0))
+            START_QUEUE
+        };
+        // Pause while something runs or waits to start by itself, else Resume.
+        let (all_icon, all_label, all_on, all_cmd) = if can_stop {
+            (STOP, "Pause", true, Cmd::StopAll)
+        } else {
+            (RESUME, "Resume", resumable, Cmd::ResumeAll)
         };
         let queue_on = queue.running || !queue.items.is_empty();
         let buttons = [
             (ADD_LINK, "Add link", true, true, Cmd::AddLink),
-            (RESUME, "Resume all", resumable, false, Cmd::ResumeAll),
-            (STOP, "Stop all", can_stop, false, Cmd::StopAll),
+            (all_icon, all_label, all_on, false, all_cmd),
             (queue_icon, queue_label, queue_on, false, queue_cmd),
         ];
         for (n, (icon, label, enabled, accent, cmd)) in buttons.into_iter().enumerate() {
@@ -830,11 +836,7 @@ impl App {
                 .layout(egui::Layout::right_to_left(egui::Align::Center)),
             |ui| {
                 let running = self.queues[0].running;
-                let (label, cmd) = if running {
-                    ("Stop queue", Cmd::StopQueue(0))
-                } else {
-                    ("Start queue", Cmd::StartQueue(0))
-                };
+                let (label, cmd) = self.queue_verb();
                 if ink::button(ui, label, Look::Plain).clicked() {
                     *chosen = Some((cmd, None));
                 }

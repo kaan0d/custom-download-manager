@@ -1042,6 +1042,9 @@ pub struct App {
     /// The queue's delayed start (Start queue in…): when, in unix seconds. Not kept over a
     /// restart.
     queue_delay: Option<i64>,
+    /// The queue was paused by hand (Pause queue, Pause all): its button says Resume queue until
+    /// it starts again.
+    queue_paused: bool,
     /// Watches for the moment every download is over (When all downloads finish).
     all_finish: crate::queue::AllFinish,
     /// Downloads' delayed starts (Start in…), by id: when, in unix seconds.
@@ -1667,6 +1670,7 @@ impl App {
             raise_options: false,
             started: Instant::now(),
             queue_delay: None,
+            queue_paused: false,
             all_finish: Default::default(),
             delays: HashMap::new(),
             once_certs: Default::default(),
