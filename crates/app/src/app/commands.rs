@@ -142,21 +142,21 @@ impl App {
             "details" if first.is_some() => self.run(Cmd::Details, first, ctx),
             // The first download's Torrent → Files... (a torrent).
             "torrent-files" if first.is_some() => self.run(Cmd::TorrentFiles, first, ctx),
-            // The menu bar's menus: `menu:file`, `menu:tasks`, `menu:tools`, `menu:help`;
-            // `menu:tasks-end` and `menu:tools-theme` with their submenu open.
+            // The menu bar's menus: `menu:file`, `menu:tasks`, `menu:options`, `menu:help`;
+            // `menu:tasks-end` and `menu:options-theme` with their submenu open.
             "menu"
                 if matches!(
                     tab,
-                    "file" | "tasks" | "tasks-end" | "tools" | "tools-theme" | "help"
+                    "file" | "tasks" | "tasks-end" | "options" | "options-theme" | "help"
                 ) =>
             {
                 let (bar, sub) = match tab {
                     "file" => (0, None),
                     "tasks" => (1, None),
                     "tasks-end" => (1, Some("When all downloads finish")),
-                    "tools" => (2, None),
-                    "tools-theme" => (2, Some("Theme")),
-                    _ => (4, None),
+                    "options" => (2, None),
+                    "options-theme" => (2, Some("Theme")),
+                    _ => (3, None),
                 };
                 self.open_popup(Popup::Bar(bar), Pos2::new(40.0 + 56.0 * bar as f32, 38.0));
                 if let Some(i) = sub.and_then(|want| {

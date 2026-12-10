@@ -346,7 +346,7 @@ fn the_menu_bar_greys_what_cannot_act_and_ticks_choices() {
     for cmd in [Cmd::AddLink, Cmd::OpenTorrentFile] {
         assert!(state(&file, cmd).0, "{cmd:?}");
     }
-    assert!(state(&file, Cmd::Options).0);
+    assert!(state(&tools, Cmd::Options).0);
     assert!(state(&file, Cmd::Exit).0);
     assert_eq!(state(&tasks, Cmd::QueueEnd(0)), (true, true));
     // The speed limit for all: off, and a click turns it on.

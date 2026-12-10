@@ -18,9 +18,7 @@ const TOOLBAR_H: f32 = 42.0;
 /// The row under the toolbar that asks for a custom delay or speed limit.
 const QUICK_H: f32 = 36.0;
 /// The menu bar's menus, in the order of `App::bar_entries`.
-/// Options is no menu: it opens its window.
-pub(super) const BAR: [&str; 5] = ["File", "Tasks", "Tools", "Options", "Help"];
-const OPTIONS_AT: usize = 3;
+pub(super) const BAR: [&str; 4] = ["File", "Tasks", "Options", "Help"];
 const FOOTER_H: f32 = 30.0;
 const ROW_H: f32 = 38.0;
 /// The column titles' height.
@@ -400,7 +398,7 @@ impl App {
         let mut chosen: Option<(Cmd, Option<u64>)> = None;
 
         let header = Rect::from_min_size(full.min, vec2(full.width(), HEADER_H));
-        self.header(ui, header, &mut chosen);
+        self.header(ui, header);
         let toolbar = Rect::from_min_size(
             pos2(full.left(), header.bottom()),
             vec2(full.width(), TOOLBAR_H),
@@ -565,11 +563,11 @@ impl App {
         }
     }
 
-    fn header(&mut self, ui: &mut Ui, r: Rect, chosen: &mut Option<(Cmd, Option<u64>)>) {
+    fn header(&mut self, ui: &mut Ui, r: Rect) {
         let p = ui.painter().clone();
         p.hline(r.x_range(), r.bottom(), Stroke::new(1.0, ink::edge()));
-        // The header is the window's title bar: the logo and the menus at its start, the search
-        // box, Minimize and Close at its end, the system drags and double-clicks the rest of it.
+        // The header is the window's title bar: the logo and the menus at its start, Minimize
+        // and Close at its end, the system drags and double-clicks the rest of it.
         let logo =
             Rect::from_min_size(pos2(r.left() + 12.0, r.center().y - 11.0), vec2(22.0, 22.0));
         egui::Image::new(egui::include_image!("../../assets/icons/app/cdm-48.png"))
@@ -595,11 +593,7 @@ impl App {
             p.galley(at, g, ink::ink());
             // Another menu is open: the pointer over this one moves it here.
             let other = matches!(self.popup, Some((Popup::Bar(k), ..)) if k != n);
-            if n == OPTIONS_AT {
-                if resp.clicked() {
-                    *chosen = Some((Cmd::Options, None));
-                }
-            } else if resp.clicked() && !open || resp.hovered() && other {
+            if resp.clicked() && !open || resp.hovered() && other {
                 self.open_popup(Popup::Bar(n), rect.left_bottom() + vec2(0.0, 2.0));
             }
             x = rect.right() + 2.0;
