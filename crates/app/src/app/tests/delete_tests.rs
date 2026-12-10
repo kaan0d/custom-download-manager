@@ -449,3 +449,43 @@ fn the_queue_card_counts_what_is_left() {
     app.item(ids[2]).unwrap().status = Status::Complete;
     assert!(app.queue_card().is_none(), "nothing left: no card");
 }
+
+/// The queue card's Time left comes from the bytes still needed; one file of unknown size makes
+/// it unsure. Its settings live in the Tasks menu.
+#[test]
+fn the_queue_card_counts_bytes_and_the_tasks_menu_holds_its_settings() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app_from_052(Vec::new(), true);
+    let url = url::Url::parse("http://127.0.0.1:9/f").unwrap();
+    let ids: Vec<u64> = (0..2)
+        .map(|n| {
+            let dest = dir.path().join(format!("g{n}.bin"));
+            let id = app.push_item(
+                url.clone(),
+                dest,
+                String::new(),
+                Some(100),
+                None,
+                Default::default(),
+                "test",
+            );
+            app.item(id).unwrap().status = Status::Queued;
+            id
+        })
+        .collect();
+    app.queues[0].items = ids.clone();
+    let card = app.queue_card().unwrap();
+    assert_eq!((card.left, card.unsure), (200, false));
+    app.item(ids[1]).unwrap().size = None;
+    let card = app.queue_card().unwrap();
+    assert_eq!((card.left, card.unsure), (100, true));
+    let names: Vec<&str> = app
+        .bar_entries(1)
+        .iter()
+        .filter_map(|e| match e {
+            MenuEntry::Sub(l, ..) => Some(*l),
+            _ => None,
+        })
+        .collect();
+    assert!(names.contains(&"Files at a time") && names.contains(&"Start queue in"));
+}
