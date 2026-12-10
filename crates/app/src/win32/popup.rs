@@ -187,6 +187,56 @@ pub fn popup_window(title: &str, kind: Popup) -> bool {
     true
 }
 
+/// Cut our borderless window titled `title` down to `rects` (physical pixels, left top right
+/// bottom, in the window): what lies between them is no part of it, shows what is behind and
+/// takes no click. The corner panel's cards use it, so the gaps between them are the desktop's,
+/// not a panel's. Square, without the system's border: the cards draw their own edge. Only
+/// when `rects` changed.
+pub fn clip_to(title: &str, rects: &[[i32; 4]]) {
+    use std::cell::RefCell;
+    use windows_sys::Win32::Graphics::Dwm::{
+        DWMWA_BORDER_COLOR, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND,
+        DwmSetWindowAttribute,
+    };
+    use windows_sys::Win32::Graphics::Gdi::{
+        CombineRgn, CreateRectRgn, DeleteObject, RGN_OR, SetWindowRgn,
+    };
+    thread_local!(static LAST: RefCell<Vec<[i32; 4]>> = const { RefCell::new(Vec::new()) });
+    if LAST.with(|l| *l.borrow() == rects) {
+        return;
+    }
+    let Some(hwnd) = find_own_window(title) else {
+        return;
+    };
+    LAST.with(|l| *l.borrow_mut() = rects.to_vec());
+    // SAFETY: our own window, on its thread; the regions are ours until SetWindowRgn takes the
+    // union, and the parts are freed after it is made; attributes are read from locals.
+    unsafe {
+        let all = CreateRectRgn(0, 0, 0, 0);
+        for [l, t, r, b] in rects {
+            let one = CreateRectRgn(*l, *t, *r, *b);
+            CombineRgn(all, all, one, RGN_OR);
+            DeleteObject(one as _);
+        }
+        SetWindowRgn(hwnd, all, 1);
+        let corner = DWMWCP_DONOTROUND;
+        DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_WINDOW_CORNER_PREFERENCE as u32,
+            &corner as *const _ as *const c_void,
+            size_of::<i32>() as u32,
+        );
+        // DWMWA_COLOR_NONE: no border line round the window.
+        let none = 0xFFFF_FFFEu32;
+        DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_BORDER_COLOR as u32,
+            &none as *const u32 as *const c_void,
+            size_of::<u32>() as u32,
+        );
+    }
+}
+
 /// Width of `text` in Segoe UI 12 px as GDI measures it (whole-pixel hinted advances) — the
 /// width Win32 menus size themselves by. Cached per string.
 pub fn menu_text_width(text: &str) -> i32 {

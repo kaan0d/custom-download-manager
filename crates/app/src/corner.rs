@@ -414,8 +414,8 @@ impl Corner {
             styled = crate::chrome::style_popup(name, crate::chrome::PopupLook::Menu);
             ink::style(ui);
             let o = ui.max_rect().min;
-            ui.painter()
-                .rect_filled(Rect::from_min_size(o, size), 0.0, ink::bg());
+            let px = ui.ctx().pixels_per_point();
+            let mut cut = Vec::new();
             // Newest nearest the screen's edge the panel sits against.
             let mut y = if bottom { size.y } else { 0.0 };
             for (slot, h) in slots.iter().zip(&heights).rev() {
@@ -431,6 +431,16 @@ impl Corner {
                 let ease = 1.0 - (1.0 - k).powi(3);
                 let from = if corner % 2 == 1 { W } else { -W };
                 let r = Rect::from_min_size(o + vec2(from * (1.0 - ease), top), vec2(W, *h));
+                let at = (r
+                    .intersect(Rect::from_min_size(o, size))
+                    .translate(-o.to_vec2()))
+                    * px;
+                cut.push([
+                    at.left().floor() as i32,
+                    at.top().floor() as i32,
+                    at.right().ceil() as i32,
+                    at.bottom().ceil() as i32,
+                ]);
                 match slot {
                     Slot::Card(card) => {
                         let Some(item) = items.iter().find(|i| i.id == card.id) else {
@@ -477,6 +487,8 @@ impl Corner {
                     }
                 }
             }
+            // The gaps between the cards are the desktop's.
+            crate::win32::clip_to(name, &cut);
         });
         if styled {
             crate::chrome::show_popup(ctx, viewport());

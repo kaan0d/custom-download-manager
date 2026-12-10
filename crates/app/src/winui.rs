@@ -1219,7 +1219,8 @@ pub mod caption {
 
     // A title bar we draw ourselves, in the ink colours; Close keeps Windows' red.
     fn caption_bg() -> Color32 {
-        crate::ink::panel()
+        // The colour of the frame's strip above the bar and of the window below it ([`crate::ink::bg`]).
+        crate::ink::bg()
     }
     fn caption_ink() -> Color32 {
         crate::ink::ink()
