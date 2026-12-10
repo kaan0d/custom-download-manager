@@ -1250,7 +1250,12 @@ impl App {
                 .id_salt("main-list")
                 .auto_shrink([false, false])
                 .show_rows(ui, ROW_H, rows.len() + lead, |ui, range| {
+                    let mut frame: Option<(usize, Rect, Rect)> = None;
+                    let mut kids: Option<(Rect, Rect)> = None;
+                    let group_end = lead + queued;
+                    let mut e_last = 0;
                     for e in range {
+                        e_last = e + 1;
                         let (rect, resp) = ui.allocate_exact_size(
                             vec2(ui.available_width(), ROW_H),
                             Sense::click_and_drag(),
@@ -1260,10 +1265,14 @@ impl App {
                             pos2(head.left(), rect.top() + 1.0),
                             pos2(inner.right(), rect.bottom() - 1.0),
                         );
+                        if e < group_end {
+                            let from = frame.map_or(slot, |f| f.1);
+                            frame = Some((frame.map_or(e, |f| f.0), from, slot));
+                            if e >= lead {
+                                kids = Some((kids.map_or(slot, |k| k.0), slot));
+                            }
+                        }
                         if let (true, Some(card)) = (e < lead, card) {
-                            // Frame: the card's, its controls', or on from the one above.
-                            let below = if e == 0 { lead == 2 } else { queued > 0 };
-                            queue_frame(&outer, slot, e > 0, below);
                             if e == 0 {
                                 self.queue_head(ui, slot, card);
                             } else {
@@ -1277,15 +1286,7 @@ impl App {
                         let mut rect = slot;
                         if card.is_some() && row.queued {
                             // Under the queue's card: in its frame, stepped in.
-                            queue_frame(&outer, slot, true, k + 1 < queued);
                             rect.min.x += QUEUE_INDENT;
-                            let ppp = ui.ctx().pixels_per_point();
-                            let x = ((slot.left() + 14.0) * ppp).floor() / ppp + 0.5 / ppp;
-                            outer.vline(
-                                x,
-                                (slot.top() - 3.0)..=(slot.bottom() + 3.0),
-                                Stroke::new(1.0 / ppp, ink::ink().gamma_multiply(0.12)),
-                            );
                         }
                         paint_row(ui, rect, row, on, resp.hovered());
                         // The row's own menu, behind its three dots.
@@ -1385,6 +1386,14 @@ impl App {
                                 );
                             }
                         }
+                    }
+                    // The queue's frame, once, over the pieces on show, and its guide line along
+                    // the downloads under the card.
+                    if let Some((first, from, to)) = frame {
+                        queue_frame(&outer, from, to, first == 0, e_last >= group_end);
+                    }
+                    if let Some((from, to)) = kids {
+                        queue_guide(&outer, from, to);
                     }
                 });
         });
@@ -1770,29 +1779,67 @@ pub(super) struct QueueCard {
     pub(super) ids: Vec<u64>,
 }
 
-/// One piece of the queue's frame, around `slot` (the card, its controls or one download):
-/// a soft line a little outside, one device pixel wide everywhere, and the sides run on over the
-/// gap to the piece above (`above`) or below (`below`), so the whole is one frame. Drawn with a
-/// painter that is not cut at the list's edge.
-fn queue_frame(p: &egui::Painter, slot: Rect, above: bool, below: bool) {
+/// The queue's frame, whole: from the first of its pieces (`first`, a slot: the card, its controls
+/// or one download) to the last (`last`), a little outside them, as filled one-pixel strips on
+/// whole device pixels in one opaque colour, so no two lines overlap and none leaves a gap.
+/// Where the frame goes on past the list's top (`top`) or end (`bottom` false), its sides run on
+/// under the clip. Drawn with a painter that is not cut at the list's edge.
+fn queue_frame(p: &egui::Painter, first: Rect, last: Rect, top: bool, bottom: bool) {
     const OUT: f32 = 3.0;
     let ppp = p.ctx().pixels_per_point();
-    // Half the space between two rows: each piece takes its half, so they meet.
-    let reach = 1.0 + p.ctx().global_style().spacing.item_spacing.y / 2.0;
-    let s = Stroke::new(1.0 / ppp, ink::ink().gamma_multiply(0.22));
-    let snap = |v: f32| ((v * ppp).floor() + 0.5) / ppp;
-    let (left, right) = (snap(slot.left() - OUT), snap(slot.right() + OUT));
-    let (top, bottom) = (snap(slot.top() - OUT), snap(slot.bottom() + OUT));
-    let from = if above { slot.top() - reach } else { top };
-    let to = if below { slot.bottom() + reach } else { bottom };
-    p.vline(left, from..=to, s);
-    p.vline(right, from..=to, s);
-    if !above {
-        p.hline(left..=right, top, s);
+    let px = 1.0 / ppp;
+    let snap = |v: f32| (v * ppp).floor() / ppp;
+    let color = queue_line_color(0.22);
+    let l = snap(first.left() - OUT);
+    let r = snap(first.right() + OUT);
+    let t = if top {
+        snap(first.top() - OUT)
+    } else {
+        first.top() - 40.0
+    };
+    let b = if bottom {
+        snap(last.bottom() + OUT)
+    } else {
+        last.bottom() + 40.0
+    };
+    let strip = |x0: f32, y0: f32, x1: f32, y1: f32| {
+        p.rect_filled(
+            Rect::from_min_max(pos2(x0, y0), pos2(x1, y1)),
+            CornerRadius::ZERO,
+            color,
+        );
+    };
+    strip(l, t, l + px, b + px);
+    strip(r, t, r + px, b + px);
+    if top {
+        strip(l, t, r + px, t + px);
     }
-    if !below {
-        p.hline(left..=right, bottom, s);
+    if bottom {
+        strip(l, b, r + px, b + px);
     }
+}
+
+/// The guide line along the queue's downloads, from the first on show to the last: one strip, on
+/// whole device pixels, a fainter colour than the frame.
+fn queue_guide(p: &egui::Painter, first: Rect, last: Rect) {
+    let ppp = p.ctx().pixels_per_point();
+    let x = ((first.left() + 14.0) * ppp).floor() / ppp;
+    p.rect_filled(
+        Rect::from_min_max(pos2(x, first.top()), pos2(x + 1.0 / ppp, last.bottom())),
+        CornerRadius::ZERO,
+        queue_line_color(0.1),
+    );
+}
+
+/// The queue's faint line: `share` of the text's colour over the window's, as one opaque colour.
+fn queue_line_color(share: f32) -> egui::Color32 {
+    let (bg, fg) = (ink::bg(), ink::ink());
+    let mix = |a: u8, b: u8| (f32::from(a) * (1.0 - share) + f32::from(b) * share).round() as u8;
+    egui::Color32::from_rgb(
+        mix(bg.r(), fg.r()),
+        mix(bg.g(), fg.g()),
+        mix(bg.b(), fg.b()),
+    )
 }
 
 struct Cols {
