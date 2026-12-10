@@ -3766,6 +3766,9 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
       steps.push(`download again, remove, delete (asked: "${asked}")`);
       // Clear finished: asked, then the finished ones go, their files stay.
       const again = (await now(files.done)).path;
+      // Clickable once the popup's list counts the finished one again (it is disabled meanwhile,
+      // as the list comes back after the delete: a click then did nothing).
+      await until("Clear finished, enabled", 5000, () => p.evaluate(`!document.getElementById("dl-clear").disabled`));
       await p.evaluate(`(document.getElementById("dl-clear").click(), true)`);
       await until("Clear's question", 5000, () => p.evaluate(`document.getElementById("ask").open`));
       await p.evaluate(`(document.getElementById("ask-ok").click(), true)`);
@@ -4898,6 +4901,9 @@ body{margin:0;font:16px system-ui}
     await stopApp();
     try {
       fs.renameSync(nmhost, away);
+      // The last case's "may it show here", kept a moment by the page and the extension, gone.
+      await s.navigate("about:blank");
+      await sleep(PANEL_KEPT_MS);
       await s.navigate(page);
       const v = await rect(s, "#video");
       if (await hover(s, v)) throw new Error("the host can't start: a button showed all the same");
