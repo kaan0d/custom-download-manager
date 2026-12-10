@@ -6,6 +6,9 @@ its own repository.
 
 ## [Unreleased]
 
+- No download button over YouTube's hover previews on its lists (home, search, a channel's videos); the video's own page keeps it, and the right-click menu still downloads a preview.
+- The popup's Settings group the video button's settings under one heading, with a switch for the button on the current site, its look, full screen and Reset; Options sits in a row of its own.
+- The popup's "title before the file name" switch is gone with the media list, along with the code that only the list used.
 - The download button over videos has three looks, chosen in the popup's Settings: Full (its words and the quality one click gets), Reduced (its words only) and Minimal (the logo and the menu's arrow).
 - The toolbar popup is shorter and has two tabs, Downloads and Settings: This page and its media list are gone, and so is the header's gear. Settings ends like Downloads, with Help (the project's issues) and Open Custom Download Manager at the bottom, and shows the last download left to the browser.
 - The corner cards' buttons share the card's width equally, each word centred in its share, with a thin line between them as in the main window's toolbar. A finished file is dragged out by its type tile (PDF, ZIP), and the separate grip is gone.

@@ -29,8 +29,8 @@
 // clear of the page's controls, #421), feeds (a video in a feed sends its post, its own file, or
 // nothing and says so, never the feed: sample pages served at LinkedIn's, Facebook's, X's,
 // Instagram's, Reddit's, TikTok's, Vimeo's, Dailymotion's addresses, #689), preview (the video button kept over a hover-to-play
-// preview the page stopped as the pointer went to it, #503), ytpreview (the same over YouTube's own
-// preview, a click sending the preview's video, not the one its main player watched last, #1271),
+// preview the page stopped as the pointer went to it, #503), ytpreview (no button over YouTube's own
+// hover preview on its lists, #1271),
 // embedcover (a YouTube player embedded under a page's own layer, as a webinar room has it: the
 // page's button over it, its click naming the embedded video with the page as referrer, #1965), steady (the video button keeping one place over
 // a preview that grows and shows its own buttons while hovered, #560), player (one place over a
@@ -3284,8 +3284,8 @@ const CASES = {
   // thumbnail for the button: YouTube hides it in a container of no size. Its main player sits
   // under the page with no box (at the window's corner), still holding the video watched last.
   // A sample page served at www.youtube.com (nothing from YouTube itself), both players
-  // answering as YouTube's do (getVideoData). The button stays while the pointer is on it, and a
-  // click sends the preview's video, never the one watched last.
+  // answering as YouTube's do (getVideoData). No button shows over the preview: a list of many
+  // videos would get one at every pass (the right-click menu still downloads it).
   async ytpreview(t) {
     const PREVIEW = "mdmPreview1";
     const WATCHED = "mdmWatched1";
@@ -3308,30 +3308,13 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
       new URL(url).pathname === "/" ? { status: 200, type: "text/html; charset=utf-8", body: html } : { status: 404, type: "text/plain", body: "not a sample page" },
     );
     await t.session.navigate("https://www.youtube.com/");
+    // YouTube's hover preview on its home: no button over it (the right-click menu still has it).
     const thumb = await rect(t.session, ".thumb");
-    const b = await hover(t.session, thumb);
-    if (!b) throw new Error("no button over the preview");
-    // Onto the button: YouTube stops its preview.
-    await t.session.mouse(b.l + 14, (b.t + b.b) / 2);
-    await until("the page's preview stopped", 3000, () => t.session.evaluate(`document.body.dataset.preview === "stopped"`));
-    await sleep(2000);
-    // E2E_YTPREVIEW_SHOT: a folder for a PR's pictures: the page with the preview stopped and the
-    // pointer on the button, and the Download video window the click opened.
-    const shots = process.env.E2E_YTPREVIEW_SHOT || "";
-    if (shots) fs.mkdirSync(shots, { recursive: true });
-    if (shots && t.session.screenshot) await t.session.screenshot(path.join(shots, `${t.name}-page.png`));
-    const kept = await rect(t.session, "cdm-video-button");
-    if (!kept) throw new Error("the button went with the preview");
-    // Where it was: at the thumbnail's top right, its end against the edge (its grip, shown
-    // under the pointer, widens it to the left).
-    near(kept.r, b.r, "kept, right edge");
-    near(kept.t, b.t, "kept, top");
-    const address = await clickButton(t.session, kept, shots && path.join(shots, `${t.name}-window.png`));
-    if (address === `https://www.youtube.com/watch?v=${WATCHED}`) throw new Error("the video window got the video watched last, not the preview's");
-    if (address !== `https://www.youtube.com/watch?v=${PREVIEW}`) throw new Error(`the video window got ${address}`);
-    await t.session.mouse(5, 5);
-    await until("the button gone after the pointer left", 6000, async () => !(await rect(t.session, "cdm-video-button")));
-    return `kept over the stopped preview, sent watch?v=${PREVIEW} (not the main player's ${WATCHED}), gone after`;
+    await t.session.mouse((thumb.l + thumb.r) / 2, (thumb.t + thumb.b) / 2);
+    await until("the page's preview playing", 3000, () => t.session.evaluate(`document.body.dataset.preview === "playing"`));
+    await sleep(2500);
+    if (await rect(t.session, "cdm-video-button")) throw new Error("a button over YouTube's preview");
+    return `no button over the home's preview (watch?v=${PREVIEW}), the main player's ${WATCHED} untouched`;
   },
 
   // #1965: a YouTube player embedded in a page under a layer of the page's own, as a webinar room
@@ -3594,7 +3577,7 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
     await t.session.navigate(page);
     const open = async (query = "", width = 400) => {
       const p = await t.session.tab(`${t.session.base}popup.html?keep=1${query ? `&${query}` : ""}`);
-      if (p.viewport) await p.viewport(width, 440);
+      if (p.viewport) await p.viewport(width, 480);
       await until("the popup", 10000, () => p.evaluate(`document.readyState === "complete" && Boolean(document.getElementById("dl-list") || document.getElementById("status"))`).catch(() => false));
       return p;
     };
@@ -3790,7 +3773,7 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
       // The other tabs, pictured.
       if (shots) {
         await startApp();
-        const st = await open("tab=settings");
+        const st = await open(`tab=settings&page=${encodeURIComponent(page)}`);
         await sleep(1200);
         await snap(st, "tab-settings");
         await st.close();

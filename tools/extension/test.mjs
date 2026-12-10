@@ -1317,17 +1317,11 @@ const MPD = (protect) => `<?xml version="1.0"?>
   const f = natives(calls).find((m) => m.url === "https://files.test/movie.mp4");
   assert.deepEqual([f.explicit, f.referrer, f.size, f.mime, f.video], [true, "https://watch.test/v/1", 52428800, "video/mp4", undefined]);
   assert.equal(f.filename, "", "a file with a name of its own is named by its address");
-  await api.storage.local.set({ mediaTitleName: true });
-  await popupAsk(listeners, { type: "media-download", tab: 9, url: "https://files.test/movie.mp4" });
-  assert.equal(natives(calls).filter((m) => m.url === "https://files.test/movie.mp4").at(-1).filename, "A film - movie.mp4");
   // #345: an address that ends in a long hash names nothing: the tab's title does.
   const hashed = "https://files.test/SFp1NUcrZFRkRUVrUWlqM3paMitkakJIUW9JSFhOeEZkd0ZMNEc5UHpnZm5hRkY4Vis5MjlJU00xdDVqTk1vaw.mp4";
   listeners.responseStarted({ tabId: 9, frameId: 0, type: "media", url: hashed, responseHeaders: [{ name: "Content-Type", value: "video/mp4" }, { name: "Content-Length", value: "52428800" }] });
   await settle();
   await popupAsk(listeners, { type: "media-download", tab: 9, url: hashed });
-  // A hash isn't worth keeping, with the switch on too: the title alone names it.
-  assert.equal(natives(calls).filter((m) => m.url === hashed).at(-1).filename, "A film.mp4");
-  await api.storage.local.set({ mediaTitleName: false });
   assert.equal(natives(calls).find((m) => m.url === hashed).filename, "A film.mp4");
   // #493: X's video server names each file with a short random id: the tab's title names it.
   const random = "https://video.twimg.com/ext_tw_video/1900000000000000000/pu/vid/avc1/720x1280/7HbL0kYxzF-fGjqd.mp4?tag=12";
@@ -1358,8 +1352,7 @@ const MPD = (protect) => `<?xml version="1.0"?>
 {
   // #695, #800: a video a server's program sends (`remote_control.php`, `stream.php?file=…`) is
   // listed and saved as the app's engine names it: the tab's title (or the `file=` value) and the
-  // type its server said, never "remote_control.php · PHP". The popup's switch puts the title
-  // before a real name.
+  // type its server said, never "remote_control.php · PHP".
   const tabs = { 9: { id: 9, url: "https://watch.test/v/2", title: "Movie: the title", incognito: false } };
   const { api, calls, listeners } = fakeApi({ firefox: false, frames: { 0: { href: "https://watch.test/v/2", players: [] } }, tabs });
   load(api, false);
@@ -1391,14 +1384,6 @@ const MPD = (protect) => `<?xml version="1.0"?>
   // (Content-Disposition) still wins there.
   assert.deepEqual(await saved(given), ["", "Movie: the title", "video/mp4"]);
   assert.deepEqual(await saved(real), ["", "Movie: the title", "video/mp4"]);
-  await api.storage.local.set({ mediaTitleName: true });
-  assert.deepEqual(await list(), [
-    ["Movie the title.mp4", "mp4"],
-    ["Movie the title - FL262-1E01-4.mp4", "mp4"],
-    ["Movie the title.webm", "webm"],
-    ["Movie the title - movie.mp4", "mp4"],
-  ]);
-  assert.equal((await saved(given))[0], "Movie the title - FL262-1E01-4.mp4");
   assert.equal((await saved(bare))[0], "Movie the title.webm");
   ok("media list: a script's video named by the title or its file= value, typed by its server (#695, #800)");
 }
@@ -2189,18 +2174,6 @@ const videoPageOn = (() => {
     const r = await message(listeners, { type: "video", url: null, at: { x: 1, y: 1 } }, yt("https://www.youtube.com/@someone/videos"));
     assert.deepEqual([r.ok, r.why], [false, "unnamed"]);
     assert.equal(natives(calls).filter((m) => m.video).length, 1, "the channel's list is never sent");
-  }
-  // The popup, on a site this copy leaves alone, and on a player that streams pieces.
-  {
-    const excludes = ["*://*.youtube.com/*", "*://*.youtube-nocookie.com/*", "*://youtu.be/*"];
-    const { api, listeners } = fakeApi({ firefox: false, videoExcludes: excludes, frames: { 0: { href: "https://www.youtube.com/watch?v=x", players: [{ src: "blob:https://www.youtube.com/1" }] } } });
-    api.tabs.get = async (id) => ({ id, url: id === 1 ? "https://www.youtube.com/watch?v=x" : "https://example.test/" });
-    load(api, false);
-    const popup = { id: "ours", url: api.runtime.getURL("popup.html") };
-    const on = await message(listeners, { type: "media", tab: 1 }, popup);
-    assert.deepEqual([on.keptOff, on.streamed, on.media], [true, true, []], "the store's copy on YouTube");
-    const off = await message(listeners, { type: "media", tab: 2 }, popup);
-    assert.deepEqual([off.keptOff, off.streamed], [false, true], "elsewhere it isn't kept off");
   }
   // A page's short sound isn't listed as its media (a click, a voice-search chime), a real file is.
   {

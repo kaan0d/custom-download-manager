@@ -84,7 +84,32 @@ async function show() {
   showDeclined(s.connected && s.declined);
   $("take").disabled = !s.connected;
   $("open").disabled = $("options").disabled = !s.connected;
+  await showSite(s.connected);
 }
+
+// ---- the button on this tab's site ---------------------------------------------------------
+
+// The active tab's site, and whether the button over videos shows there (CDM's Options: the
+// button on, the site not listed). The switch lists or unlists it, as the button's "Never on".
+let siteHost = "";
+async function showSite(connected) {
+  // `?page=ADDRESS`: the tab showing it (the popup opened in a tab of its own, for the tests).
+  const page = query.get("page");
+  const [tab] = page
+    ? (await ext.tabs.query({}).catch(() => [])).filter((x) => /^https?:/.test(x.url || "") && new URL(x.url).origin === new URL(page).origin).slice(-1)
+    : await ext.tabs.query({ active: true, currentWindow: true }).catch(() => []);
+  const r = tab && connected ? await ask({ type: "site", tab: tab.id }) : null;
+  siteHost = (r && r.host) || "";
+  $("site-row").hidden = !siteHost;
+  if (!siteHost) return;
+  $("site-text").textContent = t("popup_site_on", siteHost);
+  $("site").checked = Boolean(r.on);
+}
+$("site").addEventListener("change", async (e) => {
+  if (!siteHost) return;
+  const reply = await ask({ type: "site-set", host: siteHost, on: e.target.checked });
+  if (!reply.ok) e.target.checked = !e.target.checked;
+});
 
 // ---- left to the browser ------------------------------------------------------------------
 

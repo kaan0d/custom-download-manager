@@ -1588,6 +1588,17 @@ button:focus-visible { outline: none; }
     ext.storage.local.get({ buttonStyle: "full" }).then((v) => applyStyle(v.buttonStyle)).catch(() => {});
     ext.storage.onChanged.addListener((changes, area) => {
       if (area === "local" && changes.buttonStyle) applyStyle(changes.buttonStyle.newValue);
+      // The popup's switch for this site: off at once, or asked again.
+      const sw = area === "local" && changes.siteSwitch && changes.siteSwitch.newValue;
+      if (sw && sw.host === location.hostname) {
+        never = !sw.on;
+        allowed = sw.on ? null : false;
+        askedAt = 0;
+        if (!sw.on && video && !menuOpen && !dragging) {
+          video = null;
+          hide(true);
+        }
+      }
     });
   } catch {
     // No storage (a test's page): the full button.
@@ -2276,8 +2287,15 @@ button:focus-visible { outline: none; }
   // What plays for the button's `v`: a page's own sound player's <audio>, else `v` itself.
   const mediaOf = (v) => (v && soundIn(v)) || v;
 
+  // YouTube's hover preview on its lists (home, search, a channel's videos): no button over it, a
+  // page of many videos would show one at every pass. The video's own page has it; the right-click
+  // menu still downloads a preview.
+  function ytPreview(v) {
+    return /(^|\.)youtube\.com$/.test(location.hostname) && Boolean(v.closest && v.closest("#inline-preview-player"));
+  }
+
   function eligible(v) {
-    if (!v.isConnected || isDismissed(v)) return false;
+    if (!v.isConnected || isDismissed(v) || ytPreview(v)) return false;
     const sound = soundIn(v);
     if (adVideo(sound || v, location.href)) return false;
     const r = v.getBoundingClientRect();

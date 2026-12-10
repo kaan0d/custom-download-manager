@@ -1214,16 +1214,6 @@ function mediaElements() {
   return { href: location.href, players };
 }
 
-// Whether a player in the tab plays from a blob: (a MediaSource fed by the page).
-async function playsStream(tabId) {
-  try {
-    const found = await withTimeout(ext.scripting.executeScript({ target: { tabId, allFrames: true }, func: mediaElements }), 3000);
-    return (found || []).some((f) => f && f.result && f.result.players.some((v) => /^blob:/i.test(v.src)));
-  } catch {
-    return false;
-  }
-}
-
 // The tab's media as the popup lists them: a stream's variants inside it, each with what is known
 // (qualities, length, size, protected). Manifests are read once.
 async function mediaList(tabId) {
@@ -1246,8 +1236,7 @@ async function mediaList(tabId) {
   await Promise.all(tab.items.filter((it) => isStream(it) && !it.info).map(async (it) => (it.info = await probe(it))));
   tab.frames = Object.fromEntries(Object.entries(frames).map(([id, f]) => [id, f.href]));
   keepMedia();
-  // A file's name as it will be saved (#800): the tab's title and the popup's switch name it too.
-  const { mediaTitleName } = await ext.storage.local.get({ mediaTitleName: false });
+  // A file's name as it will be saved (#800): the tab's title names it too.
   let title = "";
   try {
     title = tabTitle(await ext.tabs.get(tabId));
@@ -1268,7 +1257,7 @@ async function mediaList(tabId) {
     const player = frame.players.find((v) => v.src === it.url);
     const info = it.info && !it.info.failed ? it.info : null;
     // A stream is named in the Download video window; a file here, with its type (#800).
-    const named = isStream(it) ? null : mediaName(it.url, it.mime, title, mediaTitleName).name;
+    const named = isStream(it) ? null : mediaName(it.url, it.mime, title).name;
     out.push({
       url: it.url,
       kind: it.kind,
@@ -1645,7 +1634,7 @@ async function videoPlayed(m, sender) {
   if (!r.pick) return {};
   const c = r.pick;
   const it = [...tab.items, ...(tab.ranged || [])].find((x) => x.url === c.url) || {};
-  const ext = c.stream ? "" : splitExtension(mediaName(c.url, it.mime, "", false).name)[1].toLowerCase();
+  const ext = c.stream ? "" : splitExtension(mediaName(c.url, it.mime, "").name)[1].toLowerCase();
   return { played: { url: c.url, stream: c.stream, ext, size: c.size, height: c.height, duration: c.duration } };
 }
 
@@ -1810,10 +1799,9 @@ function addressFileName(url) {
 // value), typed by the type its server said (`mime`) when its own extension doesn't say it
 // (stream.php: stream.mp4), and the tab's title instead of a name that means nothing (a script's,
 // a bare id, a hash; any on a server whose names are all random ids, #493: X's video.twimg.com).
-// With the popup's switch on (`includeOriginal`), the title before a real name ("Title -
-// clip.mp4"). `own`: the address names the file as the app would name it with no name sent, so
+// `own`: the address names the file as the app would name it with no name sent, so
 // none is (a server's Content-Disposition then still wins).
-function mediaName(url, mime, title, includeOriginal = false) {
+function mediaName(url, mime, title) {
   const given = addressFileName(url);
   const typed = untyped(given) ? typeExtension(mime) : "";
   const [stem, ext] = splitExtension(given);
@@ -1823,7 +1811,6 @@ function mediaName(url, mime, title, includeOriginal = false) {
   const dotted = typed || ext ? `.${typed || ext}` : "";
   if (bare && name) return { name: `${name}${dotted}`, own: false };
   const own = typed ? `${stem || "download"}.${typed}` : given;
-  if (includeOriginal && name && own) return { name: `${name} - ${own}`, own: false };
   return { name: own, own: !typed };
 }
 
@@ -1862,9 +1849,8 @@ async function mediaDownload(tabId, url) {
       ...(ctx.incognito ? { private: true } : {}),
     });
   }
-  const { mediaTitleName } = await ext.storage.local.get({ mediaTitleName: false });
   const title = tabTitle(tab);
-  const named = mediaName(it.url, it.mime, title, mediaTitleName);
+  const named = mediaName(it.url, it.mime, title);
   // The name the list shows; none when the address names the file as the app would (a server's
   // Content-Disposition may still name it). The title goes too: a file whose address names nothing
   // and whose type only the server or its bytes say is named by it in the app (#800).
@@ -2583,18 +2569,6 @@ function matcher(pattern) {
   return (u) => h.test(u.hostname) && pth.test(u.pathname + u.search);
 }
 
-// Whether this copy of the extension leaves the video button off `url` (the Chrome Web Store's
-// copy: its policy, tools/extension/pack.ps1). Read from its manifest, so the popup says what is true.
-function videoKeptOff(url) {
-  const entry = (ext.runtime.getManifest().content_scripts || []).find((e) => (e.js || []).includes("video.js"));
-  try {
-    const u = new URL(url);
-    return ((entry && entry.exclude_matches) || []).some((p) => matcher(p)(u));
-  } catch {
-    return false;
-  }
-}
-
 // Pages open before the extension was installed or updated get its scripts now (else the
 // button waits for a reload).
 async function injectOpenTabs() {
@@ -3024,21 +2998,36 @@ async function popupMessage(m) {
     await showStatus();
     return { ok: true };
   }
+  // The popup's switch for the button over videos on the active tab's site: whether it shows there
+  // (CDM's answer), and listed or unlisted as the button's "Never on" and "Turn on" do. Its open
+  // pages follow at once (video.js siteSwitch).
+  if (m.type === "site" && Number.isInteger(m.tab)) {
+    const tab = await ext.tabs.get(m.tab).catch(() => null);
+    let host = "";
+    try {
+      const u = new URL(tab && tab.url);
+      if (/^https?:$/.test(u.protocol)) host = u.hostname;
+    } catch {
+      // Not a web page (the browser's own): no switch.
+    }
+    if (!host) return { host: "" };
+    return { host, on: (await panelOn(tab.url, "")).on };
+  }
+  if (m.type === "site-set" && typeof m.host === "string" && m.host) {
+    for (const k of [...panelCache.keys()]) if (k.split(" ").includes(m.host)) panelCache.delete(k);
+    if (!m.on) panelCache.set(m.host, { on: false, hidden: true, at: Date.now() });
+    const reply = await native(m.on ? { showSite: m.host } : { hideSite: m.host });
+    await ext.storage.local.set({ siteSwitch: { host: m.host, on: Boolean(m.on), at: Date.now() } });
+    return { ok: Boolean(reply.ok) };
+  }
   if (m.type === "open-app") return { ok: Boolean((await native({ open: true })).ok) };
   // The Downloads tab's buttons on a download (#1496).
   if (m.type === "download-act" && typeof m.act === "string" && Number.isInteger(m.id)) return recentAct(m.act, m.id);
   if (m.type === "open-options") return { ok: Boolean((await native({ openOptions: true, page: "general" })).ok) };
-  // The media the popup's tab loaded (#38), and one of them handed to the app.
+  // What a tab loaded (#38), and one of it handed to the app: the extension's own pages and its
+  // tests read the same list the video button falls back on (#1092).
   if (m.type === "media" && Number.isInteger(m.tab)) {
-    const list = await mediaList(m.tab);
-    const tab = await ext.tabs.get(m.tab).catch(() => null);
-    return {
-      media: list,
-      // Why the list is empty, when there's more to say than "nothing yet": this copy keeps the
-      // video button off the site, or the player streams pieces (blob:) no address can name.
-      keptOff: Boolean(tab && videoKeptOff(tab.url)),
-      streamed: !list.length && (await playsStream(m.tab)),
-    };
+    return { media: await mediaList(m.tab) };
   }
   if (m.type === "media-download" && Number.isInteger(m.tab) && typeof m.url === "string") {
     const reply = await mediaDownload(m.tab, m.url);

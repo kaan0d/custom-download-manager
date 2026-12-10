@@ -710,11 +710,11 @@
     "description": "label before the row of chips (All, AV1, VP9, H.264...) that filters the list of video qualities by the picture's codec in the menu of the download button over a video; short"
   },
   "popup_video_reset_text": {
-    "message": "Download button over videos",
+    "message": "Place and filters",
     "description": "toolbar button's popup, Settings: the name of the row with the Reset button for the download button the extension shows over videos"
   },
   "popup_video_reset_sub": {
-    "message": "Where you moved it, and its menu's filters, on each site",
+    "message": "Where you moved it and its menu's filters",
     "description": "toolbar button's popup, Settings: second line under 'Download button over videos', saying what Reset puts back: the places the user dragged the button to, and the filters chosen in its menu, remembered per web site"
   },
   "popup_video_reset": {
@@ -726,7 +726,7 @@
     "description": "toolbar button's popup: said for a moment after Reset: the download button over videos is in its usual corner again and its menu lists every quality, on every web site"
   },
   "popup_video_style": {
-    "message": "Download button",
+    "message": "Look",
     "description": "Settings: the label of the choice between the video button's three looks"
   },
   "popup_video_style_full": {
@@ -740,5 +740,27 @@
   "popup_video_style_minimal": {
     "message": "Minimal",
     "description": "Settings: the video button as only its logo and the menu's arrow"
+  },
+  "popup_video_group": {
+    "message": "Download button over videos",
+    "description": "Settings: the heading of the video button's settings"
+  },
+  "popup_site_on": {
+    "message": "On $HOST$",
+    "description": "Settings: the switch for the video button on the current tab's site",
+    "placeholders": {
+      "host": {
+        "content": "$1",
+        "example": "www.example.com"
+      }
+    }
+  },
+  "popup_options_text": {
+    "message": "More settings in Custom Download Manager",
+    "description": "Settings: the row that opens the app's Options"
+  },
+  "popup_video_hide_short": {
+    "message": "Hide in full screen",
+    "description": "Settings, under the video button's heading: hide it while the page is in full screen"
   }
 }

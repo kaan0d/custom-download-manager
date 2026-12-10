@@ -55,11 +55,14 @@
             <span class="toggle-text" data-i18n="popup_take"></span>
             <input id="take" type="checkbox" class="toggle" role="switch">
           </label>
-          <label class="toggle-row" id="video-hide-fullscreen-row">
-            <span class="toggle-text" data-i18n="popup_video_hide_fullscreen"></span>
-            <input id="video-hide-fullscreen" type="checkbox" class="toggle" role="switch">
+        </div>
+        <!-- The button over videos: on this site, its look, in full screen, its place and filters. -->
+        <div class="card">
+          <h2 data-i18n="popup_video_group"></h2>
+          <label class="toggle-row" id="site-row" hidden>
+            <span class="toggle-text" id="site-text"></span>
+            <input id="site" type="checkbox" class="toggle" role="switch">
           </label>
-          <!-- The video button's look: full, reduced or minimal (video.js buttonStyle). -->
           <div class="toggle-row plain">
             <span class="toggle-text" data-i18n="popup_video_style"></span>
             <span class="seg" id="video-style" role="radiogroup" data-i18n-label="popup_video_style">
@@ -68,14 +71,21 @@
               <button type="button" class="btn small" role="radio" data-style="minimal" data-i18n="popup_video_style_minimal"></button>
             </span>
           </div>
+          <label class="toggle-row" id="video-hide-fullscreen-row">
+            <span class="toggle-text" data-i18n="popup_video_hide_short"></span>
+            <input id="video-hide-fullscreen" type="checkbox" class="toggle" role="switch">
+          </label>
           <!-- #1735: where the video button was moved, and its menu's filters, per site. -->
           <div class="toggle-row plain" id="video-reset-row">
             <span class="toggle-text"><span data-i18n="popup_video_reset_text"></span><span class="sub" data-i18n="popup_video_reset_sub"></span></span>
-            <button id="video-reset" type="button" class="btn" data-i18n="popup_video_reset"></button>
+            <button id="video-reset" type="button" class="btn small" data-i18n="popup_video_reset"></button>
           </div>
         </div>
-        <div class="actions">
-          <button id="options" type="button" class="btn" data-i18n="popup_options"></button>
+        <div class="card">
+          <div class="toggle-row plain">
+            <span class="toggle-text" data-i18n="popup_options_text"></span>
+            <button id="options" type="button" class="btn small" data-i18n="popup_options"></button>
+          </div>
         </div>
       </div>
       <div class="foot">
