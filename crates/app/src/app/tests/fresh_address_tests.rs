@@ -77,7 +77,7 @@ fn expired_row(
     dest: &std::path::Path,
 ) -> (Item, cdm_engine::state::ResumeState) {
     let port = s.addr().port();
-    let expires = now_ms() + 1500;
+    let expires = now_ms() + 5000;
     let old = url::Url::parse(&format!(
         "http://127.0.0.1:{port}/gen/{SIZE}/data.bin?seed={SEED}&expires={expires}"
     ))

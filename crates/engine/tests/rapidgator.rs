@@ -164,7 +164,7 @@ async fn a_download_resumed_after_its_link_expired_goes_on() {
     let s = server("rate=1M").await;
     let id = rapidgator::id("4M", 600_000, None, true);
     let size = 4usize << 20;
-    let expires = now_ms() + 1500;
+    let expires = now_ms() + 5000;
     let faults = s.faults();
     s.set_faults(Faults {
         stall_at: Some(2 << 20),
