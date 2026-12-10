@@ -379,12 +379,20 @@ fn mouse_and_keyboard_drive_the_main_window() {
         (rows(&s) != 3).then(|| dump(&s))
     });
 
-    // Options, in the menu bar, opens its window.
+    // Options, in the menu bar, is a menu too (its Advanced opens the window).
     d.click("Button", "Options", 0, false);
-    until("the Options window", WAIT, || {
-        let w = d.windows();
-        (!w.iter().any(|t| t.contains("Options"))).then(|| {
-            w.join(
+    until("the Options menu", WAIT, || {
+        (menus(&d) != 1).then(|| {
+            d.windows().join(
+                "
+",
+            )
+        })
+    });
+    d.keys(&[VK_ESCAPE]);
+    until("the Options menu closed", WAIT, || {
+        (menus(&d) != 0).then(|| {
+            d.windows().join(
                 "
 ",
             )
