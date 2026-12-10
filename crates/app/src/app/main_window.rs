@@ -1577,6 +1577,9 @@ fn check_box(p: &egui::Painter, c: Pos2, on: bool, hover: bool) {
 
 /// `run`: whether the row above and the row below are in the queue too (its frame goes on).
 fn paint_row(ui: &Ui, r: Rect, row: &Shown, on: bool, hover: bool, run: (bool, bool)) {
+    // Half the space between two rows: each row takes its half of the frame's sides, so they meet
+    // without drawing over each other.
+    let reach = 1.0 + ui.spacing().item_spacing.y / 2.0;
     let p = ui.painter();
     // Selected: an amber bar at the row's edge, no fill. Hover: the line under it a tick lighter.
     p.hline(
@@ -1595,9 +1598,13 @@ fn paint_row(ui: &Ui, r: Rect, row: &Shown, on: bool, hover: bool, run: (bool, b
     if row.queued {
         let s = Stroke::new(1.0, ink::queue().gamma_multiply(0.45));
         let (above, below) = run;
-        let top = if above { r.top() - 1.0 } else { r.top() + 0.5 };
+        let top = if above {
+            r.top() - reach
+        } else {
+            r.top() + 0.5
+        };
         let bottom = if below {
-            r.bottom() + 1.0
+            r.bottom() + reach
         } else {
             r.bottom() - 0.5
         };

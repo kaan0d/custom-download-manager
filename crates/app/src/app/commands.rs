@@ -36,6 +36,22 @@ impl App {
                 self.set_own_limit(&ids, rate);
             }
             "resume-all" if crate::offscreen() => self.run(Cmd::ResumeAll, None, ctx),
+            // Off-screen test copies: six downloads waiting in the queue (`queued-demo`), for a look
+            // at the queue's frame.
+            "queued-demo" if crate::offscreen() => {
+                for n in 1..=6 {
+                    let url = format!("http://127.0.0.1:9/files/demo-{n}.zip");
+                    self.handle_command(
+                        ipc::Command {
+                            url: Some(url),
+                            later: true,
+                            silent: true,
+                            ..Default::default()
+                        },
+                        ctx,
+                    );
+                }
+            }
             "speeds" if crate::offscreen() => {
                 for i in &self.items {
                     let Some(l) = &i.live else { continue };
