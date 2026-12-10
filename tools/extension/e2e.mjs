@@ -889,7 +889,7 @@ foreach ($w in $A::RootElement.FindAll([System.Windows.Automation.TreeScope]::Ch
 
 const VIDEO_WINDOW = "Download video from a page";
 
-// The Download video window's "Download Now", pressed through UI Automation (its Invoke, as a
+// The Download video window's "Download now", pressed through UI Automation (its Invoke, as a
 // screen reader does: no pointer, nothing on the screen). Whether it was there to press.
 function videoDownloadNow(pid) {
   const script = `
@@ -898,7 +898,7 @@ $A = [System.Windows.Automation.AutomationElement]
 $pid_ = New-Object System.Windows.Automation.PropertyCondition($A::ProcessIdProperty, ${pid})
 $now = New-Object System.Windows.Automation.AndCondition(
   (New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)),
-  (New-Object System.Windows.Automation.PropertyCondition($A::NameProperty, 'Download Now')))
+  (New-Object System.Windows.Automation.PropertyCondition($A::NameProperty, 'Download now')))
 $edit = New-Object System.Windows.Automation.AndCondition(
   (New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, [System.Windows.Automation.ControlType]::Edit)),
   (New-Object System.Windows.Automation.PropertyCondition($A::NameProperty, 'Page address')))
@@ -910,7 +910,7 @@ foreach ($w in $A::RootElement.FindAll([System.Windows.Automation.TreeScope]::Ch
   return /PRESSED/.test(spawnSync("powershell", ["-NoProfile", "-Command", script], { encoding: "utf8" }).stdout);
 }
 
-// Whether the Download video window's "Download Now" is enabled: yt-dlp looked the address up
+// Whether the Download video window's "Download now" is enabled: yt-dlp looked the address up
 // and offered something to download (#155). null while the window isn't open.
 function videoReady(pid) {
   const script = `
@@ -919,7 +919,7 @@ $A = [System.Windows.Automation.AutomationElement]
 $pid_ = New-Object System.Windows.Automation.PropertyCondition($A::ProcessIdProperty, ${pid})
 $now = New-Object System.Windows.Automation.AndCondition(
   (New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)),
-  (New-Object System.Windows.Automation.PropertyCondition($A::NameProperty, 'Download Now')))
+  (New-Object System.Windows.Automation.PropertyCondition($A::NameProperty, 'Download now')))
 $edit = New-Object System.Windows.Automation.AndCondition(
   (New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, [System.Windows.Automation.ControlType]::Edit)),
   (New-Object System.Windows.Automation.PropertyCondition($A::NameProperty, 'Page address')))
@@ -936,7 +936,7 @@ foreach ($w in $A::RootElement.FindAll([System.Windows.Automation.TreeScope]::Ch
 
 // #155: a stream handed over by `trigger` (the button over the player, the right-click menu, the
 // media list) reaches yt-dlp as its manifest, with the page's cookie and the page as referrer,
-// and yt-dlp reads it (Download Now enabled). Before, a player playing from a blob: sent the page
+// and yt-dlp reads it (Download now enabled). Before, a player playing from a blob: sent the page
 // itself, and yt-dlp, not knowing the site, answered "Unsupported URL". The window's address,
 // and what yt-dlp asked the lab for.
 async function streamLookedUp(trigger, manifest, page, cookie) {
@@ -961,7 +961,7 @@ async function streamLookedUp(trigger, manifest, page, cookie) {
   const asked = async () => (await (await fetch(`${LAB}/_log`)).json()).filter((e) => e.referer === page);
   let ready = false;
   try {
-    ready = await until("yt-dlp's lookup (Download Now enabled)", 45000, () => videoReady(pid));
+    ready = await until("yt-dlp's lookup (Download now enabled)", 45000, () => videoReady(pid));
   } catch (e) {
     const got = await asked();
     throw new Error(`${e.message}; the window got ${address}; yt-dlp asked for ${got.map((x) => `${x.path} ${x.status}`).join(", ") || "nothing"}`);
@@ -3976,11 +3976,11 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
     const address = await clickButton(t.session, b3, "", true);
     if (address !== `${LAB}${file}`) throw new Error(`the video window got ${address}`);
     const pid = appPid();
-    await until("yt-dlp's lookup (Download Now enabled)", 60000, () => videoReady(pid));
+    await until("yt-dlp's lookup (Download now enabled)", 60000, () => videoReady(pid));
     await sleep(1000);
     if (shots) spawnSync("powershell", ["-NoProfile", "-File", path.join(root, "tools", "dev", "screenshot.ps1"), "-ProcessId", String(pid), "-Title", VIDEO_WINDOW, "-Out", path.join(shots, `${lang}-video-window.png`)]);
     const before = new Set((await mdmList()).map((d) => d.id));
-    if (!videoDownloadNow(pid)) throw new Error("no Download Now to press");
+    if (!videoDownloadNow(pid)) throw new Error("no Download now to press");
     const done = await until("the Download video window's download", 60000, async () => {
       const d = (await mdmList()).find((x) => !before.has(x.id));
       if (d && d.status === "Error") throw new Error(`it failed: ${d.error}`);
