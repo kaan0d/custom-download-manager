@@ -137,38 +137,6 @@
     "message": "The extension isn't allowed to read this site (the browser's site access).",
     "description": "why a download stayed with the browser: the user limited the extension's access to web sites in the browser, so it can't pass the sign-in on"
   },
-  "popup_alt": {
-    "message": "Hold Alt while clicking a link to let the browser download it.",
-    "description": "hint in the toolbar button's popup; Alt is the keyboard key"
-  },
-  "popup_media": {
-    "message": "Media on this page",
-    "description": "heading in the toolbar button's popup over the list of the videos, sounds and streams the current web page has loaded"
-  },
-  "popup_media_none": {
-    "message": "No video or sound found on this page yet. Play it, then open this again.",
-    "description": "shown in the toolbar button's popup when the current web page hasn't loaded any video, sound or stream yet"
-  },
-  "popup_media_streamed": {
-    "message": "This page's player streams its video in pieces, so there's no file to list. Point at the video and use its Download video button.",
-    "description": "in the toolbar button's popup, when the page's player plays from a stream built in the page (a blob:): the list of the page's media has nothing to show; Download video is the name of the button over videos"
-  },
-  "popup_media_store": {
-    "message": "The Chrome Web Store's rules keep this copy of the add-on away from this site's videos. Help says what you can do.",
-    "description": "in the toolbar button's popup, on a site where the Chrome Web Store's copy of the extension shows no download button; Help is the link at the bottom of the popup"
-  },
-  "popup_media_download": {
-    "message": "Download",
-    "description": "button beside a video, sound or stream in the toolbar button's popup: download it with the app; verb; short"
-  },
-  "popup_media_protected": {
-    "message": "Protected",
-    "description": "shown instead of the Download button beside a copy-protected (DRM) stream in the toolbar button's popup: it can't be downloaded; short"
-  },
-  "popup_media_live": {
-    "message": "Live",
-    "description": "beside a stream in the toolbar button's popup: it is a live broadcast (no fixed length); short"
-  },
   "video_off": {
     "message": "Off on this site",
     "description": "on the download button over a video (grey) when the button is turned off on this web site; a 'Turn on' button follows it; short"
@@ -224,10 +192,6 @@
   "video_open_post": {
     "message": "Open the post to download it",
     "description": "on the download button (amber) over a video in a feed (a social site's home page, a timeline) that can't be downloaded from there: the user should open the post the video belongs to; short"
-  },
-  "popup_media_title_name": {
-    "message": "Prefix media file names with the page title",
-    "description": "Option in the browser extension media list: put the page title before the original file name when downloading a detected media file"
   },
   "video_cant_save": {
     "message": "can't be saved",
@@ -319,10 +283,6 @@
     "message": "While the page is in full screen, its videos show no Download video button",
     "description": "Tooltip of the Hide the download button in full screen option in the toolbar button's popup; Download video is the name of the button over videos"
   },
-  "popup_gear": {
-    "message": "Options in Custom Download Manager",
-    "description": "the gear button at the top of in the toolbar button's popup: opens Custom Download Manager's Options window; keep the name Custom Download Manager as it is"
-  },
   "popup_tabs": {
     "message": "Popup sections",
     "description": "name of the row of tabs in the toolbar button's popup, read by screen readers"
@@ -330,10 +290,6 @@
   "popup_tab_downloads": {
     "message": "Downloads",
     "description": "tab in the toolbar button's popup: the list of Custom Download Manager's newest downloads; noun, short"
-  },
-  "popup_tab_page": {
-    "message": "This page",
-    "description": "tab in the toolbar button's popup: what can be done on the web page open in the browser (its videos, leaving its site to the browser); short"
   },
   "popup_tab_settings": {
     "message": "Settings",
@@ -368,10 +324,6 @@
   "popup_cancel": {
     "message": "Cancel",
     "description": "button of a question in the toolbar button's popup: don't do it"
-  },
-  "popup_page_none": {
-    "message": "This isn't a web page: there's nothing to do here.",
-    "description": "in the This page tab in the toolbar button's popup when the browser's tab shows one of its own pages (settings, a new tab)"
   },
   "popup_dl_clear": {
     "message": "Clear finished",

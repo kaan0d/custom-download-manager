@@ -81,7 +81,7 @@
 //
 // Screenshots for a pull request (Chromium only): with E2E_SHOTS=<folder> the `qualities`
 // case saves <lang>-looking.png, <lang>-video-tab.png and <lang>-audio-tab.png there (the player and
-// the menu), before the pick, and the `scripted` case <lang>-media-list.png (the popup's list) and
+// the menu), before the pick, and the `scripted` case
 // <lang>-video-window.png. Neither changes anything when unset. E2E_APP_LANG sets CDM's own language
 // (the words it sends the menu). E2E_COLOR_SCHEME=light|dark shows the pages (the video button with
 // them) and the popup in those colours.
@@ -2653,8 +2653,8 @@ const CASES = {
     const shots = process.env.E2E_SHOTS ? path.resolve(process.env.E2E_SHOTS) : "";
     const tag = `${process.env.E2E_LANG || "en"}-${process.env.E2E_COLOR_SCHEME || "system"}`;
     if (shots && t.session.tab) {
-      // The reason is on the popup's This page tab (#1496).
-      const popup = await t.session.tab(`${t.session.base}popup.html?tab=page`);
+      // The reason is on the popup's Settings tab (#1496).
+      const popup = await t.session.tab(`${t.session.base}popup.html?tab=settings`);
       try {
         const said = await until("the popup's reason", 10000, () =>
           popup.evaluate(`(() => { const b = document.getElementById("declined"); return b && !b.hidden && document.getElementById("declined-why").textContent; })()`).catch(() => ""),
@@ -3497,8 +3497,8 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
     return `sent ${address.replace(LAB, "")}`;
   },
 
-  // #155: an HLS or DASH player (playing from a blob:) handed to CDM, by the button over it, the
-  // right-click menu and the toolbar button's media list: yt-dlp gets the stream's manifest, with
+  // #155: an HLS or DASH player (playing from a blob:) handed to CDM, by the button over it and the
+  // right-click menu: yt-dlp gets the stream's manifest, with
   // the cookie and the page as referrer, and reads it. Needs a yt-dlp (E2E_YTDLP, else one on
   // PATH): the test instance uses it as the person's own copy (Helpers).
   async streams(t) {
@@ -3543,22 +3543,6 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
           if (process.env.E2E_DEBUG) console.error("menu:", r);
         }, manifest, page, cookie)));
       }
-      // The toolbar button's media list.
-      const popup = await t.session.tab(`${t.session.base}popup.html?page=${encodeURIComponent(page)}`);
-      try {
-        const name = manifest.split("?")[0].split("/").pop();
-        await until("the popup's media list", 15000, () =>
-          popup.evaluate(`[...document.querySelectorAll("#media-list li")].some((li) => li.querySelector(".name").textContent === ${JSON.stringify(name)} && li.querySelector("button"))`),
-        );
-        done.push(await named(`${kind} list`, () => streamLookedUp(
-          () => popup.evaluate(`(() => { const li = [...document.querySelectorAll("#media-list li")].find((x) => x.querySelector(".name").textContent === ${JSON.stringify(name)}); li.querySelector("button").click(); return true; })()`),
-          manifest,
-          page,
-          cookie,
-        )));
-      } finally {
-        await popup.close();
-      }
     }
     if (!t.session.menu) done.push("right-click menu: not drivable in Chromium (tools/extension/test.mjs)");
     return done.join("; ");
@@ -3567,7 +3551,7 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
   // #171: a page whose players load streams with no .m3u8 or .mpd in any address, served as
   // text/plain (HLS) and application/octet-stream (DASH), each after a text answer that is no
   // manifest. Nothing is read while the page plays; the button over the player sends the HLS
-  // master; the media list shows the two streams with their qualities, and nothing else.
+  // master.
   async sniffed(t) {
     const play = async (q) => {
       await clearLog();
@@ -3590,107 +3574,8 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
     const want = `${LAB}/hls2/playlist?id=lab`;
     if (address !== want) throw new Error(`the video window got ${address}, not ${want}`);
     const read = (await masters()).length - before;
-    // The media list, on the page played again (nothing known yet).
-    const page = await play("hls2=1&dash2=1");
-    const popup = await t.session.tab(`${t.session.base}popup.html?page=${encodeURIComponent(page)}`);
-    try {
-      const rows = () =>
-        popup.evaluate(`[...document.querySelectorAll("#media-list li")].map((li) => ({
-          tag: li.querySelector(".tag").textContent, name: li.querySelector(".name").textContent,
-          meta: li.querySelector(".meta").textContent, get: Boolean(li.querySelector("button")) }))`);
-      await until("the popup's media list", 15000, async () => (await rows().catch(() => [])).length >= 2);
-      await sleep(500);
-      const all = await rows();
-      const want = [
-        ["HLS", "playlist", "720p · 360p"],
-        ["DASH", "manifest", "720p · 360p · 0:12"],
-      ];
-      for (const [tag, name, meta] of want) {
-        const r = all.find((x) => x.tag === tag && x.name === name);
-        if (!r) throw new Error(`not listed: ${tag} ${name} (the list: ${JSON.stringify(all)})`);
-        if (!r.meta.startsWith(meta) || !r.get) throw new Error(`${name}: ${JSON.stringify(r)}, not "${meta}" with a Download button`);
-      }
-      if (all.length !== want.length) throw new Error(`${all.length} rows, not ${want.length}: ${JSON.stringify(all)}`);
-      await keptNothing(t.dl);
-      return `nothing read while playing; the button sent ${address.replace(LAB, "")} (then the master was asked for ${read} more times, the extension's read among them); listed ${all.map((r) => `${r.tag} ${r.name} (${r.meta})`).join(", ")}, not the settings`;
-    } finally {
-      await popup.close();
-    }
-  },
-
-  // #38: the toolbar button's list of what the tab loaded. A page plays a video file (behind a
-  // cookie and hotlink protection), a sound, an HLS stream, a DASH stream and a DRM-protected
-  // one; the popup (its page, in a tab of its own) lists the five, each stream once with its
-  // qualities, the protected one without a Download button. The file downloads in CDM with the
-  // page's cookies and referrer; each stream opens the Download video window for its manifest.
-  async media(t) {
-    await t.session.navigate(`${LAB}/cookie?set=msid=7`);
-    const file = `e2e-media-${t.name}.mp4`;
-    const guarded = `/gen/1M/${file}?inline=1&require_cookie=msid%3D7&require_referer=${encodeURIComponent(`${LAB}/page`)}`;
-    await t.session.navigate(`${LAB}/page?video=${encodeURIComponent(guarded)}&audio=1&hls=1&dash=1&drm=1`);
-    const state = await until("the stream players", 20000, () => t.session.evaluate("document.body.dataset.stream || ''"));
-    if (state !== "done") throw new Error(`the page's players: ${state}`);
-    const page = await t.session.evaluate("location.href");
-    const popup = await t.session.tab(`${t.session.base}popup.html?page=${encodeURIComponent(page)}`);
-    try {
-      const rows = () =>
-        popup.evaluate(`[...document.querySelectorAll("#media-list li")].map((li) => ({
-          tag: li.querySelector(".tag").textContent, name: li.querySelector(".name").textContent,
-          meta: li.querySelector(".meta").textContent, get: Boolean(li.querySelector("button")),
-          drm: Boolean(li.querySelector(".drm")) }))`);
-      const list = await until("the popup's media list", 15000, async () => {
-        const r = await rows().catch(() => []);
-        return r.length >= 5 && r;
-      });
-      await sleep(500);
-      const all = await rows();
-      const want = [
-        ["HLS", "master.m3u8", "720p · 360p", true],
-        ["DASH", "manifest.mpd", "720p · 360p · 0:12", true],
-        ["DASH", "protected.mpd", "", false],
-        ["MP4", file, "", true],
-        ["MP3", "sound.mp3", "", true],
-      ];
-      const found = (tag, name) => all.find((r) => r.tag === tag && r.name === name);
-      for (const [tag, name, meta, get] of want) {
-        const r = found(tag, name);
-        if (!r) throw new Error(`not listed: ${tag} ${name} (the list: ${JSON.stringify(all)})`);
-        if (meta && !r.meta.startsWith(meta)) throw new Error(`${name}: "${r.meta}", not "${meta}"`);
-        if (r.get !== get || r.drm === get) throw new Error(`${name}: ${get ? "no Download button" : "not shown as protected"} (${JSON.stringify(r)})`);
-      }
-      if (all.length !== want.length) throw new Error(`${all.length} rows, not ${want.length}: ${JSON.stringify(all)}`);
-      void list;
-      const click = (name) =>
-        popup.evaluate(`(() => { const li = [...document.querySelectorAll("#media-list li")].find((x) => x.querySelector(".name").textContent === ${JSON.stringify(name)});
-          li.querySelector("button").click(); return true; })()`);
-      // The file: CDM downloads it with the page's cookie and referrer and the browser's UA.
-      await click(file);
-      await arrived(file, 1 << 20, "Video");
-      const mdm = (await requests(`/gen/1M/${file}`)).filter((e) => e.user_agent === t.ua && e.status < 400);
-      const theirs = (await requests(`/gen/1M/${file}`)).filter((e) => e.status >= 400);
-      if (theirs.length) throw new Error(`refused: ${theirs.map(brief).join("; ")}`);
-      if (!mdm.length) throw new Error("no request for the file");
-      const said = await until("the popup's word", 5000, () => popup.evaluate(`document.getElementById("media-said").textContent`));
-      if (!/Sent to Custom Download Manager/.test(said)) throw new Error(`the popup said "${said}"`);
-      // Each stream: the Download video window, for its manifest.
-      const pid = appPid();
-      const opened = [];
-      for (const name of ["master.m3u8", "manifest.mpd"]) {
-        appWindows(pid, VIDEO_WINDOW);
-        await until("the Download video window closed", 5000, () => !appWindows(pid).includes(VIDEO_WINDOW));
-        await click(name);
-        await until("the Download video window", 15000, () => appWindows(pid).includes(VIDEO_WINDOW));
-        const address = await until("the Download video window's address", 10000, () => videoAddress(pid));
-        appWindows(pid, VIDEO_WINDOW);
-        const wantAddress = `${LAB}/${name === "master.m3u8" ? "hls" : "dash"}/${name}`;
-        if (address !== wantAddress) throw new Error(`the video window got ${address}, not ${wantAddress}`);
-        opened.push(address.replace(LAB, ""));
-      }
-      await keptNothing(t.dl);
-      return `listed ${all.map((r) => `${r.tag} ${r.name}${r.drm ? " (protected)" : ""}`).join(", ")}; ${file} downloaded with the cookie and referrer; video window: ${opened.join(", ")}`;
-    } finally {
-      await popup.close();
-    }
+    await keptNothing(t.dl);
+    return `nothing read while playing; the button sent ${address.replace(LAB, "")} (then the master was asked for ${read} more times, the extension's read among them)`;
   },
 
   // #1496: the popup's Downloads tab on this computer's CDM: a finished file, one deleted from
@@ -3709,7 +3594,7 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
     await t.session.navigate(page);
     const open = async (query = "", width = 400) => {
       const p = await t.session.tab(`${t.session.base}popup.html?keep=1${query ? `&${query}` : ""}`);
-      if (p.viewport) await p.viewport(width, 548);
+      if (p.viewport) await p.viewport(width, 440);
       await until("the popup", 10000, () => p.evaluate(`document.readyState === "complete" && Boolean(document.getElementById("dl-list") || document.getElementById("status"))`).catch(() => false));
       return p;
     };
@@ -3905,10 +3790,6 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
       // The other tabs, pictured.
       if (shots) {
         await startApp();
-        const pg = await open(`tab=page&page=${encodeURIComponent(page)}`);
-        await sleep(1200);
-        await snap(pg, "tab-page");
-        await pg.close();
         const st = await open("tab=settings");
         await sleep(1200);
         await snap(st, "tab-settings");
@@ -3928,12 +3809,10 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
   },
 
   // #695, #800: a video a server's program sends (/remote_control.php, /stream.php as video/mp4,
-  // no Content-Disposition), on a page titled "Lab lecture: week N". The toolbar button's list
-  // names it after the page with its type ("Lab lecture week 1.mp4 · MP4", never
-  // "remote_control.php · PHP"), and CDM saves it so from there; the button over its player (a
-  // plain file) saves "Lab lecture week 2.mp4"; with yt-dlp, the Download video window lists a
-  // `stream.php?file=` video as MP4 and saves an .mp4 (yt-dlp refused a .php). E2E_SHOTS:
-  // <lang>-media-list.png (the popup's list) and <lang>-video-window.png (that window, Windows).
+  // no Content-Disposition), on a page titled "Lab lecture: week N". The button over its player (a
+  // plain file) saves "Lab lecture week 2.mp4", never "stream.php"; with yt-dlp, the Download video
+  // window lists a `stream.php?file=` video as MP4 and saves an .mp4 (yt-dlp refused a .php).
+  // E2E_SHOTS: <lang>-video-window.png (that window, Windows).
   async scripted(t) {
     const shots = process.env.E2E_SHOTS ? path.resolve(process.env.E2E_SHOTS) : "";
     const lang = process.env.E2E_LANG || "en";
@@ -3944,30 +3823,6 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
     if (earlier.length) await ipc({ action: "delete", ids: earlier });
     // And the files an earlier browser's run left when the app's list was started over between.
     for (const f of fs.existsSync(downloads) ? fs.readdirSync(downloads) : []) if (/^Lab lecture/.test(f)) fs.rmSync(path.join(downloads, f), { force: true });
-    // The list: named after the page, typed by its server.
-    await t.session.navigate(page(1, `/remote_control.php?id=${t.name}&seed=11`));
-    const at = await t.session.evaluate("location.href");
-    const popup = await t.session.tab(`${t.session.base}popup.html?page=${encodeURIComponent(at)}`);
-    const first = "Lab lecture week 1.mp4";
-    try {
-      const rows = () =>
-        popup.evaluate(`[...document.querySelectorAll("#media-list li")].map((li) => ({
-          tag: li.querySelector(".tag").textContent, name: li.querySelector(".name").textContent }))`);
-      const listed = await until("the popup's media list", 15000, async () => {
-        const r = await rows().catch(() => []);
-        return r.length >= 1 && r;
-      });
-      await sleep(500);
-      if (shots && popup.shot) await popup.shot(path.join(shots, `${lang}-media-list.png`));
-      if (listed.length !== 1 || listed[0].tag !== "MP4" || listed[0].name !== first) {
-        throw new Error(`the list shows ${JSON.stringify(listed)}, not MP4 ${first}`);
-      }
-      await popup.evaluate(`(() => { document.querySelector("#media-list li button").click(); return true; })()`);
-      await arrived(first, 1 << 20, "Video");
-      said.push(`list: MP4 ${first}, saved as it`);
-    } finally {
-      await popup.close();
-    }
     // The button over its player: the file at once, named the same way.
     await t.session.navigate(page(2, `/stream.php?id=${t.name}&seed=12`));
     const v = await rect(t.session, "#video");

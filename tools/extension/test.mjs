@@ -1400,18 +1400,6 @@ const MPD = (protect) => `<?xml version="1.0"?>
   ]);
   assert.equal((await saved(given))[0], "Movie the title - FL262-1E01-4.mp4");
   assert.equal((await saved(bare))[0], "Movie the title.webm");
-  // The popup's tag is the saved file's type (popup.js tagOf), its name the saved one (nameOf).
-  const popup = readText("../../extension/popup.js");
-  const part = (name) => popup.slice(popup.indexOf(`function ${name}(`), popup.indexOf("\n}\n", popup.indexOf(`function ${name}(`)) + 2);
-  const shown = new Function(`const TYPES = {}; ${part("tagOf")}\n${part("nameOf")}\nreturn [tagOf, nameOf];`)();
-  const [tagOf, nameOf] = shown;
-  const listed = (await popupAsk(listeners, { type: "media", tab: 9 })).media;
-  assert.deepEqual(listed.map((m) => `${nameOf(m)} · ${tagOf(m)}`), [
-    "Movie the title.mp4 · MP4",
-    "Movie the title - FL262-1E01-4.mp4 · MP4",
-    "Movie the title.webm · WEBM",
-    "Movie the title - movie.mp4 · MP4",
-  ]);
   ok("media list: a script's video named by the title or its file= value, typed by its server (#695, #800)");
 }
 {

@@ -1,12 +1,12 @@
 // The toolbar button's popup: whether the browser reaches Custom Download Manager (and, when it
-// doesn't, a link to the help page's section for why), then three tabs (#1496): Downloads (CDM's
-// newest downloads, popup-downloads.js), This page (the media the tab loaded, #38, each to
-// download; leaving its site to the browser, #404) and Settings (pausing capture,
-// the video button in full screen, where downloads go, #157; CDM's Options). background.js
+// doesn't, a link to the help page's section for why), then two tabs (#1496): Downloads (CDM's
+// newest downloads, popup-downloads.js) and Settings (pausing capture, the video button in full
+// screen, the last download left to the browser, #404; CDM's Options). background.js
 // does the work; popup-ui.js has the shared pieces.
 const ext = globalThis.browser ?? globalThis.chrome;
 const HELP = "https://github.com/kaan0d/custom-download-manager#build";
-// The creator's GitHub Sponsors page (the app's Help → Support CDM): a plain link, in a new tab.
+// Settings' Help: the project's issues, to ask or report.
+const ISSUES = "https://github.com/kaan0d/custom-download-manager/issues";
 const t = (key, ...subs) => ext.i18n.getMessage(key, subs) || key;
 const $ = (id) => document.getElementById(id);
 const ask = (m) => ext.runtime.sendMessage(m).catch(() => ({ ok: false }));
@@ -22,7 +22,7 @@ for (const el of document.querySelectorAll("[data-i18n-label]")) {
   if (el.tagName === "BUTTON") el.title = t(el.dataset.i18nLabel);
 }
 for (const el of document.querySelectorAll("[data-icon]")) el.prepend(icon(el.dataset.icon));
-$("help").href = HELP;
+$("help").href = ISSUES;
 
 // ---- its size --------------------------------------------------------------------------------
 
@@ -34,7 +34,7 @@ if (/^\d{3}$/.test(query.get("w") || "")) {
 
 // ---- tabs ------------------------------------------------------------------------------------
 
-const TABS = ["downloads", "page", "settings"];
+const TABS = ["downloads", "settings"];
 function selectTab(name, focus = false) {
   for (const n of TABS) {
     const on = n === name;
@@ -49,20 +49,10 @@ function selectTab(name, focus = false) {
 const tabs = () => TABS.map((n) => $(`tab-${n}`));
 roving(document.querySelector(".tabs"), tabs, { axis: "x", onMove: (el) => selectTab(el.id.slice(4)) });
 for (const tab of tabs()) tab.addEventListener("click", () => selectTab(tab.id.slice(4)));
-// The first tab: Downloads; This page when the popup is opened for a page in a tab of its own
-// (`?page=`, the tests); `?tab=` for the pictures.
-const firstTab = TABS.includes(query.get("tab")) ? query.get("tab") : query.has("page") ? "page" : "downloads";
+// The first tab: Downloads; `?tab=` for the tests and the pictures.
+const firstTab = TABS.includes(query.get("tab")) ? query.get("tab") : "downloads";
 selectTab(firstTab);
 Downloads.start();
-
-// The tab it is about: the window's active tab; with `?page=ADDRESS` (this page opened in a tab of
-// its own, for the tests and the pictures), the tab showing that address.
-async function currentTab() {
-  const page = query.get("page");
-  if (page) return (await ext.tabs.query({}).catch(() => [])).find((x) => x.url === page) || null;
-  const [tab] = await ext.tabs.query({ active: true, currentWindow: true }).catch(() => []);
-  return tab || null;
-}
 
 // ---- the header: connected or not ---------------------------------------------------------------
 
@@ -93,21 +83,10 @@ async function show() {
   $("take").checked = !s.paused;
   showDeclined(s.connected && s.declined);
   $("take").disabled = !s.connected;
-  $("open").disabled = $("options").disabled = $("gear").disabled = !s.connected;
-  $("version").textContent = s.version ? `v${s.version}` : "";
-  const tab = await currentTab();
-  let site = "";
-  try {
-    const u = new URL(tab && tab.url);
-    if (/^https?:$/.test(u.protocol)) site = u.hostname;
-  } catch {
-    // Not a web page (the browser's own): nothing to leave.
-  }
-  $("page-none").hidden = Boolean(site);
-  if (site) await showMedia(tab, s.connected);
+  $("open").disabled = $("options").disabled = !s.connected;
 }
 
-// ---- This page --------------------------------------------------------------------------------
+// ---- left to the browser ------------------------------------------------------------------
 
 // The last download left to the browser by CDM's Options, and which one (#208); a later one
 // taken clears it (background.js noteLeft). A reason this version can't name says no more.
@@ -122,130 +101,6 @@ function showDeclined(d) {
   $("declined-what").title = what;
   $("declined-why").textContent = why === key ? "" : why;
 }
-
-// ---- the media the tab loaded ------------------------------------------------------------------
-
-const TYPES = {
-  "video/mp4": "MP4",
-  "audio/mp4": "M4A",
-  "audio/mpeg": "MP3",
-  "video/webm": "WEBM",
-  "audio/webm": "WEBM",
-  "audio/ogg": "OGG",
-  "video/ogg": "OGV",
-  "video/quicktime": "MOV",
-  "video/x-matroska": "MKV",
-  "audio/flac": "FLAC",
-  "audio/wav": "WAV",
-};
-
-// Its type as a short tag: HLS, DASH, else its file's extension as it will be saved (a script's
-// answer: its type's, #800), else its type's.
-function tagOf(m) {
-  if (m.kind === "hls") return "HLS";
-  if (m.kind === "dash") return "DASH";
-  const ext = typeof m.name === "string" ? m.ext : (/\.([a-z0-9]{2,4})$/i.exec(m.url.split(/[?#]/)[0]) || [])[1];
-  return (ext || TYPES[m.mime] || (m.kind === "audio" ? "AUDIO" : "VIDEO")).toUpperCase();
-}
-
-// Its name: a file's as it will be saved (#800), else the address's last part, readable.
-function nameOf(m) {
-  if (typeof m.name === "string" && m.name) return m.name;
-  const url = m.url;
-  const last = url.split(/[?#]/)[0].split("/").filter(Boolean).pop() || url;
-  try {
-    return decodeURIComponent(last);
-  } catch {
-    return last;
-  }
-}
-
-// What is known of it: its qualities (or picture size), length, size; "Live" for a live stream.
-function metaOf(m) {
-  const parts = [];
-  if (m.width && m.heights.length === 1) parts.push(`${m.width}×${m.heights[0]}`);
-  else if (m.heights.length) parts.push(m.heights.map((h) => `${h}p`).join(" · "));
-  if (m.live) parts.push(t("popup_media_live"));
-  else if (m.duration > 0) parts.push(clockText(m.duration));
-  if (m.size > 0) parts.push(sizeText(m.size, lang));
-  return parts.join(" · ");
-}
-
-function said(text, bad) {
-  const p = $("media-said");
-  p.hidden = !text;
-  p.textContent = text;
-  p.classList.toggle("bad", Boolean(bad));
-}
-
-async function showMedia(tab, connected) {
-  const r = await ask({ type: "media", tab: tab.id });
-  const list = (r && r.media) || [];
-  const kept = Boolean(r && r.keptOff);
-  $("media").hidden = false;
-  // Its count on the tab, so the list is found from Downloads.
-  const pill = $("tab-media");
-  pill.hidden = !list.length;
-  pill.textContent = list.length ? String(list.length) : "";
-  // Why there's nothing to list, honestly: this copy leaves the site alone (Help says what's left
-  // to do), the player streams pieces no address names, or the page hasn't loaded any yet.
-  const none = $("media-none");
-  none.hidden = list.length > 0 && !kept;
-  none.textContent = t(kept ? "popup_media_store" : r && r.streamed ? "popup_media_streamed" : "popup_media_none");
-  $("help").href = HELP;
-  const ul = $("media-list");
-  ul.replaceChildren();
-  for (const m of list) {
-    const li = document.createElement("li");
-    li.dataset.kind = m.kind;
-    const tag = document.createElement("span");
-    tag.className = "tag";
-    tag.textContent = tagOf(m);
-    const what = document.createElement("div");
-    what.className = "what";
-    const name = document.createElement("span");
-    name.className = "name";
-    name.textContent = nameOf(m);
-    name.title = m.url;
-    const meta = document.createElement("span");
-    meta.className = "meta";
-    meta.textContent = metaOf(m);
-    what.append(name, meta);
-    li.append(tag, what);
-    if (m.drm) {
-      // Copy-protected: listed, never sent.
-      const drm = document.createElement("span");
-      drm.className = "drm";
-      drm.textContent = t("popup_media_protected");
-      drm.title = t("video_drm");
-      li.append(drm);
-    } else {
-      const get = document.createElement("button");
-      get.type = "button";
-      get.className = "btn small";
-      get.textContent = t("popup_media_download");
-      get.title = t("menu");
-      get.disabled = !connected;
-      get.onclick = async () => {
-        get.disabled = true;
-        const reply = await ask({ type: "media-download", tab: tab.id, url: m.url });
-        said(reply.ok ? t("video_sent") : reply.why === "drm" ? `${t("video_drm")} · ${t("video_cant_save")}` : t("video_failed"), !reply.ok);
-        get.disabled = false;
-      };
-      li.append(get);
-    }
-    ul.append(li);
-  }
-}
-
-// This applies to files chosen in the media list, not ordinary browser downloads or streams.
-const mediaTitleName = $("media-title-name");
-ext.storage.local.get({ mediaTitleName: false })
-  .then((v) => (mediaTitleName.checked = Boolean(v.mediaTitleName)))
-  .catch(() => {});
-// The list's names follow it at once.
-mediaTitleName.addEventListener("change", () =>
-  ext.storage.local.set({ mediaTitleName: mediaTitleName.checked }).then(show, () => {}));
 
 // ---- Settings ---------------------------------------------------------------------------------
 
@@ -272,12 +127,10 @@ $("open").addEventListener("click", async () => {
   await ask({ type: "open-app" });
   window.close();
 });
-// Options in CDM: the Settings tab's button, and the header's gear.
-for (const id of ["options", "gear"]) {
-  $(id).addEventListener("click", async () => {
-    await ask({ type: "open-options" });
-    window.close();
-  });
-}
+// Options in CDM.
+$("options").addEventListener("click", async () => {
+  await ask({ type: "open-options" });
+  window.close();
+});
 
 show();

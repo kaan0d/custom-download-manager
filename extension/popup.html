@@ -13,7 +13,6 @@
         <span class="name" data-i18n="name"></span>
         <span id="status" class="conn" role="status"><span class="dot" aria-hidden="true"></span><span id="status-text"></span></span>
       </div>
-      <button id="gear" class="icon-btn" type="button" data-i18n-label="popup_gear" data-icon="gear"></button>
     </header>
     <div id="problem" class="problem" hidden>
       <p id="problem-text"></p>
@@ -23,9 +22,6 @@
     <nav class="tabs" role="tablist" data-i18n-label="popup_tabs">
       <button id="tab-downloads" class="tab" role="tab" type="button" aria-controls="panel-downloads" aria-selected="true">
         <span data-i18n="popup_tab_downloads"></span><span id="tab-running" class="pill" hidden></span>
-      </button>
-      <button id="tab-page" class="tab" role="tab" type="button" aria-controls="panel-page" aria-selected="false" tabindex="-1">
-        <span data-i18n="popup_tab_page"></span><span id="tab-media" class="pill quiet" hidden></span>
       </button>
       <button id="tab-settings" class="tab" role="tab" type="button" aria-controls="panel-settings" aria-selected="false" tabindex="-1">
         <span data-i18n="popup_tab_settings"></span>
@@ -50,28 +46,10 @@
       </div>
     </section>
 
-    <!-- This page: what the tab offers, and what it offers. -->
-    <section id="panel-page" class="panel page" role="tabpanel" aria-labelledby="tab-page" hidden>
-      <div class="scroll">
-        <p id="page-none" class="note" data-i18n="popup_page_none" hidden></p>
-        <p id="declined" class="declined card" hidden><span id="declined-what"></span><span id="declined-why"></span></p>
-        <section id="media" class="media" hidden>
-          <h2 data-i18n="popup_media"></h2>
-          <label class="toggle-row">
-            <span class="toggle-text" data-i18n="popup_media_title_name"></span>
-            <input id="media-title-name" type="checkbox" class="toggle" role="switch">
-          </label>
-          <ul id="media-list"></ul>
-          <p id="media-none" class="note" data-i18n="popup_media_none" hidden></p>
-          <p id="media-said" class="note" role="status" hidden></p>
-        </section>
-        <p class="note tip" data-i18n="popup_alt"></p>
-      </div>
-    </section>
-
     <!-- Settings: the extension's switches and where downloads go. -->
     <section id="panel-settings" class="panel settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
       <div class="scroll">
+        <p id="declined" class="declined card" hidden><span id="declined-what"></span><span id="declined-why"></span></p>
         <div class="card">
           <label class="toggle-row">
             <span class="toggle-text" data-i18n="popup_take"></span>
@@ -89,14 +67,11 @@
         </div>
         <div class="actions">
           <button id="options" type="button" class="btn" data-i18n="popup_options"></button>
-          <button id="open" type="button" class="btn accent" data-i18n="popup_open"></button>
         </div>
-        <footer class="about">
-          <span class="footer-links">
-            <a id="help" class="link" data-i18n="popup_help" target="_blank" rel="noopener"></a>
-          </span>
-          <span id="version"></span>
-        </footer>
+      </div>
+      <div class="foot">
+        <a id="help" class="btn subtle" data-i18n="popup_help" target="_blank" rel="noopener"></a>
+        <button id="open" type="button" class="btn accent" data-i18n="popup_open"></button>
       </div>
     </section>
 
