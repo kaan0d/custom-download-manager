@@ -9,7 +9,7 @@ use super::*;
 use crate::dialogs::{self, DIALOG_PAD, Outcome, foot_of};
 use crate::ink::{self, Look};
 
-const W: f32 = 440.0;
+const W: f32 = 500.0;
 const H: f32 = 252.0;
 
 /// What is typed in the window so far.
@@ -190,6 +190,10 @@ impl App {
                     if ink::button_sized(&mut left, "Bulk add", Look::Plain, 84.0, 28.0).clicked() {
                         to_bulk = true;
                     }
+                    if ink::button_sized(&mut left, "Clear", Look::Plain, 60.0, 28.0).clicked() {
+                        add.url.clear();
+                        add.name.clear();
+                    }
                     ui.add_enabled_ui(ready, |ui| {
                         if goes_on {
                             if ink::button_sized(ui, "Next", Look::Solid, 112.0, 28.0).clicked() {
@@ -333,6 +337,9 @@ impl App {
                         .clicked()
                     {
                         back = true;
+                    }
+                    if ink::button_sized(&mut left, "Clear", Look::Plain, 60.0, 28.0).clicked() {
+                        bulk.text.clear();
                     }
                     ui.add_enabled_ui(ready, |ui| {
                         if ink::button_sized(ui, "Download now", Look::Solid, 112.0, 28.0).clicked()

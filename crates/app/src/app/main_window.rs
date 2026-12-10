@@ -1035,7 +1035,11 @@ impl App {
                             pos2(inner.right(), rect.bottom() - 1.0),
                         );
                         let on = self.selection.contains(row.id);
-                        paint_row(ui, rect, row, on, resp.hovered());
+                        let queued_at = |i: Option<usize>| {
+                            i.and_then(|i| rows.get(i)).is_some_and(|r| r.queued)
+                        };
+                        let run = (queued_at(k.checked_sub(1)), queued_at(Some(k + 1)));
+                        paint_row(ui, rect, row, on, resp.hovered(), run);
                         // The row's own menu, behind its three dots.
                         let dots = Rect::from_center_size(
                             pos2(rect.right() - 16.0, rect.center().y),
@@ -1571,7 +1575,8 @@ fn check_box(p: &egui::Painter, c: Pos2, on: bool, hover: bool) {
     }
 }
 
-fn paint_row(ui: &Ui, r: Rect, row: &Shown, on: bool, hover: bool) {
+/// `run`: whether the row above and the row below are in the queue too (its frame goes on).
+fn paint_row(ui: &Ui, r: Rect, row: &Shown, on: bool, hover: bool, run: (bool, bool)) {
     let p = ui.painter();
     // Selected: an amber bar at the row's edge, no fill. Hover: the line under it a tick lighter.
     p.hline(
@@ -1586,14 +1591,24 @@ fn paint_row(ui: &Ui, r: Rect, row: &Shown, on: bool, hover: bool) {
             ink::amber(),
         );
     }
-    // In the queue: an outline in its own colour, over the selection's.
+    // In the queue: one soft frame around a run of them, over the selection's.
     if row.queued {
-        p.rect_stroke(
-            r,
-            CornerRadius::ZERO,
-            Stroke::new(1.5, ink::queue()),
-            StrokeKind::Inside,
-        );
+        let s = Stroke::new(1.0, ink::queue().gamma_multiply(0.45));
+        let (above, below) = run;
+        let top = if above { r.top() - 1.0 } else { r.top() + 0.5 };
+        let bottom = if below {
+            r.bottom() + 1.0
+        } else {
+            r.bottom() - 0.5
+        };
+        p.vline(r.left() + 0.5, top..=bottom, s);
+        p.vline(r.right() - 0.5, top..=bottom, s);
+        if !above {
+            p.hline(r.x_range(), r.top() + 0.5, s);
+        }
+        if !below {
+            p.hline(r.x_range(), r.bottom() - 0.5, s);
+        }
     }
     let cols = columns(r);
     let mid = r.center().y;
