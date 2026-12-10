@@ -421,6 +421,16 @@ const FEED_FILE_B: &str = "/gen/3M/feed-b.mp4?seed=33&inline=bare&movie=33000";
 /// (33 s) is only begun. Each player starts a moment after the last (`/assets/feed.js`), and
 /// `<body data-feed=done>` once all have loaded what they load.
 pub(crate) async fn feed() -> Response {
+    feed_page(false)
+}
+
+/// `/posts`: the same posts at an address that isn't a feed's, each with a link to its post's
+/// page (none with its video), so each player is named by its post and the button shows over it.
+pub(crate) async fn posts() -> Response {
+    feed_page(true)
+}
+
+fn feed_page(every_post: bool) -> Response {
     let mut body = head("labserver feed");
     let posts = [
         (
@@ -430,12 +440,12 @@ pub(crate) async fn feed() -> Response {
         ),
         (
             "feed2",
-            None,
+            every_post.then_some("/feed/post/2"),
             "data-hls=/hls/master.m3u8 data-secs=12".to_owned(),
         ),
         (
             "feed3",
-            None,
+            every_post.then_some("/feed/post/3"),
             format!(
                 "data-file=\"{}\" data-secs=33 data-preload=1",
                 esc(FEED_FILE_B)

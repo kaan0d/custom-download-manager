@@ -6,7 +6,7 @@ its own repository.
 
 ## [Unreleased]
 
-- No download button over YouTube's hover previews on its lists (home, search, a channel's videos); the video's own page keeps it, and the right-click menu still downloads a preview.
+- No download button over previews: a video in a feed or a list (Facebook, X, Instagram, LinkedIn, Reddit, TikTok, YouTube's home and search, any page marked as a feed), YouTube's hover previews, and a thumbnail's preview inside a link to another page. The video's own page keeps it, and the right-click menu still downloads one.
 - The popup's Settings group the video button's settings under one heading, with a switch for the button on the current site, its look, full screen and Reset; Options sits in a row of its own.
 - The popup's "title before the file name" switch is gone with the media list, along with the code that only the list used.
 - The download button over videos has three looks, chosen in the popup's Settings: Full (its words and the quality one click gets), Reduced (its words only) and Minimal (the logo and the menu's arrow).

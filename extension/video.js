@@ -468,7 +468,7 @@
     }
     // Any other site: a player embedded in another page (its own frame), or the one video of its
     // page, is its video's own page, as before.
-    if (framed() || (!inFeed(v) && document.querySelectorAll?.("video").length <= 1)) return location.href;
+    if (framed() || (!inFeed(v) && players() <= 1)) return location.href;
     // A page of many videos: the post around this one, when one names it; else the page in
     // general (an article with two players is still theirs to yt-dlp), but never a feed's
     // (role="feed") or a page whose address is a feed's, a home's or a search's.
@@ -486,9 +486,8 @@
   }
 
   // A video in a feed, a list or a home page, not on a page of its own: a post's video on
-  // Facebook's, X's, LinkedIn's, Instagram's or Reddit's feed, a preview on YouTube's home. The
-  // button's Automatic size is its round form there (compactFor): its words covered the post's
-  // picture (feedback, 2026-11-23). The same tests as the video's own address: the big sites' own
+  // Facebook's, X's, LinkedIn's, Instagram's or Reddit's feed, a preview on YouTube's home. No
+  // button there (preview, the feedback of 2026-12-11). The same tests as the video's own address: the big sites' own
   // pages, a feed's role, a feed's address on a page of many videos; an embedded player is the
   // video's page.
   function feedVideo(v) {
@@ -502,7 +501,7 @@
       }
       const site = SITES.find((s) => s.hosts.test(name));
       if (site) return !(site.embed && site.embed(url)) && !site.own(url) && !(site.opened && site.opened(url));
-      return FEED_PATH.test(url.pathname) && document.querySelectorAll("video").length > 1;
+      return FEED_PATH.test(url.pathname) && players() > 1;
     } catch {
       return false;
     }
@@ -515,6 +514,9 @@
       return false;
     }
   };
+  // The page's players: its videos less its moving pictures (muted, looping, without controls: a
+  // shop's hero behind its title), which make no page one of many videos.
+  const players = () => Array.from(document.querySelectorAll?.("video") || []).filter((x) => !(x && x.muted && x.loop && !x.controls)).length;
   const manyVideos = (node) => Boolean(node.querySelectorAll && node.querySelectorAll("video").length > 1);
   // How far up a site's post container is looked for (Facebook's: 21 to 24 levels above its
   // <video> in 2026's feed), and so how far a walk bounded by it may go.
@@ -1074,12 +1076,12 @@
   }
   // The round button (the logo, the arrow, the ✕) or the whole one (`mode`: sizeMode's): round
   // where its words don't fit, and always when Compact is chosen. Automatic keeps the words for a
-  // big player only (a watch page's), and is round over a small one and in a feed (`feed`), where
-  // the whole button covered too much of the post's picture.
-  function compactFor(mode, videoWidth, videoHeight, fullWidth, inset, feed) {
+  // big player only (a watch page's), and is round over a small one. A feed's videos get none
+  // (preview).
+  function compactFor(mode, videoWidth, videoHeight, fullWidth, inset) {
     if (mode === "compact" || !fitsWords(videoWidth, fullWidth, inset)) return true;
     if (mode === "full") return false;
-    return Boolean(feed) || videoWidth < 640 || videoHeight < 300;
+    return videoWidth < 640 || videoHeight < 300;
   }
 
   // How much of it shows (#1735's feedback): "full", "faint" (there to find, over less of the
@@ -1775,9 +1777,11 @@ button:focus-visible { outline: none; }
   }
   // What the button sends for a video, and its look-up's key: what it plays (its blob:) when
   // nothing names it (#1092: what the tab played for it may still be offered), else the page (the
-  // stream it wrote for it, read as the look-up starts).
+  // stream it wrote for it, read as the look-up starts). Several players fed by a page naming
+  // none of them each keep their own (what the tab played for each differs: the next player's
+  // got the one before's).
   const lookKey = (d) =>
-    d.url === null ? (d.blob ? `played ${d.blob}` : d.page ? `page ${location.href}` : null) : `${d.url} ${d.src}`;
+    d.url === null ? (d.blob ? `played ${d.blob}` : d.page ? `page ${location.href}` : null) : `${d.url} ${d.src}${d.blob ? ` ${d.blob}` : ""}`;
   // What download sends for the video now ({v, d, key}), kept a moment (the DOM walk is not free).
   let current = null;
   function describeNow(v) {
@@ -1787,7 +1791,7 @@ button:focus-visible { outline: none; }
     }
     return current;
   }
-  // Whether a video is a feed's (feedVideo), kept a moment: position() asks it every frame.
+  // Whether a video is a feed's (feedVideo), kept a moment: eligible() asks it at every move.
   let feedSeen = { v: null, href: "", feed: false, t: 0 };
   function isFeed(v) {
     if (feedSeen.v !== v || feedSeen.href !== location.href || Date.now() - feedSeen.t > 2000) {
@@ -2287,15 +2291,21 @@ button:focus-visible { outline: none; }
   // What plays for the button's `v`: a page's own sound player's <audio>, else `v` itself.
   const mediaOf = (v) => (v && soundIn(v)) || v;
 
-  // YouTube's hover preview on its lists (home, search, a channel's videos): no button over it, a
-  // page of many videos would show one at every pass. The video's own page has it; the right-click
-  // menu still downloads a preview.
-  function ytPreview(v) {
-    return /(^|\.)youtube\.com$/.test(location.hostname) && Boolean(v.closest && v.closest("#inline-preview-player"));
+  // A preview, not a player (#1271, the feedback of 2026-12-11): a video in a feed, a list or a
+  // home page (feedVideo: Facebook's, X's, Instagram's, LinkedIn's, Reddit's, TikTok's feeds,
+  // YouTube's home and search, any role="feed"), YouTube's hover preview, and a thumbnail's
+  // preview inside a link to another page. No button there: a page of many videos would show one
+  // at every pass. The video's own page has it; the right-click menu still downloads a preview.
+  function preview(v) {
+    if (/(^|\.)youtube\.com$/.test(location.hostname) && v.closest?.("#inline-preview-player")) return true;
+    if (isFeed(v)) return true;
+    const a = v.closest?.("a[href]");
+    const u = a && linkTo(a.getAttribute("href"));
+    return Boolean(u && /^https?:$/.test(u.protocol) && `${u.origin}${u.pathname}${u.search}` !== `${location.origin}${location.pathname}${location.search}`);
   }
 
   function eligible(v) {
-    if (!v.isConnected || isDismissed(v) || ytPreview(v)) return false;
+    if (!v.isConnected || isDismissed(v) || preview(v)) return false;
     const sound = soundIn(v);
     if (adVideo(sound || v, location.href)) return false;
     const r = v.getBoundingClientRect();
@@ -2474,7 +2484,7 @@ button:focus-visible { outline: none; }
     // A small video, one its words wouldn't fit, a feed's (Automatic), or Compact chosen in
     // Options: the round button and its menu only.
     const vr = held ? held.r : video.getBoundingClientRect();
-    pill.classList.toggle("compact", buttonStyle === "minimal" || compactFor(size, vr.width, vr.height, fullWidth, INSET, isFeed(video)));
+    pill.classList.toggle("compact", buttonStyle === "minimal" || compactFor(size, vr.width, vr.height, fullWidth, INSET));
     const { r, w } = rects();
     // The pointer on it (or its menu open): it stays where it is, whatever the video does
     // meanwhile. A preview that grows while the pointer is over it and shrinks back when the

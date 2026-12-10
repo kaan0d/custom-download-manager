@@ -3811,19 +3811,17 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
     // small player.
     const english = 240;
     const german = 380; // the same button's width with longer words
-    assert.equal(w.compactFor("full", 1280, 720, english, 14, false), false, "Full on a large video: the words");
-    assert.equal(w.compactFor("full", 1280, 720, german, 14, false), false, "Full, a long language on a large video: the words");
-    assert.equal(w.compactFor("full", 320, 180, english, 14, false), true, "Full on a small video: round");
-    assert.equal(w.compactFor("full", 400, 225, german, 14, false), true, "Full, a long language that wouldn't fit: round");
-    assert.equal(w.compactFor("full", 680, 680, english, 14, true), false, "Full in a feed: the words, as before Automatic");
+    assert.equal(w.compactFor("full", 1280, 720, english, 14), false, "Full on a large video: the words");
+    assert.equal(w.compactFor("full", 1280, 720, german, 14), false, "Full, a long language on a large video: the words");
+    assert.equal(w.compactFor("full", 320, 180, english, 14), true, "Full on a small video: round");
+    assert.equal(w.compactFor("full", 400, 225, german, 14), true, "Full, a long language that wouldn't fit: round");
     for (const [width, full] of [[1920, english], [1280, german], [640, english], [400, german], [200, english]]) {
-      assert.equal(w.compactFor("compact", width, 720, full, 14, false), true, `Compact: round at ${width} px whatever the language`);
+      assert.equal(w.compactFor("compact", width, 720, full, 14), true, `Compact: round at ${width} px whatever the language`);
     }
-    assert.equal(w.compactFor("auto", 1280, 720, english, 14, false), false, "Automatic, a watch page's big player: the words");
-    assert.equal(w.compactFor("auto", 854, 480, german, 14, false), false, "Automatic, a big player in a long language: the words");
-    assert.equal(w.compactFor("auto", 680, 680, english, 14, true), true, "Automatic, a post's video in a feed: round, however big");
-    assert.equal(w.compactFor("auto", 560, 315, english, 14, false), true, "Automatic, a small player: round");
-    assert.equal(w.compactFor("auto", 900, 260, english, 14, false), true, "Automatic, a short wide strip: round");
+    assert.equal(w.compactFor("auto", 1280, 720, english, 14), false, "Automatic, a watch page's big player: the words");
+    assert.equal(w.compactFor("auto", 854, 480, german, 14), false, "Automatic, a big player in a long language: the words");
+    assert.equal(w.compactFor("auto", 560, 315, english, 14), true, "Automatic, a small player: round");
+    assert.equal(w.compactFor("auto", 900, 260, english, 14), true, "Automatic, a short wide strip: round");
     // The app's answer: Compact, Full (newer apps say it), else Automatic, which an older app's
     // compact: false is (its Full was the default, never chosen).
     const sizeMode = make(["sizeMode"], "sizeMode");
@@ -3831,7 +3829,9 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
       ["compact", "full", "auto", "auto", "auto", "auto"]);
     // The answer to `panel` sets it, and position() decides from it, the video's size and its feed.
     assert.ok(fn("ask").includes("size = sizeMode(r);"), "ask: the size comes with the app's answer");
-    assert.ok(fn("position").includes('pill.classList.toggle("compact", buttonStyle === "minimal" || compactFor(size, vr.width, vr.height, fullWidth, INSET, isFeed(video)));'), "position: compact when Minimal, else from the setting, the video's size and its feed");
+    assert.ok(fn("position").includes('pill.classList.toggle("compact", buttonStyle === "minimal" || compactFor(size, vr.width, vr.height, fullWidth, INSET));'), "position: compact when Minimal, else from the setting and the video's size");
+    assert.ok(fn("eligible").includes("if (!v.isConnected || isDismissed(v) || preview(v)) return false;"), "eligible: no button over a preview");
+    assert.ok(fn("preview").includes("if (isFeed(v)) return true;"), "preview: a feed's videos");
   }
   // The button fades instead of vanishing (feedback 2026-11-23): full while the pointer moves over
   // the video, faint 1.5 s after it rests or 0.4 s after it left (on its way to a button outside
@@ -4054,8 +4054,9 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
     assert.ok(fn("runItem").includes('if (b.dataset.filter !== undefined) return setFilter(b.dataset.filter, b.dataset.value || "");'), "a chip, clicked or by key");
     ok("video.js: the menu's filters (#1735)");
   }
-  // Which videos are a feed's (the Automatic size's round button there): the big sites' feeds and
-  // home pages, YouTube's home; not a video's own page, an embedded player, a watch page.
+  // Which videos are a feed's (no button there, preview): the big sites' feeds and home pages,
+  // YouTube's home; not a video's own page, an embedded player, a watch page. The sample pages
+  // (tools/extension/feeds) say which are feeds (<meta name="cdm-feed">), for e2e.mjs's feeds.
   {
     const source = readText("../../extension/video.js");
     const start = source.indexOf("function videoPage(v) {");
@@ -4064,7 +4065,7 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
     const feedOf = (href, { feed = false, videos = 1 } = {}) => {
       const v = { parentElement: null, parentNode: null, getAttribute: () => null };
       if (feed) v.parentElement = { parentElement: null, parentNode: null, getAttribute: (a) => (a === "role" ? "feed" : null) };
-      const document = { querySelectorAll: (sel) => (sel === "video" ? { length: videos } : []), querySelector: () => null };
+      const document = { querySelectorAll: (sel) => (sel === "video" ? (Array.isArray(videos) ? videos : { length: videos }) : []), querySelector: () => null };
       return new Function("location", "document", body)({ href }, document)(v);
     };
     for (const page of ["https://www.facebook.com/", "https://www.facebook.com/watch/", "https://x.com/home", "https://www.linkedin.com/feed/", "https://www.instagram.com/", "https://www.reddit.com/", "https://www.reddit.com/r/videos/", "https://www.youtube.com/", "https://www.youtube.com/@channel/videos", "https://www.tiktok.com/foryou"]) {
@@ -4076,8 +4077,18 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
     assert.equal(feedOf("https://social.example/@me", { feed: true }), true, "any site's role=\"feed\"");
     assert.equal(feedOf("https://news.example/", { videos: 3 }), true, "a home page of many videos");
     assert.equal(feedOf("https://news.example/", { videos: 1 }), false, "a home page's one video");
+    const hero = { muted: true, loop: true, controls: false };
+    assert.equal(feedOf("https://shop.example/", { videos: [hero, { controls: true }] }), false, "a shop's product video beside its hero's moving picture");
+    assert.equal(feedOf("https://shop.example/", { videos: [hero, { controls: true }, { controls: true }] }), true, "a home page of two players and a moving picture");
     assert.equal(feedOf("https://news.example/article/1", { videos: 3 }), false, "an article's players");
-    ok("video.js: a feed's videos get the round button by default (feedback 2026-11-23)");
+    const samples = new URL("feeds/", import.meta.url);
+    for (const f of readdirSync(samples).filter((x) => x.endsWith(".html"))) {
+      const html = readFileSync(new URL(f, samples), "utf8");
+      const page = /<meta name="cdm-page" content="([^"]+)"/.exec(html)[1].replaceAll("&amp;", "&");
+      const videos = (html.match(/<video\b/g) || []).length;
+      assert.equal(feedOf(page, { videos, feed: /role="feed"/.test(html) }), /<meta name="cdm-feed"/.test(html), `${f}: a feed as its cdm-feed says`);
+    }
+    ok("video.js: a feed's videos get no button (feedback 2026-12-11)");
   }
   // A short muted loop without controls is a moving picture (no button), unless the page's site
   // names it: a reel on its own page (Instagram's plays muted at first, looping, often under

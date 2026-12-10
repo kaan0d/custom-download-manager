@@ -26,9 +26,9 @@
 // (such a video under its server's name, inline or an attachment, #948), pdfs (a PDF a page shows: at a signed address, typed
 // binary/octet-stream, behind a redirect, in a frame, an embed, an object; one the page's script fetches stays the page's;
 // #1087), spot (the video button
-// clear of the page's controls, #421), feeds (a video in a feed sends its post, its own file, or
-// nothing and says so, never the feed: sample pages served at LinkedIn's, Facebook's, X's,
-// Instagram's, Reddit's, TikTok's, Vimeo's, Dailymotion's addresses, #689), preview (the video button kept over a hover-to-play
+// clear of the page's controls, #421), feeds (no button over a feed's videos: sample pages served at
+// LinkedIn's, Facebook's, X's, Instagram's, Reddit's, TikTok's, Vimeo's, Dailymotion's addresses;
+// on a video's own page and an article it sends that video, #689), preview (the video button kept over a hover-to-play
 // preview the page stopped as the pointer went to it, #503), ytpreview (no button over YouTube's own
 // hover preview on its lists, #1271),
 // embedcover (a YouTube player embedded under a page's own layer, as a webinar room has it: the
@@ -66,7 +66,7 @@
 // recent (the popup's Downloads tab: CDM's downloads with their icons, states and
 // actions, the toolbar button's count, #1496),
 // part (the button's menu's "Download a part from here...": the Download video window, its part
-// starting where the player is, #1662), calm (the button round in a feed and whole over a big
+// starting where the player is, #1662), calm (no button in a feed, the whole one over a big
 // player by default, faint as the pointer rests or leaves, dragged outside the player and kept for
 // the site, back in its corner from its menu and from the popup's Reset; #1735 and the feedback
 // of 2026-11-23; E2E_SHOTS: <lang>-<scheme>-feed.png, -player.png, -faint.png, -outside.png,
@@ -1411,29 +1411,19 @@ async function calmButton(session) {
   await forget();
   await labUnlisted();
   try {
-    // 1. A feed: a post's video gets the round button (Automatic, the default).
+    // 1. A feed: no button over a post's video (a preview, the feedback of 2026-12-11).
     await draw("feed");
     const post = await session.evaluate('JSON.stringify(document.querySelector(".post").getBoundingClientRect())').then(JSON.parse);
-    const fv = await rect(session, ".post video");
-    let b = await hover(session, fv);
-    if (!b) throw new Error("no button over the feed's video");
-    const inFeed = await until("the round button in the feed", 5000, async () => {
-      const p = await form();
-      return p && p.compact ? p : null;
-    }).catch(async (e) => {
-      throw new Error(`${e.message} (the button: ${JSON.stringify(await form())})`);
-    });
-    const rtl = (await session.pill(PILL_DIR)) === "rtl";
-    // Its corner: the top's end (the top left, right to left).
-    outsideEnd(b, fv, rtl, "feed: its own place");
+    if (await hover(session, await rect(session, ".post video"))) throw new Error("a button over the feed's video");
     await shoot("feed", { l: post.left - 16, t: post.top - 16, r: post.right + 16, b: post.bottom + 16 });
-    done.push(`feed: round (${Math.round(b.r - b.l)} px)`);
+    done.push("feed: no button");
 
     // 2. A big player: the whole button, its words.
     await draw("watch");
     const v = await rect(session, "#player");
-    b = await hover(session, v);
+    let b = await hover(session, v);
     if (!b) throw new Error("no button over the big player");
+    const rtl = (await session.pill(PILL_DIR)) === "rtl";
     const big = await until("the whole button over the big player", 5000, async () => {
       await session.mouse((v.l + v.r) / 2 + (Date.now() % 2), (v.t + v.b) / 2);
       const p = await form();
@@ -1923,8 +1913,8 @@ async function buttonOver(session, v) {
   return null;
 }
 
-// Each video of each sample page hovered and its button clicked: the app's Download video window
-// opens on what the page names for it (its post, or the page when it is the video's own), or on
+// Each video of each sample page hovered. A feed's: no button (the feedback of 2026-12-11).
+// Elsewhere its button clicked: the app's Download video window opens on what the page names for it (its post, or the page when it is the video's own), or on
 // its own plain file when nothing names it; with neither, no window, and the button says to open
 // the post. Never the feed.
 async function feedVideos(t) {
@@ -1936,7 +1926,7 @@ async function feedVideos(t) {
     .filter((f) => f.endsWith(".html") && (!only.length || only.includes(f.replace(/\.html$/, ""))))
     .map((f) => {
       const html = fs.readFileSync(path.join(FEEDS, f), "utf8");
-      return { f, html, page: /<meta name="cdm-page" content="([^"]+)"/.exec(html)[1].replaceAll("&amp;", "&") };
+      return { f, html, feed: /<meta name="cdm-feed"/.test(html), page: /<meta name="cdm-page" content="([^"]+)"/.exec(html)[1].replaceAll("&amp;", "&") };
     });
   const css = fs.readFileSync(path.join(FEEDS, "feeds.css"), "utf8");
   // media.example.test: a video's own plain file (social.html), never fetched from a network
@@ -1957,10 +1947,31 @@ async function feedVideos(t) {
   const shots = process.env.E2E_FEEDS_SHOT || "";
   const shot = (f, i, what) => (shots && f === "linkedin.html" && (what === "told" || i === 0) ? path.join(shots, `${t.name}-${what}.png`) : "");
   if (shots) fs.mkdirSync(shots, { recursive: true });
-  for (const { f, page } of pages) {
+  let previews = 0;
+  for (const { f, page, feed } of pages) {
     await s.navigate(page);
     const count = await s.evaluate(`${VIDEOS}.length`);
     if (!count) throw new Error(`${f}: no video on the page (served?)`);
+    // A feed (its cdm-feed, test.mjs checks it against video.js): no button over any of its
+    // videos, each pointed at for longer than the button takes to show.
+    if (feed) {
+      for (let i = 0; i < count; i++) {
+        await s.evaluate(`${VIDEOS}[${i}].scrollIntoView({ block: "center" })`);
+        await sleep(150);
+        const v = await s.evaluate(`(() => { const r = ${VIDEOS}[${i}].getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; })()`);
+        if (v.l === v.r && v.t === v.b) continue;
+        // The first as long as hover() waits for a button (the app asked first), the rest 2 s.
+        for (let k = 0; k < (i === 0 ? 40 : 10); k++) {
+          await s.mouse((v.l + v.r) / 2 + (k % 2), (v.t + v.b) / 2);
+          await sleep(200);
+          if (await rect(s, "cdm-video-button")) throw new Error(`${f}: a button over video ${i + 1}, a feed's`);
+        }
+        await s.mouse(2, 2);
+        previews += 1;
+      }
+      done.push(`${f.replace(/\.html$/, "")} none (a feed)`);
+      continue;
+    }
     let posts = 0;
     let files = 0;
     let told = 0;
@@ -2028,7 +2039,7 @@ async function feedVideos(t) {
     }
     done.push(`${f.replace(/\.html$/, "")} ${[posts && `${posts} named`, files && `${files} file`, told && `${told} told`, blocked && `${blocked} hidden by the browser's blocker`].filter(Boolean).join("/")}`);
   }
-  return `each video's own address, its file, or "${openPost}": ${done.join(", ")}${again ? ` (${again} click(s) the button never took, made again)` : ""}`;
+  return `no button over a feed's ${previews} videos; elsewhere each video's own address, its file, or "${openPost}": ${done.join(", ")}${again ? ` (${again} click(s) the button never took, made again)` : ""}`;
 }
 
 // How long the page and the extension keep the app's "may it show here" (video.js ASK_MS,
@@ -4071,10 +4082,11 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
     }
   },
 
-  // #1092: a feed whose page names no video (/feed: yt-dlp finds none in it nor in its post's
-  // page), its players fed by the page (blob:): the button over each offers what the tab played
+  // #1092: a page of posts whose post pages name no video (/posts: the lab's /feed at an address
+  // that isn't a feed's, each post linking its page, as a feed's videos get no button; yt-dlp
+  // finds none in a post's page), its players fed by the page (blob:): the button over each offers what the tab played
   // for that video, found by its length. The first post's file, fetched in ranges: "Download best"
-  // its MP4, downloaded by CDM's engine with the feed as Referer; the second's HLS stream: its
+  // its MP4, downloaded by CDM's engine with the page as Referer; the second's HLS stream: its
   // qualities, looked up by CDM, one picked and downloaded; the third, the next video, only begun:
   // its own file, never the first's. E2E_SHOTS: <lang>-played-file.png and
   // <lang>-played-stream.png (the player and its menu); with E2E_PLAYED_BEFORE=1 (an older
@@ -4093,9 +4105,9 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
       // An earlier browser's downloads of these off the list (with their files).
       const earlier = (await mdmList()).filter((d) => d.url.startsWith(`${LAB}${FILE_A}`) || d.url.startsWith(`${LAB}/hls/`)).map((d) => d.id);
       if (earlier.length) await ipc({ action: "delete", ids: earlier });
-      await s.navigate(`${LAB}/feed`);
-      const state = await until("the feed's players", 30000, () => s.evaluate("document.body.dataset.feed || ''"));
-      if (state !== "done") throw new Error(`the feed's players: ${state} ${await s.evaluate("document.body.dataset.feedError || ''")}`);
+      await s.navigate(`${LAB}/posts`);
+      const state = await until("the page's players", 30000, () => s.evaluate("document.body.dataset.feed || ''"));
+      if (state !== "done") throw new Error(`the page's players: ${state} ${await s.evaluate("document.body.dataset.feedError || ''")}`);
       const shots = process.env.E2E_SHOTS && s.shot ? path.resolve(process.env.E2E_SHOTS) : "";
       const lang = process.env.E2E_LANG || "en";
       // The button over `v`, the pointer brought onto it again a few times (CDM may be slow to say
@@ -4193,9 +4205,9 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
         return d && d.status === "Complete" ? d : null;
       });
       if (fs.statSync(done.path).size !== 2 << 20) throw new Error(`${done.path}: ${fs.statSync(done.path).size} bytes`);
-      // Every request of CDM's for it: the feed as its Referer.
+      // Every request of CDM's for it: the page as its Referer.
       const got = await requests(FILE_A);
-      if (!got.length || got.some((e) => e.referer !== `${LAB}/feed`)) throw new Error(`CDM's requests for #feed1's file: ${JSON.stringify(got.map((e) => [brief(e), e.referer]))}`);
+      if (!got.length || got.some((e) => e.referer !== `${LAB}/posts`)) throw new Error(`CDM's requests for #feed1's file: ${JSON.stringify(got.map((e) => [brief(e), e.referer]))}`);
       // The second: the stream's qualities (CDM's look-up of its manifest); 360p picked.
       const two = await menuOver("#feed2", "720p", "played-stream");
       const q360 = two.m.rows.find((r) => r.kind === "video" && /\b360p\b/.test(r.name));
@@ -4213,7 +4225,7 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
       const three = await menuOver("#feed3", "360p");
       if (three.m.rows.length !== 1 || !megabytes(three.m.rows[0].size, 3)) throw new Error(`#feed3's menu: ${rows(three.m)}`);
       await s.mouse(2, 2);
-      return `#feed1: chip "${one.p.chip}", "${rows(one.m)}", ${done.file} ${done.size} bytes, ${got.length} request(s) with the feed as Referer, "${green.text}"; #feed2: ${rows(two.m)}, 360p: ${streamed.file}; #feed3: "${rows(three.m)}"`;
+      return `#feed1: chip "${one.p.chip}", "${rows(one.m)}", ${done.file} ${done.size} bytes, ${got.length} request(s) with the page as Referer, "${green.text}"; #feed2: ${rows(two.m)}, 360p: ${streamed.file}; #feed3: "${rows(three.m)}"`;
     } finally {
       await stopApp();
     }
@@ -4831,7 +4843,7 @@ body{margin:0;font:16px system-ui}
     return videoButton(t.session, t.last);
   },
 
-  // #1735 and the feedback of 2026-11-23: round in a feed, whole over a big player, faint as the
+  // #1735 and the feedback of 2026-11-23: no button in a feed, whole over a big player, faint as the
   // pointer rests, dragged outside the player and kept, back from its menu and the popup's Reset.
   async calm(t) {
     return calmButton(t.session);

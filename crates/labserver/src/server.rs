@@ -456,6 +456,7 @@ impl LabServer {
         let simple = Router::new()
             .route("/page", get(pages::page))
             .route("/feed", get(pages::feed))
+            .route("/posts", get(pages::posts))
             .route("/feed/post/{n}", get(pages::feed_post))
             .route("/leadon", get(pages::leadon))
             .route("/declared", get(pages::declared))
@@ -834,6 +835,7 @@ GET /feed   a feed whose page names no video (#1092): three posts whose players 
     /gen/2M/feed-a.mp4?movie=21000 in ranges (an MP4 header of 21 s; its post /feed/post/1 has
     no video), #feed2 the HLS stream (/hls/master.m3u8, 12 s), #feed3 only the start of
     /gen/3M/feed-b.mp4?movie=33000 (the next video, 33 s); <body data-feed=done> when loaded
+GET /posts  the same posts at an address that is not a feed's, each linking its post's page
 GET /feed/post/N   a post's own page, without its video
 GET /declared?film=PATH&hidden=PATH&name=TEXT&title=TEXT&how=jsonld|og|twitter|none   a page
     that declares its video (#1076) and plays only another, hidden one: hidden (default
