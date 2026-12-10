@@ -889,7 +889,7 @@ impl App {
             self.open_popup(Popup::Item(None), at);
         }
         let p = ui.painter();
-        p.rect_filled(r, CornerRadius::ZERO, ink::queue().gamma_multiply(0.07));
+        p.rect_filled(r, CornerRadius::ZERO, ink::ink().gamma_multiply(0.05));
         let cols = columns(r);
         let mid = r.center().y;
         // The tick box: all the queue's downloads in or out of the selection.
@@ -1053,7 +1053,7 @@ impl App {
     /// a delayed start.
     fn queue_controls(&mut self, ui: &mut Ui, r: Rect, chosen: &mut Option<(Cmd, Option<u64>)>) {
         ui.painter()
-            .rect_filled(r, CornerRadius::ZERO, ink::queue().gamma_multiply(0.03));
+            .rect_filled(r, CornerRadius::ZERO, ink::ink().gamma_multiply(0.025));
         let running = self.queues[0].running;
         let at_once = self.queues[0].files_at_once.clamp(1, 16);
         let delay = self.queue_delay;
@@ -1284,7 +1284,7 @@ impl App {
                             outer.vline(
                                 x,
                                 (slot.top() - 3.0)..=(slot.bottom() + 3.0),
-                                Stroke::new(1.0 / ppp, ink::queue().gamma_multiply(0.25)),
+                                Stroke::new(1.0 / ppp, ink::ink().gamma_multiply(0.12)),
                             );
                         }
                         paint_row(ui, rect, row, on, resp.hovered());
@@ -1779,7 +1779,7 @@ fn queue_frame(p: &egui::Painter, slot: Rect, above: bool, below: bool) {
     let ppp = p.ctx().pixels_per_point();
     // Half the space between two rows: each piece takes its half, so they meet.
     let reach = 1.0 + p.ctx().global_style().spacing.item_spacing.y / 2.0;
-    let s = Stroke::new(1.0 / ppp, ink::queue().gamma_multiply(0.45));
+    let s = Stroke::new(1.0 / ppp, ink::ink().gamma_multiply(0.22));
     let snap = |v: f32| ((v * ppp).floor() + 0.5) / ppp;
     let (left, right) = (snap(slot.left() - OUT), snap(slot.right() + OUT));
     let (top, bottom) = (snap(slot.top() - OUT), snap(slot.bottom() + OUT));
