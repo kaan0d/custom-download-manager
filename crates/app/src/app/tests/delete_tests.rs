@@ -415,3 +415,37 @@ fn a_queued_download_takes_the_name_its_server_gave() {
     assert_eq!(a.dest, dir.path().join("report.pdf"));
     assert_eq!(b, "get", "named by hand: kept");
 }
+
+/// The queue's card counts what is left in the queue: its files, the ones not started, and the
+/// ids its tick box selects; a finished one is only counted as done.
+#[test]
+fn the_queue_card_counts_what_is_left() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app_from_052(Vec::new(), true);
+    let url = url::Url::parse("http://127.0.0.1:9/f").unwrap();
+    let ids: Vec<u64> = (0..3)
+        .map(|n| {
+            let dest = dir.path().join(format!("f{n}.bin"));
+            let id = app.push_item(
+                url.clone(),
+                dest,
+                String::new(),
+                Some(100),
+                None,
+                Default::default(),
+                "test",
+            );
+            app.item(id).unwrap().status = Status::Queued;
+            id
+        })
+        .collect();
+    app.item(ids[0]).unwrap().status = Status::Complete;
+    app.queues[0].items = ids.clone();
+    let card = app.queue_card().expect("two are left");
+    assert_eq!((card.files, card.done, card.waiting), (3, 1, 2));
+    assert_eq!(card.ids, ids[1..]);
+    assert_eq!(card.size, Some(200));
+    app.item(ids[1]).unwrap().status = Status::Complete;
+    app.item(ids[2]).unwrap().status = Status::Complete;
+    assert!(app.queue_card().is_none(), "nothing left: no card");
+}

@@ -448,7 +448,13 @@ impl App {
         }
         self.mark_gone(&ctx, &mut rows);
         let ids: Vec<u64> = rows.iter().map(|r| r.id).collect();
-        self.selection.retain(&ids);
+        let mut kept = ids.clone();
+        for id in card.iter().flat_map(|c| &c.ids) {
+            if !kept.contains(id) {
+                kept.push(*id);
+            }
+        }
+        self.selection.retain(&kept);
 
         self.list_pane(ui, list, &rows, &ids, card.as_ref(), &mut chosen);
         self.footer_bar(ui, foot, &mut chosen);
@@ -824,7 +830,7 @@ impl App {
     /// The views, as filter chips from `at`; each counts the downloads of the type filter's
     /// kind.
     /// The queue's card, None while nothing of the main queue is left to download.
-    fn queue_card(&self) -> Option<QueueCard> {
+    pub(super) fn queue_card(&self) -> Option<QueueCard> {
         let queue = &self.queues[0];
         let items: Vec<&Item> = queue
             .items
@@ -846,12 +852,15 @@ impl App {
             done: items.len() - todo.len(),
             running: todo.iter().filter(|i| i.live.is_some()).count(),
             size: sized.then(|| todo.iter().filter_map(|i| i.size).sum()),
-            left: sized.then(|| {
-                todo.iter()
-                    .filter_map(|i| i.size.map(|s| s.saturating_sub(i.downloaded)))
-                    .sum()
-            }),
             rate: todo.iter().map(|i| i.rate()).sum(),
+            secs: todo.iter().filter_map(|i| i.seconds_left()).sum(),
+            waiting: todo.iter().filter(|i| i.live.is_none()).count(),
+            added: items
+                .iter()
+                .filter_map(|i| i.added.as_deref().and_then(model::stamp_time))
+                .min()
+                .map_or(String::new(), |t| model::when(t, now())),
+            ids: todo.iter().map(|i| i.id).collect(),
             next: todo
                 .iter()
                 .find(|i| i.live.is_none())
@@ -862,14 +871,8 @@ impl App {
 
     /// The queue's card in `r`, as a download's row: an arrow that opens and closes the queue's
     /// downloads, its name and what it holds, the size, how far along, the speed and the time
-    /// left of all of them, and its Start, Pause or Resume.
-    fn queue_head(
-        &mut self,
-        ui: &mut Ui,
-        r: Rect,
-        card: &QueueCard,
-        chosen: &mut Option<(Cmd, Option<u64>)>,
-    ) {
+    /// left of all of them, the first one's date, and a tick box that selects them all.
+    fn queue_head(&mut self, ui: &mut Ui, r: Rect, card: &QueueCard) {
         let open = self.queue_open;
         let toggle = ui
             .interact(r, egui::Id::unique("queue-card"), Sense::click())
@@ -889,8 +892,32 @@ impl App {
         p.rect_filled(r, CornerRadius::ZERO, ink::queue().gamma_multiply(0.07));
         let cols = columns(r);
         let mid = r.center().y;
+        // The tick box: all the queue's downloads in or out of the selection.
+        let all_on = card.ids.iter().all(|id| self.selection.contains(*id));
+        let tick = ui.interact(
+            Rect::from_center_size(pos2(cols.check, mid), vec2(24.0, 24.0)),
+            egui::Id::unique("queue-tick"),
+            Sense::click(),
+        );
+        tick.widget_info(|| {
+            egui::WidgetInfo::selected(egui::Role::CheckBox, true, all_on, "Select the queue")
+        });
+        if tick.clicked() {
+            let mut chosen_ids = self.selection.ids().to_vec();
+            if all_on {
+                chosen_ids.retain(|id| !card.ids.contains(id));
+            } else {
+                let more: Vec<u64> = (card.ids.iter().copied())
+                    .filter(|id| !chosen_ids.contains(id))
+                    .collect();
+                chosen_ids.extend(more);
+            }
+            self.selection.set_many(&chosen_ids);
+        }
+        let p = ui.painter();
+        check_box(p, pos2(cols.check, mid), all_on, tick.hovered());
         // The arrow: right when shut, down when open.
-        let c = pos2(cols.check, mid);
+        let c = pos2(cols.tile, mid);
         let arrow = if open {
             vec![
                 c + vec2(-4.5, -2.0),
@@ -913,7 +940,6 @@ impl App {
             },
             Stroke::NONE,
         ));
-        ink::file_tile(p, pos2(cols.tile, mid), "Q");
         let name_w = cols.name_end - cols.name;
         let g = ink::elide(p, "Queue", ink::semi(13.0), ink::ink(), name_w);
         p.galley(pos2(cols.name, mid - 7.0 - g.size().y / 2.0), g, ink::ink());
@@ -985,7 +1011,10 @@ impl App {
             CornerRadius::ZERO,
             ink::queue(),
         );
-        if card.rate > 0.0 {
+        // The speed of the files coming in, and their times left added (the files not started
+        // as +N); when the first of them was added.
+        let p = ui.painter();
+        if card.running > 0 {
             p.text(
                 pos2(cols.speed, mid),
                 Align2::RIGHT_CENTER,
@@ -993,24 +1022,30 @@ impl App {
                 ink::num(12.0),
                 ink::ink(),
             );
-            if let Some(left) = card.left {
-                p.text(
-                    pos2(cols.left, mid),
-                    Align2::RIGHT_CENTER,
-                    model::time(left as f64 / card.rate),
-                    ink::num(12.0),
-                    ink::mute(),
-                );
+            let mut left = if card.secs > 0.0 {
+                model::time(card.secs)
+            } else {
+                String::new()
+            };
+            if card.waiting > 0 {
+                left = format!("{left} +{}", card.waiting).trim().to_owned();
             }
+            p.text(
+                pos2(cols.left, mid),
+                Align2::RIGHT_CENTER,
+                left,
+                ink::num(12.0),
+                ink::mute(),
+            );
         }
-        // Start, Pause or Resume, in the Added column's place.
         if let Some(x) = cols.added {
-            let (label, cmd) = self.queue_verb();
-            let btn = Rect::from_min_size(pos2(x - 4.0, mid - 12.0), vec2(80.0, 24.0));
-            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(btn));
-            if ink::button_sized(&mut child, label, Look::Plain, 80.0, 24.0).clicked() {
-                *chosen = Some((cmd, None));
-            }
+            p.text(
+                pos2(x, mid),
+                Align2::LEFT_CENTER,
+                &card.added,
+                ink::num(11.5),
+                ink::mute(),
+            );
         }
     }
 
@@ -1230,7 +1265,7 @@ impl App {
                             let below = if e == 0 { lead == 2 } else { queued > 0 };
                             queue_frame(&outer, slot, e > 0, below);
                             if e == 0 {
-                                self.queue_head(ui, slot, card, chosen);
+                                self.queue_head(ui, slot, card);
                             } else {
                                 self.queue_controls(ui, slot, chosen);
                             }
@@ -1718,14 +1753,21 @@ const QUEUE_INDENT: f32 = 20.0;
 
 /// What the queue's card says of the queue.
 pub(super) struct QueueCard {
-    files: usize,
-    done: usize,
-    running: usize,
-    /// The size of the files not done, when they are all known; the bytes still to come.
-    size: Option<u64>,
-    left: Option<u64>,
-    rate: f64,
-    next: Option<String>,
+    pub(super) files: usize,
+    pub(super) done: usize,
+    pub(super) running: usize,
+    /// The size of the files not done, when they are all known.
+    pub(super) size: Option<u64>,
+    /// The speeds of the files coming in, added; their times left, added, and how many files
+    /// have not started.
+    pub(super) rate: f64,
+    pub(super) secs: f64,
+    pub(super) waiting: usize,
+    /// When the first of them was added, as a row says it.
+    pub(super) added: String,
+    pub(super) next: Option<String>,
+    /// The files not done: what the card's tick box selects.
+    pub(super) ids: Vec<u64>,
 }
 
 /// One piece of the queue's frame, around `slot` (the card, its controls or one download):
