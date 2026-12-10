@@ -120,10 +120,15 @@ fn caption_less_frames_a_real_window_as_its_styles_say() {
             let mut at = windows_sys::Win32::Foundation::POINT { x: 0, y: 0 };
             windows_sys::Win32::Graphics::Gdi::ClientToScreen(hwnd, &mut at);
             let [l, t, r, b] = styles_frame(st, ex);
-            assert_eq!([at.x - w.left, at.y - w.top], [l, t]);
+            // A resizable window has no frame of its own while it is not maximized: its client
+            // is all of it (its edges are the client's rows). The styles' frame is what puts
+            // it on the work area maximized.
+            let sizable = kind == Drawn::Sizable;
+            let [cl, ct, cr, cb] = if sizable { [0; 4] } else { [l, t, r, b] };
+            assert_eq!([at.x - w.left, at.y - w.top], [cl, ct]);
             assert_eq!(
                 [c.right, c.bottom],
-                [w.right - w.left - l - r, w.bottom - w.top - t - b]
+                [w.right - w.left - cl - cr, w.bottom - w.top - ct - cb]
             );
             // Its edges: the system's sizing edges where it is resizable, else the client's
             // (the progress window keeps its size).
@@ -136,7 +141,6 @@ fn caption_less_frames_a_real_window_as_its_styles_say() {
                 )
             };
             let mid = (w.top + w.bottom) / 2;
-            let sizable = kind == Drawn::Sizable;
             assert_eq!(
                 hit(w.left + 1, mid),
                 if sizable { HTLEFT as LRESULT } else { HTCLIENT }
@@ -164,7 +168,7 @@ fn caption_less_frames_a_real_window_as_its_styles_say() {
                 SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE,
             );
             GetClientRect(hwnd, &mut c);
-            assert_eq!([c.right, c.bottom], [700 - l - r, 500 - t - b]);
+            assert_eq!([c.right, c.bottom], [700 - cl - cr, 500 - ct - cb]);
             // Minimizing, maximizing or restoring (#874): the caption style for the length of
             // the animation, and the window framed as without it, its client in place.
             animation_caption(hwnd, kind, true);
@@ -186,7 +190,7 @@ fn caption_less_frames_a_real_window_as_its_styles_say() {
                     w.bottom - w.top - c.bottom,
                 ]
             };
-            assert_eq!(framed(hwnd), [l, t, l + r, t + b]);
+            assert_eq!(framed(hwnd), [cl, ct, cl + cr, ct + cb]);
             // Maximized (asked, not done: that would show it): its monitor's work area, with
             // the caption style of the animation on as without it.
             if sizable {
@@ -227,14 +231,14 @@ fn caption_less_frames_a_real_window_as_its_styles_say() {
                 SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
             );
             assert_eq!(GetWindowLongPtrW(hwnd, GWL_STYLE) as u32, on);
-            assert_eq!(framed(hwnd), [l, t, l + r, t + b]);
+            assert_eq!(framed(hwnd), [cl, ct, cl + cr, ct + cb]);
             let mut msg: MSG = zeroed();
             while PeekMessageW(&mut msg, hwnd, 0, 0, PM_REMOVE) != 0 {
                 DispatchMessageW(&msg);
             }
             assert_eq!(GetWindowLongPtrW(hwnd, GWL_STYLE) as u32, st);
             assert!(!animating(hwnd));
-            assert_eq!(framed(hwnd), [l, t, l + r, t + b]);
+            assert_eq!(framed(hwnd), [cl, ct, cl + cr, ct + cb]);
             // Hidden (#874: into the tray, so Windows fades it out): the caption style from
             // the change's start, kept if winit sets its styles meanwhile, the frame
             // untouched, gone once it is hidden. Shown, or moved, nothing changes. (The
@@ -258,11 +262,11 @@ fn caption_less_frames_a_real_window_as_its_styles_say() {
                 assert_eq!(GetWindowLongPtrW(hwnd, GWL_STYLE) as u32, during);
                 SetWindowLongPtrW(hwnd, GWL_STYLE, st as isize);
                 assert_eq!(GetWindowLongPtrW(hwnd, GWL_STYLE) as u32, during);
-                assert_eq!(framed(hwnd), [l, t, l + r, t + b]);
+                assert_eq!(framed(hwnd), [cl, ct, cl + cr, ct + cb]);
                 SendMessageW(hwnd, WM_WINDOWPOSCHANGED, 0, lp);
                 assert_eq!(GetWindowLongPtrW(hwnd, GWL_STYLE) as u32, st);
                 assert!(!animating(hwnd) && !fading(hwnd));
-                assert_eq!(framed(hwnd), [l, t, l + r, t + b]);
+                assert_eq!(framed(hwnd), [cl, ct, cl + cr, ct + cb]);
             }
             // Hidden while it sits minimized with the caption of its animation: it keeps
             // it (it goes once the window is back, as above).

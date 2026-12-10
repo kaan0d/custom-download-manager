@@ -6,6 +6,8 @@ its own repository.
 
 ## [Unreleased]
 
+- The title bar has no band above it any more: the resizable windows' client is the whole window (their edges still size them), and no window has the system's border line round it.
+
 - Update installs without a setup window: Update downloads and checks the setup, runs it silently and CDM restarts as the new version. A setup that cannot close CDM in time stops and leaves it running; one that fails after CDM quit starts the old version again, which says the update failed and where the setup's log is.
 
 ## [0.8.3]

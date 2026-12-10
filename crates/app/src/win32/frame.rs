@@ -139,6 +139,8 @@ pub(super) fn outer_for_client(outer: [i32; 2], got: [i32; 2], want: [i32; 2]) -
 pub(super) const HTCLIENT: LRESULT = 1;
 pub(super) const HTCAPTION: LRESULT = 2;
 pub(super) const HTSYSMENU: LRESULT = 3;
+/// The sizing frame's top edge.
+pub(super) const HTTOP: LRESULT = 12;
 
 /// Where a drawn title bar's parts are, in client pixels (egui publishes them each frame,
 /// `set_caption_hits`): the caption strip's height, the icon (the system menu's place) and the
@@ -285,9 +287,7 @@ pub(super) fn thin_frame_on(window: isize, client: [f32; 2], scale: f32) -> Opti
 /// ([`caption_less`]), still resizable. The strip of its sizing frame above that bar takes
 /// `colour` (Windows 11; Windows 10 keeps the system's). Returns the window, once applied.
 pub fn resizable_frame(title: &str, colour: [u8; 3]) -> Option<isize> {
-    use windows_sys::Win32::Graphics::Dwm::{
-        DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR, DwmSetWindowAttribute,
-    };
+    use windows_sys::Win32::Graphics::Dwm::{DWMWA_CAPTION_COLOR, DwmSetWindowAttribute};
     let hwnd = find_own_window(title)?;
     let colour = u32::from_le_bytes([colour[0], colour[1], colour[2], 0]);
     // SAFETY: our own window, on its thread; the attribute is read from a local during the call.
@@ -296,13 +296,6 @@ pub fn resizable_frame(title: &str, colour: [u8; 3]) -> Option<isize> {
         DwmSetWindowAttribute(
             hwnd,
             DWMWA_CAPTION_COLOR as u32,
-            &colour as *const u32 as *const c_void,
-            size_of::<u32>() as u32,
-        );
-        // The 1 px line round the window, in the same colour: not a lighter line above the bar.
-        DwmSetWindowAttribute(
-            hwnd,
-            DWMWA_BORDER_COLOR as u32,
             &colour as *const u32 as *const c_void,
             size_of::<u32>() as u32,
         );
@@ -427,6 +420,14 @@ pub(super) unsafe fn caption_less(hwnd: HWND, kind: Drawn) {
             DWMWA_WINDOW_CORNER_PREFERENCE as u32,
             &corner as *const _ as *const c_void,
             size_of::<i32>() as u32,
+        );
+        // No line of the system's round the window: one ran across the top of the title bar.
+        let none = 0xFFFF_FFFEu32; // DWMWA_COLOR_NONE
+        DwmSetWindowAttribute(
+            hwnd,
+            windows_sys::Win32::Graphics::Dwm::DWMWA_BORDER_COLOR as u32,
+            &none as *const u32 as *const c_void,
+            size_of::<u32>() as u32,
         );
         // The frame measured again (WM_NCCALCSIZE), by the system.
         SetWindowPos(
@@ -684,6 +685,56 @@ pub(super) fn window_menu(hwnd: HWND, x: i32, y: i32, sizable: bool) {
     }
 }
 
+/// The system's frame (WM_NCCALCSIZE) of a window framed by [`caption_less`], but a resizable
+/// one that is not maximized has none: its client is the whole window. The sizing frame, painted
+/// by the system in a colour of its own, showed as a band across the top above the drawn title
+/// bar's buttons and as strips down its sides. Sizing is the client's own edge rows instead
+/// ([`edge_hit`], from WM_NCHITTEST in [`caption_less_proc`]); the shadow, Aero Snap and the
+/// system menu stay with the style. Maximized, the system's frame is what puts the client on the
+/// work area.
+///
+/// # Safety
+/// `lparam` is the message's: with `wparam` TRUE the window's NCCALCSIZE_PARAMS, else its RECT.
+unsafe fn no_frame(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM, sizable: bool) -> LRESULT {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{DefWindowProcW, IsZoomed};
+    // SAFETY: the window is ours.
+    if sizable && lparam != 0 && unsafe { IsZoomed(hwnd) } == 0 {
+        // The proposed window rectangle stays as the client's.
+        return 0;
+    }
+    // SAFETY: (the caller's) the message's own parameters.
+    unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
+}
+
+/// What the client point `(x, y)` is on a resizable window's edge, `edge` pixels thick (the
+/// corners are twice that): the sizing hit the system's frame gave before the client was all of
+/// the window.
+fn edge_hit(x: i32, y: i32, w: i32, h: i32, edge: i32) -> Option<LRESULT> {
+    const HTLEFT: LRESULT = 10;
+    const HTRIGHT: LRESULT = 11;
+    const HTTOPLEFT: LRESULT = 13;
+    const HTTOPRIGHT: LRESULT = 14;
+    const HTBOTTOM: LRESULT = 15;
+    const HTBOTTOMLEFT: LRESULT = 16;
+    const HTBOTTOMRIGHT: LRESULT = 17;
+    let (l, r) = (x < edge, x >= w - edge);
+    let (t, b) = (y < edge, y >= h - edge);
+    let c = edge * 2;
+    let (lc, rc) = (x < c, x >= w - c);
+    let (tc, bc) = (y < c, y >= h - c);
+    Some(match () {
+        _ if (t && lc) || (l && tc) => HTTOPLEFT,
+        _ if (t && rc) || (r && tc) => HTTOPRIGHT,
+        _ if (b && lc) || (l && bc) => HTBOTTOMLEFT,
+        _ if (b && rc) || (r && bc) => HTBOTTOMRIGHT,
+        _ if t => HTTOP,
+        _ if b => HTBOTTOM,
+        _ if l => HTLEFT,
+        _ if r => HTRIGHT,
+        _ => return None,
+    })
+}
+
 /// A window framed by [`caption_less`]: it keeps its styles, the system frames it
 /// (WM_NCCALCSIZE as its styles say), and its drawn title bar is hit-tested as a caption: the
 /// buttons are the client's (egui), the icon the system menu's, the rest the caption (moved,
@@ -703,8 +754,8 @@ pub(super) unsafe extern "system" fn caption_less_proc(
         TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT, TrackMouseEvent,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        DefWindowProcW, HTMAXBUTTON, IsIconic, IsZoomed, NCCALCSIZE_PARAMS, PostMessageW, SC_CLOSE,
-        SC_MAXIMIZE, SC_MINIMIZE, SC_RESTORE, STYLESTRUCT, SWP_HIDEWINDOW, SendMessageW, WINDOWPOS,
+        HTMAXBUTTON, IsIconic, IsZoomed, NCCALCSIZE_PARAMS, PostMessageW, SC_CLOSE, SC_MAXIMIZE,
+        SC_MINIMIZE, SC_RESTORE, STYLESTRUCT, SWP_HIDEWINDOW, SendMessageW, WINDOWPOS,
         WM_GETMINMAXINFO, WM_NCACTIVATE, WM_NCDESTROY, WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN,
         WM_NCLBUTTONUP, WM_NCMOUSELEAVE, WM_NCMOUSEMOVE, WM_NCRBUTTONUP, WM_STYLECHANGING,
         WM_SYSCOMMAND, WM_WINDOWPOSCHANGED, WM_WINDOWPOSCHANGING, WS_CAPTION, WS_MINIMIZE,
@@ -768,16 +819,19 @@ pub(super) unsafe extern "system" fn caption_less_proc(
                     &mut *(lparam as *mut RECT)
                 }
             };
-            let [l, t, rt, b] = unsafe { drawn_frame_edges(hwnd, kind) };
-            r.left += l;
-            r.top += t;
-            r.right -= rt;
-            r.bottom -= b;
+            // A resizable window's client is all of it ([`no_frame`]).
+            if !(sizable && unsafe { IsZoomed(hwnd) } == 0) {
+                let [l, t, rt, b] = unsafe { drawn_frame_edges(hwnd, kind) };
+                r.left += l;
+                r.top += t;
+                r.right -= rt;
+                r.bottom -= b;
+            }
             return 0;
         }
         // The system's frame for these styles, nothing of ours or winit's: what any reading of
-        // the styles finds.
-        WM_NCCALCSIZE => return unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) },
+        // the styles finds, except the strip of a resizable window's frame above its title bar.
+        WM_NCCALCSIZE => return unsafe { no_frame(hwnd, msg, wparam, lparam, sizable) },
         // Minimize, maximize and restore (the title bar's buttons, the taskbar, Win+Up and
         // Win+Down, the window menu all send these) animated: the caption style for their
         // length (#874), taken back once the window is in its new state, or once it is back
@@ -940,6 +994,17 @@ pub(super) unsafe extern "system" fn caption_less_proc(
         let mut pt = POINT { x, y };
         // SAFETY: our own window; the point is a local.
         unsafe { ScreenToClient(hwnd, &mut pt) };
+        // A resizable window's edges are the client's own rows now ([`no_frame`]).
+        // SAFETY: our own window, its styles and its client rectangle (a local).
+        if sizable && unsafe { IsZoomed(hwnd) } == 0 {
+            let edge = (unsafe { drawn_frame_edges(hwnd, kind) }[1] * 2 / 3).max(3);
+            use windows_sys::Win32::UI::WindowsAndMessaging::GetClientRect;
+            let mut c: RECT = unsafe { zeroed() };
+            unsafe { GetClientRect(hwnd, &mut c) };
+            if let Some(hit) = edge_hit(pt.x, pt.y, c.right, c.bottom, edge) {
+                return hit;
+            }
+        }
         let hit = CAPTION_HITS.with(|m| {
             m.try_borrow().ok().and_then(|m| {
                 m.get(&(hwnd as isize)).map(|h| {
