@@ -724,5 +724,21 @@
   "popup_video_reset_done": {
     "message": "Back in its corner, its menu showing everything, on every site",
     "description": "toolbar button's popup: said for a moment after Reset: the download button over videos is in its usual corner again and its menu lists every quality, on every web site"
+  },
+  "popup_video_style": {
+    "message": "Download button",
+    "description": "Settings: the label of the choice between the video button's three looks"
+  },
+  "popup_video_style_full": {
+    "message": "Full",
+    "description": "Settings: the video button with its words and the quality one click gets"
+  },
+  "popup_video_style_reduced": {
+    "message": "Reduced",
+    "description": "Settings: the video button with its words but not the quality"
+  },
+  "popup_video_style_minimal": {
+    "message": "Minimal",
+    "description": "Settings: the video button as only its logo and the menu's arrow"
   }
 }

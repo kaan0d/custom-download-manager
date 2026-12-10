@@ -6,6 +6,7 @@ its own repository.
 
 ## [Unreleased]
 
+- The download button over videos has three looks, chosen in the popup's Settings: Full (its words and the quality one click gets), Reduced (its words only) and Minimal (the logo and the menu's arrow).
 - The toolbar popup is shorter and has two tabs, Downloads and Settings: This page and its media list are gone, and so is the header's gear. Settings ends like Downloads, with Help (the project's issues) and Open Custom Download Manager at the bottom, and shows the last download left to the browser.
 - The corner cards' buttons share the card's width equally, each word centred in its share, with a thin line between them as in the main window's toolbar. A finished file is dragged out by its type tile (PDF, ZIP), and the separate grip is gone.
 - The speed limit beside the total speed is shown only: clicking or right-clicking it no longer turns it on or off or opens its settings (Options > Limit all downloads does).

@@ -113,6 +113,23 @@ ext.storage.local.get({ hideVideoFullscreen: false })
 hideFullscreen.addEventListener("change", () =>
   ext.storage.local.set({ hideVideoFullscreen: hideFullscreen.checked }).catch(() => {}));
 
+// The video button's look (video.js buttonStyle): its pages already open follow at once.
+const styles = [...$("video-style").querySelectorAll("button")];
+function showStyle(v) {
+  for (const s of styles) {
+    const on = s.dataset.style === v;
+    s.setAttribute("aria-checked", String(on));
+    s.tabIndex = on ? 0 : -1;
+  }
+}
+ext.storage.local.get({ buttonStyle: "full" }).then((v) => showStyle(v.buttonStyle)).catch(() => showStyle("full"));
+for (const s of styles) {
+  s.addEventListener("click", () => {
+    showStyle(s.dataset.style);
+    ext.storage.local.set({ buttonStyle: s.dataset.style }).catch(() => {});
+  });
+}
+
 // #1735: the video button back in its corner and its menu listing everything, on every site
 // (video.js keeps both per site; its pages already open follow at once).
 $("video-reset").addEventListener("click", () =>

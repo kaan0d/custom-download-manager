@@ -59,6 +59,15 @@
             <span class="toggle-text" data-i18n="popup_video_hide_fullscreen"></span>
             <input id="video-hide-fullscreen" type="checkbox" class="toggle" role="switch">
           </label>
+          <!-- The video button's look: full, reduced or minimal (video.js buttonStyle). -->
+          <div class="toggle-row plain">
+            <span class="toggle-text" data-i18n="popup_video_style"></span>
+            <span class="seg" id="video-style" role="radiogroup" data-i18n-label="popup_video_style">
+              <button type="button" class="btn small" role="radio" data-style="full" data-i18n="popup_video_style_full"></button>
+              <button type="button" class="btn small" role="radio" data-style="reduced" data-i18n="popup_video_style_reduced"></button>
+              <button type="button" class="btn small" role="radio" data-style="minimal" data-i18n="popup_video_style_minimal"></button>
+            </span>
+          </div>
           <!-- #1735: where the video button was moved, and its menu's filters, per site. -->
           <div class="toggle-row plain" id="video-reset-row">
             <span class="toggle-text"><span data-i18n="popup_video_reset_text"></span><span class="sub" data-i18n="popup_video_reset_sub"></span></span>

@@ -1421,6 +1421,9 @@ button:focus-visible { outline: none; }
 .pill.compact .chip, .pill.compact .sub, .pill.compact .act:not(.fill) { display: none; }
 .pill.compact:not(.bare) .label { display: none; }
 .pill.compact:not(.bare) .go { padding-inline: calc(4px * var(--s)); }
+/* The popup's Settings: Reduced drops the quality, Minimal the grip and the close as well. */
+.pill.reduced .chip { display: none; }
+.pill.minimal .grip, .pill.minimal .x { display: none; }
 .pill.dragging { cursor: grabbing; transition: none; transform: translateY(-1px);
   box-shadow: 0 4px 8px rgba(0, 0, 0, .25), 0 16px 32px rgba(0, 0, 0, .3); }
 .pill.dragging .grip, .pill.dragging button { cursor: grabbing; }
@@ -1571,6 +1574,24 @@ button:focus-visible { outline: none; }
   const label = $(".label");
   const sub = $(".sub");
   const chip = $(".chip");
+  // Its look, chosen in the popup's Settings (buttonStyle): "full", its words and the quality one
+  // click gets; "reduced", its words only; "minimal", the logo and the menu's arrow, nothing else.
+  let buttonStyle = "full";
+  const applyStyle = (v) => {
+    buttonStyle = v === "reduced" || v === "minimal" ? v : "full";
+    pill.classList.toggle("reduced", buttonStyle === "reduced");
+    pill.classList.toggle("minimal", buttonStyle === "minimal");
+    measureFullWidth();
+    if (video) position();
+  };
+  try {
+    ext.storage.local.get({ buttonStyle: "full" }).then((v) => applyStyle(v.buttonStyle)).catch(() => {});
+    ext.storage.onChanged.addListener((changes, area) => {
+      if (area === "local" && changes.buttonStyle) applyStyle(changes.buttonStyle.newValue);
+    });
+  } catch {
+    // No storage (a test's page): the full button.
+  }
   const acts = $(".acts");
   const more = $(".more");
   const closeX = $(".x");
@@ -2435,7 +2456,7 @@ button:focus-visible { outline: none; }
     // A small video, one its words wouldn't fit, a feed's (Automatic), or Compact chosen in
     // Options: the round button and its menu only.
     const vr = held ? held.r : video.getBoundingClientRect();
-    pill.classList.toggle("compact", compactFor(size, vr.width, vr.height, fullWidth, INSET, isFeed(video)));
+    pill.classList.toggle("compact", buttonStyle === "minimal" || compactFor(size, vr.width, vr.height, fullWidth, INSET, isFeed(video)));
     const { r, w } = rects();
     // The pointer on it (or its menu open): it stays where it is, whatever the video does
     // meanwhile. A preview that grows while the pointer is over it and shrinks back when the

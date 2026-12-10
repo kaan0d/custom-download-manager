@@ -195,6 +195,9 @@ a.btn { text-decoration: none; }
 .toggle:disabled { opacity: 0.5; cursor: default; }
 .toggle:focus-visible { outline-offset: 2px; }
 
+.seg { flex: none; display: inline-flex; gap: 2px; }
+.seg .btn { color: var(--text-2); }
+.seg .btn[aria-checked="true"] { color: var(--accent); font-weight: 600; }
 .declined { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; font-size: 12px; }
 #declined-what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #declined-why { color: var(--text-2); }

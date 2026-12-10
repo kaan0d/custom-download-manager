@@ -3858,7 +3858,7 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
       ["compact", "full", "auto", "auto", "auto", "auto"]);
     // The answer to `panel` sets it, and position() decides from it, the video's size and its feed.
     assert.ok(fn("ask").includes("size = sizeMode(r);"), "ask: the size comes with the app's answer");
-    assert.ok(fn("position").includes('pill.classList.toggle("compact", compactFor(size, vr.width, vr.height, fullWidth, INSET, isFeed(video)));'), "position: compact from the setting, the video's size and its feed");
+    assert.ok(fn("position").includes('pill.classList.toggle("compact", buttonStyle === "minimal" || compactFor(size, vr.width, vr.height, fullWidth, INSET, isFeed(video)));'), "position: compact when Minimal, else from the setting, the video's size and its feed");
   }
   // The button fades instead of vanishing (feedback 2026-11-23): full while the pointer moves over
   // the video, faint 1.5 s after it rests or 0.4 s after it left (on its way to a button outside
