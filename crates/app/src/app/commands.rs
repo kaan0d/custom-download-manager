@@ -100,6 +100,13 @@ impl App {
                     add.type_url(typed);
                 }
             }
+            // The Bulk add window with two links typed.
+            "bulk-add" => self.open_bulk(
+                "https://example.com/files/a.zip
+https://example.com/files/b.zip
+"
+                .into(),
+            ),
             // Add torrent with its magnet box empty, as the toolbar's Add magnet link opens it.
             "add-magnet" => self.run(Cmd::AddMagnet, None, ctx),
             // Off-screen test copies: Downloads complete's summary of the list's finished and

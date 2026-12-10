@@ -103,6 +103,7 @@ impl App {
         self.help_dialogs(ctx);
         self.delete_question_window(ctx);
         self.add_window(ctx);
+        self.bulk_window(ctx);
         self.details_windows(ctx);
         if let Some(t) = &mut self.turn_off {
             match t.show(ctx) {

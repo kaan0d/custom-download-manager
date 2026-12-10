@@ -1056,6 +1056,8 @@ pub struct App {
     file_type: usize,
     /// The Add download window, while it is open.
     add: Option<adding::AddDownload>,
+    /// The Bulk add window, while it is open.
+    bulk: Option<adding::BulkAdd>,
     /// The total speed, one a second, for the main window's trace (`main_window::TRACE_LEN`).
     trace: std::collections::VecDeque<f32>,
     trace_at: Instant,
@@ -1680,6 +1682,7 @@ impl App {
             hold: crate::hold::Hold::new(settings.hold_popups),
             file_type: 0,
             add: None,
+            bulk: None,
             trace: Default::default(),
             trace_at: Instant::now(),
             settings,

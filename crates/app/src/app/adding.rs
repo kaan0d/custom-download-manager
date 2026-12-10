@@ -38,7 +38,18 @@ impl AddDownload {
 
     /// What the address is, None while it is not one CDM can download.
     fn kind(&self) -> Option<Kind> {
-        let s = self.url.trim();
+        kind_of(&self.url)
+    }
+
+    fn valid(&self) -> bool {
+        self.kind().is_some()
+    }
+}
+
+/// What an address is, None while it is not one CDM can download.
+fn kind_of(address: &str) -> Option<Kind> {
+    {
+        let s = address.trim();
         if cdm_torrent::Source::magnet(s).is_some() || super::torrent_file_path(s) {
             return Some(Kind::Torrent);
         }
@@ -50,10 +61,6 @@ impl AddDownload {
         } else {
             Kind::File
         })
-    }
-
-    fn valid(&self) -> bool {
-        self.kind().is_some()
     }
 }
 
@@ -69,6 +76,14 @@ enum Kind {
 }
 
 impl App {
+    pub(super) fn open_bulk(&mut self, text: String) {
+        let dir = self.settings.save_dir(&self.downloads);
+        self.bulk.get_or_insert_with(|| BulkAdd {
+            text,
+            dir: dir.display().to_string(),
+        });
+    }
+
     pub(super) fn add_window(&mut self, ctx: &egui::Context) {
         let Some(mut add) = self.add.take() else {
             return;
@@ -82,6 +97,7 @@ impl App {
         if let Some(dir) = crate::winui::picked(ctx, "add-dir") {
             add.dir = dir.display().to_string();
         }
+        let mut to_bulk = false;
         let out = dialogs::window(
             ctx,
             "add-download",
@@ -163,8 +179,17 @@ impl App {
                 }
                 let goes_on = matches!(kind, Some(Kind::Torrent | Kind::Video));
                 let ready = add.valid() && (goes_on || !add.dir.trim().is_empty());
-                let pick = ink::footer(ui, foot_of(o, W, H), |ui| {
+                let foot = foot_of(o, W, H);
+                let pick = ink::footer(ui, foot, |ui| {
                     let mut pick = Pick::Open;
+                    let mut left = ui.new_child(
+                        egui::UiBuilder::new()
+                            .max_rect(foot)
+                            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+                    );
+                    if ink::button_sized(&mut left, "Bulk add", Look::Plain, 84.0, 28.0).clicked() {
+                        to_bulk = true;
+                    }
                     ui.add_enabled_ui(ready, |ui| {
                         if goes_on {
                             if ink::button_sized(ui, "Next", Look::Solid, 112.0, 28.0).clicked() {
@@ -188,6 +213,9 @@ impl App {
                 });
                 let enter = ready && ui.input(|i| i.key_pressed(egui::Key::Enter));
                 let esc = ui.input(|i| i.key_pressed(egui::Key::Escape));
+                if to_bulk {
+                    return Outcome::Closed;
+                }
                 match pick {
                     Pick::Now => Outcome::Done(true),
                     Pick::Later => Outcome::Done(false),
@@ -200,6 +228,7 @@ impl App {
         );
         match out {
             Outcome::Open => self.add = Some(add),
+            Outcome::Closed if to_bulk => self.open_bulk(add.url),
             Outcome::Closed => {}
             Outcome::Done(_) if matches!(add.kind(), Some(Kind::Torrent | Kind::Video)) => {
                 // Their own window goes on from the address (the window that picks files or quality).
@@ -223,6 +252,155 @@ impl App {
     }
 }
 
+/// What is typed in the Bulk add window: the links, one on each line, and the folder.
+pub(super) struct BulkAdd {
+    text: String,
+    dir: String,
+}
+
+const BULK_H: f32 = 400.0;
+
+impl App {
+    pub(super) fn bulk_window(&mut self, ctx: &egui::Context) {
+        let Some(mut bulk) = self.bulk.take() else {
+            return;
+        };
+        if let Some(dir) = crate::winui::picked(ctx, "bulk-dir") {
+            bulk.dir = dir.display().to_string();
+        }
+        let mut back = false;
+        let out = dialogs::window(
+            ctx,
+            "bulk-add",
+            "Bulk add",
+            [W, BULK_H],
+            false,
+            ink::bg(),
+            |ui, o| {
+                ink::style(ui);
+                let inner = W - 2.0 * DIALOG_PAD;
+                let links = super::links_in(&bulk.text);
+                let label = |ui: &mut Ui, y: f32, text: &str, side: Align2, x: f32| {
+                    ui.painter()
+                        .text(o + vec2(x, y), side, text, ink::sans(11.5), ink::mute());
+                };
+                label(
+                    ui,
+                    14.0,
+                    "Links, one on each line",
+                    Align2::LEFT_TOP,
+                    DIALOG_PAD,
+                );
+                let n = links.len();
+                let count = format!("{n} {}", if n == 1 { "link" } else { "links" });
+                label(ui, 14.0, &count, Align2::RIGHT_TOP, W - DIALOG_PAD);
+                let list =
+                    egui::Rect::from_min_size(o + vec2(DIALOG_PAD, 32.0), vec2(inner, 236.0));
+                ui.scope_builder(egui::UiBuilder::new().max_rect(list), |ui| {
+                    let r = ink::multiline(ui, &mut bulk.text, list.size(), "bulk-links", "Links");
+                    if dialogs::focus_when_shown(ui.ctx(), "bulk-add") {
+                        r.request_focus();
+                    }
+                });
+                label(ui, 284.0, "Save in", Align2::LEFT_TOP, DIALOG_PAD);
+                let at = egui::Rect::from_min_size(o + vec2(DIALOG_PAD, 302.0), vec2(inner, 28.0));
+                ui.scope_builder(egui::UiBuilder::new().max_rect(at), |ui| {
+                    ink::field_marked(ui, &mut bulk.dir, inner - 84.0, false, "bulk-dir", false);
+                    let from = std::path::PathBuf::from(bulk.dir.trim());
+                    let b = egui::Rect::from_min_size(
+                        at.right_top() - vec2(76.0, 0.0),
+                        vec2(76.0, 28.0),
+                    );
+                    let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(b));
+                    if ink::button_sized(&mut ui, "Browse...", Look::Plain, 76.0, 28.0).clicked() {
+                        crate::winui::start_pick(ui.ctx(), "bulk-dir", move || {
+                            crate::winui::file_dialog("Save in")
+                                .set_directory(from)
+                                .pick_folder()
+                        });
+                    }
+                });
+                let ready = n > 0 && !bulk.dir.trim().is_empty();
+                let foot = foot_of(o, W, BULK_H);
+                let pick = ink::footer(ui, foot, |ui| {
+                    let mut pick = Pick::Open;
+                    let mut left = ui.new_child(
+                        egui::UiBuilder::new()
+                            .max_rect(foot)
+                            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+                    );
+                    if ink::button_sized(&mut left, "Single link", Look::Plain, 96.0, 28.0)
+                        .clicked()
+                    {
+                        back = true;
+                    }
+                    ui.add_enabled_ui(ready, |ui| {
+                        if ink::button_sized(ui, "Download now", Look::Solid, 112.0, 28.0).clicked()
+                        {
+                            pick = Pick::Now;
+                        }
+                        if ink::button_sized(ui, "Later", Look::Plain, 72.0, 28.0).clicked() {
+                            pick = Pick::Later;
+                        }
+                    });
+                    if ink::button_sized(ui, "Cancel", Look::Plain, 72.0, 28.0).clicked() {
+                        pick = Pick::Cancel;
+                    }
+                    pick
+                });
+                if back {
+                    return Outcome::Closed;
+                }
+                let esc = ui.input(|i| i.key_pressed(egui::Key::Escape));
+                match pick {
+                    Pick::Now => Outcome::Done(true),
+                    Pick::Later => Outcome::Done(false),
+                    Pick::Cancel => Outcome::Closed,
+                    Pick::Open if esc => Outcome::Closed,
+                    Pick::Open => Outcome::Open,
+                }
+            },
+        );
+        match out {
+            Outcome::Open => self.bulk = Some(bulk),
+            Outcome::Closed if back => {
+                let first = super::links_in(&bulk.text).into_iter().next();
+                self.add.get_or_insert_with(|| {
+                    adding::AddDownload::new(std::path::Path::new(bulk.dir.trim()))
+                });
+                if let (Some(add), Some(link)) = (&mut self.add, first) {
+                    add.type_url(&link);
+                }
+            }
+            Outcome::Closed => {}
+            Outcome::Done(now) => self.add_all(super::links_in(&bulk.text), &bulk.dir, now, ctx),
+        }
+    }
+
+    /// Every link is added: files into `dir`, queued when not `now`; a torrent or a video's page
+    /// goes on to its own window, which picks the files or the quality.
+    fn add_all(&mut self, links: Vec<String>, dir: &str, now: bool, ctx: &egui::Context) {
+        let (files, own): (Vec<String>, Vec<String>) = links
+            .into_iter()
+            .partition(|l| kind_of(l) == Some(Kind::File));
+        for url in files {
+            self.handle_command(
+                ipc::Command {
+                    url: Some(url),
+                    dir: Some(dir.trim().to_owned()),
+                    later: !now,
+                    silent: true,
+                    ..Default::default()
+                },
+                ctx,
+            );
+        }
+        if !own.is_empty() {
+            self.dropped(own, ctx);
+        }
+    }
+}
+
 enum Pick {
     Open,
     Now,
@@ -238,6 +416,18 @@ mod tests {
         let mut add = AddDownload::new(std::path::Path::new("C:/Test"));
         add.type_url(address);
         add.kind()
+    }
+
+    /// Bulk add: each file's link is added once, a blank or repeated line is not another.
+    #[test]
+    fn bulk_add_takes_a_link_a_line() {
+        let text = "https://a.test/a.zip
+
+  https://a.test/b.zip  
+https://a.test/a.zip
+not a link";
+        let links = crate::app::links_in(text);
+        assert_eq!(links, ["https://a.test/a.zip", "https://a.test/b.zip"]);
     }
 
     /// The address tells which window goes on from it: a torrent, a video's page, or a file here.
