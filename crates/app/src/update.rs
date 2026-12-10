@@ -173,7 +173,22 @@ pub fn failed_earlier() -> Option<String> {
     let target = std::fs::read_to_string(&file).ok()?;
     let _ = std::fs::remove_file(&file);
     let target = target.trim();
-    matches!(of_tag(target, VERSION), State::Newer(_)).then(|| target.to_owned())
+    let failed = matches!(of_tag(target, VERSION), State::Newer(_));
+    if failed {
+        // The app was gone when the setup failed: its own log's last lines go in ours.
+        let log = std::fs::read(log_file()).unwrap_or_default();
+        let log = String::from_utf8_lossy(&log);
+        let lines: Vec<&str> = log.lines().filter(|l| !l.trim().is_empty()).collect();
+        let tail = lines[lines.len().saturating_sub(15)..].join(
+            "
+",
+        );
+        tracing::warn!(
+            "update to {target} did not finish; the setup's log ends:
+{tail}"
+        );
+    }
+    failed.then(|| target.to_owned())
 }
 
 /// What a setup's exit code says (Inno Setup's): the ones that mean something to a user.
