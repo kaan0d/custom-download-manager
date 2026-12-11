@@ -197,9 +197,9 @@
     "message": "Open post",
     "description": "button on the download button over a video of another post: opens the post the video belongs to in a new tab; verb; very short"
   },
-  "video_drag_dots": {
-    "message": "Drag the dots to move it to another corner, or outside the video",
-    "description": "second line of the tooltip of the download button over a video: dragging its dotted grip moves it to another corner or edge of the video, or outside the video next to it"
+  "video_drag_logo": {
+    "message": "Drag the logo to move it to another corner, or outside the video",
+    "description": "second line of the tooltip of the download button over a video: dragging its logo moves it to another corner or edge of the video, or outside the video next to it"
   },
   "video_tip": {
     "message": "Download $what$",

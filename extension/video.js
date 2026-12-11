@@ -58,7 +58,7 @@
     video_unnamed: "Can't tell which video this is: open its own page and try there",
     video_open_post: "Open the post to download it",
     video_open_post_button: "Open post",
-    video_drag_dots: "Drag the dots to move it to another corner, or outside the video",
+    video_drag_logo: "Drag the logo to move it to another corner, or outside the video",
     video_tip: "Download $1",
     video_tip_best: "Download the best quality",
     video_sending: "Sending to CDM...",
@@ -1374,13 +1374,9 @@ button {
 .pill:has(button:focus-visible) { outline: 2px solid var(--tx); outline-offset: 2px; }
 button:focus-visible { outline: none; }
 .more:focus-visible, .x:focus-visible, .act:focus-visible { box-shadow: 0 0 0 1px var(--tx) inset; }
-/* Its grip (#2635): six dots at its start, on the frame, always there, and the one part that
-   moves it; the logo and the words only download. */
-.grip { display: grid; flex: 0 0 calc(15px * var(--s)); place-content: center; grid-template-columns: repeat(2, calc(2px * var(--s)));
-  gap: calc(2px * var(--s)); border-radius: calc(3px * var(--s)); cursor: grab; touch-action: none; }
-.grip i { display: block; width: calc(2px * var(--s)); height: calc(2px * var(--s)); border-radius: 1px; background: currentColor; opacity: .55; }
-.grip:hover, .pill.dragging .grip { background: var(--hov); }
-.grip:hover i, .pill.dragging .grip i { opacity: .9; }
+/* Its logo moves it (#2635): pressed and pulled, it drags; pressed and let go, it downloads as
+   the rest of the main part does. */
+.go .icon { cursor: grab; touch-action: none; }
 .icon { display: flex; align-items: center; justify-content: center; width: calc(18px * var(--s)); height: calc(18px * var(--s)); flex: none; }
 .icon > * { display: none; }
 .icon img { width: calc(18px * var(--s)); height: calc(18px * var(--s)); }
@@ -1394,7 +1390,7 @@ button:focus-visible { outline: none; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 /* Its room kept from the skeleton on, as wide as the widest quality ("1080p"; "4K" sits in the
-   middle of it): the quality arriving leaves the button's width, and its grip, where they were. */
+   middle of it): the quality arriving leaves the button's width, and its logo, where they were. */
 .chip { font: 700 calc(10.5px * var(--s))/calc(15px * var(--s)) var(--font); color: var(--go-ink); background: rgba(255, 255, 255, .55); border-radius: 3px; padding: 0 calc(4px * var(--s));
   min-width: calc(5ch + 9px * var(--s)); text-align: center; }
 .chip.skel { width: calc(5ch + 9px * var(--s)); height: calc(15px * var(--s)); padding: 0; background-size: 200% 100%;
@@ -1423,17 +1419,15 @@ button:focus-visible { outline: none; }
 .pill.compact .chip, .pill.compact .sub, .pill.compact .act:not(.fill) { display: none; }
 .pill.compact:not(.bare) .label { display: none; }
 .pill.compact:not(.bare) .go { padding-inline: calc(4px * var(--s)); }
-/* The popup's Settings: Reduced drops the quality, Minimal the grip and the close as well. */
+/* The popup's Settings: Reduced drops the quality, Minimal the close as well. */
 .pill.reduced .chip { display: none; }
-.pill.minimal .grip, .pill.minimal .x { display: none; }
-/* Its grip and its ✕ only while the pointer or the keyboard is on it (the button over a video
-   carried six parts at once): there all along, only not seen. */
-.grip, .x { transition: opacity .12s; }
-.pill:not(:hover):not(:focus-within):not(.dragging) .grip,
+.pill.minimal .x { display: none; }
+/* Its ✕ only while the pointer or the keyboard is on it: there all along, only not seen. */
+.x { transition: opacity .12s; }
 .pill:not(:hover):not(:focus-within):not(.dragging) .x { opacity: 0; }
 .pill.dragging { cursor: grabbing; transition: none; transform: translateY(-1px);
   box-shadow: 0 4px 8px rgba(0, 0, 0, .25), 0 16px 32px rgba(0, 0, 0, .3); }
-.pill.dragging .grip, .pill.dragging button { cursor: grabbing; }
+.pill.dragging .go .icon, .pill.dragging button { cursor: grabbing; }
 /* The hover tip: exactly what one click gets, and how to move it. */
 .tip { position: absolute; top: 36px; left: 0; max-width: 320px; width: max-content; padding: 6px 9px; border-radius: 6px;
   pointer-events: none; background: var(--bg); color: var(--tx); border: 1px solid var(--edge); box-shadow: var(--sh);
@@ -1542,7 +1536,6 @@ button:focus-visible { outline: none; }
   shadow.innerHTML += `
 <div class="guide"></div>
 <div class="pill" part="pill" data-state="ready">
-  <span class="grip" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
   <button class="go" type="button">
     <span class="icon">
       <img class="logo" alt="" draggable="false">
@@ -1588,7 +1581,7 @@ button:focus-visible { outline: none; }
 </div>`;
   const $ = (sel) => shadow.querySelector(sel);
   const pill = $(".pill");
-  const grip = $(".grip");
+  const handle = $(".go .icon");
   const go = $(".go");
   const label = $(".label");
   const sub = $(".sub");
@@ -1665,7 +1658,7 @@ button:focus-visible { outline: none; }
     opts.hidden = !open;
     item("opts").setAttribute("aria-expanded", String(open));
   }
-  $(".tip .how").textContent = t("video_drag_dots");
+  $(".tip .how").textContent = t("video_drag_logo");
 
   // The look it wears (#2168, pageDark): read as it appears over a video, and again when the page
   // changes its own (a site's theme switch: its root's class, style or theme attribute) or the
@@ -2068,7 +2061,7 @@ button:focus-visible { outline: none; }
     label.textContent = text;
     sub.textContent = small;
     // Its skeleton from the moment its look-up is set to start (LOOK_DELAY_MS on): the button
-    // has its width as it appears, rather than growing under a pointer on its way to the grip.
+    // has its width as it appears, rather than growing under a pointer on its way to the logo.
     const quality = state === "ready" || state === "looking"
       ? chipFor(look, t) || (!look && video && lookingFor === video ? { skeleton: true } : null)
       : null;
@@ -2517,10 +2510,10 @@ button:focus-visible { outline: none; }
     // meanwhile. A preview that grows while the pointer is over it and shrinks back when the
     // pointer goes (#560) would otherwise take the button from under the pointer. Grown or
     // shrunk itself meanwhile (its words changed), it keeps its end at the video's edge it was
-    // put against; its start instead while the pointer is on its grip or its main part (#2635:
-    // a press on the grip just as its quality arrived missed it).
+    // put against; its start instead while the pointer is on its main part (#2635: a press on
+    // the logo just as its quality arrived missed it).
     if (!dragging && pinned && pinned.v === video && (menuOpen || root.matches(":hover"))) {
-      const keepRight = grip.matches(":hover") || go.matches(":hover") ? rtl : pinned.end;
+      const keepRight = go.matches(":hover") ? rtl : pinned.end;
       if (w !== pinned.w && keepRight) {
         pinned.left -= w - pinned.w;
         root.style.setProperty("transform", `translate(${Math.round(pinned.left)}px, ${Math.round(pinned.top)}px)`, "important");
@@ -3529,9 +3522,11 @@ button:focus-visible { outline: none; }
     }
   });
 
-  // Its grip moves it (#2635); its main part only downloads (a click, a tap, Enter or Space).
-  // Only the user's own presses, clicks and keys (never events a page script makes up).
-  grip.addEventListener("pointerdown", (e) => {
+  // Its logo moves it (#2635) once pulled DRAG_PX; pressed and let go, the click downloads as
+  // the main part's does (a click, a tap, Enter or Space). Only the user's own presses, clicks
+  // and keys (never events a page script makes up).
+  let droppedAt = 0;
+  handle.addEventListener("pointerdown", (e) => {
     if (e.button !== 0 || !video || dragging || !e.isTrusted) return;
     tipOff();
     // Where in the button it was taken (wherever it is: over the player, outside it, or moved up
@@ -3546,7 +3541,7 @@ button:focus-visible { outline: none; }
       at: chosen ? place : auto.at || place,
       moved: false,
     };
-    grip.setPointerCapture(e.pointerId);
+    handle.setPointerCapture(e.pointerId);
     e.preventDefault();
   });
   // The button under the pointer at `e` (where the pointer is, less where in the button it was
@@ -3559,7 +3554,7 @@ button:focus-visible { outline: none; }
   // At most one move per frame, the pointer's last: a pointer sends more moves than frames, and
   // each one measured the page again (slow on a page as big as YouTube's), so the button fell
   // behind the pointer.
-  grip.addEventListener("pointermove", (e) => {
+  handle.addEventListener("pointermove", (e) => {
     if (!dragging || e.pointerId !== dragging.id) return;
     if (!dragging.moved && Math.hypot(e.clientX - dragging.startX, e.clientY - dragging.startY) < DRAG_PX) return;
     if (!dragging.moved) {
@@ -3585,8 +3580,10 @@ button:focus-visible { outline: none; }
     dragging = null;
     pill.classList.remove("dragging");
     guide.classList.remove("on");
-    // Taken and let go without moving: nothing (the grip is no button).
+    // Taken and let go without moving: its click downloads.
     if (!d.moved) return;
+    // The click a drag ends with is no click.
+    droppedAt = Date.now();
     const { roomX, roomY } = rects();
     place = snap(d.at, roomX, roomY);
     chosen = true;
@@ -3619,13 +3616,13 @@ button:focus-visible { outline: none; }
       teardown();
     }
   }
-  grip.addEventListener("pointerup", endDrag);
-  grip.addEventListener("pointercancel", endDrag);
-  grip.addEventListener("lostpointercapture", endDrag);
+  handle.addEventListener("pointerup", endDrag);
+  handle.addEventListener("pointercancel", endDrag);
+  handle.addEventListener("lostpointercapture", endDrag);
   // The quality one click gets (a status's own buttons do the rest): a mouse's click, a tap, or
   // Enter / Space on the keyboard.
   go.addEventListener("click", (e) => {
-    if (e.isTrusted && !pill.classList.contains("bare")) download();
+    if (e.isTrusted && !pill.classList.contains("bare") && Date.now() - droppedAt > 400) download();
   });
 
   // ---- wiring -----------------------------------------------------------------------------------

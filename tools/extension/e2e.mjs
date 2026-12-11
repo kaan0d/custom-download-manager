@@ -367,7 +367,7 @@ function lookupsLogged() {
 }
 
 // A click on the button's arrow, as a person makes it: the pointer onto it first, a moment (the tab
-// shows its grip as the pointer comes, and keeps its end where it was), then the click where the
+// shows its close as the pointer comes, and keeps its end where it was), then the click where the
 // arrow is now.
 async function clickArrow(session) {
   const first = await session.pill(MORE_AT);
@@ -1148,10 +1148,12 @@ const mainPart = async (session, b) => {
   const go = session.pill ? await session.pill(GO_AT).catch(() => null) : null;
   return go && go.w ? go.x : b.l + 28;
 };
-const gripAt = (session) => until("the drag grip", 5000, () => session.pill(`function () {
-  const r = this.querySelector(".grip")?.getBoundingClientRect();
+// The middle of a part of the button: its logo (it drags the button), its words.
+const partAt = (session, sel) => until(`its ${sel}`, 5000, () => session.pill(`function () {
+  const r = this.querySelector(${JSON.stringify(sel)})?.getBoundingClientRect();
   return JSON.stringify(r?.width ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null);
 }`));
+const logoAt = (session) => partAt(session, ".go .icon");
 
 // The button's menu, then "All qualities and subtitles…" in it (openInMdm): the app's Download
 // video window opens; the address it shows.
@@ -1214,10 +1216,10 @@ async function videoButton(session, never) {
   // Dropped with its corner where the corner spot is (8 px in): a drop stays where it lands, only
   // within 12 px of a corner is it put in it (#1923).
   b = await hover(session, v);
-  const grip = await gripAt(session);
-  await session.mouse(grip.x, grip.y, "down");
-  await session.mouse(grip.x + 16, grip.y + 20);
-  const drop = { x: v.l + 8 + grip.x - b.l, y: v.b - 8 - (b.b - grip.y) };
+  const logo = await logoAt(session);
+  await session.mouse(logo.x, logo.y, "down");
+  await session.mouse(logo.x + 16, logo.y + 20);
+  const drop = { x: v.l + 8 + logo.x - b.l, y: v.b - 8 - (b.b - logo.y) };
   await session.mouse(drop.x, drop.y);
   await session.mouse(drop.x, drop.y, "up");
   await sleep(300);
@@ -1233,20 +1235,20 @@ async function videoButton(session, never) {
   if (!b) throw new Error("no button after a reload");
   near(b.l, v.l + 8, "after a reload: left edge");
   near(b.b, v.b - 8, "after a reload: bottom");
-  // #2635: only its grip moves it: pressed on its main part and moved, it stays where it is.
+  // #2635: only its logo moves it: pressed on its words and moved, it stays where it is.
   {
-    const at = { x: await mainPart(session, b), y: (b.t + b.b) / 2 };
+    const at = await partAt(session, ".go .label");
     await session.mouse(at.x, at.y, "down");
     await session.mouse(at.x + 30, at.y - 30);
     await session.mouse(at.x + 60, at.y - 60);
     await session.mouse(at.x + 60, at.y - 60, "up");
     await sleep(300);
     const still = await rect(session, "cdm-video-button");
-    near(still.l, v.l + 8, "its main part pressed and moved: left edge");
-    near(still.b, v.b - 8, "its main part pressed and moved: bottom");
-    if (appWindows(appPid()).includes(VIDEO_WINDOW)) throw new Error("a press on its main part let go off it opened the video window");
+    near(still.l, v.l + 8, "its words pressed and moved: left edge");
+    near(still.b, v.b - 8, "its words pressed and moved: bottom");
+    if (appWindows(appPid()).includes(VIDEO_WINDOW)) throw new Error("a press on its words let go off it opened the video window");
   }
-  if (!never) return "shown, clicked (its file downloaded, Show), its menu's window, dragged by its grip (not its main part), kept";
+  if (!never) return "shown, clicked (its file downloaded, Show), its menu's window, dragged by its logo (not its words), kept";
   const listed = () => {
     try {
       const s = JSON.parse(fs.readFileSync(path.join(data, "downloads.json"), "utf8").replace(/^\uFEFF/, "")).settings;
@@ -1407,9 +1409,9 @@ async function calmButton(session) {
     await sleep(300);
   };
   const form = () => session.pill(PILL_STATE);
-  // A drag of the button's grip to (x, y), as a person makes it.
+  // A drag of the button's logo to (x, y), as a person makes it.
   const drag = async (x, y) => {
-    const from = await gripAt(session);
+    const from = await logoAt(session);
     await session.mouse(from.x, from.y, "down");
     await session.mouse(from.x + 6, from.y + 6);
     await session.mouse((from.x + x) / 2, (from.y + y) / 2);

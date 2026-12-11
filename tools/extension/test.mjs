@@ -2925,7 +2925,7 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
       }
     },
     dark: () => ["pill", "menu", "tip"].map((k) => parts[`.${k}`].classList.contains("dark")),
-    // A part of its shadow tree by its selector (#2635: the grip's and the main part's handlers).
+    // A part of its shadow tree by its selector (#2635: the logo's and the main part's handlers).
     part: (sel) => parts[sel],
     stored,
     shown: () => parts[".pill"].classList.contains("shown"),
@@ -2959,51 +2959,50 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
   ok("#670: with the option off, the button shows in full screen once the pointer moves");
 }
 {
-  // #2635: its grip is the one part that moves it; its main part only downloads, by a click, a
-  // tap or a key (a click's detail 1 as well as the keyboard's 0).
+  // #2635: its logo moves it once pulled; pressed and let go, or the rest of its main part
+  // clicked, it downloads (a click's detail 1 as well as the keyboard's 0).
   const b = videoButton();
   await b.move();
-  const grip = b.part(".grip");
+  const logo = b.part(".go .icon");
   const go = b.part(".go");
   const pill = b.part(".pill");
-  assert.ok(grip.handlers.pointerdown && grip.handlers.pointermove && grip.handlers.pointerup, "the grip takes the pointer");
-  assert.ok(!go.handlers.pointerdown && !go.handlers.pointermove, "the main part takes no drag");
-  const press = (type, x, y) => grip.handlers[type].forEach((f) => f({ type, button: 0, pointerId: 1, isTrusted: true, clientX: x, clientY: y, preventDefault() {} }));
-  // Taken and let go on the spot: nothing at all. (Its early look-up may ask meanwhile.)
+  assert.ok(logo.handlers.pointerdown && logo.handlers.pointermove && logo.handlers.pointerup, "the logo takes the pointer");
+  const press = (type, x, y) => logo.handlers[type].forEach((f) => f({ type, button: 0, pointerId: 1, isTrusted: true, clientX: x, clientY: y, preventDefault() {} }));
+  const click = (isTrusted) => go.handlers.click.forEach((f) => f({ isTrusted, detail: 1 }));
+  // (Its early look-up may ask meanwhile.)
   const handed = () => b.asked.filter((m) => !/^video-(lookup|played)$/.test(m.type)).length;
   const before = handed();
-  press("pointerdown", 600, 20);
-  press("pointerup", 600, 20);
-  await settle();
-  assert.equal(handed(), before, "a press on the grip downloads nothing");
-  assert.equal(pill.dataset.state, "ready", "nor says it's sending");
-  // Dragged: moved and kept for the site, nothing downloaded.
+  // Dragged: moved and kept for the site; the click the drag ends with downloads nothing.
   press("pointerdown", 600, 20);
   press("pointermove", 560, 60);
   assert.ok(pill.classList.contains("dragging"), "a move past DRAG_PX drags it");
   press("pointerup", 40, 330);
+  click(true);
   await settle();
   assert.ok(!pill.classList.contains("dragging"), "let go");
   assert.ok(b.stored.positions && b.stored.positions["vid.test"], "its spot kept for the site");
   assert.equal(handed(), before, "a drag downloads nothing");
+  assert.equal(pill.dataset.state, "ready", "nor says it's sending");
   // A page's made-up click does nothing; the user's click downloads (sending, or the look-up asked).
-  for (const f of go.handlers.click) f({ isTrusted: false, detail: 1 });
+  await new Promise((r) => setTimeout(r, 450));
+  click(false);
   await settle();
   assert.equal(pill.dataset.state, "ready", "a script's click: nothing");
-  for (const f of go.handlers.click) f({ isTrusted: true, detail: 1 });
+  press("pointerdown", 40, 330);
+  press("pointerup", 40, 330);
+  click(true);
   await settle();
-  assert.ok(handed() > before || pill.dataset.state !== "ready", `the main part's click downloads (${pill.dataset.state})`);
-  // Its grip stays where it is as its quality arrives (a press aimed at it just then missed it):
+  assert.ok(handed() > before || pill.dataset.state !== "ready", `the logo pressed and let go downloads (${pill.dataset.state})`);
+  // Its logo stays where it is as its quality arrives (a press aimed at it just then missed it):
   // the skeleton from the moment the look-up is set to start, a short quality as wide as the
-  // skeleton, and the start kept (not the end) while the pointer is on the grip or the main part.
+  // skeleton, and the start kept (not the end) while the pointer is on the main part.
   const source = readText("../../extension/video.js");
-  assert.ok(/<span class="grip"[^>]*>(<i><\/i>){6}<\/span>\s*<button class="go"/.test(source), "six dots, before the main part and outside it");
-  assert.ok(!/\.grip \{[^}]*visibility: hidden/.test(source) && !/\.pill\.bare \.grip \{ display: none/.test(source), "the grip always shows");
+  assert.ok(!source.includes('class="grip"'), "no grip");
   const skel = /\.chip\.skel \{ width: (calc\([^)]*\)\))/.exec(source);
   assert.ok(skel && source.includes(`min-width: ${skel[1]}; text-align: center;`), "a chip at least as wide as its skeleton");
   assert.ok(source.includes("chipFor(look, t) || (!look && video && lookingFor === video ? { skeleton: true } : null)"), "the skeleton once the look-up is set to start");
-  assert.ok(source.includes('const keepRight = grip.matches(":hover") || go.matches(":hover") ? rtl : pinned.end;'), "the start kept under the pointer on the grip");
-  ok("#2635: only the grip drags the button; its main part's click, tap or key downloads; the grip holds still as the quality arrives");
+  assert.ok(source.includes('const keepRight = go.matches(":hover") ? rtl : pinned.end;'), "the start kept under the pointer on the main part");
+  ok("#2635: the logo drags the button; pressed and let go, or the main part clicked, it downloads; it holds still as the quality arrives");
 }
 {
   // On: it never shows while the page is in full screen: entering it hides a placed button,
@@ -3679,7 +3678,7 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
   // Its texts: English's, kept as the fallback too.
   const english = JSON.parse(readText("../../extension/_locales/en/messages.json"));
   for (const key of ["video_looking", "video_all_qualities", "video_part", "video_no_choices", "video_playlist", "video_no_ytdlp", "video_too_long", "video_busy", "video_queued", "video_failed_lookup",
-    "video_off", "video_drm", "video_cant_save", "video_open_post", "video_open_post_button", "video_drag_dots", "video_tip_best", "video_sending", "video_added", "video_show",
+    "video_off", "video_drm", "video_cant_save", "video_open_post", "video_open_post_button", "video_drag_logo", "video_tip_best", "video_sending", "video_added", "video_show",
     "video_no_answer", "video_get_mdm", "video_retry", "video_turn_on", "video_download_best", "video_best", "video_original", "video_compatible"]) {
     assert.ok(english[key], key);
     assert.ok(source.includes(`${key}: ${JSON.stringify(english[key].message)}`), `video.js FALLBACK: ${key}`);
