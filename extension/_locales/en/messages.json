@@ -187,7 +187,7 @@
   },
   "video_open_post": {
     "message": "Open the post to download it",
-    "description": "on the download button (amber) over a video in a feed (a social site's home page, a timeline) that can't be downloaded from there: the user should open the post the video belongs to; short"
+    "description": "on the download button (amber) over a video that belongs to another post (a quoted or shared one) and can't be downloaded from this page: the user should open that post; short"
   },
   "video_cant_save": {
     "message": "can't be saved",
@@ -195,7 +195,7 @@
   },
   "video_open_post_button": {
     "message": "Open post",
-    "description": "button on the download button over a video in a feed: opens the post the video belongs to in a new tab; verb; very short"
+    "description": "button on the download button over a video of another post: opens the post the video belongs to in a new tab; verb; very short"
   },
   "video_drag_dots": {
     "message": "Drag the dots to move it to another corner, or outside the video",

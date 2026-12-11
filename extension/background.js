@@ -680,7 +680,7 @@ function fromPage(ref, page) {
 // What the tab's pages loaded that can be downloaded, per tab, in the order seen: streams'
 // manifests (HLS .m3u8, DASH .mpd; a master playlist comes before its variants) and plain video
 // and sound files (a <video>'s or <audio>'s own file, or a large whole file a player fetched). The
-// popup lists them (`mediaList`); the download button over a video sends the stream its frame
+// download button over a video sends the stream its frame
 // loaded first (`streamOf`): a player that plays from a blob: has no address of its own, and
 // yt-dlp reads the manifest (qualities, separate audio). Segments and byte ranges are pieces of a
 // stream, never listed. Bounded: MEDIA_MAX per tab, MEDIA_TABS tabs; forgotten when the tab goes
@@ -1212,8 +1212,9 @@ function mediaElements() {
   return { href: location.href, players };
 }
 
-// The tab's media as the popup lists them: a stream's variants inside it, each with what is known
-// (qualities, length, size, protected). Manifests are read once.
+// The tab's media as a list: a stream's variants inside it, each with what is known (qualities,
+// length, size, protected). Manifests are read once. tools/extension/test.mjs reads what a tab
+// loaded through it.
 async function mediaList(tabId) {
   await mediaBack;
   if (!media.get(tabId)) return [];
@@ -1812,49 +1813,6 @@ function mediaName(url, mime, title) {
   return { name: own, own: !typed };
 }
 
-// One of the tab's media, handed to the app as the popup asked: a stream to the Download video
-// window (yt-dlp), a file as a download; with the page that played it (the referrer), the cookies
-// its own server gets, and the browser's User-Agent (`native`). A protected one is never sent.
-async function mediaDownload(tabId, url) {
-  const listed = await mediaList(tabId);
-  const shown = listed.find((x) => x.url === url);
-  if (!shown) return { ok: false, why: "gone" };
-  if (shown.drm) return { ok: false, why: "drm" };
-  const kept = media.get(tabId);
-  const it = kept && (kept.items || []).find((x) => x.url === url);
-  // The list was rebuilt while its answer was on its way back: the page changed, or the tab
-  // closed. That is "gone", not a failure with no reason.
-  if (!it) return { ok: false, why: "gone" };
-  let tab;
-  try {
-    tab = await ext.tabs.get(tabId);
-  } catch {
-    return { ok: false, why: "gone" };
-  }
-  const frame = (kept.frames || {})[it.frameId];
-  const page = frame && /^https?:/i.test(frame) ? frame : tab.url || "";
-  const ctx = { incognito: Boolean(tab.incognito) };
-  if (isStream(it)) {
-    return download("video", {
-      video: true,
-      // Asked for: whether the button over videos shows on this site doesn't matter.
-      explicit: true,
-      url: page,
-      src: it.url,
-      title: tabTitle(tab),
-      referrer: tab.url && tab.url !== page ? tab.url : "",
-      ...(await streamContext(tabId, it.url, ctx)),
-      ...(ctx.incognito ? { private: true } : {}),
-    });
-  }
-  const title = tabTitle(tab);
-  const named = mediaName(it.url, it.mime, title);
-  // The name the list shows; none when the address names the file as the app would (a server's
-  // Content-Disposition may still name it). The title goes too: a file whose address names nothing
-  // and whose type only the server or its bytes say is named by it in the app (#800).
-  return handOff({ url: it.url, referrer: page, page: tab.url || page, size: it.size, mime: it.mime, explicit: true, filename: named.own ? "" : named.name, ...(title ? { title } : {}), ...ctx });
-}
-
 // ---- the hand-off ------------------------------------------------------------------------
 
 // Cookies from the store the download belongs to, never another: Chrome's incognito store is "1".
@@ -2242,7 +2200,7 @@ function leftAlone(c, item, url) {
 
 // Offer the download to the app under `name`; true if it took it. `nameGuessed`: `name` is only
 // its address's (`addressNamed`). A name that says nothing (a hash, a bare id) gives way to the
-// page's title (#2715), as the popup's media list names its files: the app names it from the
+// page's title (#2715): the app names it from the
 // server's answer, or the title when that names nothing.
 async function offer(item, url, name, nameGuessed = false) {
   const first = firstUrl(item);
@@ -2490,7 +2448,7 @@ async function menuClicked(info, tab) {
     const title = tabTitle(tab);
     // A player's own stream (blob:, a MediaSource) or a stream's manifest: the Download video
     // window, which reads streams (a manifest downloaded as a file is only a short list).
-    // The manifest's own cookies (its server may not be the page's), as the media list sends.
+    // The manifest's own cookies (its server may not be the page's).
     if (url && MANIFEST.test(url)) {
       await mediaBack;
       const reply = await download("video", { video: true, explicit: true, url: info.pageUrl, src: url, title, ...(await streamContext(tab && tab.id, url, { incognito })), private: incognito });
@@ -2753,8 +2711,8 @@ const embeddedVideo = (m, named) => m.embed === true && /^https:\/\/www\.youtube
 // The title of the page the button's video is on, without its site's name (withoutSiteName): the
 // app names the video by it when yt-dlp knows it only by its address (a stream's `playlist`,
 // #345). A player in a frame of the page (an embed) has a title of its own, its site's ("Before The
-// - Short Film from Justin Barry on Vimeo"): the tab's names its video, as the right-click menu and
-// the toolbar's media list name it; the frame's only when the tab has none.
+// - Short Film from Justin Barry on Vimeo"): the tab's names its video, as the right-click menu
+// names it; the frame's only when the tab has none.
 function shownTitle(m, page, sender) {
   const tab = sender.tab || {};
   const framed = Boolean(sender.frameId) && Boolean(tab.title);
@@ -3035,15 +2993,6 @@ async function popupMessage(m) {
   if (m.type === "open-app") return { ok: Boolean((await native({ open: true })).ok) };
   // The Downloads tab's buttons on a download (#1496).
   if (m.type === "download-act" && typeof m.act === "string" && Number.isInteger(m.id)) return recentAct(m.act, m.id);
-  // What a tab loaded (#38), and one of it handed to the app: the extension's own pages and its
-  // tests read the same list the video button falls back on (#1092).
-  if (m.type === "media" && Number.isInteger(m.tab)) {
-    return { media: await mediaList(m.tab) };
-  }
-  if (m.type === "media-download" && Number.isInteger(m.tab) && typeof m.url === "string") {
-    const reply = await mediaDownload(m.tab, m.url);
-    return { ok: Boolean(reply.ok), why: reply.why };
-  }
   return { ok: false };
 }
 

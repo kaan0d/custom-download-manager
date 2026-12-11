@@ -59,6 +59,8 @@ function fakeApi({
   // Objects made inside the sandbox have its prototypes: compare plain copies.
   const calls = { push: (c) => raw.push(JSON.parse(JSON.stringify(c))) };
   const listeners = {};
+  // The loaded background's globals (load), for `listed`.
+  Object.defineProperty(listeners, "bg", { get: () => api.__bg, enumerable: false });
   // Every listener of an event is called (background.js has two for some); the answer is the
   // last one given.
   const event = (name) => {
@@ -340,6 +342,7 @@ function load(api, extra = {}) {
   ctx.chrome = api;
   Object.assign(ctx, extra);
   vm.runInNewContext(code, ctx);
+  api.__bg = ctx;
   // Its globals (the functions it declares), for the tests of its parts (#1092: called as they are).
   return ctx;
 }
@@ -1160,10 +1163,6 @@ const ok = (what) => {
   // A frame in a tab without a title: the frame's own.
   await ask(listeners, { type: "video", ...clicked }, { ...framed, tab: { id: 8, url: film.tab.url } });
   assert.equal(natives(calls).filter((x) => x.video).at(-1).title, film.frame.title);
-  // The toolbar's media list: the stream goes with the tab's title, without the site's name.
-  const listed = await ask(listeners, { type: "media-download", tab: 8, url: film.stream }, { id: "ours", url: "chrome-extension://ours/popup.html" });
-  assert.ok(listed.ok, "sent from the list");
-  assert.equal(natives(calls).filter((x) => x.video).at(-1).title, film.sent, "the media list");
 
   const ctx = { URL, URLSearchParams, console: quietConsole, setTimeout, clearTimeout, Promise, TextDecoder, fetch: fakeFetch, navigator: { userAgent: "UA" } };
   ctx.chrome = fakeApi().api;
@@ -1221,6 +1220,8 @@ const ok = (what) => {
 // address; segments, byte ranges and small pieces a player fetched are parts of a stream.
 const H = (type, more = {}) => [{ name: "Content-Type", value: type }, ...Object.entries(more).map(([name, value]) => ({ name, value }))];
 const res = (url, type, headers = [], more = {}) => ({ tabId: 9, frameId: 0, url, type, statusCode: 200, responseHeaders: headers, ...more });
+// What a tab loaded, as the background lists it (mediaList).
+const listed = async (listeners, tab) => ({ media: JSON.parse(JSON.stringify(await listeners.bg.mediaList(tab))) });
 const popupAsk = (listeners, m) =>
   new Promise((r) => listeners.message(m, { id: "ours", url: "chrome-extension://ours/popup.html" }, (v) => r(JSON.parse(JSON.stringify(v)))));
 const MASTER = `#EXTM3U
@@ -1290,7 +1291,7 @@ const MPD = (protect) => `<?xml version="1.0"?>
   ];
   for (const d of seen) listeners.responseStarted(d);
   await settle();
-  const { media } = await popupAsk(listeners, { type: "media", tab: 9 });
+  const { media } = await listed(listeners, 9);
   const by = Object.fromEntries(media.map((m) => [m.url, m]));
   assert.deepEqual(
     media.map((m) => m.url),
@@ -1322,52 +1323,23 @@ const MPD = (protect) => `<?xml version="1.0"?>
   assert.deepEqual([song.kind, song.size], ["audio", 3000000]);
   assert.ok(fetched.every(([, c]) => c === "include"), "manifests read with the site's cookies");
   const reads = fetched.length;
-  await popupAsk(listeners, { type: "media", tab: 9 });
+  await listed(listeners, 9);
   assert.equal(fetched.length, reads, "each manifest read once");
   ok("media list: streams grouped, files, details, protected ones");
 
-  // Download: a stream goes to the Download video window (explicitly), with the page that played
-  // it and the cookies its own server gets; a file to the download path; a protected one nowhere.
-  const sent = await popupAsk(listeners, { type: "media-download", tab: 9, url: "https://cdn.test/v/master.m3u8" });
-  assert.equal(sent.ok, true);
-  const v = natives(calls).find((m) => m.video);
-  assert.deepEqual([v.explicit, v.src, v.url, v.title, v.cookies, v.referrer], [true, "https://cdn.test/v/master.m3u8", "https://watch.test/v/1", "A film", "sid=1", ""]);
-  assert.deepEqual(calls.filter((c) => c[0] === "cookies").pop()[1], { url: "https://cdn.test/v/master.m3u8" });
-  assert.deepEqual(v.cookieJar.map((c) => c.domain), [".tube.test"], "each cookie with its domain");
-  await popupAsk(listeners, { type: "media-download", tab: 9, url: "https://files.test/movie.mp4" });
-  const f = natives(calls).find((m) => m.url === "https://files.test/movie.mp4");
-  assert.deepEqual([f.explicit, f.referrer, f.size, f.mime, f.video], [true, "https://watch.test/v/1", 52428800, "video/mp4", undefined]);
-  assert.equal(f.filename, "", "a file with a name of its own is named by its address");
-  // #345: an address that ends in a long hash names nothing: the tab's title does.
-  const hashed = "https://files.test/SFp1NUcrZFRkRUVrUWlqM3paMitkakJIUW9JSFhOeEZkd0ZMNEc5UHpnZm5hRkY4Vis5MjlJU00xdDVqTk1vaw.mp4";
-  listeners.responseStarted({ tabId: 9, frameId: 0, type: "media", url: hashed, responseHeaders: [{ name: "Content-Type", value: "video/mp4" }, { name: "Content-Length", value: "52428800" }] });
-  await settle();
-  await popupAsk(listeners, { type: "media-download", tab: 9, url: hashed });
-  assert.equal(natives(calls).find((m) => m.url === hashed).filename, "A film.mp4");
-  // #493: X's video server names each file with a short random id: the tab's title names it.
-  const random = "https://video.twimg.com/ext_tw_video/1900000000000000000/pu/vid/avc1/720x1280/7HbL0kYxzF-fGjqd.mp4?tag=12";
-  listeners.responseStarted({ tabId: 9, frameId: 0, type: "media", url: random, responseHeaders: [{ name: "Content-Type", value: "video/mp4" }, { name: "Content-Length", value: "52428800" }] });
-  await settle();
-  await popupAsk(listeners, { type: "media-download", tab: 9, url: random });
-  assert.equal(natives(calls).find((m) => m.url === random).filename, "A film.mp4");
-  const before = natives(calls).length;
-  assert.deepEqual(await popupAsk(listeners, { type: "media-download", tab: 9, url: "https://drm.test/p/manifest.mpd" }), { ok: false, why: "drm" });
-  assert.deepEqual(await popupAsk(listeners, { type: "media-download", tab: 9, url: "https://evil.test/x.mp4" }), { ok: false, why: "gone" });
-  assert.equal(natives(calls).length, before, "nothing sent for a protected stream or an address the tab didn't load");
-  ok("media list: downloads, never a protected one");
 
   // A move within the page keeps the list; another page clears it; so does closing the tab.
   listeners.tabUpdated(9, { url: "https://watch.test/v/1#t=30" });
   await settle();
-  assert.equal((await popupAsk(listeners, { type: "media", tab: 9 })).media.length, 11);
+  assert.equal((await listed(listeners, 9)).media.length, 9);
   listeners.tabUpdated(9, { url: "https://watch.test/v/2" });
   await settle();
-  assert.equal((await popupAsk(listeners, { type: "media", tab: 9 })).media.length, 0);
+  assert.equal((await listed(listeners, 9)).media.length, 0);
   listeners.responseStarted(res("https://files.test/movie.mp4", "media", H("video/mp4")));
   await settle();
   listeners.tabRemoved(9);
   await settle();
-  assert.equal((await popupAsk(listeners, { type: "media", tab: 9 })).media.length, 0);
+  assert.equal((await listed(listeners, 9)).media.length, 0);
   ok("media list: cleared on another page, kept within one");
 }
 {
@@ -1388,24 +1360,13 @@ const MPD = (protect) => `<?xml version="1.0"?>
     listeners.responseStarted(res(u, "media", big(type)));
   }
   await settle();
-  const list = async () => (await popupAsk(listeners, { type: "media", tab: 9 })).media.map((m) => [m.name, m.ext]);
+  const list = async () => (await listed(listeners, 9)).media.map((m) => [m.name, m.ext]);
   assert.deepEqual(await list(), [
     ["Movie the title.mp4", "mp4"],
     ["FL262-1E01-4.mp4", "mp4"],
     ["Movie the title.webm", "webm"],
     ["movie.mp4", "mp4"],
   ]);
-  const saved = async (u) => {
-    await popupAsk(listeners, { type: "media-download", tab: 9, url: u });
-    const m = natives(calls).filter((x) => x.url === u).at(-1);
-    return [m.filename, m.title, m.mime];
-  };
-  assert.deepEqual(await saved(script), ["Movie the title.mp4", "Movie: the title", "video/mp4"]);
-  // A name the app gives itself (the `file=` value, a real one) isn't sent: a server's own name
-  // (Content-Disposition) still wins there.
-  assert.deepEqual(await saved(given), ["", "Movie: the title", "video/mp4"]);
-  assert.deepEqual(await saved(real), ["", "Movie: the title", "video/mp4"]);
-  assert.equal((await saved(bare))[0], "Movie the title.webm");
   ok("media list: a script's video named by the title or its file= value, typed by its server (#695, #800)");
 }
 {
@@ -1451,32 +1412,17 @@ const MPD = (protect) => `<?xml version="1.0"?>
   listeners.responseStarted(res("https://live.test/s/master.m3u8", "xmlhttprequest", H("application/vnd.apple.mpegurl")));
   for (let i = 0; i < 500; i++) listeners.responseStarted(res(`https://live.test/clip${i}.mp4`, "media", H("video/mp4")));
   await settle();
-  const { media } = await popupAsk(listeners, { type: "media", tab: 9 });
+  const { media } = await listed(listeners, 9);
   assert.equal(media.length, 60);
   assert.equal(media[0].url, "https://live.test/s/master.m3u8");
   assert.equal(media[59].url, "https://live.test/clip499.mp4");
-  assert.equal((await popupAsk(listeners, { type: "media", tab: 100 })).media.length, 0, "the least recent tabs go");
-  assert.equal((await popupAsk(listeners, { type: "media", tab: 159 })).media.length, 1);
+  assert.equal((await listed(listeners, 100)).media.length, 0, "the least recent tabs go");
+  assert.equal((await listed(listeners, 159)).media.length, 1);
   ok("media list: bounded per tab and in tabs");
 }
 {
-  // A stream an embedded player (a frame) loaded: the frame's page goes as its page, the tab's
-  // as the referrer, as the button over videos sends it.
-  served = { "https://emb.test/e/master.m3u8": { body: "#EXTM3U\n#EXT-X-STREAM-INF:RESOLUTION=1280x720\nhd.m3u8\n" } };
-  const frames = { 0: { href: "https://blog.test/post", players: [] }, 2: { href: "https://emb.test/player/1", players: [] } };
-  const tabs = { 9: { id: 9, url: "https://blog.test/post", title: "Post" } };
-  const { api, calls, listeners } = fakeApi({ frames, tabs });
-  load(api);
-  listeners.responseStarted(res("https://emb.test/e/master.m3u8", "xmlhttprequest", H("application/vnd.apple.mpegurl"), { frameId: 2 }));
-  await settle();
-  assert.equal((await popupAsk(listeners, { type: "media-download", tab: 9, url: "https://emb.test/e/master.m3u8" })).ok, true);
-  const v = natives(calls).find((m) => m.video);
-  assert.deepEqual([v.url, v.referrer, v.src], ["https://emb.test/player/1", "https://blog.test/post", "https://emb.test/e/master.m3u8"]);
-  ok("media list: a frame's stream goes with the frame's page");
-}
-{
   // #900: what the browser sent with a stream (its Referer, Origin and Cookie; Chromium shows
-  // them with extraHeaders only) goes with it, from the media list and from the button over its
+  // them with extraHeaders only) goes with it, from the right-click menu and from the button over its
   // player: the Referer and Origin its player sent, and the cookies it sent that no store lists
   // (a frame's own) beside the store's, for its host. A request that failed leaves nothing.
   const ask = (listeners, m, sender) => new Promise((r) => listeners.message(m, sender, (x) => r(JSON.parse(JSON.stringify(x)))));
@@ -1501,7 +1447,8 @@ const MPD = (protect) => `<?xml version="1.0"?>
     listeners.sendHeaders({ requestId: "7", tabId: 9, frameId: 2, url, requestHeaders: headers });
     listeners.responseStarted(res(url, "xmlhttprequest", H("application/vnd.apple.mpegurl"), { frameId: 2, requestId: "7" }));
     await settle();
-    assert.equal((await popupAsk(listeners, { type: "media-download", tab: 9, url })).ok, true);
+    await listeners.menu({ menuItemId: "cdm-link", linkUrl: url, pageUrl: "https://anime.test/ep/1" }, { id: 9, incognito: false });
+    await settle();
     const v = natives(calls).find((m) => m.video);
     assert.deepEqual(v.fetchedWith, { referer: "https://player.video.test/", origin: "https://player.video.test" });
     assert.equal(v.cookies, "sid=1; part=p1", "the header the browser sent for it");
@@ -1513,7 +1460,8 @@ const MPD = (protect) => `<?xml version="1.0"?>
       ],
       "the store's, and the frame's own for its host",
     );
-    await popupAsk(listeners, { type: "media-download", tab: 9, url: "https://cdn.video.test/x.m3u8" });
+    await listeners.menu({ menuItemId: "cdm-link", linkUrl: "https://cdn.video.test/x.m3u8", pageUrl: "https://anime.test/ep/1" }, { id: 9, incognito: false });
+    await settle();
     const failed = natives(calls).filter((m) => m.video).at(-1);
     assert.deepEqual([failed.src, failed.fetchedWith], ["https://cdn.video.test/x.m3u8", undefined], "nothing kept from a failed request");
     // The button over the frame's player (playing from blob:): its stream, the same way.
@@ -1603,17 +1551,12 @@ const MPD = (protect) => `<?xml version="1.0"?>
   await new Promise((r) => setTimeout(r, 300));
   const again = fakeApi({ session, frames: {} });
   load(again.api);
-  const { media } = await popupAsk(again.listeners, { type: "media", tab: 9 });
+  const { media } = await listed(again.listeners, 9);
   assert.deepEqual(
     media.map((m) => m.url),
     ["https://files.test/kept.mp4"],
   );
-  // The popup opened in a tab of its own (popup.html?page=) is still the popup.
-  const state = await new Promise((r) =>
-    again.listeners.message({ type: "media", tab: 9 }, { id: "ours", url: "chrome-extension://ours/popup.html?page=x", tab: { id: 4 } }, r),
-  );
-  assert.equal(JSON.parse(JSON.stringify(state)).media.length, 1);
-  ok("media list: kept across the script's restarts; the popup in a tab");
+  ok("media list: kept across the script's restarts");
 }
 
 // #171: a manifest whose address and type don't say so (text/plain, octet-stream, no .m3u8 or
@@ -1662,7 +1605,7 @@ const MPD = (protect) => `<?xml version="1.0"?>
   }
   await settle();
   assert.equal(fetched.length, 0, "nothing read on sight");
-  const { media } = await popupAsk(listeners, { type: "media", tab: 9 });
+  const { media } = await listed(listeners, 9);
   assert.deepEqual(
     media.map((m) => [m.kind, m.url]),
     [
@@ -1682,7 +1625,7 @@ const MPD = (protect) => `<?xml version="1.0"?>
   assert.ok(served[LONG].read <= 6 * 1024, `only the start read (${served[LONG].read} of 200000 bytes)`);
   assert.ok(fetched.every(([, c]) => c === "include"), "read with the site's cookies");
   const reads = fetched.length;
-  await popupAsk(listeners, { type: "media", tab: 9 });
+  await listed(listeners, 9);
   assert.equal(fetched.length, reads, "each read once");
   ok("#171: manifests without .m3u8/.mpd or their type: noted, read only when asked, listed");
 }
@@ -1739,7 +1682,7 @@ const MPD = (protect) => `<?xml version="1.0"?>
     listeners.responseStarted(res(TXT_MPD, "xmlhttprequest", H("text/plain")));
     await settle();
     assert.equal(fetched.length, 0, "not read to be believed");
-    assert.deepEqual((await popupAsk(listeners, { type: "media", tab: 9 })).media.map((m) => m.url).sort(), [OK_HLS, TXT_MPD].sort());
+    assert.deepEqual((await listed(listeners, 9)).media.map((m) => m.url).sort(), [OK_HLS, TXT_MPD].sort());
     listeners.tabUpdated(9, { url: "https://watch.test/v/6" });
     await settle();
     listeners.responseStarted(res(ODD, "xmlhttprequest", H("video/mp2t")));
@@ -1760,7 +1703,7 @@ const MPD = (protect) => `<?xml version="1.0"?>
   fetched.length = 0;
   listeners.responseStarted(res("https://cdn.test/p/playlist?id=8", "xmlhttprequest", H("text/plain")));
   await settle();
-  assert.deepEqual((await popupAsk(listeners, { type: "media", tab: 9 })).media, []);
+  assert.deepEqual((await listed(listeners, 9)).media, []);
   assert.equal(fetched.length, 0, "no player fed by a MediaSource: nothing read");
   ok("#171: nothing read where no player plays from a blob:");
 }
@@ -2204,8 +2147,7 @@ const videoPageOn = (() => {
     sound("https://x.test/open.mp3", 6000);
     sound("https://x.test/song.mp3", 5 << 20);
     await settle();
-    const popup = { id: "ours", url: api.runtime.getURL("popup.html") };
-    const list = await message(listeners, { type: "media", tab: 3 }, popup);
+    const list = await listed(listeners, 3);
     assert.deepEqual(list.media.map((m) => m.url), ["https://x.test/song.mp3"]);
   }
   ok("in-place navigation and YouTube's player: the video playing now, or nothing");
@@ -4695,7 +4637,7 @@ const MP4 = (() => {
     listeners.responseStarted(d);
   }
   await settle();
-  assert.deepEqual((await popupAsk(listeners, { type: "media", tab: 4 })).media, [], "never in the media list");
+  assert.deepEqual((await listed(listeners, 4)).media, [], "never in the media list");
   const message = (m, frameId = 0) =>
     new Promise((r) => listeners.message(m, { id: "ours", url: page, frameId, tab: tabs[4] }, (x) => r(JSON.parse(JSON.stringify(x)))));
   fetched.length = 0;
@@ -4782,7 +4724,7 @@ const MP4 = (() => {
     listeners.responseStarted(d);
   }
   await settle();
-  assert.deepEqual((await popupAsk(listeners, { type: "media", tab: 6 })).media, [], "never in the media list");
+  assert.deepEqual((await listed(listeners, 6)).media, [], "never in the media list");
   const message = (m) => new Promise((r) => listeners.message(m, { id: "ours", url: page, frameId: 0, tab: tabs[6] }, (x) => r(JSON.parse(JSON.stringify(x)))));
   assert.deepEqual(await message({ type: "video-played", duration: 3, height: 0, audio: true, began: 0, nextBegan: 0, alone: true }), {
     played: { url: R, stream: false, ext: "wav", size: 132344, height: 0, duration: 0 },
