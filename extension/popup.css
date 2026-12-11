@@ -4,7 +4,7 @@
 @font-face { font-family: "Inter"; src: url("fonts/Inter.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 :root {
   --popup-w: 400px;
-  --popup-h: 480px;
+  --popup-h: 440px;
   --bg: #f0ece4;
   --surface: #faf8f3;
   --hover: rgba(0, 0, 0, 0.042);
@@ -109,6 +109,8 @@ button, input { font: inherit; color: inherit; }
 .ident .name { font-size: 14px; font-weight: 600; line-height: 1.25; letter-spacing: -0.005em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .conn { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-2); min-width: 0; }
 .conn #status-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Connected: the dot alone, beside the name (a line only for what needs saying). */
+.ident:has(#status-text:empty) { flex-direction: row; align-items: center; gap: 8px; }
 .dot { flex: none; width: 7px; height: 7px; border-radius: 0; background: var(--text-3); }
 .conn.ok .dot { background: var(--ok); }
 .conn.bad .dot { background: var(--bad); }

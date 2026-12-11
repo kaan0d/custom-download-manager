@@ -3832,6 +3832,16 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
     assert.ok(fn("position").includes('pill.classList.toggle("compact", buttonStyle === "minimal" || compactFor(size, vr.width, vr.height, fullWidth, INSET));'), "position: compact when Minimal, else from the setting and the video's size");
     assert.ok(fn("eligible").includes("if (!v.isConnected || isDismissed(v) || preview(v)) return false;"), "eligible: no button over a preview");
     assert.ok(fn("preview").includes("if (isFeed(v)) return true;"), "preview: a feed's videos");
+    // The menu's filters behind their chip, the button's settings behind "Button options".
+    assert.ok(fn("fillFilters").includes("filters.hidden = !made.length || !(filtersOpen || narrowed);"), "filters: shown when pressed or narrowing");
+    assert.ok(fn("openMenu").includes("filtersOpen = false;") && fn("openMenu").includes("showOpts(false);"), "the menu opens with both closed");
+    for (const act of ["home", "hide", "fullscreen", "never", "settings"]) {
+      const at = source.indexOf(`" data-act="${act}"`);
+      assert.ok(at > source.indexOf('<div class="opts" role="group" hidden>') && at < source.indexOf("</div>`;", at), `${act}: behind Button options`);
+    }
+    assert.ok(source.includes('const menuItems = () => [...menu.querySelectorAll("button")].filter((b) => !b.closest("[hidden]"));'), "the keyboard skips what is closed");
+    const popupHtml = readText("../../extension/popup.html");
+    assert.ok(!popupHtml.includes("video-hide-fullscreen") && !popupHtml.includes("video-reset") && !popupHtml.includes('id="options"'), "the popup's Settings: no copies of the menu's items");
   }
   // The button fades instead of vanishing (feedback 2026-11-23): full while the pointer moves over
   // the video, faint 1.5 s after it rests or 0.4 s after it left (on its way to a button outside

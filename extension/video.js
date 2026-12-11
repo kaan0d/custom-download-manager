@@ -51,6 +51,8 @@
     video_more: "More options",
     video_hide_here: "Hide on this video",
     video_settings: "Button settings...",
+    video_button_options: "Button options",
+    video_filter: "Filter",
     video_sent: "Sent to Custom Download Manager",
     video_off: "Off on this site",
     video_drm: "Protected video",
@@ -1426,6 +1428,11 @@ button:focus-visible { outline: none; }
 /* The popup's Settings: Reduced drops the quality, Minimal the grip and the close as well. */
 .pill.reduced .chip { display: none; }
 .pill.minimal .grip, .pill.minimal .x { display: none; }
+/* Its grip and its ✕ only while the pointer or the keyboard is on it (the button over a video
+   carried six parts at once): there all along, only not seen. */
+.grip, .x { transition: opacity .12s; }
+.pill:not(:hover):not(:focus-within):not(.dragging) .grip,
+.pill:not(:hover):not(:focus-within):not(.dragging) .x { opacity: 0; }
 .pill.dragging { cursor: grabbing; transition: none; transform: translateY(-1px);
   box-shadow: 0 4px 8px rgba(0, 0, 0, .25), 0 16px 32px rgba(0, 0, 0, .3); }
 .pill.dragging .grip, .pill.dragging button { cursor: grabbing; }
@@ -1456,6 +1463,15 @@ button:focus-visible { outline: none; }
 .mh img { width: 18px; height: 18px; flex: none; }
 .mh .t { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
 .mh .s { display: block; color: var(--tx2); font-size: 11px; margin-top: 2px; }
+.mh > div { min-width: 0; flex: 1; }
+/* The filters behind one chip (they show once it is pressed, or while one keeps less). */
+.menu .ft { flex: none; }
+.menu .ft svg { width: 11px; height: 11px; }
+.menu .ft[aria-expanded="true"] { border-color: var(--go); color: var(--tx); }
+/* The button's own settings behind one item. */
+.opts[hidden] { display: none; }
+.menu [data-act="opts"] .k { font-size: 13px; transition: transform .12s; }
+.menu [data-act="opts"][aria-expanded="true"] .k { transform: rotate(90deg); }
 .hr { height: 1px; background: var(--bd); margin: 4px 2px; }
 .cap { font: 600 10.5px/1 var(--font); color: var(--tx2); padding: 6px 8px 2px; letter-spacing: .2px; text-transform: uppercase; }
 .cap[hidden] { display: none; }
@@ -1554,7 +1570,7 @@ button:focus-visible { outline: none; }
 <div class="tip" role="tooltip"><span class="what"></span><span class="how"></span></div>
 <span class="tpl" hidden><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v8M4.8 7.4 8 10.6l3.2-3.2M3 13.5h10"/></svg></span>
 <div class="menu" role="menu" tabindex="-1">
-  <div class="mh"><img alt="" draggable="false"><div><span class="t"></span><span class="s"></span></div></div>
+  <div class="mh"><img alt="" draggable="false"><div><span class="t"></span><span class="s"></span></div><button type="button" class="fc ft" data-act="filter" aria-expanded="false" hidden><svg viewBox="0 0 16 16" ${ICON} stroke-width="1.4"><path d="M2.5 3.5h11l-4.2 5v4l-2.6 1.2V8.5z"/></svg><span></span></button></div>
   <div class="hr"></div>
   <div class="filters" hidden></div>
   <div class="note" role="status" hidden></div>
@@ -1563,11 +1579,14 @@ button:focus-visible { outline: none; }
   <button role="menuitem" data-act="window"><span class="mi"><svg viewBox="0 0 16 16" ${ICON} stroke-width="1.4"><path d="M2.5 4h11M2.5 8h11M2.5 12h7"/></svg></span><span></span></button>
   <button role="menuitem" data-act="part"><span class="mi"><svg viewBox="0 0 16 16" ${ICON} stroke-width="1.4"><path d="M3.5 2.5v11M12.5 2.5v11M3.5 8h9M6 6l-2.5 2L6 10M10 6l2.5 2L10 10"/></svg></span><span></span></button>
   <div class="hr"></div>
+  <button role="menuitem" data-act="opts" aria-expanded="false"><span class="mi"><svg viewBox="0 0 16 16" ${ICON} stroke-width="1.6"><path d="M3.5 8h.01M8 8h.01M12.5 8h.01"/></svg></span><span></span><span class="k">›</span></button>
+  <div class="opts" role="group" hidden>
   <button role="menuitem" data-act="home" hidden><span class="mi"><svg viewBox="0 0 16 16" ${ICON} stroke-width="1.4"><rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/><path d="M9 5.5h1.5v1.5"/></svg></span><span></span></button>
   <button role="menuitem" data-act="hide"><span class="mi"><svg viewBox="0 0 16 16" ${ICON} stroke-width="1.4"><circle cx="8" cy="8" r="5.5"/><path d="M4.2 11.8l7.6-7.6"/></svg></span><span></span><span class="k">Esc</span></button>
   <button role="menuitemcheckbox" aria-checked="false" data-act="fullscreen"><span class="mi"><svg viewBox="0 0 16 16" ${ICON} stroke-width="1.4"><path d="M3 6V3h3M10 3h3v3M13 10v3h-3M6 13H3v-3"/></svg></span><span></span><span class="k"></span></button>
   <button role="menuitem" data-act="never"><span class="mi"><svg viewBox="0 0 16 16" ${ICON} stroke-width="1.4"><circle cx="8" cy="8" r="5.5"/><path d="M2.5 8h11M8 2.5c2 2 2 9 0 11M8 2.5c-2 2-2 9 0 11"/></svg></span><span></span></button>
   <button role="menuitem" data-act="settings"><span class="mi"><svg viewBox="0 0 16 16" ${ICON} stroke-width="1.4"><circle cx="8" cy="8" r="2"/><path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2M3.6 3.6l1.4 1.4M11 11l1.4 1.4M3.6 12.4 5 11M11 5l1.4-1.4"/></svg></span><span></span></button>
+  </div>
 </div>`;
   const $ = (sel) => shadow.querySelector(sel);
   const pill = $(".pill");
@@ -1638,6 +1657,16 @@ button:focus-visible { outline: none; }
   syncFullscreenItem();
   item("never").lastElementChild.textContent = ext.i18n.getMessage("video_never_site", [host]) || `Never on ${host}`;
   item("settings").lastElementChild.textContent = t("video_settings");
+  item("opts").children[1].textContent = t("video_button_options");
+  const filterToggle = $(".ft");
+  filterToggle.lastElementChild.textContent = t("video_filter");
+  const opts = $(".opts");
+  // The filters shown (their chip pressed) and the button's settings open, in this menu.
+  let filtersOpen = false;
+  function showOpts(open) {
+    opts.hidden = !open;
+    item("opts").setAttribute("aria-expanded", String(open));
+  }
   $(".tip .how").textContent = t("video_drag_dots");
 
   // The look it wears (#2168, pageDark): read as it appears over a video, and again when the page
@@ -3151,6 +3180,7 @@ button:focus-visible { outline: none; }
     rows.replaceChildren();
     filters.replaceChildren();
     filters.hidden = true;
+    filterToggle.hidden = true;
     note.hidden = true;
     note.classList.remove("warn");
     note.replaceChildren();
@@ -3230,12 +3260,17 @@ button:focus-visible { outline: none; }
       group("codec", t("video_filter_codec"), any(f.codecs), true),
     ].filter(Boolean);
     filters.replaceChildren(...made);
-    filters.hidden = !made.length;
+    // Behind their chip, unless it was pressed or the site's filter keeps less than everything.
+    const narrowed = f.kind !== "all" || Boolean(f.type) || Boolean(f.codec);
+    filterToggle.hidden = !made.length;
+    filterToggle.setAttribute("aria-expanded", String(filtersOpen || narrowed));
+    filters.hidden = !made.length || !(filtersOpen || narrowed);
   }
 
   // A filter's chip chosen: kept for the site (forgotten when it lists everything), the list
   // filled again, the keyboard on the same chip. Another kind starts with any type and codec.
   function setFilter(dim, value) {
+    filtersOpen = true;
     filter = cleanFilter({ ...filter, ...(dim === "kind" ? { type: "", codec: "" } : {}), [dim]: value });
     const all = !filter.type && !filter.codec && filter.kind === "all";
     remember("videoFilters", all ? null : filter);
@@ -3333,7 +3368,7 @@ button:focus-visible { outline: none; }
   }
 
   // The menu's items the arrows go through.
-  const menuItems = () => [...menu.querySelectorAll("button")].filter((b) => !b.hidden);
+  const menuItems = () => [...menu.querySelectorAll("button")].filter((b) => !b.closest("[hidden]"));
   function focusItem(b) {
     if (!b) return;
     b.focus();
@@ -3350,6 +3385,8 @@ button:focus-visible { outline: none; }
     menuOpen = true;
     // Back to its corner, once it was moved on this site.
     item("home").hidden = !chosen;
+    filtersOpen = false;
+    showOpts(false);
     fillMenu();
     menu.classList.add("open");
     more.setAttribute("aria-expanded", "true");
@@ -3385,6 +3422,16 @@ button:focus-visible { outline: none; }
 
   async function run(act) {
     if (act === "window") return download(null, true);
+    if (act === "filter") {
+      filtersOpen = filterToggle.getAttribute("aria-expanded") !== "true";
+      fillMenu();
+      return focusItem(filterToggle);
+    }
+    if (act === "opts") {
+      showOpts(opts.hidden);
+      position();
+      return focusItem(item("opts"));
+    }
     // #1662: the app's window with Part ticked, From where the video is now.
     if (act === "part") return download(null, true, partFrom(mediaOf(video)));
     if (act === "fullscreen") {

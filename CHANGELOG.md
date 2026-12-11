@@ -6,6 +6,9 @@ its own repository.
 
 ## [Unreleased]
 
+- The video button's menu is shorter: its quality filters sit behind a Filter chip (shown at once while one keeps less), and hiding, full screen, Never on this site, its corner and its settings behind one Button options item.
+- The video button shows its grip and its close button only while the pointer or the keyboard is on it.
+- The popup's Settings keep only what the button's menu doesn't have (taking downloads, the button on this site, its look); its header shows a dot when connected and words only when something needs saying.
 - No download button over previews: a video in a feed or a list (Facebook, X, Instagram, LinkedIn, Reddit, TikTok, YouTube's home and search, any page marked as a feed), YouTube's hover previews, and a thumbnail's preview inside a link to another page. The video's own page keeps it, and the right-click menu still downloads one.
 - The popup's Settings group the video button's settings under one heading, with a switch for the button on the current site, its look, full screen and Reset; Options sits in a row of its own.
 - The popup's "title before the file name" switch is gone with the media list, along with the code that only the list used.

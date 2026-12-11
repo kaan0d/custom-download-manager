@@ -3023,7 +3023,6 @@ async function popupMessage(m) {
   if (m.type === "open-app") return { ok: Boolean((await native({ open: true })).ok) };
   // The Downloads tab's buttons on a download (#1496).
   if (m.type === "download-act" && typeof m.act === "string" && Number.isInteger(m.id)) return recentAct(m.act, m.id);
-  if (m.type === "open-options") return { ok: Boolean((await native({ openOptions: true, page: "general" })).ok) };
   // What a tab loaded (#38), and one of it handed to the app: the extension's own pages and its
   // tests read the same list the video button falls back on (#1092).
   if (m.type === "media" && Number.isInteger(m.tab)) {

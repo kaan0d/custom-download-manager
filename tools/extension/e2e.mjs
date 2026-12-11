@@ -68,9 +68,9 @@
 // part (the button's menu's "Download a part from here...": the Download video window, its part
 // starting where the player is, #1662), calm (no button in a feed, the whole one over a big
 // player by default, faint as the pointer rests or leaves, dragged outside the player and kept for
-// the site, back in its corner from its menu and from the popup's Reset; #1735 and the feedback
-// of 2026-11-23; E2E_SHOTS: <lang>-<scheme>-feed.png, -player.png, -faint.png, -outside.png,
-// -popup-reset.png), scheme (the button, its menu and its tip in the page's own look, dark or
+// the site, back in its corner from its menu; #1735 and the feedback
+// of 2026-11-23; E2E_SHOTS: <lang>-<scheme>-feed.png, -player.png, -faint.png, -outside.png),
+// scheme (the button, its menu and its tip in the page's own look, dark or
 // light, on a light and a dark system, and following a site's theme switch and the system's;
 // #2168; E2E_SHOTS, Chromium and Firefox: <browser>-<lang>-<page>-page-<system>-system.png,
 // -dark-page-menu.png), outside (the button's own place outside the player, never over the
@@ -150,7 +150,7 @@ export async function until(what, ms, test) {
   }
 }
 // A tab's page loaded (its own scripts run): what each session's `tab` waits for before handing
-// it out. Its HTML is there before its scripts at the end of it run: the popup's Reset button
+// it out. Its HTML is there before its scripts at the end of it run: a popup's button
 // exists for hundreds of milliseconds before popup.js gives it its listener, and a click then
 // does nothing.
 export const PAGE_LOADED = 'document.readyState === "complete" && location.protocol !== "about:"';
@@ -342,8 +342,10 @@ const PICKS = (reveal = "") => `function () {
     part: (() => { const e = m.querySelector('[data-act="part"]'); return e ? { text: e.textContent, ...at(e) } : null; })(),
     // #1735: the filters' chips (what it lists, its file types, its codecs), and "Put the button
     // back in its corner" when it shows.
-    filters: [...m.querySelectorAll(".filters .fc")].map((e) => ({ dim: e.dataset.filter, value: e.dataset.value, on: e.getAttribute("aria-checked") === "true", text: e.textContent, ...at(e) })),
-    home: (() => { const e = m.querySelector('[data-act="home"]'); return e && !e.hidden ? { text: e.textContent, ...at(e) } : null; })(),
+    filters: [...m.querySelectorAll(".filters:not([hidden]) .fc")].map((e) => ({ dim: e.dataset.filter, value: e.dataset.value, on: e.getAttribute("aria-checked") === "true", text: e.textContent, ...at(e) })),
+    home: (() => { const e = m.querySelector('[data-act="home"]'); return e && !e.closest("[hidden]") ? { text: e.textContent, ...at(e) } : null; })(),
+    // The chip the filters hide behind (shown once it is pressed, or while one keeps less).
+    filter: (() => { const e = m.querySelector('[data-act="filter"]'); return e && !e.hidden ? { open: e.getAttribute("aria-expanded") === "true", ...at(e) } : null; })(),
   });
 }`;
 // Where the button's arrow (its menu) is.
@@ -1253,10 +1255,14 @@ async function videoButton(session, never) {
       return false;
     }
   };
-  // Its menu by keyboard: open (its arrow), to "Never on 127.0.0.1" (the last but one), Enter.
+  // Its menu by keyboard: open (its arrow), its "Button options" (the last item) opened, to
+  // "Never on 127.0.0.1" (the last but one then), Enter.
   const neverHere = async () => {
     await clickArrow(session);
     await sleep(200);
+    await session.key("End");
+    await session.key("Enter");
+    await sleep(100);
     await session.key("End");
     await session.key("ArrowUp");
     await session.key("Enter");
@@ -1341,12 +1347,28 @@ const samplePage = (kind, clip) => `(() => {
   return document.querySelectorAll("video").length;
 })()`;
 
-// Where an item of the button's menu is ("home": Put the button back in its corner), or null.
+// Where an item of the button's menu is ("home": Put the button back in its corner), or null;
+// for one behind its closed "Button options", where that item is ({ opts: true }).
 const MENU_ITEM_AT = (act) => `function () {
-  const e = this.querySelector('.menu.open [data-act="${act}"]');
+  let e = this.querySelector('.menu.open [data-act="${act}"]');
+  const behind = Boolean(e && e.closest(".opts[hidden]"));
+  if (behind) e = this.querySelector('.menu.open [data-act="opts"]');
   const r = e && !e.hidden && e.getBoundingClientRect();
-  return JSON.stringify(r && r.width ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null);
+  return JSON.stringify(r && r.width ? { x: r.left + r.width / 2, y: r.top + r.height / 2, opts: behind } : null);
 }`;
+// An item of the open menu, its "Button options" opened first when it is behind them (a click,
+// as a person makes it): where it is.
+async function menuItemAt(session, act, label) {
+  return until(label, 5000, async () => {
+    const p = await session.pill(MENU_ITEM_AT(act));
+    if (p && p.opts) {
+      await session.mouse(p.x, p.y, "click");
+      await sleep(200);
+      return null;
+    }
+    return p;
+  });
+}
 // The button's own direction (its language's): its corner is the top's end.
 const PILL_DIR = `function () { const p = this.querySelector(".pill"); return JSON.stringify(p ? p.dir : null); }`;
 
@@ -1397,7 +1419,7 @@ async function calmButton(session) {
     return rect(session, "cdm-video-button");
   };
   // Where an earlier case put the button on this site (the video case drags it), forgotten: the
-  // popup's own storage, as its Reset does.
+  // popup's own storage.
   const forget = async () => {
     const popup = await session.tab(`${session.base}popup.html`);
     try {
@@ -1480,7 +1502,7 @@ async function calmButton(session) {
 
     // 5. Its menu's "Put the button back in its corner".
     await clickArrow(session);
-    const home = await until("Put the button back in its corner, in its menu", 5000, () => session.pill(MENU_ITEM_AT("home")));
+    const home = await menuItemAt(session, "home", "Put the button back in its corner, in its menu");
     await session.mouse(home.x, home.y, "click");
     await sleep(300);
     b = await hover(session, v);
@@ -1502,7 +1524,7 @@ async function calmButton(session) {
       if (!kept || Math.abs((kept.t + kept.b) / 2 - cy) > 6 || Math.abs((kept.l + kept.r) / 2 - cx) > 6) throw new Error(`after a reload the middle spot wasn't kept: ${JSON.stringify(kept)}`);
       done.push(`dropped in the middle of the player: stays there (${Math.round(cx - v.l)}, ${Math.round(cy - v.t)} px in), and after a reload`);
       await clickArrow(session);
-      const home2 = await until("Put the button back in its corner, in its menu", 5000, () => session.pill(MENU_ITEM_AT("home")));
+      const home2 = await menuItemAt(session, "home", "Put the button back in its corner, in its menu");
       await session.mouse(home2.x, home2.y, "click");
       await sleep(300);
       b = await hover(session, v);
@@ -1521,7 +1543,7 @@ async function calmButton(session) {
       const was = await stored();
       await hover(session, v);
       await clickArrow(session);
-      const fs1 = await until("Hide the download button in full screen, in its menu", 5000, () => session.pill(MENU_ITEM_AT("fullscreen")));
+      const fs1 = await menuItemAt(session, "fullscreen", "Hide the download button in full screen, in its menu");
       await session.mouse(fs1.x, fs1.y, "click");
       await sleep(400);
       const on = await stored();
@@ -1534,29 +1556,6 @@ async function calmButton(session) {
       b = await hover(session, v);
     }
 
-    // 6. Over the player's middle again, then the popup's Reset: back in its own place in the
-    // open tab, no reload.
-    b = await drag((v.l + v.r) / 2 + (b.r - b.l) / 2 - 10, (v.t + v.b) / 2);
-    if (!b || b.t < v.t + 30 || b.b > v.b - 30) throw new Error(`dropped in the middle again, it went to ${JSON.stringify(b)}`);
-    await session.mouse(5, 5);
-    const popup = await session.tab(`${session.base}popup.html`);
-    try {
-      await until("the popup's Reset", 10000, () => popup.evaluate('Boolean(document.querySelector("#video-reset"))').catch(() => false));
-      if (shots && popup.shot) {
-        await popup.evaluate('(() => { const t = document.querySelector("#tab-settings"); if (t) t.click(); return 0; })()');
-        await sleep(300);
-        await popup.shot(path.join(shots, `${tag}-popup-reset.png`));
-      }
-      await popup.evaluate('(() => { document.querySelector("#video-reset").click(); return 0; })()');
-      await until("the button's places forgotten", 10000, () =>
-        popup.evaluate("(globalThis.browser ?? chrome).storage.local.get({ positions: null, videoFilters: null }).then((v) => v.positions === null && v.videoFilters === null)"),
-      );
-    } finally {
-      await popup.close();
-    }
-    b = await hover(session, v);
-    near(b.b, v.t - 6, "after Reset: above the player, its own place");
-    done.push("the popup's Reset: back in its corner in the open tab");
     return done.join("; ");
   } finally {
     await session.mouse(5, 5);
@@ -1725,7 +1724,7 @@ async function outsideButton(t) {
     let b = await hover(s, v);
     check(b && b.t > v.t && b.b < v.b + 1 && b.t > (v.t + v.b) / 2, `the user's spot (inside, at the bottom): ${JSON.stringify(b)}`);
     await clickArrow(s);
-    const home = await until("Put the button back in its corner, in its menu", 5000, () => s.pill(MENU_ITEM_AT("home")));
+    const home = await menuItemAt(s, "home", "Put the button back in its corner, in its menu");
     await s.mouse(home.x, home.y, "click");
     await sleep(400);
     b = await hover(s, v);
@@ -3588,7 +3587,7 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
     await t.session.navigate(page);
     const open = async (query = "", width = 400) => {
       const p = await t.session.tab(`${t.session.base}popup.html?keep=1${query ? `&${query}` : ""}`);
-      if (p.viewport) await p.viewport(width, 480);
+      if (p.viewport) await p.viewport(width, 440);
       await until("the popup", 10000, () => p.evaluate(`document.readyState === "complete" && Boolean(document.getElementById("dl-list") || document.getElementById("status"))`).catch(() => false));
       return p;
     };
@@ -3976,7 +3975,14 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
       // best of them), kept for the site (the menu closed and opened again); "All" lists every
       // line again.
       const chip = (p, dim, value) => (p && p.filters ? p.filters.find((f) => f.dim === dim && f.value === value) : null);
-      const atFirst = await t.session.picks();
+      // Behind their chip at first: pressed, they show.
+      const closed = await t.session.picks();
+      if (!closed.filter || closed.filter.open || closed.filters.length) throw new Error(`the filters not behind their chip: ${JSON.stringify({ filter: closed.filter, chips: closed.filters.length })}`);
+      await t.session.mouse(closed.filter.x, closed.filter.y, "click");
+      const atFirst = await until("the filters shown", 3000, async () => {
+        const p = await t.session.picks();
+        return p && p.filters.length ? p : null;
+      });
       const audioChip = chip(atFirst, "kind", "audio");
       if (!audioChip) throw new Error(`no "Audio only" chip: ${JSON.stringify(atFirst && atFirst.filters)}`);
       const types = atFirst.filters.filter((f) => f.dim === "type").map((f) => f.text);
@@ -4847,7 +4853,7 @@ body{margin:0;font:16px system-ui}
   },
 
   // #1735 and the feedback of 2026-11-23: no button in a feed, whole over a big player, faint as the
-  // pointer rests, dragged outside the player and kept, back from its menu and the popup's Reset.
+  // pointer rests, dragged outside the player and kept, back from its menu.
   async calm(t) {
     return calmButton(t.session);
   },

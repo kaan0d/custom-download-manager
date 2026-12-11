@@ -61,6 +61,7 @@ async function show() {
   const box = $("status");
   const text = $("status-text");
   box.classList.remove("ok", "bad", "warn");
+  box.removeAttribute("aria-label");
   let problem = "";
   if (s.connected && s.why === "update-app") {
     box.classList.add("warn");
@@ -68,8 +69,10 @@ async function show() {
     problem = t("status_update_app");
   } else if (s.connected) {
     box.classList.add(s.paused ? "warn" : "ok");
-    text.textContent = s.paused ? t("popup_conn_paused") : s.app ? t("popup_conn", s.app) : t("popup_conn_plain");
+    // Connected says nothing worth a line: the dot alone (its tip names the version); paused does.
+    text.textContent = s.paused ? t("popup_conn_paused") : "";
     box.title = s.paused ? t("status_paused") : s.app ? t("status_connected_version", s.app) : t("status_connected");
+    box.setAttribute("aria-label", box.title);
   } else {
     box.classList.add("bad");
     text.textContent = t("popup_conn_off");
@@ -83,7 +86,7 @@ async function show() {
   $("take").checked = !s.paused;
   showDeclined(s.connected && s.declined);
   $("take").disabled = !s.connected;
-  $("open").disabled = $("options").disabled = !s.connected;
+  $("open").disabled = !s.connected;
   await showSite(s.connected);
 }
 
@@ -129,15 +132,6 @@ function showDeclined(d) {
 
 // ---- Settings ---------------------------------------------------------------------------------
 
-// Hide the download button over videos while the page is in full screen (#670), off as installed.
-const hideFullscreen = $("video-hide-fullscreen");
-$("video-hide-fullscreen-row").title = t("popup_video_hide_fullscreen_title");
-ext.storage.local.get({ hideVideoFullscreen: false })
-  .then((v) => (hideFullscreen.checked = Boolean(v.hideVideoFullscreen)))
-  .catch(() => {});
-hideFullscreen.addEventListener("change", () =>
-  ext.storage.local.set({ hideVideoFullscreen: hideFullscreen.checked }).catch(() => {}));
-
 // The video button's look (video.js buttonStyle): its pages already open follow at once.
 const styles = [...$("video-style").querySelectorAll("button")];
 function showStyle(v) {
@@ -155,23 +149,12 @@ for (const s of styles) {
   });
 }
 
-// #1735: the video button back in its corner and its menu listing everything, on every site
-// (video.js keeps both per site; its pages already open follow at once).
-$("video-reset").addEventListener("click", () =>
-  ext.storage.local.remove(["positions", "videoFilters"])
-    .then(() => sayBriefly(t("popup_video_reset_done"), "ok"), () => {}));
-
 $("take").addEventListener("change", async (e) => {
   await ask({ type: "pause", paused: !e.target.checked });
   show();
 });
 $("open").addEventListener("click", async () => {
   await ask({ type: "open-app" });
-  window.close();
-});
-// Options in CDM.
-$("options").addEventListener("click", async () => {
-  await ask({ type: "open-options" });
   window.close();
 });
 

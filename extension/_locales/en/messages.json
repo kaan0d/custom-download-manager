@@ -91,10 +91,6 @@
     "message": "Open Custom Download Manager",
     "description": "button in the toolbar button's popup; keep the name Custom Download Manager as it is"
   },
-  "popup_options": {
-    "message": "Options...",
-    "description": "button in the toolbar button's popup: open the app's Options"
-  },
   "popup_help": {
     "message": "Help",
     "description": "link in the toolbar button's popup to the help page"
@@ -279,10 +275,6 @@
     "message": "Hide the download button in full screen",
     "description": "Option in the toolbar button's popup: while a web page is in full screen, the Download video button over its videos stays hidden"
   },
-  "popup_video_hide_fullscreen_title": {
-    "message": "While the page is in full screen, its videos show no Download video button",
-    "description": "Tooltip of the Hide the download button in full screen option in the toolbar button's popup; Download video is the name of the button over videos"
-  },
   "popup_tabs": {
     "message": "Popup sections",
     "description": "name of the row of tabs in the toolbar button's popup, read by screen readers"
@@ -294,20 +286,6 @@
   "popup_tab_settings": {
     "message": "Settings",
     "description": "tab in the toolbar button's popup: the extension's settings; noun, short"
-  },
-  "popup_conn": {
-    "message": "Connected · $version$",
-    "description": "under the extension's name in the toolbar button's popup: the browser reaches the app; its version follows; short",
-    "placeholders": {
-      "version": {
-        "content": "$1",
-        "example": "0.5.2"
-      }
-    }
-  },
-  "popup_conn_plain": {
-    "message": "Connected",
-    "description": "under the extension's name in the toolbar button's popup: the browser reaches the app; short"
   },
   "popup_conn_off": {
     "message": "Not connected",
@@ -709,22 +687,6 @@
     "message": "Codec",
     "description": "label before the row of chips (All, AV1, VP9, H.264...) that filters the list of video qualities by the picture's codec in the menu of the download button over a video; short"
   },
-  "popup_video_reset_text": {
-    "message": "Place and filters",
-    "description": "toolbar button's popup, Settings: the name of the row with the Reset button for the download button the extension shows over videos"
-  },
-  "popup_video_reset_sub": {
-    "message": "Where you moved it and its menu's filters",
-    "description": "toolbar button's popup, Settings: second line under 'Download button over videos', saying what Reset puts back: the places the user dragged the button to, and the filters chosen in its menu, remembered per web site"
-  },
-  "popup_video_reset": {
-    "message": "Reset",
-    "description": "toolbar button's popup, Settings: button that puts the download button over videos back in its corner and clears its menu's filters, on every web site; a verb, short"
-  },
-  "popup_video_reset_done": {
-    "message": "Back in its corner, its menu showing everything, on every site",
-    "description": "toolbar button's popup: said for a moment after Reset: the download button over videos is in its usual corner again and its menu lists every quality, on every web site"
-  },
   "popup_video_style": {
     "message": "Look",
     "description": "Settings: the label of the choice between the video button's three looks"
@@ -746,7 +708,7 @@
     "description": "Settings: the heading of the video button's settings"
   },
   "popup_site_on": {
-    "message": "On $HOST$",
+    "message": "Show on $HOST$",
     "description": "Settings: the switch for the video button on the current tab's site",
     "placeholders": {
       "host": {
@@ -755,12 +717,12 @@
       }
     }
   },
-  "popup_options_text": {
-    "message": "More settings in Custom Download Manager",
-    "description": "Settings: the row that opens the app's Options"
+  "video_button_options": {
+    "message": "Button options",
+    "description": "The video button's menu: the item that shows its own settings (hide here, in full screen, on this site, back in its corner)"
   },
-  "popup_video_hide_short": {
-    "message": "Hide in full screen",
-    "description": "Settings, under the video button's heading: hide it while the page is in full screen"
+  "video_filter": {
+    "message": "Filter",
+    "description": "The video button's menu: the chip that shows the quality filters"
   }
 }
