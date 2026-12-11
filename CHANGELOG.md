@@ -6,6 +6,8 @@ its own repository.
 
 ## [Unreleased]
 
+- The video button's qualities list opens at once on a video's own page: the video is looked up as soon as it plays or has its size, with the tab in front, instead of once the pointer reaches it. On YouTube, moving to another video and opening the list a few seconds later took 3.5 to 3.6 s before and now takes 3 to 7 ms. Private windows, previews, feeds, embedded players and sites where the button is off are not looked up ahead.
+- A YouTube video that starts with an ad is looked up once, not again when the ad ends.
 - The right-click menu on a video in a feed downloads that video's post, as the button does on its own page, not whatever stream the feed loaded last.
 - The video button's menu is shorter: its quality filters sit behind a Filter chip (shown at once while one keeps less), and hiding, full screen, Never on this site, its corner and its settings behind one Button options item.
 - The video button has no grip any more: it is dragged by its logo (pressed and let go, the logo downloads as before), and its close button shows only while the pointer or the keyboard is on it.

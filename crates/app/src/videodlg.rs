@@ -1781,19 +1781,33 @@ pub(crate) fn look_up_kept(
     browser: &cdm_tools::proc::FromBrowser,
     rt: &tokio::runtime::Handle,
 ) -> (Result<Looked, String>, Option<cdm_tools::proc::LookedUp>) {
+    let started = std::time::Instant::now();
     let (mut res, kept) = match cdm_tools::resolve::look_up_kept(exe, page, browser) {
         Ok((looked, out)) => (Ok(looked), Some(out)),
         Err(e) => (Err(e.to_string()), None),
     };
+    let looked = started.elapsed();
     if let Ok(Looked::Video(v)) = &mut res
         && v.needs_size()
         && let Some(size) = direct_size(rt, page, browser)
     {
         v.set_size(size);
     }
+    let mut asked = 0;
     if let Ok(Looked::Video(v)) = &mut res {
+        asked = v.sizes_to_ask().len().min(SIZES_MAX);
         server_sizes(rt, v);
     }
+    // How long the menu waited, and on what: the site's name only, never the address.
+    tracing::info!(
+        "quality menu look-up on {}: yt-dlp {} ms, then {asked} size(s) asked of servers, {} ms in all",
+        url::Url::parse(page)
+            .ok()
+            .and_then(|u| u.host_str().map(str::to_owned))
+            .unwrap_or_default(),
+        looked.as_millis(),
+        started.elapsed().as_millis(),
+    );
     (res, kept)
 }
 

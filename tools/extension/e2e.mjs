@@ -47,7 +47,9 @@
 // played for each video, found by its length, downloaded by CDM; never the next video, #1092),
 // beforeplay (a video that hasn't played: the stream address its page wrote for the player looked
 // up, only what the page names asked for, "Download best" downloading it, #1826),
-// qualities (the button's menu: a stream's qualities looked up by CDM, with their sizes; the one
+// ytreal (E2E_REAL=1, opt-in: real YouTube pages, the time from the arrow's click to the
+// qualities, measured in the page; E2E_REAL_SPA=1 reaches the next videos in place, E2E_AHEAD_AT
+// when the pointer comes), qualities (the button's menu: a stream's qualities looked up by CDM, with their sizes; the one
 // picked downloads with its corner card only, CDM's main window hidden), page (the menu on a
 // real video page, E2E_VIDEO_PAGE, and the line E2E_VIDEO_PICK downloaded: off by default), video (shown,
 // clicked, dragged, kept; "never on the site" in the last browser; the button's clicks go through
@@ -995,6 +997,7 @@ const near = (a, b, what) => {
 // The button in its own place (the feedback of 2026-12-11): inside the player `v`, its top's end,
 // 8 px in, on every page.
 const ownSpot = (b, v, rtl, what) => {
+  what = `${what} (the button ${JSON.stringify(b)}, the player ${JSON.stringify(v)})`;
   if (rtl) near(b.l, v.l + 8, `${what}: at the player's left end`);
   else near(b.r, v.r - 8, `${what}: at the player's right end`);
   near(b.t, v.t + 8, `${what}: at the player's top`);
@@ -1106,11 +1109,14 @@ async function hover(session, v) {
 // A preview's button (video.js PREVIEW_MS): none while the pointer has been on the video less
 // than a second, there soon after; how long it took, in ms.
 async function previewWait(session, v) {
+  // Only a button over this video counts (another's may still be fading where it was).
+  const over = (b) => b && b.l < v.r && b.r > v.l && b.t < v.b && b.b > v.t;
+  await until("no button over the preview before the pointer comes", 8000, async () => !over(await rect(session, "cdm-video-button")));
   const from = Date.now();
   await session.mouse((v.l + v.r) / 2, (v.t + v.b) / 2);
   while (Date.now() - from < 650) {
     await session.mouse((v.l + v.r) / 2 + ((Date.now() / 100) % 3), (v.t + v.b) / 2);
-    if (await rect(session, "cdm-video-button")) throw new Error(`a button over a preview ${Date.now() - from} ms after the pointer came`);
+    if (over(await rect(session, "cdm-video-button"))) throw new Error(`a button over a preview ${Date.now() - from} ms after the pointer came`);
     await sleep(100);
   }
   const b = await hover(session, v);
@@ -3292,7 +3298,8 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
       const shown = await surveyButton(s);
       if (shown && shown.b.covered) throw new Error(`the button is covered by <${shown.b.covered}>`);
       const where = surveyWhere(b, stage);
-      if (!/^outside top /.test(where)) throw new Error(`the button is ${where}`);
+      // Its own corner, the player's top right (the feedback of 2026-12-11).
+      if (!/^inside top right/.test(where)) throw new Error(`the button is ${where}`);
       let named = "not clicked";
       if (click) {
         await s.mouse(await mainPart(s, b), (b.t + b.b) / 2, "click");
@@ -3368,7 +3375,8 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
         await look(`${what} ${n}`);
       }
     };
-    // Over the player: its settings button shows, the button shows clear of it.
+    // Over the player: its settings button shows; the button stays in its own corner, over it
+    // (the feedback of 2026-12-11: one place, whatever the player shows there).
     const first = await hover(t.session, v);
     if (!first) throw new Error("no button over the player");
     await until("the player's settings button", 3000, () => t.session.evaluate(`document.getElementById("player-settings").style.display === "block"`));
@@ -3376,7 +3384,8 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
     const b = await look("shown");
     const gear = await rect(t.session, "#player-settings");
     if (!b) throw new Error("the button went as the player's controls showed");
-    if (gear && b.l < gear.r && b.r > gear.l && b.t < gear.b && b.b > gear.t) throw new Error(`the button covers the player's settings button: ${JSON.stringify({ b, gear })}`);
+    ownSpot(b, v, false, "over the player's settings button");
+    const overGear = Boolean(gear && b.l < gear.r && b.r > gear.l && b.t < gear.b && b.b > gear.t);
     // To the button, and resting on it: the player hides its settings button.
     const on = [b.l + 14, (b.t + b.b) / 2];
     await glide(mid, on, 8, "to it");
@@ -3397,7 +3406,7 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
     const kept = seen.filter((x) => !x.includes(side(b)) && !x.endsWith(" gone"));
     if (flips || kept.length) throw new Error(`the button hopped (${flips} times): ${seen.join("; ")}`);
     await t.session.mouse(5, 5);
-    return `took the ${side(b)} corner clear of the player's settings button, then kept it for ${seen.length} looks (to it, on it, back over the video, still, moved, on it again) while the player hid its settings button ${hid} times`;
+    return `in its own ${side(b)} corner${overGear ? " (over the player's settings button)" : ""}, then kept it for ${seen.length} looks (to it, on it, back over the video, still, moved, on it again) while the player hid its settings button ${hid} times`;
   },
 
   // A player playing a stream (a blob: in the page): the button sends the manifest it loaded.
@@ -3459,8 +3468,8 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
 
   // #171: a page whose players load streams with no .m3u8 or .mpd in any address, served as
   // text/plain (HLS) and application/octet-stream (DASH), each after a text answer that is no
-  // manifest. Nothing is read while the page plays; the button over the player sends the HLS
-  // master.
+  // manifest. While the page plays, only CDM's look-up ahead of the player's own video (the
+  // feedback of 2026-12-11) reads it once more; the button over the player sends the HLS master.
   async sniffed(t) {
     const play = async (q) => {
       await clearLog();
@@ -3474,7 +3483,7 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
     await play("hls2=1");
     await sleep(500);
     const before = (await masters()).length;
-    if (before !== 1) throw new Error(`the master was asked for ${before} times while the page played (the player's once)`);
+    if (before < 1 || before > 2) throw new Error(`the master was asked for ${before} times while the page played (the player's once, the look-up ahead's once)`);
     // The button over the HLS player: no stream known, the frame's possible manifests are read.
     const v = await rect(t.session, "#player");
     const b = await hover(t.session, v);
@@ -3484,7 +3493,7 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
     if (address !== want) throw new Error(`the video window got ${address}, not ${want}`);
     const read = (await masters()).length - before;
     await keptNothing(t.dl);
-    return `nothing read while playing; the button sent ${address.replace(LAB, "")} (then the master was asked for ${read} more times, the extension's read among them)`;
+    return `the master read ${before} time(s) while playing (the player, the look-up ahead); the button sent ${address.replace(LAB, "")} (then the master was asked for ${read} more times, the extension's read among them)`;
   },
 
   // #1496: the popup's Downloads tab on this computer's CDM: a finished file, one deleted from
@@ -3802,28 +3811,30 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
       const main = (titles) => titles.filter((x) => /^Custom Download Manager \d/.test(x));
       const at = appWindows(pid);
       if (main(at).length) throw new Error(`started in the notification area, its main window shows (${at.join(", ")})`);
+      // The page's own player is looked up as the page opens, the pointer nowhere near it (the
+      // feedback of 2026-12-11: the list ready by the click); the button, its rest and the
+      // arrow's click later share that one look-up.
+      const asked = lookupsLogged().length;
+      await t.session.mouse(5, 5);
+      const pageAt = Date.now();
       await t.session.navigate(`${LAB}/page?hls=1`);
       const state = await until("the stream player", 15000, () => t.session.evaluate("document.body.dataset.stream || ''"));
       if (state !== "done") throw new Error(`the page's player: ${state}`);
       const v = await rect(t.session, "#player");
-      // #1053: the pointer passing over the button (onto it and off the video within a moment)
-      // asks nothing; resting on it asks at once, without the button's own wait over the video
-      // (600 ms), and the arrow's click later shares that look-up.
-      const asked = lookupsLogged().length;
+      const ahead = await until("the look-up ahead, the pointer off the player", 10000, () => lookupsLogged().slice(asked)[0]);
+      const aheadMs = ahead - pageAt;
       if (!(await hover(t.session, v))) throw new Error("no button over the stream's player");
       const passAt = await t.session.pill(MORE_AT);
       if (!passAt) throw new Error("no arrow on the button");
       await t.session.mouse(passAt.x, passAt.y);
       await t.session.mouse(v.r + 40, v.b + 40);
       await sleep(1500);
-      if (lookupsLogged().length !== asked) throw new Error("a pass over the button looked the video up");
+      if (lookupsLogged().length !== asked + 1) throw new Error("a pass over the button looked the video up again");
       const b = await hover(t.session, v);
       if (!b) throw new Error("no button over the stream's player");
       const restAt = await t.session.pill(MORE_AT);
       await t.session.mouse(restAt.x, restAt.y);
-      const rested = Date.now();
-      const early = await until("the look-up of the pointer resting on the button", 5000, () => lookupsLogged().slice(asked)[0]);
-      const restMs = early - rested;
+      await sleep(600);
       // An earlier browser's downloads of this stream off the list (with their files): the same
       // quality again would be a duplicate, which Options' default asks about.
       const earlier = (await mdmList()).filter((d) => d.url.startsWith(`${LAB}/hls/`)).map((d) => d.id);
@@ -3861,8 +3872,7 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
         return p && p.rows.length ? p : null;
       });
       const rowsMs = Date.now() - clicked;
-      if (lookupsLogged().length !== asked + 1) throw new Error(`${lookupsLogged().length - asked} look-ups, not the rest's one shared by the arrow's click`);
-      if (restMs > 500) throw new Error(`the look-up came ${restMs} ms after the pointer rested on the button, not about 200 ms`);
+      if (lookupsLogged().length !== asked + 1) throw new Error(`${lookupsLogged().length - asked} look-ups, not the page's one shared by the button and the arrow's click`);
       if (!m.rows.some((r) => r.size)) throw new Error(`no row has a size: ${JSON.stringify(m.rows.map((r) => [r.name, r.size]))}`);
       if (!m.open.text) throw new Error("no \"All qualities and subtitles…\" under the qualities");
       // The arrows move through the menu, and the page's shortcuts don't hear them.
@@ -3953,7 +3963,7 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
       if (!green.acts.some((a) => a.act === "show")) throw new Error(`no "Show": ${JSON.stringify(green)}`);
       if (appWindows(pid).includes(VIDEO_WINDOW)) throw new Error("the click opened the Download video window");
       const list = (rs) => rs.map((r) => `${r.name}${r.size ? ` ${r.size}` : ""}`).join(", ");
-      return `chip "${chipped.chip}"; ${filtered}; the click: ${best.file} (${green.text} · Show); ${looked ? "looking, then " : ""}VIDEO ${pictures.rows.length} (${list(pictures.rows)}), AUDIO ${sounds.rows.length} (${list(sounds.rows)}); "${row.name}" picked: ${item.file} (${item.status}) with its corner card "${opened}" only, the main window hidden; click to rows ${rowsMs} ms, pick to first progress ${startMs} ms; a pass over the button asked nothing, resting on it asked ${restMs} ms later, once`;
+      return `chip "${chipped.chip}"; ${filtered}; the click: ${best.file} (${green.text} · Show); ${looked ? "looking, then " : ""}VIDEO ${pictures.rows.length} (${list(pictures.rows)}), AUDIO ${sounds.rows.length} (${list(sounds.rows)}); "${row.name}" picked: ${item.file} (${item.status}) with its corner card "${opened}" only, the main window hidden; click to rows ${rowsMs} ms, pick to first progress ${startMs} ms; looked up ${aheadMs} ms after the page opened, the pointer off it, once for the button, its rest and its arrow`;
     } finally {
       // The next case starts CDM as usual.
       await stopApp();
@@ -3963,6 +3973,102 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
   // #1662: the button's menu has "Download a part from here..." under "All qualities and
   // subtitles...": it opens the app's Download video window for the video, its part starting at
   // the second the player is at (the app says so in its log).
+  // The qualities' list on a real YouTube page (E2E_REAL=1: the network, the test instance's
+  // yt-dlp with a JavaScript runtime; E2E_REAL_VIDEOS: ids, comma separated). For each video: the
+  // page opened, the pointer onto its player E2E_AHEAD_AT ms later (5000 by default, a person
+  // finding the button), the arrow clicked at once; the time from that click to the list. With
+  // the page's own video looked up as it opens (the feedback of 2026-12-11) the list is there
+  // already; before, the look-up started 600 ms after the button showed and took yt-dlp's
+  // seconds.
+  async ytreal(t) {
+    if (process.env.E2E_REAL !== "1") throw new Skip("E2E_REAL=1: real YouTube pages");
+    if (!ytdlp) throw new Skip("no yt-dlp (E2E_YTDLP or PATH)");
+    const ids = (process.env.E2E_REAL_VIDEOS || "dQw4w9WgXcQ,jNQXAC9IVRw,9bZkp7q19f0").split(",").filter(Boolean);
+    const at = Number(process.env.E2E_AHEAD_AT || 5000);
+    const done = [];
+    // E2E_REAL_SPA=1: the next videos reached as a person does, by a link on the page (YouTube
+    // changes its video in place, no new page).
+    const spa = process.env.E2E_REAL_SPA === "1";
+    for (const [i, id] of ids.entries()) {
+      await t.session.mouse(5, 5);
+      const asked = lookupsLogged().length;
+      const opened = Date.now();
+      if (spa && i > 0) {
+        const went = await t.session.evaluate(`(() => {
+          window.__cdmSamePage = true;
+          // What YouTube's own links send its app (a watch endpoint).
+          const app = document.querySelector("ytd-app");
+          if (!app) return false;
+          app.dispatchEvent(new CustomEvent("yt-navigate", { bubbles: true, composed: true, detail: { endpoint: {
+            commandMetadata: { webCommandMetadata: { url: "/watch?v=${id}", webPageType: "WEB_PAGE_TYPE_WATCH", rootVe: 3832 } },
+            watchEndpoint: { videoId: "${id}" } } } }));
+          return true;
+        })()`);
+        if (!went) throw new Error(`${id}: no link to it`);
+        await until(`${id}: the page's address`, 15000, () => t.session.evaluate(`location.href.includes(${JSON.stringify(id)})`));
+        if (!(await t.session.evaluate("window.__cdmSamePage === true"))) throw new Error(`${id}: the link opened a new page, not the video in place`);
+      } else await t.session.navigate(`https://www.youtube.com/watch?v=${id}`);
+      const v = await until("YouTube's player", 30000, async () => {
+        const r = await rect(t.session, "#movie_player");
+        return r && r.r - r.l > 300 ? r : null;
+      });
+      await sleep(Math.max(0, opened + at - Date.now()));
+      if (!(await hover(t.session, v))) throw new Error(`${id}: no button over the player`);
+      // Stamped in the page: the click's moment (on its way down to the arrow) and the moment the
+      // open menu first has a quality's line.
+      await t.session.pill(`function () {
+        const sr = this;
+        sr.__cdmT = { click: 0, rows: 0 };
+        sr.addEventListener("click", () => { if (!sr.__cdmT.click) sr.__cdmT.click = performance.now(); }, true);
+        const seen = () => { if (sr.__cdmT.click && !sr.__cdmT.rows && sr.querySelector(".menu.open .rows button[data-choice]")) sr.__cdmT.rows = performance.now(); };
+        new MutationObserver(seen).observe(sr, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
+        return JSON.stringify(true);
+      }`);
+      await clickArrow(t.session);
+      const clicked = Date.now();
+      let last = null;
+      // Looked at without a pause (each look is one round trip to the page, some tens of ms), for
+      // a time to the list finer than until()'s 250 ms.
+      let looks = 0;
+      let lookMs = 0;
+      const tight = async (what, ms, test) => {
+        const end = Date.now() + ms;
+        for (;;) {
+          const t0 = Date.now();
+          const r = await test();
+          looks += 1;
+          lookMs = Date.now() - t0;
+          if (r) return r;
+          if (Date.now() > end) throw new Error(`timed out: ${what}`);
+          if (Date.now() - clicked > 2000) await sleep(100);
+        }
+      };
+      const m = await tight(`${id}: the qualities in the menu`, 60000, async () => {
+        const p = await t.session.picks("row");
+        last = { p: p && { busy: p.busy, note: p.note, rows: p.rows.map((r) => r.name) }, pill: await t.session.pill(PILL_STATE), href: await t.session.evaluate("location.href") };
+        if (p && !p.busy && !p.rows.length) throw new Error(`${id}: the menu shows no qualities: "${p.note}"`);
+        // Whole: looked up ("Download best" alone shows while it looks).
+        return p && !p.busy && p.rows.some((r) => r.kind === "video") ? p : null;
+      }).catch((e) => {
+        throw new Error(`${e.message} (the menu: ${JSON.stringify(last)})`);
+      });
+      const ms = Date.now() - clicked;
+      const stamped = await t.session.pill("function () { return JSON.stringify(this.__cdmT || null); }");
+      const inPage = stamped && stamped.click && stamped.rows ? `${Math.round(stamped.rows - stamped.click)} ms in the page, ` : "";
+      const first = lookupsLogged().slice(asked)[0];
+      done.push(`${id}${spa && i > 0 ? " (by a link)" : ""}: ${m.rows.length} rows ${inPage}${ms} ms after the click as the test saw it (at look ${looks}, a look ${lookMs} ms; ${m.rows.map((r) => [r.name, r.size].filter(Boolean).join(" ")).join(", ")}; looked up ${first ? `${first - opened} ms after the page opened` : "never?"})`);
+      // Its menu closed (Escape, else its arrow again), so the next video's click opens it.
+      await t.session.key("Escape");
+      if (await t.session.picks()) {
+        const arrow = await t.session.pill(MORE_AT);
+        if (arrow) await t.session.mouse(arrow.x, arrow.y, "click");
+      }
+      await until(`${id}: its menu closed`, 3000, async () => !(await t.session.picks()));
+      await t.session.mouse(5, 5);
+    }
+    return `the pointer on the player ${at} ms after the page opened: ${done.join("; ")}`;
+  },
+
   async part(t) {
     if (!ytdlp) throw new Skip("no yt-dlp (E2E_YTDLP or PATH)");
     await stopApp();

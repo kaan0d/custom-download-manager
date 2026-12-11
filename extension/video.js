@@ -1794,9 +1794,13 @@ button:focus-visible { outline: none; }
   // nothing names it (#1092: what the tab played for it may still be offered), else the page (the
   // stream it wrote for it, read as the look-up starts). Several players fed by a page naming
   // none of them each keep their own (what the tab played for each differs: the next player's
-  // got the one before's).
+  // got the one before's). A YouTube video's own address is the video whatever its player plays
+  // (its ad first, then the video, each a blob: of its own): one look-up for both.
+  const YOUTUBE_VIDEO = /^https:\/\/(?:www\.youtube\.com\/watch\?v=|youtu\.be\/)[\w-]+$/;
   const lookKey = (d) =>
-    d.url === null ? (d.blob ? `played ${d.blob}` : d.page ? `page ${location.href}` : null) : `${d.url} ${d.src}${d.blob ? ` ${d.blob}` : ""}`;
+    d.url === null
+      ? d.blob ? `played ${d.blob}` : d.page ? `page ${location.href}` : null
+      : `${d.url} ${d.src}${d.blob && !YOUTUBE_VIDEO.test(d.url) ? ` ${d.blob}` : ""}`;
   // What download sends for the video now ({v, d, key}), kept a moment (the DOM walk is not free).
   let current = null;
   function describeNow(v) {
@@ -1971,6 +1975,54 @@ button:focus-visible { outline: none; }
       // Its skeleton goes when there was nothing to look up after all.
       if (video === v) render();
     }, LOOK_DELAY_MS);
+  }
+
+  // ---- the page's own video, looked up ahead (the feedback of 2026-12-11) ----------------------
+  // yt-dlp takes about 4 s for a YouTube page (its start, the page, the player's API, the
+  // JavaScript challenge), and the list waited for it after the button showed. On a video's own
+  // page (its one big player: not a preview, a feed's or an embedded one) the look-up starts as
+  // soon as the video has its size or plays, with the tab in front, so the menu opens on a list
+  // already there. Not in a private window, nor on a site where the button is off.
+  const AHEAD_W = 400;
+  const AHEAD_H = 225;
+  // The page settles first (a site that changes its video in place changes its address and
+  // title around it).
+  const AHEAD_MS = 300;
+  let aheadTimer = 0;
+  // Each video once: one that failed is asked again only by the click or the menu, not at each
+  // play and pause.
+  const aheadDone = new Set();
+  function ownVideo() {
+    if (isSubframe || PRIVATE || never || document.visibilityState !== "visible") return null;
+    let best = null;
+    for (const v of [...videos, ...shadowVideos()]) {
+      if (!(v instanceof HTMLVideoElement) || !eligible(v) || preview(v)) continue;
+      const r = v.getBoundingClientRect();
+      const w = Math.min(r.right, innerWidth) - Math.max(r.left, 0);
+      const h = Math.min(r.bottom, innerHeight) - Math.max(r.top, 0);
+      if (w < AHEAD_W || h < AHEAD_H) continue;
+      if (!best || w * h > best.a) best = { v, a: w * h };
+    }
+    return best && best.v;
+  }
+  function lookAhead() {
+    aheadTimer = 0;
+    const go = () => {
+      const v = allowed ? ownVideo() : null;
+      if (!v) return;
+      const d = describe(v, v.getBoundingClientRect());
+      const c = { v, d, key: lookKey(d), t: Date.now() };
+      if (!c.key || aheadDone.has(c.key)) return;
+      aheadDone.add(c.key);
+      if (!usable(looks.get(c.key))) startLook(c);
+    };
+    if (!ownVideo()) return;
+    if (answered()) go();
+    else ask().then(go);
+  }
+  function aheadSoon() {
+    clearTimeout(aheadTimer);
+    aheadTimer = setTimeout(lookAhead, AHEAD_MS);
   }
 
   // A wait that calls `go(v)` once the pointer rested `ms` on the button over video `v`: `rest(v)`
@@ -3660,6 +3712,10 @@ button:focus-visible { outline: none; }
     if (isSubframe) ext.runtime?.onMessage?.removeListener(onTopFullscreen);
     ext.runtime?.onMessage?.removeListener(onContextVideo);
     removeEventListener("contextmenu", onContextMenu, true);
+    clearTimeout(aheadTimer);
+    removeEventListener("loadedmetadata", aheadSoon, true);
+    removeEventListener("playing", aheadSoon, true);
+    document.removeEventListener("visibilitychange", aheadSoon);
     removeEventListener("pointerdown", onRightDown, true);
     for (const ev of FULLSCREEN_EVENTS) document.removeEventListener(ev, onFullscreenChange);
     removeEventListener("pointerdown", onPointerDown, true);
@@ -3736,6 +3792,10 @@ button:focus-visible { outline: none; }
     addEventListener("pointerdown", onPointerDown, { capture: true, passive: true });
     addEventListener("contextmenu", onContextMenu, { capture: true, passive: true });
     addEventListener("pointerdown", onRightDown, { capture: true, passive: true });
+    addEventListener("loadedmetadata", aheadSoon, { capture: true, passive: true });
+    addEventListener("playing", aheadSoon, { capture: true, passive: true });
+    document.addEventListener("visibilitychange", aheadSoon);
+    aheadSoon();
     addEventListener("focusin", onFocusIn, true);
     addEventListener("keydown", onTab, true);
     addEventListener("loadstart", onLoadStart, true);

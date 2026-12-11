@@ -3792,6 +3792,24 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
     assert.ok(!fn("eligible").includes("preview(v)"), "eligible: a preview has a button too");
     assert.ok(fn("preview").includes("if (isFeed(v)) return true;"), "preview: a feed's videos");
     assert.ok(source.includes("const PREVIEW_MS = 1000;") && fn("look").includes("if (v !== video && preview(v)) {") && fn("look").includes("const left = PREVIEW_MS - (now - dwell.since);"), "look: a preview's button once the pointer stayed on it a second");
+    // The page's own video looked up ahead (the feedback of 2026-12-11): the top frame's biggest
+    // video in view, not a preview, in front, not private, the button allowed; once each; started
+    // as videos get their size or play and as the tab comes to the front, and let go on teardown.
+    const own = fn("ownVideo");
+    assert.ok(own.includes('if (isSubframe || PRIVATE || never || document.visibilityState !== "visible") return null;'), "ahead: not in a frame, a private window, a site turned off or a tab behind");
+    assert.ok(own.includes("!eligible(v) || preview(v)") && own.includes("if (w < AHEAD_W || h < AHEAD_H) continue;"), "ahead: a big eligible video in view, never a preview or a feed's");
+    assert.ok(fn("lookAhead").includes("const v = allowed ? ownVideo() : null;") && fn("lookAhead").includes("aheadDone.has(c.key)"), "ahead: only where the button may show, each video once");
+    for (const ev of ['addEventListener("loadedmetadata", aheadSoon', 'addEventListener("playing", aheadSoon', 'document.addEventListener("visibilitychange", aheadSoon)'])
+      assert.ok(fn("listen").includes(ev), `ahead: ${ev}`);
+    for (const ev of ['removeEventListener("loadedmetadata", aheadSoon', 'removeEventListener("playing", aheadSoon', 'document.removeEventListener("visibilitychange", aheadSoon)', "clearTimeout(aheadTimer);"])
+      assert.ok(fn("teardown").includes(ev), `teardown: ${ev}`);
+    // One look-up for a YouTube video whatever its player plays (its ad's blob:, then its own).
+    const lookKeyAt = source.indexOf("const YOUTUBE_VIDEO = ");
+    const lookKey = new Function("location", `${source.slice(lookKeyAt, source.indexOf(";\n", source.indexOf("const lookKey = ")) + 1)}\nreturn lookKey;`)({ href: "https://www.youtube.com/watch?v=abc" });
+    const yt = "https://www.youtube.com/watch?v=abc";
+    assert.equal(lookKey({ url: yt, src: "", blob: "blob:https://www.youtube.com/1" }), lookKey({ url: yt, src: "", blob: "blob:https://www.youtube.com/2" }), "a YouTube video: its ad and itself, one key");
+    assert.notEqual(lookKey({ url: "https://site.test/v", src: "", blob: "blob:https://site.test/1" }), lookKey({ url: "https://site.test/v", src: "", blob: "blob:https://site.test/2" }), "another site's players: a key each");
+    assert.equal(lookKey({ url: null, blob: "blob:x", page: false }), "played blob:x", "nothing names it: what it plays");
     // The menu's filters behind their chip, the button's settings behind "Button options".
     assert.ok(fn("fillFilters").includes("filters.hidden = !made.length || !(filtersOpen || narrowed);"), "filters: shown when pressed or narrowing");
     assert.ok(fn("openMenu").includes("filtersOpen = false;") && fn("openMenu").includes("showOpts(false);"), "the menu opens with both closed");
