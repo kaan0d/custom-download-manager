@@ -60,7 +60,7 @@
 
   // An Alt+click on a link the page left alone (no script of its own took it) is followed as a
   // plain click once the background has it; the browser's own handling of it (Chromium's and
-  // Safari's save of the link, Firefox's nothing, or its save with browser.altClickSave) is
+  // Safari's save of the link) is
   // stopped, so it happens once. Alt with Ctrl, Cmd or Shift (a new tab or window), the middle
   // button: the browser's own, as they are. A `download` link is followed as such (the browser
   // downloads it, under its name).

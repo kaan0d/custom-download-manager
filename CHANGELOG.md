@@ -6,6 +6,7 @@ its own repository.
 
 ## [Unreleased]
 
+- The right-click menu on a video in a feed downloads that video's post, as the button does on its own page, not whatever stream the feed loaded last.
 - The video button's menu is shorter: its quality filters sit behind a Filter chip (shown at once while one keeps less), and hiding, full screen, Never on this site, its corner and its settings behind one Button options item.
 - The video button shows its grip and its close button only while the pointer or the keyboard is on it.
 - The popup's Settings keep only what the button's menu doesn't have (taking downloads, the button on this site, its look); its header shows a dot when connected and words only when something needs saying.

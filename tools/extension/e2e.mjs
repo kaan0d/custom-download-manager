@@ -21,7 +21,7 @@
 // the file's own answer: filename*, a percent-encoded filename, relative and two redirects, #1427), onetime (a one-time
 // link the browser's own request spent, answering 517 after: CDM goes on where the browser's download ended, #2358), leadon (a page going to the file by script, #374), form (POST, 303), alt (Alt+click leaves it
 // to the browser: a link, a redirect, a page's script, a bot check's page that runs its script first,
-// #1494; Firefox's own default too, #332), opened
+// #1494), opened
 // (a PDF or MP3 the browser would show or play), openedNames
 // (such a video under its server's name, inline or an attachment, #948), pdfs (a PDF a page shows: at a signed address, typed
 // binary/octet-stream, behind a redirect, in a frame, an embed, an object; one the page's script fetches stays the page's;
@@ -72,7 +72,7 @@
 // of 2026-11-23; E2E_SHOTS: <lang>-<scheme>-feed.png, -player.png, -faint.png, -outside.png),
 // scheme (the button, its menu and its tip in the page's own look, dark or
 // light, on a light and a dark system, and following a site's theme switch and the system's;
-// #2168; E2E_SHOTS, Chromium and Firefox: <browser>-<lang>-<page>-page-<system>-system.png,
+// #2168; E2E_SHOTS: <browser>-<lang>-<page>-page-<system>-system.png,
 // -dark-page-menu.png), outside (the button's own place outside the player, never over the
 // picture: above its top's end, under it with the page's tabs, its fixed header or the window's
 // top above, inside only over a player filling the window; the user's spot kept, its menu's Put
@@ -95,9 +95,9 @@
 // profiles are never used, nor the clipboard. Every process started here is stopped at the end.
 //
 //
-// Ports: each server this run starts (the lab server, Firefox's remote protocol) listens on a
+// Ports: each server this run starts (the lab server) listens on a
 // free port the system picks, so two runs side by side never meet. E2E_PORT=<n> fixes them from
-// one base instead: the lab server on n, Firefox's protocol on n+3. Two runs side by side also need their
+// one base instead: the lab server on n. Two runs side by side also need their
 // own E2E_WORK, E2E_HOST_NAME and programs (CARGO_TARGET_DIR: each run stops its own app's copies).
 //
 // Deadlines: a browser that doesn't answer a command within E2E_COMMAND_TIMEOUT seconds (30;
@@ -159,7 +159,7 @@ export function killPid(pid) {
   spawnSync("taskkill", ["/T", "/F", "/PID", String(pid)]);
 }
 export const killTree = (p) => p && p.exitCode === null && killPid(p.pid);
-// Every process using a test profile: a browser's launcher may exit and leave the browser (Firefox),
+// Every process using a test profile: a browser's launcher may exit and leave the browser,
 // so its tree is not enough. Only processes naming that folder are stopped.
 export function killProfile(profile) {
   const folder = profile.replace(/'/g, "''");
@@ -583,7 +583,7 @@ async function chromium(bin, profile, dl, page, ready, name = "Chromium") {
         return r.result.value;
       };
       // Target.createTarget answers while the tab is still on about:blank or reading its page:
-      // handed out once that page has loaded (PAGE_LOADED), as Firefox's navigate waits.
+      // handed out once that page has loaded (PAGE_LOADED).
       await until(`${url}, loaded`, 15000, () => ev(PAGE_LOADED).catch(() => false));
       // A picture of its page, cut to the body (the popup's 300 px), for a PR's body; in
       // E2E_COLOR_SCHEME's colours (light or dark) when set, else the system's.
@@ -1992,7 +1992,7 @@ async function feedVideos(t) {
       if (!b) throw new Error(`${f}: no button over video ${i + 1} (its box ${JSON.stringify(v)})`);
       if (want) {
         // What the button says meanwhile, for the report when no window opens.
-        // A click the button never took (it said nothing: headless Firefox now and then drops
+        // A click the button never took (it said nothing: a headless browser now and then drops
         // one) is made once more, and counted; one it answered without a window fails.
         let got = "";
         for (let attempt = 0; !got; attempt++) {
@@ -2211,11 +2211,10 @@ const SURVEY_BUTTON = `function () {
 
 // The tab's frames, the top one first: each one's address, where its viewport's corner is on the
 // tab, `run(fn)` (fn with its document as this, a JSON answer) and `pill(fn)` (fn on its shown
-// button's closed shadow root, as PILL_STATE). Chromium: one frame tree in one process (the
-// survey runs it with site isolation off); Firefox: each frame's context, placed by its
-// <iframe> in its parent (by address, else the parent's only frame).
+// button's closed shadow root, as PILL_STATE): one frame tree in one process (the survey runs it
+// with site isolation off).
 async function surveyFrames(s) {
-  if (s.cdp) {
+  {
     const { root: doc } = await s.cdp("DOM.getDocument", { depth: -1, pierce: true });
     const frames = [];
     const walk = async (n, f) => {
@@ -2250,51 +2249,6 @@ async function surveyFrames(s) {
       },
     }));
   }
-  const { contexts } = await s.bidi("browsingContext.getTree", { root: s.context });
-  const frames = [];
-  const value = (r) => (r.type === "success" && r.result && typeof r.result.value === "string" ? JSON.parse(r.result.value) : null);
-  const run = async (context, fn) => value(await s.bidi("script.evaluate", { expression: `(${fn}).call(document)`, target: { context }, awaitPromise: true }));
-  const walk = async (c, at) => {
-    frames.push({ context: c.context, url: c.url, at });
-    if (!(c.children || []).length || !at) return;
-    const found = (await run(c.context, SURVEY_FIND).catch(() => null)) || { frames: [] };
-    for (const child of c.children) {
-      const strip = (u) => String(u || "").replace(/#.*$/, "");
-      const origin = (u) => {
-        try {
-          return new URL(u).origin;
-        } catch {
-          return "";
-        }
-      };
-      // By its address, else by its site (a frame that went on to another address), else the
-      // only frame big enough for a player.
-      const f =
-        found.frames.find((x) => strip(x.src) === strip(child.url)) ||
-        found.frames.find((x) => origin(x.src) && origin(x.src) === origin(child.url)) ||
-        (c.children.length === 1 || found.frames.length === 1 ? found.frames[0] : null);
-      await walk(child, f ? { x: at.x + f.r.l + f.cl, y: at.y + f.r.t + f.ct } : null);
-    }
-  };
-  await walk(contexts[0], { x: 0, y: 0 });
-  return frames.filter((f) => f.at).map((f) => ({
-    url: f.url,
-    at: f.at,
-    run: (fn) => run(f.context, fn),
-    pill: async (fn) => {
-      const r = await s.bidi("script.evaluate", {
-        expression: `[...document.querySelectorAll("cdm-video-button")].find((e) => e.style.getPropertyValue("display") === "block") || null`,
-        target: { context: f.context },
-        awaitPromise: false,
-        resultOwnership: "root",
-        serializationOptions: { includeShadowTree: "all", maxDomDepth: 1 },
-      });
-      const shadow = r.result && r.result.value && r.result.value.shadowRoot;
-      if (!shadow || !shadow.sharedId) return null;
-      const c = await s.bidi("script.callFunction", { functionDeclaration: fn, this: { sharedId: shadow.sharedId }, target: { context: f.context }, awaitPromise: false });
-      return c.result && typeof c.result.value === "string" ? JSON.parse(c.result.value) : null;
-    },
-  }));
 }
 
 // The button shown in any frame: its frame and its rectangle on the tab; null when none shows.
@@ -2416,24 +2370,9 @@ async function surveySite(t, site, shots, index) {
   }
   if (!shown) {
     rec.button = "NO";
-    // Headless Firefox's remote protocol moves no pointer into another site's frame (the panels
-    // case found its page sees no move): such a miss there says nothing of the add-on.
-    if (s.bidi && (at.x || at.y)) {
-      const origin = (u) => {
-        try {
-          return new URL(u).origin;
-        } catch {
-          return "";
-        }
-      };
-      const top = await s.evaluate("location.origin").catch(() => "");
-      if (origin(target.f.url) !== top) rec.button = "not measurable (headless Firefox moves no pointer into another site's frame)";
-    }
-    // Chromium: what the extension's background says of the page (the app's answer to `panel`).
-    if (s.inExtension) {
-      const at = await s.evaluate("location.href").catch(() => "");
-      rec.panel = await s.inExtension(`panelOn(${JSON.stringify(at)}, ${JSON.stringify(at)}).then((r) => JSON.stringify(r), (e) => "error " + e)`).catch((e) => e.message.slice(0, 120));
-    }
+    // What the extension's background says of the page (the app's answer to `panel`).
+    const href = await s.evaluate("location.href").catch(() => "");
+    rec.panel = await s.inExtension(`panelOn(${JSON.stringify(href)}, ${JSON.stringify(href)}).then((r) => JSON.stringify(r), (e) => "error " + e)`).catch((e) => e.message.slice(0, 120));
     return rec;
   }
   rec.button = surveyWhere(shown.b, vr) + (shown.b.parent !== "html" ? ` (in <${shown.b.parent}>)` : "");
@@ -2475,7 +2414,7 @@ async function surveySite(t, site, shots, index) {
 
 const CASES = {
   // #578: a download another extension starts in a folder of its own, of a type CDM doesn't
-  // take, lands in that folder. Chromium only (Firefox has no onDeterminingFilename): CDM's
+  // take, lands in that folder. CDM's
   // listener answers for every download, and an answer that names nothing must not empty the
   // other extension's name.
   async folders(t) {
@@ -2493,7 +2432,7 @@ const CASES = {
     }
   },
 
-  // A .zip link, throttled (the browser's download is held while CDM is asked: Firefox pauses it)
+  // A .zip link, throttled (the browser's download is held while CDM is asked)
   // and at full speed.
   async link(t) {
     const done = [];
@@ -2596,7 +2535,7 @@ const CASES = {
     await clickLink(t, `/gen/1M/get?cdstar=${encodeURIComponent(star)}`);
     await arrived(star, 1 << 20);
     await keptNothing(t.dl);
-    // #447: raw UTF-8 in filename=, no filename* (Firefox gives extensions its bytes).
+    // #447: raw UTF-8 in filename=, no filename*.
     const raw = `تقرير-e2e-${t.name}.zip`;
     await clickLink(t, `/gen/1M/raw.php?cd=${encodeURIComponent(raw)}`);
     await arrived(raw, 1 << 20);
@@ -2676,19 +2615,10 @@ const CASES = {
         await popup.close();
       }
     }
-    // On: the extension learns it at its next question for the rules (Chromium: asked now;
-    // Firefox: once its copy is a minute old).
+    // On: the extension learns it at its next question for the rules, asked now.
     await panelSettings({ torrent_handler: true });
     try {
-      if (t.session.inExtension) await t.session.inExtension("refreshRules().then(() => true)");
-      else {
-        await sleep(61000);
-        const primer = `e2e-primer-${t.name}.torrent`;
-        await clickLink(t, link(primer));
-        await until(`${primer} in the browser's folder`, 20000, () => fs.existsSync(path.join(t.dl, primer)));
-        await sleep(2000);
-        fs.rmSync(path.join(t.dl, primer), { force: true });
-      }
+      await t.session.inExtension("refreshRules().then(() => true)");
       await clearLog();
       const on = `e2e-show-on-${t.name}.torrent`;
       await clickLink(t, link(on));
@@ -2761,24 +2691,14 @@ const CASES = {
         }
       }
       await panelSettings({ torrent_handler: true });
-      // The extension learns it at its next question for the rules (Chromium: asked now;
-      // Firefox: once its copy is a minute old, at the next download it sees, as in `torrents`),
-      // and page.js from the stored copy that question writes.
-      if (t.session.inExtension) await t.session.inExtension("refreshRules().then(() => true)");
-      else {
-        await sleep(61000);
-        const p = `/gen/16K/tracker-${t.name}/download.php`;
-        const primer = `e2e-magnet-primer-${t.name}.torrent`;
-        await clickLink(t, `${p}?id=42&cd=${encodeURIComponent(primer)}&type=${encodeURIComponent("application/x-bittorrent")}`);
-        await until(`${primer} in the browser's folder`, 20000, () => fs.existsSync(path.join(t.dl, primer)));
-        await sleep(2000);
-        fs.rmSync(path.join(t.dl, primer), { force: true });
-      }
+      // The extension learns it at its next question for the rules, asked now, and page.js
+      // from the stored copy that question writes.
+      await t.session.inExtension("refreshRules().then(() => true)");
       await clickTrusted(onPage);
       {
         const pid = appPid();
         await until("Add torrent on plain click", 15000, () => appWindows(pid).includes("Add torrent")).catch(async (e) => {
-          const rules = t.session.inExtension ? await t.session.inExtension("storedRules().then(r => JSON.stringify(r))").catch(() => "?") : "?";
+          const rules = await t.session.inExtension("storedRules().then(r => JSON.stringify(r))").catch(() => "?");
           e.message += ` (rules: ${rules}; windows: ${JSON.stringify(appWindows(pid))})`;
           throw e;
         });
@@ -2995,7 +2915,7 @@ const CASES = {
     return "Drive's print URL matches the exception; the ordinary file URL does not";
   },
 
-  // Files the browser would show or play, made downloads, CDM's (Chromium 128+, Firefox): typed
+  // Files the browser would show or play, made downloads, CDM's (Chromium 128+): typed
   // into the address bar, the tab stays on its page. A PDF sent with "Content-Disposition:
   // inline; filename=..." (as many servers do), one sent without it, an MP3 sent inline.
   async opened(t) {
@@ -3334,11 +3254,10 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
   // the player, uncovered; its click names the embedded video, with the room as referrer and no
   // stream of the room's. What the click asks MDM is caught in the extension and not sent (Chromium:
   // its service worker), so no look-up reaches YouTube. A player the pointer reaches (no layer)
-  // stays its frame's: the room shows no button of its own over it. Firefox: the same, but no
-  // click (nothing there to catch its message in).
+  // stays its frame's: the room shows no button of its own over it.
   async embedcover(t) {
     const s = t.session;
-    const click = Boolean(s.inExtension);
+    const click = true;
     const ID = "lab-video1";
     const watch = `https://www.youtube.com/watch?v=${ID}`;
     const embed = `<!doctype html><meta charset=utf-8><title>embed</title><style>body{margin:0}#movie_player{position:relative;width:640px;height:360px;overflow:hidden;background:#20242c}video{position:absolute;left:0;top:-360px;width:640px;height:360px}</style><div id=movie_player class=html5-video-player><div class=html5-video-container><video class="video-stream html5-main-video"></video></div></div>`;
@@ -3528,16 +3447,8 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
         if (!b) throw new Error("no button over the stream's player");
         await openInMdm(t.session, appPid());
       }, manifest, page, cookie)));
-      // The right-click menu on the player (Firefox: its menu can be driven headless).
-      if (t.session.menu) {
-        done.push(await named(`${kind} menu`, () => streamLookedUp(async () => {
-          const r = await t.session.menu((v.l + v.r) / 2, (v.t + v.b) / 2, "Download with Custom Download Manager");
-          if (!String(r).startsWith("chosen")) throw new Error(`the right-click menu: ${r}`);
-          if (process.env.E2E_DEBUG) console.error("menu:", r);
-        }, manifest, page, cookie)));
-      }
     }
-    if (!t.session.menu) done.push("right-click menu: not drivable in Chromium (tools/extension/test.mjs)");
+    done.push("right-click menu: not drivable headless (tools/extension/test.mjs)");
     return done.join("; ");
   },
 
@@ -3685,12 +3596,10 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
       if (!/ of .* left/.test(running.status) && !/·/.test(running.status)) throw new Error(`the running one says "${running.status}"`);
       if (running.bar === null) throw new Error("the running one has no bar");
       steps.push(`4 rows (${all.map((r) => `${r.state}: "${r.status}"`).join("; ")})`);
-      if (t.session.inExtension) {
-        const badge = await until("the toolbar's count", 10000, () => t.session.inExtension("chrome.action.getBadgeText({})").then((b) => b === "1" && b));
-        steps.push(`badge "${badge}"`);
-      }
+      const badge = await until("the toolbar's count", 10000, () => t.session.inExtension("chrome.action.getBadgeText({})").then((b) => b === "1" && b));
+      steps.push(`badge "${badge}"`);
       await snap(p, "dl-list");
-      // The same at Firefox's overflow width, and wide.
+      // The same narrow, and wide.
       for (const [w, name] of [[360, "dl-list-360"], [720, "dl-list-720"]]) {
         const q = await open(`w=${w}`, w);
         await until("its rows", 10000, async () => JSON.parse(await q.evaluate(`JSON.stringify(document.querySelectorAll("#dl-list li.dl").length)`)) === 4);
@@ -4565,9 +4474,6 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
       // <video> waits above the player, out of sight. Not clicked: the look-up would be YouTube's.
       ["YouTube's embedded player before it plays", "true", "https://www.youtube.com/embed/lab-video1", "#movie_player", "no click"],
       // A player on another site, in a frame (an embed): its own copy of the add-on shows it.
-      // Headless Firefox's remote protocol moves no pointer into another site's frame (its page
-      // sees no move at all), nor keys past the first Tab: there, Tab to the player shows the
-      // button (the frame's copy of the add-on runs and may show it), and no click follows.
       ["a player in another site's frame", `(() => { const v = document.querySelector("#video"); const f = document.createElement("iframe"); f.width = 680; f.height = 400; f.src = "http://frame.example.test/player"; v.replaceWith(f); return new Promise((r) => f.addEventListener("load", () => r(true))); })()`, "", "", "", "another site"],
     ];
     const player = `<!doctype html><meta charset=utf-8><title>player</title><script>for (const t of ["pointermove", "mousemove", "pointerover", "mouseover"]) addEventListener(t, (e) => e.stopImmediatePropagation(), true);</script><video id=video src="${clip}" controls width=640 height=360></video>`;
@@ -4628,12 +4534,10 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
           await s.shot(path.join(path.resolve(process.env.E2E_SHOTS), name), { l: v.l - 16, t: v.t - 16, r: v.r + 16, b: v.b + 16 });
         }
         if (!shown) {
-          // What the frames are, and (Chromium) what the extension says of the video's page.
+          // What the frames are, and what the extension says of the video's page.
           const frames = (await surveyFrames(s).catch(() => [])).map((f) => f.url).join(", ");
           // How long the app takes to answer the button's question now (the host started anew).
-          const panel = s.inExtension
-            ? await s.inExtension(`(async () => { const t = Date.now(); const r = await native({ panel: true, url: ${JSON.stringify(await s.evaluate("location.href"))} }); const { status } = await chrome.storage.local.get("status"); return JSON.stringify({ ok: r.ok, ms: Date.now() - t, status }); })()`).catch((e) => e.message)
-            : "";
+          const panel = await s.inExtension(`(async () => { const t = Date.now(); const r = await native({ panel: true, url: ${JSON.stringify(await s.evaluate("location.href"))} }); const { status } = await chrome.storage.local.get("status"); return JSON.stringify({ ok: r.ok, ms: Date.now() - t, status }); })()`).catch((e) => e.message);
           throw new Error(`${what}: no button over the video (frames: ${frames}${panel ? `; panel: ${panel}` : ""})`);
         }
         if (shown.b.covered) throw new Error(`${what}: the button is covered by <${shown.b.covered}>`);
@@ -4778,10 +4682,9 @@ body{margin:0;font:16px system-ui}
     return videoFocus(t.session);
   },
 
-  // #336: one video, one button, in full screen too. As YouTube does in Firefox, the whole page
-  // goes full screen (<html>), then a player's own element; out again. Then (Firefox's family) the
-  // extension updated while its button shows: Firefox gives the new copy a world of its own, and
-  // the old copy's button stayed on the page, frozen, beside the new one.
+  // #336: one video, one button, in full screen too. The whole page goes full screen (<html>),
+  // then a player's own element; out again. Then the extension updated while its button shows:
+  // the old copy's button must not stay on the page, frozen, beside the new one.
   async fullscreen(t) {
     const s = t.session;
     await s.navigate(`${LAB}/page?video=${encodeURIComponent("/gen/1M/clip.mp4")}`);
@@ -4814,7 +4717,7 @@ body{margin:0;font:16px system-ui}
       }
     };
     const enter = async (sel) => {
-      // Firefox may refuse a request that comes right after leaving full screen: asked again.
+      // A browser may refuse a request that comes right after leaving full screen: asked again.
       let r = "";
       for (let i = 0; i < 5; i++) {
         r = await s.evaluate(`document.querySelector(${JSON.stringify(sel)}).requestFullscreen().then(() => document.fullscreenElement.localName, (e) => "refused: " + e)`);
@@ -4981,7 +4884,7 @@ body{margin:0;font:16px system-ui}
 const KNOWN_BUGS = {};
 
 // The registry keys `nmhost --register` and `--unregister` touch (crates/nmhost REGISTRY_KEYS,
-// FIREFOX_KEY, CHROME_EXTERNAL_KEY): each browser's host entry and Chrome's external extension,
+// CHROME_EXTERNAL_KEY): each browser's host entry and Chrome's external extension,
 // per user and for everyone (the latter only read: an installed copy's). [key, 32-bit view].
 // Also this account's .torrent and magnet associations (TORRENT_KEYS), which Torrent settings'
 // switch writes (win32.rs set_torrent_handlers): no test instance may touch them (#1058); one
@@ -5033,8 +4936,7 @@ export function regRestore(before, dir) {
 // E2E_HOST_NAME=com.mdm.sometest (Windows): the host is registered under that test name only, for
 // this run's browsers only (per user), instead of `nmhost --register`'s every browser under the
 // real name: a browser you have open never reaches the test's host. The extensions loaded are
-// pack.ps1's with that name in background.js (Firefox's family: its folder, as a temporary
-// add-on, with the same add-on ID). Its keys are removed at the end.
+// pack.ps1's with that name in background.js. Its keys are removed at the end.
 const TEST_HOST_KEYS = {
   chrome: "Software\\Google\\Chrome\\NativeMessagingHosts",
   brave: "Software\\BraveSoftware\\Brave-Browser\\NativeMessagingHosts",
@@ -5074,7 +4976,7 @@ function testHost(name, browsers, nmhost) {
     write("chromium", { allowed_origins: [`chrome-extension://${id}/`] });
     chromiumExtension = dir;
   }
-  // One key per browser family's registry place (Firefox and its forks share one).
+  // One key per browser's registry place.
   const entries = [...new Map(browsers.map((b) => [`HKCU\\${TEST_HOST_KEYS[b]}\\${name}`, manifests[BROWSERS[b][0]]])).entries()];
   const keys = entries.map(([k]) => k);
   const there = (k) => spawnSync("reg", ["query", k], { stdio: "ignore" }).status === 0;
@@ -5248,11 +5150,7 @@ async function run() {
     for (const name of names) {
       const [kind, candidates] = BROWSERS[name];
       const bin = candidates.find((p) => fs.existsSync(p));
-      // A Snap (Ubuntu's Firefox) reads its profile only from its own folder, and starts the host
-      // through the desktop portal, without the browser's environment (CDM_DATA_DIR): the host
-      // would reach this computer's own CDM, not the test instance, so only the remote case runs.
-      const snap = Boolean(bin) && bin.startsWith("/snap/");
-      const profile = snap ? path.join(process.env.HOME, "snap", name, "common", "cdm-e2e-profile") : path.join(work, `profile-${name}`);
+      const profile = path.join(work, `profile-${name}`);
       const dl = path.join(work, `browser-${name}`);
       fs.rmSync(profile, { recursive: true, force: true });
       fs.mkdirSync(profile, { recursive: true });
@@ -5271,9 +5169,7 @@ async function run() {
         // E2E_OLD_APP=1: an app older than extension-seen (0.2.4, for the compatibility runs:
         // a new extension with a released app): the extension is given time to reach it instead.
         const ready = () =>
-          snap
-            ? sleep(3000).then(() => (seenAs = "(a Snap: not this test's instance; only the remote case runs)"))
-            : process.env.E2E_OLD_APP
+          process.env.E2E_OLD_APP
             ? sleep(8000).then(() => (seenAs = "(an older app: not reported)"))
             : until(`${name}'s extension reaching the host`, 20000, () => {
             try {
@@ -5284,13 +5180,12 @@ async function run() {
             }
           }).then(() => sleep(300)); // its answer stored
         session = await chromium(bin, profile, dl, `${LAB}/page?link=none`, ready, name);
-        const t = { name, kind, session, dl, snap, last: name === names[names.length - 1], ua: await session.evaluate("navigator.userAgent") };
+        const t = { name, kind, session, dl, last: name === names[names.length - 1], ua: await session.evaluate("navigator.userAgent") };
         results.push([name, "browser", "ok", `${kind} ${session.major} (to CDM: ${seenAs}), extension ${session.extension}`, Date.now() - started]);
         for (const [label, fn] of Object.entries(CASES)) {
           if (only.length && !only.includes(label)) continue;
           const at = Date.now();
           try {
-            if (snap) throw new Skip("a Snap browser starts the host without the test's environment");
             await startApp();
             await clearLog();
             const detail = await fn(t);
@@ -5321,7 +5216,6 @@ async function run() {
         if (session) session.close();
         session = null;
         openProfile = null;
-        if (snap) fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
       }
       if (stopping) break;
     }

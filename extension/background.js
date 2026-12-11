@@ -494,9 +494,8 @@ function formBody(details) {
 // page shows in one is taken as one the tab goes to is).
 const PAGE_LOADS = ["main_frame", "sub_frame", "object"];
 
-// The page each page load was started from, by address (two minutes, #607): Firefox names it
-// (`originUrl`: the page whose link, form or script asked for it); Chromium gives only the tab it
-// loads in (and `initiator`, the site alone). That tab is looked at as the load starts
+// The page each page load was started from, by address (two minutes, #607): Chromium gives only
+// the tab it loads in (and `initiator`, the site alone). That tab is looked at as the load starts
 // (`tabPage`), not once its answer has turned out to be a download: by then a link opened in a
 // tab of its own (a file host's Download button) has had that tab closed by the browser, and the
 // page was lost to the Referer, cut to the site's address (a file page on a host's /file/… gave
@@ -526,10 +525,9 @@ if (ext.webRequest) {
     (d) => {
       forget(startedFrom, 120000);
       if (!startedFrom.has(d.url)) {
-        const page = d.originUrl || d.documentUrl || "";
-        const seen = { page, tabId: d.tabId, at: Date.now() };
-        // No page named (Chromium): its tab's, now, before the load can close or leave it.
-        if (!page && d.tabId >= 0) seen.tab = tabPage(d.tabId);
+        const seen = { page: "", tabId: d.tabId, at: Date.now() };
+        // Its tab's page, now, before the load can close or leave it.
+        if (d.tabId >= 0) seen.tab = tabPage(d.tabId);
         startedFrom.set(d.url, seen);
       }
       if (d.method !== "POST") return;
@@ -566,8 +564,8 @@ function postOf(url) {
   return { body: params.toString(), type: "application/x-www-form-urlencoded" };
 }
 
-// Where page loads' redirects started, by where they ended (two minutes): Firefox names a
-// download by its last address only, and the app keeps the first (an expired signed link is
+// Where page loads' redirects started, by where they ended (two minutes): a download may be
+// named by its last address only, and the app keeps the first (an expired signed link is
 // renewed from it). With the addresses in between (`hops`, the last HOPS_MAX), whose hosts'
 // cookies go to the app with the download (#1540, `fileCookies`).
 const redirected = new Map();
@@ -612,7 +610,7 @@ function firstUrl(item) {
 // the link's address (the click's own download, the start of a redirect), and once per click the
 // download that follows it under another address (#332): one whose referrer is the link's own
 // page (a bot check's page that sends to the file once its script ran, #1494), or, in the next
-// seconds, one in the same tab (Firefox says which tab a page load is in) or whose referrer is the
+// seconds, one in the same tab or whose referrer is the
 // page the link was on (a page's script that starts the download, a link to a page whose script
 // does).
 const bypass = new Map(); // address -> {at, tab, page, used}
@@ -946,7 +944,7 @@ if (ext.webRequest && ext.webRequest.onSendHeaders) {
       },
       SENT_TYPES,
       // Chromium shows a request's Referer, Origin and Cookie to extensions that ask for its
-      // extra headers only; Firefox shows them all and knows no such option.
+      // extra headers only.
       ["requestHeaders", "extraHeaders"],
     );
   } catch {
@@ -1835,7 +1833,7 @@ async function mediaDownload(tabId, url) {
   }
   const frame = (kept.frames || {})[it.frameId];
   const page = frame && /^https?:/i.test(frame) ? frame : tab.url || "";
-  const ctx = { incognito: Boolean(tab.incognito), storeId: tab.cookieStoreId };
+  const ctx = { incognito: Boolean(tab.incognito) };
   if (isStream(it)) {
     return download("video", {
       video: true,
@@ -1859,11 +1857,10 @@ async function mediaDownload(tabId, url) {
 
 // ---- the hand-off ------------------------------------------------------------------------
 
-// Cookies from the store the download belongs to, never another: Firefox names it on the
-// download (private windows and containers each have their own); Chrome's incognito store is "1".
-async function cookiesFor(url, { incognito, storeId }) {
+// Cookies from the store the download belongs to, never another: Chrome's incognito store is "1".
+async function cookiesFor(url, { incognito }) {
   try {
-    const query = storeId ? { url, storeId } : incognito ? { url, storeId: "1" } : { url };
+    const query = incognito ? { url, storeId: "1" } : { url };
     return (await ext.cookies.getAll(query)) || [];
   } catch {
     return [];
@@ -1908,8 +1905,7 @@ function onSite(address, site) {
 // and only those pages' kept: another site's partition is that site's. A browser that keeps no
 // partitioned cookies (Safari, Chromium before 119) refuses the key: none.
 async function partitionedFor(url, ctx, pages) {
-  const { incognito, storeId } = ctx;
-  const store = storeId ? { storeId } : incognito ? { storeId: "1" } : {};
+  const store = ctx.incognito ? { storeId: "1" } : {};
   let all;
   try {
     all = (await ext.cookies.getAll({ url, ...store, partitionKey: {} })) || [];
@@ -2088,7 +2084,7 @@ function youtubeAddress(url) {
 async function siteAccess(url) {
   try {
     const u = new URL(url);
-    // By host name: Firefox's match patterns take no port.
+    // By host name: a match pattern's port is left out.
     return await ext.permissions.contains({ origins: [`${u.protocol}//${u.hostname}/*`] });
   } catch {
     return false;
@@ -2097,8 +2093,8 @@ async function siteAccess(url) {
 
 // The web page a download was started from, whole (#607): the Referer the browser sends with it
 // is often the site's address only (the page's referrer policy), and the app's "Refresh download
-// address" opens this page, where a fresh link can be taken. Firefox names the page a load came
-// from (`startedFrom`); else the tab it was started in, as its load started (`tabPage`: the tab
+// address" opens this page, where a fresh link can be taken: the tab a load was started in, as
+// its load started (`startedFrom`, `tabPage`: the tab
 // may be closed or elsewhere by now), or as it is now (for a link opened in a tab of its own,
 // the tab that opened it), else the active tab of the window last used, from the same kind of
 // window (private or not). `{page: "", title: ""}` when none is a web page other than the file
@@ -2265,7 +2261,6 @@ async function offer(item, url, name, nameGuessed = false) {
     mime: item.mime,
     post: postOf(first),
     incognito: item.incognito,
-    storeId: item.cookieStoreId,
     ...(title ? { title } : {}),
   });
   if (reply.ok) {
@@ -2396,9 +2391,8 @@ function addressNamed(item, url, name) {
 
 // Options → General in the app: also take the listed types the browser shows or plays when a
 // link leads to one, or a page shows one in a frame, an <embed> or an <object> (a course's PDF,
-// #1087). Chromium: a session rule marks such answers as attachments, so they come down the
-// download path above (where the rules and Alt apply). Firefox: taken from the answer as a
-// download is (`headersReceived`), else it opens. A file a page's script fetches (its own PDF
+// #1087). A session rule marks such answers as attachments, so they come down the download path
+// above (where the rules and Alt apply). A file a page's script fetches (its own PDF
 // viewer reading it, then showing what it read) stays the page's: taken, the page would get
 // nothing and say the file failed to load.
 const OPENED = {
@@ -2489,7 +2483,6 @@ function explain() {
 // whose menus a headless browser can't open).
 async function menuClicked(info, tab) {
   const incognito = Boolean(tab && tab.incognito);
-  const storeId = tab && tab.cookieStoreId;
   if (info.menuItemId === "cdm-link") {
     const url = info.linkUrl || info.srcUrl;
     // The tab's title, as the button's click sends it: the app names a video yt-dlp knows only
@@ -2500,18 +2493,41 @@ async function menuClicked(info, tab) {
     // The manifest's own cookies (its server may not be the page's), as the media list sends.
     if (url && MANIFEST.test(url)) {
       await mediaBack;
-      const reply = await download("video", { video: true, explicit: true, url: info.pageUrl, src: url, title, ...(await streamContext(tab && tab.id, url, { incognito, storeId })), private: incognito });
+      const reply = await download("video", { video: true, explicit: true, url: info.pageUrl, src: url, title, ...(await streamContext(tab && tab.id, url, { incognito })), private: incognito });
       if (!reply.ok && reply.why !== "options") explain();
       return;
     }
     // A player playing from a blob: has no address yt-dlp can read: the stream its frame loaded,
     // as the button over videos sends (#155: the page alone was sent, and yt-dlp, not knowing
-    // the site, answered "Unsupported URL"). Firefox names no address at all for a player fed
-    // by a MediaSource (nothing was sent then).
+    // the site, answered "Unsupported URL").
     const player = info.mediaType === "video" || info.mediaType === "audio";
     if ((url && /^(blob|mediastream):/i.test(url)) || (player && !url)) {
       const page = info.frameUrl || info.pageUrl;
       await mediaBack;
+      // A video in a feed: its post, as the button sends it (the feed's stream may be another
+      // video's). video.js names the player right-clicked; no answer, the frame's stream.
+      const frameId = info.frameId || 0;
+      const clicked = tab ? await ext.tabs.sendMessage(tab.id, { type: "context-video" }, { frameId }).catch(() => null) : null;
+      if (clicked && typeof clicked.url === "string" && clicked.url !== page) {
+        const v = await videoTarget({ url: clicked.url, src: "", at: clicked.at }, page, { tab, frameId, url: page });
+        if (v && v.own !== page) {
+          const reply = await download("video", {
+            video: true,
+            explicit: true,
+            url: v.own,
+            ...(v.src ? { src: v.src } : {}),
+            ...(v.title ? { title: v.title } : {}),
+            referrer: v.referrer,
+            cookies: v.cookies,
+            cookieJar: v.cookieJar,
+            ...(v.fetchedWith ? { fetchedWith: v.fetchedWith } : {}),
+            ...(v.googleAccount ? { googleAccount: v.googleAccount } : {}),
+            private: incognito,
+          });
+          if (!reply.ok && reply.why !== "options") explain();
+          return;
+        }
+      }
       const src = await streamFor({ tab, frameId: info.frameId || 0 });
       const reply = await download("video", {
         video: true,
@@ -2520,7 +2536,7 @@ async function menuClicked(info, tab) {
         ...(src ? { src } : {}),
         ...(title ? { title } : {}),
         referrer: info.pageUrl && info.pageUrl !== page ? info.pageUrl : "",
-        ...(await streamContext(tab && tab.id, src || page, { incognito, storeId })),
+        ...(await streamContext(tab && tab.id, src || page, { incognito })),
         private: incognito,
       });
       if (!reply.ok && reply.why !== "options") explain();
@@ -2533,7 +2549,7 @@ async function menuClicked(info, tab) {
     }
     // ftp links too: browsers no longer download them, CDM does.
     if (!url || !/^(https?|ftps?|ftpes):/i.test(url)) return;
-    const reply = await handOff({ url, referrer: info.pageUrl, page: info.pageUrl, incognito, storeId, explicit: true });
+    const reply = await handOff({ url, referrer: info.pageUrl, page: info.pageUrl, incognito, explicit: true });
     if (!reply.ok) explain();
     return;
   }
@@ -2637,9 +2653,8 @@ async function panelOn(page, top) {
 
 // The page the message came from, as the browser knows it (never what the page says). The top
 // frame's is its tab's address, which follows a page that moves in place (history.pushState:
-// YouTube, most video sites). `sender.url` is the document's and goes stale there: in Chromium it
-// stays the address the document loaded at, in Firefox it lags a navigation behind, so the button
-// sent the video watched before this one.
+// YouTube, most video sites). `sender.url` is the document's and goes stale there: it stays the
+// address the document loaded at, so the button sent the video watched before this one.
 function senderPage(sender) {
   const tab = (sender.tab && sender.tab.url) || "";
   const top = sender.frameId === 0 && tab;
@@ -2786,7 +2801,7 @@ async function videoTarget(m, page, sender) {
     // The cookies of what yt-dlp is given (the app files them under its host): the stream's
     // own server may not be the page's, and the page's cookies are not for it. With a stream's,
     // what the browser sent with it (#900).
-    ...(await streamContext(tab.id, src || own, { incognito: tab.incognito, storeId: tab.cookieStoreId })),
+    ...(await streamContext(tab.id, src || own, { incognito: tab.incognito })),
   };
 }
 
@@ -2816,9 +2831,6 @@ async function videoLookup(m, page, sender) {
       ...(v.src ? { src: v.src } : {}),
       ...(v.title ? { title: v.title } : {}),
       ...(v.referrer ? { referrer: v.referrer } : {}),
-      // The lookup is the window's and the container's it was asked from (the app gives its
-      // pick to no other).
-      ...(tab.cookieStoreId ? { storeId: tab.cookieStoreId } : {}),
     },
     cookies: v.cookies,
     cookieJar: v.cookieJar,
@@ -2849,10 +2861,10 @@ async function videoPoll(m) {
 async function videoPick(m, sender) {
   if (!lookupToken(m.token) || !Number.isInteger(m.choice) || m.choice < 0) return { fallback: true };
   const tab = sender.tab || {};
-  // The token and the row's number from the page, nothing else: private or not and the
-  // container are the tab's, as the browser says; the app checks them against the lookup's.
+  // The token and the row's number from the page, nothing else: private or not is the tab's,
+  // as the browser says; the app checks it against the lookup's.
   const reply = await native({
-    videoPick: { token: m.token, choice: m.choice, ...(tab.cookieStoreId ? { storeId: tab.cookieStoreId } : {}) },
+    videoPick: { token: m.token, choice: m.choice },
     private: Boolean(tab.incognito),
   });
   return reply.lookup && typeof reply.lookup === "object" ? { lookup: reply.lookup } : { fallback: true };

@@ -1,4 +1,4 @@
-// Runs extension/background.js against fake Firefox and Chrome APIs (no browser needed):
+// Runs extension/background.js against fake Chromium APIs (no browser needed):
 //   node tools/extension/test.mjs
 import { readFileSync, readdirSync } from "node:fs";
 import vm from "node:vm";
@@ -11,15 +11,13 @@ const readText = (url) => readFileSync(url instanceof URL ? url : new URL(url, i
 const code = readText("../../extension/background.js");
 const enMessages = JSON.parse(readText("../../extension/_locales/en/messages.json"));
 
-// A fake extension API; `firefox` picks which download event exists. `reply` is the app's
+// A fake extension API. `reply` is the app's
 // answer to a download (`host: false`:
 // the host isn't registered and every native message fails, as the browser says then).
-// `appName`: what runtime.getBrowserInfo says (Firefox's family only; "Zen").
 // `session`: storage.session's contents (shared between two loads: the browser stopped the
 // script and started it again); `frames`: what each frame's players are (mediaElements);
 // `tabs`: tabs.get's answers by id.
 function fakeApi({
-  firefox: _firefox, // kept for the cases that still pass it; every fake browser is Chromium
   // Safari: no downloads API at all (nor declarativeNetRequest).
   safari,
   reply = { ok: true },
@@ -38,7 +36,6 @@ function fakeApi({
   access = true,
   rules = {},
   rulesReply,
-  appName,
   session,
   frames,
   tabs = {},
@@ -54,8 +51,10 @@ function fakeApi({
   // domain, path and partition); none: one cookie of .tube.test for every address. `partitions`
   // false: a browser that knows no partition key (Safari, Chromium before 119) refuses it.
   cookieStore,
+  // What a tab's content script answers tabs.sendMessage (video.js's `context-video`).
+  tabAnswer,
   partitions = true,
-}) {
+} = {}) {
   const raw = [];
   // Objects made inside the sandbox have its prototypes: compare plain copies.
   const calls = { push: (c) => raw.push(JSON.parse(JSON.stringify(c))) };
@@ -180,7 +179,7 @@ function fakeApi({
       remove: async (id) => calls.push(["closeTab", id]),
       query: async (q) => (q && q.active && activeTab ? [activeTab] : []),
       create: async (t) => calls.push(["openTab", t.url]),
-      sendMessage: async (id, m, opts) => calls.push(["tabMessage", id, m, opts]),
+      sendMessage: async (id, m, opts) => (calls.push(["tabMessage", id, m, opts]), tabAnswer ? tabAnswer(m, opts) : undefined),
     },
     webRequest: {
       onBeforeRequest: event("beforeRequest"),
@@ -249,7 +248,6 @@ function fakeApi({
   }
   if (safari) delete api.downloads;
   if (!safari) api.declarativeNetRequest = { getSessionRules: async () => [], updateSessionRules: async (r) => calls.push(["dnr", r]) };
-  if (appName) api.runtime.getBrowserInfo = async () => ({ name: appName, vendor: "Mozilla", version: "1.0" });
   return { api, calls: raw, listeners, store };
 }
 
@@ -324,7 +322,7 @@ function storeCookies(list, q, partitions) {
   });
 }
 
-function load(api, _firefox, extra = {}) {
+function load(api, extra = {}) {
   const ctx = {
     fetch: fakeFetch,
     navigator: { userAgent: "UA", userAgentData: { brands: [{ brand: "Chromium" }, { brand: "Brave" }] } },
@@ -363,8 +361,8 @@ const ok = (what) => {
 // Chrome: incognito downloads use the incognito store; the address asked for goes as the
 // download's (an expired signed link is renewed from it), the redirect's end beside it.
 {
-  const { api, calls, listeners } = fakeApi({ firefox: false });
-  load(api, false);
+  const { api, calls, listeners } = fakeApi();
+  load(api);
   let suggested = false;
   listeners.determining(
     { id: 3, url: "https://x/redirect", finalUrl: "https://cdn/x.msi", filename: "x.msi", incognito: true },
@@ -383,8 +381,8 @@ const ok = (what) => {
 // Chrome: a page that left for the file by script (Chromium counts it as the download's start,
 // #374) isn't the address of the file.
 {
-  const { api, calls, listeners } = fakeApi({ firefox: false });
-  load(api, false);
+  const { api, calls, listeners } = fakeApi();
+  load(api);
   const page = "https://site.test/welcome";
   listeners.responseStarted({ type: "main_frame", tabId: 1, frameId: 0, statusCode: 200, url: page, responseHeaders: [{ name: "Content-Type", value: "text/html; charset=UTF-8" }] });
   listeners.determining({ id: 7, url: page, finalUrl: "https://cdn.test/x.exe", filename: "x.exe" }, () => {});
@@ -396,8 +394,8 @@ const ok = (what) => {
 
 // Chrome: one the app doesn't take goes on as the browser's own (its name confirmed).
 {
-  const { api, calls, listeners } = fakeApi({ firefox: false, reply: { ok: false } });
-  load(api, false);
+  const { api, calls, listeners } = fakeApi({ reply: { ok: false } });
+  load(api);
   let suggested = false;
   listeners.determining({ id: 4, url: "https://x/y.zip", filename: "y.zip" }, () => (suggested = true));
   await settle();
@@ -435,8 +433,8 @@ const ok = (what) => {
     ["a downloads.download filename", { id: 71, url: "https://img.test/dog.jpg", filename: "dog.jpg", byExtensionId: "savein" }, "Pic/OthersW/dog.jpg"],
     ["a page's download", { id: 72, url: "https://x/page.html", filename: "page.html" }, ""],
   ]) {
-    const { api, listeners } = fakeApi({ firefox: false, rules: { capture: false } });
-    load(api, false);
+    const { api, listeners } = fakeApi({ rules: { capture: false } });
+    load(api);
     const other = item.byExtensionId && !creator ? { filename: `Pic/OthersW/${item.filename}` } : undefined;
     let mdm = "none";
     listeners.determining(item, (s) => (mdm = s));
@@ -454,8 +452,8 @@ const ok = (what) => {
 
 // The extension installed without the app: the help page opens at its section.
 {
-  const { api, calls, listeners } = fakeApi({ firefox: false, host: false });
-  load(api, false);
+  const { api, calls, listeners } = fakeApi({ host: false });
+  load(api);
   await listeners.installed({ reason: "install" });
   await settle();
   assert.ok(calls.some((c) => c[0] === "openTab" && c[1] === "https://github.com/kaan0d/custom-download-manager#build"));
@@ -466,8 +464,8 @@ const ok = (what) => {
 
 // A form's download: posted again by the app with the same body (it can't be a GET).
 {
-  const { api, calls, listeners } = fakeApi({ firefox: false });
-  load(api, false);
+  const { api, calls, listeners } = fakeApi();
+  load(api);
   listeners.beforeRequest({ method: "POST", url: "https://x/form", requestId: "9", requestBody: { formData: { token: ["abc"], note: ["hello world"] } } });
   listeners.beforeSendHeaders({ method: "POST", url: "https://x/form", requestId: "9", requestHeaders: [{ name: "Content-Type", value: "application/x-www-form-urlencoded" }] });
   listeners.determining({ id: 40, url: "https://x/form", filename: "invoice.pdf" }, () => {});
@@ -495,8 +493,8 @@ const ok = (what) => {
 // Alt held on a link, a site the extension may not read, a blob: address:
 // each stays with the browser without asking the app.
 {
-  const { api, calls, listeners } = fakeApi({ firefox: false });
-  load(api, false);
+  const { api, calls, listeners } = fakeApi();
+  load(api);
   const send = (m, sender) => new Promise((r) => listeners.message(m, sender, r));
   await send({ type: "bypass", url: "https://x/alt.zip" }, { id: "ours", url: "https://x/", tab: { url: "https://x/" } });
   const keep = async (item) => {
@@ -510,8 +508,8 @@ const ok = (what) => {
   assert.deepEqual(natives(calls), []);
   // Alt and blob: are the user's and the browser's own: nothing to say.
   assert.deepEqual(notices(calls), []);
-  const limited = fakeApi({ firefox: false, access: false });
-  load(limited.api, false);
+  const limited = fakeApi({ access: false });
+  load(limited.api);
   let suggested = false;
   limited.listeners.determining({ id: 53, url: "https://x/a.zip", filename: "a.zip" }, () => (suggested = true));
   await settle();
@@ -522,8 +520,8 @@ const ok = (what) => {
 
 // Paused from the toolbar button: nothing is taken until it is on again.
 {
-  const { api, calls, listeners, store } = fakeApi({ firefox: false });
-  load(api, false);
+  const { api, calls, listeners, store } = fakeApi();
+  load(api);
   const send = (m) => new Promise((r) => listeners.message(m, { id: "ours" }, (v) => r(JSON.parse(JSON.stringify(v)))));
   const state = await send({ type: "state" });
   assert.deepEqual([state.connected, state.app, state.paused], [true, "0.2.5", false]);
@@ -539,8 +537,8 @@ const ok = (what) => {
 
 // An app older than the extension: still connected, with a nudge to update it.
 {
-  const { api, store, listeners } = fakeApi({ firefox: false, rules: { version: "0.1.0" } });
-  load(api, false);
+  const { api, store, listeners } = fakeApi({ rules: { version: "0.1.0" } });
+  load(api);
   listeners.startup();
   await settle();
   assert.equal(store.status && store.status.why, "update-app");
@@ -550,8 +548,8 @@ const ok = (what) => {
 
 // Only a bug-fix version apart (the store publishing the add-on first): no nudge, no update exists.
 {
-  const { api, store, listeners } = fakeApi({ firefox: false, rules: { version: "0.2.4" } });
-  load(api, false);
+  const { api, store, listeners } = fakeApi({ rules: { version: "0.2.4" } });
+  load(api);
   listeners.startup();
   await settle();
   assert.notEqual(store.status && store.status.why, "update-app");
@@ -561,8 +559,8 @@ const ok = (what) => {
 // Files the browser would open (a PDF): a session rule makes them downloads; none when the app
 // says not to.
 {
-  const { api, calls } = fakeApi({ firefox: false });
-  load(api, false);
+  const { api, calls } = fakeApi();
+  load(api);
   await settle();
   const rule = calls.filter((c) => c[0] === "dnr").pop()[1];
   const values = rule.addRules[0].condition.responseHeaders[0].values;
@@ -577,8 +575,8 @@ const ok = (what) => {
   assert.ok(preview.priority > added[0].priority);
   assert.deepEqual(preview.condition.resourceTypes, added[0].condition.resourceTypes);
   assert.equal(added[0].condition.excludedRequestDomains, undefined);
-  const off = fakeApi({ firefox: false, rules: { capture: false } });
-  load(off.api, false);
+  const off = fakeApi({ rules: { capture: false } });
+  load(off.api);
   await settle();
   assert.deepEqual(off.calls.filter((c) => c[0] === "dnr").pop()[1].addRules, []);
   ok("opened types: the session rule follows the app's say");
@@ -589,8 +587,8 @@ const ok = (what) => {
 // name dropped with the header), goes to CDM as only a guess: CDM names it from the server's answer.
 // A name of the browser's own, or a type the rule doesn't take, stays a name.
 {
-  const { api, calls, listeners } = fakeApi({ firefox: false });
-  load(api, false);
+  const { api, calls, listeners } = fakeApi();
+  load(api);
   await settle();
   const rule = calls.filter((c) => c[0] === "dnr").pop()[1].addRules[0];
   assert.deepEqual(rule.condition.excludedResponseHeaders, [{ header: "content-disposition", values: ["attachment*"] }]);
@@ -629,21 +627,21 @@ const ok = (what) => {
 // Right-click → Download with Custom Download Manager: handed over as an explicit request, so
 // the host takes any link (an .html page here); a failure opens the help page's section.
 {
-  const { api, calls, listeners } = fakeApi({ firefox: false });
-  load(api, false);
+  const { api, calls, listeners } = fakeApi();
+  load(api);
   await listeners.menu({ menuItemId: "cdm-link", linkUrl: "https://x/page.html", pageUrl: "https://x/" }, { incognito: false });
   await settle();
   const [m] = natives(calls);
   assert.deepEqual([m.url, m.explicit, m.referrer], ["https://x/page.html", true, "https://x/"]);
-  const failing = fakeApi({ firefox: false, reply: { ok: false, why: "not-running" } });
-  load(failing.api, false);
+  const failing = fakeApi({ reply: { ok: false, why: "not-running" } });
+  load(failing.api);
   await failing.listeners.menu({ menuItemId: "cdm-link", linkUrl: "https://x/a.zip", pageUrl: "https://x/" }, {});
   await settle();
   assert.ok(failing.calls.some((c) => c[0] === "openTab" && c[1] === "https://github.com/kaan0d/custom-download-manager#build"));
   // #2025: right-click Download with CDM on a magnet link sends it explicitly even with torrents off.
   const magnet = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=Show";
-  const offTorrents = fakeApi({ firefox: false, rules: { torrents: false } });
-  load(offTorrents.api, false);
+  const offTorrents = fakeApi({ rules: { torrents: false } });
+  load(offTorrents.api);
   await offTorrents.listeners.menu({ menuItemId: "cdm-link", linkUrl: magnet, pageUrl: "https://x/" }, { incognito: true });
   await settle();
   const [magMsg] = natives(offTorrents.calls).filter((x) => x.url);
@@ -659,8 +657,8 @@ const ok = (what) => {
 // cookies), "Never on this site" goes to the app and is remembered at once; nothing from
 // another extension is answered.
 {
-  const { api, calls, listeners } = fakeApi({ firefox: false });
-  load(api, false);
+  const { api, calls, listeners } = fakeApi();
+  load(api);
   const ask = (m, page = "https://tube.test/embed/1", sender) =>
     new Promise((resolve) => {
       // Plain copies: objects from the sandbox have its prototypes.
@@ -712,8 +710,8 @@ const ok = (what) => {
 // A player playing a stream (HLS) from a blob: the button sends the manifest its frame loaded
 // first; the tab going elsewhere forgets it.
 {
-  const { api, calls, listeners } = fakeApi({ firefox: false });
-  load(api, false);
+  const { api, calls, listeners } = fakeApi();
+  load(api);
   const sender = { id: "ours", url: "https://news.test/story", frameId: 0, tab: { id: 5, url: "https://news.test/story" } };
   listeners.responseStarted({ tabId: 5, frameId: 0, url: "https://cdn.test/v/master.m3u8?t=1", responseHeaders: [] });
   listeners.responseStarted({ tabId: 5, frameId: 0, url: "https://cdn.test/v/720p.m3u8", responseHeaders: [] });
@@ -731,8 +729,8 @@ const ok = (what) => {
 // (it sent the page alone, which yt-dlp answered "Unsupported URL"), with the manifest's cookies;
 // a manifest's own link goes with its cookies too; the button asks for the stream's cookies.
 {
-  const { api, calls, listeners } = fakeApi({ firefox: false });
-  load(api, false);
+  const { api, calls, listeners } = fakeApi();
+  load(api);
   listeners.responseStarted({ tabId: 7, frameId: 2, url: "https://cdn.test/s/master.m3u8", responseHeaders: [] });
   listeners.responseStarted({ tabId: 7, frameId: 0, url: "https://other.test/x/main.mpd", responseHeaders: [] });
   await listeners.menu(
@@ -752,10 +750,10 @@ const ok = (what) => {
   const linked = natives(calls).filter((x) => x.video)[1];
   assert.deepEqual([linked.src, linked.title], ["https://cdn.test/s/other.m3u8", "A post with a film"], "a manifest's link: named after its tab");
   assert.ok(calls.some((c) => c[0] === "cookies" && c[1].url === "https://cdn.test/s/other.m3u8"), "the manifest's cookies");
-  // Firefox names no address for a player fed by a MediaSource: the same stream goes.
+  // A player that names no address (nothing loaded into it yet): the same stream goes.
   await listeners.menu({ menuItemId: "cdm-link", mediaType: "video", frameId: 2, frameUrl: "https://player.test/embed", pageUrl: "https://blog.test/post" }, { id: 7, incognito: false });
   await settle();
-  assert.equal(natives(calls).filter((x) => x.video).pop().src, "https://cdn.test/s/master.m3u8", "Firefox: no srcUrl");
+  assert.equal(natives(calls).filter((x) => x.video).pop().src, "https://cdn.test/s/master.m3u8", "no srcUrl");
   // Nothing loaded in that tab: the page, as before (a page yt-dlp may know).
   await listeners.menu({ menuItemId: "cdm-link", srcUrl: "blob:https://tube.test/2", frameId: 0, pageUrl: "https://tube.test/watch" }, { id: 9, incognito: false });
   await settle();
@@ -768,6 +766,30 @@ const ok = (what) => {
   assert.ok(calls.some((c) => c[0] === "cookies" && c[1].url === "https://other.test/x/main.mpd"), "the button: the stream's cookies");
   ok("#155: the right-click menu on a stream's player sends its manifest; cookies of the stream");
 }
+// The right-click menu on a feed's player (a blob:): the post video.js names for the player
+// right-clicked, as the button sends it, not the feed's stream (another video's, maybe). No
+// answer, or the page itself: the frame's stream, as before.
+{
+  let named = { url: "https://social.test/u/post/42", at: { x: 5, y: 5 } };
+  const { api, calls, listeners } = fakeApi({ tabAnswer: (m) => (m.type === "context-video" ? named : undefined) });
+  load(api);
+  listeners.responseStarted({ tabId: 7, frameId: 0, url: "https://cdn.social.test/feed/master.m3u8", responseHeaders: [] });
+  const click = async () => {
+    await listeners.menu({ menuItemId: "cdm-link", srcUrl: "blob:https://social.test/9", mediaType: "video", frameId: 0, pageUrl: "https://social.test/home" }, { id: 7, url: "https://social.test/home", incognito: false, title: "Home" });
+    await settle();
+    return natives(calls).filter((x) => x.video).pop();
+  };
+  const post = await click();
+  assert.deepEqual([post.url, post.src, post.explicit, post.title], ["https://social.test/u/post/42", undefined, true, undefined], "the post, no feed stream, no feed title");
+  assert.ok(calls.some((c) => c[0] === "tabMessage" && c[2].type === "context-video" && c[3].frameId === 0), "the frame was asked");
+  named = { url: "https://social.test/home" };
+  const page = await click();
+  assert.deepEqual([page.url, page.src], ["https://social.test/home", "https://cdn.social.test/feed/master.m3u8"], "the page itself: its stream");
+  named = undefined;
+  const none = await click();
+  assert.deepEqual([none.url, none.src], ["https://social.test/home", "https://cdn.social.test/feed/master.m3u8"], "no answer: as before");
+  ok("right-click on a feed's player sends its post");
+}
 // #532: Options changed while a page with a video is open: the app's answer is kept a few
 // seconds, not a minute, so the button follows (the page asks again: video.js ASK_MS). An
 // embedded player asks with its tab's address, so the site in the address bar counts too.
@@ -779,8 +801,8 @@ const ok = (what) => {
     }
   }
   let appSays = true;
-  const { api, calls, listeners } = fakeApi({ firefox: false, panelOn: () => appSays });
-  load(api, false, { Date: FakeDate });
+  const { api, calls, listeners } = fakeApi({ panelOn: () => appSays });
+  load(api, { Date: FakeDate });
   const embed = { id: "ours", url: "https://tube.test/embed/1", frameId: 3, tab: { url: "https://blog.test/post" } };
   const top = { id: "ours", url: "https://tube.test/watch", frameId: 0, tab: { url: "https://tube.test/watch" } };
   const ask = (sender) =>
@@ -817,8 +839,8 @@ const ok = (what) => {
   }
   let compact = true;
   let on = true;
-  const { api, listeners } = fakeApi({ firefox: false, panelOn: () => on, panelCompact: () => compact });
-  load(api, false, { Date: FakeDate });
+  const { api, listeners } = fakeApi({ panelOn: () => on, panelCompact: () => compact });
+  load(api, { Date: FakeDate });
   const page = { id: "ours", url: "https://tube.test/watch", frameId: 0, tab: { url: "https://tube.test/watch" } };
   const ask = () =>
     new Promise((r) => listeners.message({ type: "panel" }, page, (v) => r(JSON.parse(JSON.stringify(v)))));
@@ -832,14 +854,14 @@ const ok = (what) => {
   on = false;
   clock.t += 6000;
   assert.deepEqual(await ask(), { on: false, compact: false }, "off: never compact");
-  const older = fakeApi({ firefox: false, panelOn: () => true });
-  load(older.api, false);
+  const older = fakeApi({ panelOn: () => true });
+  load(older.api);
   const said = await new Promise((r) => older.listeners.message({ type: "panel" }, page, (v) => r(JSON.parse(JSON.stringify(v)))));
   assert.deepEqual(said, { on: true, compact: false }, "an older host: Automatic (video.js sizeMode)");
   // Full chosen (a newer app says it): said, and kept with the answer; not chosen: not said.
   let full = true;
-  const newer = fakeApi({ firefox: false, panelOn: () => true, panelCompact: () => false, panelFull: () => full });
-  load(newer.api, false, { Date: FakeDate });
+  const newer = fakeApi({ panelOn: () => true, panelCompact: () => false, panelFull: () => full });
+  load(newer.api, { Date: FakeDate });
   const askNewer = () => new Promise((r) => newer.listeners.message({ type: "panel" }, page, (v) => r(JSON.parse(JSON.stringify(v)))));
   assert.deepEqual(await askNewer(), { on: true, compact: false, full: true });
   full = false;
@@ -851,12 +873,11 @@ const ok = (what) => {
   let scale = 80;
   let scaledOn = true;
   const scaled = fakeApi({
-    firefox: false,
     panelOn: () => scaledOn,
     panelCompact: () => false,
     panelScale: () => (scale === 100 ? undefined : scale),
   });
-  load(scaled.api, false, { Date: FakeDate });
+  load(scaled.api, { Date: FakeDate });
   const askScaled = () => new Promise((r) => scaled.listeners.message({ type: "panel" }, page, (v) => r(JSON.parse(JSON.stringify(v)))));
   assert.deepEqual(await askScaled(), { on: true, compact: false, scale: 80 });
   scale = 120;
@@ -873,8 +894,8 @@ const ok = (what) => {
   ok("#1278: the video button's size comes from Options with its answer, and follows a change");
 }
 {
-  const { api, listeners } = fakeApi({ firefox: true, panelOn: false });
-  load(api, true);
+  const { api, listeners } = fakeApi({ panelOn: false });
+  load(api);
   const on = await new Promise((r) =>
     listeners.message({ type: "panel" }, { id: "ours", url: "https://x.test/", tab: {} }, (v) => r(JSON.parse(JSON.stringify(v)))),
   );
@@ -882,8 +903,8 @@ const ok = (what) => {
   ok("video button messages");
 }
 {
-  const { api, calls, listeners } = fakeApi({ firefox: true });
-  load(api, true);
+  const { api, calls, listeners } = fakeApi();
+  load(api);
   const ask = (m, sender) => new Promise((r) => listeners.message(m, sender, (x) => r(JSON.parse(JSON.stringify(x)))));
 
   // Valid pointer move in a Drive child frame -> forwarded to top frame (frameId 0)
@@ -943,12 +964,12 @@ const ok = (what) => {
 // that isn't a lookup's) the page gets {fallback: true}: the click as it always was.
 {
   const ask = (listeners, m, sender) => new Promise((r) => listeners.message(m, sender, (x) => r(JSON.parse(JSON.stringify(x)))));
-  const sender = { id: "ours", url: "https://news.test/story", frameId: 0, tab: { id: 5, url: "https://news.test/story", incognito: false, cookieStoreId: "firefox-container-2" } };
+  const sender = { id: "ours", url: "https://news.test/story", frameId: 0, tab: { id: 5, url: "https://news.test/story", incognito: false } };
   const lookups = (calls) => natives(calls).filter((m) => m.videoLookup || m.videoPoll || m.videoPick);
   // The lookup: the page names the video, the background what the browser knows.
   {
-    const { api, calls, listeners, store } = fakeApi({ firefox: true, rules: { videoLookup: true }, lookup: () => ({ ok: true, lookup: { state: "pending", token: "t1" } }) });
-    load(api, true);
+    const { api, calls, listeners, store } = fakeApi({ rules: { videoLookup: true }, lookup: () => ({ ok: true, lookup: { state: "pending", token: "t1" } }) });
+    load(api);
     await settle();
     assert.equal(store.status.videoLookup, true, "kept from the answer to rules");
     const r = await ask(listeners, { type: "video-lookup", src: "https://cdn.test/v/clip.mp4", title: "A story's film", url: "https://news.test/story", at: { x: 1, y: 1 } }, sender);
@@ -956,10 +977,10 @@ const ok = (what) => {
     assert.deepEqual(r, { lookup: { state: "pending", token: "t1" }, show: "https://cdn.test/v/clip.mp4" });
     const m = natives(calls).find((x) => x.videoLookup);
     assert.deepEqual([m.video, m.url], [undefined, undefined], "no `video`, no top-level `url`");
-    assert.deepEqual(m.videoLookup, { page: "https://news.test/story", src: "https://cdn.test/v/clip.mp4", title: "A story's film", storeId: "firefox-container-2" });
+    assert.deepEqual(m.videoLookup, { page: "https://news.test/story", src: "https://cdn.test/v/clip.mp4", title: "A story's film" });
     assert.deepEqual([m.cookies, m.private, m.userAgent, m.v], ["sid=1", false, "UA", "0.2.5"]);
     assert.equal(m.cookieJar.length, 1, "each cookie with its domain");
-    assert.deepEqual(calls.filter((c) => c[0] === "cookies").at(-1)[1], { url: "https://cdn.test/v/clip.mp4", storeId: "firefox-container-2" }, "the file's cookies, from the tab's container");
+    assert.deepEqual(calls.filter((c) => c[0] === "cookies").at(-1)[1], { url: "https://cdn.test/v/clip.mp4" }, "the file's cookies");
     // A player's page in a frame, in a private window: that page's cookies, from the private
     // store, and the tab as its referrer.
     const framed = { id: "ours", url: "https://player.test/embed/1", frameId: 3, tab: { id: 6, url: "https://blog.test/post", incognito: true } };
@@ -985,8 +1006,8 @@ const ok = (what) => {
   }
   // An app whose rules say nothing of it (an older one): the click as it was, no lookup sent.
   {
-    const { api, calls, listeners, store } = fakeApi({ firefox: false });
-    load(api, false);
+    const { api, calls, listeners, store } = fakeApi();
+    load(api);
     await settle();
     assert.ok(!store.status.videoLookup, "an older app's rules");
     assert.deepEqual(await ask(listeners, { type: "video-lookup", src: "https://cdn.test/v/clip.mp4" }, sender), { fallback: true });
@@ -996,10 +1017,10 @@ const ok = (what) => {
   // has no `lookup`. Not kept as able, its rules asked again, the click as it was; the next click
   // sends no lookup at all. A refused message is no broken connection.
   {
-    const { api, calls, listeners, store } = fakeApi({ firefox: false, reply: { ok: false, why: "refused", error: "not an http(s) or ftp(s) URL" } });
+    const { api, calls, listeners, store } = fakeApi({ reply: { ok: false, why: "refused", error: "not an http(s) or ftp(s) URL" } });
     store.status = { why: null, app: "0.2.5", videoLookup: true };
     store.rules = { capture: true, captureOff: "", at: Date.now() };
-    load(api, false);
+    load(api);
     await settle();
     const asked = () => calls.filter((c) => c[0] === "rules").length;
     const before = asked();
@@ -1012,23 +1033,23 @@ const ok = (what) => {
     assert.ok(!calls.some((c) => c[0] === "badge" && c[1] === "!"), "no \"!\"");
   }
   // How the lookup is going, and the quality picked: the token and the row's number from the
-  // page; private or not and the container from the tab, whatever the page says.
+  // page; private or not from the tab, whatever the page says.
   {
     const ready = { state: "ready", token: "t1", title: "Film", choices: [{ label: "720p MP4", ext: "mp4", size: 187500000 }] };
     const answers = { videoPoll: { ok: true, lookup: ready }, videoPick: { ok: true, lookup: { state: "started" } } };
-    const { api, calls, listeners } = fakeApi({ firefox: true, rules: { videoLookup: true }, lookup: (m) => answers[m.videoPoll ? "videoPoll" : "videoPick"] });
-    load(api, true);
+    const { api, calls, listeners } = fakeApi({ rules: { videoLookup: true }, lookup: (m) => answers[m.videoPoll ? "videoPoll" : "videoPick"] });
+    load(api);
     await settle();
     assert.deepEqual(await ask(listeners, { type: "video-poll", token: "t1" }, sender), { lookup: ready });
     assert.deepEqual(natives(calls).find((x) => x.videoPoll).videoPoll, { token: "t1" });
-    const privateTab = { id: 8, url: "https://news.test/story", incognito: true, cookieStoreId: "firefox-private" };
-    const r = await ask(listeners, { type: "video-pick", token: "t1", choice: 0, private: false, storeId: "firefox-default" }, { id: "ours", url: "https://news.test/story", frameId: 0, tab: privateTab });
+    const privateTab = { id: 8, url: "https://news.test/story", incognito: true };
+    const r = await ask(listeners, { type: "video-pick", token: "t1", choice: 0, private: false }, { id: "ours", url: "https://news.test/story", frameId: 0, tab: privateTab });
     assert.deepEqual(r, { lookup: { state: "started" } });
     const picked = natives(calls).find((x) => x.videoPick);
     assert.deepEqual(
       [picked.videoPick, picked.private, picked.url, picked.video],
-      [{ token: "t1", choice: 0, storeId: "firefox-private" }, true, undefined, undefined],
-      "the tab's window and container, not the page's say",
+      [{ token: "t1", choice: 0 }, true, undefined, undefined],
+      "the tab's window, not the page's say",
     );
     // An answer without `lookup`: the lookup is gone; a pick gets the window.
     answers.videoPoll = { ok: true };
@@ -1055,8 +1076,8 @@ const ok = (what) => {
       { state: "gone" },
     ];
     let next = 0;
-    const { api, calls, listeners, store } = fakeApi({ firefox: false, rules: { videoLookup: true }, lookup: () => ({ ok: true, lookup: states[next++] }) });
-    load(api, false);
+    const { api, calls, listeners, store } = fakeApi({ rules: { videoLookup: true }, lookup: () => ({ ok: true, lookup: states[next++] }) });
+    load(api);
     await settle();
     const rules = calls.filter((c) => c[0] === "dnr").length;
     for (let i = 0; i < states.length; i++) {
@@ -1073,10 +1094,10 @@ const ok = (what) => {
   // site off the list, at once here too), "Get CDM" and "Open post" (a tab next to this one; a post
   // only on this page's site), a plain file sent as a file. None of them has a top-level `url`.
   {
-    const { api, calls, listeners } = fakeApi({ firefox: false, rules: { videoLookup: true } });
+    const { api, calls, listeners } = fakeApi({ rules: { videoLookup: true } });
     const opened = [];
     api.tabs.create = async (o) => opened.push(JSON.parse(JSON.stringify(o)));
-    load(api, false);
+    load(api);
     await settle();
     const tab = { id: 5, index: 2, url: "https://news.test/story", incognito: false };
     const from = { id: "ours", url: "https://news.test/story", frameId: 0, tab };
@@ -1121,8 +1142,8 @@ const ok = (what) => {
   const ask = (listeners, m, sender) => new Promise((r) => listeners.message(m, sender, (x) => r(JSON.parse(JSON.stringify(x)))));
   const tab = { id: 8, url: film.tab.url, title: film.tab.title, status: "complete" };
   const frames = { 0: { href: film.tab.url, players: [] }, 4: { href: film.frame.url, players: [] } };
-  const { api, calls, listeners } = fakeApi({ firefox: false, frames, tabs: { 8: tab }, rules: { videoLookup: true }, lookup: () => ({ ok: true, lookup: { state: "pending", token: "t1" } }) });
-  load(api, false);
+  const { api, calls, listeners } = fakeApi({ frames, tabs: { 8: tab }, rules: { videoLookup: true }, lookup: () => ({ ok: true, lookup: { state: "pending", token: "t1" } }) });
+  load(api);
   await settle();
   listeners.responseStarted({ tabId: 8, frameId: 4, url: film.stream, responseHeaders: [{ name: "Content-Type", value: "application/vnd.apple.mpegurl" }] });
   const framed = { id: "ours", url: film.frame.url, frameId: 4, tab };
@@ -1145,7 +1166,7 @@ const ok = (what) => {
   assert.equal(natives(calls).filter((x) => x.video).at(-1).title, film.sent, "the media list");
 
   const ctx = { URL, URLSearchParams, console: quietConsole, setTimeout, clearTimeout, Promise, TextDecoder, fetch: fakeFetch, navigator: { userAgent: "UA" } };
-  ctx.chrome = fakeApi({ firefox: false }).api;
+  ctx.chrome = fakeApi().api;
   vm.runInNewContext(code, ctx);
   for (const [title, url, want] of [
     [film.tab.title, film.tab.url, film.sent],
@@ -1172,7 +1193,7 @@ const ok = (what) => {
 // costs no more than its length.
 {
   const ctx = { URL, URLSearchParams, console: quietConsole, setTimeout, clearTimeout, Promise, TextDecoder, fetch: async () => ({ ok: false }), navigator: { userAgent: "UA" } };
-  ctx.chrome = fakeApi({ firefox: false }).api;
+  ctx.chrome = fakeApi().api;
   vm.runInNewContext(code, ctx);
   for (const [text, want] of [
     ["#EXTM3U\n#EXT-X-VERSION:3", "hls"],
@@ -1230,8 +1251,8 @@ const MPD = (protect) => `<?xml version="1.0"?>
     3: { href: "https://player.test/embed/7", players: [{ src: "blob:https://player.test/x", w: 0, h: 0, duration: 0, drm: true }] },
   };
   const tabs = { 9: { id: 9, url: "https://watch.test/v/1", title: "A film", incognito: false } };
-  const { api, calls, listeners } = fakeApi({ firefox: false, frames, tabs });
-  load(api, false);
+  const { api, calls, listeners } = fakeApi({ frames, tabs });
+  load(api);
   listeners.tabUpdated(9, { url: "https://watch.test/v/1" });
   await settle();
   const seen = [
@@ -1354,8 +1375,8 @@ const MPD = (protect) => `<?xml version="1.0"?>
   // listed and saved as the app's engine names it: the tab's title (or the `file=` value) and the
   // type its server said, never "remote_control.php · PHP".
   const tabs = { 9: { id: 9, url: "https://watch.test/v/2", title: "Movie: the title", incognito: false } };
-  const { api, calls, listeners } = fakeApi({ firefox: false, frames: { 0: { href: "https://watch.test/v/2", players: [] } }, tabs });
-  load(api, false);
+  const { api, calls, listeners } = fakeApi({ frames: { 0: { href: "https://watch.test/v/2", players: [] } }, tabs });
+  load(api);
   listeners.tabUpdated(9, { url: "https://watch.test/v/2" });
   await settle();
   const big = (type) => H(type, { "Content-Length": "176900000" });
@@ -1391,7 +1412,7 @@ const MPD = (protect) => `<?xml version="1.0"?>
   // The names the extension gives a page's media are the app's engine's (crates/engine/src/naming.rs):
   // the same cases (crates/engine/tests/data/media-names.json), the same types, the same scripts.
   const ctx = { URL, URLSearchParams, console: quietConsole, setTimeout, clearTimeout, Promise, TextDecoder, fetch: fakeFetch, navigator: { userAgent: "UA" } };
-  ctx.chrome = fakeApi({ firefox: false }).api;
+  ctx.chrome = fakeApi().api;
   vm.runInNewContext(code, ctx);
   const cases = JSON.parse(readText("../../crates/engine/tests/data/media-names.json")).cases;
   for (const [u, mime, title, want] of cases) assert.equal(ctx.mediaName(u, mime, title, false).name, want, u);
@@ -1424,8 +1445,8 @@ const MPD = (protect) => `<?xml version="1.0"?>
   // Bounded: a page loading file after file keeps at most 60 per tab, its first stream (the one
   // the button sends) included; at most 50 tabs.
   served = {};
-  const { api, listeners } = fakeApi({ firefox: true, frames: { 0: { href: "https://live.test/", players: [] } } });
-  load(api, true);
+  const { api, listeners } = fakeApi({ frames: { 0: { href: "https://live.test/", players: [] } } });
+  load(api);
   for (let tab = 100; tab < 160; tab++) listeners.responseStarted(res("https://x.test/a.mp4", "media", H("video/mp4"), { tabId: tab }));
   listeners.responseStarted(res("https://live.test/s/master.m3u8", "xmlhttprequest", H("application/vnd.apple.mpegurl")));
   for (let i = 0; i < 500; i++) listeners.responseStarted(res(`https://live.test/clip${i}.mp4`, "media", H("video/mp4")));
@@ -1444,8 +1465,8 @@ const MPD = (protect) => `<?xml version="1.0"?>
   served = { "https://emb.test/e/master.m3u8": { body: "#EXTM3U\n#EXT-X-STREAM-INF:RESOLUTION=1280x720\nhd.m3u8\n" } };
   const frames = { 0: { href: "https://blog.test/post", players: [] }, 2: { href: "https://emb.test/player/1", players: [] } };
   const tabs = { 9: { id: 9, url: "https://blog.test/post", title: "Post" } };
-  const { api, calls, listeners } = fakeApi({ firefox: false, frames, tabs });
-  load(api, false);
+  const { api, calls, listeners } = fakeApi({ frames, tabs });
+  load(api);
   listeners.responseStarted(res("https://emb.test/e/master.m3u8", "xmlhttprequest", H("application/vnd.apple.mpegurl"), { frameId: 2 }));
   await settle();
   assert.equal((await popupAsk(listeners, { type: "media-download", tab: 9, url: "https://emb.test/e/master.m3u8" })).ok, true);
@@ -1459,13 +1480,13 @@ const MPD = (protect) => `<?xml version="1.0"?>
   // player: the Referer and Origin its player sent, and the cookies it sent that no store lists
   // (a frame's own) beside the store's, for its host. A request that failed leaves nothing.
   const ask = (listeners, m, sender) => new Promise((r) => listeners.message(m, sender, (x) => r(JSON.parse(JSON.stringify(x)))));
-  for (const firefox of [false]) {
+  {
     const frames = { 0: { href: "https://anime.test/ep/1", players: [] }, 2: { href: "https://player.video.test/embed/x", players: [] } };
     const tabs = { 9: { id: 9, url: "https://anime.test/ep/1", title: "Episode 1" } };
-    const { api, calls, listeners } = fakeApi({ firefox, frames, tabs, rules: { videoLookup: true }, lookup: () => ({ ok: true, lookup: { state: "pending", token: "t1" } }) });
-    load(api, firefox);
+    const { api, calls, listeners } = fakeApi({ frames, tabs, rules: { videoLookup: true }, lookup: () => ({ ok: true, lookup: { state: "pending", token: "t1" } }) });
+    load(api);
     await settle();
-    assert.deepEqual(JSON.parse(JSON.stringify(listeners.sendHeadersSpec[1])), firefox ? ["requestHeaders"] : ["requestHeaders", "extraHeaders"]);
+    assert.deepEqual(JSON.parse(JSON.stringify(listeners.sendHeadersSpec[1])), ["requestHeaders", "extraHeaders"]);
     const url = "https://cdn.video.test/manifest/x.m3u8?sec=abc";
     const headers = [
       { name: "Accept", value: "*/*" },
@@ -1513,13 +1534,13 @@ const MPD = (protect) => `<?xml version="1.0"?>
   // The first account's own channel, a request naming none, or another site's add nothing. Kept
   // in the session's storage while the service worker sleeps; forgotten with the tab.
   const ask = (listeners, m, sender) => new Promise((r) => listeners.message(m, sender, (x) => r(JSON.parse(JSON.stringify(x)))));
-  for (const firefox of [false]) {
+  {
     const watch = "https://www.youtube.com/watch?v=2s8ryZpSkwc";
     const tabs = { 9: { id: 9, url: watch, title: "A members' video - YouTube" } };
     const session = {};
-    const opts = { firefox, tabs, session, rules: { videoLookup: true }, lookup: () => ({ ok: true, lookup: { state: "pending", token: "t1" } }) };
+    const opts = { tabs, session, rules: { videoLookup: true }, lookup: () => ({ ok: true, lookup: { state: "pending", token: "t1" } }) };
     const { api, calls, listeners } = fakeApi(opts);
-    load(api, firefox);
+    load(api);
     await settle();
     let n = 0;
     const sent = (l, url, user, page) =>
@@ -1564,7 +1585,7 @@ const MPD = (protect) => `<?xml version="1.0"?>
     sent(listeners, player, "3");
     await settle();
     const again = fakeApi(opts);
-    load(again.api, firefox);
+    load(again.api);
     await settle();
     assert.deepEqual((await click(again.listeners, again.calls)).googleAccount, { authUser: 3 }, "after the worker's restart");
     again.listeners.tabRemoved(9);
@@ -1576,12 +1597,12 @@ const MPD = (protect) => `<?xml version="1.0"?>
 {
   // The browser stopped the script and started it again: what the tab loaded is read back.
   const session = {};
-  const first = fakeApi({ firefox: false, session });
-  load(first.api, false);
+  const first = fakeApi({ session });
+  load(first.api);
   first.listeners.responseStarted(res("https://files.test/kept.mp4", "media", H("video/mp4")));
   await new Promise((r) => setTimeout(r, 300));
-  const again = fakeApi({ firefox: false, session, frames: {} });
-  load(again.api, false);
+  const again = fakeApi({ session, frames: {} });
+  load(again.api);
   const { media } = await popupAsk(again.listeners, { type: "media", tab: 9 });
   assert.deepEqual(
     media.map((m) => m.url),
@@ -1617,8 +1638,8 @@ const MPD = (protect) => `<?xml version="1.0"?>
   };
   const blob = { 0: { href: "https://watch.test/v/3", players: [{ src: "blob:https://watch.test/a", w: 0, h: 0, duration: 0, drm: false }] } };
   const tabs = { 9: { id: 9, url: "https://watch.test/v/3", title: "Clip", incognito: false } };
-  const { api, calls, listeners } = fakeApi({ firefox: false, frames: blob, tabs });
-  load(api, false);
+  const { api, calls, listeners } = fakeApi({ frames: blob, tabs });
+  load(api);
   listeners.tabUpdated(9, { url: "https://watch.test/v/3" });
   await settle();
   fetched.length = 0;
@@ -1675,8 +1696,8 @@ const MPD = (protect) => `<?xml version="1.0"?>
   const tabs = { 9: { id: 9, url: "https://watch.test/v/5", title: "Clip", incognito: false } };
   const sender = { id: "ours", url: "https://watch.test/v/5", frameId: 0, tab: { id: 9, url: "https://watch.test/v/5" } };
   {
-    const { api, calls, listeners } = fakeApi({ firefox: false, frames: blob, tabs });
-    load(api, false);
+    const { api, calls, listeners } = fakeApi({ frames: blob, tabs });
+    load(api);
     listeners.tabUpdated(9, { url: "https://watch.test/v/5" });
     await settle();
     fetched.length = 0;
@@ -1689,8 +1710,8 @@ const MPD = (protect) => `<?xml version="1.0"?>
   }
   {
     // Alone, it is read when a stream is asked for: JSON is no stream, so nothing goes as one.
-    const { api, calls, listeners } = fakeApi({ firefox: false, frames: blob, tabs });
-    load(api, false);
+    const { api, calls, listeners } = fakeApi({ frames: blob, tabs });
+    load(api);
     listeners.tabUpdated(9, { url: "https://watch.test/v/5" });
     await settle();
     fetched.length = 0;
@@ -1709,8 +1730,8 @@ const MPD = (protect) => `<?xml version="1.0"?>
     const TXT_MPD = "https://cdn.test/b/stream.mpd";
     const ODD = "https://cdn.test/c/odd.m3u8";
     served = { [ODD]: { body: "#EXTM3U"+String.fromCharCode(10)+"#EXT-X-ENDLIST"+String.fromCharCode(10) } };
-    const { api, calls, listeners } = fakeApi({ firefox: false, frames: blob, tabs });
-    load(api, false);
+    const { api, calls, listeners } = fakeApi({ frames: blob, tabs });
+    load(api);
     listeners.tabUpdated(9, { url: "https://watch.test/v/5" });
     await settle();
     fetched.length = 0;
@@ -1732,8 +1753,8 @@ const MPD = (protect) => `<?xml version="1.0"?>
   // The popup reads nothing for a frame whose players have files of their own (no MediaSource).
   served = { "https://cdn.test/p/playlist?id=8": { body: "#EXTM3U\n#EXT-X-ENDLIST\n" } };
   const files = { 0: { href: "https://watch.test/v/4", players: [{ src: "https://files.test/movie.mp4", w: 0, h: 0, duration: 0, drm: false }] } };
-  const { api, listeners } = fakeApi({ firefox: false, frames: files, tabs: { 9: { id: 9, url: "https://watch.test/v/4" } } });
-  load(api, false);
+  const { api, listeners } = fakeApi({ frames: files, tabs: { 9: { id: 9, url: "https://watch.test/v/4" } } });
+  load(api);
   listeners.tabUpdated(9, { url: "https://watch.test/v/4" });
   await settle();
   fetched.length = 0;
@@ -1752,8 +1773,8 @@ const MPD = (protect) => `<?xml version="1.0"?>
     "https://emb.test/e/settings": { body: "volume=1" },
     "https://blog.test/ads/list": { body: "#EXTM3U\n#EXTINF:5,\nad.ts\n" },
   };
-  const { api, calls, listeners } = fakeApi({ firefox: false });
-  load(api, false);
+  const { api, calls, listeners } = fakeApi();
+  load(api);
   // The page's own frame loaded another playlist (an ad's); the player's frame (2) its stream.
   listeners.responseStarted({ tabId: 7, frameId: 0, url: "https://blog.test/ads/list", type: "xmlhttprequest", statusCode: 200, responseHeaders: H("text/plain") });
   listeners.responseStarted({ tabId: 7, frameId: 2, url: "https://emb.test/e/settings", type: "xmlhttprequest", statusCode: 200, responseHeaders: H("text/plain") });
@@ -2144,8 +2165,8 @@ const videoPageOn = (() => {
   const last = (calls) => natives(calls).filter((m) => m.video).at(-1);
   // Any site: `sender.url` is stale in the top frame, the tab's isn't. A frame keeps its own.
   {
-    const { api, calls, listeners } = fakeApi({ firefox: false });
-    load(api, false);
+    const { api, calls, listeners } = fakeApi();
+    load(api);
     await message(listeners, { type: "video" }, { id: "ours", url: "https://news.test/first", frameId: 0, tab: { id: 2, url: "https://news.test/second" } });
     assert.equal(last(calls).url, "https://news.test/second", "the tab's address, not the stale sender's");
     await message(listeners, { type: "video" }, { id: "ours", url: "https://player.test/embed", frameId: 4, tab: { id: 2, url: "https://news.test/second" } });
@@ -2156,8 +2177,8 @@ const videoPageOn = (() => {
   }
   // YouTube: the player's own answer, over the address and whatever the DOM named.
   {
-    const { api, calls, listeners } = fakeApi({ firefox: false, playing: "dQw4w9WgXcQ" });
-    load(api, false);
+    const { api, calls, listeners } = fakeApi({ playing: "dQw4w9WgXcQ" });
+    load(api);
     const page = "https://www.youtube.com/@someone";
     assert.equal((await message(listeners, { type: "video", url: null, at: { x: 100, y: 80 } }, yt(page))).ok, true);
     assert.equal(last(calls).url, "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "the channel's player, named by the player");
@@ -2167,8 +2188,8 @@ const videoPageOn = (() => {
   }
   // The player can't be read: what the DOM named goes; with nothing named, nothing goes.
   {
-    const { api, calls, listeners } = fakeApi({ firefox: false });
-    load(api, false);
+    const { api, calls, listeners } = fakeApi();
+    load(api);
     await message(listeners, { type: "video", url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", at: { x: 1, y: 1 } }, yt("https://www.youtube.com/shorts/dQw4w9WgXcQ"));
     assert.equal(last(calls).url, "https://www.youtube.com/watch?v=dQw4w9WgXcQ");
     const r = await message(listeners, { type: "video", url: null, at: { x: 1, y: 1 } }, yt("https://www.youtube.com/@someone/videos"));
@@ -2177,8 +2198,8 @@ const videoPageOn = (() => {
   }
   // A page's short sound isn't listed as its media (a click, a voice-search chime), a real file is.
   {
-    const { api, listeners } = fakeApi({ firefox: false });
-    load(api, false);
+    const { api, listeners } = fakeApi();
+    load(api);
     const sound = (url, length) => listeners.responseStarted({ tabId: 3, frameId: 0, type: "media", url, statusCode: 200, responseHeaders: [{ name: "content-type", value: "audio/mpeg" }, { name: "content-length", value: String(length) }] });
     sound("https://x.test/open.mp3", 6000);
     sound("https://x.test/song.mp3", 5 << 20);
@@ -2539,8 +2560,8 @@ function samplePage(html) {
   const message = (listeners, m, sender) => new Promise((r) => listeners.message(m, sender, (x) => r(JSON.parse(JSON.stringify(x)))));
   const at = (url) => ({ id: "ours", url, frameId: 0, tab: { id: 4, url, incognito: false } });
   const videos = (calls) => natives(calls).filter((m) => m.video);
-  const { api, calls, listeners } = fakeApi({ firefox: false });
-  load(api, false);
+  const { api, calls, listeners } = fakeApi();
+  load(api);
   const feed = "https://www.linkedin.com/feed/";
   // A stream the feed loaded (another video's, as far as anyone knows).
   listeners.responseStarted({ tabId: 4, frameId: 0, url: "https://cdn.test/feed/master.m3u8", responseHeaders: [] });
@@ -3125,8 +3146,8 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
   assert.equal(f11Only.display(), "block", "leaving top DOM fullscreen shows embedded button again");
 
   // Also check background.js relays `top-fullscreen` only from frameId 0 and attaches `topFullscreen` to subframe `panel` replies.
-  const { api, calls, listeners } = fakeApi({ firefox: true });
-  load(api, true);
+  const { api, calls, listeners } = fakeApi();
+  load(api);
   const frame0 = { id: "ours", tab: { id: 7, url: "https://site.test/watch" }, frameId: 0, url: "https://site.test/watch" };
   const sub = { id: "ours", tab: { id: 7, url: "https://site.test/watch" }, frameId: 2, url: "https://embed.other/player" };
   const spoof = await new Promise((r) => listeners.message({ type: "top-fullscreen", on: true }, sub, r));
@@ -4157,8 +4178,8 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
 // The right-click command in the browser's language, and English the only locale, every text
 // with a message, which both manifests' __MSG_…__ names exist in.
 {
-  const { api, calls, listeners } = fakeApi({ firefox: false });
-  load(api, false);
+  const { api, calls, listeners } = fakeApi();
+  load(api);
   await listeners.installed({ reason: "update" });
   const item = calls.find((c) => c[0] === "menu-item")[1];
   assert.equal(item.title, "Mit Custom Download Manager herunterladen");
@@ -4197,8 +4218,8 @@ const popupState = (listeners) =>
 // The host refuses by Options (its rules changed since): the rule it names is kept for the popup
 // (the host logged it; no notice); a download taken later clears it.
 {
-  const { api, calls, listeners, store } = fakeApi({ firefox: false, reply: { ok: false, why: "options", declined: "browser", error: "left to the browser by Options (Browser)" } });
-  load(api, false);
+  const { api, calls, listeners, store } = fakeApi({ reply: { ok: false, why: "options", declined: "browser", error: "left to the browser by Options (Browser)" } });
+  load(api);
   let kept = false;
   listeners.determining({ id: 60, url: "https://x/a.zip", filename: "a.zip" }, () => (kept = true));
   await settle();
@@ -4209,8 +4230,8 @@ const popupState = (listeners) =>
   ok("#208: the host's refusal is kept for the popup, by its rule");
 }
 {
-  const { api, listeners, store } = fakeApi({ firefox: false });
-  load(api, false);
+  const { api, listeners, store } = fakeApi();
+  load(api);
   store.declined = { why: "browser", name: "p.png", site: "x", at: 1 };
   listeners.determining({ id: 61, url: "https://x/b.zip", filename: "b.zip" }, () => {});
   await settle();
@@ -4225,8 +4246,8 @@ const popupState = (listeners) =>
 {
   const old024 = { ok: true };
   const notice024 = { ok: false, error: "not an http(s) or ftp(s) URL" };
-  const { api, calls, listeners } = fakeApi({ firefox: false, rulesReply: old024, noticeReply: notice024 });
-  load(api, false);
+  const { api, calls, listeners } = fakeApi({ rulesReply: old024, noticeReply: notice024 });
+  load(api);
   listeners.determining({ id: 62, url: "https://x/a.zip", filename: "a.zip" }, () => {});
   await settle();
   assert.equal(natives(calls).length, 1, "offered");
@@ -4236,8 +4257,8 @@ const popupState = (listeners) =>
 }
 // A private window's: neither its name nor its site is kept or sent.
 {
-  const { api, calls, listeners, store } = fakeApi({ firefox: false, rules: { capture: false } });
-  load(api, false);
+  const { api, calls, listeners, store } = fakeApi({ rules: { capture: false } });
+  load(api);
   listeners.determining({ id: 67, url: "https://secret.test/p.png", filename: "p.png", incognito: true }, () => {});
   await settle();
   assert.deepEqual([store.declined.why, store.declined.name, store.declined.site], ["browser", "", ""]);
@@ -4249,12 +4270,12 @@ const popupState = (listeners) =>
 // #1058: the app's Torrent settings leave torrents to the browser (its own torrent client): a
 // .torrent (a tracker's download.php named by Content-Disposition, or a .torrent address) stays
 // with the browser and says why; other types go as before. On, or a host before it: taken.
-for (const firefox of [false]) {
+{
   const fire = (listeners, id, url, filename, mime) =>
-    firefox ? listeners.created({ id, url, filename: `C:\\dl\\${filename}`, mime }) : listeners.determining({ id, url, filename, mime }, () => {});
+    listeners.determining({ id, url, filename, mime }, () => {});
   {
-    const { api, calls, listeners } = fakeApi({ firefox, rules: { torrents: false } });
-    load(api, firefox);
+    const { api, calls, listeners } = fakeApi({ rules: { torrents: false } });
+    load(api);
     fire(listeners, 70, "https://tracker.test/download.php?id=42", "Show.S01.torrent", "application/x-bittorrent");
     await settle();
     fire(listeners, 71, "https://tracker.test/dl/set.torrent", "set.torrent", "");
@@ -4267,8 +4288,8 @@ for (const firefox of [false]) {
     assert.deepEqual(natives(calls).filter((m) => m.url).map((m) => m.filename), ["a.zip"], "other types as before");
   }
   for (const rules of [{ torrents: true }, {}]) {
-    const { api, calls, listeners } = fakeApi({ firefox, rules });
-    load(api, firefox);
+    const { api, calls, listeners } = fakeApi({ rules });
+    load(api);
     fire(listeners, 73, "https://tracker.test/download.php?id=42", "Show.S01.torrent", "application/x-bittorrent");
     await settle();
     assert.deepEqual(natives(calls).filter((m) => m.url).map((m) => m.filename), ["Show.S01.torrent"], JSON.stringify(rules));
@@ -4287,7 +4308,7 @@ ok("#1058: a torrent stays with the browser while the app's Torrent settings lea
   const file = "https://s118.rapidgator.test/download/7f3e-uuid/report.zip";
   const tabs = { 4: { id: 4, url: page }, 5: { id: 5, url: "", openerTabId: 4 }, 6: { id: 6, url: page } };
   const { api, calls, listeners } = fakeApi({ tabs, activeTab: { id: 9, url: "https://other.test/news", incognito: false } });
-  load(api, false);
+  load(api);
   await settle();
   // Opened in a tab of its own, which the browser closes as the download starts.
   listeners.beforeRequest({ requestId: "r1", method: "GET", url: file, tabId: 5, type: "main_frame", initiator: "https://rapidgator.test" });
@@ -4313,8 +4334,8 @@ ok("#1058: a torrent stays with the browser while the app's Torrent settings lea
 }
 // Chromium has its own pause (onDeterminingFilename): no answer is held there.
 {
-  const { api, listeners } = fakeApi({ firefox: false });
-  load(api, false);
+  const { api, listeners } = fakeApi();
+  load(api);
   await settle();
   assert.equal(listeners.headersReceived, undefined);
   ok("#208 Chromium: answers aren't held");
@@ -4325,8 +4346,8 @@ for (const [id, url] of [
   [93, "https://web.telegram.org/k/d/1284042609"],
   [94, "https://web.telegram.org/a/progressive/document5123456789"],
 ]) {
-  const { api, calls, listeners } = fakeApi({ firefox: false });
-  load(api, false);
+  const { api, calls, listeners } = fakeApi();
+  load(api);
   await settle();
   let suggested;
   listeners.determining(
@@ -4349,8 +4370,8 @@ ok("#1345 Chromium: Telegram Web's service-worker downloads stay in the browser"
 // #603: only a tokenized Colab runtime-proxy transfer stays with the browser. A normal
 // download linked from a Colab notebook is still offered to CDM.
 {
-  const { api, calls, listeners } = fakeApi({ firefox: false });
-  load(api, false);
+  const { api, calls, listeners } = fakeApi();
+  load(api);
   await settle();
   let suggested;
   listeners.determining(
@@ -4371,8 +4392,8 @@ ok("#1345 Chromium: Telegram Web's service-worker downloads stay in the browser"
   ok("#603 Chromium: tokenized Colab runtime-proxy download stays in the browser");
 }
 {
-  const { api, calls, listeners } = fakeApi({ firefox: false });
-  load(api, false);
+  const { api, calls, listeners } = fakeApi();
+  load(api);
   await settle();
   listeners.determining(
     {
@@ -4392,8 +4413,8 @@ ok("#1345 Chromium: Telegram Web's service-worker downloads stay in the browser"
 }
 // A token alone is not enough: unrelated hosts must still be captured.
 {
-  const { api, calls, listeners } = fakeApi({ firefox: false });
-  load(api, false);
+  const { api, calls, listeners } = fakeApi();
+  load(api);
   await settle();
   listeners.determining(
     {
@@ -4412,8 +4433,8 @@ ok("#1345 Chromium: Telegram Web's service-worker downloads stay in the browser"
   ok("#603 Chromium: tokenized non-Colab URLs remain capturable");
 }
 {
-  const { api, calls, listeners } = fakeApi({ firefox: false });
-  load(api, false);
+  const { api, calls, listeners } = fakeApi();
+  load(api);
   await settle();
   listeners.determining(
     {
@@ -4436,8 +4457,8 @@ ok("#1345 Chromium: Telegram Web's service-worker downloads stay in the browser"
 {
   const film = "https://tube.test/watch?v=1";
   const tab = { id: 5, index: 2, url: film, title: "A film - Tube", incognito: false };
-  const { api, calls, listeners } = fakeApi({ firefox: false, tabs: { 5: tab } });
-  load(api, false);
+  const { api, calls, listeners } = fakeApi({ tabs: { 5: tab } });
+  load(api);
   await settle();
   const from = fetched.length;
   const page = { id: "ours", frameId: 0, url: film, tab };
@@ -4496,7 +4517,7 @@ const MP4 = (() => {
   };
 })();
 {
-  const ctx = load(fakeApi({ firefox: false }).api, false);
+  const ctx = load(fakeApi().api, false);
   // The header, read from bytes in memory as the background reads a file's (a few small reads).
   const head = async (bytes) => {
     const reads = [];
@@ -4654,12 +4675,11 @@ const MP4 = (() => {
   const page = "https://www.douyin.test/?recommend=1";
   const tabs = { 4: { id: 4, url: page, title: "抖音-记录美好生活", incognito: false } };
   const { api, calls, listeners } = fakeApi({
-    firefox: false,
     tabs,
     rules: { videoLookup: true },
     lookup: () => ({ ok: true, lookup: { state: "pending", token: "t9" } }),
   });
-  load(api, false);
+  load(api);
   listeners.tabUpdated(4, { url: page });
   await settle();
   const ranged = (url, total) => res(url, "xmlhttprequest", H("video/mp4", { "Content-Range": `bytes 0-1023/${total}` }), { statusCode: 206, tabId: 4 });
@@ -4748,8 +4768,8 @@ const MP4 = (() => {
   const R = "https://calls.test/api/recording/42";
   const page = "https://calls.test/recordings";
   const tabs = { 6: { id: 6, url: page, title: "Recordings", incognito: false } };
-  const { api, calls, listeners } = fakeApi({ firefox: false, tabs });
-  load(api, false);
+  const { api, calls, listeners } = fakeApi({ tabs });
+  load(api);
   listeners.tabUpdated(6, { url: page });
   await settle();
   const at = (url, headers, more = {}) => res(url, "xmlhttprequest", headers, { tabId: 6, ...more });
@@ -4907,8 +4927,8 @@ const until = async (what, ms, check) => {
     share: true,
   });
   const reply = (m) => (m.recent ? { ok: true, recent: list(m) } : m.downloadAct ? { ok: true, act: { done: true } } : { ok: true });
-  const { api, calls, listeners } = fakeApi({ firefox: false, reply, nativePort: true });
-  load(api, false);
+  const { api, calls, listeners } = fakeApi({ reply, nativePort: true });
+  load(api);
   await settle();
   const badges = () => calls.filter((c) => c[0] === "badge").map((c) => c[1]);
   const recents = () => calls.filter((c) => c[0] === "native" && c[2].recent).map((c) => c[2].recent);
@@ -4952,8 +4972,8 @@ const until = async (what, ms, check) => {
 {
   const replies = [{ ok: false, appState: "off" }, { ok: false, why: "refused", error: "not an http(s) or ftp(s) URL" }];
   const reply = (m) => (m.recent ? replies[0] : m.downloadAct ? { ok: false, act: { done: false, why: "missing" } } : { ok: true });
-  const { api, store, listeners } = fakeApi({ firefox: false, reply, nativePort: true });
-  load(api, false);
+  const { api, store, listeners } = fakeApi({ reply, nativePort: true });
+  load(api);
   await settle();
   const p = popupPort();
   listeners.connect(p.port);
@@ -4986,10 +5006,10 @@ const until = async (what, ms, check) => {
   assert.ok(loaded, "e2e.mjs says what a loaded page is (PAGE_LOADED)");
   const isLoaded = (readyState, protocol) => new Function("document", "location", `return ${loaded[1]};`)({ readyState }, { protocol });
   assert.equal(isLoaded("loading", "chrome-extension:"), false, "a popup still being read (its scripts not run) isn't loaded");
-  assert.equal(isLoaded("interactive", "moz-extension:"), false, "nor one waiting for its pictures");
+  assert.equal(isLoaded("interactive", "chrome-extension:"), false, "nor one waiting for its pictures");
   assert.equal(isLoaded("complete", "about:"), false, "nor the blank page a new tab starts on");
   assert.equal(isLoaded("complete", "chrome-extension:"), true, "a popup whose scripts ran is");
-  // Each browser's `tab` (Chromium's, Firefox's) waits for it before it returns the tab.
+  // The e2e's `tab` waits for it before it returns the tab.
   const tabs = [...e2e.matchAll(/\n {4}const tab = async \(url\) => \{\n([\s\S]*?)\n {4}\};/g)].map((m) => m[1]);
   assert.ok(tabs.length >= 1, "e2e.mjs has a tab helper per browser kind");
   for (const body of tabs) {
@@ -5007,8 +5027,8 @@ const until = async (what, ms, check) => {
     { name: "plain", value: "3", domain: "cdn.test", hostOnly: true, path: "/", secure: true, partitionKey: { topLevelSite: "http://site.test" } },
     { name: "alike", value: "4", domain: "cdn.test", hostOnly: true, path: "/", secure: true, partitionKey: { topLevelSite: "https://ite.test" } },
   ];
-  const { api, calls, listeners } = fakeApi({ firefox: false, cookieStore });
-  load(api, false);
+  const { api, calls, listeners } = fakeApi({ cookieStore });
+  load(api);
   listeners.determining({ id: 45, url: "https://cdn.test/a.zip", filename: "a.zip", referrer: "https://www.site.test/files" }, () => {});
   await settle();
   const [m] = natives(calls);
@@ -5021,8 +5041,8 @@ const until = async (what, ms, check) => {
 // nothing to adds nothing, and an old capture is forgotten.
 {
   const cookieStore = [{ name: "tok", value: "c", domain: "files.cdn.test", hostOnly: true, path: "/", secure: true }];
-  const { api, calls, listeners } = fakeApi({ firefox: false, cookieStore });
-  load(api, false);
+  const { api, calls, listeners } = fakeApi({ cookieStore });
+  load(api);
   await settle();
   listeners.sendHeaders({ requestId: "d1", tabId: 3, type: "main_frame", url: "https://files.cdn.test/f/a.zip", requestHeaders: [{ name: "Cookie", value: "tok=c; hidden=z" }] });
   listeners.sendHeaders({ requestId: "d2", tabId: 3, type: "main_frame", url: "https://unrelated.test/", requestHeaders: [{ name: "Cookie", value: "u=1" }] });

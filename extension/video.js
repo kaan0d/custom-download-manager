@@ -15,10 +15,8 @@
 (() => {
   // One button per page: a copy cut off from the extension (after an update) gives way to the
   // new one. Chromium runs the new copy where the old one ran, so it stops the old one here
-  // (`teardown`). Firefox gives the new copy a world of its own: it can't reach the old copy,
-  // whose listeners died with it while its button stayed on the page, frozen where it was, shown
-  // if it was then: two buttons over the video (#336, seen in full screen). Any button already
-  // on the page is such a copy's: it goes.
+  // (`teardown`): else two buttons over the video (#336, seen in full screen). Any button
+  // already on the page is such a copy's: it goes.
   const prev = globalThis.__mdmVideoButton;
   if (prev && typeof prev === "object" && prev.alive()) return;
   if (prev && typeof prev.teardown === "function") prev.teardown();
@@ -1529,7 +1527,7 @@ button:focus-visible { outline: none; }
 }
 `;
   // A constructed sheet: a page whose Content-Security-Policy refuses inline styles can't strip
-  // it (Firefox applies the page's policy to what a content script adds).
+  // it.
   try {
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(CSS);
@@ -2721,7 +2719,7 @@ button:focus-visible { outline: none; }
   function attach() {
     const fs = document.fullscreenElement;
     // Another element in full screen hides this video: so does the button. A <video> in full
-    // screen itself can't hold it, and Chrome and Firefox give it every click even under a
+    // screen itself can't hold it, and the browser gives it every click even under a
     // popover drawn over it: no button there (its player's own full screen has one).
     if (fs && (fs === video || !fs.contains(video))) {
       lower();
@@ -2784,8 +2782,8 @@ button:focus-visible { outline: none; }
   }
 
   function show(v) {
-    // Cut off from the extension (updated or removed) and still running (Firefox may leave such
-    // a copy going in its own world beside the new one): it goes instead of showing (#336).
+    // Cut off from the extension (updated or removed) and still running: it goes instead of
+    // showing (#336).
     if (!ext.runtime?.id) return teardown();
     const appearing = video !== v || !pill.classList.contains("shown");
     if (video !== v) {
@@ -3691,6 +3689,22 @@ button:focus-visible { outline: none; }
     }
   }
 
+  // The player last right-clicked. The browser's menu names only what it plays (a feed's blob:),
+  // so the background asks this frame which video that was: its post, as the button would send.
+  let rightClicked = null;
+  function onContextMenu(e) {
+    const v = e.composedPath().find((n) => n instanceof HTMLMediaElement);
+    rightClicked = v ? { v, t: Date.now() } : null;
+  }
+  function onContextVideo(m, _sender, reply) {
+    if (!m || m.type !== "context-video") return;
+    const v = rightClicked && Date.now() - rightClicked.t < 60000 && rightClicked.v.isConnected ? rightClicked.v : null;
+    if (!v) return void reply(null);
+    const r = v.getBoundingClientRect();
+    reply({ url: videoPage(v), at: { x: r.left + r.width / 2, y: r.top + r.height / 2 } });
+  }
+  ext.runtime?.onMessage?.addListener(onContextVideo);
+
   // The extension updated or removed under this page: the button and its listeners go (a fresh
   // copy of this script comes with the new extension).
   function teardown() {
@@ -3707,6 +3721,8 @@ button:focus-visible { outline: none; }
     if (isDriveFrame) removeEventListener("pointermove", onFrameMove, true);
     if (isDriveViewer) ext.runtime?.onMessage?.removeListener(onDriveFramePointer);
     if (isSubframe) ext.runtime?.onMessage?.removeListener(onTopFullscreen);
+    ext.runtime?.onMessage?.removeListener(onContextVideo);
+    removeEventListener("contextmenu", onContextMenu, true);
     for (const ev of FULLSCREEN_EVENTS) document.removeEventListener(ev, onFullscreenChange);
     removeEventListener("pointerdown", onPointerDown, true);
     removeEventListener("focusin", onFocusIn, true);
@@ -3780,6 +3796,7 @@ button:focus-visible { outline: none; }
     addEventListener("pointermove", onMove, { capture: true, passive: true });
     if (isDriveFrame) addEventListener("pointermove", onFrameMove, { capture: true, passive: true });
     addEventListener("pointerdown", onPointerDown, { capture: true, passive: true });
+    addEventListener("contextmenu", onContextMenu, { capture: true, passive: true });
     addEventListener("focusin", onFocusIn, true);
     addEventListener("keydown", onTab, true);
     addEventListener("loadstart", onLoadStart, true);
