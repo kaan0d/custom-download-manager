@@ -793,6 +793,20 @@ const ok = (what) => {
   assert.deepEqual([none.url, none.src], ["https://social.test/home", "https://cdn.social.test/feed/master.m3u8"], "no answer: as before");
   ok("right-click on a feed's player sends its post");
 }
+// The popup's switch for the button on the tab's site, and whether the tab shows a feed (its top
+// frame's video.js says; no answer, none).
+{
+  let feed = true;
+  const tabs = { 3: { id: 3, url: "https://social.test/home" }, 4: { id: 4, url: "chrome://settings" } };
+  const { api, listeners } = fakeApi({ tabs, panelOn: () => true, tabAnswer: (m, o) => (m.type === "feed-page" && o.frameId === 0 ? feed : undefined) });
+  load(api);
+  const site = (tab) => new Promise((r) => listeners.message({ type: "site", tab }, { id: "ours", url: "chrome-extension://ours/popup.html" }, (v) => r(JSON.parse(JSON.stringify(v)))));
+  assert.deepEqual(await site(3), { host: "social.test", on: true, feed: true });
+  feed = undefined;
+  assert.equal((await site(3)).feed, false, "no answer: no feed");
+  assert.deepEqual(await site(4), { host: "" }, "the browser's own page: no switch");
+  ok("popup: the site's switch, and the feed note");
+}
 // #532: Options changed while a page with a video is open: the app's answer is kept a few
 // seconds, not a minute, so the button follows (the page asks again: video.js ASK_MS). An
 // embedded player asks with its tab's address, so the site in the address bar counts too.

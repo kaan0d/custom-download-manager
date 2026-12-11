@@ -9,9 +9,9 @@ its own repository.
 - The right-click menu on a video in a feed downloads that video's post, as the button does on its own page, not whatever stream the feed loaded last.
 - The video button's menu is shorter: its quality filters sit behind a Filter chip (shown at once while one keeps less), and hiding, full screen, Never on this site, its corner and its settings behind one Button options item.
 - The video button has no grip any more: it is dragged by its logo (pressed and let go, the logo downloads as before), and its close button shows only while the pointer or the keyboard is on it.
-- The popup's Settings keep only what the button's menu doesn't have (taking downloads, the button on this site, its look); its header shows a dot when connected and words only when something needs saying.
+- The popup's Settings keep only what the button's menu doesn't have (taking downloads, the button's look); its header shows a dot when connected and words only when something needs saying.
+- The switch for the video button on the current site sits under the popup's header, seen from both tabs; on a feed it says the button doesn't show there and to open a post.
 - No download button over previews: a video in a feed or a list (Facebook, X, Instagram, LinkedIn, Reddit, TikTok, YouTube's home and search, any page marked as a feed), YouTube's hover previews, and a thumbnail's preview inside a link to another page. The video's own page keeps it, and the right-click menu still downloads one.
-- The popup's Settings group the video button's settings under one heading, with a switch for the button on the current site, its look, full screen and Reset; Options sits in a row of its own.
 - The popup's "title before the file name" switch is gone with the media list, along with the code that only the list used.
 - The download button over videos has three looks, chosen in the popup's Settings: Full (its words and the quality one click gets), Reduced (its words only) and Minimal (the logo and the menu's arrow).
 - The toolbar popup is shorter and has two tabs, Downloads and Settings: This page and its media list are gone, and so is the header's gear. Settings ends like Downloads, with Help (the project's issues) and Open Custom Download Manager at the bottom, and shows the last download left to the browser.

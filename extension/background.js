@@ -2981,7 +2981,9 @@ async function popupMessage(m) {
       // Not a web page (the browser's own): no switch.
     }
     if (!host) return { host: "" };
-    return { host, on: (await panelOn(tab.url, "")).on };
+    // A feed: no button over its videos (video.js feedVideo), said under the switch.
+    const feed = await ext.tabs.sendMessage(m.tab, { type: "feed-page" }, { frameId: 0 }).catch(() => false);
+    return { host, on: (await panelOn(tab.url, "")).on, feed: feed === true };
   }
   if (m.type === "site-set" && typeof m.host === "string" && m.host) {
     for (const k of [...panelCache.keys()]) if (k.split(" ").includes(m.host)) panelCache.delete(k);

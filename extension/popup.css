@@ -115,6 +115,8 @@ button, input { font: inherit; color: inherit; }
 .conn.ok .dot { background: var(--ok); }
 .conn.bad .dot { background: var(--bad); }
 .conn.warn .dot { background: var(--warn); }
+/* The video button on this tab's site, under the header. */
+.site-bar { min-height: 0; margin: 0 8px 6px 14px; padding: 2px 0; font-size: 12.5px; }
 .problem { margin: 0 12px 8px; padding: 6px 0 6px 10px; border-left: 3px solid var(--bad); font-size: 12px; }
 .problem p { margin: 0 0 2px; }
 

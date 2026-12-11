@@ -3694,6 +3694,8 @@ button:focus-visible { outline: none; }
     rightClicked = v ? { v, t: Date.now() } : null;
   }
   function onContextVideo(m, _sender, reply) {
+    // The popup's question (background "site"): is this page a feed, as a whole or by a video?
+    if (m && m.type === "feed-page") return void reply([document.documentElement, ...document.querySelectorAll("video")].some((v) => v && feedVideo(v)));
     if (!m || m.type !== "context-video") return;
     const v = rightClicked && Date.now() - rightClicked.t < 60000 && rightClicked.v.isConnected ? rightClicked.v : null;
     if (!v) return void reply(null);

@@ -708,14 +708,18 @@
     "description": "Settings: the heading of the video button's settings"
   },
   "popup_site_on": {
-    "message": "Show on $HOST$",
-    "description": "Settings: the switch for the video button on the current tab's site",
+    "message": "Video button on $HOST$",
+    "description": "the popup, under its header: the switch for the download button over videos on the current tab's site",
     "placeholders": {
       "host": {
         "content": "$1",
         "example": "www.example.com"
       }
     }
+  },
+  "popup_site_feed": {
+    "message": "Not shown in feeds: open a post",
+    "description": "the popup, under the switch for the video button on this site, when the tab shows a feed (a timeline, a home page): the button doesn't show over a feed's videos; the user should open the post"
   },
   "video_button_options": {
     "message": "Button options",

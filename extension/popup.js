@@ -107,6 +107,8 @@ async function showSite(connected) {
   if (!siteHost) return;
   $("site-text").textContent = t("popup_site_on", siteHost);
   $("site").checked = Boolean(r.on);
+  // A feed (a timeline, a home page): no button over its videos, switched on or not.
+  $("site-note").hidden = !r.feed;
 }
 $("site").addEventListener("change", async (e) => {
   if (!siteHost) return;

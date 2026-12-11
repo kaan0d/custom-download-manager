@@ -14,6 +14,11 @@
         <span id="status" class="conn" role="status"><span class="dot" aria-hidden="true"></span><span id="status-text"></span></span>
       </div>
     </header>
+    <!-- The button over videos on this tab's site: the setting used most, seen from both tabs. -->
+    <label class="toggle-row site-bar" id="site-row" hidden>
+      <span class="toggle-text"><span id="site-text"></span><span id="site-note" class="sub" data-i18n="popup_site_feed" hidden></span></span>
+      <input id="site" type="checkbox" class="toggle" role="switch">
+    </label>
     <div id="problem" class="problem" hidden>
       <p id="problem-text"></p>
       <a id="fix" class="link" data-i18n="popup_fix" target="_blank" rel="noopener"></a>
@@ -56,13 +61,9 @@
             <input id="take" type="checkbox" class="toggle" role="switch">
           </label>
         </div>
-        <!-- The button over videos: on this site, its look (the rest is in its own menu). -->
+        <!-- The button over videos: its look (its site is above the tabs, the rest in its menu). -->
         <div class="card">
           <h2 data-i18n="popup_video_group"></h2>
-          <label class="toggle-row" id="site-row" hidden>
-            <span class="toggle-text" id="site-text"></span>
-            <input id="site" type="checkbox" class="toggle" role="switch">
-          </label>
           <div class="toggle-row plain">
             <span class="toggle-text" data-i18n="popup_video_style"></span>
             <span class="seg" id="video-style" role="radiogroup" data-i18n-label="popup_video_style">
