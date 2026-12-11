@@ -217,6 +217,10 @@ function fakeApi({
         if (done) done();
       },
       removeAll: (done) => done(),
+      update: (id, change, done) => {
+        calls.push(["menu-update", id, change]);
+        if (done) done();
+      },
       onClicked: event("menu"),
     },
     // The browser's language: German here.
@@ -461,7 +465,7 @@ const ok = (what) => {
   await settle();
   assert.ok(calls.some((c) => c[0] === "openTab" && c[1] === "https://github.com/kaan0d/custom-download-manager#build"));
   const items = calls.filter((c) => c[0] === "menu-item").map((c) => c[1].id);
-  assert.deepEqual(items, ["cdm-link"]);
+  assert.deepEqual(items, ["cdm-link", "cdm-video"]);
   ok("installed without the app: the help page, the menus");
 }
 
@@ -791,21 +795,28 @@ const ok = (what) => {
   named = undefined;
   const none = await click();
   assert.deepEqual([none.url, none.src], ["https://social.test/home", "https://cdn.social.test/feed/master.m3u8"], "no answer: as before");
-  ok("right-click on a feed's player sends its post");
+  // A video under a layer (X's): video.js says so as the right button goes down, the background
+  // shows its own item instead of the link's, and that item sends the post the same way.
+  const shown = (on) => new Promise((r) => listeners.message({ type: "menu-video", on }, { id: "ours", url: "https://social.test/home", frameId: 0, tab: { id: 7, url: "https://social.test/home" } }, r));
+  await shown(true);
+  assert.deepEqual(calls.filter((c) => c[0] === "menu-update").slice(-2).map((c) => [c[1], c[2].visible]), [["cdm-video", true], ["cdm-link", false]], "the video's item, not the link's");
+  named = { url: "https://social.test/u/post/43" };
+  await listeners.menu({ menuItemId: "cdm-video", frameId: 0, pageUrl: "https://social.test/home" }, { id: 7, url: "https://social.test/home", incognito: false, title: "Home" });
+  await settle();
+  assert.equal(natives(calls).filter((x) => x.video).pop().url, "https://social.test/u/post/43", "the layered video's post");
+  await shown(false);
+  assert.deepEqual(calls.filter((c) => c[0] === "menu-update").slice(-2).map((c) => [c[1], c[2].visible]), [["cdm-video", false], ["cdm-link", true]], "elsewhere: the link's item again");
+  ok("right-click on a feed's player sends its post, under a layer too");
 }
-// The popup's switch for the button on the tab's site, and whether the tab shows a feed (its top
-// frame's video.js says; no answer, none).
+// The popup's switch for the button on the tab's site.
 {
-  let feed = true;
   const tabs = { 3: { id: 3, url: "https://social.test/home" }, 4: { id: 4, url: "chrome://settings" } };
-  const { api, listeners } = fakeApi({ tabs, panelOn: () => true, tabAnswer: (m, o) => (m.type === "feed-page" && o.frameId === 0 ? feed : undefined) });
+  const { api, listeners } = fakeApi({ tabs, panelOn: () => true });
   load(api);
   const site = (tab) => new Promise((r) => listeners.message({ type: "site", tab }, { id: "ours", url: "chrome-extension://ours/popup.html" }, (v) => r(JSON.parse(JSON.stringify(v)))));
-  assert.deepEqual(await site(3), { host: "social.test", on: true, feed: true });
-  feed = undefined;
-  assert.equal((await site(3)).feed, false, "no answer: no feed");
+  assert.deepEqual(await site(3), { host: "social.test", on: true });
   assert.deepEqual(await site(4), { host: "" }, "the browser's own page: no switch");
-  ok("popup: the site's switch, and the feed note");
+  ok("popup: the site's switch");
 }
 // #532: Options changed while a page with a video is open: the app's answer is kept a few
 // seconds, not a minute, so the button follows (the page asks again: video.js ASK_MS). An
@@ -3513,34 +3524,6 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
   assert.equal(tiny.list, 84);
   assert.ok(150 + tiny.top >= 8, "tiny: never past the window's top");
   assert.ok(fn("placeMenu").includes("menuFit("), "placeMenu places the menu with menuFit");
-  // #1582: where the page is asked what lies under a spot the button would take (onControl).
-  // Bilibili's player keeps a feedback button (54 x 24) at its top right, 12 px from its edge, in
-  // view while the pointer moves over the player: on a 1550 px wide player the button's default
-  // spot (155 x 32, 8 px in) covers its glyph, yet the spot's middle and four corners all miss
-  // it. Every point the page is asked at lies inside the spot, and any control of 14 x 14 px or
-  // more under any part of it lies under one of them.
-  const probes = make(["probes"], "probes");
-  const inside = (p, r) => p[0] >= r.left && p[0] <= r.right && p[1] >= r.top && p[1] <= r.bottom;
-  const hits = (pts, r) => pts.some((p) => inside(p, r));
-  const spotAt = { left: 1387, top: 8, right: 1542, bottom: 40 };
-  const feedback = { left: 1484, top: 18, right: 1538, bottom: 42 };
-  const fivePoints = [[1464.5, 24], [1391, 12], [1538, 12], [1391, 36], [1538, 36]];
-  assert.ok(!fivePoints.some((p) => p[0] > feedback.left && p[0] < feedback.right && p[1] > feedback.top && p[1] < feedback.bottom), "the middle and corners alone miss Bilibili's feedback button (the miss #1582 saw)");
-  assert.ok(hits(probes(spotAt), feedback), "the points find Bilibili's feedback button under the button's end");
-  for (const box of [spotAt, { left: 8, top: 8, right: 44, bottom: 40 }, { left: 100, top: 300, right: 399, bottom: 334 }, { left: 5, top: 5, right: 5, bottom: 5 }]) {
-    const pts = probes(box);
-    assert.ok(pts.length >= 6 && pts.length <= 3 * 33, `a bounded number of points (${pts.length})`);
-    assert.ok(pts.every((p) => Number.isFinite(p[0]) && Number.isFinite(p[1]) && inside(p, box)), "every point inside the spot");
-    for (let x = box.left - 13; x <= box.right; x += 1) {
-      for (let y = box.top - 13; y <= box.bottom; y += 1) {
-        const c = { left: x, top: y, right: x + 14, bottom: y + 14 };
-        // Overlapping the spot by 14 px both ways (a smaller box can't fit inside it): found.
-        const over = Math.min(c.right, box.right) - Math.max(c.left, box.left) >= 14 && Math.min(c.bottom, box.bottom) - Math.max(c.top, box.top) >= 14;
-        if (over) assert.ok(hits(pts, c), `a 14 px control at ${x},${y} under the spot ${JSON.stringify(box)}`);
-      }
-    }
-  }
-  assert.ok(fn("onControl").includes("for (const [x, y] of probes(b))"), "onControl asks at every point of probes");
   // #1271: where the background asks the page's player what the click's video is (the window's
   // message): its middle while it has a box on the screen; a hover preview the page stopped as
   // the pointer went to the button (taken out, or hidden in a container of no size) is at the
@@ -3564,9 +3547,9 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
   assert.ok(/acts\.addEventListener\("click", async \(e\) => \{\s*if \(!e\.isTrusted\) return;/.test(source), "a status's buttons: the user's own clicks");
   // The page's own controls: a key the open menu used doesn't reach the page, and the button (and
   // so its menu) stays where it is while the menu is open.
-  const keys = source.slice(source.indexOf('shadow.addEventListener("keydown"'), source.indexOf("// Its grip moves it (#2635)"));
+  const keys = source.slice(source.indexOf('shadow.addEventListener("keydown"'), source.indexOf("// Its logo moves it (#2635)"));
   assert.equal(keys.match(/e\.stopPropagation\(\)/g).length, 5, "Escape (the menu, the button), Enter and Space, the arrows, ↓ on the button: not the page's too");
-  assert.ok(fn("spot").includes("if (menuOpen && auto.v === video && auto.at) return auto.at;"), "spot: still while its menu is open");
+  assert.ok(!/elementsFromPoint/.test(fn("spot")), "spot: one place, never moved for what the page shows");
   assert.equal(source.match(/innerHTML/g).length, 1, "markup only for the fixed parts");
   assert.ok(!/insertAdjacentHTML|outerHTML|setInterval/.test(source));
   assert.ok(/send\(\{ type: "video-pick", token: l\.token, choice: i \}\)/.test(fn("pick")), "a pick: the token and the row's number");
@@ -3806,8 +3789,9 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
     // The answer to `panel` sets it, and position() decides from it, the video's size and its feed.
     assert.ok(fn("ask").includes("size = sizeMode(r);"), "ask: the size comes with the app's answer");
     assert.ok(fn("position").includes('pill.classList.toggle("compact", buttonStyle === "minimal" || compactFor(size, vr.width, vr.height, fullWidth, INSET));'), "position: compact when Minimal, else from the setting and the video's size");
-    assert.ok(fn("eligible").includes("if (!v.isConnected || isDismissed(v) || preview(v)) return false;"), "eligible: no button over a preview");
+    assert.ok(!fn("eligible").includes("preview(v)"), "eligible: a preview has a button too");
     assert.ok(fn("preview").includes("if (isFeed(v)) return true;"), "preview: a feed's videos");
+    assert.ok(source.includes("const PREVIEW_MS = 1000;") && fn("look").includes("if (v !== video && preview(v)) {") && fn("look").includes("const left = PREVIEW_MS - (now - dwell.since);"), "look: a preview's button once the pointer stayed on it a second");
     // The menu's filters behind their chip, the button's settings behind "Button options".
     assert.ok(fn("fillFilters").includes("filters.hidden = !made.length || !(filtersOpen || narrowed);"), "filters: shown when pressed or narrowing");
     assert.ok(fn("openMenu").includes("filtersOpen = false;") && fn("openMenu").includes("showOpts(false);"), "the menu opens with both closed");
@@ -3897,50 +3881,22 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
     assert.ok(fn("position").includes("const p = spotAt(r, w, h, at, INSET, GAP, view());"), "position: inside or out, where it fits");
     assert.ok(fn("remember").includes("if (PRIVATE) return;"), "remember: never in a private window");
     assert.ok(/remember\("positions", place\);/.test(source), "a drag's spot kept for the site");
-    assert.ok(source.includes('const HOME = { x: rtl ? 0 : 1, y: 0, out: true, side: "top" };'), "its own place: above the top's end, outside the player (the top left right to left)");
-    assert.ok(source.includes('const UNDER = { x: rtl ? 0 : 1, y: 1, out: true, side: "bottom" };'), "else under the bottom's end");
-    assert.ok(source.includes("const INSIDE = { x: rtl ? 0 : 1, y: 0 };"), "else inside, its old corner");
-    assert.ok(source.includes("const ORDER = [HOME, UNDER, INSIDE, ...CORNERS];"), "in that order, then the other corners");
-    assert.ok(source.includes("const CORNERS = rtl ? [{ x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }] : [{ x: 0, y: 0 }, { x: 0, y: 1 }, { x: 1, y: 1 }];"), "the other corners mirrored too");
+    assert.ok(source.includes("const INSIDE = { x: rtl ? 0 : 1, y: 0 };"), "its own place: inside the player, the top's end (the top left right to left)");
     assert.ok(fn("look").includes('if (video && root.matches(":hover")) return;'), "on the button (outside its player, over the next post): it stays with its video");
     assert.ok(fn("openMenu").includes('item("home").hidden = !chosen;'), "Put the button back in its corner: once it was moved");
-    // #2170: its own place is outside the player, never over the picture: above its top's end,
-    // else under its bottom's end, else inside; a spot outside counts only where it fits in the
-    // window and covers no control of the page nor its header bar. The user's own spot wins.
+    // The feedback of 2026-12-11: one fixed place, inside the player at the top's end, whatever
+    // the page shows around or over it; the user's own spot on this site wins.
     {
-      const start = source.indexOf("  function spot(r, w, h) {");
+      const start = source.indexOf("  function spot() {");
       const end = source.indexOf("\n  }\n", start) + 4;
       assert.ok(start > 0 && end > start, "video.js has spot");
-      const ltr = { HOME: { x: 1, y: 0, out: true, side: "top" }, UNDER: { x: 1, y: 1, out: true, side: "bottom" }, INSIDE: { x: 1, y: 0 } };
-      const corners = [{ x: 0, y: 0 }, { x: 0, y: 1 }, { x: 1, y: 1 }];
-      const pick = ({ r, vw = 1280, vh = 800, control = () => false, bar = () => false, chosen = false, place = null }) => {
-        const f = new Function(
-          "spotAt", "onControl", "takenOutside", "view", "ORDER", "INSIDE", "chosen", "place",
-          `let menuOpen = false, auto = { v: null, at: null, t: 0 }; const video = {}; const AUTO_MS = 400, INSET = 8, GAP = 6; ${source.slice(start, end)}; return spot;`,
-        )(w.spotAt, (b) => control(b), (b) => bar(b), () => ({ width: vw, height: vh }), [ltr.HOME, ltr.UNDER, ltr.INSIDE, ...corners], ltr.INSIDE, chosen, place);
-        const at = f(r, 150, 30);
-        return { at, p: plain(w.spotAt(r, 150, 30, at, 8, 6, { width: vw, height: vh })) };
-      };
-      const mid = { left: 100, top: 200, right: 820, bottom: 605, width: 720, height: 405 };
-      let got = pick({ r: mid });
-      assert.equal(got.at, ltr.HOME, "room above: above the top's end");
-      assert.deepEqual(got.p, { left: 670, top: 164, out: true }, "6 px above the player, its end at the player's end: off the picture");
-      const atTop = { left: 100, top: 10, right: 820, bottom: 415, width: 720, height: 405 };
-      got = pick({ r: atTop });
-      assert.equal(got.at, ltr.UNDER, "a player at the window's top: under its bottom's end");
-      assert.deepEqual(got.p, { left: 670, top: 421, out: true }, "6 px under the player");
-      assert.equal(pick({ r: { left: 0, top: 0, right: 1280, bottom: 800, width: 1280, height: 800 } }).at, ltr.INSIDE, "a player filling the window (full screen): inside, its corner");
-      const above = (b) => b.bottom <= mid.top;
-      assert.equal(pick({ r: mid, control: above }).at, ltr.UNDER, "a control of the page right above the player (its tabs): under it instead");
-      assert.equal(pick({ r: mid, bar: above }).at, ltr.UNDER, "the page's header bar (or another video) above the player: under it instead");
-      assert.equal(pick({ r: mid, bar: (b) => b.bottom <= mid.top || b.top >= mid.bottom }).at, ltr.INSIDE, "other videos above and under (a feed's posts close together): inside");
-      assert.equal(pick({ r: mid, control: (b) => b.bottom <= mid.top || b.top >= mid.bottom }).at, ltr.INSIDE, "controls above and under (a thumbnail between rows of links): inside");
-      const covered = (b) => b.bottom <= mid.top || b.top >= mid.bottom || (b.top < mid.top + 50 && b.right > mid.right - 20);
-      assert.equal(pick({ r: mid, control: covered }).at, corners[0], "and inside, past a control in its corner, the next corner (#421)");
+      const INSIDE = { x: 1, y: 0 };
+      const pick = (chosen, place) => new Function("INSIDE", "chosen", "place", `let auto = null; const video = {}; ${source.slice(start, end)}; return spot;`)(INSIDE, chosen, place)();
+      assert.equal(pick(false, null), INSIDE, "its own corner");
       const theirs = { x: 0, y: 1 };
-      assert.equal(pick({ r: mid, chosen: true, place: theirs }).at, theirs, "a spot the user gave it on this site wins (#1735)");
-      assert.ok(fn("position").includes("spot(r, w, h)"), "position asks spot");
-      ok("#2170 video.js: the button's own place is outside the player, above (else under) its end, inside only where neither fits");
+      assert.equal(pick(true, theirs), theirs, "a spot the user gave it on this site wins (#1735)");
+      assert.ok(fn("position").includes("spot()"), "position asks spot");
+      ok("video.js: the button's own place is one fixed corner inside the player");
     }
     // #1923: pixel-aware free interior placement (> 20 px from edges) vs. 20 px edge snap.
     const interior = plain(w.snap({ x: 0.94, y: 0.4 }, 1750, 1034)); // 105 px from right on 1080p (> 20 px)

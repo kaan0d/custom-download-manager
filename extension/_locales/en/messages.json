@@ -717,10 +717,6 @@
       }
     }
   },
-  "popup_site_feed": {
-    "message": "Not shown in feeds: open a post",
-    "description": "the popup, under the switch for the video button on this site, when the tab shows a feed (a timeline, a home page): the button doesn't show over a feed's videos; the user should open the post"
-  },
   "video_button_options": {
     "message": "Button options",
     "description": "The video button's menu: the item that shows its own settings (hide here, in full screen, on this site, back in its corner)"

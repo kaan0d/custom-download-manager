@@ -2422,13 +2422,19 @@ async function syncOpenedRule() {
 
 // ---- right-click menus -------------------------------------------------------------------
 
+let menuVideoTimer = 0;
+
 // Created at install and update (removed first: they persist, and a second create fails), in
 // the browser's language (_locales: English).
 function createMenus() {
   ext.contextMenus.removeAll(() => {
-    const add = (id, contexts, key) =>
-      ext.contextMenus.create({ id, title: t(key), contexts }, () => void ext.runtime.lastError);
+    const add = (id, contexts, key, visible = true) =>
+      ext.contextMenus.create({ id, title: t(key), contexts, visible }, () => void ext.runtime.lastError);
     add("cdm-link", ["link", "video", "audio", "image"], "menu");
+    // A video under a layer of its page (X's, Instagram's): the right-click reaches the layer, so
+    // the browser's menu names no video. Shown only while video.js says one is under the pointer
+    // (`menu-video`, sent as the right button goes down, before the menu opens).
+    add("cdm-video", ["page", "frame", "link"], "menu", false);
   });
 }
 
@@ -2440,6 +2446,8 @@ function explain() {
 // The right-click menu's items, clicked (named: tools/extension/e2e.mjs calls it in Chromium,
 // whose menus a headless browser can't open).
 async function menuClicked(info, tab) {
+  // The video under a layer: as a player right-clicked that names no address of its own.
+  if (info.menuItemId === "cdm-video") info = { ...info, menuItemId: "cdm-link", mediaType: "video", linkUrl: "", srcUrl: "" };
   const incognito = Boolean(tab && tab.incognito);
   if (info.menuItemId === "cdm-link") {
     const url = info.linkUrl || info.srcUrl;
@@ -2932,6 +2940,20 @@ async function pageMessage(m, sender) {
     return { ok: Boolean((await native({ showSite: host })).ok) };
   }
   // The button's "Get CDM" (CDM didn't answer): its download page, beside this tab.
+  // A right-click about to open the browser's menu: a video under a layer at that point, or not
+  // (the link's own item then gives way to the video's).
+  if (m.type === "menu-video") {
+    const show = (on) => {
+      ext.contextMenus.update("cdm-video", { visible: on }, () => void ext.runtime.lastError);
+      ext.contextMenus.update("cdm-link", { visible: !on }, () => void ext.runtime.lastError);
+    };
+    show(m.on === true);
+    // Back to the link's item a moment later: a right-click whose word came too late (the
+    // worker asleep) then finds the usual menu, not the last video's.
+    clearTimeout(menuVideoTimer);
+    if (m.on === true) menuVideoTimer = setTimeout(() => show(false), 4000);
+    return { ok: true };
+  }
   if (m.type === "get-mdm") {
     await ext.tabs.create({ url: GET_MDM, ...beside(tab) });
     return { ok: true };
@@ -2981,9 +3003,7 @@ async function popupMessage(m) {
       // Not a web page (the browser's own): no switch.
     }
     if (!host) return { host: "" };
-    // A feed: no button over its videos (video.js feedVideo), said under the switch.
-    const feed = await ext.tabs.sendMessage(m.tab, { type: "feed-page" }, { frameId: 0 }).catch(() => false);
-    return { host, on: (await panelOn(tab.url, "")).on, feed: feed === true };
+    return { host, on: (await panelOn(tab.url, "")).on };
   }
   if (m.type === "site-set" && typeof m.host === "string" && m.host) {
     for (const k of [...panelCache.keys()]) if (k.split(" ").includes(m.host)) panelCache.delete(k);

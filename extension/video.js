@@ -1222,15 +1222,11 @@
     }
   })();
   const inFullscreen = () => pageFullscreen(document, typeof window !== "undefined" ? window : null, parentFullscreen);
-  // A right-to-left language mirrors the button's corners as it mirrors its words: its own
-  // corner is the top's end (the top left), and the others follow from there. Its own place is
-  // outside the player, just above that corner, never over the picture (#2170): else just under
-  // the player's bottom end (no room above: a player at the top of the window); inside the corner
-  // only where neither fits or both are taken (full screen, a player filling the window, a
-  // thumbnail between rows of links). See spot.
+  // Its own place: one fixed spot, inside the player at the top's end (the top left right to
+  // left), on every page (the feedback of 2026-12-11: a place found anew for each page's layout,
+  // above, under or inside the player, past the page's controls, moved it from video to video).
+  // A spot the user dragged it to on this site wins. See spot.
   const rtl = (ext.i18n.getMessage("@@bidi_dir") || "ltr") === "rtl";
-  const HOME = { x: rtl ? 0 : 1, y: 0, out: true, side: "top" };
-  const UNDER = { x: rtl ? 0 : 1, y: 1, out: true, side: "bottom" };
   const INSIDE = { x: rtl ? 0 : 1, y: 0 };
   // Hidden while the page is fullscreen, when chosen in the popup or menu (#670, #1923).
   let hideFullscreen = false;
@@ -1253,7 +1249,7 @@
       // as they are kept now.
       if (area === "local" && changes.positions) {
         const kept = changes.positions.newValue && changes.positions.newValue[host];
-        place = kept ? snap(kept) : HOME;
+        place = kept ? snap(kept) : INSIDE;
         chosen = Boolean(kept);
         auto = { v: null, at: null, t: 0 };
         pinned = null;
@@ -1269,14 +1265,13 @@
   }
   const ASK_MS = 5000;
   const answered = () => allowed !== null && Date.now() - askedAt < ASK_MS;
-  let place = HOME; // where on the edge: fractions of the room (spotAt), the top's end by default
-  let chosen = false; // the user put it where it is (dragged it, on this site): theirs, never moved for a page's control
+  let place = INSIDE; // where on the edge: fractions of the room (spotAt), the top's end by default
+  let chosen = false; // the user put it where it is (dragged it, on this site)
   // The menu's filter on this site (#1735; cleanFilter's).
   let filter = cleanFilter(null);
   // When the pointer was last over the video (fadeState).
   let lastOver = 0;
-  let auto = { v: null, at: null, t: 0 }; // the spot found for this video, kept for a moment
-  const AUTO_MS = 400;
+  let auto = { v: null, at: null, t: 0 }; // the spot it was put at for this video
   // Where it is on the screen, while the pointer is on it (#560): { v, left, top, w, end }.
   let pinned = null;
   let video = null; // the video it is over
@@ -2314,8 +2309,9 @@ button:focus-visible { outline: none; }
   // A preview, not a player (#1271, the feedback of 2026-12-11): a video in a feed, a list or a
   // home page (feedVideo: Facebook's, X's, Instagram's, LinkedIn's, Reddit's, TikTok's feeds,
   // YouTube's home and search, any role="feed"), YouTube's hover preview, and a thumbnail's
-  // preview inside a link to another page. No button there: a page of many videos would show one
-  // at every pass. The video's own page has it; the right-click menu still downloads a preview.
+  // preview inside a link to another page. Its button comes only once the pointer has stayed on
+  // it PREVIEW_MS (look): a page of many videos showed one at every pass of the pointer.
+  const PREVIEW_MS = 1000;
   function preview(v) {
     if (/(^|\.)youtube\.com$/.test(location.hostname) && v.closest?.("#inline-preview-player")) return true;
     if (isFeed(v)) return true;
@@ -2325,7 +2321,7 @@ button:focus-visible { outline: none; }
   }
 
   function eligible(v) {
-    if (!v.isConnected || isDismissed(v) || preview(v)) return false;
+    if (!v.isConnected || isDismissed(v)) return false;
     const sound = soundIn(v);
     if (adVideo(sound || v, location.href)) return false;
     const r = v.getBoundingClientRect();
@@ -2394,106 +2390,12 @@ button:focus-visible { outline: none; }
     return { r, w, h, roomX: Math.max(0, r.width - w - 2 * INSET), roomY: Math.max(0, r.height - h - 2 * INSET) };
   }
 
-  // The points of a spot (a viewport rectangle, the button's size) where the page is asked what
-  // lies under it: across the whole of it, `step` apart at most, on three lines (its top, its
-  // middle and its bottom, `inset` inside its edges). Its middle and four corners alone missed a
-  // control under one end of it (#1582: Bilibili's feedback button at the player's top right,
-  // under the button's end and between its corners), so the button covered it there.
-  function probes(b, step = 12, inset = 3) {
-    const ix = Math.min(inset, Math.max(0, b.right - b.left) / 2);
-    const iy = Math.min(inset, Math.max(0, b.bottom - b.top) / 2);
-    const w = Math.max(0, b.right - b.left - 2 * ix);
-    const h = Math.max(0, b.bottom - b.top - 2 * iy);
-    const across = Math.max(2, Math.min(32, Math.ceil(w / step)) + 1);
-    const xs = Array.from({ length: across }, (_, i) => b.left + ix + (w * i) / (across - 1));
-    const ys = [b.top + iy, b.top + iy + h / 2, b.bottom - iy];
-    return ys.flatMap((y) => xs.map((x) => [x, y]));
-  }
-
-  // Is a control of the page under this spot (a viewport rectangle)? What counts is something
-  // on top of the video that the user clicks and that is much smaller than the video: a button,
-  // a small link, a watch-later or menu button on a preview (#421); a link or layer over the
-  // whole video isn't one. On the video itself, and below it, is nothing to cover.
-  function onControl(b, video, videoRect) {
-    const area = (x) => Math.max(0, x.width) * Math.max(0, x.height);
-    const small = (el) => area(el.getBoundingClientRect()) < area(videoRect) / 5;
-    // Each element judged once, however many of the points it lies under.
-    const judged = new Set();
-    for (const [x, y] of probes(b)) {
-      for (const el of document.elementsFromPoint(x, y)) {
-        if (el === root) continue;
-        if (el === video || el.contains(video)) break;
-        if (judged.has(el)) continue;
-        judged.add(el);
-        const control = el.closest("button, [role=button], a[href], input, select, [onclick]");
-        if (control && !control.contains(video) && small(control)) return true;
-        if (small(el) && getComputedStyle(el).cursor === "pointer") return true;
-      }
-    }
-    return false;
-  }
-
-  // Outside the player, another video under this spot (the next post's, in a feed), or a bar the
-  // page keeps in place over its content (a site's header, fixed or sticky): the button would
-  // cover that picture, or sit on the page's own bar. `b`: a viewport rectangle.
-  function takenOutside(b) {
-    // By their boxes first: a page's player can keep its video where the page's own look-up of
-    // what is at a point doesn't see it (in a shadow root, under a layer that takes no pointer).
-    // Nor right next to another one (within NEAR_PX): between two posts' videos it would read as
-    // the next one's button.
-    const NEAR_PX = 12;
-    for (const v of [...videos, ...shadowVideos(), ...siteVideos(), ...soundPlayers()]) {
-      if (v === video) continue;
-      const q = v.getBoundingClientRect();
-      if (q.width > 0 && q.height > 0 && b.left - NEAR_PX < q.right && q.left < b.right + NEAR_PX && b.top - NEAR_PX < q.bottom && q.top < b.bottom + NEAR_PX) return true;
-    }
-    const judged = new Set();
-    for (const [x, y] of probes(b, 24)) {
-      for (const el of document.elementsFromPoint(x, y)) {
-        if (el === root) continue;
-        if (el === video || el.contains(video)) break;
-        if (el.localName === "video") return true;
-        for (let e = el; e && !e.contains(video) && !judged.has(e); e = e.parentElement) {
-          judged.add(e);
-          const p = getComputedStyle(e).position;
-          if (p === "fixed" || p === "sticky") return true;
-        }
-      }
-    }
-    return false;
-  }
-
-  // Where it goes now: the place the user gave it, else its own place outside the player (HOME,
-  // above the top's end; UNDER, below the bottom's end), else inside, the default corner or the
-  // next corner free of the page's own controls (a thumbnail's watch-later button at the top
-  // right, #421). A spot outside counts where it fits in the window (spotAt) and covers none of
-  // the page's controls, another video nor its header bar. Over the same video it only ever goes
-  // on to the next spot, never back to one it left: a hover-to-play preview (YouTube's thumbnails, #560) shows
-  // its sound and captions buttons while the pointer is over the video and hides them as the
-  // pointer reaches the button, so going back when they hide, then away again when they show,
-  // kept the button jumping from under the pointer. Mirrored for right to left.
-  const CORNERS = rtl ? [{ x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }] : [{ x: 0, y: 0 }, { x: 0, y: 1 }, { x: 1, y: 1 }];
-  const ORDER = [HOME, UNDER, INSIDE, ...CORNERS];
-  function spot(r, w, h) {
+  // Where it goes now: the spot the user gave it on this site, else its own (INSIDE), always the
+  // same, whatever the page shows around or over the player.
+  function spot() {
     if (chosen) return place;
-    // Still while its menu is open: the player's own controls come and go as the pointer moves
-    // over the video, and the menu's rows would move away from under it.
-    if (menuOpen && auto.v === video && auto.at) return auto.at;
-    const now = Date.now();
-    const same = auto.v === video;
-    if (same && now - auto.t < AUTO_MS) return auto.at;
-    const from = same ? Math.max(0, ORDER.indexOf(auto.at)) : 0;
-    let at = same ? auto.at : INSIDE;
-    for (const c of ORDER.slice(from)) {
-      const p = spotAt(r, w, h, c, INSET, GAP, view());
-      if (c.out && !p.out) continue;
-      const b = { left: p.left, top: p.top, right: p.left + w, bottom: p.top + h };
-      if (onControl(b, video, r) || (c.out && takenOutside(b))) continue;
-      at = c;
-      break;
-    }
-    auto = { v: video, at, t: now };
-    return at;
+    auto = { v: video, at: INSIDE, t: Date.now() };
+    return INSIDE;
   }
 
   // The window's size: where a spot outside the player must fit.
@@ -2526,7 +2428,7 @@ button:focus-visible { outline: none; }
     // Held for a video gone (#503): where it was, not a corner found anew over what the page
     // shows there now.
     const h = pill.offsetHeight || 30;
-    const at = dragging ? dragging.at : held && !chosen ? held.at : spot(r, w, h);
+    const at = dragging ? dragging.at : held && !chosen ? held.at : spot();
     const p = spotAt(r, w, h, at, INSET, GAP, view());
     const left = p.left;
     // Over the part of the video on screen: one scrolled half out keeps its button in view.
@@ -2931,10 +2833,26 @@ button:focus-visible { outline: none; }
     if (video && root.matches(":hover")) return;
     // Kept on its video while its menu is open (pointerTarget).
     const v = pointerTarget(videoAt(pointer.x, pointer.y), video, menuOpen);
-    if (!v) return;
+    if (!v) return void (dwell = null);
+    // A preview: only once the pointer stayed on it PREVIEW_MS, a pass over it shows nothing.
+    if (v !== video && preview(v)) {
+      const now = Date.now();
+      if (!dwell || dwell.v !== v) dwell = { v, since: now };
+      const left = PREVIEW_MS - (now - dwell.since);
+      if (left > 0) {
+        clearTimeout(restTimer);
+        restTimer = setTimeout(() => {
+          if (!scan) scan = requestAnimationFrame(look);
+        }, left + 20);
+        return;
+      }
+    }
     if (!answered()) return void ask().then(() => allowed && look());
     show(v);
   }
+  // The preview the pointer is on, and since when (look).
+  let dwell = null;
+  let restTimer = 0;
 
   // One question at a time; while it is out, the button waits for its answer.
   function ask() {
@@ -3439,7 +3357,7 @@ button:focus-visible { outline: none; }
     closeMenu();
     if (act === "hide") return hideHere();
     if (act === "home") {
-      place = HOME;
+      place = INSIDE;
       chosen = false;
       auto = { v: null, at: null, t: 0 };
       pinned = null;
@@ -3688,14 +3606,33 @@ button:focus-visible { outline: none; }
 
   // The player last right-clicked. The browser's menu names only what it plays (a feed's blob:),
   // so the background asks this frame which video that was: its post, as the button would send.
+  // A video under a layer of its page (X's, Instagram's) is found by its box: the browser's menu
+  // then has no video item, and the background shows its own (`menu-video`) as the right button
+  // goes down, before the menu opens.
   let rightClicked = null;
+  function clickedVideo(e) {
+    const own = e.composedPath().find((n) => n instanceof HTMLMediaElement);
+    if (own) return { v: own, layered: false };
+    let best = null;
+    for (const v of [...videos, ...shadowVideos(), ...siteVideos()]) {
+      if (!(v instanceof HTMLVideoElement) || !v.isConnected) continue;
+      const r = v.getBoundingClientRect();
+      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom || r.width < MIN_W || r.height < MIN_H) continue;
+      if (!best || r.width * r.height < best.a) best = { v, a: r.width * r.height };
+    }
+    return best ? { v: best.v, layered: true } : null;
+  }
+  function onRightDown(e) {
+    if (e.button !== 2 || !e.isTrusted || e.composedPath().includes(root)) return;
+    const c = clickedVideo(e);
+    rightClicked = c ? { v: c.v, t: Date.now() } : null;
+    send({ type: "menu-video", on: Boolean(c && c.layered) });
+  }
   function onContextMenu(e) {
-    const v = e.composedPath().find((n) => n instanceof HTMLMediaElement);
-    rightClicked = v ? { v, t: Date.now() } : null;
+    const c = clickedVideo(e);
+    if (c) rightClicked = { v: c.v, t: Date.now() };
   }
   function onContextVideo(m, _sender, reply) {
-    // The popup's question (background "site"): is this page a feed, as a whole or by a video?
-    if (m && m.type === "feed-page") return void reply([document.documentElement, ...document.querySelectorAll("video")].some((v) => v && feedVideo(v)));
     if (!m || m.type !== "context-video") return;
     const v = rightClicked && Date.now() - rightClicked.t < 60000 && rightClicked.v.isConnected ? rightClicked.v : null;
     if (!v) return void reply(null);
@@ -3709,6 +3646,7 @@ button:focus-visible { outline: none; }
   function teardown() {
     looks.clear();
     clearTimeout(lookTimer);
+    clearTimeout(restTimer);
     resting.leave();
     cancelAnimationFrame(raf);
     cancelAnimationFrame(scan);
@@ -3722,6 +3660,7 @@ button:focus-visible { outline: none; }
     if (isSubframe) ext.runtime?.onMessage?.removeListener(onTopFullscreen);
     ext.runtime?.onMessage?.removeListener(onContextVideo);
     removeEventListener("contextmenu", onContextMenu, true);
+    removeEventListener("pointerdown", onRightDown, true);
     for (const ev of FULLSCREEN_EVENTS) document.removeEventListener(ev, onFullscreenChange);
     removeEventListener("pointerdown", onPointerDown, true);
     removeEventListener("focusin", onFocusIn, true);
@@ -3796,6 +3735,7 @@ button:focus-visible { outline: none; }
     if (isDriveFrame) addEventListener("pointermove", onFrameMove, { capture: true, passive: true });
     addEventListener("pointerdown", onPointerDown, { capture: true, passive: true });
     addEventListener("contextmenu", onContextMenu, { capture: true, passive: true });
+    addEventListener("pointerdown", onRightDown, { capture: true, passive: true });
     addEventListener("focusin", onFocusIn, true);
     addEventListener("keydown", onTab, true);
     addEventListener("loadstart", onLoadStart, true);
