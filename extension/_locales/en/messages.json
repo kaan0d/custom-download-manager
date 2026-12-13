@@ -197,10 +197,6 @@
     "message": "Open post",
     "description": "button on the download button over a video of another post: opens the post the video belongs to in a new tab; verb; very short"
   },
-  "video_drag_logo": {
-    "message": "Drag the logo to move it to another corner, or outside the video",
-    "description": "second line of the tooltip of the download button over a video: dragging its logo moves it to another corner or edge of the video, or outside the video next to it"
-  },
   "video_tip": {
     "message": "Download $what$",
     "description": "first line of the tooltip of the download button over a video: what one click downloads; $what$ is a quality, a file type and a size, e.g. '1080p MP4 · 412 MB'",
@@ -662,10 +658,6 @@
         "example": "2"
       }
     }
-  },
-  "video_home": {
-    "message": "Put the button back in its corner",
-    "description": "menu command of the download button over a video, shown after the user dragged the button elsewhere on this site: moves it back to its usual corner of the video"
   },
   "video_filter_all": {
     "message": "All",

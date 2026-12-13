@@ -9,8 +9,7 @@
 // does a click when nothing was found, or with an app that can't look up), hides it on this
 // video, keeps it off the site (the app's Options → General → Download panels lists those
 // sites), or opens those settings. After a click it says what happened in its own colour, with
-// the one action that helps. It can be dragged along the video's edge, and stays where it was put
-// on that site. The app decides where it may show at all (the native host: integration on, this
+// the one action that helps. It sits inside the video's top right corner, always. The app decides where it may show at all (the native host: integration on, this
 // browser captured, the button on, the site not excluded).
 (() => {
   // One button per page: a copy cut off from the extension (after an update) gives way to the
@@ -36,9 +35,6 @@
   const LEAVE_MS = 400;
   const FAINT_MS = 3000;
   const INSET = 8;
-  // Outside the player (#1735): this far from its edge.
-  const GAP = 6;
-  const DRAG_PX = 4;
   // Our app icon (extension/icons/icon-48.png, as data: no extension file is exposed to pages).
   const LOGO = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAYAAABXAvmHAAAE+0lEQVR4nNSZW0wUVxjH/2d25X6nJAW57HKnxKRqKQol0FBBqk8tbbGIkZJqQjVpDG2sJSk1TSlW+9aa1BAfalqfrA9WlIdKuEUBWyuxyC7sLiywtVwTFAN09/TMwNrdsjA7zBB2f8kkc85+3+z/m3POdy7DwctRu2Ok1cakqQm3kwAprEiwsVAK6K2gPQbDqE7MeFUxiYmxKSpKzhJCX2VmwdgU6Cyl5JaV0BqDYUTvykLlom5LijbuFEfIZUKQycT7YtMgvkxDGgE58lxYsG1yZvY2q7Q5WTgWkuKjd6rUqousehs8Etpr/cdaOThsuWuv4Rx/5tSqtzxXPA/ZRtSqPU419pvkhK27CUfaCSEcPJuFRUqzjMaR+3zhmVjCcUe9QDyPjxrkhL3wXwCgBfASHLUKAWg0Uc+DkAR4C0yroBnLE5kP/HZBJjk5u1BTcwKahLXfg2loCA0NZ3HnThfksKz5qtAClJPffareqxQVz8PbVFVVQi52zUILsFQ0A5kkJLjfA7Ua+b3VrtmttZA7hIeHuW0bEREBpVAkbQYGBbJx5f4aj7f19/eDEigSQEiQ9LVecEgIlECZAEKliwkJVmaBq8gYCA0NhVRCFWoBRQKIUZth666T4oI4XwvuQj6KBOBPngDTD6T5cE+gBIoE4Kd5DfqtRRJ9moGOnyEXRQKIjk9FWuYOST69fSYogSIBhAQHQSrr8XGF5AACAvxR/+UXyMt7BXIoKi4SLjttbe345FQt5uaeQgqS54HCwkLZ4l3BP5N/tlQkB9DR0Qmj0QSl4Z/JP1sqkrvQ1NQU3ix9B56CN+yB18TrA1AkjUZGRmL79heRlKgVdhotLa3o73c+1kxPT0N+fh7bSgEDA4P47d49TE9NQy6yAuBT6rEPqlFW9rZT/dEj76Oz8zbOnfuGHZap8THbK2dlvbTC/9KlH/Htd+cxP7+A9SLsQlITY+vY7WeuDEr2FmNw0ACd3vlsNTd3N06frkN42Oo7MUEY27z4+mxZ1WZ8fBwnT9bid9YijvAtpmFbzxs3mlfxpJ/rDCN1oi0QHR0tnDZcu/YLunuW1o/FxXuw7/USMVf4+PqI2kRFReHChfO4cuUqfr3VAjVrsezsLOzfvw+NjRdF/UUDGDabhf1uRUW5cG0EHMehtPQN4XLEZBoS9xUzaG1tx5jFgvUw8fc4JlkXWQ/8+ZE7E5toAAsL86iuPo7RsTFIoa/vIcrKK1BeUckyUr8kX/6/jh/7kH2qoaK2bs0Dw8NmvHvgEJpvNova8q1VX38GBysOC2mSH6TlBw/jq4av8eivR2v68oKbmm4K/+XuC1vKQpq4MhbKT+44aLUalJTsRfbLWUhKSoJKxeHBn33ovd/LulsbyyZ/rOm/g80XBQX5yMx8gV0ZWFy0Qs8yXFd3D65fbxJellvYcEBnMl9eDiAmHZyqD96EzZqhM409tJ9GkRRt7GN24BQAL4B1tad640ggf2sfA5RNOD/AWyD4HsKixGEQz83bPmV1E/B46MTM7HytvfQsgNHR0Ulqox/Bw+E1ssz22F5ecSKbqo3tYt0pC55Jj85gdtK2Yh7QGUdyWYqqZwPFCg+B10JBzzDxOf//bdUz8aXPrlwjW0xmYDOhlJ/GD7EX6/KblOihfmJiTDyxkmSOIJl9R452x0cmlPVzi41iwMbZBo1Gy5oruo0Ws+H8CwAA//9WVwM8AAAABklEQVQDAOYFkQFc4DysAAAAAElFTkSuQmCC";
 
@@ -58,7 +54,6 @@
     video_unnamed: "Can't tell which video this is: open its own page and try there",
     video_open_post: "Open the post to download it",
     video_open_post_button: "Open post",
-    video_drag_logo: "Drag the logo to move it to another corner, or outside the video",
     video_tip: "Download $1",
     video_tip_best: "Download the best quality",
     video_sending: "Sending to CDM...",
@@ -89,7 +84,6 @@
     video_filter_kind: "Show",
     video_filter_type: "File type",
     video_filter_codec: "Codec",
-    video_home: "Put the button back in its corner",
     popup_video_hide_fullscreen: "Hide the download button in full screen",
   };
   // Sizes as the browser's language writes them.
@@ -1222,12 +1216,7 @@
     }
   })();
   const inFullscreen = () => pageFullscreen(document, typeof window !== "undefined" ? window : null, parentFullscreen);
-  // Its own place: one fixed spot, inside the player at the top's end (the top left right to
-  // left), on every page (the feedback of 2026-12-11: a place found anew for each page's layout,
-  // above, under or inside the player, past the page's controls, moved it from video to video).
-  // A spot the user dragged it to on this site wins. See spot.
   const rtl = (ext.i18n.getMessage("@@bidi_dir") || "ltr") === "rtl";
-  const INSIDE = { x: rtl ? 0 : 1, y: 0 };
   // Hidden while the page is fullscreen, when chosen in the popup or menu (#670, #1923).
   let hideFullscreen = false;
   try {
@@ -1245,16 +1234,6 @@
           else show(video);
         }
       }
-      // The popup's "Reset the video button" (or another tab's move): this site's spot and filter
-      // as they are kept now.
-      if (area === "local" && changes.positions) {
-        const kept = changes.positions.newValue && changes.positions.newValue[host];
-        place = kept ? snap(kept) : INSIDE;
-        chosen = Boolean(kept);
-        auto = { v: null, at: null, t: 0 };
-        pinned = null;
-        if (video) position();
-      }
       if (area === "local" && changes.videoFilters) {
         filter = cleanFilter(changes.videoFilters.newValue && changes.videoFilters.newValue[host]);
         if (menuOpen) fillMenu();
@@ -1265,14 +1244,11 @@
   }
   const ASK_MS = 5000;
   const answered = () => allowed !== null && Date.now() - askedAt < ASK_MS;
-  let place = INSIDE; // where on the edge: fractions of the room (spotAt), the top's end by default
-  let chosen = false; // the user put it where it is (dragged it, on this site)
   // The menu's filter on this site (#1735; cleanFilter's).
   let filter = cleanFilter(null);
   // When the pointer was last over the video (fadeState).
   let lastOver = 0;
-  let auto = { v: null, at: null, t: 0 }; // the spot it was put at for this video
-  // Where it is on the screen, while the pointer is on it (#560): { v, left, top, w, end }.
+  // Where it is on the screen, while the pointer is on it (#560): { v, left, top, w }.
   let pinned = null;
   let video = null; // the video it is over
   // A video gone from under its button (#503): a hover-to-play preview (YouTube's thumbnails)
@@ -1280,14 +1256,13 @@
   // The button stays where it was, for that video, while the pointer is on it (or its menu is
   // open), or for HOLD_MS while the pointer is still over where the video was, on its way to it;
   // a click downloads what the video was playing.
-  let held = null; // { r: the video's last rectangle, at: the button's spot, d: what download sends, since }
+  let held = null; // { r: the video's last rectangle, d: what download sends, since }
   const HOLD_MS = 1500;
   let lastRect = null; // the video's rectangle when the button was last placed over it
   let entered = null; // what download would send, taken as the pointer reached the button: { v, d, t }
   let lastMove = 0;
   let pointer = { x: -1, y: -1 };
   let menuOpen = false;
-  let dragging = null;
   let busy = false;
   let raf = 0;
   let scan = 0;
@@ -1315,7 +1290,7 @@
   const CSS = `
 :host { all: initial; }
 * { box-sizing: border-box; }
-.pill, .menu, .tip, .guide {
+.pill, .menu, .tip {
   --go: #fea83b; --go-hi: #e8962c; --go-ink: #110f0d; --stamp: #8f4a00; --accent: #8f4a00;
   --ok: #8f4a00; --warn: #8a5300; --err: #c42b1c; --warn-dot: #F7B500;
   --bg: #fcfcfb; --bg2: #eef1f5; --bd: #c4ccd8; --tx: #111318; --tx2: #5f6676; --hov: rgba(254, 168, 59, .18);
@@ -1369,9 +1344,6 @@ button {
 .pill:has(button:focus-visible) { outline: 2px solid var(--tx); outline-offset: 2px; }
 button:focus-visible { outline: none; }
 .more:focus-visible, .x:focus-visible, .act:focus-visible { box-shadow: 0 0 0 1px var(--tx) inset; }
-/* Its logo moves it (#2635): pressed and pulled, it drags; pressed and let go, it downloads as
-   the rest of the main part does. */
-.go .icon { cursor: grab; touch-action: none; }
 .icon { display: flex; align-items: center; justify-content: center; width: calc(18px * var(--s)); height: calc(18px * var(--s)); flex: none; }
 .icon > * { display: none; }
 .icon img { width: calc(18px * var(--s)); height: calc(18px * var(--s)); }
@@ -1419,25 +1391,13 @@ button:focus-visible { outline: none; }
 .pill.minimal .x { display: none; }
 /* Its ✕ only while the pointer or the keyboard is on it: there all along, only not seen. */
 .x { transition: opacity .12s; }
-.pill:not(:hover):not(:focus-within):not(.dragging) .x { opacity: 0; }
-.pill.dragging { cursor: grabbing; transition: none; transform: translateY(-1px);
-  box-shadow: 0 4px 8px rgba(0, 0, 0, .25), 0 16px 32px rgba(0, 0, 0, .3); }
-.pill.dragging .go .icon, .pill.dragging button { cursor: grabbing; }
-/* The hover tip: exactly what one click gets, and how to move it. */
+.pill:not(:hover):not(:focus-within) .x { opacity: 0; }
+/* The hover tip: exactly what one click gets. */
 .tip { position: absolute; top: 36px; left: 0; max-width: 320px; width: max-content; padding: 6px 9px; border-radius: 6px;
   pointer-events: none; background: var(--bg); color: var(--tx); border: 1px solid var(--edge); box-shadow: var(--sh);
   font: 400 11.5px/1.45 var(--font); white-space: normal; display: none; }
 .tip.on { display: block; }
 .tip .what { display: block; font-weight: 600; }
-.tip .how { display: block; color: var(--tx2); }
-/* While dragging: the edge it slides along and the spots it snaps to. */
-.guide { position: absolute; left: 0; top: 0; display: none; pointer-events: none; }
-.guide.on { display: block; }
-.line { position: absolute; }
-.line.h { height: 0; border-top: 1.5px dashed rgba(255, 255, 255, .75); }
-.line.v { width: 0; border-inline-start: 1.5px dashed rgba(255, 255, 255, .75); }
-.snap { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%;
-  border: 2px solid #fff; background: var(--go); }
 /* The list: paper white (CDM's navy board on a dark page), one line per quality. */
 .menu {
   position: absolute; width: 318px; max-width: calc(100vw - 16px); padding: 4px; border-radius: 6px;
@@ -1526,10 +1486,9 @@ button:focus-visible { outline: none; }
     style.textContent = CSS;
     shadow.appendChild(style);
   }
-  // Its markup, fixed (the words go in as text): the tab, its tip, the drag's guide, its list.
+  // Its markup, fixed (the words go in as text): the tab, its tip, its list.
   const ICON = 'fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
   shadow.innerHTML += `
-<div class="guide"></div>
 <div class="pill" part="pill" data-state="ready">
   <button class="go" type="button">
     <span class="icon">
@@ -1553,7 +1512,7 @@ button:focus-visible { outline: none; }
     <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 2.5l5 5M7.5 2.5l-5 5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
   </button>
 </div>
-<div class="tip" role="tooltip"><span class="what"></span><span class="how"></span></div>
+<div class="tip" role="tooltip"><span class="what"></span></div>
 <span class="tpl" hidden><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v8M4.8 7.4 8 10.6l3.2-3.2M3 13.5h10"/></svg></span>
 <div class="menu" role="menu" tabindex="-1">
   <div class="mh"><img alt="" draggable="false"><div><span class="t"></span><span class="s"></span></div><button type="button" class="fc ft" data-act="filter" aria-expanded="false" hidden><svg viewBox="0 0 16 16" ${ICON} stroke-width="1.4"><path d="M2.5 3.5h11l-4.2 5v4l-2.6 1.2V8.5z"/></svg><span></span></button></div>
@@ -1567,7 +1526,6 @@ button:focus-visible { outline: none; }
   <div class="hr"></div>
   <button role="menuitem" data-act="opts" aria-expanded="false"><span class="mi"><svg viewBox="0 0 16 16" ${ICON} stroke-width="1.6"><path d="M3.5 8h.01M8 8h.01M12.5 8h.01"/></svg></span><span></span><span class="k">›</span></button>
   <div class="opts" role="group" hidden>
-  <button role="menuitem" data-act="home" hidden><span class="mi"><svg viewBox="0 0 16 16" ${ICON} stroke-width="1.4"><rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/><path d="M9 5.5h1.5v1.5"/></svg></span><span></span></button>
   <button role="menuitem" data-act="hide"><span class="mi"><svg viewBox="0 0 16 16" ${ICON} stroke-width="1.4"><circle cx="8" cy="8" r="5.5"/><path d="M4.2 11.8l7.6-7.6"/></svg></span><span></span><span class="k">Esc</span></button>
   <button role="menuitemcheckbox" aria-checked="false" data-act="fullscreen"><span class="mi"><svg viewBox="0 0 16 16" ${ICON} stroke-width="1.4"><path d="M3 6V3h3M10 3h3v3M13 10v3h-3M6 13H3v-3"/></svg></span><span></span><span class="k"></span></button>
   <button role="menuitem" data-act="never"><span class="mi"><svg viewBox="0 0 16 16" ${ICON} stroke-width="1.4"><circle cx="8" cy="8" r="5.5"/><path d="M2.5 8h11M8 2.5c2 2 2 9 0 11M8 2.5c-2 2-2 9 0 11"/></svg></span><span></span></button>
@@ -1576,7 +1534,6 @@ button:focus-visible { outline: none; }
 </div>`;
   const $ = (sel) => shadow.querySelector(sel);
   const pill = $(".pill");
-  const handle = $(".go .icon");
   const go = $(".go");
   const label = $(".label");
   const sub = $(".sub");
@@ -1601,7 +1558,7 @@ button:focus-visible { outline: none; }
         never = !sw.on;
         allowed = sw.on ? null : false;
         askedAt = 0;
-        if (!sw.on && video && !menuOpen && !dragging) {
+        if (!sw.on && video && !menuOpen) {
           video = null;
           hide(true);
         }
@@ -1614,7 +1571,6 @@ button:focus-visible { outline: none; }
   const more = $(".more");
   const closeX = $(".x");
   const tip = $(".tip");
-  const guide = $(".guide");
   const menu = $(".menu");
   const note = $(".note");
   const rows = $(".rows");
@@ -1632,7 +1588,6 @@ button:focus-visible { outline: none; }
   menu.setAttribute("aria-label", idleLabel);
   item("window").lastElementChild.textContent = t("video_all_qualities");
   item("part").lastElementChild.textContent = t("video_part");
-  item("home").lastElementChild.textContent = t("video_home");
   item("hide").children[1].textContent = t("video_hide_here");
   item("fullscreen").children[1].textContent = t("popup_video_hide_fullscreen");
   function syncFullscreenItem() {
@@ -1653,7 +1608,6 @@ button:focus-visible { outline: none; }
     opts.hidden = !open;
     item("opts").setAttribute("aria-expanded", String(open));
   }
-  $(".tip .how").textContent = t("video_drag_logo");
 
   // The look it wears (#2168, pageDark): read as it appears over a video, and again when the page
   // changes its own (a site's theme switch: its root's class, style or theme attribute) or the
@@ -2433,25 +2387,12 @@ button:focus-visible { outline: none; }
   }
 
   // ---- placing it -------------------------------------------------------------------------
-  // `place` is where it sits in the room the video leaves around it: x and y from 0 to 1, one of
-  // them 0 or 1 (on an edge).
   function rects() {
     const r = held ? held.r : (lastRect = video.getBoundingClientRect());
     const w = pill.offsetWidth || 150;
     const h = pill.offsetHeight || 30;
-    return { r, w, h, roomX: Math.max(0, r.width - w - 2 * INSET), roomY: Math.max(0, r.height - h - 2 * INSET) };
+    return { r, w, h };
   }
-
-  // Where it goes now: the spot the user gave it on this site, else its own (INSIDE), always the
-  // same, whatever the page shows around or over the player.
-  function spot() {
-    if (chosen) return place;
-    auto = { v: video, at: INSIDE, t: Date.now() };
-    return INSIDE;
-  }
-
-  // The window's size: where a spot outside the player must fit.
-  const view = () => ({ width: innerWidth, height: innerHeight });
 
   function position() {
     if (!video) return;
@@ -2463,11 +2404,11 @@ button:focus-visible { outline: none; }
     // The pointer on it (or its menu open): it stays where it is, whatever the video does
     // meanwhile. A preview that grows while the pointer is over it and shrinks back when the
     // pointer goes (#560) would otherwise take the button from under the pointer. Grown or
-    // shrunk itself meanwhile (its words changed), it keeps its end at the video's edge it was
-    // put against; its start instead while the pointer is on its main part (#2635: a press on
+    // shrunk itself meanwhile (its words changed), it keeps its end at the video's right edge;
+    // its start instead while the pointer is on its main part (#2635: a press on
     // the logo just as its quality arrived missed it).
-    if (!dragging && pinned && pinned.v === video && (menuOpen || root.matches(":hover"))) {
-      const keepRight = go.matches(":hover") ? rtl : pinned.end;
+    if (pinned && pinned.v === video && (menuOpen || root.matches(":hover"))) {
+      const keepRight = go.matches(":hover") ? rtl : true;
       if (w !== pinned.w && keepRight) {
         pinned.left -= w - pinned.w;
         root.style.setProperty("transform", `translate(${Math.round(pinned.left)}px, ${Math.round(pinned.top)}px)`, "important");
@@ -2477,25 +2418,14 @@ button:focus-visible { outline: none; }
       placeTip(pinned.left, w);
       return;
     }
-    // Held for a video gone (#503): where it was, not a corner found anew over what the page
-    // shows there now.
-    const h = pill.offsetHeight || 30;
-    const at = dragging ? dragging.at : held && !chosen ? held.at : spot();
-    const p = spotAt(r, w, h, at, INSET, GAP, view());
-    const left = p.left;
-    // Over the part of the video on screen: one scrolled half out keeps its button in view.
-    // Outside the player it is where it fits (spotAt).
-    const visTop = Math.max(r.top, 0) + INSET;
-    const visBottom = Math.min(r.bottom, innerHeight) - INSET - h;
-    const top = p.out ? p.top : Math.min(Math.max(p.top, visTop), Math.max(visTop, visBottom));
+    // Inside the video's top right corner, always (the feedback of 2026-12-13); over the part of
+    // the video on screen, so one scrolled half out keeps its button in view.
+    const left = r.left + INSET + Math.max(0, r.width - w - 2 * INSET);
+    const top = Math.max(r.top, 0) + INSET;
     root.style.setProperty("transform", `translate(${Math.round(left)}px, ${Math.round(top)}px)`, "important");
-    // Its end against the edge it was put at: the right one, or (outside, at the player's left)
-    // its own end.
-    const edge = edgeOf(at);
-    pinned = { v: video, left, top, w, end: p.out && (edge === "left" || edge === "right") ? edge === "left" : at.x > 0.5 };
+    pinned = { v: video, left, top, w };
     if (menuOpen) placeMenu(top, left, w);
     placeTip(left, w);
-    if (dragging && dragging.moved) drawGuide(r, w, h, left, top);
   }
 
   // Which of its sides is nearer the video's middle: its menu and its tip line up with that one.
@@ -2523,139 +2453,6 @@ button:focus-visible { outline: none; }
       tip.style.left = towardEnd(left, w) ? `${w - tip.offsetWidth}px` : "0";
     }
   }
-
-  // While dragging: the track it slides along on its edge (over the player or outside it, through
-  // the button's middle from one end of the edge to the other) and the spots it snaps to on it
-  // (its ends and its middle), in the button's own coordinates (it sits at `left`, `top`).
-  function drawGuide(r, w, h, left, top) {
-    const roomX = Math.max(0, r.width - w - 2 * INSET);
-    const roomY = Math.max(0, r.height - h - 2 * INSET);
-    if (
-      !dragging.at.out &&
-      roomX > 0 &&
-      roomY > 0 &&
-      Math.min(dragging.at.x * roomX, (1 - dragging.at.x) * roomX, dragging.at.y * roomY, (1 - dragging.at.y) * roomY) > 20
-    ) {
-      guide.classList.remove("on");
-      return;
-    }
-    // On the edge it snaps to (over the player, a free spot is between them).
-    const edge = edgeOf(dragging.at);
-    const at = { ...dragging.at, ...(edge === "left" || edge === "right" ? { x: edge === "left" ? 0 : 1 } : { y: edge === "top" ? 0 : 1 }) };
-    const across = edge === "top" || edge === "bottom";
-    const anywhere = { width: Infinity, height: Infinity };
-    const mid = (f) => {
-      const p = spotAt(r, w, h, { ...at, ...(across ? { x: f } : { y: f }) }, INSET, GAP, anywhere);
-      return { x: p.left + w / 2 - left, y: p.top + h / 2 - top };
-    };
-    const [a, b] = [mid(0), mid(1)];
-    const line = document.createElement("i");
-    line.className = `line ${across ? "h" : "v"}`;
-    Object.assign(line.style, across
-      ? { left: `${a.x}px`, top: `${a.y - 1}px`, width: `${b.x - a.x}px` }
-      : { left: `${a.x - 1}px`, top: `${a.y}px`, height: `${b.y - a.y}px` });
-    const spots = [0, 0.5, 1].map((f) => {
-      const s = document.createElement("i");
-      s.className = "snap";
-      const m = mid(f);
-      Object.assign(s.style, { left: `${m.x}px`, top: `${m.y}px` });
-      return s;
-    });
-    guide.replaceChildren(line, ...spots);
-    guide.classList.add("on");
-  }
-
-  // ---- where it sits: plain functions, run as they are by tools/extension/test.mjs. A spot (`at`)
-  // is where on the video's edge: x and y from 0 to 1 of the room the video leaves around the
-  // button, one of them 0 or 1 (the edge it is on), or `free: true` inside the player (#1923).
-  // Outside the player (#1735: a site that covers its player, or draws over where the button would
-  // be): `out`, against its `side`.
-
-  // The edge a spot is on (its side outside the player), else the nearest one.
-  function edgeOf(at) {
-    if (at && at.out && ["top", "bottom", "left", "right"].includes(at.side)) return at.side;
-    const d = { left: at.x, right: 1 - at.x, top: at.y, bottom: 1 - at.y };
-    return Object.keys(d).reduce((a, b) => (d[a] <= d[b] ? a : b));
-  }
-
-  // Snap a free spot (after a drag, or as kept for the site) to its edge when close to one
-  // (within 20 px during a drag), else keep free interior placement anywhere over the player
-  // (#1923). Outside the player, snap along its side; along the edge, into its corner or middle
-  // only within SNAP_PX when the room is known (a drop), else within a share of it (a spot kept
-  // before these). A drop's spot is marked `exact`: read back (this tab's own write, a reload) it
-  // stays where it was dropped instead of being snapped again by the share. Anything else kept
-  // counts as 0.
-  function snap(at, roomX, roomY) {
-    const n = (v) => Math.min(1, Math.max(0, Number.isFinite(Number(v)) ? Number(v) : 0));
-    const free = { x: n(at && at.x), y: n(at && at.y), out: Boolean(at && at.out), side: at && at.side };
-    const hasRoom = Number.isFinite(roomX) && Number.isFinite(roomY) && roomX > 0 && roomY > 0;
-    const exact = hasRoom || Boolean(at && at.exact);
-    if (!free.out) {
-      const interior =
-        Boolean(at && at.free) ||
-        (hasRoom && Math.min(free.x * roomX, (1 - free.x) * roomX, free.y * roomY, (1 - free.y) * roomY) > 20);
-      if (interior) return { x: free.x, y: free.y, free: true };
-    }
-    const edge = edgeOf(free);
-    // Into the corner or the middle from this close, in pixels: a share of the player's width
-    // was over 100 px on a wide one, so a short drag along its edge went back where it started.
-    const SNAP_PX = 12;
-    const within = (room, share) => (Number.isFinite(room) && room > 0 ? Math.min(share, SNAP_PX / room) : share);
-    const along = edge === "left" || edge === "right" ? roomY : roomX;
-    const end = within(along, 0.08);
-    const mid = within(along, 0.06);
-    const c = (v) => (at && at.exact ? v : v < end ? 0 : v > 1 - end ? 1 : Math.abs(v - 0.5) < mid ? 0.5 : v);
-    const out = { ...(free.out && edge === free.side ? { out: true, side: edge } : {}), ...(exact ? { exact: true } : {}) };
-    if (edge === "left") return { x: 0, y: c(free.y), ...out };
-    if (edge === "right") return { x: 1, y: c(free.y), ...out };
-    if (edge === "top") return { x: c(free.x), y: 0, ...out };
-    return { x: c(free.x), y: 1, ...out };
-  }
-
-  // Where the button's corner goes for a spot, over the video's rectangle `r` (the button `w` by
-  // `h`): `inset` inside its edges, or outside it, `gap` from its side. Outside only where it fits
-  // in the window (`view`): a player as wide as the window, at its top or in full screen keeps it
-  // inside, on that edge. `out`: it is outside.
-  function spotAt(r, w, h, at, inset, gap, view) {
-    if (at.out) {
-      const side = edgeOf(at);
-      const alongX = r.left + at.x * Math.max(0, r.width - w);
-      const alongY = r.top + at.y * Math.max(0, r.height - h);
-      const p =
-        side === "top" ? { left: alongX, top: r.top - gap - h }
-          : side === "bottom" ? { left: alongX, top: r.bottom + gap }
-            : side === "left" ? { left: r.left - gap - w, top: alongY }
-              : { left: r.right + gap, top: alongY };
-      if (p.left >= 0 && p.top >= 0 && p.left + w <= view.width && p.top + h <= view.height) return { ...p, out: true };
-    }
-    const roomX = Math.max(0, r.width - w - 2 * inset);
-    const roomY = Math.max(0, r.height - h - 2 * inset);
-    return { left: r.left + inset + at.x * roomX, top: r.top + inset + at.y * roomY, out: false };
-  }
-
-  // The spot a drag has the button at (its corner at `left`, `top`): over the player while its
-  // middle is, free (snap puts it on an edge when dropped); else outside it (#1735), on the side
-  // it went furthest past for its size (a wide button dragged above a corner goes above it, not
-  // beside it).
-  function dragAt(r, w, h, left, top, inset) {
-    const f = (v) => Math.min(1, Math.max(0, v));
-    const cx = left + w / 2;
-    const cy = top + h / 2;
-    const past = { top: (r.top - cy) / h, bottom: (cy - r.bottom) / h, left: (r.left - cx) / w, right: (cx - r.right) / w };
-    const side = Object.keys(past).reduce((a, b) => (past[a] >= past[b] ? a : b));
-    if (past[side] > 0) {
-      const x = f((left - r.left) / Math.max(1, r.width - w));
-      const y = f((top - r.top) / Math.max(1, r.height - h));
-      if (side === "top") return { x, y: 0, out: true, side };
-      if (side === "bottom") return { x, y: 1, out: true, side };
-      if (side === "left") return { x: 0, y, out: true, side };
-      return { x: 1, y, out: true, side };
-    }
-    const roomX = Math.max(0, r.width - w - 2 * inset);
-    const roomY = Math.max(0, r.height - h - 2 * inset);
-    return { x: roomX ? f((left - r.left - inset) / roomX) : 0, y: roomY ? f((top - r.top - inset) / roomY) : 0 };
-  }
-  // ---- where it sits: end.
 
   // ---- showing and hiding ---------------------------------------------------------------------
   // The page's top layer (full screen, a modal <dialog>, an open popover) is drawn over every
@@ -2763,7 +2560,7 @@ button:focus-visible { outline: none; }
 
   // `now`: at once and whatever has the focus (dismissed, the video gone).
   function hide(now) {
-    if (!now && (menuOpen || dragging || keyboardOn())) return;
+    if (!now && (menuOpen || keyboardOn())) return;
     pinned = null;
     clearTimeout(lookTimer);
     lookingFor = null;
@@ -2820,7 +2617,7 @@ button:focus-visible { outline: none; }
   function hold() {
     const now = Date.now();
     const d = entered && entered.v === video && now - entered.t < 1000 ? entered.d : describe(video, lastRect);
-    return { r: lastRect, at: chosen ? place : (auto.v === video && auto.at) || place, d, since: now };
+    return { r: lastRect, d, since: now };
   }
 
   // While shown: follow the video (scrolling, layout); faint when the pointer rests (IDLE_MS) or
@@ -2835,7 +2632,7 @@ button:focus-visible { outline: none; }
       const r = held && held.r;
       const over =
         r && pointer.x >= r.left && pointer.x <= r.right && pointer.y >= r.top && pointer.y <= r.bottom;
-      if (!held || !(onButton || menuOpen || dragging || keyboardOn() || (over && Date.now() - held.since < HOLD_MS))) {
+      if (!held || !(onButton || menuOpen || keyboardOn() || (over && Date.now() - held.since < HOLD_MS))) {
         const was = held;
         held = null;
         video = null;
@@ -2852,7 +2649,7 @@ button:focus-visible { outline: none; }
       pointer.x >= r.left && pointer.x <= r.right && pointer.y >= r.top && pointer.y <= r.bottom;
     const now = Date.now();
     if (over) lastOver = now;
-    const wanted = onButton || menuOpen || Boolean(dragging) || keyboardOn();
+    const wanted = onButton || menuOpen || keyboardOn();
     // Off the video (and not on the button): its early look-up waits no more, as when it went at
     // once (a pass over a preview asks nothing, #1053); the click and the menu still ask.
     if (!over && !wanted && lookingFor) {
@@ -2879,7 +2676,7 @@ button:focus-visible { outline: none; }
 
   function look() {
     scan = 0;
-    if (dragging || never || (allowed === false && answered())) return;
+    if (never || (allowed === false && answered())) return;
     // On the button: it stays with its video, though it may sit over another one (outside its
     // player, #1735, over the next post of a feed).
     if (video && root.matches(":hover")) return;
@@ -2928,21 +2725,17 @@ button:focus-visible { outline: none; }
       }
       if (allowed && (size !== was || scale !== wasScale) && video) position();
       // Switched off meanwhile: gone now, unless the menu, a drag or its "Turn on" has it in hand.
-      if (!allowed && video && !menuOpen && !dragging && !(status && status.state === "off")) {
+      if (!allowed && video && !menuOpen && !(status && status.state === "off")) {
         video = null;
         hide(true);
       }
       if (allowed && !placed) {
         placed = true;
         try {
-          const { positions, videoFilters } = await ext.storage.local.get({ positions: {}, videoFilters: {} });
-          if (positions && positions[host]) {
-            place = snap(positions[host]);
-            chosen = true;
-          }
+          const { videoFilters } = await ext.storage.local.get({ videoFilters: {} });
           filter = cleanFilter(videoFilters && videoFilters[host]);
         } catch {
-          // Default spot.
+          // Nothing filtered.
         }
       }
     }).finally(() => (asking = null));
@@ -2955,7 +2748,7 @@ button:focus-visible { outline: none; }
   function tipSoon() {
     clearTimeout(tipTimer);
     tipTimer = setTimeout(() => {
-      if (dragging || menuOpen || !root.matches(":hover") || pill.classList.contains("bare")) return;
+      if (menuOpen || !root.matches(":hover") || pill.classList.contains("bare")) return;
       tip.classList.add("on");
       if (pinned) placeTip(pinned.left, pill.offsetWidth);
     }, TIP_MS);
@@ -3344,8 +3137,6 @@ button:focus-visible { outline: none; }
     // was too busy for it before.
     if (video) startLook(describeNow(video), true);
     menuOpen = true;
-    // Back to its corner, once it was moved on this site.
-    item("home").hidden = !chosen;
     filtersOpen = false;
     showOpts(false);
     fillMenu();
@@ -3408,15 +3199,6 @@ button:focus-visible { outline: none; }
     }
     closeMenu();
     if (act === "hide") return hideHere();
-    if (act === "home") {
-      place = INSIDE;
-      chosen = false;
-      auto = { v: null, at: null, t: 0 };
-      pinned = null;
-      remember("positions", null);
-      lastMove = Date.now();
-      return position();
-    }
     if (act === "never") {
       never = true;
       allowed = false;
@@ -3492,80 +3274,7 @@ button:focus-visible { outline: none; }
     }
   });
 
-  // Its logo moves it (#2635) once pulled DRAG_PX; pressed and let go, the click downloads as
-  // the main part's does (a click, a tap, Enter or Space). Only the user's own presses, clicks
-  // and keys (never events a page script makes up).
-  let droppedAt = 0;
-  handle.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0 || !video || dragging || !e.isTrusted) return;
-    tipOff();
-    // Where in the button it was taken (wherever it is: over the player, outside it, or moved up
-    // into the part of the video on screen).
-    const box = pill.getBoundingClientRect();
-    dragging = {
-      id: e.pointerId,
-      startX: e.clientX,
-      startY: e.clientY,
-      dx: e.clientX - box.left,
-      dy: e.clientY - box.top,
-      at: chosen ? place : auto.at || place,
-      moved: false,
-    };
-    handle.setPointerCapture(e.pointerId);
-    e.preventDefault();
-  });
-  // The button under the pointer at `e` (where the pointer is, less where in the button it was
-  // taken).
-  const follow = (e) => {
-    const { r, w, h } = rects();
-    dragging.at = dragAt(r, w, h, e.clientX - dragging.dx, e.clientY - dragging.dy, INSET);
-    position();
-  };
-  // At most one move per frame, the pointer's last: a pointer sends more moves than frames, and
-  // each one measured the page again (slow on a page as big as YouTube's), so the button fell
-  // behind the pointer.
-  handle.addEventListener("pointermove", (e) => {
-    if (!dragging || e.pointerId !== dragging.id) return;
-    if (!dragging.moved && Math.hypot(e.clientX - dragging.startX, e.clientY - dragging.startY) < DRAG_PX) return;
-    if (!dragging.moved) {
-      dragging.moved = true;
-      closeMenu();
-      pill.classList.add("dragging");
-    }
-    dragging.last = { clientX: e.clientX, clientY: e.clientY };
-    if (!dragging.frame) {
-      dragging.frame = requestAnimationFrame(() => {
-        if (!dragging || !dragging.last) return;
-        dragging.frame = 0;
-        follow(dragging.last);
-      });
-    }
-  });
-  const endDrag = (e) => {
-    if (!dragging || e.pointerId !== dragging.id) return;
-    if (dragging.frame) cancelAnimationFrame(dragging.frame);
-    // Dropped where the pointer let go, not where the last frame had it.
-    if (dragging.moved && e.type === "pointerup") follow(e);
-    const d = dragging;
-    dragging = null;
-    pill.classList.remove("dragging");
-    guide.classList.remove("on");
-    // Taken and let go without moving: its click downloads.
-    if (!d.moved) return;
-    // The click a drag ends with is no click.
-    droppedAt = Date.now();
-    const { roomX, roomY } = rects();
-    place = snap(d.at, roomX, roomY);
-    chosen = true;
-    // It snaps to its spot although the pointer is still on it (#560's pin is for a video
-    // that changes under a still pointer, not for the user's own move).
-    pinned = null;
-    position();
-    lastMove = Date.now();
-    remember("positions", place);
-  };
-
-  // Kept for this site in the add-on's own storage (its spot, its menu's filter), the 200 sites
+  // Kept for this site in the add-on's own storage (its menu's filter), the 200 sites
   // used last only; `value` null forgets the site. Not in a private window: it would keep the
   // site's name.
   function remember(key, value) {
@@ -3586,13 +3295,10 @@ button:focus-visible { outline: none; }
       teardown();
     }
   }
-  handle.addEventListener("pointerup", endDrag);
-  handle.addEventListener("pointercancel", endDrag);
-  handle.addEventListener("lostpointercapture", endDrag);
   // The quality one click gets (a status's own buttons do the rest): a mouse's click, a tap, or
   // Enter / Space on the keyboard.
   go.addEventListener("click", (e) => {
-    if (e.isTrusted && !pill.classList.contains("bare") && Date.now() - droppedAt > 400) download();
+    if (e.isTrusted && !pill.classList.contains("bare")) download();
   });
 
   // ---- wiring -----------------------------------------------------------------------------------

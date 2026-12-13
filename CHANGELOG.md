@@ -9,12 +9,12 @@ its own repository.
 - The video button's qualities list opens at once on a video's own page: the video is looked up as soon as it plays or has its size, with the tab in front, instead of once the pointer reaches it. On YouTube, moving to another video and opening the list a few seconds later took 3.5 to 3.6 s before and now takes 3 to 7 ms. Private windows, previews, feeds, embedded players and sites where the button is off are not looked up ahead.
 - A YouTube video that starts with an ad is looked up once, not again when the ad ends.
 - The right-click menu on a video in a feed downloads that video's post, as the button does on its own page, not whatever stream the feed loaded last.
-- The video button's menu is shorter: its quality filters sit behind a Filter chip (shown at once while one keeps less), and hiding, full screen, Never on this site, its corner and its settings behind one Button options item.
-- The video button has no grip any more: it is dragged by its logo (pressed and let go, the logo downloads as before), and its close button shows only while the pointer or the keyboard is on it.
+- The video button's menu is shorter: its quality filters sit behind a Filter chip (shown at once while one keeps less), and hiding, full screen, Never on this site and its settings behind one Button options item.
+- The video button can't be moved any more: the grip, dragging and its menu's "Put the button back in its corner" are gone, and its close button shows only while the pointer or the keyboard is on it.
 - The popup's Settings keep only what the button's menu doesn't have (taking downloads, the button's look); its header shows a dot when connected and words only when something needs saying.
 - The switch for the video button on the current site sits under the popup's header, seen from both tabs.
 - Over previews (a feed's or a list's videos on Facebook, X, Instagram, LinkedIn, Reddit, TikTok, YouTube's home and search, YouTube's hover previews, a thumbnail's preview inside a link) the download button comes only once the pointer has stayed on the video a second, so passing over a page of many videos shows nothing.
-- The download button has one place: inside the player at its top right corner (top left right to left) on every page; it no longer moves above or under the player or away from the page's own controls. A spot it was dragged to on a site still wins.
+- The download button has one place: inside the video's top right corner, on every page; it no longer moves above or under the player or away from the page's own controls, and spots it was dragged to earlier are ignored.
 - The right-click menu has its download item over a video the page covers with a layer of its own (X, Instagram), not only over a bare video.
 - The popup's "title before the file name" switch is gone with the media list, along with the code that only the list used.
 - The download button over videos has three looks, chosen in the popup's Settings: Full (its words and the quality one click gets), Reduced (its words only) and Minimal (the logo and the menu's arrow).

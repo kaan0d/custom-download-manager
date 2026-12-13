@@ -2988,36 +2988,19 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
   // clicked, it downloads (a click's detail 1 as well as the keyboard's 0).
   const b = videoButton();
   await b.move();
-  const logo = b.part(".go .icon");
   const go = b.part(".go");
   const pill = b.part(".pill");
-  assert.ok(logo.handlers.pointerdown && logo.handlers.pointermove && logo.handlers.pointerup, "the logo takes the pointer");
-  const press = (type, x, y) => logo.handlers[type].forEach((f) => f({ type, button: 0, pointerId: 1, isTrusted: true, clientX: x, clientY: y, preventDefault() {} }));
   const click = (isTrusted) => go.handlers.click.forEach((f) => f({ isTrusted, detail: 1 }));
   // (Its early look-up may ask meanwhile.)
   const handed = () => b.asked.filter((m) => !/^video-(lookup|played)$/.test(m.type)).length;
   const before = handed();
-  // Dragged: moved and kept for the site; the click the drag ends with downloads nothing.
-  press("pointerdown", 600, 20);
-  press("pointermove", 560, 60);
-  assert.ok(pill.classList.contains("dragging"), "a move past DRAG_PX drags it");
-  press("pointerup", 40, 330);
-  click(true);
-  await settle();
-  assert.ok(!pill.classList.contains("dragging"), "let go");
-  assert.ok(b.stored.positions && b.stored.positions["vid.test"], "its spot kept for the site");
-  assert.equal(handed(), before, "a drag downloads nothing");
-  assert.equal(pill.dataset.state, "ready", "nor says it's sending");
   // A page's made-up click does nothing; the user's click downloads (sending, or the look-up asked).
-  await new Promise((r) => setTimeout(r, 450));
   click(false);
   await settle();
   assert.equal(pill.dataset.state, "ready", "a script's click: nothing");
-  press("pointerdown", 40, 330);
-  press("pointerup", 40, 330);
   click(true);
   await settle();
-  assert.ok(handed() > before || pill.dataset.state !== "ready", `the logo pressed and let go downloads (${pill.dataset.state})`);
+  assert.ok(handed() > before || pill.dataset.state !== "ready", `the main part clicked downloads (${pill.dataset.state})`);
   // Its logo stays where it is as its quality arrives (a press aimed at it just then missed it):
   // the skeleton from the moment the look-up is set to start, a short quality as wide as the
   // skeleton, and the start kept (not the end) while the pointer is on the main part.
@@ -3026,8 +3009,8 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
   const skel = /\.chip\.skel \{ width: (calc\([^)]*\)\))/.exec(source);
   assert.ok(skel && source.includes(`min-width: ${skel[1]}; text-align: center;`), "a chip at least as wide as its skeleton");
   assert.ok(source.includes("chipFor(look, t) || (!look && video && lookingFor === video ? { skeleton: true } : null)"), "the skeleton once the look-up is set to start");
-  assert.ok(source.includes('const keepRight = go.matches(":hover") ? rtl : pinned.end;'), "the start kept under the pointer on the main part");
-  ok("#2635: the logo drags the button; pressed and let go, or the main part clicked, it downloads; it holds still as the quality arrives");
+  assert.ok(source.includes('const keepRight = go.matches(":hover") ? rtl : true;'), "the start kept under the pointer on the main part");
+  ok("#2635: the main part clicked downloads; the button holds still as the quality arrives");
 }
 {
   // On: it never shows while the page is in full screen: entering it hides a placed button,
@@ -3547,9 +3530,8 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
   assert.ok(/acts\.addEventListener\("click", async \(e\) => \{\s*if \(!e\.isTrusted\) return;/.test(source), "a status's buttons: the user's own clicks");
   // The page's own controls: a key the open menu used doesn't reach the page, and the button (and
   // so its menu) stays where it is while the menu is open.
-  const keys = source.slice(source.indexOf('shadow.addEventListener("keydown"'), source.indexOf("// Its logo moves it (#2635)"));
+  const keys = source.slice(source.indexOf('shadow.addEventListener("keydown"'), source.indexOf("// The quality one click gets (a status's own buttons"));
   assert.equal(keys.match(/e\.stopPropagation\(\)/g).length, 5, "Escape (the menu, the button), Enter and Space, the arrows, ↓ on the button: not the page's too");
-  assert.ok(!/elementsFromPoint/.test(fn("spot")), "spot: one place, never moved for what the page shows");
   assert.equal(source.match(/innerHTML/g).length, 1, "markup only for the fixed parts");
   assert.ok(!/insertAdjacentHTML|outerHTML|setInterval/.test(source));
   assert.ok(/send\(\{ type: "video-pick", token: l\.token, choice: i \}\)/.test(fn("pick")), "a pick: the token and the row's number");
@@ -3675,7 +3657,7 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
   // Its texts: English's, kept as the fallback too.
   const english = JSON.parse(readText("../../extension/_locales/en/messages.json"));
   for (const key of ["video_looking", "video_all_qualities", "video_part", "video_no_choices", "video_playlist", "video_no_ytdlp", "video_too_long", "video_busy", "video_queued", "video_failed_lookup",
-    "video_off", "video_drm", "video_cant_save", "video_open_post", "video_open_post_button", "video_drag_logo", "video_tip_best", "video_sending", "video_added", "video_show",
+    "video_off", "video_drm", "video_cant_save", "video_open_post", "video_open_post_button", "video_tip_best", "video_sending", "video_added", "video_show",
     "video_no_answer", "video_get_mdm", "video_retry", "video_turn_on", "video_download_best", "video_best", "video_original", "video_compatible"]) {
     assert.ok(english[key], key);
     assert.ok(source.includes(`${key}: ${JSON.stringify(english[key].message)}`), `video.js FALLBACK: ${key}`);
@@ -3813,7 +3795,7 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
     // The menu's filters behind their chip, the button's settings behind "Button options".
     assert.ok(fn("fillFilters").includes("filters.hidden = !made.length || !(filtersOpen || narrowed);"), "filters: shown when pressed or narrowing");
     assert.ok(fn("openMenu").includes("filtersOpen = false;") && fn("openMenu").includes("showOpts(false);"), "the menu opens with both closed");
-    for (const act of ["home", "hide", "fullscreen", "never", "settings"]) {
+    for (const act of ["hide", "fullscreen", "never", "settings"]) {
       const at = source.indexOf(`" data-act="${act}"`);
       assert.ok(at > source.indexOf('<div class="opts" role="group" hidden>') && at < source.indexOf("</div>`;", at), `${act}: behind Button options`);
     }
@@ -3839,7 +3821,7 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
     for (const [move, over] of [[99999, 99999], [0, 99999], [99999, 0]]) assert.equal(f(true, false, move, over), "full", "wanted: whole");
     assert.ok(/const IDLE_MS = 1500;\s*const LEAVE_MS = 400;\s*const FAINT_MS = 3000;/.test(source), "its times");
     const tick = fn("tick");
-    assert.ok(tick.includes("const wanted = onButton || menuOpen || Boolean(dragging) || keyboardOn();"), "tick: wanted while on it, its menu, a drag, the keyboard");
+    assert.ok(tick.includes("const wanted = onButton || menuOpen || keyboardOn();"), "tick: wanted while on it, its menu, the keyboard");
     assert.ok(/if \(!over && !wanted && lookingFor\) \{\s*clearTimeout\(lookTimer\);\s*lookingFor = null;/.test(tick), "tick: off the video, the early look-up waits no more (#1053's pass asks nothing)");
     assert.ok(tick.includes('if (fade === "gone") return hide();') && tick.includes('pill.classList.toggle("faint", fade === "faint");'), "tick: faint, then gone");
     assert.ok(fn("show").includes('pill.classList.remove("faint");'), "show: whole again as the pointer moves over the video");
@@ -3853,86 +3835,15 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
     assert.ok(/@media \(prefers-reduced-motion: reduce\) \{\s*\.pill \{ transition: none;/.test(source), "reduced motion: no fade's motion");
     ok("video.js: the button fades to faint, then goes; whole while wanted (#1735's feedback)");
   }
-  // Where it sits (#1735): a spot on the video's edge, or outside the player next to it; snapped to
-  // the edge's corners and middle; remembered per site; mirrored for right to left.
+  // Where it sits: the video's top right corner, whatever the page shows and wherever the video
+  // is scrolled to (the feedback of 2026-12-13); nothing moves it.
   {
-    const w = make(["edgeOf", "snap", "spotAt", "dragAt"], "{ edgeOf, snap, spotAt, dragAt }");
-    const r = { left: 100, top: 200, right: 740, bottom: 560, width: 640, height: 360 };
-    const view = { width: 1280, height: 800 };
-    const plain = (x) => JSON.parse(JSON.stringify(x));
-    // Over the player: the corners, inset 8 px.
-    assert.deepEqual(plain(w.spotAt(r, 40, 30, { x: 1, y: 0 }, 8, 6, view)), { left: 692, top: 208, out: false }, "top right");
-    assert.deepEqual(plain(w.spotAt(r, 40, 30, { x: 0, y: 1 }, 8, 6, view)), { left: 108, top: 522, out: false }, "bottom left");
-    // Outside it, 6 px from its side, along it.
-    assert.deepEqual(plain(w.spotAt(r, 40, 30, { x: 1, y: 0, out: true, side: "top" }, 8, 6, view)), { left: 700, top: 164, out: true }, "above its top right");
-    assert.deepEqual(plain(w.spotAt(r, 40, 30, { x: 0, y: 1, out: true, side: "bottom" }, 8, 6, view)), { left: 100, top: 566, out: true }, "under its bottom left");
-    assert.deepEqual(plain(w.spotAt(r, 40, 30, { x: 1, y: 0, out: true, side: "right" }, 8, 6, view)), { left: 746, top: 200, out: true }, "beside its right, at the top");
-    assert.deepEqual(plain(w.spotAt(r, 40, 30, { x: 0, y: 0.5, out: true, side: "left" }, 8, 6, view)), { left: 54, top: 365, out: true }, "beside its left, halfway");
-    // Where outside doesn't fit (a player at the window's top, as wide as it, in full screen): over
-    // it, on that edge.
-    const top = { left: 0, top: 0, right: 1280, bottom: 720, width: 1280, height: 720 };
-    assert.deepEqual(plain(w.spotAt(top, 40, 30, { x: 1, y: 0, out: true, side: "top" }, 8, 6, view)), { left: 1232, top: 8, out: false }, "no room above: inside, at the top");
-    assert.deepEqual(plain(w.spotAt(top, 40, 30, { x: 1, y: 0.5, out: true, side: "right" }, 8, 6, view)), { left: 1232, top: 345, out: false }, "no room beside: inside, on the right");
-    // A drag: over the player while the button's middle is; past an edge, outside on that side.
-    assert.deepEqual(plain(w.dragAt(r, 40, 30, 400, 300, 8)), { x: 292 / 584, y: 92 / 314 }, "free over the player");
-    assert.deepEqual(plain(w.dragAt(r, 40, 30, 700, 160, 8)), { x: 1, y: 0, out: true, side: "top" }, "above the top right");
-    assert.deepEqual(plain(w.dragAt(r, 40, 30, 760, 365, 8)), { x: 1, y: 0.5, out: true, side: "right" }, "beside the right");
-    assert.deepEqual(plain(w.dragAt(r, 40, 30, 90, 580, 8)), { x: 0, y: 1, out: true, side: "bottom" }, "under the bottom left");
-    assert.deepEqual(plain(w.dragAt(r, 40, 30, 50, 300, 8)), { x: 0, y: 100 / 330, out: true, side: "left" }, "beside the left");
-    assert.equal(w.dragAt(r, 40, 30, 700, 190, 8).out, undefined, "half out (its middle still over the player): over it");
-    assert.deepEqual(plain(w.dragAt(r, 200, 30, 650, 160, 8)), { x: 1, y: 0, out: true, side: "top" }, "a wide button above the top right corner: above it, though its middle is further right");
-    // Dropped: snapped to its edge's corners and middle, along the side outside it.
-    assert.deepEqual(plain(w.snap({ x: 0.97, y: 0.03 })), { x: 1, y: 0 }, "into the corner");
-    assert.deepEqual(plain(w.snap({ x: 0.52, y: 0.9 })), { x: 0.5, y: 1 }, "the bottom's middle");
-    assert.deepEqual(plain(w.snap({ x: 0.3, y: 0.02 })), { x: 0.3, y: 0 }, "along the top");
-    assert.deepEqual(plain(w.snap({ x: 0.95, y: 0, out: true, side: "top" })), { x: 1, y: 0, out: true, side: "top" }, "outside, into its corner");
-    assert.deepEqual(plain(w.snap({ x: 1, y: 0.47, out: true, side: "right" })), { x: 1, y: 0.5, out: true, side: "right" }, "outside, the side's middle");
-    // What the site kept, whatever it is: a spot on an edge (an older copy's kept spot as it was).
-    assert.deepEqual(plain(w.snap({ x: 1, y: 0 })), { x: 1, y: 0 });
-    assert.deepEqual(plain(w.snap({ x: "a", y: null, out: "yes", side: "middle" })), { x: 0, y: 0 }, "nonsense: a corner, over the player");
-    assert.deepEqual(plain(w.snap({ x: 7, y: -3, out: true, side: "bottom" })), { x: 1, y: 1, out: true, side: "bottom" }, "out of range: clamped");
-    assert.deepEqual(plain(w.snap({ x: 0.5, y: 0.5, out: true, side: "left" })), { x: 0, y: 0.5, out: true, side: "left" });
-    assert.equal(w.edgeOf({ x: 1, y: 0, out: true, side: "top" }), "top", "outside: its side, not the nearest edge");
-    assert.equal(w.edgeOf({ x: 0.5, y: 0.02 }), "top");
-    // Wired: the drag, the guide, kept per site (not in a private window), its corner mirrored.
-    assert.ok(source.includes("dragging.at = dragAt(r, w, h, e.clientX - dragging.dx, e.clientY - dragging.dy, INSET);"), "the drag: inside or out");
-    assert.ok(fn("position").includes("const p = spotAt(r, w, h, at, INSET, GAP, view());"), "position: inside or out, where it fits");
+    assert.ok(fn("position").includes("const left = r.left + INSET + Math.max(0, r.width - w - 2 * INSET);"), "against the right edge");
+    assert.ok(fn("position").includes("const top = Math.max(r.top, 0) + INSET;"), "at the top, of the part on screen");
+    for (const gone of ["dragAt", "spotAt", "pointerdown\", (e)", 'data-act="home"', 'remember("positions"']) assert.ok(!source.includes(gone), `no ${gone}`);
     assert.ok(fn("remember").includes("if (PRIVATE) return;"), "remember: never in a private window");
-    assert.ok(/remember\("positions", place\);/.test(source), "a drag's spot kept for the site");
-    assert.ok(source.includes("const INSIDE = { x: rtl ? 0 : 1, y: 0 };"), "its own place: inside the player, the top's end (the top left right to left)");
-    assert.ok(fn("look").includes('if (video && root.matches(":hover")) return;'), "on the button (outside its player, over the next post): it stays with its video");
-    assert.ok(fn("openMenu").includes('item("home").hidden = !chosen;'), "Put the button back in its corner: once it was moved");
-    // The feedback of 2026-12-11: one fixed place, inside the player at the top's end, whatever
-    // the page shows around or over it; the user's own spot on this site wins.
-    {
-      const start = source.indexOf("  function spot() {");
-      const end = source.indexOf("\n  }\n", start) + 4;
-      assert.ok(start > 0 && end > start, "video.js has spot");
-      const INSIDE = { x: 1, y: 0 };
-      const pick = (chosen, place) => new Function("INSIDE", "chosen", "place", `let auto = null; const video = {}; ${source.slice(start, end)}; return spot;`)(INSIDE, chosen, place)();
-      assert.equal(pick(false, null), INSIDE, "its own corner");
-      const theirs = { x: 0, y: 1 };
-      assert.equal(pick(true, theirs), theirs, "a spot the user gave it on this site wins (#1735)");
-      assert.ok(fn("position").includes("spot()"), "position asks spot");
-      ok("video.js: the button's own place is one fixed corner inside the player");
-    }
-    // #1923: pixel-aware free interior placement (> 20 px from edges) vs. 20 px edge snap.
-    const interior = plain(w.snap({ x: 0.94, y: 0.4 }, 1750, 1034)); // 105 px from right on 1080p (> 20 px)
-    assert.deepEqual(interior, { x: 0.94, y: 0.4, free: true }, "105 px from edge on 1080p stays free");
-    assert.deepEqual(plain(w.snap(interior)), { x: 0.94, y: 0.4, free: true }, "kept free spot survives reload");
-    assert.deepEqual(plain(w.snap({ x: 0.992, y: 0.4 }, 1750, 1034)), { x: 1, y: 0.4, exact: true }, "14 px from right edge snaps to edge");
-    assert.deepEqual(plain(w.snap({ x: 0.4, y: 0.015 }, 1750, 1034)), { x: 0.4, y: 0, exact: true }, "15.5 px from top edge snaps to top");
-    // Along the edge, a drop goes into the corner or the middle only within 12 px of it.
-    assert.deepEqual(plain(w.snap({ x: 0.95, y: 0 }, 1750, 1034)), { x: 0.95, y: 0, exact: true }, "87 px from the corner: stays where dropped");
-    assert.deepEqual(plain(w.snap({ x: 0.995, y: 0 }, 1750, 1034)), { x: 1, y: 0, exact: true }, "9 px from the corner: into it");
-    assert.deepEqual(plain(w.snap({ x: 0.53, y: 1 }, 1750, 1034)), { x: 0.53, y: 1, exact: true }, "52 px from the middle: stays");
-    assert.deepEqual(plain(w.snap({ x: 0.504, y: 1 }, 1750, 1034)), { x: 0.5, y: 1, exact: true }, "7 px from the middle: into it");
-    assert.deepEqual(plain(w.snap({ x: 0, y: 0.9 }, 1750, 1034)), { x: 0, y: 0.9, exact: true }, "the left edge: measured along its height");
-    // Read back (this tab's own write, a reload), a dropped spot stays where it was dropped.
-    const dropped = plain(w.snap({ x: 0.95, y: 0 }, 1750, 1034));
-    assert.deepEqual(plain(w.snap(dropped)), { x: 0.95, y: 0, exact: true }, "kept drop survives reload");
-    assert.deepEqual(plain(w.snap({ x: 0.95, y: 0, out: true, side: "top", exact: true })), { x: 0.95, y: 0, out: true, side: "top", exact: true }, "kept drop outside survives reload");
-    ok("video.js: the button moves to a corner or outside the player, snapped, kept per site (#1735)");
+    assert.ok(fn("look").includes('if (video && root.matches(":hover")) return;'), "on the button: it stays with its video");
+    ok("video.js: the button is always in the video's top right corner");
   }
   // #1923: Options scale (80% / 100% / 120% from `panel`), menu full-screen toggle, and iframe full-screen check.
   {
@@ -3970,7 +3881,7 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
     assert.ok(source.includes('role="menuitemcheckbox" aria-checked="false" data-act="fullscreen"'), "menu has fullscreen menuitemcheckbox");
     assert.ok(fn("ask").includes("scale = scaleFactor(r);") && fn("ask").includes("pinned = null;"), "ask applies panel scale and resets pinned");
     assert.ok(fn("teardown").includes("removeEventListener(ev, onFullscreenChange)") && fn("teardown").includes("removeListener(onTopFullscreen)"), "teardown cleans fullscreen listeners");
-    ok("video.js: Options scale from panel, pixel-aware free drag, menu fullscreen toggle, iframe fullscreen (#1923)");
+    ok("video.js: Options scale from panel, menu fullscreen toggle, iframe fullscreen (#1923)");
   }
   // #1735: the menu's filters. What it lists (both kinds, the sound only), its file types and
   // codecs where they differ; a filter kept from another video never empties the list.
