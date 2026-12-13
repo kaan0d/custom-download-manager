@@ -4905,7 +4905,11 @@ export function regSnapshot(dir) {
     fs.rmSync(file, { force: true });
     const view = wow32 ? ["/reg:32"] : [];
     const r = spawnSync("reg", ["export", key, file, "/y", ...view], { stdio: "ignore" });
-    return { key, view, file, bytes: r.status === 0 ? fs.readFileSync(file) : null };
+    let bytes = r.status === 0 ? fs.readFileSync(file) : null;
+    // A browser run as an administrator (CI's runner) makes an empty Extensions key for everyone:
+    // the header and the key's name, no value, is as good as no key.
+    if (bytes && key.startsWith("HKLM") && bytes.toString("utf16le").split(/\r?\n/).filter(Boolean).length <= 2) bytes = null;
+    return { key, view, file, bytes };
   });
 }
 
