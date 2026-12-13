@@ -33,10 +33,6 @@
       }
     }
   },
-  "video_settings": {
-    "message": "Button settings...",
-    "description": "menu command of the download button over a video: opens its settings in Custom Download Manager"
-  },
   "video_sent": {
     "message": "Sent to Custom Download Manager",
     "description": "shown briefly on the download button after it was clicked; keep the name Custom Download Manager as it is"
@@ -84,7 +80,7 @@
     "description": "status when the app is older than the extension; keep the name Custom Download Manager as it is"
   },
   "popup_take": {
-    "message": "Take downloads from this browser",
+    "message": "Take downloads from the browser",
     "description": "check box in the toolbar button's popup: on, downloads go to the app; off, the browser keeps them"
   },
   "popup_open": {
@@ -126,8 +122,8 @@
     "description": "why a download stayed with the browser: it is a .torrent file and the app's Torrent settings don't open torrents with Custom Download Manager, so the browser keeps it for the user's own torrent program; keep the setting's name as the app shows it"
   },
   "declined_small": {
-    "message": "It's smaller than the size set in Options → Downloads.",
-    "description": "why a download stayed with the browser: the app's setting 'Leave small files to the browser' covers its size"
+    "message": "It's smaller than the size set in Settings (also in the app's Options → Downloads).",
+    "description": "why a download stayed with the browser: the setting 'Leave small files to the browser' covers its size"
   },
   "declined_site_access": {
     "message": "The extension isn't allowed to read this site (the browser's site access).",
@@ -694,6 +690,14 @@
   "popup_video_style_minimal": {
     "message": "Minimal",
     "description": "Settings: the video button as only its logo and the menu's arrow"
+  },
+  "popup_below": {
+    "message": "Leave small files to the browser",
+    "description": "Settings: the label of the size box; downloads under it stay with the browser; the app's Options has the same setting"
+  },
+  "popup_video_on": {
+    "message": "Show on all sites",
+    "description": "Settings, under the heading for the video button: the switch that shows or hides the button on every site; the app's Options has the same setting"
   },
   "popup_video_group": {
     "message": "Download button over videos",

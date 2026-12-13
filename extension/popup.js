@@ -68,10 +68,11 @@ async function show() {
     text.textContent = t("popup_conn_update");
     problem = t("status_update_app");
   } else if (s.connected) {
-    box.classList.add(s.paused ? "warn" : "ok");
+    const off = s.take === false;
+    box.classList.add(off ? "warn" : "ok");
     // Connected says nothing worth a line: the dot alone (its tip names the version); paused does.
-    text.textContent = s.paused ? t("popup_conn_paused") : "";
-    box.title = s.paused ? t("status_paused") : s.app ? t("status_connected_version", s.app) : t("status_connected");
+    text.textContent = off ? t("popup_conn_paused") : "";
+    box.title = off ? t("status_paused") : s.app ? t("status_connected_version", s.app) : t("status_connected");
     box.setAttribute("aria-label", box.title);
   } else {
     box.classList.add("bad");
@@ -83,7 +84,10 @@ async function show() {
   const fix = $("fix");
   fix.hidden = s.connected && s.why !== "update-app";
   fix.href = HELP;
-  $("take").checked = !s.paused;
+  $("take").checked = s.take !== false;
+  $("video-on").checked = s.video !== false;
+  $("video-on-row").hidden = typeof s.video !== "boolean";
+  showBelow(s.below);
   showDeclined(s.connected && s.declined);
   $("take").disabled = !s.connected;
   $("open").disabled = !s.connected;
@@ -149,10 +153,31 @@ for (const s of styles) {
   });
 }
 
-$("take").addEventListener("change", async (e) => {
-  await ask({ type: "pause", paused: !e.target.checked });
-  show();
-});
+// "Leave small files to the browser": the app's own setting, shown as its Options shows it (a
+// number of the largest unit that holds it whole) and saved there.
+function showBelow(bytes) {
+  $("below-row").hidden = !Number.isFinite(bytes);
+  if (!Number.isFinite(bytes)) return;
+  const units = [...$("below-unit").options].map((o) => Number(o.value));
+  const unit = bytes ? units.filter((u) => bytes % u === 0).pop() || units[0] : 1048576;
+  $("below-unit").value = String(unit);
+  $("below").value = bytes ? String(Math.floor(bytes / unit)) : "";
+}
+for (const id of ["below", "below-unit"]) {
+  $(id).addEventListener("change", async () => {
+    const bytes = Math.max(0, Math.floor(Number($("below").value) || 0)) * Number($("below-unit").value);
+    await ask({ type: "setting", key: "below", value: bytes });
+    show();
+  });
+}
+
+// The app's own switches, as its Options has them.
+for (const [id, key] of [["take", "take"], ["video-on", "video"]]) {
+  $(id).addEventListener("change", async (e) => {
+    await ask({ type: "setting", key, value: e.target.checked });
+    show();
+  });
+}
 $("open").addEventListener("click", async () => {
   await ask({ type: "open-app" });
   window.close();

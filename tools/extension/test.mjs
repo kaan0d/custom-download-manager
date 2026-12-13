@@ -525,21 +525,23 @@ const ok = (what) => {
   ok("Alt, blob: and withdrawn site access stay with the browser");
 }
 
-// Paused from the toolbar button: nothing is taken until it is on again.
+// "Take downloads from the browser" off (the app's setting, the popup's switch): nothing is
+// taken, nothing is said about it, the badge shows II.
 {
-  const { api, calls, listeners, store } = fakeApi();
+  const { api, calls, listeners } = fakeApi({ rulesReply: { ok: true, version: "0.2.5", capture: false, captureOff: "integration-off", take: false, video: true, below: 5 } });
   load(api);
   const send = (m) => new Promise((r) => listeners.message(m, { id: "ours" }, (v) => r(JSON.parse(JSON.stringify(v)))));
   const state = await send({ type: "state" });
-  assert.deepEqual([state.connected, state.app, state.paused], [true, "0.2.5", false]);
-  await send({ type: "pause", paused: true });
-  assert.equal(store.paused, true);
+  assert.deepEqual([state.connected, state.take, state.video, state.below], [true, false, true, 5]);
+  await send({ type: "setting", key: "take", value: false });
+  assert.ok(natives(calls).some((m) => m.setTake === false), "the switch is saved in the app");
   let suggested = false;
   listeners.determining({ id: 60, url: "https://x/a.zip", filename: "a.zip" }, () => (suggested = true));
   await settle();
-  assert.ok(suggested && natives(calls).length === 0);
+  assert.ok(suggested && !natives(calls).some((m) => m.url));
+  assert.equal(notices(calls).length, 0, "off by choice: nothing to say");
   assert.ok(calls.some((c) => c[0] === "badge" && c[1] === "II"));
-  ok("the popup: state, pause");
+  ok("the popup: state, the app's switches");
 }
 
 // An app older than the extension: still connected, with a nudge to update it.
@@ -3795,7 +3797,7 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
     // The menu's filters behind their chip, the button's settings behind "Button options".
     assert.ok(fn("fillFilters").includes("filters.hidden = !made.length || !(filtersOpen || narrowed);"), "filters: shown when pressed or narrowing");
     assert.ok(fn("openMenu").includes("filtersOpen = false;") && fn("openMenu").includes("showOpts(false);"), "the menu opens with both closed");
-    for (const act of ["hide", "fullscreen", "never", "settings"]) {
+    for (const act of ["hide", "fullscreen", "never"]) {
       const at = source.indexOf(`" data-act="${act}"`);
       assert.ok(at > source.indexOf('<div class="opts" role="group" hidden>') && at < source.indexOf("</div>`;", at), `${act}: behind Button options`);
     }

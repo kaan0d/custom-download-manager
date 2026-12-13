@@ -337,7 +337,8 @@ async function noteLookup(on) {
 // this computer's CDM (#1496), in CDM's blue.
 async function showStatus() {
   const { why } = await readStatus();
-  const { paused } = await ext.storage.local.get({ paused: false });
+  // "Take downloads from the browser" off.
+  const paused = (await storedRules())?.take === false;
   const running = !why && !paused && runningNow > 0 ? (runningNow > 99 ? "99+" : String(runningNow)) : "";
   try {
     await action.setBadgeBackgroundColor({ color: why ? "#C42B1C" : running ? "#0078D4" : "#6B6B6B" });
@@ -377,6 +378,11 @@ async function askRules() {
       capture: reply.capture !== false,
       captureOff: typeof reply.captureOff === "string" ? reply.captureOff : "",
       torrents: reply.torrents !== false,
+      // The app's settings the popup shows ("Leave small files to the browser" in bytes); null
+      // with an app too old to say.
+      below: Number.isFinite(reply.below) ? reply.below : null,
+      take: typeof reply.take === "boolean" ? reply.take : null,
+      video: typeof reply.video === "boolean" ? reply.video : null,
       at: Date.now(),
     };
     await ext.storage.local.set({ rules });
@@ -2174,8 +2180,6 @@ function weTransferWorkerOnly(...urls) {
 // web address, paused, Alt held, a form that can't be posted again, CDM not reached).
 async function candidate(item, url) {
   if (!/^https?:/i.test(url)) return null; // blob:, data:, file: stay the browser's
-  const { paused } = await ext.storage.local.get({ paused: false });
-  if (paused) return null;
   const first = firstUrl(item);
   if (altClicked(item, url, first) || postOf(first) === null) return null; // Alt; a form not to post again
   if (DRIVE_PRINT_PDF.test(first) || DRIVE_PRINT_PDF.test(url)) return null;
@@ -2186,6 +2190,8 @@ async function candidate(item, url) {
   if (!r) return null;
   const name = (item.filename || "").split(/[\\/]/).pop() || url.split(/[?#]/)[0].split("/").pop() || "";
   const left = (why) => ({ left: why, name });
+  // Switched off by the user: nothing to say about it.
+  if (r.captureOff === "integration-off") return null;
   if (!r.capture) return left(r.captureOff || "browser");
   // The app's Torrent settings leave torrents to the browser (its own torrent client, #1058).
   if (r.torrents === false && isTorrent(name, [first, url], item.mime)) return left("torrents");
@@ -2245,8 +2251,6 @@ function addressName(url) {
 
 async function magnet(url, incognito) {
   if (!/^magnet:\?/i.test(url)) return { taken: false };
-  const { paused } = await ext.storage.local.get({ paused: false });
-  if (paused) return { taken: false };
   const r = await refreshRules();
   if (!r || !r.capture || r.torrents === false) return { taken: false };
   const reply = await download("file", { url, explicit: true, ...(incognito ? { private: true } : {}) });
@@ -2384,9 +2388,8 @@ function openedMimes(r) {
 }
 
 async function syncOpenedRule() {
-  const { paused } = await ext.storage.local.get({ paused: false });
   const { why } = await readStatus();
-  openedTypes = paused || (why && why !== "update-app") ? [] : openedMimes(rules);
+  openedTypes = (why && why !== "update-app") ? [] : openedMimes(rules);
   const dnr = ext.declarativeNetRequest;
   if (!dnr || !dnr.updateSessionRules) return;
   const rule = {
@@ -2972,23 +2975,35 @@ async function pageMessage(m, sender) {
     const reply = await native({ hideSite: host });
     return { ok: Boolean(reply.ok) };
   }
-  if (m.type === "options") return { ok: Boolean((await native({ openOptions: true })).ok) };
   return { ok: false };
 }
 
 async function popupMessage(m) {
   if (m.type === "state") {
     const r = await refreshRules();
-    const { paused } = await ext.storage.local.get({ paused: false });
     const s = await readStatus();
     const { declined } = await ext.storage.local.get({ declined: null });
-    return { connected: Boolean(r) && (!s.why || s.why === "update-app"), why: s.why, app: s.app, version: VERSION, paused, declined };
+    return { connected: Boolean(r) && (!s.why || s.why === "update-app"), why: s.why, app: s.app, version: VERSION, declined, below: r?.below, take: r?.take, video: r?.video };
   }
-  if (m.type === "pause") {
-    await ext.storage.local.set({ paused: Boolean(m.paused) });
-    await syncOpenedRule();
+  // The app's own settings, saved there (CDM started in the tray if need be). Answered once the
+  // app says the new value, so what the popup reads next is it.
+  if (m.type === "setting" && ["below", "take", "video"].includes(m.key)) {
+    const set = { below: "setBelow", take: "setTake", video: "setVideo" }[m.key];
+    const reply = await native({ [set]: m.value });
+    for (let i = 0; reply.ok && i < 30; i++) {
+      const r = await askRules();
+      if (r && r[m.key] === m.value) break;
+      await new Promise((done) => setTimeout(done, 100));
+    }
+    if (m.key === "video") {
+      // The open pages follow at once, as for the site's switch (video.js siteSwitch).
+      panelCache.clear();
+      const tabs = await ext.tabs.query({ active: true, currentWindow: true }).catch(() => []);
+      const host = /^https?:/.test(tabs[0]?.url || "") ? new URL(tabs[0].url).hostname : "";
+      if (host) await ext.storage.local.set({ siteSwitch: { host, on: m.value, at: Date.now() } });
+    }
     await showStatus();
-    return { ok: true };
+    return { ok: Boolean(reply.ok) };
   }
   // The popup's switch for the button over videos on the active tab's site: whether it shows there
   // (CDM's answer), and listed or unlisted as the button's "Never on" and "Turn on" do. Its open

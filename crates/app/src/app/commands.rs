@@ -456,6 +456,16 @@ https://example.com/files/b.zip
             self.run(Cmd::Exit, None, ctx);
             return;
         }
+        // A switch or the size box of the extension's popup: saved, no window.
+        if cmd.browser_below.is_some() || cmd.take_downloads.is_some() || cmd.video_panel.is_some()
+        {
+            let s = &mut self.settings;
+            s.browser_below = cmd.browser_below.unwrap_or(s.browser_below);
+            s.advanced_integration = cmd.take_downloads.unwrap_or(s.advanced_integration);
+            s.video_panel = cmd.video_panel.unwrap_or(s.video_panel);
+            self.dirty = true;
+            return;
+        }
         // The startup entry's (#226) or browser host's (#1333): this start began in the tray
         // (lib.rs), or CDM already ran; either way the window stays where it is.
         if cmd.startup || cmd.hidden {

@@ -6,10 +6,13 @@ its own repository.
 
 ## [Unreleased]
 
+- The popup's Settings and the app's Options share the same settings, changed from either side: "Take downloads from the browser" (the popup's switch used to pause one browser only), "Leave small files to the browser", and a new switch for the video button on all sites. Videos taken with the video button are not held to the size.
+- With "Take downloads from the browser" off, the video button stays; it has its own switch.
+- The video button's menu has no "Button settings..." any more: it opened the app.
 - The video button's qualities list opens at once on a video's own page: the video is looked up as soon as it plays or has its size, with the tab in front, instead of once the pointer reaches it. On YouTube, moving to another video and opening the list a few seconds later took 3.5 to 3.6 s before and now takes 3 to 7 ms. Private windows, previews, feeds, embedded players and sites where the button is off are not looked up ahead.
 - A YouTube video that starts with an ad is looked up once, not again when the ad ends.
 - The right-click menu on a video in a feed downloads that video's post, as the button does on its own page, not whatever stream the feed loaded last.
-- The video button's menu is shorter: its quality filters sit behind a Filter chip (shown at once while one keeps less), and hiding, full screen, Never on this site and its settings behind one Button options item.
+- The video button's menu is shorter: its quality filters sit behind a Filter chip (shown at once while one keeps less), and hiding, full screen and Never on this site behind one Button options item.
 - The video button can't be moved any more: the grip, dragging and its menu's "Put the button back in its corner" are gone, and its close button shows only while the pointer or the keyboard is on it.
 - The popup's Settings keep only what the button's menu doesn't have (taking downloads, the button's look); its header shows a dot when connected and words only when something needs saying.
 - The switch for the video button on the current site sits under the popup's header, seen from both tabs.

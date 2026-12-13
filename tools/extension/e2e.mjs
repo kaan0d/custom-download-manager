@@ -1233,7 +1233,7 @@ async function videoButton(session, never) {
     }
   };
   // Its menu by keyboard: open (its arrow), its "Button options" (the last item) opened, to
-  // "Never on 127.0.0.1" (the last but one then), Enter.
+  // "Never on 127.0.0.1" (the last one then), Enter.
   const neverHere = async () => {
     await clickArrow(session);
     await sleep(200);
@@ -1241,7 +1241,6 @@ async function videoButton(session, never) {
     await session.key("Enter");
     await sleep(100);
     await session.key("End");
-    await session.key("ArrowUp");
     await session.key("Enter");
     // Grey "Off on this site", with "Turn on".
     return until("the button's off state", 5000, async () => {
@@ -2384,10 +2383,24 @@ const CASES = {
   // and .torrent files with Custom Download Manager" is off, as by default, though TORRENT is in
   // File types (it is in this run's list); with it on, CDM takes it (its Add torrent fetches it)
   // and the browser keeps nothing.
-  // Options' "Leave small files to the browser": under it the browser keeps the download, over
+  // The popup's "Leave small files to the browser": under it the browser keeps the download, over
   // it CDM takes it.
   async small(t) {
-    await panelSettings({ browser_below: 2 << 20 });
+    // Set in the popup: the app saves it, and the popup opened again shows it.
+    const below = async (number) => {
+      const popup = await t.session.tab(`${t.session.base}popup.html`);
+      try {
+        await until("the popup's size box", 10000, () => popup.evaluate(`!document.getElementById("below-row").hidden`).catch(() => false));
+        await popup.evaluate(`(() => { const e = document.getElementById("below"); e.value = "${number}"; e.dispatchEvent(new Event("change")); return true; })()`);
+        await until("the size in the app's settings", 15000, () => {
+          const saved = JSON.parse(fs.readFileSync(path.join(data, "downloads.json"), "utf8").replace(/^\uFEFF/, "")).settings;
+          return saved.browser_below === (number ? number * (1 << 20) : 0);
+        });
+      } finally {
+        await popup.close();
+      }
+    };
+    await below(5);
     try {
       const under = `e2e-under-${t.name}.zip`;
       await clickLink(t, `/gen/1M/${under}`);
@@ -2397,14 +2410,57 @@ const CASES = {
       if ((await mdmList()).some((d) => d.file === under)) throw new Error("under the size: CDM took it too");
       fs.rmSync(at);
       const over = `e2e-over-${t.name}.zip`;
-      await clickLink(t, `/gen/4M/${over}`);
-      await arrived(over, 4 << 20);
+      await clickLink(t, `/gen/8M/${over}`);
+      await arrived(over, 8 << 20);
       await keptNothing(t.dl);
-      return "1 MB stayed with the browser, 4 MB went to CDM (limit 2 MB)";
+      return "1 MB stayed with the browser, 8 MB went to CDM (limit 5 MB)";
     } finally {
-      await panelSettings({ browser_below: 0 });
+      await below("");
     }
   },
+  // The popup's Settings are the app's own: "Take downloads from the browser" off leaves the
+  // video button; "Show on all sites" off takes it away. E2E_SHOTS: <browser>-popup-settings.png.
+  async switches(t) {
+    const saved = () => JSON.parse(fs.readFileSync(path.join(data, "downloads.json"), "utf8").replace(/^\uFEFF/, "")).settings;
+    const page = `${LAB}/page?video=${encodeURIComponent("/gen/1M/clip.mp4")}`;
+    const flip = async (id, key) => {
+      const popup = await t.session.tab(`${t.session.base}popup.html`);
+      try {
+        await until(`the popup's ${id}`, 10000, () => popup.evaluate(`!document.getElementById("take").disabled && !document.getElementById("video-on-row").hidden`).catch(() => false));
+        await popup.evaluate(`document.getElementById("tab-settings").click(), document.getElementById("${id}").click(), true`);
+        const now = await popup.evaluate(`document.getElementById("${id}").checked`);
+        await until(`${key} ${now} in the app's settings`, 15000, () => saved()[key] === now);
+        if (process.env.E2E_SHOTS && popup.shot && id === "take" && !now) {
+          await sleep(500);
+          await popup.shot(path.join(path.resolve(process.env.E2E_SHOTS), `${t.name.toLowerCase()}-popup-settings.png`));
+        }
+      } finally {
+        await popup.close();
+      }
+    };
+    const button = async () => {
+      await sleep(PANEL_KEPT_MS);
+      await t.session.mouse(5, 5);
+      await t.session.navigate(page);
+      return hover(t.session, await rect(t.session, "#video"));
+    };
+    await labUnlisted();
+    await flip("take", "advanced_integration");
+    try {
+      if (!(await button())) throw new Error("downloads off: the video button went with it");
+    } finally {
+      await flip("take", "advanced_integration");
+    }
+    await flip("video-on", "video_panel");
+    try {
+      if (await button()) throw new Error("the video button shows while switched off");
+    } finally {
+      await flip("video-on", "video_panel");
+    }
+    if (!(await button())) throw new Error("no video button once switched on again");
+    return "downloads off: the button stayed; the button off: gone; both saved in the app";
+  },
+
   async torrents(t) {
     const p = `/gen/16K/tracker-${t.name}/download.php`;
     const link = (name) => `${p}?id=42&cd=${encodeURIComponent(name)}&type=${encodeURIComponent("application/x-bittorrent")}`;

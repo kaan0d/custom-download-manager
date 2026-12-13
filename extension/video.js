@@ -44,7 +44,6 @@
     video_download: "Download video",
     video_more: "More options",
     video_hide_here: "Hide on this video",
-    video_settings: "Button settings...",
     video_button_options: "Button options",
     video_filter: "Filter",
     video_sent: "Sent to Custom Download Manager",
@@ -1529,7 +1528,6 @@ button:focus-visible { outline: none; }
   <button role="menuitem" data-act="hide"><span class="mi"><svg viewBox="0 0 16 16" ${ICON} stroke-width="1.4"><circle cx="8" cy="8" r="5.5"/><path d="M4.2 11.8l7.6-7.6"/></svg></span><span></span><span class="k">Esc</span></button>
   <button role="menuitemcheckbox" aria-checked="false" data-act="fullscreen"><span class="mi"><svg viewBox="0 0 16 16" ${ICON} stroke-width="1.4"><path d="M3 6V3h3M10 3h3v3M13 10v3h-3M6 13H3v-3"/></svg></span><span></span><span class="k"></span></button>
   <button role="menuitem" data-act="never"><span class="mi"><svg viewBox="0 0 16 16" ${ICON} stroke-width="1.4"><circle cx="8" cy="8" r="5.5"/><path d="M2.5 8h11M8 2.5c2 2 2 9 0 11M8 2.5c-2 2-2 9 0 11"/></svg></span><span></span></button>
-  <button role="menuitem" data-act="settings"><span class="mi"><svg viewBox="0 0 16 16" ${ICON} stroke-width="1.4"><circle cx="8" cy="8" r="2"/><path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2M3.6 3.6l1.4 1.4M11 11l1.4 1.4M3.6 12.4 5 11M11 5l1.4-1.4"/></svg></span><span></span></button>
   </div>
 </div>`;
   const $ = (sel) => shadow.querySelector(sel);
@@ -1597,7 +1595,6 @@ button:focus-visible { outline: none; }
   }
   syncFullscreenItem();
   item("never").lastElementChild.textContent = ext.i18n.getMessage("video_never_site", [host]) || `Never on ${host}`;
-  item("settings").lastElementChild.textContent = t("video_settings");
   item("opts").children[1].textContent = t("video_button_options");
   const filterToggle = $(".ft");
   filterToggle.lastElementChild.textContent = t("video_filter");
@@ -3207,7 +3204,6 @@ button:focus-visible { outline: none; }
       offStatus();
       return;
     }
-    if (act === "settings") send({ type: "options" });
   }
 
   function hideHere() {

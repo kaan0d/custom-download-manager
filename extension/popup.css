@@ -200,6 +200,8 @@ a.btn { text-decoration: none; }
 .toggle:disabled { opacity: 0.5; cursor: default; }
 .toggle:focus-visible { outline-offset: 2px; }
 
+.pick { flex: none; font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--control); border-radius: 6px; padding: 3px 6px; }
+.pick.size { width: 64px; margin-inline-start: auto; }
 .seg { flex: none; display: inline-flex; gap: 2px; }
 .seg .btn { color: var(--text-2); }
 .seg .btn[aria-checked="true"] { color: var(--accent); font-weight: 600; }

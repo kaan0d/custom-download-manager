@@ -122,11 +122,15 @@ impl CaptureRules {
     pub fn capture_off(&self, browser: &str) -> Option<Declined> {
         if !self.advanced_integration {
             Some(Declined::IntegrationOff)
-        } else if self.browsers.iter().any(|(b, on)| b == browser && !on) {
+        } else if self.unticked(browser) {
             Some(Declined::Browser)
         } else {
             None
         }
+    }
+
+    fn unticked(&self, browser: &str) -> bool {
+        self.browsers.iter().any(|(b, on)| b == browser && !on)
     }
 
     /// May `browser` hand `url` (saved as `file_name`) over? Any file type from any site is
@@ -154,11 +158,12 @@ pub fn site_listed(sites: &str, host: &str) -> bool {
 
 impl CaptureRules {
     /// May the download button show over videos on `page` (its address) in `browser`?
-    /// Integration on, that browser captured, the button on and the site not one it stays off.
+    /// That browser captured, the button on and the site not one it stays off. "Take downloads
+    /// from the browser" off leaves the button: it has its own switch.
     /// `top`: the tab's address when `page` is a frame of another page's (a player embedded from
     /// another site): the site in the address bar is the one a person lists (#532).
     pub fn panel_on(&self, page: &str, top: Option<&str>, browser: &str) -> bool {
-        self.captures(browser)
+        !self.unticked(browser)
             && self.video_panel
             && !self.panel_hidden_on(page)
             && !top.is_some_and(|t| !t.is_empty() && self.panel_hidden_on(t))
@@ -412,7 +417,7 @@ mod tests {
         assert!(r.panel_on("https://other-site.com/video", None, CHROME));
         r.video_panel = true;
         r.advanced_integration = false;
-        assert!(!r.panel_on("https://videos.site/", None, CHROME));
+        assert!(r.panel_on("https://videos.site/", None, CHROME));
     }
 
     #[test]

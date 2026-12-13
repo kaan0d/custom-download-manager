@@ -12,7 +12,8 @@
 //!   video window for it (`src`: the video's own file, or its stream's manifest; with
 //!   `explicit`, the toolbar button's list of the tab's media asked, wherever the button shows);
 //!   `{"hideSite": host}` keeps it off that site from now on;
-//!   `{"openOptions": true}` opens Options where it is set up.
+//!   `{"openOptions": true}` opens Options where it is set up; `{"setTake": bool}`, `{"setVideo":
+//!   bool}` and `{"setBelow": bytes}` save the popup's settings in the app.
 //! - The button's quality menu (announced by `"videoLookup": true` in the answer to `hello` and
 //!   `rules`): `{"videoLookup": {page, src, title, referrer, storeId}}` has the running app look
 //!   the video up, `{"videoPoll": {token}}` asks how it goes, `{"videoPick": {token, choice,
@@ -128,6 +129,11 @@ struct Message {
     /// for `general`).
     open_options: bool,
     page: Option<String>,
+    /// The popup's "Leave small files to the browser": the size in bytes to save.
+    set_below: Option<u64>,
+    /// The popup's "Take downloads from the browser" and "Download button over videos".
+    set_take: Option<bool>,
+    set_video: Option<bool>,
     /// The toolbar button: bring Custom Download Manager's window up.
     open: bool,
     /// The extension left a download to the browser by Options' rules (it has them from
@@ -257,6 +263,14 @@ struct Reply {
     /// extension to say (its popup).
     #[serde(skip_serializing_if = "Option::is_none")]
     declined: Option<&'static str>,
+    /// For `rules`: the app's settings the popup shows ("Leave small files to the browser",
+    /// "Take downloads from the browser", the button over videos).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    below: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    take: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    video: Option<bool>,
     /// For `hello` and `rules`: this host and its app have the button's quality menu (they are
     /// installed together); without it the extension never asks for one.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -341,6 +355,9 @@ fn answer(m: Message, rules: &cdm_ipc::capture::CaptureRules) -> Reply {
             capture_off: rules.capture_off(browser).map(|d| d.code()),
             torrents: Some(rules.takes_torrents()),
             video_lookup: Some(true),
+            below: Some(rules.browser_below),
+            take: Some(rules.advanced_integration),
+            video: Some(rules.video_panel),
             ..Default::default()
         };
     }
@@ -384,7 +401,15 @@ fn answer(m: Message, rules: &cdm_ipc::capture::CaptureRules) -> Reply {
         .as_deref()
         .map(str::trim)
         .filter(|a| a.starts_with("http://") || a.starts_with("https://"));
-    let panel_cmd = if let Some(host) = hide {
+    let setting = m.set_below.is_some() || m.set_take.is_some() || m.set_video.is_some();
+    let panel_cmd = if setting {
+        Some(cdm_ipc::Command {
+            browser_below: m.set_below,
+            take_downloads: m.set_take,
+            video_panel: m.set_video,
+            ..Default::default()
+        })
+    } else if let Some(host) = hide {
         Some(cdm_ipc::Command {
             panel_hide_site: Some(host.to_owned()),
             ..Default::default()

@@ -137,6 +137,12 @@ pub struct Command {
     /// context (`private` must be the look-up's); answered `started` or `queued`, or
     /// `use-window` when it can't be (the Download video window then does it).
     pub video_pick: Option<VideoPick>,
+    /// The extension popup's "Leave small files to the browser": the new size in bytes.
+    pub browser_below: Option<u64>,
+    /// Its "Take downloads from the browser" (Options' switch of that name).
+    pub take_downloads: Option<bool>,
+    /// Its "Download button over videos".
+    pub video_panel: Option<bool>,
     /// From that button's menu: never show it on this site (a host name) again.
     pub panel_hide_site: Option<String>,
     /// From that button's "Turn on" (after "Never on <site>"): show it on this site again.

@@ -60,10 +60,24 @@
             <span class="toggle-text" data-i18n="popup_take"></span>
             <input id="take" type="checkbox" class="toggle" role="switch">
           </label>
+          <!-- The app's Options → Downloads → Leave small files to the browser, the same value. -->
+          <div class="toggle-row plain" id="below-row" hidden>
+            <span class="toggle-text" data-i18n="popup_below"></span>
+            <input id="below" type="number" min="0" step="1" class="pick size" data-i18n-label="popup_below">
+            <select id="below-unit" class="pick" data-i18n-label="popup_below">
+              <option value="1024">KB</option>
+              <option value="1048576">MB</option>
+              <option value="1073741824">GB</option>
+            </select>
+          </div>
         </div>
         <!-- The button over videos: its look (its site is above the tabs, the rest in its menu). -->
         <div class="card">
           <h2 data-i18n="popup_video_group"></h2>
+          <label class="toggle-row plain" id="video-on-row">
+            <span class="toggle-text" data-i18n="popup_video_on"></span>
+            <input id="video-on" type="checkbox" class="toggle" role="switch">
+          </label>
           <div class="toggle-row plain">
             <span class="toggle-text" data-i18n="popup_video_style"></span>
             <span class="seg" id="video-style" role="radiogroup" data-i18n-label="popup_video_style">

@@ -489,6 +489,16 @@
             "null"
           ]
         },
+        "browser_below": {
+          "default": null,
+          "description": "The extension popup's \"Leave small files to the browser\": the new size in bytes.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "checksum": {
           "description": "The checksum the finished file must have, as the automation API takes it (`sha256:…`, a\nbare hex value, …): `cdm_engine::verify::Hash` reads it.",
           "type": [
@@ -719,6 +729,14 @@
           "description": "`/startup` (beyond IDM): started with the session (Options → General → Launch on\nstartup, or the installer's \"Start when Windows starts\", #226): CDM starts in the\nnotification area, its window hidden. Changes nothing in a running app.",
           "type": "boolean"
         },
+        "take_downloads": {
+          "default": null,
+          "description": "Its \"Take downloads from the browser\" (Options' switch of that name).",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "token": {
           "description": "The `token` from ipc.json (it changes at every start of the app).",
           "type": "string"
@@ -760,6 +778,14 @@
           "description": "From the browser's download button over a video: open the Download video window for this\npage (its address; an embedded player's own).",
           "type": [
             "string",
+            "null"
+          ]
+        },
+        "video_panel": {
+          "default": null,
+          "description": "Its \"Download button over videos\".",
+          "type": [
+            "boolean",
             "null"
           ]
         },

@@ -384,6 +384,15 @@ impl OptionsDialog {
         if test {
             self.tester = Some(crate::extension::Tester::new(self.s.advanced_integration));
         }
+        ink::setting(
+            ui,
+            PLAY,
+            "Download button over videos",
+            Some("In the browser, at the video's top right corner"),
+            |ui| {
+                ink::toggle(ui, &mut self.s.video_panel, "video-panel");
+            },
+        );
         let s = &mut self.s;
         let mut now = !s.show_start_dialog;
         ink::setting(

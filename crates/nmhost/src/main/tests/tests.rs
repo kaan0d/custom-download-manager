@@ -1282,6 +1282,25 @@ fn a_media_files_page_title_goes_with_it() {
     assert_eq!(to_command(blank).video_title, None);
 }
 
+/// The popup shows the app's settings and saves them through the host.
+#[test]
+fn the_popup_reads_and_sets_the_apps_settings() {
+    let rules = cdm_ipc::capture::CaptureRules {
+        browser_below: 1000,
+        ..Default::default()
+    };
+    let asked: Message = serde_json::from_str(r#"{"rules":true}"#).unwrap();
+    let reply = answer(asked, &rules);
+    assert_eq!(
+        (reply.below, reply.take, reply.video),
+        (Some(1000), Some(true), Some(true))
+    );
+    let off: Message = serde_json::from_str(r#"{"setTake":false,"setVideo":false}"#).unwrap();
+    assert_eq!((off.set_take, off.set_video), (Some(false), Some(false)));
+    let set: Message = serde_json::from_str(r#"{"setBelow":5}"#).unwrap();
+    assert_eq!(set.set_below, Some(5));
+}
+
 #[test]
 fn small_files_stay_with_the_browser() {
     let rules = cdm_ipc::capture::CaptureRules {
