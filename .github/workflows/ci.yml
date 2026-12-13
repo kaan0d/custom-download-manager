@@ -274,6 +274,13 @@ jobs:
         env:
           E2E_HOST_NAME: com.cdm.ci
         run: node tools/extension/e2e.mjs chrome edge --only=small,switches,video,player,outside,fullscreen
+      - name: CDM's log and the registry after a failure
+        if: failure()
+        shell: pwsh
+        run: |
+          Get-Content target/e2e/data/logs/cdm.log -Tail 80 -ErrorAction Ignore
+          Get-ChildItem target/e2e/registry -Recurse -Filter *.reg -ErrorAction Ignore |
+            ForEach-Object { "--- $($_.FullName)"; Get-Content $_.FullName }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
