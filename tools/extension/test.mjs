@@ -3782,7 +3782,7 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
     const own = fn("ownVideo");
     assert.ok(own.includes('if (isSubframe || PRIVATE || never || document.visibilityState !== "visible") return null;'), "ahead: not in a frame, a private window, a site turned off or a tab behind");
     assert.ok(own.includes("!eligible(v) || preview(v)") && own.includes("if (w < AHEAD_W || h < AHEAD_H) continue;"), "ahead: a big eligible video in view, never a preview or a feed's");
-    assert.ok(fn("lookAhead").includes("const v = allowed ? ownVideo() : null;") && fn("lookAhead").includes("aheadDone.has(c.key)"), "ahead: only where the button may show, each video once");
+    assert.ok(fn("lookAhead").includes("const v = allowed && aheadOn ? ownVideo() : null;") && fn("lookAhead").includes("aheadDone.has(c.key)"), "ahead: only where the button may show, each video once");
     for (const ev of ['addEventListener("loadedmetadata", aheadSoon', 'addEventListener("playing", aheadSoon', 'document.addEventListener("visibilitychange", aheadSoon)'])
       assert.ok(fn("listen").includes(ev), `ahead: ${ev}`);
     for (const ev of ['removeEventListener("loadedmetadata", aheadSoon', 'removeEventListener("playing", aheadSoon', 'document.removeEventListener("visibilitychange", aheadSoon)', "clearTimeout(aheadTimer);"])

@@ -6,6 +6,7 @@ its own repository.
 
 ## [Unreleased]
 
+- Looking a video up ahead costs less: it starts after 2.5 s on the video (a video left sooner is not looked up), yt-dlp runs below normal priority, and the popup has a "Find qualities ahead" switch.
 - The popup's Settings and the app's Options share the same settings, changed from either side: "Take downloads from the browser" (the popup's switch used to pause one browser only), "Leave small files to the browser", and a new switch for the video button on all sites. Videos taken with the video button are not held to the size.
 - With "Take downloads from the browser" off, the video button stays; it has its own switch.
 - The video button's menu has no "Button settings..." any more: it opened the app.

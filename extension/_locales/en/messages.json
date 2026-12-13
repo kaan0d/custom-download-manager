@@ -699,6 +699,14 @@
     "message": "Show on all sites",
     "description": "Settings, under the heading for the video button: the switch that shows or hides the button on every site; the app's Options has the same setting"
   },
+  "popup_ahead": {
+    "message": "Find qualities ahead",
+    "description": "Settings: the switch that looks a playing video's qualities up before the button is clicked"
+  },
+  "popup_ahead_sub": {
+    "message": "The list opens at once. Off: less work for a slow computer.",
+    "description": "Settings: the line under 'Find qualities ahead'"
+  },
   "popup_video_group": {
     "message": "Download button over videos",
     "description": "Settings: the heading of the video button's settings"

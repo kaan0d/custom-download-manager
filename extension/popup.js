@@ -171,6 +171,10 @@ for (const id of ["below", "below-unit"]) {
   });
 }
 
+// Whether a playing video's qualities are looked up before the button is asked for (video.js).
+ext.storage.local.get({ lookAhead: true }).then((v) => ($("ahead").checked = v.lookAhead !== false)).catch(() => {});
+$("ahead").addEventListener("change", (e) => ext.storage.local.set({ lookAhead: e.target.checked }).catch(() => {}));
+
 // The app's own switches, as its Options has them.
 for (const [id, key] of [["take", "take"], ["video-on", "video"]]) {
   $(id).addEventListener("change", async (e) => {

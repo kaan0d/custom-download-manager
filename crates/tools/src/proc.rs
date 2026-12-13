@@ -1000,7 +1000,16 @@ pub fn spawn(mut cmd: Command, name: &str) -> Result<Spawned, ProcError> {
     {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        cmd.creation_flags(CREATE_NO_WINDOW);
+        const BELOW_NORMAL_PRIORITY_CLASS: u32 = 0x0000_4000;
+        // A look-up runs behind the video being watched: it, and the Node it starts, give way
+        // to the browser on a slow computer.
+        let looking = cmd.get_args().any(|a| a == "-J");
+        let priority = if looking {
+            BELOW_NORMAL_PRIORITY_CLASS
+        } else {
+            0
+        };
+        cmd.creation_flags(CREATE_NO_WINDOW | priority);
     }
     // The helpers it runs, held before it starts (#1544).
     let hold = crate::autoupdate::Hold::of_command(&cmd);

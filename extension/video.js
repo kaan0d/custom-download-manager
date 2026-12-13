@@ -1216,14 +1216,18 @@
   })();
   const inFullscreen = () => pageFullscreen(document, typeof window !== "undefined" ? window : null, parentFullscreen);
   const rtl = (ext.i18n.getMessage("@@bidi_dir") || "ltr") === "rtl";
+  let aheadOn = true;
   // Hidden while the page is fullscreen, when chosen in the popup or menu (#670, #1923).
   let hideFullscreen = false;
   try {
+    // The popup's "Find qualities ahead".
+    ext.storage.local.get({ lookAhead: true }).then((v) => (aheadOn = v.lookAhead !== false)).catch(() => {});
     ext.storage.local.get({ hideVideoFullscreen: false }).then((v) => {
       hideFullscreen = Boolean(v.hideVideoFullscreen);
       syncFullscreenItem();
     }).catch(() => {});
     ext.storage.onChanged.addListener((changes, area) => {
+      if (area === "local" && changes.lookAhead) aheadOn = changes.lookAhead.newValue !== false;
       if (area === "local" && changes.hideVideoFullscreen) {
         hideFullscreen = Boolean(changes.hideVideoFullscreen.newValue);
         syncFullscreenItem();
@@ -1938,7 +1942,7 @@ button:focus-visible { outline: none; }
   const AHEAD_H = 225;
   // The page settles first (a site that changes its video in place changes its address and
   // title around it).
-  const AHEAD_MS = 300;
+  const AHEAD_MS = 2500; // a video left sooner is never looked up
   let aheadTimer = 0;
   // Each video once: one that failed is asked again only by the click or the menu, not at each
   // play and pause.
@@ -1959,7 +1963,7 @@ button:focus-visible { outline: none; }
   function lookAhead() {
     aheadTimer = 0;
     const go = () => {
-      const v = allowed ? ownVideo() : null;
+      const v = allowed && aheadOn ? ownVideo() : null;
       if (!v) return;
       const d = describe(v, v.getBoundingClientRect());
       const c = { v, d, key: lookKey(d), t: Date.now() };
