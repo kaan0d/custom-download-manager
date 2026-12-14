@@ -35,9 +35,10 @@ const CLEAR_FINISHED: [&str; 4] = [
 ];
 
 /// The tabs, in the order shown, and the names `/show options:<tab>` takes.
-const TABS: [(&str, &str); 5] = [
+const TABS: [(&str, &str); 6] = [
     ("General", "general"),
     ("Downloads", "downloads"),
+    ("Browser", "browser"),
     ("Speed limit", "speed"),
     ("Torrents", "torrents"),
     ("Notifications", "notifications"),
@@ -92,6 +93,10 @@ const GLOBE: ink::Glyph = ink::glyph!(
     r#"<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>"#
 );
 const PLAY: ink::Glyph = ink::glyph!("play", r#"<path d="m6 3 14 9-14 9Z"/>"#);
+const VIDEO: ink::Glyph = ink::glyph!(
+    "video",
+    r#"<path d="m16 13 5.2 3.5a.5.5 0 0 0 .8-.4V7.9a.5.5 0 0 0-.8-.4L16 10.5"/><rect x="2" y="6" width="14" height="12" rx="2"/>"#
+);
 const FILE: ink::Glyph = ink::glyph!(
     "file",
     r#"<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>"#
@@ -173,7 +178,7 @@ pub struct OptionsDialog {
     up_kb: String,
     /// Notifications → How long: the seconds as typed.
     secs: String,
-    /// Downloads → Leave small files to the browser: the number as typed and its unit ([`UNITS`]).
+    /// Browser → Leave small files to the browser: the number as typed and its unit ([`UNITS`]).
     below: String,
     below_unit: usize,
     /// Test browser integration's window, open over Options.
@@ -245,8 +250,9 @@ impl OptionsDialog {
                     .show(ui, |ui| match self.tab {
                         0 => self.general(ui, rt),
                         1 => self.downloads(ui, downloads),
-                        2 => self.speed(ui),
-                        3 => self.torrents(ui),
+                        2 => self.browser(ui),
+                        3 => self.speed(ui),
+                        4 => self.torrents(ui),
                         _ => self.notifications(ui),
                     });
             });
@@ -368,43 +374,6 @@ impl OptionsDialog {
             self.dir = downloads.display().to_string();
         }
         let s = &mut self.s;
-        let mut test = false;
-        ink::setting(
-            ui,
-            GLOBE,
-            "Take downloads from the browser",
-            Some(
-                "CDM takes the files your browser downloads. Hold Alt while clicking a link to leave it to the browser.",
-            ),
-            |ui| {
-                ink::toggle(ui, &mut s.advanced_integration, "browser");
-                test = ink::button(ui, "Test…", Look::Plain).clicked();
-            },
-        );
-        if test {
-            self.tester = Some(crate::extension::Tester::new(self.s.advanced_integration));
-        }
-        ink::setting(
-            ui,
-            PLAY,
-            "Download button over videos",
-            Some("In the browser, at the video's top right corner"),
-            |ui| {
-                ink::toggle(ui, &mut self.s.video_panel, "video-panel");
-            },
-        );
-        let s = &mut self.s;
-        let mut now = !s.show_start_dialog;
-        ink::setting(
-            ui,
-            PLAY,
-            "Start downloads immediately",
-            Some("Off: ask where to save each download from the browser"),
-            |ui| {
-                ink::toggle(ui, &mut now, "start-now");
-            },
-        );
-        s.show_start_dialog = !now;
         let mut at = CONNECTIONS
             .iter()
             .position(|&n| n >= s.connections)
@@ -419,18 +388,6 @@ impl OptionsDialog {
                 if ink::select(ui, "opt-connections", &mut at, &counts, 80.0) {
                     s.connections = CONNECTIONS[at];
                 }
-            },
-        );
-        let below = "Leave small files to the browser";
-        ink::setting(
-            ui,
-            FILE,
-            below,
-            Some("Files under this size are left to the browser. Empty or 0: none."),
-            |ui| {
-                let units = UNITS.map(|u| u.0.to_owned());
-                ink::select(ui, "opt-below-unit", &mut self.below_unit, &units, 64.0);
-                ink::field(ui, &mut self.below, 64.0, true, below);
             },
         );
         let s = &mut self.s;
@@ -456,6 +413,59 @@ impl OptionsDialog {
             ),
             |ui| {
                 ink::toggle(ui, &mut self.s.delete_files, "delete-files");
+            },
+        );
+    }
+
+    fn browser(&mut self, ui: &mut Ui) {
+        let s = &mut self.s;
+        let mut test = false;
+        ink::setting(
+            ui,
+            GLOBE,
+            "Take downloads from the browser",
+            Some(
+                "CDM takes the files your browser downloads. Hold Alt while clicking a link to leave it to the browser.",
+            ),
+            |ui| {
+                ink::toggle(ui, &mut s.advanced_integration, "browser");
+                test = ink::button(ui, "Test…", Look::Plain).clicked();
+            },
+        );
+        if test {
+            self.tester = Some(crate::extension::Tester::new(self.s.advanced_integration));
+        }
+        ink::setting(
+            ui,
+            VIDEO,
+            "Download button over videos",
+            Some("In the browser, at the video's top right corner"),
+            |ui| {
+                ink::toggle(ui, &mut self.s.video_panel, "video-panel");
+            },
+        );
+        let s = &mut self.s;
+        let mut now = !s.show_start_dialog;
+        ink::setting(
+            ui,
+            PLAY,
+            "Start downloads immediately",
+            Some("Off: ask where to save each download from the browser"),
+            |ui| {
+                ink::toggle(ui, &mut now, "start-now");
+            },
+        );
+        s.show_start_dialog = !now;
+        let below = "Leave small files to the browser";
+        ink::setting(
+            ui,
+            FILE,
+            below,
+            Some("Files under this size are left to the browser. Empty or 0: none."),
+            |ui| {
+                let units = UNITS.map(|u| u.0.to_owned());
+                ink::select(ui, "opt-below-unit", &mut self.below_unit, &units, 64.0);
+                ink::field(ui, &mut self.below, 64.0, true, below);
             },
         );
     }

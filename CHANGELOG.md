@@ -6,6 +6,8 @@ its own repository.
 
 ## [Unreleased]
 
+- The browser settings have their own tab in Options, "Browser": taking downloads, the video button, starting immediately and small files.
+
 ## [0.8.5]
 
 - Looking a video up ahead costs less: it starts after 2.5 s on the video (a video left sooner is not looked up), yt-dlp runs below normal priority, and the popup has a "Find qualities ahead" switch.

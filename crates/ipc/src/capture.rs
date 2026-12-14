@@ -78,16 +78,14 @@ impl Declined {
     pub fn reason(self) -> &'static str {
         match self {
             Declined::IntegrationOff => {
-                "Options > General > Use advanced browser integration is off"
+                "Options > Browser > Take downloads from the browser is off"
             }
-            Declined::Browser => {
-                "the browser is unticked in Options > General > Capture downloads from the following browsers"
-            }
+            Declined::Browser => "Options > Browser: CDM doesn't take this browser's downloads",
             Declined::Torrents => {
                 "it is a .torrent and Tasks > Torrent settings > Open magnet links and .torrent files with Custom Download Manager is off"
             }
             Declined::Small => {
-                "it is smaller than the size in Options > Downloads > Leave small files to the browser"
+                "it is smaller than the size in Options > Browser > Leave small files to the browser"
             }
         }
     }

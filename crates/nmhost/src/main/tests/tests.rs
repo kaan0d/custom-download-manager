@@ -1021,7 +1021,7 @@ fn log_lines_name_what_was_left_and_why() {
     let reason = cdm_ipc::capture::Declined::Browser.reason();
     assert_eq!(
         left_line("Waterfox", "x.test", "p.png", reason, false),
-        "browser integration: Waterfox keeps p.png from x.test: the browser is unticked in Options > General > Capture downloads from the following browsers"
+        "browser integration: Waterfox keeps p.png from x.test: Options > Browser: CDM doesn't take this browser's downloads"
     );
     // A private window's download is never named; nor can a name break the line.
     let private = left_line("Google Chrome", "secret.test", "s.zip", reason, true);
