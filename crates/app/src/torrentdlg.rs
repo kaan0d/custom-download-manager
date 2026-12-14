@@ -725,7 +725,7 @@ impl TorrentDialog {
             let cancel = ink::button_sized(ui, "Cancel", Look::Plain, 72.0, 28.0).clicked();
             let later = ui
                 .add_enabled_ui(ready, |ui| {
-                    ink::button_sized(ui, "Later", Look::Plain, 72.0, 28.0).clicked()
+                    ink::button_sized(ui, "Download later", Look::Plain, 72.0, 28.0).clicked()
                 })
                 .inner;
             let now = ui

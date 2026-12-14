@@ -317,7 +317,7 @@ pub async fn read_kept(hash: &str) -> Result<Vec<u8>, String> {
         let _ = tokio::task::spawn_blocking(move || kept_files().settle(&h)).await;
     }
     let file = torrent_file(hash).ok_or_else(|| "no data folder".to_owned())?;
-    std::fs::read(&file).map_err(|_| "the .torrent file kept for it is gone".to_owned())
+    std::fs::read(&file).map_err(|_| "The saved .torrent file is missing".to_owned())
 }
 
 /// A magnet link for a torrent in the list, with its trackers, from the .torrent kept for it.

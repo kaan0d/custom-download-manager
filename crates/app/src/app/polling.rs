@@ -336,7 +336,7 @@ impl App {
                                 .and_then(|d| cdm_tools::autoupdate::own(&d, h.tool))
                             {
                                 Some(_) => "Update yt-dlp",
-                                None => "Use CDM's own copy",
+                                None => "Use CDM's copy",
                             };
                             let text = item.error.clone().unwrap_or_default();
                             self.corner.note(

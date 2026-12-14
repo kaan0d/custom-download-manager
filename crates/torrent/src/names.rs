@@ -71,7 +71,7 @@ where
 /// Why `part` (one folder or file name) can't be written, if it can't.
 fn unsafe_part(part: &str) -> Option<&'static str> {
     if part.is_empty() || part == "." || part == ".." {
-        return Some("an empty, `.` or `..` name");
+        return Some("Empty or invalid name");
     }
     if part
         .chars()
@@ -80,10 +80,10 @@ fn unsafe_part(part: &str) -> Option<&'static str> {
         return Some("a separator or control character in a name");
     }
     if part.chars().any(|c| r#":<>"|?*"#.contains(c)) {
-        return Some("a character Windows doesn't allow in a name");
+        return Some("Contains a character Windows doesn't allow");
     }
     if part.ends_with(['.', ' ']) {
-        return Some("a name ending with a dot or a space");
+        return Some("Name ends with a dot or space");
     }
     // A device name, with or without an extension (`NUL.txt`, `com1.tar.gz`; superscript digits
     // count too).

@@ -2487,7 +2487,7 @@ const CASES = {
     const logged = () => {
       const file = path.join(data, "logs", "cdm.log");
       const log = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
-      return log.split(/\r?\n/).find((l) => l.includes(off) && l.includes("Torrent settings"));
+      return log.split(/\r?\n/).find((l) => l.includes(off) && /Options > Torrents|opening torrents with CDM is off/.test(l));
     };
     const why = await until("CDM's log line for it", 10000, logged).catch(() => {
       throw new Error("off: CDM's log doesn't say why it stayed with the browser");

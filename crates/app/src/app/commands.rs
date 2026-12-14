@@ -798,10 +798,10 @@ https://example.com/files/b.zip
             .downloads
             .iter()
             .enumerate()
-            .filter(|(_, d)| d.status == "Done")
             .filter_map(|(at, d)| {
                 let i = self.items.iter().find(|i| i.id == d.id)?;
-                Some((at, i.dest.clone()))
+                // The item's own status, not a word of the answer's: a renamed label can't break it.
+                (i.status == crate::model::Status::Complete).then(|| (at, i.dest.clone()))
             })
             .collect();
         let paths: Vec<&std::path::Path> = finished.iter().map(|(_, p)| p.as_path()).collect();

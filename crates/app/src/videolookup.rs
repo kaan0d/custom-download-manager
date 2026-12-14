@@ -624,7 +624,7 @@ impl Drop for Ended {
             *found = Found::Failed(
                 cdm_tools::proc::ProcError::Failed {
                     tool: "yt-dlp".into(),
-                    message: "it stopped without saying why".into(),
+                    message: "Stopped unexpectedly".into(),
                 }
                 .to_string(),
             );
@@ -1150,9 +1150,7 @@ mod tests {
         })
         .join();
         assert!(ended.is_err());
-        assert!(
-            matches!(&*lock(&found), Found::Failed(e) if e.contains("stopped without saying why"))
-        );
+        assert!(matches!(&*lock(&found), Found::Failed(e) if e.contains("Stopped unexpectedly")));
         assert!(!info.pending());
         // The menu's answer stays when only yt-dlp's for the download is missing.
         let found: Shared = Arc::new(Mutex::new(Found::List));

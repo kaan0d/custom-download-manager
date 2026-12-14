@@ -278,7 +278,7 @@ impl App {
         if !facts.iter().any(|f| f.0 == "Status") {
             let word = match it.status {
                 Status::Complete if s.gone => "Deleted",
-                Status::Complete => "Finished",
+                Status::Complete => "Done",
                 Status::Error => "Failed",
                 Status::Queued => "Waiting",
                 _ => "Paused",

@@ -1191,7 +1191,7 @@ fn remuxed(
         .and_then(|_| {
             std::fs::metadata(&temp)
                 .map(|m| m.len())
-                .map_err(|_| "ffmpeg made no file".to_owned())
+                .map_err(|_| "Couldn't add the cover".to_owned())
         })
         .and_then(|n| {
             if n.saturating_mul(2) >= len {
