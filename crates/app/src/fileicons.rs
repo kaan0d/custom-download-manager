@@ -534,7 +534,8 @@ mod tests {
         // Asked once, ready later (a thread looks it up), then the same each time.
         let what = What::File(Some("pdf".into()));
         let mut url = data_url(&what, 20);
-        for _ in 0..200 {
+        // A first lookup loads the type's shell handler: seconds on a slow runner.
+        for _ in 0..2400 {
             if url.is_some() {
                 break;
             }
