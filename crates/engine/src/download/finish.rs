@@ -38,6 +38,10 @@ pub(super) async fn run_resume(
             family_name(!v4)
         ));
     }
+    // Its server serves the file in pieces only; it is asked so again.
+    if opts.request_cap.is_none() {
+        opts.request_cap = saved.request_cap;
+    }
     shared.start_limit(opts.speed_limit);
     let bad = |what: &str| Error::BadState(format!("{}: {what}", state_file.display()));
     if state_file != state_path(&saved.dest) {

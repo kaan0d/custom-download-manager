@@ -773,6 +773,8 @@ GET|HEAD /gen/{size}[/{name}]?seed=N&<file params>&<faults>   size: 12345, 64K, 
     refuse_ranges=STATUS    every request with a Range answered with STATUS (the whole file
                    still served): with browser_only=1, a site that lets the browser-like
                    connection download a file only whole (#668)
+    pieces_only=SIZE   a CDN's edge that serves files only in bounded ranges of at most SIZE:
+                   any other request gets 403 with Server: AkamaiGHost and an HTML page
     once=1         a one-time link: the first request for this path and query is served, every
                    later one (HEAD and ranges too) gets 410 Gone; vary seed= for a fresh link
   "every Nth" counts file requests (/gen and /form) only.
@@ -1744,6 +1746,15 @@ pub(crate) async fn serve(
         shared.record(entry, status.as_u16(), "fault:refuse");
         return status.into_response();
     }
+    if let Some(most) = f.pieces_only
+        && !entry
+            .range
+            .as_deref()
+            .is_some_and(|r| bounded_within(r, most))
+    {
+        shared.record(entry, 403, "fault:pieces_only");
+        return edge_refusal();
+    }
     if let Some(status) = f
         .refuse_ranges
         .and_then(|c| StatusCode::from_u16(c).ok())
@@ -2420,6 +2431,34 @@ impl Drop for Transfer {
             self.shared.record(entry, status, outcome);
         }
     }
+}
+
+/// `bytes=A-B` asking for at most `most` bytes (`pieces_only`).
+fn bounded_within(range: &str, most: u64) -> bool {
+    let Some((a, b)) = range
+        .trim()
+        .strip_prefix("bytes=")
+        .and_then(|r| r.split_once('-'))
+    else {
+        return false;
+    };
+    match (a.trim().parse::<u64>(), b.trim().parse::<u64>()) {
+        (Ok(a), Ok(b)) => b >= a && b - a < most,
+        _ => false,
+    }
+}
+
+/// A CDN edge's own 403 page (`pieces_only`).
+fn edge_refusal() -> Response {
+    let mut r = (
+        StatusCode::FORBIDDEN,
+        "<HTML><HEAD><TITLE>Access Denied</TITLE></HEAD><BODY>Access Denied</BODY></HTML>\n",
+    )
+        .into_response();
+    let h = r.headers_mut();
+    h.insert(header::SERVER, HeaderValue::from_static("AkamaiGHost"));
+    h.insert(header::CONTENT_TYPE, HeaderValue::from_static("text/html"));
+    r
 }
 
 #[cfg(test)]

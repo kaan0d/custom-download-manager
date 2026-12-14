@@ -339,3 +339,24 @@ async fn a_download_begun_directly_continues_through_the_service_once_set_to() {
         "the service asked at once"
     );
 }
+
+/// Bilibili's mirrors: a file served only in bounded ranges. The whole-file request gets their
+/// 403 page; the download goes on in pieces.
+#[tokio::test]
+async fn a_server_that_serves_only_pieces_is_asked_in_pieces() {
+    let lab = LabServer::start(Config::default()).await.unwrap();
+    let u = fake(
+        &lab,
+        Answer::Direct {
+            path: "/gen/25M/v?seed=7&pieces_only=10M".into(),
+            ttl_ms: None,
+            chunks: None,
+        },
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let dl = Download::start(request(dir.path(), false), options(u));
+    let out = dl.wait().await.expect("in pieces");
+    let data = std::fs::read(out.path).unwrap();
+    assert_eq!(data.len(), 25 << 20);
+    assert!(same(&data, 7));
+}

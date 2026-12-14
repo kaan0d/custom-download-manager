@@ -66,6 +66,10 @@ pub struct ResumeState {
     /// resume in another session asks over it too.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ipv4: Option<bool>,
+    /// The file is asked for in pieces of at most this many bytes (`Options::request_cap`): its
+    /// server refused anything else, so a resume, which may come in another session, asks so too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_cap: Option<u64>,
 }
 
 impl ResumeState {
@@ -87,6 +91,7 @@ impl ResumeState {
             final_get: false,
             browser_like: false,
             ipv4: None,
+            request_cap: None,
         }
     }
 

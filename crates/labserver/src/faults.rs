@@ -155,6 +155,10 @@ pub struct Faults {
     /// file still served: a site that lets the browser-like connection download a file, but
     /// not in parts (#668).
     pub refuse_ranges: Option<u16>,
+    /// A CDN's edge that serves its files only in bounded ranges of at most this many bytes
+    /// (Bilibili's Akamai mirrors): any other request gets its 403 page, as a bot check.
+    #[serde(deserialize_with = "size_opt")]
+    pub pieces_only: Option<u64>,
     /// A one-time link: the first request for this path and query is served, every later one
     /// (HEAD and ranges included) gets 410 Gone.
     #[serde(deserialize_with = "flag_opt")]
@@ -231,6 +235,7 @@ impl Faults {
             js_challenge: over.js_challenge.or(self.js_challenge),
             refuse_programs: over.refuse_programs.or(self.refuse_programs),
             refuse_ranges: over.refuse_ranges.or(self.refuse_ranges),
+            pieces_only: over.pieces_only.or(self.pieces_only),
             require_referer: over
                 .require_referer
                 .clone()
