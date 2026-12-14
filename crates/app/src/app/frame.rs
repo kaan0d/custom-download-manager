@@ -25,7 +25,7 @@ impl App {
             handled = true;
             match inc.reply {
                 Some(reply) => {
-                    let _ = reply.send(self.answer(&inc.cmd, ctx));
+                    let _ = reply.send(self.answer(&inc.cmd));
                 }
                 None => {
                     opens = true;

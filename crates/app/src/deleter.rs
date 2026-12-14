@@ -1,5 +1,5 @@
 //! Downloads' files deleted beside the window (#1170). Delete and Shift+Delete, Delete All
-//! Completed and the automation API's `delete` take their rows off the list at once; the files
+//! Completed and the browser popup's Delete take their rows off the list at once; the files
 //! go here, on a thread of their own, one batch after the other in the order they were deleted.
 //! Windows can take seconds over one delete (a disk waking up, an antivirus scanning the file,
 //! a network or USB drive, a file another program holds), and the window waited for each: 8 s in

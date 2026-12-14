@@ -43,7 +43,7 @@ impl Algo {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Origin {
-    /// Typed or pasted by the user (Verify checksum..., the command line's `--checksum`, an
+    /// Typed or pasted by the user (Verify checksum..., an
     /// add's checksum): a file that doesn't match fails. A hash saved before origins were kept
     /// is one of these, except in a resume state ([`state_hash`]).
     #[default]

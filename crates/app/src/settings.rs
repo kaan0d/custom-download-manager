@@ -127,9 +127,6 @@ pub struct Settings {
     /// the keys it changed (`merge_changes`), so a list emptied there must still be a key.
     #[serde(default)]
     pub allowed_certs: Vec<cdm_engine::AllowedCert>,
-    /// The local automation API (beyond IDM): status queries over the command channel. Off by
-    /// default; `customdownloadmanager-cli api on` turns it on.
-    pub automation_api: bool,
     /// Torrents keep sharing after they finish (D-018: off; a finished torrent stops, like any
     /// download).
     pub torrent_keep_sharing: bool,
@@ -223,7 +220,6 @@ impl Default for Settings {
             show_start_dialog: true,
             browser_below: 0,
             allowed_certs: Vec::new(),
-            automation_api: false,
             torrent_keep_sharing: false,
             torrent_associations: None,
             torrent_associations_before: false,

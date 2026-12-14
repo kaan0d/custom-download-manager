@@ -18,7 +18,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 
 /// A request to the running app.
-#[derive(Clone, Debug, Default, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Command {
     /// The URL to download (`/d`).
@@ -26,10 +26,6 @@ pub struct Command {
     /// Save folder (`/p`) and file name (`/f`).
     pub dir: Option<String>,
     pub name: Option<String>,
-    /// The checksum the finished file must have, as the automation API takes it (`sha256:…`, a
-    /// bare hex value, …): `cdm_engine::verify::Hash` reads it.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub checksum: Option<String>,
     /// `/a`: add to the main queue, don't start.
     pub later: bool,
     /// `/n`: silent — no corner card asking first.
@@ -80,23 +76,11 @@ pub struct Command {
     /// the app's Options → General → "Keep private-window downloads in the list" is on.
     pub private: bool,
     /// Set by the native messaging host alone, on the download the browser itself handed over
-    /// (its own download, cancelled in the browser): not by the command line or the automation API,
+    /// (its own download, cancelled in the browser): not by the command line,
     /// whatever cookies or Referer they carry. The one a waiting download's fresh
     /// address is taken from. Not in the published schema; older senders leave it off (false).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
-    #[schemars(skip)]
     pub browser_handoff: bool,
-    /// Automation API (off by default, beyond IDM): `"list"` asks for every download as JSON.
-    pub query: Option<String>,
-    /// Automation API: turn it on or off.
-    pub api: Option<bool>,
-    /// Automation API: `"pause"`, `"start"`, `"remove"` (off the list, its file kept) or
-    /// `"delete"` (with its file) the downloads `ids`; answered with what was done and skipped.
-    /// `"start_queue"` / `"stop_queue"` start or stop the queue named `queue`.
-    pub action: Option<String>,
-    pub ids: Vec<u64>,
-    /// A queue by name: where `url` waits (with `later`), or the one `action` starts or stops.
-    pub queue: Option<String>,
     /// `/exit` (beyond IDM): the running app saves and quits (the installer, before an upgrade
     /// or an uninstall). Starts nothing when no app runs.
     pub exit: bool,
@@ -154,7 +138,7 @@ pub struct Command {
     /// download of this address (the video's page as it was looked up, or its file) selected.
     pub show_download: Option<String>,
     /// From the browser's toolbar button (#1496, its native host asks): the newest downloads its
-    /// popup lists, answered with an [`api::RecentAnswer`] whatever the automation API's switch.
+    /// popup lists, answered with an [`api::RecentAnswer`].
     #[serde(skip_serializing_if = "Option::is_none")]
     pub recent: Option<RecentAsk>,
     /// That list's buttons: act on one download (open it, show it in its folder, copy its file,
@@ -165,7 +149,7 @@ pub struct Command {
 
 /// The browser popup's list of downloads ([`Command::recent`], #1496): which ones, and the file
 /// type icons it lacks.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct RecentAsk {
     /// One of [`RECENT_FILTERS`]: every download, those running, complete, or failed.
@@ -188,7 +172,7 @@ pub const RECENT_FILTERS: [&str; 4] = ["all", "running", "done", "failed"];
 pub const RECENT_MAX: usize = 200;
 
 /// One of the browser popup's buttons on a download ([`Command::recent_act`], #1496).
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct RecentAct {
     /// One of [`RECENT_ACTS`].
@@ -216,7 +200,7 @@ pub const RECENT_ACTS: [&str; 10] = [
 
 /// One cookie as the browser keeps it (`cookies.getAll`'s fields, under the extension's names
 /// too: `hostOnly`, `expirationDate`).
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct BrowserCookie {
     pub name: String,
@@ -237,7 +221,7 @@ pub struct BrowserCookie {
 /// The Google account a YouTube page was signed in as ([`Command::google_account`]): the
 /// account's place among the browser's signed-in ones (`authuser`, 0 for the first) and, for a
 /// brand channel, its page id (the extension's `authUser` and `pageId`).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct GoogleAccount {
     #[serde(alias = "authUser")]
@@ -258,7 +242,7 @@ impl GoogleAccount {
 }
 
 /// The video the browser's quality menu asks about ([`Command::video_lookup`]).
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct VideoLookup {
     /// What yt-dlp looks up: the video's own file or its stream's manifest when the page plays
@@ -277,7 +261,7 @@ pub struct VideoLookup {
 }
 
 /// A choice made in the browser's quality menu ([`Command::video_pick`]).
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct VideoPick {
     /// The look-up's token.
@@ -291,17 +275,11 @@ pub struct VideoPick {
 impl Command {
     /// Asks for an answer (a JSON line) rather than "ok".
     pub fn wants_reply(&self) -> bool {
-        self.query.is_some()
-            || self.api.is_some()
-            || self.action.is_some()
-            || self.video_lookup.is_some()
+        self.video_lookup.is_some()
             || self.video_poll.is_some()
             || self.video_pick.is_some()
             || self.recent.is_some()
             || self.recent_act.is_some()
-            // An add's expected checksum is read before it is added: a bad one is answered,
-            // not dropped while the add goes on.
-            || (self.url.is_some() && self.checksum.is_some())
     }
 }
 
@@ -328,8 +306,7 @@ pub fn app_pid() -> Option<u32> {
 }
 
 /// One request line: the token from ipc.json and the command's fields.
-#[derive(Serialize, Deserialize, schemars::JsonSchema)]
-#[schemars(rename = "Request")]
+#[derive(Serialize, Deserialize)]
 struct Envelope {
     /// The `token` from ipc.json (it changes at every start of the app).
     token: String,
@@ -478,7 +455,7 @@ pub fn endpoint_path() -> Option<PathBuf> {
     data_dir().map(|d| d.join("ipc.json"))
 }
 
-/// Ask the running app something (automation API) and return its one-line answer. A busy app
+/// Ask the running app something and return its one-line answer. A busy app
 /// is heard saying `timeout` rather than taken for a closed line: the read outlasts the
 /// channel's own wait.
 pub fn request(cmd: &Command) -> Result<String, String> {
@@ -1073,22 +1050,6 @@ mod tests {
         assert!(rx.try_recv().is_err());
     }
 
-    #[test]
-    fn queries_get_the_apps_answer() {
-        let (port, rx) = test_server("secret");
-        // The app's side: answer the query from its frame.
-        std::thread::spawn(move || {
-            let inc = rx.recv().unwrap();
-            assert_eq!(inc.cmd.query.as_deref(), Some("list"));
-            inc.reply
-                .unwrap()
-                .send("{\"downloads\":[]}".into())
-                .unwrap();
-        });
-        let line = b"{\"token\":\"secret\",\"query\":\"list\"}\n";
-        assert_eq!(exchange(port, line), "{\"downloads\":[]}\n");
-    }
-
     /// The browser's quality menu asks questions: each of its three wants the app's answer, and
     /// each comes through a request line whole.
     #[test]
@@ -1181,30 +1142,6 @@ mod tests {
         drop(rx);
         let pick = b"{\"token\":\"secret\",\"video_pick\":{\"token\":\"abc\",\"choice\":0}}\n";
         assert_eq!(exchange(port, pick), "gone\n");
-    }
-
-    /// An add may carry the checksum its finished file must have (the automation API's
-    /// `checksum`): read from a request line, left out of one that has none, and answered so
-    /// a bad one can be refused rather than dropped.
-    #[test]
-    fn an_adds_checksum_travels_and_is_left_out_when_unset() {
-        let sha256 = "sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08";
-        let raw: Command = serde_json::from_str(&format!(
-            r#"{{"url":"https://x.test/a.zip","checksum":"{sha256}"}}"#
-        ))
-        .unwrap();
-        assert_eq!(raw.checksum.as_deref(), Some(sha256));
-        assert!(raw.wants_reply(), "the add's answer can say no");
-        // An older app's line has no checksum at all.
-        let old: Command = serde_json::from_str(r#"{"url":"https://x.test/a.zip"}"#).unwrap();
-        assert_eq!(old.checksum, None);
-        // Without one, the key is not written (the line stays as it was).
-        let whole = serde_json::to_string(&Command {
-            url: Some("https://x.test/a.zip".into()),
-            ..Default::default()
-        })
-        .unwrap();
-        assert!(!whole.contains("checksum"), "{whole}");
     }
 
     /// A running accept loop whose app is woken through `wake`: (port, received commands).
@@ -1412,7 +1349,7 @@ mod tests {
             lines
         });
         let ask = Command {
-            query: Some("list".into()),
+            video_poll: Some("abc".into()),
             ..Default::default()
         };
         let wait = Duration::from_secs(5);

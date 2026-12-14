@@ -1,4 +1,4 @@
-//! What other programs ask: the command line, the browser's host, the automation API.
+//! What other programs ask: the command line and the browser's host.
 
 use super::*;
 
@@ -599,7 +599,7 @@ https://example.com/files/b.zip
         }
     }
 
-    /// A download of `url` from a command (the browser's, the automation API's): in its
+    /// A download of `url` from a command (the browser's, the command line's): in its
     /// folder under its name as given (numbered on as it starts if it is taken then, #743: no
     /// disk here), started now or, with `later`, queued.
     pub(super) fn add_from_command(&mut self, url: url::Url, cmd: ipc::Command, later: bool) {
@@ -609,12 +609,6 @@ https://example.com/files/b.zip
             .clone()
             .unwrap_or_else(|| crate::model::browser_guess(&url, &cmd));
         let name = cdm_engine::naming::sanitize(&name);
-        // The automation API's `queue` (by name), when given.
-        let queue = cmd
-            .queue
-            .as_deref()
-            .and_then(|n| self.queues.iter().position(|q| q.name == n))
-            .unwrap_or(0);
         let dir = cmd
             .dir
             .clone()
@@ -639,7 +633,7 @@ https://example.com/files/b.zip
         self.number_at_start(id);
         self.selection.set(id);
         if later {
-            self.queues[queue].items.push(id);
+            self.queues[0].items.push(id);
             self.dirty = true;
         } else {
             self.start(id, true);
@@ -766,100 +760,16 @@ https://example.com/files/b.zip
         RequestParts { headers, opts }
     }
 
-    /// The automation API's answer (a JSON line, shaped by `ipc::api`): `api` turns it on or
-    /// off; `query: "list"` gives every download and the total speed, `action` acts on
-    /// downloads ([`App::act`]) — only while it is on.
-    pub(super) fn answer(&mut self, cmd: &ipc::Command, ctx: &egui::Context) -> String {
-        use ipc::api::{ApiAnswer, ErrorAnswer, ListAnswer, line};
-        // The browser's quality menu (its native host asks): whatever the automation API's
-        // switch.
-        if cmd.video_lookup.is_some() || cmd.video_poll.is_some() || cmd.video_pick.is_some() {
-            return line(&self.quality_menu(cmd));
-        }
-        // The browser popup's list and its buttons (#1496, its native host asks): whatever the
-        // automation API's switch.
+    /// The answer to the browser's native host (a JSON line, shaped by `ipc::api`): the
+    /// quality menu over a video, the popup's list and its buttons (#1496).
+    pub(super) fn answer(&mut self, cmd: &ipc::Command) -> String {
+        use ipc::api::line;
         if let Some(ask) = &cmd.recent {
-            return line(&self.recent_answer(ask));
-        }
-        if let Some(act) = &cmd.recent_act {
-            return line(&self.recent_act(act));
-        }
-        if let Some(on) = cmd.api {
-            self.settings.automation_api = on;
-            self.dirty = true;
-            return line(&ApiAnswer { api: on });
-        }
-        // An add carrying the checksum its finished file must have (the command line's
-        // `--checksum`): read before the automation API's switch, as an add itself is — the
-        // command line's `/d` adds with the switch off. One that can't be read is answered
-        // (`bad-request`) instead of being dropped; a readable one goes on with the add.
-        if cmd.url.is_some() && cmd.checksum.is_some() {
-            return self.answer_add(cmd, ctx);
-        }
-        if cmd.api.is_none() && !self.settings.automation_api {
-            return line(&ErrorAnswer {
-                error: "the automation API is off (customdownloadmanager-cli api on)".into(),
-                code: Some(ipc::api::API_OFF.into()),
-            });
-        }
-        if let Some(action @ ("start_queue" | "stop_queue")) = cmd.action.as_deref() {
-            let at = match cmd.queue.as_deref() {
-                Some(n) => self.queues.iter().position(|q| q.name == n),
-                None => (!self.queues.is_empty()).then_some(0),
-            };
-            let Some(q) = at else {
-                return line(&ErrorAnswer {
-                    error: "no such queue".into(),
-                    code: Some("unknown-queue".into()),
-                });
-            };
-            if action == "start_queue" {
-                self.start_queue(q);
-            } else {
-                self.stop_queue(q);
-            }
-            self.dirty = true;
-            return line(&ipc::api::ActAnswer::default());
-        }
-        if let Some(action) = cmd.action.as_deref() {
-            return match self.act(action, &cmd.ids) {
-                Ok(done) => line(&done),
-                Err(e) => line(&e),
-            };
-        }
-        match cmd.query.as_deref() {
-            Some("list") => {
-                let downloads = self
-                    .items
-                    .iter()
-                    .map(|i| crate::recent::info(i, self.on_disk.last(&i.dest)))
-                    .collect();
-                let speed: f64 = self
-                    .items
-                    .iter()
-                    .filter(|i| i.live.is_some())
-                    .map(|i| i.rate())
-                    .sum();
-                let queues = self
-                    .queues
-                    .iter()
-                    .map(|q| ipc::api::QueueInfo {
-                        name: q.name.clone(),
-                        running: q.running,
-                        ids: q.items.clone(),
-                    })
-                    .collect();
-                line(&ListAnswer {
-                    downloads,
-                    speed: speed as u64,
-                    queues,
-                    free: self.free_space(),
-                })
-            }
-            other => line(&ErrorAnswer {
-                error: format!("unknown query {other:?}"),
-                code: None,
-            }),
+            line(&self.recent_answer(ask))
+        } else if let Some(act) = &cmd.recent_act {
+            line(&self.recent_act(act))
+        } else {
+            line(&self.quality_menu(cmd))
         }
     }
 
@@ -1021,23 +931,7 @@ https://example.com/files/b.zip
         free
     }
 
-    /// An add carrying the checksum its finished file must have (the command line's
-    /// `--checksum`): [`add_checksum`] reads it before anything is added, so one the app can't
-    /// read fails the request (`bad-request`) instead of being dropped; a readable one goes on
-    /// with the add, kept on the download ([`Item::checksum`]).
-    pub(super) fn answer_add(&mut self, cmd: &ipc::Command, ctx: &egui::Context) -> String {
-        use ipc::api::{AddAnswer, ErrorAnswer, line};
-        if let Err((code, error)) = add_checksum(cmd) {
-            return line(&ErrorAnswer {
-                error: error.into(),
-                code: Some(code.into()),
-            });
-        }
-        self.handle_command(cmd.clone(), ctx);
-        line(&AddAnswer::default())
-    }
-
-    /// The automation API's actions on downloads by id: pause one running, start one stopped,
+    /// The popup's actions on downloads by id: pause one running, start one stopped,
     /// queued or failed, remove one (its file kept) or delete it with its file; one that runs
     /// is paused first by the caller.
     pub(super) fn act(

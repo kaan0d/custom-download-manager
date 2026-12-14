@@ -1160,7 +1160,7 @@ pub struct App {
     /// Free space where downloads go, and when it was last looked up (`free_space`).
     free_space: std::sync::Arc<std::sync::Mutex<(Option<Instant>, Option<u64>)>>,
     /// Whether finished downloads' files are still where they were saved, for the browser
-    /// popup's list and the automation API's (#1496).
+    /// popup's list (#1496).
     on_disk: crate::recent::OnDisk,
     /// Videos (#708): yt-dlp take a speed limit only as they start
     /// (`--limit-rate`). The limits each running one was started under (`helper_limits`), and the ones
@@ -1458,22 +1458,6 @@ fn drive_file_behind_player(cmd: &ipc::Command) -> Option<String> {
         .as_deref()
         .filter(|r| drive_file(r))
         .map(str::to_owned)
-}
-
-/// An add's expected checksum (the command line's `--checksum`): none when the add carries none;
-/// `bad-request` and what to say when it can't be read, so the add fails instead of the checksum
-/// being dropped. The one place that reads it.
-fn add_checksum(
-    cmd: &ipc::Command,
-) -> Result<Option<cdm_engine::verify::Hash>, (&'static str, &'static str)> {
-    match cmd.checksum.as_deref() {
-        None => Ok(None),
-        Some(text) => cdm_engine::verify::Hash::parse(text).map(Some).ok_or((
-            "bad-request",
-            "not a readable checksum (hex MD5, SHA-1, SHA-256, SHA-512 or CRC32, optionally \
-             named \"sha256:…\")",
-        )),
-    }
 }
 
 /// What the browser's quality menu leaves to the Download video window (the button's click, as
@@ -1942,9 +1926,6 @@ impl App {
         item.size = size;
         item.description = description;
         item.login = login;
-        // The add's expected checksum (the command line's `--checksum`), read by the same single
-        // reader every add's is: the finished file is checked against it. An unreadable one failed the request before the add ([`answer_add`]).
-        item.checksum = add_checksum(&context).ok().flatten();
         item.referer = context.referer.clone().filter(|r| !r.is_empty());
         // The page it was started from (#607), whole: Refresh download address opens it.
         item.page = context.page_url.clone().filter(|p| !p.is_empty());
@@ -2201,10 +2182,6 @@ mod referrer_tests;
 #[cfg(test)]
 #[path = "app/tests/duplicate_tests.rs"]
 mod duplicate_tests;
-
-#[cfg(test)]
-#[path = "app/tests/add_checksum_tests.rs"]
-mod add_checksum_tests;
 
 #[cfg(test)]
 #[path = "app/tests/trim_tests.rs"]

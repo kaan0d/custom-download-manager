@@ -14,7 +14,7 @@ How the app's pieces fit together.
 | `crates/torrent` | `cdm-torrent` | BitTorrent and magnet links through librqbit |
 | `crates/labserver` | `cdm-labserver` | An HTTP Range server with a request log and fault injection, and an FTP/FTPS server with its own faults, for tests and benchmarks |
 | `extension/` | — | The Chromium (MV3) extension, loaded unpacked |
-| `docs/` | — | This file and the automation API's schema |
+| `docs/` | — | This file and the verification guide |
 
 Dependencies point inward: `app` and `nmhost` use `engine` and `ipc`; the engine knows
 nothing of the UI. The app sees the engine only through its events (progress, segment table

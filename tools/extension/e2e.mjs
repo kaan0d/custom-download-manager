@@ -3,7 +3,7 @@
 // the native messaging host (target/release) hands what it sends to a separate Custom Download
 // Manager instance (its own data folder, CDM_DATA_DIR; off the screens, CDM_OFFSCREEN). Each case
 // checks what CDM received (the lab server's request log, the files in CDM's folders, its list
-// through the automation API, its Download video window through UI Automation) and that the
+// through its command channel, its Download video window through UI Automation) and that the
 // browser kept nothing.
 //
 //   cargo build --release -p cdm-app -p cdm-nmhost -p cdm-labserver; tools\extension\pack.ps1
@@ -713,10 +713,15 @@ function ipc(cmd) {
   });
 }
 
-// The instance's list (the automation API, on in the test settings).
+// One of the browser popup's buttons on each of the downloads `ids`.
+async function act(what, ids) {
+  for (const id of ids) await ipc({ recent_act: { act: what, id } });
+}
+
+// The instance's list, as the browser popup asks for it.
 async function mdmList() {
-  const a = JSON.parse(await ipc({ query: "list" }));
-  if (!a.downloads) throw new Error(`the automation API: ${JSON.stringify(a)}`);
+  const a = JSON.parse(await ipc({ recent: { filter: "all", search: "", limit: 200, have: [], px: 16 } }));
+  if (!a.downloads) throw new Error(`the list: ${JSON.stringify(a)}`);
   return a.downloads;
 }
 
@@ -1068,7 +1073,7 @@ export async function videoFocus(session) {
   if (!(await focused("focus-player")) || !(await keyboard())) throw new Error("Tab did not give the player keyboard focus");
   await until("the keyboard video button", 5000, shown);
   await idle();
-  if (!(await shown())) throw new Error("keyboard-focused player lost its video button");
+  if (await shown()) throw new Error("the video button stayed whole on a resting keyboard-focused player");
   await session.key("Tab");
   if (!(await session.evaluate('document.activeElement?.localName === "cdm-video-button"'))) throw new Error("Tab skipped the video button");
   await idle();
@@ -1088,7 +1093,7 @@ export async function videoFocus(session) {
   await until("the hovered video button", 5000, shown);
   await session.key("Tab");
   if (!(await session.evaluate('document.activeElement?.localName === "cdm-video-button"'))) throw new Error("Tab from a mouse-focused player skipped the video button");
-  return "mouse focus fades in normal view and fullscreen; keyboard focus stays, Tab enters and leaves, switching to the mouse fades again";
+  return "mouse focus fades in normal view and fullscreen; a resting keyboard focus fades too, Tab enters and leaves, switching to the mouse fades again";
 }
 
 // Point at the video (rectangle `v`) until the button shows; its rectangle, or null.
@@ -1197,7 +1202,7 @@ async function videoButton(session, never) {
   // window), then says so in green, with "Show" (CDM's window, the download selected). An earlier
   // browser's download of it off the list first: a duplicate would be asked about.
   const earlier = (await mdmList()).filter((d) => d.url === `${LAB}/gen/1M/clip.mp4`).map((d) => d.id);
-  if (earlier.length) await ipc({ action: "delete", ids: earlier });
+  if (earlier.length) await act("delete", earlier);
   const before = new Set((await mdmList()).map((d) => d.id));
   await session.mouse(await mainPart(session, b), (b.t + b.b) / 2, "click");
   const added = await until("the video's file in CDM's list", 15000, async () => (await mdmList()).find((d) => !before.has(d.id))).catch(async (e) => {
@@ -3428,8 +3433,8 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
     // names are this case's own.
     const earlier = await mdmList();
     if (earlier.length) {
-      await ipc({ action: "pause", ids: earlier.filter((d) => d.status === "Downloading").map((d) => d.id) }).catch(() => {});
-      await ipc({ action: "remove", ids: earlier.map((d) => d.id) });
+      await act("pause", earlier.filter((d) => d.status === "Downloading").map((d) => d.id)).catch(() => {});
+      await act("remove", earlier.map((d) => d.id));
       await until("an empty list", 10000, async () => !(await mdmList()).length);
     }
     const stems = Object.values(files).map((f) => f.replace(/\.[^.]+$/, ""));
@@ -3587,7 +3592,7 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
       // The running one stopped and removed; then the empty list, and CDM not running.
       await quick(files.running, titles[0]);
       await until("stopped", 10000, async () => ((await now(files.running)) || {}).status === "Stopped");
-      await ipc({ action: "remove", ids: [ids[files.running].id] });
+      await act("remove", [ids[files.running].id]);
       await until("the empty list", 10000, () => p.evaluate(`!document.getElementById("dl-empty").hidden && document.getElementById("dl-empty-title").textContent`));
       await snap(p, "dl-empty");
       await stopApp();
@@ -3608,8 +3613,8 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
       await startApp().catch(() => {});
       const left = await mdmList().catch(() => []);
       const ours = left.filter((d) => Object.values(ids).some((i) => i.id === d.id) || Object.values(files).includes(d.file));
-      for (const d of ours) await ipc({ action: "pause", ids: [d.id] }).catch(() => {});
-      if (ours.length) await ipc({ action: "remove", ids: ours.map((d) => d.id) }).catch(() => {});
+      for (const d of ours) await act("pause", [d.id]).catch(() => {});
+      if (ours.length) await act("remove", ours.map((d) => d.id)).catch(() => {});
       await sleep(500);
       sweep(downloads);
     }
@@ -3627,7 +3632,7 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
     const said = [];
     // An earlier browser's files of the same names off the list and the disk: they'd be numbered.
     const earlier = (await mdmList()).filter((d) => /^Lab lecture/.test(d.file)).map((d) => d.id);
-    if (earlier.length) await ipc({ action: "delete", ids: earlier });
+    if (earlier.length) await act("delete", earlier);
     // And the files an earlier browser's run left when the app's list was started over between.
     for (const f of fs.existsSync(downloads) ? fs.readdirSync(downloads) : []) if (/^Lab lecture/.test(f)) fs.rmSync(path.join(downloads, f), { force: true });
     // The button over its player: the file at once, named the same way.
@@ -3726,7 +3731,7 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
       // An earlier browser's downloads of this stream off the list (with their files): the same
       // quality again would be a duplicate, which Options' default asks about.
       const earlier = (await mdmList()).filter((d) => d.url.startsWith(`${LAB}/hls/`)).map((d) => d.id);
-      if (earlier.length) await ipc({ action: "delete", ids: earlier });
+      if (earlier.length) await act("delete", earlier);
       const before = new Set((await mdmList()).map((d) => d.id));
       // What the page's own shortcuts would see (a player's Space and arrows).
       await t.session.evaluate('(() => { window.__mdmKeys = 0; document.addEventListener("keydown", () => { window.__mdmKeys += 1; }); return 0; })()');
@@ -4021,7 +4026,7 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
       const FILE_A = "/gen/2M/feed-a.mp4";
       // An earlier browser's downloads of these off the list (with their files).
       const earlier = (await mdmList()).filter((d) => d.url.startsWith(`${LAB}${FILE_A}`) || d.url.startsWith(`${LAB}/hls/`)).map((d) => d.id);
-      if (earlier.length) await ipc({ action: "delete", ids: earlier });
+      if (earlier.length) await act("delete", earlier);
       await s.navigate(`${LAB}/posts`);
       const state = await until("the page's players", 30000, () => s.evaluate("document.body.dataset.feed || ''"));
       if (state !== "done") throw new Error(`the page's players: ${state} ${await s.evaluate("document.body.dataset.feedError || ''")}`);
@@ -4178,7 +4183,7 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
         return page ? { status: 200, type: "text/html; charset=utf-8", body: page } : { status: 404, type: "text/plain", body: "not a sample page" };
       });
       const earlier = (await mdmList()).filter((d) => d.url.startsWith(`${LAB}/hls/`)).map((d) => d.id);
-      if (earlier.length) await ipc({ action: "delete", ids: earlier });
+      if (earlier.length) await act("delete", earlier);
       // What the lab was asked for under /hls/ since its log was cleared.
       const asked = async () => (await (await fetch(`${LAB}/_log`)).json()).filter((e) => e.path.startsWith("/hls")).map((e) => `${e.path} ${e.status}`);
       const notPlayed = async (page) => {
@@ -4268,7 +4273,7 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
     const bare = await fetch(`${LAB}/hlsg/${site}/master.m3u8`, { headers: { Referer: `${page}/page` } });
     if (bare.status !== 403) throw new Error(`the guarded stream answered ${bare.status} without the page's Origin`);
     const earlier = (await mdmList()).filter((d) => d.url.startsWith(`${LAB}/hlsg/`)).map((d) => d.id);
-    if (earlier.length) await ipc({ action: "delete", ids: earlier });
+    if (earlier.length) await act("delete", earlier);
     await clearLog();
     const v = await rect(t.session, "#player");
     const b = await hover(t.session, v);
@@ -4550,7 +4555,7 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
         }
         // Its click: the video's file, to CDM (the button reachable: not inert, not under the layer).
         const earlier = (await mdmList()).filter((d) => d.url === clip).map((d) => d.id);
-        if (earlier.length) await ipc({ action: "delete", ids: earlier });
+        if (earlier.length) await act("delete", earlier);
         const before = new Set((await mdmList()).map((d) => d.id));
         const go = await shown.f.pill(GO_AT).catch(() => null);
         const x = go && go.w ? go.x + shown.f.at.x : shown.b.l + 14;
@@ -4559,7 +4564,7 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
           throw new Error(`${e.message} (the button: ${JSON.stringify(await shown.f.pill(PILL_STATE).catch(() => null))})`);
         });
         if (added.url !== clip) throw new Error(`${what}: CDM downloads ${added.url}`);
-        await ipc({ action: "delete", ids: [added.id] });
+        await act("delete", [added.id]);
         if (await s.evaluate("Boolean(document.fullscreenElement)")) await s.evaluate("document.exitFullscreen().then(() => true)");
         done.push(`${what}: ${where}${shown.b.parent !== "html" ? ` in <${shown.b.parent}>` : ""}`);
       } catch (e) {
@@ -4824,7 +4829,7 @@ body{margin:0;font:16px system-ui}
       // file first off its list: a duplicate would be asked about.)
       await startApp();
       const earlier = (await mdmList()).filter((d) => d.url === clip).map((d) => d.id);
-      if (earlier.length) await ipc({ action: "delete", ids: earlier });
+      if (earlier.length) await act("delete", earlier);
       await stopApp();
       await click(v, "CDM not running");
       const first = await until("the video's file in CDM's list (CDM started by the host)", 45000, async () =>
@@ -4835,7 +4840,7 @@ body{margin:0;font:16px system-ui}
       if (said && said !== "update-app") throw new Error(`CDM reached, the toolbar button still says ${said}`);
       done.push(`click: CDM started, ${first.file} in its list, the toolbar button connected`);
       // CDM quits and starts again under the open tab: the next click reaches the new one.
-      await ipc({ action: "delete", ids: [first.id] });
+      await act("delete", [first.id]);
       await stopApp();
       await startApp();
       const before = new Set((await mdmList()).map((d) => d.id));
@@ -5032,7 +5037,7 @@ async function run() {
   downloads = path.join(work, "Downloads");
   fs.mkdirSync(data, { recursive: true });
   // Captured downloads start at once (no Download File Info) into folders under target/e2e; the
-  // automation API answers what the list holds.
+  // popup's question answers what the list holds.
   fs.writeFileSync(
     path.join(data, "downloads.json"),
     JSON.stringify({
@@ -5046,7 +5051,6 @@ async function run() {
         language_asked: true,
         extension_never_ask: true,
         show_start_dialog: false,
-        automation_api: true,
         download_dir: downloads,
         // Torrent settings' switch decided (off): the instance never settles it from this
         // computer's installer value or associations (#1058).

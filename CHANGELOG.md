@@ -6,6 +6,8 @@ its own repository.
 
 ## [Unreleased]
 
+- The automation API (off by default, its command line tool already gone) is removed.
+
 ## [0.9.0]
 
 - A video lookup no longer fails with "file exists" after an earlier run was killed.

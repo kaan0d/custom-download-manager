@@ -92,7 +92,7 @@ tools/dev          screenshot and log scripts, run by hand
 tools/extension    extension packing, unit and end-to-end tests
 tools/ffmpeg       CDM's own ffmpeg build
 tools/installer    Windows installer and portable zip
-docs/              architecture, verification, code signing, Chrome Web Store, automation API schema
+docs/              architecture, verification
 ```
 
 ## Code signing policy

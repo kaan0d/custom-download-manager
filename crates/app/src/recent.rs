@@ -1,5 +1,5 @@
 //! The browser popup's list of downloads (#1496): what CDM answers its native host. Each
-//! download as the automation API lists it ([`info`], shared with `query: list`), whether a
+//! download as the browser popup lists it ([`info`]), whether a
 //! finished one's file is still where it was saved ([`OnDisk`]), and the key of its file type's
 //! icon ([`icon_key`]), sent once per type and size. The app's side (the answer, the buttons) is
 //! in app.rs: `recent_answer`, `recent_act`.
@@ -14,7 +14,7 @@ use cdm_ipc::api::DownloadInfo;
 use crate::fileicons::{Kind, What};
 use crate::model::{Item, Status};
 
-/// One download as the automation API and the browser popup list it. `exists`: whether a finished one's file is still there, when known ([`OnDisk`]).
+/// One download as the browser popup lists it. `exists`: whether a finished one's file is still there, when known ([`OnDisk`]).
 pub fn info(i: &Item, exists: Option<bool>) -> DownloadInfo {
     let complete = i.status == Status::Complete;
     DownloadInfo {

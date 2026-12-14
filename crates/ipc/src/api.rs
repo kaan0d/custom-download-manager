@@ -1,159 +1,9 @@
-//! The automation API's answers, written by the app for the programs that read them,
-//! so both sides keep one shape.
-//! `docs/automation-api.schema.json` is made from these types and [`crate::Command`]
-//! (`CDM_WRITE_SCHEMA=1 cargo test -p cdm-ipc schema`); a test fails while it is out of date.
+//! The app's answers to the browser's native host, so both sides keep one shape.
 
-use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-/// `{"query": "list"}`: every download, and the total speed.
-#[derive(Clone, Debug, Default, Serialize, Deserialize, JsonSchema)]
-pub struct ListAnswer {
-    pub downloads: Vec<DownloadInfo>,
-    /// The total download speed, bytes per second.
-    pub speed: u64,
-    /// The queues (the first is the main queue).
-    #[serde(default)]
-    pub queues: Vec<QueueInfo>,
-    /// Free space where downloads go (the download folder), bytes; null when unknown.
-    #[serde(default)]
-    pub free: Option<u64>,
-}
-
-/// One queue of the list.
-#[derive(Clone, Debug, Default, Serialize, Deserialize, JsonSchema)]
-pub struct QueueInfo {
-    /// Its name: what `queue` takes (a built-in queue's in English, as shipped).
-    pub name: String,
-    /// Is it running?
-    pub running: bool,
-    /// Its downloads' ids, in its order.
-    pub ids: Vec<u64>,
-}
-
-/// Criteria to filter downloads in a [`ListAnswer`].
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct ListFilter<'a> {
-    pub id: Option<u64>,
-    pub status: Option<&'a str>,
-    pub search: Option<&'a str>,
-    pub queue: Option<&'a str>,
-    pub limit: Option<usize>,
-}
-
-/// A filter could not be applied to a [`ListAnswer`].
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum FilterError {
-    UnknownStatus {
-        status: String,
-        valid: &'static [&'static str],
-    },
-    UnknownQueue {
-        queue: String,
-        available: Vec<String>,
-    },
-}
-
-impl std::fmt::Display for FilterError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::UnknownStatus { status, valid } => {
-                write!(f, "Unknown status {status:?}: use one of {valid:?}.")
-            }
-            Self::UnknownQueue { queue, available } => {
-                write!(
-                    f,
-                    "Unknown queue {queue:?}: the app has queues {available:?}."
-                )
-            }
-        }
-    }
-}
-
-impl std::error::Error for FilterError {}
-
-impl ListAnswer {
-    /// Return a copy of this answer with its downloads filtered by the given criteria,
-    /// sorted newest-first (descending id).
-    pub fn filtered(&self, filter: &ListFilter) -> Result<ListAnswer, FilterError> {
-        let status = match filter.status.map(str::trim).filter(|s| !s.is_empty()) {
-            None => None,
-            Some(s) => Some(
-                STATUSES
-                    .into_iter()
-                    .find(|k| k.eq_ignore_ascii_case(s))
-                    .ok_or_else(|| FilterError::UnknownStatus {
-                        status: s.to_string(),
-                        valid: &STATUSES,
-                    })?,
-            ),
-        };
-
-        let search = filter
-            .search
-            .map(|s| s.trim().to_lowercase())
-            .filter(|s| !s.is_empty());
-        let queue = filter.queue.map(str::trim).filter(|s| !s.is_empty());
-
-        let queue_ids: Option<Vec<u64>> = match queue {
-            Some(q) => {
-                let found = self
-                    .queues
-                    .iter()
-                    .find(|qi| qi.name.eq_ignore_ascii_case(q));
-                match found {
-                    Some(qi) => Some(qi.ids.clone()),
-                    None => {
-                        return Err(FilterError::UnknownQueue {
-                            queue: q.to_string(),
-                            available: self.queues.iter().map(|qi| qi.name.clone()).collect(),
-                        });
-                    }
-                }
-            }
-            None => None,
-        };
-
-        let mut downloads: Vec<DownloadInfo> = self
-            .downloads
-            .iter()
-            .filter(|d| filter.id.is_none_or(|id| d.id == id))
-            .filter(|d| status.is_none_or(|s| d.status.eq_ignore_ascii_case(s)))
-            .filter(|d| {
-                search.as_ref().is_none_or(|q| {
-                    d.file.to_lowercase().contains(q) || d.url.to_lowercase().contains(q)
-                })
-            })
-            .filter(|d| queue_ids.as_ref().is_none_or(|ids| ids.contains(&d.id)))
-            .cloned()
-            .collect();
-
-        downloads.sort_by_key(|d| std::cmp::Reverse(d.id));
-        if let Some(limit) = filter.limit {
-            downloads.truncate(limit);
-        }
-
-        Ok(ListAnswer {
-            downloads,
-            speed: self.speed,
-            queues: self.queues.clone(),
-            free: self.free,
-        })
-    }
-}
-
-/// An address added (`url`): the download's id, or `pending` while a torrent's files are looked
-/// up (it joins the list once they are known).
-#[derive(Clone, Debug, Default, Serialize, Deserialize, JsonSchema)]
-pub struct AddAnswer {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub id: Option<u64>,
-    #[serde(default)]
-    pub pending: bool,
-}
-
 /// One download of the list.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct DownloadInfo {
     /// What the actions take (`ids`); never reused.
     pub id: u64,
@@ -205,7 +55,7 @@ pub const STATUSES: [&str; 5] = ["Queued", "Downloading", "Stopped", "Complete",
 /// newest that match its search and filter, how many match each filter, and the file type icons
 /// it lacked. Within [`RECENT_BUDGET`] bytes, so the native host's message to the browser stays
 /// under its 1 MB limit.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct RecentAnswer {
     /// Newest first, at most the `limit` asked for.
@@ -224,7 +74,7 @@ pub struct RecentAnswer {
 }
 
 /// How many downloads match the popup's search under each of its filters.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct RecentCounts {
     pub all: usize,
@@ -320,7 +170,7 @@ impl RecentAnswer {
 }
 
 /// [`crate::Command::recent_act`]'s answer: done, or why not.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct RecentActAnswer {
     pub done: bool,
@@ -364,14 +214,14 @@ pub mod recent_why {
     pub const UNKNOWN: &str = "unknown";
 }
 
-/// `{"action": …, "ids": […]}`: what was done, and what was skipped and why.
-#[derive(Clone, Debug, Default, Serialize, Deserialize, JsonSchema)]
+/// What an action on several downloads did, and what it skipped and why.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct ActAnswer {
     pub done: Vec<u64>,
     pub skipped: Vec<Skipped>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Skipped {
     pub id: u64,
     /// "no such download", "not running", "already running", "complete" or "running: pause it
@@ -379,29 +229,19 @@ pub struct Skipped {
     pub why: String,
 }
 
-/// `{"api": true}` / `{"api": false}`: the API's new state.
-#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
-pub struct ApiAnswer {
-    pub api: bool,
-}
-
-/// An unknown question or action, or a question while the API is off.
-#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+/// Why a request can't be done.
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ErrorAnswer {
     /// For people; its wording may change.
     pub error: String,
-    /// For programs: `"api-off"` while the API is off.
+    /// A short name of the reason, when it has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
 }
 
-/// [`ErrorAnswer::code`] while the API is off.
-pub const API_OFF: &str = "api-off";
-
 /// The browser's quality menu (`video_lookup`, `video_poll`, `video_pick`): where a look-up is,
-/// or what became of a choice. Answered whatever the automation API's switch (the browser's
-/// host asks, not a program).
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+/// or what became of a choice. The browser's host asks.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct VideoLookupAnswer {
     /// One of [`lookup`]'s states.
@@ -431,7 +271,7 @@ pub struct VideoLookupAnswer {
 }
 
 /// A word in the browser's quality menu on what the look-up lacked (#852), in CDM's language.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct VideoNotice {
     /// What is wrong and what to do ("YouTube needs a JavaScript runtime…").
@@ -443,7 +283,7 @@ pub struct VideoNotice {
 }
 
 /// One quality the browser's quality menu offers.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct VideoChoice {
     /// What the menu shows ("720p mp4"), in CDM's language.
@@ -566,80 +406,9 @@ pub fn line<T: Serialize>(answer: &T) -> String {
     serde_json::to_string(answer).unwrap_or_default()
 }
 
-/// An answer read back: an [`ErrorAnswer`] or the answer asked for.
-pub fn parse<T: serde::de::DeserializeOwned>(
-    answer: &str,
-) -> Result<Result<T, ErrorAnswer>, String> {
-    if let Ok(e) = serde_json::from_str::<ErrorAnswer>(answer) {
-        return Ok(Err(e));
-    }
-    serde_json::from_str(answer)
-        .map(Ok)
-        .map_err(|e| format!("unexpected answer ({e}): {answer}"))
-}
-
-/// The JSON Schema of the channel: a request line and every answer.
-pub fn schema() -> serde_json::Value {
-    let mut generator = schemars::generate::SchemaSettings::draft2020_12().into_generator();
-    let request = generator.subschema_for::<crate::Envelope>();
-    let _ = generator.subschema_for::<ListAnswer>();
-    let _ = generator.subschema_for::<ActAnswer>();
-    let _ = generator.subschema_for::<ApiAnswer>();
-    let _ = generator.subschema_for::<AddAnswer>();
-    let _ = generator.subschema_for::<ErrorAnswer>();
-    let _ = generator.subschema_for::<VideoLookupAnswer>();
-    let _ = generator.subschema_for::<RecentAnswer>();
-    let _ = generator.subschema_for::<RecentActAnswer>();
-    let defs = generator.take_definitions(true);
-    serde_json::json!({
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "$id": "https://github.com/kaan0d/custom-download-manager/blob/main/docs/automation-api.schema.json",
-        "title": "Custom Download Manager automation API",
-        "description": "One JSON line to the port in ipc.json (on 127.0.0.1), one line back. \
-            A request is `Request`. A command (an address to add, start_queue) is answered \
-            `ok`; a question is answered with the JSON object for it (`ListAnswer`, \
-            `ActAnswer`, `ApiAnswer`) or an `ErrorAnswer`. A wrong token is answered `denied`, \
-            an app that doesn't answer within 2 seconds `timeout`. The browser's quality menu \
-            (`video_lookup`, `video_poll`, `video_pick`, sent by its native host) is answered \
-            with a `VideoLookupAnswer`; the browser popup's list (`recent`, `recent_act`, \
-            sent by its native host too, #1496) with a `RecentAnswer` or a `RecentActAnswer`.",
-        "$ref": request.get("$ref").cloned().unwrap_or(serde_json::Value::Null),
-        "$defs": defs,
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn schema_file_is_current() {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../docs/automation-api.schema.json");
-        let made = serde_json::to_string_pretty(&schema()).unwrap() + "\n";
-        if std::env::var_os("CDM_WRITE_SCHEMA").is_some() {
-            std::fs::write(&path, &made).unwrap();
-        }
-        let file = std::fs::read_to_string(&path)
-            .unwrap_or_default()
-            .replace("\r\n", "\n");
-        assert!(
-            file == made,
-            "docs/automation-api.schema.json is out of date: CDM_WRITE_SCHEMA=1 cargo test -p cdm-ipc schema"
-        );
-    }
-
-    #[test]
-    fn errors_and_answers_read_back() {
-        let off = r#"{"error":"the automation API is off","code":"api-off"}"#;
-        let e = parse::<ListAnswer>(off).unwrap().unwrap_err();
-        assert_eq!(e.code.as_deref(), Some(API_OFF));
-        let list = parse::<ListAnswer>(r#"{"downloads":[],"speed":5}"#)
-            .unwrap()
-            .unwrap();
-        assert_eq!(list.speed, 5);
-        assert!(parse::<ListAnswer>("ok").is_err());
-    }
 
     /// The quality menu's answers as the browser's host reads them: only what each state has,
     /// a size unknown said as null, and back the same.
@@ -700,7 +469,7 @@ mod tests {
         );
         // Not one of these (an error answer, an older app's `ok`): no state to read.
         let other: VideoLookupAnswer =
-            serde_json::from_str(r#"{"error":"the automation API is off"}"#).unwrap();
+            serde_json::from_str(r#"{"error":"no such download"}"#).unwrap();
         assert!(other.state.is_empty());
         assert!(serde_json::from_str::<VideoLookupAnswer>("ok").is_err());
     }
@@ -829,135 +598,5 @@ mod tests {
         let before = small.clone();
         small.fit(RECENT_BUDGET);
         assert_eq!(small, before);
-    }
-
-    /// The new fields of a download are left out when they say nothing, so the automation API's
-    /// lines stay as they were for a download that has none.
-    #[test]
-    fn download_info_leaves_empty_fields_out() {
-        let json = line(&row(1, "a.zip", "Queued"));
-        for field in ["left", "exists", "finished", "kind", "redownload", "icon"] {
-            assert!(!json.contains(&format!("\"{field}\"")), "{json}");
-        }
-        let full = DownloadInfo {
-            left: Some(12),
-            exists: Some(false),
-            finished: Some(1_800_000_000),
-            kind: Some("torrent".into()),
-            redownload: true,
-            icon: Some("zip".into()),
-            ..row(1, "a.zip", "Complete")
-        };
-        let back: DownloadInfo = serde_json::from_str(&line(&full)).unwrap();
-        assert_eq!(back, full);
-        assert_eq!(
-            line(&RecentActAnswer::not(recent_why::MISSING)),
-            r#"{"done":false,"why":"missing"}"#
-        );
-        assert_eq!(line(&RecentActAnswer::done()), r#"{"done":true}"#);
-    }
-
-    #[test]
-    fn list_filtering_works() {
-        let list = ListAnswer {
-            downloads: vec![
-                DownloadInfo {
-                    id: 1,
-                    file: "test1.zip".into(),
-                    url: "https://example.com/test1.zip".into(),
-                    status: "Downloading".into(),
-                    ..Default::default()
-                },
-                DownloadInfo {
-                    id: 2,
-                    file: "song.mp3".into(),
-                    url: "https://example.com/song.mp3".into(),
-                    status: "Complete".into(),
-                    ..Default::default()
-                },
-                DownloadInfo {
-                    id: 3,
-                    file: "video.mp4".into(),
-                    url: "https://example.com/video.mp4".into(),
-                    status: "Downloading".into(),
-                    ..Default::default()
-                },
-            ],
-            queues: vec![QueueInfo {
-                name: "Main download queue".into(),
-                running: true,
-                ids: vec![1, 3],
-            }],
-            speed: 1234,
-            free: Some(50000000000),
-        };
-
-        // Filter by id
-        let by_id = list
-            .filtered(&ListFilter {
-                id: Some(2),
-                ..Default::default()
-            })
-            .unwrap();
-        assert_eq!(by_id.downloads.len(), 1);
-        assert_eq!(by_id.downloads[0].id, 2);
-
-        // Filter by status (case-insensitive)
-        let by_status = list
-            .filtered(&ListFilter {
-                status: Some("downloading"),
-                ..Default::default()
-            })
-            .unwrap();
-        assert_eq!(by_status.downloads.len(), 2);
-        assert_eq!(by_status.downloads[0].id, 3);
-        assert_eq!(by_status.downloads[1].id, 1);
-
-        // Filter by search
-        let by_search = list
-            .filtered(&ListFilter {
-                search: Some("SONG"),
-                ..Default::default()
-            })
-            .unwrap();
-        assert_eq!(by_search.downloads.len(), 1);
-        assert_eq!(by_search.downloads[0].id, 2);
-
-        // Filter by queue
-        let by_queue = list
-            .filtered(&ListFilter {
-                queue: Some("main download queue"),
-                ..Default::default()
-            })
-            .unwrap();
-        assert_eq!(by_queue.downloads.len(), 2);
-        assert_eq!(by_queue.downloads[0].id, 3);
-        assert_eq!(by_queue.downloads[1].id, 1);
-
-        // Limit
-        let limited = list
-            .filtered(&ListFilter {
-                limit: Some(1),
-                ..Default::default()
-            })
-            .unwrap();
-        assert_eq!(limited.downloads.len(), 1);
-        assert_eq!(limited.downloads[0].id, 3);
-
-        // Errors
-        assert!(matches!(
-            list.filtered(&ListFilter {
-                queue: Some("missing"),
-                ..Default::default()
-            }),
-            Err(FilterError::UnknownQueue { .. })
-        ));
-        assert!(matches!(
-            list.filtered(&ListFilter {
-                status: Some("paused"),
-                ..Default::default()
-            }),
-            Err(FilterError::UnknownStatus { .. })
-        ));
     }
 }

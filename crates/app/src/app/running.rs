@@ -469,7 +469,7 @@ impl App {
     /// The download window's Stop and keep (#1780): an endless stream (no length, no resume: an
     /// internet radio, a camera feed) ends where it is and what arrived is its finished file
     /// (`Job::keep`). The only stop that keeps one: Stop, Stop All, a queue's stop, the tray
-    /// panel's and the automation API's pause stop it as `stop_by_hand` does, keeping nothing, as
+    /// panel's and the popup's pause stop it as `stop_by_hand` does, keeping nothing, as
     /// for any download its server can't resume. A download that isn't endless (any more) is
     /// stopped as Pause stops it.
     pub(super) fn keep_by_hand(&mut self, id: u64) {

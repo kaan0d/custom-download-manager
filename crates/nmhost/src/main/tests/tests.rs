@@ -45,7 +45,7 @@ fn the_download_lists_answers() {
         (Ok("timeout".to_owned()), "busy"),
         (Ok("denied".to_owned()), "old"),
         (
-            Ok(r#"{"error":"the automation API is off","code":"api-off"}"#.to_owned()),
+            Ok(r#"{"error":"no such download","code":"gone"}"#.to_owned()),
             "old",
         ),
     ] {
@@ -657,7 +657,7 @@ fn answers_that_are_not_the_apps() {
         "gone",
         "too-large",
         "",
-        r#"{"error":"the automation API is off","code":"api-off"}"#,
+        r#"{"error":"no such download","code":"gone"}"#,
     ];
     for got in not_answers {
         for ask in [MenuAsk::Lookup, MenuAsk::Pick] {

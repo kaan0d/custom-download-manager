@@ -74,7 +74,6 @@ RULES = [
     Rule("crates/*/build.rs", why="a build script"),
     # The browser's native host: Windows' registry side.
     Rule("crates/nmhost/**", why="the native host"),
-    Rule("docs/automation-api.schema.json", crates=("cdm-ipc",), why="cdm-ipc's tests read the schema"),
     Rule("tools/installer/**", crates=("cdm-app",), why="the Windows installer"),
     # The browser extension and its tools.
     Rule("extension/**", flags=("extension",), why="the browser extension"),
