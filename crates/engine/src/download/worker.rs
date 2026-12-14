@@ -7,25 +7,18 @@ use super::*;
 /// and none is running (e.g. the others retired).
 pub(super) async fn supervise(ctx: Arc<Ctx>, first: Option<Body>) -> Result<(), Error> {
     let mut set = JoinSet::new();
-    let mut next_id: WorkerId = 0;
     let probing = first.is_some();
     ctx.shared.with_planner(|p| p.set_stall_after(STALL_AFTER));
     if let Some(body) = first {
         // The probe's body is byte 0 onward: reserve that segment for connection 0 before any
         // other connection can split or take it.
         ctx.shared.with_planner(|p| p.assign(0, None));
-        set.spawn(worker(ctx.clone(), 0, Some(body)));
-        next_id = 1;
+        open_connection(&ctx, &mut set, 0, Some(body));
     }
     // No more connections than the host is known to allow.
     let host = ctx.target().url.host_str().unwrap_or("").to_owned();
-    let learned = ctx.opts.host_limits.as_ref().and_then(|h| h.cap(&host));
-    let wanted = ctx.opts.connections();
-    if let Some(cap) = learned.filter(|c| *c < wanted) {
-        ctx.shared
-            .event(format!("{host} allows {cap} connection(s) (learned)"));
-    }
-    let max = learned.map_or(wanted, |c| c.min(wanted));
+    ctx.shared.wanted.start(ctx.opts.connections());
+    let max = allowed(&ctx, &host, true);
     // A small file starts with fewer connections (one per INITIAL_PIECE): opened all at once
     // they would cut it into slivers and fetch some twice (benchmark 2026-10-30: 256 KiB took
     // 13-19 requests; IDM, which ramps up in waves, took 4). Later splits still go down to
@@ -49,10 +42,7 @@ pub(super) async fn supervise(ctx: Arc<Ctx>, first: Option<Body>) -> Result<(), 
         // connections than it had shares what is left).
         ctx.shared.with_planner(|p| p.spread(max));
     }
-    while next_id < if held { scouts.min(max) } else { max } {
-        set.spawn(worker(ctx.clone(), next_id, None));
-        next_id += 1;
-    }
+    open_up_to(&ctx, &mut set, if held { scouts.min(max) } else { max }, 0);
     let mut last_err = None;
     loop {
         let joined = tokio::select! {
@@ -62,14 +52,25 @@ pub(super) async fn supervise(ctx: Arc<Ctx>, first: Option<Body>) -> Result<(), 
             },
             () = ctx.range_answered.notified(), if held => {
                 held = false;
-                if ctx.browser.is_some() && next_id < max {
+                // As many as wanted now (the number may have changed meanwhile).
+                let max = allowed(&ctx, &host, false).min(by_size.max(1)).max(1);
+                if ctx.browser.is_some() && ctx.shared.wanted.staying() < max as usize {
                     ctx.shared.event(format!(
                         "{host} takes ranges on the browser-like connection: {max} connections"
                     ));
                 }
-                while next_id < max {
-                    set.spawn(worker(ctx.clone(), next_id, None));
-                    next_id += 1;
+                open_up_to(&ctx, &mut set, max, 1);
+                continue;
+            }
+            // The number changed while it runs: more open now; fewer close by themselves. A
+            // server that ignores ranges keeps its one connection.
+            () = ctx.shared.wanted.changed() => {
+                if !held
+                    && ctx.ranges.load(Ordering::SeqCst) != RANGES_NO
+                    && !ctx.shared.with_planner(|p| p.is_complete())
+                {
+                    let max = allowed(&ctx, &host, true);
+                    open_up_to(&ctx, &mut set, max, 1);
                 }
                 continue;
             }
@@ -104,11 +105,58 @@ pub(super) async fn supervise(ctx: Arc<Ctx>, first: Option<Body>) -> Result<(), 
             if let Some(e) = last_err.take() {
                 return Err(e); // the last connection exhausted its retries
             }
-            set.spawn(worker(ctx.clone(), next_id, None));
-            next_id += 1;
+            let id = ctx.shared.wanted.free_id(1);
+            open_connection(&ctx, &mut set, id, None);
         }
     }
     Ok(())
+}
+
+/// The connections this download may have now: the number wanted, no more than `host` is known
+/// to allow (`say`: said in the event log).
+fn allowed(ctx: &Ctx, host: &str, say: bool) -> u32 {
+    let wanted = ctx
+        .shared
+        .wanted
+        .get()
+        .unwrap_or_else(|| ctx.opts.connections());
+    let learned = ctx.opts.host_limits.as_ref().and_then(|h| h.cap(host));
+    if let Some(cap) = learned.filter(|c| say && *c < wanted) {
+        ctx.shared
+            .event(format!("{host} allows {cap} connection(s) (learned)"));
+    }
+    learned.map_or(wanted, |c| c.min(wanted)).max(1)
+}
+
+/// Open connections, numbered from `from` on (the lowest free numbers), until `max` are open and
+/// not closing.
+fn open_up_to(ctx: &Arc<Ctx>, set: &mut JoinSet<Result<(), Error>>, max: u32, from: WorkerId) {
+    while ctx.shared.wanted.staying() < max as usize {
+        let id = ctx.shared.wanted.free_id(from);
+        open_connection(ctx, set, id, None);
+    }
+}
+
+/// Connection `id`'s task, counted open until it ends, however it ends.
+fn open_connection(
+    ctx: &Arc<Ctx>,
+    set: &mut JoinSet<Result<(), Error>>,
+    id: WorkerId,
+    first: Option<Body>,
+) {
+    struct Ended(Arc<Shared>, WorkerId);
+    impl Drop for Ended {
+        fn drop(&mut self) {
+            self.0.wanted.ended(self.1);
+        }
+    }
+    ctx.shared.wanted.opened(id);
+    let ended = Ended(ctx.shared.clone(), id);
+    let ctx = ctx.clone();
+    set.spawn(async move {
+        let _ended = ended;
+        worker(ctx, id, first).await
+    });
 }
 
 /// Stop the connections still running, and wait until each has. They are told to stop, not
@@ -141,6 +189,15 @@ pub(super) async fn worker(
     // Bytes this connection had received at its last failure: progress since resets the budget.
     let mut at_last_failure = 0u64;
     loop {
+        // Fewer connections wanted now: this one closes between two pieces of work (what it
+        // received is written), its part goes to the others.
+        if ctx.shared.wanted.close(id) {
+            ctx.shared.with_planner(|p| p.release(id));
+            ctx.shared
+                .event(format!("Connection {}: closed, fewer wanted", id + 1));
+            ctx.shared.conn(id, ConnView::finish);
+            return Ok(());
+        }
         if ctx.cancel.is_cancelled() {
             return Err(Error::Cancelled);
         }

@@ -4979,3 +4979,44 @@ async fn a_resume_after_an_edit_refuses_a_changed_file() {
         "asked with the new settings"
     );
 }
+
+/// The number of connections changed while the download runs: lowered from 8 to 2, raised to 6,
+/// and every byte arrives.
+#[tokio::test]
+async fn the_number_of_connections_changes_while_it_runs() {
+    let s = server("rate=128K").await;
+    let dir = tempfile::tempdir().unwrap();
+    let opts = Options {
+        max_connections: 8,
+        ..fast_opts()
+    };
+    let req = Request {
+        url: s.url("/gen/16M/live.bin?seed=2687").parse().unwrap(),
+        headers: Default::default(),
+        dest: Destination::Dir(dir.path().to_owned()),
+    };
+    let dl = Download::start(req, opts);
+    let receiving = || {
+        let all = dl.snapshot().connections;
+        all.iter()
+            .filter(|c| matches!(c.status, cdm_engine::download::ConnStatus::Receiving))
+            .count()
+    };
+    let until = async |n: usize| {
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        while receiving() != n {
+            assert!(std::time::Instant::now() < end, "never {n} receiving");
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    };
+    until(8).await;
+    dl.set_connections(2);
+    until(2).await;
+    dl.set_connections(6);
+    until(6).await;
+    // The rest at full speed.
+    s.set_faults(Faults::parse("").unwrap());
+    let out = dl.wait().await.expect("download succeeds");
+    assert_eq!(out.size, 16 << 20);
+    assert_eq!(content_len(&out.path, 2687), Some(16 << 20));
+}

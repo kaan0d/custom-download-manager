@@ -44,6 +44,14 @@ pub(super) async fn receive(
                         {
                             return Ok(Received::Complete(end));
                         }
+                        // Over the number of connections wanted now: it stops here, once what
+                        // it holds is written.
+                        if ctx.shared.wanted.over(id) {
+                            return Ok(match out.finish(&mut pace).await? {
+                                Some(end) => Received::Complete(end),
+                                None => Received::Lost,
+                            });
+                        }
                         // ... and silent while the others receive, it reconnects; not while the
                         // disk sets the pace, as for a slow one (`too_slow`).
                         if minds_slowness(ctx)
@@ -158,6 +166,12 @@ pub(super) async fn receive(
                     if should_shed(ctx, id, &pace, out.next()) {
                         out.finish(&mut pace).await?;
                         return Err(Error::SlowConnection);
+                    }
+                    if ctx.shared.wanted.over(id) {
+                        return Ok(match out.finish(&mut pace).await? {
+                            Some(end) => Received::Complete(end),
+                            None => Received::Lost,
+                        });
                     }
                 }
                 if full {
@@ -437,7 +451,12 @@ impl Drop for Writer<'_> {
 /// by the connections this download may open), counted as `Writer::in_memory` counts it: two
 /// batches at least, one written and one filling.
 pub(super) fn hold_cap(ctx: &Ctx) -> u64 {
-    (hold_budget(&ctx.shared) / u64::from(ctx.opts.connections().max(1))).max(2 * BATCH as u64)
+    let connections = ctx
+        .shared
+        .wanted
+        .get()
+        .unwrap_or_else(|| ctx.opts.connections());
+    (hold_budget(&ctx.shared) / u64::from(connections.max(1))).max(2 * BATCH as u64)
 }
 
 /// What the connections of a download may hold in memory now (#2449): the ceiling while a flush

@@ -6,6 +6,7 @@ its own repository.
 
 ## [Unreleased]
 
+- A download's number of connections, changed in its details while it runs, takes effect at once.
 - Deleting a download with its file sends the finished file to the Recycle Bin. Where the bin can't take it (a network or USB drive, a file too big), Windows warns before erasing it.
 - The main window keeps its place on the screen after a resolution or display-scale change, so its dialogs no longer open in the old screen's corner.
 - A YouTube look-up that finds no format for want of a JavaScript runtime says so and offers Node.js, in the Download video window and the browser's menu.

@@ -222,6 +222,7 @@ impl Download {
             keep: CancellationToken::new(),
             kept: Default::default(),
             decode: Default::default(),
+            wanted: Default::default(),
         });
         let task = tokio::spawn(f(shared.clone(), cancel.clone()));
         Download {
@@ -261,6 +262,18 @@ impl Download {
 
     pub fn speed_limit(&self) -> Option<u64> {
         self.shared.limiter.get()
+    }
+
+    /// Change how many connections this download keeps open while it runs: lowered, the
+    /// highest-numbered ones close once they have written what they received (their parts go to
+    /// the others); raised, more open at once, within what its server is known to allow.
+    pub fn set_connections(&self, n: u32) {
+        let n = n.clamp(1, MAX_CONNECTIONS_UNLOCKED);
+        if self.shared.wanted.set(n) {
+            self.shared.event(format!(
+                "Connections: {n} wanted, changed while downloading"
+            ));
+        }
     }
 
     /// Fetch the rest of the file from its start onward (Preview: played while it downloads).
@@ -389,6 +402,9 @@ pub(super) struct Shared {
     /// The content codings its answer came with, undone once every byte is in (#2643,
     /// [`decode_part`]): empty for a file sent as it is (or kept compressed, `coding::plan`).
     pub(super) decode: Mutex<Vec<crate::coding::Coding>>,
+    /// How many connections it keeps open, changed while it runs
+    /// (`Download::set_connections`), and which are open.
+    pub(super) wanted: crate::wanted::Wanted,
 }
 
 impl Shared {

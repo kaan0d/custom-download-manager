@@ -256,6 +256,10 @@ impl App {
             && let Some(it) = self.items.iter_mut().find(|i| i.id == id)
         {
             it.own.connections = n;
+            // A running file takes it at once.
+            if let Some(crate::model::Job::File(dl)) = it.live.as_ref().map(|l| l.dl.as_ref()) {
+                dl.set_connections(n.unwrap_or(self.settings.connections));
+            }
             self.dirty = true;
         }
         if let Some((files, all, size)) = choose {
@@ -518,7 +522,7 @@ fn settings_tab(
     row(
         ui,
         "Connections",
-        "How many connections it opens. Applies the next time it starts.",
+        "How many connections it opens. A running download takes it at once.",
         &mut |ui| {
             if ink::select(ui, "details-connections-count", &mut n, &counts, 120.0) {
                 *set_connections = Some(n.checked_sub(1).map(|p| CONNECTIONS[p]));
