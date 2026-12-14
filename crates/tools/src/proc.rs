@@ -556,6 +556,8 @@ fn cookie_file(text: &str) -> std::io::Result<CookieFile> {
         std::process::id(),
         N.fetch_add(1, Ordering::Relaxed)
     ));
+    // The name is ours alone: one already there is a killed process's, of the same id.
+    let _ = std::fs::remove_file(&path);
     let mut open = std::fs::OpenOptions::new();
     open.write(true).create_new(true);
     let file = CookieFile(path);
