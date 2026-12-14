@@ -162,6 +162,24 @@ fn same_video(
         .then_some(SameVideo::Likely)
 }
 
+/// The video row waiting for a new address (Refresh download address) that the pick `add` is
+/// for: the same video in the same quality and part, stopped or failed, from the same kind of
+/// window.
+fn waiting_video(items: &[Item], add: &crate::videodlg::VideoAdd) -> Option<u64> {
+    let page = add.context.page_url.as_deref().filter(|p| !p.is_empty());
+    items
+        .iter()
+        .find(|i| {
+            i.waits_for_address
+                && i.live.is_none()
+                && i.status != Status::Complete
+                && i.is_private_window() == add.context.private
+                && i.video.as_ref().is_some_and(|v| v.part == add.part)
+                && same_video(i, &add.page, page, add.duration, &add.selector).is_some()
+        })
+        .map(|i| i.id)
+}
+
 /// The site a stream's server is of: its host but for its first label (`cdn-7.videos.test` is
 /// `videos.test`'s); an address by number as it is.
 fn stream_site(u: &url::Url) -> Option<String> {

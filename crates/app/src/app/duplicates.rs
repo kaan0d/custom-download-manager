@@ -143,6 +143,24 @@ impl App {
             self.settings.video_subs = subs;
             self.dirty = true;
         }
+        // Picked again for a video that waits for a new address: it takes it and goes on from
+        // what it has, not a new row.
+        if let Some(id) = waiting_video(&self.items, &add)
+            && self.item(id).is_some()
+        {
+            let preloaded = kept_lookup(add.preloaded.take(), VideoGoes::Start, Instant::now());
+            let item = self.item(id).expect("just found");
+            item.note("New address from the browser: going on from it");
+            if let Some(page) = add.context.page_url.clone().filter(|p| !p.is_empty()) {
+                item.page = Some(page);
+            }
+            item.context = add.context;
+            item.preloaded = preloaded;
+            take_address(item, add.page);
+            self.dirty = true;
+            self.start(id, true);
+            return DupStep::Add;
+        }
         let (address, selector) = (add.page.clone(), add.selector.clone());
         let page = add.context.page_url.clone().filter(|p| !p.is_empty());
         let duration = add.duration;

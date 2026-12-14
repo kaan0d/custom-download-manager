@@ -536,3 +536,30 @@ fn a_running_one_is_left_alone_and_a_gone_ones_leftovers_stay() {
     );
     assert!(replaced_files(&[], 1, true).is_none());
 }
+
+/// Refresh download address for a video: only the waiting row of that very video, quality and
+/// kind of window takes the next pick.
+#[test]
+fn a_waiting_video_takes_the_next_pick() {
+    let add = choice(&InfoSlot::new(Instant::now()));
+    let mut item = Item::new(7, page(), PathBuf::from("Clip.mp4"));
+    item.video = Some(model::VideoSpec {
+        selector: SELECTOR.into(),
+        subs: Default::default(),
+        parts: Vec::new(),
+        named: false,
+        chapter_files: Vec::new(),
+        duration: None,
+        part: None,
+    });
+    item.status = Status::Stopped;
+    let found = |item: &Item| waiting_video(std::slice::from_ref(item), &add);
+    assert_eq!(found(&item), None, "not asked to wait");
+    item.waits_for_address = true;
+    assert_eq!(found(&item), Some(7));
+    item.private_window = true;
+    assert_eq!(found(&item), None, "a private row stays apart");
+    item.private_window = false;
+    item.video.as_mut().unwrap().selector = "b[height=360]".into();
+    assert_eq!(found(&item), None, "another quality");
+}
