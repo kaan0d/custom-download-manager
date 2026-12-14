@@ -5,13 +5,29 @@
   </picture>
 </p>
 
-# Custom Download Manager
+<h1 align="center">Custom Download Manager</h1>
 
-A simplified fork of [Mister Download Manager](https://github.com/anefzaoui/misterdownloadmanager):
-a fast, segmented download manager for Windows, in Rust (egui). The goal is a
-smaller, friendlier app that keeps the original engine's download speed and reliability.
+<p align="center">
+  <b>Fast downloads and one-click video downloads for Windows.</b><br>
+  Free, open source, no ads, no account, no tracking. Files, videos and torrents in one list.
+</p>
 
-Download: [latest release](https://github.com/kaan0d/custom-download-manager/releases/latest). See the [Code signing policy](#code-signing-policy).
+<p align="center">
+  <a href="https://github.com/kaan0d/custom-download-manager/releases/latest"><img src="https://img.shields.io/github/v/release/kaan0d/custom-download-manager?style=for-the-badge&label=Download&color=e8890c" alt="Download the latest release"></a>
+</p>
+
+<p align="center">
+  <img src="docs/images/demo.gif" alt="A download button appears on a video, its menu offers the qualities, and the download runs in the app" width="900">
+</p>
+
+| Dark | Light |
+|---|---|
+| ![The download list in the dark theme](docs/images/app-dark.png) | ![The download list in the light theme](docs/images/app-light.png) |
+
+Built in Rust (egui) as a simplified fork of
+[Mister Download Manager](https://github.com/anefzaoui/misterdownloadmanager).
+Releases are unsigned for now: Windows SmartScreen may ask you to confirm the first run
+(More info → Run anyway). See the [Code signing policy](#code-signing-policy).
 
 ## Features
 
@@ -107,7 +123,11 @@ to download, and on its own only for:
   if you turn that on in Options → Torrents; sharing after a download finishes is off until you
   turn it on there too.
 
-The browser extension hands the app a download's address, cookies and headers on this computer.
+The browser extension hands the app a download's address, page title, cookies and headers, only
+to the app on this computer (native messaging). To find the videos and files a page plays, it
+reads that page's addresses and media elements and may ask the page's own server about a file, as
+the browser would. It keeps its settings in the browser's storage, sends nothing to its author or
+any third party, and has no analytics.
 Third parties' policies: [GitHub](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement),
 [Node.js (OpenJS Foundation)](https://privacy-policy.openjsf.org/), and those of the sites,
 trackers and peers you download from.
