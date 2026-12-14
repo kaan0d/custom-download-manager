@@ -18,6 +18,9 @@ pub struct Options {
     pub max_retries: u32,
     /// The first retry is immediate (as IDM, lab S5); then this delay, doubling, capped at 30 s.
     pub retry_delay: Duration,
+    /// How long a server may stay busy (429, 503) while none of our connections is open to it
+    /// before the download stops.
+    pub busy_give_up: Duration,
     /// The download's User-Agent: by default the automatic one (`agent::automatic`, the default
     /// browser's), else the user's or the one a browser handed over.
     pub user_agent: String,
@@ -173,6 +176,7 @@ impl Default for Options {
             read_timeout: Duration::from_secs(30),
             max_retries: 5,
             retry_delay: Duration::from_secs(1),
+            busy_give_up: super::BUSY_GIVE_UP,
             user_agent: crate::agent::automatic(),
             automatic_agent: true,
             agent_fallback: None,

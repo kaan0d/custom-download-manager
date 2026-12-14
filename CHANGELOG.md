@@ -6,6 +6,7 @@ its own repository.
 
 ## [Unreleased]
 
+- A busy server (429, 503) no longer fails a download after about 15 seconds. While our own connections to it are open the download waits and asks again; with none open it stops after 5 minutes and resumes later from what it has.
 - The download button over a video fades again in full screen after a key press (F on YouTube): it stayed whole while the player kept the keyboard's focus.
 - Release and installer builds use Cargo.lock as it is, so they ship the versions CI tested.
 - Enter on a focused check box, switch or radio button presses the dialog's default button only: it also ticked the box, so the dialog closed and the tick was lost. Enter on a focused button presses that button only.

@@ -545,7 +545,8 @@ pub(super) async fn first_get(
     shared: &Shared,
     cancel: &CancellationToken,
 ) -> Result<((Response, HeaderMap), Duration), Error> {
-    let ((resp, headers, took), _) = first_try(opts, shared, cancel, || {
+    let server = crate::hosts::server_of(url);
+    let ((resp, headers, took), _) = first_try(opts, shared, cancel, &server, || {
         get(
             client,
             url.clone(),
@@ -791,6 +792,7 @@ pub(super) async fn first_try<T, F, Fut>(
     opts: &Options,
     shared: &Shared,
     cancel: &CancellationToken,
+    server: &str,
     mut attempt: F,
 ) -> Result<(T, Duration), Error>
 where
@@ -798,10 +800,19 @@ where
     Fut: Future<Output = Result<T, Error>>,
 {
     let mut failures = 0;
+    let mut busy = Busy::default();
     loop {
         let asked = std::time::Instant::now();
         match cancellable(cancel, attempt()).await {
             Ok(got) => return Ok((got, asked.elapsed())),
+            Err(e @ Error::Throttled(_, after)) => {
+                let Some(wait) = busy.next(opts, server, after) else {
+                    return Err(e);
+                };
+                shared.event(busy_event(0, &e, &wait));
+                shared.conn(0, |c| c.status = ConnStatus::Retrying(e.clone()));
+                busy_wait(opts, cancel, server, wait).await?;
+            }
             Err(e) if e.transient() && failures < opts.max_retries => {
                 failures += 1;
                 shared.event(format!("Connection 1: {e}; retrying"));

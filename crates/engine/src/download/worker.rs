@@ -136,6 +136,7 @@ pub(super) async fn worker(
 ) -> Result<(), Error> {
     let mut after = None;
     let mut failures = 0u32;
+    let mut busy = Busy::default();
     // Bytes this connection had received at its last failure: progress since resets the budget.
     let mut at_last_failure = 0u64;
     loop {
@@ -210,10 +211,12 @@ pub(super) async fn worker(
         match result {
             Ok(Some(end)) => {
                 failures = 0;
+                busy.reset();
                 after = Some(end);
             }
             Ok(None) => {
                 // Preempted (another connection took the segment over): ask again.
+                busy.reset();
                 ctx.shared.with_planner(|p| p.release(id));
             }
             Err(Error::NoRanges) => {
@@ -248,6 +251,7 @@ pub(super) async fn worker(
                     .shared
                     .with_planner(|p| (p.active_workers(), p.receiving_workers()));
                 let others = working > 0;
+                let server = crate::hosts::server_of(&target.url);
                 // An extra connection refused while others work: the host's connection limit.
                 // Once learned (twice seen), this connection retires instead of retrying — if the
                 // others fill the cap. Below it the server most likely still counts a connection
@@ -258,7 +262,10 @@ pub(super) async fn worker(
                     && let Some(limits) = &ctx.opts.host_limits
                 {
                     let host = ctx.target().url.host_str().unwrap_or("").to_owned();
-                    if let Some(cap) = limits.refused(&host, receiving as u32)
+                    // Counted with our other downloads' connections to it: busy with theirs
+                    // too, the server allows more than this download's alone.
+                    let ours = (receiving as u32).max(crate::hosts::own_open(&server));
+                    if let Some(cap) = limits.refused(&host, ours)
                         && working as u32 >= cap
                     {
                         ctx.shared.event(format!(
@@ -299,8 +306,23 @@ pub(super) async fn worker(
                 ctx.shared.conn(id, |c| received = c.downloaded);
                 if received > at_last_failure {
                     failures = 0;
+                    busy.reset();
                 }
                 at_last_failure = received;
+                // A busy server is waited for; this connection's part went back to the others.
+                if let Error::Throttled(_, after_wait) = e {
+                    let Some(wait) = busy.next(&ctx.opts, &server, after_wait) else {
+                        let others = ctx.shared.with_planner(|p| p.active_workers()) > 0;
+                        ctx.shared
+                            .conn(id, |c| c.status = ConnStatus::Failed(e.clone()));
+                        return if others { Ok(()) } else { Err(e) };
+                    };
+                    ctx.shared.event(busy_event(id, &e, &wait));
+                    ctx.shared
+                        .conn(id, |c| c.status = ConnStatus::Retrying(e.clone()));
+                    busy_wait(&ctx.opts, &ctx.cancel, &server, wait).await?;
+                    continue;
+                }
                 failures += 1;
                 if failures > ctx.opts.max_retries {
                     let others = ctx.shared.with_planner(|p| p.active_workers()) > 0;
@@ -374,6 +396,8 @@ pub(super) async fn receive_all(
                 b
             }
         };
+        // Counted until its body ends: a busy server's refused connections wait for it.
+        let _ours = crate::hosts::OwnConnection::open(&crate::hosts::server_of(&target.url));
         match receive(ctx, id, b, from, to, overlap, whole).await? {
             Received::Complete(end) => return Ok(Some(end)),
             Received::Lost => return Ok(None),

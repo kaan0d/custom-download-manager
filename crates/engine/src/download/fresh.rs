@@ -634,7 +634,14 @@ pub(super) async fn run_fresh_ftp(
     let site = Arc::new(crate::ftp::Site::new(&req.url, &req.headers, &opts)?);
     // Connection 0 asks about the file and receives it from byte 0 (the probe).
     shared.conn(0, |_| {});
-    let ((facts, first), ttfb) = first_try(&opts, shared, cancel, || site.start()).await?;
+    let ((facts, first), ttfb) = first_try(
+        &opts,
+        shared,
+        cancel,
+        &crate::hosts::server_of(&req.url),
+        || site.start(),
+    )
+    .await?;
     let preempt_after = (ttfb * PREEMPT_TTFB).max(PREEMPT_MIN);
     let size = facts.size;
     shared.event(format!(

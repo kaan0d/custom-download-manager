@@ -206,10 +206,10 @@ impl Error {
 
 /// How long to wait before try number `failures + 1` after `e`: the first retry at once (IDM
 /// reconnects within ~12 ms, lab S5), then `retry_delay` doubling up to 30 s; a busy server's
-/// Retry-After wins (capped at 5 minutes). One policy for the first request and every connection.
+/// Retry-After wins (capped at a minute). A busy server's answers have their own waits (`Busy`).
 pub(super) fn retry_wait(opts: &Options, failures: u32, e: &Error) -> Option<Duration> {
     match e {
-        Error::Throttled(_, Some(after)) => Some((*after).min(Duration::from_secs(300))),
+        Error::Throttled(_, Some(after)) => Some((*after).min(super::RETRY_AFTER_MAX)),
         _ if failures > 1 => {
             Some((opts.retry_delay * 2u32.pow((failures - 2).min(10))).min(Duration::from_secs(30)))
         }

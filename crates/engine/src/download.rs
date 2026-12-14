@@ -116,6 +116,8 @@ mod options;
 pub use options::*;
 mod error;
 pub use error::*;
+mod busy;
+use busy::*;
 mod request;
 pub(crate) use request::*;
 mod progress;
