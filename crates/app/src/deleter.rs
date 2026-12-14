@@ -32,6 +32,9 @@ pub struct Doomed {
     place: PathBuf,
     /// It was complete: its finished file at `place` goes, and one that can't is said.
     finished: bool,
+    /// Deleted by the person: the finished file goes to the Recycle Bin. Not when it makes way
+    /// for a download starting at its place.
+    to_bin: bool,
     /// What else it left there, looked for in its turn.
     later: Option<Later>,
     /// `place`, held from the moment its row left the list. None: another download in this
@@ -53,6 +56,7 @@ impl Doomed {
             name,
             place,
             finished,
+            to_bin: true,
             later,
             hold,
             clearing: None,
@@ -71,6 +75,7 @@ impl Doomed {
             name,
             place,
             finished,
+            to_bin: false,
             later,
             hold: None,
             clearing,
@@ -129,7 +134,11 @@ const LET_GO: Duration = Duration::from_secs(2);
 /// finished file, last, so its name stays taken on the disk as long as anything of it is there.
 /// A file already gone is no failure, and only the finished file's are told: the rest is the
 /// download's own working data.
-fn delete_one(mut d: Doomed, remove: &dyn Fn(&Path) -> io::Result<()>) -> Option<Failure> {
+fn delete_one(
+    mut d: Doomed,
+    remove: &dyn Fn(&Path) -> io::Result<()>,
+    bin: &dyn Fn(&Path) -> io::Result<()>,
+) -> Option<Failure> {
     // Paused a moment before and still writing to a slow disk (#1328): its last write and its
     // resume state come first, so neither comes back after the delete.
     naming::wait_settled(&d.place);
@@ -156,7 +165,8 @@ fn delete_one(mut d: Doomed, remove: &dyn Fn(&Path) -> io::Result<()>) -> Option
     for f in working {
         let _ = remove(&f);
     }
-    let failed = finished.and_then(|f| match remove(&f) {
+    let take = if d.to_bin { bin } else { remove };
+    let failed = finished.and_then(|f| match take(&f) {
         Err(e) if e.kind() != io::ErrorKind::NotFound => Some(Failure {
             name: std::mem::take(&mut d.name),
             error: e.to_string(),
@@ -171,10 +181,14 @@ fn delete_one(mut d: Doomed, remove: &dyn Fn(&Path) -> io::Result<()>) -> Option
 }
 
 /// A batch, in order; the finished files that couldn't go.
-fn delete_batch(batch: Vec<Doomed>, remove: &dyn Fn(&Path) -> io::Result<()>) -> Vec<Failure> {
+fn delete_batch(
+    batch: Vec<Doomed>,
+    remove: &dyn Fn(&Path) -> io::Result<()>,
+    bin: &dyn Fn(&Path) -> io::Result<()>,
+) -> Vec<Failure> {
     batch
         .into_iter()
-        .filter_map(|d| delete_one(d, remove))
+        .filter_map(|d| delete_one(d, remove, bin))
         .collect()
 }
 
@@ -214,6 +228,7 @@ pub struct Deleter {
     /// None when no thread could be made: then each batch goes on the caller's.
     tx: Option<mpsc::Sender<Work>>,
     remove: Arc<Remove>,
+    bin: Arc<Remove>,
     report: Arc<dyn Fn(Vec<Failure>) + Send + Sync>,
     pending: Arc<(Mutex<usize>, Condvar)>,
 }
@@ -222,8 +237,9 @@ impl Deleter {
     /// Deleting from the disk; a batch's failures told in the main window's notice
     /// (`dialogs::tell`), which `wake` has drawn.
     pub fn new(wake: impl Fn() + Send + Sync + 'static) -> Deleter {
-        Deleter::with(
+        Deleter::binning(
             |p| std::fs::remove_file(p),
+            crate::win32::recycle,
             move |failures| {
                 if let Some(text) = failures_text(&failures) {
                     crate::dialogs::tell("Delete", text);
@@ -234,11 +250,23 @@ impl Deleter {
     }
 
     /// [`Deleter::new`] with its own way to delete a file and to say what failed (tests).
+    #[cfg(test)]
     pub(crate) fn with(
         remove: impl Fn(&Path) -> io::Result<()> + Send + Sync + 'static,
         report: impl Fn(Vec<Failure>) + Send + Sync + 'static,
     ) -> Deleter {
+        let remove = Arc::new(remove);
+        let bin = remove.clone();
+        Deleter::binning(move |p| remove(p), move |p| bin(p), report)
+    }
+
+    fn binning(
+        remove: impl Fn(&Path) -> io::Result<()> + Send + Sync + 'static,
+        bin: impl Fn(&Path) -> io::Result<()> + Send + Sync + 'static,
+        report: impl Fn(Vec<Failure>) + Send + Sync + 'static,
+    ) -> Deleter {
         let remove: Arc<Remove> = Arc::new(remove);
+        let bin: Arc<Remove> = Arc::new(bin);
         let report: Arc<dyn Fn(Vec<Failure>) + Send + Sync> = Arc::new(report);
         let pending: Arc<(Mutex<usize>, Condvar)> = Arc::default();
         let (tx, rx) = mpsc::channel::<Work>();
@@ -246,6 +274,7 @@ impl Deleter {
             .name("delete files".into())
             .spawn({
                 let (remove, report, pending) = (remove.clone(), report.clone(), pending.clone());
+                let bin = bin.clone();
                 move || {
                     for work in rx {
                         let batch = match work {
@@ -267,7 +296,7 @@ impl Deleter {
                             }
                         };
                         let (many, began) = (batch.len(), Instant::now());
-                        let failures = delete_batch(batch, &*remove);
+                        let failures = delete_batch(batch, &*remove, &*bin);
                         // What a disk held, for a report's log.
                         if began.elapsed() >= Duration::from_secs(1) {
                             tracing::info!(
@@ -295,6 +324,7 @@ impl Deleter {
         Deleter {
             tx,
             remove,
+            bin,
             report,
             pending,
         }
@@ -314,7 +344,7 @@ impl Deleter {
             },
             None => batch,
         };
-        let failures = delete_batch(batch, &*self.remove);
+        let failures = delete_batch(batch, &*self.remove, &*self.bin);
         if !failures.is_empty() {
             (self.report)(failures);
         }
@@ -362,6 +392,31 @@ impl Deleter {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_deleted_downloads_finished_file_goes_to_the_bin() {
+        let seen = Mutex::new(Vec::new());
+        let note = |how: &'static str| {
+            let seen = &seen;
+            move |p: &Path| {
+                seen.lock().unwrap().push((how, p.to_path_buf()));
+                Ok(())
+            }
+        };
+        let place = std::env::temp_dir().join("cdm-bin-routing-test.bin");
+        let d = Doomed::new("a".into(), place.clone(), true, None);
+        assert!(delete_one(d, &note("removed"), &note("binned")).is_none());
+        let d = Doomed::clearing("a".into(), place.clone(), true, None);
+        assert!(delete_one(d, &note("removed"), &note("binned")).is_none());
+        let finished: Vec<_> = seen
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(_, p)| *p == place)
+            .map(|(how, _)| *how)
+            .collect();
+        assert_eq!(finished, ["binned", "removed"]);
+    }
 
     fn doomed(place: &Path, finished: bool) -> Doomed {
         Doomed::new(

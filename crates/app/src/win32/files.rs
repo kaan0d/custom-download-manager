@@ -227,3 +227,60 @@ pub fn remove_owned_torrent_file(
     }
     Err(last.unwrap_or_else(|| std::io::ErrorKind::PermissionDenied.into()))
 }
+
+/// Send a deleted download's finished file to the Recycle Bin. A file the bin can't take (a
+/// network or USB drive, a bin turned off or too small) is not erased silently: Windows warns
+/// and asks first, and on No the file stays (an error). Tests and off-screen runs remove it, so
+/// they neither fill the person's bin nor wait on a box.
+pub fn recycle(path: &std::path::Path) -> std::io::Result<()> {
+    if cfg!(test) || crate::offscreen() {
+        return std::fs::remove_file(path);
+    }
+    shell_recycle(path)
+}
+
+fn shell_recycle(path: &std::path::Path) -> std::io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::UI::Shell::{
+        FO_DELETE, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT,
+        FOF_WANTNUKEWARNING, SHFILEOPSTRUCTW, SHFileOperationW,
+    };
+    // The shell reports a missing file its own way: say it as the others do.
+    std::fs::metadata(path)?;
+    // A whole path ended by a NUL, the list by another (the shell's own format).
+    let mut from: Vec<u16> = std::path::absolute(path)?
+        .as_os_str()
+        .encode_wide()
+        .collect();
+    from.extend([0, 0]);
+    let mut op = SHFILEOPSTRUCTW {
+        wFunc: FO_DELETE,
+        pFrom: from.as_ptr(),
+        fFlags: (FOF_ALLOWUNDO
+            | FOF_NOCONFIRMATION
+            | FOF_NOERRORUI
+            | FOF_SILENT
+            | FOF_WANTNUKEWARNING) as u16,
+        ..Default::default()
+    };
+    // SAFETY: `op` points at `from`, a double-NUL-ended list alive for the call; no window.
+    let r = unsafe { SHFileOperationW(&mut op) };
+    if r == 0 && op.fAnyOperationsAborted == 0 && !path.exists() {
+        Ok(())
+    } else {
+        Err(std::io::Error::other("the file was not deleted"))
+    }
+}
+
+#[cfg(test)]
+mod recycle_tests {
+    /// Puts one small file in the real Recycle Bin: run by hand.
+    #[test]
+    #[ignore = "writes to the person's Recycle Bin"]
+    fn a_file_goes_to_the_recycle_bin() {
+        let file = std::env::temp_dir().join("cdm-recycle-check.txt");
+        std::fs::write(&file, b"cdm").unwrap();
+        super::shell_recycle(&file).unwrap();
+        assert!(!file.exists());
+    }
+}
