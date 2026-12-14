@@ -275,6 +275,11 @@ pub fn button_sized(ui: &mut Ui, text: &str, look: Look, min_w: f32, h: f32) -> 
         );
     }
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, text));
+    // Enter on a focused button is that button's, not the dialog's default as well: on "No" it
+    // answered Yes.
+    if resp.has_focus() {
+        crate::winui::take_key(ui, egui::Key::Enter);
+    }
     resp
 }
 
@@ -307,7 +312,8 @@ pub fn button(ui: &mut Ui, text: &str, look: Look) -> Response {
 
 /// An on/off switch, 32 × 18: filled with the ink when on.
 pub fn toggle(ui: &mut Ui, on: &mut bool, name: &str) -> Response {
-    let (rect, mut resp) = ui.allocate_exact_size(vec2(32.0, 18.0), Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(vec2(32.0, 18.0), Sense::click());
+    let mut resp = crate::winui::enter_is_not_a_click(ui, resp);
     if resp.clicked() {
         *on = !*on;
         resp.mark_changed();
@@ -917,7 +923,8 @@ pub fn checkbox(ui: &mut Ui, on: &mut bool, text: &str, enabled: bool) -> Respon
         sans(12.5),
         if enabled { ink() } else { dim() },
     );
-    let (rect, mut resp) = ui.allocate_exact_size(vec2(22.0 + g.size().x, 24.0), Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(vec2(22.0 + g.size().x, 24.0), Sense::click());
+    let mut resp = crate::winui::enter_is_not_a_click(ui, resp);
     if enabled && resp.clicked() {
         *on = !*on;
         resp.mark_changed();
@@ -952,6 +959,7 @@ pub fn radio(ui: &mut Ui, on: bool, text: &str, enabled: bool) -> Response {
         if enabled { ink() } else { dim() },
     );
     let (rect, resp) = ui.allocate_exact_size(vec2(22.0 + g.size().x + 16.0, 24.0), Sense::click());
+    let resp = crate::winui::enter_is_not_a_click(ui, resp);
     let p = ui.painter();
     let c = pos2(rect.left() + 7.0, rect.center().y);
     let ring = if !enabled {
@@ -1094,5 +1102,56 @@ pub fn row_text(
     if cut {
         ui.interact(rect, ui.scope_id().with(("cut", id)), Sense::hover())
             .on_hover_text(text);
+    }
+}
+
+#[cfg(test)]
+mod enter_tests {
+    use super::*;
+
+    /// Enter on a focused switch or box is the dialog's default button, not a tick; on a focused
+    /// button it is that button's alone.
+    #[test]
+    fn enter_presses_one_thing() {
+        let ctx = egui::Context::default();
+        let key = |key| egui::Event::Key {
+            key,
+            physical_key: Some(key),
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let run = |on: &mut [bool; 2], focus: Option<usize>, events: Vec<egui::Event>| {
+            let mut ids = [egui::Id::NULL; 4];
+            let mut dialog = false;
+            let input = egui::RawInput {
+                events,
+                focused: true,
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| {
+                let a = checkbox(ui, &mut on[0], "Box", true);
+                let b = toggle(ui, &mut on[1], "Switch");
+                let c = radio(ui, false, "One", true);
+                let d = button(ui, "No", Look::Plain);
+                ids = [a.id, b.id, c.id, d.id];
+                if let Some(i) = focus {
+                    ui.memory_mut(|m| m.request_focus(ids[i]));
+                }
+                dialog = crate::winui::enter_pressed(ui);
+            });
+            out.textures_delta.clear();
+            dialog
+        };
+        let mut on = [false, false];
+        for i in 0..4 {
+            run(&mut on, Some(i), vec![]);
+            let dialog = run(&mut on, None, vec![key(egui::Key::Enter)]);
+            assert_eq!(on, [false, false], "Enter ticked control {i}");
+            assert_eq!(dialog, i != 3, "control {i}");
+        }
+        run(&mut on, Some(0), vec![]);
+        run(&mut on, None, vec![key(egui::Key::Space)]);
+        assert_eq!(on, [true, false], "Space ticks");
     }
 }

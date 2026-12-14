@@ -6,6 +6,7 @@ its own repository.
 
 ## [Unreleased]
 
+- Enter on a focused check box, switch or radio button presses the dialog's default button only: it also ticked the box, so the dialog closed and the tick was lost. Enter on a focused button presses that button only.
 - The browser settings have their own tab in Options, "Browser": taking downloads, the video button, starting immediately and small files.
 
 ## [0.8.5]

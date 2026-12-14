@@ -735,6 +735,22 @@ pub fn enter_pressed(ui: &Ui) -> bool {
     ui.input(|i| i.key_pressed(egui::Key::Enter) && i.modifiers.is_none())
 }
 
+/// A check box, switch or radio button ticks on Space only, as in Windows: Enter is the dialog's
+/// default button (it ticked the box and pressed OK).
+pub fn enter_is_not_a_click(ui: &Ui, mut resp: Response) -> Response {
+    let enter_only = ui.input(|i| {
+        i.key_pressed(egui::Key::Enter)
+            && !i.key_pressed(egui::Key::Space)
+            && !i.has_accesskit_action_request(resp.id, egui::accesskit::Action::Click)
+    });
+    // egui marks a key's click apart from the pointer's, which stays.
+    if enter_only && ui.memory(|m| m.has_focus(resp.id)) {
+        resp.flags
+            .remove(egui::response::Flags::FAKE_PRIMARY_CLICKED);
+    }
+    resp
+}
+
 /// Escape that no control took first (an open list or picker closes itself): a dialog's Cancel.
 pub fn escape_pressed(ui: &Ui) -> bool {
     ui.input(|i| i.key_pressed(egui::Key::Escape))
