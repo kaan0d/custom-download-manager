@@ -6,6 +6,8 @@ its own repository.
 
 ## [Unreleased]
 
+## [0.9.0]
+
 - A video lookup no longer fails with "file exists" after an earlier run was killed.
 - A connection that finishes its part now helps the part that would finish last, and takes a share that matches its speed.
 - Refresh download address works for videos: pick the video again in the browser and the waiting download goes on, instead of a second row.
