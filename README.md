@@ -8,8 +8,8 @@
 <h1 align="center">Custom Download Manager</h1>
 
 <p align="center">
-  <b>Fast downloads and one-click video downloads for Windows.</b><br>
-  Free, open source, no ads, no account, no tracking. Files, videos and torrents in one list.
+  <b>A fast download manager for Windows.</b><br>
+  Splits files over many connections and resumes them. Free, open source, no ads, no account, no tracking.
 </p>
 
 <p align="center">
@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/demo.gif" alt="A download button appears on a video, its menu offers the qualities, and the download runs in the app" width="900">
+  <img src="docs/images/demo.gif" alt="Downloads running in the app, and the browser button that sends a video to it" width="900">
 </p>
 
 | Dark | Light |

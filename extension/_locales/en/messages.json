@@ -4,7 +4,7 @@
     "description": "the extension's name in the browser's list of extensions and on its toolbar button; keep the name Custom Download Manager as it is"
   },
   "description": {
-    "message": "Download videos in one click and send downloads to the free Custom Download Manager app for Windows.",
+    "message": "Send your downloads to Custom Download Manager, the free and fast download manager app for Windows.",
     "description": "the extension's description in the browser's list of extensions; keep the name Custom Download Manager as it is"
   },
   "menu": {
