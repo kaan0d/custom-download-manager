@@ -291,32 +291,11 @@ pub fn tools_and_advice(e: &cdm_tools::Error, name: &str) -> String {
     }
 }
 
-/// A network error in words a user can act on, with Windows' own description of the cause
-/// (Windows words it in its display language) but not the address, which the window shows.
+/// A network error in words a user can act on: the server, what happened and Windows' own
+/// description of the cause (in its display language).
 fn http(e: &reqwest::Error) -> String {
-    let what = if e.is_timeout() {
-        "the server did not answer in time"
-    } else if e.is_connect() {
-        "cannot connect to the server"
-    } else if e.is_body() || e.is_decode() {
-        "the connection was lost while receiving data"
-    } else if e.is_redirect() {
-        "too many redirects"
-    } else {
-        "network error"
-    };
-    let mut cause = None;
-    let mut source = std::error::Error::source(e);
-    while let Some(s) = source {
-        cause = Some(s.to_string());
-        source = s.source();
-    }
-    match cause.map(|c| os_text(&c)) {
-        Some(c) if !c.is_empty() && !c.contains("://") => {
-            format!("{problem} ({cause})", problem = what, cause = c)
-        }
-        _ => what.to_owned(),
-    }
+    let f = cdm_engine::fault::http_failure(e);
+    f.words(f.cause.as_deref().map(os_text).as_deref())
 }
 
 /// An OS message without its "(os error N)" tail and final period.

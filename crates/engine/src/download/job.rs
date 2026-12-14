@@ -591,7 +591,13 @@ impl Body {
     /// The next bytes; None at the end.
     pub(super) async fn chunk(&mut self) -> Result<Option<bytes::Bytes>, Error> {
         match self {
-            Body::Http(r) => Ok(r.chunk().await?),
+            // A body's error carries no address of its own: the answer's, so its words name the
+            // server.
+            Body::Http(r) => match r.chunk().await {
+                Ok(c) => Ok(c),
+                Err(e) if e.url().is_none() => Err(e.with_url(r.url().clone()).into()),
+                Err(e) => Err(e.into()),
+            },
             Body::Ftp(t) => t.chunk().await,
             Body::Browser(b) => b.chunk().await,
             Body::Prefixed(first, rest) => match first.take().filter(|b| !b.is_empty()) {

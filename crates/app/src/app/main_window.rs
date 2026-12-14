@@ -289,6 +289,14 @@ fn status_word(it: &Item) -> String {
                 || (s.size.is_some_and(|t| t > 0 && s.downloaded >= t)
                     && !conns(|c| matches!(c, ConnStatus::Connecting)))
         });
+    // Nothing arriving and the first connection failed and tries again: why.
+    if !receiving
+        && !completing
+        && let Some(ConnStatus::Retrying(e)) =
+            snap.and_then(|s| s.connections.first()).map(|c| &c.status)
+    {
+        return format!("Retrying: {e}");
+    }
     if completing {
         "Finishing..."
     } else if receiving {

@@ -384,11 +384,17 @@ fn connections_stay_in_range() {
 #[tokio::test]
 async fn network_errors_read_plainly() {
     // Nothing listens on port 1.
-    let e = reqwest::get("http://127.0.0.1:1/").await.unwrap_err();
+    let e = reqwest::get("http://127.0.0.1:1/f.bin?token=secret")
+        .await
+        .unwrap_err();
     let msg = Error::from(e).to_string();
-    assert!(msg.starts_with("cannot connect to the server"), "{msg}");
+    // The server by name and what it did; never the path or query (a signed link's token).
     assert!(
-        !msg.contains("127.0.0.1") && !msg.contains("os error"),
+        msg.starts_with("127.0.0.1:1 refused the connection ("),
+        "{msg}"
+    );
+    assert!(
+        !msg.contains("os error") && !msg.contains("token") && !msg.contains("f.bin"),
         "{msg}"
     );
 }

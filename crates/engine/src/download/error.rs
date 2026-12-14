@@ -174,6 +174,16 @@ impl Error {
         )
     }
 
+    /// The server stayed silent for a whole timeout: no connection within `connect_timeout`, or
+    /// no answer within `read_timeout`.
+    pub(super) fn silent(&self) -> bool {
+        match self {
+            Error::Http(h) => h.is_timeout(),
+            Error::Net { kind, .. } => *kind == NetKind::Timeout,
+            _ => false,
+        }
+    }
+
     /// The server, or the CDN in front of it, is down for now: a server error (500, 502, 504),
     /// Cloudflare's 520-524 and 530 (its server didn't answer). A busy server (429, 503) has its
     /// own wait (`Busy`).
@@ -211,6 +221,10 @@ impl Error {
     }
 }
 
+/// How many silences (`Error::silent`, a whole timeout each) the first request waits out before
+/// the download fails with why: about a minute, not the three of `max_retries`.
+pub(super) const FIRST_SILENCES: u32 = 2;
+
 /// How long a server that is down is tried again before the download fails: a site behind
 /// Cloudflare is often back within minutes.
 const DOWN_PATIENCE: Duration = Duration::from_secs(600);
@@ -240,30 +254,11 @@ pub(super) fn retry_wait(opts: &Options, failures: u32, e: &Error) -> Option<Dur
     }
 }
 
-/// A network error in words a user can act on, with its deepest cause ("connection refused",
-/// "dns error: …") but not the address, which the dialog already shows.
+/// A network error in words a user can act on: the server it was asking (after a redirect, not
+/// the address the window shows), what happened and the system's deepest cause.
 pub(super) fn describe_http(e: &reqwest::Error) -> String {
-    let what = if e.is_timeout() {
-        "the server did not answer in time"
-    } else if e.is_connect() {
-        "cannot connect to the server"
-    } else if e.is_body() || e.is_decode() {
-        "the connection was lost while receiving data"
-    } else if e.is_redirect() {
-        "too many redirects"
-    } else {
-        "network error"
-    };
-    let mut cause = None;
-    let mut source = std::error::Error::source(e);
-    while let Some(s) = source {
-        cause = Some(s.to_string());
-        source = s.source();
-    }
-    match cause.map(|c| strip_os_error_code(&c)) {
-        Some(c) if !c.is_empty() && !c.contains("://") => format!("{what} ({c})"),
-        _ => what.to_owned(),
-    }
+    let f = crate::fault::http_failure(e);
+    f.words(f.cause.as_deref())
 }
 
 /// A network failure outside HTTP in words a user can act on, with its cause.

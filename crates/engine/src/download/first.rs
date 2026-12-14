@@ -800,12 +800,15 @@ where
     Fut: Future<Output = Result<T, Error>>,
 {
     let mut failures = 0;
+    let mut silences = 0;
     let mut busy = Busy::default();
     let mut since = None;
     loop {
         let asked = std::time::Instant::now();
         match cancellable(cancel, attempt()).await {
             Ok(got) => return Ok((got, asked.elapsed())),
+            // A server silent for the whole timeout, twice: it fails now, with why.
+            Err(e) if e.silent() && silences + 1 >= FIRST_SILENCES => return Err(e),
             Err(e @ Error::Throttled(_, after)) => {
                 let Some(wait) = busy.next(opts, server, after) else {
                     return Err(e);
@@ -817,6 +820,7 @@ where
             Err(e) if e.transient() && keep_trying(opts, failures + 1, &e, since) => {
                 since.get_or_insert_with(std::time::Instant::now);
                 failures += 1;
+                silences += u32::from(e.silent());
                 shared.event(format!("Connection 1: {e}; retrying"));
                 shared.conn(0, |c| c.status = ConnStatus::Retrying(e.clone()));
                 if let Some(delay) = retry_wait(opts, failures, &e) {
