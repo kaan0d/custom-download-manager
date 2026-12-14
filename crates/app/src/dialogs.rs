@@ -1303,7 +1303,7 @@ impl TurnOffCountdown {
         }
     }
 
-    /// `Done` when the time is up or "Turn off now" / "Sleep now" was pressed; `Closed` on Cancel.
+    /// `Done` when the time is up or "Shut down now" / "Sleep now" was pressed; `Closed` on Cancel.
     pub fn show(&mut self, ctx: &egui::Context) -> Outcome<()> {
         use crate::ink::{self, Look};
         use crate::queue::TurnOff;
@@ -1346,7 +1346,7 @@ impl TurnOffCountdown {
                     ui.add_space(2.0);
                     let label = match self.mode {
                         TurnOff::Sleep => "Sleep now",
-                        _ => "Turn off now",
+                        _ => "Shut down now",
                     };
                     let now = ink::button_sized(ui, label, Look::Plain, 72.0, 28.0).clicked();
                     (cancel, now)
