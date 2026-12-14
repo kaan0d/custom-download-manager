@@ -619,8 +619,13 @@ static SYSTEM_FOUND: std::sync::Mutex<Option<SystemAnswers>> = std::sync::Mutex:
 fn system_font(request: &egui::FallbackRequest<'_>) -> Option<egui::FontInsert> {
     let c = request.cluster.chars().next()?;
     let started = std::time::Instant::now();
+    // One asks at a time, waiting here: the provider's own lock panics a debug build after 10 s,
+    // and the first listing of the system's fonts took longer on a loaded CI runner.
+    static ASKING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let one = ASKING.lock().unwrap_or_else(|e| e.into_inner());
     let system = SYSTEM_FONTS.get_or_init(egui_system_font_provider::SystemFontProvider::new);
     let found = egui::FontProvider::font_for(system, request);
+    drop(one);
     let ms = started.elapsed().as_millis();
     match &found {
         Some(font) => tracing::info!(
