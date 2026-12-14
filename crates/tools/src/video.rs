@@ -375,6 +375,17 @@ fn faststart_once_args(ours: &[String], chapters: usize) -> Vec<String> {
         .collect()
 }
 
+/// A run that saves only the subtitles: yt-dlp skips the download.
+fn saves_subtitles_only(ours: &[String]) -> bool {
+    ours.iter().any(|a| a == "--skip-download")
+}
+
+/// A subtitle file (`.srt`, `.vtt`, `.ass`, `.ttml`).
+fn is_subtitle(f: &Path) -> bool {
+    f.extension()
+        .is_some_and(|e| SUB_EXTS.contains(&e.to_string_lossy().to_ascii_lowercase().as_str()))
+}
+
 /// The subtitle files saved beside `video` (`<stem>.<lang>.<srt|vtt…>`, as yt-dlp names them).
 fn side_files(video: &Path) -> Vec<PathBuf> {
     let (Some(dir), Some(stem)) = (video.parent(), video.file_stem()) else {
@@ -2131,6 +2142,25 @@ fn supervise(
                 if cover && live.is_none() {
                     add_cover(&f, &thumbs, recorder.ffmpeg.as_deref(), engine, progress);
                 }
+                // Subtitles only: the first saved is the download's file.
+                let f = if saves_subtitles_only(&ours) {
+                    match side_files(&f).into_iter().next() {
+                        Some(sub) => sub,
+                        None => {
+                            let mut p = progress.lock().unwrap();
+                            if p.state != State::Stopped {
+                                p.speed = 0.0;
+                                p.state = State::Failed(
+                                    "No subtitles were saved: the site gave none of those chosen"
+                                        .into(),
+                                );
+                            }
+                            return;
+                        }
+                    }
+                } else {
+                    f
+                };
                 done(progress, saved, f, problems, chapter_files);
                 return;
             }
@@ -2262,7 +2292,16 @@ fn done(
     // The saved file's own size: a merged video or a converted MP3 isn't the size of what came
     // down.
     let size = std::fs::metadata(&f).ok().map(|m| m.len());
-    let side = side_files(&f);
+    // Subtitles saved alone, `Talk.en.srt`: the others are those of the same name
+    // (`Talk.de.srt`), not of `Talk.en`.
+    let side = if is_subtitle(&f) {
+        side_files(&f.with_extension(""))
+            .into_iter()
+            .filter(|p| *p != f)
+            .collect()
+    } else {
+        side_files(&f)
+    };
     // Before Done, with the progress unlocked: a disk slow to take the mark keeps this thread
     // waiting, never a window reading the progress (#1103).
     if let Some(hook) = saved {
@@ -3056,7 +3095,9 @@ fn attempt(
     // A live stream, as this run finds it (the page says so, or the engine), never as an
     // earlier run did: this run's yt-dlp records it.
     let mut live = crate::streams::is_live(&info);
-    if let Some(e) = engine.filter(|_| part.is_none()) {
+    // Subtitles only: no stream is asked for, by the engine or by yt-dlp.
+    let subs_only = saves_subtitles_only(ours);
+    if let Some(e) = engine.filter(|_| part.is_none() && !subs_only) {
         // With the run's selector: the nearest quality once the chosen one wasn't offered
         // (#94), or the engine would ask for that one again (#1240).
         let selector = selector_of(ours);
@@ -3144,6 +3185,17 @@ fn attempt(
     let quality = ran.quality.clone();
     let chapter_files = ran.chapters;
     let video = match (&ran.status, ran.saved) {
+        // Subtitles only: where the video would be, the subtitles beside it (`supervise` finds
+        // them; none there fails it).
+        (Ok(s), _) if s.success() && subs_only => match template_of(ours) {
+            Some((dir, stem)) => dir.join(format!("{stem}.srt")),
+            None => {
+                return failed(
+                    "yt-dlp didn't say where it saved the subtitles".into(),
+                    rerouted,
+                );
+            }
+        },
         // A live stream's recording yt-dlp said it finished (a Stop after that ended it, or it
         // failed after the move): the file is there, whole, for CDM to make the MP4 of.
         (_, Some(f)) if live.is_some() && f.is_file() => f,
@@ -3912,6 +3964,8 @@ impl VideoJob {
         let output = folder.join(format!("{}.%(ext)s", template_text(stem)));
         // An MP3, Opus or FLAC choice (#32, #70): the best sound (in its language, #1961),
         // converted by ffmpeg.
+        // Subtitles only: the page looked up and its subtitles saved; no video or sound asked.
+        let subs_only = selector == crate::resolve::SUBS_ONLY;
         let convert = crate::resolve::audio_conversion(selector);
         let format = if let Some(a) = &convert {
             a.sound.clone()
@@ -3937,9 +3991,12 @@ impl VideoJob {
             output.to_string_lossy().into_owned(),
             "--no-playlist".into(),
         ];
-        let mut ours: Vec<String> = vec![
-            "-f".into(),
-            format,
+        let mut ours: Vec<String> = if subs_only {
+            vec!["--skip-download".into(), "--ignore-no-formats-error".into()]
+        } else {
+            vec!["-f".into(), format]
+        };
+        ours.extend([
             "-o".into(),
             output.to_string_lossy().into_owned(),
             "--no-playlist".into(),
@@ -3958,7 +4015,7 @@ impl VideoJob {
             QUALITY.into(),
             "--print".into(),
             MERGE.into(),
-        ];
+        ]);
         ours.extend(limit_args(rate));
         // A subtitles-only second run, for the ones a site refuses (#68): the same output name.
         let mut retry_base: Vec<String> = vec![
@@ -3979,12 +4036,24 @@ impl VideoJob {
                     ours.extend(["--audio-quality".into(), q]);
                 }
             }
+            // Saved alone, they can't go into a video.
+            None if subs_only => ours.extend(subtitle_args(
+                &Subs {
+                    embed: false,
+                    ..subs.clone()
+                },
+                ffmpeg.is_some(),
+            )),
             None if part.is_none() => ours.extend(subtitle_args(subs, ffmpeg.is_some())),
             None => {}
         }
         // A part's chapters would be the whole video's, at the whole's times (yt-dlp doesn't
         // move them): none.
-        ours.extend(chapter_args(part.is_none(), ffmpeg.is_some(), converted));
+        ours.extend(chapter_args(
+            part.is_none() && !subs_only,
+            ffmpeg.is_some(),
+            converted,
+        ));
         // Only the part (#1662): yt-dlp's ffmpeg seeks to it in each stream and reads only it;
         // an exact cut has it encode the part again (its encoders are chosen with the formats,
         // `prepare_part`).

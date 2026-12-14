@@ -353,7 +353,11 @@ impl VideoDialog {
             .and_then(|l| langs.iter().position(|n| n.code == l.code));
         self.sound_pick = kept.unwrap_or(0);
         self.sound_langs = langs;
-        let choices = cdm_tools::resolve::choices_in(&v, merge, self.sound_code());
+        // With "Subtitles only" last when the page has subtitles.
+        let choices = cdm_tools::resolve::with_subtitles_only(
+            cdm_tools::resolve::choices_in(&v, merge, self.sound_code()),
+            &v,
+        );
         // The best, as `video-get` takes it by default (#1240).
         self.chosen = cdm_tools::resolve::pick(&choices, None).map_or(0, |p| p.index);
         self.rows = Default::default();
@@ -395,7 +399,10 @@ impl VideoDialog {
             return;
         };
         let was = choices.get(self.chosen).map(|c| c.label.clone());
-        let again = cdm_tools::resolve::choices_in(&v, merge, self.sound_code());
+        let again = cdm_tools::resolve::with_subtitles_only(
+            cdm_tools::resolve::choices_in(&v, merge, self.sound_code()),
+            &v,
+        );
         self.chosen = was
             .and_then(|l| again.iter().position(|c| c.label == l))
             .or_else(|| cdm_tools::resolve::pick(&again, None).map(|p| p.index))
@@ -412,7 +419,7 @@ impl VideoDialog {
 
     /// The part as typed (#1662): none while Part isn't ticked; why it can't be, else.
     pub fn part(&self) -> Result<Option<cdm_tools::part::Part>, cdm_tools::part::Problem> {
-        if !self.part_on || self.list.is_some() {
+        if !self.part_on || self.list.is_some() || self.subtitles_only() {
             return Ok(None);
         }
         let duration = self.video.as_ref().and_then(|(v, _)| v.duration);
@@ -687,6 +694,22 @@ impl VideoDialog {
 
     /// What Download now or Later adds: a playlist's videos, each its own download, or the
     /// video looked up (none when there is nothing to add).
+    /// "Subtitles only" is chosen: the subtitles saved as files, no video.
+    fn subtitles_only(&self) -> bool {
+        self.list.is_none()
+            && self
+                .video
+                .as_ref()
+                .and_then(|(_, c)| c.get(self.chosen))
+                .is_some_and(|c| c.selector == cdm_tools::resolve::SUBS_ONLY)
+    }
+
+    /// Why Download now is greyed: "Subtitles only" with no subtitles chosen.
+    fn subtitles_problem(&self) -> Option<&'static str> {
+        (self.subtitles_only() && self.chosen_subs().langs.is_empty())
+            .then_some("Choose the subtitles to save")
+    }
+
     fn added(&self) -> Option<VideoOut> {
         let folder = self.save_folder();
         let start_now = self.start_now.unwrap_or(true);
@@ -1236,13 +1259,21 @@ impl VideoDialog {
         // A part whose times can't be (#1662): said on Download now.
         let part_problem = self.part().err();
         let name_problem = self.name_problem();
-        let ready = chosen && !busy && !stale && part_problem.is_none() && name_problem.is_none();
+        let subs_problem = self.subtitles_problem();
+        let ready = chosen
+            && !busy
+            && !stale
+            && part_problem.is_none()
+            && name_problem.is_none()
+            && subs_problem.is_none();
         let why: Option<String> = if stale {
             Some("Look up the new address first".to_owned())
         } else if listing {
             Some("Wait for the list, or stop listing".to_owned())
         } else if let Some(problem) = part_problem.filter(|_| chosen && !busy) {
             Some(part_problem_text(problem).to_owned())
+        } else if let Some(problem) = subs_problem.filter(|_| chosen && !busy) {
+            Some(problem.to_owned())
         } else {
             name_problem.filter(|_| chosen && !busy)
         };
@@ -1353,7 +1384,8 @@ impl VideoDialog {
         let length = cdm_tools::part::length(duration);
         let hours = length.is_some_and(|l| l >= 3600);
         let looked = self.video.as_ref().is_some_and(|(_, c)| !c.is_empty());
-        let can = ffmpeg && self.list.is_none() && looked && length.is_some();
+        let alone = self.subtitles_only();
+        let can = ffmpeg && self.list.is_none() && looked && length.is_some() && !alone;
         let mut on = self.part_on && can;
         ink::labelled(ui, "Part", LABEL_W, !can, |ui| {
             let tick = ink::checkbox(ui, &mut on, "Only a part", can);
@@ -1363,9 +1395,11 @@ impl VideoDialog {
                 ffmpeg && self.list.is_some(),
                 "A playlist's videos are downloaded whole",
             );
+            let tick =
+                winui::why_disabled(tick, ffmpeg && alone, "Subtitles only downloads no video");
             winui::why_disabled(
                 tick,
-                ffmpeg && self.list.is_none() && looked && length.is_none(),
+                ffmpeg && self.list.is_none() && looked && length.is_none() && !alone,
                 "The site doesn't say how long this video is",
             );
             if can && on != self.part_on {
@@ -1464,7 +1498,9 @@ impl VideoDialog {
             .cloned();
         let audio = choice.as_ref().is_some_and(cdm_tools::resolve::is_audio);
         // A part's would be the whole video's, out of step with it (#1662).
-        let on = !self.subs.is_empty() && !audio && !self.part_on;
+        // "Subtitles only" takes them whatever Part says (it has no part).
+        let alone = self.subtitles_only();
+        let on = !self.subs.is_empty() && !audio && (!self.part_on || alone);
         let items = sub_items(&self.subs, self.video.is_some());
         let mut pick = if on { self.sub_pick } else { 0 }.min(items.len().saturating_sub(1));
         let holds = choice
@@ -1480,9 +1516,14 @@ impl VideoDialog {
             let mut shown = embed && can;
             let resp = ink::checkbox(ui, &mut shown, "Put them into the video", can);
             let resp = winui::why_disabled(resp, chosen && !ffmpeg, "This needs ffmpeg");
+            let resp = winui::why_disabled(
+                resp,
+                chosen && ffmpeg && alone,
+                "Subtitles only saves them as files, without the video",
+            );
             winui::why_disabled(
                 resp,
-                chosen && ffmpeg && !holds,
+                chosen && ffmpeg && !holds && !alone,
                 "Only MP4 and MKV videos can hold subtitles",
             );
             if can {

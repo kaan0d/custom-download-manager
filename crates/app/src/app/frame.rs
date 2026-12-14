@@ -40,7 +40,7 @@ impl App {
         self.lookups.prune(Instant::now());
         // The clock: what must go on whatever the main window's state (#174). Minimized, egui
         // runs no `ui`, and the queues, the Scheduler's starts and stops, the download limits,
-        // the kill switch, saving the list, the clipboard monitor, the update check, the tray and
+        // the kill switch, saving the list, the update check, the tray and
         // the taskbar's progress all stood still until the window was restored.
         self.follow_assistive_technology(ctx);
         self.limit_restart_tick();

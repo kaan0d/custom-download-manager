@@ -745,3 +745,24 @@ fn a_typed_name_too_long_holds_download_now() {
     d.name = format!("{}.mp4", "x".repeat(100));
     assert!(d.name_problem().is_none());
 }
+
+#[test]
+fn subtitles_only_saves_the_chosen_subtitles_alone() {
+    let mut d = VideoDialog::new(PathBuf::from("."));
+    d.show_sample();
+    d.pick("subtitles only");
+    assert!(d.subtitles_only(), "offered when the video has subtitles");
+    d.part_on = true;
+    d.sub_pick = 0;
+    assert!(d.subtitles_problem().is_some(), "none chosen yet");
+    d.sub_pick = 2;
+    assert!(d.subtitles_problem().is_none());
+    assert!(matches!(d.part(), Ok(None)));
+    let Some(VideoOut::One(add)) = d.added() else {
+        panic!("one download")
+    };
+    assert_eq!(add.selector, cdm_tools::resolve::SUBS_ONLY);
+    assert_eq!(add.subs.langs.len(), 1);
+    assert!(!add.subs.embed);
+    assert_eq!(add.dest.extension().unwrap(), "srt");
+}
