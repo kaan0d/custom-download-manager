@@ -79,6 +79,7 @@
     video_tab_video: "Video",
     video_tab_audio: "Audio",
     video_filter_all: "All",
+    video_filter_silent: "Video only, no sound",
     video_filter_audio: "Audio only",
     video_filter_kind: "Show",
     video_filter_type: "File type",
@@ -234,18 +235,21 @@
     return { name: String(c.label ?? "").slice(0, 200), size: choiceSize(c, lang) };
   }
 
-  // Which of the app's qualities go in which tab: `choice.audio === true` is sound only, anything
-  // else (an app that doesn't say, an older one) is video. Tabs only when both kinds are there;
+  // Which of the app's qualities go in which tab: `choice.audio === true` is sound only,
+  // `choice.silent === true` the picture without its sound, anything else (an app that doesn't
+  // say, an older one) is video. Tabs only when the video and the sound are both there;
   // otherwise one list (`all`) in the app's order. Every number is the quality's place in the
   // app's own list (what a pick sends), never its place in a tab.
   function groupChoices(choices, max) {
     const list = Array.isArray(choices) ? choices.slice(0, Math.max(0, Number.isFinite(max) ? max : 100)) : [];
     const video = [];
     const audio = [];
-    list.forEach((c, i) => (c && typeof c === "object" && c.audio === true ? audio : video).push(i));
+    const silent = [];
+    list.forEach((c, i) => (c && typeof c === "object" && c.silent === true ? silent : c && typeof c === "object" && c.audio === true ? audio : video).push(i));
     return {
       tabbed: video.length > 0 && audio.length > 0,
       video,
+      silent,
       audio,
       all: list.map((_, i) => i),
       start: video.length || !audio.length ? "video" : "audio",
@@ -989,7 +993,8 @@
     if (!look || typeof look !== "object") return null;
     if (look.file) return look;
     if (look.state !== "ready" || !Array.isArray(look.choices) || !look.choices.length) return null;
-    return look.choices.find((c) => c && c.audio !== true) || look.choices[0];
+    // A video with its sound first; the picture alone only from a list of nothing else.
+    return look.choices.find((c) => c && c.audio !== true && c.silent !== true) || look.choices[0];
   }
 
   // The chip: what one click gets ({text, hd}), a skeleton while the look-up runs, or nothing.
@@ -1114,13 +1119,14 @@
   }
 
   // ---- the menu's filters (#1735): plain functions, run as they are by tools/extension/test.mjs.
-  // A filter is { kind: "all" | "video" | "audio", type: a file type ("MP4", "" for any), codec: a
-  // picture's codec ("AV1", "" for any) }, kept per site.
+  // A filter is { kind: "all" | "video" | "silent" | "audio", type: a file type ("MP4", "" for
+  // any), codec: a picture's codec ("AV1", "" for any) }, kept per site. "silent": the picture
+  // without its sound, which "all" leaves out.
   function cleanFilter(f) {
     const o = f && typeof f === "object" ? f : {};
     const word = (x, max) => (typeof x === "string" && x.length <= max && /^[\w.+ -]*$/.test(x) ? x : "");
     return {
-      kind: ["video", "audio"].includes(o.kind) ? o.kind : "all",
+      kind: ["video", "silent", "audio"].includes(o.kind) ? o.kind : "all",
       type: word(o.type, 10).toUpperCase(),
       codec: word(o.codec, 24),
     };
@@ -1132,16 +1138,23 @@
   function codecOf(c) {
     return c.audio !== true && typeof c.codec === "string" ? c.codec.trim().slice(0, 24) : "";
   }
+  // Whether quality `c` is of kind `k` (cleanFilter's).
+  function ofKind(c, k) {
+    const silent = c.silent === true;
+    if (k === "all") return !silent;
+    if (k === "silent") return silent;
+    return !silent && (k === "audio") === (c.audio === true);
+  }
   // What the filters offer for a look-up's qualities (`choices`) with `kind` chosen: the kinds
-  // when it has both (with the picture, the sound only); the file types and the codecs that
+  // when it has two or more (with the picture, the picture alone, the sound only); the file types and the codecs that
   // kind's qualities come in, where they differ (none when every one is an MP4, or no codec is
   // said); the codecs only for pictures (a list with sound only lines has none).
   function filterOptions(choices, kind) {
     const list = (Array.isArray(choices) ? choices : []).filter((c) => c && typeof c === "object");
-    const audio = list.filter((c) => c.audio === true).length;
-    const kinds = audio && audio < list.length ? ["all", "video", "audio"] : [];
+    const present = ["video", "silent", "audio"].filter((k) => list.some((c) => ofKind(c, k)));
+    const kinds = present.length > 1 ? ["all", ...present] : [];
     const k = kinds.includes(kind) ? kind : "all";
-    const shown = list.filter((c) => k === "all" || (k === "audio") === (c.audio === true));
+    const shown = list.filter((c) => ofKind(c, k));
     const each = (get) => [...new Set(shown.map(get).filter(Boolean))];
     const types = each(typeOf);
     const codecs = shown.every((c) => c.audio !== true) ? each(codecOf) : [];
@@ -1160,7 +1173,7 @@
     const keep = [];
     list.forEach((c, i) => {
       if (!c || typeof c !== "object") return;
-      if (kind !== "all" && (kind === "audio") !== (c.audio === true)) return;
+      if (!ofKind(c, kind)) return;
       if ((type && typeOf(c) !== type) || (codec && codecOf(c) !== codec)) return;
       keep.push(i);
     });
@@ -2969,7 +2982,7 @@ button:focus-visible { outline: none; }
       const groups = groupChoices(choices, 100);
       rows.append(topRow(top, { choice: choices.indexOf(top) }));
       let n = 0;
-      for (const [kind, words] of [["video", "video_tab_video"], ["audio", "video_tab_audio"]]) {
+      for (const [kind, words] of [["video", "video_tab_video"], ["silent", "video_filter_silent"], ["audio", "video_tab_audio"]]) {
         const shown = groups[kind].filter((i) => keep.has(i));
         if (!shown.length) continue;
         const cap = document.createElement("div");
@@ -3014,7 +3027,7 @@ button:focus-visible { outline: none; }
       return g;
     };
     const any = (list) => (list.length ? [["", t("video_filter_all")], ...list.map((x) => [x, x])] : []);
-    const words = { all: "video_filter_all", video: "video_tab_video", audio: "video_filter_audio" };
+    const words = { all: "video_filter_all", video: "video_tab_video", silent: "video_filter_silent", audio: "video_filter_audio" };
     const made = [
       group("kind", t("video_filter_kind"), f.kinds.map((k) => [k, t(words[k])]), false),
       group("type", t("video_filter_type"), any(f.types), true),

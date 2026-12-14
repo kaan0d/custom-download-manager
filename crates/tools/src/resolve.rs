@@ -1187,10 +1187,29 @@ fn video_label(
 /// format it was sized from, merged with the best sound (`audio`) when ffmpeg is there (#801:
 /// the size shown is the size that comes). Without ffmpeg only formats that carry both.
 fn videos(v: &Video, can_merge: bool, audio: Option<&Format>) -> Vec<Choice> {
-    let candidates = v
-        .formats
-        .iter()
-        .filter(|f| f.video && f.height.is_some() && (can_merge || f.audio));
+    lines_of(v, can_merge, audio, false)
+}
+
+/// The picture without its sound (the browser's "Video only, no sound"): one line for each
+/// height, frame rate, codec and range the page offers as a picture alone, best first, each that
+/// very format and nothing merged with it, in its own file. Without ffmpeg (`can_merge` false)
+/// only those that come as a file: an HLS one's pieces need it. None for a page whose pictures
+/// all carry their sound.
+pub fn silent_choices(v: &Video, can_merge: bool) -> Vec<Choice> {
+    lines_of(v, can_merge, None, true)
+}
+
+/// [`videos`], or with `silent` [`silent_choices`]: the pictures alone, each its own format.
+fn lines_of(v: &Video, can_merge: bool, audio: Option<&Format>, silent: bool) -> Vec<Choice> {
+    let candidates = v.formats.iter().filter(|f| {
+        f.video
+            && f.height.is_some()
+            && if silent {
+                !f.audio && (can_merge || !f.hls)
+            } else {
+                can_merge || f.audio
+            }
+    });
     // The format that stands for a line: one that comes as a file (an HLS variant's size is
     // its peak bitrate's guess), with an exact size, the bigger; with ffmpeg, a picture alone
     // (merged with the best sound, not with its own).
@@ -1220,7 +1239,7 @@ fn videos(v: &Video, can_merge: bool, audio: Option<&Format>) -> Vec<Choice> {
                 && l.fps == line.fps
                 && l.codec == line.codec
                 && l.range == line.range
-                && (can_merge || l.format.ext == line.format.ext)
+                && ((can_merge && !silent) || l.format.ext == line.format.ext)
         };
         match lines.iter_mut().find(|l| same(l)) {
             Some(l) if better(f, l.format).is_gt() => *l = line,
@@ -1254,7 +1273,7 @@ fn videos(v: &Video, can_merge: bool, audio: Option<&Format>) -> Vec<Choice> {
             let h = l.height;
             let range = l.range.or_else(|| hdr.contains(&h).then_some("SDR"));
             // With its sound: merged with the best one, unless it carries its own.
-            let sound = audio.filter(|_| can_merge && !f.audio);
+            let sound = audio.filter(|_| can_merge && !f.audio && !silent);
             let exact = match sound {
                 Some(a) => {
                     (plain_id(&f.id) && plain_id(&a.id)).then(|| format!("{}+{}", f.id, a.id))
@@ -1267,6 +1286,11 @@ fn videos(v: &Video, can_merge: bool, audio: Option<&Format>) -> Vec<Choice> {
             // rather than none.
             let same = l.codec.and(vcodec_family(f.vcodec.as_deref()));
             let near = match (can_merge, same) {
+                // The picture alone: the nearest picture alone, never one with sound.
+                _ if silent => match same {
+                    Some(v) => format!("bv[height={h}][vcodec^={v}]/bv[height={h}]"),
+                    None => format!("bv[height={h}]"),
+                },
                 (true, Some(v)) => {
                     format!("bv*[height={h}][vcodec^={v}]+ba/bv*[height={h}]+ba/b[height={h}]")
                 }
@@ -1274,7 +1298,7 @@ fn videos(v: &Video, can_merge: bool, audio: Option<&Format>) -> Vec<Choice> {
                 (false, Some(v)) => format!("b[height={h}][vcodec^={v}]/b[height={h}]"),
                 (false, None) => format!("b[height={h}]"),
             };
-            let ext = if can_merge {
+            let ext = if can_merge && !silent {
                 "mp4".to_owned()
             } else {
                 f.ext.clone()

@@ -6,6 +6,7 @@ its own repository.
 
 ## [Unreleased]
 
+- The browser's video menu has a Video only, no sound filter, on sites that serve the picture and the sound apart.
 - Download video offers Subtitles only, which saves the chosen subtitles without the video.
 - A download's number of connections, changed in its details while it runs, takes effect at once.
 - Deleting a download with its file sends the finished file to the Recycle Bin. Where the bin can't take it (a network or USB drive, a file too big), Windows warns before erasing it.

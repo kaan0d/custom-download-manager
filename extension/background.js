@@ -2797,6 +2797,7 @@ async function videoLookup(m, page, sender) {
   const reply = await native({
     videoLookup: {
       page: v.own,
+      silent: true,
       ...(v.src ? { src: v.src } : {}),
       ...(v.title ? { title: v.title } : {}),
       ...(v.referrer ? { referrer: v.referrer } : {}),

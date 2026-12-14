@@ -499,6 +499,7 @@ fn the_quality_menus_messages_become_the_apps_questions() {
     assert_eq!(
         cmd.video_lookup,
         Some(cdm_ipc::VideoLookup {
+            silent: false,
             address: "https://cdn.test/v/master.m3u8?sig=1".into(),
             title: Some("A talk about download managers".into()),
             store_id: Some("firefox-container-2".into()),

@@ -1007,7 +1007,7 @@ const ok = (what) => {
     assert.deepEqual(r, { lookup: { state: "pending", token: "t1" }, show: "https://cdn.test/v/clip.mp4" });
     const m = natives(calls).find((x) => x.videoLookup);
     assert.deepEqual([m.video, m.url], [undefined, undefined], "no `video`, no top-level `url`");
-    assert.deepEqual(m.videoLookup, { page: "https://news.test/story", src: "https://cdn.test/v/clip.mp4", title: "A story's film" });
+    assert.deepEqual(m.videoLookup, { page: "https://news.test/story", silent: true, src: "https://cdn.test/v/clip.mp4", title: "A story's film" });
     assert.deepEqual([m.cookies, m.private, m.userAgent, m.v], ["sid=1", false, "UA", "0.2.5"]);
     assert.equal(m.cookieJar.length, 1, "each cookie with its domain");
     assert.deepEqual(calls.filter((c) => c[0] === "cookies").at(-1)[1], { url: "https://cdn.test/v/clip.mp4" }, "the file's cookies");
@@ -1016,7 +1016,7 @@ const ok = (what) => {
     const framed = { id: "ours", url: "https://player.test/embed/1", frameId: 3, tab: { id: 6, url: "https://blog.test/post", incognito: true } };
     await ask(listeners, { type: "video-lookup", src: "blob:https://player.test/x", title: "" }, framed);
     const p = natives(calls).filter((x) => x.videoLookup).at(-1);
-    assert.deepEqual([p.videoLookup, p.private], [{ page: "https://player.test/embed/1", referrer: "https://blog.test/post" }, true]);
+    assert.deepEqual([p.videoLookup, p.private], [{ page: "https://player.test/embed/1", silent: true, referrer: "https://blog.test/post" }, true]);
     assert.deepEqual(calls.filter((c) => c[0] === "cookies").at(-1)[1], { url: "https://player.test/embed/1", storeId: "1" }, "the page's cookies, from the private store");
     assert.ok(!natives(calls).some((x) => x.video), "never the window's message");
     // #1965: a YouTube player embedded in a page under the page's own layer (a webinar room).
@@ -1029,7 +1029,7 @@ const ok = (what) => {
       await ask(listeners, { type: "video-lookup", src: "", title: "Day 5", at: { x: 1, y: 1 }, ...m }, room);
       return natives(calls).filter((x) => x.videoLookup).at(-1).videoLookup;
     };
-    assert.deepEqual(await roomLookup({ url: watch, embed: true }), { page: watch, title: "Day 5", referrer: "https://room.test/live/1" });
+    assert.deepEqual(await roomLookup({ url: watch, embed: true }), { page: watch, silent: true, title: "Day 5", referrer: "https://room.test/live/1" });
     assert.equal((await roomLookup({ url: watch })).page, "https://room.test/live/1", "no `embed`: the page's own");
     assert.equal((await roomLookup({ url: "https://other.test/watch?v=SzIaCersLFQ", embed: true })).page, "https://room.test/live/1", "not YouTube's");
     assert.equal((await roomLookup({ url: `${watch}&list=PL1`, embed: true })).page, "https://room.test/live/1", "not one video's");
@@ -3308,15 +3308,15 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
   const groupChoices = make(["groupChoices"], "groupChoices");
   const grp = (list, max) => JSON.parse(JSON.stringify(groupChoices(list, max)));
   const mixed = [{ audio: false }, { audio: false }, { audio: true }, { audio: false }, { audio: true }];
-  assert.deepEqual(grp(mixed), { tabbed: true, video: [0, 1, 3], audio: [2, 4], all: [0, 1, 2, 3, 4], start: "video" });
-  assert.deepEqual(grp([{ audio: true }, { audio: false }]), { tabbed: true, video: [1], audio: [0], all: [0, 1], start: "video" });
-  assert.deepEqual(grp([{ label: "720p" }, { label: "360p" }]), { tabbed: false, video: [0, 1], audio: [], all: [0, 1], start: "video" }, "an older app: no audio flag, one list");
+  assert.deepEqual(grp(mixed), { tabbed: true, video: [0, 1, 3], silent: [], audio: [2, 4], all: [0, 1, 2, 3, 4], start: "video" });
+  assert.deepEqual(grp([{ audio: true }, { audio: false }]), { tabbed: true, video: [1], silent: [], audio: [0], all: [0, 1], start: "video" });
+  assert.deepEqual(grp([{ label: "720p" }, { label: "360p" }]), { tabbed: false, video: [0, 1], silent: [], audio: [], all: [0, 1], start: "video" }, "an older app: no audio flag, one list");
   assert.equal(grp([{ audio: "yes" }, { audio: 1 }, null, "x"]).tabbed, false, "only true counts as audio");
-  assert.deepEqual(grp([{ audio: true }, { audio: true }]), { tabbed: false, video: [], audio: [0, 1], all: [0, 1], start: "audio" }, "only audio: one list");
-  assert.deepEqual(grp([{ audio: false }, { audio: false }]), { tabbed: false, video: [0, 1], audio: [], all: [0, 1], start: "video" }, "only video: one list");
-  assert.deepEqual(grp([]), { tabbed: false, video: [], audio: [], all: [], start: "video" });
-  assert.deepEqual(grp(undefined), { tabbed: false, video: [], audio: [], all: [], start: "video" });
-  assert.deepEqual(grp(mixed, 3), { tabbed: true, video: [0, 1], audio: [2], all: [0, 1, 2], start: "video" }, "the cap keeps the app's order");
+  assert.deepEqual(grp([{ audio: true }, { audio: true }]), { tabbed: false, video: [], silent: [], audio: [0, 1], all: [0, 1], start: "audio" }, "only audio: one list");
+  assert.deepEqual(grp([{ audio: false }, { audio: false }]), { tabbed: false, video: [0, 1], silent: [], audio: [], all: [0, 1], start: "video" }, "only video: one list");
+  assert.deepEqual(grp([]), { tabbed: false, video: [], silent: [], audio: [], all: [], start: "video" });
+  assert.deepEqual(grp(undefined), { tabbed: false, video: [], silent: [], audio: [], all: [], start: "video" });
+  assert.deepEqual(grp(mixed, 3), { tabbed: true, video: [0, 1], silent: [], audio: [2], all: [0, 1, 2], start: "video" }, "the cap keeps the app's order");
   // A row: the app's name for the quality as it is (set as text), its size in the browser's language.
   const { sizeText, rowText } = make(["sizeText", "choiceSize", "rowText"], "{ sizeText, rowText }");
   assert.equal(sizeText(187500000, "en"), "178.8 MB");
@@ -3888,7 +3888,7 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
   // #1735: the menu's filters. What it lists (both kinds, the sound only), its file types and
   // codecs where they differ; a filter kept from another video never empties the list.
   {
-    const w = make(["cleanFilter", "typeOf", "codecOf", "filterOptions", "filterChoices"], "{ cleanFilter, filterOptions, filterChoices }");
+    const w = make(["cleanFilter", "typeOf", "codecOf", "ofKind", "filterOptions", "filterChoices"], "{ cleanFilter, filterOptions, filterChoices }");
     const yt = [
       { label: "2160p MP4 · AV1", ext: "mp4", height: 2160, codec: "AV1" },
       { label: "2160p MP4 · VP9", ext: "mp4", height: 2160, codec: "VP9" },
@@ -3905,6 +3905,12 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
     assert.deepEqual(plain(w.filterOptions(yt.slice(0, 2), "audio")), { kinds: [], types: [], codecs: ["AV1", "VP9"] }, "one kind: no kinds, a filter kept for another kind is any");
     assert.deepEqual(plain(w.filterOptions([{ label: "720p MP4" }, { label: "360p MP4" }], "all")), { kinds: [], types: [], codecs: [] }, "an older app's: nothing to filter");
     assert.deepEqual(plain(w.filterChoices(yt, { kind: "all" }).keep), [0, 1, 2, 3, 4, 5, 6], "no filter: everything, in the app's order");
+    // The picture alone: its own kind, which "all" leaves out.
+    const both = [...yt, { label: "1080p MP4", ext: "mp4", height: 1080, silent: true }];
+    assert.deepEqual(plain(w.filterOptions(both, "all").kinds), ["all", "video", "silent", "audio"]);
+    assert.deepEqual(plain(w.filterChoices(both, { kind: "all" }).keep), [0, 1, 2, 3, 4, 5, 6]);
+    assert.deepEqual(plain(w.filterChoices(both, { kind: "video" }).keep), [0, 1, 2, 3]);
+    assert.deepEqual(plain(w.filterChoices(both, { kind: "silent" }).keep), [7]);
     assert.deepEqual(plain(w.filterChoices(yt, { kind: "audio" }).keep), [4, 5, 6]);
     assert.deepEqual(plain(w.filterChoices(yt, { kind: "audio", type: "mp3" }).keep), [6], "a type as kept, in any case");
     assert.deepEqual(plain(w.filterChoices(yt, { kind: "video", codec: "AV1" }).keep), [0, 3], "the places in the app's list (what a pick sends)");
@@ -4586,7 +4592,7 @@ const MP4 = (() => {
   const looked = await message({ type: "video-lookup", url: null, src: "", played: M, title: "Feed" }, 2);
   assert.deepEqual(looked, { lookup: { state: "pending", token: "t9" }, show: M });
   // Named after the tab, as a frame's player is (#1075), not after its frame's own title.
-  assert.deepEqual(natives(calls).filter((x) => x.videoLookup).at(-1).videoLookup, { page, src: M, title: "抖音-记录美好生活" });
+  assert.deepEqual(natives(calls).filter((x) => x.videoLookup).at(-1).videoLookup, { page, silent: true, src: M, title: "抖音-记录美好生活" });
   // Without it (or with an address the tab didn't load, or another frame's): the feed, as before.
   for (const [played, frame] of [
     [undefined, 2],

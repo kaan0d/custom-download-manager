@@ -205,6 +205,7 @@ struct LookupAsk {
     title: Option<String>,
     referrer: Option<String>,
     store_id: Option<String>,
+    silent: bool,
 }
 
 /// The quality menu: how is the look-up of `token` going?
@@ -659,6 +660,7 @@ fn menu_command(
                     address: src.unwrap_or_else(|| l.page.clone()),
                     title,
                     store_id: store(&l.store_id),
+                    silent: l.silent,
                 }),
                 // The page it was picked on (#607): a stream's address is often signed for each
                 // load of it, so the app knows the same video picked again by its page.

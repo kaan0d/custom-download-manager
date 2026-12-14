@@ -35,7 +35,7 @@ pub const KEPT: usize = 20;
 /// yt-dlp look-ups running at once; one more is answered `busy`.
 pub const RUNNING: usize = 2;
 /// Choices offered at most (a page has a handful; the browser's messages are capped at 1 MB).
-const CHOICES: usize = 64;
+const CHOICES: usize = 96;
 /// The longest title and message sent to the browser.
 const TITLE_MAX: usize = 300;
 const MESSAGE_MAX: usize = 2000;
@@ -91,6 +91,8 @@ struct Search {
     found: Shared,
     /// yt-dlp's look-up as it answered, for the download chosen from it.
     info: InfoSlot,
+    /// The menu that asked lists the picture without its sound too ([`offered`]).
+    silent: bool,
     /// Its choices are merged qualities (ffmpeg was there).
     merge: bool,
 }
@@ -255,6 +257,7 @@ impl Lookups {
                 found,
                 info,
                 merge,
+                silent: ask.silent,
             },
         );
         Some(token)
@@ -349,6 +352,7 @@ impl Lookups {
                 found,
                 info,
                 merge,
+                silent: ask.silent,
             },
         );
         Some(job)
@@ -396,7 +400,14 @@ impl Lookups {
             return None;
         }
         let (video, choice) = match &*lock(&s.found) {
-            Found::Video(v, choices) => (v.clone(), choices.get(pick.choice)?.clone()),
+            Found::Video(v, choices) => (
+                v.clone(),
+                offered(v, choices, s.merge, s.silent)
+                    .get(pick.choice)?
+                    .0
+                    .as_ref()
+                    .clone(),
+            ),
             _ => return None,
         };
         let s = self.searches.remove(&pick.token)?;
@@ -470,7 +481,7 @@ fn title_of<'a>(v: &'a Video, address: &str, context: &'a cdm_ipc::Command) -> &
 /// and what the menu's line says beside it (#755: height, codec, frame rate, range; #801: an
 /// about size; #1439: the most compatible one; #1961: its sound's language, the original
 /// marked, when the video's comes in several).
-fn menu_choice(v: &Video, c: &Choice) -> VideoChoice {
+fn menu_choice(v: &Video, c: &Choice, silent: bool) -> VideoChoice {
     let language = c.language.as_deref().map(|code| {
         let original = cdm_tools::resolve::sound_languages(v)
             .iter()
@@ -491,7 +502,33 @@ fn menu_choice(v: &Video, c: &Choice) -> VideoChoice {
         range: c.range.clone(),
         approx: c.approx && c.size.is_some(),
         compatible: cdm_tools::resolve::is_compatible(c),
+        silent,
     }
+}
+
+/// The choices look-up's menu is offered for video `v` (`choices`, as the Download video window
+/// has them), each with whether it is the picture alone: then, when it asked for them, the
+/// pictures without their sound. A menu picks by place in this list, so the others keep theirs,
+/// and an older one, which never asks, sees the list it always had.
+fn offered<'a>(
+    v: &Video,
+    choices: &'a [Choice],
+    merge: bool,
+    silent: bool,
+) -> Vec<(std::borrow::Cow<'a, Choice>, bool)> {
+    let mut out: Vec<_> = choices
+        .iter()
+        .map(|c| (std::borrow::Cow::Borrowed(c), false))
+        .collect();
+    if silent {
+        out.extend(
+            cdm_tools::resolve::silent_choices(v, merge)
+                .into_iter()
+                .map(|c| (std::borrow::Cow::Owned(c), true)),
+        );
+    }
+    out.truncate(CHOICES);
+    out
 }
 
 /// What the menu says with video `v`'s choices, as the Download video window says it (#852:
@@ -520,10 +557,9 @@ fn answer(token: &str, s: &Search) -> VideoLookupAnswer {
         Found::Video(v, choices) => VideoLookupAnswer {
             token: Some(token.to_owned()),
             title: Some(cut(title_of(v, &s.address, &s.context), TITLE_MAX)),
-            choices: choices
+            choices: offered(v, choices, s.merge, s.silent)
                 .iter()
-                .take(CHOICES)
-                .map(|c| menu_choice(v, c))
+                .map(|(c, silent)| menu_choice(v, c, *silent))
                 .collect(),
             notice: notice(v),
             ..VideoLookupAnswer::of(lookup::READY)
@@ -694,6 +730,7 @@ mod tests {
 
     fn look(address: &str, title: Option<&str>, store: Option<&str>) -> VideoLookup {
         VideoLookup {
+            silent: false,
             address: address.into(),
             title: title.map(str::to_owned),
             store_id: store.map(str::to_owned),
@@ -725,6 +762,29 @@ mod tests {
     fn answered(job: &Job, json: &str) {
         let v = cdm_tools::resolve::parse_looked(json.as_bytes()).unwrap();
         *lock(&job.found) = Found::of(Ok(v), false);
+    }
+
+    /// The pictures without their sound, only for a menu that asks for them, after every other
+    /// choice; a pick of one downloads that picture alone.
+    #[test]
+    fn the_picture_alone_only_for_a_menu_that_asks() {
+        const DASH: &str = r#"{"title": "A talk", "duration": 60, "formats": [
+            {"format_id": "140", "ext": "m4a", "vcodec": "none", "acodec": "mp4a", "filesize": 1000000},
+            {"format_id": "136", "ext": "mp4", "height": 720, "vcodec": "avc1", "acodec": "none", "filesize": 20000000}]}"#;
+        let v = cdm_tools::resolve::parse(DASH.as_bytes()).unwrap();
+        let choices = cdm_tools::resolve::choices(&v, true);
+        let plain = offered(&v, &choices, true, false);
+        let both = offered(&v, &choices, true, true);
+        assert_eq!(plain.len(), choices.len());
+        assert!(plain.iter().all(|(_, silent)| !silent));
+        assert_eq!(both.len(), plain.len() + 1, "the others keep their places");
+        let (c, silent) = both.last().unwrap();
+        assert!(*silent && !cdm_tools::resolve::is_audio(c));
+        assert_eq!((c.ext.as_str(), c.size), ("mp4", Some(20_000_000)));
+        assert_eq!(
+            c.selector,
+            "136/bv[height=720][vcodec^=avc1]/bv[height=720]"
+        );
     }
 
     #[test]
@@ -1488,7 +1548,7 @@ mod tests {
         let v = cdm_tools::resolve::parse(V.as_bytes()).unwrap();
         let a: Vec<VideoChoice> = cdm_tools::resolve::choices(&v, true)
             .iter()
-            .map(|c| menu_choice(&v, c))
+            .map(|c| menu_choice(&v, c, false))
             .collect();
         let of = |i: usize| {
             let c = &a[i];
