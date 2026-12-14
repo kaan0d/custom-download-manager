@@ -18,5 +18,5 @@ node_modules/
 # Claude Code's folder: settings, skills and worktrees stay local.
 /.claude/
 
-# The maintainer's private notes (store listing, code signing setup).
+# The maintainer's private notes (store listing).
 /notes/

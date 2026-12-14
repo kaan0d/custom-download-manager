@@ -91,7 +91,6 @@ INERT = [
     "art/**",
     "docs/images/**",
     ".github/dependabot.yml",
-    ".signpath/**",
     ".gitignore",
     "LICENSE",
     "tools/dev/**",

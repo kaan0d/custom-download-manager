@@ -1,5 +1,4 @@
-// The exe's version info: code signing requires the product name and version on every signed
-// program. winresource takes the version from Cargo.toml.
+// The exe's version info. winresource takes the version from Cargo.toml.
 fn main() {
     #[cfg(windows)]
     {

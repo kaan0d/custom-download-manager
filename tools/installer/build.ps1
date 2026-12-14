@@ -14,9 +14,8 @@
 #   signtool sign /fd sha256 /tr http://timestamp.digicert.com /td sha256 /a $f
 # Inno Setup then signs the programs (in place, so the zip carries them signed too), the
 # installer and its uninstaller.
-# -UninstallerDir instead takes an uninstaller signed outside (signpath.ps1).
 param([switch]$NoBuild, [string]$SignCommand = $env:CDM_SIGN_COMMAND,
-  [ValidateSet("x64", "arm64", "x86")][string]$Arch = "x64", [string]$UninstallerDir)
+  [ValidateSet("x64", "arm64", "x86")][string]$Arch = "x64")
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $dist = Join-Path $root "target\dist"
@@ -54,7 +53,6 @@ if (-not $iscc) { throw "Inno Setup 6 (ISCC.exe) not found" }
 New-Item -ItemType Directory -Force $dist | Out-Null
 $isccArgs = @("/Qp", "/DAppVersion=$version", "/DArch=$Arch", "/DBin=$bin")
 if ($SignCommand) { $isccArgs += @("/DSign", "/Smdmsign=$SignCommand") }
-if ($UninstallerDir) { $isccArgs += "/DUninstallerDir=$UninstallerDir" }
 & $iscc @isccArgs (Join-Path $PSScriptRoot "cdm.iss")
 if ($LASTEXITCODE) { throw "ISCC failed" }
 

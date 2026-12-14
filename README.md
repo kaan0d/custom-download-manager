@@ -27,7 +27,7 @@
 Built in Rust (egui) as a simplified fork of
 [Mister Download Manager](https://github.com/anefzaoui/misterdownloadmanager).
 Releases are unsigned for now: Windows SmartScreen may ask you to confirm the first run
-(More info → Run anyway). See the [Code signing policy](#code-signing-policy).
+(More info → Run anyway).
 
 ## Features
 
@@ -94,19 +94,6 @@ tools/ffmpeg       CDM's own ffmpeg build
 tools/installer    Windows installer and portable zip
 docs/              architecture, verification
 ```
-
-## Code signing policy
-
-Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by
-[SignPath Foundation](https://signpath.org). Signing starts once SignPath Foundation approves the
-project; releases published before that are unsigned.
-
-- **Committers and reviewers:** [kaan0d](https://github.com/kaan0d)
-- **Approvers:** [kaan0d](https://github.com/kaan0d)
-- **Privacy policy:** [Privacy](#privacy)
-
-Only programs built by this repository's release workflow from its source are signed, and each
-signing request is approved by hand.
 
 ## Privacy
 
