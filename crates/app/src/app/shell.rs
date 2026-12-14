@@ -358,9 +358,9 @@ impl App {
                 let line = {
                     let n = waiting as u64;
                     if n == 1 {
-                        format!("{n} window waits until you're back")
+                        format!("{n} window will open when you're back")
                     } else {
-                        format!("{n} windows wait until you're back")
+                        format!("{n} windows will open when you're back")
                     }
                 };
                 tip.push_str(&line);

@@ -125,7 +125,7 @@ pub(super) fn shown(it: &Item) -> Shown {
         _ => {
             let got = match &size {
                 Some(s) => format!(
-                    "{done} of {size}",
+                    "{done} / {size}",
                     done = model::size(it.downloaded),
                     size = s
                 ),
@@ -159,7 +159,7 @@ pub(super) fn shown(it: &Item) -> Shown {
         size_text: it.size.map_or(String::new(), model::size),
         state: match it.status {
             _ if live => "Downloading",
-            Status::Complete => "Finished",
+            Status::Complete => "Done",
             Status::Error => "Failed",
             Status::Queued => "Waiting",
             _ => "Paused",
@@ -235,10 +235,10 @@ pub(super) fn facts_of(it: &Item, limit: Option<u64>) -> Vec<(&'static str, Stri
         && it.torrent.is_none()
         && let Some(resumes) = it.resumable
     {
-        facts.push(("Can resume", if resumes { "Yes" } else { "No" }.to_owned()));
+        facts.push(("Resumable", if resumes { "Yes" } else { "No" }.to_owned()));
     }
     if let Some(why) = it.video_helper() {
-        facts.push(("Downloaded by", helper_line(&why)));
+        facts.push(("Source", helper_line(&why)));
     }
     if let Some(t) = &it.torrent {
         // What it sent in all its runs (#39), against what it has.
@@ -311,10 +311,10 @@ fn status_word(it: &Item) -> String {
 fn helper_line(why: &cdm_tools::streams::Helper) -> String {
     use cdm_tools::streams::Helper;
     match why {
-        Helper::Live => "yt-dlp: a live stream".to_owned(),
-        Helper::Pieces(_) => "yt-dlp: a stream in pieces".to_owned(),
+        Helper::Live => "Live stream (yt-dlp)".to_owned(),
+        Helper::Pieces(_) => "Stream (yt-dlp)".to_owned(),
         Helper::Protocol(protocol) => format!("yt-dlp: {}", protocol.to_ascii_uppercase()),
-        Helper::Protected => "yt-dlp: protected (DRM)".to_owned(),
+        Helper::Protected => "Protected (DRM)".to_owned(),
         Helper::NoAddress => "yt-dlp".to_owned(),
     }
 }
@@ -864,7 +864,7 @@ impl App {
             .interact(r, egui::Id::unique("queue-card"), Sense::click())
             .on_hover_cursor(egui::CursorIcon::PointingHand);
         toggle.widget_info(|| {
-            egui::WidgetInfo::selected(egui::Role::Button, true, open, "Queue's downloads")
+            egui::WidgetInfo::selected(egui::Role::Button, true, open, "Queued downloads")
         });
         if toggle.clicked() {
             self.queue_open = !open;
@@ -886,7 +886,7 @@ impl App {
             Sense::click(),
         );
         tick.widget_info(|| {
-            egui::WidgetInfo::selected(egui::Role::CheckBox, true, all_on, "Select the queue")
+            egui::WidgetInfo::selected(egui::Role::CheckBox, true, all_on, "Select all in queue")
         });
         if tick.clicked() {
             let mut chosen_ids = self.selection.ids().to_vec();
@@ -1493,7 +1493,7 @@ impl App {
         // When all downloads finish, armed: what it will do; a click sets it back to nothing.
         let end = self.queue_end();
         if end != 0 {
-            let text = format!("When all finish: {} ×", QUEUE_ENDS[end].to_lowercase());
+            let text = format!("When done: {} ×", QUEUE_ENDS[end].to_lowercase());
             let hit = p.text(
                 pos2(right, r.center().y),
                 Align2::RIGHT_CENTER,
@@ -1508,7 +1508,7 @@ impl App {
                     Sense::click(),
                 )
                 .on_hover_cursor(egui::CursorIcon::PointingHand)
-                .on_hover_text("Click: do nothing when all downloads finish");
+                .on_hover_text("Click to cancel the action");
             b.widget_info(|| {
                 egui::WidgetInfo::labeled(egui::Role::Button, true, "When all downloads finish")
             });
@@ -1559,7 +1559,7 @@ impl App {
                         Sense::click(),
                     )
                     .on_hover_cursor(egui::CursorIcon::PointingHand)
-                    .on_hover_text("Finished downloads off the list; their files stay");
+                    .on_hover_text("Removes finished downloads from the list. Files stay on disk.");
                 b.widget_info(|| {
                     egui::WidgetInfo::labeled(egui::Role::Button, true, "Clear finished")
                 });
@@ -1598,12 +1598,12 @@ impl App {
             let installs = crate::update::can_install();
             let (text, color) = match crate::update::install_state() {
                 Install::Downloading(Some(f)) => {
-                    (format!("Downloading update {:.0}%", f * 100.0), ink::mute())
+                    (format!("Updating {:.0}%", f * 100.0), ink::mute())
                 }
-                Install::Downloading(None) => ("Downloading update...".to_owned(), ink::mute()),
-                Install::Started => ("Updating, CDM restarts...".to_owned(), ink::mute()),
+                Install::Downloading(None) => ("Updating...".to_owned(), ink::mute()),
+                Install::Started => ("Restarting to update...".to_owned(), ink::mute()),
                 Install::Failed(why) => (format!("Update failed: {why}"), ink::err()),
-                Install::Idle if installs => (format!("Update to version {v}"), ink::amber()),
+                Install::Idle if installs => (format!("Update to {v}"), ink::amber()),
                 Install::Idle => (format!("Version {v} is available"), ink::amber()),
             };
             let g = p.layout_no_wrap(text, ink::num(11.0), color);

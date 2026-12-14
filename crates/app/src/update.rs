@@ -117,7 +117,7 @@ pub fn install(rt: &tokio::runtime::Handle, ctx: &egui::Context) {
     }
     let Some(name) = setup_name(&version, std::env::consts::ARCH) else {
         set_install(Install::Failed(
-            "No setup for this version or processor".into(),
+            "No update for this version or computer".into(),
         ));
         return;
     };
@@ -194,10 +194,10 @@ pub fn failed_earlier() -> Option<String> {
 /// What a setup's exit code says (Inno Setup's): the ones that mean something to a user.
 fn why_it_stopped(code: i32) -> &'static str {
     match code {
-        5 => "it was cancelled",
-        8 => "CDM did not close in time (it may still be finishing a download or a save)",
-        1 | 2 => "it could not start",
-        _ => "it stopped",
+        5 => "cancelled",
+        8 => "CDM didn't close in time (it may be finishing a download)",
+        1 | 2 => "couldn't start",
+        _ => "stopped unexpectedly",
     }
 }
 
@@ -235,12 +235,12 @@ fn run_setup(setup: &Path, version: &str) -> Result<(), String> {
     }
     let mut child = cmd.spawn().map_err(|e| {
         forget();
-        format!("Could not start the setup: {e}")
+        format!("Couldn't start setup: {e}")
     })?;
     set_install(Install::Started);
     let status = child.wait().map_err(|e| {
         forget();
-        format!("Could not wait for the setup: {e}")
+        format!("Setup didn't finish: {e}")
     })?;
     if status.success() {
         return Ok(());
@@ -257,9 +257,9 @@ fn run_setup(setup: &Path, version: &str) -> Result<(), String> {
 /// The checked setup written to a folder of its own in TEMP, to be run from there.
 fn save(name: &str, bytes: &[u8]) -> Result<PathBuf, String> {
     let dir = std::env::temp_dir().join("cdm-update");
-    std::fs::create_dir_all(&dir).map_err(|e| format!("Could not save the setup: {e}"))?;
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Couldn't save setup: {e}"))?;
     let path = dir.join(name);
-    std::fs::write(&path, bytes).map_err(|e| format!("Could not save the setup: {e}"))?;
+    std::fs::write(&path, bytes).map_err(|e| format!("Couldn't save setup: {e}"))?;
     Ok(path)
 }
 
@@ -315,11 +315,12 @@ fn sum_of(sums: &str, name: &str) -> Option<String> {
 
 /// Whether `bytes` are `name` as `sums` lists it; a name not listed is refused.
 fn verify(bytes: &[u8], sums: &str, name: &str) -> Result<(), String> {
-    let want = sum_of(sums, name).ok_or_else(|| format!("{SUMS} has no checksum for {name}"))?;
+    let want =
+        sum_of(sums, name).ok_or_else(|| format!("Update check failed: no checksum for {name}"))?;
     if hex::encode(Sha256::digest(bytes)) == want {
         Ok(())
     } else {
-        Err(format!("{name} does not match its checksum"))
+        Err(format!("Update file is damaged: {name}"))
     }
 }
 
@@ -352,7 +353,9 @@ async fn fetch_setup(
         async move {
             let url = url::Url::parse(&url).map_err(|e| e.to_string())?;
             if !allowed(&url, test) {
-                return Err(format!("Not downloaded: {url} is not HTTPS on GitHub"));
+                return Err(format!(
+                    "Blocked update download from an unexpected link: {url}"
+                ));
             }
             let resp = client.get(url).send().await.map_err(|e| e.to_string())?;
             if !resp.status().is_success() || !allowed(resp.url(), test) {
@@ -363,14 +366,14 @@ async fn fetch_setup(
     };
     let sums = get(SUMS).await?.text().await.map_err(|e| e.to_string())?;
     // Refused before the setup is downloaded at all.
-    sum_of(&sums, name).ok_or_else(|| format!("{SUMS} has no checksum for {name}"))?;
+    sum_of(&sums, name).ok_or_else(|| format!("Update check failed: no checksum for {name}"))?;
     let mut resp = get(name).await?;
     let total = resp.content_length().filter(|n| *n > 0);
     let mut bytes = Vec::new();
     while let Some(chunk) = resp.chunk().await.map_err(|e| e.to_string())? {
         bytes.extend_from_slice(&chunk);
         if bytes.len() > MOST {
-            return Err(format!("{name} is too large"));
+            return Err(format!("Update file is unexpectedly large: {name}"));
         }
         progress(total.map(|t| bytes.len() as f32 / t as f32));
     }
@@ -506,12 +509,12 @@ mod tests {
         let fetch = |test| fetch_setup(&base, "9.9.9", name, test, |_| {});
         assert_eq!(fetch(true).await.unwrap(), setup);
         let e = fetch(true).await.unwrap_err();
-        assert!(e.contains("does not match"), "{e}");
+        assert!(e.contains("is damaged"), "{e}");
         let e = fetch(true).await.unwrap_err();
         assert!(e.contains("no checksum"), "{e}");
         server.await.unwrap();
         // Outside a test the local server is never asked.
         let e = fetch(false).await.unwrap_err();
-        assert!(e.contains("not HTTPS"), "{e}");
+        assert!(e.contains("unexpected link"), "{e}");
     }
 }

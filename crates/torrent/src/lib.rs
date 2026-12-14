@@ -40,13 +40,13 @@ pub fn check_single_name(name: &str, folder_rules: bool) -> Result<(), UnsafeNam
         if name.chars().any(|c| r#":<>"|?*"#.contains(c)) {
             return Err(UnsafeName {
                 path: name.to_owned(),
-                why: "a character Windows doesn't allow in a name",
+                why: "Contains a character Windows doesn't allow",
             });
         }
         if name.ends_with(['.', ' ']) {
             return Err(UnsafeName {
                 path: name.to_owned(),
-                why: "a name ending with a dot or a space",
+                why: "Name ends with a dot or space",
             });
         }
     }
@@ -70,7 +70,7 @@ pub fn check_relative_path(path: &Path) -> Result<(), UnsafeName> {
     {
         return Err(UnsafeName {
             path: raw.into_owned(),
-            why: "an empty, `.` or `..` name",
+            why: "Empty or invalid name",
         });
     }
     let parts: Vec<String> = raw.split(['/', '\\']).map(str::to_owned).collect();

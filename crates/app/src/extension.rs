@@ -284,7 +284,7 @@ impl Extension {
         // reach the app, so that comes first, with the fix.
         ui.add_space(8.0);
         if !registered {
-            let why = "Browser integration isn't set up on this computer, so no browser can reach Custom Download Manager yet.";
+            let why = "Browser setup isn't done on this computer yet.";
             ui.label(
                 egui::RichText::new(why)
                     .font(ink::sans(12.5))
@@ -304,7 +304,10 @@ impl Extension {
                 ink::amber(),
             )
         } else {
-            ("Once it is added, this window says so.", ink::mute())
+            (
+                "This window updates when the extension is added.",
+                ink::mute(),
+            )
         };
         ui.label(egui::RichText::new(line).font(ink::sans(12.5)).color(color));
         connected
@@ -313,12 +316,12 @@ impl Extension {
 
 /// The window's headline (and the setup page's, setup.rs).
 pub fn headline() -> &'static str {
-    "Catch downloads from your browser"
+    "Get downloads from your browser"
 }
 
 /// The window's subline under its headline.
 pub fn subline() -> &'static str {
-    "Add the free extension: files you download in your browser come here, and videos get a Download button."
+    "Add the free extension: browser downloads come to CDM, and videos get a Download button."
 }
 
 /// The browsers whose extension reached the app, by Options' names.
@@ -567,21 +570,17 @@ pub fn checks(advanced: bool) -> Vec<Check> {
         browser: None,
     };
     let mut out = vec![
-        check(
-            advanced,
-            "Advanced browser integration is on",
-            Some("options"),
-        ),
+        check(advanced, "Browser integration is on", Some("options")),
         check(
             cdm_ipc::portable_dir().is_none(),
-            "This is the installed copy, not a portable one",
+            "CDM is installed (not portable)",
             Some("not-installed"),
         ),
     ];
     if temporary_copy() {
         out.push(check(
             false,
-            "This copy runs from a temporary folder that will be deleted",
+            "CDM runs from a temporary folder that will be deleted",
             Some("not-installed"),
         ));
     }
@@ -589,14 +588,14 @@ pub fn checks(advanced: bool) -> Vec<Check> {
     out.push(match &registration {
         Registration::Ready | Registration::Missing => check(
             registration == Registration::Ready,
-            "The browsers can find Custom Download Manager",
+            "Browsers can find CDM",
             Some("not-installed"),
         ),
         Registration::HelperMissing(path) => {
             tracing::warn!("browser integration: {} is missing", path.display());
             check(
                 false,
-                "The helper program the browsers start is missing",
+                "The browser helper program is missing",
                 Some("not-installed"),
             )
         }
@@ -605,7 +604,7 @@ pub fn checks(advanced: bool) -> Vec<Check> {
             let folder = manifest.parent().unwrap_or(manifest);
             Check {
                 ok: false,
-                text: "The browsers are set up for a copy that is gone:".to_owned(),
+                text: "Browsers point to a CDM copy that no longer exists:".to_owned(),
                 why: Some("not-installed"),
                 detail: Some(folder.display().to_string()),
                 how: None,
@@ -618,12 +617,12 @@ pub fn checks(advanced: bool) -> Vec<Check> {
                 read;
             Check {
                 ok: false,
-                text: "An older registry entry is in the way:".to_owned(),
+                text: "An old registry entry is in the way:".to_owned(),
                 why: Some("not-installed"),
                 detail: Some(format!("{entry} → {}", leads.display())),
                 how: Some(
-                    "The browsers read it before the right one, and it leads to another copy of Custom Download Manager or to one that is gone. Set it up gives your account an entry of its own, which the browsers read first."
-                    .to_owned(),
+                    "It points to an old or missing copy of CDM. \"Set it up\" fixes this."
+                        .to_owned(),
                 ),
                 browser: None,
             }
@@ -635,7 +634,7 @@ pub fn checks(advanced: bool) -> Vec<Check> {
     if let Some(error) = error {
         out.push(Check {
             ok: false,
-            text: format!("Setting it up failed: {error}"),
+            text: format!("Setup failed: {error}"),
             why: Some("not-installed"),
             detail: None,
             how: None,
@@ -644,11 +643,7 @@ pub fn checks(advanced: bool) -> Vec<Check> {
     }
     let seen = cdm_ipc::extension::seen_browsers();
     if seen.is_empty() {
-        out.push(check(
-            false,
-            "No browser's extension has connected yet",
-            None,
-        ));
+        out.push(check(false, "No extension has connected yet", None));
     }
     for (browser, version) in seen {
         // Its logo before the line (a globe for one that gave no name, or one CDM has no logo
@@ -660,12 +655,9 @@ pub fn checks(advanced: bool) -> Vec<Check> {
             browser
         };
         let text = if version.is_empty() {
-            format!("{browser}: the extension connected", browser = name)
+            format!("{browser}: extension connected", browser = name)
         } else {
-            format!(
-                "{browser}: the extension {version} connected",
-                browser = name
-            )
+            format!("{browser}: extension {version} connected", browser = name)
         };
         out.push(Check {
             ok: true,

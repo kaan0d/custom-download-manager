@@ -270,8 +270,7 @@ impl App {
         let Some(tool) = tool else {
             item.status = Status::Error;
             item.error = Some(
-                "yt-dlp is not installed (File, then Download video from a page, installs it)"
-                    .into(),
+                "yt-dlp isn't installed. Install it from File → Download video from a page.".into(),
             );
             self.dirty = true;
             return;

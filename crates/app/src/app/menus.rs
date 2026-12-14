@@ -26,10 +26,10 @@ impl App {
                     let folder = to.parent().unwrap_or(to).display().to_string();
                     item.note(match dragged_from {
                         DraggedFrom::Complete => {
-                            format!("Dragged out of Download complete and moved to {folder}")
+                            format!("Moved to {folder}")
                         }
                         DraggedFrom::List => {
-                            format!("Dragged out of the list and moved to {folder}")
+                            format!("Moved to {folder}")
                         }
                     });
                 }
@@ -37,8 +37,8 @@ impl App {
                     tracing::info!("drag out: download {id}'s file moved where CDM can't follow");
                     item.moved_away = true;
                     item.note(match dragged_from {
-                        DraggedFrom::Complete => "Dragged out of Download complete and moved to a place CDM couldn't learn",
-                        DraggedFrom::List => "Dragged out of the list and moved to a place CDM couldn't learn",
+                        DraggedFrom::Complete => "Moved out of CDM (new location unknown)",
+                        DraggedFrom::List => "Moved out of CDM (new location unknown)",
                     });
                 }
             }
@@ -250,7 +250,7 @@ impl App {
                         .filter(|i| i.live.is_none() && i.status != Status::Complete)
                     {
                         if !item.waits_for_address {
-                            item.note("Waiting for a new address from the browser");
+                            item.note("Waiting for a new link from the browser");
                         }
                         item.waits_for_address = true;
                         self.dirty = true;
@@ -358,7 +358,7 @@ impl App {
                     && let Some(item) = self.items.iter().find(|i| i.id == id)
                 {
                     let text = format!(
-                        "Download \"{name}\" again from the start? A finished file is replaced when the new download completes.",
+                        "Download \"{name}\" again from the start? The finished file is replaced when the new one completes.",
                         name = item.file_name
                     );
                     self.corner.note(
@@ -392,20 +392,20 @@ impl App {
     /// View → Arrange files, also on the list's blank space.
     pub(super) fn arrange_menu(&self) -> MenuEntry<Cmd> {
         use MenuEntry::{Item as I, Sub};
-        Sub("Arrange files", true, {
+        Sub("Sort by", true, {
             let sorted = self.list.sort.map(|s| s.0);
             let by = |label, col: Option<usize>| I(label, Cmd::Arrange(col), true, sorted == col);
             vec![
-                by("By &Order Of Addition", None),
-                by("By &File Name", Some(0)),
-                by("By &Size", Some(2)),
-                by("By Stat&us", Some(3)),
-                by("By &Time Left", Some(4)),
-                by("By Transfer &Rate", Some(5)),
-                by("By &Last Try Date", Some(6)),
-                by("By Date &Added", Some(list::ADDED)),
-                by("By &Description", Some(7)),
-                by("By Save &Path", Some(list::SAVE_TO)),
+                by("&Order added", None),
+                by("File &name", Some(0)),
+                by("&Size", Some(2)),
+                by("Stat&us", Some(3)),
+                by("&Time left", Some(4)),
+                by("Sp&eed", Some(5)),
+                by("&Last try", Some(6)),
+                by("Date &added", Some(list::ADDED)),
+                by("&Description", Some(7)),
+                by("&Folder", Some(list::SAVE_TO)),
             ]
         })
     }
@@ -480,7 +480,7 @@ impl App {
                     ),
                     I("Pause queue", Cmd::StopQueue(0), queue.running, false),
                     Sub(
-                        "Files at a time",
+                        "Downloads at once",
                         true,
                         (1..=16)
                             .map(|n| {
@@ -551,9 +551,9 @@ impl App {
                 ]
             }
             _ => vec![
-                I("Set up video and browser...", Cmd::SetUp, true, false),
+                I("Set up video and browser", Cmd::SetUp, true, false),
                 if matches!(crate::update::state(), crate::update::State::Newer(_)) {
-                    I("Update to the new version", Cmd::UpdateNow, true, false)
+                    I("Install update", Cmd::UpdateNow, true, false)
                 } else {
                     I(
                         "Check for updates",
@@ -634,8 +634,8 @@ impl App {
             I("Open with...", Cmd::OpenWith, done, false),
             I("Open folder", Cmd::OpenFolder, folder, false),
             Sep,
-            I("Move/Rename (Ctrl-M)", Cmd::MoveRename, movable, false),
-            I("Copy address", Cmd::CopyAddress, it.is_some(), false),
+            I("Move or rename (Ctrl+M)", Cmd::MoveRename, movable, false),
+            I("Copy link", Cmd::CopyAddress, it.is_some(), false),
             Sep,
             // A running one is cancelled and goes, as with the Delete key (`ask_delete`); with
             // files, after the question.
@@ -690,9 +690,9 @@ impl App {
             Sep,
             I("Resume download", Cmd::Resume, any_resumable, false),
             I("Stop download", Cmd::Stop, any_live, false),
-            I("Redownload", Cmd::Redownload, redo, false),
+            I("Download again", Cmd::Redownload, redo, false),
             I(
-                "Refresh download address",
+                "Get new link",
                 Cmd::RefreshAddress,
                 sel && !live && !done,
                 false,
@@ -707,7 +707,7 @@ impl App {
                 any,
                 targets,
             ),
-            I("Delete from queue", Cmd::RemoveFromQueue, in_queue, false),
+            I("Remove from queue", Cmd::RemoveFromQueue, in_queue, false),
             Sep,
             self.limit_menu(id),
             Sep,
@@ -747,12 +747,17 @@ impl App {
                         I("Files...", Cmd::TorrentFiles, true, false),
                         Sep,
                         I(
-                            "Recheck files",
+                            "Check files again",
                             Cmd::TorrentRecheck,
                             !busy && i.status != Status::Queued,
                             false,
                         ),
-                        I("Reannounce", Cmd::TorrentReannounce, !busy && going, false),
+                        I(
+                            "Contact trackers again",
+                            Cmd::TorrentReannounce,
+                            !busy && going,
+                            false,
+                        ),
                         I("Add trackers...", Cmd::TorrentAddTrackers, !busy, false),
                         Sep,
                         I(
@@ -762,7 +767,7 @@ impl App {
                             spec.in_order,
                         ),
                         I(
-                            "First and last pieces first",
+                            "Download first and last pieces first",
                             Cmd::TorrentEndsFirst,
                             spec.in_order,
                             spec.in_order && spec.ends_first,

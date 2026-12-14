@@ -171,7 +171,7 @@ https://example.com/files/b.zip
                 };
                 let id = self.items.first().map_or(0, |i| i.id);
                 self.cert_asks
-                    .push_back((id, info, "The certificate is signed by itself".into()));
+                    .push_back((id, info, "The certificate is self-signed".into()));
             }
             "turn-off" if crate::offscreen() => {
                 self.turn_off = Some(dialogs::TurnOffCountdown::new(
@@ -395,7 +395,7 @@ https://example.com/files/b.zip
             "note-ask" => {
                 self.corner.note(
                     "Download again",
-                    "Download \"Sample file.zip\" again from the start? A finished file is replaced when the new download completes.".to_owned(),
+                    "Download \"Sample file.zip\" again from the start? The finished file is replaced when the new one completes.".to_owned(),
                     vec!["Download again", "Cancel"],
                     crate::corner::NoteTag::Redownload(0),
                     30,
@@ -798,7 +798,7 @@ https://example.com/files/b.zip
             .downloads
             .iter()
             .enumerate()
-            .filter(|(_, d)| d.status == "Complete")
+            .filter(|(_, d)| d.status == "Done")
             .filter_map(|(at, d)| {
                 let i = self.items.iter().find(|i| i.id == d.id)?;
                 Some((at, i.dest.clone()))

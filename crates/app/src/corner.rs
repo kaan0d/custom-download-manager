@@ -802,12 +802,9 @@ fn paint_offer(
     let asking = o.asking && others > 0;
     let sub = if asking {
         if (others as u64) == 1 {
-            format!("Cancel {n} more waiting download too?", n = (others as u64))
+            format!("Also cancel {n} waiting download?", n = (others as u64))
         } else {
-            format!(
-                "Cancel {n} more waiting downloads too?",
-                n = (others as u64)
-            )
+            format!("Also cancel {n} waiting downloads?", n = (others as u64))
         }
     } else {
         [size, place]
@@ -877,7 +874,7 @@ fn drag_grip(ui: &mut egui::Ui, rect: Rect, card: &Card, item: &Item) {
             egui::Id::unique(("corner-drag", card.id)),
             crate::winui::pointer_drag(),
         )
-        .on_hover_text("Drag the file into a folder or an app");
+        .on_hover_text("Drag the file to a folder or app");
     if grip.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
         ui.painter()

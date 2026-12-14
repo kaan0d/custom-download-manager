@@ -919,7 +919,7 @@ pub(crate) fn cert_detail_lines(info: &cdm_engine::CertInfo) -> Vec<(String, egu
     if let Some(cn) = info.subject_cn.as_deref() {
         let cleaned = cdm_engine::naming::clean_display_text(cn.trim(), 100);
         if !cleaned.is_empty() {
-            let cn_line = format!("CN: {cn}", cn = cleaned);
+            let cn_line = format!("Name: {cn}", cn = cleaned);
             lines.push((cn_line, name_color));
         }
     }
@@ -938,13 +938,13 @@ pub(crate) fn cert_detail_lines(info: &cdm_engine::CertInfo) -> Vec<(String, egu
         } else {
             clean_sans.join(", ")
         };
-        let san_line = format!("SAN: {san}", san = san_list);
+        let san_line = format!("Other names: {san}", san = san_list);
         lines.push((san_line, name_color));
     }
     if let Some(validity) = match (info.not_before.as_deref(), info.not_after.as_deref()) {
-        (Some(from), Some(to)) => Some(format!("Validity: {from} – {to}")),
-        (None, Some(to)) => Some(format!("Validity: until {to}")),
-        (Some(from), None) => Some(format!("Validity: from {from}")),
+        (Some(from), Some(to)) => Some(format!("Valid: {from} – {to}")),
+        (None, Some(to)) => Some(format!("Valid until {to}")),
+        (Some(from), None) => Some(format!("Valid from {from}")),
         (None, None) => None,
     } {
         lines.push((validity, validity_color));
@@ -967,7 +967,7 @@ pub fn cert_warning(
     let extra = grow_extra(ctx, &grow);
     let site = site_label(&info.host, info.port);
     let fp = format_fingerprint(&info.sha256);
-    let title = "Certificate not trusted";
+    let title = "Can't verify this site";
     // The words take what they take: the window is as tall as they are, from the frame before.
     let (w, planned) = (460.0, 150.0);
     let inner = w - 2.0 * DIALOG_PAD;
@@ -996,7 +996,7 @@ pub fn cert_warning(
         for (line, color) in cert_detail_lines(info) {
             y += ink::paragraph(ui, pos2(left, y), inner, &line, ink::sans(12.0), color) + 2.0;
         }
-        let fp_line = format!("Certificate (SHA-256): {fingerprint}", fingerprint = fp);
+        let fp_line = format!("Fingerprint (SHA-256): {fingerprint}", fingerprint = fp);
         y += 4.0;
         let fp_h = ink::paragraph(
             ui,
@@ -1017,7 +1017,7 @@ pub fn cert_warning(
             let cancel = ink::button_sized(ui, "Cancel", Look::Solid, 72.0, 28.0).clicked();
             ui.add_space(2.0);
             let always =
-                ink::button_sized(ui, "Always for this site", Look::Plain, 0.0, 28.0).clicked();
+                ink::button_sized(ui, "Always trust this site", Look::Plain, 0.0, 28.0).clicked();
             ui.add_space(2.0);
             let once = ink::button_sized(ui, "Continue once", Look::Plain, 0.0, 28.0).clicked();
             (once, always, cancel)
@@ -1183,7 +1183,7 @@ impl StartLater {
         if self.ids.is_empty() {
             "Start the queue in:"
         } else {
-            "Start the downloads in:"
+            "Start downloads in:"
         }
     }
 
@@ -1363,7 +1363,7 @@ impl TurnOffCountdown {
                 TurnOff::ShutDown => cmd.args(["/s", "/t", "0"]),
                 TurnOff::Sleep => {
                     if !crate::win32::sleep() {
-                        tell_turn_off_failed("Windows refused".to_owned());
+                        tell_turn_off_failed("Windows didn't allow it".to_owned());
                     }
                     return;
                 }
@@ -1504,7 +1504,7 @@ fn run_or_tell(mut cmd: std::process::Command) {
 fn tell_turn_off_failed(why: String) {
     tell(
         "Turn off computer",
-        format!("The computer could not be turned off: {error}", error = why),
+        format!("Couldn't shut down the computer: {error}", error = why),
     );
 }
 
@@ -1708,7 +1708,7 @@ pub fn open_download_now(path: &Path, moved_away: bool) -> bool {
 fn moved_away_text(path: &Path) -> String {
     let name = &path.file_name().unwrap_or_default().to_string_lossy();
     format!(
-        "{file} was moved elsewhere by dragging it out of CDM, and CDM couldn't learn where. Look for it where you dropped it.",
+        "{file} was dragged out of CDM, and its new location is unknown. Look where you dropped it.",
         file = name
     )
 }
@@ -1727,15 +1727,11 @@ fn hand_over(
         moved_away_text(path)
     } else if !path.exists() {
         format!(
-            "{file} is no longer where it was saved (moved or deleted). Redownload, in its right-click menu, gets it again.",
+            "{file} was moved or deleted. Right-click it and choose Download again.",
             file = name
         )
     } else if let Err(e) = hand(path) {
-        format!(
-            "{file} could not be opened: {error}",
-            file = name,
-            error = e
-        )
+        format!("Couldn't open {file}: {error}", file = name, error = e)
     } else {
         return true;
     };
@@ -2023,10 +2019,7 @@ impl CreateFolder {
             self.making = None;
         }
         if let Some(Err(e)) = &made {
-            self.error = Some(format!(
-                "The folder could not be created: {error}",
-                error = e
-            ));
+            self.error = Some(format!("Couldn't create the folder: {error}", error = e));
         }
         if no || winui::escape_pressed(ui) {
             Outcome::Closed
@@ -2092,7 +2085,7 @@ impl ExistingFiles {
         question(
             ctx,
             key,
-            "Files already there",
+            "Files already exist",
             [w, height],
             false,
             ink::bg(),
@@ -2105,7 +2098,7 @@ impl ExistingFiles {
                     ui,
                     pos2(left, y),
                     inner,
-                    "Some of the torrent's files are already in this folder:",
+                    "Some of this torrent's files are already in this folder:",
                     ink::sans(13.0),
                     ink::ink(),
                 );
@@ -2145,7 +2138,7 @@ impl ExistingFiles {
                     ui,
                     pos2(left, y),
                     inner,
-                    "Use them for this torrent? What matches it is kept, the rest replaced.",
+                    "Use them? Matching parts are kept, the rest is replaced.",
                     ink::sans(13.0),
                     ink::ink(),
                 );
@@ -2153,7 +2146,7 @@ impl ExistingFiles {
                     ui,
                     pos2(left, y + 2.0),
                     inner,
-                    "No goes back, to choose another folder.",
+                    "Choose No to pick another folder.",
                     ink::sans(12.0),
                     ink::mute(),
                 );
@@ -2361,7 +2354,7 @@ fn ensure_folder_with<T>(
                 // Making it was tried: the question says why it failed from the start.
                 error: look
                     .error
-                    .map(|e| format!("The folder could not be created: {error}", error = e)),
+                    .map(|e| format!("Couldn't create the folder: {error}", error = e)),
                 ..CreateFolder::new(folder.to_owned())
             })
         },

@@ -107,9 +107,9 @@ fn lookup_lines(s: &LookupStatus, secs: u64) -> (String, String, Option<&'static
         {
             let n = s.connected as u64;
             if n == 1 {
-                format!("Connected to {n} peer, getting the file list...")
+                format!("Getting file list from {n} peer...")
             } else {
-                format!("Connected to {n} peers, getting the file list...")
+                format!("Getting file list from {n} peers...")
             }
         }
     } else if s.peers > 0 {
@@ -163,18 +163,14 @@ fn lookup_lines(s: &LookupStatus, secs: u64) -> (String, String, Option<&'static
     let hint = if secs < HINT_AFTER || s.connected > 0 {
         None
     } else if s.peers > 0 {
-        Some(
-            "Peers were found, but none answered yet. A firewall or a VPN may be blocking the connections.",
-        )
+        Some("Peers found but none answered. A firewall or VPN may be blocking them.")
     } else if !s.dht && s.trackers == 0 {
-        Some("This magnet link names no trackers and the DHT is off, so no peer can be found.")
+        Some("No trackers and DHT is off, so no peers can be found.")
     } else if s.dht && s.dht_nodes == 0 {
-        Some(
-            "The DHT reached no one. A firewall, a VPN or the network may be blocking UDP, which the DHT and most trackers use.",
-        )
+        Some("No response from the network. A firewall or VPN may be blocking it.")
     } else {
         Some(
-            "No peers yet. Few people may share this torrent, or a firewall, a VPN or the network may be blocking BitTorrent.",
+            "No peers yet. Few people may be sharing this torrent, or something blocks BitTorrent.",
         )
     };
     (now, sources, hint)
@@ -269,7 +265,7 @@ impl TorrentDialog {
                     },
                 },
             });
-        let not_found = "Enter a magnet link or choose a .torrent file".to_owned();
+        let not_found = "Paste a magnet link or choose a .torrent file".to_owned();
         let slot: Slot = Arc::new(Mutex::new(None));
         let progress = Arc::new(Lookup::default());
         let (out, host, known, ctx, watch) = (
@@ -347,7 +343,7 @@ impl TorrentDialog {
             self.started = None;
             match res {
                 Ok(meta) if self.known.contains(&meta.info_hash) => {
-                    self.error = Some("This torrent is already in the download list".into());
+                    self.error = Some("This torrent is already in your list".into());
                 }
                 Ok(meta) => {
                     self.chosen = meta.files.iter().map(|f| !f.padding).collect();
@@ -414,7 +410,7 @@ impl TorrentDialog {
                 let scan = self.scanned.lock().unwrap();
                 if let Some(path) = scan.claimed.first() {
                     self.error = Some(format!(
-                        "Another download already claims {file}. Choose a different destination.",
+                        "Another download is already using {file}. Choose a different folder.",
                         file = path.display()
                     ));
                     ctx.request_repaint();
@@ -505,7 +501,7 @@ impl TorrentDialog {
                 |ui| {
                     let look = ui
                         .add_enabled_ui(can_look || busy, |ui| {
-                            let text = if busy { "Stop" } else { "Look up" };
+                            let text = if busy { "Stop" } else { "Get info" };
                             ink::button_sized(ui, text, accent, 80.0, 28.0).clicked()
                         })
                         .inner;
@@ -572,7 +568,7 @@ impl TorrentDialog {
             if self.lookup.is_some() {
                 let secs = self.started.map_or(0, |s| s.elapsed().as_secs());
                 let msg = if self.from_magnet {
-                    format!("Getting the file list from peers...  {n} s", n = secs)
+                    format!("Getting file list from peers... {n} s", n = secs)
                 } else {
                     "Reading the torrent...".to_owned()
                 };
@@ -709,7 +705,7 @@ impl TorrentDialog {
                     None,
                     self.create_subfolder,
                 );
-                let s = format!("Files go to: {folder}", folder = goes.display());
+                let s = format!("Saving to: {folder}", folder = goes.display());
                 ink::text_line(ui, &s, ink::sans(11.5), ink::mute());
             }
         });
@@ -844,7 +840,7 @@ impl TorrentDialog {
                 &[
                     ("No torrent yet", ink::ink()),
                     (
-                        "Paste a magnet link or choose a .torrent file, then Look up.",
+                        "Paste a magnet link or choose a .torrent file, then click Get info.",
                         ink::mute(),
                     ),
                 ],
@@ -996,14 +992,12 @@ fn parse_tracker_lines(text: &str) -> Result<Vec<String>, String> {
             .ok()
             .filter(|u| matches!(u.scheme(), "http" | "https" | "udp") && u.host().is_some());
         if tracker.is_none() {
-            return Err(format!("Not a tracker address: {line}"));
+            return Err(format!("Invalid tracker URL: {line}"));
         }
         // The rule every torrent's trackers follow (#40), told here rather than dropped
         // out of sight.
         if !cdm_torrent::trackers::allowed(line) {
-            return Err(format!(
-                "A tracker on this computer or the local network is never contacted: {line}"
-            ));
+            return Err(format!("Local trackers aren't allowed: {line}"));
         }
         if !out.iter().any(|o| o == line) {
             out.push(line.to_owned());
@@ -1033,7 +1027,7 @@ impl TrackerBox {
     fn addresses(&self, allow_empty: bool) -> Result<Vec<String>, String> {
         let out = parse_tracker_lines(&self.text)?;
         if !allow_empty && out.is_empty() {
-            return Err("Enter a tracker's address, one a line".to_owned());
+            return Err("Tracker URLs, one per line".to_owned());
         }
         Ok(out)
     }
@@ -1258,7 +1252,7 @@ mod tests {
         assert_eq!(sources, "21 trackers: 0 peers   ·   DHT, 0 nodes: 0 peers");
         assert_eq!(hint, None, "not before {HINT_AFTER} s");
         let (_, _, hint) = lookup_lines(&none, HINT_AFTER);
-        assert!(hint.unwrap().starts_with("The DHT reached no one"));
+        assert!(hint.unwrap().starts_with("No response from the network"));
         let (_, _, hint) = lookup_lines(
             &LookupStatus {
                 dht_nodes: 300,
@@ -1287,7 +1281,7 @@ mod tests {
             sources,
             "1 tracker: 1 peer   ·   DHT, 120 nodes: 40 peers   ·   Local network: 2 peers"
         );
-        assert!(hint.unwrap().starts_with("Peers were found"));
+        assert!(hint.unwrap().starts_with("Peers found but none answered"));
         let (now, _, hint) = lookup_lines(
             &LookupStatus {
                 connected: 1,
@@ -1295,7 +1289,7 @@ mod tests {
             },
             100,
         );
-        assert_eq!(now, "Connected to 1 peer, getting the file list...");
+        assert_eq!(now, "Getting file list from 1 peer...");
         assert_eq!(hint, None, "it is getting there");
     }
 

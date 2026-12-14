@@ -48,13 +48,13 @@ impl App {
     /// The card telling of version `v`, with Update when this copy can `install` it.
     pub(super) fn update_card(&mut self, v: &str, install: bool) {
         let how = if install {
-            "Update downloads and installs it, and CDM restarts by itself."
+            "CDM installs the update and restarts."
         } else {
-            "Download opens its page."
+            "The download page opens."
         };
         self.corner.note(
             "Update available",
-            format!("Custom Download Manager {v} is out. {how}"),
+            format!("Version {v} is out. {how}"),
             vec![if install { "Update" } else { "Download" }, "Later"],
             crate::corner::NoteTag::Update,
             120,
@@ -237,7 +237,7 @@ impl App {
                 self.notice = Some((
                     "Custom Download Manager",
                     format!(
-                        "Nothing to download in {item}: drop links or a .torrent file.",
+                        "No files to download in {item}. Drop links or a .torrent file.",
                         item = s
                     ),
                 ));

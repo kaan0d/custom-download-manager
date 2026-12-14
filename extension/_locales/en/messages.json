@@ -8,7 +8,7 @@
     "description": "the extension's description in the browser's list of extensions; keep the name Custom Download Manager as it is"
   },
   "menu": {
-    "message": "Download with Custom Download Manager",
+    "message": "Download with CDM",
     "description": "command in the browser's right-click menu on a link, picture, video or sound; keep the name Custom Download Manager as it is"
   },
   "video_download": {
@@ -34,15 +34,15 @@
     }
   },
   "video_sent": {
-    "message": "Sent to Custom Download Manager",
+    "message": "Sent to CDM",
     "description": "shown briefly on the download button after it was clicked; keep the name Custom Download Manager as it is"
   },
   "status_connected": {
-    "message": "Connected to Custom Download Manager",
+    "message": "Connected to CDM",
     "description": "the toolbar button's status when the browser reaches the app; keep the name Custom Download Manager as it is"
   },
   "status_connected_version": {
-    "message": "Connected to Custom Download Manager $version$",
+    "message": "Connected to CDM $version$",
     "description": "the toolbar button's status when the browser reaches the app, with the app's version number; keep the name Custom Download Manager as it is",
     "placeholders": {
       "version": {
@@ -56,19 +56,19 @@
     "description": "status when the user switched off taking downloads in the toolbar button's popup"
   },
   "status_not_installed": {
-    "message": "Custom Download Manager isn't installed, or its browser integration isn't set up",
+    "message": "CDM isn't installed or browser setup isn't done",
     "description": "status when the browser can't find the app's connection; keep the name Custom Download Manager as it is"
   },
   "status_forbidden": {
-    "message": "Custom Download Manager doesn't accept this copy of the extension",
+    "message": "This extension copy isn't accepted by CDM",
     "description": "status when the app refuses this copy of the extension (another copy is installed, or it came from another store); keep the name Custom Download Manager as it is"
   },
   "status_not_running": {
-    "message": "Custom Download Manager didn't start in time",
+    "message": "CDM didn't start in time",
     "description": "status when the app was started for a download but didn't answer in time; keep the name Custom Download Manager as it is"
   },
   "status_host_failed": {
-    "message": "The connection to Custom Download Manager failed",
+    "message": "The connection to CDM failed",
     "description": "status when the connection to the app broke off (often security software blocking it); keep the name Custom Download Manager as it is"
   },
   "status_too_large": {
@@ -76,15 +76,15 @@
     "description": "status when a download carried too much data (very large cookies) to give to the app"
   },
   "status_update_app": {
-    "message": "Update Custom Download Manager to use everything this extension offers",
+    "message": "Update CDM to use all features",
     "description": "status when the app is older than the extension; keep the name Custom Download Manager as it is"
   },
   "popup_take": {
-    "message": "Take downloads from the browser",
+    "message": "Capture browser downloads",
     "description": "check box in the toolbar button's popup: on, downloads go to the app; off, the browser keeps them"
   },
   "popup_open": {
-    "message": "Open Custom Download Manager",
+    "message": "Open CDM",
     "description": "button in the toolbar button's popup; keep the name Custom Download Manager as it is"
   },
   "popup_help": {
@@ -106,27 +106,27 @@
     }
   },
   "popup_declined_unnamed": {
-    "message": "The last download was left to the browser.",
+    "message": "The last download stayed in the browser.",
     "description": "in the toolbar button's popup when the last download the browser kept came from a private window (its name isn't kept); followed by why (one of the declined_* texts)"
   },
   "declined_browser": {
-    "message": "This browser isn't ticked in Options → General.",
+    "message": "CDM is set not to take downloads from this browser.",
     "description": "why a download stayed with the browser: the app's Options don't capture downloads from this browser (its box is unticked in the list of browsers)"
   },
   "declined_integration_off": {
-    "message": "Use advanced browser integration is off in Options → General.",
+    "message": "\"Capture browser downloads\" is off in CDM's Options.",
     "description": "why a download stayed with the browser: the app's setting 'Use advanced browser integration' is off; keep the setting's name as the app shows it"
   },
   "declined_torrents": {
-    "message": "It's a torrent, and Open magnet links and .torrent files with Custom Download Manager is off in Torrent settings.",
+    "message": "It's a torrent, and opening torrents with CDM is off.",
     "description": "why a download stayed with the browser: it is a .torrent file and the app's Torrent settings don't open torrents with Custom Download Manager, so the browser keeps it for the user's own torrent program; keep the setting's name as the app shows it"
   },
   "declined_small": {
-    "message": "It's smaller than the size set in Settings (also in the app's Options → Downloads).",
+    "message": "Smaller than your \"keep small files\" size.",
     "description": "why a download stayed with the browser: the setting 'Leave small files to the browser' covers its size"
   },
   "declined_site_access": {
-    "message": "The extension isn't allowed to read this site (the browser's site access).",
+    "message": "The browser doesn't let the extension access this site.",
     "description": "why a download stayed with the browser: the user limited the extension's access to web sites in the browser, so it can't pass the sign-in on"
   },
   "video_off": {
@@ -138,7 +138,7 @@
     "description": "on the download button over a copy-protected (DRM) video, which no tool can download; 'can't be saved' follows it after a dot; short"
   },
   "video_unnamed": {
-    "message": "Can't tell which video this is: open its own page and try there",
+    "message": "Can't tell which video this is. Open the video's own page.",
     "description": "shown briefly on the download button when nothing on the page says which video the player is playing, so nothing was sent"
   },
   "video_looking": {
@@ -150,11 +150,11 @@
     "description": "in the menu under the download button over a video: the app found no quality of the video it could download"
   },
   "video_playlist": {
-    "message": "A list of videos: choose them in Custom Download Manager",
+    "message": "Playlist: choose videos in CDM",
     "description": "in the menu under the download button over a video: the page is a list of videos (a playlist), whose videos are chosen in the app's window; keep the name Custom Download Manager as it is"
   },
   "video_no_ytdlp": {
-    "message": "Custom Download Manager needs yt-dlp for this video",
+    "message": "CDM needs yt-dlp for this video",
     "description": "in the menu under the download button over a video: the app needs the yt-dlp tool (a program's name, keep it as it is) to find this video's qualities, and it isn't installed; keep the name Custom Download Manager as it is"
   },
   "video_too_long": {
@@ -162,7 +162,7 @@
     "description": "in the menu under the download button over a video: the app took more than a minute to find the video's qualities, so the menu stopped waiting"
   },
   "video_busy": {
-    "message": "Custom Download Manager is busy with other videos",
+    "message": "CDM is busy with other videos",
     "description": "in the menu under the download button over a video: the app is already looking up other videos and can't look this one up now; keep the name Custom Download Manager as it is"
   },
   "video_queued": {
@@ -170,7 +170,7 @@
     "description": "shown briefly on the download button over a video after a quality was picked: the download was added to the app's download queue, to start later"
   },
   "video_failed_lookup": {
-    "message": "Could not look it up",
+    "message": "Couldn't get qualities",
     "description": "in the menu under the download button over a video: finding the video's qualities failed; the app's own explanation follows on the next line"
   },
   "video_tab_video": {
@@ -220,7 +220,7 @@
     "description": "button on the download button over a video after a download was added: shows that download in the app's window; verb; very short"
   },
   "video_no_answer": {
-    "message": "CDM didn't answer",
+    "message": "CDM isn't responding",
     "description": "on the download button (red) over a video when the app isn't installed or didn't start; 'Get CDM' and 'Retry' buttons follow; CDM is the app's short name, keep it; short"
   },
   "video_get_mdm": {
@@ -248,7 +248,7 @@
     "description": "command in the menu of the download button over a video: opens the app's Download video window with Part ticked, From set to where the video is playing now, to download only a part of it"
   },
   "video_failed": {
-    "message": "Custom Download Manager isn't installed or didn't start",
+    "message": "CDM isn't installed or didn't start",
     "description": "shown briefly on the download button when the app could not be reached; keep the name Custom Download Manager as it is"
   },
   "video_download_best": {
@@ -288,7 +288,7 @@
     "description": "under the extension's name in the toolbar button's popup: taking downloads from this browser is paused; short"
   },
   "popup_conn_update": {
-    "message": "Update Custom Download Manager",
+    "message": "Update CDM",
     "description": "under the extension's name in the toolbar button's popup: the app is older than the extension; keep the name Custom Download Manager as it is; short"
   },
   "popup_cancel": {
@@ -310,7 +310,7 @@
     }
   },
   "popup_dl_more": {
-    "message": "The newest $shown$ of $total$. Custom Download Manager lists them all.",
+    "message": "Showing $shown$ of $total$. Open CDM to see all.",
     "description": "under the list in the Downloads tab of the toolbar button's popup (the list of Custom Download Manager's newest downloads) when there are more downloads than it shows; keep the name Custom Download Manager as it is",
     "placeholders": {
       "shown": {
@@ -394,11 +394,11 @@
     "description": "in the Downloads tab of the toolbar button's popup (the list of Custom Download Manager's newest downloads) when the app has no downloads"
   },
   "popup_dl_none_text": {
-    "message": "What you download with Custom Download Manager shows up here.",
+    "message": "Your CDM downloads appear here.",
     "description": "in the Downloads tab of the toolbar button's popup (the list of Custom Download Manager's newest downloads) when the app has no downloads; keep the name Custom Download Manager as it is"
   },
   "popup_list_off": {
-    "message": "Custom Download Manager isn't running",
+    "message": "CDM isn't running",
     "description": "in the Downloads tab of the toolbar button's popup (the list of Custom Download Manager's newest downloads) when the app isn't running; keep the name Custom Download Manager as it is"
   },
   "popup_list_off_text": {
@@ -406,23 +406,23 @@
     "description": "in the Downloads tab of the toolbar button's popup (the list of Custom Download Manager's newest downloads) when the app isn't running"
   },
   "popup_list_start": {
-    "message": "Start Custom Download Manager",
+    "message": "Start CDM",
     "description": "button in the Downloads tab of the toolbar button's popup (the list of Custom Download Manager's newest downloads) when the app isn't running; keep the name Custom Download Manager as it is"
   },
   "popup_list_old": {
-    "message": "Update Custom Download Manager",
+    "message": "Update CDM",
     "description": "in the Downloads tab of the toolbar button's popup (the list of Custom Download Manager's newest downloads) when the app is too old to list its downloads here; keep the name Custom Download Manager as it is"
   },
   "popup_list_old_text": {
-    "message": "This version can't list its downloads here yet.",
+    "message": "Update CDM to see downloads here.",
     "description": "in the Downloads tab of the toolbar button's popup (the list of Custom Download Manager's newest downloads) when the app is too old to list its downloads here"
   },
   "popup_list_busy": {
-    "message": "Custom Download Manager is busy. Trying again...",
+    "message": "CDM is busy. Retrying...",
     "description": "in the Downloads tab of the toolbar button's popup (the list of Custom Download Manager's newest downloads) when the app didn't answer in time; keep the name Custom Download Manager as it is"
   },
   "popup_list_unreached": {
-    "message": "Can't reach Custom Download Manager",
+    "message": "Can't reach CDM",
     "description": "in the Downloads tab of the toolbar button's popup (the list of Custom Download Manager's newest downloads) when the browser can't reach the app (why is said below it); keep the name Custom Download Manager as it is"
   },
   "popup_act_open": {
@@ -538,7 +538,7 @@
     "description": "title of the question in the Downloads tab of the toolbar button's popup (the list of Custom Download Manager's newest downloads) before a download's file is deleted"
   },
   "popup_ask_delete": {
-    "message": "$file$ will be deleted from your computer, and the download taken off the list. This can't be undone.",
+    "message": "Delete $file$ from your computer? This can't be undone.",
     "description": "question in the Downloads tab of the toolbar button's popup (the list of Custom Download Manager's newest downloads) before a download's file is deleted",
     "placeholders": {
       "file": {
@@ -556,7 +556,7 @@
     "description": "title of the question in the Downloads tab of the toolbar button's popup (the list of Custom Download Manager's newest downloads) before the finished downloads are taken off the list"
   },
   "popup_ask_clear": {
-    "message": "The $count$ finished downloads go off the list. Their files stay where they are.",
+    "message": "Remove $count$ finished downloads from the list? Files stay on disk.",
     "description": "question in the Downloads tab of the toolbar button's popup (the list of Custom Download Manager's newest downloads) before the finished downloads are taken off the list",
     "placeholders": {
       "count": {
@@ -570,7 +570,7 @@
     "description": "button of the question in the Downloads tab of the toolbar button's popup (the list of Custom Download Manager's newest downloads): takes the finished downloads off the list; verb"
   },
   "popup_said_file": {
-    "message": "Copied $file$. Paste it into a folder, a chat or a message.",
+    "message": "$file$ copied",
     "description": "said briefly in the Downloads tab of the toolbar button's popup (the list of Custom Download Manager's newest downloads) after Copy file",
     "placeholders": {
       "file": {
@@ -622,7 +622,7 @@
     "description": "said briefly in the Downloads tab of the toolbar button's popup (the list of Custom Download Manager's newest downloads) when a button's download was removed meanwhile"
   },
   "popup_act_missing": {
-    "message": "Its file is no longer where it was saved (moved or deleted).",
+    "message": "The file was moved or deleted.",
     "description": "said briefly in the Downloads tab of the toolbar button's popup (the list of Custom Download Manager's newest downloads) when a download's file can't be opened, copied or shared"
   },
   "popup_act_running": {
@@ -630,19 +630,19 @@
     "description": "said briefly in the Downloads tab of the toolbar button's popup (the list of Custom Download Manager's newest downloads) when a running download can't be removed or downloaded again"
   },
   "popup_act_cant": {
-    "message": "That can't be done to this download now.",
+    "message": "Not possible for this download right now.",
     "description": "said briefly in the Downloads tab of the toolbar button's popup (the list of Custom Download Manager's newest downloads) when a button can't act on the download"
   },
   "popup_act_off": {
-    "message": "Custom Download Manager isn't running.",
+    "message": "CDM isn't running.",
     "description": "said briefly in the Downloads tab of the toolbar button's popup (the list of Custom Download Manager's newest downloads) when the app isn't running; keep the name Custom Download Manager as it is"
   },
   "popup_act_busy": {
-    "message": "Custom Download Manager didn't answer in time. Try again.",
+    "message": "CDM didn't answer in time. Try again.",
     "description": "said briefly in the Downloads tab of the toolbar button's popup (the list of Custom Download Manager's newest downloads) when the app didn't answer in time; keep the name Custom Download Manager as it is"
   },
   "popup_act_failed": {
-    "message": "That didn't work. Try again.",
+    "message": "Something went wrong. Try again.",
     "description": "said briefly in the Downloads tab of the toolbar button's popup (the list of Custom Download Manager's newest downloads) when a button's action failed"
   },
   "status_running": {
@@ -692,7 +692,7 @@
     "description": "Settings: the video button as only its logo and the menu's arrow"
   },
   "popup_below": {
-    "message": "Leave small files to the browser",
+    "message": "Keep small files in the browser",
     "description": "Settings: the label of the size box; downloads under it stay with the browser; the app's Options has the same setting"
   },
   "popup_video_on": {
@@ -704,7 +704,7 @@
     "description": "Settings: the switch that looks a playing video's qualities up before the button is clicked"
   },
   "popup_ahead_sub": {
-    "message": "The list opens at once. Off: less work for a slow computer.",
+    "message": "Turn off on slow computers.",
     "description": "Settings: the line under 'Find qualities ahead'"
   },
   "popup_video_group": {

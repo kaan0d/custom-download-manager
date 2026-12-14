@@ -436,7 +436,7 @@ pub const FILE_TYPES: [&str; 7] = [
     "Music",
     "Documents",
     "Programs",
-    "Compressed",
+    "Archives",
     "Other",
 ];
 
@@ -491,8 +491,8 @@ mod tests {
         assert_eq!(kind("sheet.xlsx"), "Documents");
         assert_eq!(kind("setup.exe"), "Programs");
         assert_eq!(kind("tool.msi"), "Programs");
-        assert_eq!(kind("photos.zip"), "Compressed");
-        assert_eq!(kind("ubuntu.iso"), "Compressed");
+        assert_eq!(kind("photos.zip"), "Archives");
+        assert_eq!(kind("ubuntu.iso"), "Archives");
         assert_eq!(kind("picture.png"), "Other");
         assert_eq!(kind("Some torrent folder"), "Other");
     }

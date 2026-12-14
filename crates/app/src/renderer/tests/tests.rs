@@ -789,7 +789,7 @@ fn a_failure_says_when_and_when_again() {
         ..f
     };
     assert!(old.said(t0).ends_with(
-        "(on 2025-11-14, 2 starts in a row; tried again when chosen in View → Draw with)"
+        "(on 2025-11-14, 2 starts in a row; tried again when chosen in the saved settings)"
     ));
 }
 
@@ -867,7 +867,7 @@ fn a_plan_says_why() {
     }
     assert_eq!(
         Because::Chosen.words("Direct3D 12"),
-        "chosen in View → Draw with"
+        "chosen in the saved settings"
     );
     assert!(
         Because::FailedBefore

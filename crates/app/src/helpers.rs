@@ -350,15 +350,15 @@ impl Offer {
 
     /// The page's headline, for the setup window.
     pub fn headline(&self) -> &'static str {
-        "Download videos from YouTube and other sites"
+        "Download videos from YouTube and more"
     }
 
     /// The page's subline, under its headline: what they are and their size.
     pub fn subline(&self) -> &'static str {
         if self.node {
-            "Three free, official helpers: yt-dlp finds the video, ffmpeg joins picture and sound, Node.js unlocks YouTube. About 140 MB, once, checked before they run."
+            "CDM needs three free tools: yt-dlp, ffmpeg and Node.js. About 140 MB, one time."
         } else {
-            "Two free, official helpers: yt-dlp finds the video, ffmpeg joins picture and sound. About 100 MB, once, checked before they run."
+            "CDM needs two free tools: yt-dlp and ffmpeg. About 100 MB, one time."
         }
     }
 
@@ -451,7 +451,7 @@ impl Offer {
             ink::text_line(
                 ui,
                 &format!(
-                    "Another {name} is on this computer, not used: {path}",
+                    "Another {name} on this computer isn't used: {path}",
                     name = display_name(*tool),
                     path = path.display()
                 ),
@@ -472,7 +472,7 @@ impl Offer {
         let (line, color) = if let Some((tool, why, _)) = &self.failed {
             (
                 format!(
-                    "{name} could not be downloaded: {error}",
+                    "Couldn't download {name}: {error}",
                     name = display_name(*tool),
                     error = why
                 ),
@@ -480,18 +480,17 @@ impl Offer {
             )
         } else if running {
             (
-                "They keep downloading if you close this window.".to_owned(),
+                "Downloads continue if you close this window.".to_owned(),
                 ink::mute(),
             )
         } else if self.installed_here && missing.is_empty() {
             (
-                "All set: on a page with a video, open File and pick Download video from a page."
-                    .to_owned(),
+                "Ready! On a video page: File → Download video from a page.".to_owned(),
                 ink::amber(),
             )
         } else {
             (
-                "Not now? Get them later from Download video.".to_owned(),
+                "You can also install them later from \"Download video\".".to_owned(),
                 ink::mute(),
             )
         };
@@ -509,7 +508,7 @@ impl Offer {
                     .layout(egui::Layout::top_down(egui::Align::Max)),
                 |ui| {
                     pressed =
-                        ink::button_sized(ui, "Download them", Look::Plain, room, 28.0).clicked();
+                        ink::button_sized(ui, "Download tools", Look::Plain, room, 28.0).clicked();
                 },
             );
         }
@@ -523,7 +522,7 @@ impl Offer {
                 ui.label(egui::RichText::new(line).font(ink::sans(12.5)).color(color));
                 // What to do about the failure (#816), under it.
                 if let Some((_, _, advice)) = &self.failed {
-                    let advice = advice.as_deref().unwrap_or("Check your connection, then try again, or get them later from the video window.");
+                    let advice = advice.as_deref().unwrap_or("Check your connection and try again, or install later from the video window.");
                     ui.label(
                         egui::RichText::new(advice)
                             .font(ink::sans(12.0))
@@ -701,7 +700,7 @@ impl OwnButton {
     /// nothing yet, else "Use CDM's own copy".
     fn label(self, t: Tool) -> &'static str {
         if self != (OwnButton::Install { first: true }) {
-            return "Use CDM's own copy";
+            return "Use CDM's copy";
         }
         match t {
             Tool::YtDlp => "Install yt-dlp",
@@ -718,8 +717,8 @@ fn downloading_own(dir: Option<&std::path::Path>, tool: Tool) -> String {
         .and_then(|d| cdm_tools::autoupdate::checking(d, tool))
         .and_then(|p| p.fraction())
     {
-        Some(f) => format!("Downloading CDM's own copy... {:.0}%", f * 100.0),
-        None => "Downloading CDM's own copy...".to_owned(),
+        Some(f) => format!("Downloading... {:.0}%", f * 100.0),
+        None => "Downloading...".to_owned(),
     }
 }
 
@@ -1031,7 +1030,7 @@ impl Programs {
         window(
             ctx,
             key,
-            "Helpers",
+            "Video tools",
             [PW, h],
             false,
             crate::ink::bg(),
@@ -1056,7 +1055,7 @@ impl Programs {
         }
         if let Some(s) = &own.staged {
             return Some(format!(
-                "Version {version} is ready: used once its downloads end",
+                "Version {version} will be used after current downloads finish",
                 version = s.version
             ));
         }
@@ -1069,7 +1068,7 @@ impl Programs {
             return Some(format!("Updated to {version}", version = u.to));
         }
         if state.failed.is_some() {
-            return Some("Couldn't check for updates: CDM tries again later".to_owned());
+            return Some("Couldn't check for updates. CDM will try again later.".to_owned());
         }
         match &state.latest {
             Some(latest) if cdm_tools::autoupdate::is_newer(latest, &current.version) => {
@@ -1098,12 +1097,7 @@ impl Programs {
             ui.add_space(8.0);
             let mut auto = self.updates.auto;
             ui.add_enabled_ui(self.dir.is_some(), |ui| {
-                ink::checkbox(
-                    ui,
-                    &mut auto,
-                    "Keep CDM's helpers up to date automatically",
-                    true,
-                );
+                ink::checkbox(ui, &mut auto, "Update video tools automatically", true);
             });
             if auto != self.updates.auto
                 && let Some(dir) = self.dir.as_deref()
@@ -1186,8 +1180,7 @@ impl Programs {
                 });
             }
             Act::ChooseRuntime => {
-                let choose =
-                    "Choose a JavaScript runtime (Node.js, Deno, QuickJS or Bun)".to_owned();
+                let choose = "Choose a JavaScript runtime".to_owned();
                 winui::start_pick(ctx, "helper-js-runtime", move || {
                     crate::winui::file_dialog(&choose).pick_file()
                 });
@@ -1311,19 +1304,14 @@ impl Programs {
             _ if downloading => downloading_own(self.dir.as_deref(), tool_of(h)),
             _ if checking => "Checking the program...".to_owned(),
             Some(i) if mine => format!(
-                "Your own program: {path} ({version})",
+                "Yours: {path} ({version})",
                 path = i.exe.display(),
                 version = i.version
             ),
-            Some(i) if i.is_system() => format!("Your system's: {path}", path = i.exe.display()),
-            Some(i) => format!(
-                "Custom Download Manager's own copy, version {version}",
-                version = i.version
-            ),
+            Some(i) if i.is_system() => format!("From your system: {path}", path = i.exe.display()),
+            Some(i) => format!("CDM's copy, version {version}", version = i.version),
             None if has_own => "Not installed yet".to_owned(),
-            None => {
-                "CDM has no copy for this system: install it, or use another program".to_owned()
-            }
+            None => "Not available for this system. Install it or choose your own.".to_owned(),
         };
         // Its updates: CDM's own copy's, or the person's to make (#1544).
         let updates = if found.is_some_and(|i| mine || i.is_system()) {
@@ -1359,10 +1347,10 @@ impl Programs {
                 });
                 // "Use CDM's own copy" on every row: said with its helper's name (#1407); the
                 // Install labels already carry it.
-                if own_label == "Use CDM's own copy" {
+                if own_label == "Use CDM's copy" {
                     winui::name(
                         &own_b.inner,
-                        &format!("Use CDM's own copy of {name}", name = h.name()),
+                        &format!("Use CDM's copy of {name}", name = h.name()),
                     );
                 }
                 if own_b.inner.clicked() {
@@ -1455,7 +1443,7 @@ impl Programs {
     fn runtime_row(&self, ui: &mut Ui, _k: usize, acts: &mut Vec<Act>) {
         use crate::ink::{self, Look};
         use cdm_tools::jsruntime::{Kind, Origin};
-        let title = "JavaScript runtime (for YouTube)";
+        let title = "JavaScript runtime";
         let runtime = self.runtime.clone();
         // CDM's own Node.js, the one in use.
         let own_node = runtime
@@ -1464,7 +1452,7 @@ impl Programs {
         // What it is for, in one line after its name; for CDM's own copy, Update and Go back at
         // the line's end instead, and how its updates stand after its version below.
         let updates = own_node.then(|| self.update_status(Tool::Node)).flatten();
-        let what = "lets yt-dlp list all of YouTube's qualities";
+        let what = "Needed for YouTube";
         let available = cdm_tools::jsruntime::available();
         let path_of = |r: &cdm_tools::jsruntime::Runtime| r.exe.display().to_string();
         let named = |r: &cdm_tools::jsruntime::Runtime| match &r.version {
@@ -1475,41 +1463,37 @@ impl Programs {
         let status = if self.installing_runtime.is_some() {
             downloading_own(self.dir.as_deref(), Tool::Node)
         } else if looking {
-            "Looking for a JavaScript runtime on this computer...".to_owned()
+            "Looking for a JavaScript runtime...".to_owned()
         } else if self.checking_runtime.is_some() {
             "Checking the program...".to_owned()
         } else if let Some(r) = &runtime {
             match (r.from, r.kind) {
                 (Origin::Chosen, _) => format!(
-                    "{runtime}, your own program: {path}",
+                    "{runtime}, yours: {path}",
                     runtime = named(r),
                     path = path_of(r)
                 ),
                 (Origin::System, _) => format!(
-                    "{runtime}, your system's, nothing to download: {path}",
+                    "{runtime}, from your system: {path}",
                     runtime = named(r),
                     path = path_of(r)
                 ),
                 (Origin::Own, Kind::Node) => {
-                    let own = format!(
-                        "{runtime}, Custom Download Manager's own copy",
-                        runtime = named(r)
-                    );
+                    let own = format!("{runtime}, CDM's copy", runtime = named(r));
                     match &updates {
                         Some(u) => format!("{own} · {u}"),
                         None => own,
                     }
                 }
                 (Origin::Own, _) => format!(
-                    "{runtime}, CDM's earlier copy: Node.js takes its place at the next update",
+                    "{runtime}, old CDM copy (replaced by Node.js at next update)",
                     runtime = named(r)
                 ),
             }
         } else if available {
             "Not installed yet".to_owned()
         } else {
-            "CDM has no copy for this system: install Node.js or Deno, or use another program"
-                .to_owned()
+            "Not available for this system. Install Node.js or Deno, or choose your own.".to_owned()
         };
         let chosen = runtime.as_ref().is_some_and(|r| r.from == Origin::Chosen);
         // CDM's own copy, as the helpers' rows bring it: back from a chosen runtime, or
@@ -1554,10 +1538,10 @@ impl Programs {
                     .inner;
                 // "Use CDM's own copy" on every row: said with its helper's name (#1407); the
                 // Install labels already carry it.
-                if own_label == "Use CDM's own copy" {
+                if own_label == "Use CDM's copy" {
                     winui::name(
                         &own_b,
-                        &format!("Use CDM's own copy of {name}", name = Kind::Node.label()),
+                        &format!("Use CDM's copy of {name}", name = Kind::Node.label()),
                     );
                 }
                 if own_b.clicked() {
@@ -1666,7 +1650,7 @@ impl Keeper {
                 (
                     format!("CDM now uses its own {name}"),
                     format!(
-                        "Another copy is on this computer: {path}. CDM leaves it as it is and doesn't use it.",
+                        "Your copy ({path}) isn't changed or used.",
                         path = path.display()
                     ),
                 )
@@ -1728,7 +1712,7 @@ mod tests {
         assert_eq!(install.label(Tool::Ffmpeg), "Install ffmpeg");
         assert_eq!(install.label(Tool::Node), "Install Node.js");
         for b in [Install { first: false }, Forget, Off] {
-            assert_eq!(b.label(Tool::YtDlp), "Use CDM's own copy");
+            assert_eq!(b.label(Tool::YtDlp), "Use CDM's copy");
         }
     }
 
@@ -1776,11 +1760,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(
             downloading_own(Some(dir.path()), Tool::YtDlp),
-            "Downloading CDM's own copy..."
+            "Downloading..."
         );
-        assert_eq!(
-            downloading_own(None, Tool::Node),
-            "Downloading CDM's own copy..."
-        );
+        assert_eq!(downloading_own(None, Tool::Node), "Downloading...");
     }
 }

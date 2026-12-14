@@ -186,7 +186,7 @@ impl App {
         self.notice = Some((
             "Torrent settings",
             format!(
-                "Windows still opens magnet links or .torrent files with {apps}, chosen in Windows' Default apps, where only you can change it. Settings opens there now: pick Custom Download Manager for MAGNET and .torrent.",
+                "Windows still opens magnet links or .torrent files with {apps}. Only you can change this: in Settings, choose Custom Download Manager for MAGNET and .torrent.",
                 apps = others.join(", ")
             ),
         ));
@@ -288,8 +288,7 @@ impl App {
         if self.torrent_host.busy(&meta.info_hash) {
             self.notice = Some((
                 "Add torrent",
-                "This torrent is busy. Wait for its current operation to finish before adding it again."
-                .to_owned(),
+                "This torrent is busy. Try again in a moment.".to_owned(),
             ));
             return None;
         }
@@ -305,7 +304,7 @@ impl App {
                 self.notice = Some((
                     "Add torrent",
                     format!(
-                        "Another download already claims {file}. Choose a different destination.",
+                        "Another download is already using {file}. Choose a different folder.",
                         file = path.display()
                     ),
                 ));
@@ -331,7 +330,7 @@ impl App {
                 if let Err(e) = crate::torrents::save_torrent(&hash, &bytes) {
                     crate::dialogs::tell(
                         "Add torrent",
-                        format!("The torrent could not be saved: {error}", error = e),
+                        format!("Couldn't save the torrent: {error}", error = e),
                     );
                     wake.request_repaint();
                 }
@@ -339,7 +338,7 @@ impl App {
         } else if let Err(e) = crate::torrents::save_torrent(&meta.info_hash, &kept) {
             self.notice = Some((
                 "Add torrent",
-                format!("The torrent could not be saved: {error}", error = e),
+                format!("Couldn't save the torrent: {error}", error = e),
             ));
             return None;
         }

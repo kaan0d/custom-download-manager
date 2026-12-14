@@ -8,49 +8,49 @@ use cdm_engine::{CertProblem, CertRefusal, Error, NetKind, Refusal};
 pub fn describe(e: &Error) -> String {
     match e {
         Error::Http(h) => http(h),
-        Error::Status(s) => format!("the server answered {status}", status = s),
-        Error::BotCheck => "this site lets only browsers through; Alt+click the link".to_owned(),
-        Error::Throttled(s, _) => format!("the server is busy ({status}); try again later", status = s),
-        Error::BadRange(what) => format!("the server sent an unexpected part of the file ({detail})", detail = what),
-        Error::ShortBody => "the connection closed before the part was complete".to_owned(),
-        Error::FileChanged => "the file changed on the server".to_owned(),
+        Error::Status(s) => format!("The server returned an error ({status})", status = s),
+        Error::BotCheck => "This site only allows browsers. Alt+click the link to download it in the browser.".to_owned(),
+        Error::Throttled(s, _) => format!("The server is busy ({status}). Try again later.", status = s),
+        Error::BadRange(what) => format!("The server sent the wrong part of the file ({detail})", detail = what),
+        Error::ShortBody => "Connection closed too early".to_owned(),
+        Error::FileChanged => "The file changed on the server".to_owned(),
         Error::NoRanges => {
-            "the server can't send parts of the file, so it can't be resumed".to_owned()
+            "The server doesn't support resuming".to_owned()
         }
-        Error::BadState(what) => format!("cannot resume: {what}"),
-        Error::Io(io) => format!("disk error: {error}", error = os_text(&io.to_string())),
-        Error::NoSpace { needed, free } => format!("not enough disk space: {needed} needed, {free} free", needed = crate::model::size(*needed), free = crate::model::size(*free)),
-        Error::DiskFull => "the disk is full".to_owned(),
-        Error::TooBigForDrive { size, file_system } => format!("{size} is too big for this {file_system} drive (files up to 4 GB)", size = crate::model::size(*size)),
+        Error::BadState(what) => format!("Can't resume: {what}"),
+        Error::Io(io) => format!("Disk error: {error}", error = os_text(&io.to_string())),
+        Error::NoSpace { needed, free } => format!("Not enough disk space: {needed} needed, {free} free", needed = crate::model::size(*needed), free = crate::model::size(*free)),
+        Error::DiskFull => "The disk is full".to_owned(),
+        Error::TooBigForDrive { size, file_system } => format!("File is too big for this {file_system} drive ({size}; limit 4 GB)", size = crate::model::size(*size)),
         Error::Cancelled => "cancelled".to_owned(),
-        Error::InUse(path) => format!("already being downloaded: {path}", path = path.display()),
-        Error::DestinationUnavailable(path) => format!("the folder {path} is not available (drive removed or network share offline?)", path = path.display()),
-        Error::DriveGone => "the drive or network share is no longer available".to_owned(),
+        Error::InUse(path) => format!("Already downloading: {path}", path = path.display()),
+        Error::DestinationUnavailable(path) => format!("Folder not found: {path}. Is the drive connected?", path = path.display()),
+        Error::DriveGone => "The drive or network folder was disconnected".to_owned(),
         Error::PathTooLong(path) => path_too_long(path),
-        Error::GotWebPage => "the site sent a web page instead of the file (a waiting page, a captcha or a sign-in): open the link in your browser, finish there, and the download comes back to CDM"
+        Error::GotWebPage => "The site sent a web page instead of the file. Open the link in your browser and finish there; CDM takes over the download."
         .to_owned(),
-        Error::NotTheFile { size, sent } => format!("the server sent only {sent} where the browser's file is {size} (a link that works once, or only in the browser): Alt+click the link to let the browser download it", sent = crate::model::size(*sent), size = crate::model::size(*size)),
-        Error::RangesUnavailable => "the server did not send the requested part".to_owned(),
+        Error::NotTheFile { size, sent } => format!("The server sent only {sent} of {size}. The link may work only in the browser: Alt+click it.", sent = crate::model::size(*sent), size = crate::model::size(*size)),
+        Error::RangesUnavailable => "The server didn't send the requested part".to_owned(),
         Error::LinkExpired => {
-            "the download link has expired (refresh the download address)".to_owned()
+            "The link has expired. Get a new link to continue.".to_owned()
         }
         Error::SlowConnection => {
-            "much slower than the other connections; reconnecting".to_owned()
+            "Connection too slow; reconnecting".to_owned()
         }
-        Error::ChecksumMismatch(algorithm) => format!("the file's {algorithm} checksum doesn't match (the data is kept; redownload it)"),
-        Error::Undecodable { coding, .. } => format!("the server sent the file compressed ({coding}) and it doesn't uncompress: it arrived damaged (download it again)"),
-        Error::FtpReply { code, text } => format!("the FTP server answered {code} {reply}", code = code, reply = text),
+        Error::ChecksumMismatch(algorithm) => format!("The {algorithm} checksum doesn't match. The file is kept; download it again."),
+        Error::Undecodable { .. } => "The download arrived damaged. Download it again.".to_owned(),
+        Error::FtpReply { code, text } => format!("FTP server error: {code} {reply}", code = code, reply = text),
         Error::Refused(r) => refusal(r),
         Error::NoCertificates => {
-            "this computer has no certificates to check the server with: install the ca-certificates package, then try again".to_owned()
+            "No certificates found on this computer to verify the server".to_owned()
         }
         Error::Certificate(refusal) => certificate(refusal),
         Error::Net { kind, cause } => {
             let what = match kind {
-                NetKind::Connect => "cannot connect to the server",
-                NetKind::Timeout => "the server did not answer in time",
-                NetKind::Lost => "the connection was lost while receiving data",
-                NetKind::Tls => "the secure connection failed",
+                NetKind::Connect => "Can't connect to the server",
+                NetKind::Timeout => "The server didn't respond",
+                NetKind::Lost => "Connection lost",
+                NetKind::Tls => "Secure connection failed",
             };
             let cause = os_text(cause);
             if cause.is_empty() {
@@ -70,14 +70,12 @@ fn path_too_long(path: &std::path::Path) -> String {
     let path = &path.display().to_string();
     if !cdm_engine::naming::long_paths() {
         return format!(
-            "the path is too long for Windows: at most {limit} characters with the files saved while it downloads. Choose a shorter file name or folder ({path})",
+            "Path too long (limit {limit} characters). Choose a shorter name or folder. ({path})",
             limit = limits.path
         );
     }
     let limit = &limits.name.to_string();
-    format!(
-        "the file name is too long: at most {limit} characters with the files saved while it downloads. Choose a shorter name ({path})"
-    )
+    format!("File name too long (limit {limit} characters). Choose a shorter name. ({path})")
 }
 
 /// Why the server's certificate was refused (#762, #1964), in words a user can act on.
@@ -87,27 +85,33 @@ pub fn certificate(refusal: &CertRefusal) -> String {
             CertProblem::Expired => {
                 if let Some(date) = &info.expired_since {
                     return format!(
-                        "the site's security certificate expired on {date}, so CDM can't be sure it's the real site (your browser warns about it too)"
+                        "The site's certificate expired on {date}. It may not be the real site."
                     );
                 }
             }
             CertProblem::Untrusted if info.self_signed => {
-                return "the site's security certificate is self-signed, so CDM can't be sure it's the real site (your browser warns about it too)"
-                .to_owned();
+                return "The site's certificate is self-signed. It may not be the real site."
+                    .to_owned();
             }
             _ => {}
         }
     }
     match refusal.problem {
-        CertProblem::Expired => "the site's security certificate has expired, so CDM can't be sure it's the real site (your browser warns about it too)",
-        CertProblem::NotYetValid => "the site's security certificate isn't valid yet: check this computer's date and time",
-        CertProblem::Untrusted => "the site's security certificate isn't trusted (it's self-signed or from an unknown issuer), so CDM can't be sure it's the real site (your browser warns about it too)",
-        CertProblem::WrongName => "the site's security certificate is for another site name, so CDM can't be sure it's the real site (your browser warns about it too)",
-        CertProblem::Revoked => {
-            "the site's security certificate was revoked by its issuer, so CDM won't trust it"
+        CertProblem::Expired => "The site's certificate has expired. It may not be the real site.",
+        CertProblem::NotYetValid => {
+            "The site's certificate isn't valid yet. Check your computer's date and time."
         }
-        CertProblem::NotForWebsites => "the site's security certificate isn't made for websites, so CDM can't be sure it's the real site",
-        CertProblem::Other => "the site's security certificate was refused, so CDM can't be sure it's the real site",
+        CertProblem::Untrusted => {
+            "The site's certificate isn't trusted. It may not be the real site."
+        }
+        CertProblem::WrongName => {
+            "The certificate belongs to another site. This may not be the real site."
+        }
+        CertProblem::Revoked => "The site's certificate was revoked, so CDM blocked it",
+        CertProblem::NotForWebsites => {
+            "The site's certificate isn't valid for websites. It may not be the real site."
+        }
+        CertProblem::Other => "The site's certificate was rejected. It may not be the real site.",
     }
     .to_owned()
 }
@@ -115,21 +119,21 @@ pub fn certificate(refusal: &CertRefusal) -> String {
 /// A site's refusal to give the file (Google Drive, #34), with what to do about it.
 fn refusal(r: &Refusal) -> String {
     match r {
-        Refusal::Drive { message } => format!("Google Drive won't give this file now: {message} (signing in to Google in your browser often helps; otherwise, try again later)"),
+        Refusal::Drive { message } => format!(
+            "Google Drive can't provide this file now: {message}. Sign in to Google in your browser, or try later."
+        ),
         Refusal::SignIn => {
-            "this Google Drive file needs you to sign in: sign in to Google in your browser, then download it from there"
-                .to_owned()
+            "Sign in to Google in your browser, then download this file there".to_owned()
         }
-        Refusal::NoAccess => {
-            "your Google account has no access to this file, or its owner turned off downloading"
-                .to_owned()
+        Refusal::NoAccess => "Your Google account can't download this file".to_owned(),
+        Refusal::Folder => "This is a Google Drive folder, not a file".to_owned(),
+        Refusal::NeedsBrowser { site } => format!(
+            "This {site} link is a web page. Open it in your browser and download from there."
+        ),
+        Refusal::Expired { site } => {
+            format!("This {site} link expired or was deleted. Ask the sender for a new one.")
         }
-        Refusal::Folder => {
-            "this is a Google Drive folder, not a file".to_owned()
-        }
-        Refusal::NeedsBrowser { site } => format!("this {site} link is a web page, not the file: open it in your browser and download from there"),
-        Refusal::Expired { site } => format!("this {site} link has expired or was deleted: ask whoever sent it for a new one"),
-        Refusal::NotTaken { site } => format!("{site} didn't give the file this time: try again in a moment"),
+        Refusal::NotTaken { site } => format!("{site} didn't send the file. Try again shortly."),
         Refusal::Service { service, fault } => format!("{service}: {fault}"),
     }
 }
@@ -139,14 +143,12 @@ fn refusal(r: &Refusal) -> String {
 pub fn torrent(e: &cdm_torrent::TorrentError) -> String {
     use cdm_torrent::TorrentError as E;
     match e {
-        E::NotATorrent => "this is not a magnet link or a .torrent file".to_owned(),
-        E::BadPieces => {
-            "this .torrent file is damaged: its pieces don't match its files".to_owned()
-        }
-        E::MetadataTimeout => "no peer sent the torrent's file list in time".to_owned(),
-        E::Unknown => "this torrent is not in the list".to_owned(),
+        E::NotATorrent => "Not a magnet link or .torrent file".to_owned(),
+        E::BadPieces => "The .torrent file is damaged".to_owned(),
+        E::MetadataTimeout => "Couldn't get the torrent's file list: no peers answered".to_owned(),
+        E::Unknown => "This torrent isn't in the list".to_owned(),
         E::UnsafeName(u) => format!(
-            "this torrent has a file name that isn't safe to write, so it wasn't added: {name}",
+            "Torrent not added: unsafe file name ({name})",
             name = u.path
         ),
         E::Engine(text) => text.clone(),
@@ -165,21 +167,23 @@ pub fn tools(e: &cdm_tools::Error) -> String {
     }
     match e {
         E::Http(e) => http(e),
-        E::Io(e) => format!("its files could not be written: {error}", error = e),
+        E::Io(e) => format!("Couldn't write the torrent's files: {error}", error = e),
         E::BadSignature => {
-            "the release's checksum list is not signed by its publisher's key".to_owned()
+            "Security check failed: the release isn't signed by its publisher".to_owned()
         }
-        E::BadChecksum => "the downloaded program doesn't match its signed checksum".to_owned(),
-        E::Missing(what) => format!("the release has no {what}"),
-        E::BadRelease(detail) => format!("its release information is not as expected: {detail}"),
+        E::BadChecksum => {
+            "Security check failed: the download doesn't match its signature".to_owned()
+        }
+        E::Missing(what) => format!("The release has no {what}"),
+        E::BadRelease(detail) => format!("Unexpected release information: {detail}"),
         E::Download { error, .. } => describe(error),
-        E::NotTheProgram(name) => format!("this program isn't {name}"),
+        E::NotTheProgram(name) => format!("This file isn't {name}"),
         E::TooOld {
             name,
             version,
             oldest,
-        } => format!("{name} {version} is too old: CDM needs {oldest} or newer"),
-        E::Busy(name) => format!("{name} is being downloaded already: try again in a moment"),
+        } => format!("{name} {version} is too old. CDM needs {oldest} or newer."),
+        E::Busy(name) => format!("{name} is already downloading. Try again shortly."),
         E::FfmpegList(why) => ffmpeg_list(why),
     }
 }
@@ -189,14 +193,11 @@ fn ffmpeg_list(why: &cdm_tools::ffmpeg::ListError) -> String {
     use cdm_tools::ffmpeg::ListError as L;
     match why {
         L::Unavailable(e) => format!(
-            "the list of ffmpeg builds could not be downloaded: {error}",
+            "Couldn't get the ffmpeg version list: {error}",
             error = tools(e)
         ),
-        L::NoBuild(_) => "there is no ffmpeg build for this computer".to_owned(),
-        L::NotListed => {
-            "the downloaded ffmpeg doesn't match its release's checksum, so it wasn't installed"
-                .to_owned()
-        }
+        L::NoBuild(_) => "No ffmpeg version for this computer".to_owned(),
+        L::NotListed => "The downloaded ffmpeg is damaged, so it wasn't installed".to_owned(),
     }
 }
 
@@ -205,24 +206,26 @@ fn ffmpeg_list(why: &cdm_tools::ffmpeg::ListError) -> String {
 fn reach(host: &str, fault: cdm_engine::fault::Fault, cause: Option<&str>) -> String {
     use cdm_engine::fault::Fault as F;
     let text = match fault {
-        F::NoSuchHost => "{host} could not be found: no connection, or a network that blocks it",
-        F::Refused => "{host} refused the connection: a firewall, or a network that blocks it",
-        F::Reset => "the connection to {host} was cut: a firewall, or a network that blocks it",
-        F::Unreachable => "{host} could not be reached: check the connection",
-        F::TimedOut => "{host} did not answer in time",
+        F::NoSuchHost => "Can't find {host}. Check your internet connection.",
+        F::Refused => {
+            "{host} refused the connection. A firewall or your network may be blocking it."
+        }
+        F::Reset => "Connection to {host} was cut. A firewall or your network may be blocking it.",
+        F::Unreachable => "Can't reach {host}. Check your connection.",
+        F::TimedOut => "{host} didn't respond",
         F::Secure => {
-            "the secure connection to {host} failed: an antivirus's web filter or a proxy may be reading HTTPS"
+            "Secure connection to {host} failed. An antivirus or proxy may be interfering."
         }
         F::Status(403 | 429) => {
-            "{host} refused the request ({status}): too many requests from your network for now"
+            "{host} is limiting requests from your network ({status}). Try later."
         }
-        F::Status(_) => "{host} answered {status}",
-        F::CutShort => "the download from {host} was cut short",
+        F::Status(_) => "{host} returned an error ({status})",
+        F::CutShort => "Download from {host} was interrupted",
         F::Other => match cause {
             Some(cause) => {
-                return format!("could not reach {host} ({cause})");
+                return format!("Can't reach {host} ({cause})");
             }
-            None => "could not reach {host}",
+            None => "Can't reach {host}",
         },
     };
     let status = match fault {
@@ -264,7 +267,7 @@ pub fn tools_advice(e: &cdm_tools::Error, name: &str) -> Option<String> {
     };
     let text = match fault {
         F::Status(403 | 429) => {
-            "Try again in an hour, or download {name} yourself and choose it in {helpers} → {other}."
+            "Try again in an hour, or download {name} yourself and select it in {helpers} → {other}."
         }
         F::Status(_) | F::CutShort => {
             "Try again later, or download {name} yourself and choose it in {helpers} → {other}."
@@ -276,7 +279,7 @@ pub fn tools_advice(e: &cdm_tools::Error, name: &str) -> Option<String> {
     let label = |s: &str| s.trim_end_matches(['.', '…']).to_owned();
     Some(
         text.replace("{name}", name)
-            .replace("{helpers}", &label("Helpers..."))
+            .replace("{helpers}", &label("Video tools..."))
             .replace("{other}", &label("Use another program...")),
     )
 }
@@ -362,9 +365,9 @@ mod tests {
             assert!(s.contains("certificate"), "{p:?}: {s}");
         }
         assert!(said[0].contains("expired"));
-        assert!(said[2].contains("self-signed"));
-        assert!(said[3].contains("another site name"));
-        assert!(said[5].contains("isn't made for websites"));
+        assert!(said[2].contains("isn't trusted"), "{}", said[2]);
+        assert!(said[3].contains("belongs to another site"));
+        assert!(said[5].contains("isn't valid for websites"));
         let distinct: std::collections::HashSet<_> = said.iter().collect();
         assert_eq!(distinct.len(), all.len());
 
@@ -426,7 +429,11 @@ mod tests {
             host: "github.com".into(),
             error: Error::ShortBody,
         };
-        assert!(tools(&cut).contains("cut short"));
+        assert!(
+            tools(&cut).contains("Download from github.com was interrupted"),
+            "{}",
+            tools(&cut)
+        );
         let disk = cdm_tools::Error::Io(std::io::Error::other("full"));
         assert!(tools_advice(&disk, "yt-dlp").is_none());
     }
@@ -443,7 +450,7 @@ mod tests {
         })));
         let text = tools(&gone);
         assert!(
-            text.starts_with("the list of ffmpeg builds could not be downloaded")
+            text.starts_with("Couldn't get the ffmpeg version list")
                 && text.contains("github.com")
                 && text.contains("404"),
             "the list's download failure isn't worded as expected"
@@ -452,9 +459,9 @@ mod tests {
         for (why, says) in [
             (
                 L::NoBuild("windows x86".into()),
-                "no ffmpeg build for this computer",
+                "No ffmpeg version for this computer",
             ),
-            (L::NotListed, "doesn't match its release's checksum"),
+            (L::NotListed, "The downloaded ffmpeg is damaged"),
         ] {
             let e = list(why);
             // Fixed words in the failure message: the error's own text never goes to a log.

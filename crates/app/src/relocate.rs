@@ -61,7 +61,7 @@ fn fits(to: &Path, len: u64, disk: &Disk) -> Result<(), String> {
     let dir = to.parent().unwrap_or(Path::new("."));
     match (disk.free)(dir) {
         Some(free) if free < len.saturating_add(cdm_engine::disk::MARGIN) => Err(format!(
-            "there isn't enough free space there ({needed} needed, {free} free)",
+            "Not enough space there ({needed} needed, {free} free)",
             needed = crate::dialogs::dialog_size(len),
             free = crate::dialogs::dialog_size(free),
         )),

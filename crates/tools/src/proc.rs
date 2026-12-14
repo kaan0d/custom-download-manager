@@ -20,7 +20,7 @@ const WARNINGS_KEPT: usize = 50;
 pub enum ProcError {
     #[error("an argument contains a line break or NUL")]
     BadArgument,
-    #[error("could not start {0}: {1}")]
+    #[error("Couldn't start {0}: {1}")]
     Start(String, std::io::Error),
     #[error("{0} took too long and was stopped")]
     Timeout(String),
@@ -28,7 +28,7 @@ pub enum ProcError {
     Failed { tool: String, message: String },
     /// A video's files would pass the system's path limits in its folder (#1102): its name
     /// (`<folder>/<stem>`) is too long there, or the folder is too deep for any.
-    #[error("the path is too long for this system with the files saved beside it: {}", .0.display())]
+    #[error("Path too long: {}", .0.display())]
     PathTooLong(std::path::PathBuf),
 }
 
@@ -1009,7 +1009,7 @@ impl Spawned {
             .find(|l| l.starts_with("ERROR:"))
             .or(tail.back())
             .map(|l| l.trim_start_matches("ERROR:").trim().to_owned())
-            .unwrap_or_else(|| "it stopped without saying why".into());
+            .unwrap_or_else(|| "Stopped unexpectedly".into());
         let message = with_runtime_trouble(message, &self.warnings(), &tail);
         ProcError::Failed {
             tool: self.name.clone(),
@@ -1048,7 +1048,7 @@ pub fn spawn(mut cmd: Command, name: &str) -> Result<Spawned, ProcError> {
     if *ended {
         return Err(ProcError::Start(
             name.to_owned(),
-            std::io::Error::other("Custom Download Manager is closing"),
+            std::io::Error::other("CDM is closing"),
         ));
     }
     let mut child = cmd

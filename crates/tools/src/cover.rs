@@ -175,7 +175,7 @@ fn ffmetadata(key: &str, value: &str) -> String {
 /// The first of `urls` that brings a picture, through `opts` (the download's proxy and
 /// DNS): its bytes. Why none did, else.
 pub async fn fetch(urls: &[String], opts: &cdm_engine::Options) -> Result<Vec<u8>, String> {
-    let mut why = String::from("the site names no picture of the video");
+    let mut why = String::from("No thumbnail available");
     for u in urls.iter().take(TRIES) {
         match tokio::time::timeout(FETCH_TIMEOUT, fetch_one(u, opts)).await {
             Ok(Ok(bytes)) => return Ok(bytes),
@@ -207,7 +207,7 @@ async fn fetch_one(u: &str, opts: &cdm_engine::Options) -> Result<Vec<u8>, Strin
     let mut body = Vec::new();
     while let Some(chunk) = resp.chunk().await.map_err(|e| e.to_string())? {
         if body.len() + chunk.len() > MAX_PICTURE {
-            return Err(format!("the picture at {} is too large", host_of(u)));
+            return Err(format!("Thumbnail too large ({})", host_of(u)));
         }
         body.extend_from_slice(&chunk);
     }
@@ -255,9 +255,9 @@ pub fn embed(file: &Path, picture: &[u8], ffmpeg: &Path) -> Result<(), String> {
         .map(|e| e.to_string_lossy().to_ascii_lowercase())
         .unwrap_or_default();
     if !holds_cover(&ext) {
-        return Err(format!("a .{ext} file can't hold a cover"));
+        return Err(format!(".{ext} files can't have cover art"));
     }
-    let kind = picture_type(picture).ok_or("the site's picture isn't one ffmpeg reads")?;
+    let kind = picture_type(picture).ok_or("Unsupported thumbnail image")?;
     let len = std::fs::metadata(file).map_err(|e| e.to_string())?.len();
     // A WebP (YouTube's are, as often as not) made a JPEG first: every player reads those.
     let (picture, png) = match kind {
@@ -311,7 +311,7 @@ pub fn embed(file: &Path, picture: &[u8], ffmpeg: &Path) -> Result<(), String> {
         .and_then(|_| {
             std::fs::metadata(&temp)
                 .map(|m| m.len())
-                .map_err(|_| "ffmpeg made no file".to_owned())
+                .map_err(|_| "Couldn't add the cover".to_owned())
         })
         .and_then(|n| match n >= len {
             true => Ok(()),
@@ -362,7 +362,7 @@ fn as_jpeg(picture: &[u8], ffmpeg: &Path) -> Result<Vec<u8>, String> {
     let jpeg = std::fs::read(&to.0).map_err(|e| e.to_string())?;
     match picture_type(&jpeg) {
         Some(Picture::Jpeg) => Ok(jpeg),
-        _ => Err("ffmpeg couldn't make the site's picture a JPEG".into()),
+        _ => Err("Couldn't convert the thumbnail".into()),
     }
 }
 

@@ -123,7 +123,7 @@ impl App {
         if torrent_shares_folder(item) {
             self.notice = Some((
                 "Move/Rename",
-                "This torrent shares its destination folder".to_owned(),
+                "This torrent shares its folder with another one".to_owned(),
             ));
             return;
         }
@@ -168,7 +168,7 @@ impl App {
         let (tx, rx) = std::sync::mpsc::channel();
         let from = item.dest.clone();
         let to = target.clone();
-        item.note("Moving the file...");
+        item.note("Moving file...");
         std::thread::spawn(move || {
             // The files that are still CDM's own, found before they move: a copy to another
             // drive gives each another volume and index, and only those are recorded again.
@@ -251,11 +251,11 @@ impl App {
                 }
                 Err(e) => {
                     if let Some(item) = self.item(id) {
-                        item.note("The file could not be moved");
+                        item.note("Couldn't move the file");
                     }
                     self.notice = Some((
                         "Move/Rename",
-                        format!("The file could not be moved: {error}", error = e),
+                        format!("Couldn't move the file: {error}", error = e),
                     ));
                 }
             }
@@ -333,7 +333,7 @@ impl App {
         item.error = None;
         // So is what its server's checksum said of it (#2064).
         item.checksum_warning = None;
-        item.note("Downloading again from the start");
+        item.note("Downloading from the start again");
         self.dirty = true;
         self.deleter.delete(vec![doomed]);
         self.start(id, true);

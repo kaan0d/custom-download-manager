@@ -261,10 +261,10 @@ impl Native {
             m.append(&item).ok();
             item
         };
-        add(&menu, "Open Custom Download Manager", TrayCmd::Show);
+        add(&menu, "Open CDM", TrayCmd::Show);
         menu.append(&PredefinedMenuItem::separator()).ok();
         let mark = |s: &'static str| s;
-        let downloads_label = mark("Downloads in progress");
+        let downloads_label = mark("Active downloads");
         let downloads = Submenu::new(downloads_label, false);
         menu.append(&downloads).ok();
         menu.append(&PredefinedMenuItem::separator()).ok();
@@ -277,12 +277,8 @@ impl Native {
         limiter_menu.append(&limiter_on).ok();
         limiter_menu.append(&limiter_off).ok();
         menu.append(&limiter_menu).ok();
-        let start_queue = add(
-            &menu,
-            mark("Start main download queue"),
-            TrayCmd::StartQueue,
-        );
-        let stop_queue = add(&menu, mark("Stop main download queue"), TrayCmd::StopQueue);
+        let start_queue = add(&menu, mark("Start queue"), TrayCmd::StartQueue);
+        let stop_queue = add(&menu, mark("Stop queue"), TrayCmd::StopQueue);
         add(&menu, mark("Options"), TrayCmd::Options);
         menu.append(&PredefinedMenuItem::separator()).ok();
         add(&menu, mark("Exit"), TrayCmd::Exit);

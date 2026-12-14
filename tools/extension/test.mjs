@@ -525,7 +525,7 @@ const ok = (what) => {
   ok("Alt, blob: and withdrawn site access stay with the browser");
 }
 
-// "Take downloads from the browser" off (the app's setting, the popup's switch): nothing is
+// "Capture browser downloads" off (the app's setting, the popup's switch): nothing is
 // taken, nothing is said about it, the badge shows II.
 {
   const { api, calls, listeners } = fakeApi({ rulesReply: { ok: true, version: "0.2.5", capture: false, captureOff: "integration-off", take: false, video: true, below: 5 } });
@@ -4725,8 +4725,8 @@ const MP4 = (() => {
   assert.equal(ctx.sizeText(1536, "en-US"), "1.5 kB");
   assert.equal(ctx.speedText(3 * MB, "de"), "3 MB/s");
   assert.equal(ctx.clockText(3725), "1:02:05");
-  assert.equal(ctx.actWhyText("missing"), "Its file is no longer where it was saved (moved or deleted).");
-  assert.equal(ctx.actWhyText("odd"), "That didn't work. Try again.");
+  assert.equal(ctx.actWhyText("missing"), "The file was moved or deleted.");
+  assert.equal(ctx.actWhyText("odd"), "Something went wrong. Try again.");
   ok("#1496 the popup's rows: status lines, buttons, cut names");
 }
 

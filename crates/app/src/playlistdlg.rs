@@ -272,12 +272,12 @@ impl PlaylistView {
             self.error = match p.error {
                 // What was listed stays; where it stopped and why is said, never silently.
                 Some(e) if n > 0 => Some(format!(
-                    "Listing stopped after {n} videos: {error}",
+                    "Stopped after {n} videos: {error}",
                     n = (n as u64),
                     error = e
                 )),
                 Some(e) => Some(e),
-                None if n == 0 => Some("This list has no videos".into()),
+                None if n == 0 => Some("No videos in this list".into()),
                 None => None,
             };
             self.listing = None;
@@ -312,11 +312,11 @@ impl PlaylistView {
         if self.listing.is_some() {
             match self.total {
                 Some(all) => format!(
-                    "Listing the videos: {n} of {total}",
+                    "Loading videos: {n} of {total}",
                     n = (n as u64),
                     total = all
                 ),
-                None => format!("Listing the videos: {n}", n = (n as u64)),
+                None => format!("Loading videos: {n}", n = (n as u64)),
             }
         } else if let Some(t) = self.total.filter(|_| self.short()) {
             // Stopped short (Stop listing, a failure, a channel's pages): never shown as whole.
@@ -344,7 +344,7 @@ impl PlaylistView {
             Some((e.clone(), true))
         } else if self.capped {
             let text = format!(
-                "Only the first {n} videos are listed.",
+                "Showing the first {n} videos only.",
                 n = (cdm_tools::playlist::MAX_ENTRIES as u64),
             );
             Some((text, false))
@@ -443,8 +443,8 @@ impl PlaylistView {
     /// Select all, Select none; Stop listing or Load more; how many are chosen.
     fn buttons(&mut self, ui: &mut Ui, n: usize) {
         let load_more = "Load more";
-        let list_rest = "List the rest";
-        let stop = "Stop listing";
+        let list_rest = "Load all";
+        let stop = "Stop loading";
         let third = if self.listing.is_some() {
             stop
         } else if self.paged {

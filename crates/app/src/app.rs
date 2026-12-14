@@ -671,7 +671,7 @@ fn not_replaced_text(old: &std::path::Path, new: &std::path::Path) -> String {
         )
     };
     format!(
-        "{file} could not be replaced: another program may have it open. The new download is saved beside it as {new}, and both files are kept.",
+        "Couldn't replace {file} (it may be open). The new download is saved as {new}; both files are kept.",
         file = name(old),
         new = name(new)
     )
@@ -1633,7 +1633,7 @@ impl App {
             app.notice = Some((
                 "Update failed",
                 format!(
-                    "The update to version {version} did not finish, so this version is still the one running. Update again from the main window or Options. The setup's log: {}",
+                    "Update to version {version} didn't finish. You're still on the old version. Try again from Options. Setup log: {}",
                     crate::update::log_file().display()
                 ),
             ));
@@ -1662,7 +1662,7 @@ impl App {
         if queues.is_empty() {
             // The built-in queues' names are saved in English
             // (`t(&queue.name)`; a name the user typed is not in the catalog and stays).
-            queues = vec![Queue::new("Main download queue")];
+            queues = vec![Queue::new("Download queue")];
         }
         let (next_id, items) = (loaded.next_id, loaded.items);
         let mut list = list::ListState::default();
@@ -1960,7 +1960,7 @@ impl App {
         let kept = self.settings.keep_private_downloads;
         tracing::info!(
             "download {id} from a private window: {}",
-            if kept { "kept" } else { "memory only" }
+            if kept { "kept" } else { "not saved to disk" }
         );
         if !self.settings.private_notice_shown {
             self.settings.private_notice_shown = true;
@@ -1977,12 +1977,7 @@ impl App {
         self.private_notice = false;
         self.notice = Some((
             "Private-window downloads",
-            format!(
-                "Downloads from a browser's private window stay in CDM's list like any other, also after CDM restarts; their cookies are never saved. To keep them in memory only, untick {options} → {general} → {checkbox}.",
-                options = "Options",
-                general = "General",
-                checkbox = "Keep private-window downloads in the list",
-            ),
+            "Downloads from private browser windows stay in your list like others, also after restart. Their cookies are never saved.".to_owned(),
         ));
     }
 
@@ -2124,12 +2119,11 @@ fn ended(state: &cdm_engine::download::State) -> bool {
 fn sharing_stopped_note(why: crate::torrents::Reached) -> String {
     match why {
         crate::torrents::Reached::Ratio(r) => {
-            format!("Sharing stopped: the share ratio reached {r:.2}")
+            format!("Stopped sharing: ratio reached {r:.2}")
         }
-        crate::torrents::Reached::Time(s) => format!(
-            "Sharing stopped after sharing for {time}",
-            time = model::time(s as f64)
-        ),
+        crate::torrents::Reached::Time(s) => {
+            format!("Stopped sharing after {time}", time = model::time(s as f64))
+        }
     }
 }
 

@@ -196,7 +196,7 @@ fn delete_batch(
 pub fn failures_text(failures: &[Failure]) -> Option<String> {
     let first = failures.first()?;
     let mut text = format!(
-        "{file} could not be deleted from the disk: {error}",
+        "Couldn't delete {file}: {error}",
         file = first.name,
         error = first.error
     );
@@ -206,9 +206,9 @@ pub fn failures_text(failures: &[Failure]) -> Option<String> {
         text += &{
             let n = more;
             if n == 1 {
-                format!("{n} more file could not be deleted either.")
+                format!("{n} more file couldn't be deleted.")
             } else {
-                format!("{n} more files could not be deleted either.")
+                format!("{n} more files couldn't be deleted.")
             }
         };
     }
@@ -542,7 +542,7 @@ mod tests {
             text.contains("held 1.bin") && text.contains("in use"),
             "{text}"
         );
-        assert!(text.contains("1 more file could not be deleted"), "{text}");
+        assert!(text.contains("1 more file couldn't be deleted"), "{text}");
         assert!(!failures_text(&told[..1]).unwrap().contains("more"));
         assert_eq!(failures_text(&[]), None);
     }

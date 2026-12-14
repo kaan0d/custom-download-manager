@@ -311,20 +311,20 @@ fn add_cover(
         .extension()
         .map(|e| e.to_string_lossy().to_ascii_lowercase())
         .unwrap_or_default();
-    let without = |why: &str| note(progress, format!("Saved without a cover: {why}"));
+    let without = |why: &str| note(progress, format!("Saved without cover art: {why}"));
     if !crate::cover::holds_cover(&ext) {
         return without(&format!(
-            "a .{ext} file can't hold one (MP3, M4A, Opus and FLAC can)"
+            ".{ext} files can't have cover art (MP3, M4A, Opus and FLAC can)"
         ));
     }
     let Some(ffmpeg) = ffmpeg else {
-        return without("putting the video's picture into the file needs ffmpeg");
+        return without("Cover art needs ffmpeg");
     };
     let Some(by) = engine else {
-        return without("there is no connection to bring the picture in");
+        return without("No connection to get the cover");
     };
     if thumbs.is_empty() {
-        return without("the site gives no picture of the video");
+        return without("No thumbnail available");
     }
     let fetched = by
         .engine
@@ -943,7 +943,7 @@ fn set_aside_recordings(ours: &[String], progress: &Mutex<Progress>) -> Result<(
     };
     let unfinished = |part: &Path, why: String| {
         format!(
-            "An earlier recording of this live stream wasn't finished: {} {why}; move or rename it, then resume",
+            "A previous recording is unfinished: {} {why}. Move or rename it, then resume.",
             part.display()
         )
     };
@@ -993,7 +993,7 @@ fn set_aside_earlier(ours: &[String], progress: &Mutex<Progress>) -> Result<(), 
         .collect();
     keep_aside(&parts, &dir, &stem, progress, |part, why| {
         format!(
-            "An earlier recording of this video wasn't finished: {} {why}; move or rename it, then resume",
+            "A previous recording is unfinished: {} {why}. Move or rename it, then resume.",
             part.display()
         )
     })
@@ -1074,7 +1074,7 @@ fn finish_recording(
                         note(
                             progress,
                             format!(
-                                "The recording is saved, but its unfinished file {} couldn't be removed ({e})",
+                                "Recording saved, but a temporary file couldn't be removed: {} ({e})",
                                 part.display()
                             ),
                         );
@@ -1115,7 +1115,7 @@ fn finish_recording(
         }
         Err(why) if parts.len() > 1 => {
             return Saved::Failed(format!(
-                "The recording's {} parts couldn't be joined into an MP4 ({why}); they are kept as they are: {}",
+                "Couldn't join the {} parts into MP4 ({why}). They're kept: {}",
                 parts.len(),
                 parts
                     .iter()
@@ -1126,14 +1126,14 @@ fn finish_recording(
         }
         Err(why) if ffmpeg.is_some() => note(
             progress,
-            format!("The recording couldn't be made an MP4 ({why}); keeping it as MPEG-TS"),
+            format!("Couldn't convert to MP4 ({why}); kept as MPEG-TS"),
         ),
         Err(_) => {}
     }
     let part = &parts[0].0;
     let failed = |why: String| {
         Saved::Failed(format!(
-            "The recording couldn't be finished: {} {why}; it is kept as it is",
+            "Couldn't finish the recording: {} {why}. Kept as is.",
             part.display()
         ))
     };
@@ -1283,10 +1283,7 @@ fn defragmented(f: PathBuf, ffmpeg: &Path, progress: &Mutex<Progress>) -> PathBu
     let len = std::fs::metadata(&f).map_or(0, |m| m.len());
     note(
         progress,
-        format!(
-            "{} came as a fragmented MP4: giving it an index, so players can seek in it",
-            name_of(&f)
-        ),
+        format!("Indexing {} so you can seek in it", name_of(&f)),
     );
     let mut cmd = std::process::Command::new(ffmpeg);
     cmd.args(["-nostdin", "-y", "-i"])
@@ -1320,7 +1317,7 @@ fn defragmented(f: PathBuf, ffmpeg: &Path, progress: &Mutex<Progress>) -> PathBu
         let _ = retrying(|| removed(&temp));
         note(
             progress,
-            format!("It couldn't be given an index ({why}); it is kept as it came"),
+            format!("Couldn't index the file ({why}); seeking may not work"),
         );
     }
     f
@@ -1445,7 +1442,7 @@ fn whole(ffprobe: Option<&Path>, mp4: &Path, parts: &[(PathBuf, u64)]) -> bool {
 }
 
 /// What the log says when an MP4 made of a recording may not hold all of it.
-const NOT_WHOLE: &str = "The MP4 doesn't hold all of the recording (it plays shorter, or one of its streams starts later or ends sooner)";
+const NOT_WHOLE: &str = "The MP4 is missing part of the recording";
 
 /// Whether `f` is MPEG-TS under an MP4's name (`.mp4`, `.m4a`), a file of its own (never a
 /// link): what yt-dlp's ffmpeg records a live stream as, renamed so when the stream ends, and
@@ -1514,7 +1511,7 @@ fn remade(f: &Path, ffmpeg: &Path, progress: &Mutex<Progress>) -> Remade {
         Err(why) => {
             note(
                 progress,
-                format!("The recording couldn't be made an MP4 ({why}); keeping it as MPEG-TS"),
+                format!("Couldn't convert to MP4 ({why}); kept as MPEG-TS"),
             );
             Remade::Ts(ts)
         }
@@ -1666,7 +1663,7 @@ fn kept_before_run(
             Err(e) => Err(unfinished(
                 &mp4,
                 format!(
-                    "may not hold all of it ({} is kept), and couldn't be removed ({e})",
+                    "May be incomplete ({} is kept); couldn't remove it ({e})",
                     name_of(&ts)
                 ),
             )),
@@ -1810,7 +1807,7 @@ fn finished_live(
                     note(
                         progress,
                         format!(
-                            "The video is saved, but its stream {} couldn't be removed ({e})",
+                            "Video saved, but a temporary file couldn't be removed: {} ({e})",
                             s.display()
                         ),
                     );
@@ -1911,7 +1908,7 @@ fn look_up(exe: &Path, url: &str, browser: &[String]) -> Result<(serde_json::Val
     let out = proc::look_up(exe, &args, url, std::time::Duration::from_secs(90))
         .map_err(|e| e.to_string())?;
     let info = serde_json::from_slice(&out.json)
-        .map_err(|_| "yt-dlp gave no video information".to_owned())?;
+        .map_err(|_| "Couldn't get video information".to_owned())?;
     Ok((info, out.without_cookies))
 }
 
@@ -2116,7 +2113,7 @@ fn supervise(
                 end(child);
                 // Which way it worked (#686): the browser's cookies are the usual way, unsaid.
                 if cookies.without.get() && proc::has_cookies(browser) {
-                    note(progress, "Downloaded without the browser's cookies".into());
+                    note(progress, "Downloaded without your browser's cookies".into());
                     tracing::info!("A video was downloaded without the browser's cookies (#686)");
                 }
                 if relaxed_to.is_some()
@@ -2151,7 +2148,7 @@ fn supervise(
                             if p.state != State::Stopped {
                                 p.speed = 0.0;
                                 p.state = State::Failed(
-                                    "No subtitles were saved: the site gave none of those chosen"
+                                    "No subtitles saved: the selected ones weren't available"
                                         .into(),
                                 );
                             }
@@ -2249,14 +2246,14 @@ fn supervise(
                 {
                     note(
                         progress,
-                        "The chosen quality isn't offered by the servers this computer can reach; downloading the nearest quality below it".into(),
+                        "Chosen quality unreachable; using the nearest lower one".into(),
                     );
                     ours = with_selector(&ours, &sel);
                     relaxed_to = Some(sel);
                 } else if servers::format_unavailable(&error) && rerouted && reroute {
                     note(
                         progress,
-                        "No video the servers this computer can reach serve is left; trying the page's own servers".into(),
+                        "No quality reachable; trying the page's other servers".into(),
                     );
                     reroute = false;
                 } else if rerouted && !looked_again {
@@ -3248,9 +3245,7 @@ fn attempt(
             let why = ran.failure.trim_start_matches("yt-dlp failed: ");
             note(
                 progress,
-                format!(
-                    "An MP4 can't hold one of its streams as it is{streams}, yt-dlp said ({why}): kept as the MPEG-TS it came as, which players open as it is"
-                ),
+                format!("MP4 can't hold this stream{streams}; saved as MPEG-TS instead ({why})"),
             );
             f
         }

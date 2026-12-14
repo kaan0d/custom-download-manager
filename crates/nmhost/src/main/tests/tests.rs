@@ -985,7 +985,7 @@ fn a_torrent_stays_with_the_browser_while_torrent_settings_leave_torrents_alone(
     );
     // The log says why.
     assert!(
-        notice_reason("torrents").contains("Torrent settings"),
+        notice_reason("torrents").contains("Options > Torrents"),
         "{}",
         notice_reason("torrents")
     );

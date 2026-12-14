@@ -320,8 +320,8 @@ impl OptionsDialog {
         ink::setting(
             ui,
             POWER,
-            "Launch Custom Download Manager on startup",
-            Some("Starts with Windows and waits in the notification area"),
+            "Start CDM with Windows",
+            Some("Runs in the background (notification area)"),
             |ui| {
                 ui.add_enabled_ui(!portable, |ui| {
                     ink::toggle(ui, &mut s.launch_on_startup, "startup");
@@ -331,17 +331,17 @@ impl OptionsDialog {
         let toggles: [(ink::Glyph, &str, &mut bool); 3] = [
             (
                 CLOSE,
-                "Keep running when closing the window",
+                "Keep running when the window is closed",
                 &mut s.close_to_tray,
             ),
             (
                 MINIMIZE,
-                "Minimize to the notification area",
+                "Minimize to notification area",
                 &mut s.minimize_to_tray,
             ),
             (
                 PANEL,
-                "Show downloads when the notification area icon is clicked",
+                "Click the tray icon to see downloads",
                 &mut s.tray_panel,
             ),
         ];
@@ -383,7 +383,7 @@ impl OptionsDialog {
             ui,
             NETWORK,
             "Connections per download",
-            Some("More can be faster, but some servers refuse many. A download can set its own."),
+            Some("More can be faster; some servers limit them."),
             |ui| {
                 if ink::select(ui, "opt-connections", &mut at, &counts, 80.0) {
                     s.connections = CONNECTIONS[at];
@@ -397,7 +397,7 @@ impl OptionsDialog {
             ui,
             BROOM,
             "Clear finished downloads from the list",
-            Some("The files stay on the disk"),
+            Some("Files stay on disk"),
             |ui| {
                 if ink::select(ui, "opt-clear", &mut clear, &ages, 200.0) {
                     s.clear_finished = clear as u8;
@@ -407,9 +407,9 @@ impl OptionsDialog {
         ink::setting(
             ui,
             FILE_X,
-            "Delete also deletes the file",
+            "Delete removes the file too",
             Some(
-                "On: Delete also removes the file from the disk, after asking. Off: Delete only removes the download from the list. A torrent's data stays either way.",
+                "On: deletes the file from disk after asking. Off: only removes it from the list. A torrent's downloaded files are always kept.",
             ),
             |ui| {
                 ink::toggle(ui, &mut self.s.delete_files, "delete-files");
@@ -423,10 +423,8 @@ impl OptionsDialog {
         ink::setting(
             ui,
             GLOBE,
-            "Take downloads from the browser",
-            Some(
-                "CDM takes the files your browser downloads. Hold Alt while clicking a link to leave it to the browser.",
-            ),
+            "Capture browser downloads",
+            Some("Hold Alt while clicking a link to keep it in the browser."),
             |ui| {
                 ink::toggle(ui, &mut s.advanced_integration, "browser");
                 test = ink::button(ui, "Test…", Look::Plain).clicked();
@@ -438,8 +436,8 @@ impl OptionsDialog {
         ink::setting(
             ui,
             VIDEO,
-            "Download button over videos",
-            Some("In the browser, at the video's top right corner"),
+            "Download button on videos",
+            Some("Top-right corner of videos in the browser"),
             |ui| {
                 ink::toggle(ui, &mut self.s.video_panel, "video-panel");
             },
@@ -449,19 +447,19 @@ impl OptionsDialog {
         ink::setting(
             ui,
             PLAY,
-            "Start downloads immediately",
-            Some("Off: ask where to save each download from the browser"),
+            "Start downloads without asking",
+            Some("Off: choose where to save each browser download"),
             |ui| {
                 ink::toggle(ui, &mut now, "start-now");
             },
         );
         s.show_start_dialog = !now;
-        let below = "Leave small files to the browser";
+        let below = "Keep small files in the browser";
         ink::setting(
             ui,
             FILE,
             below,
-            Some("Files under this size are left to the browser. Empty or 0: none."),
+            Some("Files under this size stay in the browser. Empty or 0: off."),
             |ui| {
                 let units = UNITS.map(|u| u.0.to_owned());
                 ink::select(ui, "opt-below-unit", &mut self.below_unit, &units, 64.0);
@@ -472,8 +470,8 @@ impl OptionsDialog {
 
     fn speed(&mut self, ui: &mut Ui) {
         let s = &mut self.s;
-        let all = "Limit all downloads together to";
-        let hint = "Torrents and videos too. Some servers drop a very slow download that can't be resumed.";
+        let all = "Limit total speed to";
+        let hint = "Includes torrents and videos. Very low limits can make some downloads fail.";
         let on = s.global_limit_on;
         ink::setting(ui, GAUGE, all, Some(hint), |ui| {
             ink::toggle(ui, &mut s.global_limit_on, all);
@@ -484,14 +482,12 @@ impl OptionsDialog {
         ink::setting(ui, USER, only, None, |ui| {
             ui.add_enabled_ui(on, |ui| ink::toggle(ui, &mut s.global_only_active, only));
         });
-        let equal = "Share the speed equally";
+        let equal = "Split speed equally";
         ink::setting(
             ui,
             SHARE,
             equal,
-            Some(
-                "While several files download, each gets an equal part of the speed. A slower server leaves its part to the others. Not used together with a limit for all downloads.",
-            ),
+            Some("Each download gets an equal share. Not used while a total speed limit is on."),
             |ui| {
                 ink::toggle(ui, &mut s.share_equally, equal);
             },
@@ -503,8 +499,8 @@ impl OptionsDialog {
         ink::setting(
             ui,
             UPLOAD,
-            "Keep sharing torrents after they finish",
-            Some("Off: a finished torrent stops, like any download."),
+            "Keep seeding after torrents finish",
+            Some("Off: torrents stop when done"),
             |ui| {
                 ink::toggle(ui, &mut s.torrent_keep_sharing, "share");
             },
@@ -514,9 +510,7 @@ impl OptionsDialog {
             ui,
             GAUGE,
             up,
-            Some(
-                "Empty: no limit. A low limit can slow your downloads, because peers send less to those who send little. At least 16 KB/s.",
-            ),
+            Some("Empty: no limit. Minimum 16 KB/s. A low upload limit can slow downloads."),
             |ui| {
                 ink::unit(ui, "KB/s");
                 let resp = ink::field(ui, &mut self.up_kb, 90.0, true, up);
@@ -533,8 +527,8 @@ impl OptionsDialog {
         ink::setting(
             ui,
             PLUG,
-            "Open a port on the router (UPnP)",
-            Some("Lets more peers connect to you. A change applies once no torrent is running."),
+            "Open router port (UPnP)",
+            Some("Lets more peers connect. Applies when no torrent is running."),
             |ui| {
                 ink::toggle(ui, &mut s.torrent_open_port, "open-port");
             },
@@ -543,8 +537,8 @@ impl OptionsDialog {
         ink::setting(
             ui,
             MAGNET,
-            "Open magnet links and .torrent files with Custom Download Manager",
-            Some("For your Windows account only. Another app chosen in \"Open with\" stays first."),
+            "Open magnet links and .torrent files with CDM",
+            Some("Your Windows account only"),
             |ui| {
                 if ink::toggle(ui, &mut assoc, "associations").clicked() {
                     s.torrent_associations = Some(assoc);
@@ -556,24 +550,24 @@ impl OptionsDialog {
     fn notifications(&mut self, ui: &mut Ui) {
         let s = &mut self.s;
         ui.label(
-            egui::RichText::new("A small panel in a corner of the screen, never a window in the middle. Each download has its own card with a close button.")
-            .font(ink::sans(13.0))
-            .color(ink::mute()),
+            egui::RichText::new("Small cards in a screen corner, one per download")
+                .font(ink::sans(13.0))
+                .color(ink::mute()),
         );
         ui.add_space(12.0);
         let mut mode = usize::from(s.notify_mode).min(NOTIFY_MODES.len() - 1);
         let modes = NOTIFY_MODES.map(|(label, _)| label.to_owned());
         let hint = NOTIFY_MODES[mode].1;
-        ink::setting(ui, BELL, "Show the panel", Some(hint), |ui| {
+        ink::setting(ui, BELL, "Show download cards", Some(hint), |ui| {
             if ink::select(ui, "opt-notify", &mut mode, &modes, 250.0) {
                 s.notify_mode = mode as u8;
             }
         });
         if s.notify_mode != 4 {
             let label = if s.notify_mode == 1 {
-                "How long it shows"
+                "How long it stays"
             } else {
-                "How long it stays after a download finishes"
+                "Stays after a download finishes"
             };
             let secs = &mut self.secs;
             ink::setting(ui, CLOCK, label, None, |ui| {
@@ -594,7 +588,7 @@ impl OptionsDialog {
         ink::setting(
             ui,
             SCREEN,
-            "Don't show it while a full-screen app or presentation is running",
+            "Hide during full-screen apps and presentations",
             None,
             |ui| {
                 ink::toggle(ui, &mut s.hold_popups, "full-screen");
@@ -701,7 +695,7 @@ impl OptionsDialog {
 }
 
 /// The themes, in [`theme_of`]'s order: dark (always), light (never dark) or as Windows has it.
-pub const THEMES: [&str; 3] = ["Dark", "Light", "As the system"];
+pub const THEMES: [&str; 3] = ["Dark", "Light", "Match Windows"];
 
 pub fn theme_of(s: &Settings) -> usize {
     if s.always_dark {
@@ -736,9 +730,9 @@ fn updates(ui: &mut Ui, s: &mut Settings, rt: &tokio::runtime::Handle) {
     let hint = match &state {
         State::NotAsked => None,
         State::Checking => Some("Checking...".to_owned()),
-        State::Latest => Some("This is the newest version".to_owned()),
+        State::Latest => Some("You have the latest version".to_owned()),
         State::Newer(v) => Some(format!("Version {v} is available")),
-        State::Failed => Some("GitHub could not be reached".to_owned()),
+        State::Failed => Some("Couldn't reach GitHub".to_owned()),
     };
     let label = format!("Version {}", crate::version::VERSION);
     // The hint sits beside the button, so the row keeps one height whether it is there or not.
@@ -769,7 +763,7 @@ fn updates(ui: &mut Ui, s: &mut Settings, rt: &tokio::runtime::Handle) {
             );
         }
     });
-    let at_start = "Check for a new version at startup";
+    let at_start = "Check for updates at startup";
     ink::setting(ui, UPDATE, at_start, None, |ui| {
         ink::toggle(ui, &mut s.check_updates, at_start);
     });

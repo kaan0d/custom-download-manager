@@ -1630,11 +1630,7 @@ mod tests {
         assert_eq!(ready.state, lookup::READY);
         let notice = ready.notice.expect("the notice");
         assert_eq!(notice.text, crate::videodlg::js_runtime_note());
-        assert!(
-            notice.text.contains("JavaScript runtime"),
-            "{}",
-            notice.text
-        );
+        assert!(notice.text.contains("Node.js"), "{}", notice.text);
         assert!(!notice.link.is_empty());
         assert!(
             notice.url == crate::videodlg::JS_RUNTIME_HELP,

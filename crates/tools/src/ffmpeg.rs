@@ -136,7 +136,7 @@ async fn install_from(
 ) -> Result<Got, Error> {
     let Some(target) = build_for(arch) else {
         return Err(Error::Missing({
-            "ffmpeg build for this processor (choose your own ffmpeg in Helpers)".into()
+            "ffmpeg build for this processor (choose your own ffmpeg in Video tools)".into()
         }));
     };
     let root = dir.join("ffmpeg");

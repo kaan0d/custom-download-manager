@@ -91,12 +91,12 @@ english.TaskTorrents=Open .&torrent files and magnet links with {#AppName}
 english.TaskStartup=Start {#AppName} when &Windows starts
 english.TaskGroupOther=Other:
 english.Launch=Start {#AppName}
-english.KeepData=Also delete your download list and settings?%n%nYour downloaded files are not touched either way.
+english.KeepData=Also delete your download list and settings?%n%nDownloaded files are kept.
 
 ; 32-bit Windows' setup run on 64-bit Windows (x86os above): which setup to take instead.
 #if Arch == "x86"
 [Messages]
-english.WindowsVersionNotSupported=This is the setup for 32-bit Windows, and this computer runs 64-bit Windows. Download CustomDownloadManager-{#AppVersion}-setup.exe instead (or CustomDownloadManager-{#AppVersion}-setup-arm64.exe on a Windows on ARM PC).
+english.WindowsVersionNotSupported=This is the 32-bit setup, but this computer runs 64-bit Windows. Download CustomDownloadManager-{#AppVersion}-setup.exe instead (ARM PCs: CustomDownloadManager-{#AppVersion}-setup-arm64.exe).
 #endif
 
 [Tasks]

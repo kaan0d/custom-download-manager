@@ -110,8 +110,8 @@ impl App {
                 let inner = W - 2.0 * DIALOG_PAD;
                 let kind = add.kind();
                 let rows = [
-                    ("Address", 0, "add-url"),
-                    ("Save in", 1, "add-dir"),
+                    ("Link", 0, "add-url"),
+                    ("Save to", 1, "add-dir"),
                     ("File name (optional)", 2, "add-name"),
                 ];
                 for (label, n, name) in rows {
@@ -133,8 +133,8 @@ impl App {
                         && let Some(k) = kind.filter(|k| *k != Kind::File)
                     {
                         let hint = match k {
-                            Kind::Torrent => "A torrent: you pick its files next.",
-                            _ => "A video page: you pick the quality next.",
+                            Kind::Torrent => "Torrent: you'll choose the files next.",
+                            _ => "Video page: you'll choose the quality next.",
                         };
                         ui.painter().text(
                             o + vec2(W - DIALOG_PAD, y),
@@ -168,7 +168,7 @@ impl App {
                                     .clicked()
                                 {
                                     crate::winui::start_pick(ui.ctx(), "add-dir", move || {
-                                        crate::winui::file_dialog("Save in")
+                                        crate::winui::file_dialog("Save to")
                                             .set_directory(from)
                                             .pick_folder()
                                     });
@@ -187,7 +187,7 @@ impl App {
                             .max_rect(foot)
                             .layout(egui::Layout::left_to_right(egui::Align::Center)),
                     );
-                    if ink::button_sized(&mut left, "Bulk add", Look::Plain, 84.0, 28.0).clicked() {
+                    if ink::button_sized(&mut left, "Add many", Look::Plain, 84.0, 28.0).clicked() {
                         to_bulk = true;
                     }
                     if ink::button_sized(&mut left, "Clear", Look::Plain, 60.0, 28.0).clicked() {
@@ -205,7 +205,9 @@ impl App {
                             {
                                 pick = Pick::Now;
                             }
-                            if ink::button_sized(ui, "Later", Look::Plain, 72.0, 28.0).clicked() {
+                            if ink::button_sized(ui, "Download later", Look::Plain, 72.0, 28.0)
+                                .clicked()
+                            {
                                 pick = Pick::Later;
                             }
                         }
@@ -276,7 +278,7 @@ impl App {
         let out = dialogs::window(
             ctx,
             "bulk-add",
-            "Bulk add",
+            "Add many links",
             [W, BULK_H],
             false,
             ink::bg(),
@@ -288,13 +290,7 @@ impl App {
                     ui.painter()
                         .text(o + vec2(x, y), side, text, ink::sans(11.5), ink::mute());
                 };
-                label(
-                    ui,
-                    14.0,
-                    "Links, one on each line",
-                    Align2::LEFT_TOP,
-                    DIALOG_PAD,
-                );
+                label(ui, 14.0, "One link per line", Align2::LEFT_TOP, DIALOG_PAD);
                 let n = links.len();
                 let count = format!("{n} {}", if n == 1 { "link" } else { "links" });
                 label(ui, 14.0, &count, Align2::RIGHT_TOP, W - DIALOG_PAD);
@@ -306,7 +302,7 @@ impl App {
                         r.request_focus();
                     }
                 });
-                label(ui, 284.0, "Save in", Align2::LEFT_TOP, DIALOG_PAD);
+                label(ui, 284.0, "Save to", Align2::LEFT_TOP, DIALOG_PAD);
                 let at = egui::Rect::from_min_size(o + vec2(DIALOG_PAD, 302.0), vec2(inner, 28.0));
                 ui.scope_builder(egui::UiBuilder::new().max_rect(at), |ui| {
                     ink::field_marked(ui, &mut bulk.dir, inner - 84.0, false, "bulk-dir", false);
@@ -318,7 +314,7 @@ impl App {
                     let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(b));
                     if ink::button_sized(&mut ui, "Browse...", Look::Plain, 76.0, 28.0).clicked() {
                         crate::winui::start_pick(ui.ctx(), "bulk-dir", move || {
-                            crate::winui::file_dialog("Save in")
+                            crate::winui::file_dialog("Save to")
                                 .set_directory(from)
                                 .pick_folder()
                         });
@@ -333,7 +329,7 @@ impl App {
                             .max_rect(foot)
                             .layout(egui::Layout::left_to_right(egui::Align::Center)),
                     );
-                    if ink::button_sized(&mut left, "Single link", Look::Plain, 96.0, 28.0)
+                    if ink::button_sized(&mut left, "Add one link", Look::Plain, 96.0, 28.0)
                         .clicked()
                     {
                         back = true;
@@ -346,7 +342,9 @@ impl App {
                         {
                             pick = Pick::Now;
                         }
-                        if ink::button_sized(ui, "Later", Look::Plain, 72.0, 28.0).clicked() {
+                        if ink::button_sized(ui, "Download later", Look::Plain, 72.0, 28.0)
+                            .clicked()
+                        {
                             pick = Pick::Later;
                         }
                     });

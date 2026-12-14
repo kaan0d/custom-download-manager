@@ -21,8 +21,8 @@ pub enum Awake {
 impl Awake {
     fn reason(self) -> String {
         match self {
-            Awake::Downloads => "Custom Download Manager is downloading".to_owned(),
-            Awake::Scheduled => "Custom Download Manager has a download scheduled".to_owned(),
+            Awake::Downloads => "CDM is downloading".to_owned(),
+            Awake::Scheduled => "CDM has a scheduled download".to_owned(),
         }
     }
 }
@@ -504,14 +504,7 @@ mod tests {
         // Downloading names the downloads even while a delayed start waits too.
         assert_eq!(why_awake(true, true), Some(Awake::Downloads));
         assert_eq!(why_awake(false, true), Some(Awake::Scheduled));
-        assert_eq!(
-            Awake::Scheduled.reason(),
-            "Custom Download Manager has a download scheduled"
-        );
-        let _ = "Custom Download Manager is downloading";
-        assert_eq!(
-            Awake::Downloads.reason(),
-            "Custom Download Manager is downloading"
-        );
+        assert_eq!(Awake::Scheduled.reason(), "CDM has a scheduled download");
+        assert_eq!(Awake::Downloads.reason(), "CDM is downloading");
     }
 }

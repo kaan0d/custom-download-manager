@@ -75,7 +75,7 @@ pub enum Error {
     RangesUnavailable,
     /// The redirected address stopped working and the original address no longer leads to this
     /// file: the user has to give a fresh address (Refresh download address).
-    #[error("the download link has expired (refresh the download address)")]
+    #[error("The link has expired. Get a new link to continue.")]
     LinkExpired,
     /// This connection was far slower than the others: it reconnects for the rest of its
     /// segment (not a failure).

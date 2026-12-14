@@ -102,7 +102,7 @@ fn unsafe_part(part: &str) -> Option<&'static str> {
             .chars()
             .nth(3)
             .is_some_and(|c| c.is_ascii_digit() || matches!(c, '¹' | '²' | '³')));
-    device.then_some("a Windows device name (CON, NUL, COM1…)")
+    device.then_some("A reserved Windows name (CON, NUL, COM1…)")
 }
 
 #[cfg(test)]

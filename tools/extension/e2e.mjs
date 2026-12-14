@@ -771,7 +771,7 @@ async function stopApp() {
 
 // The download named `file` in CDM's `sub` folder (under the test's Downloads), complete in its
 // list and on disk with `size` bytes; its list entry.
-async function arrived(file, size, sub = "Compressed", ms = 45000) {
+async function arrived(file, size, sub = "Archives", ms = 45000) {
   const want = path.join(downloads, file);
   let last = null;
   try {
@@ -872,7 +872,7 @@ public static class W {
   return spawnSync("powershell", ["-NoProfile", "-Command", script], { encoding: "utf8" }).stdout.split(/\r?\n/).filter(Boolean);
 }
 
-// The address in the Download video window's "Page address" box, read through UI Automation
+// The address in the Download video window's "Page link" box, read through UI Automation
 // (the app's windows have AccessKit adapters, also off the screens); null while it isn't open.
 function videoAddress(pid) {
   const script = `
@@ -881,7 +881,7 @@ $A = [System.Windows.Automation.AutomationElement]
 $pid_ = New-Object System.Windows.Automation.PropertyCondition($A::ProcessIdProperty, ${pid})
 $edit = New-Object System.Windows.Automation.AndCondition(
   (New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, [System.Windows.Automation.ControlType]::Edit)),
-  (New-Object System.Windows.Automation.PropertyCondition($A::NameProperty, 'Page address')))
+  (New-Object System.Windows.Automation.PropertyCondition($A::NameProperty, 'Page link')))
 foreach ($w in $A::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $pid_)) {
   $e = $w.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $edit)
   if ($e) { 'ADDRESS ' + $e.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value; break }
@@ -905,7 +905,7 @@ $now = New-Object System.Windows.Automation.AndCondition(
   (New-Object System.Windows.Automation.PropertyCondition($A::NameProperty, 'Download now')))
 $edit = New-Object System.Windows.Automation.AndCondition(
   (New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, [System.Windows.Automation.ControlType]::Edit)),
-  (New-Object System.Windows.Automation.PropertyCondition($A::NameProperty, 'Page address')))
+  (New-Object System.Windows.Automation.PropertyCondition($A::NameProperty, 'Page link')))
 foreach ($w in $A::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $pid_)) {
   if (-not $w.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $edit)) { continue }
   $b = $w.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $now)
@@ -926,8 +926,8 @@ $now = New-Object System.Windows.Automation.AndCondition(
   (New-Object System.Windows.Automation.PropertyCondition($A::NameProperty, 'Download now')))
 $edit = New-Object System.Windows.Automation.AndCondition(
   (New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, [System.Windows.Automation.ControlType]::Edit)),
-  (New-Object System.Windows.Automation.PropertyCondition($A::NameProperty, 'Page address')))
-# The window's accessible root is named after the app, not its title: the one with "Page address".
+  (New-Object System.Windows.Automation.PropertyCondition($A::NameProperty, 'Page link')))
+# The window's accessible root is named after the app, not its title: the one with "Page link".
 foreach ($w in $A::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $pid_)) {
   if (-not $w.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $edit)) { continue }
   $b = $w.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $now)
@@ -2388,7 +2388,7 @@ const CASES = {
   // and .torrent files with Custom Download Manager" is off, as by default, though TORRENT is in
   // File types (it is in this run's list); with it on, CDM takes it (its Add torrent fetches it)
   // and the browser keeps nothing.
-  // The popup's "Leave small files to the browser": under it the browser keeps the download, over
+  // The popup's "Keep small files in the browser": under it the browser keeps the download, over
   // it CDM takes it.
   async small(t) {
     // Set in the popup: the app saves it, and the popup opened again shows it.
@@ -2423,7 +2423,7 @@ const CASES = {
       await below("");
     }
   },
-  // The popup's Settings are the app's own: "Take downloads from the browser" off leaves the
+  // The popup's Settings are the app's own: "Capture browser downloads" off leaves the
   // video button; "Show on all sites" off takes it away. E2E_SHOTS: <browser>-popup-settings.png.
   async switches(t) {
     const saved = () => JSON.parse(fs.readFileSync(path.join(data, "downloads.json"), "utf8").replace(/^\uFEFF/, "")).settings;
@@ -2638,7 +2638,7 @@ const CASES = {
       ["pdf inline", `e2e Report – inline ${t.name}.pdf`, (n) => `inline; filename*=UTF-8''${enc(n)}`, (f) => `/redirect?to=${enc(`/${f}&type=application%2Fpdf`)}`],
       ["mp4 inline %20", `e2e Clip inline ${t.name}.mp4`, (n) => `inline; filename="${n.replaceAll(" ", "%20")}"`, (f) => `/redirect?to=${enc(`/${f}&type=video%2Fmp4`)}`],
     ];
-    const folder = (n) => (n.endsWith(".pdf") ? "Documents" : n.endsWith(".mp4") ? "Video" : "Compressed");
+    const folder = (n) => (n.endsWith(".pdf") ? "Documents" : n.endsWith(".mp4") ? "Video" : "Archives");
     const done = [];
     for (const [label, name, cd, link] of cases) {
       // As in `opened`: IDM, when it runs, takes a PDF or a video the browser would show.
@@ -2670,7 +2670,7 @@ const CASES = {
   async onetime(t) {
     const enc = encodeURIComponent;
     const cases = [
-      ["zip", `e2e-once-${t.name}.zip`, (f) => `/gen/1M/${f}`, "Compressed"],
+      ["zip", `e2e-once-${t.name}.zip`, (f) => `/gen/1M/${f}`, "Archives"],
       ["pdf inline", `e2e Book once ${t.name}.pdf`, (f) => `/gen/1M/redirection?inline=1&cd=${enc(f)}&type=application%2Fpdf`, "Documents"],
       // The same way for a type IDM, when it runs, leaves to the browser.
       ["mp3 inline", `e2e Talk once ${t.name}.mp3`, (f) => `/gen/1M/redirection?inline=1&cd=${enc(f)}&type=audio%2Fmpeg`, "Music"],
@@ -4866,7 +4866,7 @@ body{margin:0;font:16px system-ui}
     await stopApp();
     const file = `e2e-start-${t.name}.zip`;
     await clickLink(t, `/gen/1M/${file}`);
-    await arrived(file, 1 << 20, "Compressed", 60000);
+    await arrived(file, 1 << 20, "Archives", 60000);
     const pids = ourApps();
     if (pids.length !== 1) throw new Error(`${pids.length} instances run after the download`);
     const shown = pids.flatMap((p) => appWindows(p, "", true));

@@ -487,5 +487,5 @@ fn the_queue_card_counts_bytes_and_the_tasks_menu_holds_its_settings() {
             _ => None,
         })
         .collect();
-    assert!(names.contains(&"Files at a time") && names.contains(&"Start queue in"));
+    assert!(names.contains(&"Downloads at once") && names.contains(&"Start queue in"));
 }

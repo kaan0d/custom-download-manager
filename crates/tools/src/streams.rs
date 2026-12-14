@@ -52,11 +52,11 @@ impl Helper {
     /// For the download's log (English, as yt-dlp's own lines).
     pub fn english(&self) -> String {
         match self {
-            Helper::Live => "a live stream still being recorded".into(),
+            Helper::Live => "Live stream still recording".into(),
             Helper::Pieces(p) => format!("a stream in pieces ({p})"),
             Helper::Protocol(p) => format!("its protocol ({p})"),
             Helper::Protected => "a protected stream".into(),
-            Helper::NoAddress => "yt-dlp gave no address for it".into(),
+            Helper::NoAddress => "yt-dlp gave no link for it".into(),
         }
     }
 }

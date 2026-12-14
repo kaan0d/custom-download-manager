@@ -110,30 +110,27 @@ impl std::fmt::Display for ServiceFault {
     /// English, for the command line and the event log (the app words it in its language).
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let s = match self {
-            ServiceFault::SignIn => "sign in again",
-            ServiceFault::NeedsApproval => "allow this device first (the service sent an email)",
-            ServiceFault::AccountBlocked => "the account is locked or not activated",
-            ServiceFault::NotPremium => "this needs a premium account",
-            ServiceFault::HostDown => "the file host can't be reached through it right now",
-            ServiceFault::LimitReached => "the limit for this file host is used up for now",
-            ServiceFault::TooManyActive => "too many downloads at once",
-            ServiceFault::IpRefused => "it refuses this connection (a VPN or server address?)",
-            ServiceFault::FileUnavailable => "the file is gone or unavailable on the file host",
-            ServiceFault::FileRefused => "it won't give this file",
-            ServiceFault::PasswordNeeded => "the file is password-protected",
-            ServiceFault::TooManyRequests(_) => "too many requests; slowing down",
-            ServiceFault::ServiceDown => "it isn't responding",
+            ServiceFault::SignIn => "Sign in again",
+            ServiceFault::NeedsApproval => "Approve this device first (check your email)",
+            ServiceFault::AccountBlocked => "Account locked or not activated",
+            ServiceFault::NotPremium => "Premium account required",
+            ServiceFault::HostDown => "The file host is unreachable",
+            ServiceFault::LimitReached => "Limit for this file host reached",
+            ServiceFault::TooManyActive => "Too many downloads at once",
+            ServiceFault::IpRefused => "Connection refused (VPN or server address?)",
+            ServiceFault::FileUnavailable => "The file is gone",
+            ServiceFault::FileRefused => "The service won't provide this file",
+            ServiceFault::PasswordNeeded => "The file is password-protected",
+            ServiceFault::TooManyRequests(_) => "Too many requests; slowing down",
+            ServiceFault::ServiceDown => "The service isn't responding",
             ServiceFault::TorrentUnavailable => {
-                "the torrent can't be downloaded (nobody shares it, or its link can't be read)"
+                "Can't download the torrent (no seeders or invalid link)"
             }
             ServiceFault::UnsafeName(n) => {
-                return write!(f, "a file's name can't be written safely: {n}");
+                return write!(f, "Unsafe file name: {n}");
             }
             ServiceFault::ChosenFileMissing(p) => {
-                return write!(
-                    f,
-                    "a file chosen in Add torrent isn't in the service's list: {p}"
-                );
+                return write!(f, "A selected file isn't available from the service: {p}");
             }
             ServiceFault::Other(m) => return f.write_str(m),
         };

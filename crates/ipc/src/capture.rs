@@ -82,7 +82,7 @@ impl Declined {
             }
             Declined::Browser => "Options > Browser: CDM doesn't take this browser's downloads",
             Declined::Torrents => {
-                "it is a .torrent and Tasks > Torrent settings > Open magnet links and .torrent files with Custom Download Manager is off"
+                "it is a .torrent and opening torrents with CDM is off in Options > Torrents"
             }
             Declined::Small => {
                 "it is smaller than the size in Options > Browser > Leave small files to the browser"
@@ -518,7 +518,7 @@ mod tests {
             serde_json::from_str(r#"{"torrent_associations":false}"#).unwrap();
         assert_eq!(before.torrent_handler, None);
         assert!(before.takes_torrents());
-        assert!(Declined::Torrents.reason().contains("Torrent settings"));
+        assert!(Declined::Torrents.reason().contains("Options > Torrents"));
     }
 
     #[test]

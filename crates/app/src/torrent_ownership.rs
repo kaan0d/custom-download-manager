@@ -1035,7 +1035,7 @@ impl std::fmt::Display for ConsentRequired {
             .map(|file| file.path.display().to_string())
             .unwrap_or_default();
         f.write_str(&format!(
-            "This torrent needs permission to use {file} before it can start.",
+            "CDM needs your OK to use {file} before starting this torrent.",
             file = path
         ))
     }

@@ -95,9 +95,9 @@ fn a_private_video_authentication_error_explains_its_cookie_policy() {
     };
     let message = request_error(refusal, &browser);
     assert!(message.starts_with(refusal), "{message}");
-    assert!(message.contains("Private-window downloads do not use Cookies for video sites"));
+    assert!(message.contains("This is a private window"));
     assert!(message.contains("private window"));
-    assert!(!request_error(refusal, &Default::default()).contains("Private-window downloads"));
+    assert!(!request_error(refusal, &Default::default()).contains("This is a private window"));
     assert_eq!(private_auth_error("HTTP Error 500"), None);
 }
 
@@ -130,7 +130,7 @@ fn a_bot_check_says_what_to_try() {
     assert!(none.contains("bot check"), "{none}");
     assert!(none.contains("Download video button"), "{none}");
     let sent = lookup_error(check, true);
-    assert!(sent.contains("even with your browser's cookies"), "{sent}");
+    assert!(sent.contains("another browser"), "{sent}");
     assert_eq!(
         lookup_error("yt-dlp failed: Video unavailable", false),
         "yt-dlp failed: Video unavailable"
@@ -143,7 +143,7 @@ fn a_bot_check_says_what_to_try() {
 fn an_untrusted_certificate_says_what_may_be_in_the_way() {
     let untrusted = "yt-dlp failed: [youtube] X6ek6j1gTQA: Unable to download API page: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer certificate (_ssl.c:1085) (caused by CertificateVerifyError('[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer certificate (_ssl.c:1085)'))";
     let said = lookup_error(untrusted, false);
-    assert!(said.contains("antivirus's web filter"), "{said}");
+    assert!(said.contains("antivirus or proxy"), "{said}");
     let expired = "yt-dlp failed: [generic] Unable to download webpage: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: certificate has expired (_ssl.c:1006)";
     assert_eq!(lookup_error(expired, false), expired);
 }
@@ -152,8 +152,8 @@ fn an_untrusted_certificate_says_what_may_be_in_the_way() {
 #[test]
 fn sign_in_errors_in_plain_words() {
     let bot = "yt-dlp failed: [youtube] A1WG3x-Ebpk: Sign in to confirm you're not a bot. Use --cookies-from-browser or --cookies for the authentication.";
-    assert!(lookup_error(bot, false).contains("needs you to be signed in"));
-    assert!(lookup_error(bot, true).contains("even with your browser's cookies"));
+    assert!(lookup_error(bot, false).contains("Sign-in required"));
+    assert!(lookup_error(bot, true).contains("The site requires sign-in"));
 }
 
 fn sub(code: &str, automatic: bool) -> SubChoice {
@@ -179,7 +179,7 @@ fn subtitle_list_entries() {
     let subs = [sub("de", false), sub("fr", false), sub("en", true)];
     assert_eq!(
         sub_items(&subs, true),
-        ["None", "All the uploader's", "de", "fr", "en, automatic"]
+        ["None", "All uploaded", "de", "fr", "en, automatic"]
     );
     assert_eq!(sub_items(&subs[2..], true), ["None", "en, automatic"]);
     assert_eq!(sub_items(&[], true), ["None on this page"]);

@@ -276,31 +276,27 @@ impl App {
                 (true, 1) => (
                     "Delete",
                     "Delete file",
-                    format!("Delete \"{name}\" and its file from the disk? This cannot be undone."),
+                    format!("Permanently delete \"{name}\" and its file?"),
                 ),
                 (true, n) => (
                     "Delete",
                     "Delete files",
-                    format!(
-                        "Delete {n} downloads and their files from the disk? This cannot be undone."
-                    ),
+                    format!("Permanently delete {n} downloads and their files?"),
                 ),
                 (false, 1) if unfinished => (
                     "Remove",
                     "Remove",
-                    format!(
-                        "Remove \"{name}\" from the list? What was downloaded so far is deleted."
-                    ),
+                    format!("Remove \"{name}\" from the list? The partial file is deleted."),
                 ),
                 (false, 1) => (
                     "Remove",
                     "Remove",
-                    format!("Remove \"{name}\" from the list? Its file stays on the disk."),
+                    format!("Remove \"{name}\" from the list? The file stays on disk."),
                 ),
                 (false, n) => (
                     "Remove",
                     "Remove",
-                    format!("Remove {n} downloads from the list? Finished files stay on the disk."),
+                    format!("Remove {n} downloads from the list? Finished files stay on disk."),
                 ),
             };
             self.delete_question = Some(dialogs::Confirm::danger(title, text, yes));

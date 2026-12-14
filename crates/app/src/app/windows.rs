@@ -58,7 +58,7 @@ impl App {
     pub(super) fn setup_card(&mut self) {
         self.corner.note(
             "Set up Custom Download Manager",
-            "Video downloads need two free helpers, and your browser needs the extension to hand downloads over.".to_owned(),
+            "To download videos, install two free tools. To catch browser downloads, add the extension.".to_owned(),
             vec!["Set up", "Not now"],
             crate::corner::NoteTag::Setup,
             60,
@@ -69,7 +69,7 @@ impl App {
     pub(super) fn extension_card(&mut self) {
         self.corner.note(
             "Browser extension",
-            "Add Custom Download Manager to your browser to download from its pages.".to_owned(),
+            "Add the CDM extension to download straight from your browser.".to_owned(),
             vec!["Set up", "Don't ask again"],
             crate::corner::NoteTag::Extension,
             60,

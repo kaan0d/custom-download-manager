@@ -384,7 +384,7 @@ impl App {
                         self.notice = Some((
                             "Custom Download Manager",
                             format!(
-                                "The download list could not be saved: {error}. Changes are kept while CDM runs.",
+                                "Couldn't save the download list: {error}. Changes are kept while CDM is open.",
                                 error = e
                             ),
                         ));
@@ -401,8 +401,10 @@ impl App {
 /// What a video says when its address was refused twice: an old yt-dlp, or not its fault.
 fn refused_words(used: &str, latest: Option<&str>) -> String {
     match latest {
-        Some(latest) => format!("yt-dlp {used} is out of date (newest {latest}): update it"),
-        None => format!("The site refused the address; yt-dlp {used} is up to date"),
+        Some(latest) => format!(
+            "yt-dlp is out of date ({used}, newest {latest}). Update it to download this video."
+        ),
+        None => format!("The site refused the download. yt-dlp {used} is already the newest."),
     }
 }
 
@@ -416,6 +418,6 @@ mod tests {
             "{old}"
         );
         let current = super::refused_words("2026.12.12", None);
-        assert!(current.ends_with("is up to date"), "{current}");
+        assert!(current.ends_with("is already the newest."), "{current}");
     }
 }

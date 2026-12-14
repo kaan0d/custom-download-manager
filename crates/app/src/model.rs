@@ -245,7 +245,7 @@ pub enum Job {
 /// without downloading it, until the download is deleted with its files.
 fn merge_failure(error: &str, kept: &[PathBuf]) -> String {
     if kept.is_empty() {
-        return format!("its picture and sound couldn't be joined into one file ({error})");
+        return format!("Couldn't combine video and audio ({error})");
     }
     let files = kept
         .iter()
@@ -254,7 +254,7 @@ fn merge_failure(error: &str, kept: &[PathBuf]) -> String {
         .collect::<Vec<_>>()
         .join(", ");
     format!(
-        "its picture and sound couldn't be joined into one file ({error}). What was downloaded stays in the folder for Resume to join again ({files}); deleting the download with \"Also delete the file from disk\" removes it"
+        "Couldn't combine video and audio ({error}). The files are kept ({files}): click Resume to try again."
     )
 }
 
@@ -455,16 +455,14 @@ pub fn sub_notice(p: &cdm_tools::video::SubProblem, site: &str) -> String {
     use cdm_tools::video::SubReason;
     let language = p.name.as_str();
     if p.beside {
-        return format!(
-            "Subtitles in {language} came on a second try: they're beside the video, not in it."
-        );
+        return format!("{language} subtitles were saved next to the video, not inside it.");
     }
     match &p.reason {
-        SubReason::TooManyRequests => format!(
-            "Subtitles in {language} couldn't be downloaded: {site} refused (too many requests)."
-        ),
+        SubReason::TooManyRequests => {
+            format!("{language} subtitles not downloaded: {site} is limiting requests.")
+        }
         SubReason::Other(why) => format!(
-            "Subtitles in {language} couldn't be downloaded: {reason}",
+            "{language} subtitles not downloaded: {reason}",
             reason = why
         ),
     }
@@ -846,12 +844,12 @@ impl Item {
             .as_ref()
             .is_some_and(|t| t.shares_folder(&self.dest))
         {
-            return Some("This torrent shares its destination folder");
+            return Some("This torrent shares its folder with another one");
         }
         if self.status == Status::Complete || self.downloaded == 0 {
             return None;
         }
-        Some("A download can be moved once it's finished")
+        Some("You can move a download after it finishes")
     }
     /// This row's resume state is at its place. `downloaded` can't say: after a crash the list
     /// holds what it held at its last save, often nothing. As read beside the window at start
@@ -1269,10 +1267,10 @@ impl Item {
             return None;
         }
         Some(if short {
-            "Checksum warning".to_owned()
+            "Checksum mismatch".to_owned()
         } else {
             format!(
-                "Downloaded, but the server's {algorithm} checksum didn't match; the file may still be fine. Check it if it matters",
+                "Downloaded, but the {algorithm} checksum doesn't match. The file may be fine; check it if it matters.",
                 algorithm = algo.name()
             )
         })
@@ -1294,7 +1292,7 @@ impl Item {
             return warning;
         }
         match self.status {
-            Status::Complete => "Complete".into(),
+            Status::Complete => "Done".into(),
             Status::Error => "Error".into(),
             // Where IDM leaves the cell blank (nothing yet, or no size to take a share of), it
             // says what the download is doing.
@@ -1820,17 +1818,17 @@ mod tests {
         let mut it = video_item(Some(100), 10, Status::Complete);
         it.video = None;
         it.checksum_warning = Some(cdm_engine::verify::Algo::Md5);
-        assert_eq!(it.status_text(), "Checksum warning");
+        assert_eq!(it.status_text(), "Checksum mismatch");
         let whole = it.checksum_warning_text(false).unwrap();
         assert!(
-            whole.starts_with("Downloaded, but the server's MD5 checksum didn't match"),
+            whole.starts_with("Downloaded, but the MD5 checksum doesn't match"),
             "{whole}"
         );
         it.status = Status::Downloading;
         assert_eq!(it.checksum_warning_text(true), None, "only once complete");
         it.status = Status::Complete;
         it.checksum_warning = None;
-        assert_eq!(it.status_text(), "Complete");
+        assert_eq!(it.status_text(), "Done");
     }
 
     /// Without a size there's no share to show: no 0 % (from #384).

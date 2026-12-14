@@ -758,7 +758,7 @@ impl Host {
             .ok_or_else(|| "no data folder for torrents".to_owned())?;
         let t = Torrents::start(cfg.clone())
             .await
-            .map_err(|e| format!("torrents could not start: {error}", error = e))?;
+            .map_err(|e| format!("Couldn't start torrents: {error}", error = e))?;
         for hash in t.hashes() {
             if known.contains(&hash) {
                 let _ = t.pause(&hash).await;
@@ -934,14 +934,14 @@ impl Host {
                     if !kept.is_empty() {
                         crate::dialogs::tell(
                             "Delete",
-                            format!("{file}: these files stayed on the disk, because CDM didn't create them or another download uses them:", file = name) + "\n\n"
+                            format!("{file}: some files were kept (not created by CDM, or used by another download):", file = name) + "\n\n"
                                 + &file_list(kept.iter().map(|p| p.as_path())),
                         );
                     }
                 }
                 Err(error) => crate::dialogs::tell(
                     "Delete",
-                    format!("{file} could not be deleted from the disk: {error}", file = name),
+                    format!("Couldn't delete {file}: {error}", file = name),
                 ),
             }
             if let Some(owner) = &spec.ownership {
@@ -978,12 +978,12 @@ async fn forget_torrent(
         if files {
             let file = file
                 .as_ref()
-                .ok_or_else(|| "the .torrent file kept for it is gone".to_owned())?;
+                .ok_or_else(|| "The saved .torrent file is missing".to_owned())?;
             let bytes = cdm_torrent::read_file(file).map_err(|e| e.to_string())?;
             let meta =
                 cdm_torrent::librqbit::torrent_from_bytes(&bytes).map_err(|e| e.to_string())?;
             if !meta.info_hash.as_string().eq_ignore_ascii_case(&spec.hash) {
-                return Err("The saved .torrent file does not match this download".to_owned());
+                return Err("The saved .torrent file doesn't match this download".to_owned());
             }
             let listed = cdm_torrent::files_from_bytes(&bytes).map_err(|e| e.to_string())?;
             let single = listed.iter().filter(|f| !f.padding).count() == 1;
@@ -1016,10 +1016,7 @@ async fn forget_torrent(
                         .map_err(|e| e.to_string())?;
                 }
                 None => {
-                    return Err(
-                        "The files were kept because this older download has no ownership record"
-                            .to_owned(),
-                    );
+                    return Err("Files kept: CDM can't tell which ones it created".to_owned());
                 }
             }
         }
@@ -1146,7 +1143,7 @@ async fn prepare_storage_as(
     let data = state_dir().ok_or_else(|| "no data folder".to_owned())?;
     let path = torrent_file(&spec.hash).ok_or_else(|| "no data folder".to_owned())?;
     let bytes = tokio::task::spawn_blocking(move || cdm_torrent::read_file(&path)).await
-        .map_err(|e| e.to_string())?.map_err(|_| "The saved .torrent file is missing or unreadable. Add the torrent again to recover its metadata; keep its existing files.".to_owned())?;
+        .map_err(|e| e.to_string())?.map_err(|_| "The torrent file is missing or damaged. Add the torrent again; keep the existing files.".to_owned())?;
     let owner = match &spec.ownership {
         Some(owner) => owner.clone(),
         None => crate::torrent_ownership::Ownership::recover(&bytes, &spec.hash)
@@ -1168,7 +1165,7 @@ async fn prepare_storage_as(
     .await
     .map_err(|e| e.to_string())?;
     if !collision.is_empty() {
-        return Err("Another download already claims this torrent's destination".to_owned());
+        return Err("Another download is using this folder".to_owned());
     }
     // Added before ownership records, with the folder CDM made for it (or one file): what is
     // there, CDM's own engine wrote, so resuming or sharing it after an update asks nothing.
@@ -1261,19 +1258,25 @@ async fn prepare_storage_as(
                 let files =
                     crate::torrent_ownership::take_consent(error).map_err(|e| e.to_string())?;
                 if !ask {
-                    return Err("The torrent was not started because permission to use existing files was declined.".to_owned());
+                    return Err(
+                        "Torrent not started: you didn't allow using the existing files."
+                            .to_owned(),
+                    );
                 }
-                let mut text = "CDM didn't create these files. Starting the torrent can resize them and replace their contents, including unticked files that share pieces. Use them for this torrent?".to_owned();
+                let mut text = "These files weren't created by CDM. Starting the torrent may change or overwrite them, including unticked ones. Use them?".to_owned();
                 text.push_str("\n\n");
                 text.push_str(&file_list(files.iter().map(|f| f.path.as_path())));
-                if !crate::dialogs::confirm("Use existing torrent files", text).await {
-                    return Err("The torrent was not started because permission to use existing files was declined.".to_owned());
+                if !crate::dialogs::confirm("Use existing files?", text).await {
+                    return Err(
+                        "Torrent not started: you didn't allow using the existing files."
+                            .to_owned(),
+                    );
                 }
                 fresh = files;
             }
         }
     }
-    Err("The destination keeps changing. Stop changes to its files and try starting the torrent again.".to_owned())
+    Err("The folder keeps changing. Close programs changing its files and try again.".to_owned())
 }
 
 enum RunState {

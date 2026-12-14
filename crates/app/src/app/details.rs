@@ -195,7 +195,7 @@ impl App {
                 |ui| {
                     use cdm_tools::video::LiveState;
                     let (label, cmd) = match s.status {
-                        _ if s.live && recording.is_some() => ("Stop and save", Cmd::Stop),
+                        _ if s.live && recording.is_some() => ("Stop and save file", Cmd::Stop),
                         _ if s.live && endless => ("Stop and keep", Cmd::Keep),
                         _ if s.live => ("Stop", Cmd::Stop),
                         Status::Complete => ("Open", Cmd::Open),
@@ -213,7 +213,7 @@ impl App {
                     if ink::button_sized(ui, "Open folder", Look::Plain, 0.0, 28.0).clicked() {
                         chosen = Some((Cmd::OpenFolder, Some(id)));
                     }
-                    if ink::button_sized(ui, "Copy address", Look::Plain, 0.0, 28.0).clicked() {
+                    if ink::button_sized(ui, "Copy link", Look::Plain, 0.0, 28.0).clicked() {
                         chosen = Some((Cmd::CopyAddress, Some(id)));
                     }
                 },
@@ -376,9 +376,9 @@ fn info_tab(
         fact(ui, label, value, false);
     }
     fact(ui, "Saved to", folder, false);
-    fact(ui, "Address", url, true);
+    fact(ui, "Link", url, true);
     if let Some(page) = page {
-        fact(ui, "From page", page, true);
+        fact(ui, "Found on", page, true);
     }
     if let Some(why) = error {
         ui.add_space(6.0);
@@ -395,7 +395,7 @@ fn info_tab(
         if web_page && ink::button_sized(ui, "Open in browser", Look::Plain, w, 26.0).clicked() {
             crate::launch::open_page(url);
         }
-        if refresh && ink::button_sized(ui, "Refresh address", Look::Plain, w, 26.0).clicked() {
+        if refresh && ink::button_sized(ui, "Get new link", Look::Plain, w, 26.0).clicked() {
             *chosen = Some((Cmd::RefreshAddress, Some(s.id)));
         }
     }
@@ -456,9 +456,11 @@ fn info_tab(
             ui.add_space(6.0);
             ui.add(
                 egui::Label::new(
-                    egui::RichText::new("The files are listed once the torrent has its file list.")
-                        .font(ink::sans(11.5))
-                        .color(ink::mute()),
+                    egui::RichText::new(
+                        "Files appear here once CDM reads the torrent's file list.",
+                    )
+                    .font(ink::sans(11.5))
+                    .color(ink::mute()),
                 )
                 .wrap(),
             );
@@ -499,7 +501,7 @@ fn settings_tab(
     row(
         ui,
         "Speed limit",
-        "For this download only, under the limit for all downloads.",
+        "Applies to this download only, within the overall limit.",
         &mut |ui| {
             if ink::select(ui, "details-limit", &mut at, &limits, 120.0) {
                 *set_limit = Some(at);
@@ -522,7 +524,7 @@ fn settings_tab(
     row(
         ui,
         "Connections",
-        "How many connections it opens. A running download takes it at once.",
+        "Connections used by this download. Changes apply right away.",
         &mut |ui| {
             if ink::select(ui, "details-connections-count", &mut n, &counts, 120.0) {
                 *set_connections = Some(n.checked_sub(1).map(|p| CONNECTIONS[p]));
@@ -534,7 +536,7 @@ fn settings_tab(
         row(
             ui,
             "Trackers",
-            "Added to the torrent, after the trackers it has.",
+            "Added after the torrent's own trackers.",
             &mut |ui| {
                 if asking.is_none()
                     && ink::button_sized(ui, "Add trackers…", Look::Plain, 0.0, 28.0).clicked()

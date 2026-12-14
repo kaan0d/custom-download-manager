@@ -244,7 +244,7 @@ impl Because {
                 .unwrap_or_default()
         };
         match self {
-            Because::Chosen => "chosen in View → Draw with".into(),
+            Because::Chosen => "chosen in the saved settings".into(),
             Because::Default => "the default here".into(),
             Because::Override => "the testing override (/renderer, CDM_RENDERER)".into(),
             Because::OpenGlUnfit => format!("OpenGL can't draw CDM here: {}", said(Way::OpenGl)),
@@ -956,7 +956,7 @@ impl Failure {
             Verdict::Pass(Again {
                 on_update: true, ..
             }) => "tried again after a driver update".into(),
-            Verdict::Pass(_) => "tried again when chosen in View → Draw with".into(),
+            Verdict::Pass(_) => "tried again when chosen in the saved settings".into(),
             Verdict::Retry(_) => "tried again at the next start".into(),
         };
         format!("{} ({}; {again})", self.details, on.join(", "))

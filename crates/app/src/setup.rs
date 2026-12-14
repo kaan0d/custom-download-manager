@@ -29,7 +29,7 @@ impl Step {
     /// The step's name over its page.
     fn name(self) -> &'static str {
         match self {
-            Step::Helpers => "Video helpers",
+            Step::Helpers => "Video tools",
             Step::Extension => "Browser extension",
         }
     }

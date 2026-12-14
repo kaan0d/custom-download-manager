@@ -363,7 +363,7 @@ impl VideoDialog {
         self.rows = Default::default();
         self.error = choices
             .is_empty()
-            .then(|| "No video this can download on that page".into());
+            .then(|| "No downloadable video on this page".into());
         self.subs = cdm_tools::resolve::sub_choices(&v, "en");
         self.sub_pick = pick_for(&self.subs, &self.pref);
         // Part's times (#1662): the whole video, From where the browser's player was when asked.
@@ -647,7 +647,7 @@ impl VideoDialog {
                     tracing::info!("{} install failed: {e}", tool.name());
                     self.install_failed = Some(tool);
                     self.error = Some(format!(
-                        "{what} could not be installed: {error}",
+                        "Couldn't install {what}: {error}",
                         what = tool.name(),
                         error = e
                     ));
@@ -827,7 +827,7 @@ impl VideoDialog {
             None => limits.len(&stem),
         };
         Some(format!(
-            "The file name is too long for this folder: shorten it by {count} characters",
+            "File name too long. Remove {count} characters.",
             count = over
         ))
     }
@@ -970,13 +970,13 @@ impl VideoDialog {
         let page_ok =
             url::Url::parse(self.page.trim()).is_ok_and(|u| matches!(u.scheme(), "http" | "https"));
         let can_look = page_ok && !busy && ytdlp.is_some();
-        let label = "Page address";
+        let label = "Page link";
         let (button, enter) = ink::labelled(ui, label, LABEL_W, false, |ui| {
             ink::trailing(
                 ui,
                 |ui| {
                     ui.add_enabled_ui(can_look, |ui| {
-                        ink::button_sized(ui, "Look up", Look::Accent, 80.0, 28.0).clicked()
+                        ink::button_sized(ui, "Find video", Look::Accent, 80.0, 28.0).clicked()
                     })
                     .inner
                 },
@@ -1045,15 +1045,13 @@ impl VideoDialog {
                         ink::busy(
                             ui,
                             match tool {
-                                Tool::YtDlp => "Downloading and verifying yt-dlp...",
-                                Tool::Ffmpeg => "Downloading and verifying ffmpeg (about 7 MB)...",
-                                Tool::JsRuntime => {
-                                    "Downloading and verifying Node.js (40 to 60 MB)..."
-                                }
+                                Tool::YtDlp => "Installing yt-dlp...",
+                                Tool::Ffmpeg => "Installing ffmpeg (about 7 MB)...",
+                                Tool::JsRuntime => "Installing Node.js (40–60 MB)...",
                             },
                         );
                     } else if self.lookup.is_some() {
-                        ink::busy(ui, "Looking the page up...");
+                        ink::busy(ui, "Checking the page...");
                     } else if let Some(list) = &self.list {
                         list.status_line(ui);
                     } else if runtime_note {
@@ -1106,7 +1104,7 @@ impl VideoDialog {
                     .is_some_and(|c| c.selector == cdm_tools::resolve::FLAC)
             {
                 // The honest word on FLAC (#70): the site's sound is compressed with losses already.
-                let note = "FLAC keeps the sound exactly, but it can't add quality the site's sound doesn't have: the file is only bigger.";
+                let note = "FLAC won't sound better than the original; the file is just bigger.";
                 ink::text_line(ui, note, ink::sans(11.5), ink::mute());
             }
         });
@@ -1267,9 +1265,9 @@ impl VideoDialog {
             && name_problem.is_none()
             && subs_problem.is_none();
         let why: Option<String> = if stale {
-            Some("Look up the new address first".to_owned())
+            Some("Get the new link first".to_owned())
         } else if listing {
-            Some("Wait for the list, or stop listing".to_owned())
+            Some("Wait for the list or click Stop loading".to_owned())
         } else if let Some(problem) = part_problem.filter(|_| chosen && !busy) {
             Some(part_problem_text(problem).to_owned())
         } else if let Some(problem) = subs_problem.filter(|_| chosen && !busy) {
@@ -1307,7 +1305,7 @@ impl VideoDialog {
                 .max_rect(foot)
                 .layout(egui::Layout::left_to_right(egui::Align::Center)),
             |ui| {
-                if ink::button(ui, "Helpers...", Look::Plain).clicked() {
+                if ink::button(ui, "Video tools...", Look::Plain).clicked() {
                     self.open_helpers();
                 }
             },
@@ -1338,7 +1336,7 @@ impl VideoDialog {
             (None, _) => Some((
                 Tool::YtDlp,
                 "Install yt-dlp",
-                "Video lookups use yt-dlp (about 23 MB, checked against its signature).",
+                "CDM needs yt-dlp to find videos (about 23 MB).",
             )),
             // #1448, #1470, #1570: YouTube said yt-dlp had no JavaScript runtime, and CDM has a
             // Node.js of its own to offer for this system (looked up again once it is installed).
@@ -1357,7 +1355,7 @@ impl VideoDialog {
             (Some(_), None) if cdm_tools::ffmpeg::available() => Some((
                 Tool::Ffmpeg,
                 "Install ffmpeg",
-                "The best qualities, MP3, Opus and FLAC need ffmpeg (about 7 MB).",
+                "Best qualities and audio formats need ffmpeg (about 7 MB).",
             )),
             _ => None,
         }
@@ -1393,14 +1391,14 @@ impl VideoDialog {
             let tick = winui::why_disabled(
                 tick,
                 ffmpeg && self.list.is_some(),
-                "A playlist's videos are downloaded whole",
+                "Playlists download whole videos only",
             );
             let tick =
-                winui::why_disabled(tick, ffmpeg && alone, "Subtitles only downloads no video");
+                winui::why_disabled(tick, ffmpeg && alone, "Not available for subtitles only");
             winui::why_disabled(
                 tick,
                 ffmpeg && self.list.is_none() && looked && length.is_none() && !alone,
-                "The site doesn't say how long this video is",
+                "Video length unknown",
             );
             if can && on != self.part_on {
                 self.part_on = on;
@@ -1454,13 +1452,13 @@ impl VideoDialog {
         // Quick or exact, under the box's caption.
         ink::line(ui, SMALL, |ui| {
             ui.add_space(CONTROL_X);
-            let quick = ink::radio(ui, !self.part_exact, "Quick cut, at keyframes", active);
-            let quick = quick.on_hover_text("Fast: the streams are copied as they are, so the part may start a little before From");
+            let quick = ink::radio(ui, !self.part_exact, "Fast cut", active);
+            let quick = quick.on_hover_text("Fast: may start slightly before \"From\"");
             if quick.clicked() && active {
                 self.part_exact = false;
             }
-            let exact = ink::radio(ui, self.part_exact, "Exact cut, encoded again", active);
-            let exact = exact.on_hover_text("Starts and ends exactly at From and To: ffmpeg encodes the part again, which takes longer");
+            let exact = ink::radio(ui, self.part_exact, "Exact cut (slower)", active);
+            let exact = exact.on_hover_text("Cuts exactly at From and To; takes longer");
             if exact.clicked() && active {
                 self.part_exact = true;
             }
@@ -1514,17 +1512,17 @@ impl VideoDialog {
             let chosen = on && pick > 0;
             let can = chosen && ffmpeg && holds;
             let mut shown = embed && can;
-            let resp = ink::checkbox(ui, &mut shown, "Put them into the video", can);
+            let resp = ink::checkbox(ui, &mut shown, "Embed in video", can);
             let resp = winui::why_disabled(resp, chosen && !ffmpeg, "This needs ffmpeg");
             let resp = winui::why_disabled(
                 resp,
                 chosen && ffmpeg && alone,
-                "Subtitles only saves them as files, without the video",
+                "Subtitles only: saved as separate files",
             );
             winui::why_disabled(
                 resp,
                 chosen && ffmpeg && !holds && !alone,
-                "Only MP4 and MKV videos can hold subtitles",
+                "Subtitles can be embedded in MP4 and MKV only",
             );
             if can {
                 embed = shown;
@@ -1590,10 +1588,10 @@ fn time_box(
 fn part_problem_text(problem: cdm_tools::part::Problem) -> &'static str {
     use cdm_tools::part::Problem;
     match problem {
-        Problem::NotATime => "Type the times as 1:30 or 1:02:03",
-        Problem::Backwards => "To must come after From",
-        Problem::PastEnd(_) => "To is past the end of the video",
-        Problem::Whole => "That's the whole video: change From or To, or untick Only a part",
+        Problem::NotATime => "Enter times like 1:30 or 1:02:03",
+        Problem::Backwards => "\"To\" must be after \"From\"",
+        Problem::PastEnd(_) => "\"To\" is after the video ends",
+        Problem::Whole => "That's the whole video. Change the times or untick \"Only a part\".",
     }
 }
 
@@ -1611,7 +1609,7 @@ fn sub_items(subs: &[SubChoice], looked_up: bool) -> Vec<String> {
         "None".to_owned()
     }];
     if all_offered(subs) {
-        out.push("All the uploader's".to_owned());
+        out.push("All uploaded".to_owned());
     }
     for s in subs {
         out.push(if s.automatic {
@@ -1706,7 +1704,7 @@ pub(crate) const JS_RUNTIME_HELP: &str = "https://nodejs.org/en/download";
 /// #852: what a YouTube look-up yt-dlp made without a JavaScript runtime says: in the Download
 /// video window, and in the browser's quality menu.
 pub(crate) fn js_runtime_note() -> &'static str {
-    "YouTube needs a JavaScript runtime to list its video qualities: install Node.js or Deno, then look it up again"
+    "YouTube needs Node.js or Deno. Install one and try again."
 }
 
 /// The title of the page the browser played video `v` on (`cdm_ipc::Command::video_title`,
@@ -1891,7 +1889,7 @@ pub(crate) fn private_auth_error(e: &str) -> Option<String> {
     .iter()
     .any(|s| lower.contains(s))
     .then(|| {
-        let hint = "Private-window downloads do not use Cookies for video sites from Options. Open the page in a private window, sign in there, and use its Download video button again.";
+        let hint = "This is a private window. Open the page there, sign in, then click Download video on it.";
         format!("{e}\n\n{hint}")
     })
 }
@@ -2003,23 +2001,23 @@ pub(crate) fn lookup_error(e: &str, sent: bool) -> String {
     // A site's bot check turned yt-dlp away (#317).
     let plain = if lower.contains("anti-bot") {
         if sent {
-            "The site's bot check (Cloudflare) refused yt-dlp, even with your browser's cookies for this page. Try again later, or from another browser."
+            "The site's bot check blocked the download. Try later or use another browser."
         } else {
-            "The site's bot check (Cloudflare) refused yt-dlp. If the page opens in your browser, use the Download video button over the video there."
+            "The site's bot check blocked the download. Open the page in your browser and use the Download video button."
         }
     } else if cdm_tools::proc::untrusted_certificate(e) {
-        "The site's certificate isn't trusted, by yt-dlp nor by this computer: an antivirus's web filter or a proxy that reads HTTPS may be in the way. Turn its HTTPS scanning off, or add its certificate to the computer's, then look the page up again."
+        "Couldn't verify the site's certificate. An antivirus or proxy may be interfering: turn off HTTPS scanning and try again."
     } else if lower.contains("drm") {
-        "This video is protected (DRM): no tool can save it."
+        "Protected video (DRM). It can't be downloaded."
     } else if lower.contains("unsupported url") {
-        "No video found on this page. Play the video, then use the Download video button over it."
+        "No video found. Play it, then use the Download video button."
     } else if cdm_tools::proc::cut_short(e) {
-        "The site stopped sending the page partway through. Check the connection and look the page up again in a moment."
+        "The page didn't load fully. Check your connection and try again."
     } else if asks_sign_in(&lower) {
         if sent {
-            "The site wants you signed in, even with your browser's cookies for this page. Sign in to it in your browser, then try again."
+            "The site requires sign-in. Sign in with your browser and try again."
         } else {
-            "This video needs you to be signed in. Use the Download video button over it in your browser, which passes your sign-in on."
+            "Sign-in required. Use the Download video button in your browser."
         }
     } else {
         return plain_tool_error(e);

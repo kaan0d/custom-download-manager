@@ -80,7 +80,7 @@ fn cert_detail_lines_sanitizes_bidi_and_caps_long_values() {
     assert!(
         expired_lines
             .iter()
-            .any(|(l, c)| l.contains("Validity:") && *c == ink::err())
+            .any(|(l, c)| l.starts_with("Valid") && *c == ink::err())
     );
 }
 
