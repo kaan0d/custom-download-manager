@@ -1,6 +1,5 @@
 ﻿; Custom Download Manager's Windows installer (Inno Setup 6). Built by tools/installer/build.ps1,
-; which passes /DAppVersion=..., /DArch=... and /DBin=... and, when a certificate is set up,
-; /DSign with /Smdmsign=...
+; which passes /DAppVersion=..., /DArch=... and /DBin=....
 ;
 ; Install for the current user (no administrator rights, %LOCALAPPDATA%\Programs) or for
 ; everyone (Program Files); the wizard asks. Tasks: browser integration (native messaging host
@@ -81,13 +80,7 @@ VersionInfoVersion={#AppVersion}
 VersionInfoCompany=Kaan Dinç
 VersionInfoDescription={#AppName} setup
 VersionInfoProductName={#AppName}
-#ifdef Sign
-SignTool=mdmsign
-SignedUninstaller=yes
-  #define SignFlag "signonce"
-#else
-  #define SignFlag ""
-#endif
+
 ; English only.
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -113,8 +106,8 @@ Name: "startup"; Description: "{cm:TaskStartup}"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:TaskGroupOther}"; Flags: unchecked
 
 [Files]
-Source: "{#Bin}\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion {#SignFlag}
-Source: "{#Bin}\{#HostExe}"; DestDir: "{app}"; Flags: ignoreversion {#SignFlag}
+Source: "{#Bin}\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Bin}\{#HostExe}"; DestDir: "{app}"; Flags: ignoreversion
 ; The extension, for "Load unpacked" (Chromium, Developer mode).
 Source: "{#Root}\target\extension\chromium\*"; DestDir: "{app}\extension\chromium"; Flags: ignoreversion recursesubdirs
 Source: "{#Root}\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion

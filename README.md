@@ -26,7 +26,7 @@
 
 Built in Rust (egui) as a simplified fork of
 [Mister Download Manager](https://github.com/anefzaoui/misterdownloadmanager).
-Releases are unsigned for now: Windows SmartScreen may ask you to confirm the first run
+Releases are unsigned: Windows SmartScreen may ask you to confirm the first run
 (More info → Run anyway).
 
 ## Features
