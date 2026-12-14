@@ -6,6 +6,7 @@ its own repository.
 
 ## [Unreleased]
 
+- A video whose site gives only the streams' bitrate (many HLS sites) shows an estimated size from the start.
 - A video server that sends a file only in pieces (Bilibili's mirrors answer the whole-file request with a 403 page) is asked in pieces of 10 MB, also after a pause or a restart.
 - A failed download says which server failed and how (refused, reset, not found, no answer in time), never the rest of the address. A server that never answers fails it after about a minute instead of three, and the row says why while it tries again.
 - A server that is down (500, 502, 504, Cloudflare's 520 to 530) is waited out for up to 10 minutes, up to 30 seconds apart, for files and video pieces alike.
