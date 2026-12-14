@@ -908,6 +908,56 @@ pub async fn install_own_with(
     Ok(installed)
 }
 
+/// Another copy of yt-dlp or ffmpeg already on the computer (the PATH, winget, pip…), by where
+/// it is. CDM downloads and uses its own; the person is told about this one.
+pub fn system_copy(tool: Tool) -> Option<PathBuf> {
+    match tool {
+        Tool::YtDlp | Tool::Ffmpeg => crate::system::installed(tool.name()).map(|i| i.exe),
+        Tool::Node => None,
+    }
+}
+
+/// CDM's own yt-dlp and ffmpeg where it has been running another copy of the computer's: an old
+/// one there gets addresses YouTube cuts off part way. Installed as [`install_own`] does, unless
+/// automatic updates are off. Returns what was installed, with where the other copy is.
+pub async fn replace_system(
+    dir: &Path,
+    net: &cdm_engine::Options,
+    now: i64,
+) -> Vec<(Tool, PathBuf)> {
+    let mut out = Vec::new();
+    for tool in [Tool::YtDlp, Tool::Ffmpeg] {
+        let has_asset = match tool {
+            Tool::YtDlp => crate::ytdlp_asset().is_some(),
+            _ => crate::ffmpeg::available(),
+        };
+        if has_asset
+            && let Some(path) =
+                replace_with(dir, tool, net, now, system_copy(tool), install_of(tool)).await
+        {
+            out.push((tool, path));
+        }
+    }
+    out
+}
+
+async fn replace_with(
+    dir: &Path,
+    tool: Tool,
+    net: &cdm_engine::Options,
+    now: i64,
+    system: Option<PathBuf>,
+    install: Install,
+) -> Option<PathBuf> {
+    let path = system?;
+    if !read(dir).auto || tool.chosen(dir).is_some() || own(dir, tool).is_some() {
+        return None;
+    }
+    // A failure is logged there; the next round tries again, the other copy used meanwhile.
+    install_own_with(dir, tool, net, now, install).await.ok()?;
+    Some(path)
+}
+
 /// #1570: CDM's own Deno, from an earlier version, standing for its Node.js in a check of
 /// [`Tool::Node`] (`from` "Deno <version>"): the check installs Node.js as an update would, and
 /// the Deno is then removed. Not when the person chose a runtime, nor where Node.js has no build.
@@ -1318,6 +1368,16 @@ mod tests {
         assert_eq!(got.version, "1.31.2");
         assert_eq!(own(d, Tool::YtDlp).unwrap(), got);
         assert!(checking(d, Tool::YtDlp).is_none(), "no longer under way");
+        // Where the computer's copy was running: CDM's own is installed once and the other one
+        // said; none to replace, or CDM's own already there, installs nothing.
+        let fresh = tempfile::tempdir().unwrap();
+        let f = fresh.path();
+        let other = PathBuf::from("C:/elsewhere/yt-dlp.exe");
+        let replace = |system| replace_with(f, Tool::YtDlp, &net, t0, system, installs);
+        assert_eq!(replace(None).await, None);
+        assert_eq!(replace(Some(other.clone())).await, Some(other.clone()));
+        assert!(own(f, Tool::YtDlp).is_some());
+        assert_eq!(replace(Some(other)).await, None);
         let t = read(d).of(Tool::YtDlp);
         assert_eq!(t.latest.as_deref(), Some("1.31.2"));
         assert_eq!(t.checked, Some(t0));

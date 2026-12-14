@@ -6,6 +6,7 @@ its own repository.
 
 ## [Unreleased]
 
+- YouTube downloads no longer stop a few percent in with "link expired" where an old yt-dlp is on the computer: CDM downloads and uses its own yt-dlp and ffmpeg, keeps them up to date, and says where the other copy is.
 - The automation API (off by default, its command line tool already gone) is removed.
 
 ## [0.9.0]

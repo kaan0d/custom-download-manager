@@ -38,6 +38,10 @@ pub struct Offer {
     /// What the page reads from the disk ([`Found`]), read beside the window's thread (#1292):
     /// until it is in, nothing is offered for install.
     reading: Option<std::sync::mpsc::Receiver<Found>>,
+    /// Another copy of a helper CDM hasn't its own of yet, said under the rows.
+    others: Vec<(Tool, std::path::PathBuf)>,
+    /// A helper was downloading from elsewhere ([`Keeper`]) at the last frame.
+    elsewhere: bool,
 }
 
 /// What the helpers page reads from the disk: which helpers are there, and whether Node.js is
@@ -98,11 +102,12 @@ struct Have {
 }
 
 impl Have {
-    /// What the tools folder `dir` (and the system) has.
+    /// What the tools folder `dir` has of CDM's own (or the person chose). A yt-dlp or ffmpeg
+    /// found on the computer doesn't count: CDM downloads its own.
     fn read(dir: &std::path::Path) -> Have {
         Have {
-            ytdlp: cdm_tools::installed(dir).is_some(),
-            ffmpeg: cdm_tools::ffmpeg::installed(dir).is_some(),
+            ytdlp: cdm_tools::installed(dir).is_some_and(|i| !i.is_system()),
+            ffmpeg: cdm_tools::ffmpeg::installed(dir).is_some_and(|i| !i.is_system()),
             node: cdm_tools::node::installed(dir).is_some(),
         }
     }
@@ -164,7 +169,8 @@ pub fn worth_asking() -> bool {
     let Some(dir) = cdm_tools::tools_dir() else {
         return false;
     };
-    cdm_tools::installed(&dir).is_none() || cdm_tools::ffmpeg::installed(&dir).is_none()
+    let have = Have::read(&dir);
+    !have.ytdlp || !have.ffmpeg
 }
 
 impl Offer {
@@ -209,6 +215,8 @@ impl Offer {
             failed: None,
             installed_here: false,
             reading: None,
+            others: Vec::new(),
+            elsewhere: false,
         };
         offer.take(found);
         offer
@@ -217,6 +225,11 @@ impl Offer {
     /// What was read from the disk ([`Found`]), in use.
     fn take(&mut self, found: Found) {
         self.have = found.have;
+        self.others = [Tool::YtDlp, Tool::Ffmpeg]
+            .into_iter()
+            .filter(|t| self.dir.is_some() && !found.have.of(*t))
+            .filter_map(|t| Some((t, cdm_tools::autoupdate::system_copy(t)?)))
+            .collect();
         // A runtime is there, to be asked: none offered until it answers.
         self.node = found.node.unwrap_or(false);
         if found.node.is_none() {
@@ -254,6 +267,13 @@ impl Offer {
         self.installs
             .iter()
             .any(|(i, answer)| *i == t && answer.lock().unwrap().is_none())
+            || self.downloading_elsewhere(t)
+    }
+
+    fn downloading_elsewhere(&self, t: Tool) -> bool {
+        self.dir
+            .as_deref()
+            .is_some_and(|d| cdm_tools::autoupdate::checking(d, t).is_some())
     }
 
     /// Whether `t` can be installed from here now: missing, not under way, and CDM has a copy of
@@ -300,7 +320,12 @@ impl Offer {
             .into_iter()
             .partition(|(_, answer)| answer.lock().unwrap().is_some());
         self.installs = going;
-        if ended.is_empty() {
+        let elsewhere = self
+            .rows()
+            .into_iter()
+            .any(|t| self.downloading_elsewhere(t));
+        let over = std::mem::replace(&mut self.elsewhere, elsewhere) && !elsewhere;
+        if ended.is_empty() && !over {
             return;
         }
         for (t, answer) in ended {
@@ -419,6 +444,20 @@ impl Offer {
                     ink::mute(),
                 );
             }
+        }
+
+        for (tool, path) in &self.others {
+            ui.add_space(4.0);
+            ink::text_line(
+                ui,
+                &format!(
+                    "Another {name} is on this computer, not used: {path}",
+                    name = display_name(*tool),
+                    path = path.display()
+                ),
+                ink::sans(12.0),
+                ink::mute(),
+            );
         }
 
         // How it stands, and the one button that gets every missing helper.
@@ -1557,6 +1596,8 @@ pub struct Keeper {
     last: Option<std::time::Instant>,
     /// A round is running.
     running: Arc<std::sync::atomic::AtomicBool>,
+    /// CDM's own copies installed in place of the computer's, not yet told.
+    replaced: Arc<Mutex<Vec<(Tool, std::path::PathBuf)>>>,
 }
 
 impl Keeper {
@@ -1596,14 +1637,41 @@ impl Keeper {
         self.last = Some(std::time::Instant::now());
         self.running.store(true, Ordering::Release);
         let running = self.running.clone();
+        let replaced = self.replaced.clone();
+        let wake = ctx.cloned();
         let net = crate::settings::own_net();
         rt.spawn(async move {
             let now = cdm_tools::autoupdate::unix_now();
+            let new = cdm_tools::autoupdate::replace_system(&dir, &net, now).await;
+            if !new.is_empty() {
+                replaced.lock().unwrap().extend(new);
+                if let Some(wake) = wake {
+                    wake.request_repaint();
+                }
+            }
             for (tool, found) in cdm_tools::autoupdate::run_due(&dir, &net, now).await {
                 tracing::info!("helper update check: {}: {found:?}", tool.name());
             }
             running.store(false, Ordering::Release);
         });
+    }
+
+    /// What CDM now has its own copy of, with where the computer's is: once each, as the title
+    /// and words of a card saying so.
+    pub fn replaced(&mut self) -> Vec<(String, String)> {
+        std::mem::take(&mut *self.replaced.lock().unwrap())
+            .into_iter()
+            .map(|(tool, path)| {
+                let name = display_name(tool);
+                (
+                    format!("CDM now uses its own {name}"),
+                    format!(
+                        "Another copy is on this computer: {path}. CDM leaves it as it is and doesn't use it.",
+                        path = path.display()
+                    ),
+                )
+            })
+            .collect()
     }
 }
 

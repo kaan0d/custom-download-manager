@@ -75,6 +75,10 @@ impl App {
         self.share_equally();
         // CDM's own helpers kept up to date (#1544), a server's too (its image doesn't hold them).
         self.keeper.tick(&self.rt, self.started, Some(ctx));
+        for (title, text) in self.keeper.replaced() {
+            self.corner
+                .note(&title, text, Vec::new(), crate::corner::NoteTag::Plain, 60);
+        }
         self.raise_options_when_shown(ctx);
         self.tray(ctx);
         // The taskbar button's green bar: everything running, as one.
