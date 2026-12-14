@@ -39,7 +39,6 @@ Bundled font: Inter (variable) by the Inter Project Authors, SIL Open Font Licen
 (`crates/app/assets/fonts/`, licence beside it).
 
 System resources used at run time and **not** bundled: Windows fonts (Segoe UI, Tahoma,
-Arial) and each system's own file-type icons (the Windows shell's, macOS Finder's, the Linux
-desktop's icon theme).
+Arial) and the Windows shell's own file-type icons.
 
-MDM contains no artwork, text or code from Internet Download Manager (see the README).
+CDM contains no artwork, text or code from Internet Download Manager (see the README).

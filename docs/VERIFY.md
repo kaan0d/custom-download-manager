@@ -34,7 +34,7 @@ find why, or delete it and say why in the PR.
 | videos, live streams | a local HLS stream through the real yt-dlp and ffmpeg |
 | mouse or keyboard handling in the main window | `cargo test -p cdm-app --test real_input -- --ignored` (posted window messages, read back through UI Automation) |
 | work on the window thread | `cargo test -p cdm-app --test disk_beside_window -- --ignored` |
-| handover to a hidden window | `tools/dev/magnet-hidden.ps1` |
+| handover to a hidden window | `cargo test -p cdm-app --test handoff_hidden -- --ignored` |
 | startup, exit, tray, handover between copies | `cargo test -p cdm-app --test '*' -- --ignored --test-threads=1` (about 5 minutes; opens windows off screen) |
 
 ## Report

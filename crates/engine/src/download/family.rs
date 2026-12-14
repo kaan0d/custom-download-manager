@@ -351,7 +351,7 @@ impl FirstAsk<'_> {
         let (shared, cancel) = (self.shared, self.cancel);
         let host = url.host_str().unwrap_or("?");
         shared.event(format!(
-            "{host}: refused the way a browser connects too; asking once more as Mister \
+            "{host}: refused the way a browser connects too; asking once more as Custom \
              Download Manager itself ({own})"
         ));
         let opts = speaking_own(opts, own);
