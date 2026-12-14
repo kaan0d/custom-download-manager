@@ -20,7 +20,7 @@ fn POPUP_BG() -> Color32 {
 /// in-window popup's.
 #[allow(non_snake_case)]
 fn POPUP_BORDER() -> Color32 {
-    ink::edge()
+    ink::outline()
 }
 #[allow(non_snake_case)]
 fn POPUP_SEP() -> Color32 {
@@ -1515,7 +1515,7 @@ fn popup_level<C: Clone>(
             );
         }
     };
-    ctx.show_viewport_immediate(vid, builder, |ui, _| draw(ui));
+    ctx.show_viewport_immediate(vid, builder, |ui, _| ink::in_popup(|| draw(ui)));
     if styled {
         show_popup(ctx, vid);
     }

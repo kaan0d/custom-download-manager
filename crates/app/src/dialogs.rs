@@ -537,6 +537,8 @@ fn dialog_window<T>(
 ) -> Outcome<T> {
     let sizable = least.is_some();
     let modal = kind == Kind::Question;
+    // Lighter than the main window, so the dialog stands out over it.
+    let bg = crate::ink::lift(bg);
     // The window's own id, numbered when it isn't the first of its kind (#1741).
     let id = nth.id(id);
     let id = id.as_str();
@@ -605,44 +607,48 @@ fn dialog_window<T>(
         crate::winui::name_window(ui, title);
         // Painted in the pass that closes it too (see close_requested).
         let mut close = close_requested(ui);
-        let out = egui::CentralPanel::no_frame()
-            .frame(egui::Frame::new().fill(bg))
-            .show(ui, |ui| {
-                use crate::winui::caption::CaptionButton;
-                let full = ui.max_rect();
-                let mut buttons = vec![(CaptionButton::Close, true)];
-                if sizable {
-                    buttons.push((CaptionButton::Maximize, true));
-                }
-                if minimize {
-                    buttons.push((CaptionButton::Minimize, true));
-                }
-                let hwnd = ui.ctx().data(|d| d.get_temp::<isize>(key.with("hwnd")));
-                match drawn_title(ui, full.min, full.width(), title, &buttons, hwnd) {
-                    Some(CaptionButton::Close) => close = true,
-                    Some(CaptionButton::Minimize) => {
-                        if let Some(hwnd) = hwnd {
-                            crate::win32::minimize(hwnd);
+        let out = crate::ink::in_popup(|| {
+            egui::CentralPanel::no_frame()
+                .frame(egui::Frame::new().fill(bg))
+                .show(ui, |ui| {
+                    use crate::winui::caption::CaptionButton;
+                    let full = ui.max_rect();
+                    let mut buttons = vec![(CaptionButton::Close, true)];
+                    if sizable {
+                        buttons.push((CaptionButton::Maximize, true));
+                    }
+                    if minimize {
+                        buttons.push((CaptionButton::Minimize, true));
+                    }
+                    let hwnd = ui.ctx().data(|d| d.get_temp::<isize>(key.with("hwnd")));
+                    match drawn_title(ui, full.min, full.width(), title, &buttons, hwnd) {
+                        Some(CaptionButton::Close) => close = true,
+                        Some(CaptionButton::Minimize) => {
+                            if let Some(hwnd) = hwnd {
+                                crate::win32::minimize(hwnd);
+                            }
                         }
+                        _ => {}
                     }
-                    _ => {}
-                }
-                let under = egui::Rect::from_min_max(full.min + vec2(0.0, cap), full.max);
-                // A window the user resizes is laid out at the size it has, never under its least.
-                let client = match least {
-                    Some(least) => {
-                        let has = under.size();
-                        let shown = [has.x.max(least[0]), has.y.max(least[1])];
-                        ui.ctx().data_mut(|d| d.insert_temp(now_key, shown));
-                        shown
-                    }
-                    None => client,
-                };
-                // The layout, scrolled when the window is smaller.
-                let mut rest = ui.new_child(egui::UiBuilder::new().max_rect(under));
-                scroll(&mut rest, key, client, |ui, o| body(ui, o, client))
-            })
-            .inner;
+                    let under = egui::Rect::from_min_max(full.min + vec2(0.0, cap), full.max);
+                    // A window the user resizes is laid out at the size it has, never under its least.
+                    let client = match least {
+                        Some(least) => {
+                            let has = under.size();
+                            let shown = [has.x.max(least[0]), has.y.max(least[1])];
+                            ui.ctx().data_mut(|d| d.insert_temp(now_key, shown));
+                            shown
+                        }
+                        None => client,
+                    };
+                    // The layout, scrolled when the window is smaller.
+                    let mut rest = ui.new_child(egui::UiBuilder::new().max_rect(under));
+                    let out = scroll(&mut rest, key, client, |ui, o| body(ui, o, client));
+                    popup_outline(ui, full);
+                    out
+                })
+                .inner
+        });
         // A drop-down list opened from the keyboard, said to screen readers (#328).
         crate::chrome::tell_screen_readers(ui.ctx());
         if close { Outcome::Closed } else { out }
@@ -721,6 +727,17 @@ fn dialog_window<T>(
         forget_window(ctx, vid, key);
     }
     out
+}
+
+/// The line round a dialog's window, rounded as Windows 11 rounds the window itself.
+fn popup_outline(ui: &Ui, rect: egui::Rect) {
+    let round = if crate::win32::windows_11() { 8 } else { 0 };
+    ui.painter().rect_stroke(
+        rect,
+        round,
+        egui::Stroke::new(1.0, crate::ink::outline()),
+        egui::StrokeKind::Inside,
+    );
 }
 
 /// What a dialog's window keeps while it is open, forgotten: the next opening is a new one (its

@@ -13,7 +13,9 @@ macro_rules! colors {
     ($($f:ident: $dark:expr, $light:expr;)*) => {
         $(
             pub fn $f() -> Color32 {
-                of::$f(crate::theme::dark())
+                let c = of::$f(crate::theme::dark());
+                let surface = matches!(stringify!($f), "bg" | "panel" | "raise" | "edge" | "edge2");
+                if surface && IN_POPUP.get() { lift(c) } else { c }
             }
         )*
         /// The same colours for a mode that isn't the current one (egui keeps a style for each).
@@ -44,6 +46,35 @@ colors! {
     ok: (108, 203, 95), (15, 123, 15);
     // Text on an amber fill.
     on_amber: (17, 15, 13), (255, 250, 240);
+    // The line round a dialog or a menu.
+    outline: (88, 82, 74), (166, 159, 146);
+}
+
+thread_local! {
+    static IN_POPUP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Draw a dialog or a menu: its surfaces one step lighter than the main window's, so that it
+/// stands out over it. Viewports are drawn at once on this thread, so a flag covers one of them.
+pub fn in_popup<R>(draw: impl FnOnce() -> R) -> R {
+    let before = IN_POPUP.replace(true);
+    let out = draw();
+    IN_POPUP.set(before);
+    out
+}
+
+/// A surface colour as a popup has it.
+pub fn lift(c: Color32) -> Color32 {
+    let [r, g, b] = if crate::theme::dark() {
+        [20, 19, 18]
+    } else {
+        [9, 9, 9]
+    };
+    Color32::from_rgb(
+        c.r().saturating_add(r),
+        c.g().saturating_add(g),
+        c.b().saturating_add(b),
+    )
 }
 
 fn amber_rgb() -> [u8; 3] {
@@ -1153,5 +1184,23 @@ mod enter_tests {
         run(&mut on, Some(0), vec![]);
         run(&mut on, None, vec![key(egui::Key::Space)]);
         assert_eq!(on, [true, false], "Space ticks");
+    }
+}
+
+#[cfg(test)]
+mod popup_tests {
+    use super::*;
+
+    #[test]
+    fn a_popup_lifts_its_surfaces_only_while_it_is_drawn() {
+        let main = panel();
+        let text = ink();
+        in_popup(|| {
+            assert_eq!(panel(), lift(main));
+            assert_eq!(ink(), text);
+            in_popup(|| assert_eq!(panel(), lift(main)));
+            assert_eq!(panel(), lift(main));
+        });
+        assert_eq!(panel(), main);
     }
 }

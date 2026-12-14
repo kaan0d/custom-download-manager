@@ -6,6 +6,7 @@ its own repository.
 
 ## [Unreleased]
 
+- Dialogs and menus are a step lighter than the main window and have a thin outline, so their edges are easy to see.
 - Texts across the app and the extension are rewritten: shorter, plainer and saying what to do. Messages no longer point to menus or settings that don't exist.
 - A video whose address the site refuses is looked up once more by itself. Refused again, CDM says when yt-dlp is out of date and offers a button that updates it and tries again.
 - YouTube downloads no longer stop a few percent in with "link expired" where an old yt-dlp is on the computer: CDM downloads and uses its own yt-dlp and ffmpeg, keeps them up to date, and says where the other copy is.
