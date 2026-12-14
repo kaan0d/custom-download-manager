@@ -90,6 +90,7 @@ RULES = [
 INERT = [
     "**/*.md",
     "art/**",
+    "docs/images/**",
     ".github/dependabot.yml",
     ".signpath/**",
     ".gitignore",
