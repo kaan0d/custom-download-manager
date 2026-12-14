@@ -801,6 +801,7 @@ where
 {
     let mut failures = 0;
     let mut busy = Busy::default();
+    let mut since = None;
     loop {
         let asked = std::time::Instant::now();
         match cancellable(cancel, attempt()).await {
@@ -813,7 +814,8 @@ where
                 shared.conn(0, |c| c.status = ConnStatus::Retrying(e.clone()));
                 busy_wait(opts, cancel, server, wait).await?;
             }
-            Err(e) if e.transient() && failures < opts.max_retries => {
+            Err(e) if e.transient() && keep_trying(opts, failures + 1, &e, since) => {
+                since.get_or_insert_with(std::time::Instant::now);
                 failures += 1;
                 shared.event(format!("Connection 1: {e}; retrying"));
                 shared.conn(0, |c| c.status = ConnStatus::Retrying(e.clone()));

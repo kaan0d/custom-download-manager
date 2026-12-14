@@ -6,6 +6,7 @@ its own repository.
 
 ## [Unreleased]
 
+- A server that is down (500, 502, 504, Cloudflare's 520 to 530) is waited out for up to 10 minutes, up to 30 seconds apart, for files and video pieces alike.
 - A busy server (429, 503) no longer fails a download after about 15 seconds. While our own connections to it are open the download waits and asks again; with none open it stops after 5 minutes and resumes later from what it has.
 - The download button over a video fades again in full screen after a key press (F on YouTube): it stayed whole while the player kept the keyboard's focus.
 - Release and installer builds use Cargo.lock as it is, so they ship the versions CI tested.

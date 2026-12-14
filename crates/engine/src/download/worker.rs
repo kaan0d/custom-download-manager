@@ -137,6 +137,7 @@ pub(super) async fn worker(
     let mut after = None;
     let mut failures = 0u32;
     let mut busy = Busy::default();
+    let mut since = None;
     // Bytes this connection had received at its last failure: progress since resets the budget.
     let mut at_last_failure = 0u64;
     loop {
@@ -211,6 +212,7 @@ pub(super) async fn worker(
         match result {
             Ok(Some(end)) => {
                 failures = 0;
+                since = None;
                 busy.reset();
                 after = Some(end);
             }
@@ -306,6 +308,7 @@ pub(super) async fn worker(
                 ctx.shared.conn(id, |c| received = c.downloaded);
                 if received > at_last_failure {
                     failures = 0;
+                    since = None;
                     busy.reset();
                 }
                 at_last_failure = received;
@@ -324,7 +327,8 @@ pub(super) async fn worker(
                     continue;
                 }
                 failures += 1;
-                if failures > ctx.opts.max_retries {
+                since.get_or_insert_with(std::time::Instant::now);
+                if !keep_trying(&ctx.opts, failures, &e, since) {
                     let others = ctx.shared.with_planner(|p| p.active_workers()) > 0;
                     ctx.shared
                         .conn(id, |c| c.status = ConnStatus::Failed(e.clone()));

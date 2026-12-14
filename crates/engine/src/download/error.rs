@@ -174,12 +174,19 @@ impl Error {
         )
     }
 
+    /// The server, or the CDN in front of it, is down for now: a server error (500, 502, 504),
+    /// Cloudflare's 520-524 and 530 (its server didn't answer). A busy server (429, 503) has its
+    /// own wait (`Busy`).
+    fn server_down(&self) -> bool {
+        matches!(self, Error::Status(s) if matches!(s.as_u16(), 500 | 502 | 504 | 520..=524 | 530))
+    }
+
     /// A failure of the first request that a later try may not have: a busy server (429, 503),
-    /// a server error (500, 502, 504), a network that failed to connect or went quiet.
+    /// a server that is down (`server_down`), a network that failed to connect or went quiet.
     pub(super) fn transient(&self) -> bool {
         match self {
             Error::Throttled(..) => true,
-            Error::Status(s) => matches!(s.as_u16(), 500 | 502 | 504),
+            Error::Status(_) => self.server_down(),
             Error::Http(h) => h.is_connect() || h.is_timeout() || h.is_request() || h.is_body(),
             Error::ShortBody => true,
             // Too many sessions; no data connection; transfer aborted; file busy; local error.
@@ -202,6 +209,22 @@ impl Error {
             _ => false,
         }
     }
+}
+
+/// How long a server that is down is tried again before the download fails: a site behind
+/// Cloudflare is often back within minutes.
+const DOWN_PATIENCE: Duration = Duration::from_secs(600);
+
+/// Whether try number `failures` is followed by another after `e`, the failures having started
+/// at `since`: `max_retries` of them, or for `DOWN_PATIENCE` while the server is down.
+pub(super) fn keep_trying(
+    opts: &Options,
+    failures: u32,
+    e: &Error,
+    since: Option<std::time::Instant>,
+) -> bool {
+    failures <= opts.max_retries
+        || e.server_down() && since.is_none_or(|t| t.elapsed() < DOWN_PATIENCE)
 }
 
 /// How long to wait before try number `failures + 1` after `e`: the first retry at once (IDM
@@ -313,5 +336,26 @@ impl From<disk::Refusal> for Error {
                 Error::TooBigForDrive { size, file_system }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_server_that_is_down_is_waited_out() {
+        let o = Options::default();
+        let many = o.max_retries + 3;
+        let now = std::time::Instant::now();
+        let down = Error::Status(StatusCode::from_u16(523).unwrap());
+        assert!(down.transient());
+        assert!(keep_trying(&o, many, &down, Some(now)));
+        if let Some(long_ago) = now.checked_sub(DOWN_PATIENCE) {
+            assert!(!keep_trying(&o, many, &down, Some(long_ago)));
+        }
+        let other = Error::Status(StatusCode::from_u16(501).unwrap());
+        assert!(keep_trying(&o, o.max_retries, &other, Some(now)));
+        assert!(!keep_trying(&o, o.max_retries + 1, &other, Some(now)));
     }
 }
