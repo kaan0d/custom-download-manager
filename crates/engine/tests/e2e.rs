@@ -3415,32 +3415,43 @@ async fn a_slow_disk_does_not_stop_the_transfer() {
     tokio::time::timeout(SETTLE, s.settled())
         .await
         .expect("every request ends");
-    let before = s.log().len();
-    let slow = cdm_engine::slowdisk::SlowDisk::slow_flush(std::time::Duration::from_millis(1500));
-    let opts = Options {
-        save_interval: std::time::Duration::from_millis(100),
-        slow_disk: Some(slow.clone()),
-        ..fast_opts()
+    // The engine flushes only when the flush should not stop the transfer, judged by the real
+    // disk's last write: on a busy runner none may start at all (seen on Windows on ARM). Such a
+    // run says nothing about a slow flush, so it is made again.
+    let mut tries = 0;
+    let (before, slowed) = loop {
+        let before = s.log().len();
+        let slow =
+            cdm_engine::slowdisk::SlowDisk::slow_flush(std::time::Duration::from_millis(1500));
+        let opts = Options {
+            save_interval: std::time::Duration::from_millis(100),
+            slow_disk: Some(slow.clone()),
+            ..fast_opts()
+        };
+        let (out, slowed) = watch(
+            Download::start(
+                Request {
+                    url: s.url("/gen/160M/a.bin?seed=361").parse().unwrap(),
+                    headers: Default::default(),
+                    dest: Destination::Dir(dir.path().to_owned()),
+                },
+                opts,
+            ),
+            SIZE,
+            Some(&slow),
+        )
+        .await;
+        let out = out.expect("download succeeds");
+        assert_eq!(out.size, SIZE);
+        assert_eq!(content_len(&out.path, 361), Some(SIZE), "content mismatch");
+        tokio::time::timeout(SETTLE, s.settled())
+            .await
+            .expect("every request ends");
+        tries += 1;
+        if slowed.during_flush.is_some() || tries == 3 {
+            break (before, slowed);
+        }
     };
-    let (out, slowed) = watch(
-        Download::start(
-            Request {
-                url: s.url("/gen/160M/a.bin?seed=361").parse().unwrap(),
-                headers: Default::default(),
-                dest: Destination::Dir(dir.path().to_owned()),
-            },
-            opts,
-        ),
-        SIZE,
-        Some(&slow),
-    )
-    .await;
-    let out = out.expect("download succeeds");
-    assert_eq!(out.size, SIZE);
-    assert_eq!(content_len(&out.path, 361), Some(SIZE), "content mismatch");
-    tokio::time::timeout(SETTLE, s.settled())
-        .await
-        .expect("every request ends");
     let log = s.log().split_off(before);
     // The connections kept receiving while the flush held their writes: 16 MiB in its 1.5 s
     // (or the rest of the file), where connections waiting for the disk take in a batch each at
