@@ -134,7 +134,7 @@ pub fn ask(h: Helper, exe: &Path) -> Result<Installed, Error> {
 }
 
 /// What `exe` says its version is, asked as `h` asks it; not `h` if it doesn't answer as `h`.
-fn version_of(h: Helper, exe: &Path) -> Result<String, Error> {
+pub(crate) fn version_of(h: Helper, exe: &Path) -> Result<String, Error> {
     let mut cmd = std::process::Command::new(exe);
     cmd.arg(match h {
         Helper::YtDlp => "--version",

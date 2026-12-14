@@ -1008,7 +1008,15 @@ fn trim_memory() {
 }
 
 /// A newer helper for a failing download: found and ready, none, or why it couldn't be looked for.
-type HealSlot = Arc<Mutex<Option<Result<Option<cdm_tools::Installed>, String>>>>;
+type HealSlot = Arc<Mutex<Option<Result<Healed, String>>>>;
+
+/// What was found for a failing video's helper.
+enum Healed {
+    /// A newer one, ready to run, or none.
+    Newer(Option<cdm_tools::Installed>),
+    /// The site refused its address twice: the version in use, and the newest when newer.
+    Age(String, Option<String>),
+}
 
 /// A failing download's helper being brought up to date (#1544, [`App::heal_if_outdated`]).
 struct Healing {
@@ -1264,6 +1272,8 @@ pub struct App {
     healing: HashMap<u64, Healing>,
     /// The downloads started again after that: a second such failure stands.
     heal_retry: std::collections::HashSet<u64>,
+    /// Videos looked up again once because the site refused their address.
+    link_retried: std::collections::HashSet<u64>,
     /// What Preview made for downloads taken off the list (`Item::preview_made`), still to
     /// remove: a player holds it open (Windows), so it is tried again every few seconds. Kept
     /// on the disk too ([`save_preview_leftovers`]): what CDM closed on goes at the next start.
@@ -1796,6 +1806,7 @@ impl App {
             keeper: Default::default(),
             healing: HashMap::new(),
             heal_retry: Default::default(),
+            link_retried: Default::default(),
             preview_leftovers: load_preview_leftovers(),
             preview_sweep_at: Instant::now(),
             started_with: HashMap::new(),

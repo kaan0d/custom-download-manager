@@ -6,6 +6,7 @@ its own repository.
 
 ## [Unreleased]
 
+- A video whose address the site refuses is looked up once more by itself. Refused again, CDM says when yt-dlp is out of date and offers a button that updates it and tries again.
 - YouTube downloads no longer stop a few percent in with "link expired" where an old yt-dlp is on the computer: CDM downloads and uses its own yt-dlp and ffmpeg, keeps them up to date, and says where the other copy is.
 - The automation API (off by default, its command line tool already gone) is removed.
 

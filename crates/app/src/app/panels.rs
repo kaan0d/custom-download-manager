@@ -103,6 +103,7 @@ impl App {
                     use crate::corner::NoteTag;
                     match (self.corner.take_note(serial), button) {
                         (Some(NoteTag::Redownload(id)), 0) => self.redownload(id),
+                        (Some(NoteTag::UpdateYtdlp(id)), 0) => self.update_ytdlp(id, ctx),
                         (Some(NoteTag::Setup), 0) => {
                             self.setup = crate::setup::Setup::new(crate::setup::Need::ALL);
                         }

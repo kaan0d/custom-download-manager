@@ -76,6 +76,8 @@ pub enum NoteTag {
     Plain,
     /// Download this one again from the start.
     Redownload(u64),
+    /// Bring yt-dlp up to date and try this video again.
+    UpdateYtdlp(u64),
     /// The first start's offer: the video helpers and the browser extension (setup.rs).
     Setup,
     /// A week on, the browser extension offered again (extension.rs).

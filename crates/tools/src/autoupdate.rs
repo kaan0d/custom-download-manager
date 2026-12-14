@@ -1020,6 +1020,38 @@ pub async fn heal(
     Ok(newer_ready())
 }
 
+/// The version of the yt-dlp in use (whoever's it is), and the newest release's when that is
+/// newer: asked once a site refused a video's address twice.
+pub async fn ytdlp_age(
+    dir: &Path,
+    net: &cdm_engine::Options,
+) -> Result<(String, Option<String>), Error> {
+    let now = crate::installed(dir).ok_or_else(|| Error::Missing("yt-dlp".to_owned()))?;
+    // The computer's own says its version only when asked.
+    let used = if now.is_system() {
+        tokio::task::spawn_blocking(move || {
+            crate::chosen::version_of(crate::chosen::Helper::YtDlp, &now.exe)
+        })
+        .await
+        .map_err(|_| Error::NotTheProgram("yt-dlp"))??
+    } else {
+        now.version
+    };
+    let url = crate::github::latest_page(crate::github::WEB, "yt-dlp/yt-dlp");
+    let hops = url
+        .parse()
+        .map_err(|_| Error::Missing(url.clone()))
+        .and_then(|u| {
+            cdm_engine::hop_client(net, &u).map_err(|error| Error::Download {
+                host: "github.com".to_owned(),
+                error,
+            })
+        })?;
+    let latest = crate::github::latest_tag(&hops, crate::github::WEB, "yt-dlp/yt-dlp").await?;
+    let latest = newer(&latest, &used).then_some(latest);
+    Ok((used, latest))
+}
+
 // ---- Words that mean "out of date" --------------------------------------------------------------
 
 /// Whether a failure `message` of `tool` usually means the tool is out of date with the site: a

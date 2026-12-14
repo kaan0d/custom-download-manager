@@ -42,6 +42,7 @@ impl App {
         failed.extend(self.healed(ctx));
         for id in &finished {
             self.heal_retry.remove(id);
+            self.link_retried.remove(id);
             self.interactive_starts.remove(id);
         }
         for id in &failed {
@@ -154,6 +155,9 @@ impl App {
             .and_then(|s| s.error.clone())
             .or_else(|| item.error.clone())
             .unwrap_or_default();
+        if said.contains("link has expired") {
+            return self.retry_refused_video(id, dir, ctx);
+        }
         if !au::outdated(tool, &said) || !au::read(&dir).auto {
             return false;
         }
@@ -167,7 +171,8 @@ impl App {
         let used_now = used.clone();
         self.rt.spawn(async move {
             let res = au::heal(&dir, tool, &used_now, &net, au::unix_now()).await;
-            *out.lock().unwrap() = Some(res.map_err(|e| crate::errors::tools(&e)));
+            *out.lock().unwrap() =
+                Some(res.map(Healed::Newer).map_err(|e| crate::errors::tools(&e)));
             wake.request_repaint();
         });
         let Some(item) = self.item(id) else {
@@ -189,11 +194,95 @@ impl App {
         true
     }
 
+    /// A site refused a video's address (the engine asked for a new one already). The first
+    /// time, the video is looked up again from the start; the second, yt-dlp's version is
+    /// compared with the newest, and an old one is said with a button to update it.
+    fn retry_refused_video(&mut self, id: u64, dir: PathBuf, ctx: &egui::Context) -> bool {
+        use cdm_tools::autoupdate as au;
+        if self.link_retried.insert(id) {
+            let Some(item) = self.item(id) else {
+                return false;
+            };
+            item.note("The site refused the address: looking the video up again".to_owned());
+            self.start(id, false);
+            return true;
+        }
+        self.link_retried.remove(&id);
+        let slot: HealSlot = Arc::default();
+        let (out, wake) = (slot.clone(), ctx.clone());
+        let net = crate::settings::own_net();
+        self.rt.spawn(async move {
+            let res = au::ytdlp_age(&dir, &net).await;
+            *out.lock().unwrap() = Some(
+                res.map(|(used, latest)| Healed::Age(used, latest))
+                    .map_err(|e| crate::errors::tools(&e)),
+            );
+            wake.request_repaint();
+        });
+        self.wait_for_helper(
+            id,
+            slot,
+            "Refused again: checking yt-dlp's version".to_owned(),
+        )
+    }
+
+    /// Download `id` waits, as running, for what `slot` will say about its yt-dlp.
+    fn wait_for_helper(&mut self, id: u64, slot: HealSlot, note: String) -> bool {
+        let Some(item) = self.item(id) else {
+            return false;
+        };
+        item.note(note);
+        let error = item.error.take();
+        item.status = Status::Downloading;
+        let tool = cdm_tools::autoupdate::Tool::YtDlp;
+        self.healing.insert(id, Healing { tool, slot, error });
+        self.dirty = true;
+        true
+    }
+
+    /// The card's button under an old yt-dlp: CDM's own copy updated (or installed, in place of
+    /// another one), then the video tried again with it.
+    pub(super) fn update_ytdlp(&mut self, id: u64, ctx: &egui::Context) {
+        use cdm_tools::autoupdate::{self as au, Tool, Why};
+        let Some(dir) = cdm_tools::tools_dir() else {
+            return;
+        };
+        if self
+            .items
+            .iter()
+            .all(|i| i.id != id || i.live.is_some() || i.status != Status::Error)
+        {
+            return; // removed, or started again meanwhile
+        }
+        let slot: HealSlot = Arc::default();
+        let (out, wake) = (slot.clone(), ctx.clone());
+        let net = crate::settings::own_net();
+        self.rt.spawn(async move {
+            let now = au::unix_now();
+            // A program the person chose stays theirs on the disk; CDM stops using it.
+            let res = match cdm_tools::chosen::forget(&dir, cdm_tools::chosen::Helper::YtDlp) {
+                Err(e) => Err(e),
+                Ok(()) if au::own(&dir, Tool::YtDlp).is_some() => {
+                    au::check(&dir, Tool::YtDlp, &net, Why::Asked, now)
+                        .await
+                        .map(|_| au::ready(&dir, Tool::YtDlp))
+                }
+                Ok(()) => au::install_own(&dir, Tool::YtDlp, &net, now)
+                    .await
+                    .map(Some),
+            };
+            *out.lock().unwrap() =
+                Some(res.map(Healed::Newer).map_err(|e| crate::errors::tools(&e)));
+            wake.request_repaint();
+        });
+        self.wait_for_helper(id, slot, "Updating yt-dlp".to_owned());
+    }
+
     /// The downloads whose newer helper was looked for (#1544): started again with it when one
     /// was found, else failed as they did (returned, for the failures' bookkeeping). A download
     /// stopped or removed meanwhile is left as it is.
     pub(super) fn healed(&mut self, ctx: &egui::Context) -> Vec<u64> {
-        let done: Vec<(u64, Result<Option<cdm_tools::Installed>, String>)> = self
+        let done: Vec<(u64, Result<Healed, String>)> = self
             .healing
             .iter()
             .filter_map(|(id, h)| h.slot.lock().unwrap().take().map(|r| (*id, r)))
@@ -214,7 +303,7 @@ impl App {
                 continue;
             }
             match res {
-                Ok(Some(newer)) => {
+                Ok(Healed::Newer(Some(newer))) => {
                     item.note(format!(
                         "{name} {version} is in: trying again with it",
                         version = newer.version
@@ -224,14 +313,41 @@ impl App {
                     self.start(id, false);
                 }
                 other => {
+                    // The words for the row, and whether a newer yt-dlp is there to get.
+                    let age = match &other {
+                        Ok(Healed::Age(used, latest)) => {
+                            Some((refused_words(used, latest.as_deref()), latest.is_some()))
+                        }
+                        _ => None,
+                    };
                     item.note(match other {
                         Err(why) => {
                             format!("Couldn't look for a newer {name}: {error}", error = why)
                         }
+                        Ok(Healed::Age(used, latest)) => refused_words(&used, latest.as_deref()),
                         _ => format!("No newer {name} than this one"),
                     });
                     item.status = Status::Error;
                     item.error = h.error;
+                    if let Some(old) = age {
+                        item.error = Some(old.0);
+                        if old.1 {
+                            let button = match cdm_tools::tools_dir()
+                                .and_then(|d| cdm_tools::autoupdate::own(&d, h.tool))
+                            {
+                                Some(_) => "Update yt-dlp",
+                                None => "Use CDM's own copy",
+                            };
+                            let text = item.error.clone().unwrap_or_default();
+                            self.corner.note(
+                                "yt-dlp is out of date",
+                                text,
+                                vec![button, "Not now"],
+                                crate::corner::NoteTag::UpdateYtdlp(id),
+                                600,
+                            );
+                        }
+                    }
                     failed.push(id);
                 }
             }
@@ -280,4 +396,26 @@ impl App {
     }
 
     // ---- menus -----------------------------------------------------------------------------
+}
+
+/// What a video says when its address was refused twice: an old yt-dlp, or not its fault.
+fn refused_words(used: &str, latest: Option<&str>) -> String {
+    match latest {
+        Some(latest) => format!("yt-dlp {used} is out of date (newest {latest}): update it"),
+        None => format!("The site refused the address; yt-dlp {used} is up to date"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_refused_video_blames_yt_dlp_only_when_it_is_old() {
+        let old = super::refused_words("2025.12.08", Some("2026.12.12"));
+        assert!(
+            old.contains("out of date") && old.contains("2026.12.12"),
+            "{old}"
+        );
+        let current = super::refused_words("2026.12.12", None);
+        assert!(current.ends_with("is up to date"), "{current}");
+    }
 }
