@@ -150,10 +150,10 @@ jobs:
       # `--workspace`, or `-p <crate>` for each crate the pull request affects (crate names only:
       # the analyzer checks them).
       - name: Clippy
-        run: cargo clippy ${{ needs.plan.outputs.cargo_args }} --all-targets ${{ env.TARGET_ARGS }} -- -D warnings
+        run: cargo clippy --locked ${{ needs.plan.outputs.cargo_args }} --all-targets ${{ env.TARGET_ARGS }} -- -D warnings
 
       - name: Tests
-        run: cargo test ${{ needs.plan.outputs.cargo_args }} ${{ env.TARGET_ARGS }}
+        run: cargo test --locked ${{ needs.plan.outputs.cargo_args }} ${{ env.TARGET_ARGS }}
 
       - name: Installer installs, updates and removes
         if: matrix.os == 'windows-latest' && !matrix.target

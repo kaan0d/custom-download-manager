@@ -1264,15 +1264,19 @@
   let lastRect = null; // the video's rectangle when the button was last placed over it
   let entered = null; // what download would send, taken as the pointer reached the button: { v, d, t }
   let lastMove = 0;
+  // When a key was last pressed: on the video's player it counts as the pointer moving over it.
+  let lastKey = 0;
   let pointer = { x: -1, y: -1 };
   let menuOpen = false;
   let busy = false;
   let raf = 0;
   let scan = 0;
   // Kept on screen while the keyboard is on it (not after a mouse click: that leaves focus too),
-  // or on the video's player (its own controls).
+  // or for IDLE_MS after a key on the video's player: YouTube's player keeps the keyboard's focus
+  // after F, and the button stayed whole in full screen while the player's controls faded.
   const keyboardOn = () =>
-    Boolean(shadow.activeElement && shadow.activeElement.matches(":focus-visible")) || playerFocused();
+    Boolean(shadow.activeElement && shadow.activeElement.matches(":focus-visible")) ||
+    (playerFocused() && Date.now() - lastKey < IDLE_MS);
   let focusedPlayer = null;
   const playerFocused = () =>
     Boolean(video && focusedPlayer && document.activeElement === focusedPlayer &&
@@ -2658,7 +2662,9 @@ button:focus-visible { outline: none; }
       lookingFor = null;
       render();
     }
-    const fade = fadeState(wanted, over, now - lastMove, now - lastOver, IDLE_MS, LEAVE_MS, FAINT_MS);
+    const keyed = playerFocused();
+    const sinceMove = now - Math.max(over || !keyed ? lastMove : 0, keyed ? lastKey : 0);
+    const fade = fadeState(wanted, over || keyed, sinceMove, now - lastOver, IDLE_MS, LEAVE_MS, FAINT_MS);
     if (fade === "gone") return hide();
     pill.classList.toggle("faint", fade === "faint");
     position();
@@ -3426,7 +3432,7 @@ button:focus-visible { outline: none; }
     for (const ev of FULLSCREEN_EVENTS) document.removeEventListener(ev, onFullscreenChange);
     removeEventListener("pointerdown", onPointerDown, true);
     removeEventListener("focusin", onFocusIn, true);
-    removeEventListener("keydown", onTab, true);
+    removeEventListener("keydown", onKey, true);
     removeEventListener("loadstart", onLoadStart, true);
     removeEventListener("blur", onBlur);
     root.remove();
@@ -3459,21 +3465,24 @@ button:focus-visible { outline: none; }
     focusedPlayer = t;
     ask().then(() => {
       if (!allowed) return;
-      lastMove = Date.now();
+      lastMove = lastKey = Date.now();
       show(v);
     });
   }
-  // Tab on the focused player moves into the button first; Tab from the button goes back to
-  // the player and on from there (its own controls next), as if the button sat at its start.
+  // A key on the focused player brings the button back once it faded or went. Tab there moves
+  // into the button first; Tab from the button goes back to the player and on from there (its own controls next), as if the button sat at its start.
   let tabOn = 0;
-  function onTab(e) {
-    if (e.key !== "Tab" || e.shiftKey) return;
+  function onKey(e) {
+    lastKey = Date.now();
+    const tab = e.key === "Tab" && !e.shiftKey;
     // The Tab that just left the button: on from the player, as the browser goes.
-    if (Date.now() - tabOn < 100) {
+    if (tab && Date.now() - tabOn < 100) {
       tabOn = 0;
       return;
     }
-    if (video && playerFocused() && root.style.getPropertyValue("display") === "block") {
+    if (!video || !playerFocused()) return;
+    if (allowed && !pill.classList.contains("shown")) show(video);
+    if (tab && root.style.getPropertyValue("display") === "block") {
       go.focus();
       e.preventDefault();
     }
@@ -3503,7 +3512,7 @@ button:focus-visible { outline: none; }
     document.addEventListener("visibilitychange", aheadSoon);
     aheadSoon();
     addEventListener("focusin", onFocusIn, true);
-    addEventListener("keydown", onTab, true);
+    addEventListener("keydown", onKey, true);
     addEventListener("loadstart", onLoadStart, true);
     addEventListener("blur", onBlur);
     for (const ev of FULLSCREEN_EVENTS) document.addEventListener(ev, onFullscreenChange);
