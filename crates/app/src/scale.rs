@@ -114,6 +114,24 @@ pub fn keep_inside(p: Pos2, outer: Vec2, area: Rect) -> Pos2 {
     )
 }
 
+/// Where a window of `outer` goes when the work area it is on changes size (`now` against `old`):
+/// its centre at the same share of the new area, kept inside it. None when the size didn't change,
+/// or the window's centre has left the old area (the user moved it to another monitor).
+pub fn remapped(old: Rect, now: Rect, outer: Rect) -> Option<Pos2> {
+    if (old.width() - now.width()).abs() <= 1.0 && (old.height() - now.height()).abs() <= 1.0 {
+        return None;
+    }
+    if old.width() <= 0.0 || old.height() <= 0.0 || !old.contains(outer.center()) {
+        return None;
+    }
+    let share = |v: f32| v.clamp(0.0, 1.0);
+    let centre = pos2(
+        now.min.x + share((outer.center().x - old.min.x) / old.width()) * now.width(),
+        now.min.y + share((outer.center().y - old.min.y) / old.height()) * now.height(),
+    );
+    Some(keep_inside(centre - outer.size() / 2.0, outer.size(), now).round())
+}
+
 /// A monitor in screen pixels: the whole screen and its work area (without the taskbar). Used by
 /// Windows' dialogs::keep_placed only: elsewhere a new window's place is the window manager's or
 /// in points that mean the same on every screen (see there).
@@ -335,6 +353,18 @@ fn into_view(r: Rect, port: Rect) -> Vec2 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_window_follows_a_screen_that_changed_size() {
+        let at = |x, y, w, h| Rect::from_min_size(pos2(x, y), vec2(w, h));
+        let small = at(0.0, 0.0, 2560.0, 1440.0);
+        let big = at(0.0, 0.0, 3840.0, 2160.0);
+        let centred = at(780.0, 420.0, 1000.0, 600.0);
+        assert_eq!(remapped(small, big, centred), Some(pos2(1420.0, 780.0)));
+        assert_eq!(remapped(small, small, centred), None);
+        let elsewhere = at(3000.0, 420.0, 1000.0, 600.0);
+        assert_eq!(remapped(small, big, elsewhere), None);
+    }
 
     /// #1311's screens, in pixels: a laptop at 125 % (the primary, 2560 × 1600) and a monitor at
     /// 100 % on its right (1920 × 1080), each with a 48 px taskbar.

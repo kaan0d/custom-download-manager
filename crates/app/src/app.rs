@@ -1155,6 +1155,8 @@ pub struct App {
     limit_restarts: Vec<u64>,
     /// A message with OK: its window title and message: "Cannot find …", an export that failed…
     notice: Option<(&'static str, String)>,
+    /// The work area the main window was last seen on, in points (`follow_screen`).
+    screen_work: Option<egui::Rect>,
     /// The first private-window download came (#1581): the notice saying they are kept, and
     /// where to turn that off, waits for the message window to be free (`App::private_added`).
     private_notice: bool,
@@ -1743,6 +1745,7 @@ impl App {
             helper_started: HashMap::new(),
             limit_restarts: Vec::new(),
             notice: None,
+            screen_work: None,
             private_notice: false,
             file_confirmation: None,
             save_failed: None,
@@ -1997,6 +2000,34 @@ fn main_minimized(ctx: &egui::Context) -> bool {
     ctx.input(|i| i.viewport().minimized == Some(true))
 }
 
+impl App {
+    /// Windows moves no window for a resolution or display-scale change, so it keeps its pixels
+    /// in a corner of the new screen, and the dialogs centred on it open there too. A work area of
+    /// a new size remaps it at the same share. A maximized window fills the screen already, and a
+    /// minimized one's rect is its icon's: neither is moved.
+    fn follow_screen(&mut self, ctx: &egui::Context) {
+        let (outer, maximized, minimized) = ctx.input(|i| {
+            let v = i.viewport();
+            (v.outer_rect, v.maximized, v.minimized)
+        });
+        let Some(outer) = outer.filter(|_| minimized != Some(true)) else {
+            return;
+        };
+        let Some(area) = crate::scale::work_area(ctx, outer.center()) else {
+            return;
+        };
+        if maximized != Some(true)
+            && let Some(old) = self.screen_work
+            && let Some(p) = crate::scale::remapped(old, area, outer)
+            && (p - outer.min).length() > 0.5
+        {
+            tracing::info!("screen changed size: main window from {outer:?} moved to {p:?}");
+            ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(p));
+        }
+        self.screen_work = Some(area);
+    }
+}
+
 impl eframe::App for App {
     /// What comes in from outside (a second launch, the browser's native host, the automation
     /// API) is handled here, which runs at every frame: `ui` doesn't run while the main window
@@ -2015,6 +2046,7 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
         crate::dialogs::publish_main_rect(ui.ctx());
         crate::dialogs::saw_window("main");
+        self.follow_screen(ui.ctx());
         self.paint_frame(ui, frame);
         crate::dialogs::log_windows();
     }

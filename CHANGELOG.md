@@ -6,6 +6,7 @@ its own repository.
 
 ## [Unreleased]
 
+- The main window keeps its place on the screen after a resolution or display-scale change, so its dialogs no longer open in the old screen's corner.
 - A YouTube look-up that finds no format for want of a JavaScript runtime says so and offers Node.js, in the Download video window and the browser's menu.
 - A video whose site gives only the streams' bitrate (many HLS sites) shows an estimated size from the start.
 - A video server that sends a file only in pieces (Bilibili's mirrors answer the whole-file request with a 403 page) is asked in pieces of 10 MB, also after a pause or a restart.
