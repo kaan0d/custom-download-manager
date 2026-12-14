@@ -6,6 +6,7 @@ its own repository.
 
 ## [Unreleased]
 
+- A connection that finishes its part now helps the part that would finish last, and takes a share that matches its speed.
 - Refresh download address works for videos: pick the video again in the browser and the waiting download goes on, instead of a second row.
 - The browser's video menu has a Video only, no sound filter, on sites that serve the picture and the sound apart.
 - Download video offers Subtitles only, which saves the chosen subtitles without the video.

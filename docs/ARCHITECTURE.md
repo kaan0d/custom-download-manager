@@ -25,8 +25,8 @@ snapshots, finished, failed).
 ```
 Download
  ├─ probe()              size, resumable?, validators (ETag / Last-Modified), file name
- ├─ Planner (pure)       segment table: when a connection is free, the largest remaining
- │                       part is split in half (planner.rs, tested by random simulation)
+ ├─ Planner (pure)       segment table: when a connection is free, the part that would finish
+ │                       last is split by speed (planner.rs, tested by simulation)
  ├─ Worker × N           one HTTP/1.1 connection each, reused across segments; slow ones
  │                       are dropped and their part re-split
  │    └─ writes at its offset into <name>.cdm.part (created sparse)
