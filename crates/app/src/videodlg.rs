@@ -117,6 +117,8 @@ pub struct VideoDialog {
     /// The choices list's scroll and selection.
     rows: winui::RowList,
     error: Option<String>,
+    /// The error is a look-up that found no format for want of a JavaScript runtime.
+    runtime_failed: bool,
     focused: bool,
     /// Download now (true) or Later, once chosen.
     start_now: Option<bool>,
@@ -226,6 +228,7 @@ impl VideoDialog {
             install: None,
             install_progress: Default::default(),
             install_failed: None,
+            runtime_failed: false,
             tools: None,
             looked_up: String::new(),
             video: None,
@@ -620,6 +623,7 @@ impl VideoDialog {
                         .unwrap_or_default();
                     // What yt-dlp said, as it said it: the line shown is in plain words.
                     tracing::info!("video look-up failed: {}", plain_tool_error(&e));
+                    self.runtime_failed = cdm_tools::proc::runtime_missing_failure(&e);
                     self.error = Some(request_error(&e, &browser));
                 }
             }
@@ -892,6 +896,7 @@ impl VideoDialog {
             // A list being listed stops (dropped).
             self.list = None;
             self.error = None;
+            self.runtime_failed = false;
         }
     }
 
@@ -1329,7 +1334,10 @@ impl VideoDialog {
 
     /// #852: YouTube looked up without a JavaScript runtime lists only some of its qualities.
     fn runtime_note(&self) -> bool {
-        self.error.is_none() && self.video.as_ref().is_some_and(|(v, _)| v.needs_js_runtime)
+        match self.error {
+            None => self.video.as_ref().is_some_and(|(v, _)| v.needs_js_runtime),
+            Some(_) => self.runtime_failed,
+        }
     }
 }
 

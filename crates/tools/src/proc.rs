@@ -240,6 +240,33 @@ pub(crate) fn quick_first<T>(
     }
 }
 
+/// What a failure's message carries when yt-dlp found no format to choose after saying it had
+/// no JavaScript runtime.
+const NO_JS_RUNTIME: &str = "no supported JavaScript runtime";
+
+/// A failure's `message` with yt-dlp's earlier word that it had no JavaScript runtime, when the
+/// failure is that no format was left to choose: without a runtime YouTube's formats are
+/// dropped, and the warning that says so is otherwise lost.
+fn with_runtime_trouble(message: String, warnings: &[String], tail: &VecDeque<String>) -> String {
+    let lower = message.to_ascii_lowercase();
+    let no_format = lower.contains("requested format is not available")
+        || lower.contains("no video formats found");
+    let said = warnings.iter().chain(tail).any(|l| {
+        l.to_ascii_lowercase()
+            .contains("no supported javascript runtime")
+    });
+    if no_format && said {
+        format!("{message} ({NO_JS_RUNTIME})")
+    } else {
+        message
+    }
+}
+
+/// Whether a look-up failed for want of a JavaScript runtime: installing one is the remedy.
+pub fn runtime_missing_failure(message: &str) -> bool {
+    message.ends_with(&format!("({NO_JS_RUNTIME})"))
+}
+
 /// Does yt-dlp's error say the network failed it, as its own retries would have tried again: a
 /// server that didn't answer in time ("Read timed out. (read timeout=5.0)", "Connection to …
 /// timed out. (connect timeout=5.0)", "The read operation timed out"), a connection that broke,
@@ -981,6 +1008,7 @@ impl Spawned {
             .or(tail.back())
             .map(|l| l.trim_start_matches("ERROR:").trim().to_owned())
             .unwrap_or_else(|| "it stopped without saying why".into());
+        let message = with_runtime_trouble(message, &self.warnings(), &tail);
         ProcError::Failed {
             tool: self.name.clone(),
             message,
@@ -1266,6 +1294,21 @@ fn to_the_end(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_format_left_out_for_want_of_a_runtime_says_so() {
+        let error = "[youtube] x: Requested format is not available.";
+        let warned = ["[youtube] No supported JavaScript runtime could be found.".to_owned()];
+        let none = VecDeque::new();
+        let said = with_runtime_trouble(error.into(), &warned, &none);
+        assert!(runtime_missing_failure(&said), "{said}");
+        assert_eq!(with_runtime_trouble(error.into(), &[], &none), error);
+        let private = "[youtube] x: Private video";
+        assert_eq!(
+            with_runtime_trouble(private.into(), &warned, &none),
+            private
+        );
+    }
 
     /// #1053: a look-up waits 5 s on a server first; only a try that failed for a server that
     /// didn't answer in time is made again, once, with yt-dlp's own wait.

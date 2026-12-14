@@ -6,6 +6,7 @@ its own repository.
 
 ## [Unreleased]
 
+- A YouTube look-up that finds no format for want of a JavaScript runtime says so and offers Node.js, in the Download video window and the browser's menu.
 - A video whose site gives only the streams' bitrate (many HLS sites) shows an estimated size from the start.
 - A video server that sends a file only in pieces (Bilibili's mirrors answer the whole-file request with a 403 page) is asked in pieces of 10 MB, also after a pause or a restart.
 - A failed download says which server failed and how (refused, reset, not found, no answer in time), never the rest of the address. A server that never answers fails it after about a minute instead of three, and the row says why while it tries again.

@@ -497,11 +497,15 @@ fn menu_choice(v: &Video, c: &Choice) -> VideoChoice {
 /// What the menu says with video `v`'s choices, as the Download video window says it (#852:
 /// YouTube looked up without a JavaScript runtime), with its help page in CDM's language.
 fn notice(v: &Video) -> Option<VideoNotice> {
-    v.needs_js_runtime.then(|| VideoNotice {
+    v.needs_js_runtime.then(js_notice)
+}
+
+fn js_notice() -> VideoNotice {
+    VideoNotice {
         text: crate::videodlg::js_runtime_note().to_owned(),
         link: "How to install one".to_owned(),
         url: crate::videodlg::JS_RUNTIME_HELP.to_owned(),
-    })
+    }
 }
 
 /// The answer for look-up `token` as it stands: the choices labelled in CDM's language, an
@@ -528,7 +532,10 @@ fn answer(token: &str, s: &Search) -> VideoLookupAnswer {
         Found::Failed(e) => {
             let message =
                 crate::videodlg::request_error(e, &crate::videodlg::from_browser(&s.context));
-            VideoLookupAnswer::failed(lookup::ERROR, Some(cut(&message, MESSAGE_MAX)))
+            VideoLookupAnswer {
+                notice: cdm_tools::proc::runtime_missing_failure(e).then(js_notice),
+                ..VideoLookupAnswer::failed(lookup::ERROR, Some(cut(&message, MESSAGE_MAX)))
+            }
         }
     }
 }
