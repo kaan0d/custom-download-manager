@@ -83,8 +83,8 @@ setup over HTTPS from GitHub, refuses it unless the release's SHA256SUMS.txt lis
 same SHA-256, and runs it from TEMP with no window (`/VERYSILENT /RELAUNCH`); the setup asks CDM
 to quit, replaces the files and starts the new version. It stops without touching CDM if CDM does
 not quit within 30 s, and starts the old CDM again if it fails afterwards (cdm.iss); the data
-folder's `update-pending` file makes the next start say the update failed (`update::failed_earlier`). `CDM_TEST_UPDATE_BASE` points it
-at a test server in an off-screen test copy only.
+folder's `update-pending` file makes the next start say the update failed (`update::failed_earlier`). `CDM_TEST_UPDATE_BASE` points the version check and the download at a test server (labserver's
+fake GitHub, `/gh/web`) in an off-screen test copy only, and `/show update-now` presses Update there. The setup is waited for on a thread of its own: the runtime waits for its blocking tasks as CDM ends, so a task waiting for the setup would hold CDM open while the setup waits for CDM.
 
 Windows API calls are confined to the `win32` module (`win32.rs` and `win32/`, split by
 subject); every other file is safe Rust. The window thread never touches the disk: file work runs beside it, and `diskwatch.rs` logs a call that does.

@@ -173,6 +173,8 @@ https://example.com/files/b.zip
                 self.cert_asks
                     .push_back((id, info, "The certificate is self-signed".into()));
             }
+            // Off-screen test copies: Update pressed (Help → Install update).
+            "update-now" if crate::offscreen() => self.update_now(ctx),
             "turn-off" if crate::offscreen() => {
                 self.turn_off = Some(dialogs::TurnOffCountdown::new(
                     crate::queue::TurnOff::ShutDown,

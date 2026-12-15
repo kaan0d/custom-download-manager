@@ -92,10 +92,15 @@ pub fn check(rt: &tokio::runtime::Handle, ctx: &egui::Context) {
             .and_then(Path::parent)
             .is_some_and(installed_by_setup);
         INSTALLED.store(installed, Ordering::Relaxed);
+        // The same test server the setup comes from, in an off-screen test copy.
+        let (web, _) = base_of(
+            crate::offscreen(),
+            std::env::var("CDM_TEST_UPDATE_BASE").ok(),
+        );
         let tag = async {
-            let url = url::Url::parse(&page()).ok()?;
+            let url = url::Url::parse(&github::latest_page(&web, REPO)).ok()?;
             let client = cdm_engine::hop_client(&Default::default(), &url).ok()?;
-            github::latest_tag(&client, github::WEB, REPO)
+            github::latest_tag(&client, &web, REPO)
                 .await
                 .map_err(|e| tracing::info!("update check: {e}"))
                 .ok()

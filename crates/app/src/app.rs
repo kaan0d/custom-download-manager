@@ -1623,8 +1623,11 @@ impl App {
             std::sync::Arc::new(crate::resumeread::from_disk),
             move || repaint.request_repaint(),
         );
-        // Not from a test copy (CDM_DATA_DIR): it stays off the internet.
-        if app.settings.check_updates && std::env::var_os("CDM_DATA_DIR").is_none() {
+        // Not from a test copy (CDM_DATA_DIR): it stays off the internet, unless it asks a test
+        // server (CDM_TEST_UPDATE_BASE, off-screen copies only).
+        let own_server = crate::offscreen() && std::env::var_os("CDM_TEST_UPDATE_BASE").is_some();
+        if app.settings.check_updates && (own_server || std::env::var_os("CDM_DATA_DIR").is_none())
+        {
             crate::update::check(&app.rt, ctx);
         }
         // An update an earlier run began and that did not arrive (a setup that failed after
