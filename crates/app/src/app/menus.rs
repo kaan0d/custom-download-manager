@@ -602,6 +602,8 @@ impl App {
         let movable = chosen.iter().any(|i| can_move(i));
         let any = !chosen.is_empty();
         vec![
+            I("Details", Cmd::Details, it.is_some(), false),
+            Sep,
             I(
                 "Resume",
                 Cmd::Resume,
@@ -685,7 +687,10 @@ impl App {
             .collect();
         let redo = it.is_some_and(|i| self.can_redownload(i.id));
         let torrent = it.and_then(|i| i.torrent.as_ref().map(|t| (i, t)));
+        let there = done && it.is_some_and(|i| !self.gone(i));
         let mut entries = vec![
+            I("Open", Cmd::Open, there, false),
+            I("Open folder", Cmd::OpenFolder, there, false),
             I("Details", Cmd::Details, sel, false),
             Sep,
             I("Resume download", Cmd::Resume, any_resumable, false),

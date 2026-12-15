@@ -28,6 +28,10 @@ const DATES_FROM: f32 = 820.0;
 /// The seconds of total speed the trace shows.
 pub(super) const TRACE_LEN: usize = 60;
 
+const FOLDER: ink::Glyph = ink::glyph!(
+    "folder",
+    r#"<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>"#
+);
 const ADD_LINK: ink::Glyph = ink::glyph!(
     "link",
     r#"<path d="m11 6 1.5-1.5a5 5 0 0 1 8.415 3.51A5 5 0 0 1 19.5 11.5L18 13"/><path d="m13 18-1.5 1.5a5 5 0 0 1-8.415-3.51A5 5 0 0 1 4.5 12.5L6 11"/><path d="m9 15 6-6"/>"#
@@ -158,6 +162,9 @@ pub(super) fn shown(it: &Item) -> Shown {
         host: host_of(it),
         size_text: it.size.map_or(String::new(), model::size),
         state: match it.status {
+            // Nothing arriving and its connection tries again: the column says so (the reason is
+            // in its details).
+            _ if live && status_word(it).starts_with("Retrying") => "Retrying",
             _ if live => "Downloading",
             Status::Complete => "Done",
             Status::Error => "Failed",
@@ -1253,6 +1260,35 @@ impl App {
                             }
                             self.open_popup(Popup::More(row.id), dots.left_bottom());
                         }
+                        // A finished file's folder, one click left of the dots.
+                        if row.status == Status::Complete && !row.gone {
+                            let place = Rect::from_center_size(
+                                dots.center() - vec2(28.0, 0.0),
+                                vec2(26.0, 26.0),
+                            );
+                            let folder = ui.interact(
+                                place,
+                                egui::Id::unique(("row-folder", row.id)),
+                                Sense::click(),
+                            );
+                            folder.widget_info(|| {
+                                egui::WidgetInfo::labeled(egui::Role::Button, true, "Open folder")
+                            });
+                            let folder = folder.on_hover_text("Open folder");
+                            ink::paint_glyph(
+                                ui,
+                                FOLDER,
+                                Rect::from_center_size(place.center(), vec2(16.0, 16.0)),
+                                if folder.hovered() {
+                                    ink::amber()
+                                } else {
+                                    ink::mute()
+                                },
+                            );
+                            if folder.clicked() {
+                                *chosen = Some((Cmd::OpenFolder, Some(row.id)));
+                            }
+                        }
                         // The tick box: this row in or out of the selection, the others as they are.
                         let tick = ui.interact(
                             Rect::from_center_size(
@@ -1290,7 +1326,11 @@ impl App {
                             self.selection.apply(pick, ids);
                         }
                         if resp.double_clicked() {
-                            *chosen = Some((Cmd::Open, Some(row.id)));
+                            let cmd = double_click_cmd(
+                                row.status == Status::Complete,
+                                self.settings.double_click,
+                            );
+                            *chosen = Some((cmd, Some(row.id)));
                         }
                         if resp.secondary_clicked() {
                             if !on {
@@ -1788,8 +1828,19 @@ struct Cols {
     added: Option<f32>,
 }
 
+/// What a double-click on a row does: a finished download as Options says (`double_click`: 0
+/// opens its file, 1 its folder, 2 its details), any other shows its details.
+fn double_click_cmd(finished: bool, setting: u8) -> Cmd {
+    match (finished, setting) {
+        (true, 1) => Cmd::OpenFolder,
+        (true, 2) => Cmd::Details,
+        _ => Cmd::Open,
+    }
+}
+
 fn columns(r: Rect) -> Cols {
-    let mut x = r.right() - 34.0;
+    // The folder button and the three dots.
+    let mut x = r.right() - 64.0;
     let added = (r.width() >= DATES_FROM).then(|| {
         x -= 92.0;
         x
@@ -2037,7 +2088,7 @@ fn empty_state(p: &egui::Painter, r: Rect, heading: &str, line: &str) {
 
 #[cfg(test)]
 mod tests {
-    use super::{next_sort, sentence_start, shown, toggled};
+    use super::{Cmd, double_click_cmd, next_sort, sentence_start, shown, toggled};
     use crate::model::{Item, Status};
 
     /// A queued download that never started: "Waiting" (with its size when known), no
@@ -2093,5 +2144,18 @@ mod tests {
         assert_eq!(down, Some((0, false)));
         assert_eq!(next_sort(down, 0), None);
         assert_eq!(next_sort(down, 5), Some((5, true)));
+    }
+
+    #[test]
+    fn a_double_click_follows_options_for_a_finished_download_only() {
+        assert_eq!(double_click_cmd(true, 0), Cmd::Open);
+        assert_eq!(double_click_cmd(true, 1), Cmd::OpenFolder);
+        assert_eq!(double_click_cmd(true, 2), Cmd::Details);
+        // An unfinished one goes through Open, which shows its details.
+        for setting in 0..3 {
+            assert_eq!(double_click_cmd(false, setting), Cmd::Open);
+        }
+        // A setting from a newer version opens the file.
+        assert_eq!(double_click_cmd(true, 9), Cmd::Open);
     }
 }

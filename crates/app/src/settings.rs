@@ -47,6 +47,10 @@ pub struct Settings {
     /// (`options::CLEAR_FINISHED`'s order: 0 never, 1 as the window closes, 2 after an hour,
     /// 3 after a day).
     pub clear_finished: u8,
+    /// Options → Downloads: what a double-click on a finished download does (0 opens its file, 1
+    /// its folder, 2 its details; `options::DOUBLE_CLICK`'s order). An unfinished one always
+    /// shows its details.
+    pub double_click: u8,
     /// The main window as last left: position and size (x, y, width, height, in points at 100 %
     /// interface size: the system's own logical pixels), and maximized.
     pub window: Option<[i32; 4]>,
@@ -196,6 +200,7 @@ impl Default for Settings {
             delete_files: false,
             check_updates: true,
             clear_finished: 0,
+            double_click: 0,
             window: None,
             window_maximized: false,
             view: None,

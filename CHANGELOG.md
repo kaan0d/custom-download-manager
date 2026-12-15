@@ -6,6 +6,9 @@ its own repository.
 
 ## [Unreleased]
 
+- A finished download's row has a folder button left of its three dots. Options → Downloads says what a double-click on it does: open the file (default), its folder or its details. Details is also in the three dots menu, and Open and Open folder in the right-click menu.
+- A download whose connection keeps failing shows Retrying in its Status column.
+- The log no longer fills with the FTP library's "transfer stream dropped" notice.
 - Download video and the setup page no longer search the PATH on the window's thread: a sleeping or network folder there froze them.
 - The video tools' setup page says what they weigh: about 30 MB (about 70 MB with Node.js), not 100 and 140.
 - The delete questions (the window's, Options and the browser popup's) no longer say a file is erased for good or can't be undone: a finished file goes to the Recycle Bin, and the question says so.

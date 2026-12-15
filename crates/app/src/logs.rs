@@ -329,7 +329,8 @@ impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for Rolling {
 }
 
 /// Start logging into `<data>/logs`: CDM's own crates at `info`, everything else (egui, winit,
-/// the network stack) at `warn`; `CDM_LOG` overrides it with an `EnvFilter` (e.g.
+/// the network stack) at `warn` (the FTP library's "transfer stream dropped" notice, which every
+/// stopped part of a transfer makes, at `error`); `CDM_LOG` overrides it with an `EnvFilter` (e.g.
 /// `CDM_LOG=debug`). Returns false when the folder can't be written (CDM runs on without a log).
 pub fn init(data: &Path, name: &'static str) -> bool {
     use tracing_subscriber::EnvFilter;
@@ -340,7 +341,7 @@ pub fn init(data: &Path, name: &'static str) -> bool {
     let filter = std::env::var("CDM_LOG")
         .ok()
         .and_then(|f| EnvFilter::try_new(f).ok())
-        .unwrap_or_else(|| EnvFilter::new("warn,cdm_app=info,customdownloadmanager=info,cdm_engine=info,cdm_torrent=info,cdm_tools=info,cdm_ipc=info"));
+        .unwrap_or_else(|| EnvFilter::new("warn,suppaftp=error,cdm_app=info,customdownloadmanager=info,cdm_engine=info,cdm_torrent=info,cdm_tools=info,cdm_ipc=info"));
     tracing_subscriber::fmt()
         .with_writer(writer)
         .with_ansi(false)

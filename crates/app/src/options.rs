@@ -34,6 +34,9 @@ const CLEAR_FINISHED: [&str; 4] = [
     "After 1 day",
 ];
 
+/// "Double-click on a finished download", `Settings::double_click`'s order.
+const DOUBLE_CLICK: [&str; 3] = ["Open the file", "Open its folder", "Show its details"];
+
 /// The tabs, in the order shown, and the names `/show options:<tab>` takes.
 const TABS: [(&str, &str); 6] = [
     ("General", "general"),
@@ -401,6 +404,19 @@ impl OptionsDialog {
             |ui| {
                 if ink::select(ui, "opt-clear", &mut clear, &ages, 200.0) {
                     s.clear_finished = clear as u8;
+                }
+            },
+        );
+        let mut twice = usize::from(s.double_click).min(DOUBLE_CLICK.len() - 1);
+        let acts = DOUBLE_CLICK.map(str::to_owned);
+        ink::setting(
+            ui,
+            FILE,
+            "Double-click on a finished download",
+            Some("An unfinished download always shows its details"),
+            |ui| {
+                if ink::select(ui, "opt-double-click", &mut twice, &acts, 200.0) {
+                    s.double_click = twice as u8;
                 }
             },
         );
