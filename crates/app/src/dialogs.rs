@@ -1715,6 +1715,11 @@ pub fn open_download_in_front(path: &Path, moved_away: bool) {
 /// other than the window's (Download complete asks it through `launch::Asked`: whether it
 /// failed decides whether the box stays open).
 pub fn open_download_now(path: &Path, moved_away: bool) -> bool {
+    // An off-screen run (the tests) opens nothing on the person's screen: it logs.
+    if crate::offscreen() {
+        tracing::info!("open (off-screen, not opened): {}", path.display());
+        return true;
+    }
     hand_over(path, moved_away, |p| {
         open_file_platform(p).map_err(|e| e.to_string())
     })
@@ -1763,6 +1768,10 @@ fn hand_over(
 /// complete to a place CDM couldn't learn (#869): when it isn't there, that is said instead of
 /// opening the folder it left.
 pub fn show_download_in_folder(path: &Path, moved_away: bool) {
+    if crate::offscreen() {
+        tracing::info!("folder (off-screen, not opened): {}", path.display());
+        return;
+    }
     let path = path.to_owned();
     crate::launch::spawn("show in folder", move || {
         if moved_away && !path.exists() {

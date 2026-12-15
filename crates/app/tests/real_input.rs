@@ -128,7 +128,7 @@ public static class DR {
   public static uint PidOf(IntPtr h) { uint p; GetWindowThreadProcessId(h, out p); return p; }
   // A click at screen point (x, y): move, press and release, posted while the window's thread
   // is suspended so that nothing comes between them (WM_MOUSELEAVE).
-  public static bool Click(IntPtr h, uint pid, int x, int y, bool right) {
+  public static bool Click(IntPtr h, uint pid, int x, int y, bool right, bool twice = false) {
     uint p; uint tid = GetWindowThreadProcessId(h, out p);
     if (p != pid) return false;
     POINT c = new POINT { X = x, Y = y }; ScreenToClient(h, ref c);
@@ -140,6 +140,10 @@ public static class DR {
       PostMessage(h, 0x200, IntPtr.Zero, lp);
       PostMessage(h, right ? 0x204u : 0x201u, (IntPtr)(right ? 2 : 1), lp);
       PostMessage(h, right ? 0x205u : 0x202u, IntPtr.Zero, lp);
+      if (twice) {
+        PostMessage(h, 0x203, (IntPtr)1, lp);
+        PostMessage(h, 0x202, IntPtr.Zero, lp);
+      }
     } finally { ResumeThread(t); CloseHandle(t); }
     return true;
   }
@@ -176,11 +180,11 @@ function Find-All($root) {
 $root = [System.Windows.Automation.AutomationElement]::FromHandle($main)
 switch ($Do) {
   'dump' { foreach ($e in Find-All $root) { if (-not $e.R.IsEmpty) { '{0} | {1} | {2};{3};{4};{5} | {6}' -f $e.Kind, $e.Name, [int]$e.R.X, [int]$e.R.Y, [int]$e.R.Width, [int]$e.R.Height, $e.Value } } }
-  { $_ -in 'click', 'rclick' } {
+  { $_ -in 'click', 'rclick', 'dclick' } {
     $e = @(Find-All $root | Where-Object { $_.Kind -eq $Kind -and $_.Name -eq $Name -and -not $_.R.IsEmpty })[$Index]
     if (-not $e) { throw "no $Kind '$Name' #$Index" }
     $x = [int]($e.R.X + $e.R.Width / 2); $y = [int]($e.R.Y + $e.R.Height / 2)
-    if (-not [DR]::Click($main, $Id, $x, $y, $Do -eq 'rclick')) { throw 'not posted' }
+    if (-not [DR]::Click($main, $Id, $x, $y, $Do -eq 'rclick', $Do -eq 'dclick')) { throw 'not posted' }
     'clicked' }
   'keys' { foreach ($k in $Vk.Split(',')) { if (-not [DR]::Key($main, $Id, [int]$k)) { throw 'key not taken' } }; 'keys' }
   'size' { if (-not [DR]::Size($main, $Id, $Width, $Height)) { throw 'not resized' }; 'sized' }
@@ -260,6 +264,11 @@ impl Driver {
         let i = index.to_string();
         let what = if right { "rclick" } else { "click" };
         self.run(&["-Do", what, "-Kind", kind, "-Name", name, "-Index", &i]);
+    }
+
+    fn double_click(&self, kind: &str, name: &str, index: usize) {
+        let i = index.to_string();
+        self.run(&["-Do", "dclick", "-Kind", kind, "-Name", name, "-Index", &i]);
     }
 
     fn keys(&self, vk: &[u8]) {
@@ -417,4 +426,104 @@ fn mouse_and_keyboard_drive_the_main_window() {
     });
     let text = log(&data);
     assert!(!text.contains("panicked"), "{text}");
+}
+
+/// A finished download's row, with the file in its place: a folder button left of the three dots,
+/// a double-click as Options says (the file, its folder, its details), the folder button's click
+/// the folder. The test copy opens nothing on the screen: its log says what it would have.
+#[test]
+#[ignore = "opens the app's window (off-screen) and drives it: run with --ignored"]
+fn a_finished_row_opens_by_double_click_and_by_its_folder_button() {
+    for setting in 0..3 {
+        finished_row(setting);
+    }
+}
+
+fn finished_row(setting: i64) {
+    let dir = tempfile::tempdir().unwrap();
+    let data = data(dir.path());
+    std::fs::write(dir.path().join("dl").join("notes.pdf"), b"x").unwrap();
+    let mut saved: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(data.join("downloads.json")).unwrap())
+            .unwrap();
+    saved["settings"]["double_click"] = setting.into();
+    std::fs::write(data.join("downloads.json"), saved.to_string()).unwrap();
+    let child = Command::new(APP)
+        .env("CDM_DATA_DIR", &data)
+        .env("CDM_OFFSCREEN", "1")
+        .env("CDM_TEST_ACTIVE", "1")
+        .spawn()
+        .unwrap();
+    let pid = child.id();
+    let app = Process(child, data.clone());
+    until("first frame", Duration::from_secs(60), || {
+        let text = log(&data);
+        assert!(!text.contains("panicked"), "{text}");
+        (!text.contains("first frame drawn")).then_some(text)
+    });
+    let script = dir.path().join("drive.ps1");
+    std::fs::write(&script, DRIVER).unwrap();
+    let d = Driver { script, pid };
+    let folder = dir.path().join("dl").join("notes.pdf");
+    let said = |what: &str| {
+        log(&data).contains(&format!(
+            "{what} (off-screen, not opened): {}",
+            folder.display()
+        ))
+    };
+    until("the list's three rows", WAIT, || {
+        let s = d.seen();
+        (rows(&s) != 3).then(|| dump(&s))
+    });
+    // The one finished row has the folder button, left of its three dots.
+    until("the folder button", WAIT, || {
+        let s = d.seen();
+        let n = s.iter().filter(|s| s.name == "Open folder").count();
+        (n != 1).then(|| dump(&s))
+    });
+    let s = d.seen();
+    let button = s.iter().find(|s| s.name == "Open folder").unwrap();
+    let dots = s
+        .iter()
+        .filter(|s| s.name == "More actions" && s.rect[1] == button.rect[1])
+        .next()
+        .expect("the finished row's three dots");
+    assert!(
+        button.rect[0] + button.rect[2] <= dots.rect[0],
+        "{button:?} {dots:?}"
+    );
+
+    // Options says what a double-click does.
+    d.double_click("Custom", "", 3);
+    match setting {
+        0 => {
+            until("the double-click's file", WAIT, || {
+                (!said("open")).then(|| log(&data))
+            });
+            assert!(!said("folder"), "opened the folder too");
+        }
+        1 => {
+            until("the double-click's folder", WAIT, || {
+                (!said("folder")).then(|| log(&data))
+            });
+            assert!(!said("open"), "opened the file too");
+        }
+        _ => {
+            until("the double-click's details", WAIT, || {
+                let w = d.windows();
+                (!w.iter().any(|t| t == "notes.pdf")).then(|| w.join("\n"))
+            });
+            assert!(
+                !said("open") && !said("folder"),
+                "opened the file or folder too"
+            );
+        }
+    }
+    // The button: the folder again (a second line in the log).
+    let before = log(&data).matches("folder (off-screen").count();
+    d.click("Button", "Open folder", 0, false);
+    until("the button's folder", WAIT, || {
+        (log(&data).matches("folder (off-screen").count() <= before).then(|| log(&data))
+    });
+    drop(app);
 }
