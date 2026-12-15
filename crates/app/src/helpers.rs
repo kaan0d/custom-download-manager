@@ -356,9 +356,9 @@ impl Offer {
     /// The page's subline, under its headline: what they are and their size.
     pub fn subline(&self) -> &'static str {
         if self.node {
-            "CDM needs three free tools: yt-dlp, ffmpeg and Node.js. About 140 MB, one time."
+            "CDM needs three free tools: yt-dlp, ffmpeg and Node.js. About 70 MB, one time."
         } else {
-            "CDM needs two free tools: yt-dlp and ffmpeg. About 100 MB, one time."
+            "CDM needs two free tools: yt-dlp and ffmpeg. About 30 MB, one time."
         }
     }
 
