@@ -3503,7 +3503,12 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
       if (!/ of .* left/.test(running.status) && !/·/.test(running.status)) throw new Error(`the running one says "${running.status}"`);
       if (running.bar === null) throw new Error("the running one has no bar");
       steps.push(`4 rows (${all.map((r) => `${r.state}: "${r.status}"`).join("; ")})`);
-      const badge = await until("the toolbar's count", 10000, () => t.session.inExtension("chrome.action.getBadgeText({})").then((b) => b === "1" && b));
+      let seen;
+      const badge = await until("the toolbar's count", 10000, () => t.session.inExtension("chrome.action.getBadgeText({})").then((b) => ((seen = b), b === "1" && b))).catch(async (e) => {
+        const more = await t.session.inExtension("Promise.all([chrome.storage.local.get('status'), chrome.storage.session.get('running'), chrome.action.getTitle({})]).then(JSON.stringify)").catch((x) => String(x));
+        e.message += ` (the badge says ${JSON.stringify(seen)}; ${more})`;
+        throw e;
+      });
       steps.push(`badge "${badge}"`);
       await snap(p, "dl-list");
       // The same narrow, and wide.
