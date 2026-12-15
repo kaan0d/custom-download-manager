@@ -6,6 +6,8 @@ its own repository.
 
 ## [Unreleased]
 
+## [0.10.1]
+
 - A finished download's row has a folder button left of its three dots. Options → Downloads says what a double-click on it does: open the file (default), its folder or its details. Details is also in the three dots menu, and Open and Open folder in the right-click menu.
 - A download whose connection keeps failing shows Retrying in its Status column.
 - The log no longer fills with the FTP library's "transfer stream dropped" notice.
