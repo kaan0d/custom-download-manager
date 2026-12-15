@@ -6,6 +6,7 @@ its own repository.
 
 ## [Unreleased]
 
+- The delete questions (the window's, Options and the browser popup's) no longer say a file is erased for good or can't be undone: a finished file goes to the Recycle Bin, and the question says so.
 - Update from the app or the notification works again: the setup asks CDM to quit, but CDM waited for the setup to finish, so the setup gave up after 30 s with "did not close in time" and nothing was updated.
 
 ## [0.10.0]

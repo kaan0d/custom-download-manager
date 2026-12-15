@@ -517,7 +517,7 @@
   },
   "popup_act_delete": {
     "message": "Delete file...",
-    "description": "command in the Downloads tab of the toolbar button's popup (the list of Custom Download Manager's newest downloads): takes the download off the list and deletes its file from the disk (it asks first)"
+    "description": "command in the Downloads tab of the toolbar button's popup (the list of Custom Download Manager's newest downloads): takes the download off the list and moves its file to the Recycle Bin (it asks first)"
   },
   "popup_act_more": {
     "message": "More actions",
@@ -538,7 +538,7 @@
     "description": "title of the question in the Downloads tab of the toolbar button's popup (the list of Custom Download Manager's newest downloads) before a download's file is deleted"
   },
   "popup_ask_delete": {
-    "message": "Delete $file$ from your computer? This can't be undone.",
+    "message": "Delete $file$ and move its file to the Recycle Bin?",
     "description": "question in the Downloads tab of the toolbar button's popup (the list of Custom Download Manager's newest downloads) before a download's file is deleted",
     "placeholders": {
       "file": {

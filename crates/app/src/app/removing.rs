@@ -273,15 +273,23 @@ impl App {
             let name = first.map(|i| i.file_name.clone()).unwrap_or_default();
             let unfinished = first.is_some_and(|i| i.status != Status::Complete);
             let (title, yes, text) = match (files, n) {
+                // A finished file goes to the Recycle Bin (deleter.rs); a partial one is erased.
+                (true, 1) if unfinished => (
+                    "Delete",
+                    "Delete file",
+                    format!("Delete \"{name}\" and its partial file? This can't be undone."),
+                ),
                 (true, 1) => (
                     "Delete",
                     "Delete file",
-                    format!("Permanently delete \"{name}\" and its file?"),
+                    format!("Delete \"{name}\" and move its file to the Recycle Bin?"),
                 ),
                 (true, n) => (
                     "Delete",
                     "Delete files",
-                    format!("Permanently delete {n} downloads and their files?"),
+                    format!(
+                        "Delete {n} downloads and their files? Finished files go to the Recycle Bin."
+                    ),
                 ),
                 (false, 1) if unfinished => (
                     "Remove",

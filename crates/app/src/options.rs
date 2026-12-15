@@ -409,7 +409,7 @@ impl OptionsDialog {
             FILE_X,
             "Delete removes the file too",
             Some(
-                "On: deletes the file from disk after asking. Off: only removes it from the list. A torrent's downloaded files are always kept.",
+                "On: moves the finished file to the Recycle Bin after asking. Off: only removes it from the list. A torrent's downloaded files are always kept.",
             ),
             |ui| {
                 ink::toggle(ui, &mut self.s.delete_files, "delete-files");
