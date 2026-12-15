@@ -6,6 +6,8 @@ its own repository.
 
 ## [Unreleased]
 
+## [0.10.0]
+
 - Dialogs and menus are a step lighter than the main window and have a thin outline, so their edges are easy to see.
 - Texts across the app and the extension are rewritten: shorter, plainer and saying what to do. Messages no longer point to menus or settings that don't exist.
 - A video whose address the site refuses is looked up once more by itself. Refused again, CDM says when yt-dlp is out of date and offers a button that updates it and tries again.
