@@ -109,6 +109,8 @@ pub struct VideoDialog {
     install_failed: Option<Tool>,
     /// The helpers found (read again when an install ends, not every frame: it reads files).
     tools: Option<Tools>,
+    /// The read of the helpers that is still under way, off the window's thread.
+    tools_read: Option<std::sync::mpsc::Receiver<Tools>>,
     /// The address the choices were looked up for (an edited one needs Look up again).
     looked_up: String,
     video: Option<(Video, Vec<Choice>)>,
@@ -190,6 +192,27 @@ fn tools() -> Tools {
 }
 
 impl VideoDialog {
+    /// The helpers found. They are read off the window's thread (a PATH folder may be a sleeping
+    /// or network disk): at once when the read answers within a moment, else none until it does.
+    fn tools_beside(&mut self, ctx: &egui::Context) -> Tools {
+        if self.tools.is_none() && self.tools_read.is_none() {
+            let wake = ctx.clone();
+            match crate::helpers::read_beside("video: what is installed", move || {
+                let found = tools();
+                wake.request_repaint();
+                found
+            }) {
+                Ok(found) => self.tools = Some(found),
+                Err(rx) => self.tools_read = Some(rx),
+            }
+        }
+        if let Some(found) = self.tools_read.as_ref().and_then(|rx| rx.try_recv().ok()) {
+            self.tools_read = None;
+            self.tools = Some(found);
+        }
+        self.tools.clone().unwrap_or((None, None, None))
+    }
+
     /// Opened from the menu: a video page's address on the clipboard is taken (read off the
     /// window's thread, put in the box on the frame it comes).
     pub fn new(folder: PathBuf) -> Self {
@@ -230,6 +253,7 @@ impl VideoDialog {
             install_failed: None,
             runtime_failed: false,
             tools: None,
+            tools_read: None,
             looked_up: String::new(),
             video: None,
             chosen: 0,
@@ -942,7 +966,7 @@ impl VideoDialog {
         let size = vec2(WIDTH, self.height());
         ui.painter()
             .rect_filled(Rect::from_min_size(o, size), 0.0, ink::bg());
-        let (dir, ytdlp, ffmpeg) = self.tools.get_or_insert_with(tools).clone();
+        let (dir, ytdlp, ffmpeg) = self.tools_beside(ui.ctx());
         let inner = Rect::from_min_size(
             o + vec2(PAD, TOP),
             vec2(WIDTH - 2.0 * PAD, size.y - TOP - FOOT),

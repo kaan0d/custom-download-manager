@@ -49,6 +49,8 @@ pub struct Offer {
 struct Found {
     have: Have,
     node: Option<bool>,
+    /// The copies of the missing helpers that the computer has of its own (the PATH is read).
+    others: Vec<(Tool, std::path::PathBuf)>,
 }
 
 impl Found {
@@ -66,10 +68,18 @@ impl Found {
                 }
             }
         };
-        Found {
-            have: dir.map(Have::read).unwrap_or_default(),
-            node,
-        }
+        let have: Have = dir.map(Have::read).unwrap_or_default();
+        let others = Self::others(dir.is_some(), have);
+        Found { have, node, others }
+    }
+
+    /// The computer's own copies of the helpers `have` lacks (`dir`: there is a tools folder).
+    fn others(dir: bool, have: Have) -> Vec<(Tool, std::path::PathBuf)> {
+        [Tool::YtDlp, Tool::Ffmpeg]
+            .into_iter()
+            .filter(|t| dir && !have.of(*t))
+            .filter_map(|t| Some((t, cdm_tools::autoupdate::system_copy(t)?)))
+            .collect()
     }
 }
 
@@ -79,7 +89,7 @@ const FIRST_WAIT: std::time::Duration = std::time::Duration::from_millis(100);
 
 /// Read `read` on a thread of its own; its answer when it comes within [`FIRST_WAIT`], else
 /// where it will come.
-fn read_beside<T: Send + 'static>(
+pub(crate) fn read_beside<T: Send + 'static>(
     name: &str,
     read: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, std::sync::mpsc::Receiver<T>> {
@@ -189,6 +199,7 @@ impl Offer {
                     Found {
                         have: Have::default(),
                         node: Some(false),
+                        others: Vec::new(),
                     },
                 );
                 offer.reading = Some(rx);
@@ -225,11 +236,7 @@ impl Offer {
     /// What was read from the disk ([`Found`]), in use.
     fn take(&mut self, found: Found) {
         self.have = found.have;
-        self.others = [Tool::YtDlp, Tool::Ffmpeg]
-            .into_iter()
-            .filter(|t| self.dir.is_some() && !found.have.of(*t))
-            .filter_map(|t| Some((t, cdm_tools::autoupdate::system_copy(t)?)))
-            .collect();
+        self.others = found.others;
         // A runtime is there, to be asked: none offered until it answers.
         self.node = found.node.unwrap_or(false);
         if found.node.is_none() {
@@ -339,9 +346,11 @@ impl Offer {
             let (tx, rx) = std::sync::mpsc::channel();
             let node = self.node;
             crate::launch::spawn("helpers: what is there", move || {
+                let have = Have::read(&dir);
                 let _ = tx.send(Found {
-                    have: Have::read(&dir),
+                    have,
                     node: Some(node),
+                    others: Found::others(true, have),
                 });
             });
             self.reading = Some(rx);

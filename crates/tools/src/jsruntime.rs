@@ -18,7 +18,6 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use crate::{Error, Installed};
@@ -148,13 +147,15 @@ type Asked = (PathBuf, Kind, Option<Option<String>>);
 /// The answers of the programs asked this session ([`ask`]).
 static ASKED: Mutex<Vec<Asked>> = Mutex::new(Vec::new());
 
-/// How many programs were asked for their version ([`ask_now`]): tests check a window asks none
-/// on its own thread.
-static PROBES: AtomicU64 = AtomicU64::new(0);
+thread_local! {
+    /// How many programs this thread asked for their version ([`ask_now`]): tests check a window
+    /// asks none on its own thread (another test's thread asking doesn't count).
+    static PROBES: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
 
-/// [`PROBES`]' count.
+/// [`PROBES`]' count for the calling thread.
 pub fn probes() -> u64 {
-    PROBES.load(Ordering::Relaxed)
+    PROBES.with(std::cell::Cell::get)
 }
 
 /// `exe`'s answer as `kind`, if it was asked this session.
@@ -254,7 +255,7 @@ fn node_end_of_life(version: &str, day: u64) -> Option<&'static str> {
 /// [`ask`], not remembered: `Some(version)` when it answered as `kind` (QuickJS: when it ran a
 /// line of JavaScript, its version not known).
 fn ask_now(kind: Kind, exe: &Path) -> Option<Option<String>> {
-    PROBES.fetch_add(1, Ordering::Relaxed);
+    PROBES.with(|n| n.set(n.get() + 1));
     let mut cmd = std::process::Command::new(exe);
     match kind {
         Kind::QuickJs => cmd.args(["-e", "print('cdm-js-ok')"]),

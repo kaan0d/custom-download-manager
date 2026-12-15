@@ -10,10 +10,14 @@ impl App {
         page: Option<(&str, cdm_ipc::Command)>,
     ) -> crate::videodlg::VideoDialog {
         let dir = self.settings.save_dir(&self.downloads);
-        let merge = cdm_tools::tools_dir()
-            .as_deref()
-            .and_then(cdm_tools::ffmpeg::installed)
-            .is_some();
+        // Read beside the window's thread; no answer in time keys the shared look-up as without.
+        let merge = crate::helpers::read_beside("video: is ffmpeg there", || {
+            cdm_tools::tools_dir()
+                .as_deref()
+                .and_then(cdm_tools::ffmpeg::installed)
+                .is_some()
+        })
+        .unwrap_or(false);
         let (dialog, shared) = match page {
             Some((page, cmd)) => (
                 crate::videodlg::VideoDialog::for_page(dir, page, cmd.clone()),

@@ -6,6 +6,7 @@ its own repository.
 
 ## [Unreleased]
 
+- Download video and the setup page no longer search the PATH on the window's thread: a sleeping or network folder there froze them.
 - The video tools' setup page says what they weigh: about 30 MB (about 70 MB with Node.js), not 100 and 140.
 - The delete questions (the window's, Options and the browser popup's) no longer say a file is erased for good or can't be undone: a finished file goes to the Recycle Bin, and the question says so.
 - Update from the app or the notification works again: the setup asks CDM to quit, but CDM waited for the setup to finish, so the setup gave up after 30 s with "did not close in time" and nothing was updated.
