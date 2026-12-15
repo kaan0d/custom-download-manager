@@ -39,6 +39,8 @@ impl App {
             // Off-screen test copies: six downloads waiting in the queue (`queued-demo`), for a look
             // at the queue's frame.
             "queue-open" if crate::offscreen() => self.queue_open = true,
+            // Off-screen test copies: the queue's Start queue.
+            "queue-start" if crate::offscreen() => self.start_queue(0),
             // Off-screen test copies: one download that is not in the queue (`plain-demo`), and the
             // theme (`theme:<n>`, Options' order).
             "plain-demo" if crate::offscreen() => {
