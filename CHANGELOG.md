@@ -6,6 +6,8 @@ its own repository.
 
 ## [Unreleased]
 
+- Update from the app or the notification works again: the setup asks CDM to quit, but CDM waited for the setup to finish, so the setup gave up after 30 s with "did not close in time" and nothing was updated.
+
 ## [0.10.0]
 
 - Dialogs and menus are a step lighter than the main window and have a thin outline, so their edges are easy to see.

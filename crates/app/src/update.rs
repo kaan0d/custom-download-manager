@@ -134,24 +134,29 @@ pub fn install(rt: &tokio::runtime::Handle, ctx: &egui::Context) {
             wake.request_repaint();
         })
         .await;
-        let done = match got.and_then(|bytes| save(&name, &bytes)) {
-            // Checked: a setup that could not start (blocked, refused) says so.
+        match got.and_then(|bytes| save(&name, &bytes)) {
+            // Checked: a setup that could not start (blocked, refused) says so. It waits on a
+            // thread of its own, not the runtime's: the setup asks this CDM to quit, and the
+            // runtime waits for its blocking tasks as CDM ends, so a task waiting for the setup
+            // held CDM open until the setup gave up (30 s) and the update never happened.
             Ok(path) => {
-                let target = version.clone();
-                tokio::task::spawn_blocking(move || run_setup(&path, &target))
-                    .await
-                    .unwrap_or_else(|e| Err(e.to_string()))
+                std::thread::spawn(move || {
+                    match run_setup(&path, &version) {
+                        Ok(()) => set_install(Install::Started),
+                        Err(e) => {
+                            tracing::warn!("update: {e}");
+                            set_install(Install::Failed(e));
+                        }
+                    }
+                    ctx.request_repaint();
+                });
             }
-            Err(e) => Err(e),
-        };
-        match done {
-            Ok(()) => set_install(Install::Started),
             Err(e) => {
                 tracing::warn!("update: {e}");
                 set_install(Install::Failed(e));
+                ctx.request_repaint();
             }
         }
-        ctx.request_repaint();
     });
 }
 
