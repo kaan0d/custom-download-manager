@@ -485,8 +485,7 @@ fn finished_row(setting: i64) {
     let button = s.iter().find(|s| s.name == "Open folder").unwrap();
     let dots = s
         .iter()
-        .filter(|s| s.name == "More actions" && s.rect[1] == button.rect[1])
-        .next()
+        .find(|s| s.name == "More actions" && s.rect[1] == button.rect[1])
         .expect("the finished row's three dots");
     assert!(
         button.rect[0] + button.rect[2] <= dots.rect[0],
