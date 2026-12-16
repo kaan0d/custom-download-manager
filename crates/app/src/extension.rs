@@ -13,7 +13,7 @@
 //! a network home folder), and
 //! the window shows what it read last meanwhile.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
@@ -90,24 +90,82 @@ impl Status {
     fn read() -> Status {
         let registration = registration();
         let registered = registration == Registration::Ready;
+        let seen = installed_rows();
         Status {
-            connected: cdm_ipc::extension::seen(),
-            seen: seen_names(),
+            connected: !seen.is_empty(),
+            seen,
             registered,
         }
     }
 }
 
-/// Whether `row` (a browser as the window lists it) is among the browsers seen (as Options
-/// names them). Vivaldi, Chromium, Helium, Thorium, Arc and Cra say they are Chrome (no brand of
-/// their own, or Chrome's on purpose): they share Chrome's status.
+/// Whether `row` (a browser as the window lists it) has the extension ([`installed_rows`]).
 fn is_seen(seen: &[String], row: &str) -> bool {
-    let named = match row {
-        "Brave" => "Brave Browser",
-        "Vivaldi" | "Chromium" | "Helium" | "Thorium" | "Arc" | "Cra" => "Google Chrome",
-        other => other,
+    seen.iter().any(|b| b == row)
+}
+
+// shortcut: Arc and Cra have no folder here, so their rows never say Connected; add them when
+// their profile folders are known.
+/// Where the browser `row` keeps its profiles, under %LOCALAPPDATA% (`local`) or %APPDATA%
+/// (`roaming`); None for a browser whose folder CDM doesn't know.
+fn profile_roots(row: &str, local: &Path, roaming: &Path) -> Option<Vec<PathBuf>> {
+    let under = |base: &Path, dirs: &[&str]| Some(dirs.iter().map(|d| base.join(d)).collect());
+    match row {
+        "Google Chrome" => under(
+            local,
+            &[
+                r"Google\Chrome\User Data",
+                r"Google\Chrome Beta\User Data",
+                r"Google\Chrome Dev\User Data",
+                r"Google\Chrome SxS\User Data",
+            ],
+        ),
+        "Chromium" => under(local, &[r"Chromium\User Data"]),
+        "Microsoft Edge" => under(local, &[r"Microsoft\Edge\User Data"]),
+        "Brave" => under(local, &[r"BraveSoftware\Brave-Browser\User Data"]),
+        "Vivaldi" => under(local, &[r"Vivaldi\User Data"]),
+        "Helium" => under(local, &[r"imput\Helium\User Data"]),
+        "Thorium" => under(local, &[r"Thorium\User Data"]),
+        "Opera" => under(
+            roaming,
+            &[
+                r"Opera Software\Opera Stable",
+                r"Opera Software\Opera GX Stable",
+            ],
+        ),
+        _ => None,
+    }
+}
+
+/// Whether any profile under `root` has the extension now: the store's copy has a folder of its
+/// own, an unpacked one is listed in the profile's preferences. Opera Stable is itself a profile.
+fn profiles_have_it(root: &Path) -> bool {
+    use cdm_ipc::extension::{STORE_ID, UNPACKED_ID};
+    let has = |profile: &Path| {
+        profile.join("Extensions").join(STORE_ID).is_dir()
+            || ["Secure Preferences", "Preferences"].iter().any(|f| {
+                std::fs::read_to_string(profile.join(f))
+                    .is_ok_and(|t| t.contains(&format!("\"{UNPACKED_ID}\":{{")))
+            })
     };
-    seen.iter().any(|b| b == named)
+    has(root)
+        || std::fs::read_dir(root)
+            .is_ok_and(|all| all.flatten().any(|e| e.path().is_dir() && has(&e.path())))
+}
+
+/// The browsers that have the extension at this moment, by the window's row names. It reads the
+/// browsers' folders: never on the window's thread.
+fn installed_rows() -> Vec<String> {
+    let var = |n: &str| std::env::var_os(n).map(PathBuf::from).unwrap_or_default();
+    let (local, roaming) = (var("LOCALAPPDATA"), var("APPDATA"));
+    cdm_ipc::browsers::BROWSERS
+        .iter()
+        .filter(|b| {
+            profile_roots(b.name, &local, &roaming)
+                .is_some_and(|roots| roots.iter().any(|r| profiles_have_it(r)))
+        })
+        .map(|b| b.name.to_owned())
+        .collect()
 }
 
 impl Extension {
@@ -225,7 +283,7 @@ impl Extension {
             } else {
                 name.as_str()
             };
-            let label = "Show me how";
+            let label = "Add from store";
             let (add, ()) = ink::line(ui, ROW, |ui| {
                 ink::trailing(
                     ui,
@@ -261,7 +319,7 @@ impl Extension {
             // name ("Your browser") is always the only one, so its label needs no naming.
             if !name.is_empty() {
                 let spoken = format!(
-                    "Show me how to add the extension to {name}",
+                    "Add from store: the extension for {name}",
                     name = name.as_str()
                 );
                 winui::name(&add, &spoken);
@@ -322,14 +380,6 @@ pub fn headline() -> &'static str {
 /// The window's subline under its headline.
 pub fn subline() -> &'static str {
     "Add the free extension: browser downloads come to CDM, and videos get a Download button."
-}
-
-/// The browsers whose extension reached the app, by Options' names.
-fn seen_names() -> Vec<String> {
-    cdm_ipc::extension::seen_browsers()
-        .into_iter()
-        .map(|(b, _)| b)
-        .collect()
 }
 
 /// Where browser integration's registration stands on this computer.
@@ -641,7 +691,13 @@ pub fn checks(advanced: bool) -> Vec<Check> {
             browser: None,
         });
     }
-    let seen = cdm_ipc::extension::seen_browsers();
+    // Only the ones that still have it: the note of a connection outlives a removed extension.
+    let installed = installed_rows();
+    let mut seen = cdm_ipc::extension::seen_browsers();
+    seen.retain(|(b, _)| {
+        let row = if b == "Brave Browser" { "Brave" } else { b };
+        cdm_ipc::browsers::named(row).is_none() || is_seen(&installed, row)
+    });
     if seen.is_empty() {
         out.push(check(false, "No extension has connected yet", None));
     }
@@ -689,15 +745,25 @@ mod tests {
         assert!(!offer_due(&s, 1_000_000 + 10 * OFFER_AGAIN));
     }
 
-    /// #41: Helium says it is Chrome; Zen gives its own name; each row reads its own status.
+    /// The extension counts only while a profile really has it: the store's copy by its folder,
+    /// an unpacked one by its entry in the profile's preferences.
     #[test]
-    fn rows_match_the_names_browsers_report() {
-        let seen = vec!["Google Chrome".to_owned(), "Zen Browser".to_owned()];
-        assert!(is_seen(&seen, "Helium") && is_seen(&seen, "Google Chrome"));
-        assert!(is_seen(&seen, "Cra"));
-        assert!(is_seen(&seen, "Zen Browser"));
-        assert!(!is_seen(&seen, "Mozilla Firefox") && !is_seen(&seen, "Brave"));
-        assert!(is_seen(&["Brave Browser".to_owned()], "Brave"));
+    fn a_removed_extension_is_not_installed() {
+        use cdm_ipc::extension::{STORE_ID, UNPACKED_ID};
+        let root = tempfile::tempdir().unwrap();
+        let profile = root.path().join("Default");
+        std::fs::create_dir_all(profile.join("Extensions")).unwrap();
+        assert!(!profiles_have_it(root.path()));
+        let store = profile.join("Extensions").join(STORE_ID);
+        std::fs::create_dir(&store).unwrap();
+        assert!(profiles_have_it(root.path()));
+        std::fs::remove_dir(&store).unwrap();
+        assert!(!profiles_have_it(root.path()));
+        let prefs = profile.join("Secure Preferences");
+        std::fs::write(&prefs, format!("{{\"{UNPACKED_ID}\":\"a mac\"}}")).unwrap();
+        assert!(!profiles_have_it(root.path()));
+        std::fs::write(&prefs, format!("{{\"{UNPACKED_ID}\":{{}}}}")).unwrap();
+        assert!(profiles_have_it(root.path()));
     }
 
     /// Long enough for anything a test waits for to come on the slowest runner: a deadlock

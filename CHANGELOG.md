@@ -6,6 +6,7 @@ its own repository.
 
 ## [Unreleased]
 
+- The setup window says Connected only while a browser really has the extension, not forever after it connected once. Without it, "Add from store" opens the Chrome Web Store.
 - The notification area icon opens the window on a double click only. A single click does nothing: the download cards it showed, and their switch in Options, are gone.
 - The time line under a corner card runs down smoothly: with the main window in the tray it jumped.
 - The menus say what opens a window: File → Add link... and Options → All options... (was Advanced...).
