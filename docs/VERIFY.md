@@ -33,7 +33,7 @@ find why, or delete it and say why in the PR.
 | the browser extension | `extension/pack.ps1`, then `node extension/test/e2e.mjs <browsers> --only=<cases>`; add a case for new behavior. Beside a registered CDM, set `E2E_HOST_NAME=com.cdm.sometest` |
 | videos, live streams | a local HLS stream through the real yt-dlp and ffmpeg |
 | mouse or keyboard handling in the main window | `cargo test -p cdm-app --test real_input -- --ignored` (posted window messages, read back through UI Automation) |
-| work on the window thread | `cargo test -p cdm-app --test disk_beside_window -- --ignored` |
+| work on the window thread (a menu command, window or card that reads or writes a file, runs a program or waits on the network) | do it on a thread of its own, add the window to the list in `crates/app/tests/disk_beside_window.rs`, then `cargo test -p cdm-app --test disk_beside_window -- --ignored` |
 | handover to a hidden window | `cargo test -p cdm-app --test handoff_hidden -- --ignored` |
 | startup, exit, tray, handover between copies | `cargo test -p cdm-app --test '*' -- --ignored --test-threads=1` (about 5 minutes; opens windows off screen) |
 

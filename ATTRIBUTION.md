@@ -4,17 +4,11 @@
 |---|---|---|---|
 | Lucide icons v1.63.0 (toolbar, dialog glyphs, the globe for a browser without a logo, the marks of a result and of an error or warning line, the helpers' role icons, the icons of an empty list) | Lucide Icons and Contributors | ISC — `crates/app/assets/icons/lucide/LICENSE` | `crates/app/assets/icons/lucide/` |
 | Tango Icon Theme 0.8.90, 25 of its icons (the icon before a file's or folder's name where the system has none of its own, and until the system's is ready: every window that names a file; this computer and the local network where a download's server is) | The Tango Desktop Project (Ulisse Perusin, Steven Garrity, Lapo Calamandrei, Ryan Collier, Rodney Dawes, Andreas Nilsson, Tuomas Kuosmanen, Garrett LeSage, Jakub Steiner), <http://tango.freedesktop.org> | Public domain — crates/app/assets/icons/tango/README.txt | crates/app/assets/icons/tango/ |
-| Patrick Hand (the README's hand-drawn pictures, as outlines; not in the app) | Patrick Wagesreiter | SIL Open Font License 1.1 — `tools/readme/node_modules/@fontsource/patrick-hand/LICENSE` | `docs/images/races-*.svg` |
-| *Big Buck Bunny* (the film in the README's pictures of the download button over a video; not in the app) | Blender Foundation, <https://peach.blender.org> | Creative Commons Attribution 3.0 | `docs/images/video-button-*.png` |
 | Browser logos: Chrome, Chromium, Edge, Edge Legacy, Internet Explorer, Brave, Vivaldi, Opera, Opera GX and Yandex from browser-logos 75.0.1; Thorium and Helium from each browser's own repository (before each browser's name: the browser extension's window, the first start's setup, Options → General's browser list, Test browser integration and Options → Sites Logins' cookies list), unchanged | browser-logos: Cătălin Mariș and contributors, <https://github.com/alrra/browser-logos>; the others: each browser's makers, the file and commit of each in `crates/app/assets/browsers/SOURCES.txt` | browser-logos' files MIT — `crates/app/assets/browsers/LICENSE-browser-logos.txt`; the others as `SOURCES.txt` lists (GPL-3.0, MPL-2.0, BSD-3-Clause, or none stated). **The logos are trademarks of their respective owners, used only to identify the browsers.** | `crates/app/assets/browsers/` |
 
 The logo and app icon (`docs/images/logo/`: top hat and mustache, drawn as SVG) are this project's own
 work, redrawn from a reference picture the maintainer chose; the icon sizes in
 `crates/app/assets/icons/app/` and `extension/icons/` are rendered from it.
-
-The README's block icons (`docs/images/icons/`: arrow, globe, gift, magnet) were made for it
-with OpenAI's GPT-5 Image Mini by `tools/readme/icons.py`, given the earlier app icon (a globe with a
-hat and mustache, since replaced) as the style to follow.
 
 ## Torrents (mdm-torrent)
 

@@ -98,11 +98,13 @@ impl App {
                 self.setup = crate::setup::Setup::new(crate::setup::Need::ALL);
             }
             Cmd::ReportProblem => {
-                let text = crate::logs::report_text(crate::version::VERSION);
-                crate::copy_text(ctx, text);
-                crate::launch::open(
-                    "https://github.com/kaan0d/custom-download-manager/issues/new/choose",
-                );
+                // The log is read off the window's thread: the window never waits on the disk.
+                std::thread::spawn(|| {
+                    crate::set_clipboard(&crate::logs::report_text(crate::version::VERSION));
+                    crate::launch::open(
+                        "https://github.com/kaan0d/custom-download-manager/issues/new/choose",
+                    );
+                });
                 self.notice = Some((
                     "Custom Download Manager",
                     "The version and the end of the log are copied. Read them, then paste them into the form that opened: nothing is sent by CDM.".to_owned(),

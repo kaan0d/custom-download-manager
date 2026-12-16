@@ -125,7 +125,14 @@ async fn the_window_draws_on_while_every_file_call_waits() {
             Duration::from_secs(120),
             || names.iter().all(|n| files.join(n).is_file()),
         );
-        for window in ["options:downloads", "tray"] {
+        // Every window and card that reads or writes a file by itself belongs in this list (VERIFY.md).
+        for window in [
+            "options:downloads",
+            "tray",
+            "card:setup",
+            "card:extension",
+            "card:update",
+        ] {
             second_launch(&data, &["/show", window]);
             std::thread::sleep(Duration::from_secs(3));
         }
