@@ -392,11 +392,6 @@ impl App {
             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
             ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
         }
-        // When the window was last focused, for Toggle below. Kept every frame:
-        // by the time a tray click arrives the taskbar already took the focus.
-        if ctx.input(|i| i.viewport().focused) == Some(true) {
-            self.tray_last_focused = Some(Instant::now());
-        }
         let cmds = self.tray.as_ref().map(|t| t.poll()).unwrap_or_default();
         for c in cmds {
             use crate::tray::TrayCmd;
@@ -406,38 +401,9 @@ impl App {
                     self.show_window(ctx);
                     continue;
                 }
-                // A click on the icon: the running downloads as cards in the corner (#1365), or
-                // with Options' "Show downloads when the notification area icon is clicked"
-                // unticked the window shown or hidden, as before.
-                TrayCmd::Click(_) if self.settings.tray_panel => {
-                    self.toggle_tray_cards(ctx);
-                    continue;
-                }
-                // A double click: the window (the click before it showed the cards).
+                // A double click opens the window; a single click does nothing.
                 TrayCmd::DoubleClick => {
-                    if self.settings.tray_panel {
-                        self.show_window(ctx);
-                    }
-                    continue;
-                }
-                TrayCmd::Click(..) => {
-                    let minimized = ctx.input(|i| i.viewport().minimized == Some(true));
-                    // Behind other windows it still reads as shown: only hide when
-                    // frontmost, otherwise bring it forward. On Windows the tray
-                    // click itself takes the focus first, so a window focused just
-                    // now still counts as in front (#520).
-                    let focus = ctx.input(|i| i.viewport().focused);
-                    let since_focused = self.tray_last_focused.map(|t| t.elapsed());
-                    // With the icon under the taskbar's ^, the flyout took the focus well
-                    // before the click: Windows is asked whether anything covers the window.
-                    let in_front = crate::win32::main_window_in_front() == Some(true);
-                    if tray_toggle_hide(self.hidden, minimized, focus, since_focused)
-                        || (!self.hidden && !minimized && in_front)
-                    {
-                        self.hide_to_tray(ctx);
-                    } else {
-                        self.show_window(ctx);
-                    }
+                    self.show_window(ctx);
                     continue;
                 }
                 TrayCmd::LimiterOn => Cmd::LimiterOn,

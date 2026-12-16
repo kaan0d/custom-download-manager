@@ -82,10 +82,6 @@ const CLOSE: ink::Glyph = ink::glyph!(
     r#"<rect width="18" height="18" x="3" y="3" rx="2"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>"#
 );
 const MINIMIZE: ink::Glyph = ink::glyph!("minimize", r#"<path d="M5 12h14"/><path d="M5 20h14"/>"#);
-const PANEL: ink::Glyph = ink::glyph!(
-    "panel",
-    r#"<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 15h18"/>"#
-);
 const THEME: ink::Glyph = ink::glyph!("theme", r#"<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>"#);
 const FOLDER: ink::Glyph = ink::glyph!(
     "folder",
@@ -331,7 +327,7 @@ impl OptionsDialog {
                 });
             },
         );
-        let toggles: [(ink::Glyph, &str, &mut bool); 3] = [
+        let toggles: [(ink::Glyph, &str, &mut bool); 2] = [
             (
                 CLOSE,
                 "Keep running when the window is closed",
@@ -341,11 +337,6 @@ impl OptionsDialog {
                 MINIMIZE,
                 "Minimize to notification area",
                 &mut s.minimize_to_tray,
-            ),
-            (
-                PANEL,
-                "Click the tray icon to see downloads",
-                &mut s.tray_panel,
             ),
         ];
         for (icon, label, on) in toggles {

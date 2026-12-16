@@ -3,35 +3,6 @@
 use super::*;
 
 impl App {
-    /// A click on the tray icon with Options' "Show downloads when the notification area icon is
-    /// clicked" ticked (#1365): each running download as a card in the corner, or the cards gone
-    /// when they all show. With nothing running, a note says so.
-    pub(super) fn toggle_tray_cards(&mut self, ctx: &egui::Context) {
-        let running: Vec<u64> = self
-            .items
-            .iter()
-            .filter(|i| i.live.is_some())
-            .map(|i| i.id)
-            .collect();
-        let shown = self.corner.ids();
-        if running.is_empty() {
-            self.corner.note(
-                "Downloads",
-                "No download is running.".to_owned(),
-                Vec::new(),
-                crate::corner::NoteTag::Plain,
-                5,
-            );
-        } else if running.iter().all(|id| shown.contains(id)) {
-            running.iter().for_each(|&id| self.corner.forget(id));
-        } else {
-            // Until each download finishes, as Options' "until the download finishes".
-            running.iter().for_each(|&id| self.corner.started(id, 0, 0));
-        }
-        // A hidden or minimized main window runs its pass only when asked.
-        ctx.request_ui_pass(egui::ViewportId::ROOT);
-    }
-
     /// A newer version found (the check at start, or Options' Check now): a card in the corner
     /// tells of it once, with Update (an installed copy) or Download (the release's page).
     pub(super) fn offer_update(&mut self) {

@@ -6,6 +6,7 @@ its own repository.
 
 ## [Unreleased]
 
+- The notification area icon opens the window on a double click only. A single click does nothing: the download cards it showed, and their switch in Options, are gone.
 - The time line under a corner card runs down smoothly: with the main window in the tray it jumped.
 - The menus say what opens a window: File → Add link... and Options → All options... (was Advanced...).
 - Help → Report a problem copies the version and the end of the log and opens the issue form. CDM sends nothing itself.

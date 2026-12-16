@@ -92,20 +92,6 @@ impl App {
             }
             // The main window into the tray, as closing it does (tests and #72's measurements).
             "tray" => self.hide_to_tray(ctx),
-            // Off-screen test copies: a click on the tray icon (its cards in the corner);
-            // `tray-panel:idle` with every download stopped first (nothing running).
-            "tray-panel" if crate::offscreen() => {
-                if tab == "idle" {
-                    let running: Vec<u64> = self
-                        .items
-                        .iter()
-                        .filter(|i| i.live.is_some())
-                        .map(|i| i.id)
-                        .collect();
-                    running.iter().for_each(|id| self.stop_by_hand(*id));
-                }
-                self.toggle_tray_cards(ctx);
-            }
             // The main window minimized, not to the tray (tests of #162).
             "minimized" => ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true)),
             // The system's graphics API's device lost on purpose (Direct3D); CDM
@@ -411,7 +397,6 @@ https://example.com/files/b.zip
                 "extension" => self.extension_card(),
                 "update" => self.update_card("9.9.9", true),
                 "update-page" => self.update_card("9.9.9", false),
-                "idle" | "running" => self.toggle_tray_cards(ctx),
                 _ => {}
             },
             // What the app tells, in a card in the corner (screenshots).

@@ -955,31 +955,6 @@ impl Trim {
 /// before it shows minimized.
 const TRAY_GRACE: Duration = Duration::from_secs(30);
 
-/// How long after the main window loses focus a tray toggle still counts it as in
-/// front (#520): clicking the icon makes the taskbar the foreground window first,
-/// so `focused` is always false by the time Toggle runs on Windows. Unknown focus
-/// (`None`) never counts: unsure means show, never hide.
-const TRAY_TOGGLE_GRACE: Duration = Duration::from_millis(500);
-
-/// Whether a tray left-click hides the window instead of showing it: hidden or
-/// minimized never hides; a focused window does; an unfocused one does only when
-/// it just lost the focus (the click itself took it), else it is behind other
-/// windows and comes forward. Unknown focus never hides.
-fn tray_toggle_hide(
-    hidden: bool,
-    minimized: bool,
-    focused: Option<bool>,
-    since_focused: Option<Duration>,
-) -> bool {
-    if hidden || minimized {
-        return false;
-    }
-    if focused == Some(true) {
-        return true;
-    }
-    focused == Some(false) && since_focused.is_some_and(|d| d < TRAY_TOGGLE_GRACE)
-}
-
 /// Where a start with the session (#226) leaves the window, decided here alone.
 #[derive(Debug, PartialEq)]
 enum AtLogin {
@@ -1209,11 +1184,6 @@ pub struct App {
     /// a real exit under way (closing the window otherwise only hides it, as IDM does).
     tray: Option<crate::tray::Tray>,
     tray_limiter: Option<bool>,
-    /// When the main window was last seen focused: a tray click steals the focus first
-    /// (the taskbar becomes foreground), so a click on a frontmost window reads as
-    /// unfocused by the time Toggle runs. Within [`TRAY_TOGGLE_GRACE`] it still counts
-    /// as in front.
-    tray_last_focused: Option<Instant>,
     hidden: bool,
     /// When to give the windows' memory back to the system, out of sight (#72, #2446).
     trim: Trim,
@@ -1776,7 +1746,6 @@ impl App {
             host_limits: Default::default(),
             tray: None,
             tray_limiter: None,
-            tray_last_focused: None,
             // Started with the session (#226) or from host (#1333): hidden from the first frame.
             hidden: matches!(start, crate::Start::Session | crate::Start::Hidden),
             trim: Trim::default(),
@@ -2177,10 +2146,6 @@ mod same_name_tests;
 #[cfg(test)]
 #[path = "app/tests/at_login_tests.rs"]
 mod at_login_tests;
-
-#[cfg(test)]
-#[path = "app/tests/tray_toggle_tests.rs"]
-mod tray_toggle_tests;
 
 #[cfg(test)]
 #[path = "app/tests/global_cap_tests.rs"]

@@ -18,18 +18,13 @@ pub use watch::Icon;
 use tray_icon::menu::{
     CheckMenuItem, Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem, Submenu,
 };
-use tray_icon::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
+use tray_icon::{MouseButton, TrayIcon, TrayIconBuilder, TrayIconEvent};
 
 /// What the tray asks the app to do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TrayCmd {
     Show,
-    /// Left click on the icon, where it was (screen pixels; None where the tray doesn't say,
-    /// [`click_at`]): the downloads panel there (#1365), or with Options' "Show downloads when the
-    /// notification area icon is clicked" unticked the window back when hidden or behind other
-    /// windows, hidden there when frontmost.
-    Click(Option<(i32, i32)>),
-    /// Left double click on the icon (Windows only: the other trays send none): the window.
+    /// Left double click on the icon: the window.
     DoubleClick,
     LimiterOn,
     LimiterOff,
@@ -77,19 +72,6 @@ pub fn on_close(quitting: bool, keep_running: bool, tray: bool, icon: Icon) -> O
     } else {
         OnClose::Minimize
     }
-}
-
-/// A left click this soon after a double click is the double click's last release: the
-/// system's double-click time.
-fn double_click() -> std::time::Duration {
-    crate::win32::double_click_time()
-}
-
-/// A click's place as the tray gave it (screen pixels), or None for 0, 0 ("unknown"), which is
-/// no place on any screen's taskbar.
-fn click_at(x: f64, y: f64) -> Option<(i32, i32)> {
-    let (x, y) = (x.round() as i32, y.round() as i32);
-    (x != 0 || y != 0).then_some((x, y))
 }
 
 /// The longest download name in the tray menu, in characters (the rest ends in "…").
@@ -329,34 +311,15 @@ impl Native {
 
         let wake = |tx: &Sender<TrayCmd>, ctx: &egui::Context| (tx.clone(), ctx.clone());
         let (icon_tx, icon_ctx) = wake(&tx, ctx);
-        // Windows sends a double click as down, up, double click, up: the last up is part of the
-        // double click, not a click of its own (it would open the panel again over the window).
-        let doubled: Mutex<Option<std::time::Instant>> = Mutex::new(None);
         TrayIconEvent::set_event_handler(Some(move |e: TrayIconEvent| {
-            let cmd = match e {
-                TrayIconEvent::Click {
-                    button: MouseButton::Left,
-                    button_state: MouseButtonState::Up,
-                    position,
-                    ..
-                } => {
-                    let last = doubled.lock().ok().and_then(|mut d| d.take());
-                    if last.is_some_and(|t| t.elapsed() < double_click()) {
-                        return;
-                    }
-                    TrayCmd::Click(click_at(position.x, position.y))
-                }
-                TrayIconEvent::DoubleClick {
-                    button: MouseButton::Left,
-                    ..
-                } => {
-                    if let Ok(mut d) = doubled.lock() {
-                        *d = Some(std::time::Instant::now());
-                    }
-                    TrayCmd::DoubleClick
-                }
-                _ => return,
+            let TrayIconEvent::DoubleClick {
+                button: MouseButton::Left,
+                ..
+            } = e
+            else {
+                return;
             };
+            let cmd = TrayCmd::DoubleClick;
             // The window is asked for: a stall from now on is felt (crash.rs, #1126).
             let _ = icon_tx.send(cmd);
             icon_ctx.request_repaint();
@@ -572,14 +535,6 @@ mod tests {
         }
         // The same window closed by hand, with the defaults: hidden in the tray.
         assert_eq!(on_close(false, true, true, Icon::There), OnClose::Hide);
-    }
-
-    /// #1365: 0, 0 is a tray that didn't say where the click was, not the screen's corner.
-    #[test]
-    fn a_click_at_0_0_has_no_place() {
-        assert_eq!(click_at(0.0, 0.0), None);
-        assert_eq!(click_at(1834.4, 1062.6), Some((1834, 1063)));
-        assert_eq!(click_at(0.0, 12.0), Some((0, 12)));
     }
 
     #[test]
