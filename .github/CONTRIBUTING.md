@@ -9,7 +9,7 @@ stay a simple download manager, and some features are left out on purpose.
   Behaviour is learned only from public documentation and black-box use of a licensed copy.
 - **Build and test.** `cargo build`, `cargo test`, `cargo clippy --all-targets -- -D warnings` and
   `cargo fmt --all`; the commands and the checks for each kind of change are in
-  [docs/VERIFY.md](docs/VERIFY.md). The code is laid out in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+  [docs/VERIFY.md](../docs/VERIFY.md). The code is laid out in [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md).
 - **Windows only.** Windows API calls live in the `win32` module; the rest is safe Rust.
 - **Pull request.** Say what you verified and what you did not. A change you can see in the app comes
   with before and after pictures, light and dark.

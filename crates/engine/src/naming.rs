@@ -251,7 +251,7 @@ pub fn clean_title(title: &str) -> String {
 }
 
 /// The types a file's extension is taken from, with that extension (the browser extension's
-/// `TYPE_EXTENSIONS` holds the same, which `tools/extension/test.mjs` checks). Media, pictures,
+/// `TYPE_EXTENSIONS` holds the same, which `extension/test/test.mjs` checks). Media, pictures,
 /// documents and archives only: a type that runs (a program, a script, a page) never names a
 /// file's extension.
 pub const TYPES: &[(&str, &str)] = &[
@@ -2102,7 +2102,7 @@ mod tests {
     }
 
     /// The names the browser extension gives a page's media (background.js' `mediaName`) are
-    /// the engine's: both check the same cases (`tools/extension/test.mjs`).
+    /// the engine's: both check the same cases (`extension/test/test.mjs`).
     #[test]
     fn the_extension_names_media_as_the_engine_does() {
         let cases: serde_json::Value =

@@ -1,7 +1,7 @@
 # Writes the winget manifest of a release into target/winget/<version>/ (three files, the format
 # the winget-pkgs repository takes), from the release's SHA256SUMS.txt:
 #   tools/winget/make.ps1 -Version 0.10.2
-# Sending it (a pull request to microsoft/winget-pkgs) is done by hand: see docs/WINGET.md.
+# Sending it (a pull request to microsoft/winget-pkgs) is done by hand: see tools/winget/README.md.
 param([Parameter(Mandatory)][string]$Version)
 $ErrorActionPreference = "Stop"
 $id = "Kaan0d.CustomDownloadManager"

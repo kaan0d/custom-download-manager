@@ -129,7 +129,7 @@
   // a person would. Null there too when nothing names it: a feed's address is never the video's.
   //
   // ---- the video's own address: from here to its end mark, run as is on saved pages by
-  // tools/extension/test.mjs (only `location`, `document` and the elements' parentElement,
+  // extension/test/test.mjs (only `location`, `document` and the elements' parentElement,
   // parentNode.host, localName, getAttribute, querySelector(All) with simple selectors).
   function videoPage(v) {
     const watch = (id) =>
@@ -932,7 +932,7 @@
   // ---- the video's own address: end.
 
   // ---- the button's words (its chip, its tip, the menu's rows): plain functions, run as they are
-  // by tools/extension/test.mjs. A quality is one of the app's choices (`label`, `ext`, `size`,
+  // by extension/test/test.mjs. A quality is one of the app's choices (`label`, `ext`, `size`,
   // `audio`, and from a newer app `height`, `fps`, `kbps`, then `codec`, `range`, `approx`); the
   // video's own plain file is {file: true, height, ext}.
 
@@ -1095,7 +1095,7 @@
     return since < faintMs ? "faint" : "gone";
   }
 
-  // Where the open menu goes (a plain function, run as it is by tools/extension/test.mjs): `top`
+  // Where the open menu goes (a plain function, run as it is by extension/test/test.mjs): `top`
   // is the button's top in the window (`viewH` high), `h` the menu's height now, `listH` its list
   // of qualities' height now and `listFull` that list's height when nothing shortens it (its
   // CSS cap). Below the button (36 px down) when it fits there whole, else above it (6 px up)
@@ -1118,7 +1118,7 @@
     return { top: down ? gap : Math.round(Math.max(-shown - 6, MARGIN - top)), list };
   }
 
-  // ---- the menu's filters (#1735): plain functions, run as they are by tools/extension/test.mjs.
+  // ---- the menu's filters (#1735): plain functions, run as they are by extension/test/test.mjs.
   // A filter is { kind: "all" | "video" | "silent" | "audio", type: a file type ("MP4", "" for
   // any), codec: a picture's codec ("AV1", "" for any) }, kept per site. "silent": the picture
   // without its sound, which "all" leaves out.
@@ -1186,7 +1186,7 @@
   const landedAt = location.href;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  // ---- "Hide on this video": from here to its end mark (tools/extension/test.mjs runs it).
+  // ---- "Hide on this video": from here to its end mark (extension/test/test.mjs runs it).
   // The video's address: a player reused for the next video in a feed is a new video once its
   // address changes. The element while it has none; one hidden before it had an address keeps
   // the first one it gets as the hidden video's.
@@ -2158,7 +2158,7 @@ button:focus-visible { outline: none; }
     return found;
   }
 
-  // ---- ads: from here to its end mark, run as is by tools/extension/test.mjs. A pre-roll ad's
+  // ---- ads: from here to its end mark, run as is by extension/test/test.mjs. A pre-roll ad's
   // player (Google's IMA ads, the ad servers' own files, an ad frame): not the video the page is
   // about. Its button handed CDM the ad (a news site's video, while its ad played); the page's own
   // video, under the ad or once it ended, gets the button instead. `page`: this frame's address.
@@ -2177,7 +2177,7 @@ button:focus-visible { outline: none; }
   }
   // ---- ads: end.
 
-  // ---- painted: from here to its end mark, run as is by tools/extension/test.mjs. A player
+  // ---- painted: from here to its end mark, run as is by extension/test/test.mjs. A player
   // that paints its video's picture on a canvas of its own over the <video>, kept transparent:
   // TikTok's in Chromium (its frames drawn, sharpened, on a canvas beside the video, the video at
   // opacity 0) showed no button over a video that plays. A transparent video counts as shown when a
@@ -2282,7 +2282,7 @@ button:focus-visible { outline: none; }
   // ---- scheme: end.
 
   // ---- a page's own sound player: from here to its end mark, run as is by
-  // tools/extension/test.mjs. A sound its page plays with a player the page draws itself: the
+  // extension/test/test.mjs. A sound its page plays with a player the page draws itself: the
   // page keeps the <audio> out of sight (display: none, no size) and plays it from its own
   // waveform and buttons, as Freesound's players do (#2324), so none of them had a button. The
   // box around that <audio> the size of a sound player takes the button for it: the nearest box
@@ -2498,7 +2498,7 @@ button:focus-visible { outline: none; }
     return true;
   }
 
-  // ---- the top layer: from here to its end mark, run as is by tools/extension/test.mjs. The
+  // ---- the top layer: from here to its end mark, run as is by extension/test/test.mjs. The
   // element of the top layer the video `v` is shown in: the full-screen element `fs` (the video
   // itself, or the player holding it), else the nearest modal dialog or open popover around it
   // (across shadow roots); null when it is in none.

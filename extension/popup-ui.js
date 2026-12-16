@@ -2,7 +2,7 @@
 // (drawn for CDM, one stroke weight, no icon font), sizes, speeds and times in the browser's
 // language, a download's status line and the buttons it has, a menu, a confirmation, moving
 // through a group with the arrow keys, and a long name cut in its middle. Nothing here runs at
-// load but definitions: tools/extension/test.mjs loads this file to test them.
+// load but definitions: extension/test/test.mjs loads this file to test them.
 "use strict";
 
 const popupExt = globalThis.browser ?? globalThis.chrome;

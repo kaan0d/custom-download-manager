@@ -67,7 +67,7 @@ class GoldenCases(unittest.TestCase):
     """The owner's cases: what a typical change runs."""
 
     def test_notes_only_build_no_rust(self):
-        d = run("README.md", "art/logo.png")
+        d = run("README.md", "docs/images/logo.png")
         self.assertEqual(d.mode, "scoped")
         self.assertFalse(d.rust())
         self.assertEqual(d.affected, {})
@@ -141,7 +141,7 @@ class Systems(unittest.TestCase):
 
 class OtherJobs(unittest.TestCase):
     def test_the_extensions_inputs(self):
-        for f in ("extension/background.js", "tools/extension/test.mjs", "crates/ipc/src/extension.rs"):
+        for f in ("extension/background.js", "extension/test/test.mjs", "crates/ipc/src/extension.rs"):
             self.assertEqual(run(f).outputs()["extension"], "true", f)
         self.assertEqual(run("crates/engine/src/lib.rs").outputs()["extension"], "false")
 

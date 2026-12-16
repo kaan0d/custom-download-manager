@@ -1,12 +1,12 @@
-// Checks what tools/extension/pack.ps1 built (target/extension) before it is uploaded:
-//   node tools/extension/check-pack.mjs
+// Checks what extension/pack.ps1 built (target/extension) before it is uploaded:
+//   node extension/check-pack.mjs
 // The package carries the app's version and every file its manifest names; its key gives the ID
 // the native host serves (crates/ipc/src/extension.rs).
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 
-const root = new URL("../../", import.meta.url);
+const root = new URL("../", import.meta.url);
 const out = new URL("target/extension/", root);
 const cargo = readFileSync(new URL("Cargo.toml", root), "utf8");
 const version = cargo.match(/^version\s*=\s*"([^"]+)"/m)[1];
@@ -31,6 +31,7 @@ const files = [
 for (const f of files) assert.ok(existsSync(new URL(f, dir)), `${f} is there`);
 assert.ok(existsSync(new URL("_locales/en/messages.json", dir)), "English texts");
 assert.equal(idOf(m.key), unpackedId, "the key gives the ID the host serves");
-assert.ok(existsSync(new URL("cdm-chromium.zip", out)), "cdm-chromium.zip");
-assert.ok(existsSync(new URL("cdm-chromium-store.zip", out)), "cdm-chromium-store.zip");
+for (const zip of [`custom-download-manager-${version}-extension.zip`, `custom-download-manager-${version}-extension-store.zip`]) {
+  assert.ok(existsSync(new URL(zip, out)), zip);
+}
 console.log(`packages ok (version ${version}, unpacked ID ${unpackedId})`);

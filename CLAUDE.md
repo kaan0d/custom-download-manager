@@ -26,10 +26,10 @@ manager for Windows in Rust (egui + storytold craft-libs). Crates are `cdm-*`, p
 ## Commands
 
 - `cargo build` / `cargo test` / `cargo clippy --all-targets` / `cargo fmt --all` — workspace.
-- `node tools/extension/e2e.mjs` — the extension in real headless browsers.
+- `node extension/test/e2e.mjs` — the extension in real headless browsers.
 - `cargo run -p cdm-labserver -- --faults "rate=2M"` — test server (GET / lists the faults).
-- `tools/extension/pack.ps1` — build the Chromium extension into
-  `target/extension/`; `node tools/extension/test.mjs` — its logic against fake browser APIs.
+- `extension/pack.ps1` — build the Chromium extension into
+  `target/extension/`; `node extension/test/test.mjs` — its logic against fake browser APIs.
 - `tools/installer/build.ps1` — the Windows installer and portable zip into `target/dist/`.
 - Windows: if `cargo` isn't on PATH in an old shell, prefix
   `$env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"`.

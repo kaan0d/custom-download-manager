@@ -6,8 +6,8 @@
 // through its command channel, its Download video window through UI Automation) and that the
 // browser kept nothing.
 //
-//   cargo build --release -p cdm-app -p cdm-nmhost -p cdm-labserver; tools\extension\pack.ps1
-//   node tools/extension/e2e.mjs [chrome] [brave] [edge] [helium] [--only=case,case]
+//   cargo build --release -p cdm-app -p cdm-nmhost -p cdm-labserver; extension\pack.ps1
+//   node extension/test/e2e.mjs [chrome] [brave] [edge] [helium] [--only=case,case]
 //
 //
 // The cases (per browser): folders (another extension's download in a folder of its own keeps
@@ -62,7 +62,7 @@
 // on a canvas over a transparent video (TikTok's), on a page that keeps the pointer's moves: shown, uncovered, its click handing CDM the file), reels (a
 // reel on Instagram's own page for it, muted, looping, without controls, under the site's layer:
 // the button, muted and unmuted; a shop's decorative muted loop: none), survey (E2E_SURVEY: the button over
-// real sites' players, tools/extension/panel-survey.json; off by default), reconnect (a tab opened while
+// real sites' players, extension/test/panel-survey.json; off by default), reconnect (a tab opened while
 // the host couldn't start gets the button once it can, no reload; then CDM started by a click, and
 // reached after it quits and starts again, #474), start (CDM not running: the host starts it),
 // recent (the popup's Downloads tab: CDM's downloads with their icons, states and
@@ -1726,7 +1726,7 @@ async function schemeButton(t) {
 
 // The sample feeds (our own pages, reduced to what names a post on each site), served at their
 // sites' own addresses by the browser's protocol (nothing reaches those sites).
-const FEEDS = path.join(root, "tools", "extension", "feeds");
+const FEEDS = path.join(root, "extension", "test", "feeds");
 // What the button says when nothing names the video, in the browser's language (English, or
 // Chromium's --lang in E2E_CHROMIUM_ARGS).
 const OPEN_POST = (t) => {
@@ -3355,7 +3355,7 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
         await openInMdm(t.session, appPid());
       }, manifest, page, cookie)));
     }
-    done.push("right-click menu: not drivable headless (tools/extension/test.mjs)");
+    done.push("right-click menu: not drivable headless (extension/test/test.mjs)");
     return done.join("; ");
   },
 
@@ -4420,7 +4420,7 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
   },
 
   // E2E_SURVEY=<a JSON file>: the video button over real sites' players (the network's, so never
-  // by default; tools/extension/panel-survey.json): for each page ([{name, url, setup, click,
+  // by default; extension/test/panel-survey.json): for each page ([{name, url, setup, click,
   // wait, handoff}], surveySite), its largest video in any frame, the pointer over it, the button
   // looked for in every frame and where it shows, then its menu's "All qualities and
   // subtitles..." and the address the Download video window got; nothing is downloaded.

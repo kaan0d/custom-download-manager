@@ -77,8 +77,7 @@ RULES = [
     Rule("tools/installer/**", crates=("cdm-app",), why="the Windows installer"),
     # The browser extension and its tools.
     Rule("extension/**", flags=("extension",), why="the browser extension"),
-    Rule("tools/extension/**", flags=("extension",), why="the extension's tools"),
-    Rule("crates/ipc/src/extension.rs", flags=("extension",), why="tools/extension/check-pack.mjs reads it"),
+    Rule("crates/ipc/src/extension.rs", flags=("extension",), why="extension/check-pack.mjs reads it"),
     # CodeQL's own configuration: every language.
     Rule(".github/codeql/**", flags=("codeql",), why="CodeQL's configuration"),
 ]
@@ -88,7 +87,6 @@ RULES = [
 # scripts).
 INERT = [
     "**/*.md",
-    "art/**",
     "docs/images/**",
     ".github/dependabot.yml",
     ".github/ISSUE_TEMPLATE/**",

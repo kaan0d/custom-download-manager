@@ -443,7 +443,7 @@ fn a_page_titled_with_the_file_name_names_it_once() {
 /// A film whose video plays in another site's player, in a frame (Vimeo's on a film site),
 /// as a browser saw it (`tests/data/embedded-player-title.json`): yt-dlp knows the stream
 /// the button sends only by its address (`playlist`), and the title the extension sends
-/// with it (the tab's, without the site's name: tools/extension/test.mjs) names the video
+/// with it (the tab's, without the site's name: extension/test/test.mjs) names the video
 /// in the window and its file. It was the player frame's own, "Before The - Short Film from
 /// Justin Barry on Vimeo".
 #[test]

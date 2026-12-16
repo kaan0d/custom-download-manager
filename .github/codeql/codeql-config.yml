@@ -11,6 +11,7 @@ paths-ignore:
   - crates/labserver
   # The extension's test tooling (unit tests against fake browser APIs, the end-to-end run in
   # real headless browsers, the package check); the extension itself is extension/.
-  - tools/extension/*.mjs
+  - extension/*.mjs
+  - extension/test/*.mjs
   # Developer scripts run by hand.
   - tools/dev

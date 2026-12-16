@@ -7,6 +7,7 @@ its own repository.
 ## [Unreleased]
 
 - The setup and the portable zip no longer carry the extension's folder. The extension comes from the Chrome Web Store; the unpacked copy stays a download on the release page.
+- The extension's download on the release page is named `custom-download-manager-<version>-extension.zip`.
 
 ## [0.10.2]
 

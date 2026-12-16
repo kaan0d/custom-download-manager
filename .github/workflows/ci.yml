@@ -161,7 +161,7 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           cargo build -p cdm-app -p cdm-nmhost
-          ./tools/extension/pack.ps1 | Out-Null
+          ./extension/pack.ps1 | Out-Null
           # The cached target/ holds the last version's setup too: only this build's is run.
           Remove-Item target/dist -Recurse -Force -ErrorAction Ignore
           $bin = (Resolve-Path target/debug).Path
@@ -222,20 +222,20 @@ jobs:
         with:
           node-version: 22
       - name: Logic against a fake Chrome API
-        run: node tools/extension/test.mjs
+        run: node extension/test/test.mjs
 
       - name: Pack for Chromium browsers
         shell: pwsh
-        run: ./tools/extension/pack.ps1
+        run: ./extension/pack.ps1
 
       - name: Check the packages
-        run: node tools/extension/check-pack.mjs
+        run: node extension/check-pack.mjs
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: extension
           path: |
-            target/extension/cdm-chromium.zip
+            target/extension/custom-download-manager-*-extension.zip
 
   # The extension in the runner's real Chrome and Edge, with the app built here: the quick cases,
   # none that needs ffmpeg, yt-dlp or the internet. The rest run by hand (docs/VERIFY.md).
@@ -268,12 +268,12 @@ jobs:
         run: cargo build --release --no-default-features -p cdm-app -p cdm-nmhost -p cdm-labserver
       - name: Pack the extension
         shell: pwsh
-        run: ./tools/extension/pack.ps1
+        run: ./extension/pack.ps1
       - name: Chrome and Edge
         shell: bash
         env:
           E2E_HOST_NAME: com.cdm.ci
-        run: node tools/extension/e2e.mjs chrome edge --only=small,switches,video,player,outside,fullscreen
+        run: node extension/test/e2e.mjs chrome edge --only=small,switches,video,player,outside,fullscreen
       - name: CDM's log and the registry after a failure
         if: failure()
         shell: pwsh

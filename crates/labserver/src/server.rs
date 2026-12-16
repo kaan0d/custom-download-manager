@@ -800,7 +800,7 @@ GET /jump?to=URL&set=SET-COOKIE   (set repeatable, %-encoded) 302 to URL with ea
 GET /hop?to=URL&how=meta|header[&wait=S][&cookie=N=V]   a page that sends the browser on to URL (meta refresh or Refresh header)
 
 
-PAGES  for the browser extension's tests (tools/extension/e2e.mjs); styles and scripts are files
+PAGES  for the browser extension's tests (extension/test/e2e.mjs); styles and scripts are files
 GET /page?<any of>
     link=PATH      <a id=link href=PATH>download</a>; again for more (#link2, #link3...)
     video=PATH|1   <video id=video controls> 640x360 (1: /gen/1M/clip.mp4?inline=1, also shown

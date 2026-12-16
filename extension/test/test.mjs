@@ -1,5 +1,5 @@
 // Runs extension/background.js against fake Chromium APIs (no browser needed):
-//   node tools/extension/test.mjs
+//   node extension/test/test.mjs
 import { readFileSync, readdirSync } from "node:fs";
 import vm from "node:vm";
 import assert from "node:assert/strict";
@@ -8,8 +8,8 @@ import assert from "node:assert/strict";
 // the tests slice and match sources, JSON and locales by "\n".
 const readText = (url) => readFileSync(url instanceof URL ? url : new URL(url, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 
-const code = readText("../../extension/background.js");
-const enMessages = JSON.parse(readText("../../extension/_locales/en/messages.json"));
+const code = readText("../background.js");
+const enMessages = JSON.parse(readText("../_locales/en/messages.json"));
 
 // A fake extension API. `reply` is the app's
 // answer to a download (`host: false`:
@@ -1416,7 +1416,7 @@ const MPD = (protect) => `<?xml version="1.0"?>
   };
   assert.deepEqual([...vm.runInNewContext("SCRIPT_EXTENSIONS", ctx)], list("SCRIPT_EXTENSIONS"));
   assert.deepEqual([...vm.runInNewContext("PAGE_EXTENSIONS", ctx)], list("PAGE_EXTENSIONS"));
-  const video = readText("../../extension/video.js");
+  const video = readText("../video.js");
   const scripts = JSON.parse(/const SCRIPT_EXTENSIONS = (\[[^\]]+\]);/.exec(video)[1]);
   assert.deepEqual(scripts, [...list("SCRIPT_EXTENSIONS"), ...list("PAGE_EXTENSIONS")], "video.js knows the same scripts and pages");
   // The button over a plain file says its type as the address says it: a script's file= value's,
@@ -1769,8 +1769,8 @@ const MPD = (protect) => `<?xml version="1.0"?>
 
 // The button's logo is the extension's own icon, kept in video.js as data.
 {
-  const video = readText("../../extension/video.js");
-  const icon = readFileSync(new URL("../../extension/icons/icon-48.png", import.meta.url)).toString("base64");
+  const video = readText("../video.js");
+  const icon = readFileSync(new URL("../icons/icon-48.png", import.meta.url)).toString("base64");
   assert.ok(video.includes(`"data:image/png;base64,${icon}"`), "video.js's LOGO is extension/icons/icon-48.png");
   ok("video button logo");
 }
@@ -1778,7 +1778,7 @@ const MPD = (protect) => `<?xml version="1.0"?>
 // video.js's videoPage, with what it calls (from it to its end mark), run against `location` and
 // `document`: the address the button hands the app for a <video>.
 const videoPageOn = (() => {
-  const source = readText("../../extension/video.js");
+  const source = readText("../video.js");
   const start = source.indexOf("function videoPage(v) {");
   const end = source.indexOf("// ---- the video's own address: end.");
   assert.ok(start > 0 && end > start, "video.js has videoPage and its end mark");
@@ -1789,7 +1789,7 @@ const videoPageOn = (() => {
 // "Hide on this video" (video.js): a player reused for the next video in a feed shows the button
 // for it again; one hidden before it had an address stays hidden once it gets one (#1879).
 {
-  const source = readText("../../extension/video.js");
+  const source = readText("../video.js");
   const start = source.indexOf('  // ---- "Hide on this video": from here');
   const end = source.indexOf('  // ---- "Hide on this video": end.');
   assert.ok(start > 0 && end > start, "video.js has Hide on this video and its end mark");
@@ -1823,7 +1823,7 @@ const videoPageOn = (() => {
 // a modal dialog or an open popover (across a shadow root) puts the button in the top layer, over
 // that element; a dialog that isn't modal, a closed popover or none leave it as it was.
 {
-  const source = readText("../../extension/video.js");
+  const source = readText("../video.js");
   const start = source.indexOf("  // ---- the top layer: from here");
   const end = source.indexOf("  // ---- the top layer: end.");
   assert.ok(start > 0 && end > start, "video.js has layerOf and its end mark");
@@ -1874,7 +1874,7 @@ const videoPageOn = (() => {
 // Ads (video.js adVideo): a pre-roll ad's player, from Google's ad servers or in an ad frame, gets
 // no button; the page's own video does, whatever its address (YouTube's googlevideo.com included).
 {
-  const source = readText("../../extension/video.js");
+  const source = readText("../video.js");
   const start = source.indexOf("  // ---- ads: from here");
   const end = source.indexOf("  // ---- ads: end.");
   assert.ok(start > 0 && end > start, "video.js has adVideo and its end mark");
@@ -1902,7 +1902,7 @@ const videoPageOn = (() => {
 // shown <audio> keeps its own button; a page's hidden sounds elsewhere, or one with nothing to
 // play, get none.
 {
-  const source = readText("../../extension/video.js");
+  const source = readText("../video.js");
   const start = source.indexOf("  // ---- a page's own sound player: from here");
   const end = source.indexOf("  // ---- a page's own sound player: end.");
   assert.ok(start > 0 && end > start, "video.js has soundBox and its end mark");
@@ -1959,7 +1959,7 @@ const videoPageOn = (() => {
 // same box (TikTok's in Chromium) is shown; one with no such canvas, a canvas elsewhere, of another
 // size or hidden, isn't.
 {
-  const source = readText("../../extension/video.js");
+  const source = readText("../video.js");
   const start = source.indexOf("  // ---- painted: from here");
   const end = source.indexOf("  // ---- painted: end.");
   assert.ok(start > 0 && end > start, "video.js has paintedOver and its end mark");
@@ -1986,7 +1986,7 @@ const videoPageOn = (() => {
 // (color-scheme on its root naming one, its meta), then the opaque colour behind the video past
 // the player's own black box, then the system's setting.
 {
-  const source = readText("../../extension/video.js");
+  const source = readText("../video.js");
   const start = source.indexOf("  // ---- scheme: from here");
   const end = source.indexOf("  // ---- scheme: end.");
   assert.ok(start > 0 && end > start, "video.js has pageDark and its end mark");
@@ -2203,7 +2203,7 @@ return playingAt;`)({ querySelectorAll: () => videos });
   ok("#1271: YouTube's player at a point: one with no box is at none");
 }
 
-// A small DOM for the sample pages (tools/extension/feeds): elements with their attributes, open
+// A small DOM for the sample pages (extension/test/feeds): elements with their attributes, open
 // shadow roots (<template shadowrootmode>), `a.href`, and querySelector(All) with the simple
 // selectors video.js uses (a tag, #id, [attr], [attr="v"], [attr*="v"], [attr^="v"], lists).
 function samplePage(html) {
@@ -2302,7 +2302,7 @@ function samplePage(html) {
 }
 
 // #689, #643: a video in a feed names the post it sits in, never the feed. Each sample page (our
-// own, reduced to what names a post on each site; tools/extension/feeds) says what each of its
+// own, reduced to what names a post on each site; extension/test/feeds) says what each of its
 // videos must name: an address ({origin}: the page's own), "page" (the page is the video's) or
 // "none" (nothing names it: the feed is not sent; its own plain file is, when it has one).
 {
@@ -2428,7 +2428,7 @@ function samplePage(html) {
   const location = new URL(page);
   assert.equal(videos.length, 2);
   for (const v of videos) assert.equal(videoPageOn(location, document)(v), page, "the page names it");
-  const source = readText("../../extension/video.js");
+  const source = readText("../video.js");
   const scripts = JSON.parse(/const SCRIPT_EXTENSIONS = (\[[^\]]+\]);/.exec(source)[1]);
   const at = source.indexOf("  function fileType(");
   const fileType = new Function(`const SCRIPT_EXTENSIONS = ${JSON.stringify(scripts)};\n${source.slice(at, source.indexOf("\n  }\n", at) + 4)}\nreturn fileType;`)();
@@ -2445,7 +2445,7 @@ function samplePage(html) {
 // player (video.js bestPageStream), the best quality its address names, escaped "\/" undone. Only
 // what the page names: no address is guessed.
 {
-  const source = readText("../../extension/video.js");
+  const source = readText("../video.js");
   const cut = (name) => {
     const at = source.indexOf(`  function ${name}(`);
     return source.slice(at, source.indexOf("\n  }\n", at) + 4);
@@ -2702,7 +2702,7 @@ function samplePage(html) {
 // #670: video.js's button against a fake DOM — whether it shows over a video while the page is
 // in full screen, with the popup's option off (as installed) or on.
 function videoButton({ stored = {}, location, iframes, videos, audios = [], answer = null, subframe = false, fullscreenMedia = false, topFullscreen = false, fullScreenWindow = false, panelScale, systemDark = false, pageStyle = null } = {}) {
-  const source = readText("../../extension/video.js");
+  const source = readText("../video.js");
   const handlers = {};
   // #2168: the shadow tree's parts by selector (the first asked for each: the script's own),
   // the page's observers and the system scheme's listeners.
@@ -3006,7 +3006,7 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
   // Its logo stays where it is as its quality arrives (a press aimed at it just then missed it):
   // the skeleton from the moment the look-up is set to start, a short quality as wide as the
   // skeleton, and the start kept (not the end) while the pointer is on the main part.
-  const source = readText("../../extension/video.js");
+  const source = readText("../video.js");
   assert.ok(!source.includes('class="grip"'), "no grip");
   const skel = /\.chip\.skel \{ width: (calc\([^)]*\)\))/.exec(source);
   assert.ok(skel && source.includes(`min-width: ${skel[1]}; text-align: center;`), "a chip at least as wide as its skeleton");
@@ -3272,7 +3272,7 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
 // The qualities' menu (video.js; its plain functions run here): the questions' pace and their
 // minute, a row's text, and what a page can never make it do.
 {
-  const source = readText("../../extension/video.js");
+  const source = readText("../video.js");
   // A function's own source (async with its keyword), by its braces.
   const fn = (name) => {
     let start = source.indexOf(`function ${name}(`);
@@ -3657,7 +3657,7 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
   assert.ok(source.includes('if (!t.matches(":focus-visible")) return;'), "focusin: the keyboard's focus only");
   assert.ok(/const IDLE_MS = 1500;/.test(source), "fades 1.5 s after the pointer rests");
   // Its texts: English's, kept as the fallback too.
-  const english = JSON.parse(readText("../../extension/_locales/en/messages.json"));
+  const english = JSON.parse(readText("../_locales/en/messages.json"));
   for (const key of ["video_looking", "video_all_qualities", "video_part", "video_no_choices", "video_playlist", "video_no_ytdlp", "video_too_long", "video_busy", "video_queued", "video_failed_lookup",
     "video_off", "video_drm", "video_cant_save", "video_open_post", "video_open_post_button", "video_tip_best", "video_sending", "video_added", "video_show",
     "video_no_answer", "video_get_mdm", "video_retry", "video_turn_on", "video_download_best", "video_best", "video_original", "video_compatible"]) {
@@ -3802,7 +3802,7 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
       assert.ok(at > source.indexOf('<div class="opts" role="group" hidden>') && at < source.indexOf("</div>`;", at), `${act}: behind Button options`);
     }
     assert.ok(source.includes('const menuItems = () => [...menu.querySelectorAll("button")].filter((b) => !b.closest("[hidden]"));'), "the keyboard skips what is closed");
-    const popupHtml = readText("../../extension/popup.html");
+    const popupHtml = readText("../popup.html");
     assert.ok(!popupHtml.includes("video-hide-fullscreen") && !popupHtml.includes("video-reset") && !popupHtml.includes('id="options"'), "the popup's Settings: no copies of the menu's items");
   }
   // The button fades instead of vanishing (feedback 2026-11-23): full while the pointer moves over
@@ -3876,10 +3876,10 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
     assert.equal(w.pageFullscreen({}, crossWin, false), false, "browser F11 alone is false");
     assert.equal(w.pageFullscreen({}, crossWin, true), true, "relayed top DOM fullscreen is true");
     // Wiring: scale comes from `panel` (no duplicate Size in menu or popup), menu has fullscreen checkbox, teardown cleans listeners.
-    const english = JSON.parse(readText("../../extension/_locales/en/messages.json"));
+    const english = JSON.parse(readText("../_locales/en/messages.json"));
     assert.ok(english.popup_video_hide_fullscreen, "en/messages.json has popup_video_hide_fullscreen");
     assert.ok(source.includes(`popup_video_hide_fullscreen: ${JSON.stringify(english.popup_video_hide_fullscreen.message)}`), "video.js FALLBACK has popup_video_hide_fullscreen");
-    assert.ok(!english.video_size_label && !source.includes("scale-row") && !readText("../../extension/popup.html").includes("video-scale"), "no second Size control in popup or menu");
+    assert.ok(!english.video_size_label && !source.includes("scale-row") && !readText("../popup.html").includes("video-scale"), "no second Size control in popup or menu");
     assert.ok(source.includes('role="menuitemcheckbox" aria-checked="false" data-act="fullscreen"'), "menu has fullscreen menuitemcheckbox");
     assert.ok(fn("ask").includes("scale = scaleFactor(r);") && fn("ask").includes("pinned = null;"), "ask applies panel scale and resets pinned");
     assert.ok(fn("teardown").includes("removeEventListener(ev, onFullscreenChange)") && fn("teardown").includes("removeListener(onTopFullscreen)"), "teardown cleans fullscreen listeners");
@@ -3935,9 +3935,9 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
   }
   // Which videos are a feed's (no button there, preview): the big sites' feeds and home pages,
   // YouTube's home; not a video's own page, an embedded player, a watch page. The sample pages
-  // (tools/extension/feeds) say which are feeds (<meta name="cdm-feed">), for e2e.mjs's feeds.
+  // (extension/test/feeds) say which are feeds (<meta name="cdm-feed">), for e2e.mjs's feeds.
   {
-    const source = readText("../../extension/video.js");
+    const source = readText("../video.js");
     const start = source.indexOf("function videoPage(v) {");
     const end = source.indexOf("// ---- the video's own address: end.");
     const body = `${source.slice(start, end)}; return feedVideo;`;
@@ -3973,7 +3973,7 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
   // names it: a reel on its own page (Instagram's plays muted at first, looping, often under
   // 15 s, from a MediaSource: its button was missing), a post's clip in a feed, a YouTube Short.
   {
-    const source = readText("../../extension/video.js");
+    const source = readText("../video.js");
     const start = source.indexOf("function videoPage(v) {");
     const end = source.indexOf("// ---- the video's own address: end.");
     assert.ok(source.slice(start, end).includes("function decorative(v) {"), "decorative is in the video's own address part");
@@ -4015,9 +4015,9 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
 
 // No other download manager's name in what ships (the clean-room rule, CLAUDE.md).
 {
-  for (const file of readdirSync(new URL("../../extension/", import.meta.url))) {
+  for (const file of readdirSync(new URL("../", import.meta.url))) {
     if (!/\.(js|html|css|json)$/.test(file)) continue;
-    const text = readText(`../../extension/${file}`);
+    const text = readText(`../${file}`);
     assert.ok(!/\bIDM\b|Internet Download Manager|notes\//.test(text), `${file} names IDM or the private notes`);
   }
   ok("nothing of IDM's in the extension");
@@ -4031,23 +4031,23 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
   await listeners.installed({ reason: "update" });
   const item = calls.find((c) => c[0] === "menu-item")[1];
   assert.equal(item.title, "Mit Custom Download Manager herunterladen");
-  const dir = new URL("../../extension/_locales/", import.meta.url);
+  const dir = new URL("../_locales/", import.meta.url);
   const english = JSON.parse(readText(new URL("en/messages.json", dir)));
   assert.deepEqual(readdirSync(dir), ["en"], "English is the only locale");
   for (const [key, m] of Object.entries(english)) assert.ok(m.message, `${key} has its text`);
   for (const name of ["manifest.json"]) {
-    const text = readText(`../../extension/${name}`);
+    const text = readText(`../${name}`);
     for (const [, key] of text.matchAll(/__MSG_(\w+)__/g)) assert.ok(english[key], `${name}: ${key}`);
   }
   // Every key the scripts use exists in English.
   for (const file of ["background.js", "popup.js", "popup.html", "video.js"]) {
-    const text = readText(`../../extension/${file}`);
+    const text = readText(`../${file}`);
     for (const [, key] of text.matchAll(/(?:t\(|data-i18n=)"((?:menu|status|popup|video)_\w+)"/g)) assert.ok(english[key], `${file}: ${key}`);
   }
   // The popup's (#1496): every key named in them, however it is passed on, and those its row
   // buttons make by adding "_named".
   for (const file of ["popup.html", "popup.js", "popup-ui.js", "popup-downloads.js"]) {
-    const text = readText(`../../extension/${file}`);
+    const text = readText(`../${file}`);
     for (const [, key] of text.matchAll(/"((?:popup|status)_[a-z0-9_]+)"/g)) assert.ok(english[key], `${file}: ${key}`);
     for (const [, key] of text.matchAll(/data-i18n(?:-label|-placeholder)?="(\w+)"/g)) assert.ok(english[key], `${file}: ${key}`);
   }
@@ -4494,7 +4494,7 @@ const MP4 = (() => {
   assert.equal(choose([signed("q1w2", 1000), { ...signed("z9x8", 3 * HOUR), drm: true }], { duration: 600 }), "https://hls-cdn1.cdn.test/q1w2-1700000000/videos/ab/hls.m3u8");
   // The signature's parameters are the app's (app.rs SIGNATURE_PARAMS), the same list.
   const listed = (text, start) => [...text.slice(text.indexOf(start)).split(/[\]\)];/)[0].matchAll(/"([^"]+)"/g)].map((m) => m[1]).sort();
-  const js = listed(readText("../../extension/background.js"), "const SIGNATURE_PARAMS = new Set([");
+  const js = listed(readText("../background.js"), "const SIGNATURE_PARAMS = new Set([");
   const rust = listed(readText("../../crates/app/src/app.rs"), "const SIGNATURE_PARAMS: [&str;");
   assert.ok(js.length > 10);
   assert.deepEqual(js, rust, "the extension's and the app's signature parameters");
@@ -4646,7 +4646,7 @@ const MP4 = (() => {
 // #1092: Douyin names its posts (a slide's data-e2e-vid, ?modal_id=), and the button asks what the
 // tab played only after a look-up found nothing.
 {
-  const source = readText("../../extension/video.js");
+  const source = readText("../video.js");
   const start = source.indexOf("  function playedWanted(");
   const playedWanted = new Function(`${source.slice(start, source.indexOf("\n  }\n", start) + 4)}\nreturn playedWanted;`)();
   for (const s of [{ state: "feed" }, { state: "failed", reason: "error" }, { state: "failed", reason: "no-ytdlp" }, { state: "ready", choices: [] }, { state: "failed", reason: "no-choices" }]) {
@@ -4673,7 +4673,7 @@ const MP4 = (() => {
 // The popup's shared pieces (popup-ui.js) in English: what a row says, which buttons it has, a
 // name cut in its middle.
 {
-  const en = JSON.parse(readText("../../extension/_locales/en/messages.json"));
+  const en = JSON.parse(readText("../_locales/en/messages.json"));
   const getMessage = (key, subs = []) => {
     const m = en[key];
     if (!m) return "";
@@ -4682,7 +4682,7 @@ const MP4 = (() => {
     return text;
   };
   const ctx = { chrome: { i18n: { getMessage, getUILanguage: () => "en-US" } }, console: quietConsole, URL };
-  vm.runInNewContext(readText("../../extension/popup-ui.js"), ctx);
+  vm.runInNewContext(readText("../popup-ui.js"), ctx);
   const MB = 2 ** 20;
   const now = Date.UTC(2026, 10, 19, 12, 0, 0);
   const st = (d) => JSON.parse(JSON.stringify(ctx.statusOf(d, now, "en-US")));
@@ -4838,13 +4838,13 @@ const until = async (what, ms, check) => {
 // The permissions don't grow for the list: the popup copies a link and asks the app for the rest.
 {
   const before = { chrome: ["downloads", "contextMenus", "nativeMessaging", "cookies", "storage", "webRequest", "scripting", "declarativeNetRequestWithHostAccess"] };
-  assert.deepEqual(JSON.parse(readText("../../extension/manifest.json")).permissions, before.chrome);
-  const pack = readText("./pack.ps1");
+  assert.deepEqual(JSON.parse(readText("../manifest.json")).permissions, before.chrome);
+  const pack = readText("../pack.ps1");
   for (const f of ["popup-ui.js", "popup-downloads.js"]) assert.ok(pack.includes(`"${f}"`), `pack.ps1 copies ${f}`);
   ok("#1496 no new permissions; the popup's new scripts are packed");
 }
 
-// The e2e's tabs (tools/extension/e2e.mjs): a session's `tab` hands out an extension's page only
+// The e2e's tabs (extension/test/e2e.mjs): a session's `tab` hands out an extension's page only
 // once it loaded. Chrome's Target.createTarget answers while the popup is still being read, its
 // Reset button there for hundreds of milliseconds before popup.js gives it its listener: calm's
 // click on it then did nothing, and "the button's places forgotten" timed out in Chrome only.

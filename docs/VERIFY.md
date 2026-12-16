@@ -15,7 +15,7 @@ runs it, and the evidence (numbers, logs, screenshots) is written in the PR.
 cargo fmt --all
 cargo clippy --all-targets -- -D warnings
 cargo test -p <every crate the diff touches>
-node tools/extension/test.mjs                    # changes under extension/
+node extension/test/test.mjs                    # changes under extension/
 python -m unittest discover -s tools/ci/tests    # new, moved or removed files
 ```
 
@@ -30,7 +30,7 @@ find why, or delete it and say why in the PR.
 |---|---|
 | engine, protocols, errors | `cargo run -p cdm-labserver -- --faults "<fault>"` (GET / lists them) and a real download through it in the app. `tools/dev/labserver-log.ps1` summarizes the server's request log. |
 | a window, dialog or theme | the app with `CDM_DATA_DIR`, the window opened with `/show <window>`, captured with `tools/dev/screenshot.ps1`, light and dark, at more than one interface size |
-| the browser extension | `tools/extension/pack.ps1`, then `node tools/extension/e2e.mjs <browsers> --only=<cases>`; add a case for new behavior. Beside a registered CDM, set `E2E_HOST_NAME=com.cdm.sometest` |
+| the browser extension | `extension/pack.ps1`, then `node extension/test/e2e.mjs <browsers> --only=<cases>`; add a case for new behavior. Beside a registered CDM, set `E2E_HOST_NAME=com.cdm.sometest` |
 | videos, live streams | a local HLS stream through the real yt-dlp and ffmpeg |
 | mouse or keyboard handling in the main window | `cargo test -p cdm-app --test real_input -- --ignored` (posted window messages, read back through UI Automation) |
 | work on the window thread | `cargo test -p cdm-app --test disk_beside_window -- --ignored` |

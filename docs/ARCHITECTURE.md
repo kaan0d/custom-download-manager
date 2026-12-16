@@ -161,5 +161,5 @@ sound languages of a video.
 `cargo test` runs unit tests and end-to-end downloads against `cdm-labserver` with injected
 faults (slow, dropped and refused connections, servers without ranges, changing files). Tests that
 open windows are ignored by default (`cargo test -p cdm-app --test '*' -- --ignored
---test-threads=1`). The extension has `tools/extension/test.mjs` (fake browser APIs) and
+--test-threads=1`). The extension has `extension/test/test.mjs` (fake browser APIs) and
 `e2e.mjs` (real headless browsers). See [VERIFY.md](VERIFY.md).

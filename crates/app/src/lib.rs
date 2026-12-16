@@ -76,7 +76,7 @@ pub fn window_builder() -> egui::ViewportBuilder {
 /// The main window's title (dialogs find their owner by it).
 pub const MAIN_TITLE: &str = concat!("Custom Download Manager ", env!("CARGO_PKG_VERSION"));
 
-/// The app icon (art/logo/icon.svg, rendered to the sizes in assets/icons/app), for windows that
+/// The app icon (docs/images/logo/icon.svg, rendered to the sizes in assets/icons/app), for windows that
 /// show one as IDM's do: the 256 px size, which the system scales down for the title bar, the
 /// taskbar and Alt+Tab at any display scaling.
 pub fn app_icon() -> std::sync::Arc<egui::IconData> {

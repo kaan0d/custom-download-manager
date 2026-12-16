@@ -1,4 +1,4 @@
-//! Web pages for the browser extension's tests (tools/extension/e2e.mjs): `/page` (links, videos,
+//! Web pages for the browser extension's tests (extension/test/e2e.mjs): `/page` (links, videos,
 //! audio, adaptive streams; optionally under a strict Content-Security-Policy), `/formpage`
 //! (forms that post to `/form`), `/cookie` (sets cookies) and their `/assets`; and `/declared`, a
 //! page that declares one video and hides another (#1076, the video look-up's tests). Styles and scripts

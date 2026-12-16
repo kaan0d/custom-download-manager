@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="art/logo/logo-white.svg">
-    <img src="art/logo/logo.svg" alt="Custom Download Manager logo: a top hat over a mustache" width="128">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo/logo-white.svg">
+    <img src="docs/images/logo/logo.svg" alt="Custom Download Manager logo: a top hat over a mustache" width="128">
   </picture>
 </p>
 
@@ -59,10 +59,10 @@ cargo build -p cdm-app --no-default-features
 tools/installer/build.ps1                   # Windows installer and portable zip, target/dist/
 ```
 
-Browser integration from a build: run `tools/extension/pack.ps1`, register the native messaging host
+Browser integration from a build: run `extension/pack.ps1`, register the native messaging host
 with `target/release/customdownloadmanager-nmhost --register` (undo with `--unregister`), then turn on
 Developer mode in `chrome://extensions` and use **Load unpacked** on `target/extension/chromium`.
-The Chrome Web Store package is `target/extension/cdm-chromium-store.zip`.
+The Chrome Web Store package is `target/extension/custom-download-manager-<version>-extension-store.zip`.
 
 ## Usage
 
@@ -71,7 +71,7 @@ cargo run -p cdm-app                                     # the app
 cargo run -p cdm-labserver -- --faults "rate=2M"         # local test server
 cargo test                                               # tests
 cargo clippy --all-targets
-node tools/extension/test.mjs                            # extension logic tests
+node extension/test/test.mjs                            # extension logic tests
 ```
 
 Before a change is called done, follow [docs/VERIFY.md](docs/VERIFY.md).
@@ -86,11 +86,9 @@ crates/ipc         app commands, capture rules, extension IDs
 crates/tools       yt-dlp, ffmpeg helpers
 crates/torrent     BitTorrent (librqbit)
 crates/labserver   HTTP/FTP test server with fault injection
-extension/         Chromium extension
-art/               logo sources
+extension/         Chromium extension, its packing script and tests
 tools/ci           which crates a change needs CI to test
 tools/dev          screenshot and log scripts, run by hand
-tools/extension    extension packing, unit and end-to-end tests
 tools/ffmpeg       CDM's own ffmpeg build
 tools/installer    Windows installer and portable zip
 docs/              architecture, verification

@@ -1219,7 +1219,7 @@ function mediaElements() {
 }
 
 // The tab's media as a list: a stream's variants inside it, each with what is known (qualities,
-// length, size, protected). Manifests are read once. tools/extension/test.mjs reads what a tab
+// length, size, protected). Manifests are read once. extension/test/test.mjs reads what a tab
 // loaded through it.
 async function mediaList(tabId) {
   await mediaBack;
@@ -1652,7 +1652,7 @@ function playedItem(tabId, url, frameId) {
 }
 
 // ---- a page's media file's name (#345, #493, #695, #800): as the app's engine names it
-// (crates/engine/src/naming.rs, answer_name; tools/extension/test.mjs checks they agree) ---------
+// (crates/engine/src/naming.rs, answer_name; extension/test/test.mjs checks they agree) ---------
 
 // The types a file's extension is taken from (naming.rs' TYPES): media, pictures, documents and
 // archives, never a type that runs.
@@ -2446,7 +2446,7 @@ function explain() {
   ext.tabs.create({ url: HELP }).catch(() => {});
 }
 
-// The right-click menu's items, clicked (named: tools/extension/e2e.mjs calls it in Chromium,
+// The right-click menu's items, clicked (named: extension/test/e2e.mjs calls it in Chromium,
 // whose menus a headless browser can't open).
 async function menuClicked(info, tab) {
   // The video under a layer: as a player right-clicked that names no address of its own.

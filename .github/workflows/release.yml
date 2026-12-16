@@ -1,5 +1,5 @@
 # Builds the downloads: Windows (tools/installer/build.ps1: installer, portable zip, plain zip)
-# for x64, ARM64 and 32-bit (x86), the browser extension (tools/extension/pack.ps1: the Chromium
+# for x64, ARM64 and 32-bit (x86), the browser extension (extension/pack.ps1: the Chromium
 # zip). Each build's programs are checked on
 # the machine that built them first (tools/installer/smoke.py): the processor they are for.
 # - A pushed tag vX.Y.Z (matching Cargo.toml's version) publishes a GitHub release with them and
@@ -158,16 +158,16 @@ jobs:
           node-version: 22
 
       - name: Tests
-        run: node tools/extension/test.mjs
+        run: node extension/test/test.mjs
 
       - name: Chromium zip
         shell: pwsh
         run: |
-          ./tools/extension/pack.ps1
-          node tools/extension/check-pack.mjs
+          ./extension/pack.ps1
+          node extension/check-pack.mjs
           $v = [regex]::Match((Get-Content Cargo.toml -Raw), '(?m)^version\s*=\s*"([^"]+)"').Groups[1].Value
           New-Item -ItemType Directory -Force target/dist | Out-Null
-          Copy-Item target/extension/cdm-chromium.zip "target/dist/CustomDownloadManager-$v-extension-chromium.zip"
+          Copy-Item "target/extension/custom-download-manager-$v-extension.zip" target/dist/
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -212,7 +212,9 @@ jobs:
       # (Windows and the extension: everything the release ships but the checksums.)
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: dist/CustomDownloadManager-*
+          subject-path: |
+            dist/CustomDownloadManager-*
+            dist/custom-download-manager-*
 
       - name: Publish release
         env:
@@ -235,7 +237,7 @@ jobs:
           $log = Get-Content CHANGELOG.md -Raw -ErrorAction SilentlyContinue
           $m = [regex]::Match("$log", "(?ms)^## \[$([regex]::Escape($v))\][^\n]*\n(.*?)(?=^## |\z)")
           $title = "Custom Download Manager ${{ github.ref_name }}"
-          $stores = "**The browser add-on:** add it from the [Chrome Web Store](https://chromewebstore.google.com/detail/hjgmhnockeogapagnokmmfeamghhjkgf) (Chrome, Edge, Brave, Opera, Vivaldi), or unzip ``-extension-chromium.zip`` and load the folder unpacked (Developer mode).`n`n"
+          $stores = "**The browser add-on:** add it from the [Chrome Web Store](https://chromewebstore.google.com/detail/hjgmhnockeogapagnokmmfeamghhjkgf) (Chrome, Edge, Brave, Opera, Vivaldi), or unzip ``custom-download-manager-<version>-extension.zip`` and load the folder unpacked (Developer mode).`n`n"
           $all = (Get-ChildItem dist -File).FullName
           if ($m.Success -and $m.Groups[1].Value.Trim()) {
             # Links into the repository (docs/x.md) would resolve against the release's page:

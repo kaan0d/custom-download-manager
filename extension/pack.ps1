@@ -1,12 +1,13 @@
 # Builds the browser extension from extension/ for Chromium browsers (Chrome, Edge, Brave, Opera,
 # Vivaldi): target/extension/chromium/, loaded unpacked (Developer mode, Load unpacked), and
-# target/extension/cdm-chromium.zip, the same folder zipped, and
-# target/extension/cdm-chromium-store.zip for the Chrome Web Store: the same without the
+# target/extension/custom-download-manager-<version>-extension.zip, the same folder zipped (the
+# release's download), and custom-download-manager-<version>-extension-store.zip for the Chrome
+# Web Store: the same without the
 # manifest's "key", which the store refuses (it gives the extension its own ID).
 # The manifest gets the app's version (Cargo.toml), so an extension and its app always match.
 $ErrorActionPreference = "Stop"
-$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$src = Join-Path $root "extension"
+$src = $PSScriptRoot
+$root = Split-Path -Parent $src
 # Joined part by part: .NET (the zip below) takes a backslash literally on other systems.
 $out = Join-Path (Join-Path $root "target") "extension"
 $cargo = Get-Content (Join-Path $root "Cargo.toml") -Raw
@@ -50,9 +51,10 @@ function New-Zip([string]$zip, [string]$manifest) {
     }
   } finally { $archive.Dispose() }
 }
-New-Zip (Join-Path $out "cdm-chromium.zip") ""
+$name = "custom-download-manager-$version-extension"
+New-Zip (Join-Path $out "$name.zip") ""
 # The store's: no "key" line.
 $store = ([regex]'(?m)^\s*"key"\s*:\s*"[^"]*",\s*').Replace($json, "", 1)
 if ($store -match '"key"') { throw "the manifest's key is still in the store's package" }
-New-Zip (Join-Path $out "cdm-chromium-store.zip") $store
-"built $out (chromium, cdm-chromium.zip, cdm-chromium-store.zip; version $version)"
+New-Zip (Join-Path $out "$name-store.zip") $store
+"built $out (chromium, $name.zip, $name-store.zip; version $version)"
