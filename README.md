@@ -79,6 +79,8 @@ node extension/test/test.mjs                            # extension logic tests
 
 Before a change is called done, follow [docs/VERIFY.md](docs/VERIFY.md).
 
+Problems with the app or the browser button: [docs/FAQ.md](docs/FAQ.md).
+
 ## Layout
 
 ```
