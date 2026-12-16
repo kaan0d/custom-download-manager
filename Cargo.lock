@@ -1282,6 +1282,7 @@ dependencies = [
  "cdm-engine",
  "librqbit",
  "librqbit-dualstack-sockets",
+ "proptest",
  "reqwest",
  "serde_json",
  "socket2",

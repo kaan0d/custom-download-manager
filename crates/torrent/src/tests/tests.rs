@@ -4715,3 +4715,21 @@ async fn release_serializes_ops_and_rejects_corrupt_or_cleared_fastresume() {
     t.remove(&hash, false).await.unwrap();
     t.stop().await;
 }
+
+proptest::proptest! {
+    /// A torrent's file path that `check_relative_path` accepts never leaves the folder it is
+    /// joined to: no root, drive, `.` or `..` part, whatever mix of separators and dots it is.
+    #[test]
+    fn an_accepted_relative_path_stays_inside_its_folder(raw in r"[a-z.:/\\ ]{0,24}") {
+        let path = Path::new(&raw);
+        if check_relative_path(path).is_ok() {
+            proptest::prop_assert!(!path.is_absolute());
+            proptest::prop_assert!(path
+                .components()
+                .all(|c| matches!(c, std::path::Component::Normal(_))));
+            proptest::prop_assert!(!raw.split(['/', '\\']).any(|p| p == ".." || p == "."));
+            let base = Path::new("base");
+            proptest::prop_assert!(base.join(path).starts_with(base));
+        }
+    }
+}
