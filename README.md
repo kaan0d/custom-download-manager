@@ -8,8 +8,8 @@
 <h1 align="center">Custom Download Manager</h1>
 
 <p align="center">
-  <b>A fast download manager for Windows.</b><br>
-  Splits files over many connections and resumes them. Free, open source, no ads, no account, no tracking.
+  <b>A plain, modern download manager for Windows.</b><br>
+  For anyone tired of cluttered, dated download managers: one clean list, light and dark theme, many connections per file, resume. Free, open source, no ads, no account, no tracking.
 </p>
 
 <p align="center">
@@ -23,6 +23,9 @@
 | Dark | Light |
 |---|---|
 | ![The download list in the dark theme](docs/images/app-dark.png) | ![The download list in the light theme](docs/images/app-light.png) |
+
+Get the setup or the portable zip from the [latest release](https://github.com/kaan0d/custom-download-manager/releases/latest),
+and the browser extension from the [Chrome Web Store](https://chromewebstore.google.com/detail/hjgmhnockeogapagnokmmfeamghhjkgf).
 
 Built in Rust (egui) as a simplified fork of
 [Mister Download Manager](https://github.com/anefzaoui/misterdownloadmanager).
