@@ -97,6 +97,17 @@ impl App {
             Cmd::SetUp => {
                 self.setup = crate::setup::Setup::new(crate::setup::Need::ALL);
             }
+            Cmd::ReportProblem => {
+                let text = crate::logs::report_text(crate::version::VERSION);
+                crate::copy_text(ctx, text);
+                crate::launch::open(
+                    "https://github.com/kaan0d/custom-download-manager/issues/new/choose",
+                );
+                self.notice = Some((
+                    "Custom Download Manager",
+                    "The version and the end of the log are copied. Read them, then paste them into the form that opened: nothing is sent by CDM.".to_owned(),
+                ));
+            }
             Cmd::CheckUpdates => {
                 crate::update::check(&self.rt, ctx);
                 self.run(Cmd::Options, None, ctx);
@@ -552,6 +563,7 @@ impl App {
             }
             _ => vec![
                 I("Set up video and browser", Cmd::SetUp, true, false),
+                I("Report a problem", Cmd::ReportProblem, true, false),
                 if matches!(crate::update::state(), crate::update::State::Newer(_)) {
                     I("Install update", Cmd::UpdateNow, true, false)
                 } else {

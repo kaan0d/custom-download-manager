@@ -34,6 +34,43 @@ pub fn dir(data: &Path) -> PathBuf {
 
 /// The app's log.
 pub const APP: &str = "cdm";
+
+/// Lines of the log's end a report carries.
+const REPORT_LINES: usize = 40;
+
+/// What Help → Report a problem copies: the version, and the log's last lines. Nothing leaves the
+/// computer; the person reads it and pastes it into the issue form.
+pub fn report_text(version: &str) -> String {
+    flush(Duration::from_secs(1));
+    let log = cdm_ipc::data_dir()
+        .and_then(|d| std::fs::read_to_string(dir(&d).join(format!("{APP}.log"))).ok())
+        .unwrap_or_default();
+    report_from(version, &log)
+}
+
+fn report_from(version: &str, log: &str) -> String {
+    let lines: Vec<&str> = log.lines().collect();
+    let end = lines[lines.len().saturating_sub(REPORT_LINES)..].join("\n");
+    format!(
+        "Custom Download Manager {version}\n\nLog (last {REPORT_LINES} lines):\n```\n{end}\n```\n"
+    )
+}
+
+#[cfg(test)]
+mod report_tests {
+    use super::*;
+
+    #[test]
+    fn a_report_has_the_version_and_only_the_logs_end() {
+        let log: String = (0..100).map(|n| format!("line {n}\n")).collect();
+        let text = report_from("1.2.3", &log);
+        assert!(text.starts_with("Custom Download Manager 1.2.3"));
+        assert!(text.contains("line 99") && text.contains("line 60"));
+        assert!(!text.contains("line 59"));
+        assert!(report_from("1.2.3", "").contains("```\n\n```"));
+    }
+}
+
 fn current(dir: &Path, name: &str) -> PathBuf {
     dir.join(format!("{name}.log"))
 }

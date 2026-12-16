@@ -482,6 +482,8 @@ enum Cmd {
     UpdateNow,
     /// Help → Set up: the video helpers and the browser extension, in one window (setup.rs).
     SetUp,
+    /// Help → Report a problem: the version and the log's end copied, the issue form opened.
+    ReportProblem,
     QueueEnd(usize),
     Theme(usize),
     Stop,
