@@ -1753,6 +1753,8 @@ fn hand_over(
             file = name
         )
     } else if let Err(e) = hand(path) {
+        // The file's name stays out of the log; the error code tells what Windows refused.
+        tracing::warn!("could not open a download: {e}");
         format!("Couldn't open {file}: {error}", file = name, error = e)
     } else {
         return true;
