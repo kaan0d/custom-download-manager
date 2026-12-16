@@ -489,6 +489,10 @@ impl Corner {
                     }
                 }
             }
+            // The cards' time lines run smoothly: the next frame is asked for by this window.
+            // With the main window in the tray, eframe paints a hidden window's own requests only
+            // ten times a second, which made the lines jump.
+            ui.ctx().request_repaint_after(Duration::from_millis(16));
             // The gaps between the cards are the desktop's.
             crate::win32::clip_to(name, &cut);
         });

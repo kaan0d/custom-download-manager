@@ -6,6 +6,7 @@ its own repository.
 
 ## [Unreleased]
 
+- The time line under a corner card runs down smoothly: with the main window in the tray it jumped.
 - The menus say what opens a window: File → Add link... and Options → All options... (was Advanced...).
 - Help → Report a problem copies the version and the end of the log and opens the issue form. CDM sends nothing itself.
 - The setup and the portable zip no longer carry the extension's folder. The extension comes from the Chrome Web Store; the unpacked copy stays a download on the release page.
