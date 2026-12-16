@@ -1757,6 +1757,8 @@ fn hand_over(
         tracing::warn!("could not open a download: {e}");
         format!("Couldn't open {file}: {error}", file = name, error = e)
     } else {
+        // Windows may still stop it with a window of its own (SmartScreen): no error comes back.
+        tracing::info!("a download was handed to Windows to open");
         return true;
     };
     tell("Open", failed);
