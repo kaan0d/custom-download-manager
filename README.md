@@ -127,3 +127,6 @@ trackers and peers you download from.
 
 GPL-3.0-or-later, as the upstream project. Third-party notices are in
 [ATTRIBUTION.md](ATTRIBUTION.md).
+
+CDM downloads what you ask it to. You are responsible for having the right to download it and for
+following the terms of the sites you use it on. It comes with no warranty (see the licence).

@@ -29,6 +29,10 @@ fixes taken from upstream ahead of its next release, each under Apache-2.0 by it
 | Martin Bruse | a file's progress counted with its piece, past an empty file (#656) |
 | Adam Greenwell | a read-only file handle on a Windows sharing violation (#645) |
 
+Helpers CDM downloads at run time, only when you ask it to, and does not bundle: yt-dlp (The
+Unlicense), Node.js (MIT) and CDM's own ffmpeg build (LGPL 2.1 or later, no `--enable-gpl`; its
+recipe is `tools/ffmpeg/build.sh`, and each zip carries its sources' versions and licences).
+
 Bundled font: Inter (variable) by the Inter Project Authors, SIL Open Font License 1.1
 (`crates/app/assets/fonts/`, licence beside it).
 
