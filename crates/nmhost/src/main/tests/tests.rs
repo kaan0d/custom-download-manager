@@ -92,20 +92,25 @@ fn the_download_lists_messages_are_read() {
     assert_eq!(m.recent.unwrap().limit, 5);
 }
 
-/// The unpacked extension connects and is served, and no other: the manifest's
-/// allowed_origins and the host's own caller check agree.
+/// The store's extension and the one loaded unpacked connect and are served, and no other: the
+/// manifest's allowed_origins and the host's own caller check agree.
 #[test]
-fn the_unpacked_extension_is_the_one_allowed() {
+fn the_store_and_unpacked_extensions_are_the_ones_allowed() {
     let manifest = chromium_manifest(&this_program().unwrap());
-    let o = "chrome-extension://oogbclbbninliongijffeeggalppliok/".to_owned();
-    assert!(
-        manifest["allowed_origins"]
-            .as_array()
-            .unwrap()
-            .contains(&serde_json::json!(o)),
-        "{manifest}"
-    );
-    assert!(our_caller(&[o]));
+    for id in [
+        "hjgmhnockeogapagnokmmfeamghhjkgf",
+        "oogbclbbninliongijffeeggalppliok",
+    ] {
+        let o = format!("chrome-extension://{id}/");
+        assert!(
+            manifest["allowed_origins"]
+                .as_array()
+                .unwrap()
+                .contains(&serde_json::json!(o)),
+            "{manifest}"
+        );
+        assert!(our_caller(&[o]));
+    }
     assert!(!our_caller(&[
         "chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/".into()
     ]));

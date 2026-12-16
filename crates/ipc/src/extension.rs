@@ -4,19 +4,22 @@
 
 /// The extension's ID loaded unpacked (the public key in extension/manifest.json).
 pub const UNPACKED_ID: &str = "oogbclbbninliongijffeeggalppliok";
+/// The ID the Chrome Web Store gave the published extension (the store assigns its own: its
+/// package carries no key).
+pub const STORE_ID: &str = "hjgmhnockeogapagnokmmfeamghhjkgf";
 /// A Chromium extension ID: 32 letters from a to p.
 pub fn valid_id(id: &str) -> bool {
     id.len() == 32 && id.bytes().all(|b| (b'a'..=b'p').contains(&b))
 }
 
-/// The Chromium extensions the native host serves: the one loaded unpacked.
+/// The Chromium extensions the native host serves: the store's and the one loaded unpacked.
 pub fn chromium_ids() -> Vec<&'static str> {
-    vec![UNPACKED_ID]
+    vec![STORE_ID, UNPACKED_ID]
 }
 
-/// The steps that add the extension by hand (a build of its own, or a browser that can't use
-/// its store): the README's Build section.
-pub const INSTALL_HELP: &str = "https://github.com/kaan0d/custom-download-manager#build";
+/// Where the extension is added: its page in the Chrome Web Store (Chrome, Edge, Brave and the
+/// other Chromium browsers install from it).
+pub const INSTALL_HELP: &str = "https://chromewebstore.google.com/detail/hjgmhnockeogapagnokmmfeamghhjkgf";
 
 /// Marks the data folder once a browser has started the host for the extension.
 const SEEN: &str = "extension-seen";
@@ -74,8 +77,8 @@ mod tests {
     /// The one extension, loaded unpacked, is the only one the host serves.
     #[test]
     fn ids_are_chromium_ids() {
-        assert_eq!(chromium_ids(), [UNPACKED_ID]);
-        assert!(valid_id(UNPACKED_ID));
+        assert_eq!(chromium_ids(), [STORE_ID, UNPACKED_ID]);
+        assert!(valid_id(UNPACKED_ID) && valid_id(STORE_ID));
         assert!(!valid_id("NOT_AN_ID") && !valid_id("abc"));
         assert!(chromium_ids().iter().all(|id| valid_id(id)));
     }

@@ -38,7 +38,7 @@ that stops this costs a yearly fee, and I would rather not pay it for a free app
   download can start after a delay, and when all downloads finish CDM can exit, sleep or turn the computer off (once, after a cancellable countdown). A type filter (Video, Music, Documents, Programs,
   Compressed, Other) narrows the list. Add link takes a link or the clipboard's links, File has magnet links and video pages; a video page's link opens Download video. A double-click on a
   finished download opens its file, its folder or its details, as Options says; a folder button on the row opens its folder.
-- **Browser:** an extension for Chromium browsers hands downloads and page videos to the
+- **Browser:** [an extension](https://chromewebstore.google.com/detail/hjgmhnockeogapagnokmmfeamghhjkgf) for Chromium browsers hands downloads and page videos to the
   app. Files under a chosen size can stay with the browser, and downloads can start without asking.
 - **Video and torrents:** video pages through yt-dlp and ffmpeg; BitTorrent and magnet links
   through librqbit.
