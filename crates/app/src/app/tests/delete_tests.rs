@@ -20,6 +20,7 @@ pub(super) fn app_from_052(items: Vec<Item>, confirm: bool) -> std::mem::Manuall
     }))
     .unwrap();
     let loaded = store::Loaded {
+        note: None,
         next_id: 100,
         items,
         columns: None,

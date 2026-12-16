@@ -48,6 +48,7 @@ fn app() -> std::mem::ManuallyDrop<App> {
             .unwrap(),
     ));
     let loaded = store::Loaded {
+        note: None,
         next_id: 1,
         items: Vec::new(),
         columns: None,

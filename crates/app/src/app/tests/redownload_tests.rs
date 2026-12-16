@@ -22,6 +22,7 @@ fn runtime() -> &'static tokio::runtime::Runtime {
 
 fn app_with(rt: &tokio::runtime::Runtime, items: Vec<Item>) -> std::mem::ManuallyDrop<App> {
     let loaded = store::Loaded {
+        note: None,
         next_id: 100,
         items,
         columns: None,

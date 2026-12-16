@@ -48,6 +48,7 @@ fn app() -> std::mem::ManuallyDrop<App> {
     let mut main = Queue::new("Main download queue");
     main.items.push(1);
     let loaded = store::Loaded {
+        note: None,
         next_id: 4,
         items: vec![
             item(1, "a.zip", Status::Stopped),

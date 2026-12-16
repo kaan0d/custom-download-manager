@@ -1654,6 +1654,7 @@ impl App {
         start: crate::Start,
     ) -> Self {
         let settings = loaded.settings;
+        let list_note = loaded.note;
         // Torrent settings from the start: a command at the first frame (a magnet link Windows
         // started CDM for) may start the session before the clock's first `torrent_tick`.
         let torrent_host = crate::torrents::Host::new(
@@ -1759,7 +1760,7 @@ impl App {
             helper_rates: HashMap::new(),
             helper_started: HashMap::new(),
             limit_restarts: Vec::new(),
-            notice: None,
+            notice: list_note.map(|t| ("Custom Download Manager", t)),
             screen_work: None,
             private_notice: false,
             file_confirmation: None,

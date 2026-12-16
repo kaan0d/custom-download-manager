@@ -42,6 +42,8 @@ pub struct Loaded {
     pub columns: Option<Layout>,
     pub settings: Settings,
     pub queues: Vec<Queue>,
+    /// What the person should be told about the start: the list was damaged or unreadable.
+    pub note: Option<String>,
 }
 
 pub fn path() -> Option<PathBuf> {
@@ -56,6 +58,7 @@ pub fn load() -> Loaded {
         columns: None,
         settings: Settings::default(),
         queues: Vec::new(),
+        note: None,
     };
     let Some(p) = path() else { return empty };
     load_from(&p, empty)
@@ -72,22 +75,27 @@ fn blocked() -> &'static Mutex<HashSet<PathBuf>> {
 
 fn load_from(p: &Path, empty: Loaded) -> Loaded {
     let p = p.to_owned();
+    let mut trouble = None;
     let parsed = match std::fs::read(&p) {
         Ok(bytes) => parse_bytes(&bytes).or_else(|| {
             // Damaged: keep it aside (never overwrite an earlier one) and use a generation.
             let stamp = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |d| d.as_secs());
-            let _ = std::fs::rename(&p, p.with_extension(format!("json.corrupt-{stamp}.bak")));
+            let kept = p.with_extension(format!("json.corrupt-{stamp}.bak"));
+            let _ = std::fs::rename(&p, &kept);
+            trouble = Some(Trouble::Damaged(kept));
             newest_generation(&p)
         }),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => newest_generation(&p),
         // There but unreadable: work from a generation, and don't save over the real list.
         Err(_) => {
             blocked().lock().unwrap().insert(p.clone());
+            trouble = Some(Trouble::Unreadable);
             newest_generation(&p)
         }
     };
+    let note = trouble.map(|t| t.said(parsed.is_some()));
     match parsed {
         Some(mut f) => {
             for i in &mut f.items {
@@ -129,9 +137,45 @@ fn load_from(p: &Path, empty: Loaded) -> Loaded {
                 columns: f.columns,
                 settings,
                 queues: f.queues,
+                note,
             }
         }
-        None => empty,
+        None => Loaded { note, ..empty },
+    }
+}
+
+/// Why the list wasn't read as it stood.
+enum Trouble {
+    /// It didn't parse: kept aside under this name.
+    Damaged(PathBuf),
+    /// It exists but couldn't be read (permissions, a lock).
+    Unreadable,
+}
+
+impl Trouble {
+    /// What the start says about it; `copy`: an earlier copy of the list was found and is used.
+    fn said(&self, copy: bool) -> String {
+        let name = |p: &Path| {
+            p.file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default()
+        };
+        match (self, copy) {
+            (Trouble::Damaged(kept), true) => format!(
+                "The download list was damaged. An earlier copy is open; the damaged one is kept as {}.",
+                name(kept)
+            ),
+            (Trouble::Damaged(kept), false) => format!(
+                "The download list was damaged and no earlier copy could be read. CDM starts with an empty list; the damaged one is kept as {}.",
+                name(kept)
+            ),
+            (Trouble::Unreadable, true) => {
+                "The download list can't be read. An earlier copy is open; changes aren't saved until it can be.".to_owned()
+            }
+            (Trouble::Unreadable, false) => {
+                "The download list can't be read. CDM starts with an empty list and doesn't save over the real one.".to_owned()
+            }
+        }
     }
 }
 
@@ -394,6 +438,7 @@ mod tests {
             columns: None,
             settings: Settings::default(),
             queues: Vec::new(),
+            note: None,
         }
     }
 
@@ -722,6 +767,47 @@ mod tests {
         std::fs::write(&p, b"garbage").unwrap();
         save_to(&p, 5, &[], &layout, &Settings::default(), &[]).unwrap();
         assert_eq!(parse(&backup_path(&p)).unwrap().next_id, 3);
+    }
+
+    /// A list cut short (the computer lost power in the middle of a write) is told at the start:
+    /// the earlier copy is open and the damaged file's name is said.
+    #[test]
+    fn a_list_cut_short_is_said_and_the_earlier_copy_opens() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("downloads.json");
+        let layout = crate::list::ListState::default().layout();
+        save_to(&p, 3, &[], &layout, &Settings::default(), &[]).unwrap();
+        save_to(&p, 4, &[], &layout, &Settings::default(), &[]).unwrap();
+        assert_eq!(
+            load_from(&p, empty()).note,
+            None,
+            "a good list says nothing"
+        );
+        let whole = std::fs::read(&p).unwrap();
+        std::fs::write(&p, &whole[..whole.len() / 2]).unwrap();
+        let back = load_from(&p, empty());
+        assert_eq!(back.next_id, 3);
+        let note = back.note.expect("said");
+        assert!(
+            note.contains("earlier copy is open") && note.contains(".corrupt-"),
+            "{note}"
+        );
+    }
+
+    /// With no earlier copy either, the list starts empty, and says why and where the damaged one is.
+    #[test]
+    fn a_damaged_list_with_no_copy_starts_empty_and_says_so() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("downloads.json");
+        std::fs::write(&p, b"{ not json").unwrap();
+        let back = load_from(&p, empty());
+        assert!(back.items.is_empty());
+        let note = back.note.expect("said");
+        assert!(
+            note.contains("empty list") && note.contains(".corrupt-"),
+            "{note}"
+        );
+        assert!(!p.exists(), "the damaged file was moved aside");
     }
 
     /// A download interrupted by a crash or a forced close reloads Stopped, with no live session.

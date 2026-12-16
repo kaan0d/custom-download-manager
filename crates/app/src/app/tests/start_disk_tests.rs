@@ -24,6 +24,7 @@ fn app_with_start(items: Vec<Item>, start: crate::Start) -> std::mem::ManuallyDr
             .unwrap(),
     ));
     let loaded = store::Loaded {
+        note: None,
         next_id: 100,
         items,
         columns: None,
@@ -289,6 +290,7 @@ fn app_running(items: Vec<Item>) -> std::mem::ManuallyDrop<App> {
             .unwrap(),
     ));
     let loaded = store::Loaded {
+        note: None,
         next_id: 100,
         items,
         columns: None,

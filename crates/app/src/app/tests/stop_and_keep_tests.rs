@@ -22,6 +22,7 @@ fn app_with(
     queues: Vec<Queue>,
 ) -> std::mem::ManuallyDrop<App> {
     let loaded = store::Loaded {
+        note: None,
         next_id: 100,
         items,
         columns: None,

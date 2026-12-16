@@ -6,6 +6,7 @@ its own repository.
 
 ## [Unreleased]
 
+- A damaged or unreadable download list is now said at the start: an earlier copy is opened, or CDM starts empty, and the card names the file where the damaged list is kept. Before, the list changed without a word.
 ## [0.10.1]
 
 - A finished download's row has a folder button left of its three dots. Options → Downloads says what a double-click on it does: open the file (default), its folder or its details. Details is also in the three dots menu, and Open and Open folder in the right-click menu.
