@@ -457,13 +457,13 @@ impl App {
         Sub("Speed limit", !chosen.is_empty(), entries)
     }
 
-    /// The menu bar's menu `n` ([`main_window::BAR`]): File, Tasks, Options (the everyday settings, and Advanced for the window), Help.
+    /// The menu bar's menu `n` ([`main_window::BAR`]): File, Tasks, Options (the everyday settings, and All options for the window), Help.
     pub(super) fn bar_entries(&self, n: usize) -> Vec<MenuEntry<Cmd>> {
         use MenuEntry::{Item as I, Sep, Sub};
         let queue = &self.queues[0];
         match n {
             0 => vec![
-                I("Add link", Cmd::AddLink, true, false),
+                I("Add link...", Cmd::AddLink, true, false),
                 I("Open torrent file...", Cmd::OpenTorrentFile, true, false),
                 I("Add magnet link...", Cmd::AddMagnet, true, false),
                 I("Download video from a page...", Cmd::VideoPage, true, false),
@@ -560,7 +560,7 @@ impl App {
                             .collect(),
                     ),
                     Sep,
-                    I("Advanced...", Cmd::Options, true, false),
+                    I("All options...", Cmd::Options, true, false),
                 ]
             }
             _ => vec![
