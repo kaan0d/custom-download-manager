@@ -6,6 +6,8 @@ its own repository.
 
 ## [Unreleased]
 
+## [0.10.2]
+
 - The Chrome Web Store extension is accepted by the app: its store ID is allowed in the browser setup, which the store's own copy needed (it has an ID of its own, not the unpacked one's). The app's "Show me how to add the extension" opens the store page.
 - A damaged or unreadable download list is now said at the start: an earlier copy is opened, or CDM starts empty, and the card names the file where the damaged list is kept. Before, the list changed without a word.
 ## [0.10.1]
