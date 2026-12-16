@@ -94,7 +94,6 @@ INERT = [
     "LICENSE",
     "tools/dev/**",
     "tools/ffmpeg/**",
-    "tools/winget/**",
 ]
 
 # Lines of a diff that change a help link: help.rs' test reads every crate's and the extension's
