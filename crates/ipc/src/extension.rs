@@ -19,7 +19,8 @@ pub fn chromium_ids() -> Vec<&'static str> {
 
 /// Where the extension is added: its page in the Chrome Web Store (Chrome, Edge, Brave and the
 /// other Chromium browsers install from it).
-pub const INSTALL_HELP: &str = "https://chromewebstore.google.com/detail/hjgmhnockeogapagnokmmfeamghhjkgf";
+pub const INSTALL_HELP: &str =
+    "https://chromewebstore.google.com/detail/hjgmhnockeogapagnokmmfeamghhjkgf";
 
 /// Marks the data folder once a browser has started the host for the extension.
 const SEEN: &str = "extension-seen";
