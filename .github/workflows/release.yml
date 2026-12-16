@@ -122,6 +122,23 @@ jobs:
       - name: Smoke test
         run: python tools/installer/smoke.py target/${{ matrix.target }}/release ${{ matrix.arch }}
 
+      # The setup just built, over the last release's copy while it runs (the runner's own
+      # machine; nothing of anyone's). A failed update stops the release.
+      - name: Update test
+        if: matrix.arch == 'x64'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $v = "${{ github.ref_name }}".TrimStart("v")
+          $last = gh release list -R ${{ github.repository }} --exclude-drafts --limit 20 --json tagName -q '.[].tagName' |
+            Where-Object { $_ -match '^v\d+\.\d+\.\d+$' -and $_ -ne "v$v" } | Select-Object -First 1
+          if (-not $last) { Write-Host "No earlier release: nothing to update from"; exit 0 }
+          New-Item -ItemType Directory -Force old | Out-Null
+          gh release download $last -R ${{ github.repository }} -p '*-setup.exe' -D old
+          $old = (Get-ChildItem old -Filter *-setup.exe | Select-Object -First 1).FullName
+          ./tools/installer/upgrade_test.ps1 -Old $old -New (Resolve-Path "target/dist/CustomDownloadManager-$v-setup.exe") -Version $v
+
       # x64's under the name it always had ("windows"), the others' with their processor.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

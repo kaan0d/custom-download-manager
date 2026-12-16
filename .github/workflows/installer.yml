@@ -1,0 +1,48 @@
+# The update from one release to the next, on the runner's own Windows: the newest release's setup
+# updates the one before it while it runs (tools/installer/upgrade_test.ps1). By hand, weekly,
+# and when the installer changes. A release runs the same test on the setup it has just built
+# (release.yml).
+name: Installer
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "tools/installer/**"
+      - ".github/workflows/installer.yml"
+  schedule:
+    - cron: "41 3 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    name: update from the last release
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Update test
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tags = gh release list -R ${{ github.repository }} --exclude-drafts --limit 20 --json tagName -q '.[].tagName' |
+            Where-Object { $_ -match '^v\d+\.\d+\.\d+$' }
+          if ($tags.Count -lt 2) { Write-Host "Fewer than two releases: nothing to update from"; exit 0 }
+          New-Item -ItemType Directory -Force old, new | Out-Null
+          gh release download $tags[1] -R ${{ github.repository }} -p '*-setup.exe' -D old
+          gh release download $tags[0] -R ${{ github.repository }} -p '*-setup.exe' -D new
+          $old = (Get-ChildItem old -Filter *-setup.exe | Select-Object -First 1).FullName
+          $new = (Get-ChildItem new -Filter *-setup.exe | Select-Object -First 1).FullName
+          ./tools/installer/upgrade_test.ps1 -Old $old -New $new -Version $tags[0].TrimStart("v")
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: setup-logs
+          path: ${{ runner.temp }}/cdm-upgrade/*.log
+          if-no-files-found: ignore
