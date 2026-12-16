@@ -150,6 +150,15 @@ key) and the Chrome Web Store's (`STORE_ID`). The host writes each Chromium brow
 both, and the app's extension window opens the store page. The setup and the portable zip carry no
 extension; the unpacked one is a release download.
 
+## librqbit fork
+
+BitTorrent comes from librqbit, taken through `[patch.crates-io]` in the root `Cargo.toml` from
+`kaan0d/rqbit` at one pinned commit. The fork carries what CDM needs and upstream (`ikatson/rqbit`)
+does not have yet: per-torrent rate limits, one bind address, CDM's TLS setup for its HTTP clients,
+a peer filter, and several upstream fixes taken early. The comment above the patch lists each one by
+branch and issue. To move to a newer upstream, rebase those branches, push, and change the `rev` of
+every `librqbit*` line to the same new commit.
+
 ## Texts
 
 The UI is English only: its texts are plain string literals in the source. File names and page
