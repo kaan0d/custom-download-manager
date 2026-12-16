@@ -1,0 +1,7 @@
+# cargo-deny (.github/workflows/deps.yml): the RustSec advisories against Cargo.lock.
+[advisories]
+ignore = [
+  # chrono (dates in the app) is marked unmaintained and has no fixed release to move to.
+  # Look again when the advisory names a replacement.
+  { id = "RUSTSEC-2026-0543", reason = "unmaintained, no upgrade exists" },
+]
