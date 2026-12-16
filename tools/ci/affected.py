@@ -91,10 +91,12 @@ INERT = [
     "art/**",
     "docs/images/**",
     ".github/dependabot.yml",
+    ".github/ISSUE_TEMPLATE/**",
     ".gitignore",
     "LICENSE",
     "tools/dev/**",
     "tools/ffmpeg/**",
+    "tools/winget/**",
 ]
 
 # Lines of a diff that change a help link: help.rs' test reads every crate's and the extension's
