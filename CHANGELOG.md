@@ -6,6 +6,8 @@ its own repository.
 
 ## [Unreleased]
 
+## [0.10.3]
+
 - When a finished download can't be opened, the log now records Windows' error.
 - The setup window says Connected only while a browser really has the extension, not forever after it connected once. Without it, "Add from store" opens the Chrome Web Store.
 - The notification area icon opens the window on a double click only. A single click does nothing: the download cards it showed, and their switch in Options, are gone.
