@@ -1,0 +1,42 @@
+name: Bug report
+description: Something doesn't work as it should
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: CDM version
+      description: Shown in the main window's title bar.
+      placeholder: "0.10.2"
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      placeholder: "Windows 11 23H2, 150% display scaling"
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and extension version
+      description: Only if the download came from a browser.
+      placeholder: "Chrome 130, extension from the Web Store"
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: A link that fails is the most useful thing here (leave out any private part of it).
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: The last lines of the newest file in `%APPDATA%\customdownloadmanager\logs`. Read them first; they can hold file names and addresses.
+      render: text
