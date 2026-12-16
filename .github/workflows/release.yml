@@ -197,6 +197,15 @@ jobs:
           path: dist
           merge-multiple: true
 
+      # The crates the app is built from, as a CycloneDX list (.github/workflows/deps.yml runs
+      # the same).
+      - name: SBOM
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          cargo install cargo-cyclonedx --version 0.5.10 --locked
+          cargo cyclonedx --manifest-path crates/app/Cargo.toml --format json --spec-version 1.5 --override-filename sbom
+          cp crates/app/sbom.json "dist/CustomDownloadManager-$v-sbom.cdx.json"
+
       # Build provenance: a signed record that each file was built here, by this workflow, from
       # this tag. Anyone can check a download with
       #   gh attestation verify <file> --repo ${{ github.repository }}
@@ -226,7 +235,7 @@ jobs:
           $log = Get-Content CHANGELOG.md -Raw -ErrorAction SilentlyContinue
           $m = [regex]::Match("$log", "(?ms)^## \[$([regex]::Escape($v))\][^\n]*\n(.*?)(?=^## |\z)")
           $title = "Custom Download Manager ${{ github.ref_name }}"
-          $stores = "**The browser add-on:** unzip ``-extension-chromium.zip`` and load the folder unpacked (Developer mode) in Chrome, Edge, Brave, Opera or Vivaldi.`n`n"
+          $stores = "**The browser add-on:** add it from the [Chrome Web Store](https://chromewebstore.google.com/detail/hjgmhnockeogapagnokmmfeamghhjkgf) (Chrome, Edge, Brave, Opera, Vivaldi), or unzip ``-extension-chromium.zip`` and load the folder unpacked (Developer mode).`n`n"
           $all = (Get-ChildItem dist -File).FullName
           if ($m.Success -and $m.Groups[1].Value.Trim()) {
             # Links into the repository (docs/x.md) would resolve against the release's page:

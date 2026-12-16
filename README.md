@@ -45,6 +45,7 @@ that stops this costs a yearly fee, and I would rather not pay it for a free app
 - **Updates:** the app says when GitHub has a newer release. An installed copy's Update downloads
   the setup, checks it against the release's SHA256SUMS.txt and runs it; portable and zip copies
   open the release page. Nothing is installed without pressing Update.
+- **Release checks:** every release file is attested as built by this repository's workflow (`gh attestation verify <file> --repo kaan0d/custom-download-manager`), and a CycloneDX list of the crates inside (`-sbom.cdx.json`) comes with it.
 
 ## Build
 
