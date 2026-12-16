@@ -105,7 +105,7 @@ rustls-native-certs = "0.8.5"
 webpki-root-certs = "1.0.11"
 webpki-roots = "1.0.12"
 # cookies: a download's own cookie jar (crates/engine/src/cookies.rs, #1540), asked on every redirect.
-reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "stream", "system-proxy", "cookies"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "stream", "cookies"] }
 # Cookies kept by their Domain, Path, Secure and expiry rules (RFC 6265), as reqwest's own jar
 # does (already in the tree through reqwest's "cookies").
 cookie_store = { version = "0.22.1", default-features = false }

@@ -543,7 +543,7 @@ impl Unlocker for StreamLink {
 }
 
 /// CDM's engine for a video's streams: the app's runtime, and the options a file from the page
-/// would get (connections, proxy, DNS, the limit for all downloads, the hosts'
+/// would get (connections, DNS, the limit for all downloads, the hosts'
 /// learned limits, this download's own speed limit).
 #[derive(Clone)]
 pub struct Engine {

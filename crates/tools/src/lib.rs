@@ -111,7 +111,7 @@ impl Error {
 
 /// A client for CDM's own requests to `url`'s server (a release list, its checksums): through
 /// `net`'s DNS, as the engine's downloads
-/// go (#816: the release list went past the proxy the download itself took).
+/// go (#816: the release list was once looked up by another resolver than the download's).
 pub(crate) fn client(net: &cdm_engine::Options, url: &str) -> Result<reqwest::Client, Error> {
     let parsed = url::Url::parse(url).map_err(|e| Error::BadRelease(e.to_string()))?;
     let host = parsed.host_str().unwrap_or_default().to_owned();

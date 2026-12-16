@@ -1309,7 +1309,7 @@ fn url_login(url: &url::Url) -> Option<(String, String)> {
 
 /// `Authorization: Basic …` for "Use authorization".
 /// What a download's requests carry: its headers (a login, the browser's Referer and Cookie, a
-/// form's Content-Type) and the options its requests go with (User-Agent, proxy, a form's body).
+/// form's Content-Type) and the options its requests go with (User-Agent, a form's body).
 #[derive(Clone)]
 pub struct RequestParts {
     pub headers: HeaderMap,

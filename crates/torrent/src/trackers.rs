@@ -1,7 +1,6 @@
 //! Which of a torrent's trackers CDM lets librqbit contact (#40). A torrent names its trackers,
 //! and a tracker on this computer or the local network (`127.0.0.1`, `192.168.1.1`, `localhost`)
-//! lets a torrent make CDM send requests into the network it sits in: those are dropped. With a
-//! proxy, UDP trackers are dropped too: librqbit sends them around the proxy.
+//! lets a torrent make CDM send requests into the network it sits in: those are dropped.
 //!
 //! The list is changed in the torrent itself (`announce`, `announce-list`, outside the info
 //! dictionary, so its hash stays the same) and in a magnet link (`tr=`).
@@ -743,8 +742,7 @@ mod tests {
         "https://t.example/announce",
     ];
 
-    /// The same host gets the same answer however it is written, for every scheme, with a
-    /// proxy and without.
+    /// The same host gets the same answer however it is written, for every scheme.
     #[test]
     fn hosts_written_as_addresses_are_checked_as_addresses() {
         for scheme in ["udp", "http", "https"] {

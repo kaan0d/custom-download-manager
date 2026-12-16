@@ -256,7 +256,7 @@ impl App {
         let ffmpeg = tools.as_deref().and_then(cdm_tools::ffmpeg::installed);
         let rate = self.helper_starts(id);
         // The engine downloads the streams with what a file from the page gets (#769): Options'
-        // connections, proxy and DNS, the limit for all downloads (shared with
+        // connections and DNS, the limit for all downloads (shared with
         // every download, not a helper's share), the hosts' learned limits; and the video's own
         // limit. `rate` is yt-dlp's when it downloads the video itself.
         let engine = self.items.iter().find(|i| i.id == id).map(|i| {

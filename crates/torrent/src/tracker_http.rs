@@ -2,7 +2,7 @@
 //! the trackers' the rule of `trackers` kept for every address it connects to, not only the one
 //! a torrent names. A tracker's redirect is followed only to a tracker CDM may contact; a name is
 //! looked up and only its addresses on the internet are used; and no request says where it came
-//! from (`Referer`). The system proxy's own name is looked up as it is.
+//! from (`Referer`).
 //!
 //! UPnP has a client of its own ([`configure_upnp`]): the router is on the local network.
 //! librqbit asks only the device that answered its search, at that device's own address (never
@@ -122,8 +122,7 @@ impl Resolve for Guard {
         let host = name.as_str().trim_matches(['[', ']']).to_ascii_lowercase();
         let (judge, names) = (self.judge, self.names.clone());
         Box::pin(async move {
-            // An address written as one (reqwest asks here for those too, through a SOCKS proxy
-            // that leaves the looking up to this computer).
+            // An address written as one (reqwest asks here for those too).
             let found: Vec<SocketAddr> = if let Ok(ip) = host.parse::<IpAddr>() {
                 vec![SocketAddr::new(ip, 0)]
             } else if let Some(names) = names {
