@@ -28,8 +28,10 @@ jobs:
           persist-credentials: false
       - name: Update test
         shell: pwsh
+        timeout-minutes: 8
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_PROMPT_DISABLED: "1"
         run: |
           $tags = gh release list -R ${{ github.repository }} --exclude-drafts --limit 20 --json tagName -q '.[].tagName' |
             Where-Object { $_ -match '^v\d+\.\d+\.\d+$' }

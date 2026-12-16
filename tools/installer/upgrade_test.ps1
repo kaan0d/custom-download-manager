@@ -25,6 +25,7 @@ $exe = Join-Path $app "customdownloadmanager.exe"
 $key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{D65E1554-AB9A-46B1-A7B1-7CBA74E5AE61}_is1"
 
 function Install([string]$setup, [string]$log) {
+  Write-Host "running $setup"
   $clock = [Diagnostics.Stopwatch]::StartNew()
   # Not -Wait: that waits for every program the setup starts, the copy it opens at its end too.
   $p = Start-Process $setup -PassThru -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", "/DIR=`"$app`"", "/LOG=`"$work\$log`""
@@ -34,6 +35,7 @@ function Install([string]$setup, [string]$log) {
 }
 
 function Start-App {
+  Write-Host "starting $exe"
   $env:CDM_OFFSCREEN = "1"
   $env:CDM_DATA_DIR = $data
   Remove-Item (Join-Path $data "ipc.json") -ErrorAction SilentlyContinue
