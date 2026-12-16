@@ -146,8 +146,9 @@ any runs.
 
 The host serves only the app's own extension. Its ID is in one place, `cdm_ipc::extension`
 (`crates/ipc/src/extension.rs`): the unpacked copy's (`UNPACKED_ID`, from the manifest's public
-key). The host writes each Chromium browser's manifest with it, and the app's extension window
-shows the steps that load the unpacked folder (Developer mode, Load unpacked).
+key) and the Chrome Web Store's (`STORE_ID`). The host writes each Chromium browser's manifest with
+both, and the app's extension window opens the store page. The setup and the portable zip carry no
+extension; the unpacked one is a release download.
 
 ## Texts
 

@@ -37,7 +37,6 @@ if (-not $NoBuild) {
     Remove-Item Env:CARGO_ENCODED_RUSTFLAGS
   }
 }
-& (Join-Path $root "tools\extension\pack.ps1") | Out-Null
 
 $iscc = @($env:ISCC, (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source,
   "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
@@ -59,8 +58,6 @@ function New-Zip([string]$name, [bool]$portable) {
   foreach ($exe in "customdownloadmanager.exe", "customdownloadmanager-nmhost.exe") {
     Copy-Item (Join-Path $bin $exe) $stage
   }
-  New-Item -ItemType Directory -Force (Join-Path $stage "extension") | Out-Null
-  Copy-Item (Join-Path $root "target\extension\chromium") (Join-Path $stage "extension\chromium") -Recurse
   Copy-Item (Join-Path $root "LICENSE") (Join-Path $stage "LICENSE.txt")
   Copy-Item (Join-Path $root "ATTRIBUTION.md") (Join-Path $stage "ATTRIBUTION.txt")
   if ($portable) {

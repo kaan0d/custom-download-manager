@@ -218,7 +218,7 @@ impl Extension {
         });
 
         // One row per browser: its name, and the button that opens the steps that load the
-        // extension in it (Developer mode, Load unpacked).
+        // extension in it (the store page opens in that browser).
         for (k, (name, program)) in self.browsers.iter().enumerate() {
             let shown_name = if name.is_empty() {
                 "Your browser"

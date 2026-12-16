@@ -6,6 +6,8 @@ its own repository.
 
 ## [Unreleased]
 
+- The setup and the portable zip no longer carry the extension's folder. The extension comes from the Chrome Web Store; the unpacked copy stays a download on the release page.
+
 ## [0.10.2]
 
 - The Chrome Web Store extension is accepted by the app: its store ID is allowed in the browser setup, which the store's own copy needed (it has an ID of its own, not the unpacked one's). The app's "Show me how to add the extension" opens the store page.
