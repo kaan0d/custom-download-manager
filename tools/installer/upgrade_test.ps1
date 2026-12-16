@@ -26,7 +26,9 @@ $key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{D65E1554-AB9A
 
 function Install([string]$setup, [string]$log) {
   $clock = [Diagnostics.Stopwatch]::StartNew()
-  $p = Start-Process $setup -PassThru -Wait -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", "/DIR=`"$app`"", "/LOG=`"$work\$log`""
+  # Not -Wait: that waits for every program the setup starts, the copy it opens at its end too.
+  $p = Start-Process $setup -PassThru -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", "/DIR=`"$app`"", "/LOG=`"$work\$log`""
+  if (-not $p.WaitForExit(300000)) { $p.Kill(); throw "$setup didn't end in 5 minutes; see $log" }
   if ($p.ExitCode) { throw "$setup ended with $($p.ExitCode); see $log" }
   return $clock.Elapsed.TotalSeconds
 }
@@ -76,7 +78,8 @@ Said "new copy runs"
 & $exe /exit | Out-Null
 $running | Wait-Process -Timeout 30
 $uninstall = (Get-ItemProperty $key).UninstallString.Trim('"')
-$p = Start-Process $uninstall -PassThru -Wait -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"
+$p = Start-Process $uninstall -PassThru -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"
+if (-not $p.WaitForExit(120000)) { throw "the uninstaller didn't end in 2 minutes" }
 if ($p.ExitCode) { throw "the uninstaller ended with $($p.ExitCode)" }
 Start-Sleep 3
 if (Test-Path $exe) { throw "the uninstaller left the programs" }
