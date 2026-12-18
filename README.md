@@ -12,6 +12,8 @@
   For anyone tired of cluttered, dated download managers: one clean list, light and dark theme, many connections per file, resume. Free, open source, no ads, no account, no tracking.
 </p>
 
+> **Archived.** This project is no longer developed. The last release is [v0.10.3](https://github.com/kaan0d/custom-download-manager/releases/tag/v0.10.3); it keeps working, but there are no more fixes or answers to issues. The code stays here to read and fork under the GPL-3.0.
+
 <p align="center">
   <a href="https://github.com/kaan0d/custom-download-manager/releases/latest"><img src="https://img.shields.io/github/v/release/kaan0d/custom-download-manager?style=for-the-badge&label=Download&color=e8890c" alt="Download the latest release"></a>
 </p>
